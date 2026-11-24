@@ -2,7 +2,7 @@
 use std::{ffi::c_void, marker::PhantomData, sync::OnceLock};
 
 use crate::{
-    Command, InterfaceUnavailable, Pos, RegistrationError, Registry, abi, guard, require_interface,
+    Command, InterfacePrefix, InterfaceUnavailable, Pos, RegistrationError, Registry, abi, guard,
     require_interface_prefix, s,
 };
 
@@ -13,7 +13,7 @@ pub use abi::{
 };
 
 #[derive(Clone, Copy)]
-pub struct Content(&'static abi::ContentV1, &'static abi::BlockWorldV1);
+pub struct Content(InterfacePrefix<abi::ContentV1>, &'static abi::BlockWorldV1);
 
 #[derive(Clone, Copy)]
 pub struct World<'a> {
@@ -60,6 +60,8 @@ pub enum WorldExtension {
     BlockDrops,
     /// `day_time`, `destroy_speed`, `can_survive` and `block_item`.
     Survival,
+    Weather,
+    DimensionId,
 }
 
 impl WorldExtension {
@@ -97,6 +99,14 @@ impl WorldExtension {
                 std::mem::offset_of!(abi::BlockWorldV1, restore_block_entity),
                 "moddedmc:block_world.restore_block_entity",
             ),
+            Self::DimensionId => (
+                std::mem::offset_of!(abi::BlockWorldV1, dimension_id),
+                "moddedmc:block_world.dimension_id",
+            ),
+            Self::Weather => (
+                std::mem::offset_of!(abi::BlockWorldV1, is_thundering),
+                "moddedmc:block_world.is_thundering",
+            ),
             Self::Survival => (
                 std::mem::offset_of!(abi::BlockWorldV1, block_item),
                 "moddedmc:block_world.block_item",
@@ -125,7 +135,7 @@ pub fn require() -> Result<Content, InterfaceUnavailable> {
     // SAFETY: each table is read using its published type and version.
     let (content, world) = unsafe {
         (
-            require_interface(abi::CONTENT, 1)?,
+            InterfacePrefix::require(abi::CONTENT, 1, abi::CONTENT_V1_BASE_SIZE)?,
             require_interface_prefix(abi::BLOCK_WORLD, 1, abi::BLOCK_WORLD_V1_BASE_SIZE)?,
         )
     };
@@ -230,19 +240,44 @@ impl Content {
             on_place: placement.map(|_| place as abi::ContentPlacement),
         };
         // SAFETY: registration and borrowed definitions are live for the call.
-        RegistrationError::from_code(unsafe { (self.0.add_block)(reg.reg, &def) })
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).add_block).read())(reg.reg, &def)
+        })
+    }
+
+    pub fn require_comparator_output(self) -> Result<(), InterfaceUnavailable> {
+        self.0.full().map(|_| ()).ok_or(InterfaceUnavailable {
+            name: "moddedmc:content.set_comparator_output",
+            version: 1,
+        })
+    }
+
+    /// Register a comparator strength (0 to 15) after adding the block with an exact state selector.
+    pub fn set_comparator_output(
+        self,
+        reg: &mut Registry<'_>,
+        selector: &str,
+        strength: u8,
+    ) -> Result<(), RegistrationError> {
+        let api = self.0.full().ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the table includes the function and both arguments are live for the call.
+        RegistrationError::from_code(unsafe {
+            (api.set_comparator_output)(reg.reg, s(selector), strength)
+        })
     }
 
     pub fn on_tick(self, reg: &mut Registry<'_>, callback: Tick) -> Result<(), RegistrationError> {
         TICK.set(callback)
             .map_err(|_| RegistrationError::DuplicateId)?;
         // SAFETY: live registration and a callback defined for the life of the mod.
-        RegistrationError::from_code(unsafe { (self.0.on_tick)(reg.reg, tick) })
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_tick).read())(reg.reg, tick)
+        })
     }
 
     pub fn state(self, selector: &str) -> Option<u32> {
         // SAFETY: the selector is borrowed only for this call.
-        let state = unsafe { (self.0.state)(s(selector)) };
+        let state = unsafe { ((&raw const (*self.0.ptr).state).read())(s(selector)) };
         (state != UNLOADED_STATE).then_some(state)
     }
 
@@ -481,6 +516,19 @@ impl World<'_> {
     }
 
     /// Tells loaded worlds apart. Stable while the world stays loaded.
+    pub fn dimension_id(self) -> Option<&'static str> {
+        // SAFETY: the field is size-checked and the host returns a static identifier.
+        WorldExtension::DimensionId
+            .available(self.api)
+            .then(|| unsafe { (self.api.dimension_id)(self.raw).str() })
+            .filter(|id| !id.is_empty())
+    }
+
+    pub fn is_thundering(self) -> bool {
+        // SAFETY: the optional field is size-checked and the world is borrowed.
+        WorldExtension::Weather.available(self.api) && unsafe { (self.api.is_thundering)(self.raw) }
+    }
+
     pub fn id(self) -> usize {
         self.raw as usize
     }

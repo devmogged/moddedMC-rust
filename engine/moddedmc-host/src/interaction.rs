@@ -12,7 +12,7 @@ use pumpkin_core::{
 };
 use pumpkin_data::{
     Block, BlockDirection, data_component::DataComponent, data_component_impl::CustomDataImpl,
-    item_stack::ItemStack,
+    item::Item, item_stack::ItemStack,
 };
 use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use pumpkin_util::{
@@ -36,6 +36,10 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     give,
     on_player_will_destroy: crate::content::on_player_will_destroy,
     on_redstone: crate::content::on_redstone,
+    on_use_mob: crate::mob_ai::on_use_mob,
+    on_melee_damage: crate::content::on_melee_damage,
+    on_use_item: crate::content::on_use_item,
+    on_player_placed: crate::content::on_player_placed,
 };
 
 /// The `custom_data` key that holds a mod's bytes on its item stacks.
@@ -44,6 +48,44 @@ const DATA_KEY: &str = "moddedmc:data";
 struct ItemUse;
 
 impl ItemBehaviour for ItemUse {
+    fn use_content_item(
+        &self,
+        item: &Item,
+        player: &Player,
+        yaw: f32,
+        pitch: f32,
+        hand: Hand,
+    ) -> bool {
+        let Some(callback) = crate::content::use_item_callback(item.id) else {
+            return false;
+        };
+        let inventory = player.inventory();
+        let mut stack = inventory.get_stack_in_hand(hand);
+        if stack.item.id != item.id || stack.is_empty() {
+            return false;
+        }
+        let world = player.world();
+        let entity: &dyn EntityBase = player;
+        let context = abi::UseItem {
+            item: Str::from(item.registry_key),
+            yaw,
+            pitch,
+        };
+        // SAFETY: the stack is a local copy and the world, player and context outlive the call.
+        let result = unsafe {
+            callback(
+                ptr::from_ref(world.as_ref()).cast(),
+                ptr::from_ref(&entity).cast(),
+                ptr::from_mut(&mut stack).cast(),
+                &raw const context,
+            )
+        };
+        if matches!(result, abi::USE_SUCCESS | abi::USE_CONSUME) {
+            inventory.set_stack_in_hand(hand, stack);
+        }
+        result != abi::USE_PASS
+    }
+
     fn use_on_block(
         &self,
         item: &mut ItemStack,
@@ -89,6 +131,26 @@ impl ItemBehaviour for ItemUse {
             abi::USE_CONSUME => BlockActionResult::Consume,
             abi::USE_FAIL => BlockActionResult::Fail,
             _ => BlockActionResult::Pass,
+        }
+    }
+
+    fn modify_melee_damage(&self, item: &Item, target: &dyn EntityBase, damage: f32) -> f32 {
+        let Some(callback) = crate::content::melee_damage_callback(item.id) else {
+            return damage;
+        };
+        let kind = crate::mobs::registered_kind(target).unwrap_or("");
+        // SAFETY: both IDs are borrowed for this synchronous call.
+        let adjusted = unsafe {
+            callback(
+                Str::new(item.registry_key.as_bytes()),
+                Str::new(kind.as_bytes()),
+                damage,
+            )
+        };
+        if adjusted.is_finite() && adjusted >= 0.0 {
+            adjusted
+        } else {
+            damage
         }
     }
 
@@ -268,6 +330,37 @@ pub fn use_block(
             ptr::from_ref(world).cast(),
             ptr::from_ref(&entity).cast(),
             stack.cast(),
+            context,
+        )
+    };
+    HAND_USE.set(previous);
+    result
+}
+
+/// Vanilla `Mob.mobInteract` for a mod mob. `stack` is a copy of the stack in `hand`, which the
+/// caller writes back.
+pub fn use_mob(
+    callback: abi::UseMobFn,
+    world: &World,
+    player: &Player,
+    (stack, hand): (&mut ItemStack, Hand),
+    mob: &dyn EntityBase,
+    context: &abi::UseMob,
+) -> i32 {
+    let entity: &dyn EntityBase = player;
+    let stack = ptr::from_mut(stack);
+    let previous = HAND_USE.replace(Some(HandUse {
+        player: ptr::from_ref(player),
+        hand,
+        stack,
+    }));
+    // SAFETY: the world, player, stack, mob and context outlive this synchronous callback.
+    let result = unsafe {
+        callback(
+            ptr::from_ref(world).cast(),
+            ptr::from_ref(&entity).cast(),
+            stack.cast(),
+            ptr::from_ref(&mob).cast(),
             context,
         )
     };
