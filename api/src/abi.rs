@@ -1722,6 +1722,8 @@ pub struct MobsV1 {
     /// unknown, or `player` isn't a player.
     pub award_advancement:
         unsafe extern "C" fn(player: EntityRef, advancement: Str, criterion: Str) -> bool,
+    /// Entity id of the villager carrier's current trading player, or -1 if none.
+    pub trading_player: unsafe extern "C" fn(mob: EntityRef) -> i32,
 }
 
 /// A mod mob dying; the entity is still in the world.
@@ -1870,7 +1872,8 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobsV1, add_spawn), 160);
         assert_eq!(offset_of!(MobsV1, open_trades), 168);
         assert_eq!(offset_of!(MobsV1, award_advancement), 176);
-        assert_eq!(size_of::<MobsV1>(), 184);
+        assert_eq!(offset_of!(MobsV1, trading_player), 184);
+        assert_eq!(size_of::<MobsV1>(), 192);
         assert_eq!(offset_of!(SpawnDefinition, weight), 48);
         assert_eq!(size_of::<SpawnDefinition>(), 64);
         assert_eq!(offset_of!(SpawnCheck, biome), 32);

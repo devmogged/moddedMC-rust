@@ -190,6 +190,8 @@ pub enum MobsExtension {
     Trading,
     /// `Mobs::award_advancement`.
     Advancements,
+    /// `Mobs::trading_player`.
+    TradingPlayer,
 }
 
 /// Where a spawn entry's mob can appear (vanilla `SpawnPlacementTypes`).
@@ -335,6 +337,10 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, award_advancement),
                 "moddedmc:mobs.advancements",
             ),
+            MobsExtension::TradingPlayer => (
+                std::mem::offset_of!(abi::MobsV1, trading_player),
+                "moddedmc:mobs.trading_player",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -412,6 +418,17 @@ impl Mobs {
                 abi::Str::new(criterion.as_bytes()),
             )
         }
+    }
+
+    /// The current trading player's entity id, if the carrier is a villager and has a trader.
+    /// Returns None on hosts without `MobsExtension::TradingPlayer`.
+    pub fn trading_player(self, mob: Entity<'_>) -> Option<i32> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, trading_player))?;
+        // SAFETY: the size is checked and the entity is live for the call.
+        let id = unsafe { ((&raw const (*api).trading_player).read())(mob.raw()) };
+        (id >= 0).then_some(id)
     }
 
     /// Hear deaths for one registered mob kind. Different kinds can have

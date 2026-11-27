@@ -20,6 +20,7 @@ mod discs;
 mod eggs;
 mod flight;
 mod ivy;
+mod ivy_inventory;
 mod ivy_trades;
 mod nucleus;
 mod roost;
@@ -119,6 +120,7 @@ impl Mod for SaintsDragons {
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::NaturalSpawns)?;
         mobs.require_extension(MobsExtension::Trading)?;
+        mobs.require_extension(MobsExtension::TradingPlayer)?;
         let _ = MOBS.set(mobs);
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;
@@ -131,6 +133,7 @@ impl Mod for SaintsDragons {
         interaction.require_extension(InteractionExtension::PlayerPlaced)?;
         codex::require()?;
         ivy::require()?;
+        ivy_inventory::require()?;
         nucleus::require()?;
         interaction.require_extension(InteractionExtension::PlayerWillDestroy)?;
         let _ = INTERACTION.set(interaction);
@@ -362,6 +365,7 @@ impl Mod for SaintsDragons {
 }
 
 fn tick(world: content::World<'_>, time: u64, events: &[content::ContentEvent]) {
+    ivy::tick_pending_trades(world);
     crucible::tick(world, events);
     nucleus::tick(world, time, events);
     eggs::tick(world, events);

@@ -1,0 +1,43 @@
+# Saint's Dragons 0.9.88: closing Ivy's trading screen resumes the exact dialogue node,
+# rather than losing the selected conversation or reopening the initial greeting.
+mods target\mods\saints-dragons-ivy\saints-dragons.mmc
+start
+wait 1
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1026.5 224 1027.5 0 0
+cmd forceload add 1025 1025
+wait 3
+cmd fill 1024 223 1024 1038 223 1038 minecraft:stone
+cmd fill 1024 224 1024 1038 232 1038 minecraft:air
+wait 3
+cmd item replace entity tester hotbar.0 with saintsdragons:ivy_the_merchant_spawn_egg
+wait 0.5
+bot use 1027 223 1026 up
+wait 0.5
+cmd execute at tester run data merge entity @e[type=minecraft:villager,limit=1,sort=nearest] {NoAI:1b,Tags:["ivy_probe"]}
+cmd item replace entity tester hotbar.0 with minecraft:air
+wait 0.5
+bot use-entity villager 1027.5 224 1026.5 main
+await 5 \[bot\] dialog: .*Ivy the Merchant
+# intro -> c_trader -> c_trade_straight (open_trade) -> trading GUI.
+bot click saintsdragons:ivy/1/2
+await 5 \[bot\] dialog: .*Ivy the Merchant
+bot click saintsdragons:ivy/2/1
+await 5 \[bot\] dialog: .*Ivy the Merchant
+bot click saintsdragons:ivy/3/0
+wait 0.75
+cmd data get entity @e[tag=ivy_probe,limit=1]
+wait 0.5
+expect Offers: \{Recipes:
+# Closing the villager GUI should resume first_meeting/anchor_intro within three ticks.
+bot inventory-close
+await 5 \[bot\] dialog: .*Ivy the Merchant
+# The resumed target is anchor_intro, whose first choice opens anchor_name_select.
+bot click saintsdragons:ivy/4/0
+await 5 \[bot\] dialog: .*Ivy the Merchant
+reject \[bot\] error:|panicked
+bot quit
+stop

@@ -81,15 +81,40 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     match key {
         IDLE_LOOK => idle_look(phase, world, mob),
+        GROUND_WANDER
+            if phase != goal_phase::STOP
+                && crate::MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some(crate::ivy::KIND)
+                && crate::MOB_AI
+                    .get()
+                    .is_some_and(|ai| ai.target(mob).is_some()) =>
+        {
+            false
+        }
         GROUND_WANDER => ground_wander(phase, mob),
         crate::combat::TARGETING => crate::combat::targeting(phase, world, mob),
         crate::combat::GROUND_COMBAT => crate::combat::ground_combat(phase, world, mob),
         crate::taming::RIDE_OR_SIT => crate::taming::ride_or_sit(phase, world, mob),
+        crate::taming::FOLLOW
+            if phase != goal_phase::STOP
+                && crate::MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some(crate::ivy::KIND)
+                && crate::MOB_AI
+                    .get()
+                    .is_some_and(|ai| ai.target(mob).is_some()) =>
+        {
+            false
+        }
         crate::taming::FOLLOW => crate::taming::follow(phase, world, mob),
         crate::flight::GOAL => crate::flight::goal(phase, world, mob),
         crate::roost::GOAL => crate::roost::goal(phase, world, mob),
         crate::swarm::WANDER => crate::swarm::wander(phase, world, mob),
-        crate::roster::AMBIENT => crate::roster::ambient(phase, world, mob),
+        crate::roster::AMBIENT => {
+            if phase == goal_phase::TICK
+                && crate::MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some(crate::ivy::KIND)
+            {
+                crate::ivy::tick_combat(world, mob);
+            }
+            crate::roster::ambient(phase, world, mob)
+        }
         crate::stun::GOAL => crate::stun::goal(phase, world, mob),
         crate::breed::GOAL => crate::breed::goal(phase, world, mob),
         crate::wild::GOAL => crate::wild::goal(phase, world, mob),

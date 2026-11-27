@@ -61,6 +61,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     add_spawn,
     open_trades,
     award_advancement,
+    trading_player,
 };
 
 pub static MOB_LOOT: abi::MobLootV1 = abi::MobLootV1 {
@@ -811,6 +812,18 @@ unsafe extern "C" fn open_trades(mob: EntityRef, player: EntityRef, offers: Str)
     }
     villager.open_trading_screen(&player);
     true
+}
+
+unsafe extern "C" fn trading_player(raw: EntityRef) -> i32 {
+    use pumpkin_core::entity::passive::villager::VillagerEntity;
+    // SAFETY: the entity is live for the callback.
+    let Some(mob) = (unsafe { entity(raw) }).and_then(EntityBase::get_mob) else {
+        return -1;
+    };
+    if mob.cast_any().downcast_ref::<VillagerEntity>().is_none() {
+        return -1;
+    }
+    mob.get_trading_player().map_or(-1, |player| player.entity_id())
 }
 
 unsafe extern "C" fn award_advancement(
