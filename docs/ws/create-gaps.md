@@ -78,6 +78,18 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   crash-atomic (see issue #50). Package throwing, entity physics, managed address
   screens, automation extraction, port/chain transport, stock requests, gauges,
   table cloths and shopping workflows still need implementation and validation.
+- Port inventory slice: 257 additional states (one Frogport and 16 states
+  per dyed Postbox), 18 package slots, full-stack NBT with sparse slot indices,
+  address-aware automation insertion and Frogport extraction, managed inventory
+  and separate guarded address editor. Frogports export matching packages to the
+  inventory below, retaining the exact payload when blocked and retrying on the
+  lazy tick. Fresh/restart scenarios cover packaging, manual pickup/unpacking,
+  port insertion, payload persistence and blocked export recovery. The SDK currently supports one native
+  output block per mod; all Postbox output registrations require generic
+  multi-block support. The standalone text protocol rejects wildcard input,
+  and the managed inventory protocol lacks integrated text fields. Target
+  connections, adjacent outbound pulling, animations and train mail delivery
+  remain pending. Total logistics state allocation: 293 of 1,200.
 
 - Crafting, stonecutting and block loot follow the missing IDs above. The palette pass includes
   recipes whose ingredients, tags and results resolve today. Optional cross-mod inputs still

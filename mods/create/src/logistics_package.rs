@@ -221,7 +221,8 @@ pub(crate) fn match_address(package: &str, filter: &str) -> bool {
 }
 
 pub(crate) fn matches_filter(sample: &Value, stack: &Value, exact: bool) -> bool {
-    let filter = address(sample);
+    let configured = crate::logistics_config::filter_address(sample);
+    let filter = configured.as_deref().unwrap_or_else(|| address(sample));
     if filter.trim().is_empty() && same_item(sample, stack, exact) {
         return true;
     }

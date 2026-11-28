@@ -13,6 +13,16 @@ Run these checks with the official client and the server resource pack.
 - Send fragmented orders through a Re-Packager. Expect incomplete orders to remain
   in the input chest, completed orders to emerge in packages with their original
   destination, and recipe packages to preserve their grid layout.
+- Place a Frogport and each dyed Postbox. Check the released models, horizontal
+  facing and Postbox waterlogging. Open the 18-slot inventory: packages can move
+  in either direction by hand, ordinary items cannot, and closing and reopening
+  retains the complete payload. Restart and repeat.
+- Sneak-use a port with an empty hand to open the interim configuration screen.
+  Enter an address, save, reopen, clear it, and switch send/receive mode. Use
+  a Package Filter in the air and repeat the address edit; move the original
+  filter away before confirming to test rejection of a stale edit. This is a
+  separate configuration screen, not the released integrated inventory GUI;
+  wildcard entry, connected-target display and animation remain pending.
 
 ## Mounted Mechanical Saw (`db90e12`)
 

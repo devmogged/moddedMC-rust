@@ -83,9 +83,11 @@ mod kinetics;
 mod large_water_wheel;
 mod list_filter;
 mod logistics_address;
+mod logistics_config;
 mod logistics_order;
 mod logistics_package;
 mod logistics_packager;
+mod logistics_port;
 mod manual_application;
 mod metal_ladder;
 mod millstone;
@@ -241,7 +243,10 @@ impl Mod for Create {
         let _ = ITEMS.set(items::require()?);
         experience_materials::require()?;
         logistics_package::require()?;
+        logistics_config::require()?;
+        logistics_port::require(content)?;
         let entities = entities::require()?;
+        entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::Data)?;
         entities.require_extension(EntitiesExtension::MayBuild)?;
@@ -371,21 +376,31 @@ impl Mod for Create {
         placard::register(*content, registry)?;
         nixie_tube::register(*content, registry)?;
         logistics_packager::register(*content, registry)?;
+        logistics_port::register(*content, registry)?;
+        let input_blocks: Vec<_> = [
+            crafter::ID,
+            belt_tunnel::ID,
+            belt_tunnel::BRASS,
+            item_vault::ID,
+            creative_crate::ID,
+            logistics_packager::PACKAGER,
+            logistics_packager::REPACKAGER,
+        ]
+        .into_iter()
+        .chain(logistics_port::blocks())
+        .collect();
         ITEM_INPUT
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
-            .register(
+            .register(registry, &input_blocks, receive_item)?;
+        ITEM_INPUT
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .register_output(
                 registry,
-                &[
-                    crafter::ID,
-                    belt_tunnel::ID,
-                    belt_tunnel::BRASS,
-                    item_vault::ID,
-                    creative_crate::ID,
-                    logistics_packager::PACKAGER,
-                    logistics_packager::REPACKAGER,
-                ],
-                receive_item,
+                logistics_port::FROG,
+                18,
+                extract_item,
             )?;
         ITEM_INPUT
             .get()
@@ -394,7 +409,7 @@ impl Mod for Create {
                 registry,
                 item_vault::ID,
                 item_vault::HOST_OUTPUT_SLOTS,
-                item_vault::extract,
+                extract_item,
             )?;
         depot::register(*content, registry)?;
         deployer::register(*content, registry)?;
@@ -557,6 +572,10 @@ impl Mod for Create {
                 )?;
         }
         Ok(())
+    }
+
+    fn menu_click(&self, player: moddedmc_api::Player<'_>, action: &str) {
+        logistics_config::click(&player, action);
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
@@ -1210,6 +1229,7 @@ fn states() -> Option<&'static StateIds> {
         placard::add_states(content, &mut ids);
         nixie_tube::add_states(content, &mut ids);
         logistics_packager::add_states(content, &mut ids);
+        logistics_port::add_states(content, &mut ids);
         ids.add(content, fluids::item_drain::ID, "", None);
         chute::add_states(content, &mut ids);
         funnel::add_states(content, &mut ids);
@@ -1309,6 +1329,9 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
     }
     let states = states()?;
     if let Some(state) = logistics_packager::place(&args) {
+        return Some(state);
+    }
+    if let Some(state) = logistics_port::place(&args) {
         return Some(state);
     }
     if states.links.contains_key(&args.state) {
@@ -2027,6 +2050,7 @@ impl Level for WorldLevel<'_> {
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     let Some(states) = states() else { return };
     logistics_packager::tick(world, time, events);
+    logistics_port::tick(world, time, events);
     with_world(world, |kinetics| {
         let mut level = WorldLevel { world, states };
         let mut gantry_changed = false;
@@ -2383,6 +2407,7 @@ fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
 
 fn content_replaced(world: World<'_>, event: &ContentEvent) {
     logistics_packager::replaced(world, event);
+    logistics_port::replaced(world, event);
     fluids::tank_connectivity::replaced(world, event);
     basin::replaced(world, event);
     item_vault::replaced(world, event);
@@ -2438,6 +2463,9 @@ fn validate_kinetic_placement(context: &UseOnBlock<'_>) -> UseResult {
 }
 
 fn receive_item(offer: item_input::Offer<'_>) -> u32 {
+    if let Some(accepted) = logistics_port::receive_item(&offer) {
+        return accepted;
+    }
     if let Some(accepted) = logistics_packager::receive_item(&offer) {
         return accepted;
     }
@@ -2457,6 +2485,7 @@ fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
         list_filter::ID => list_filter::use_item(context),
         attribute_filter::ID => attribute_filter::use_item(context),
         experience_materials::NUGGET => experience_materials::use_item(context),
+        logistics_package::FILTER => logistics_config::filter_use(context),
         id if logistics_package::is_package(id) => logistics_package::item_use(context),
         _ => sandpaper::item_use(context),
     }
@@ -2554,6 +2583,9 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 
 /// `useItemOn` for the mod's blocks.
 fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
+    if let Some(result) = logistics_port::use_block(context) {
+        return result;
+    }
     if let Some(result) = logistics_packager::use_block(context) {
         return result;
     }

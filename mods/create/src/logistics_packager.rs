@@ -840,7 +840,14 @@ pub(crate) fn use_block(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     if !save(context.world, context.position, &next) {
         return Some(BlockUseResult::Fail);
     }
-    if !context.give(&bytes) {
+    // Empty stacks can be represented by air with a nonzero raw count.
+    // Use the actual serialized hand rather than the count alone.
+    let delivered = if context.with_item && held.is_none() {
+        context.stack.write(&bytes)
+    } else {
+        context.give(&bytes)
+    };
+    if !delivered {
         let _ = save(context.world, context.position, &data);
         return Some(BlockUseResult::Fail);
     }
