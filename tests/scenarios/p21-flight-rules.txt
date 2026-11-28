@@ -25,11 +25,9 @@ await-cmd 10 ^Test passed && execute if entity @e[tag=flight_probe,nbt={NoGravit
 # Grounded opponent: allow tactical commitment, landing search and recovery.
 cmd tp @e[tag=flight_target,limit=1] 1025.5 100 1045.5
 cmd data merge entity @e[tag=flight_target,limit=1] {NoGravity:0b}
-wait 20
-cmd data get entity @e[tag=flight_probe,limit=1] Pos
-await 10 ^Ravager has the following entity data: \[
+await-cmd 45 ^Test passed && execute if entity @e[tag=flight_probe,nbt={OnGround:1b},limit=1] unless entity @e[tag=flight_probe,nbt={NoGravity:1b},limit=1]
 cmd kill @e[tag=flight_target]
-await-cmd 20 ^Test passed && execute if entity @e[tag=flight_probe,limit=1] unless entity @e[tag=flight_probe,nbt={NoGravity:1b},limit=1]
+await-cmd 20 ^Test passed && execute if entity @e[tag=flight_probe,nbt={OnGround:1b},limit=1] unless entity @e[tag=flight_probe,nbt={NoGravity:1b},limit=1]
 cmd kill @e[tag=flight_probe]
 reject (?i)panic|panicked
 bot quit
