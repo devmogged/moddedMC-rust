@@ -1036,6 +1036,21 @@ unsafe extern "C" fn debug_goals(raw: abi::EntityRef, out: abi::Sink) -> bool {
     true
 }
 
+unsafe extern "C" fn mob_experience_reward(raw: abi::EntityRef) -> u32 {
+    // SAFETY: entity is borrowed for this call.
+    unsafe { crate::content::entity(raw) }
+        .filter(|entity| entity.get_mob().is_some())
+        .map_or(0, |entity| entity.get_experience_reward(None))
+}
+
+unsafe extern "C" fn experience_orb_value(raw: abi::EntityRef) -> u32 {
+    use pumpkin_core::entity::experience_orb::ExperienceOrbEntity;
+    // SAFETY: entity is borrowed for this call.
+    unsafe { crate::content::entity(raw) }
+        .and_then(|entity| entity.cast_any().downcast_ref::<ExperienceOrbEntity>())
+        .map_or(0, ExperienceOrbEntity::pickup_value)
+}
+
 pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     size: size_of::<abi::EffectsV1>(),
     play_sound,
@@ -1062,6 +1077,8 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     debug_allowed,
     debug_ground_path,
     debug_goals,
+    mob_experience_reward,
+    experience_orb_value,
 };
 
 #[cfg(test)]

@@ -2945,6 +2945,57 @@ fn weapon_enchantment(world: World<'_>, ivy: Entity<'_>, name: &str) -> u32 {
     }
 }
 
+/// Java Mending chooses randomly from every damaged enchanted inventory stack,
+/// repairing two durability per XP (integer division when accounting for XP).
+fn apply_mending(world: World<'_>, ivy: Entity<'_>, xp: u32) -> u32 {
+    if !taming::is_tamed(ivy) || xp == 0 { return xp; }
+    let mut remaining = xp;
+    let saved = consume_inventory(world, ivy, |slots| {
+        let mut candidates: Vec<_> = slots.iter().enumerate().filter_map(|(i, slot)| {
+            let bytes = slot.as_deref()?;
+            let Value::Int(damage) = component(bytes, "minecraft:damage")? else { return None };
+            let Value::Compound(levels) = component(bytes, "minecraft:enchantments")? else { return None };
+            (damage > 0 && matches!(levels.get("minecraft:mending"), Some(Value::Int(level)) if *level > 0))
+                .then_some((i, damage))
+        }).collect();
+        let mut changed = false;
+        while remaining > 0 && !candidates.is_empty() {
+            let (i, damage) = candidates.swap_remove(crate::ai::random(candidates.len() as u64) as usize);
+            let repair = (damage as u32).min(remaining.saturating_mul(2));
+            let Some(bytes) = slots[i].as_deref() else { continue };
+            let Ok(mut stack) = fastnbt::from_bytes::<Compound>(bytes) else { continue };
+            let Value::Compound(components) = stack.entry("components".into())
+                .or_insert_with(|| Value::Compound(Compound::new())) else { continue };
+            components.insert("minecraft:damage".into(), Value::Int(damage - repair as i32));
+            let Ok(bytes) = fastnbt::to_bytes(&stack) else { continue };
+            slots[i] = Some(bytes);
+            remaining -= repair / 2;
+            changed = true;
+        }
+        changed
+    });
+    if saved.is_some() { remaining } else { xp }
+}
+
+pub fn experience_tick(world: World<'_>, ivy: Entity<'_>) {
+    if !taming::is_tamed(ivy) || ivy.age().unwrap_or(0) % 5 != 0 { return; }
+    let (Some(entities), Some(effects), Some(mobs), Some(body)) =
+        (ENTITIES.get(), EFFECTS.get(), MOBS.get(), ivy.body()) else { return };
+    for id in entities.entities_in(world, body.min.map(|v| v - 1.0), body.max.map(|v| v + 1.0), ivy.id()) {
+        entities.with_entity(world, id, |orb| {
+            let xp = effects.experience_orb_value(orb);
+            if xp == 0 { return; }
+            let Some(view) = orb.view() else { return };
+            let remaining = apply_mending(world, ivy, xp);
+            if remaining == xp { return; }
+            if orb.discard() {
+                if remaining > 0 { mobs.award_experience(world, view.position, remaining); }
+                effects.play_sound(world, view.position, "minecraft:entity.experience_orb.pickup", SOUND_NEUTRAL, 0.1, 0.9);
+            }
+        });
+    }
+}
+
 /// Successful sword attacks wear the actual persisted equipment, preserving components.
 fn wear_weapon(world: World<'_>, ivy: Entity<'_>) {
     consume_inventory(world, ivy, |slots| {
@@ -3078,12 +3129,20 @@ fn impact(
         } else {
             hit.damage
         };
-        if ai.attack(world, ivy, id, damage) && hit.sword {
+        let damaged = ai.attack(world, ivy, id, damage);
+        if damaged && hit.sword {
             let fire_aspect = weapon_enchantment(world, ivy, "minecraft:fire_aspect");
             if fire_aspect > 0 {
                 mobs.set_on_fire(target, fire_aspect.saturating_mul(80));
             }
             wear_weapon(world, ivy);
+        }
+        if damaged && target.flags() & ENTITY_ALIVE == 0
+            && let Some(effects) = EFFECTS.get()
+        {
+            let xp = effects.mob_experience_reward(target);
+            let remaining = apply_mending(world, ivy, xp);
+            if remaining > 0 { mobs.award_experience(world, view.position, remaining); }
         }
         let delta = flight::offset(view.position, from.position);
         if delta[0].hypot(delta[2]) > 0.01 {

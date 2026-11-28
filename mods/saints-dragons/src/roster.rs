@@ -884,6 +884,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if name == crate::ivy::SPECIES {
         crate::ivy::downed_tick(world, mob);
         crate::ivy::target_tick(world, mob);
+        crate::ivy::experience_tick(world, mob);
     }
     let volitans_clip = (name == "volitans")
         .then(|| crate::combat_volitans::ambient(world, mob))

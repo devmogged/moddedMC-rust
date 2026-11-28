@@ -101,6 +101,18 @@ impl Effects {
         unsafe { ((&raw const (*api).debug_goals).read())(mob.raw(), sink) }.then_some(bytes)
     }
 
+    pub fn mob_experience_reward(self, mob: Entity<'_>) -> u32 {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, mob_experience_reward)) else { return 0 };
+        // SAFETY: checked prefix; the entity is borrowed for this call.
+        unsafe { ((&raw const (*api).mob_experience_reward).read())(mob.raw()) }
+    }
+
+    pub fn experience_orb_value(self, orb: Entity<'_>) -> u32 {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, experience_orb_value)) else { return 0 };
+        // SAFETY: checked prefix; the entity is borrowed for this call.
+        unsafe { ((&raw const (*api).experience_orb_value).read())(orb.raw()) }
+    }
+
     pub fn require_active_effects(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(offset_of!(abi::EffectsV1, entity_chatter))

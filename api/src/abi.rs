@@ -1693,6 +1693,10 @@ pub struct EffectsV1 {
     pub debug_ground_path: unsafe extern "C" fn(EntityRef, Sink) -> bool,
     /// Read the native registered goal states without invoking their callbacks.
     pub debug_goals: unsafe extern "C" fn(EntityRef, Sink) -> bool,
+    /// Vanilla experience reward for a killed mob (zero for non-mobs).
+    pub mob_experience_reward: unsafe extern "C" fn(EntityRef) -> u32,
+    /// Value of a live experience orb after its pickup grace period, or zero.
+    pub experience_orb_value: unsafe extern "C" fn(EntityRef) -> u32,
 }
 
 /// A pending mob effect, before it is stored or applied.
@@ -1732,7 +1736,9 @@ fn effects_v1_layout() {
     assert_eq!(offset_of!(EffectsV1, debug_allowed), 176);
     assert_eq!(offset_of!(EffectsV1, debug_ground_path), 184);
     assert_eq!(offset_of!(EffectsV1, debug_goals), 192);
-    assert_eq!(size_of::<EffectsV1>(), 200);
+    assert_eq!(offset_of!(EffectsV1, mob_experience_reward), 200);
+    assert_eq!(offset_of!(EffectsV1, experience_orb_value), 208);
+    assert_eq!(size_of::<EffectsV1>(), 216);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
     assert_eq!(offset_of!(ParticleOptions, block_state), 20);
