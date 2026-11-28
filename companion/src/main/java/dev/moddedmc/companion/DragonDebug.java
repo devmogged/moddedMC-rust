@@ -98,6 +98,41 @@ public final class DragonDebug {
             previous = p;
         }
     }
+    private static double angle(double[] p, double distance, boolean retained, boolean vertical) {
+        double end = p[1] / (p[1] + p[0]);
+        double blend = Math.clamp((p[1] / (p[1] + distance) - end) / (1 - end), 0, 1);
+        int index = vertical ? 4 : 2;
+        return Math.min(vertical ? 89 : 150, p[index+1] + blend*(p[index]-p[index+1]) + (retained ? 12 : 0));
+    }
+    private static Vec3 point(Vec3 eye, Vec3 forward, Vec3 right, Vec3 up, double distance, double yaw, double pitch) {
+        double y = Math.toRadians(yaw), p = Math.toRadians(pitch);
+        return eye.add(forward.scale(Math.cos(y)*Math.cos(p)*distance))
+            .add(right.scale(Math.sin(y)*Math.cos(p)*distance)).add(up.scale(Math.sin(p)*distance));
+    }
+    private static void boundary(Vec3 eye, Vec3 forward, JsonElement profile, boolean retained, int color) {
+        if (profile == null || !profile.isJsonArray() || profile.getAsJsonArray().size()!=6) return;
+        double[] p = new double[6];
+        for (int i=0;i<6;i++) p[i]=profile.getAsJsonArray().get(i).getAsDouble();
+        Vec3 right = new Vec3(forward.z,0,-forward.x);
+        right = right.lengthSqr()<1e-6 ? new Vec3(1,0,0) : right.normalize();
+        Vec3 up=forward.cross(right).normalize();
+        for (int depth=1;depth<=8;depth++) {
+            double d=p[0]*depth/8, previous=p[0]*(depth-1)/8;
+            double h=angle(p,d,retained,false), v=angle(p,d,retained,true);
+            if (depth%2==0) for (int step=0;step<24;step++) {
+                double a=-1+step/12.0, b=-1+(step+1)/12.0;
+                for (int side : new int[]{-1,1}) {
+                    line(point(eye,forward,right,up,d,a*h,side*v),point(eye,forward,right,up,d,b*h,side*v),color);
+                    line(point(eye,forward,right,up,d,side*h,a*v),point(eye,forward,right,up,d,side*h,b*v),color);
+                }
+            }
+            for (int yaw=-1;yaw<=1;yaw++) for (int pitch=-1;pitch<=1;pitch++) {
+                if (yaw==0 && pitch==0) continue;
+                line(point(eye,forward,right,up,previous,yaw*angle(p,previous,retained,false),pitch*angle(p,previous,retained,true)),
+                    point(eye,forward,right,up,d,yaw*h,pitch*v),color);
+            }
+        }
+    }
     public static void drawGizmos() {
         try {
             if (path != null) {
@@ -112,8 +147,12 @@ public final class DragonDebug {
                 int layers = vision.get("layers").getAsInt();
                 var eye = vec(vision.get("eye")); var forward = vec(vision.get("forward"));
                 var memory = object(vision.get("memory"));
-                if ((layers & 1) != 0 && eye != null && forward != null)
-                    line(eye,eye.add(forward.scale(8)),0xFF55FFFF);
+                if ((layers & 1) != 0 && eye != null && forward != null) {
+                    marker(eye,0xFF35E7EB);
+                    line(eye,eye.add(forward.scale(4)),0xFFFFFFFF);
+                    boundary(eye,forward,vision.get("profile"),false,0xFF35E7EB);
+                    boundary(eye,forward,vision.get("profile"),true,0xFF477EFF);
+                }
                 if ((layers & 2) != 0) line(eye,vec(vision.get("target")),vision.has("visible") && !vision.get("visible").isJsonNull() && vision.get("visible").getAsBoolean() ? 0xFF55FF55 : 0xFFFF5555);
                 if ((layers & 4) != 0) {
                     marker(vec(object(memory.get("track")).get("position")),0xFFFFAA00);
@@ -131,8 +170,8 @@ public final class DragonDebug {
         if (brain == null) return;
         var font = Minecraft.getInstance().font;
         int y=8;
-        graphics.fill(5,5,Math.min(310,graphics.guiWidth()-5),95,0xB0101218);
-        for (var key : List.of("name","entity","hunger","hunting","tamed","target","navigating","flying")) {
+        graphics.fill(5,5,Math.min(310,graphics.guiWidth()-5),155,0xB0101218);
+        for (var key : List.of("name","entity","activity","sleep","order","hunger","hunting","tamed","target","navigating","flying","path","searching","visited")) {
             graphics.text(font,key+": "+brain.get(key),10,y,0xFFFFFFFF,true);
             y+=10;
         }

@@ -32,6 +32,19 @@ fn send(world: World<'_>, player: i32, data: Value) {
     }
 }
 
+// range, near distance, near/far horizontal and near/far vertical half angles.
+fn vision_profile(kind: &str) -> [f64; 6] {
+    match kind.strip_prefix("saintsdragons:").unwrap_or(kind) {
+        "cindervane" => [56., 10., 110., 50., 85., 55.],
+        "ignivorus" => [128., 18., 110., 50., 85., 55.],
+        "raevyx" => [84., 12., 110., 50., 85., 55.],
+        "volitans" => [64., 12., 110., 50., 85., 55.],
+        "nulljaw" => [16., 4., 110., 45., 80., 45.],
+        "stegonaut" => [24., 6., 110., 45., 80., 45.],
+        _ => [48., 8., 110., 45., 80., 45.],
+    }
+}
+
 pub fn command(tag: u64, command: &Command<'_>) -> Option<i32> {
     if tag != SELECT && tag != OFF && !(LAYER..LAYER+10).contains(&tag) { return None; }
     let result = command.player.as_ref().and_then(|player| player.with_entity_context(|world, entity| {
@@ -104,13 +117,23 @@ pub fn tick(world: World<'_>, time: u64) {
                     let forward = [-yaw.sin()*pitch.cos(), -pitch.sin(), yaw.cos()*pitch.cos()];
                     let route = flight_route::debug_snapshot(dragon);
                     let memory = senses::debug_snapshot(dragon);
+                    let kind = mobs.kind(mob).unwrap_or("");
+                    let profile = vision_profile(kind);
+                    let activity = if roost_sleep(dragon).is_some() { "sleep" }
+                        else if target.is_some() { "fight" }
+                        else if hunt::active(dragon) { "hunt" }
+                        else if mob.vehicle().is_some() { "passenger" }
+                        else if flight::active(dragon) { "flight" }
+                        else { taming::order_name(mob) };
                     send(world,id,json!({"type":"brain","entity":dragon,"name":mobs.kind(mob),"time":time,
                         "hunger":hunger::level(mob),"maxHunger":hunger::MAX,"hunting":hunt::active(dragon),
                         "tamed":taming::is_tamed(mob),"target":target,"navigating":ai.navigating(mob),
-                        "flying":flight::active(dragon),"grounded":v.on_ground}));
+                        "flying":flight::active(dragon),"grounded":v.on_ground,
+                        "activity":activity,"sleep":roost_sleep(dragon),"order":taming::order_name(mob),
+                        "path":route.get("mode"),"searching":route.get("searching"),"visited":route.get("visited")}));
                     send(world,id,json!({"type":"path","entity":dragon,"position":v.position,"route":route}));
                     send(world,id,json!({"type":"vision","entity":dragon,"layers":selection.layers,
-                        "eye":eye,"forward":forward,"target":target_pos,"visible":visible,"memory":memory}));
+                        "eye":eye,"forward":forward,"profile":profile,"target":target_pos,"visible":visible,"memory":memory}));
                 });
             }
             if !valid {
@@ -119,6 +142,10 @@ pub fn tick(world: World<'_>, time: u64) {
             }
         });
     }
+}
+
+fn roost_sleep(id: i32) -> Option<&'static str> {
+    crate::roost::sleep_clip(id)
 }
 
 pub fn ability_box(world: World<'_>, mob: Entity<'_>, min: [f64;3], max: [f64;3], color: u32) {
