@@ -57,7 +57,7 @@ The agent listens on loopback and on its tailnet address only, never on `0.0.0.0
 
 Stats come from the server itself: pack servers started with `MODDEDMC_STATS=1` write `stats.json` every two seconds (`engine/moddedmc-host/src/live_stats.rs`). The agent never polls with game commands.
 
-The server list also reports `update_pending`: true for a running managed server when the executable it would start next differs from its launch file (path, size or modification time). Installing a new runtime swaps a freshly written executable into place; the agent checks only file metadata when polling and clears the flag after restarting. Stopped or external servers and older agent responses default to false.
+The server list also reports `update_pending`: true for a running managed server when the executable it would start next differs from its launch file (size or modification time). Installing a new runtime swaps a freshly written executable into place; the agent checks only file metadata when polling and clears the flag after restarting. Stopped or external servers and older agent responses default to false.
 
 ## Install
 

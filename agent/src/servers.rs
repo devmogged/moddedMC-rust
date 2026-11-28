@@ -95,15 +95,13 @@ struct Running {
 // cached digest if runtime installation starts preserving timestamps.
 #[derive(PartialEq, Eq)]
 struct ProgramStamp {
-    path: PathBuf,
     size: u64,
     modified: SystemTime,
 }
 
 impl ProgramStamp {
-    fn from_metadata(path: &Path, metadata: std::fs::Metadata) -> Option<Self> {
+    fn from_metadata(metadata: std::fs::Metadata) -> Option<Self> {
         Some(Self {
-            path: path.to_owned(),
             size: metadata.len(),
             modified: metadata.modified().ok()?,
         })
@@ -113,7 +111,7 @@ impl ProgramStamp {
         tokio::fs::metadata(path)
             .await
             .ok()
-            .and_then(|metadata| Self::from_metadata(path, metadata))
+            .and_then(Self::from_metadata)
             .is_some_and(|next| next != *self)
     }
 }
@@ -785,7 +783,7 @@ impl Servers {
         let exe = server_exe(&dir, &file);
         let program = std::fs::metadata(&exe)
             .ok()
-            .and_then(|metadata| ProgramStamp::from_metadata(&exe, metadata));
+            .and_then(ProgramStamp::from_metadata);
         let mut child: Child = crate::command(&exe)
             .args(&file.args)
             .current_dir(&dir)
@@ -1312,7 +1310,7 @@ mod tests {
         let staged = dir.join("staged");
         let old = dir.join("old");
         fs::write(&exe, b"old").unwrap();
-        let launched = ProgramStamp::from_metadata(&exe, fs::metadata(&exe).unwrap()).unwrap();
+        let launched = ProgramStamp::from_metadata(fs::metadata(&exe).unwrap()).unwrap();
         assert!(!launched.update_pending(&exe).await);
 
         // An install can replace a program with another of exactly the same size.
@@ -1327,7 +1325,7 @@ mod tests {
         assert!(!launched.update_pending(&exe).await);
         fs::rename(&staged, &exe).unwrap();
         assert!(launched.update_pending(&exe).await);
-        let restarted = ProgramStamp::from_metadata(&exe, fs::metadata(&exe).unwrap()).unwrap();
+        let restarted = ProgramStamp::from_metadata(fs::metadata(&exe).unwrap()).unwrap();
         assert!(!restarted.update_pending(&exe).await);
         fs::remove_dir_all(dir).unwrap();
     }
