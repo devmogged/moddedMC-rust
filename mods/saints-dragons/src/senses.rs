@@ -117,9 +117,30 @@ struct Memory {
     contacts: HashMap<[u8; 16], Contact>,
     scan_offset: usize,
     projectiles: HashMap<i32, u64>,
+    pressure: HashMap<[u8; 16], (u64, Vec<(i32, u64)>)>,
+    projectile_threat: Option<([u8; 16], u64)>,
 }
 
 impl Memory {
+    fn projectile_pressure(&mut self, source: [u8; 16], id: i32, now: u64) {
+        self.pressure.retain(|_, (start, _)| now.saturating_sub(*start) <= 60);
+        if self.pressure.len() >= 24 && !self.pressure.contains_key(&source)
+            && let Some(oldest) = self.pressure.iter().min_by_key(|(_, (start, _))| *start).map(|(key, _)| *key)
+        {
+            self.pressure.remove(&oldest);
+        }
+        let (_, recent) = self.pressure.entry(source).or_insert_with(|| (now, Vec::new()));
+        if recent.iter().any(|(other, _)| *other == id) { return; }
+        recent.push((id, now));
+        if recent.len() > 8 { recent.remove(0); }
+        if recent.len() >= 2 {
+            if self.projectile_threat.is_none_or(|(uuid, until)| uuid == source || now >= until) {
+                self.projectile_threat = Some((source, now + 200));
+            }
+            self.familiarity(Some(source), now, false, true);
+        }
+    }
+
     fn familiarity(
         &mut self,
         source: Option<[u8; 16]>,
@@ -257,6 +278,10 @@ pub fn remember_stego_projectile(world: World<'_>, mob: Entity<'_>) {
     else {
         return;
     };
+    remember_projectile(mob, direct, source, position, velocity);
+}
+
+fn remember_projectile(mob: Entity<'_>, direct: i32, source: Option<[u8; 16]>, position: [f64; 3], velocity: [f64; 3]) {
     let speed = flight::length_squared(velocity).sqrt();
     if speed < 0.01 {
         return;
@@ -287,7 +312,11 @@ pub fn remember_stego_projectile(world: World<'_>, mob: Entity<'_>) {
             }
         }
         m.stego_projectile = Some((direct, now, bearing, confidence));
-        let origin = std::array::from_fn(|i| position[i] + 12.0 * bearing[i]);
+        let origin = std::array::from_fn(|i| position[i] + (vision_profile(mob).range * 0.5).min(24.0) * bearing[i]);
+        if let Some(uuid) = source {
+            m.projectile_pressure(uuid, direct, now);
+        }
+        m.remember_attention(Sound::Projectile, source, origin, confidence, true, now);
         m.track = Some(Track {
             source,
             at: origin,
@@ -382,7 +411,9 @@ fn sample_contact(world: World<'_>, mob: Entity<'_>, target: Entity<'_>, now: u6
 /// DragonVision.tick: sample the current target and eight rotating contacts every four ticks.
 fn vision_tick(world: World<'_>, mob: Entity<'_>, name: &str, now: u64, sleeping: bool) {
     memory(mob.id(), |m| {
-        if sleeping { m.contacts.clear(); return; }
+        m.projectiles.retain(|_, seen| now.saturating_sub(*seen) <= 80);
+        if m.projectile_threat.is_some_and(|(_, until)| now >= until) { m.projectile_threat = None; }
+        if sleeping { m.contacts.clear(); m.stego_projectile = None; return; }
         m.contacts.retain(|_, c| {
             if now.saturating_sub(c.checked) > 4 { c.clear = false; }
             if !c.clear { c.awareness = (c.awareness - 0.025).max(0.0); }
@@ -396,6 +427,7 @@ fn vision_tick(world: World<'_>, mob: Entity<'_>, name: &str, now: u64, sleeping
     if let Some(id) = ai.target(mob) {
         entities.with_entity(world, id, |target| sample_contact(world, mob, target, now, profile));
     }
+    sample_projectiles(world, mob, profile, now);
     if !(now + mob.id() as u64).is_multiple_of(4) { return; }
     let mut candidates: Vec<_> = entities.entities_matching(world, body.min.map(|v| v-profile.range), body.max.map(|v| v+profile.range), mob.id(), 0)
         .into_iter().filter_map(|id| entities.with_entity(world, id, |target| {
@@ -417,6 +449,42 @@ fn vision_tick(world: World<'_>, mob: Entity<'_>, name: &str, now: u64, sleeping
     for index in (0..priority).chain((0..count).map(|i| priority + (offset+i)%rest)) {
         entities.with_entity(world, candidates[index].0, |target| sample_contact(world, mob, target, now, profile));
     }
+}
+
+fn sample_projectiles(world: World<'_>, mob: Entity<'_>, profile: Vision, now: u64) {
+    let (Some(entities), Some(mobs), Some(body), Some(view), Some(origin), Some(direction)) =
+        (ENTITIES.get(), MOBS.get(), mob.body(), mob.view(), eye(mob), forward(mob)) else { return; };
+    let mut candidates: Vec<_> = entities.entities_matching(world, body.min.map(|v| v - 32.0), body.max.map(|v| v + 32.0), mob.id(), 0)
+        .into_iter().filter_map(|id| {
+            if memory(mob.id(), |m| m.projectiles.contains_key(&id)) { return None; }
+            entities.with_entity(world, id, |p| {
+                let owner = p.projectile_owner()?;
+                if owner == mob.id() || !entities.with_entity(world, owner, |e| abilities::enemy(world, mob, e)).unwrap_or(false) { return None; }
+                let pv = p.view()?;
+                (flight::length_squared(pv.motion) > 0.04).then_some((id, owner, pv, distance(view.position, pv.position)))
+            }).flatten()
+        }).collect();
+    candidates.sort_by(|a,b| a.3.total_cmp(&b.3));
+    let mut checked = 0;
+    for (id, owner, p, _) in candidates {
+        let previous = flight::offset(p.position, p.motion);
+        let relative = flight::offset(p.motion, view.motion);
+        let margin = [2.0; 3];
+        let passing = swept_catch(body.min, body.max, previous, previous, p.motion, margin);
+        let approaching = dot(flight::offset(view.position, p.position), relative) > 0.0
+            && swept_catch(body.min, body.max, p.position, p.position, relative.map(|x| x * 12.0), margin);
+        if !passing && !approaching { continue; }
+        if checked >= 4 { break; }
+        checked += 1;
+        let observed = [p.position, std::array::from_fn(|i| (p.position[i] + previous[i]) * 0.5), previous]
+            .into_iter().find(|&point| profile.contains(origin, direction, point, false)
+                && world.raycast(origin, point, Some(mob.id())).is_some_and(|(block, _)| block.is_none()));
+        if let Some(at) = observed {
+            let source = entities.with_entity(world, owner, |e| recognizes(mob,e).then(|| mobs.uuid(e)).flatten()).flatten();
+            remember_projectile(mob, id, source, at, p.motion);
+        }
+    }
+    let _ = now;
 }
 
 fn aggressive(name: &str, mob: Entity<'_>) -> bool {
@@ -710,11 +778,12 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             let source_uuid = source
                 .filter(|_| sound != Sound::Projectile || recognized)
                 .map(|(_, uuid)| uuid);
-            let threatening = source.is_some_and(|(id, _)| {
+            let threatening = source.is_some_and(|(id, uuid)| {
                 ai_api.target(mob) == Some(id)
                     || mobs
                         .last_hurt_by_mob(mob)
                         .is_some_and(|(attacker, _)| attacker == id)
+                    || memory(mob.id(), |m| m.projectile_threat.is_some_and(|(source, until)| source == uuid && now < until))
             });
             let multiplier = memory(mob.id(), |m| {
                 m.familiarity(
@@ -817,6 +886,14 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             m.track = None;
         }
     });
+    if ai_api.target(mob).is_none() && free(mob)
+        && let Some((uuid, until)) = memory(mob.id(), |m| m.projectile_threat)
+        && now < until
+        && let Some(id) = mobs.by_uuid(world, &uuid)
+        && entities.with_entity(world, id, |e| abilities::enemy(world, mob, e) && recognizes(mob,e)).unwrap_or(false)
+    {
+        ai_api.set_target(world, mob, Some(id));
+    }
     if ai_api.target(mob).is_none()
         && free(mob)
         && let Some(track) = memory(mob.id(), |m| m.track)
