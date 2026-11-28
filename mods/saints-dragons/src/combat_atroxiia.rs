@@ -1176,6 +1176,9 @@ fn frost_ticks(current: i32, duration: i32) -> i32 {
 
 /// AtroxiiaFrostImpact.apply.
 fn frost(world: World<'_>, target: Entity<'_>, ticks: i32, particles: bool) {
+    if !crate::dragon_config::enabled("atroxiia", "frost_impact") {
+        return;
+    }
     let ticks = ticks.max(1);
     target.add_effect("minecraft:slowness", ticks, 6, false, true);
     target.add_effect("minecraft:weakness", ticks, 1, false, true);

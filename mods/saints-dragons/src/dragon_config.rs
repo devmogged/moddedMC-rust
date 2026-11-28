@@ -131,13 +131,16 @@ pub fn attributes(species: &str, attributes: &mut [(&str, f64)]) {
 }
 
 // Apply newly loaded profiles to adults once, without resetting the ordinary combat modifiers.
-static APPLIED: Mutex<BTreeMap<i32, Vec<f64>>> = Mutex::new(BTreeMap::new());
+static APPLIED: Mutex<BTreeMap<[u8; 16], Vec<f64>>> = Mutex::new(BTreeMap::new());
 
 pub fn apply(mob: Entity<'_>, species: &str, defaults: &[(&str, f64)]) {
     if crate::eggs::is_juvenile(mob) || !SPECIES.contains(&species) {
         return;
     }
     let Some(health) = crate::MOB_HEALTH.get() else {
+        return;
+    };
+    let Some(uuid) = crate::MOBS.get().and_then(|mobs| mobs.uuid(mob)) else {
         return;
     };
     let selected: Vec<_> = defaults
@@ -152,10 +155,8 @@ pub fn apply(mob: Entity<'_>, species: &str, defaults: &[(&str, f64)]) {
         .collect();
     let values: Vec<_> = selected.iter().map(|(_, value, _)| *value).collect();
     let mut applied = APPLIED.lock().unwrap_or_else(PoisonError::into_inner);
-    let previous = applied.get(&mob.id());
-    if previous == Some(&values)
-        || (previous.is_none() && selected.iter().all(|(_, v, default)| v == default))
-    {
+    let previous = applied.get(&uuid);
+    if previous == Some(&values) {
         return;
     }
     let old_health = crate::MOBS.get().and_then(|mobs| mobs.health(mob));
@@ -170,7 +171,14 @@ pub fn apply(mob: Entity<'_>, species: &str, defaults: &[(&str, f64)]) {
             // The storm buff restores its saved base when it expires; retry then.
             return;
         }
-        health.set_attribute(mob, key, value);
+        let effective = if key == "minecraft:flying_speed" && species == "cindervane" {
+            value * crate::hunger::speed_multiplier(crate::taming::happiness(mob).unwrap_or(100))
+        } else {
+            value
+        };
+        if !health.set_attribute(mob, key, effective) {
+            return;
+        }
         if key == "minecraft:max_health"
             && let Some((hp, max)) = old_health
         {
@@ -184,7 +192,7 @@ pub fn apply(mob: Entity<'_>, species: &str, defaults: &[(&str, f64)]) {
             );
         }
     }
-    applied.insert(mob.id(), values);
+    applied.insert(uuid, values);
 }
 
 #[cfg(test)]
