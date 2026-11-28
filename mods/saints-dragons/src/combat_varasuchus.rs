@@ -923,6 +923,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         ai.set_target(world, mob, None);
     }
     let mut found = None;
+    let defending_roost = crate::roost::suspends_wandering(world, mob);
     if let Some(owner) = taming::owner(mob).and_then(|uuid| mobs.by_uuid(world, &uuid))
         && let Some(Some((id, stamp))) = entities.with_entity(world, owner, |e| ai.last_hurt_by(e))
         && s.last_owner_hurt != Some(stamp)
@@ -933,19 +934,19 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if found.is_none() {
         found = crate::senses::owner_attack(world, mob, |id| target_at(world, mob, id).is_some());
     }
+    let mut protecting = false;
     if found.is_none()
+        && !defending_roost
         && !taming::is_tamed(mob)
         && let Some(threat) = crate::family::defend(world, mob)
     {
-        if let Some(id) = threat.filter(|id| target_at(world, mob, *id).is_some()) {
-            ai.set_target(world, mob, Some(id));
-            state(mob, |s| s.committed = true);
-        }
-        return false;
+        protecting = true;
+        found = threat.filter(|id| target_at(world, mob, *id).is_some());
     }
     if found.is_none()
         && let Some((id, stamp)) = ai.last_hurt_by(mob)
         && s.last_hurt != Some(stamp)
+        && (!defending_roost || world.game_time().is_some_and(|now| (0..600).contains(&now.saturating_sub(stamp))))
     {
         state(mob, |s| s.last_hurt = Some(stamp));
         if found.is_none() {
@@ -955,7 +956,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if let Some(id) = found {
         ai.set_target(world, mob, Some(id));
         state(mob, |s| s.committed = true);
-    } else if ai.target(mob).is_none() && (tick_count() + mob.id() as u64).is_multiple_of(10) {
+    } else if !defending_roost && !protecting && ai.target(mob).is_none() && (tick_count() + mob.id() as u64).is_multiple_of(10) {
         let at = view.position;
         if found.is_none() && hunger::level(mob) <= 60 && (tick_count() / 10).is_multiple_of(8) {
             found = nearest(world, mob, at, 32.0, is_prey);

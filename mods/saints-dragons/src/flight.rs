@@ -168,7 +168,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             if !view.on_ground
                 || now < state.retry
                 || ai.target(mob).is_some()
-                || crate::cindervane_wild::protecting(mob.id())
+                || crate::family::protecting(mob.id())
                 || crate::cindervane_wild::assigned_follower(mob)
                 || taming::is_tamed(mob)
                 || world
@@ -254,7 +254,7 @@ fn fly(
     }
     // shortcut: orbit a loaded clearing; the original plans longer weather-dependent cruises.
     flight.landing |= age >= 260
-        || crate::cindervane_wild::protecting(mob.id())
+        || crate::family::protecting(mob.id())
         || world
             .day_time()
             .is_some_and(|time| (13000..23000).contains(&time.ticks.rem_euclid(24000)));

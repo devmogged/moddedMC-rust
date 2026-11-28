@@ -214,6 +214,24 @@ pub(crate) fn mother(world: World<'_>, baby: Entity<'_>) -> Option<[u8; 16]> {
 /// Mothers prioritize the newest valid attacker of an assigned juvenile.
 /// Return Some(None) when protecting but no valid attacker exists.
 pub(crate) fn defend(world: World<'_>, mob: Entity<'_>) -> Option<Option<i32>> {
+    let threat = baby_threat(world, mob);
+    let mut active = PROTECTING.lock().unwrap_or_else(PoisonError::into_inner);
+    if threat.is_some() {
+        active.insert(mob.id(), tick_count());
+    } else {
+        active.remove(&mob.id());
+    }
+    threat
+}
+
+static PROTECTING: LazyLock<Mutex<HashMap<i32, u64>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+pub(crate) fn protecting(id: i32) -> bool {
+    PROTECTING.lock().unwrap_or_else(PoisonError::into_inner)
+        .get(&id).is_some_and(|last| tick_count().saturating_sub(*last) <= 20)
+}
+
+fn baby_threat(world: World<'_>, mob: Entity<'_>) -> Option<Option<i32>> {
     if eggs::is_juvenile(mob) || !crate::appearance::Appearance::is_female(mob) {
         return None;
     }
@@ -284,6 +302,7 @@ struct Follow {
 static ACTIVE: LazyLock<Mutex<HashMap<i32, Follow>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub fn forget(id: i32) {
+    PROTECTING.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
     DAMAGERS.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
     ACTIVE
         .lock()

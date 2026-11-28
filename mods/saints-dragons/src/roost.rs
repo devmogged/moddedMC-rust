@@ -558,6 +558,19 @@ fn night(world: World<'_>) -> bool {
         .is_some_and(|time| !time.fixed_time && time.ticks.rem_euclid(24000) >= 12000)
 }
 
+/// A wild resident returning to its territory or entering its normal sleep period.
+pub(crate) fn suspends_wandering(world: World<'_>, mob: Entity<'_>) -> bool {
+    if world.dimension_id() != Some("minecraft:overworld") || taming::is_tamed(mob) {
+        return false;
+    }
+    let Some((roost, profile)) = mob.data(DATA)
+        .and_then(|nbt| fastnbt::from_bytes::<Roost>(&nbt).ok())
+        .zip(Profile::for_mob(mob)) else { return false };
+    mob.view().is_some_and(|view| {
+        horizontal_distance(view.position, roost.home) > profile.territory || night(world)
+    })
+}
+
 pub fn set_home(mob: Entity<'_>, position: [f64; 3]) {
     Roost {
         home: block(position),
