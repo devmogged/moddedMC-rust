@@ -607,7 +607,9 @@ Cargo persists with the entity and binder snapshots. The rebindable I action ope
 the menu for its controlling owner; attachment changes invalidate the view and
 require reopening. Exact vanilla inventory-key interception, live slot transitions,
 single-item insertion from a larger chest stack, and original screen art remain
-pending. [Rider cargo scenario](../tests/scenarios/p2-rider-cargo.txt) (not yet run).
+pending. [Rider cargo scenario](../tests/scenarios/p2-rider-cargo.txt) passes:
+mounting, attachment slots, cargo transfer and reopening, ordered removal, and
+return of the chest and saddle to the player.
 Armor and sword active abilities use companion actions and equipped-slot reads ([player_moves.rs](../mods/saints-dragons/src/player_moves.rs)); katana chain lightning uses a synchronous successful direct melee hit callback
 (once per attack, including lethal hits), and attackability, mutual alliance
 and generic tame/ownable target checks. Attributed damage is available.
