@@ -52,6 +52,11 @@ function Wait-For($regex, $seconds) {
     throw "timed out waiting for /$regex/"
 }
 
+# The playit agent this check's moddedmc started (others on this machine are left alone).
+function Get-OwnPlayit {
+    if ($app) { @(Get-CimInstance Win32_Process -Filter "Name='playit.exe' AND ParentProcessId=$($app.Id)") }
+}
+$app = $null; $bot = $null
 try {
     $t0 = Get-Date
     $app = Start-Logged (Join-Path $root 'target\release\moddedmc.exe') `
@@ -65,7 +70,7 @@ try {
     Write-Host "== server ready after $([int]((Get-Date) - $t0).TotalMilliseconds) ms"
     if ($Tunnel -eq 'playit') {
         Start-Sleep -Seconds 8   # let the agent register with playit
-        $agent = Get-Process playit -ErrorAction SilentlyContinue | Select-Object -First 1
+        $agent = Get-OwnPlayit | Select-Object -First 1 | ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
         if ($agent) { Write-Host "== playit agent: $([int]($agent.WorkingSet64 / 1MB)) MB working set" }
     }
     Write-Host "== bot dials $address"
@@ -77,9 +82,11 @@ try {
     if (-not $app.WaitForExit(60000)) { throw 'moddedmc did not exit after stop' }
     Start-Sleep -Seconds 1
     if ($app.ExitCode -ne 0) { throw "moddedmc exited with $($app.ExitCode)" }
-    if (Get-Process playit -ErrorAction SilentlyContinue) { throw 'playit agent still running after stop' }
+    if (Get-OwnPlayit) { throw 'playit agent still running after stop' }
     Write-Host 'HOST CHECK PASSED'
 } finally {
     # A failed run must not leave a server holding the port or a second agent on the same key.
-    foreach ($name in 'moddedmc', 'pumpkin', 'playit', 'moddedmc-bot') { cmd /c "taskkill /F /IM $name.exe >nul 2>&1" }
+    # Stop only what this check started (AGENTS.md rule 1); /T also takes moddedmc's server and tunnel.
+    foreach ($agent in Get-OwnPlayit) { cmd /c "taskkill /F /PID $($agent.ProcessId) >nul 2>&1" }
+    foreach ($p in $bot, $app) { if ($p -and -not $p.HasExited) { cmd /c "taskkill /F /T /PID $($p.Id) >nul 2>&1" } }
 }
