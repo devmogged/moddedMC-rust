@@ -325,9 +325,7 @@ fn load(path: &Path) -> Result<Native, String> {
         PRE_WORLD.set(false);
         let api = entry(Box::leak(Box::new(host_api(id))));
         let pre_world = PRE_WORLD.replace(false);
-        if api.is_null() {
-            return Err("the mod refused to start".into());
-        }
+        validate_mod_api(api)?;
         Native {
             api: &*api,
             id,
@@ -337,6 +335,69 @@ fn load(path: &Path) -> Result<Native, String> {
     // Never unloaded: the mod's code and statics must outlive every call into it.
     std::mem::forget(library);
     Ok(api)
+}
+
+/// Checks the callback table's header before forming a reference to the complete table.
+/// The entry point must return null or a pointer to a readable ABI header.
+unsafe fn validate_mod_api(api: *const ModApi) -> Result<(), String> {
+    if api.is_null() {
+        return Err("the mod refused to start".into());
+    }
+    if !api.is_aligned() {
+        return Err("misaligned mod callback table".into());
+    }
+    // SAFETY: the caller guarantees a readable header; raw field accesses do not form a
+    // reference to the potentially truncated ModApi.
+    let (version, size) = unsafe {
+        (
+            (&raw const (*api).abi_version).read(),
+            (&raw const (*api).size).read(),
+        )
+    };
+    if version != ABI_VERSION {
+        return Err(format!(
+            "mod callback table has ABI {version}, expected {ABI_VERSION}"
+        ));
+    }
+    if size < size_of::<ModApi>() {
+        return Err(format!(
+            "mod callback table is {size} bytes, expected at least {}",
+            size_of::<ModApi>()
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[repr(C)]
+    struct Header {
+        abi_version: u32,
+        size: usize,
+    }
+
+    #[test]
+    fn callback_table_header_is_checked_before_full_table_access() {
+        for (version, size, accepted) in [
+            (ABI_VERSION, size_of::<Header>(), false),
+            (ABI_VERSION, size_of::<ModApi>() - 1, false),
+            (ABI_VERSION + 1, size_of::<ModApi>(), false),
+            (ABI_VERSION, size_of::<ModApi>(), true),
+            (ABI_VERSION, size_of::<ModApi>() + 8, true),
+        ] {
+            let header = Header {
+                abi_version: version,
+                size,
+            };
+            // SAFETY: only the readable header is accessed by the validator.
+            let result = unsafe { validate_mod_api((&raw const header).cast()) };
+            assert_eq!(result.is_ok(), accepted, "version {version}, size {size}");
+        }
+        // SAFETY: the validator accepts null as an input and rejects it without reading it.
+        assert!(unsafe { validate_mod_api(std::ptr::null()) }.is_err());
+    }
 }
 
 // ---------------------------------------------------------------- host functions

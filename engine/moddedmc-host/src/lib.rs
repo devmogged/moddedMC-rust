@@ -693,9 +693,18 @@ fn write_state(world: &World, pos: &BlockPos, state: &[u8]) {
     world.set_block_entity_custom_data(pos, NAMESPACE, KEY_STATE, NbtTag::ByteArray(bytes));
 }
 
-fn read_state(world: &World, pos: &BlockPos) -> Option<Vec<u8>> {
-    match world.get_block_entity_custom_data(pos, NAMESPACE, KEY_STATE)? {
-        NbtTag::ByteArray(bytes) => Some(bytes.iter().map(|b| b.cast_unsigned()).collect()),
+fn read_state(world: &World, pos: &BlockPos, def: &EntityType) -> Option<Vec<u8>> {
+    if !state_version_matches(world, pos, def) {
+        return None;
+    }
+    decode_state(world.get_block_entity_custom_data(pos, NAMESPACE, KEY_STATE)?)
+}
+
+fn decode_state(tag: NbtTag) -> Option<Vec<u8>> {
+    match tag {
+        NbtTag::ByteArray(bytes) if bytes.len() <= MAX_STATE_BYTES => {
+            Some(bytes.iter().map(|b| b.cast_unsigned()).collect())
+        }
         _ => None,
     }
 }
@@ -888,10 +897,7 @@ fn collect_batches(tick: u64) -> Vec<Batch> {
                 });
             let batch = &mut batches[batch_idx];
             for pos in positions {
-                if !state_version_matches(&world, pos, def) {
-                    continue;
-                }
-                let Some(state) = read_state(&world, pos) else {
+                let Some(state) = read_state(&world, pos, def) else {
                     continue;
                 };
                 batch.entries.push((entity_type, *pos, state));
@@ -905,7 +911,7 @@ fn collect_batches(tick: u64) -> Vec<Batch> {
 /// Fails closed: state saved under another layout version is not handed to the mod.
 fn state_version_matches(world: &World, pos: &BlockPos, def: &EntityType) -> bool {
     let saved = world.get_block_entity_custom_data(pos, NAMESPACE, KEY_VERSION);
-    let ok = matches!(saved, Some(NbtTag::Int(v)) if v.cast_unsigned() == def.state_version);
+    let ok = version_matches(saved.as_ref(), def.state_version);
     if !ok {
         tracing::warn!(
             "moddedmc: {} at {pos:?} has state version {saved:?}, expected {}; skipped",
@@ -914,6 +920,10 @@ fn state_version_matches(world: &World, pos: &BlockPos, def: &EntityType) -> boo
         );
     }
     ok
+}
+
+fn version_matches(saved: Option<&NbtTag>, expected: u32) -> bool {
+    matches!(saved, Some(NbtTag::Int(v)) if v.cast_unsigned() == expected)
 }
 
 // ---------------------------------------------------------------- block events
@@ -1013,18 +1023,19 @@ impl EventHandler<BlockBreakEvent> for BreakHandler {
 fn notify_broken(world: &Arc<World>, pos: BlockPos, id: &str, player: Option<&Arc<Player>>) {
     let found = {
         let registry = read(&HOST.registry);
-        registry.block(id).map(|b| {
+        registry.block(id).and_then(|b| {
             let entity_type = registry.blocks[b].entity_type;
-            (entity_type, registry.entity_types[entity_type].mod_idx)
+            let def = &registry.entity_types[entity_type];
+            let state = read_state(world, &pos, def)?;
+            Some((entity_type, def.mod_idx, state))
         })
     };
-    let Some((entity_type, mod_idx)) = found else {
+    let Some((entity_type, mod_idx, state)) = found else {
         return;
     };
     let Some(module) = module(mod_idx) else {
         return;
     };
-    let state = read_state(world, &pos).unwrap_or_default();
     module.break_block(&BlockArgs {
         entity_type,
         pos,
@@ -1064,13 +1075,14 @@ impl EventHandler<PlayerInteractEvent> for UseHandler {
             let Some(id) = read_block_id(&world, &pos) else {
                 return;
             };
-            let (entity_type, mod_idx) = {
+            let (entity_type, mod_idx, state) = {
                 let registry = read(&HOST.registry);
                 let Some(block_idx) = registry.block(&id) else {
                     return;
                 };
                 let entity_type = registry.blocks[block_idx].entity_type;
-                (entity_type, registry.entity_types[entity_type].mod_idx)
+                let def = &registry.entity_types[entity_type];
+                (entity_type, def.mod_idx, read_state(&world, &pos, def))
             };
             // Custom blocks replace the stand-in's own interaction (e.g. opening the barrel).
             event.set_cancelled(true);
@@ -1082,7 +1094,7 @@ impl EventHandler<PlayerInteractEvent> for UseHandler {
             if repeated {
                 return;
             }
-            let Some(state) = read_state(&world, &pos) else {
+            let Some(state) = state else {
                 return;
             };
             let Some(module) = module(mod_idx) else {
@@ -1130,6 +1142,37 @@ impl EventHandler<DialogClickActionEvent> for MenuHandler {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saved_state_rejects_wrong_or_missing_version() {
+        assert!(version_matches(Some(&NbtTag::Int(2)), 2));
+        assert!(version_matches(Some(&NbtTag::Int(-1)), u32::MAX));
+        assert!(!version_matches(Some(&NbtTag::Int(1)), 2));
+        assert!(!version_matches(None, 2));
+        assert!(!version_matches(Some(&NbtTag::Byte(2)), 2));
+    }
+
+    #[test]
+    fn saved_state_rejects_invalid_type_and_oversized_bytes() {
+        assert_eq!(
+            decode_state(NbtTag::ByteArray(vec![-1, 0].into_boxed_slice())),
+            Some(vec![255, 0])
+        );
+        assert_eq!(decode_state(NbtTag::ByteArray(Box::new([]))), Some(vec![]));
+        assert!(
+            decode_state(NbtTag::ByteArray(
+                vec![0; MAX_STATE_BYTES].into_boxed_slice()
+            ))
+            .is_some()
+        );
+        assert!(
+            decode_state(NbtTag::ByteArray(
+                vec![0; MAX_STATE_BYTES + 1].into_boxed_slice()
+            ))
+            .is_none()
+        );
+        assert!(decode_state(NbtTag::Int(0)).is_none());
+    }
 
     #[test]
     fn ids() {
