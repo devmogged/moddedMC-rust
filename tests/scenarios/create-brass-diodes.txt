@@ -1,0 +1,56 @@
+# Release brass diodes: sustained input, directional output, inversion and persistence.
+mods target\mods\create.mmc
+start
+expect registered content block create:pulse_repeater \(32 states\)
+expect registered content block create:pulse_extender \(32 states\)
+expect registered content block create:pulse_timer \(32 states\)
+cmd difficulty peaceful
+botstart tester
+wait 4
+cmd tp tester 3002.5 105 3005.5
+wait 4
+cmd fill 2994 97 2994 3008 110 3016 minecraft:air
+cmd fill 2994 97 2994 3008 99 3016 minecraft:stone
+cmd tp tester 3002.5 100 3005.5
+cmd gamemode survival tester
+cmd setblock 3000 100 3004 create:pulse_repeater[facing=east,inverted=false,powered=false,powering=false]
+cmd setblock 3000 100 3005 create:pulse_extender[facing=east,inverted=false,powered=false,powering=false]
+cmd setblock 3000 100 3006 create:pulse_timer[facing=east,inverted=false,powered=false,powering=false]
+cmd fill 2999 100 3004 2999 100 3006 minecraft:redstone_lamp
+cmd fill 3001 100 3004 3001 100 3006 minecraft:redstone_block
+wait 2
+cmd execute if block 3000 100 3004 create:pulse_repeater[powered=true,powering=false] if block 3000 100 3005 create:pulse_extender[powered=true,powering=true] if block 3000 100 3006 create:pulse_timer[powered=true,powering=false] if block 2999 100 3005 minecraft:redstone_lamp[lit=true] if block 2999 100 3004 minecraft:redstone_lamp[lit=false] if block 2999 100 3006 minecraft:redstone_lamp[lit=false]
+wait 0.5
+expect Test passed
+cmd data get block 3000 100 3005 ScrollValue
+wait 0.5
+expect block data: 2
+cmd data get block 3000 100 3006 ScrollValue
+wait 0.5
+expect block data: 20
+# Invert the held repeater. The output should remain high while the input is held.
+bot use 3000 100 3004 up
+wait 1
+cmd execute if block 3000 100 3004 create:pulse_repeater[inverted=true,powering=false] if block 2999 100 3004 minecraft:redstone_lamp[lit=true]
+wait 0.5
+expect Test passed
+stop
+start
+botstart tester
+wait 4
+cmd execute if block 3000 100 3004 create:pulse_repeater[inverted=true,powered=true,powering=false] if block 3000 100 3005 create:pulse_extender[powered=true,powering=true] if block 3000 100 3006 create:pulse_timer[powered=true,powering=false] if block 2999 100 3004 minecraft:redstone_lamp[lit=true]
+wait 0.5
+expect Test passed
+cmd setblock 3001 100 3005 minecraft:air
+wait 1
+cmd execute if block 3000 100 3005 create:pulse_extender[powered=false,powering=false] if block 2999 100 3005 minecraft:redstone_lamp[lit=false]
+wait 0.5
+expect Test passed
+cmd setblock 3000 99 3005 minecraft:air
+wait 1
+cmd execute if block 3000 100 3005 minecraft:air
+wait 0.5
+expect Test passed
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

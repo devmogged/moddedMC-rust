@@ -1,0 +1,101 @@
+# Analog Lever: release states, crafting, delayed analog output, direct signal and restart.
+mods target\mods\create.mmc
+start
+expect registered content block create:analog_lever \(12 states\)
+cmd difficulty peaceful
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3002.5 105 3005.5
+wait 3
+cmd fill 2994 97 2994 3008 110 3016 minecraft:air
+cmd fill 2994 97 2994 3008 99 3016 minecraft:stone
+cmd tp tester 3002.5 100 3005.5
+cmd gamemode survival tester
+
+# One stick above an Andesite Casing crafts an Analog Lever.
+cmd setblock 3003 100 3005 minecraft:crafting_table
+cmd item replace entity tester hotbar.0 with minecraft:stick
+cmd item replace entity tester hotbar.1 with create:andesite_casing
+wait 0.5
+bot use 3003 100 3005 west
+wait 0.5
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 left
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 4 left
+wait 0.5
+bot inventory-click 0 left
+wait 0.25
+bot inventory-click 37 left
+wait 0.25
+bot inventory-close
+wait 0.5
+cmd clear tester create:analog_lever 0
+wait 0.5
+expect Found 1 matching item
+cmd setblock 3003 100 3005 minecraft:air
+
+# Attach to floor and compare weak output (dust) with direct output (lamp beneath support).
+bot hotbar 0
+bot use 3000 99 3004 up
+wait 1
+cmd setblock 2999 100 3004 minecraft:redstone_wire
+cmd setblock 3000 98 3004 minecraft:redstone_lamp
+cmd execute if block 3000 100 3004 create:analog_lever[face=floor] if block 2999 100 3004 minecraft:redstone_wire[power=0] if block 3000 98 3004 minecraft:redstone_lamp[lit=false]
+wait 0.5
+expect Test passed
+bot use 3000 100 3004 up
+wait 1
+cmd data get block 3000 100 3004 State
+cmd execute if block 2999 100 3004 minecraft:redstone_wire[power=1] if block 3000 98 3004 minecraft:redstone_lamp[lit=true]
+wait 0.5
+expect-all block data: 1 && Test passed
+bot use 3000 100 3004 up
+wait 1
+cmd data get block 3000 100 3004 State
+cmd execute if block 2999 100 3004 minecraft:redstone_wire[power=2]
+wait 0.5
+expect-all block data: 2 && Test passed
+stop
+
+# Restoring the world must also restore the source's output, not just the visual block.
+start
+botstart tester
+wait 4
+expect \[bot\] joined as tester
+cmd data get block 3000 100 3004 State
+cmd execute if block 2999 100 3004 minecraft:redstone_wire[power=2] if block 3000 98 3004 minecraft:redstone_lamp[lit=true]
+wait 0.5
+expect-all block data: 2 && Test passed
+bot input sneak
+wait 0.5
+bot use 3000 100 3004 up
+wait 1
+cmd execute if block 2999 100 3004 minecraft:redstone_wire[power=1]
+wait 0.5
+expect Test passed
+bot use 3000 100 3004 up
+wait 1
+cmd execute if block 2999 100 3004 minecraft:redstone_wire[power=0] if block 3000 98 3004 minecraft:redstone_lamp[lit=false]
+wait 0.5
+expect Test passed
+bot input none
+wait 0.5
+bot use 3000 100 3004 up
+wait 1
+cmd setblock 3000 99 3004 minecraft:air
+wait 1
+cmd execute if block 3000 100 3004 minecraft:air if block 2999 100 3004 minecraft:redstone_wire[power=0]
+wait 0.5
+expect Test passed
+cmd kill @e[type=item,nbt={Item:{id:"create:analog_lever"}}]
+wait 0.5
+expect Killed
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

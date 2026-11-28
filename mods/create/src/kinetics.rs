@@ -750,6 +750,8 @@ pub struct Kinetics {
     pub(crate) threshold_switches: HashMap<Pos, crate::threshold_switch::Switch>,
     pub(crate) content_observers: HashMap<Pos, crate::content_observer::Observer>,
     pub(crate) redstone_links: HashMap<Pos, crate::redstone_link::Link>,
+    pub(crate) analog_lever_visuals: HashMap<Pos, crate::analog_lever::Visual>,
+    pub(crate) brass_diodes: HashMap<Pos, crate::brass_diodes::Data>,
     pub item_drains: HashMap<Pos, crate::fluids::item_drain::ItemDrain>,
     pub hose_pulleys: crate::fluids::hose_pulley::HosePulleys,
     pub spouts: HashMap<Pos, crate::fluids::spout::Spout>,

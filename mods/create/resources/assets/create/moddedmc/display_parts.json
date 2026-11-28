@@ -1,4 +1,5 @@
 {
+  "analog_lever/handle": "create:block/analog_lever/handle",
   "arm/base": "create:block/mechanical_arm/base",
   "arm/lower_body": "create:block/mechanical_arm/lower_body",
   "arm/upper_body": "create:block/mechanical_arm/upper_body",

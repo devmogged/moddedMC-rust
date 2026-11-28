@@ -171,6 +171,15 @@ Use Java 26.3 with the matching Fabric companion, the Saints Dragons server mod 
 - Sneak-click a link with an empty hand and expect the mode to toggle. Hold a Linked Controller and expect a click on a slot not to set the frequency.
 - Break the block a link hangs on and expect the link to drop as an item. Rejoin after a restart and expect the frequency items, mode and output to look the same.
 
+## Create Analog Lever ([issue #71](https://github.com/devmogged/moddedMC-rust/issues/71))
+
+- Place an Analog Lever on a floor, wall and ceiling. Expect the released base orientation and a lever handle that reflects the output strength. Click fifteen times and expect strength 15; sneak-click to return to zero. The redstone output should update fifteen ticks after the last change, and the clicked lever should retain its value across restart.
+- Connect wire and a lamp through its supporting block. Expect the wire's analog level and the lamp's strong-power response to match Create. Remove the support and expect one lever item to drop. The dynamic handle and click particles need client verification; indicator tint, ambient particles and goggles text remain missing.
+
+## Create brass diodes ([issue #71](https://github.com/devmogged/moddedMC-rust/issues/71))
+
+- Place each pulse diode with its input facing a redstone source. Expect the Pulse Repeater to produce a short pulse after its delay, the Pulse Extender to hold output after input falls, and the Pulse Timer to pulse periodically until input inhibits it. Right-click to invert output. Check directional models and restart persistence. The scroll-value controls and clipboard integration remain missing.
+
 ## Create sneak-wrench pickup ([issue #65](https://github.com/devmogged/moddedMC-rust/issues/65))
 
 - In Survival, sneak-use a wrench on a Shaft, Gearbox, Mechanical Press, Redstone Link, White Sail and Fluid Pipe. Expect each block to vanish with the wrench removal sound and its item to go into your inventory, with no item entity on the ground. Repeat in Creative and expect the block removed and no item given. Sneak-use the wrench on stone and expect nothing to happen.
