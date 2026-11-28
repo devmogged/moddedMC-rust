@@ -461,7 +461,9 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
         });
     }
     // `SetWalkTargetToAttackTargetBehaviour`: walk until within the stop range.
-    if gap > MELEE_STOP_RANGE || !visible {
+    let (anchor, anchor_width) = crate::swim_route::ground_anchor(world, target, at, width);
+    let movement_gap = (distance(anchor, position) - (WIDTH + anchor_width) * 0.5).max(0.0);
+    if movement_gap > MELEE_STOP_RANGE || !visible {
         let repath = with_combat(mob, |c| {
             c.repath -= 1;
             if c.repath > 0 {
@@ -471,7 +473,7 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
             true
         });
         if repath || !ai.navigating(mob) {
-            ai.walk_to(mob, at, CHASE_SPEED);
+            ai.walk_to(mob, anchor, CHASE_SPEED);
         }
     } else {
         ai.stop(mob);

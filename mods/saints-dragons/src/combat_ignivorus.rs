@@ -580,9 +580,12 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             } else {
                 6.0
             };
-            if gap > stop_gap {
+            let (anchor, anchor_width) = crate::swim_route::ground_anchor(world, id, at, width);
+            let movement_gap =
+                (length(sub(anchor, view.position)) - (own_width + anchor_width) * 0.5).max(0.0);
+            if movement_gap > stop_gap {
                 if now() % 5 == 0 || !ai.navigating(mob) {
-                    ai.walk_to(mob, at, 1.75);
+                    ai.walk_to(mob, anchor, 1.75);
                 }
             } else {
                 ai.stop(mob);

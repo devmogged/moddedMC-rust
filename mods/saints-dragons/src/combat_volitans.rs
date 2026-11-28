@@ -28,7 +28,7 @@ pub const TARGET: u64 = 130;
 pub const COMBAT: u64 = 131;
 const KEY: &str = "saintsdragons:volitans_combat";
 mod air;
-mod water;
+pub(crate) mod water;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Attack {
@@ -993,7 +993,7 @@ fn tick_combat(
         }
         return;
     }
-    let Some((id, (v, _, center, prey))) = target else {
+    let Some((id, (v, width, center, prey))) = target else {
         return;
     };
     let visible = clear_line(world, aim(mob, view), center);
@@ -1057,15 +1057,25 @@ fn tick_combat(
         } else {
             3.5
         };
+        let (at, chase_gap) = if m == Medium::Ground {
+            let (at, width) = crate::swim_route::ground_anchor(world, id, v.position, width);
+            let own = mob.body().map_or(2.0, |b| b.max[0] - b.min[0]);
+            (
+                at,
+                (distance(view.position, at) - (own + width) * 0.5).max(0.0),
+            )
+        } else {
+            (v.position, gap)
+        };
         if m == Medium::Ground
-            && gap > stop_gap
+            && chase_gap > stop_gap
             && rt
                 .water_entry
                 .tick(world, mob, view, id, visible, tick_count())
         {
             return;
         }
-        chase(world, mob, rt, view, v.position, m, gap, false, stop_gap);
+        chase(world, mob, rt, view, at, m, chase_gap, false, stop_gap);
     }
 }
 #[allow(clippy::too_many_arguments)]

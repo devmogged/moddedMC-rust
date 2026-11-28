@@ -480,11 +480,19 @@ pub fn fight(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     body_yaw: turned,
                     ..EntityChange::default()
                 });
-                if gap > 3.4 {
-                    if !crate::swim_route::chase(world, mob, view, at.position, 0.12)
+                let (anchor, anchor_width) = crate::swim_route::ground_anchor(
+                    world,
+                    id,
+                    at.position,
+                    other.max[0] - other.min[0],
+                );
+                let movement_gap = distance(view.position, anchor)
+                    - (body.max[0] - body.min[0] + anchor_width) * 0.5;
+                if movement_gap > 3.4 {
+                    if !crate::swim_route::chase(world, mob, view, anchor, 0.12)
                         && (!ai.navigating(mob) || moddedmc_api::tick_count().is_multiple_of(5))
                     {
-                        ai.walk_to(mob, at.position, 1.25);
+                        ai.walk_to(mob, anchor, 1.25);
                     }
                 } else {
                     ai.stop(mob);

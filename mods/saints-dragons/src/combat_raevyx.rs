@@ -82,6 +82,12 @@ struct State {
     burst: i32,
     mobility: f32,
     decision: i32,
+    ground_mode: u8,
+    mode_ticks: i32,
+    recent_damage: i32,
+    ground_hurt_stamp: Option<i32>,
+    mobility_lock: i32,
+    beam_lock: i32,
     roar_next: i32,
     roar_targets: Vec<i32>,
     roar_cursor: usize,
@@ -137,6 +143,12 @@ impl Default for State {
             burst: 40,
             mobility: 1.0,
             decision: 0,
+            ground_mode: 0,
+            mode_ticks: 0,
+            recent_damage: 0,
+            ground_hurt_stamp: None,
+            mobility_lock: 0,
+            beam_lock: 0,
             roar_next: 6,
             roar_targets: Vec::new(),
             roar_cursor: 0,
@@ -200,6 +212,24 @@ impl State {
         self.cooldowns[attack.index()] <= 0
             && self.cadence <= 0
             && (!matches!(attack, Attack::Beam | Attack::Roar | Attack::Rend) || self.major <= 0)
+    }
+
+    fn update_ground_mode(&mut self, gap: f64, hurt_stamp: Option<i32>) {
+        if hurt_stamp.is_some() && hurt_stamp != self.ground_hurt_stamp {
+            self.ground_hurt_stamp = hurt_stamp;
+            self.recent_damage = 30;
+        }
+        if self.mode_ticks == 0 {
+            self.mode_ticks = 6;
+            // Pressure, space, evade/reposition. The latter two share attack odds.
+            self.ground_mode = if (self.recent_damage > 0 && gap <= 14.0) || gap <= 5.0 {
+                2
+            } else if gap > 12.0 {
+                1
+            } else {
+                0
+            };
+        }
     }
 
     fn finish(&mut self, aerial: bool) {
@@ -624,6 +654,7 @@ fn choose(state: &State, gap: f64, aerial: bool, beam_ok: bool, roll: u64) -> Op
     )
 }
 
+#[cfg(test)]
 fn choose_learned(
     state: &State,
     gap: f64,
@@ -670,6 +701,63 @@ fn choose_learned(
     None
 }
 
+fn choose_ground(
+    state: &mut State,
+    gap: f64,
+    beam_ok: bool,
+    expected: learning::Expectation,
+) -> Option<Attack> {
+    if (3.4..=8.5).contains(&gap) && state.ready(Attack::Rend) {
+        return Some(Attack::Rend);
+    }
+    if gap <= 18.0 && state.ready(Attack::Roar) && random(1000) < 45 {
+        return Some(Attack::Roar);
+    }
+    if beam_ok
+        && gap >= 12.0 + expected.spacing()
+        && gap <= 54.4
+        && state.energy >= 0.6
+        && state.mobility >= 0.25
+        && state.beam_lock == 0
+        && state.decision == 0
+        && state.ready(Attack::Beam)
+    {
+        state.decision = 10;
+        let chance = match state.ground_mode {
+            1 => 0.65,
+            0 => 0.45,
+            _ => 0.20,
+        } * if state.recent_damage > 0 { 0.8 } else { 1.0 };
+        if (random(1000) as f64) < chance * expected.weight() * 1000.0 {
+            state.beam_lock = 30;
+            return Some(Attack::Beam);
+        }
+    }
+    if (8.0..=26.0).contains(&gap)
+        && state.mobility >= 0.62
+        && state.mobility_lock == 0
+        && state.ready(Attack::Dash)
+    {
+        let chance = match state.ground_mode {
+            1 => 0.20,
+            0 => 0.14,
+            _ => 0.06,
+        } * if state.recent_damage > 0 { 0.75 } else { 1.0 };
+        if (random(1000) as f64) < chance * 1000.0 {
+            state.mobility_lock = 24;
+            state.beam_lock = state.beam_lock.max(12);
+            return Some(Attack::Dash);
+        }
+    }
+    if gap <= 3.0 && state.ready(Attack::Bite) {
+        return Some(Attack::Bite);
+    }
+    if gap <= 4.5 && state.ready(Attack::Gore) {
+        return Some(Attack::Gore);
+    }
+    None
+}
+
 fn gap(mob: Entity<'_>, world: World<'_>, id: i32, view: EntityView, target: EntityView) -> f64 {
     let width = ENTITIES
         .get()
@@ -709,6 +797,14 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 clear_beam_retreat(mob, &mut state);
                 learning::finish(mob, learning::Outcome::Cancelled);
                 state.finish(!view.on_ground);
+                if ai.target(mob).is_none() {
+                    state.ground_mode = 0;
+                    state.mode_ticks = 0;
+                    state.recent_damage = 0;
+                    state.mobility_lock = 0;
+                    state.beam_lock = 0;
+                    state.mobility = 1.0;
+                }
                 state.save(mob);
             }
             if !can_fight(mob) {
@@ -774,9 +870,9 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             }
             let choice = match air_control {
                 air::Control::Flying(choice) => choice,
-                air::Control::Ground if state.decision <= 0 && visible => {
-                    state.decision = 10;
-                    choose_learned(&state, gap, false, beam_ok, random(100), expected)
+                air::Control::Ground if visible => {
+                    state.update_ground_mode(gap, ai.last_hurt_by(mob).map(|(_, stamp)| stamp));
+                    choose_ground(&mut state, gap, beam_ok, expected)
                 }
                 air::Control::Ground => None,
             };
@@ -838,9 +934,18 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 state.save(mob);
                 return false;
             }
-            if gap > 4.5 || !visible {
+            let target_width = ENTITIES
+                .get()
+                .and_then(|e| e.with_entity(world, id, |t| t.body()).flatten())
+                .map_or(0.6, |b| b.max[0] - b.min[0]);
+            let own_width = mob.body().map_or(2.5, |b| b.max[0] - b.min[0]);
+            let (anchor, anchor_width) =
+                crate::swim_route::ground_anchor(world, id, target.position, target_width);
+            let movement_gap =
+                (distance(view.position, anchor) - (own_width + anchor_width) * 0.5).max(0.0);
+            if movement_gap > 4.5 || !visible {
                 if !ai.navigating(mob) || moddedmc_api::tick_count().is_multiple_of(5) {
-                    ai.walk_to(mob, target.position, 1.45);
+                    ai.walk_to(mob, anchor, 1.45);
                 }
             } else {
                 ai.stop(mob);
@@ -1439,7 +1544,7 @@ fn retreat_clear(world: World<'_>, mob: Entity<'_>, step: [f64; 3], ticks: i32) 
     let Some(body) = mob.body() else { return false };
     (1..=ticks * 2).all(|n| {
         let shift = step.map(|v| v * f64::from(n) * 0.5);
-        if !flight::clear_body(world, body, shift) {
+        if !mob.can_move_by(shift) {
             return false;
         }
         [body.min[0] + 0.2, body.max[0] - 0.2].into_iter().all(|x| {
@@ -1928,6 +2033,10 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
     state.cadence = (state.cadence - 1).max(0);
     state.major = (state.major - 1).max(0);
     state.decision = (state.decision - 1).max(0);
+    state.mode_ticks = (state.mode_ticks - 1).max(0);
+    state.recent_damage = (state.recent_damage - 1).max(0);
+    state.mobility_lock = (state.mobility_lock - 1).max(0);
+    state.beam_lock = (state.beam_lock - 1).max(0);
     state.mobility = (state.mobility + 0.025).min(1.0);
     if state.active != Some(Attack::Beam) {
         state.energy = (state.energy + 0.0025).min(1.0);

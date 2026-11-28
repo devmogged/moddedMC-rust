@@ -13,7 +13,7 @@ use moddedmc_api::{
 type Point = [f64; 3];
 
 mod entry;
-pub(super) use entry::Entry;
+pub(crate) use entry::Entry;
 
 #[derive(Default)]
 pub(super) struct Course {
@@ -41,14 +41,15 @@ struct ShoreExit {
 }
 
 #[derive(Clone, Copy)]
-struct Anchor {
+pub(crate) struct Anchor {
     id: i32,
+    pub(crate) position: Point,
     center: Point,
-    width: f64,
+    pub(crate) width: f64,
     wet: bool,
 }
 
-fn anchor(world: World<'_>, id: i32) -> Option<Anchor> {
+pub(crate) fn anchor(world: World<'_>, id: i32) -> Option<Anchor> {
     let entities = ENTITIES.get()?;
     let mut current = id;
     // DragonTargetingHelper.movementAnchor follows a player's root vehicle.
@@ -74,6 +75,7 @@ fn anchor(world: World<'_>, id: i32) -> Option<Anchor> {
             let view = e.view()?;
             Some(Anchor {
                 id: current,
+                position: view.position,
                 center: std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5),
                 width: body.max[0] - body.min[0],
                 wet: wet(world, view.position),
@@ -142,11 +144,7 @@ impl Course {
                 (0.10 + scale * 0.025).clamp(0.14, 0.36)
             };
             velocity[1] = velocity[1].max(lift);
-        } else if !clear_bounds(
-            world,
-            add(body.min, [velocity[0], 0.0, velocity[2]]),
-            add(body.max, [velocity[0], 0.0, velocity[2]]),
-        ) {
+        } else if !mob.can_move_by([velocity[0], 0.0, velocity[2]]) {
             velocity[1] = velocity[1].max(0.12);
         }
         if let Some(ai) = MOB_AI.get() {
@@ -338,7 +336,7 @@ impl Course {
             };
             let candidate = candidate(center, away, desired, sweep, height, vertical, attempt);
             let preferred = *preferred.get_or_insert(candidate);
-            if !can_occupy(world, candidate, view.position, body.min, body.max) {
+            if !can_occupy(world, mob, candidate, view.position, body.min, body.max) {
                 continue;
             }
             let origin = add(candidate, mouth);
@@ -402,7 +400,14 @@ fn candidate(
     )
 }
 
-fn can_occupy(world: World<'_>, at: Point, from: Point, min: Point, max: Point) -> bool {
+fn can_occupy(
+    world: World<'_>,
+    mob: Entity<'_>,
+    at: Point,
+    from: Point,
+    min: Point,
+    max: Point,
+) -> bool {
     let shift = offset(at, from);
     let (min, max) = (add(min, shift), add(max, shift));
     for x in [min[0] + 0.05, max[0] - 0.05] {
@@ -414,7 +419,8 @@ fn can_occupy(world: World<'_>, at: Point, from: Point, min: Point, max: Point) 
             }
         }
     }
-    clear_bounds(world, min, max)
+    mob.collision_box_clear(at, min, max)
+        .unwrap_or_else(|| clear_bounds(world, min, max))
 }
 
 fn clear_bounds(world: World<'_>, min: Point, max: Point) -> bool {
@@ -477,19 +483,18 @@ fn swim(world: World<'_>, mob: Entity<'_>, view: EntityView, dest: Point, speed:
     if let Some(ai) = MOB_AI.get() {
         ai.stop(mob);
     }
-    let delta = offset(dest, view.position);
+    let next = crate::flight_route::swim_waypoint(world, mob, view.position, dest);
+    let delta = offset(next, view.position);
     if length_squared(delta) < 0.25 {
         motion(mob, [0.0; 3]);
         return false;
     }
     let step = unit(delta).map(|x| x * speed.min(length_squared(delta).sqrt()));
-    // shortcut: local swimming until a generic async water pathfinder is available.
-    if let Some(body) = mob.body()
-        && clear_bounds(world, add(body.min, step), add(body.max, step))
-    {
+    if mob.can_move_by(step) {
         motion(mob, step);
         return true;
     }
+    crate::flight_route::blocked(mob.id());
     motion(mob, [0.0; 3]);
     false
 }
