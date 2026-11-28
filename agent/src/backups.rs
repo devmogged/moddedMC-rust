@@ -49,7 +49,7 @@ static STORE: RwLock<()> = RwLock::const_new(());
 static TEMP_ID: AtomicU64 = AtomicU64::new(0);
 /// Serializes the final existence check and rename, not compression or writing.
 static PUBLISH: std::sync::Mutex<()> = std::sync::Mutex::new(());
-/// Servers with a backup or restore in progress.
+/// Servers with a backup, restore, or other exclusive operation in progress.
 static BUSY: std::sync::Mutex<BTreeSet<String>> = std::sync::Mutex::new(BTreeSet::new());
 
 pub struct Busy(String);
@@ -65,7 +65,7 @@ impl Busy {
         } else {
             Err((
                 StatusCode::CONFLICT,
-                format!("a backup of {server} is already running"),
+                format!("another operation on {server} is already running"),
             ))
         }
     }
@@ -592,10 +592,10 @@ pub async fn restore_one(
 }
 
 async fn restore_backup(app: &App, name: &str, id: &str) -> Result<(), (StatusCode, String)> {
-    let _busy = Busy::claim(name)?;
-    let _store = STORE.read().await;
+    // with_stopped claims Busy for the server, so it is not claimed here.
     app.servers
         .with_stopped(name, async |dir: &Path| {
+            let _store = STORE.read().await;
             let (dir, server, id) = (dir.to_path_buf(), name.to_owned(), id.to_owned());
             tokio::task::spawn_blocking(move || {
                 let manifest = read_manifest(&server, &id).ok_or_else(|| {
