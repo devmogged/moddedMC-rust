@@ -1,9 +1,12 @@
 name: Release
 
-# One tag (vX.Y.Z) publishes everything the desktop app installs and updates from:
+# One tag (vX.Y.Z) publishes the desktop app, server files and client companion:
 #   - the app installer, signed for the updater, and latest.json (tauri-action),
 #   - this PC's server files: moddedmc-server and moddedmc-agent, listed with checksums in
 #     runtime.json (app/src-tauri/src/runtime.rs reads it from releases/latest).
+#   - moddedmc-companion.jar for Fabric players.
+# Tags with a dash are pre-releases; releases/latest ignores them, so installed apps
+# never update to a pre-release.
 # The engine build downloads Mojang's server.jar from Mojang itself (pumpkin-data/build.rs), the
 # same way upstream Pumpkin builds; the jar is never stored or re-shared.
 on:
@@ -45,6 +48,14 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: app/package-lock.json
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Build the companion
+        working-directory: companion
+        run: .\gradlew.bat build
 
       - name: Use the tag as the app version
         shell: pwsh
@@ -77,14 +88,19 @@ jobs:
           releaseName: moddedMC ${{ env.TAG }}
           releaseBody: Run the moddedMC setup .exe below. The app downloads the server files on first launch and keeps everything up to date.
           releaseDraft: false
+          prerelease: ${{ contains(env.TAG, '-') }}
           uploadUpdaterJson: true
 
-      - name: Publish the server files
+      - name: Publish the server files and companion
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force out | Out-Null
           Copy-Item engine/target/release/pack-dev.exe out/moddedmc-server-windows-x86_64.exe
           Copy-Item target/release/moddedmc-agent.exe out/moddedmc-agent-windows-x86_64.exe
+          $jars = @(Get-ChildItem companion/build/libs -File -Filter 'moddedmc-companion-*.jar' |
+            Where-Object { $_.Name -notmatch '-(sources|dev|javadoc)\.jar$' })
+          if ($jars.Count -ne 1) { throw 'Expected exactly one production companion JAR' }
+          Copy-Item -LiteralPath $jars[0].FullName -Destination out/moddedmc-companion.jar
           $base = "https://github.com/${{ github.repository }}/releases/download/$env:TAG"
           $files = foreach ($role in 'server', 'agent') {
             $path = "out/moddedmc-$role-windows-x86_64.exe"
@@ -104,4 +120,4 @@ jobs:
           }
           [ordered]@{ version = $env:TAG; files = @($files) } | ConvertTo-Json -Depth 5 |
             Set-Content -Encoding utf8NoBOM out/runtime.json
-          gh release upload $env:TAG out/moddedmc-server-windows-x86_64.exe out/moddedmc-agent-windows-x86_64.exe out/moddedmc-server-windows-x86_64.exe.gz out/moddedmc-agent-windows-x86_64.exe.gz out/runtime.json --clobber
+          gh release upload $env:TAG out/moddedmc-server-windows-x86_64.exe out/moddedmc-agent-windows-x86_64.exe out/moddedmc-server-windows-x86_64.exe.gz out/moddedmc-agent-windows-x86_64.exe.gz out/runtime.json out/moddedmc-companion.jar --clobber

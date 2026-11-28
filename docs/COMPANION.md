@@ -6,7 +6,11 @@ The companion implements shared client capabilities. A pack supplies rig descrip
 
 For Saint's Dragons, the server runs the Rust `.mmc` and players use our 26.3 companion. The upstream 0.9.88 Fabric JAR targets Minecraft 1.20.1 and expects its Java-side registries and networking.
 
-## Build
+## Install
+
+Download [moddedmc-companion.jar](https://github.com/devmogged/moddedMC-rust/releases/latest/download/moddedmc-companion.jar) and put it in your Fabric 26.3 instance's `mods/` folder. For a pre-release server, get the companion from its matching release instead.
+
+## Build (developers)
 
 With JDK 25 or newer, run `./gradlew build` from `companion/` (`gradlew.bat build` on Windows). Use `build/libs/moddedmc-companion-0.1.0.jar`. The JAR includes the Fabric networking modules it needs. Fabric Loader 0.20.1 and Minecraft 26.3 come from the launcher.
 
