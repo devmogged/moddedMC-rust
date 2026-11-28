@@ -91,6 +91,16 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
     if species_source_immune(world, mob) {
         return false;
     }
+    // Volitans.hurt only rejects magic while it actually has Poison.
+    if damage_type == "minecraft:magic"
+        && MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:volitans")
+        && crate::EFFECTS
+            .get()
+            .and_then(|effects| effects.has_effect(mob, "minecraft:poison"))
+            == Some(true)
+    {
+        return false;
+    }
     if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:volitans")
         && !matches!(
             damage_type,

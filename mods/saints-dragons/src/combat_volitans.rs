@@ -187,7 +187,32 @@ const DASH_CLIPS: [&str; 4] = [
     "dodge_right",
 ];
 static RUNTIME: Mutex<Option<HashMap<i32, Runtime>>> = Mutex::new(None);
+// Volitans.tickVenomNeutralized: transient, refreshed rather than stacked.
+static NEUTRALIZED: Mutex<Option<HashMap<i32, u64>>> = Mutex::new(None);
+
+pub fn neutralize_venom(mob: Entity<'_>) {
+    let mut all = NEUTRALIZED.lock().unwrap_or_else(PoisonError::into_inner);
+    all.get_or_insert_with(HashMap::new)
+        .insert(mob.id(), tick_count() + 600);
+}
+
+fn venom_neutralized(mob: Entity<'_>) -> bool {
+    NEUTRALIZED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|all| all.get(&mob.id()))
+        .is_some_and(|until| tick_count() < *until)
+}
+
 pub fn forget(id: i32) {
+    if let Some(all) = NEUTRALIZED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_mut()
+    {
+        all.remove(&id);
+    }
     if let Some(all) = RUNTIME
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -685,6 +710,7 @@ fn start(
         Attack::Ultimate | Attack::Flex => return,
     };
     let poison = kind == Attack::Breath
+        && !venom_neutralized(mob)
         && !s.poison_last
         && crate::ai::random(100) < 75
         && ENTITIES.get().is_some_and(|e| {
@@ -1129,15 +1155,18 @@ fn run_action(
                     if ground { 20.0 } else { 12.0 },
                     true,
                     |t| {
-                        if !poison_immune(t) && a.hit.insert(t.id()) {
+                        let poison_active = !venom_neutralized(mob);
+                        if (!poison_active || !poison_immune(t)) && a.hit.insert(t.id()) {
                             hit(world, mob, t, if ground { 10.0 } else { 7.0 });
-                            t.add_effect(
-                                "minecraft:poison",
-                                if ground { 1200 } else { 200 },
-                                if ground { 2 } else { 1 },
-                                false,
-                                true,
-                            );
+                            if poison_active {
+                                t.add_effect(
+                                    "minecraft:poison",
+                                    if ground { 1200 } else { 200 },
+                                    if ground { 2 } else { 1 },
+                                    false,
+                                    true,
+                                );
+                            }
                             stun(t, if ground { 40 } else { 20 });
                         }
                     },
@@ -1737,9 +1766,12 @@ fn run_rider_action(
                 sound(world, mob, "slammed", 1.9);
                 particle(world, "minecraft:cloud", v.position, 3.0, 120);
                 for_near(world, mob, v.position, 20.0, true, |t| {
-                    if !poison_immune(t) {
+                    let poison_active = !venom_neutralized(mob);
+                    if !poison_active || !poison_immune(t) {
                         hit(world, mob, t, 24.0);
-                        t.add_effect("minecraft:poison", 600, 1, false, true);
+                        if poison_active {
+                            t.add_effect("minecraft:poison", 600, 1, false, true);
+                        }
                         stun(t, 40);
                         if let Some(tv) = t.view() {
                             let d = unit(offset(tv.position, v.position));
@@ -1975,11 +2007,14 @@ fn impact_orb(world: World<'_>, mob: Entity<'_>, p: [f64; 3]) {
         false,
     );
     for_near(world, mob, p, 5.0, false, |t| {
-        if poison_immune(t) {
+        let poison_active = !venom_neutralized(mob);
+        if poison_active && poison_immune(t) {
             return;
         }
         t.hurt_by(mob.id(), "minecraft:mob_attack", 12.0);
-        t.add_effect("minecraft:poison", 120, 0, false, true);
+        if poison_active {
+            t.add_effect("minecraft:poison", 120, 0, false, true);
+        }
         if let Some(v) = t.view() {
             let d = unit(offset(v.position, p));
             motion(t, add(v.motion, [d[0] * 0.396, 0.05, d[2] * 0.396]));
@@ -2111,9 +2146,12 @@ fn step_shot(
                         return;
                     }
                     touched = true;
-                    if shot.kind == ShotKind::DashSpine && !poison_immune(t) {
+                    let poison_active = !venom_neutralized(mob);
+                    if shot.kind == ShotKind::DashSpine && (!poison_active || !poison_immune(t)) {
                         hit(world, mob, t, 5.0);
-                        t.add_effect("minecraft:poison", 100, 0, false, true);
+                        if poison_active {
+                            t.add_effect("minecraft:poison", 100, 0, false, true);
+                        }
                     }
                     if breath
                         && breath_hits
@@ -2123,11 +2161,13 @@ fn step_shot(
                         breath_hits.insert(id, tick_count());
                         let mut damaged = false;
                         if shot.kind == ShotKind::Poison {
-                            if !poison_immune(t) {
+                            if !poison_active || !poison_immune(t) {
                                 damaged = MOB_AI
                                     .get()
                                     .is_some_and(|ai| ai.attack(world, mob, t.id(), 1.4));
-                                t.add_effect("minecraft:poison", 80, 0, false, true);
+                                if poison_active {
+                                    t.add_effect("minecraft:poison", 80, 0, false, true);
+                                }
                             }
                         } else {
                             damaged = MOB_AI

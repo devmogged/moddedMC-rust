@@ -1454,6 +1454,12 @@ fn consume_milk(slots: &mut [Option<Vec<u8>>], bucket: &[u8]) -> Option<bool> {
 }
 
 fn drink_milk(world: World<'_>, ivy: Entity<'_>) {
+    if !taming::is_tamed(ivy) {
+        for effect in harmful_effects(ivy) {
+            ivy.remove_effect(&effect);
+        }
+        return;
+    }
     let Some(bucket) = bucket_stack() else { return };
     let mut drop = false;
     if consume_inventory(world, ivy, |slots| {
@@ -1482,7 +1488,9 @@ enum RecoveryKind {
 }
 
 fn recovery_kind(world: World<'_>, ivy: Entity<'_>, threshold: f32) -> Option<RecoveryKind> {
-    if has_storage_item(world, ivy, "minecraft:milk_bucket") && !harmful_effects(ivy).is_empty() {
+    if (!taming::is_tamed(ivy) || has_storage_item(world, ivy, "minecraft:milk_bucket"))
+        && !harmful_effects(ivy).is_empty()
+    {
         return Some(RecoveryKind::Milk);
     }
     (MOBS
@@ -1509,6 +1517,9 @@ fn consume_recovery(world: World<'_>, ivy: Entity<'_>, kind: RecoveryKind) {
 
 /// IvyTheDragonMerchant.tickPassiveUse: 20 ticks, consume on tick 14, 100 tick cooldown.
 fn passive_recovery(world: World<'_>, ivy: Entity<'_>, blocked: bool) {
+    if !taming::is_tamed(ivy) {
+        return;
+    }
     let now = moddedmc_api::tick_count();
     let Some(uuid) = MOBS.get().and_then(|mobs| mobs.uuid(ivy)) else {
         return;
@@ -2086,7 +2097,7 @@ fn can_throw(
     now >= state.ready
         && now >= state.projectile_ready
         && (5.0..=16.0).contains(&distance)
-        && has_storage_item(world, ivy, crate::venom_arrow::ID)
+        && (!taming::is_tamed(ivy) || has_storage_item(world, ivy, crate::venom_arrow::ID))
         && ENTITIES.get().and_then(|entities| {
             entities.with_entity(world, id, |target| {
                 let kind = target.type_id().trim_start_matches("minecraft:");
@@ -2161,7 +2172,7 @@ fn throw_venom(world: World<'_>, ivy: Entity<'_>, id: i32, state: &mut Fight) {
     else {
         return;
     };
-    if consume_inventory(world, ivy, |slots| consume_matching(slots, |stack, _|
+    if taming::is_tamed(ivy) && consume_inventory(world, ivy, |slots| consume_matching(slots, |stack, _|
         matches!(stack.get("id"), Some(Value::String(id)) if id == crate::venom_arrow::ID)
     )).is_none() {
         entities.with_entity(world, projectile, |arrow| arrow.discard());
@@ -2251,15 +2262,7 @@ fn tick_venom(world: World<'_>, ivy: Entity<'_>) {
                                     if mobs.hurt_from(target, arrow, ivy, "minecraft:arrow", damage)
                                         == Some(true)
                                     {
-                                        mobs.reset_hurt_cooldown(target);
-                                        target.add_effect("minecraft:poison", 600, 1, false, true);
-                                        target.add_effect(
-                                            "minecraft:blindness",
-                                            100,
-                                            0,
-                                            false,
-                                            true,
-                                        );
+                                        crate::venom_arrow::apply_venom(target);
                                     }
                                 }
                             });
@@ -2609,7 +2612,7 @@ fn retreat_recovery_tick(
         .get()
         .and_then(|mobs| mobs.health(ivy))
         .is_some_and(|(health, _)| health > 0.0 && health < 12.0)
-        && has_recovery_food(world, ivy);
+        && (!taming::is_tamed(ivy) || has_recovery_food(world, ivy));
     if state.retreat.is_none()
         && (urgent_food || (now >= state.retreat_ready && state.move_.is_none()))
         && let Some(kind) = recovery_kind(world, ivy, 12.0)
@@ -2677,8 +2680,7 @@ pub fn forget(id: i32) {
 }
 
 fn combat_allowed(world: World<'_>, ivy: Entity<'_>) -> bool {
-    taming::is_tamed(ivy)
-        && !downed_state(ivy).active()
+    !downed_state(ivy).active()
         && taming::order_name(ivy) != "stay"
         && ivy.vehicle().is_none()
         && ivy.view().is_some_and(|view| {
@@ -2693,6 +2695,7 @@ fn combat_allowed(world: World<'_>, ivy: Entity<'_>) -> bool {
 
 fn enemy(world: World<'_>, ivy: Entity<'_>, target: Entity<'_>) -> bool {
     crate::abilities::enemy(world, ivy, target)
+        && (target.as_player().is_none() || taming::is_tamed(ivy))
         && !matches!(
             target.type_id().trim_start_matches("minecraft:"),
             "iron_golem" | "villager" | "wandering_trader"
@@ -2710,19 +2713,50 @@ fn target_position(world: World<'_>, ivy: Entity<'_>, id: i32) -> Option<[f64; 3
     })?
 }
 
+// IvyTheDragonMerchant.registerGoals: ordered hostile targets, then nearest
+// visible member of that type. Zombies include the ordinary zombie subclasses.
+fn hostile_priority(kind: &str) -> Option<u8> {
+    match kind.trim_start_matches("minecraft:") {
+        "evoker" => Some(0),
+        "pillager" => Some(1),
+        "vex" => Some(2),
+        "vindicator" => Some(3),
+        "witch" => Some(4),
+        "zombie" | "husk" | "drowned" | "zombie_villager" => Some(5),
+        _ => None,
+    }
+}
+
+fn nearest_hostile(world: World<'_>, ivy: Entity<'_>) -> Option<i32> {
+    let (entities, from) = (ENTITIES.get()?, ivy.view()?.position);
+    entities
+        .entities_in(world, from.map(|v| v - 32.0), from.map(|v| v + 32.0), ivy.id())
+        .into_iter()
+        .filter_map(|id| {
+            entities.with_entity(world, id, |target| {
+                let priority = hostile_priority(target.type_id())?;
+                let distance = flight::length_squared(flight::offset(target.view()?.position, from));
+                (distance <= 32.0 * 32.0 && enemy(world, ivy, target) && visible_target(world, ivy, target))
+                    .then_some((priority, distance, id))
+            }).flatten()
+        })
+        .min_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.total_cmp(&b.1)).then_with(|| a.2.cmp(&b.2)))
+        .map(|(_, _, id)| id)
+}
+
 /// IvyCompanionController.OwnerDefenseGoal: react to a new attacker of Ivy or her owner.
 pub fn target_tick(world: World<'_>, ivy: Entity<'_>) {
     tick_venom(world, ivy);
     water_clutch(world, ivy);
     chatter_tick(world, ivy);
-    let (Some(ai), Some(mobs), Some(entities), Some(owner)) =
-        (MOB_AI.get(), MOBS.get(), ENTITIES.get(), taming::owner(ivy))
+    let (Some(ai), Some(mobs), Some(entities)) =
+        (MOB_AI.get(), MOBS.get(), ENTITIES.get())
     else {
         return;
     };
     let own_hurt = mobs.last_hurt_by_mob(ivy);
-    let (owner_hurt, owner_attack) = mobs
-        .by_uuid(world, &owner)
+    let (owner_hurt, owner_attack) = taming::owner(ivy)
+        .and_then(|owner| mobs.by_uuid(world, &owner))
         .and_then(|id| {
             entities.with_entity(world, id, |owner| {
                 if owner.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0 {
@@ -2786,6 +2820,12 @@ pub fn target_tick(world: World<'_>, ivy: Entity<'_>) {
             }
             break;
         }
+    }
+    if ai.target(ivy).is_none()
+        && (moddedmc_api::tick_count() + ivy.id() as u64).is_multiple_of(10)
+        && let Some(id) = nearest_hostile(world, ivy)
+    {
+        ai.set_target(world, ivy, Some(id));
     }
     passive_recovery(world, ivy, ai.target(ivy).is_some());
 }
