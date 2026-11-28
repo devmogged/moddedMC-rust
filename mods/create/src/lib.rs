@@ -52,6 +52,7 @@ mod collider;
 mod content_observer;
 mod contraption;
 mod crafter;
+mod creative_crate;
 mod crusher;
 mod decor;
 mod deployer;
@@ -353,6 +354,7 @@ impl Mod for Create {
         large_bells::register(*content, registry)?;
         item_vault::register(*content, registry)?;
         item_hatch::register(*content, registry)?;
+        creative_crate::register(*content, registry)?;
         placard::register(*content, registry)?;
         ITEM_INPUT
             .get()
@@ -364,6 +366,7 @@ impl Mod for Create {
                     belt_tunnel::ID,
                     belt_tunnel::BRASS,
                     item_vault::ID,
+                    creative_crate::ID,
                 ],
                 receive_item,
             )?;
@@ -1184,6 +1187,7 @@ fn states() -> Option<&'static StateIds> {
         large_bells::add_states(content, &mut ids);
         item_vault::add_states(content, &mut ids);
         item_hatch::add_states(content, &mut ids);
+        creative_crate::add_states(content, &mut ids);
         placard::add_states(content, &mut ids);
         ids.add(content, fluids::item_drain::ID, "", None);
         chute::add_states(content, &mut ids);
@@ -1300,6 +1304,9 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
     }
     if states.hatches.contains_key(&args.state) {
         return item_hatch::place(args);
+    }
+    if creative_crate::is_crate(states, args.state) {
+        return creative_crate::place(args);
     }
     if states.placards.contains_key(&args.state) {
         return placard::place(args);
@@ -2035,6 +2042,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             {
                 item_hatch::event(world, states, &mut kinetics.hatches, event);
             }
+            kinetics.creative_crates.event(world, states, event);
             if states.switches.contains_key(&event.state)
                 || states.switches.contains_key(&event.previous)
             {
@@ -2286,6 +2294,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         kinetics.vaults.tick(world, states, events, time);
         placard::tick(world, states, &mut kinetics.placards);
         item_hatch::tick(world, states, &mut kinetics.hatches);
+        kinetics.creative_crates.tick(world, states, time);
         funnel::pull_from_depots(world, kinetics);
         depot::tick(world, kinetics);
         fan::tick(world, kinetics);
@@ -2346,6 +2355,7 @@ fn content_replaced(world: World<'_>, event: &ContentEvent) {
     item_vault::replaced(world, event);
     placard::replaced(world, event);
     item_hatch::replaced(world, event);
+    creative_crate::replaced(world, event);
 }
 
 fn player_will_destroy(context: &moddedmc_api::interaction::PlayerWillDestroy<'_>) {
@@ -2397,6 +2407,8 @@ fn validate_kinetic_placement(context: &UseOnBlock<'_>) -> UseResult {
 fn receive_item(offer: item_input::Offer<'_>) -> u32 {
     if states().is_some_and(|states| states.vaults.contains_key(&offer.state)) {
         item_vault::receive(offer)
+    } else if states().is_some_and(|states| creative_crate::is_crate(states, offer.state)) {
+        creative_crate::receive(offer)
     } else if states().is_some_and(|states| states.tunnels.contains_key(&offer.state)) {
         belt_tunnel::receive_item(offer)
     } else {
@@ -2549,6 +2561,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
             return with_world(context.world, |kinetics| {
                 item_hatch::use_block(context, hatch, &mut kinetics.hatches)
             });
+        }
+        if creative_crate::is_crate(states, context.state) {
+            return creative_crate::use_block(context);
         }
         if let Some(&state) = states.observers.get(&context.state) {
             return with_world(context.world, |kinetics| {
