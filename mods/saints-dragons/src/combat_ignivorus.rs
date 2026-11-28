@@ -818,6 +818,8 @@ fn tick_attack(
                 } else {
                     0
                 };
+                let expected_distance = learning::predict(mob, 0.0, 12.0)
+                    .map_or(0.0, |target| length(sub(target, origin)));
                 if crate::effect_actors::charged::ignivorus(
                     world,
                     mob,
@@ -825,6 +827,7 @@ fn tick_attack(
                     velocity,
                     charge_multiplier(s.charge),
                     token,
+                    expected_distance,
                 ) {
                     if s.rider.is_none() {
                         learning::release(mob);

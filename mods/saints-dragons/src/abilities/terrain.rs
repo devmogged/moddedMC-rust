@@ -148,7 +148,7 @@ pub(crate) fn volley(world: World<'_>, position: [f64; 3]) {
 
 /// IgnivorusFireballEntity.destroyBlocks and igniteArea: nested radius 6/12
 /// destruction and one eligible fire placement attempt per vertical column.
-pub(crate) fn ignivorus_impact(world: World<'_>, position: [f64; 3], scale: f32) {
+pub(crate) fn ignivorus_destroy(world: World<'_>, position: [f64; 3], scale: f32) {
     if !griefing(world) {
         return;
     }
@@ -198,9 +198,14 @@ pub(crate) fn ignivorus_impact(world: World<'_>, position: [f64; 3], scale: f32)
             }
         }
     }
-    if !crate::config::gameplay("fireDragonBlockIgnitionEnabled") {
+}
+
+pub(crate) fn ignivorus_ignite(world: World<'_>, position: [f64; 3], scale: f32) {
+    if !griefing(world) || !crate::config::gameplay("fireDragonBlockIgnitionEnabled") {
         return;
     }
+    let Some(content) = CONTENT.get() else { return };
+    let center = cell(position);
     let Some(fire) = content.state("minecraft:fire") else {
         return;
     };

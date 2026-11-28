@@ -317,7 +317,9 @@ pub fn fissure(world: World<'_>, player: Entity<'_>, position: [f64; 3]) {
     let Some(owner) = MOBS.get().and_then(|m| m.uuid(player)) else {
         return;
     };
-    // ToolsArmorConfig release defaults. The decal itself is a companion visual.
+    let Some((damage, radius, duration)) = crate::config::fissure_settings() else {
+        return;
+    };
     spawn(
         world,
         snap(world, position, 0.0),
@@ -325,10 +327,10 @@ pub fn fissure(world: World<'_>, player: Entity<'_>, position: [f64; 3]) {
         0.1,
         Effect::Fissure(Fissure {
             age: 0,
-            duration: 140,
+            duration,
             owner,
-            radius: 9.0,
-            damage: 10.0,
+            radius,
+            damage,
             next: Vec::new(),
         }),
     );

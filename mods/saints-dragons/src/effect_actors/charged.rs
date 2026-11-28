@@ -45,7 +45,7 @@ pub(crate) struct Charged {
 
 // Ignivorus' Java entity deliberately does not save its owner or learning trial.
 // Volitans, in contrast, saves Owner and resolves it on each tick.
-static IGNIVORUS_OWNERS: LazyLock<Mutex<HashMap<Uuid, (Uuid, u64)>>> =
+static IGNIVORUS_OWNERS: LazyLock<Mutex<HashMap<Uuid, (Uuid, u64, f64)>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 static DISPLAYS: LazyLock<Mutex<HashMap<Uuid, i32>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -56,6 +56,7 @@ pub(crate) fn ignivorus(
     velocity: Vec3,
     multiplier: f32,
     token: u64,
+    expected_distance: f64,
 ) -> bool {
     let Some(owner) = MOBS.get().and_then(|m| m.uuid(mob)) else {
         return false;
@@ -75,7 +76,7 @@ pub(crate) fn ignivorus(
     IGNIVORUS_OWNERS
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .insert(id, (owner, token));
+        .insert(id, (owner, token, expected_distance));
     if spawn_with_uuid(world, id, origin, size, size, Effect::Charged(shot)) {
         true
     } else {
@@ -114,14 +115,16 @@ impl Charged {
         0.98 * self.scale
     }
 
-    fn owner(&self, id: Uuid) -> (Option<Uuid>, u64) {
+    fn owner(&self, id: Uuid) -> (Option<Uuid>, u64, f64) {
         match self.kind {
             Kind::Ignivorus => IGNIVORUS_OWNERS
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .get(&id)
-                .map_or((None, 0), |&(owner, token)| (Some(owner), token)),
-            Kind::Volitans { owner, .. } => (Some(owner), 0),
+                .map_or((None, 0, 0.0), |&(owner, token, distance)| {
+                    (Some(owner), token, distance)
+                }),
+            Kind::Volitans { owner, .. } => (Some(owner), 0, 0.0),
         }
     }
 
@@ -172,7 +175,7 @@ impl Charged {
         let mut position = view.position;
         if event.phase == Phase::Tick {
             self.age += 1;
-            let (owner_uuid, token) = self.owner(id);
+            let (owner_uuid, token, expected_distance) = self.owner(id);
             let owner = owner_uuid.and_then(|uuid| mobs.by_uuid(world, &uuid));
             self.velocity = match self.kind {
                 Kind::Ignivorus => crate::combat_ignivorus::shot_motion(
@@ -196,15 +199,20 @@ impl Charged {
                 event.actor.entity.discard();
                 return false;
             };
-            let (at, impact, blocked) = match hit {
-                ProjectileStep::Miss(at) => (at, self.age > self.lifetime, false),
-                ProjectileStep::Block(at) => (at, true, true),
-                ProjectileStep::Entity(at) => (at, true, false),
+            let (at, impact) = match hit {
+                ProjectileStep::Miss(at) => (at, self.age > self.lifetime),
+                ProjectileStep::Block(at) | ProjectileStep::Entity(at) => (at, true),
             };
             self.travelled += length_squared(offset(at, position)).sqrt();
             position = at;
             if impact {
-                self.explode(event, at, owner, token, blocked);
+                self.explode(
+                    event,
+                    at,
+                    owner,
+                    token,
+                    self.travelled + self.radius < expected_distance,
+                );
                 Self::remove_display(world, display);
                 event.actor.entity.discard();
                 return false;
@@ -250,6 +258,9 @@ impl Charged {
         };
         let direct = event.actor.entity;
         let radius = self.radius;
+        if matches!(self.kind, Kind::Ignivorus) {
+            abilities::terrain::ignivorus_destroy(world, point, self.scale);
+        }
         for id in entities.entities_in(
             world,
             point.map(|x| x - radius),
@@ -349,7 +360,7 @@ impl Charged {
                         )
                     });
                 }
-                abilities::terrain::ignivorus_impact(world, point, self.scale);
+                abilities::terrain::ignivorus_ignite(world, point, self.scale);
                 if let Some(effects) = EFFECTS.get() {
                     effects.particles(world, "minecraft:explosion", point, [2.0; 3], 0.0, 12);
                     effects.play_sound(
@@ -422,6 +433,6 @@ fn saved_projectile_keeps_flight_parameters() {
     let restored: Charged = serde_json::from_slice(&serde_json::to_vec(&shot).unwrap()).unwrap();
     assert_eq!(restored.velocity, shot.velocity);
     assert_eq!(restored.age, shot.age);
-    assert_eq!(restored.owner([0; 16]), (Some([4; 16]), 0));
+    assert_eq!(restored.owner([0; 16]), (Some([4; 16]), 0, 0.0));
     assert!((restored.size() - 2.156).abs() < 0.0001);
 }
