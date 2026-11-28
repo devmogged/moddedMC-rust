@@ -141,6 +141,7 @@ impl Mod for SaintsDragons {
         spawners::require()?;
         content.require_comparator_output()?;
         content.require_block_material()?;
+        content.require_bred_animals()?;
         let _ = CONTENT.set(content);
         let effects = effects::require()?;
         effects.require_effect_veto()?;

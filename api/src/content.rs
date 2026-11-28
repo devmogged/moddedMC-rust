@@ -491,6 +491,42 @@ impl Content {
             })
     }
 
+    /// Evaluate the player's breeding criteria for the supplied parent and child types.
+    pub fn require_bred_animals(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, trigger_bred_animals))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.trigger_bred_animals",
+                version: 1,
+            })
+    }
+
+    /// Evaluate the player's breeding criteria for the supplied parent and child types.
+    pub fn trigger_bred_animals(
+        self,
+        player: crate::entities::Entity<'_>,
+        parent: &str,
+        partner: &str,
+        child: Option<&str>,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, trigger_bred_animals))
+        else {
+            return false;
+        };
+        // SAFETY: the field is size checked; the entity and strings are borrowed for this call.
+        unsafe {
+            ((&raw const (*api).trigger_bred_animals).read())(
+                player.raw(),
+                s(parent),
+                s(partner),
+                s(child.unwrap_or_default()),
+            )
+        }
+    }
+
     /// Set a staged block's material independently of its physical state shapes.
     pub fn set_block_material(
         self,

@@ -91,6 +91,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     set_comparator_output,
     on_random_tick,
     set_block_material,
+    trigger_bred_animals,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -3343,6 +3344,33 @@ pub const unsafe fn entity<'a>(raw: abi::EntityRef) -> Option<&'a dyn EntityBase
         Some(entity) => Some(*entity),
         None => None,
     }
+}
+
+unsafe extern "C" fn trigger_bred_animals(
+    raw: abi::EntityRef,
+    parent: Str,
+    partner: Str,
+    child: Str,
+) -> bool {
+    use pumpkin_core::entity::player::advancement::trigger::AdvancementTrigger;
+    // SAFETY: the entity and all strings are borrowed for the duration of this call.
+    let (Some(player), parent, partner, child) = (
+        unsafe { entity(raw) }.and_then(EntityBase::get_player),
+        unsafe { parent.str() },
+        unsafe { partner.str() },
+        unsafe { child.str() },
+    ) else {
+        return false;
+    };
+    if parent.is_empty() || partner.is_empty() {
+        return false;
+    }
+    player.trigger_advancement(AdvancementTrigger::BredAnimal {
+        parent_type: parent.to_owned(),
+        partner_type: partner.to_owned(),
+        child_type: (!child.is_empty()).then(|| child.to_owned()),
+    });
+    true
 }
 
 unsafe extern "C" fn entity_view(raw: abi::EntityRef, out: *mut abi::EntityView) -> bool {
