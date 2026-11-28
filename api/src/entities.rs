@@ -1,6 +1,11 @@
 //! Entities touching a mod's blocks: read and change their motion, rotation and ground state.
 
-use std::{ffi::c_void, marker::PhantomData, sync::OnceLock};
+use std::{
+    ffi::c_void,
+    marker::PhantomData,
+    panic::{AssertUnwindSafe, catch_unwind, resume_unwind},
+    sync::OnceLock,
+};
 
 use crate::{
     InterfacePrefix, InterfaceUnavailable, Pos, RegistrationError, Registry, abi, content::World,
@@ -260,7 +265,7 @@ impl Entities {
     }
 
     /// Run `f` with the loaded entity `id`; `None` when it isn't there or this host lacks lookup. Needs
-    /// `EntitiesExtension::Movement`.
+    /// `EntitiesExtension::Movement`. Visitor panics resume after the host call returns.
     pub fn with_entity<F: FnOnce(Entity<'_>) -> T, T>(
         self,
         world: World<'_>,
@@ -282,7 +287,7 @@ impl Entities {
         struct Visit<'f, F, T> {
             f: Option<F>,
             api: InterfacePrefix<abi::EntitiesV1>,
-            out: &'f mut Option<T>,
+            out: &'f mut Option<std::thread::Result<T>>,
         }
         unsafe extern "C" fn visit<F: FnOnce(Entity<'_>) -> T, T>(
             ctx: *mut c_void,
@@ -291,11 +296,13 @@ impl Entities {
             // SAFETY: ctx is the Visit below, live and exclusive for this call.
             let visit = unsafe { &mut *ctx.cast::<Visit<'_, F, T>>() };
             if let Some(f) = visit.f.take() {
-                *visit.out = Some(f(Entity {
-                    raw,
-                    api: visit.api,
-                    scope: PhantomData,
-                }));
+                *visit.out = Some(catch_unwind(AssertUnwindSafe(|| {
+                    f(Entity {
+                        raw,
+                        api: visit.api,
+                        scope: PhantomData,
+                    })
+                })));
             }
         }
         let mut out = None;
@@ -313,7 +320,11 @@ impl Entities {
                 visit::<F, T>,
             );
         }
-        out
+        match out {
+            Some(Ok(value)) => Some(value),
+            Some(Err(panic)) => resume_unwind(panic),
+            None => None,
+        }
     }
 
     /// Ids of the entities whose boxes intersect `min..max`, except `except`. Needs
@@ -1091,6 +1102,50 @@ impl Entities {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn entity_visitor_panic_resumes_only_after_host_returns() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static RETURNED: AtomicBool = AtomicBool::new(false);
+
+        unsafe extern "C" fn lookup(
+            _: abi::WorldRef,
+            id: i32,
+            ctx: *mut c_void,
+            visit: unsafe extern "C" fn(*mut c_void, abi::EntityRef),
+        ) -> bool {
+            if id == 0 {
+                return false;
+            }
+            // SAFETY: the SDK supplies its live visitor context; the test ignores the entity.
+            unsafe { visit(ctx, std::ptr::null()) };
+            RETURNED.store(true, Ordering::SeqCst);
+            true
+        }
+
+        let mut table = std::mem::MaybeUninit::<abi::EntitiesV1>::uninit();
+        let size = std::mem::offset_of!(abi::EntitiesV1, with_entity) + size_of::<usize>();
+        // SAFETY: initialize the fields used by the lookup; no full table reference is made.
+        unsafe {
+            (&raw mut (*table.as_mut_ptr()).size).write(size);
+            (&raw mut (*table.as_mut_ptr()).with_entity).write(lookup);
+        }
+        let entities = Entities(InterfacePrefix {
+            ptr: table.as_ptr(),
+            size,
+        });
+        assert_eq!(entities.with_raw_entity(std::ptr::null(), 0, |_| 7), None);
+        assert_eq!(
+            entities.with_raw_entity(std::ptr::null(), 1, |_| 7),
+            Some(7)
+        );
+        RETURNED.store(false, Ordering::SeqCst);
+        let panic = catch_unwind(AssertUnwindSafe(|| {
+            entities.with_raw_entity(std::ptr::null(), 1, |_| panic!("visitor failed"))
+        }));
+        assert!(panic.is_err());
+        assert!(RETURNED.load(Ordering::SeqCst));
+    }
 
     #[test]
     fn original_entity_table_rejects_appended_calls() {
