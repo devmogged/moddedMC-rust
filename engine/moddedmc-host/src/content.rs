@@ -478,6 +478,7 @@ struct ArrowRegistration {
     velocity_multiplier: f32,
     water_inertia: f64,
     after_hurt: abi::ArrowHurtFn,
+    lifecycle: Option<(abi::ArrowTickFn, abi::ArrowImpactFn)>,
 }
 
 pub struct RegisteredState {
@@ -1118,7 +1119,21 @@ unsafe extern "C" fn bind_arrow_ammo(
         velocity_multiplier,
         water_inertia,
         after_hurt,
+        lifecycle: None,
     });
+    code::OK
+}
+
+pub unsafe extern "C" fn bind_arrow_lifecycle(reg: Reg, item: Str, tick: abi::ArrowTickFn, impact: abi::ArrowImpactFn) -> i32 {
+    // SAFETY: the host owns staging and the item id is borrowed.
+    let (staging, item) = unsafe { (native::staging(reg), item.str()) };
+    let Some(arrow) = staging.content_items.iter_mut()
+        .find(|entry| entry.id == item)
+        .and_then(|entry| entry.arrow.as_mut()) else {
+        return code::INVALID_DEFINITION;
+    };
+    if arrow.lifecycle.is_some() { return code::DUPLICATE_ID; }
+    arrow.lifecycle = Some((tick, impact));
     code::OK
 }
 
@@ -1143,6 +1158,21 @@ fn install_arrow_ammo(bindings: Vec<(String, ArrowRegistration)>) -> io::Result<
                             ptr::from_ref(&target).cast(),
                         );
                     }
+                }),
+                tick: definition.lifecycle.map(|(tick, _)| {
+                    Box::new(move |arrow: &dyn EntityBase, impacted| {
+                        let world = arrow.get_entity().world.load();
+                        // SAFETY: all handles are borrowed for the synchronous callback.
+                        unsafe { tick(ptr::from_ref(world.as_ref()).cast(), ptr::from_ref(&arrow).cast(), impacted) };
+                    }) as Box<pumpkin_core::entity::projectile::arrow::ArrowTick>
+                }),
+                before_impact: definition.lifecycle.map(|(_, impact)| {
+                    Box::new(move |arrow: &dyn EntityBase, target: Option<&dyn EntityBase>| {
+                        let world = arrow.get_entity().world.load();
+                        let target_raw = target.as_ref().map_or(ptr::null(), |target| ptr::from_ref(target).cast());
+                        // SAFETY: all handles are borrowed for the synchronous callback.
+                        unsafe { impact(ptr::from_ref(world.as_ref()).cast(), ptr::from_ref(&arrow).cast(), target_raw) }
+                    }) as Box<pumpkin_core::entity::projectile::arrow::ArrowImpact>
                 }),
             },
         );

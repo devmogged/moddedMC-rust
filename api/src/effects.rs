@@ -11,6 +11,31 @@ use crate::{
 pub type EffectHandler = fn(World<'_>, Entity<'_>, &str, i32, u8) -> bool;
 static EFFECT_HANDLER: OnceLock<EffectHandler> = OnceLock::new();
 
+pub type ArrowTickHandler = fn(World<'_>, Entity<'_>, bool);
+pub type ArrowImpactHandler = fn(World<'_>, Entity<'_>, Option<Entity<'_>>) -> bool;
+static ARROW_LIFECYCLE: OnceLock<(ArrowTickHandler, ArrowImpactHandler)> = OnceLock::new();
+
+unsafe extern "C" fn arrow_tick(world: abi::WorldRef, arrow: abi::EntityRef, impacted: bool) {
+    guard("arrow tick", (), || {
+        if let (Some((tick, _)), Some(world), Some(arrow)) =
+            (ARROW_LIFECYCLE.get(), World::borrowed(world), Entity::borrowed(arrow))
+        {
+            tick(world, arrow, impacted);
+        }
+    });
+}
+
+unsafe extern "C" fn arrow_impact(world: abi::WorldRef, arrow: abi::EntityRef, target: abi::EntityRef) -> bool {
+    guard("arrow impact", false, || {
+        if let (Some((_, impact)), Some(world), Some(arrow)) =
+            (ARROW_LIFECYCLE.get(), World::borrowed(world), Entity::borrowed(arrow))
+        {
+            return impact(world, arrow, Entity::borrowed(target));
+        }
+        false
+    })
+}
+
 unsafe extern "C" fn effect_callback(
     world: abi::WorldRef,
     mob: abi::EntityRef,
@@ -37,6 +62,24 @@ pub use abi::{
 
 #[derive(Clone, Copy)]
 pub struct Effects(InterfacePrefix<abi::EffectsV1>);
+
+impl Effects {
+    pub fn require_arrow_lifecycle(self) -> Result<(), InterfaceUnavailable> {
+        self.0.upto(offset_of!(abi::EffectsV1, arrow_lifecycle))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable { name: abi::EFFECTS, version: 1 })
+    }
+
+    pub fn arrow_lifecycle(self, reg: &mut Registry<'_>, item: &str, tick: ArrowTickHandler, impact: ArrowImpactHandler) -> Result<(), RegistrationError> {
+        let api = self.0.upto(offset_of!(abi::EffectsV1, arrow_lifecycle))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        ARROW_LIFECYCLE.set((tick, impact)).map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: registration and item id are borrowed, and the prefix was checked.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).arrow_lifecycle).read())(reg.reg, s(item), arrow_tick, arrow_impact)
+        })
+    }
+}
 
 /// Data carried by a particle. Block states are runtime ids from the content interface.
 #[derive(Clone, Copy, Debug)]

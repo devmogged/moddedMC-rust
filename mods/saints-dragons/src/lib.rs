@@ -158,6 +158,7 @@ impl Mod for SaintsDragons {
         effects.require_block_animation()?;
         effects.require_entity_audio()?;
         effects.require_effect_flags()?;
+        effects.require_arrow_lifecycle()?;
         let _ = EFFECTS.set(effects);
         let commands = commands::require()?;
         commands.require_selectors()?;
@@ -551,6 +552,7 @@ fn tick(world: content::World<'_>, time: u64, events: &[content::ContentEvent]) 
     taming::cargo::tick_reopen(world);
     flight_route::tick(world, moddedmc_api::tick_count());
     vfx::tick(world);
+    venom_arrow::sweep(world);
     combat::heat_tick(world);
     ivy::trade_resume_tick(world);
     player_moves::tick(world, moddedmc_api::tick_count());

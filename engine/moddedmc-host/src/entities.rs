@@ -398,7 +398,7 @@ unsafe fn spawn_projectile_inner(
     controlled: bool,
 ) -> i32 {
     use pumpkin_core::entity::{
-        mob::shulker::Axis, projectile::shulker_bullet::ShulkerBulletEntity,
+        mob::shulker::Axis, projectile::{arrow::{ArrowEntity, ArrowPickup, custom_arrow_ammo}, shulker_bullet::ShulkerBulletEntity},
     };
     // SAFETY: the world and kind are borrowed for this call.
     let (Some(world), Some(position), Some(velocity)) = (
@@ -410,11 +410,15 @@ unsafe fn spawn_projectile_inner(
     };
     // SAFETY: the projectile kind is borrowed for this call.
     let name = unsafe { kind.str() };
+    let ammo = (!controlled)
+        .then(|| pumpkin_data::item::Item::from_registry_key(name))
+        .flatten()
+        .filter(|item| custom_arrow_ammo(item).is_some());
     let name = name.strip_prefix("minecraft:").unwrap_or(name);
     if controlled && !matches!(name, "fireball" | "snowball" | "arrow") {
         return -1;
     }
-    if !matches!(
+    if ammo.is_none() && !matches!(
         name,
         "arrow"
             | "spectral_arrow"
@@ -434,7 +438,7 @@ unsafe fn spawn_projectile_inner(
     ) {
         return -1;
     }
-    let Some(kind) = EntityType::from_name(name) else {
+    let Some(kind) = ammo.map(|_| &EntityType::ARROW).or_else(|| EntityType::from_name(name)) else {
         return -1;
     };
     let Some(owner) = world.get_entity_by_id(owner) else {
@@ -447,7 +451,19 @@ unsafe fn spawn_projectile_inner(
         return -1;
     }
     let owner = owner.get_entity();
-    let projectile: Arc<dyn EntityBase> = if kind == &EntityType::SHULKER_BULLET {
+    let projectile: Arc<dyn EntityBase> = if let Some(item) = ammo {
+        let arrow = ArrowEntity::new_with_item(
+            Entity::new(world.clone(), position, &EntityType::ARROW),
+            Some(owner),
+            &pumpkin_data::item_stack::ItemStack::new(1, item),
+            ArrowPickup::Disallowed,
+        );
+        arrow.entity.set_rotation(
+            velocity.x.atan2(velocity.z).to_degrees() as f32,
+            velocity.y.atan2(velocity.x.hypot(velocity.z)).to_degrees() as f32,
+        );
+        Arc::new(arrow)
+    } else if kind == &EntityType::SHULKER_BULLET {
         let Some(target) = world.get_entity_by_id(target) else {
             return -1;
         };

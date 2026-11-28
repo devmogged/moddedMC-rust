@@ -1,6 +1,5 @@
 //! Ivy's released dialogue tree, recruited ownership, and plushie recall.
 use std::{
-    cell::Cell,
     collections::{HashMap, HashSet},
     sync::{
         LazyLock, Mutex, OnceLock, PoisonError,
@@ -13,12 +12,11 @@ use moddedmc_api::{
     InterfaceUnavailable, Menu, MenuButton, Player, RegistrationError, Registry,
     content::World,
     effects::SOUND_NEUTRAL,
-    entities::{ENTITY_ALIVE, Entity, EntityBody, EntityChange, SET_MOTION},
+    entities::{ENTITY_ALIVE, Entity, EntityChange, SET_MOTION},
     interaction::{UseItem, UseMob, UseResult},
     inventory_menu::{self, Access, Change, MenuKind, Validated, Validity, ValiditySlots},
     items::{Item, ItemDefaults},
     mob_ai::goal_phase,
-    mobs::ProjectileStep,
     saved_data::{self, Key, SavedData},
 };
 use serde::{Deserialize, Serialize};
@@ -2043,7 +2041,6 @@ struct Fight {
     retreat_ready: u64,
     projectile_ready: u64,
     projectile_punish_until: u64,
-    projectiles: Vec<VenomShot>,
     owner_synced: bool,
     target: Option<i32>,
     start: u64,
@@ -2079,12 +2076,6 @@ const THROW: [Move; 2] = [
         cooldown: 100,
     },
 ];
-
-struct VenomShot {
-    id: i32,
-    velocity: [f64; 3],
-    age: u32,
-}
 
 fn visible_target(world: World<'_>, ivy: Entity<'_>, target: Entity<'_>) -> bool {
     let eye = |entity: Entity<'_>| {
@@ -2128,9 +2119,9 @@ fn can_throw(
 
 /// IvyCombatBrain.throwVenomArrowAtTarget: two arrows, predict four ticks of
 /// horizontal movement, use the arrow's released velocity multiplier.
-fn throw_venom(world: World<'_>, ivy: Entity<'_>, id: i32, state: &mut Fight) {
-    let (Some(entities), Some(mobs), Some(view), Some(body)) =
-        (ENTITIES.get(), MOBS.get(), ivy.view(), ivy.body())
+fn throw_venom(world: World<'_>, ivy: Entity<'_>, id: i32) {
+    let (Some(entities), Some(view), Some(body)) =
+        (ENTITIES.get(), ivy.view(), ivy.body())
     else {
         return;
     };
@@ -2182,7 +2173,7 @@ fn throw_venom(world: World<'_>, ivy: Entity<'_>, id: i32, state: &mut Fight) {
         return;
     };
     let Some(projectile) =
-        mobs.spawn_controlled_projectile(world, "minecraft:arrow", ivy.id(), origin, velocity)
+        entities.spawn_projectile(world, crate::venom_arrow::ID, ivy.id(), None, origin, velocity)
     else {
         return;
     };
@@ -2192,122 +2183,6 @@ fn throw_venom(world: World<'_>, ivy: Entity<'_>, id: i32, state: &mut Fight) {
         entities.with_entity(world, projectile, |arrow| arrow.discard());
         return;
     }
-    state.projectiles.push(VenomShot {
-        id: projectile,
-        velocity,
-        age: 0,
-    });
-}
-
-// Same entry-plane test and 0.3 expansion used by the host trace. The v1
-// projectile result returns only position/kind, so remember the nearest
-// candidate during its synchronous filter call.
-fn projectile_entry(from: [f64; 3], delta: [f64; 3], body: EntityBody) -> Option<f64> {
-    let min = body.min.map(|x| x - 0.3);
-    let max = body.max.map(|x| x + 0.3);
-    let mut scale = 1.0;
-    let mut hit = false;
-    for axis in 0..3 {
-        if delta[axis].abs() <= 1.0e-7 {
-            continue;
-        }
-        let plane = if delta[axis] > 0.0 {
-            min[axis]
-        } else {
-            max[axis]
-        };
-        let s = (plane - from[axis]) / delta[axis];
-        if s <= 0.0 || s >= scale {
-            continue;
-        }
-        if (0..3).filter(|&i| i != axis).all(|i| {
-            let p = from[i] + s * delta[i];
-            min[i] - 1.0e-7 < p && p < max[i] + 1.0e-7
-        }) {
-            scale = s;
-            hit = true;
-        }
-    }
-    hit.then_some(scale)
-}
-
-fn tick_venom(world: World<'_>, ivy: Entity<'_>) {
-    let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
-        return;
-    };
-    let mut shots = {
-        let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
-        std::mem::take(&mut states.entry(ivy.id()).or_default().projectiles)
-    };
-    shots.retain_mut(|shot| {
-        entities
-            .with_entity(world, shot.id, |arrow| {
-                if arrow.projectile_owner() != Some(ivy.id())
-                    || arrow.type_id().trim_start_matches("minecraft:") != "arrow"
-                {
-                    return false;
-                }
-                let Some(view) = arrow.view() else {
-                    return false;
-                };
-                let nearest = Cell::new(None::<(f64, i32)>);
-                let hit = mobs.step_controlled_projectile(arrow, shot.velocity, |candidate| {
-                    if candidate.id() == ivy.id() {
-                        return false;
-                    }
-                    if let Some(s) = candidate
-                        .body()
-                        .and_then(|b| projectile_entry(view.position, shot.velocity, b))
-                        && nearest.get().is_none_or(|(old, _)| s < old)
-                    {
-                        nearest.set(Some((s, candidate.id())));
-                    }
-                    true
-                });
-                match hit {
-                    Some(ProjectileStep::Entity(_)) => {
-                        if let Some((_, target)) = nearest.get() {
-                            entities.with_entity(world, target, |target| {
-                                // A friendly collision discards the arrow without damage or poison.
-                                if enemy(world, ivy, target) {
-                                    let damage =
-                                        (flight::length_squared(shot.velocity).sqrt() * 2.0).ceil()
-                                            as f32;
-                                    if mobs.hurt_from(target, arrow, ivy, "minecraft:arrow", damage)
-                                        == Some(true)
-                                    {
-                                        crate::venom_arrow::apply_venom(target);
-                                    }
-                                }
-                            });
-                        }
-                    }
-                    Some(ProjectileStep::Miss(position)) if shot.age < 200 => {
-                        shot.age += 1;
-                        let water = matches!(
-                            world.fluid_id(flight::cell(position)).as_deref(),
-                            Some("minecraft:water" | "minecraft:flowing_water")
-                        );
-                        if !water {
-                            shot.velocity = shot.velocity.map(|x| x * 0.99);
-                        }
-                        shot.velocity[1] -= 0.05;
-                        return true;
-                    }
-                    _ => {}
-                }
-                arrow.discard();
-                false
-            })
-            .unwrap_or(false)
-    });
-    FIGHTS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .entry(ivy.id())
-        .or_default()
-        .projectiles
-        .extend(shots);
 }
 
 struct Chatter {
@@ -2692,7 +2567,7 @@ fn combat_allowed(world: World<'_>, ivy: Entity<'_>) -> bool {
         })
 }
 
-fn enemy(world: World<'_>, ivy: Entity<'_>, target: Entity<'_>) -> bool {
+pub(crate) fn enemy(world: World<'_>, ivy: Entity<'_>, target: Entity<'_>) -> bool {
     crate::abilities::enemy(world, ivy, target)
         && (target.as_player().is_none() || taming::is_tamed(ivy))
         && !matches!(
@@ -2987,7 +2862,6 @@ fn nearest_hostile(world: World<'_>, ivy: Entity<'_>) -> Option<i32> {
 
 /// IvyCompanionController.OwnerDefenseGoal: react to a new attacker of Ivy or her owner.
 pub fn target_tick(world: World<'_>, ivy: Entity<'_>) {
-    tick_venom(world, ivy);
     water_clutch(world, ivy);
     chatter_tick(world, ivy);
     let (Some(ai), Some(mobs), Some(entities)) = (MOB_AI.get(), MOBS.get(), ENTITIES.get()) else {
@@ -3346,7 +3220,7 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
         let sword_dash = action.clip == DASH[1].clip;
         if THROW.iter().any(|throw| throw.clip == action.clip) {
             if matches!(elapsed, 6 | 14) {
-                throw_venom(world, ivy, id, &mut state);
+                throw_venom(world, ivy, id);
             }
             if elapsed == 19 {
                 ivy.change(&EntityChange {
@@ -3874,25 +3748,6 @@ mod tests {
         assert_eq!(
             fastnbt::from_bytes::<Compound>(slots[9].as_deref().unwrap()).unwrap(),
             single_milk
-        );
-    }
-
-    #[test]
-    fn controlled_arrow_identifies_first_expanded_body() {
-        let body = EntityBody {
-            min: [2.0, 0.0, -0.1],
-            max: [2.6, 2.0, 0.1],
-            ..EntityBody::default()
-        };
-        let entry = projectile_entry([0.0, 1.0, 0.0], [4.0, 0.0, 0.0], body).unwrap();
-        assert!((entry - 0.425).abs() < 1.0e-9);
-        assert_eq!(
-            projectile_entry([0.0, 1.0, 1.0], [4.0, 0.0, 0.0], body),
-            None
-        );
-        assert_eq!(
-            projectile_entry([0.0, 1.0, 0.0], [1.0, 0.0, 0.0], body),
-            None
         );
     }
 

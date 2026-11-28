@@ -1695,7 +1695,12 @@ pub struct EffectsV1 {
         hold: u32,
         decay: f32,
     ) -> bool,
+    /// Bind native ammunition lifecycle callbacks after ArrowAmmoV1::bind.
+    pub arrow_lifecycle: unsafe extern "C" fn(Reg, Str, ArrowTickFn, ArrowImpactFn) -> i32,
 }
+
+pub type ArrowTickFn = unsafe extern "C" fn(WorldRef, EntityRef, bool);
+pub type ArrowImpactFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef) -> bool;
 
 /// A pending mob effect, before it is stored or applied.
 pub type EffectCallback = unsafe extern "C" fn(
@@ -1730,7 +1735,8 @@ fn effects_v1_layout() {
     assert_eq!(offset_of!(EffectsV1, has_effect), 144);
     assert_eq!(offset_of!(EffectsV1, camera_impulse), 152);
     assert_eq!(offset_of!(EffectsV1, screen_shake), 160);
-    assert_eq!(size_of::<EffectsV1>(), 168);
+    assert_eq!(offset_of!(EffectsV1, arrow_lifecycle), 168);
+    assert_eq!(size_of::<EffectsV1>(), 176);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
     assert_eq!(offset_of!(ParticleOptions, block_state), 20);

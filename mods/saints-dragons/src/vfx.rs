@@ -19,9 +19,10 @@ const ARC: &str = "saintsdragons:lightning_arc_display";
 pub const FIREBALL: &str = "saintsdragons:cindervane_fireball_display";
 pub const POISON_ORB: &str = "saintsdragons:volitans_poison_orb_display";
 pub const SPINE: &str = "saintsdragons:volitans_spine_display";
+pub const VENOM_ARROW: &str = "saintsdragons:arrow_of_venom_display";
 
 pub fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    for id in [MAGMA, AMETHYST, ARC, FIREBALL, POISON_ORB, SPINE] {
+    for id in [MAGMA, AMETHYST, ARC, FIREBALL, POISON_ORB, SPINE, VENOM_ARROW] {
         items.add_item(
             registry,
             &Item {
@@ -39,7 +40,7 @@ pub fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), Registr
     Ok(())
 }
 
-fn stack(id: &str, data: HashMap<String, Value>) -> Vec<u8> {
+pub(crate) fn stack(id: &str, data: HashMap<String, Value>) -> Vec<u8> {
     fastnbt::to_bytes(&HashMap::from([
         ("id", Value::String(id.to_owned())),
         ("count", Value::Int(1)),

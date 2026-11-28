@@ -987,6 +987,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     has_effect: crate::entities::has_effect,
     camera_impulse,
     screen_shake,
+    arrow_lifecycle: crate::content::bind_arrow_lifecycle,
 };
 
 #[cfg(test)]
