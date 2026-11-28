@@ -607,7 +607,7 @@ legacy rebindable I action also works. A committed attachment change schedules
 the new view after the transaction releases its locks. The typed saddle/chest
 slots have a native limit of one, including shift-click from a larger stack.
 The companion uses the released dragon inventory atlas and slot layout.
-[Rider cargo scenario](../tests/scenarios/p2-rider-cargo.txt) (not yet run).
+[Rider cargo scenario](../tests/scenarios/p2-rider-cargo.txt) (the earlier pass-18 fixture passed; the expanded fixture is not yet run).
 Armor and sword active abilities use companion actions and equipped-slot reads ([player_moves.rs](../mods/saints-dragons/src/player_moves.rs)); katana chain lightning uses a synchronous successful direct melee hit callback
 (once per attack, including lethal hits), and attackability, mutual alliance
 and generic tame/ownable target checks. Attributed damage is available.
