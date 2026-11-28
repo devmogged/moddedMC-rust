@@ -666,6 +666,9 @@ current scoped damage source, victim, position, damage type and attacker luck.
 Returns true only if a nonempty stack was dropped. Require
 `EntitiesExtension::DamageLoot`.
 
+`previous_position` at offset 536 reads the native last movement-tick
+position. Require `EntitiesExtension::PreviousPosition`.
+
 A mod may register one legacy menu kind and one managed menu kind together.
 Their callbacks are independent. The v1 action registration attaches to the
 most recently registered kind; register each action immediately after its kind.

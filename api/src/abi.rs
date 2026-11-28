@@ -516,7 +516,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, is_projectile), 512);
         assert_eq!(offset_of!(EntitiesV1, on_damage_accepted), 520);
         assert_eq!(offset_of!(EntitiesV1, drop_damage_loot), 528);
-        assert_eq!(size_of::<EntitiesV1>(), 536);
+        assert_eq!(offset_of!(EntitiesV1, previous_position), 536);
+        assert_eq!(size_of::<EntitiesV1>(), 544);
         assert_eq!(offset_of!(PlayerFallState, movement), 8);
         assert_eq!(size_of::<PlayerFallState>(), 32);
         assert_eq!(offset_of!(InteractionV1, on_vanilla_use_on_block), 104);
@@ -1274,6 +1275,7 @@ pub struct EntitiesV1 {
         unsafe extern "C" fn(reg: Reg, kind: Str, callback: DamageAcceptedFn) -> i32,
     pub drop_damage_loot:
         unsafe extern "C" fn(entity: EntityRef, table: Str, damage_type: Str) -> bool,
+    pub previous_position: unsafe extern "C" fn(entity: EntityRef, out: *mut Vec3) -> bool,
 }
 
 /// Original hit amount after pre-hit overrides, health loss and absorbed damage.

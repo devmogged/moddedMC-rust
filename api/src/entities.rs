@@ -60,6 +60,7 @@ pub enum EntitiesExtension {
     ProjectileIdentity,
     DamageAccepted,
     DamageLoot,
+    PreviousPosition,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -344,6 +345,10 @@ impl Entities {
             EntitiesExtension::DamageLoot => (
                 std::mem::offset_of!(abi::EntitiesV1, drop_damage_loot),
                 "moddedmc:entities.drop_damage_loot",
+            ),
+            EntitiesExtension::PreviousPosition => (
+                std::mem::offset_of!(abi::EntitiesV1, previous_position),
+                "moddedmc:entities.previous_position",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -982,6 +987,15 @@ impl<'a> Entity<'a> {
                 self.raw, abi::Str::new(table.as_bytes()), abi::Str::new(damage_type.as_bytes()),
             )
         })
+    }
+
+    /// Native position recorded at the start of the entity's last movement tick.
+    pub fn previous_position(self) -> Option<[f64; 3]> {
+        let api = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, previous_position))?;
+        let mut position = abi::Vec3::default();
+        // SAFETY: the field is size checked, entity borrowed, and output local.
+        unsafe { ((&raw const (*api).previous_position).read())(self.raw, &raw mut position) }
+            .then_some(position.0)
     }
 
     /// Whether the entity is an attackable living target, or None on an older host.

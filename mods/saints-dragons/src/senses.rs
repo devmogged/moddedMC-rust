@@ -198,7 +198,11 @@ pub fn remember_incoming_projectile(world: World<'_>, mob: Entity<'_>, kind: &st
                 }).flatten()?,
                 None => None,
             };
-            Some((mobs.uuid(projectile)?, source, view.position, view.motion))
+            let previous = projectile.previous_position().unwrap_or(view.position);
+            let velocity = projectile_impact_velocity(
+                view.position, previous, view.motion, projectile.age().unwrap_or(0),
+            );
+            Some((mobs.uuid(projectile)?, source, view.position, velocity))
         })
     else {
         return;
@@ -256,6 +260,19 @@ pub fn remember_incoming_projectile(world: World<'_>, mob: Entity<'_>, kind: &st
     });
 }
 
+fn projectile_impact_velocity(position: [f64; 3], previous: [f64; 3], velocity: [f64; 3], age: i32) -> [f64; 3] {
+    let speed_sq = flight::length_squared(velocity);
+    if speed_sq >= 1.0e-4 {
+        return velocity;
+    }
+    let displacement = std::array::from_fn(|i| position[i] - previous[i]);
+    if age <= 1 || flight::length_squared(displacement) > (speed_sq * 4.0).max(4.0) {
+        [0.0; 3]
+    } else {
+        displacement
+    }
+}
+
 fn projectile_coalesces(old_source: Option<[u8; 16]>, old_origin: [f64; 3], seen: u64,
     source: Option<[u8; 16]>, origin: [f64; 3], now: u64) -> bool {
     let age = now.saturating_sub(seen);
@@ -267,6 +284,15 @@ fn projectile_coalesces(old_source: Option<[u8; 16]>, old_origin: [f64; 3], seen
     } else {
         age <= 10 && distance(old_origin, origin) <= 4.0
     }
+}
+
+#[cfg(test)]
+#[test]
+fn incoming_projectile_fallback_rejects_new_and_teleported_projectiles() {
+    assert_eq!(projectile_impact_velocity([1.0, 0.0, 0.0], [0.0; 3], [0.0; 3], 2), [1.0, 0.0, 0.0]);
+    assert_eq!(projectile_impact_velocity([1.0, 0.0, 0.0], [0.0; 3], [0.0; 3], 1), [0.0; 3]);
+    assert_eq!(projectile_impact_velocity([3.0, 0.0, 0.0], [0.0; 3], [0.0; 3], 2), [0.0; 3]);
+    assert_eq!(projectile_impact_velocity([3.0, 0.0, 0.0], [0.0; 3], [0.1, 0.0, 0.0], 2), [0.1, 0.0, 0.0]);
 }
 
 #[cfg(test)]

@@ -3471,6 +3471,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     is_projectile: crate::entities::is_projectile,
     on_damage_accepted: crate::mob_ai::on_damage_accepted,
     drop_damage_loot: crate::mob_ai::drop_damage_loot,
+    previous_position: crate::entities::previous_position,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
