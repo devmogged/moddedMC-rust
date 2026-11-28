@@ -13,6 +13,8 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
+mod air;
+
 pub const TARGETING: u64 = 110;
 pub const COMBAT: u64 = 111;
 const DATA: &str = "saintsdragons:ignivorus_combat";
@@ -483,6 +485,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             return eligible(mob) && (target.is_some() || s.attack == Some(Attack::Skyfall));
         }
         goal_phase::STOP => {
+            air::reset(mob);
             if s.rider.is_some() {
                 return false;
             }
@@ -516,6 +519,27 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         .is_some_and(|(block, _)| block.is_none())
                 });
             let expectation = learning::observe(mob, observation, !view.on_ground);
+            let air_tick = target.map_or(air::Tick::Ground, |(id, (at, width))| {
+                if s.attack.is_some() && s.target != id {
+                    air::Tick::Ground
+                } else {
+                    air::tick(
+                        world,
+                        mob,
+                        view,
+                        &mut s,
+                        id,
+                        at,
+                        width,
+                        observation.is_some(),
+                        expectation,
+                    )
+                }
+            });
+            if matches!(air_tick, air::Tick::Moved) {
+                s.save(mob);
+                return false;
+            }
             if let Some(attack) = s.attack {
                 if matches!(attack, Attack::Breath | Attack::Fireball)
                     && target.is_none_or(|(id, _)| id != s.target)
@@ -525,7 +549,9 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     s.save(mob);
                     return false;
                 }
-                ai.stop(mob);
+                if matches!(air_tick, air::Tick::Ground) {
+                    ai.stop(mob);
+                }
                 s.age += 1;
                 tick_attack(world, mob, &mut s, attack, view.position, view.yaw);
                 if s.age >= attack.duration(s.charge) {
@@ -607,36 +633,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     )
                 })
             } {
-                s.previous = s.last;
-                s.last = Some(attack);
-                s.attack = Some(attack);
-                s.target = id;
-                s.age = 0;
-                s.hit.clear();
-                if attack == Attack::Breath {
-                    learning::begin(mob, view.position, !view.on_ground);
-                } else if attack == Attack::Fireball {
-                    learning::begin_projectile(mob, view.position, !view.on_ground);
-                }
-                s.right = !s.right;
-                s.charge = if gap >= 30.0 && speed < 0.22 {
-                    50
-                } else if gap >= 18.0 {
-                    25
-                } else {
-                    3
-                };
-                if attack == Attack::Skyfall {
-                    s.ultimate_used = true;
-                }
-                let cue = match attack {
-                    Attack::Breath => "fire_breath_start",
-                    Attack::Fireball => "level1_charge",
-                    Attack::Wing => "wing_swipe",
-                    Attack::Stomp => "stomp",
-                    _ => attack.clip(),
-                };
-                sound(world, view.position, cue);
+                begin_ai_attack(world, mob, &mut s, attack, id, view, gap, speed);
                 ai.stop(mob);
             }
             s.save(mob);
@@ -644,6 +641,49 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         _ => {}
     }
     false
+}
+
+#[allow(clippy::too_many_arguments)]
+fn begin_ai_attack(
+    world: World<'_>,
+    mob: Entity<'_>,
+    s: &mut State,
+    attack: Attack,
+    id: i32,
+    view: moddedmc_api::entities::EntityView,
+    gap: f64,
+    speed: f64,
+) {
+    s.previous = s.last;
+    s.last = Some(attack);
+    s.attack = Some(attack);
+    s.target = id;
+    s.age = 0;
+    s.hit.clear();
+    if attack == Attack::Breath {
+        learning::begin(mob, view.position, !view.on_ground);
+    } else if attack == Attack::Fireball {
+        learning::begin_projectile(mob, view.position, !view.on_ground);
+    }
+    s.right = !s.right;
+    s.charge = if gap >= 30.0 && speed < 0.22 {
+        50
+    } else if gap >= 18.0 {
+        25
+    } else {
+        3
+    };
+    if attack == Attack::Skyfall {
+        s.ultimate_used = true;
+    }
+    let cue = match attack {
+        Attack::Breath => "fire_breath_start",
+        Attack::Fireball => "level1_charge",
+        Attack::Wing => "wing_swipe",
+        Attack::Stomp => "stomp",
+        _ => attack.clip(),
+    };
+    sound(world, view.position, cue);
 }
 
 fn tick_attack(
