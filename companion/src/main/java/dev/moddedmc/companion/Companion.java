@@ -49,7 +49,6 @@ public final class Companion implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        CreativeCatalog.register();
         PlayerActions.register();
         BlockDisplayUse.register();
         PackScreens.register();

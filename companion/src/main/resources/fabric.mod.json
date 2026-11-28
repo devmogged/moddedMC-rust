@@ -7,5 +7,12 @@
   "environment": "client",
   "entrypoints": { "client": ["dev.moddedmc.companion.Companion"] },
   "mixins": ["moddedmc-companion.mixins.json"],
-  "depends": { "minecraft": "26.3", "fabricloader": ">=0.20.1", "java": ">=25" }
+  "depends": {
+    "minecraft": "26.3",
+    "fabricloader": ">=0.20.1",
+    "java": ">=25",
+    "fabric-creative-tab-api-v1": "*",
+    "fabric-lifecycle-events-v1": "*",
+    "fabric-networking-api-v1": "*"
+  }
 }

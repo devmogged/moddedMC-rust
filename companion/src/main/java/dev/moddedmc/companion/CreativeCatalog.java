@@ -9,23 +9,23 @@ import java.util.zip.ZipFile;
 import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab;
 import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-final class CreativeCatalog {
+public final class CreativeCatalog {
     private static final Logger LOGGER = LoggerFactory.getLogger("moddedmc-companion");
     private static final String ENTRY = "assets/moddedmc/moddedmc/creative-v1.bin";
     private static final int MAX_BYTES = 512 * 1024;
     private static final int MAX_ENTRIES = 4096;
 
-    static void register() {
-        Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB,
+    public static void register(Registry<CreativeModeTab> tabs) {
+        Registry.register(tabs,
                 Identifier.fromNamespaceAndPath("moddedmc", "server_mods"),
                 FabricCreativeModeTab.builder()
                         .title(Component.literal("Server Mods"))
