@@ -19,16 +19,40 @@ struct Destination {
     water: Point,
 }
 
+#[derive(Clone, Copy)]
+struct Profile {
+    radius: i32,
+    detour: f64,
+    transition_ticks: u64,
+    all_rings: bool,
+}
+
+const COMBAT: Profile = Profile {
+    radius: 32,
+    detour: 4.0,
+    transition_ticks: 30,
+    all_rings: false,
+};
+const ROOST: Profile = Profile {
+    radius: 28,
+    detour: 2.0,
+    transition_ticks: 40,
+    all_rings: true,
+};
+
 #[derive(Default)]
 pub(crate) struct Entry {
     target: Option<i32>,
     destination: Option<Destination>,
     started: Option<u64>,
     path_requested: Option<u64>,
+    path_start_distance: f64,
     retry: u64,
     rejected_until: u64,
     rejected: HashSet<(i32, i32, i32)>,
     search: Option<Search>,
+    failures: u8,
+    failed: bool,
 }
 
 struct Search {
@@ -41,6 +65,13 @@ struct Search {
 }
 
 impl Entry {
+    pub(crate) fn roost() -> Self {
+        Self {
+            failures: 1,
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn entering(&self) -> bool {
         self.started.is_some()
     }
@@ -66,11 +97,39 @@ impl Entry {
             *self = Self::default();
             return false;
         };
+        self.tick_destination(world, mob, view, a.position, now, COMBAT)
+    }
+
+    /// ReturnToRoostBehaviour scans every ring and scores against the dry home
+    /// destination, rather than the nearest ring around a submerged attack target.
+    pub(crate) fn tick_roost(
+        &mut self,
+        world: World<'_>,
+        mob: Entity<'_>,
+        view: EntityView,
+        destination: Point,
+        now: u64,
+    ) -> bool {
+        if super::wet(world, view.position) || self.failed {
+            return false;
+        }
+        self.tick_destination(world, mob, view, destination, now, ROOST)
+    }
+
+    fn tick_destination(
+        &mut self,
+        world: World<'_>,
+        mob: Entity<'_>,
+        view: EntityView,
+        destination: Point,
+        now: u64,
+        profile: Profile,
+    ) -> bool {
         let Some(ai) = MOB_AI.get() else { return false };
         let Some(body) = mob.body() else { return false };
         let width = body.max[0] - body.min[0];
         let height = body.max[1] - body.min[1];
-        if now >= self.rejected_until {
+        if !profile.all_rings && now >= self.rejected_until {
             self.rejected.clear();
         }
         if now < self.retry {
@@ -82,10 +141,10 @@ impl Entry {
                 <= (width * 0.75 + 1.0).max(2.5).powi(2);
             if close || self.started.is_some() {
                 let start = *self.started.get_or_insert(now);
-                if now.saturating_sub(start) >= 30 {
-                    self.reject(d, now);
+                if now.saturating_sub(start) >= profile.transition_ticks {
+                    self.reject(d, now, profile);
                     ai.stop(mob);
-                    return true;
+                    return !self.failed;
                 }
                 ai.stop(mob);
                 let horizontal = [
@@ -121,40 +180,47 @@ impl Entry {
                     nav.stuck || (nav.idle && (nav.done || !nav.path_found))
                 })
             {
-                self.reject(d, now);
-                return true;
+                let remaining = length_squared(offset(d.land, view.position)).sqrt();
+                if profile.all_rings && self.path_start_distance - remaining >= 2.0 {
+                    self.path_requested = None;
+                } else {
+                    self.reject(d, now, profile);
+                    return !self.failed;
+                }
             }
             if self.path_requested.is_none() {
                 self.path_requested = Some(now);
-                ai.walk_to(mob, d.land, 1.2);
+                self.path_start_distance = length_squared(offset(d.land, view.position)).sqrt();
+                if !ai.walk_to(mob, d.land, if profile.all_rings { 1.0 } else { 1.2 }) {
+                    self.reject(d, now, profile);
+                }
             }
-            return true;
+            return !self.failed;
         }
         if self
             .search
             .as_ref()
-            .is_none_or(|s| length_squared(offset(s.target, a.position)) > 16.0)
+            .is_none_or(|s| length_squared(offset(s.target, destination)) > 16.0)
         {
-            let target_pos = cell(a.position);
+            let target_pos = cell(destination);
             let origin = cell(view.position);
             let top = origin.y.max(target_pos.y) + 8;
             let bottom = origin.y.min(target_pos.y) - 16;
-            let Some(surface_y) = (bottom..=top).rev().find(|y| {
-                surface_water(
-                    world,
-                    Pos {
-                        y: *y,
-                        ..target_pos
-                    },
-                )
-            }) else {
+            let surface_y = if profile.all_rings {
+                Some(origin.y)
+            } else {
+                (bottom..=top).rev().find(|y| {
+                    surface_water(world, Pos { y: *y, ..target_pos })
+                })
+            };
+            let Some(surface_y) = surface_y else {
                 self.retry = now + 20;
                 ai.stop(mob);
                 return true;
             };
             self.search = Some(Search {
                 origin,
-                target: a.position,
+                target: destination,
                 surface_y,
                 radius: 1,
                 index: 0,
@@ -179,9 +245,11 @@ impl Entry {
                 width,
                 height,
                 &self.rejected,
+                profile.all_rings,
             ) {
                 let entry_dist = length_squared(offset(d.water, s.target));
-                if entry_dist.sqrt() <= length_squared(offset(view.position, s.target)).sqrt() + 4.0
+                if entry_dist.sqrt()
+                    <= length_squared(offset(view.position, s.target)).sqrt() + profile.detour
                 {
                     let score = entry_dist * 4.0 + length_squared(offset(d.land, view.position));
                     if s.best.is_none_or(|(_, old)| score < old) {
@@ -191,7 +259,8 @@ impl Entry {
             }
             s.index += 1;
             if s.index == s.radius * 8 {
-                if let Some((d, _)) = s.best {
+                let last_ring = s.radius == profile.radius;
+                if (!profile.all_rings || last_ring) && let Some((d, _)) = s.best {
                     self.destination = Some(d);
                     self.search = None;
                     self.path_requested = None;
@@ -199,26 +268,31 @@ impl Entry {
                 }
                 s.index = 0;
                 s.radius += 1;
-                if s.radius > 32 {
+                if s.radius > profile.radius {
                     self.search = None;
                     self.retry = now + 20;
+                    self.failed = profile.all_rings;
                     break;
                 }
             }
         }
         ai.stop(mob);
-        true
+        !self.failed
     }
 
-    fn reject(&mut self, d: Destination, now: u64) {
+    fn reject(&mut self, d: Destination, now: u64, profile: Profile) {
         let p = cell(d.land);
         self.rejected.insert((p.x, p.y, p.z));
         self.rejected_until = now + 100;
-        self.retry = now + 20;
+        self.retry = now + if profile.all_rings { 0 } else { 20 };
         self.destination = None;
         self.started = None;
         self.path_requested = None;
         self.search = None;
+        if profile.all_rings {
+            self.failures += 1;
+            self.failed = self.failures >= 5;
+        }
     }
 }
 
@@ -239,8 +313,8 @@ fn surface_water(world: World<'_>, p: Pos) -> bool {
         && world.collision_shape(p).is_some_and(|s| s.is_empty())
 }
 
-fn surface(world: World<'_>, p: Pos) -> Option<Pos> {
-    (p.y - 4..=p.y + 4)
+fn surface(world: World<'_>, p: Pos, range: i32) -> Option<Pos> {
+    (p.y - range..=p.y + range)
         .rev()
         .map(|y| Pos { y, ..p })
         .find(|p| surface_water(world, *p))
@@ -271,6 +345,7 @@ fn evaluate(
     width: f64,
     height: f64,
     rejected: &HashSet<(i32, i32, i32)>,
+    roost: bool,
 ) -> Option<Destination> {
     let margin = (width * 0.5).ceil().max(1.0) as i32;
     for (dx, dz) in DIRECTIONS {
@@ -281,6 +356,7 @@ fn evaluate(
                 z: p.z + dz,
                 ..p
             },
+            4,
         ) else {
             continue;
         };
@@ -294,6 +370,7 @@ fn evaluate(
                 z: edge.z + dz * (margin + 1),
                 y: adj.y,
             },
+            if roost { 2 } else { 4 },
         ) else {
             continue;
         };
@@ -341,6 +418,20 @@ fn evaluate(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn roost_entry_rejects_four_alternatives_after_initial_ground_failure() {
+        let mut entry = Entry::roost();
+        for i in 0..4 {
+            let d = Destination {
+                land: [f64::from(i), 64.0, 0.0],
+                water: [f64::from(i), 63.0, 1.0],
+            };
+            entry.reject(d, 100 + i as u64, ROOST);
+            assert_eq!(entry.failed, i == 3);
+        }
+        assert_eq!(entry.rejected.len(), 4);
+    }
+
     #[test]
     fn ring_visits_each_boundary_column_once() {
         for r in 1..=32 {

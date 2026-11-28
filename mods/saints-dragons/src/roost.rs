@@ -510,9 +510,20 @@ struct Return {
     settled_since: Option<u64>,
     sleep_since: Option<u64>,
     waking_since: Option<u64>,
+    ground_target: Option<[f64; 3]>,
+    ground_attempt: Option<(u64, f64)>,
+    water_entry: Option<crate::combat_volitans::water::Entry>,
+    route_retry_at: u64,
 }
 
 impl Return {
+    fn reset_route(&mut self) {
+        self.ground_target = None;
+        self.ground_attempt = None;
+        self.water_entry = None;
+        self.route_retry_at = 0;
+    }
+
     fn wake(&mut self, now: u64, immediate: bool) {
         if immediate {
             self.settled_since = None;
@@ -715,6 +726,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let active = active.get_or_insert_default();
     if phase == goal_phase::STOP {
         active.remove(&id);
+        crate::swim_route::forget(id);
         ai.stop(mob);
         return false;
     }
@@ -754,6 +766,10 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 settled_since: None,
                 sleep_since: None,
                 waking_since: None,
+                ground_target: None,
+                ground_attempt: None,
+                water_entry: None,
+                route_retry_at: 0,
             },
         );
         return true;
@@ -789,7 +805,8 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             if target || suppressed(id, now) {
                 return false;
             }
-            is_night
+            crate::swim_route::wet(world, view.position)
+                || is_night
                 || horizontal_distance(view.position, state.roost.home)
                     > state.profile.return_radius
         }
@@ -813,11 +830,13 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 block(view.position).map(f64::from),
                 sleep_site.map(f64::from),
             ));
+            let wet = crate::swim_route::wet(world, view.position);
             if is_night && distance <= state.profile.sleep_radius.powi(2) {
                 if ai.navigating(mob) {
                     ai.stop(mob);
                 }
                 if view.on_ground
+                    && !wet
                     && world.fluid_id(flight::cell(view.position)).as_deref()
                         == Some("minecraft:empty")
                 {
@@ -834,23 +853,76 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     state.settled_since = None;
                     state.sleep_since = None;
                 }
-                return false;
+                if !wet && view.on_ground {
+                    state.reset_route();
+                    return false;
+                }
             }
 
             state.settled_since = None;
             state.sleep_since = None;
-            if now >= state.next_path {
+            if now >= state.next_path && is_night && state.roost.anchor.is_none() {
+                state.roost.resolve_anchor(world, mob);
+            }
+            let [x, y, z] = if is_night {
+                state.roost.anchor.unwrap_or(state.roost.home)
+            } else {
+                state.roost.home
+            }
+            .map(f64::from);
+            let destination = [x + 0.5, y, z + 0.5];
+            if state.ground_target != Some(destination) {
+                ai.stop(mob);
+                state.reset_route();
+                state.ground_target = Some(destination);
+                state.next_path = now;
+            }
+            let swim_speed = if MOBS.get().and_then(|m| m.kind(mob))
+                == Some("saintsdragons:varasuchus")
+            {
+                0.25
+            } else {
+                0.12
+            };
+            if wet {
+                state.water_entry = None;
+                state.ground_attempt = None;
+            }
+            if crate::swim_route::chase(world, mob, view, destination, swim_speed) {
+                return false;
+            }
+            if now < state.route_retry_at {
+                ai.stop(mob);
+                return false;
+            }
+            if let Some(entry) = state.water_entry.as_mut() {
+                if entry.tick_roost(world, mob, view, destination, now) {
+                    return false;
+                }
+                state.water_entry = None;
+                state.ground_attempt = None;
+                state.route_retry_at = now + 100;
+                ai.stop(mob);
+                return false;
+            }
+            let remaining =
+                flight::length_squared(flight::offset(view.position, destination)).sqrt();
+            if let Some((started, initial)) = state.ground_attempt {
+                if !ai.navigating(mob) && now.saturating_sub(started) >= 5 {
+                    state.ground_attempt = None;
+                    if initial - remaining < 2.0 {
+                        state.water_entry = Some(crate::combat_volitans::water::Entry::roost());
+                        return false;
+                    }
+                }
+            }
+            if state.ground_attempt.is_none() && now >= state.next_path {
                 state.next_path = now + 20;
-                if is_night && state.roost.anchor.is_none() {
-                    state.roost.resolve_anchor(world, mob);
-                }
-                let [x, y, z] = if is_night {
-                    state.roost.anchor.unwrap_or(state.roost.home)
+                if ai.walk_to(mob, destination, 1.0) {
+                    state.ground_attempt = Some((now, remaining));
                 } else {
-                    state.roost.home
+                    state.water_entry = Some(crate::combat_volitans::water::Entry::roost());
                 }
-                .map(f64::from);
-                ai.walk_to(mob, [x + 0.5, y, z + 0.5], 1.0);
             }
             false
         }
@@ -884,6 +956,10 @@ mod tests {
             settled_since: Some(100),
             sleep_since: None,
             waking_since: None,
+            ground_target: None,
+            ground_attempt: None,
+            water_entry: None,
+            route_retry_at: 0,
         };
         assert_eq!(state.clip(159), None);
         state.sleep_since = Some(160);

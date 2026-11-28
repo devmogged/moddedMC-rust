@@ -88,6 +88,8 @@ struct State {
     ground_hurt_stamp: Option<i32>,
     mobility_lock: i32,
     beam_lock: i32,
+    ai_airborne_tick: Option<u64>,
+    landed_recovery_until: u64,
     roar_next: i32,
     roar_targets: Vec<i32>,
     roar_cursor: usize,
@@ -150,6 +152,8 @@ impl Default for State {
             ground_hurt_stamp: None,
             mobility_lock: 0,
             beam_lock: 0,
+            ai_airborne_tick: None,
+            landed_recovery_until: 0,
             roar_next: 6,
             roar_targets: Vec::new(),
             roar_cursor: 0,
@@ -237,6 +241,45 @@ impl State {
                 0
             };
         }
+    }
+
+    /// Raevyx.handleAiLandingComplete / RideableFlyingDragon landed recovery.
+    /// Only a recently observed AI flight can arm this transition; a rider,
+    /// a plain fall, or an entity loaded on the ground must not arm it.
+    fn update_landed_recovery(
+        &mut self,
+        now: u64,
+        grounded: bool,
+        wet: bool,
+        ai_flight: bool,
+        occupied: bool,
+        fighting: bool,
+    ) -> bool {
+        if occupied || wet {
+            self.ai_airborne_tick = None;
+            self.landed_recovery_until = 0;
+            return false;
+        }
+        if !grounded {
+            self.landed_recovery_until = 0;
+            if ai_flight {
+                self.ai_airborne_tick = Some(now);
+            }
+            return false;
+        }
+        if let Some(last) = self.ai_airborne_tick.take()
+            && now >= last
+            && now - last <= 1
+        {
+            self.landed_recovery_until = now + if fighting { 8 } else { 38 };
+            return true;
+        }
+        false
+    }
+
+    fn landing_recovery_active(&self, now: u64) -> bool {
+        self.landed_recovery_until > now
+            && self.landed_recovery_until - now <= 38
     }
 
     fn finish(&mut self, aerial: bool) {
@@ -610,6 +653,17 @@ fn can_fight(mob: Entity<'_>) -> bool {
         && mob.vehicle().is_none()
 }
 
+fn hold_landed_recovery(mob: Entity<'_>, view: EntityView) {
+    if let Some(ai) = MOB_AI.get() {
+        ai.stop(mob);
+    }
+    mob.change(&EntityChange {
+        mask: SET_MOTION,
+        motion: [0.0, view.motion[1], 0.0],
+        ..Default::default()
+    });
+}
+
 pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase != goal_phase::TICK {
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
@@ -839,6 +893,18 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 return false;
             };
             let mut state = State::load(mob);
+            let now = moddedmc_api::tick_count();
+            let wet = crate::swim_route::wet(world, view.position);
+            let occupied = MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty())
+                || mob.vehicle().is_some();
+            if state.update_landed_recovery(now, view.on_ground, wet, false, occupied, true) {
+                crate::roost::wake(mob, true, 60);
+            }
+            if state.landing_recovery_active(now) {
+                hold_landed_recovery(mob, view);
+                state.save(mob);
+                return false;
+            }
             let gap = gap(mob, world, id, view, target);
             let aerial = !view.on_ground;
             let delta = flight::offset(target.position, view.position);
@@ -874,6 +940,9 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let air_control = air::tick(
                 world, mob, view, id, target, to, visible, beam_ok, expected, &state,
             );
+            if matches!(air_control, air::Control::Flying(_)) && !view.on_ground && !wet {
+                state.ai_airborne_tick = Some(now);
+            }
             if let Some(attack) = state.active {
                 if attack == Attack::Beam && state.target != id {
                     clear_beam_retreat(mob, &mut state);
@@ -2180,6 +2249,23 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
         }
     }
     let now = moddedmc_api::tick_count();
+    let occupied = MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty())
+        || mob.vehicle().is_some();
+    let fighting = MOB_AI.get().is_some_and(|ai| ai.target(mob).is_some());
+    if state.update_landed_recovery(
+        now,
+        view.on_ground,
+        crate::swim_route::wet(world, view.position),
+        flight::active(mob.id()),
+        occupied,
+        fighting,
+    ) {
+        crate::roost::wake(mob, true, 60);
+    }
+    let recovering = state.landing_recovery_active(now);
+    if recovering {
+        hold_landed_recovery(mob, view);
+    }
     let movement = state
         .dive_sample_position
         .replace(view.position)
@@ -2244,7 +2330,8 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
     let clip = dodge_clip
         .or(storm_clip)
         .or_else(|| state.active.map(|attack| attack.clip(state.age)))
-        .or_else(|| (state.flex_ticks > 0).then_some("flex"));
+        .or_else(|| (state.flex_ticks > 0).then_some("flex"))
+        .or_else(|| recovering.then_some("landed"));
     state.save(mob);
     clip
 }
@@ -2375,6 +2462,30 @@ mod tests {
         assert_eq!(restored.active, Some(Attack::Bite));
         assert_eq!(restored.target, 42);
         assert_eq!(restored.hit_ids, vec![42]);
+    }
+
+    #[test]
+    fn raevyx_landing_recovery_matches_combat_and_idle_durations() {
+        for (fighting, duration) in [(true, 8), (false, 38)] {
+            let mut state = State::default();
+            assert!(!state.update_landed_recovery(100, false, false, true, false, fighting));
+            assert!(state.update_landed_recovery(101, true, false, false, false, fighting));
+            assert!(!state.update_landed_recovery(102, true, false, false, false, fighting));
+            assert!(state.landing_recovery_active(101 + duration - 1));
+            assert!(!state.landing_recovery_active(101 + duration));
+        }
+    }
+
+    #[test]
+    fn recovery_requires_recent_ai_flight_and_dry_unmounted_contact() {
+        let mut state = State::default();
+        assert!(!state.update_landed_recovery(100, false, false, false, false, true));
+        assert!(!state.update_landed_recovery(101, true, false, false, false, true));
+        for (wet, occupied, gap) in [(true, false, 1), (false, true, 1), (false, false, 5)] {
+            state.update_landed_recovery(110, false, false, true, false, true);
+            assert!(!state.update_landed_recovery(110 + gap, true, wet, false, occupied, true));
+            assert!(!state.landing_recovery_active(110 + gap));
+        }
     }
 
     #[test]
