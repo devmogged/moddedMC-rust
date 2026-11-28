@@ -30,6 +30,9 @@ $files = [ordered]@{
 }
 $species = @('cindervane')
 if ($AllDragons) {
+    foreach ($locale in @('en_us', 'zh_cn')) {
+        $copies["$assets/lang/$locale.json"] = "$assets/lang/$locale.json"
+    }
     $nucleusSource = Join-Path (Split-Path $source -Parent) 'saints-dragons-src/common/src/main/java/com/leon/saintsdragons/client/model/block/DraconianNucleusAnimations.java'
     Add-NucleusRig $files $assets $nucleusSource
     foreach ($effect in @(

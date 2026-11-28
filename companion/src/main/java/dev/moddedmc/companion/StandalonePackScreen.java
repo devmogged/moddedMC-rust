@@ -21,6 +21,7 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.locale.Language;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.util.Mth;
@@ -92,8 +93,6 @@ final class StandalonePackScreen extends Screen {
             input = addRenderableWidget(new EditBox(font, inputX, inputY,
                     inputWidth, layout.dialogue() == null ? definition.height() : 20, Component.literal("Input")));
             input.setMaxLength(definition.maxLength());
-            if (layout.dialogue() != null)
-                input.setFilter(valueText -> valueText.codePoints().filter(cp -> !Character.isWhitespace(cp)).count() <= 50);
             input.setBordered(definition.visibleWhen() != null);
             input.setTextShadow(false);
             input.setTextColor(layout.color());
@@ -114,7 +113,7 @@ final class StandalonePackScreen extends Screen {
         input.setEditable(visible);
         if (nameConfirm != null) {
             nameConfirm.visible = visible;
-            nameConfirm.active = visible && !waiting;
+            nameConfirm.active = visible && !waiting && input.getValue().codePoints().filter(cp -> !Character.isWhitespace(cp)).count() <= 50;
         }
         if (!visible) input.setFocused(false);
     }
@@ -144,7 +143,42 @@ final class StandalonePackScreen extends Screen {
     private static long now() { return System.nanoTime() / 1_000_000L; }
 
     private String dialogueText() {
-        return layout.dialogue() == null ? "" : string(state, layout.dialogue().field());
+        if (layout.dialogue() == null) return "";
+        var localized = state.get(layout.dialogue().field() + "_localized");
+        if (localized != null && localized.isJsonArray()) {
+            var lines = new ArrayList<String>();
+            for (var line : localized.getAsJsonArray()) lines.add(localizedText(line));
+            return String.join("\n", lines);
+        }
+        return string(state, layout.dialogue().field());
+    }
+
+    private static String localizedText(JsonElement entry) {
+        String key = string(entry, "key"), name = string(entry, "name");
+        var language = Language.getInstance();
+        if (key.isEmpty() || !language.has(key)) return string(entry, "fallback");
+        String template = language.getOrDefault(key).replace("{name}", name);
+        var args = new ArrayList<String>();
+        var values = entry.getAsJsonObject().get("args");
+        if (values != null && values.isJsonArray())
+            for (var value : values.getAsJsonArray()) args.add(localizedText(value));
+        var matcher = java.util.regex.Pattern.compile("%%|%(?:(\\d+)\\$)?s").matcher(template);
+        var result = new StringBuilder();
+        int next = 0;
+        while (matcher.find()) {
+            String value;
+            if (matcher.group().equals("%%")) value = "%";
+            else {
+                int index = next;
+                if (matcher.group(1) == null) next++;
+                else try { index = Integer.parseInt(matcher.group(1)) - 1; }
+                catch (NumberFormatException ignored) { index = -1; }
+                value = index >= 0 && index < args.size() ? args.get(index) : name;
+            }
+            matcher.appendReplacement(result, java.util.regex.Matcher.quoteReplacement(value));
+        }
+        matcher.appendTail(result);
+        return result.toString();
     }
 
     private int visibleCount(String value) {
@@ -255,7 +289,8 @@ final class StandalonePackScreen extends Screen {
         String value = input == null || typedAction.isEmpty() ? "" : input.getValue().trim();
         if (waiting || action.isEmpty() || (layout.dialogue() == null
                 ? !value.matches("[A-Za-z0-9_. -]{0,64}")
-                : value.length() > 128 || value.codePoints().anyMatch(Character::isISOControl))) return;
+                : value.length() > 128 || value.codePoints().anyMatch(Character::isISOControl)
+                    || value.codePoints().filter(cp -> !Character.isWhitespace(cp)).count() > 50)) return;
         waiting = true;
         PackScreens.click(token, value.isEmpty() ? action : typedAction, value);
         if (input != null) input.setValue("");
@@ -377,6 +412,10 @@ final class StandalonePackScreen extends Screen {
         return Math.clamp(offsets.getOrDefault(definition.source(), 0), 0, Math.max(0, rows(definition.source()).size() - definition.count()));
     }
     private String rowText(JsonElement row, StandaloneLayout.Rows definition) {
+        if (definition.field() != null && row.isJsonObject()) {
+            var localized = row.getAsJsonObject().get(definition.field() + "_localized");
+            if (localized != null && localized.isJsonObject()) return localizedText(localized);
+        }
         return definition.field() == null ? (row.isJsonPrimitive() ? row.getAsString() : "") : string(row, definition.field());
     }
     private void atlas(GuiGraphicsExtractor graphics, String name, int x, int y) {
@@ -478,8 +517,10 @@ final class StandalonePackScreen extends Screen {
         }
         for (var label : layout.labels()) if (visible(label.tab()) && (!label.selected() || entry != null)) {
             String value = string(label.selected() ? entry : state, label.field());
-            if (layout.dialogue() != null && label.field().equals(layout.dialogue().field()))
+            if (layout.dialogue() != null && label.field().equals(layout.dialogue().field())) {
+                value = dialogueText();
                 value = DialogueAnimation.prefix(value, visibleCount(value));
+            }
             var lines = wrap(value, label.width());
             for (int i = 0; i < Math.min(lines.size(), label.lines()); i++) {
                 var line = lines.get(i);
