@@ -386,7 +386,7 @@ fn candidate(
     vertical: f64,
     attempt: usize,
 ) -> Point {
-    let turn = if attempt % 2 == 0 { sweep } else { -sweep };
+    let turn = if attempt.is_multiple_of(2) { sweep } else { -sweep };
     let scale = desired * if attempt < 4 { 1.0 } else { 0.65 };
     add(
         center,
