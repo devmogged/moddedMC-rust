@@ -178,3 +178,10 @@ Use Java 26.3 with the matching Fabric companion, the Saints Dragons server mod 
 ## Create wrench rotation
 
 - Power a Shaft from a Creative Motor and use a wrench on the shaft's top face. Expect it to turn sideways with the wrench rotate sound and stop; use it again and expect it to spin. Wrench an Encased Fan, Mechanical Press and Mechanical Pump from the top, a sail from the side, a Deployer's side and a Mechanical Saw from above. Expect each model to turn the way Create's would (the pump flips, the saw blade flips on the floor and ceiling) and the Deployer's front half to do nothing. Wrench Andesite Casing and expect nothing to happen and no arm swing.
+
+## Create stationary sliding and folding doors (engine `ecd25fd61`)
+
+- Craft one of each door and place them. Expect both halves to match in facing and material. Work up to a low ceiling and expect placement to be refused when the upper space is occupied.
+- Put two Andesite Doors side by side with their hinges on the outside. Use one upper half and expect both doorways to open. Wire a lever at either height on either door and expect both doorways to follow redstone edges. Restart with the lever on and expect the doors to remain open.
+- Throw a wind charge at a single unpowered Train Door and expect it to toggle. Break the upper half with a pickaxe in Survival and expect both halves to disappear and one item to drop. Re-place it and sneak-use the wrench on the lower half. Expect one door in inventory.
+- Place vanilla Waxed Copper and Waxed Weathered Copper Doors beside the Create doors. Expect the vanilla doors to keep their copper models when they open and close. [Issue #66](https://github.com/devmogged/moddedMC-rust/issues/66)

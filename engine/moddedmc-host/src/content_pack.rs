@@ -383,6 +383,9 @@ fn block_variant(block: &Block, state: pumpkin_data::BlockStateId) -> Option<Str
 }
 
 fn stock_carrier_model(block: &Block, state: pumpkin_data::BlockStateId, variant: &str) -> Value {
+    if let Some((model, y)) = crate::content_doors::stock_model(block, state) {
+        return json!({"model": model, "y": y});
+    }
     if block == crate::content_trapdoors::CARRIER {
         use pumpkin_data::block_properties::{Half, HorizontalFacing, OakTrapdoorLikeProperties};
         let props = OakTrapdoorLikeProperties::from_state_id(state);

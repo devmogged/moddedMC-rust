@@ -1,0 +1,417 @@
+//! Shared placement, interaction and carrier states for two-block sliding doors.
+
+use std::sync::Arc;
+
+use pumpkin_core::{
+    block::{
+        CanPlaceAtArgs, ExplodeArgs, GetStateForNeighborUpdateArgs, NormalUseArgs,
+        OnNeighborUpdateArgs, OnPlaceArgs, OnScheduledTickArgs, PathComputationType, PlacedArgs,
+        PlayerPlacedArgs, PlayerWillDestroyArgs,
+        blocks::{doors::DoorBlock, redstone::block_receives_redstone_power},
+        registry::BlockActionResult,
+    },
+    entity::EntityBase,
+    world::{World, game_event::GameEventContext},
+};
+use pumpkin_data::{
+    Block, BlockDirection, BlockStateId,
+    block_properties::{
+        BlockProperties, DoorHinge, DoubleBlockHalf, HorizontalFacing, OakDoorLikeProperties,
+    },
+    content,
+    game_event::GameEvent,
+    sound::{Sound, SoundCategory},
+};
+use pumpkin_util::{
+    math::position::BlockPos,
+    random::{RandomImpl, get_seed, xoroshiro128::Xoroshiro},
+};
+use pumpkin_world::{tick::TickPriority, world::BlockFlags};
+
+use crate::content::RegisteredState;
+
+type Properties = OakDoorLikeProperties;
+
+pub const CARRIERS: [(&Block, &Block); 3] = [
+    (&Block::WAXED_COPPER_DOOR, &Block::COPPER_DOOR),
+    (
+        &Block::WAXED_EXPOSED_COPPER_DOOR,
+        &Block::EXPOSED_COPPER_DOOR,
+    ),
+    (
+        &Block::WAXED_WEATHERED_COPPER_DOOR,
+        &Block::WEATHERED_COPPER_DOOR,
+    ),
+];
+
+pub fn has_sliding_door_shape(states: &[RegisteredState]) -> bool {
+    states.len() == Block::IRON_DOOR.states.len() * 2
+        && states.iter().all(|state| {
+            state.physical.id.to_block() == &Block::IRON_DOOR
+                && state.properties.len() == 6
+                && state
+                    .properties
+                    .get("visible")
+                    .is_some_and(|v| matches!(v.as_str(), "true" | "false"))
+                && Properties::from_state_id(state.physical.id)
+                    .to_props()
+                    .iter()
+                    .all(|prop| {
+                        state
+                            .properties
+                            .get(prop.key_str())
+                            .is_some_and(|v| v == prop.value_str())
+                    })
+        })
+}
+
+pub fn allocate(
+    state: &RegisteredState,
+    powered_slot: bool,
+    blocks: (&Block, &Block),
+) -> (BlockStateId, BlockStateId) {
+    let mut props = Properties::from_state_id(state.physical.id);
+    props.powered = powered_slot;
+    props.open |= state
+        .properties
+        .get("visible")
+        .is_some_and(|v| v == "false");
+    (props.to_state_id(blocks.0), props.to_state_id(blocks.1))
+}
+
+pub fn stock_model(block: &Block, state: BlockStateId) -> Option<(String, u16)> {
+    let (_, replacement) = CARRIERS
+        .into_iter()
+        .find(|(carrier, _)| *carrier == block)?;
+    let props = Properties::from_state_id(state);
+    let half = if props.half == DoubleBlockHalf::Lower {
+        "bottom"
+    } else {
+        "top"
+    };
+    let hinge = if props.hinge == DoorHinge::Left {
+        "left"
+    } else {
+        "right"
+    };
+    let opening = if props.open { "_open" } else { "" };
+    let model = format!(
+        "minecraft:block/{}_{half}_{hinge}{opening}",
+        replacement.name
+    );
+    let y = match props.facing {
+        HorizontalFacing::North => 270,
+        HorizontalFacing::East => 0,
+        HorizontalFacing::South => 90,
+        HorizontalFacing::West => 180,
+    };
+    let y = (y + if props.open {
+        if props.hinge == DoorHinge::Left {
+            90
+        } else {
+            270
+        }
+    } else {
+        0
+    }) % 360;
+    Some((model, y))
+}
+
+fn properties(block: &Block, state: BlockStateId) -> Option<(Properties, bool)> {
+    let entry = content::state(state.as_u16()).filter(|entry| entry.block == block)?;
+    let raw = block.properties(state)?.to_props();
+    Some((
+        Properties::from_props(&raw, &Block::IRON_DOOR),
+        entry.properties.get("visible")? == "true",
+    ))
+}
+
+fn state_id(block: &Block, props: Properties, visible: bool) -> BlockStateId {
+    let raw = props.to_props();
+    content::state_from_properties(
+        block,
+        raw.iter()
+            .map(|p| (p.key_str(), p.value_str()))
+            .chain([("visible", if visible { "true" } else { "false" })]),
+    )
+    .unwrap_or(block.default_state.id)
+}
+
+fn other_half(pos: BlockPos, half: DoubleBlockHalf) -> BlockPos {
+    if half == DoubleBlockHalf::Lower {
+        pos.up()
+    } else {
+        pos.down()
+    }
+}
+
+fn pair(
+    world: &World,
+    pos: BlockPos,
+    block: &Block,
+    props: Properties,
+) -> Option<(BlockPos, Properties)> {
+    let dir = if props.hinge == DoorHinge::Left {
+        props.facing.rotate_clockwise()
+    } else {
+        props.facing.rotate_counter_clockwise()
+    };
+    let pos = pos.offset(dir.to_offset());
+    let (other, _) = properties(block, world.get_block_state_id(&pos))?;
+    (other.hinge != props.hinge
+        && other.facing == props.facing
+        && other.open != props.open
+        && other.half == props.half)
+        .then_some((pos, other))
+}
+
+pub fn can_place_at(args: &CanPlaceAtArgs<'_>) -> bool {
+    let above = args.position.up();
+    if args.player.is_some() {
+        return args
+            .world
+            .is_some_and(|world| world.is_in_build_limit(above))
+            && args.block_accessor.get_block_state(&above).replaceable();
+    }
+    properties(args.block, args.state.id).is_some_and(|(props, _)| {
+        props.half == DoubleBlockHalf::Lower
+            || properties(
+                args.block,
+                args.block_accessor
+                    .get_block_state(&args.position.down())
+                    .id,
+            )
+            .is_some_and(|(props, _)| props.half == DoubleBlockHalf::Lower)
+    })
+}
+
+pub fn on_place(args: &OnPlaceArgs<'_>) -> BlockStateId {
+    state_id(args.block, DoorBlock::placement_properties(args), true)
+}
+
+pub fn placed(args: &PlacedArgs<'_>) {
+    if !args.notify
+        && properties(args.block, args.state_id)
+            .is_some_and(|(props, _)| props.half == DoubleBlockHalf::Lower)
+    {
+        args.world
+            .schedule_block_tick(args.block, *args.position, 1, TickPriority::Normal);
+    }
+}
+
+pub fn player_placed(args: &PlayerPlacedArgs<'_>) {
+    let Some((mut props, visible)) =
+        properties(args.block, args.world.get_block_state_id(args.position))
+    else {
+        return;
+    };
+    props.half = DoubleBlockHalf::Upper;
+    args.world.set_block_state(
+        &args.position.up(),
+        state_id(args.block, props, visible),
+        BlockFlags::NOTIFY_ALL | BlockFlags::SKIP_BLOCK_ADDED_CALLBACK,
+    );
+}
+
+pub fn player_will_destroy(args: &PlayerWillDestroyArgs<'_>) {
+    if args.player.is_creative()
+        && properties(args.block, args.state.id)
+            .is_some_and(|(props, _)| props.half == DoubleBlockHalf::Upper)
+        && properties(
+            args.block,
+            args.world.get_block_state_id(&args.position.down()),
+        )
+        .is_some_and(|(props, _)| props.half == DoubleBlockHalf::Lower)
+    {
+        args.world.set_block_state(
+            &args.position.down(),
+            BlockStateId::AIR,
+            BlockFlags::NOTIFY_ALL | BlockFlags::UPDATE_KNOWN_SHAPE | BlockFlags::SKIP_DROPS,
+        );
+    }
+}
+
+pub fn neighbor_shape(args: &GetStateForNeighborUpdateArgs<'_>) -> BlockStateId {
+    let Some((props, _)) = properties(args.block, args.state_id) else {
+        return args.state_id;
+    };
+    let counterpart = if props.half == DoubleBlockHalf::Lower {
+        BlockDirection::Up
+    } else {
+        BlockDirection::Down
+    };
+    if args.direction != counterpart {
+        return args.state_id;
+    }
+    let Some((mut other, visible)) = properties(args.block, args.neighbor_state_id)
+        .filter(|(other, _)| props.half != other.half)
+    else {
+        return BlockStateId::AIR;
+    };
+    other.half = props.half;
+    state_id(args.block, other, visible)
+}
+
+pub fn normal_use(args: &NormalUseArgs<'_>) -> BlockActionResult {
+    let Some((mut props, _)) = properties(args.block, args.world.get_block_state_id(args.position))
+    else {
+        return BlockActionResult::Pass;
+    };
+    let player = Some(args.player.as_ref() as &dyn EntityBase);
+    let pos = *args.position;
+    props.open = !props.open;
+    write(args.world, pos, args.block, props);
+    emit_event(args.world, pos, props.open, player);
+    let last = if let Some((other_pos, mut other)) = pair(args.world, pos, args.block, props) {
+        other.open = props.open;
+        write(args.world, other_pos, args.block, other);
+        emit_event(args.world, other_pos, props.open, player);
+        other_pos
+    } else {
+        pos
+    };
+    if props.open {
+        play_sound(args.world, last, true, 1.0, random_pitch());
+        emit_event(args.world, last, true, player);
+    }
+    BlockActionResult::SuccessServer
+}
+
+pub fn set_open(world: &Arc<World>, pos: BlockPos, block: &Block, open: bool) {
+    let Some((mut props, _)) =
+        properties(block, world.get_block_state_id(&pos)).filter(|(props, _)| props.open != open)
+    else {
+        return;
+    };
+    props.open = open;
+    write(world, pos, block, props);
+    if let Some((other_pos, mut other)) = pair(world, pos, block, props) {
+        other.open = open;
+        write(world, other_pos, block, other);
+        play_sound(world, other_pos, open, 1.0, random_pitch());
+        emit_event(world, other_pos, open, None);
+    }
+    play_sound(world, pos, open, 1.0, random_pitch());
+    emit_event(world, pos, open, None);
+}
+
+pub fn explode(args: &ExplodeArgs<'_>) {
+    let pos = *args.position;
+    if let Some((props, _)) = properties(args.block, args.world.get_block_state_id(&pos))
+        && props.half == DoubleBlockHalf::Lower
+        && !props.powered
+    {
+        set_open(args.world, pos, args.block, !props.open);
+    }
+}
+
+pub fn neighbor_update(args: &OnNeighborUpdateArgs<'_>) {
+    if args.source_block != args.block {
+        let pos = *args.position;
+        if let Some((props, _)) = properties(args.block, args.world.get_block_state_id(&pos)) {
+            let lower = if props.half == DoubleBlockHalf::Lower {
+                pos
+            } else {
+                pos.down()
+            };
+            if !args.world.is_block_tick_scheduled(&lower, args.block) {
+                update_power(args.world, pos, args.block, props);
+            }
+        }
+    }
+}
+
+pub fn scheduled_tick(args: &OnScheduledTickArgs<'_>) {
+    if let Some((props, _)) = properties(args.block, args.world.get_block_state_id(args.position)) {
+        update_power(args.world, *args.position, args.block, props);
+    }
+}
+
+fn update_power(world: &Arc<World>, pos: BlockPos, block: &Block, mut props: Properties) {
+    let has_signal = |pos, half| {
+        block_receives_redstone_power(world, &pos)
+            || block_receives_redstone_power(world, &other_half(pos, half))
+    };
+    let powered = has_signal(pos, props.half)
+        || pair(
+            world,
+            pos,
+            block,
+            Properties {
+                open: !props.open,
+                ..props
+            },
+        )
+        .is_some_and(|(other, props)| has_signal(other, props.half));
+    if powered == props.powered {
+        return;
+    }
+    props.powered = powered;
+    if powered != props.open {
+        props.open = powered;
+        play_sound(world, pos, powered, 1.0, random_pitch());
+        emit_event(world, pos, powered, None);
+        if let Some((other_pos, mut other)) = pair(world, pos, block, props) {
+            other.powered = powered;
+            other.open = powered;
+            write(world, other_pos, block, other);
+        }
+    }
+    write(world, pos, block, props);
+}
+
+pub fn is_pathfindable(state: BlockStateId, computation: PathComputationType) -> bool {
+    !matches!(computation, PathComputationType::Water)
+        && properties(state.to_block(), state).is_some_and(|(props, _)| props.open)
+}
+
+fn write(world: &Arc<World>, pos: BlockPos, block: &Block, props: Properties) {
+    let closing = properties(block, world.get_block_state_id(&pos))
+        .is_some_and(|(previous, _)| previous.open && !props.open);
+    world.set_block_state(
+        &pos,
+        state_id(block, props, !props.open),
+        BlockFlags::NOTIFY_LISTENERS,
+    );
+    // shortcut: the closed model returns immediately, until the sliding motion is rendered.
+    if closing {
+        let lower = if props.half == DoubleBlockHalf::Lower {
+            pos
+        } else {
+            pos.down()
+        };
+        play_sound(world, lower, false, 0.5, 1.0);
+    }
+}
+
+fn emit_event(world: &World, pos: BlockPos, open: bool, source_entity: Option<&dyn EntityBase>) {
+    let event = if open {
+        GameEvent::BlockOpen
+    } else {
+        GameEvent::BlockClose
+    };
+    world.emit_game_event_with_context(
+        event.name(),
+        pos.to_centered_f64(),
+        &GameEventContext { source_entity },
+    );
+}
+
+fn random_pitch() -> f32 {
+    Xoroshiro::from_seed(get_seed()).next_f32() * 0.1 + 0.9
+}
+
+fn play_sound(world: &World, pos: BlockPos, open: bool, volume: f32, pitch: f32) {
+    let sound = if open {
+        Sound::BlockIronDoorOpen
+    } else {
+        Sound::BlockIronDoorClose
+    };
+    world.play_sound_fine(
+        sound,
+        SoundCategory::Blocks,
+        &pos.to_centered_f64(),
+        volume,
+        pitch,
+    );
+}

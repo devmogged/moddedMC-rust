@@ -41,6 +41,8 @@ await 5 \[bot\] expect entity ok minecraft:item_display
 cmd setblock 1030 105 1027 minecraft:waxed_oxidized_copper_bars
 cmd execute if block 1030 105 1027 minecraft:waxed_oxidized_copper_bars[west=true]
 await 5 Test passed
+# The execute check can reply before the chunk update reaches the bot.
+wait 0.3
 bot expect block 1030 105 1027 minecraft:oxidized_copper_bars[west=true]
 await 5 \[bot\] expect block ok 1030 105 1027
 cmd setblock 1030 105 1027 minecraft:air

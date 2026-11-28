@@ -85,6 +85,7 @@ mod saw;
 mod saw_processing;
 mod seat;
 mod shaft_casing;
+mod sliding_door;
 mod speed_controller;
 mod steam_engine;
 mod steam_whistle;

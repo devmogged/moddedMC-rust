@@ -1,0 +1,141 @@
+# All five recipes resolve. Opposing hinges pair, either height accepts redstone,
+# and both halves persist through restart and clean up when broken.
+mods target/mods/create.mmc
+start
+expect-all registered content block create:andesite_door \(128 states\) && registered content block create:brass_door \(128 states\) && registered content block create:copper_door \(128 states\) && registered content block create:train_door \(128 states\) && registered content block create:framed_glass_door \(128 states\)
+botstart tester
+await 10 \[bot\] joined as tester
+cmd tp tester 1027 105 1024.5 180 15
+await 10 \[bot\] teleported to .*1027.*1024\.5
+wait 2
+cmd fill 1023 105 1023 1032 110 1032 minecraft:air
+cmd fill 1023 104 1023 1032 104 1032 minecraft:stone
+await 5 Successfully filled
+cmd gamemode survival tester
+cmd recipe give tester create:crafting/kinetics/andesite_door
+await 5 Unlocked 1 recipe
+cmd recipe give tester create:crafting/kinetics/brass_door
+await 5 Unlocked 1 recipe
+cmd recipe give tester create:crafting/kinetics/copper_door
+await 5 Unlocked 1 recipe
+cmd recipe give tester create:crafting/kinetics/train_door
+await 5 Unlocked 1 recipe
+cmd recipe give tester create:crafting/kinetics/framed_glass_door
+await 5 Unlocked 1 recipe
+
+cmd item replace entity tester hotbar.0 with create:andesite_door 2
+cmd setblock 1026 106 1027 minecraft:stone
+await 5 Changed the block
+wait 0.3
+bot place 1026 104 1027 up main 0.25 1 0.5
+wait 0.4
+cmd execute if block 1026 105 1027 minecraft:air if block 1026 106 1027 minecraft:stone
+await 5 Test passed
+cmd setblock 1026 106 1027 minecraft:air
+await 5 Changed the block
+bot place 1026 104 1027 up main 0.25 1 0.5
+await 5 \[bot\] sound: block.stone.place
+bot place 1027 104 1027 up main 0.25 1 0.5
+await 5 \[bot\] sound: block.stone.place
+cmd execute if block 1026 105 1027 create:andesite_door[facing=north,half=lower,hinge=left,open=false,powered=false,visible=true] if block 1026 106 1027 create:andesite_door[half=upper,hinge=left,open=false] if block 1027 105 1027 create:andesite_door[facing=north,half=lower,hinge=right,open=false] if block 1027 106 1027 create:andesite_door[half=upper,hinge=right,open=false]
+await 5 Test passed
+
+bot use 1026 106 1027 north
+await 5 \[bot\] sound: block.iron_door.open
+cmd execute if block 1026 105 1027 create:andesite_door[open=true,powered=false,visible=false] if block 1026 106 1027 create:andesite_door[open=true,visible=false] if block 1027 105 1027 create:andesite_door[open=true,powered=false] if block 1027 106 1027 create:andesite_door[open=true,visible=false]
+await 5 Test passed
+bot use 1027 105 1027 north
+await 5 \[bot\] sound: block.iron_door.close
+cmd execute if block 1026 106 1027 create:andesite_door[open=false,visible=true] if block 1027 105 1027 create:andesite_door[open=false,visible=true]
+await 5 Test passed
+
+cmd setblock 1028 106 1027 minecraft:redstone_block
+await 5 Changed the block
+cmd execute if block 1026 105 1027 create:andesite_door[open=true,powered=true] if block 1026 106 1027 create:andesite_door[open=true,powered=true] if block 1027 105 1027 create:andesite_door[open=true,powered=true] if block 1027 106 1027 create:andesite_door[open=true,powered=true]
+await 5 Test passed
+bot use 1026 105 1027 north
+await 5 \[bot\] sound: block.iron_door.close
+cmd execute if block 1026 105 1027 create:andesite_door[open=false,powered=true] if block 1027 106 1027 create:andesite_door[open=false,powered=true]
+await 5 Test passed
+cmd setblock 1028 106 1027 minecraft:air
+await 5 Changed the block
+cmd execute if block 1026 105 1027 create:andesite_door[open=false,powered=true] if block 1027 106 1027 create:andesite_door[open=false,powered=false]
+await 5 Test passed
+cmd setblock 1025 105 1027 minecraft:redstone_block
+await 5 Changed the block
+cmd execute if block 1026 105 1027 create:andesite_door[open=false,powered=true] if block 1027 106 1027 create:andesite_door[open=false,powered=false]
+await 5 Test passed
+cmd setblock 1025 105 1027 minecraft:air
+await 5 Changed the block
+cmd execute if block 1026 105 1027 create:andesite_door[open=false,powered=false]
+await 5 Test passed
+cmd setblock 1025 105 1027 minecraft:redstone_block
+await 5 Changed the block
+cmd execute if block 1026 105 1027 create:andesite_door[open=true,powered=true] if block 1027 105 1027 create:andesite_door[open=true,powered=true]
+await 5 Test passed
+
+cmd item replace entity tester hotbar.0 with create:train_door 1
+cmd setblock 1028 105 1026 minecraft:redstone_block
+await 5 Changed the block
+wait 0.3
+bot place 1027 104 1026 up
+await 5 \[bot\] sound: block.netherite_block.place
+await-cmd 5 Test passed && execute if block 1027 105 1026 create:train_door[half=lower,open=true,powered=true,visible=false] if block 1027 106 1026 create:train_door[half=upper,open=true,powered=true,visible=false]
+cmd setblock 1027 104 1026 minecraft:air
+await 5 Changed the block
+cmd execute if block 1027 105 1026 create:train_door[half=lower]
+await 5 Test passed
+cmd save-all flush
+await 10 Saved the game
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+wait 2
+cmd execute if block 1026 105 1027 create:andesite_door[open=true,powered=true,visible=false] if block 1027 106 1027 create:andesite_door[open=true,powered=true,visible=false] if block 1027 105 1026 create:train_door[open=true,powered=true] if block 1027 104 1026 minecraft:air
+await 5 Test passed
+cmd setblock 1025 105 1027 minecraft:air
+await 5 Changed the block
+cmd execute if block 1026 105 1027 create:andesite_door[open=false,powered=false,visible=true] if block 1027 106 1027 create:andesite_door[open=false,powered=false,visible=true]
+await 5 Test passed
+cmd item replace entity tester hotbar.0 with create:wrench
+wait 0.3
+bot input sneak
+wait 0.3
+bot use 1026 105 1027 north
+wait 0.3
+cmd execute if block 1026 105 1027 minecraft:air if block 1026 106 1027 minecraft:air if block 1027 105 1027 create:andesite_door[half=lower]
+await 5 Test passed
+cmd clear tester create:andesite_door 0
+await 5 Found 1 matching item
+bot input none
+cmd gamemode creative tester
+wait 0.3
+bot break 1027 106 1027
+wait 0.3
+cmd execute if block 1027 105 1027 minecraft:air if block 1027 106 1027 minecraft:air unless entity @e[type=minecraft:item,x=1027,y=105,z=1027,distance=..2]
+await 5 Test passed
+# A wind charge toggles only the lower half directly, even when the blast reaches both halves.
+cmd gamemode survival tester
+cmd setblock 1028 105 1026 minecraft:air
+await 5 Changed the block
+cmd tp tester 1027.5 105 1024.5 0 18
+await 10 \[bot\] teleported to .*1027\.5.*1024\.5
+cmd item replace entity tester hotbar.0 with minecraft:wind_charge 1
+wait 0.4
+bot use-item main
+await 5 \[bot\] sound: block.iron_door.open
+cmd execute if block 1027 105 1026 create:train_door[open=true,powered=false] if block 1027 106 1026 create:train_door[open=true,powered=false]
+await 5 Test passed
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe
+wait 0.3
+bot dig start 1027 106 1026 north
+wait 1.1
+bot dig finish
+await-cmd 5 Test passed && execute if block 1027 105 1026 minecraft:air if block 1027 106 1026 minecraft:air
+cmd tp tester 1027.5 105 1026.5
+await 10 \[bot\] teleported to .*1027\.5.*1026\.5
+await-cmd 5 Found 1 matching item && clear tester create:train_door 0
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop
