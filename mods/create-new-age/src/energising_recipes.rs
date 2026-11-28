@@ -13,6 +13,41 @@ pub struct Recipe {
     pub results: Vec<Value>,
 }
 
+impl Recipe {
+    pub fn required_energy(&self, count: i32) -> i64 {
+        i64::from(self.energy) * i64::from(count)
+    }
+
+    /// The released energiser rolls each result once, then multiplies its
+    /// count by the entire transported input stack. Preserve components.
+    pub fn roll_stack(&self, count: i32, mut roll: impl FnMut() -> f32) -> Option<Vec<Value>> {
+        if count <= 0 {
+            return None;
+        }
+        let mut outputs = Vec::new();
+        for result in &self.results {
+            let mut stack = result.as_object()?.clone();
+            let chance = match stack.remove("chance") {
+                Some(value) => value.as_f64()? as f32,
+                None => 1.,
+            };
+            let amount = match stack.get("count") {
+                Some(value) => i32::try_from(value.as_i64()?).ok()?,
+                None => 1,
+            };
+            if amount <= 0 || !chance.is_finite() {
+                return None;
+            }
+            let total = amount.checked_mul(count)?;
+            if chance >= 1. || roll() < chance {
+                stack.insert("count".into(), Value::from(total));
+                outputs.push(Value::Object(stack));
+            }
+        }
+        Some(outputs)
+    }
+}
+
 #[derive(Default)]
 pub struct Book(HashMap<String, Vec<Arc<Recipe>>>);
 
@@ -115,6 +150,23 @@ pub fn current() -> Option<Arc<Book>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rolls_once_per_result_and_scales_whole_stack() {
+        let recipe = Recipe {
+            id: "test:recipe".into(),
+            energy: 1000,
+            results: vec![
+                serde_json::json!({"id":"minecraft:iron_ingot","count":2,"chance":0.5}),
+                serde_json::json!({"id":"minecraft:gold_ingot","chance":0.5}),
+            ],
+        };
+        let mut rolls = [0.1, 0.9].into_iter();
+        assert_eq!(recipe.required_energy(8), 8000);
+        assert_eq!(recipe.roll_stack(8, || rolls.next().unwrap()).unwrap(),
+            vec![serde_json::json!({"id":"minecraft:iron_ingot","count":16})]);
+        assert!(rolls.next().is_none());
+        assert!(recipe.roll_stack(8, || 0.9).unwrap().is_empty());
+    }
     #[test]
     fn released_costs_and_tag_matching() {
         let mut book = Book::default();
