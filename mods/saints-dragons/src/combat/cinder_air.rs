@@ -47,11 +47,21 @@ impl Course {
             .and_then(|e| e.with_entity(world, id, |t| t.view()))
             .flatten();
         let anchor = target_view.map(|v| air::movement_view(world, id, v));
-        let feet = anchor.map_or(feet, |a| a.position);
+        let mut feet = anchor.map_or(feet, |a| a.position);
         let velocity = anchor.map_or(velocity, |a| a.motion);
+        let surface =
+            visible && crate::combat_volitans::water::anchor(world, id).is_some_and(|a| a.wet);
+        let surface_height = if surface {
+            air::surface_height(world, feet)
+        } else {
+            None
+        };
+        if surface {
+            feet[1] = surface_height.unwrap_or(view.position[1] - 6.0);
+        }
         let target_air = target_view.is_some_and(|v| air::target_airborne(world, id, v, 2.0));
         let takeoff = view.on_ground
-            && anchor.is_some_and(|v| air::target_high(world, view, v))
+            && (surface || anchor.is_some_and(|v| air::target_high(world, view, v)))
             && visible
             && !abilities.busy()
             && air::takeoff_clear(world, mob, view)
@@ -88,7 +98,7 @@ impl Course {
             self.was_busy = false;
             self.next_chase = now + 8;
         }
-        if visible && !target_air && !air::water(world, feet) && !takeoff {
+        if visible && !target_air && !surface && !takeoff {
             let since = *self.grounded_since.get_or_insert(now);
             if now.saturating_sub(since) >= 30 {
                 let separation = mob
@@ -123,7 +133,6 @@ impl Course {
             air::forward(view.yaw),
             air::horizontal(delta, air::forward(view.yaw)),
         );
-        let surface = air::water(world, feet);
         let bomb = surface && now >= self.next_bomb;
         if bomb {
             self.next_bomb = now + 100;
@@ -154,7 +163,12 @@ impl Course {
                 return true;
             }
         }
-        let (dest, speed) = if visible && gap <= 5.75 {
+        let (dest, speed) = if surface {
+            (
+                air::surface_lane(world, mob, view, feet, 12.0, 6.0, 1.0).unwrap_or(view.position),
+                0.7,
+            )
+        } else if visible && gap <= 5.75 {
             (air::melee(view, feet), 1.2 * 0.60)
         } else if visible && air::dive(view, feet) {
             (

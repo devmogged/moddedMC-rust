@@ -42,6 +42,8 @@ struct Course {
     intercept: f::Point,
     run: f::Point,
     last: f::Point,
+    last_anchor: f::Point,
+    surface_height: Option<f64>,
     last_velocity: f::Point,
     blocked: u8,
     contained: u8,
@@ -81,6 +83,8 @@ impl Course {
             intercept: center,
             run: f::forward(view.yaw),
             last: center,
+            last_anchor: center,
+            surface_height: None,
             last_velocity: [0.0; 3],
             blocked: 0,
             contained: 0,
@@ -233,7 +237,8 @@ pub(super) fn tick_dodge(
         return None;
     }
     let body = mob.body()?;
-    let velocity = if crate::flight_route::motion_clear(world, mob, body, view.position, d.velocity) {
+    let velocity = if crate::flight_route::motion_clear(world, mob, body, view.position, d.velocity)
+    {
         d.velocity
     } else {
         [0.0; 3]
@@ -284,7 +289,8 @@ pub(super) fn tick(
 ) -> Control {
     let wet = f::water(world, view.position);
     let anchor = f::movement_view(world, id, target);
-    let target_wet = visible && f::water(world, anchor.position);
+    let target_wet =
+        visible && crate::combat_volitans::water::anchor(world, id).is_some_and(|a| a.wet);
     let now = tick_count();
     let mut course = COURSES
         .lock()
@@ -304,9 +310,11 @@ pub(super) fn tick(
         });
     if visible {
         course.last = center;
+        course.last_anchor = anchor.position;
         course.last_velocity = anchor.motion;
         if target_wet {
             course.water_until = now + 10;
+            course.surface_height = f::surface_height(world, anchor.position);
         }
     }
     if dodge_active(mob, 12) && !view.on_ground {
@@ -383,7 +391,6 @@ pub(super) fn tick(
             mob,
             view,
             id,
-            target,
             visible,
             beam_ok,
             expected,
@@ -406,7 +413,6 @@ fn tick_course(
     mob: Entity<'_>,
     view: EntityView,
     id: i32,
-    target: EntityView,
     visible: bool,
     beam_ok: bool,
     expected: learning::Expectation,
@@ -420,7 +426,10 @@ fn tick_course(
         .get()
         .and_then(|e| e.with_entity(world, id, |t| hunt::prey_type("raevyx", t.type_id())))
         .unwrap_or(false);
-    let feet = if visible { f::movement_view(world, id, target).position } else { c.last };
+    let mut feet = c.last_anchor;
+    if surface {
+        feet[1] = c.surface_height.unwrap_or(view.position[1] - 10.0);
+    }
     let center = c.last;
     let velocity = c.last_velocity;
     let delta = offset(center, view.position);
@@ -523,7 +532,12 @@ fn tick_course(
                 feet
             };
             if surface {
-                dest[1] = feet[1] + 10.0;
+                dest = if now.is_multiple_of(20) || c.route.is_none() {
+                    f::surface_lane(world, mob, view, feet, 24.0, 10.0, c.side)
+                        .unwrap_or(view.position)
+                } else {
+                    c.route.unwrap_or(view.position)
+                };
             } else if !target_air && !dive {
                 dest = c.ground_height(
                     world,
@@ -673,7 +687,12 @@ fn tick_course(
             }
         }
         Phase::MeleeCommit => {
-            if surface && (now < c.next_water_bite || !visible) {
+            if surface
+                && (now < c.next_water_bite
+                    || !visible
+                    || c.surface_height.is_none()
+                    || center[1] < feet[1] - 1.0)
+            {
                 c.run = radial;
                 c.escape(
                     world,

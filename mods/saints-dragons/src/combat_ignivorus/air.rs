@@ -267,6 +267,8 @@ pub(super) fn tick(
     }
     flight.touched = now();
     let anchor = shared::movement_view(world, target, tv);
+    let surface =
+        visible && crate::combat_volitans::water::anchor(world, target).is_some_and(|a| a.wet);
     flight.observe(anchor, visible);
     let ranged = s.ready[Attack::Breath.index()] <= now() && s.breath_used <= 144.0
         || s.ready[Attack::Fireball.index()] <= now();
@@ -280,7 +282,7 @@ pub(super) fn tick(
         s.attack.is_some(),
         ranged,
         false,
-        false,
+        surface,
         shared::FlightProfile::ignivorus(s.phase_two),
     );
     flight.target_air = flight.tactic.target_air();
@@ -291,7 +293,13 @@ pub(super) fn tick(
         s,
         &mut flight,
         feet,
-        anchor.position,
+        if surface {
+            let mut point = anchor.position;
+            point[1] = shared::surface_height(world, point).unwrap_or(view.position[1] - 14.0);
+            point
+        } else {
+            anchor.position
+        },
         anchor.motion,
         width,
         visible,
@@ -563,6 +571,17 @@ fn tick_flight(
             }
             if start.is_none() {
                 if visible
+                    && crate::combat_volitans::water::anchor(world, f.target).is_some_and(|a| a.wet)
+                {
+                    if f.route.is_none() || f.reached(view.position) || now() >= f.next_approach {
+                        f.next_approach = now() + 20;
+                        f.issue(
+                            shared::surface_lane(world, mob, view, focus, 32.0, 14.0, f.side),
+                            0.7 / SPEED,
+                        );
+                    }
+                    start = opening(f);
+                } else if visible
                     && favor
                     && gap < 10.0 + expectation.spacing()
                     && now() >= f.next_approach

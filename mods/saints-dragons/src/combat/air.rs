@@ -55,6 +55,56 @@ pub(crate) fn water(world: World<'_>, p: Point) -> bool {
         .fluid_id(crate::flight::cell(p))
         .is_some_and(|f| f.ends_with("water"))
 }
+/// Find the first non-water cell above the target without loading chunks.
+pub(crate) fn surface_height(world: World<'_>, p: Point) -> Option<f64> {
+    let mut pos = crate::flight::cell(p);
+    if !world.fluid_id(pos)?.ends_with("water") {
+        pos.y -= 1;
+    }
+    if !world.fluid_id(pos)?.ends_with("water") {
+        return None;
+    }
+    for _ in 0..32 {
+        if !world.fluid_id(pos)?.ends_with("water") {
+            return Some(f64::from(pos.y));
+        }
+        pos.y += 1;
+    }
+    None
+}
+
+/// Reposition to either side of a swimmer, keeping the fitted lane above water.
+pub(crate) fn surface_lane(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    focus: Point,
+    radius: f64,
+    height: f64,
+    side_sign: f64,
+) -> Option<Point> {
+    let body = mob.body()?;
+    let radial = horizontal(offset(view.position, focus), forward(view.yaw));
+    [side_sign, -side_sign].into_iter().find_map(|sign| {
+        let preferred = add(
+            add(
+                add(focus, scale(radial, radius * 0.7)),
+                scale(side(radial), sign * radius * 0.7),
+            ),
+            [0.0, height, 0.0],
+        );
+        let fitted = fit(world, mob, view, preferred)?;
+        (fitted[1] >= focus[1] + 0.75
+            && flight_route::motion_clear(
+                world,
+                mob,
+                body,
+                view.position,
+                offset(fitted, view.position),
+            ))
+        .then_some(fitted)
+    })
+}
 /// DragonFlightSpace.heightAboveLocalFloor: inspect the actual collision surface,
 /// including fractional block shapes. An unloaded column cannot prove clearance.
 pub(crate) fn above_floor(world: World<'_>, p: Point, height: f64) -> bool {

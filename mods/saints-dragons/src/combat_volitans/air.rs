@@ -120,22 +120,30 @@ impl Course {
             );
             return;
         }
-        let feet = self.last_seen.unwrap_or(view.position);
+        let mut feet = self.last_seen.unwrap_or(view.position);
+        let surface = visible && super::water::anchor(world, id).is_some_and(|a| a.wet);
+        if surface {
+            feet[1] = f::surface_height(world, feet).unwrap_or(view.position[1] - 10.0);
+        }
         let radial = f::horizontal(offset(view.position, feet), f::forward(view.body_yaw));
         let distance = f::length(offset(view.position, feet));
-        let ground = !self.tactic.target_air() || f::water(world, feet);
+        let ground = !self.tactic.target_air() || surface;
         let velocity = if visible { anchor.motion } else { [0.0; 3] };
         let mut predicted = f::predict(feet, velocity, 3.0, 6.0);
         if ground {
             predicted[1] += 8.0;
         }
-        let lane = add(
+        let lane = if surface {
+            f::surface_lane(world, mob, view, feet, 24.0, 10.0, self.side).unwrap_or(view.position)
+        } else {
             add(
-                predicted,
-                f::scale(radial, 18.0 + expectation.spacing() * 0.5),
-            ),
-            f::scale(f::side(radial), self.side * 4.0),
-        );
+                add(
+                    predicted,
+                    f::scale(radial, 18.0 + expectation.spacing() * 0.5),
+                ),
+                f::scale(f::side(radial), self.side * 4.0),
+            )
+        };
         let steer = |dest, speed| {
             f::steer(
                 world,
@@ -251,6 +259,10 @@ impl Course {
             if let Some(a) = attack {
                 start(world, mob, rt, a, id, Medium::Air, view);
             }
+        }
+        if surface {
+            steer(lane, 0.7);
+            return;
         }
         let dive = f::dive(view, feet);
         let mut dest = f::predict(feet, velocity, 4.0, 12.0);

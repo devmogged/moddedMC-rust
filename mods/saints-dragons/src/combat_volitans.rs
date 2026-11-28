@@ -916,14 +916,15 @@ fn tick_combat(
     if !exiting
         && m != Medium::Water
         && let Some((id, (v, _, center, prey))) = target
-        && !crate::combat::air::water(world, v.position)
+        && !water::anchor(world, id).is_some_and(|a| a.wet)
     {
         use crate::combat::air::Tactic;
         let tactic = rt
             .air
             .plan(world, mob, view, id, v, center, prey, rt.action.is_some());
         if tactic == Tactic::Land {
-            crate::combat::air::land(world, mob, view, v.position, 0.45);
+            let anchor = crate::combat::air::movement_view(world, id, v);
+            crate::combat::air::land(world, mob, view, anchor.position, 0.45);
             return;
         }
         if m == Medium::Ground && tactic == Tactic::Air {
