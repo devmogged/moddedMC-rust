@@ -13,7 +13,7 @@ use moddedmc_api::{
 type Point = [f64; 3];
 
 mod entry;
-pub(super) use entry::Entry;
+pub(crate) use entry::Entry;
 
 #[derive(Default)]
 pub(super) struct Course {
@@ -43,6 +43,7 @@ struct ShoreExit {
 #[derive(Clone, Copy)]
 struct Anchor {
     id: i32,
+    position: Point,
     center: Point,
     width: f64,
     wet: bool,
@@ -74,6 +75,7 @@ fn anchor(world: World<'_>, id: i32) -> Option<Anchor> {
             let view = e.view()?;
             Some(Anchor {
                 id: current,
+                position: view.position,
                 center: std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5),
                 width: body.max[0] - body.min[0],
                 wet: wet(world, view.position),

@@ -28,7 +28,7 @@ pub const TARGET: u64 = 130;
 pub const COMBAT: u64 = 131;
 const KEY: &str = "saintsdragons:volitans_combat";
 mod air;
-mod water;
+pub(crate) mod water;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Attack {

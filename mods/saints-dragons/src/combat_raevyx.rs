@@ -1439,7 +1439,7 @@ fn retreat_clear(world: World<'_>, mob: Entity<'_>, step: [f64; 3], ticks: i32) 
     let Some(body) = mob.body() else { return false };
     (1..=ticks * 2).all(|n| {
         let shift = step.map(|v| v * f64::from(n) * 0.5);
-        if !flight::clear_body(world, body, shift) {
+        if !mob.can_move_by(shift) {
             return false;
         }
         [body.min[0] + 0.2, body.max[0] - 0.2].into_iter().all(|x| {

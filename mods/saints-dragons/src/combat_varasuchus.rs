@@ -1126,6 +1126,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             valid || (eligible(mob) && s.active.is_some_and(|r| r.attack == Attack::Shift))
         }
         goal_phase::STOP => {
+            crate::swim_route::forget(mob.id());
             state(mob, |s| {
                 if s.rider.is_none() && s.active.is_some_and(|r| r.attack != Attack::Shift) {
                     s.active = None;
@@ -1186,7 +1187,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             });
             let stop = if prey && !in_water { 1.45 } else { 5.0 };
             if gap > stop {
-                if !crate::swim_route::chase(world, mob, view, p, 0.30 * 1.45)
+                if !crate::swim_route::chase_varasuchus(world, mob, view, p, id, has_line_of_sight(world, mob, id), 0.30 * 1.45)
                     && (now.is_multiple_of(5) || !ai.navigating(mob))
                 {
                     ai.walk_to(mob, p, 1.5);

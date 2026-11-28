@@ -26,6 +26,7 @@ pub const SWIM_IDLE: u64 = 641;
 
 #[derive(Default)]
 struct Course {
+    entry: crate::combat_volitans::water::Entry,
     touched: u64,
     velocity: Option<Point>,
     pitch: Option<f64>,
@@ -305,12 +306,23 @@ fn shore_exit(
 /// Called by the species' combat movement, so attacks retain their own movement locks.
 /// Returns true while swimming or completing the dry-ground handoff.
 pub fn chase(world: World<'_>, mob: Entity<'_>, v: EntityView, target: Point, speed: f64) -> bool {
+    chase_inner(world, mob, v, target, speed, None)
+}
+
+/// MoveToGroundWalkTargetBehaviour: Varasuchus and Volitans are the released
+/// SemiAquaticDragon implementations; other ground species cannot seek a water entry.
+pub fn chase_varasuchus(world: World<'_>, mob: Entity<'_>, v: EntityView, target: Point, id: i32, visible: bool, speed: f64) -> bool {
+    chase_inner(world, mob, v, target, speed, Some((id, visible)))
+}
+
+fn chase_inner(world: World<'_>, mob: Entity<'_>, v: EntityView, target: Point, speed: f64, entry: Option<(i32, bool)>) -> bool {
     let mut c = take(mob);
     let handled = if let Some((_, _, land)) = c.exit {
         shore_exit(world, mob, v, &mut c, land)
     } else if !wet(world, v.position) {
-        false
+        entry.is_some_and(|(id, visible)| c.entry.tick(world, mob, v, id, visible, tick_count()))
     } else {
+        c.entry = Default::default();
         let speed = speed
             * if length_squared(offset(target, v.position)) > 225.0 {
                 1.5

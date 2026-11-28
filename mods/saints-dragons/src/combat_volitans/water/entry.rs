@@ -20,7 +20,7 @@ struct Destination {
 }
 
 #[derive(Default)]
-pub(in crate::combat_volitans) struct Entry {
+pub(crate) struct Entry {
     target: Option<i32>,
     destination: Option<Destination>,
     started: Option<u64>,
@@ -41,11 +41,11 @@ struct Search {
 }
 
 impl Entry {
-    pub(in crate::combat_volitans) fn entering(&self) -> bool {
+    pub(crate) fn entering(&self) -> bool {
         self.started.is_some()
     }
 
-    pub(in crate::combat_volitans) fn tick(
+    pub(crate) fn tick(
         &mut self,
         world: World<'_>,
         mob: Entity<'_>,
@@ -60,7 +60,7 @@ impl Entry {
                 ..Self::default()
             };
         }
-        let Some(a) = anchor(world, target).filter(|a| a.wet && visible) else {
+        let Some(a) = anchor(world, target).filter(|a| a.wet && visible && !super::wet(world, view.position)) else {
             *self = Self::default();
             return false;
         };
@@ -95,7 +95,7 @@ impl Entry {
                     let dir = super::unit(horizontal);
                     // shortcut: collision inferred from the next body step; native move control/malus is not exposed.
                     let shift = dir.map(|v| v * 0.34);
-                    let blocked = !clear_bounds(world, add(body.min, shift), add(body.max, shift));
+                    let blocked = !mob.can_move_by(shift);
                     let boost = if blocked { 0.45 } else { 0.34 };
                     super::motion(
                         mob,
@@ -129,9 +129,9 @@ impl Entry {
         if self
             .search
             .as_ref()
-            .is_none_or(|s| length_squared(offset(s.target, a.center)) > 16.0)
+            .is_none_or(|s| length_squared(offset(s.target, a.position)) > 16.0)
         {
-            let target_pos = cell(a.center);
+            let target_pos = cell(a.position);
             let origin = cell(view.position);
             let top = origin.y.max(target_pos.y) + 8;
             let bottom = origin.y.min(target_pos.y) - 16;
@@ -150,7 +150,7 @@ impl Entry {
             };
             self.search = Some(Search {
                 origin,
-                target: a.center,
+                target: a.position,
                 surface_y,
                 radius: 1,
                 index: 0,
@@ -166,7 +166,7 @@ impl Entry {
                 y: s.surface_y,
                 z: s.origin.z + dz,
             };
-            if let Some(d) = evaluate(world, body, view.position, p, width, height, &self.rejected)
+            if let Some(d) = evaluate(world, mob, body, view.position, p, width, height, &self.rejected)
             {
                 let entry_dist = length_squared(offset(d.water, s.target));
                 if entry_dist.sqrt() <= length_squared(offset(view.position, s.target)).sqrt() + 4.0
@@ -252,6 +252,7 @@ fn land(world: World<'_>, p: Pos, height: f64) -> Option<Pos> {
 
 fn evaluate(
     world: World<'_>,
+    mob: Entity<'_>,
     body: EntityBody,
     from: Point,
     p: Pos,
@@ -307,7 +308,8 @@ fn evaluate(
             f64::from(water.z) + 0.5,
         ];
         let shift = offset(water, from);
-        if !clear_bounds(world, add(body.min, shift), add(body.max, shift)) {
+        if !mob.collision_box_clear(water, add(body.min, shift), add(body.max, shift))
+            .unwrap_or_else(|| clear_bounds(world, add(body.min, shift), add(body.max, shift))) {
             continue;
         }
         return Some(Destination {
