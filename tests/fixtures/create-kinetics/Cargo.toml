@@ -1,0 +1,15 @@
+[package]
+name = "kinetic-fixture"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+moddedmc-api = { path = "../../../api" }
+fastnbt = "2.6.3"
+
+[workspace]

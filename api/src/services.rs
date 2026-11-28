@@ -7,6 +7,24 @@ use crate::{
     require_interface_prefix,
 };
 
+pub mod create_kinetics;
+
+/// Reborrow a host world passed across a synchronous cross-mod service.
+///
+/// # Safety
+/// The caller must pass a live host world from the current callback. The
+/// world may only be used during this call, and the host must allow the
+/// operations performed by the closure.
+pub unsafe fn with_borrowed_world<R>(
+    raw: abi::WorldRef,
+    call: impl for<'a> FnOnce(crate::content::World<'a>) -> R,
+) -> Option<R> {
+    if raw.is_null() {
+        return None;
+    }
+    crate::content::World::borrowed(raw).map(call)
+}
+
 #[derive(Clone, Copy)]
 pub struct Services(&'static abi::ServicesV1);
 

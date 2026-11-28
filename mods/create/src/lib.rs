@@ -29,6 +29,7 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
+mod addon_kinetics;
 mod arm;
 mod arm_display;
 mod attribute_filter;
@@ -190,6 +191,8 @@ struct Create;
 impl Mod for Create {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         let content = content::require()?;
+        addon_kinetics::require()?;
+        content.require_extension(WorldExtension::ContentEntityTransaction)?;
         content.require_replaced()?;
         content.require_block_material()?;
         decor::require()?;
@@ -254,6 +257,7 @@ impl Mod for Create {
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let content = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
+        addon_kinetics::publish(registry)?;
         ITEMS
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
@@ -1532,6 +1536,7 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
         }
         Some(Kind::Turntable | Kind::Belt(_) | Kind::Press(_) | Kind::Pump(_) | Kind::Valve(_))
         | Some(Kind::Millstone | Kind::Mixer)
+        | Some(Kind::Addon { .. })
         | None => {
             return Some(args.state);
         }
@@ -2651,6 +2656,10 @@ fn turntable_entity_inside(world: World<'_>, pos: Pos, entity: Entity<'_>) {
 /// Save changed block entities and show their speed (`getSpeed`, zero when overstressed).
 fn flush(world: World<'_>, kinetics: &mut Kinetics) {
     for (pos, be) in kinetics.drain_dirty() {
+        if be.addon.is_some() {
+            addon_kinetics::flush(world, kinetics, pos, &be);
+            continue;
+        }
         let mut data = save(pos, &be);
         if matches!(be.kind, Kind::Belt(_))
             && let Some(states) = states()
