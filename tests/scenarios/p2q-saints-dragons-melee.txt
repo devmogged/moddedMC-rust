@@ -22,25 +22,27 @@ bot look 0 0
 
 cmd saintsdragons spawn stegonaut 1025 105 1027
 await 30 saintsdragons:stegonaut: spawned
-cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},x=1025,y=105,z=1027,distance=..16,sort=nearest,limit=1] add melee_target
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},x=1025,y=105,z=1027,distance=..16,sort=nearest,limit=1] add melee_target_1
 await 10 Added tag
-cmd data merge entity @e[tag=melee_target,limit=1] {NoAI:1b,Health:100.0f}
+cmd data merge entity @e[tag=melee_target_1,limit=1] {NoAI:1b,Health:100.0f}
 await 10 Modified entity data|Nothing changed
-cmd attribute @e[tag=melee_target,limit=1] minecraft:armor base set 0
+cmd attribute @e[tag=melee_target_1,limit=1] minecraft:armor base set 0
 await 10 The base value for attribute Armor
 cmd item replace entity tester hotbar.0 with saintsdragons:worldroot_sword
 await 10 Replaced a slot on tester
 wait 1
-cmd tp @e[tag=melee_target,limit=1] 1025.5 105 1027.5
+cmd tp @e[tag=melee_target_1,limit=1] 1025.5 105 1027.5
 await 10 Teleported (Ravager|Wolf)
 bot expect entity minecraft:ravager near 1025.5 105 1027.5 within 2 count 1
 await 10 \[bot\] expect entity ok
 bot attack ravager 1025.5 105 1027.5
 await 10 \[bot\] did: attack
 wait 0.5
-cmd data get entity @e[tag=melee_target,limit=1] Health
+cmd data get entity @e[tag=melee_target_1,limit=1] Health
 await 10 has the following entity data: (?:88\.3[0-9]*|82\.45[0-9]*)f
-cmd kill @e[tag=melee_target,limit=1]
+cmd tp @e[tag=melee_target_1,limit=1] 1034.5 105 1034.5
+await 10 Teleported (Ravager|Wolf)
+cmd kill @e[tag=melee_target_1,limit=1]
 await 10 Killed Ravager
 wait 1.1
 
@@ -48,25 +50,27 @@ cmd time set midnight
 await 10 Set minecraft:overworld to 18000
 cmd saintsdragons spawn raevyx 1025 105 1027
 await 30 saintsdragons:raevyx: spawned
-cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},x=1025,y=105,z=1027,distance=..16,sort=nearest,limit=1] add melee_target
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},x=1025,y=105,z=1027,distance=..16,sort=nearest,limit=1] add melee_target_2
 await 10 Added tag
-cmd data merge entity @e[tag=melee_target,limit=1] {NoAI:1b,Health:180.0f}
+cmd data merge entity @e[tag=melee_target_2,limit=1] {NoAI:1b,Health:180.0f}
 await 10 Modified entity data|Nothing changed
-cmd attribute @e[tag=melee_target,limit=1] minecraft:armor base set 0
+cmd attribute @e[tag=melee_target_2,limit=1] minecraft:armor base set 0
 await 10 The base value for attribute Armor
 cmd item replace entity tester hotbar.0 with saintsdragons:blood_tempest_katana
 await 10 Replaced a slot on tester
 wait 1
-cmd tp @e[tag=melee_target,limit=1] 1025.5 105 1027.5
+cmd tp @e[tag=melee_target_2,limit=1] 1025.5 105 1027.5
 await 10 Teleported (Ravager|Wolf)
 bot expect entity minecraft:ravager near 1025.5 105 1027.5 within 2 count 1
 await 10 \[bot\] expect entity ok
 bot attack ravager 1025.5 105 1027.5
 await 10 \[bot\] did: attack
 wait 0.5
-cmd data get entity @e[tag=melee_target,limit=1] Health
+cmd data get entity @e[tag=melee_target_2,limit=1] Health
 await 10 has the following entity data: (?:153(\.0)?|139\.5)f
-cmd kill @e[tag=melee_target,limit=1]
+cmd tp @e[tag=melee_target_2,limit=1] 1034.5 105 1034.5
+await 10 Teleported (Ravager|Wolf)
+cmd kill @e[tag=melee_target_2,limit=1]
 await 10 Killed Ravager
 wait 1.1
 
@@ -74,25 +78,27 @@ cmd time set noon
 await 10 Set minecraft:overworld to 6000
 cmd saintsdragons spawn ignivorus 1025 105 1027
 await 30 saintsdragons:ignivorus: spawned
-cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},x=1025,y=105,z=1027,distance=..16,sort=nearest,limit=1] add melee_target
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},x=1025,y=105,z=1027,distance=..16,sort=nearest,limit=1] add melee_target_3
 await 10 Added tag
-cmd data merge entity @e[tag=melee_target,limit=1] {NoAI:1b,Health:450.0f}
+cmd data merge entity @e[tag=melee_target_3,limit=1] {NoAI:1b,Health:450.0f}
 await 10 Modified entity data|Nothing changed
-cmd attribute @e[tag=melee_target,limit=1] minecraft:armor base set 0
+cmd attribute @e[tag=melee_target_3,limit=1] minecraft:armor base set 0
 await 10 The base value for attribute Armor
 cmd item replace entity tester hotbar.0 with saintsdragons:dragonlord_sword
 await 10 Replaced a slot on tester
 wait 1
-cmd tp @e[tag=melee_target,limit=1] 1025.5 105 1027.5
+cmd tp @e[tag=melee_target_3,limit=1] 1025.5 105 1027.5
 await 10 Teleported (Ravager|Wolf)
 bot expect entity minecraft:ravager near 1025.5 105 1027.5 within 2 count 1
 await 10 \[bot\] expect entity ok
 bot attack ravager 1025.5 105 1027.5
 await 10 \[bot\] did: attack
 wait 0.5
-cmd data get entity @e[tag=melee_target,limit=1] Health
+cmd data get entity @e[tag=melee_target_3,limit=1] Health
 await 10 has the following entity data: (?:385(\.0)?|352\.5)f
-cmd kill @e[tag=melee_target,limit=1]
+cmd tp @e[tag=melee_target_3,limit=1] 1034.5 105 1034.5
+await 10 Teleported (Ravager|Wolf)
+cmd kill @e[tag=melee_target_3,limit=1]
 await 10 Killed Ravager
 wait 1.1
 
@@ -100,69 +106,73 @@ cmd time set midnight
 await 10 Set minecraft:overworld to 18000
 cmd saintsdragons spawn raevyx 1025 105 1027
 await 30 saintsdragons:raevyx: spawned
-cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},x=1025,y=105,z=1027,distance=..16,sort=nearest,limit=1] add melee_target
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},x=1025,y=105,z=1027,distance=..16,sort=nearest,limit=1] add melee_target_4
 await 10 Added tag
-cmd data merge entity @e[tag=melee_target,limit=1] {NoAI:1b,Health:180.0f}
+cmd data merge entity @e[tag=melee_target_4,limit=1] {NoAI:1b,Health:180.0f}
 await 10 Modified entity data|Nothing changed
-cmd attribute @e[tag=melee_target,limit=1] minecraft:armor base set 0
+cmd attribute @e[tag=melee_target_4,limit=1] minecraft:armor base set 0
 await 10 The base value for attribute Armor
 cmd item replace entity tester hotbar.0 with saintsdragons:dragonlord_sword
 await 10 Replaced a slot on tester
 wait 1
-cmd tp @e[tag=melee_target,limit=1] 1025.5 105 1027.5
+cmd tp @e[tag=melee_target_4,limit=1] 1025.5 105 1027.5
 await 10 Teleported (Ravager|Wolf)
 bot expect entity minecraft:ravager near 1025.5 105 1027.5 within 2 count 1
 await 10 \[bot\] expect entity ok
 bot attack ravager 1025.5 105 1027.5
 await 10 \[bot\] did: attack
 wait 0.5
-cmd data get entity @e[tag=melee_target,limit=1] Health
+cmd data get entity @e[tag=melee_target_4,limit=1] Health
 await 10 has the following entity data: (?:167(\.0)?|160\.5)f
-cmd kill @e[tag=melee_target,limit=1]
+cmd tp @e[tag=melee_target_4,limit=1] 1034.5 105 1034.5
+await 10 Teleported (Ravager|Wolf)
+cmd kill @e[tag=melee_target_4,limit=1]
 await 10 Killed Ravager
 wait 1.1
 
-cmd summon minecraft:ravager 1025.5 105 1027.5 {NoAI:1b,Tags:["melee_target"]}
+cmd summon minecraft:ravager 1025.5 105 1027.5 {NoAI:1b,Tags:["melee_target_5"]}
 await 10 Summoned new Ravager
-cmd data merge entity @e[tag=melee_target,limit=1] {NoAI:1b,Health:100.0f}
+cmd data merge entity @e[tag=melee_target_5,limit=1] {NoAI:1b,Health:100.0f}
 await 10 Modified entity data|Nothing changed
-cmd attribute @e[tag=melee_target,limit=1] minecraft:armor base set 0
+cmd attribute @e[tag=melee_target_5,limit=1] minecraft:armor base set 0
 await 10 The base value for attribute Armor
 cmd item replace entity tester hotbar.0 with saintsdragons:worldroot_sword
 await 10 Replaced a slot on tester
 wait 1
-cmd tp @e[tag=melee_target,limit=1] 1025.5 105 1027.5
+cmd tp @e[tag=melee_target_5,limit=1] 1025.5 105 1027.5
 await 10 Teleported (Ravager|Wolf)
 bot expect entity minecraft:ravager near 1025.5 105 1027.5 within 2 count 1
 await 10 \[bot\] expect entity ok
 bot attack ravager 1025.5 105 1027.5
 await 10 \[bot\] did: attack
 wait 0.5
-cmd data get entity @e[tag=melee_target,limit=1] Health
+cmd data get entity @e[tag=melee_target_5,limit=1] Health
 await 10 has the following entity data: (?:92\.2[0-9]*|88\.3[0-9]*)f
-cmd kill @e[tag=melee_target,limit=1]
+cmd tp @e[tag=melee_target_5,limit=1] 1034.5 105 1034.5
+await 10 Teleported (Ravager|Wolf)
+cmd kill @e[tag=melee_target_5,limit=1]
 await 10 Killed Ravager
 wait 1.1
 
 cmd saintsdragons spawn mossback 1025 105 1027
 await 30 saintsdragons:mossback: spawned
-cmd tag @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"saintsdragons:mossback"}}},x=1025,y=105,z=1027,distance=..16,sort=nearest,limit=1] add melee_target
+cmd tag @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"saintsdragons:mossback"}}},x=1025,y=105,z=1027,distance=..16,sort=nearest,limit=1] add melee_target_6
 await 10 Added tag
-cmd attribute @e[tag=melee_target,limit=1] minecraft:max_health base set 30
+cmd attribute @e[tag=melee_target_6,limit=1] minecraft:max_health base set 30
 await 10 The base value for attribute Max Health
-cmd data merge entity @e[tag=melee_target,limit=1] {NoAI:1b,Health:30.0f}
+cmd data merge entity @e[tag=melee_target_6,limit=1] {NoAI:1b,Health:30.0f}
 await 10 Modified entity data|Nothing changed
-cmd attribute @e[tag=melee_target,limit=1] minecraft:armor base set 0
+cmd attribute @e[tag=melee_target_6,limit=1] minecraft:armor base set 0
 await 10 The base value for attribute Armor
 wait 1
-cmd tp @e[tag=melee_target,limit=1] 1025.5 105 1027.5
+cmd tp @e[tag=melee_target_6,limit=1] 1025.5 105 1027.5
 await 10 Teleported (Ravager|Wolf)
 bot expect entity minecraft:wolf near 1025.5 105 1027.5 within 2 count 1
 await 10 \[bot\] expect entity ok
 bot attack wolf 1025.5 105 1027.5
 await 10 \[bot\] did: attack
 wait 0.5
-cmd data get entity @e[tag=melee_target,limit=1] Health
+cmd data get entity @e[tag=melee_target_6,limit=1] Health
 await 10 has the following entity data: (?:22\.2[0-9]*|18\.3[0-9]*)f
 
 bot quit
