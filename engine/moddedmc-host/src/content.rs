@@ -156,7 +156,23 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     compare_state,
     lightning_interact,
     block_solid,
+    monster_spawn_dark,
 };
+
+unsafe extern "C" fn monster_spawn_dark(raw: WorldRef, pos: Pos) -> bool {
+    // SAFETY: the world handle is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    let pos = block_pos(pos);
+    world.get_block_state_id_if_loaded(&pos).is_some()
+        && world.level_info.load().difficulty != pumpkin_util::Difficulty::Peaceful
+        && pumpkin_core::entity::mob::MobEntity::is_dark_enough_to_spawn(
+            world,
+            &pos,
+            world.is_thundering(),
+        )
+}
 
 unsafe extern "C" fn block_solid(raw: WorldRef, pos: Pos) -> i32 {
     // SAFETY: the world handle is borrowed for this call.
@@ -201,18 +217,20 @@ unsafe extern "C" fn lightning_interact(
         let mut block = Block::from_state_id(state);
         let unwaxed = get_unwaxed(block.id);
         let copper = unwaxed.map_or(block, |id| id.to_block());
-        let mut touched = get_first(copper).filter(|first| *first != copper).is_some_and(|first| {
-            let cleaned = if unwaxed.is_some() {
-                get_waxed(first.id).map_or(first, |id| id.to_block())
-            } else {
-                first
-            };
-            state = cleaned.with_properties_of(block, state);
-            world.set_block_state(&pos, state, BlockFlags::NOTIFY_ALL);
-            world.sync_world_event(WorldEvent::ParticlesScrape, pos, 0);
-            block = cleaned;
-            true
-        });
+        let mut touched = get_first(copper)
+            .filter(|first| *first != copper)
+            .is_some_and(|first| {
+                let cleaned = if unwaxed.is_some() {
+                    get_waxed(first.id).map_or(first, |id| id.to_block())
+                } else {
+                    first
+                };
+                state = cleaned.with_properties_of(block, state);
+                world.set_block_state(&pos, state, BlockFlags::NOTIFY_ALL);
+                world.sync_world_event(WorldEvent::ParticlesScrape, pos, 0);
+                block = cleaned;
+                true
+            });
         if block.has_tag(&pumpkin_data::tag::Block::MINECRAFT_BUTTONS) {
             touched |= ButtonBlock::press(&world, &pos);
         } else if block == &Block::LEVER && !LeverLikeProperties::from_state_id(state).powered {

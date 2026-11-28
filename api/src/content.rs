@@ -124,6 +124,7 @@ pub enum WorldExtension {
     CompareState,
     LightningInteraction,
     BlockSolid,
+    MonsterSpawnDark,
 }
 
 impl WorldExtension {
@@ -244,6 +245,10 @@ impl WorldExtension {
             Self::BlockSolid => (
                 std::mem::offset_of!(abi::BlockWorldV1, block_solid),
                 "moddedmc:block_world.block_solid",
+            ),
+            Self::MonsterSpawnDark => (
+                std::mem::offset_of!(abi::BlockWorldV1, monster_spawn_dark),
+                "moddedmc:block_world.monster_spawn_dark",
             ),
         }
     }
@@ -1059,6 +1064,15 @@ impl World<'_> {
             1 => Some(true),
             _ => None,
         }
+    }
+
+    /// Native hostile-spawn light and difficulty check, without a floor predicate.
+    pub fn monster_spawn_dark(self, pos: Pos) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, monster_spawn_dark))?;
+        // SAFETY: the field is size checked and the world is borrowed.
+        Some(unsafe { ((&raw const (*api).monster_spawn_dark).read())(self.raw, pos) })
     }
 
     /// Returns vanilla raw brightness at a loaded position.

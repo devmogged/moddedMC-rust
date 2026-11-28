@@ -769,9 +769,9 @@ fn aim(mob: Entity<'_>, view: EntityView) -> [f64; 3] {
 /// Volitans.computeBreathOriginFallback; use an animated locator for the
 /// controlling owner when its report is fresh and near the expected mouth.
 fn breath_origin(mob: Entity<'_>, view: EntityView, yaw: f32, pitch: f32) -> [f64; 3] {
-    let (width, height) = mob.body().map_or((2.4, 2.1), |b| {
-        (b.max[0] - b.min[0], b.max[1] - b.min[1])
-    });
+    let (width, height) = mob
+        .body()
+        .map_or((2.4, 2.1), |b| (b.max[0] - b.min[0], b.max[1] - b.min[1]));
     let (sy, cy) = (-f64::from(yaw).to_radians()).sin_cos();
     let (sp, cp) = f64::from(pitch).to_radians().sin_cos();
     let (up, forward) = (height * 0.72, width * 0.75);
@@ -1906,7 +1906,8 @@ pub fn ride(
         let speed = if burrowing {
             0.40
         } else if m == Medium::Water {
-            1.42 * if sprint { 1.6 } else { 1.0 }
+            crate::dragon_config::extra("volitans", "rider_swim_speed", 1.42).max(0.0)
+                * if sprint { 1.6 } else { 1.0 }
         } else if m == Medium::Air || up {
             0.60 * if sprint { 5.0 } else { 4.0 }
         } else if sprint {

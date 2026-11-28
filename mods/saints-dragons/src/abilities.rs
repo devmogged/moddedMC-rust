@@ -32,12 +32,12 @@ impl Attack {
         }
     }
 
-    pub const fn timers(self) -> (u64, u64, u64) {
+    pub fn timers(self) -> (u64, u64, u64) {
         match self {
             Self::Bite => (12, 20, 24),
             Self::DoubleBite => (16, 28, 80),
             Self::SlashGrab => (35, 40, 140),
-            Self::MagmaVolley => (29, 55, 400),
+            Self::MagmaVolley => (29, 55, magma_cooldown()),
         }
     }
 }
@@ -51,6 +51,11 @@ const ATTACKS: [Attack; 4] = [
 
 fn configured_damage(key: &str, fallback: f32) -> f32 {
     crate::dragon_config::damage("cindervane", key, fallback)
+}
+
+fn magma_cooldown() -> u64 {
+    (crate::dragon_config::extra("cindervane", "magma_volley_cooldown_seconds", 20.0).max(0.0)
+        * 20.0) as u64
 }
 
 fn configured_enabled(attack: Attack) -> bool {
@@ -639,7 +644,7 @@ fn rider_timers(kind: Attack) -> (u64, u64) {
         Attack::Bite => (12, 15),
         Attack::DoubleBite => (20, 20),
         Attack::SlashGrab => (40, 7),
-        Attack::MagmaVolley => (29, 400),
+        Attack::MagmaVolley => (29, magma_cooldown()),
     }
 }
 

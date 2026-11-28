@@ -143,6 +143,7 @@ impl Mod for SaintsDragons {
         content.require_extension(WorldExtension::CompareState)?;
         content.require_extension(WorldExtension::LightningInteraction)?;
         content.require_extension(WorldExtension::BlockSolid)?;
+        content.require_extension(WorldExtension::MonsterSpawnDark)?;
         content.require_extension(WorldExtension::RawBrightness)?;
         content.require_extension(WorldExtension::DescribeState)?;
         content.require_extension(WorldExtension::GameTime)?;

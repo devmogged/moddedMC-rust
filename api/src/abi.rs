@@ -882,6 +882,8 @@ pub struct BlockWorldV1 {
         unsafe extern "C" fn(world: WorldRef, positions: *const Pos, count: usize) -> usize,
     /// Vanilla BlockState.isSolid; -1 for an unloaded position.
     pub block_solid: unsafe extern "C" fn(world: WorldRef, pos: Pos) -> i32,
+    /// Vanilla non-peaceful and monster light predicate, independently of spawn floor.
+    pub monster_spawn_dark: unsafe extern "C" fn(world: WorldRef, pos: Pos) -> bool,
 }
 
 #[repr(C)]
@@ -941,7 +943,8 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, compare_state), 336);
         assert_eq!(offset_of!(BlockWorldV1, lightning_interact), 344);
         assert_eq!(offset_of!(BlockWorldV1, block_solid), 352);
-        assert_eq!(size_of::<BlockWorldV1>(), 360);
+        assert_eq!(offset_of!(BlockWorldV1, monster_spawn_dark), 360);
+        assert_eq!(size_of::<BlockWorldV1>(), 368);
         assert_eq!(size_of::<WeatherState>(), 16);
         assert_eq!(size_of::<DayTime>(), 16);
     }
@@ -2307,7 +2310,8 @@ pub struct MobsV1 {
     /// Replace the transient wire power contribution of a living source.
     pub power_beam_wires: unsafe extern "C" fn(WorldRef, EntityRef, *const Pos, usize) -> bool,
     /// Replace the transient, origin-relative multipart melee bounds for a living mob.
-    pub set_multipart_regions: unsafe extern "C" fn(EntityRef, *const MultipartRegion, usize) -> bool,
+    pub set_multipart_regions:
+        unsafe extern "C" fn(EntityRef, *const MultipartRegion, usize) -> bool,
     /// Register a successful natural/chunk-generation spawn callback for this kind.
     pub on_spawned: unsafe extern "C" fn(Reg, Str, MobSpawnedFn) -> i32,
     /// Replace a villager's saved Offers compound without opening a trade screen.

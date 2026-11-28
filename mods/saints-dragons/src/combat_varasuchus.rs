@@ -650,7 +650,8 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
             0.0,
         ]
     } else if in_water {
-        let speed = 1.45 * if accelerating { 1.6 } else { 1.0 };
+        let speed = crate::dragon_config::extra("varasuchus", "swim_speed", 1.45).max(0.0)
+            * if accelerating { 1.6 } else { 1.0 };
         let pitch = f64::from(look.pitch).to_radians();
         let f = forward * if forward < 0.0 { 0.5 } else { 1.0 };
         let desired = [
@@ -1186,8 +1187,13 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             });
             let stop = if prey && !in_water { 1.45 } else { 5.0 };
             if gap > stop {
-                if !crate::swim_route::chase(world, mob, view, p, 0.30 * 1.45)
-                    && (now.is_multiple_of(5) || !ai.navigating(mob))
+                if !crate::swim_route::chase(
+                    world,
+                    mob,
+                    view,
+                    p,
+                    0.30 * crate::dragon_config::extra("varasuchus", "swim_speed", 1.45).max(0.0),
+                ) && (now.is_multiple_of(5) || !ai.navigating(mob))
                 {
                     ai.walk_to(mob, p, 1.5);
                 }
