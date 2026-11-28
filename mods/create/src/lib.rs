@@ -2438,7 +2438,7 @@ fn redstone_connects(state: u32, direction: u8) -> bool {
 fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
     logistics_chain::player_placed(world, player, pos, state);
     logistics_stock::player_placed(world, player, pos, state);
-    logistics_factory::player_placed(world, pos);
+    logistics_factory::player_placed(world, player, pos);
     if states().is_some_and(|states| matches!(states.kind(state), Some(Kind::Arm(_)))) {
         arm::player_placed(world, player, pos);
     } else {
@@ -2447,6 +2447,7 @@ fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
 }
 
 fn content_replaced(world: World<'_>, event: &ContentEvent) {
+    logistics_factory::replaced(world, event);
     logistics_packager::replaced(world, event);
     logistics_port::replaced(world, event);
     fluids::tank_connectivity::replaced(world, event);
@@ -2458,6 +2459,7 @@ fn content_replaced(world: World<'_>, event: &ContentEvent) {
 }
 
 fn player_will_destroy(context: &moddedmc_api::interaction::PlayerWillDestroy<'_>) {
+    logistics_factory::player_will_destroy(context);
     logistics_chain::player_will_destroy(context);
     piston::player_will_destroy(context);
     large_water_wheel::player_will_destroy(context);

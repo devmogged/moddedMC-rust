@@ -39,9 +39,10 @@ Run these checks with the official client and the server resource pack.
 - Tune Factory Gauge items, place them against floor/wall/ceiling and configure
   separate ingredient/output networks. Check all four panel hit targets, filter
   and stock/promise indicators, addressed ingredient packages and restart. The
-  backend multi-network shortage/debit/promise scenario passes; real-client
-  panel placement, removal, reciprocal connections, dynamic shapes, restocking
-  and redstone support remain pending.
+  backend multi-network shortage/debit/promise scenario passes. Bot-driven survival
+  floor placement, reciprocal links, restart, wrench removal and actual package
+  restocking pass. Wall/ceiling placement, real-client visual checks, dynamic shapes,
+  normal multi-panel block break and redstone support remain pending.
 
 ## Mounted Mechanical Saw (`db90e12`)
 

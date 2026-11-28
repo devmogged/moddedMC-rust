@@ -35,6 +35,8 @@ const PREFIX: &str = "create:factory/";
 static STATES: OnceLock<HashMap<u32, GaugeState>> = OnceLock::new();
 type Loaded = HashMap<usize, HashSet<Pos>>;
 static LOADED: LazyLock<Mutex<Loaded>> = LazyLock::new(Mutex::default);
+type PlacementHits = HashMap<(usize, i32), (Pos, [f32; 3], u64)>;
+static PLACEMENT_HITS: LazyLock<Mutex<PlacementHits>> = LazyLock::new(Mutex::default);
 
 #[derive(Clone, Copy)]
 struct GaugeState {
@@ -188,13 +190,16 @@ pub(crate) fn add_states(content: Content, ids: &mut StateIds) {
 pub(crate) fn place(args: &Placement<'_>) -> Option<u32> {
     let mut s = state(args.state)?;
     let look = crate::nearest_looking_direction(args.yaw, 0.);
-    s.face = match args.face {
+    // Pumpkin's placement context points from the destination back to its support,
+    // unlike the clicked face carried by UseOnBlock.
+    let outward = args.face ^ 1;
+    s.face = match outward {
         0 => 1,
         1 => 0,
         _ => 2,
     };
     s.facing = if s.face == 2 {
-        args.face
+        outward
     } else if s.face == 0 {
         look
     } else {
@@ -205,13 +210,33 @@ pub(crate) fn place(args: &Placement<'_>) -> Option<u32> {
     s.id()
 }
 pub(crate) fn use_item_on(ctx: &UseOnBlock<'_>) -> Option<UseResult> {
+    if ctx.item == crate::WRENCH && ctx.sneaking && state(read(ctx.world, ctx.position)).is_some() {
+        return Some(remove_clicked_panel(ctx));
+    }
     if ctx.item != ID {
         return None;
     }
     let item = fastnbt::from_bytes::<Value>(&ctx.stack.read()?).ok()?;
-    if stock::tuned_frequency(&item).is_none() {
+    let Some(freq) = stock::tuned_frequency(&item) else {
         ctx.action_bar("Tune factory gauge on a stock link first");
         return Some(UseResult::Fail);
+    };
+    if let Some(player) = ctx.player {
+        if !network::may_interact(ctx.world, freq, player) {
+            return Some(UseResult::Fail);
+        }
+        let destination = shift(ctx.position, ctx.face);
+        let local = [
+            ctx.hit[0] + (ctx.position.x - destination.x) as f32,
+            ctx.hit[1] + (ctx.position.y - destination.y) as f32,
+            ctx.hit[2] + (ctx.position.z - destination.z) as f32,
+        ];
+        let now = moddedmc_api::tick_count();
+        let mut hits = PLACEMENT_HITS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        hits.retain(|_, (_, _, time)| now.saturating_sub(*time) < 20);
+        hits.insert((ctx.world.id(), player.id()), (destination, local, now));
     }
     None
 }
@@ -265,8 +290,12 @@ fn new_panel(freq: Frequency) -> Compound {
     number(&mut fields, "PromiseClearingInterval", -1);
     fields
 }
-pub(crate) fn player_placed(world: World<'_>, pos: Pos) {
-    let Some((before, _, mut fields)) = snapshot(world, pos) else {
+pub(crate) fn player_placed(
+    world: World<'_>,
+    player: moddedmc_api::entities::Entity<'_>,
+    pos: Pos,
+) {
+    let Some((before, s, mut fields)) = snapshot(world, pos) else {
         return;
     };
     if SLOTS.iter().any(|s| fields.contains_key(*s)) {
@@ -275,7 +304,18 @@ pub(crate) fn player_placed(world: World<'_>, pos: Pos) {
     let Some(freq) = stock::frequency(&fields) else {
         return;
     };
-    put(&mut fields, 2, new_panel(freq));
+    let hit = PLACEMENT_HITS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&(world.id(), player.id()))
+        .filter(|(p, _, time)| *p == pos && moddedmc_api::tick_count().saturating_sub(*time) < 20)
+        .map(|(_, hit, _)| hit);
+    put(
+        &mut fields,
+        hit.map_or(2, |hit| s.slot(hit)),
+        new_panel(freq),
+    );
+    fields.remove("Freq");
     let _ = save(world, pos, &before, &fields);
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -378,7 +418,161 @@ fn near(a: Pos, b: Pos) -> bool {
         i64::from(a.y) - i64::from(b.y),
         i64::from(a.z) - i64::from(b.z),
     ];
-    delta.iter().all(|v| v.abs() < 24) && delta.iter().map(|v| v * v).sum::<i64>() < 576
+    delta.iter().all(|v| v.abs() < 16) && delta.iter().map(|v| v * v).sum::<i64>() < 256
+}
+fn same_surface(a: Pos, sa: GaugeState, b: Pos, sb: GaugeState) -> bool {
+    sa.face == sb.face
+        && sa.facing == sb.facing
+        && near(a, b)
+        && match sa.outward() {
+            0 | 1 => a.y == b.y,
+            2 | 3 => a.z == b.z,
+            _ => a.x == b.x,
+        }
+}
+
+fn update_backlink(
+    world: World<'_>,
+    source: &PanelPosition,
+    target: &PanelPosition,
+    add: bool,
+) -> bool {
+    let Some((pos, slot)) = source.location() else {
+        return false;
+    };
+    let Some((before, _, mut fields)) = snapshot(world, pos) else {
+        return false;
+    };
+    let Some(mut panel) = slot_fields(&fields, slot) else {
+        return false;
+    };
+    let Some(mut links) = list::<PanelPosition>(&panel, "Targeting") else {
+        return false;
+    };
+    if add {
+        if links.contains(target) {
+            return true;
+        }
+        links.push(target.clone());
+    } else {
+        links.retain(|p| p != target);
+    }
+    if !put_list(&mut panel, "Targeting", &links) {
+        return false;
+    }
+    put(&mut fields, slot, panel);
+    save(world, pos, &before, &fields)
+}
+fn disconnect_panel(world: World<'_>, position: &PanelPosition, panel: &Compound) {
+    for link in list::<Connection>(panel, "TargetedBy").unwrap_or_default() {
+        let _ = update_backlink(world, &link.position, position, false);
+    }
+    for target in list::<PanelPosition>(panel, "Targeting").unwrap_or_default() {
+        let Some((pos, slot)) = target.location() else {
+            continue;
+        };
+        let Some((before, _, mut fields)) = snapshot(world, pos) else {
+            continue;
+        };
+        let Some(mut other) = slot_fields(&fields, slot) else {
+            continue;
+        };
+        let Some(mut incoming) = list::<Connection>(&other, "TargetedBy") else {
+            continue;
+        };
+        incoming.retain(|c| &c.position != position);
+        if put_list(&mut other, "TargetedBy", &incoming) {
+            put(&mut fields, slot, other);
+            let _ = save(world, pos, &before, &fields);
+        }
+    }
+}
+
+fn remove_clicked_panel(ctx: &UseOnBlock<'_>) -> UseResult {
+    let Some(player) = ctx.player.filter(|p| p.may_build()) else {
+        return UseResult::Fail;
+    };
+    let Some((before, s, mut fields)) = snapshot(ctx.world, ctx.position) else {
+        return UseResult::Fail;
+    };
+    let slot = s.slot(ctx.hit);
+    let Some(panel) = slot_fields(&fields, slot) else {
+        return UseResult::Success;
+    };
+    if !stock::frequency(&panel).is_some_and(|f| network::may_interact(ctx.world, f, player)) {
+        return UseResult::Fail;
+    }
+    fields.remove(SLOTS[slot]);
+    fields.remove("Freq");
+    if !save(ctx.world, ctx.position, &before, &fields) {
+        return UseResult::Fail;
+    }
+    disconnect_panel(ctx.world, &PanelPosition::new(ctx.position, slot), &panel);
+    if !SLOTS.iter().any(|key| fields.contains_key(*key)) {
+        let _ = ctx.world.destroy(ctx.position, false);
+    }
+    if !ctx.creative
+        && let Ok(bytes) = fastnbt::to_bytes(&fastnbt::nbt!({"id":ID,"count":1i32}))
+    {
+        let _ = ctx.give(&bytes);
+    }
+    UseResult::Success
+}
+
+static CREATIVE_BREAKS: LazyLock<Mutex<HashMap<(usize, Pos), u64>>> = LazyLock::new(Mutex::default);
+pub(crate) fn player_will_destroy(ctx: &moddedmc_api::interaction::PlayerWillDestroy<'_>) {
+    if ctx.creative && state(ctx.state).is_some() {
+        let now = moddedmc_api::tick_count();
+        let mut breaks = CREATIVE_BREAKS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        breaks.retain(|_, tick| now.saturating_sub(*tick) < 20);
+        breaks.insert((ctx.world.id(), ctx.position), now);
+    }
+}
+
+pub(crate) fn replaced(world: World<'_>, event: &ContentEvent) {
+    if event.reason != content::STATE_CHANGED
+        || state(event.previous).is_none()
+        || state(event.state).is_some()
+    {
+        return;
+    }
+    let Some(fields) = world
+        .entity(event.position)
+        .and_then(|bytes| fastnbt::from_bytes::<Compound>(&bytes).ok())
+    else {
+        return;
+    };
+    let mut active = 0i32;
+    for slot in 0..4 {
+        if let Some(panel) = slot_fields(&fields, slot) {
+            active += 1;
+            disconnect_panel(world, &PanelPosition::new(event.position, slot), &panel);
+        }
+    }
+    let creative = CREATIVE_BREAKS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&(world.id(), event.position))
+        .is_some_and(|t| moddedmc_api::tick_count().saturating_sub(t) < 20);
+    if active > 1
+        && !creative
+        && let Some(stacks) = STACKS.get()
+        && let Ok(bytes) = fastnbt::to_bytes(&fastnbt::nbt!({"id":ID,"count":active - 1}))
+    {
+        let p = event.position;
+        let _ = stacks.spawn(
+            world,
+            [
+                f64::from(p.x) + 0.5,
+                f64::from(p.y) + 0.5,
+                f64::from(p.z) + 0.5,
+            ],
+            [0.; 3],
+            &bytes,
+        );
+    }
 }
 fn crafting_context(panel: &Compound) -> Vec<Value> {
     let Some(Value::List(items)) = panel.get("Craft") else {
@@ -650,7 +844,20 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
             continue;
         };
         let support = shift(pos, s.outward() ^ 1);
-        let restock = packager::stock_target(world, support).map(|_| support);
+        let support_state = read(world, support);
+        let restock = if support_state == content::UNLOADED_STATE {
+            snapshot(world, pos)
+                .and_then(|(_, _, fields)| boolean(&fields, "Restocker").then_some(support))
+        } else {
+            packager::is_packager(support_state).then_some(support)
+        };
+        if world
+            .collision_shape(support)
+            .is_some_and(|shape| shape.is_empty())
+        {
+            let _ = world.destroy(pos, true);
+            continue;
+        }
         if let Some(p) = restock {
             let _ = stock::sample_packager(world, p);
         }
@@ -838,6 +1045,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             player.action_bar("Click the ingredient gauge");
             return;
         }
+        let mut disconnected = None;
         match op {
             "noop" => {}
             "unit" => {
@@ -887,7 +1095,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                     return;
                 }
                 if kind == "remove" {
-                    connections.remove(i);
+                    disconnected = Some(connections.remove(i).position);
                 } else {
                     let Some(delta) = parts.next().and_then(|s| s.parse::<i32>().ok()) else {
                         return;
@@ -901,6 +1109,14 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         }
         put(&mut fields, session.slot, panel.clone());
         if save(world, session.pos, &before, &fields) {
+            if let Some(source) = disconnected {
+                let _ = update_backlink(
+                    world,
+                    &source,
+                    &PanelPosition::new(session.pos, session.slot),
+                    false,
+                );
+            }
             show(player, session, &panel, false);
         }
     });
@@ -942,24 +1158,64 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         .unwrap_or_else(PoisonError::into_inner)
         .remove(player.name())
     {
-        if near(target.pos, ctx.position)
+        if state(read(ctx.world, target.pos))
+            .is_some_and(|other_s| same_surface(target.pos, other_s, ctx.position, s))
             && (target.pos != ctx.position || target.slot != slot)
+            && filter(&panel).is_some()
+            && !packager::is_packager(read(ctx.world, shift(ctx.position, s.outward() ^ 1)))
             && let Some((other_before, mut other_fields, mut other)) =
                 session_valid(ctx.world, entity, &target)
+            && !boolean(&other_fields, "Restocker")
+            && filter(&other).is_some()
             && let Some(mut links) = list::<Connection>(&other, "TargetedBy")
             && links.len() < 9
             && !links
                 .iter()
                 .any(|c| c.position == PanelPosition::new(ctx.position, slot))
         {
+            let source = PanelPosition::new(ctx.position, slot);
+            let dest = PanelPosition::new(target.pos, target.slot);
             links.push(Connection {
-                position: PanelPosition::new(ctx.position, slot),
+                position: source.clone(),
                 amount: 1,
                 arrow_bending: -1,
             });
-            let _ = put_list(&mut other, "TargetedBy", &links);
+            if !put_list(&mut other, "TargetedBy", &links) {
+                return Some(BlockUseResult::Fail);
+            }
             put(&mut other_fields, target.slot, other);
-            if save(ctx.world, target.pos, &other_before, &other_fields) {
+            let connected = if target.pos == ctx.position {
+                let Some(mut outgoing) = list::<PanelPosition>(&panel, "Targeting") else {
+                    return Some(BlockUseResult::Fail);
+                };
+                if !outgoing.contains(&dest) {
+                    outgoing.push(dest);
+                }
+                if !put_list(&mut panel, "Targeting", &outgoing) {
+                    return Some(BlockUseResult::Fail);
+                }
+                put(&mut other_fields, slot, panel);
+                save(ctx.world, target.pos, &other_before, &other_fields)
+            } else if save(ctx.world, target.pos, &other_before, &other_fields) {
+                if update_backlink(ctx.world, &source, &dest, true) {
+                    true
+                } else {
+                    if let Ok(nbt) = fastnbt::to_bytes(&other_fields) {
+                        let published = EntitySnapshot {
+                            state: other_before.state,
+                            incarnation: other_before.incarnation,
+                            nbt,
+                        };
+                        let _ = ctx
+                            .world
+                            .compare_entity(target.pos, &published, &other_before.nbt);
+                    }
+                    false
+                }
+            } else {
+                false
+            };
+            if connected {
                 ctx.action_bar("Ingredient gauge connected");
             }
         }

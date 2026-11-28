@@ -523,6 +523,10 @@ struct Debit {
 
 /// A stock source is resolved at request time; unloaded or replaced blocks
 /// never contribute inventory to a network.
+pub(crate) fn is_packager(state_id: u32) -> bool {
+    state(state_id).is_some_and(|s| !s.repack)
+}
+
 pub(crate) fn stock_target(world: World<'_>, pos: Pos) -> Option<Pos> {
     let s = state(read(world, pos))?;
     (!s.repack && target(world, pos, s).is_some()).then(|| shift(pos, s.facing ^ 1))

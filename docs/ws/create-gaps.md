@@ -123,10 +123,19 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   promise clears on arrival. The stock scenario also passes on Pumpkin 5e706851.
   Verified artifact SHA-256 `1D225F6CC22A75FCBEDBB5F217B1F5D4ED93AE38FC857445524ABC10784B56F3`;
   225 unit tests and strict Clippy. Factory setup in this scenario uses command
-  NBT, not player placement. Multi-panel lifecycle, reciprocal connections, restock
-  player scenarios, redstone support, crafting UI, dynamic models and exact promise
-  accounting across aliased inventories/unloads remain pending. Global table and
-  stock observation performance need improvement; no crash-atomic claim.
+  NBT, not player placement.
+- Factory panel lifecycle and restocking: survival tuning/placement into individual
+  slots, reciprocal ingredient links, sneak-wrench removal and loaded-peer cleanup.
+  The editor scenario consumes three tuned items, retains both connection ends on
+  restart and returns exactly two gauge items while removing two panels. The restock
+  scenario requests seven diamonds into a destination with three, preserves the
+  local promise across restart, and clears it on actual package delivery; removing
+  the destination chest retains restocker mode and marks it waiting. Verified package
+  SHA-256 `1B285FFDE548BC5B39152472A949E3CA7FBD73C407EB3012CE43FFE755A0FA9F`.
+  225 unit tests and strict Clippy. Normal block-break multi-panel drops, unloaded-peer
+  cleanup, other mounting orientations, redstone support, crafting UI, dynamic models
+  and exact promise accounting across aliased inventories/unloads remain pending.
+  Global table and stock observation performance need improvement; no crash-atomic claim.
 
 - Crafting, stonecutting and block loot follow the missing IDs above. The palette pass includes
   recipes whose ingredients, tags and results resolve today. Optional cross-mod inputs still
