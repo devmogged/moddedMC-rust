@@ -6,6 +6,7 @@ use crate::{
     InterfacePrefix, InterfaceUnavailable, RegistrationError, Registry, abi, require_interface,
 };
 
+pub mod create_fluid_pumps;
 pub mod create_kinetics;
 
 /// Reborrow a host world passed across a synchronous cross-mod service.
