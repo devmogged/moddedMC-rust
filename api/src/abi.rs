@@ -1630,6 +1630,18 @@ pub struct EffectsV1 {
         sound: Str,
         ttl: u32,
     ) -> bool,
+    /// Apply a vanilla effect with independent particle and inventory icon visibility.
+    pub add_effect_with_flags: unsafe extern "C" fn(
+        entity: EntityRef,
+        effect: Str,
+        duration: i32,
+        amplifier: u8,
+        ambient: bool,
+        show_particles: bool,
+        show_icon: bool,
+    ) -> bool,
+    /// Whether a loaded living entity currently has this vanilla effect.
+    pub has_effect: unsafe extern "C" fn(entity: EntityRef, effect: Str) -> bool,
 }
 
 /// A pending mob effect, before it is stored or applied.
@@ -1661,7 +1673,9 @@ fn effects_v1_layout() {
     assert_eq!(offset_of!(EffectsV1, active_effects), 112);
     assert_eq!(offset_of!(EffectsV1, fall_distance), 120);
     assert_eq!(offset_of!(EffectsV1, entity_chatter), 128);
-    assert_eq!(size_of::<EffectsV1>(), 136);
+    assert_eq!(offset_of!(EffectsV1, add_effect_with_flags), 136);
+    assert_eq!(offset_of!(EffectsV1, has_effect), 144);
+    assert_eq!(size_of::<EffectsV1>(), 152);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
     assert_eq!(offset_of!(ParticleOptions, block_state), 20);
