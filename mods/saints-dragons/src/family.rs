@@ -49,6 +49,18 @@ pub(crate) fn spawned(
     else {
         return false;
     };
+    if name == "mossback" {
+        use moddedmc_api::abi::natural_spawn_reason::{CHUNK_GENERATION, NATURAL};
+        if !matches!(reason, NATURAL | CHUNK_GENERATION) {
+            return false;
+        }
+        // Animal.finalizeSpawn: the first group member is an adult; later members
+        // can be babies with the default AgeableMobGroupData 5% chance.
+        if claimed && crate::ai::random(100) < 5 {
+            crate::mossback::set_baby(mob);
+        }
+        return true;
+    }
     crate::appearance::ensure(mob, name, world.dimension_id() == Some("minecraft:the_end"));
     let count = family_count(
         name,

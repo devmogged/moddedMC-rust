@@ -55,6 +55,8 @@ cmd gamemode creative tester
 cmd fill 1013 95 1013 1037 110 1037 saintsdragons:raevyx_egg[hatch=1] replace saintsdragons:raevyx_egg[hatch=0]
 wait 0.5
 expect (?i)filled 1 block
+cmd execute if entity @a[name=tester,advancements={minecraft:husbandry/breed_an_animal=true}]
+await 5 Test passed
 cmd item replace entity tester weapon.offhand with minecraft:porkchop
 bot input sneak
 wait 0.5

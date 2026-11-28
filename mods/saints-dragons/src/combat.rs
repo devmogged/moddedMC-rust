@@ -68,6 +68,18 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
     if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:stegonaut") {
         crate::senses::remember_stego_projectile(world, mob);
     }
+    // Forge's LivingHurtEvent awards this before damage is applied, for every dragon species.
+    if crate::eggs::is_juvenile(mob)
+        && let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get())
+        && let Some((causing, _)) = ai.damage_source()
+        && causing >= 0
+    {
+        entities.with_entity(world, causing, |player| {
+            if matches!(player.type_id(), "player" | "minecraft:player") {
+                crate::advancements::award(player, "why", "hit_baby");
+            }
+        });
+    }
     if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some(crate::mossback::KIND) {
         return crate::mossback::hurt(world, mob, damage_type, amount);
     }

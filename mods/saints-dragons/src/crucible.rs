@@ -44,6 +44,7 @@ static BLOCK_STATES: OnceLock<[u32; 8]> = OnceLock::new();
 static AUTOMATION: OnceLock<ItemInput> = OnceLock::new();
 static ACTIVE: Mutex<Option<HashMap<usize, HashSet<Pos>>>> = Mutex::new(None);
 static DIRTY_SCREEN: Mutex<Option<HashMap<usize, HashSet<Pos>>>> = Mutex::new(None);
+static ANIMATING: Mutex<Option<HashMap<(usize, Pos), i64>>> = Mutex::new(None);
 static MENUS: OnceLock<Managed> = OnceLock::new();
 static KIND: OnceLock<MenuKind> = OnceLock::new();
 
@@ -496,11 +497,22 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
         } else {
             "minecraft:blast_furnace[lit=false]"
         },
-        model,
-        rotating_model: "",
+        model: if cfg!(feature = "original-assets") {
+            ""
+        } else {
+            model
+        },
+        rotating_model: if cfg!(feature = "original-assets") {
+            model
+        } else {
+            ""
+        },
         x: 0,
         y: [0, 90, 180, 270][index % 4],
-        orientation: [0.0, 0.0, 0.0, 1.0],
+        orientation: {
+            let (sin, cos) = (-((index % 4) as f32) * std::f32::consts::FRAC_PI_4).sin_cos();
+            [0.0, sin, 0.0, cos]
+        },
         shape: &[],
     });
     content.add_block(
@@ -642,6 +654,13 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
                 && (!is_crucible(event.state) || event.reason == content::UNLOADED)
             {
                 positions.remove(&event.position);
+                if let Some(animations) = ANIMATING
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .as_mut()
+                {
+                    animations.remove(&(world.id(), event.position));
+                }
             } else if is_crucible(event.state) {
                 positions.insert(event.position);
             }
@@ -682,10 +701,37 @@ fn sync_lit(world: World<'_>, pos: Pos, previous: u32, lit: bool) -> bool {
         return false;
     };
     let next = states[index % 4 + usize::from(lit) * 4];
-    if next == previous || !world.compare_state(pos, previous, next) {
+    if next == previous {
+        if cfg!(feature = "original-assets")
+            && let Some(now) = world.game_time()
+            && let Some(effects) = crate::EFFECTS.get()
+        {
+            let mut animations = ANIMATING.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(entries) = animations.as_mut()
+                && entries
+                    .get(&(world.id(), pos))
+                    .is_some_and(|end| now >= *end)
+                && effects.block_animation(world, pos, "")
+            {
+                entries.remove(&(world.id(), pos));
+            }
+        }
+        return false;
+    }
+    if !world.compare_state(pos, previous, next) {
         return false;
     }
     if let Some(effects) = crate::EFFECTS.get() {
+        if cfg!(feature = "original-assets")
+            && let Some(now) = world.game_time()
+            && effects.block_animation(world, pos, if lit { "close" } else { "open" })
+        {
+            ANIMATING
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get_or_insert_with(HashMap::new)
+                .insert((world.id(), pos), now.saturating_add(20));
+        }
         let sound = if cfg!(feature = "original-assets") {
             if lit {
                 "saintsdragons:draconic_crucible_close"

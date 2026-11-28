@@ -303,7 +303,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
         mobs.on_death(registry, &kind, taming::death)?;
-        if matches!(species.name, "cindervane" | "raevyx") {
+        if matches!(species.name, "cindervane" | "raevyx" | "mossback") {
             mobs.on_spawned(registry, &kind, crate::family::spawned)?;
         }
         if species.name == crate::ivy::SPECIES {

@@ -1,7 +1,7 @@
 //! `moddedmc:containers` v1: vanilla block containers with `NeoForge` `IItemHandler` semantics,
 //! from `InvWrapper`, `SidedInvWrapper` and `VanillaHopperItemHandler` (`NeoForge` 21.1).
 
-use std::sync::Arc;
+use std::{cell::Cell, sync::Arc};
 
 use moddedmc_api::abi::{self, NO_FACE, Pos, Sink, Str, WorldRef};
 use pumpkin_core::block::entities::{
@@ -9,12 +9,17 @@ use pumpkin_core::block::entities::{
     furnace::FurnaceBlockEntity, furnace_like_block_entity::CookingBlockEntityBase,
     hopper::HopperBlockEntity, smoker::SmokerBlockEntity,
 };
+use pumpkin_core::{
+    block::{BlockBehaviour, ItemInputArgs, ItemOutputArgs},
+    world::World,
+};
 use pumpkin_data::{
-    Block, BlockDirection, block_properties::FurnaceLikeProperties, item::Item,
+    Block, BlockDirection, BlockStateId, block_properties::FurnaceLikeProperties, item::Item,
     item_stack::ItemStack,
 };
 use pumpkin_inventory::inventory::Inventory;
 use pumpkin_nbt::Nbt;
+use pumpkin_util::math::position::BlockPos;
 
 use crate::{
     content::{block_pos, in_world_tick, shared, world},
@@ -38,6 +43,110 @@ fn handler(raw: WorldRef, position: Pos, face: u8) -> Option<Handler> {
     let world = shared(unsafe { world(raw) }?)?;
     let container = HopperBlockEntity::get_block_container(&world, &block_pos(position))?;
     Some(Handler { container, side })
+}
+
+// Output callbacks expose one-item peeks/CAS, not full inventories. Expose their
+// logical slots and append a single virtual ingress when an input callback exists.
+struct ContentHandler {
+    world: Arc<World>,
+    position: BlockPos,
+    state: BlockStateId,
+    face: BlockDirection,
+    behaviour: Arc<dyn BlockBehaviour>,
+    outputs: u32,
+    input: bool,
+}
+
+thread_local! {
+    static CONTENT_AUTOMATION: Cell<bool> = const { Cell::new(false) };
+}
+
+fn content_handler(raw: WorldRef, position: Pos, face: u8) -> Option<ContentHandler> {
+    // SAFETY: the ABI caller keeps the world alive until this synchronous operation returns.
+    let world = shared(unsafe { world(raw) }?)?;
+    let position = block_pos(position);
+    let state = world.get_block_state_id_if_loaded(&position)?;
+    let block = Block::from_state_id(state);
+    if !crate::content::cross_mod_automation(raw, block.id) || CONTENT_AUTOMATION.with(Cell::get) {
+        return None;
+    }
+    let behaviour = world.block_registry.get_pumpkin_block(block.id)?.clone();
+    let outputs = behaviour.item_output_slots(block);
+    let input = behaviour.has_item_input(block);
+    let face = if face == NO_FACE {
+        BlockDirection::Down
+    } else {
+        *BlockDirection::all().get(usize::from(face))?
+    };
+    (input || outputs != 0).then_some(ContentHandler {
+        world,
+        position,
+        state,
+        face,
+        behaviour,
+        outputs,
+        input,
+    })
+}
+
+fn dispatch_content<T>(call: impl FnOnce() -> T) -> T {
+    CONTENT_AUTOMATION.with(|active| {
+        struct Reset<'a>(&'a Cell<bool>);
+        impl Drop for Reset<'_> {
+            fn drop(&mut self) {
+                self.0.set(false);
+            }
+        }
+        active.set(true);
+        let _reset = Reset(active);
+        call()
+    })
+}
+
+impl ContentHandler {
+    fn slots(&self) -> u32 {
+        self.outputs + u32::from(self.input)
+    }
+
+    fn extract(&self, slot: u32, simulate: bool) -> Option<ItemStack> {
+        if slot >= self.outputs {
+            return None;
+        }
+        dispatch_content(|| {
+            let args = |expected| ItemOutputArgs {
+                world: &self.world,
+                position: self.position,
+                state: self.state,
+                face: self.face,
+                slot,
+                expected,
+            };
+            let item = self.behaviour.extract_item(args(None))?;
+            if simulate {
+                Some(item)
+            } else {
+                self.behaviour.extract_item(args(Some(&item)))
+            }
+        })
+    }
+
+    fn insert(&self, mut stack: ItemStack, simulate: bool) -> ItemStack {
+        if self.input && !stack.is_empty() {
+            let offered = stack.copy_with_count(1);
+            let accepted = dispatch_content(|| {
+                self.behaviour.insert_item(ItemInputArgs {
+                    world: &self.world,
+                    position: self.position,
+                    state: self.state,
+                    face: self.face,
+                    stack: &offered,
+                    simulate,
+                })
+            });
+            stack.decrement(accepted.min(1));
+        }
+        stack
+    }
 }
 
 impl Handler {
@@ -222,14 +331,21 @@ fn put(stack: &ItemStack, out: &Sink) {
 }
 
 unsafe extern "C" fn slots(raw: WorldRef, position: Pos, face: u8) -> i32 {
-    handler(raw, position, face).map_or(-1, |handler| {
-        i32::try_from(handler.slots()).unwrap_or(i32::MAX)
-    })
+    handler(raw, position, face).map_or_else(
+        || content_handler(raw, position, face).map_or(-1, |handler| handler.slots() as i32),
+        |handler| i32::try_from(handler.slots()).unwrap_or(i32::MAX),
+    )
 }
 
 unsafe extern "C" fn stack(raw: WorldRef, position: Pos, face: u8, slot: u32, out: Sink) -> bool {
     let Some(handler) = handler(raw, position, face) else {
-        return false;
+        let Some(stack) =
+            content_handler(raw, position, face).and_then(|handler| handler.extract(slot, true))
+        else {
+            return false;
+        };
+        put(&stack, &out);
+        return true;
     };
     let Some(stack) = handler
         .slot(slot)
@@ -245,7 +361,11 @@ unsafe extern "C" fn stack(raw: WorldRef, position: Pos, face: u8, slot: u32, ou
 unsafe extern "C" fn slot_limit(raw: WorldRef, position: Pos, face: u8, slot: u32) -> u32 {
     handler(raw, position, face)
         .and_then(|handler| Some(u32::from(handler.slot_limit(handler.slot(slot)?))))
-        .unwrap_or(0)
+        .unwrap_or_else(|| {
+            u32::from(
+                content_handler(raw, position, face).is_some_and(|handler| slot < handler.slots()),
+            )
+        })
 }
 
 unsafe extern "C" fn insert(
@@ -257,10 +377,21 @@ unsafe extern "C" fn insert(
     simulate: bool,
     out: Sink,
 ) -> bool {
-    let (Some(handler), Some(stack)) = (handler(raw, position, face), read_stack(stack)) else {
+    let Some(stack) = read_stack(stack) else {
         return false;
     };
-    put(&handler.insert(slot, stack, simulate), &out);
+    if let Some(handler) = handler(raw, position, face) {
+        put(&handler.insert(slot, stack, simulate), &out);
+    } else if let Some(handler) = content_handler(raw, position, face) {
+        let remainder = if slot == handler.outputs && handler.input {
+            handler.insert(stack, simulate)
+        } else {
+            stack
+        };
+        put(&remainder, &out);
+    } else {
+        return false;
+    }
     true
 }
 
@@ -272,10 +403,16 @@ unsafe extern "C" fn insert_stacked(
     simulate: bool,
     out: Sink,
 ) -> bool {
-    let (Some(handler), Some(stack)) = (handler(raw, position, face), read_stack(stack)) else {
+    let Some(stack) = read_stack(stack) else {
         return false;
     };
-    put(&handler.insert_stacked(stack, simulate), &out);
+    if let Some(handler) = handler(raw, position, face) {
+        put(&handler.insert_stacked(stack, simulate), &out);
+    } else if let Some(handler) = content_handler(raw, position, face) {
+        put(&handler.insert(stack, simulate), &out);
+    } else {
+        return false;
+    }
     true
 }
 
@@ -289,7 +426,16 @@ unsafe extern "C" fn extract(
     out: Sink,
 ) -> bool {
     let Some(handler) = handler(raw, position, face) else {
-        return false;
+        if amount == 0 {
+            return false;
+        }
+        let Some(taken) = content_handler(raw, position, face)
+            .and_then(|handler| handler.extract(slot, simulate))
+        else {
+            return false;
+        };
+        put(&taken, &out);
+        return true;
     };
     let taken = handler.extract(slot, amount, simulate);
     if taken.is_empty() {

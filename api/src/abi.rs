@@ -447,6 +447,8 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, on_replaced), 32);
         assert_eq!(offset_of!(ContentV1, set_comparator_output), 40);
         assert_eq!(offset_of!(ContentV1, on_random_tick), 48);
+        assert_eq!(offset_of!(ContentV1, set_block_material), 56);
+        assert_eq!(offset_of!(ContentV1, trigger_bred_animals), 64);
         assert_eq!(offset_of!(BlockWorldV1, raw_brightness), 184);
         assert_eq!(offset_of!(ItemsV1, size), 0);
         assert_eq!(offset_of!(ItemsV1, add_item), 8);
@@ -696,6 +698,9 @@ pub struct ContentV1 {
         block: Str,
         material: *const ContentMaterialDefinition,
     ) -> i32,
+    /// Trigger breeding criteria with two adult types and an optional juvenile type (empty for eggs).
+    pub trigger_bred_animals:
+        unsafe extern "C" fn(player: EntityRef, parent: Str, partner: Str, child: Str) -> bool,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);

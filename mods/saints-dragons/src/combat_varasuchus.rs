@@ -890,19 +890,6 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     else {
         return false;
     };
-    if crate::eggs::is_juvenile(mob) {
-        // shortcut: last_hurt_by reports successful hits, not the Fabric attack callback.
-        if let Some((id, stamp)) = ai.last_hurt_by(mob)
-            && snapshot(mob).last_hurt != Some(stamp)
-        {
-            state(mob, |s| s.last_hurt = Some(stamp));
-            entities.with_entity(world, id, |player| {
-                if matches!(player.type_id(), "player" | "minecraft:player") {
-                    crate::advancements::award(player, "why", "hit_baby");
-                }
-            });
-        }
-    }
     if !eligible(mob) {
         ai.set_target(world, mob, None);
         if mobs.passengers(mob).is_empty() {

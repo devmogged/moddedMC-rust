@@ -9,6 +9,7 @@ Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 . "$PSScriptRoot/ivy-house-legacy.ps1"
 . "$PSScriptRoot/nucleus-rig.ps1"
+. "$PSScriptRoot/crucible-rig.ps1"
 
 $source = (Resolve-Path -LiteralPath $Jar).Path
 $releaseHash = '1093be9e314248646162bf8362e30cee63f6c6ed57d1f6590ce784cc69aee532'
@@ -32,6 +33,7 @@ $species = @('cindervane')
 if ($AllDragons) {
     $nucleusSource = Join-Path (Split-Path $source -Parent) 'saints-dragons-src/common/src/main/java/com/leon/saintsdragons/client/model/block/DraconianNucleusAnimations.java'
     Add-NucleusRig $files $assets $nucleusSource
+    Add-CrucibleRig $files $assets (Join-Path (Split-Path $source -Parent) 'saints-dragons-src/common/src/main')
     foreach ($effect in @(
         @{ name = 'ignivorus_magma_pillar'; path = 'objects/ignivorus/ignivorus_magma_pillar'; clip = 'animation.ignivorus_magma_pillar.emerge' },
         @{ name = 'amethyst_pillar'; path = 'objects/stegonaut/amethyst_pillar'; clip = 'animation.amethyst_pillar_emerge' },
@@ -221,6 +223,7 @@ if ($AllDragons) {
         'models/item/draconic_codex.json',
         'textures/item/draconic_codex.png',
         'textures/block/draconic_nucleus.png',
+        'textures/block/draconic_crucible_active.png',
         'textures/item/draconian_swarm/draconian_controller.png'
     )) {
         $copies["$assets/$relative"] = "$assets/$relative"

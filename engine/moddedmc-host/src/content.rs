@@ -91,6 +91,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     set_comparator_output,
     on_random_tick,
     set_block_material,
+    trigger_bred_animals,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -2399,11 +2400,20 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
 
 thread_local! {
     static TICK_WORLD: Cell<WorldRef> = const { Cell::new(ptr::null()) };
+    static TICK_OWNER: Cell<Option<usize>> = const { Cell::new(None) };
 }
 
 /// Whether this thread is dispatching the serial content tick for this world.
 pub fn in_world_tick(world: WorldRef) -> bool {
     TICK_WORLD.with(|current| current.get() == world && !world.is_null())
+}
+
+/// Cross-mod automation is dispatched only from a different owner's serial content tick.
+pub(crate) fn cross_mod_automation(world: WorldRef, block: BlockId) -> bool {
+    in_world_tick(world)
+        && runtime_block(block).is_some_and(|block| {
+            TICK_OWNER.with(|owner| owner.get().is_some_and(|owner| owner != block.owner))
+        })
 }
 
 pub fn tick(server: &Arc<Server>, time: u64) {
@@ -2424,11 +2434,13 @@ pub fn tick(server: &Arc<Server>, time: u64) {
             let events = events.get(owner).map_or(&[][..], Vec::as_slice);
             let raw = ptr::from_ref(world.as_ref()).cast();
             TICK_WORLD.with(|current| current.set(raw));
+            TICK_OWNER.with(|current| current.set(Some(*owner)));
             // SAFETY: the world and event array are live for this synchronous callback.
             unsafe {
                 callback(raw, time, events.as_ptr(), events.len());
             };
             TICK_WORLD.with(|current| current.set(ptr::null()));
+            TICK_OWNER.with(|current| current.set(None));
         }
         render(world, runtime, time);
     }
@@ -3418,6 +3430,33 @@ pub const unsafe fn entity<'a>(raw: abi::EntityRef) -> Option<&'a dyn EntityBase
         Some(entity) => Some(*entity),
         None => None,
     }
+}
+
+unsafe extern "C" fn trigger_bred_animals(
+    raw: abi::EntityRef,
+    parent: Str,
+    partner: Str,
+    child: Str,
+) -> bool {
+    use pumpkin_core::entity::player::advancement::trigger::AdvancementTrigger;
+    // SAFETY: the entity and all strings are borrowed for the duration of this call.
+    let (Some(player), parent, partner, child) = (
+        unsafe { entity(raw) }.and_then(EntityBase::get_player),
+        unsafe { parent.str() },
+        unsafe { partner.str() },
+        unsafe { child.str() },
+    ) else {
+        return false;
+    };
+    if parent.is_empty() || partner.is_empty() {
+        return false;
+    }
+    player.trigger_advancement(AdvancementTrigger::BredAnimal {
+        parent_type: parent.to_owned(),
+        partner_type: partner.to_owned(),
+        child_type: (!child.is_empty()).then(|| child.to_owned()),
+    });
+    true
 }
 
 unsafe extern "C" fn entity_view(raw: abi::EntityRef, out: *mut abi::EntityView) -> bool {
