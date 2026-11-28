@@ -264,22 +264,16 @@ pub(crate) fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos) {
     let item = crate::with_world(world, |kinetics| {
         kinetics.clipboards.pending.remove(&(player.id(), pos))
     });
-    if let Some(item) = item {
-        if let Some(state) =
+    if let Some(item) = item
+        && let Some(state) =
             crate::states().and_then(|states| states.clipboards.get(&read(world, pos)).copied())
-        {
-            if !install(world, pos, state, item.clone()) {
-                // The placement callback is synchronous. Return the payload if its
-                // destination cannot be initialized, rather than silently losing it.
-                if let Some(snapshot) = world.entity_snapshot(pos) {
-                    if let Some(destination) = removed_state(state) {
-                        if world.compare_replace_entity(pos, &snapshot, destination, None) {
-                            drop_stack(world, pos, &item);
-                        }
-                    }
-                }
-            }
-        }
+        && !install(world, pos, state, item.clone())
+        && let Some(snapshot) = world.entity_snapshot(pos)
+        && let Some(destination) = removed_state(state)
+        && world.compare_replace_entity(pos, &snapshot, destination, None)
+    {
+        // Return the payload when initialization fails and removal succeeds.
+        drop_stack(world, pos, &item);
     }
 }
 
