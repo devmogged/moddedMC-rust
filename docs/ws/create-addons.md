@@ -44,7 +44,13 @@ Six published source repositories were checked out separately under `D:/mc-ref/*
 | Named item transport hooks for belts, depots, and spouts | Enchantment printer `onItemEnters`/`onItemHeld`, Central Kitchen | Treat transport events and inventory ordering as original Create does |
 | Extension point for train graph/bogeys/schedules | Steam 'n' Rails | Defer until WS-3 publishes train services |
 
-The first three rows are the narrow `create:kinetics` v1 boundary planned in WS-0 M2. Other rows should become separate named/versioned Create service tables as their owners implement those subsystems. Do not add methods to the generic host ABI merely because the addon needs Create-specific behavior. **WS-0 coordination is pending**; no service interface exists yet in the local ABI snapshot, and no M2 addon is runnable.
+The first three rows are the narrow `create:kinetics` v1 boundary. The typed SDK
+and Create provider are implemented in issue #67: shaft-connected generators and
+consumers participate in the native Create network, with signed fractional RPM,
+dynamic stress/capacity updates, physical removal, chunk lifecycle and separate
+kinetic NBT. See [MOD-ABI](../MOD-ABI.md#create-kinetics-v1) for the contract.
+Other rows remain separate services. The service implementation and focused
+unit tests do not yet establish live add-on or Java-oracle parity.
 
 ### M1 order and acceptance tests
 

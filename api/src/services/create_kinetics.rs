@@ -1,0 +1,113 @@
+//! Create's cross-mod kinetic network service. No Create or engine Rust types
+//! cross this boundary.
+
+use crate::{InterfaceUnavailable, Pos, abi, content::World, services};
+
+pub const NAME: &str = "create:kinetics";
+pub const VERSION: u32 = 1;
+
+/// A shaft connection on a block. Axes are X=0, Y=1, Z=2; face bits are
+/// down, up, north, south, west, east (bits 0 through 5).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Drive {
+    pub axis: u8,
+    pub shaft_faces: u8,
+    pub generator: bool,
+    /// Already signed in Create's world-axis convention; not a scroll value.
+    pub generated_rpm: f32,
+    /// Stress capacity per absolute generated RPM.
+    pub capacity: f32,
+    /// Stress impact per absolute theoretical RPM.
+    pub impact: f32,
+}
+
+impl Drive {
+    pub const fn generator(axis: u8, shaft_faces: u8, rpm: f32, capacity: f32) -> Self {
+        Self {
+            axis,
+            shaft_faces,
+            generator: true,
+            generated_rpm: rpm,
+            capacity,
+            impact: 0.0,
+        }
+    }
+
+    pub const fn consumer(axis: u8, shaft_faces: u8, impact: f32) -> Self {
+        Self {
+            axis,
+            shaft_faces,
+            generator: false,
+            generated_rpm: 0.0,
+            capacity: 0.0,
+            impact,
+        }
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Reading {
+    /// Effective speed, zero when overstressed.
+    pub rpm: f32,
+    pub theoretical_rpm: f32,
+    pub stress: f32,
+    pub capacity: f32,
+    pub overstressed: bool,
+}
+
+/// Version 1. Provider retains no world pointer beyond a call. All callbacks
+/// must be made on the synchronous host world callback thread.
+#[repr(C)]
+pub struct Table {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(abi::WorldRef, Pos, Drive, bool) -> bool,
+    pub update: unsafe extern "C" fn(abi::WorldRef, Pos, Drive) -> bool,
+    pub detach: unsafe extern "C" fn(abi::WorldRef, Pos, bool) -> bool,
+    pub read: unsafe extern "C" fn(abi::WorldRef, Pos, *mut Reading) -> bool,
+}
+
+#[derive(Clone, Copy)]
+pub struct Kinetics(&'static Table);
+
+/// Declare a package dependency on `create` so the provider registers first.
+pub fn require() -> Result<Kinetics, InterfaceUnavailable> {
+    // SAFETY: NAME and VERSION identify the complete immutable C table above.
+    unsafe { services::require(NAME, VERSION) }.map(Kinetics)
+}
+
+impl Kinetics {
+    /// Register an add-on custom block entity. Use restore=true only for
+    /// LOADED, not a newly placed block. Re-register after each chunk load.
+    pub fn register(self, world: World<'_>, pos: Pos, drive: Drive, restore: bool) -> bool {
+        // SAFETY: the world is borrowed and valid during the call.
+        unsafe { (self.0.register)(world.raw(), pos, drive, restore) }
+    }
+
+    /// Change speed or stress without replacing the node; geometry must match
+    /// registration. Use detach+register for an axis/shaft topology change.
+    pub fn update(self, world: World<'_>, pos: Pos, drive: Drive) -> bool {
+        // SAFETY: the world is borrowed and valid during the call.
+        unsafe { (self.0.update)(world.raw(), pos, drive) }
+    }
+
+    /// Remove a broken/replaced block from the network.
+    pub fn remove(self, world: World<'_>, pos: Pos) -> bool {
+        // SAFETY: the world is borrowed and valid during the call.
+        unsafe { (self.0.detach)(world.raw(), pos, false) }
+    }
+
+    /// Drop the loaded node without simulating a physical break (UNLOADED).
+    pub fn unload(self, world: World<'_>, pos: Pos) -> bool {
+        // SAFETY: the world is borrowed and valid during the call.
+        unsafe { (self.0.detach)(world.raw(), pos, true) }
+    }
+
+    /// Query either a native Create block or a registered add-on block.
+    pub fn read(self, world: World<'_>, pos: Pos) -> Option<Reading> {
+        let mut result = Reading::default();
+        // SAFETY: the world and output slot are live for the call.
+        unsafe { (self.0.read)(world.raw(), pos, &raw mut result) }.then_some(result)
+    }
+}
