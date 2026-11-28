@@ -4,6 +4,7 @@
 
 use std::{
     path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
     time::Duration,
 };
 
@@ -77,6 +78,90 @@ fn exe(dir: &Path, role: &str) -> PathBuf {
     dir.join(format!("moddedmc-{role}{}", std::env::consts::EXE_SUFFIX))
 }
 
+/// Keep downloads and backups on the same filesystem as the installed programs.
+struct Staging {
+    path: PathBuf,
+    keep: bool,
+}
+
+impl Staging {
+    fn new(dir: &Path) -> std::io::Result<Self> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        loop {
+            let path = dir.join(format!(
+                ".update-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            match std::fs::create_dir(&path) {
+                Ok(()) => return Ok(Self { path, keep: false }),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e),
+            }
+        }
+    }
+
+    fn file(&self, dest: &Path) -> PathBuf {
+        self.path.join(dest.file_name().expect("runtime file name"))
+    }
+
+    /// Publish in order, with version.txt last. No await points during the swap or rollback.
+    fn publish(&mut self, dests: &[PathBuf]) -> Result<(), String> {
+        use std::fs;
+        let mut swapped = Vec::new();
+        let result: std::io::Result<()> = (|| {
+            for (i, dest) in dests.iter().enumerate() {
+                let backup = self.path.join(format!("old-{i}"));
+                let had_old = match fs::symlink_metadata(dest) {
+                    Ok(meta) if meta.is_file() => {
+                        // Windows allows renaming a running executable, but not overwriting it.
+                        fs::rename(dest, &backup)?;
+                        true
+                    }
+                    Ok(_) => return Err(std::io::Error::other("Runtime path is not a file")),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+                    Err(e) => return Err(e),
+                };
+                swapped.push((dest, backup, had_old, false));
+                fs::rename(self.file(dest), dest)?;
+                swapped.last_mut().expect("recorded swap").3 = true;
+            }
+            Ok(())
+        })();
+        if let Err(error) = result {
+            let mut rollback_errors = Vec::new();
+            for (dest, backup, had_old, published) in swapped.into_iter().rev() {
+                if published && let Err(e) = fs::rename(dest, self.file(dest)) {
+                    rollback_errors.push(e.to_string());
+                    continue;
+                }
+                if had_old && let Err(e) = fs::rename(&backup, dest) {
+                    rollback_errors.push(e.to_string());
+                }
+            }
+            if !rollback_errors.is_empty() {
+                self.keep = true;
+                return Err(format!(
+                    "{error}; rollback failed: {}. Backups retained in {}",
+                    rollback_errors.join("; "),
+                    self.path.display()
+                ));
+            }
+            return Err(error.to_string());
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Staging {
+    fn drop(&mut self) {
+        if !self.keep {
+            // A running Windows executable may still hold its backup open.
+            let _ = std::fs::remove_dir_all(&self.path);
+        }
+    }
+}
+
 async fn installed(dir: &Path) -> Option<String> {
     let text = tokio::fs::read_to_string(dir.join("version.txt"))
         .await
@@ -133,11 +218,20 @@ async fn install_local(dir: &Path) -> Option<String> {
         vec![target.join("debug/moddedmc-agent.exe")],
     )?;
     tokio::fs::create_dir_all(dir).await.ok()?;
-    tokio::fs::copy(server, exe(dir, "server")).await.ok()?;
-    tokio::fs::copy(agent, exe(dir, "agent")).await.ok()?;
-    tokio::fs::write(dir.join("version.txt"), "dev")
+    let mut staging = Staging::new(dir).ok()?;
+    let dests = [
+        exe(dir, "server"),
+        exe(dir, "agent"),
+        dir.join("version.txt"),
+    ];
+    tokio::fs::copy(server, staging.file(&dests[0]))
         .await
         .ok()?;
+    tokio::fs::copy(agent, staging.file(&dests[1])).await.ok()?;
+    tokio::fs::write(staging.file(&dests[2]), "dev")
+        .await
+        .ok()?;
+    staging.publish(&dests).ok()?;
     Some("dev".into())
 }
 
@@ -174,6 +268,8 @@ pub async fn runtime_install(app: AppHandle) -> Result<String, String> {
         .await
         .map_err(|e| e.to_string())?;
     let manifest = manifest().await?;
+    let mut staging = Staging::new(&dir).map_err(|e| e.to_string())?;
+    let mut dests = Vec::new();
     for role in ["server", "agent"] {
         let file = manifest
             .files
@@ -182,12 +278,16 @@ pub async fn runtime_install(app: AppHandle) -> Result<String, String> {
             .ok_or_else(|| format!("This release has no {role} for {}.", target()))?;
         let dest = exe(&dir, role);
         if sha256_of(&dest).await.as_deref() != Some(&*file.sha256.to_ascii_lowercase()) {
-            download(&app, file, &dest).await?;
+            download(&app, file, &staging.file(&dest)).await?;
+            dests.push(dest);
         }
     }
-    tokio::fs::write(dir.join("version.txt"), &manifest.version)
+    let version = dir.join("version.txt");
+    tokio::fs::write(staging.file(&version), &manifest.version)
         .await
         .map_err(|e| e.to_string())?;
+    dests.push(version);
+    staging.publish(&dests)?;
     Ok(manifest.version)
 }
 
@@ -249,8 +349,7 @@ async fn download(app: &AppHandle, file: &RuntimeFile, dest: &Path) -> Result<()
         .await
         .and_then(reqwest::Response::error_for_status)
         .map_err(|e| format!("Downloading the {}: {e}", file.role))?;
-    let part = dest.with_extension("part");
-    let mut out = tokio::fs::File::create(&part)
+    let mut out = tokio::fs::File::create_new(dest)
         .await
         .map_err(|e| e.to_string())?;
     let mut hash = Sha256::new();
@@ -294,21 +393,8 @@ async fn download(app: &AppHandle, file: &RuntimeFile, dest: &Path) -> Result<()
     out.flush().await.map_err(|e| e.to_string())?;
     drop(out);
     if hex(&hash.finalize()) != file.sha256.to_ascii_lowercase() {
-        let _ = tokio::fs::remove_file(&part).await;
         return Err(damaged());
     }
-    // Windows can rename a running program but not overwrite it: move the old one aside first.
-    let old = dest.with_extension("old");
-    let _ = tokio::fs::remove_file(&old).await;
-    if dest.exists() {
-        tokio::fs::rename(dest, &old)
-            .await
-            .map_err(|e| e.to_string())?;
-    }
-    tokio::fs::rename(&part, dest)
-        .await
-        .map_err(|e| e.to_string())?;
-    let _ = tokio::fs::remove_file(&old).await;
     Ok(())
 }
 
@@ -386,6 +472,58 @@ pub async fn agent_shutdown() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn publication_rolls_back_when_a_later_file_is_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let dests = [
+            exe(dir.path(), "server"),
+            exe(dir.path(), "agent"),
+            dir.path().join("version.txt"),
+        ];
+        for failed in 1..dests.len() {
+            let mut staging = Staging::new(dir.path()).unwrap();
+            for (i, dest) in dests.iter().enumerate() {
+                std::fs::write(dest, b"old").unwrap();
+                if i != failed {
+                    std::fs::write(staging.file(dest), b"new").unwrap();
+                }
+            }
+            assert!(staging.publish(&dests).is_err());
+            for dest in &dests {
+                assert_eq!(std::fs::read(dest).unwrap(), b"old");
+            }
+        }
+    }
+
+    #[test]
+    fn failed_first_install_removes_new_program() {
+        let dir = tempfile::tempdir().unwrap();
+        let dests = [exe(dir.path(), "server"), exe(dir.path(), "agent")];
+        let mut staging = Staging::new(dir.path()).unwrap();
+        std::fs::write(staging.file(&dests[0]), b"new").unwrap();
+        assert!(staging.publish(&dests).is_err());
+        assert!(dests.iter().all(|dest| !dest.exists()));
+    }
+
+    #[test]
+    fn publication_commits_all_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let dests = [
+            exe(dir.path(), "server"),
+            exe(dir.path(), "agent"),
+            dir.path().join("version.txt"),
+        ];
+        let mut staging = Staging::new(dir.path()).unwrap();
+        for dest in &dests {
+            std::fs::write(dest, b"old").unwrap();
+            std::fs::write(staging.file(dest), b"new").unwrap();
+        }
+        staging.publish(&dests).unwrap();
+        for dest in &dests {
+            assert_eq!(std::fs::read(dest).unwrap(), b"new");
+        }
+    }
 
     #[test]
     fn gzip_download_unpacks_across_chunks() {
