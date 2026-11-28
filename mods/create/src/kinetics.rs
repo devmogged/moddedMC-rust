@@ -767,6 +767,7 @@ pub struct Kinetics {
     pub(crate) hatches: crate::item_hatch::Active,
     pub(crate) creative_crates: crate::creative_crate::Visuals,
     pub(crate) nixies: crate::nixie_tube::Active,
+    pub(crate) clipboards: crate::clipboard::Active,
     pub item_drains: HashMap<Pos, crate::fluids::item_drain::ItemDrain>,
     pub hose_pulleys: crate::fluids::hose_pulley::HosePulleys,
     pub spouts: HashMap<Pos, crate::fluids::spout::Spout>,

@@ -290,6 +290,9 @@ pub(crate) struct Link {
 }
 
 impl Link {
+    pub(crate) fn clipboard_frequencies(&self) -> [Value; 2] {
+        [self.data.frequency_first.clone(), self.data.frequency_last.clone()]
+    }
     fn load(world: World<'_>, pos: Pos, state: LinkState) -> Self {
         let mut data = world
             .entity(pos)

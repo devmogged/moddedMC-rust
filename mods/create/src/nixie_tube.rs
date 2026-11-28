@@ -440,6 +440,11 @@ pub(crate) fn use_block(
         .and_then(|name| COLORS.iter().position(|&color| color == name));
     let text = if id == Some("minecraft:name_tag") {
         item.as_ref().and_then(name_component)
+    } else if id == Some(crate::clipboard::ID) {
+        item.as_ref()
+            .and_then(crate::clipboard::first_text)
+            .or_else(|| item.as_ref().and_then(name_component))
+            .or_else(|| Some("\"\"".into()))
     } else {
         None
     };
