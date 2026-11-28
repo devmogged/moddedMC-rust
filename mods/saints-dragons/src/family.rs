@@ -131,7 +131,40 @@ pub(crate) fn spawn_pending(world: World<'_>, mother: Entity<'_>, name: &str) {
 }
 
 pub(crate) fn assigned_parent(baby: Entity<'_>) -> Option<[u8; 16]> {
-    cindervane_wild::link(baby, cindervane_wild::PARENT)
+    cindervane_wild::link(baby, cindervane_wild::PARENT).or_else(|| {
+        if MOBS.get().and_then(|m| m.kind(baby)) != Some("saintsdragons:stegonaut") {
+            return None;
+        }
+        let uuid = crate::combat_stegonaut::take_legacy_parent(baby)?;
+        cindervane_wild::save_link(baby, cindervane_wild::PARENT, Some(uuid));
+        Some(uuid)
+    })
+}
+
+/// DragonEntity.hurt remembers the living causing entity only after the native hit succeeds.
+/// Called by the shared accepted-damage dispatcher; native last-hurt history is the fallback.
+pub(crate) fn damage_accepted(world: World<'_>, mob: Entity<'_>) {
+    if !eggs::is_juvenile(mob) {
+        return;
+    }
+    let (Some(ai), Some(entities), Some(mobs)) = (MOB_AI.get(), ENTITIES.get(), MOBS.get()) else { return; };
+    let Some((causing, _)) = ai.damage_source() else { return; };
+    if let Some(uuid) = entities.with_entity(world, causing, |source| {
+        source.view().filter(|v| v.kind & (moddedmc_api::entities::ENTITY_LIVING | moddedmc_api::entities::ENTITY_PLAYER) != 0)?;
+        mobs.uuid(source)
+    }).flatten() {
+        DAMAGERS.lock().unwrap_or_else(PoisonError::into_inner)
+            .insert(mob.id(), (uuid, world.game_time().unwrap_or(tick_count() as i64)));
+    }
+}
+
+static DAMAGERS: LazyLock<Mutex<HashMap<i32, ([u8; 16], i64)>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+pub(crate) fn last_damager(world: World<'_>, baby: Entity<'_>) -> Option<(i32, i64)> {
+    let mobs = MOBS.get()?;
+    let remembered = DAMAGERS.lock().unwrap_or_else(PoisonError::into_inner).get(&baby.id()).copied();
+    remembered.and_then(|(uuid, stamp)| Some((mobs.by_uuid(world, &uuid)?, stamp)))
+        .or_else(|| mobs.last_hurt_by_mob(baby))
 }
 
 /// Assign an unclaimed juvenile to the nearest living female within the released
@@ -204,7 +237,7 @@ pub(crate) fn defend(world: World<'_>, mob: Entity<'_>) -> Option<Option<i32>> {
                 {
                     return None;
                 }
-                Some(mobs.last_hurt_by_mob(baby))
+                Some(last_damager(world, baby))
             })
             .flatten()
         else {
@@ -251,6 +284,7 @@ struct Follow {
 static ACTIVE: LazyLock<Mutex<HashMap<i32, Follow>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub fn forget(id: i32) {
+    DAMAGERS.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
     ACTIVE
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
