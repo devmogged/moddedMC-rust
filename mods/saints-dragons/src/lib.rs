@@ -199,6 +199,7 @@ impl Mod for SaintsDragons {
         mobs.require_extension(MobsExtension::EffectProjectiles)?;
         mobs.require_extension(MobsExtension::BeamWires)?;
         mobs.require_extension(MobsExtension::MultipartRegions)?;
+        mobs.require_extension(MobsExtension::SuccessfulSpawns)?;
         let _ = MOBS.set(mobs);
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;

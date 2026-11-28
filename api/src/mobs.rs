@@ -226,6 +226,7 @@ pub enum MobsExtension {
     EffectProjectiles,
     BeamWires,
     MultipartRegions,
+    SuccessfulSpawns,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -415,6 +416,33 @@ pub type SpawnRule = fn(world: World<'_>, spawn: &SpawnCheck<'_>) -> bool;
 
 static SPAWN_RULE: OnceLock<SpawnRule> = OnceLock::new();
 
+/// Successful natural spawn; return true to mark the group claimed.
+pub type SpawnedHandler = fn(World<'_>, Entity<'_>, u8, u64, bool) -> bool;
+static SPAWNED: Mutex<BTreeMap<String, SpawnedHandler>> = Mutex::new(BTreeMap::new());
+
+unsafe extern "C" fn spawned(
+    world: abi::WorldRef,
+    mob: abi::EntityRef,
+    reason: u8,
+    group: u64,
+    claimed: bool,
+) -> bool {
+    guard("successful spawn", false, || {
+        let (Some(world), Some(mob)) = (World::borrowed(world), Entity::borrowed(mob)) else {
+            return false;
+        };
+        let Some(kind) = require().ok().and_then(|mobs| mobs.kind(mob)) else {
+            return false;
+        };
+        let handler = SPAWNED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(kind)
+            .copied();
+        handler.is_some_and(|handler| handler(world, mob, reason, group, claimed))
+    })
+}
+
 unsafe extern "C" fn spawn_rule(world: abi::WorldRef, check: *const abi::SpawnCheck) -> bool {
     guard("spawn rule", false, || {
         // SAFETY: the host passes a live check for this call.
@@ -563,6 +591,10 @@ impl Mobs {
             MobsExtension::MultipartRegions => (
                 std::mem::offset_of!(abi::MobsV1, set_multipart_regions),
                 "moddedmc:mobs.multipart_regions",
+            ),
+            MobsExtension::SuccessfulSpawns => (
+                std::mem::offset_of!(abi::MobsV1, on_spawned),
+                "moddedmc:mobs.successful_spawns",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -977,6 +1009,36 @@ impl Mobs {
             callbacks.remove(kind);
         }
         registered
+    }
+
+    /// Hear a successfully inserted natural or chunk-generation mob of this kind.
+    pub fn on_spawned(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        handler: SpawnedHandler,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobsV1, on_spawned)) else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        {
+            let mut handlers = SPAWNED.lock().unwrap_or_else(PoisonError::into_inner);
+            if handlers.contains_key(kind) {
+                return Err(RegistrationError::DuplicateId);
+            }
+            handlers.insert(kind.to_owned(), handler);
+        }
+        // SAFETY: registration is live and the trampoline is static.
+        let result = RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_spawned).read())(reg.reg, s(kind), spawned)
+        });
+        if result.is_err() {
+            SPAWNED
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(kind);
+        }
+        result
     }
 
     /// Hear the closing of a trade screen opened by this mob kind.

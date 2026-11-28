@@ -2274,6 +2274,8 @@ pub struct MobsV1 {
     pub power_beam_wires: unsafe extern "C" fn(WorldRef, EntityRef, *const Pos, usize) -> bool,
     /// Replace the transient, origin-relative multipart melee bounds for a living mob.
     pub set_multipart_regions: unsafe extern "C" fn(EntityRef, *const MultipartRegion, usize) -> bool,
+    /// Register a successful natural/chunk-generation spawn callback for this kind.
+    pub on_spawned: unsafe extern "C" fn(Reg, Str, MobSpawnedFn) -> i32,
 }
 
 #[repr(C)]
@@ -2282,6 +2284,14 @@ pub struct MultipartRegion {
     pub min: [f64; 3],
     pub max: [f64; 3],
     pub damage_multiplier: f32,
+}
+
+/// The callback may claim the current group; subsequent successful members see that flag.
+pub type MobSpawnedFn = unsafe extern "C" fn(WorldRef, EntityRef, u8, u64, bool) -> bool;
+
+pub mod natural_spawn_reason {
+    pub const NATURAL: u8 = 0;
+    pub const CHUNK_GENERATION: u8 = 1;
 }
 
 pub type ProjectileFilter = unsafe extern "C" fn(*const c_void, EntityRef) -> bool;
@@ -2468,9 +2478,10 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobsV1, step_effect_projectile), 344);
         assert_eq!(offset_of!(MobsV1, power_beam_wires), 352);
         assert_eq!(offset_of!(MobsV1, set_multipart_regions), 360);
-        assert_eq!(size_of::<MobsV1>(), 368);
         assert_eq!(offset_of!(MultipartRegion, damage_multiplier), 48);
         assert_eq!(size_of::<MultipartRegion>(), 56);
+        assert_eq!(offset_of!(MobsV1, on_spawned), 368);
+        assert_eq!(size_of::<MobsV1>(), 376);
         assert_eq!(offset_of!(SpawnDefinition, weight), 48);
         assert_eq!(size_of::<SpawnDefinition>(), 64);
         assert_eq!(offset_of!(SpawnCheck, biome), 32);
