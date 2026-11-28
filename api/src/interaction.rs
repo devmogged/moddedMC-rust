@@ -678,7 +678,9 @@ unsafe extern "C" fn melee_damage(item: abi::Str, target_kind: abi::Str, damage:
 impl Interaction {
     /// Add a saved stack to a live player, dropping any remainder.
     pub fn give(self, player: Entity<'_>, stack: &[u8]) -> bool {
-        if self.require_extension(InteractionExtension::BlockUse).is_err()
+        if self
+            .require_extension(InteractionExtension::BlockUse)
+            .is_err()
             || player.as_player().is_none()
         {
             return false;

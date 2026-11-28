@@ -23,7 +23,9 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{EFFECTS, ENTITIES, INTERACTION, MOB_AI, MOBS, RESOURCES, STACKS, codex, flight, taming};
+use crate::{
+    EFFECTS, ENTITIES, INTERACTION, MOB_AI, MOBS, RESOURCES, STACKS, codex, flight, taming,
+};
 
 pub const KIND: &str = "saintsdragons:ivy_oleander";
 pub const SPECIES: &str = "ivy_oleander";
