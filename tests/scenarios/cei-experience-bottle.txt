@@ -27,7 +27,7 @@ bot use 1027 100 1026
 wait 0.5
 cmd clear tester minecraft:glass_bottle 0
 wait 0.5
-expect Found 2 matching items
+expect Found 2 matching item
 cmd fluidpipe 1027 100 1026
 wait 0.5
 expect create:item_drain.*Tank\(create_enchantment_industry:experience 20/1500 mB\)
@@ -42,7 +42,7 @@ wait 0.5
 expect create:item_drain.*Tank\(create_enchantment_industry:experience 20/1500 mB\)
 cmd clear tester minecraft:glass_bottle 0
 wait 0.5
-expect Found 2 matching items
+expect Found 2 matching item
 reject (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop

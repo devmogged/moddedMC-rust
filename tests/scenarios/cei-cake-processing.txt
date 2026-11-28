@@ -70,7 +70,8 @@ cmd fill 2577 99 2577 2588 99 2588 minecraft:stone
 cmd tp tester 2581.5 100 2582.5
 cmd setblock 2580 100 2580 create:creative_motor[facing=east]
 cmd setblock 2581 100 2579 create:depot
-cmd item replace entity tester hotbar.0 with create:mechanical_saw
+cmd item replace entity tester hotbar.1 with create:mechanical_saw
+bot hotbar 1
 wait 0.5
 cmd kinetics 2580 100 2580 192
 bot look 90 65
@@ -82,7 +83,7 @@ wait 0.5
 expect create:mechanical_saw\[axis_along_first=true,facing=up,flipped=false\] at 2581 100 2580 Speed=192\b
 cmd clear tester create_enchantment_industry:experience_cake 1
 wait 0.5
-expect Removed 1
+expect (?i)(removed|cleared) 1
 cmd summon minecraft:item 2581.5 101.25 2580.5 {Item:{id:"create_enchantment_industry:experience_cake",count:1},PickupDelay:32767s}
 await-cmd 15 block data: "create_enchantment_industry:experience_cake_slice" && data get block 2581 100 2579 HeldItem.Item.id
 cmd data get block 2581 100 2579 HeldItem.Item.count
