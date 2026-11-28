@@ -5,7 +5,7 @@ expect registered content block saintsdragons:ignivorus_incubator_block
 botstart tester
 wait 2
 expect \[bot\] fetched content resource pack
-cmd gamerule doMobSpawning false
+cmd gamerule minecraft:spawn_mobs false
 cmd tp tester 1025.5 105 1025.5
 wait 3
 cmd fill 1024 104 1024 1028 104 1028 minecraft:stone
@@ -14,14 +14,26 @@ cmd setblock 1025 105 1027 saintsdragons:draconic_crucible
 cmd data merge block 1025 105 1027 {charge:17,input:[{id:"minecraft:basalt",count:1},{id:"minecraft:magma_block",count:1},{id:"minecraft:basalt",count:1},{id:"minecraft:magma_block",count:1},{id:"saintsdragons:ignivorus_heart",count:1},{id:"minecraft:magma_block",count:1},{id:"minecraft:basalt",count:1},{id:"minecraft:magma_block",count:1},{id:"minecraft:basalt",count:1}]}
 wait 0.5
 bot use 1025 105 1027 north
-wait 0.5
-expect Draconic Crucible: 1800 ticks remaining, 17 charge
+wait 1
+bot expect slot 15 minecraft:lever 1
+await 5 expect inventory ok slot 15 lever 1
+bot inventory-click 15 left
+await 5 \[bot\] did: inventory-click 15 left
+await-cmd 5 following block data: 1800$ && data get block 1025 105 1027 job.ticks
+await-cmd 5 following block data: 17$ && data get block 1025 105 1027 charge
+bot inventory-close
 cmd tick sprint 1850t
 wait 15
 cmd data get block 1025 105 1027 output.id
 wait 0.5
 expect has the following block data: "saintsdragons:ignivorus_incubator_block"
 bot use 1025 105 1027 north
+wait 1
+bot inventory-click 6 left
+await 5 \[bot\] did: inventory-click 6 left
+bot inventory-click 54 left
+await 5 \[bot\] did: inventory-click 54 left
+bot inventory-close
 wait 0.5
 cmd data get entity tester Inventory[{Slot:0b}].id
 wait 0.5
