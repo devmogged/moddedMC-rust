@@ -19,6 +19,15 @@ const MANIFEST_URL: &str =
 const MAX_MANIFEST: usize = 64 * 1024;
 const AGENT_ADDR: &str = "127.0.0.1:25599";
 
+// All runtime writers (including the debug fallback) share this guard. The app is single-instance.
+static RUNTIME_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+fn try_install_lock() -> Result<tokio::sync::MutexGuard<'static, ()>, String> {
+    RUNTIME_LOCK.try_lock().map_err(|_| {
+        "The server files are busy. Try again after the current operation finishes.".into()
+    })
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Manifest {
     pub version: String,
@@ -238,9 +247,10 @@ async fn install_local(dir: &Path) -> Option<String> {
 #[tauri::command]
 pub async fn runtime_status(app: AppHandle) -> Result<Status, String> {
     let dir = dir(&app)?;
+    let latest = manifest().await;
+    let _guard = RUNTIME_LOCK.lock().await;
     #[allow(unused_mut)]
     let mut installed = installed(&dir).await;
-    let latest = manifest().await;
     #[cfg(debug_assertions)]
     if installed.is_none() && latest.is_err() {
         installed = install_local(&dir).await;
@@ -263,6 +273,7 @@ pub async fn runtime_status(app: AppHandle) -> Result<Status, String> {
 /// place. A running copy keeps running; the new one is used from its next start.
 #[tauri::command]
 pub async fn runtime_install(app: AppHandle) -> Result<String, String> {
+    let _guard = try_install_lock()?;
     let dir = dir(&app)?;
     tokio::fs::create_dir_all(&dir)
         .await
@@ -401,6 +412,7 @@ async fn download(app: &AppHandle, file: &RuntimeFile, dest: &Path) -> Result<()
 /// The installed server program, for new servers on this PC.
 #[tauri::command]
 pub async fn runtime_server_exe(app: AppHandle) -> Result<String, String> {
+    let _guard = RUNTIME_LOCK.lock().await;
     let dir = dir(&app)?;
     if installed(&dir).await.is_none() {
         return Err("The server files aren't installed yet.".into());
@@ -418,6 +430,10 @@ async fn agent_up() -> bool {
 /// stay up; its log goes to `runtime/agent.log`.
 #[tauri::command]
 pub async fn agent_ensure(app: AppHandle) -> Result<(), String> {
+    if agent_up().await {
+        return Ok(());
+    }
+    let _guard = RUNTIME_LOCK.lock().await;
     if agent_up().await {
         return Ok(());
     }
@@ -472,6 +488,27 @@ pub async fn agent_shutdown() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn concurrent_install_is_rejected_until_guard_is_released() {
+        let guard = try_install_lock().unwrap();
+        assert!(try_install_lock().is_err());
+        drop(guard);
+        assert!(try_install_lock().is_ok());
+    }
+
+    #[test]
+    fn staging_directories_are_unique() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = Staging::new(dir.path()).unwrap();
+        let second = Staging::new(dir.path()).unwrap();
+        assert_ne!(first.path, second.path);
+        let dest = exe(dir.path(), "server");
+        std::fs::write(first.file(&dest), b"first").unwrap();
+        std::fs::write(second.file(&dest), b"second").unwrap();
+        drop(first);
+        assert_eq!(std::fs::read(second.file(&dest)).unwrap(), b"second");
+    }
 
     #[test]
     fn publication_rolls_back_when_a_later_file_is_missing() {
