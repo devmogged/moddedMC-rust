@@ -27,7 +27,7 @@ import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
 /** Pack-defined book/dialog with local selection, tabs, scrolling and server-bound controls. */
 final class StandalonePackScreen extends Screen {
@@ -517,8 +517,8 @@ final class StandalonePackScreen extends Screen {
     }
 
     @Override public boolean keyPressed(KeyEvent event) {
-        boolean enter = event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER;
-        if ((enter || event.key() == GLFW.GLFW_KEY_SPACE) && advanceDialogue()) return true;
+        boolean enter = event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER;
+        if ((enter || event.key() == InputConstants.KEY_SPACE) && advanceDialogue()) return true;
         if (enter && layout.dialogue() != null && dialogueComplete() && "true".equals(string(state, "name_input"))) {
             for (var list : layout.lists()) if (list.inputActionField() != null) {
                 for (var row : rows(list.source())) if (!string(row, list.inputActionField()).isEmpty()) {
