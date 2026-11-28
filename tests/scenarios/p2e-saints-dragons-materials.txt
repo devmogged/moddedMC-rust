@@ -1,7 +1,7 @@
 # Plain progression items use the original identifiers and recipes.
 mods target\mods\saints-dragons-audio\saints-dragons.mmc
 start
-expect Loaded built-in datapack 'mod/saints-dragons': 22 recipe\(s\)
+expect Loaded built-in datapack 'mod/saints-dragons': 43 recipe\(s\)
 botstart tester
 wait 2
 expect \[bot\] fetched content resource pack
@@ -26,8 +26,8 @@ wait 0.5
 bot look 0 45
 bot place 1025 104 1027 up
 wait 0.5
-bot expect block 1025 105 1027 minecraft:note_block
-wait 0.5
-expect \[bot\] expect block ok 1025 105 1027 note_block
+bot expect block 1025 105 1027 minecraft:jungle_leaves
+await 5 \[bot\] expect block ok 1025 105 1027 jungle_leaves
+await-cmd 5 Test passed && execute if block 1025 105 1027 saintsdragons:worldroot_block
 bot quit
 stop
