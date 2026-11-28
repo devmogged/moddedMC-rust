@@ -74,4 +74,21 @@ expect-all Remote && minecraft:diamond && count: 3
 cmd data get block 3070 100 3070 FailedLastExport
 wait 0.5
 expect block data: 0b
+# A dyed Postbox exposes only incoming packages through the same SDK
+# extraction callback as the Frogport and Item Vault.
+cmd setblock 3072 101 3070 minecraft:air
+cmd setblock 3072 99 3070 minecraft:hopper[facing=down]
+cmd setblock 3072 98 3070 minecraft:chest
+wait 2
+cmd data get block 3072 100 3070 Inventory.Items
+wait 0.5
+expect-all Remote && minecraft:stone && count: 7
+cmd data merge block 3072 100 3070 {AddressFilter:"Remote"}
+wait 3
+cmd data get block 3072 100 3070 Inventory.Items
+wait 0.5
+expect 3072, 100, 3070 has the following block data: \[\]
+cmd data get block 3072 98 3070 Items
+wait 0.5
+expect-all 3072, 98, 3070 has the following block data:.*Remote && 3072, 98, 3070 has the following block data:.*count: 7.*minecraft:stone
 stop
