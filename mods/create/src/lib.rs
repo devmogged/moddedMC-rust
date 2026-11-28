@@ -2422,6 +2422,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         return result;
     }
     if let Some(&content) = CONTENT.get() {
+        if train_trapdoor::uses_glue(context, content) {
+            return BlockUseResult::Pass;
+        }
         if let Some(result) = trains::station::use_station(context, content) {
             return result;
         }

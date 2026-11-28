@@ -144,6 +144,7 @@ Use Java 26.3 with the Fabric companion and the server resource pack.
 
 - Open a waterlogged Framed Glass Trapdoor on an upward Mechanical Bearing and start it. Expect the open trapdoor to rotate while the water stays at its source. Rejoin after a restart and expect the same shape in motion. Stop the bearing and expect the trapdoor to return open and waterlogged.
 - Aim at the closed panel as it rotates and use it. Expect it to open in place with a wooden trapdoor sound and leave the new opening clear. Try clicking through a stone block and expect no toggle. Check again on a fast bearing and from a seat.
+- Hold Super Glue and click a closed Train Trapdoor as one corner of a glue selection. Complete the selection on the adjacent bogey. Expect the glue to attach and the trapdoor to stay closed. Assemble the train and confirm that the trapdoor travels with it.
 - Open a Train Trapdoor on an assembled train while it is docked, then restart and disassemble the train. Expect the opening to persist. Try the same click with the train in motion and check that the click follows the displayed panel.
 
 ## Saints Dragons 0.9.88
