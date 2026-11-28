@@ -62,6 +62,7 @@ mod directed_detector;
 mod display_model;
 mod drill;
 mod elevator;
+mod experience_materials;
 mod fan;
 mod filtering;
 mod funnel;
@@ -232,6 +233,7 @@ impl Mod for Create {
         trains::require_saved()?;
         let _ = COMMANDS.set(commands::require()?);
         let _ = ITEMS.set(items::require()?);
+        experience_materials::require()?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::Data)?;
@@ -322,6 +324,7 @@ impl Mod for Create {
         chain_drive::register(*content, registry)?;
         register_casings(content, registry)?;
         zinc::register(*content, registry)?;
+        experience_materials::register(*content, registry)?;
         decor::register(*content, registry)?;
         metal_ladder::register(*content, registry)?;
         for (path, name) in [
@@ -2432,6 +2435,7 @@ fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
     match context.item {
         list_filter::ID => list_filter::use_item(context),
         attribute_filter::ID => attribute_filter::use_item(context),
+        experience_materials::NUGGET => experience_materials::use_item(context),
         _ => sandpaper::item_use(context),
     }
 }

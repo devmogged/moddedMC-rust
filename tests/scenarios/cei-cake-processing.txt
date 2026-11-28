@@ -1,0 +1,103 @@
+# Release 2.5.4: compacting -> filling 81000 Fabric units (1000 mB) -> four slices.
+# Seed the spout tank directly until experience collection is implemented.
+mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+start
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd tp tester 1029.5 100 1026.5 90 45
+wait 5
+cmd fill 1021 100 1021 1034 106 1032 minecraft:air
+cmd fill 1021 99 1021 1034 99 1032 minecraft:stone
+cmd tp tester 1029.5 100 1026.5 90 45
+cmd gamemode survival tester
+cmd setblock 1027 100 1026 create:basin
+cmd setblock 1027 102 1026 create:mechanical_press[facing=east]
+cmd setblock 1026 102 1026 create:creative_motor[facing=east]
+cmd setblock 1031 100 1026 create:depot
+cmd setblock 1031 102 1026 create:spout
+wait 0.5
+cmd kinetics 1026 102 1026 128
+cmd summon minecraft:item 1027.5 101.6 1026.5 {Item:{id:"minecraft:egg",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 1027.5 101.6 1026.5 {Item:{id:"minecraft:sugar",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 1027.5 101.6 1026.5 {Item:{id:"minecraft:lapis_lazuli",count:1},PickupDelay:32767s}
+wait 4
+cmd data get block 1027 100 1026 OutputItems.Items[0].id
+wait 0.5
+expect create_enchantment_industry:experience_cake_base
+cmd data get block 1027 100 1026 InputItems.Items[0].id
+wait 0.5
+expect Found no elements matching InputItems
+bot use 1027 100 1026
+wait 0.5
+cmd clear tester create_enchantment_industry:experience_cake_base 0
+wait 0.5
+expect Found 1 matching item
+cmd data merge block 1031 102 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:999}}}]}
+bot use 1031 100 1026
+wait 4
+cmd data get block 1031 100 1026 HeldItem.Item.id
+cmd data get block 1031 102 1026 Tanks[0].TankContent.Fluid.amount
+wait 0.5
+expect-all create_enchantment_industry:experience_cake_base && block data: 999
+bot quit
+stop
+start
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd data get block 1031 100 1026 HeldItem.Item.id
+cmd data get block 1031 102 1026 Tanks[0].TankContent.Fluid.amount
+wait 0.5
+expect-all create_enchantment_industry:experience_cake_base && block data: 999
+cmd data merge block 1031 102 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:1000}}}]}
+wait 3
+cmd data get block 1031 100 1026 HeldItem.Item.id
+wait 0.5
+expect create_enchantment_industry:experience_cake"
+cmd data get block 1031 102 1026 Tanks[0].TankContent.Fluid
+wait 0.5
+expect Found no elements matching Tanks
+bot use 1031 100 1026
+wait 0.5
+cmd clear tester create_enchantment_industry:experience_cake 0
+wait 0.5
+expect Found 1 matching item
+cmd tp tester 2582.5 105 2582.5
+wait 3
+cmd fill 2577 99 2577 2588 108 2588 minecraft:air
+cmd fill 2577 99 2577 2588 99 2588 minecraft:stone
+cmd tp tester 2581.5 100 2582.5
+cmd setblock 2580 100 2580 create:creative_motor[facing=east]
+cmd setblock 2581 100 2579 create:depot
+cmd item replace entity tester hotbar.0 with create:mechanical_saw
+wait 0.5
+cmd kinetics 2580 100 2580 192
+bot look 90 65
+wait 0.5
+bot place 2580 100 2580 east
+wait 1
+cmd kinetics 2581 100 2580
+wait 0.5
+expect create:mechanical_saw\[axis_along_first=true,facing=up,flipped=false\] at 2581 100 2580 Speed=192\b
+cmd clear tester create_enchantment_industry:experience_cake 1
+wait 0.5
+expect Removed 1
+cmd summon minecraft:item 2581.5 101.25 2580.5 {Item:{id:"create_enchantment_industry:experience_cake",count:1},PickupDelay:32767s}
+await-cmd 15 block data: "create_enchantment_industry:experience_cake_slice" && data get block 2581 100 2579 HeldItem.Item.id
+cmd data get block 2581 100 2579 HeldItem.Item.count
+wait 0.5
+expect block data: 4$
+bot quit
+stop
+start
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd data get block 2581 100 2579 HeldItem.Item.id
+cmd data get block 2581 100 2579 HeldItem.Item.count
+wait 0.5
+expect-all block data: "create_enchantment_industry:experience_cake_slice" && block data: 4$
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
