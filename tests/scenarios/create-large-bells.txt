@@ -23,7 +23,7 @@ bot use 3000 100 3004 up
 wait 0.5
 cmd execute unless data block 3000 100 3004 "moddedmc:RingingDirection"
 wait 0.5
-expect Test passed
+expect Found no elements matching "moddedmc:RingingDirection"
 bot use 3000 100 3004 east main 0.5 0.5 0.5
 wait 0.5
 cmd data get block 3000 100 3004 "moddedmc:RingingDirection"
@@ -52,7 +52,7 @@ cmd tick rate 20
 wait 4
 cmd execute unless data block 3000 100 3007 "moddedmc:RingingDirection"
 wait 0.5
-expect Test passed
+expect Found no elements matching "moddedmc:RingingDirection"
 cmd setblock 3001 100 3007 minecraft:redstone_block
 wait 0.5
 cmd execute if block 3000 100 3007 create:haunted_bell[powered=true]
