@@ -6,6 +6,7 @@ mod content;
 pub mod electrical_network;
 pub mod energy_storage;
 pub mod generator_coil;
+mod lamp_post;
 pub mod street_light;
 pub mod topology;
 pub mod wiring;

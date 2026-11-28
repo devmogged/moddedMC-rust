@@ -324,6 +324,7 @@ pub fn register(
             Some(placement),
         )?;
     }
+    crate::lamp_post::register(content, registry, placement)?;
     let interaction = INTERACTION
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
@@ -336,6 +337,10 @@ pub fn register(
 }
 
 fn placement(context: Placement<'_>) -> Option<u32> {
+    let content = *CONTENT.get()?;
+    if crate::lamp_post::is_post(content, context.state) {
+        return crate::lamp_post::place(content, context);
+    }
     if !is_connector(context.state) {
         return wire_block_placement(context);
     }
@@ -717,9 +722,14 @@ fn use_air(context: &mut UseItem<'_>) -> UseResult {
 }
 
 fn wrench(context: &mut UseBlock<'_>) -> BlockUseResult {
-    let Some(state) = selector(context.state) else {
+    let Some(content) = CONTENT.get().copied() else {
         return BlockUseResult::Pass;
     };
+    let post = crate::lamp_post::is_post(content, context.state);
+    let state = selector(context.state);
+    if !post && state.is_none() {
+        return BlockUseResult::Pass;
+    }
     let Some(stack) = context.stack.read() else {
         return BlockUseResult::Pass;
     };
@@ -734,6 +744,22 @@ fn wrench(context: &mut UseBlock<'_>) -> BlockUseResult {
     {
         return BlockUseResult::Pass;
     }
+    if post {
+        return if crate::lamp_post::wrench(
+            content,
+            context.world,
+            context.position,
+            context.state,
+            context.face,
+        ) {
+            BlockUseResult::Success
+        } else {
+            BlockUseResult::Pass
+        };
+    }
+    let Some(state) = state else {
+        return BlockUseResult::Pass;
+    };
     let next = if state.contains("mode=inert") {
         state.replace("mode=inert", "mode=pull")
     } else {
@@ -779,6 +805,11 @@ fn replaced(world: World<'_>, event: &ContentEvent) {
 }
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    if let Some(content) = CONTENT.get().copied() {
+        for event in events {
+            crate::lamp_post::update(content, world, event);
+        }
+    }
     let removals = REMOVED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
