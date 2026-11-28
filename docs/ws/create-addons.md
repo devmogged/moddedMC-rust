@@ -49,8 +49,7 @@ and Create provider are implemented in issue #67: shaft-connected generators and
 consumers participate in the native Create network, with signed fractional RPM,
 dynamic stress/capacity updates, physical removal, chunk lifecycle and separate
 kinetic NBT. See [MOD-ABI](../MOD-ABI.md#create-kinetics-v1) for the contract.
-Other rows remain separate services. The service implementation and focused
-unit tests do not yet establish live add-on or Java-oracle parity.
+Other rows remain separate services. The independent DLL fixture passed on the freshly built native host, including signed -32.5/+32.5 RPM, 130/260 SU load/capacity, 292.5 SU overstress, recovery, restart persistence and physical source removal. Original Java-oracle parity is not established.
 
 ### M1 order and acceptance tests
 

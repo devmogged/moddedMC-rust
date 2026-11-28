@@ -16,8 +16,10 @@ static STATES: OnceLock<HashMap<u32, Drive>> = OnceLock::new();
 
 const GENERATOR: &str = "kinetic_fixture:generator";
 const CONSUMER: &str = "kinetic_fixture:consumer";
-const GENERATORS: [(&str, f32); 3] = [("negative", -32.5), ("positive", 32.5), ("off", 0.0)];
-const CONSUMERS: [(&str, f32); 2] = [("light", 4.0), ("heavy", 9.0)];
+// Vanilla-known properties make these states addressable by setblock.
+// Their values choose fixture inputs, not the simulated shaft geometry.
+const GENERATORS: [(&str, f32); 3] = [("axis=x", -32.5), ("axis=y", 32.5), ("axis=z", 0.0)];
+const CONSUMERS: [(&str, f32); 2] = [("powered=false", 4.0), ("powered=true", 9.0)];
 
 fn states() -> &'static HashMap<u32, Drive> {
     STATES.get_or_init(|| {
@@ -26,13 +28,13 @@ fn states() -> &'static HashMap<u32, Drive> {
             .iter()
             .map(|(mode, rpm)| {
                 (
-                    api.state(&format!("{GENERATOR}[mode={mode}]")).unwrap(),
+                    api.state(&format!("{GENERATOR}[{mode}]")).unwrap(),
                     Drive::generator(0, 1 << 5, *rpm, 8.0),
                 )
             })
             .chain(CONSUMERS.iter().map(|(mode, impact)| {
                 (
-                    api.state(&format!("{CONSUMER}[mode={mode}]")).unwrap(),
+                    api.state(&format!("{CONSUMER}[{mode}]")).unwrap(),
                     Drive::consumer(0, 1 << 4, *impact),
                 )
             }))
@@ -87,7 +89,7 @@ fn register_block(
     id: &'static str,
     modes: impl Iterator<Item = &'static str>,
 ) -> Result<(), RegistrationError> {
-    let props: Vec<_> = modes.map(|mode| format!("mode={mode}")).collect();
+    let props: Vec<_> = modes.collect();
     let states: Vec<_> = props
         .iter()
         .map(|properties| State {
