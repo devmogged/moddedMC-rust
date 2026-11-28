@@ -142,6 +142,28 @@ fn block_collision(pos: Pos, b: Bounds, movement: Point, shapes: Option<&[Collis
     }
 }
 
+/// Exact swept block-shape clearance for the immediate flight controller.
+/// The host does not yet expose native entity/border collision for this query.
+pub(crate) fn motion_clear(
+    world: World<'_>,
+    body: moddedmc_api::entities::EntityBody,
+    movement: Point,
+) -> bool {
+    let bounds = Bounds {
+        min: body.min.map(|v| v + 1.0e-4),
+        max: body.max.map(|v| v - 1.0e-4),
+    };
+    sweep(bounds, movement, |pos, b, movement| {
+        Ok(block_collision(
+            pos,
+            b,
+            movement,
+            world.collision_shape(pos).as_deref(),
+        ))
+    })
+    .unwrap_or(false)
+}
+
 #[derive(Clone, Copy)]
 struct Open {
     key: Key,

@@ -47,8 +47,7 @@ struct Flight {
     run: Option<Point>,
     blocked: bool,
     next_course: i64,
-    airborne_since: Option<i64>,
-    grounded_since: Option<i64>,
+    medium: crate::combat::air::MediumMemory,
     target_air: bool,
     flying: bool,
     last_visible: Option<Point>,
@@ -125,28 +124,15 @@ impl Flight {
         self.route.is_some_and(|r| length(sub(r, at)) <= 4.0)
     }
     fn observe(&mut self, world: World<'_>, view: EntityView, target: EntityView, visible: bool) {
-        if !visible {
-            return;
+        if visible {
+            self.last_visible = Some(target.position);
         }
-        self.last_visible = Some(target.position);
-        let supported = target.on_ground
-            || world
-                .fluid_id(cell(target.position))
-                .is_some_and(|id| id.ends_with("water"));
-        let separated = !supported
+        let separated = visible
+            && !target.on_ground
+            && !crate::combat::air::water(world, target.position)
             && (target.position[1] - view.position[1] > 4.5
-                || high_above_floor(world, target.position));
-        if separated {
-            let start = *self.airborne_since.get_or_insert(now());
-            self.grounded_since = None;
-            self.target_air |= now() - start >= 8;
-        } else {
-            self.airborne_since = None;
-            let start = *self.grounded_since.get_or_insert(now());
-            if now() - start >= 30 {
-                self.target_air = false;
-            }
-        }
+                || crate::combat::air::above_floor(world, target.position, 2.5));
+        self.target_air = self.medium.observe(now() as u64, separated, visible);
     }
     fn fit(
         &self,
@@ -190,9 +176,16 @@ impl Flight {
         let waypoint = flight_route::waypoint(world, mob, view.position, destination, false);
         let delta = sub(waypoint, view.position);
         let speed = self.route_speed * SPEED;
-        let desired = scale(unit(delta), length(delta).min(speed));
-        // The host does not expose Java's flight request arrival/controller state.
-        let motion = if clear_body(world, body, desired) {
+        let desired = crate::combat::air::flight_velocity(
+            view.motion,
+            delta,
+            speed,
+            length(sub(waypoint, destination)) < 0.1
+                && !matches!(self.phase, Phase::BitePass | Phase::Egress),
+            view.on_ground,
+            !view.on_ground && delta[1] < -7.0,
+        );
+        let motion = if flight_route::motion_clear(world, body, desired) {
             self.blocked = false;
             desired
         } else {
@@ -346,7 +339,11 @@ fn tick_flight(
         return Tick::Ground;
     }
     if view.on_ground && !f.flying {
-        if !f.target_air || !visible || s.attack.is_some() {
+        if !f.target_air
+            || !visible
+            || s.attack.is_some()
+            || !crate::combat::air::takeoff_clear(world, mob, view)
+        {
             return Tick::Ground;
         }
         let Some(dest) = [

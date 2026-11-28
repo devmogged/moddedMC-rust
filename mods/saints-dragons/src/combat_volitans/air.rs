@@ -34,10 +34,9 @@ pub(super) fn can_takeoff(
     v: EntityView,
     center: f::Point,
 ) -> bool {
-    !v.on_ground
-        && !f::water(world, v.position)
+    f::target_high(world, view, v)
         && !f::water(world, view.position)
-        && v.position[1] - view.position[1] > 4.5
+        && f::takeoff_clear(world, mob, view)
         && clear_line(world, aim(mob, view), center)
         && f::prefers_air(
             false,
@@ -45,7 +44,6 @@ pub(super) fn can_takeoff(
             f::length(offset(v.position, view.position)),
             false,
         )
-        && f::fit(world, mob, view, add(view.position, [0.0, 4.0, 0.0])).is_some()
 }
 
 impl Course {

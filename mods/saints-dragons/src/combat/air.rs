@@ -55,6 +55,170 @@ pub(crate) fn water(world: World<'_>, p: Point) -> bool {
         .fluid_id(crate::flight::cell(p))
         .is_some_and(|f| f.ends_with("water"))
 }
+/// DragonFlightSpace.heightAboveLocalFloor: inspect the actual collision surface,
+/// including fractional block shapes. An unloaded column cannot prove clearance.
+pub(crate) fn above_floor(world: World<'_>, p: Point, height: f64) -> bool {
+    let top = crate::flight::cell(p);
+    let bottom = crate::flight::cell(add(p, [0.0, -height, 0.0]));
+    (bottom.y..=top.y).all(|y| {
+        world
+            .collision_shape(moddedmc_api::Pos {
+                x: top.x,
+                y,
+                z: top.z,
+            })
+            .is_some_and(|shapes| {
+                shapes.iter().all(|s| {
+                    p[0] - f64::from(top.x) < s.min[0]
+                        || p[0] - f64::from(top.x) > s.max[0]
+                        || p[2] - f64::from(top.z) < s.min[2]
+                        || p[2] - f64::from(top.z) > s.max[2]
+                        || p[1] - (f64::from(y) + s.max[1]) > height
+                })
+            })
+    })
+}
+pub(crate) fn target_airborne(world: World<'_>, v: EntityView, height: f64) -> bool {
+    !v.on_ground && !water(world, v.position) && above_floor(world, v.position, height)
+}
+/// DragonAirCombatHelper.canTriggerAiFlightForTarget: check the launch corridor,
+/// not just the box at its upper endpoint.
+pub(crate) fn takeoff_clear(world: World<'_>, mob: Entity<'_>, view: EntityView) -> bool {
+    !crate::eggs::is_juvenile(mob)
+        && mob.vehicle().is_none()
+        && MOBS.get().is_some_and(|m| m.passengers(mob).is_empty())
+        && (view.on_ground || water(world, view.position))
+        && (water(world, view.position)
+            || mob
+                .body()
+                .is_some_and(|body| flight_route::motion_clear(world, body, [0.0, 3.0, 0.0])))
+}
+pub(crate) fn target_high(world: World<'_>, view: EntityView, target: EntityView) -> bool {
+    target.position[1] - view.position[1] > 5.0 && target_airborne(world, target, 8.0)
+}
+
+/// DragonCombatFlightState samples visible target separation every four ticks.
+/// Require eight ticks airborne and thirty supported before changing medium.
+#[derive(Default)]
+pub(crate) struct MediumMemory {
+    next: u64,
+    air_since: Option<u64>,
+    ground_since: Option<u64>,
+    airborne: bool,
+}
+impl MediumMemory {
+    pub(crate) fn observe(&mut self, now: u64, separated: bool, visible: bool) -> bool {
+        if !visible {
+            self.air_since = None;
+            self.ground_since = None;
+            return self.airborne;
+        }
+        if now < self.next {
+            return self.airborne;
+        }
+        self.next = now + 4;
+        if separated {
+            self.ground_since = None;
+            let since = *self.air_since.get_or_insert(now);
+            self.airborne |= now - since >= 8;
+        } else {
+            self.air_since = None;
+            let since = *self.ground_since.get_or_insert(now);
+            if now - since >= 30 {
+                self.airborne = false;
+            }
+        }
+        self.airborne
+    }
+}
+
+/// FlightMotionPolicy and AsyncFlightMovementExecutor: braking, turn speed,
+/// horizontal/vertical interpolation, and bounded acceleration.
+pub(crate) fn flight_velocity(
+    current: Point,
+    delta: Point,
+    speed: f64,
+    arrival: bool,
+    takeoff: bool,
+    diving: bool,
+) -> Point {
+    let distance = length(delta);
+    if distance < 0.1 {
+        return scale(current, 0.85);
+    }
+    let direction = unit(delta);
+    let mut speed = if takeoff { speed.min(1.0) } else { speed };
+    if arrival {
+        speed = speed.min(((speed * 0.3).powi(2) + 0.24 * (distance - 0.1).max(0.0)).sqrt());
+    }
+    if diving && !takeoff {
+        speed *= 1.0 + 0.8 * (-direction[1] / 55_f64.to_radians().sin()).clamp(0.0, 1.0);
+    }
+    let vertical_speed = speed;
+    let h = current[0].hypot(current[2]);
+    let dh = direction[0].hypot(direction[2]);
+    if h > 0.1 && dh > 0.1 {
+        let alignment = dot(
+            horizontal(current, [0.0; 3]),
+            horizontal(direction, [0.0; 3]),
+        );
+        speed *= ((alignment + 1.0) * 0.5).clamp(0.35, 1.0);
+        if alignment < 0.7 {
+            speed = speed.min((delta[0].hypot(delta[2]) * 0.08).max(0.12));
+        }
+    }
+    let mut target = [
+        direction[0] * speed,
+        if delta[1].abs() < 0.1 {
+            0.0
+        } else {
+            direction[1] * vertical_speed
+        },
+        direction[2] * speed,
+    ];
+    if takeoff {
+        target[1] = target[1]
+            .min((0.24 * (delta[1] - 0.75).max(0.0)).sqrt())
+            .clamp(0.12, 0.8);
+    }
+    let mut desired = std::array::from_fn(|i| {
+        current[i]
+            + (target[i] - current[i])
+                * if i == 1 {
+                    if diving { 0.35 } else { 0.10 }
+                } else {
+                    0.18
+                }
+    });
+    if !takeoff && dh > 1e-8 {
+        let horizontal_speed = h + (target[0].hypot(target[2]) - h) * 0.18;
+        desired[0] = direction[0] / dh * horizontal_speed;
+        desired[2] = direction[2] / dh * horizontal_speed;
+    }
+    let acceleration = if arrival || takeoff {
+        0.12
+    } else {
+        (speed * 0.10).clamp(0.12, 0.36)
+    };
+    let change = offset(desired, current);
+    if diving && !takeoff {
+        let horizontal_change = change[0].hypot(change[2]);
+        if horizontal_change > acceleration {
+            desired[0] = current[0] + change[0] * acceleration / horizontal_change;
+            desired[2] = current[2] + change[2] * acceleration / horizontal_change;
+        }
+        desired[1] = current[1] + change[1].clamp(-0.35, 0.35);
+    } else if length(change) > acceleration {
+        desired = add(current, scale(unit(change), acceleration));
+    }
+    if takeoff && current[1] > 0.0 {
+        desired[1] = desired[1].max(current[1].min(0.12));
+    }
+    if !takeoff && direction[1].abs() <= 0.1 && desired[1].abs() < 0.04 {
+        desired[1] = 0.0;
+    }
+    desired
+}
 pub(crate) fn fit(world: World<'_>, mob: Entity<'_>, view: EntityView, p: Point) -> Option<Point> {
     let body = mob.body()?;
     [0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0]
@@ -82,8 +246,7 @@ pub(crate) fn stop(mob: Entity<'_>) {
         mobs.set_no_gravity(mob, false);
     }
 }
-/// Convert a Java flight speed multiplier to the mod's direct motion controller.
-/// shortcut: the native Java acceleration/arrival signals are not exposed.
+/// Execute a bounded flight request through the route search.
 pub(crate) fn steer(
     world: World<'_>,
     mob: Entity<'_>,
@@ -102,13 +265,21 @@ pub(crate) fn steer(
     let Some(body) = mob.body() else { return false };
     let waypoint = flight_route::waypoint(world, mob, view.position, dest, false);
     let d = offset(waypoint, view.position);
-    let desired = scale(unit(d), length(d).min(speed));
-    let clear = clear_body(world, body, desired);
+    let desired = flight_velocity(
+        view.motion,
+        d,
+        speed,
+        length(offset(waypoint, dest)) < 0.1,
+        view.on_ground,
+        !view.on_ground && d[1] < -7.0,
+    );
+    let clear = flight_route::motion_clear(world, body, desired);
     if !clear {
         flight_route::blocked(mob.id());
     }
     let heading = horizontal(offset(aim, view.position), forward(view.body_yaw));
     let yaw = (-heading[0]).atan2(heading[2]).to_degrees() as f32;
+    let turn = turn.min(12.0);
     let yaw = view.body_yaw + super::wrap(yaw - view.body_yaw).clamp(-turn, turn);
     mob.reset_fall_distance();
     mob.change(&EntityChange {
@@ -120,6 +291,32 @@ pub(crate) fn steer(
         ..Default::default()
     });
     clear
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn confirmation_requires_sustained_observation() {
+        let mut m = MediumMemory::default();
+        assert!(!m.observe(0, true, true));
+        assert!(!m.observe(4, true, true));
+        assert!(m.observe(8, true, true));
+        assert!(m.observe(12, false, true));
+        assert!(m.observe(40, false, true));
+        assert!(!m.observe(44, false, true));
+    }
+
+    #[test]
+    fn flight_velocity_limits_acceleration_and_brakes() {
+        let initial = flight_velocity([0.0; 3], [100.0, 0.0, 0.0], 5.0, true, false, false);
+        assert!((length(initial) - 0.12).abs() < 1e-9);
+        let braking = flight_velocity([0.5, 0.0, 0.0], [0.01, 0.0, 0.0], 5.0, true, false, false);
+        assert!(length(braking) < 0.5);
+        let launch = flight_velocity([0.0; 3], [0.0, 8.0, 0.0], 5.0, true, true, false);
+        assert!(launch[1] > 0.0 && launch[1] <= 0.12);
+    }
 }
 /// Braking melee approach: keep the requested horizontal offset from the target.
 pub(crate) fn melee(view: EntityView, at: Point) -> Point {

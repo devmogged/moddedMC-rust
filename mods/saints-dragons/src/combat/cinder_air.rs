@@ -45,17 +45,18 @@ impl Course {
             .get()
             .and_then(|e| {
                 e.with_entity(world, id, |t| {
-                    t.view()
-                        .is_some_and(|v| !v.on_ground && !air::water(world, v.position))
+                    t.view().is_some_and(|v| {
+                        air::target_airborne(world, v, 2.0) && air::target_high(world, view, v)
+                    })
                 })
             })
             .unwrap_or(false);
         let takeoff = view.on_ground
             && target_air
             && visible
-            && feet[1] - view.position[1] > 4.5
-            && air::prefers_air(false, true, gap, false)
-            && air::fit(world, mob, view, add(view.position, [0.0, 4.0, 0.0])).is_some();
+            && !abilities.busy()
+            && air::takeoff_clear(world, mob, view)
+            && air::prefers_air(false, true, gap, false);
         if wet || (view.on_ground && !takeoff) {
             if self.active() {
                 air::stop(mob);
