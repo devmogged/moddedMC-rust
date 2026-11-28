@@ -41,16 +41,16 @@ Source: Create `mc1.21.1-6.0.10`, commit `ac0c444d9828da3453ae8cc65338e8de063286
 
 | Release blocks/items | Block entity | Remaining acceptance |
 | --- | --- | --- |
-| `item_vault` | `item_vault` | Multiblock topology, shared inventory and mounted storage. |
-| `item_hatch`, `creative_crate` | `item_hatch`, `creative_crate` | Filtered insertion, creative inventory, mounting. |
+| `item_vault` | `item_vault` | Stationary multiblock topology and shared member inventory implemented; 256-slot host output limit, comparator and mounted storage remain. |
+| `item_hatch`, `creative_crate` | `item_hatch`, `creative_crate` | Selected-stack filtered hatch insertion implemented; bulk deposit, mounting and creative crate integration remain. |
 | `white_toolbox`, `orange_toolbox`, `magenta_toolbox`, `light_blue_toolbox`, `yellow_toolbox`, `lime_toolbox`, `pink_toolbox`, `gray_toolbox`, `light_gray_toolbox`, `cyan_toolbox`, `purple_toolbox`, `blue_toolbox`, `brown_toolbox`, `green_toolbox`, `red_toolbox`, `black_toolbox` | `toolbox` | Compartment inventory, dyeing, player restocking, preserved item components and mounted storage. |
 | `linked_controller` (standalone item), `lectern_controller` (block only) | `lectern_controller` | Frequency binding, player actions, moving Redstone Links. |
-| `analog_lever` | `analog_lever` | 12 states; server implementation and focused unit tests, runtime/client checks pending. |
-| `pulse_repeater`, `pulse_extender`, `pulse_timer` | Matching IDs | Timed redstone, controls, clipboard settings. |
+| `analog_lever` | `analog_lever` | 12 states; click strength and delayed redstone output implemented and previously scenario-verified. Client tint, particles and goggles text remain. |
+| `pulse_repeater`, `pulse_extender`, `pulse_timer` | Matching IDs | Timed redstone and inversion implemented; scroll controls and clipboard settings remain. |
 | `display_link`, `display_board` | `display_link`, `flap_display` | Target selection, source formatting, multiblock and kinetic drive. |
 | `nixie_tube` (orange), `white_nixie_tube`, `magenta_nixie_tube`, `light_blue_nixie_tube`, `yellow_nixie_tube`, `lime_nixie_tube`, `pink_nixie_tube`, `gray_nixie_tube`, `light_gray_nixie_tube`, `cyan_nixie_tube`, `purple_nixie_tube`, `blue_nixie_tube`, `brown_nixie_tube`, `green_nixie_tube`, `red_nixie_tube`, `black_nixie_tube` | `nixie_tube` | Dyeing, redstone and text display. Colored variants drop the orange item. |
-| `clipboard`, `placard` | Matching IDs | Item components, interaction and settings transfer. |
-| `haunted_bell`, `peculiar_bell`, `desk_bell` | Matching IDs | Ringing, effects, redstone and mounted behavior. |
+| `clipboard`, `placard` | Matching IDs | Placard item ownership, exact-component probe and redstone pulse implemented; left-click retrieval and clipboard settings transfer remain. |
+| `haunted_bell`, `peculiar_bell`, `desk_bell` | Matching IDs | Stationary ringing, redstone and timed bell states implemented; large bell runtime, client effects and mounted behavior require acceptance. |
 
 Only the base orange Nixie Tube is registered as `nixie_tube` in the release; the generated
 `orange_nixie_tube` resource does not represent a separate registered block. All colored toolboxes
