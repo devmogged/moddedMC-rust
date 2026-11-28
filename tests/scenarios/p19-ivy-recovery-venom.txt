@@ -12,13 +12,12 @@ cmd fill 1024 223 1024 1038 223 1038 minecraft:stone
 cmd fill 1024 224 1024 1038 232 1038 minecraft:air
 cmd time set midnight
 cmd cindervane spawn 1025 224 1025
-wait 2
-expect cindervane: spawned
+await 15 cindervane: spawned
 cmd item replace entity tester hotbar.0 with saintsdragons:creative_dragon_tame_meal
+await 10 Replaced a slot on tester with \[Creative Dragon Taming Meal\]
 wait 0.5
 bot use-entity ravager 1025.5 224 1025.5 main
-wait 0.5
-expect Dragon tamed
+await 10 Dragon tamed
 cmd item replace entity tester hotbar.0 with saintsdragons:ivy_the_merchant_spawn_egg
 wait 0.5
 bot use 1027 223 1026 up
