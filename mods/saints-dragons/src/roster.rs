@@ -881,6 +881,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     }
     if name == crate::ivy::SPECIES {
+        crate::ivy::restock(world, mob);
         crate::ivy::downed_tick(world, mob);
         crate::ivy::target_tick(world, mob);
     }
