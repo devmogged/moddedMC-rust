@@ -150,6 +150,10 @@ impl Breeding {
     }
 }
 
+pub(crate) fn in_love(mob: Entity<'_>) -> bool {
+    Breeding::load(mob).love > 0
+}
+
 pub fn tick_age(mob: Entity<'_>) {
     let mut state = Breeding::load(mob);
     if state.love != 0 || state.cooldown != 0 {

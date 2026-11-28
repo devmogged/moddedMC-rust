@@ -51,9 +51,9 @@ impl Pressure {
     fn tick(&mut self, clip: Option<&str>, preferred: bool, hunger: i32, health: f32) {
         self.age = self.age.saturating_add(1);
         self.delay = (self.delay - 1).max(0);
-        if matches!(clip, Some("sleep" | "fall_asleep")) {
+        if matches!(clip, Some("sleep" | "fall_asleep" | "sit_down")) {
             self.value = (self.value - 100.0 / (20.0 * 60.0 * 6.0)).max(0.0);
-        } else if clip != Some("wake_up") {
+        } else if !matches!(clip, Some("wake_up" | "sit_up")) {
             let mut rate = 100.0 / (20.0 * 60.0 * 15.0);
             if preferred {
                 rate *= 2.0;
@@ -111,7 +111,9 @@ fn deep_water(world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(view), Some(body)) = (mob.view(), mob.body()) else {
         return false;
     };
-    depth_at(world, view.position, body.max[1] - view.position[1])
+    mob.eye_height().is_some_and(|eye| {
+        crate::eggs::water_at(world, flight::cell(flight::add(view.position, [0.0, eye, 0.0])))
+    }) && depth_at(world, view.position, body.max[1] - view.position[1])
 }
 
 #[derive(Clone, Copy, Default)]
@@ -176,11 +178,13 @@ pub fn depth_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase == goal_phase::STOP {
         state.target = None;
         state.retry = now + 20;
+        crate::swim_route::forget(mob.id());
         ai.stop(mob);
         return false;
     }
     let eligible = !taming::is_tamed(mob)
-        && !crate::eggs::is_juvenile(mob)
+        && !crate::breed::in_love(mob)
+        && sleep_clip(mob.id()).is_none()
         && !flight::active(mob.id())
         && ai.target(mob).is_none()
         && !crate::hunt::active(mob.id())
@@ -230,28 +234,13 @@ pub fn depth_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             .target
             .is_some_and(|at| flight::length_squared(flight::offset(at, view.position)) > 9.0),
         goal_phase::START => {
+            crate::swim_route::forget(mob.id());
             ai.stop(mob);
             false
         }
         goal_phase::TICK => {
             if let Some(at) = state.target {
-                let delta = flight::offset(at, view.position);
-                let motion =
-                    delta.map(|v| v * 0.16 / flight::length_squared(delta).sqrt().max(0.16));
-                if mob.can_move_by(motion)
-                    && flight::clear_body(world, body, motion)
-                    && crate::eggs::water_at(
-                        world,
-                        flight::cell(flight::add(view.position, motion)),
-                    )
-                {
-                    ai.look_at(mob, at);
-                    mob.change(&moddedmc_api::entities::EntityChange {
-                        mask: moddedmc_api::entities::SET_MOTION,
-                        motion,
-                        ..Default::default()
-                    });
-                } else {
+                if !crate::swim_route::sleep_depth(world, mob, view, at) {
                     state.target = find();
                 }
             }
@@ -267,22 +256,24 @@ static OWNER_SLEEP: Mutex<Option<HashMap<i32, OwnerSleep>>> = Mutex::new(None);
 
 struct OwnerSleep {
     since: u64,
+    sit_down: u64,
     fall: u64,
     wake: u64,
+    sit_up: u64,
     waking: Option<u64>,
     seen: u64,
     exhaustion: bool,
 }
 
-fn owner_durations(name: &str) -> Option<(u64, u64)> {
+fn owner_durations(name: &str) -> Option<(u64, u64, u64, u64)> {
     Some(match name {
-        "cindervane" => (33, 33),
-        "raevyx" => (50, 53),
-        "ignivorus" => (38, 38),
-        "varasuchus" => (42, 129),
-        "volitans" => (51, 43),
-        "stegonaut" => (38, 38),
-        "atroxiia" => (38, 42),
+        "cindervane" => (33, 33, 33, 17),
+        "raevyx" => (29, 50, 53, 20),
+        "ignivorus" => (38, 38, 38, 38),
+        "varasuchus" => (22, 42, 129, 22),
+        "volitans" => (51, 51, 43, 26),
+        "stegonaut" => (38, 38, 38, 38),
+        "atroxiia" => (48, 38, 42, 25),
         _ => return None,
     })
 }
@@ -290,9 +281,12 @@ fn owner_durations(name: &str) -> Option<(u64, u64)> {
 fn owner_clip(id: i32) -> Option<&'static str> {
     let lock = OWNER_SLEEP.lock().unwrap_or_else(PoisonError::into_inner);
     let state = lock.as_ref()?.get(&id)?;
-    Some(if state.waking.is_some() {
-        "wake_up"
-    } else if tick_count().saturating_sub(state.since) < state.fall {
+    let now = tick_count();
+    Some(if let Some(waking) = state.waking {
+        if now.saturating_sub(waking) < state.wake { "wake_up" } else { "sit_up" }
+    } else if now.saturating_sub(state.since) < state.sit_down {
+        "sit_down"
+    } else if now.saturating_sub(state.since) < state.sit_down + state.fall {
         "fall_asleep"
     } else {
         "sleep"
@@ -302,7 +296,7 @@ fn owner_clip(id: i32) -> Option<&'static str> {
 /// DragonSleepComponent.tickBrainDecisions. Roost residents use the same saved pressure,
 /// but their movement and settling remain in the roost goal.
 pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
-    let Some((fall, wake)) = owner_durations(name) else {
+    let Some((sit_down, fall, wake, sit_up)) = owner_durations(name) else {
         return;
     };
     let (Some(mobs), Some(ai), Some(entities), Some(view)) =
@@ -321,7 +315,7 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         mob.set_data(PRESSURE_DATA, &nbt);
     }
     let tamed = taming::is_tamed(mob);
-    if !tamed && mob.data(DATA).is_some() && Profile::for_mob(mob).is_some() {
+    if !tamed && !crate::eggs::is_juvenile(mob) && mob.data(DATA).is_some() && Profile::for_mob(mob).is_some() {
         return;
     }
     let owner_asleep = taming::owner(mob)
@@ -373,8 +367,10 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             mob.id(),
             OwnerSleep {
                 since: now,
+                sit_down: if wet || taming::order_name(mob) == "stay" { 0 } else { sit_down },
                 fall,
                 wake,
+                sit_up: if wet || taming::order_name(mob) == "stay" { 0 } else { sit_up },
                 waking: None,
                 seen: now,
                 exhaustion: !preferred && pressure.value >= CRITICAL_PRESSURE,
@@ -393,7 +389,7 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         }
         if state
             .waking
-            .is_some_and(|since| now.saturating_sub(since) >= state.wake)
+            .is_some_and(|since| now.saturating_sub(since) >= state.wake + state.sit_up)
         {
             all.remove(&mob.id());
             pressure.delay = 40 + crate::ai::random(21) as i64;
@@ -683,7 +679,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 
     let Some(view) = mob.view() else { return false };
     if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
-        && (world.dimension_id() != Some("minecraft:overworld") || taming::is_tamed(mob))
+        && (world.dimension_id() != Some("minecraft:overworld") || taming::is_tamed(mob) || crate::eggs::is_juvenile(mob))
     {
         return false;
     }

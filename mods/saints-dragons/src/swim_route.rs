@@ -257,6 +257,18 @@ fn swim(
     }
 }
 
+/// Follow a submerged sleep-depth target with the same routed steering as swimming AI.
+pub(crate) fn sleep_depth(world: World<'_>, mob: Entity<'_>, v: EntityView, target: Point) -> bool {
+    let next = crate::flight_route::swim_waypoint(world, mob, v.position, target);
+    if length_squared(offset(next, v.position)) < 0.04 {
+        return false;
+    }
+    let mut course = take(mob);
+    steer(world, mob, v, &mut course, next, 1.42 * 0.16, 6.0);
+    put(mob, course);
+    true
+}
+
 fn shore_exit(
     world: World<'_>,
     mob: Entity<'_>,

@@ -246,7 +246,7 @@ pub fn remember_stego_projectile(world: World<'_>, mob: Entity<'_>) {
             let source = entities
                 .with_entity(world, owner, |owner| {
                     abilities::enemy(world, mob, owner).then(|| {
-                        visible(world, mob, owner)
+                        recognizes(mob, owner)
                             .then(|| mobs.uuid(owner))
                             .flatten()
                     })
@@ -618,7 +618,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         * 0.9)
         .round()
         .clamp(24.0, 48.0);
-    let sleeping = matches!(roost::sleep_clip(mob.id()), Some("sleep" | "fall_asleep"));
+    let sleeping = roost::sleep_clip(mob.id()).is_some();
     vision_tick(world, mob, name, now, sleeping);
     memory(mob.id(), |m| {
         m.disturbance = (m.disturbance - if sleeping { 0.05 } else { 0.2 }).max(0.0)
@@ -824,7 +824,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         && let Some(id) = track.source.and_then(|uuid| mobs.by_uuid(world, &uuid))
         && entities
             .with_entity(world, id, |e| {
-                abilities::enemy(world, mob, e) && visible(world, mob, e)
+                abilities::enemy(world, mob, e) && recognizes(mob, e)
             })
             .unwrap_or(false)
     {
@@ -914,7 +914,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                     (d <= horizontal
                         && (prey || (player && aggressive(name, mob)))
                         && abilities::enemy(world, mob, e)
-                        && !visible(world, mob, e)
+                        && !recognizes(mob, e)
                         && mobs.uuid(e).is_some_and(|uuid| {
                             memory(mob.id(), |m| {
                                 m.familiarity
@@ -970,7 +970,7 @@ pub fn investigate(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     && let Some(id) = track.source.and_then(|uuid| mobs.by_uuid(world, &uuid))
                     && entities
                         .with_entity(world, id, |e| {
-                            abilities::enemy(world, mob, e) && visible(world, mob, e)
+                            abilities::enemy(world, mob, e) && recognizes(mob, e)
                         })
                         .unwrap_or(false)
                 {
