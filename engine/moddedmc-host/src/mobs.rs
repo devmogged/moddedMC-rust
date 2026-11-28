@@ -86,6 +86,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     set_multipart_regions,
     on_spawned,
     movement_collided,
+    step_controlled_projectile_hit: crate::entities::step_controlled_projectile_hit,
 };
 
 unsafe extern "C" fn movement_collided(raw: EntityRef) -> bool {

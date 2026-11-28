@@ -228,6 +228,7 @@ pub enum MobsExtension {
     MultipartRegions,
     SuccessfulSpawns,
     MovementCollision,
+    ControlledProjectileHit,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -601,6 +602,10 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, movement_collided),
                 "moddedmc:mobs.movement_collision",
             ),
+            MobsExtension::ControlledProjectileHit => (
+                std::mem::offset_of!(abi::MobsV1, step_controlled_projectile_hit),
+                "moddedmc:mobs.controlled_projectile_hit",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -774,6 +779,43 @@ impl Mobs {
             0 => Some(ProjectileStep::Miss(out.0)),
             1 => Some(ProjectileStep::Block(out.0)),
             2 => Some(ProjectileStep::Entity(out.0)),
+            _ => None,
+        }
+    }
+
+    /// Sweep and return the exact hit target and its part damage multiplier, if any.
+    pub fn step_controlled_projectile_hit<F: Fn(Entity<'_>) -> bool>(
+        self,
+        projectile: Entity<'_>,
+        velocity: [f64; 3],
+        filter: F,
+    ) -> Option<(ProjectileStep, Option<(i32, f32)>)> {
+        use std::ffi::c_void;
+        unsafe extern "C" fn accept<F: Fn(Entity<'_>) -> bool>(
+            context: *const c_void,
+            raw: abi::EntityRef,
+        ) -> bool {
+            // SAFETY: the host calls synchronously, within the filter's lifetime.
+            let filter = unsafe { &*context.cast::<F>() };
+            guard("projectile collision filter", false, || {
+                Entity::borrowed(raw).is_some_and(filter)
+            })
+        }
+        let api = self.0.upto(std::mem::offset_of!(abi::MobsV1, step_controlled_projectile_hit))?;
+        let mut out = abi::Vec3([0.0; 3]);
+        let mut target = -1;
+        let mut multiplier = 1.0;
+        // SAFETY: size checked; all pointers are borrowed for this synchronous call.
+        let result = unsafe {
+            ((&raw const (*api).step_controlled_projectile_hit).read())(
+                projectile.raw(), abi::Vec3(velocity), (&raw const filter).cast(),
+                accept::<F>, &raw mut out, &raw mut target, &raw mut multiplier,
+            )
+        };
+        match result {
+            0 => Some((ProjectileStep::Miss(out.0), None)),
+            1 => Some((ProjectileStep::Block(out.0), None)),
+            2 => Some((ProjectileStep::Entity(out.0), Some((target, multiplier)))),
             _ => None,
         }
     }

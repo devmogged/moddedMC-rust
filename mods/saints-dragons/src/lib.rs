@@ -210,6 +210,7 @@ impl Mod for SaintsDragons {
         mobs.require_extension(MobsExtension::MultipartRegions)?;
         mobs.require_extension(MobsExtension::SuccessfulSpawns)?;
         mobs.require_extension(MobsExtension::MovementCollision)?;
+        mobs.require_extension(MobsExtension::ControlledProjectileHit)?;
         let _ = MOBS.set(mobs);
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;
