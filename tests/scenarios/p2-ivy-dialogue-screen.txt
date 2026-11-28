@@ -1,4 +1,6 @@
 # The companion submits a custom dialogue name through a nonce-bound action.
+# Real client: check italic/bold nested dialogue arguments while text reveals and
+# after wrapping, in English and another language included in the resource pack.
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 start
 wait 1
