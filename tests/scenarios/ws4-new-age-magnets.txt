@@ -2,7 +2,7 @@
 # Magnetic generator effect is not present without Create kinetic service.
 mods target\mods\create-new-age.mmc
 start
-expect Loaded built-in datapack 'mod/create-new-age': 13 recipe\(s\), 11 loot table\(s\), 9 tag\(s\)
+expect Loaded built-in datapack 'mod/create-new-age': 14 recipe\(s\), 12 loot table\(s\), 9 tag\(s\)
 botstart tester
 wait 3
 expect \[bot\] joined as tester
