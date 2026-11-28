@@ -52,14 +52,25 @@ public final class ScreenShake {
                 if (!Float.isFinite(radius) || radius <= 0 || radius > 64 || !Float.isFinite(intensity)
                         || intensity < 0 || intensity > 16 || !Float.isFinite(decay) || decay < 0
                         || hold < 0 || hold > 1800) return;
-                if (intensity == 0) { ACTIVE.remove(id); return; }
                 var tremor = ACTIVE.get(id);
+                if (intensity == 0) {
+                    if (tremor != null && uuid.equals(tremor.uuid)) ACTIVE.remove(id);
+                    return;
+                }
                 if (tremor == null || !uuid.equals(tremor.uuid)) {
                     tremor = new Tremor(uuid);
                     ACTIVE.put(id, tremor);
                 }
                 tremor.radius = radius;
                 tremor.decay = decay;
+                if (data.has("snapshot") && data.get("snapshot").getAsBoolean()) {
+                    float held = data.get("held").getAsFloat();
+                    if (!Float.isFinite(held) || held < 0 || held > 16) return;
+                    tremor.amount = intensity;
+                    tremor.hold = hold;
+                    tremor.held = held;
+                    return;
+                }
                 tremor.amount = Math.max(tremor.amount, intensity);
                 if (hold > 0) {
                     tremor.hold = Math.max(tremor.hold, hold);

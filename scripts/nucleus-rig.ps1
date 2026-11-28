@@ -44,7 +44,7 @@ function Add-NucleusRig($files, [string] $assets, [string] $sourceFile) {
     for ($index = 0; $index -lt 2; $index++) {
         $files["$assets/moddedmc/rigs/moddedmc/display/draconian_nucleus/$index.json"] = @{
             geometry = 'saintsdragons:block/draconian_nucleus'; animations = 'saintsdragons:block/draconian_nucleus'
-            texture = 'saintsdragons:textures/block/draconic_nucleus.png'; clip = 'idle'; transition_ticks = 0; author = 'Leon Saint'
+            texture = 'saintsdragons:textures/block/draconic_nucleus.png'; clip = 'idle'; transition_ticks = 0; translucent = $true; author = 'Leon Saint'
         } | ConvertTo-Json -Compress
     }
 }

@@ -397,6 +397,8 @@ struct Text {
     translate: String,
     text: String,
     with: Vec<Text>,
+    italic: Option<bool>,
+    bold: Option<bool>,
 }
 
 #[derive(Default, Deserialize)]
@@ -660,6 +662,8 @@ fn localized_text(content: &Text, lang: &HashMap<String, String>, name: &str) ->
         "fallback": text(content, lang, name),
         "name": name,
         "args": content.with.iter().map(|arg| localized_text(arg, lang, name)).collect::<Vec<_>>(),
+        "italic": content.italic,
+        "bold": content.bold,
     })
 }
 

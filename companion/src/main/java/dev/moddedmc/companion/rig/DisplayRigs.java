@@ -33,6 +33,7 @@ import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.OrderedSubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.Identifier;
@@ -54,6 +55,7 @@ public final class DisplayRigs {
     private static final DataTicket<Identifier> GEOMETRY = DataTicket.create("moddedmc_rig_geometry", Identifier.class);
     private static final DataTicket<Boolean> PREVIEW = DataTicket.create("moddedmc_rig_preview", Boolean.class);
     private static final DataTicket<Boolean> HIDE_GEOMETRY = DataTicket.create("moddedmc_rig_hidden", Boolean.class);
+    private static final DataTicket<Integer> EQUIPMENT = DataTicket.create("moddedmc_rig_equipment", Integer.class);
     private static final DataTicket<SeatFrame> SEATS = DataTicket.create("moddedmc_rig_seats", SeatFrame.class);
     private static final RigFrame HIDDEN = (pose, collector, camera) -> {};
     private static final Map<ItemDisplay, RigInstance> INSTANCES = new WeakHashMap<>();
@@ -117,6 +119,7 @@ public final class DisplayRigs {
             rigs = load(Minecraft.getInstance().getResourceManager(), models, animations);
             INSTANCES.clear();
             RiderSeats.clear();
+            RigLocators.clear();
         }
 
     }
@@ -211,7 +214,8 @@ public final class DisplayRigs {
     private record Definition(Identifier geometry, Identifier animations, Identifier texture, String clip,
                               float scale, float yOffset, float yawOffset, List<Identifier> hideParts,
                               Map<String, Identifier> textures, List<Seat> riderSeats, java.util.Optional<Identifier> previewGeometry, int transitionTicks,
-                              String reportBone, boolean mountedInventory) {
+                              String reportBone, boolean mountedInventory, List<Identifier> equipmentLayers,
+                              boolean translucent) {
         private static final Codec<Definition> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Identifier.CODEC.fieldOf("geometry").forGetter(Definition::geometry),
                 Identifier.CODEC.fieldOf("animations").forGetter(Definition::animations),
@@ -226,7 +230,9 @@ public final class DisplayRigs {
                 Identifier.CODEC.optionalFieldOf("preview_geometry").forGetter(Definition::previewGeometry),
                 Codec.intRange(0, 20).optionalFieldOf("transition_ticks", 3).forGetter(Definition::transitionTicks),
                 Codec.STRING.optionalFieldOf("report_bone", "").forGetter(Definition::reportBone),
-                Codec.BOOL.optionalFieldOf("mounted_inventory", false).forGetter(Definition::mountedInventory)
+                Codec.BOOL.optionalFieldOf("mounted_inventory", false).forGetter(Definition::mountedInventory),
+                Identifier.CODEC.listOf().optionalFieldOf("equipment_layers", List.of()).forGetter(Definition::equipmentLayers),
+                Codec.BOOL.optionalFieldOf("translucent", false).forGetter(Definition::translucent)
         ).apply(instance, Definition::new));
     }
 
@@ -253,6 +259,7 @@ public final class DisplayRigs {
         private CustomData appearanceData;
         private int mountId = -1;
         private boolean hidden;
+        private int equipment;
 
         private RigInstance(ItemDisplay display, RigRenderer renderer, boolean preview, boolean still) {
             this.owner = new WeakReference<>(display);
@@ -269,6 +276,7 @@ public final class DisplayRigs {
             var tag = data == null ? null : data.copyTag();
             mountId = tag == null ? -1 : tag.getIntOr("moddedmc:rig_mount", -1);
             hidden = tag != null && tag.getIntOr("moddedmc:rig_hidden", 0) != 0;
+            equipment = tag == null ? 0 : tag.getIntOr("moddedmc:rig_equipment", 0);
             clip = tag == null ? renderer.defaultClip : renderer.clips.getOrDefault(
                     tag.getStringOr("moddedmc:rig_clip", ""), renderer.defaultClip);
             texture = tag == null ? renderer.definition.texture() : renderer.textures.getOrDefault(
@@ -353,10 +361,11 @@ public final class DisplayRigs {
             if (rig.still) definition.previewGeometry().filter(modelCache.cache()::containsKey)
                     .ifPresent(geometry -> state.addGeckolibData(GEOMETRY, geometry));
             state.addGeckolibData(HIDE_GEOMETRY, !rig.preview && rig.hidden);
+            state.addGeckolibData(EQUIPMENT, rig.equipment);
             if (!rig.preview && (!definition.riderSeats().isEmpty() || !definition.reportBone().isEmpty()) && rig.mountId >= 0
                     && Minecraft.getInstance().level != null) {
                 Entity mount = Minecraft.getInstance().level.getEntity(rig.mountId);
-                if (mount != null && mount.isVehicle()) {
+                if (mount != null && (mount.isVehicle() || !definition.reportBone().isEmpty())) {
                     state.addGeckolibData(SEATS, new SeatFrame(display, mount, delta));
                 }
             }
@@ -380,15 +389,19 @@ public final class DisplayRigs {
                         pose.pushPose();
                         try {
                             RenderUtil.transformToBone(pose, bone);
-                            var point = pose.last().pose().transformPosition(
+                            // Java's passenger transform strips model scale before applying seat offsets.
+                            var transform = new org.joml.Matrix4f(pose.last().pose()).normalize3x3();
+                            var point = transform.transformPosition(
                                     new Vector3f(seat.x() / 16f, seat.y() / 16f, seat.z() / 16f));
+                            var up = transform.transformDirection(new Vector3f(0, 1, 0)).normalize();
                             Vec3 world = pass.cameraState().pos.add(point.x, point.y + seat.height(), point.z);
-                            positions[i] = RiderSeats.anchor(frame.mount(), frame.delta(), world, seat.maxAge());
+                            positions[i] = RiderSeats.anchor(frame.mount(), frame.delta(), world,
+                                    new Vec3(up.x, up.y, up.z), seat.maxAge());
                         } finally {
                             pose.popPose();
                         }
                     }
-                    RiderSeats.sample(frame.display(), frame.mount(), positions);
+                    if (frame.mount().isVehicle()) RiderSeats.sample(frame.display(), frame.mount(), positions);
                     if (!definition.reportBone().isEmpty()) {
                         var bone = pass.model().getBone(definition.reportBone()).orElse(null);
                         if (bone != null) {
@@ -398,6 +411,7 @@ public final class DisplayRigs {
                                 RenderUtil.transformToBone(pose, bone);
                                 var point = pose.last().pose().transformPosition(new Vector3f());
                                 Vec3 world = pass.cameraState().pos.add(point.x, point.y, point.z);
+                                RigLocators.sample(frame.display(), frame.mount(), definition.reportBone(), frame.delta(), world);
                                 PlayerActions.reportRigBone(frame.mount(), definition.reportBone(), world);
                             } finally {
                                 pose.popPose();
@@ -407,7 +421,16 @@ public final class DisplayRigs {
                 });
             }
             if (!Boolean.TRUE.equals(pass.getGeckolibData(HIDE_GEOMETRY))) {
-                super.submitRenderTasks(pass, collector, renderType);
+                super.submitRenderTasks(pass, collector, definition.translucent()
+                        ? RenderTypes.entityTranslucent(pass.getOrDefaultGeckolibData(TEXTURE, definition.texture()))
+                        : renderType);
+                int equipment = pass.getOrDefaultGeckolibData(EQUIPMENT, 0);
+                var layers = definition.equipmentLayers();
+                for (int i = 0; i < Math.min(layers.size(), 2); i++) {
+                    if ((equipment & (1 << i)) != 0) {
+                        super.submitRenderTasks(pass, collector, RenderTypes.entityCutout(layers.get(i)));
+                    }
+                }
             }
         }
 

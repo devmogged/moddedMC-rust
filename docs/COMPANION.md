@@ -200,6 +200,10 @@ the registered item's model dependencies. The server owns the display lease.
 
 For a GeckoLib body rig, numeric `moddedmc:rig_hidden` in custom data
 suppresses the body geometry while retaining animated rider-seat sampling.
+Optional rig definition `equipment_layers` lists up to two texture identifiers
+in saddle, chest order. The item's numeric `moddedmc:rig_equipment` bitmask
+selects the corresponding overlays (1 = saddle, 2 = chest). They use the same
+animated geometry as the body.
 
 ## Item display parts
 

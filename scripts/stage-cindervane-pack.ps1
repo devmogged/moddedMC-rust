@@ -130,6 +130,12 @@ foreach ($name in $species) {
     }
     if ($name -in @('cindervane','atroxiia','stegonaut')) {
         $rig.mounted_inventory = $true
+        $rig.equipment_layers = @()
+        foreach ($attachment in @('saddle','chest')) {
+            $path = "textures/entity/$name/${name}_${attachment}_layer.png"
+            $copies["$assets/$path"] = "$assets/$path"
+            $rig.equipment_layers += "saintsdragons:$path"
+        }
     }
     if ($name -eq 'raevyx') { $rig.report_bone = 'beamBone' }
     if ($name -eq 'volitans') { $rig.report_bone = 'breathBone' }

@@ -265,6 +265,29 @@ impl Effects {
         }
     }
 
+    pub fn player_afterimage(
+        self,
+        world: World<'_>,
+        entity: i32,
+        profile: u8,
+        origin: [f64; 3],
+        destination: [f64; 3],
+    ) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, player_afterimage)) else {
+            return false;
+        };
+        // SAFETY: table prefix checked and world borrowed for this call.
+        unsafe {
+            ((&raw const (*api).player_afterimage).read())(
+                world.raw(),
+                entity,
+                profile,
+                abi::Vec3(origin),
+                abi::Vec3(destination),
+            )
+        }
+    }
+
     pub fn require_encounter_display(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(offset_of!(abi::EffectsV1, stop_music))

@@ -1768,6 +1768,14 @@ pub struct EffectsV1 {
     pub experience_orb_value: unsafe extern "C" fn(EntityRef) -> u32,
     /// Bind native ammunition lifecycle callbacks after ArrowAmmoV1::bind.
     pub arrow_lifecycle: unsafe extern "C" fn(Reg, Str, ArrowTickFn, ArrowImpactFn) -> i32,
+    /// Player echo trail: profile 0 captures motion, profile 1 uses a fixed segment.
+    pub player_afterimage: unsafe extern "C" fn(
+        world: WorldRef,
+        entity: i32,
+        profile: u8,
+        origin: Vec3,
+        destination: Vec3,
+    ) -> bool,
 }
 
 pub type ArrowTickFn = unsafe extern "C" fn(WorldRef, EntityRef, bool);
@@ -1813,7 +1821,8 @@ fn effects_v1_layout() {
     assert_eq!(offset_of!(EffectsV1, mob_experience_reward), 200);
     assert_eq!(offset_of!(EffectsV1, experience_orb_value), 208);
     assert_eq!(offset_of!(EffectsV1, arrow_lifecycle), 216);
-    assert_eq!(size_of::<EffectsV1>(), 224);
+    assert_eq!(offset_of!(EffectsV1, player_afterimage), 224);
+    assert_eq!(size_of::<EffectsV1>(), 232);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
     assert_eq!(offset_of!(ParticleOptions, block_state), 20);

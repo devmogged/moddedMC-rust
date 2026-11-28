@@ -60,6 +60,7 @@ struct Rig {
     appearance: Option<Appearance>,
     mount_id: i32,
     hidden: bool,
+    equipment: u8,
 }
 
 struct Pose {
@@ -206,6 +207,7 @@ fn body_stack(
     appearance: Appearance,
     mount_id: i32,
     hidden: bool,
+    equipment: u8,
 ) -> Vec<u8> {
     let name = species.strip_prefix("baby_").unwrap_or(species);
     let clip = if species == "baby_mossback" {
@@ -225,6 +227,7 @@ fn body_stack(
             "moddedmc:rig_hidden".to_owned(),
             Value::Byte(i8::from(hidden)),
         ),
+        ("moddedmc:rig_equipment".to_owned(), Value::Int(i32::from(equipment))),
     ]);
     if let Some(texture) = appearance.texture(species) {
         custom.insert("moddedmc:rig_texture".to_owned(), Value::String(texture));
@@ -439,6 +442,11 @@ fn draw(
         });
     let mount_id = if grabbed { -1 } else { mob.id() };
     let hidden = species == "nulljaw" && crate::combat_nulljaw::cloaked(mob);
+    let equipment = if matches!(species, "cindervane" | "atroxiia" | "stegonaut") {
+        crate::taming::visual_equipment(mob)
+    } else {
+        0
+    };
     let refresh = {
         let mut all = RIGS.lock().unwrap_or_else(PoisonError::into_inner);
         let rigs = all.entry(mob.id()).or_default();
@@ -460,11 +468,12 @@ fn draw(
                 || species_changed
                 || rig.appearance.is_none()
                 || rig.mount_id != mount_id
+                || rig.equipment != equipment
                 || rig.hidden != hidden)
                 && displays.set_item(
                     world,
                     rig.ids[0],
-                    &body_stack(species, clip, appearance, mount_id, hidden),
+                    &body_stack(species, clip, appearance, mount_id, hidden, equipment),
                 )
             {
                 rig.clip = clip;
@@ -472,6 +481,7 @@ fn draw(
                 rig.appearance = Some(appearance);
                 rig.mount_id = mount_id;
                 rig.hidden = hidden;
+                rig.equipment = equipment;
             }
             if species_changed {
                 // A juvenile Cindervane has one display; its adult has five.
@@ -493,7 +503,7 @@ fn draw(
                         if rig.ids[i] == 0 || !displays.update(world, rig.ids[i], &description) {
                             let body;
                             let stack = if i == 0 {
-                                body = body_stack(species, clip, appearance, mount_id, hidden);
+                                body = body_stack(species, clip, appearance, mount_id, hidden, equipment);
                                 &body
                             } else {
                                 &STACKS[i]
@@ -508,6 +518,7 @@ fn draw(
                                 rig.appearance = Some(appearance);
                                 rig.mount_id = mount_id;
                                 rig.hidden = hidden;
+                                rig.equipment = equipment;
                             }
                         }
                         rig.frames[i] = description;
@@ -525,7 +536,7 @@ fn draw(
             let clip = select(&mut pose);
             crate::audio::tick_clip(world, mob, species, view, clip, tick_count());
             let appearance = Appearance::load(mob);
-            let body = body_stack(species, clip, appearance, mount_id, hidden);
+            let body = body_stack(species, clip, appearance, mount_id, hidden, equipment);
             let mut ids = [0; PARTS];
             for (i, description) in descriptions.iter().enumerate() {
                 if let Some(id) =
@@ -550,6 +561,7 @@ fn draw(
                 appearance: Some(appearance),
                 mount_id,
                 hidden,
+                equipment,
             });
             true
         }
@@ -693,6 +705,7 @@ mod tests {
             Appearance::default(),
             42,
             false,
+            3,
         ))
         .unwrap();
         assert_eq!(stack["id"], Value::String(MODELS[0].0.to_owned()));
@@ -707,6 +720,7 @@ mod tests {
             Value::String("animation.cindervane.takeoff".to_owned())
         );
         assert_eq!(custom["moddedmc:rig_mount"], Value::Int(42));
+        assert_eq!(custom["moddedmc:rig_equipment"], Value::Int(3));
     }
 
     #[test]
