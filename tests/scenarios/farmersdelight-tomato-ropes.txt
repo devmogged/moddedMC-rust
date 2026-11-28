@@ -1,0 +1,104 @@
+# A Survival player hangs rope, grows tomatoes up it, and picks fruit without losing the rope.
+mods target\mods\farmersdelight.mmc
+start
+expect registered content block farmersdelight:onions
+cmd forceload add 1024 1024
+botstart tester
+wait 4
+cmd gamemode spectator tester
+cmd tp tester 1025.5 300 1024.5
+wait 3
+cmd gamerule minecraft:random_tick_speed 0
+cmd time set noon
+cmd fill 1024 299 1024 1030 299 1030 minecraft:dirt
+cmd setblock 1027 299 1025 minecraft:farmland[moisture=7]
+cmd setblock 1028 299 1025 minecraft:water
+cmd setblock 1027 305 1025 minecraft:stone
+cmd gamemode survival tester
+cmd tp tester 1025.5 300 1024.5
+wait 1
+cmd item replace entity tester hotbar.0 with farmersdelight:rope 4
+bot use 1027 305 1025 down
+wait 0.5
+cmd execute if block 1027 304 1025 farmersdelight:rope
+wait 0.5
+expect Test passed
+cmd gamemode adventure tester
+wait 0.25
+bot use 1027 304 1025 north
+await-cmd 5 Test passed && execute if block 1027 303 1025 minecraft:air
+cmd clear tester farmersdelight:rope 0
+wait 0.5
+expect Found 3 matching item
+cmd gamemode survival tester
+wait 0.25
+cmd setblock 1027 303 1025 minecraft:stone
+bot use 1027 304 1025 north
+await-cmd 5 Test passed && execute if block 1027 304 1024 minecraft:air
+cmd clear tester farmersdelight:rope 0
+wait 0.5
+expect Found 3 matching item
+cmd setblock 1027 303 1025 minecraft:air
+bot use 1027 304 1025 north
+wait 0.5
+bot use 1027 304 1025 north
+wait 0.5
+bot use 1027 304 1025 north
+wait 0.5
+cmd execute if block 1027 301 1025 farmersdelight:rope
+wait 0.5
+expect Test passed
+cmd clear tester farmersdelight:rope 0
+wait 0.5
+expect No items were found
+cmd item replace entity tester hotbar.0 with farmersdelight:tomato_seeds
+bot use 1027 299 1025 up
+wait 0.5
+cmd execute if block 1027 300 1025 farmersdelight:budding_tomatoes[age=0]
+wait 0.5
+expect Test passed
+# The release harvests a ripe vine on a normal click. Secondary use reaches Bone Meal.
+cmd setblock 1027 300 1025 farmersdelight:tomatoes[age=3]
+await-cmd 5 Test passed && execute if block 1027 300 1025 farmersdelight:tomatoes[age=3]
+cmd item replace entity tester hotbar.0 with minecraft:bone_meal
+bot input sneak
+wait 0.25
+bot use 1027 300 1025 north
+await-cmd 5 Test passed && execute if block 1027 301 1025 farmersdelight:tomatoes_on_rope[age=0]
+bot input none
+await-cmd 5 Test passed && execute if block 1027 300 1025 farmersdelight:tomatoes[age=3]
+cmd clear tester minecraft:bone_meal 0
+wait 0.5
+expect No items were found
+cmd gamerule minecraft:random_tick_speed 4096
+cmd tick sprint 160
+wait 10
+cmd gamerule minecraft:random_tick_speed 0
+cmd execute if block 1027 302 1025 farmersdelight:tomatoes_on_rope[age=3]
+wait 0.5
+expect Test passed
+await-cmd 5 Test passed && execute if block 1027 303 1025 farmersdelight:tomatoes_on_rope[age=3]
+await-cmd 5 Test passed && execute if block 1027 304 1025 farmersdelight:rope
+bot use 1027 302 1025 north
+wait 0.5
+cmd execute if block 1027 302 1025 farmersdelight:tomatoes_on_rope[age=0]
+wait 0.5
+expect Test passed
+await-cmd 5 "farmersdelight:tomato" && execute positioned 1027.5 302 1025.5 as @e[type=minecraft:item,distance=..4] run data get entity @s Item.id
+cmd setblock 1027 302 1025 minecraft:air
+wait 0.5
+cmd execute if block 1027 302 1025 farmersdelight:rope
+wait 0.5
+expect Test passed
+await-cmd 5 Test passed && execute if block 1027 303 1025 farmersdelight:rope
+bot quit
+stop
+start
+expect registered content block farmersdelight:rope
+cmd forceload add 1024 1024
+await-cmd 10 Test passed && execute if block 1027 301 1025 farmersdelight:tomatoes_on_rope
+await-cmd 10 Test passed && execute if block 1027 302 1025 farmersdelight:rope
+cmd setblock 1027 301 1025 minecraft:stone
+wait 0.5
+await-cmd 5 Test passed && execute if block 1027 301 1025 minecraft:stone
+stop

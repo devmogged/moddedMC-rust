@@ -1,0 +1,46 @@
+# Real motor output from source-default FE storage, extension and redstone.
+mods target\mods\create.mmc target\mods\create-new-age.mmc
+start
+expect registered content block create_new_age:basic_motor \(6 states\)
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2430.5 102 2430.5
+wait 2
+cmd fill 2427 99 2427 2437 99 2437 minecraft:stone
+cmd fill 2427 100 2427 2437 104 2437 minecraft:air
+cmd setblock 2430 100 2430 create_new_age:basic_motor[facing=east]
+cmd setblock 2431 100 2430 create:shaft[axis=x]
+cmd setblock 2429 100 2430 create_new_age:basic_motor_extension[facing=east]
+wait 1
+cmd data merge block 2429 100 2430 {ScrollValue:200,stressMultiplier:2.0f}
+cmd data merge block 2430 100 2430 {energy:80000L,ScrollValue:-16,needsPower:0b}
+wait 1
+cmd new_age_state 2430 100 2430
+wait 0.5
+expect new_age_kinetics 2430 100 2430 rpm=-16(?:\.0)? .*overstressed=false
+cmd data get block 2430 100 2430 actualStress
+wait 0.5
+expect block data: 1024(?:\.0)?f
+cmd setblock 2430 101 2430 minecraft:redstone_block
+wait 1
+cmd new_age_state 2430 100 2430
+wait 0.5
+expect new_age_kinetics 2430 100 2430 rpm=0(?:\.0)? .*overstressed=false
+cmd setblock 2430 101 2430 minecraft:air
+wait 1
+cmd save-all flush
+stop
+start
+botstart tester
+wait 4
+cmd new_age_state 2430 100 2430
+wait 0.5
+expect new_age_kinetics 2430 100 2430 rpm=-16(?:\.0)? .*overstressed=false
+cmd data merge block 2430 100 2430 {energy:0L}
+wait 1
+cmd new_age_state 2430 100 2430
+wait 0.5
+expect new_age_kinetics 2430 100 2430 rpm=0(?:\.0)? .*overstressed=false
+reject (?i)panicked|trapped|ERROR
+stop

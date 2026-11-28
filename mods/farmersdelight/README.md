@@ -6,6 +6,9 @@ revision `dd8b9b0` (MIT). All included models, textures, recipes and loot
 tables come from that version's source repository. The original license is
 included as `LICENSE.md`.
 
+The hanging tomato model uses default face shading on 26.3 so the original
+green foliage and red fruit are visible on the port's block carrier.
+
 ## Implemented
 
 - All six crop crates: carrot, potato, beetroot, cabbage, tomato and onion.
@@ -20,6 +23,12 @@ included as `LICENSE.md`.
   and tomato seeds in farmland. The crops use scheduled random ticks and raw
   light, with rice forming a second block and budding tomatoes becoming a
   fruiting vine. Picking a ripe vine drops tomatoes and resets its age.
+- Craft rope from straw, hang it below a block, and extend the column downward
+  by using more rope on it. Fruiting tomatoes can climb three sections of rope.
+  Sneak-use bone meal to advance a ripe vine into the rope above. Harvest
+  hanging fruit by right-clicking the vine. Removing a hanging vine leaves
+  its rope behind when the position is empty. A block placed in the vine's
+  position takes precedence over the deferred rope restoration.
 - The released recipes for packing and unpacking the cabbage, tomato and
   onion crates and rice bag, and for turning rice panicles into rice.
 - Original block models, textures, loot tables and axe mineability tags.
@@ -69,11 +78,13 @@ recorded nutrition and saturation modifiers into 26.3 food components.
 
 ## Remaining behavior
 
-Wild crop acquisition and cultivation on ropes are pending. Straw harvesting,
-bark extraction, cooking, prepared foods, tools, decorations and most loot
-are still missing.
+Wild crop acquisition, rope connections, bell ringing, reeling and rope
+configuration remain open. Straw harvesting, bark extraction, cooking,
+prepared foods, tools, decorations and most loot are still missing.
 The original 1.3.4 NeoForge server confirmed mature onions, cabbages,
 rice and rooted tomatoes, including the rice panicle's light threshold.
 Run `tests/scenarios/farmersdelight-crop-growth.txt` to exercise the port's
-planting, growth, harvesting and persistence on the 26.3 server. See
+planting, growth, harvesting and persistence on the 26.3 server. Run
+`tests/scenarios/farmersdelight-tomato-ropes.txt` for vertical rope
+placement, bone meal, hanging fruit, and restart persistence. See
 `docs/ws/buja.md` for the earlier milestones.

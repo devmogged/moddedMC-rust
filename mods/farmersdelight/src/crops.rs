@@ -1,3 +1,5 @@
+mod ropes;
+
 use std::{collections::HashMap, sync::OnceLock};
 
 use moddedmc_api::{
@@ -81,7 +83,9 @@ struct States {
     crops: HashMap<u32, Crop>,
     by_age: [[u32; 8]; NAMES.len()],
     rice_supporting: [u32; 4],
+    unripe_ropelogged_tomato: Option<u32>,
     farmland: [Option<u32>; 8],
+    rope: [Option<u32>; 2],
     air: u32,
 }
 
@@ -126,9 +130,15 @@ fn states() -> Option<&'static States> {
             crops,
             by_age,
             rice_supporting,
+            unripe_ropelogged_tomato: content
+                .state("farmersdelight:tomatoes[age=0,ropelogged=true]"),
             farmland: std::array::from_fn(|i| {
                 content.state(&format!("minecraft:farmland[moisture={i}]"))
             }),
+            rope: [
+                content.state("farmersdelight:rope[waterlogged=false]"),
+                content.state("farmersdelight:rope[waterlogged=true]"),
+            ],
             air: content.state("minecraft:air").unwrap_or_default(),
         }
     }))
@@ -138,9 +148,11 @@ pub fn start(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_random_tick()?;
     content.require_extension(WorldExtension::RawBrightness)?;
     content.require_extension(WorldExtension::DescribeState)?;
+    content.require_extension(WorldExtension::CompareState)?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::VanillaItemUse)?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
+    interaction.require_extension(InteractionExtension::PlaceHeldBlock)?;
     let _ = INTERACTION.set(interaction);
     let _ = FLUIDS.set(fluid_world::require()?);
     let _ = TAGS.set(tags::require()?);
@@ -150,6 +162,7 @@ pub fn start(content: Content) -> Result<(), InterfaceUnavailable> {
 }
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    ropes::register(content, registry)?;
     for (kind, name) in [
         "Onions",
         "Cabbages",
@@ -171,6 +184,8 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
                 properties,
                 physical: if kind == RICE {
                     "minecraft:small_dripleaf[waterlogged=true]"
+                } else if kind == HANGING {
+                    "minecraft:weeping_vines_plant"
                 } else {
                     "minecraft:wheat"
                 },
@@ -371,6 +386,9 @@ fn random_tick(world: World<'_>, pos: Pos, state: u32) {
     if rand::rng().random_range(0..chance) == 0 {
         grow(world, pos, crop, 1, ids);
     }
+    if matches!(crop.kind, TOMATO | HANGING) {
+        ropes::climb(world, pos, crop.kind, ids);
+    }
 }
 
 fn grow(world: World<'_>, pos: Pos, crop: Crop, amount: u8, ids: &States) -> bool {
@@ -424,7 +442,8 @@ fn grow(world: World<'_>, pos: Pos, crop: Crop, amount: u8, ids: &States) -> boo
 }
 
 fn bonemeal(args: &mut UseOnBlock<'_>) -> UseResult {
-    if args.item != "minecraft:bone_meal" {
+    // Pumpkin exposes vanilla item keys without the default namespace.
+    if !matches!(args.item, "bone_meal" | "minecraft:bone_meal") {
         return UseResult::Pass;
     }
     let Some(ids) = states() else {
@@ -433,6 +452,15 @@ fn bonemeal(args: &mut UseOnBlock<'_>) -> UseResult {
     let Some(&crop) = at(args.world, args.position).and_then(|state| ids.crops.get(&state)) else {
         return UseResult::Pass;
     };
+    if matches!(crop.kind, TOMATO | HANGING) {
+        if !ropes::feed(args.world, args.position, crop, ids) {
+            return UseResult::Pass;
+        }
+        if !args.creative {
+            args.stack.shrink(1);
+        }
+        return UseResult::Success;
+    }
     if crop.kind == RICE
         && at(args.world, offset(args.position, 0, 1, 0))
             .and_then(|state| ids.crops.get(&state))
@@ -443,7 +471,6 @@ fn bonemeal(args: &mut UseOnBlock<'_>) -> UseResult {
     let amount = match crop.kind {
         RICE | BUDDING => rand::rng().random_range(1..=4),
         PANICLES => rand::rng().random_range(2..=5) / 3,
-        TOMATO | HANGING => rand::rng().random_range(2..=5) / 2,
         _ => rand::rng().random_range(2..=5),
     };
     if !grow(args.world, args.position, crop, amount, ids) && crop.kind != RICE {
@@ -459,7 +486,10 @@ fn harvest(args: &mut UseBlock<'_>) -> BlockUseResult {
     let (Some(ids), Some(stacks)) = (states(), STACKS.get()) else {
         return BlockUseResult::Pass;
     };
-    let Some(&crop) = at(args.world, args.position).and_then(|state| ids.crops.get(&state)) else {
+    if ids.rope.contains(&Some(args.state)) {
+        return ropes::extend(args, ids);
+    }
+    let Some(&crop) = ids.crops.get(&args.state) else {
         return BlockUseResult::Pass;
     };
     if !matches!(crop.kind, TOMATO | HANGING) || crop.age != 3 {
@@ -467,6 +497,14 @@ fn harvest(args: &mut UseBlock<'_>) -> BlockUseResult {
     }
     if args.with_item {
         return BlockUseResult::TryEmptyHand;
+    }
+    let unripe = if crop.kind == TOMATO && crop.alternate {
+        ids.unripe_ropelogged_tomato
+    } else {
+        Some(ids.by_age[crop.kind][0])
+    };
+    if !unripe.is_some_and(|state| args.world.compare_state(args.position, args.state, state)) {
+        return BlockUseResult::Consume;
     }
     let mut rng = rand::rng();
     let count = rng.random_range(1..=2);
@@ -479,13 +517,6 @@ fn harvest(args: &mut UseBlock<'_>) -> BlockUseResult {
         let data = fastnbt::to_bytes(&serde_json::json!({ "id": item, "count": count })).ok()?;
         stacks.spawn(args.world, position, [0., 0.1, 0.], &data)
     };
-    if args
-        .world
-        .write(&[update(args.position, ids.by_age[crop.kind][0])])
-        != 1
-    {
-        return BlockUseResult::Fail;
-    }
     drop("farmersdelight:tomato", count);
     if rng.random_bool(0.05) {
         drop("farmersdelight:rotten_tomato", 1);
@@ -507,7 +538,17 @@ fn harvest(args: &mut UseBlock<'_>) -> BlockUseResult {
 fn check_support(world: World<'_>, _: u64, events: &[ContentEvent]) {
     let Some(ids) = states() else { return };
     for event in events {
+        if event.reason == moddedmc_api::abi::STATE_CHANGED {
+            ropes::restore_after_break(world, event, ids);
+        }
         if event.reason != moddedmc_api::abi::NEIGHBOR_CHANGED {
+            continue;
+        }
+        if ids.rope[1] == Some(event.state)
+            && at(world, event.position) == Some(event.state)
+            && let Some(fluids) = FLUIDS.get()
+        {
+            fluids.schedule_default_tick(world, event.position, "minecraft:water");
             continue;
         }
         let Some(previous) = ids.crops.get(&event.state) else {

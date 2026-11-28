@@ -2793,6 +2793,15 @@ pub struct SavedDataV1 {
     pub write: unsafe extern "C" fn(world: WorldRef, key: u64, value: Str) -> bool,
 }
 
+/// Append-only extension of saved_data v1. The base prefix is unchanged.
+#[repr(C)]
+pub struct SavedDataV1Commit {
+    pub base: SavedDataV1,
+    /// Replace a value and synchronously persist the save snapshot. False leaves the
+    /// previous in-memory value intact. Does not commit chunk or player data.
+    pub commit: unsafe extern "C" fn(world: WorldRef, key: u64, value: Str) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 mod saved_data_layout {
     use super::*;
@@ -2805,6 +2814,9 @@ mod saved_data_layout {
         assert_eq!(offset_of!(SavedDataV1, read), 16);
         assert_eq!(offset_of!(SavedDataV1, write), 24);
         assert_eq!(size_of::<SavedDataV1>(), 32);
+        assert_eq!(offset_of!(SavedDataV1Commit, base), 0);
+        assert_eq!(offset_of!(SavedDataV1Commit, commit), 32);
+        assert_eq!(size_of::<SavedDataV1Commit>(), 40);
     }
 }
 

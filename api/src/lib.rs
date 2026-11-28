@@ -142,20 +142,8 @@ unsafe fn require_interface<T>(
     version: u32,
 ) -> Result<&'static T, InterfaceUnavailable> {
     // SAFETY: forwarded from the caller; the full table size is required.
-    unsafe { require_interface_prefix(name, version, size_of::<T>()) }
-}
-
-/// # Safety
-/// T must be the published table for this name/version, starting with a usize size. Fields past
-/// `min_size` are appended extensions; read them only after checking the table's size.
-unsafe fn require_interface_prefix<T>(
-    name: &'static str,
-    version: u32,
-    min_size: usize,
-) -> Result<&'static T, InterfaceUnavailable> {
-    // SAFETY: forwarded from the caller.
-    let table = unsafe { InterfacePrefix::<T>::require(name, version, min_size)? };
-    // SAFETY: the caller identifies T and checks the fields in use.
+    let table = unsafe { InterfacePrefix::<T>::require(name, version, size_of::<T>())? };
+    // SAFETY: the caller identifies T and the size check covers the whole table.
     Ok(unsafe { &*table.ptr })
 }
 

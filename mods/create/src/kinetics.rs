@@ -862,16 +862,19 @@ impl Kinetics {
         self.bes.get(&pos).map(|be| be.kind)
     }
 
-    /// Changed block entities since the last call, for saving and rendering.
-    pub fn drain_dirty(&mut self) -> Vec<(Pos, Be)> {
-        let mut dirty = Vec::new();
-        for (pos, be) in &mut self.bes {
-            if be.dirty {
-                be.dirty = false;
-                dirty.push((*pos, be.clone()));
-            }
+    /// Changed block entities awaiting a successful save.
+    pub fn dirty_snapshots(&self) -> Vec<(Pos, Be)> {
+        self.bes
+            .iter()
+            .filter(|(_, be)| be.dirty)
+            .map(|(&pos, be)| (pos, be.clone()))
+            .collect()
+    }
+
+    pub fn finish_save(&mut self, pos: Pos, saved: bool) {
+        if saved && let Some(be) = self.bes.get_mut(&pos) {
+            be.dirty = false;
         }
-        dirty
     }
 
     /// A block entity created by placement or loaded with its saved fields.
@@ -2104,6 +2107,20 @@ mod tests {
 
     const fn pos(x: i32, y: i32, z: i32) -> Pos {
         Pos { x, y, z }
+    }
+
+    #[test]
+    fn failed_save_remains_pending_until_success() {
+        let mut kinetics = Kinetics::default();
+        let site = pos(0, 0, 0);
+        let mut be = Be::new(Kind::Shaft(X));
+        be.dirty = true;
+        kinetics.insert(site, be);
+        assert_eq!(kinetics.dirty_snapshots().len(), 1);
+        kinetics.finish_save(site, false);
+        assert_eq!(kinetics.dirty_snapshots().len(), 1);
+        kinetics.finish_save(site, true);
+        assert!(kinetics.dirty_snapshots().is_empty());
     }
 
     #[derive(Default)]

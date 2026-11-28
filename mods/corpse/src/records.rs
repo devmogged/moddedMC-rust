@@ -165,6 +165,19 @@ impl Grave {
         self.append_overflow(old)
     }
 
+    /// Reserve enough page ids to put every failed drop back without overflowing.
+    pub fn can_restore_spill(&self) -> bool {
+        let count = self
+            .pages
+            .iter()
+            .map(|page| page.slots.len())
+            .sum::<usize>();
+        i32::try_from(count.div_ceil(PAGE_SLOTS))
+            .ok()
+            .and_then(|pages| self.next_page.checked_add(pages))
+            .is_some()
+    }
+
     pub fn append_overflow(&mut self, stacks: Vec<ByteArray>) -> Option<()> {
         // Existing pages can be open elsewhere. Only new pages receive new stacks.
         for slots in stacks.chunks(PAGE_SLOTS) {
@@ -201,6 +214,28 @@ pub struct Archive {
 }
 
 impl Archive {
+    /// Publish a tombstone before spawning anything. A restarted server cannot recover
+    /// a claimed grave, even if its old carrier still exists on disk.
+    /// Chunk saves are independent: a crash before the spawned entities persist can
+    /// lose the claimed items. Older hosts return None and retain the legacy spill path.
+    pub fn claim_spill(
+        &mut self,
+        id: i64,
+        position: [f64; 3],
+        commit: impl FnOnce(&Self) -> Option<bool>,
+    ) -> bool {
+        let Some(grave) = self.get_mut(id).filter(|grave| grave.present) else {
+            return false;
+        };
+        grave.items.clear();
+        grave.pages.clear();
+        grave.overflow.clear();
+        grave.present = false;
+        grave.pending = false;
+        grave.body_position = position;
+        commit(self).unwrap_or(true)
+    }
+
     pub fn get(&self, id: i64) -> Option<&Grave> {
         let index = self
             .deaths
@@ -215,5 +250,70 @@ impl Archive {
             .binary_search_by_key(&id, |grave| grave.id)
             .ok()?;
         Some(&mut self.deaths[index])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture() -> Archive {
+        let item = SavedStack::new(0, &[1, 2]);
+        Archive {
+            next_id: 1,
+            deaths: vec![Grave {
+                id: 1,
+                actor_uuid: blob(&[1; 16]),
+                player_uuid: blob(&[2; 16]),
+                owner: "player".into(),
+                dimension: "minecraft:overworld".into(),
+                position: [0.0; 3],
+                body_position: [0.0; 3],
+                yaw: 0.0,
+                created_at: 0,
+                recorded: true,
+                profile: blob(&[]),
+                pending: true,
+                present: true,
+                items: vec![item.clone()],
+                original: vec![item],
+                overflow: vec![blob(&[3])],
+                next_page: 1,
+                pages: vec![OverflowPage {
+                    id: 1,
+                    slots: vec![blob(&[4])],
+                }],
+            }],
+        }
+    }
+
+    #[test]
+    fn spill_claim_persists_an_unrecoverable_record_before_drops() {
+        let mut archive = fixture();
+        let mut persisted = None;
+        assert!(archive.claim_spill(1, [1.0; 3], |claimed| {
+            persisted = Some(fastnbt::to_bytes(claimed).unwrap());
+            Some(true)
+        }));
+        let mut saved: Archive = fastnbt::from_bytes(&persisted.unwrap()).unwrap();
+        let grave = saved.get(1).unwrap();
+        assert!(grave.is_empty());
+        assert!(!grave.present);
+        assert!(!grave.pending);
+        assert_eq!(grave.body_position, [1.0; 3]);
+        assert_eq!(grave.original[0].bytes(), vec![1, 2]);
+        assert!(!saved.claim_spill(1, [1.0; 3], |_| panic!("must not replay a claim")));
+    }
+
+    #[test]
+    fn failed_claim_blocks_drops_but_old_host_allows_legacy_spill() {
+        let mut archive = fixture();
+        let durable = fastnbt::to_bytes(&archive).unwrap();
+        assert!(!archive.claim_spill(1, [1.0; 3], |_| Some(false)));
+        // The caller discards the attempted replacement on failure.
+        let mut reloaded: Archive = fastnbt::from_bytes(&durable).unwrap();
+        assert!(reloaded.get(1).unwrap().present);
+        assert!(!reloaded.get(1).unwrap().is_empty());
+        assert!(reloaded.claim_spill(1, [1.0; 3], |_| None));
     }
 }

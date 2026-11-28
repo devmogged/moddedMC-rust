@@ -1,0 +1,50 @@
+# Real hopper input feeds a contiguous rod and vent; check persisted heat/fuel.
+mods target\mods\create.mmc target\mods\create-new-age.mmc
+start
+expect registered content block create_new_age:reactor_rod \(6 states\)
+expect registered content block create_new_age:reactor_fuel_acceptor \(6 states\)
+expect registered content block create_new_age:reactor_heat_vent \(6 states\)
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2470.5 102 2468.5
+wait 2
+cmd fill 2467 99 2467 2477 99 2477 minecraft:stone
+cmd fill 2467 100 2467 2477 105 2477 minecraft:air
+cmd setblock 2470 100 2470 create_new_age:reactor_fuel_acceptor[facing=east]
+cmd setblock 2471 100 2470 create_new_age:reactor_rod[axis=x,lit=false]
+cmd setblock 2472 100 2470 create_new_age:reactor_heat_vent[facing=east]
+cmd setblock 2473 100 2470 create_new_age:heat_pipe
+cmd setblock 2470 101 2470 minecraft:hopper[facing=down]
+wait 1
+cmd data merge block 2470 101 2470 {Items:[{Slot:0b,id:"create_new_age:nuclear_fuel",count:1}]}
+wait 3
+cmd data get block 2471 100 2470 fuel
+wait 0.5
+expect block data: 28[0-9]{3}$
+cmd new_age_state 2471 100 2470
+wait 0.5
+expect new_age_state 2471 100 2470 create_new_age:reactor_rod\[(?=.*lit=true).*\]
+cmd data get block 2472 100 2470 heat
+wait 0.5
+expect block data: [1-9][0-9]*(?:\.[0-9]+)?f$
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+cmd data get block 2471 100 2470 fuel
+wait 0.5
+expect block data: 2[0-9]{4}$
+cmd data get block 2472 100 2470 heat
+wait 0.5
+expect block data: [1-9][0-9]*(?:\.[0-9]+)?f$
+cmd setblock 2470 101 2470 minecraft:air
+cmd setblock 2470 100 2470 minecraft:air
+cmd data merge block 2471 100 2470 {fuel:0}
+wait 1
+cmd new_age_state 2471 100 2470
+wait 0.5
+expect new_age_state 2471 100 2470 create_new_age:reactor_rod\[(?=.*lit=false).*\]
+reject (?i)panicked|trapped|ERROR
+stop

@@ -539,6 +539,14 @@ and contains:
   return false for invalid input or a payload larger than `MAX_SAVED_DATA_BYTES` (8 MiB).
   No borrowed pointer is retained. Data is scoped by the mod id associated with its
   registration handle; another mod cannot accidentally register the same persistent key.
+- Appended optional `commit(WorldRef, u64 handle, Str bytes) -> bool`:
+  synchronously replace the value and persist the complete save-global snapshot using
+  the same atomic file replacement as inventory transactions. A failed commit leaves
+  the previous in-memory value intact. SDK `SavedData::commit` returns `None` on
+  hosts with only the original table, and `Some(false)` on failure. This is a
+  durable claim for effects that must not be replayed (e.g. corpse item spills);
+  it does not atomically commit chunk entities or player inventories. A crash after
+  the claim but before those effects are persisted can lose them.
 
 The payload is opaque bytes. Mods can use named-root binary NBT, JSON or their own stable
 encoding. The host stores owner-qualified keys in a save-global snapshot at

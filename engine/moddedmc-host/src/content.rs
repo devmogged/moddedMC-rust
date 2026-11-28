@@ -645,6 +645,7 @@ struct WorldState {
     displays: HashMap<BlockPos, Overlay>,
     rotation: HashMap<BlockPos, (u8, f32)>,
     animations: HashMap<BlockPos, String>,
+    door_motions: HashMap<BlockPos, content_doors::Motion>,
 }
 
 struct Overlay {
@@ -2486,6 +2487,7 @@ fn observe(world: &World, pos: BlockPos, change: Change) {
             {
                 w.rotation.remove(&pos);
                 w.animations.remove(&pos);
+                w.door_motions.remove(&pos);
                 if let Some(owner) = owner(old) {
                     w.events
                         .push((owner, event(pos, old, BlockStateId::AIR, abi::UNLOADED)));
@@ -2527,6 +2529,13 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
     }
     let mut worlds = lock(&WORLDS);
     let w = worlds.entry(world.uuid).or_default();
+    if reason != abi::NEIGHBOR_CHANGED {
+        if runtime_block(state.to_block().id).is_some_and(|block| block.sliding_door) {
+            content_doors::track_motion(&mut w.door_motions, pos, old, state, state.to_block());
+        } else if runtime_block(old.to_block().id).is_some_and(|block| block.sliding_door) {
+            w.door_motions.remove(&pos);
+        }
+    }
     if after.is_some() {
         w.blocks.insert(pos, state);
         if Block::from_state_id(old) != Block::from_state_id(state) {
@@ -2572,10 +2581,27 @@ pub fn tick(server: &Arc<Server>, time: u64) {
     }
     for world in server.worlds.load().iter() {
         let mut events: BTreeMap<usize, Vec<ContentEvent>> = BTreeMap::new();
+        let mut closed_doors = Vec::new();
         if let Some(w) = lock(&WORLDS).get_mut(&world.uuid) {
             for (owner, event) in w.events.drain(..) {
                 events.entry(owner).or_default().push(event);
             }
+            if server.tick_rate_manager.runs_normally() {
+                w.door_motions.retain(|&pos, motion| {
+                    if !motion.tick() {
+                        return true;
+                    }
+                    if !motion.open
+                        && let Some(&state) = w.blocks.get(&pos)
+                    {
+                        closed_doors.push((pos, state));
+                    }
+                    false
+                });
+            }
+        }
+        for (pos, state) in closed_doors {
+            content_doors::finish_close(world, pos, state);
         }
         for (owner, callback) in &runtime.ticks {
             let events = events.get(owner).map_or(&[][..], Vec::as_slice);

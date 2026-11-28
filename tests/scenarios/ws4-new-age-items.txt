@@ -1,8 +1,8 @@
 # Create: New Age 1.2.0+mc1.21.1 passive items and nuclear tags.
 # Verify custom item identities and restart persistence; live machines are not claimed.
-mods target\mods\create-new-age.mmc
+mods target\mods\create.mmc target\mods\create-new-age.mmc
 start
-expect Loaded built-in datapack 'mod/create-new-age': 14 recipe\(s\), 12 loot table\(s\), 9 tag\(s\)
+expect Loaded built-in datapack 'mod/create-new-age': 30 recipe\(s\), 33 loot table\(s\), 12 tag\(s\)
 botstart tester
 wait 3
 expect \[bot\] joined as tester

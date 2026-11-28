@@ -3,10 +3,10 @@
 use std::ffi::c_void;
 
 use crate::{
-    InterfaceUnavailable, RegistrationError, Registry, abi, require_interface,
-    require_interface_prefix,
+    InterfacePrefix, InterfaceUnavailable, RegistrationError, Registry, abi, require_interface,
 };
 
+pub mod create_fluid_pumps;
 pub mod create_kinetics;
 
 /// Reborrow a host world passed across a synchronous cross-mod service.
@@ -65,14 +65,17 @@ pub unsafe fn require<T>(
     unsafe { require_interface(name, version) }
 }
 
-/// Require only the published prefix, then size-check optional appended fields.
+/// Require only the published prefix, returning its raw pointer and advertised byte size.
+/// Check each field's complete extent before reading it using a raw field pointer.
 /// # Safety
-/// T must be the exact repr(C) type for the named service.
+/// T must be the exact repr(C) type for the named service, beginning with a usize size.
+/// Do not create a reference to T unless the returned size covers all of T.
 pub unsafe fn require_prefix<T>(
     name: &'static str,
     version: u32,
     min_size: usize,
-) -> Result<&'static T, InterfaceUnavailable> {
+) -> Result<(*const T, usize), InterfaceUnavailable> {
     // SAFETY: the caller promises T matches the published service ABI.
-    unsafe { require_interface_prefix(name, version, min_size) }
+    let table = unsafe { InterfacePrefix::<T>::require(name, version, min_size)? };
+    Ok((table.ptr, table.size))
 }

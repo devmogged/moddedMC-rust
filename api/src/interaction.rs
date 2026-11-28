@@ -955,6 +955,8 @@ impl Interaction {
         reg: &mut Registry<'_>,
         callback: Use,
     ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::VanillaItemUse)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
         if VANILLA_USE.set(callback).is_err() {
             return Err(RegistrationError::DuplicateId);
         }
@@ -1138,5 +1140,27 @@ impl Stack<'_> {
         }
         // SAFETY: the stack is live and the bytes are borrowed for the call.
         unsafe { ((&raw const (*self.api.ptr).stack_write).read())(self.raw, abi::Str::new(stack)) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn original_interaction_table_rejects_vanilla_registration() {
+        let interaction = Interaction(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: abi::INTERACTION_V1_BASE_SIZE,
+        });
+        let mut reg = Registry {
+            reg: std::ptr::null_mut(),
+            _call: PhantomData,
+        };
+        assert_eq!(
+            interaction.on_vanilla_use_on_block(&mut reg, |_| UseResult::Pass),
+            Err(RegistrationError::InvalidDefinition)
+        );
+        assert!(VANILLA_USE.get().is_none());
     }
 }

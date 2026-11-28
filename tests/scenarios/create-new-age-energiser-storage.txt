@@ -1,0 +1,43 @@
+# Generated FE reaches an actual energiser storage and respects its capacity.
+# Transported-item conversion is deliberately not claimed by this scenario.
+mods target\mods\create.mmc target\mods\create-new-age.mmc
+start
+expect registered content block create_new_age:basic_energiser \(4 states\)
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2480.5 102 2478.5
+wait 2
+cmd fill 2477 99 2477 2487 99 2487 minecraft:stone
+cmd fill 2477 100 2477 2487 106 2487 minecraft:air
+cmd setblock 2478 100 2480 create:creative_motor[facing=east]
+cmd setblock 2479 100 2480 create_new_age:generator_coil[axis=x]
+cmd setblock 2480 100 2480 create_new_age:carbon_brushes[facing=east]
+cmd setblock 2479 102 2480 create_new_age:netherite_magnet
+cmd setblock 2480 101 2480 create_new_age:basic_energiser[facing=east]
+cmd setblock 2481 101 2480 create:creative_motor[facing=west]
+wait 1
+cmd kinetics 2478 100 2480 64
+cmd kinetics 2481 101 2480 32
+wait 3
+cmd data get block 2480 101 2480 Energy
+wait 0.5
+expect block data: [1-9][0-9]*L$
+cmd new_age_state 2480 101 2480
+wait 0.5
+expect new_age_kinetics 2480 101 2480 rpm=-?32(?:\.0)? .*overstressed=false
+cmd data merge block 2480 101 2480 {Energy:9999L}
+wait 2
+cmd data get block 2480 101 2480 Energy
+wait 0.5
+expect block data: 10000L$
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+cmd data get block 2480 101 2480 Energy
+wait 0.5
+expect block data: 10000L$
+reject (?i)panicked|trapped|ERROR
+stop

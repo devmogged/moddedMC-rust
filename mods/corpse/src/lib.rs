@@ -594,10 +594,30 @@ fn spill(runtime: Runtime, event: Event<'_>, id: i64) {
             .filter(|grave| grave.present && grave.uuid() == Some(event.actor.uuid))?
             .clone();
         grave.migrate_overflow()?;
-        let mut spilling = SPILLING.lock().unwrap_or_else(PoisonError::into_inner);
-        spilling
+        if !grave.can_restore_spill() {
+            return None;
+        }
+        if !SPILLING
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
             .insert(event.actor.uuid)
-            .then(|| (Spill(event.actor.uuid), grave))
+        {
+            return None;
+        }
+        let spill = Spill(event.actor.uuid);
+        if !current.claim_spill(id, view.position, |claimed| {
+            let Ok(bytes) = fastnbt::to_bytes(claimed) else {
+                return Some(false);
+            };
+            runtime
+                .interfaces
+                .saved
+                .commit(&event.world, runtime.key, &bytes)
+        }) {
+            moddedmc_api::warn("Corpse spill claim failed; the saved items remain recoverable.");
+            return None;
+        }
+        Some((spill, grave))
     })
     .flatten();
     let Some((_spill, mut grave)) = started else {
@@ -631,13 +651,23 @@ fn spill(runtime: Runtime, event: Event<'_>, id: i64) {
             return;
         };
         *record = grave;
-        if let Ok(bytes) = fastnbt::to_bytes(current)
-            && runtime
-                .interfaces
-                .saved
-                .write(&event.world, runtime.key, &bytes)
-        {
-            INVENTORY_REVISION.fetch_add(1, Ordering::Release);
+        if let Ok(bytes) = fastnbt::to_bytes(current) {
+            let saved = runtime.interfaces.saved;
+            let written = match saved.commit(&event.world, runtime.key, &bytes) {
+                Some(true) => true,
+                Some(false) => {
+                    // Only failed spawns are restored; staging them cannot replay a
+                    // successful spawn because the original claim was already persisted.
+                    moddedmc_api::warn(
+                        "Corpse spill remainder could not be committed; staging for the next save.",
+                    );
+                    saved.write(&event.world, runtime.key, &bytes)
+                }
+                None => saved.write(&event.world, runtime.key, &bytes),
+            };
+            if written {
+                INVENTORY_REVISION.fetch_add(1, Ordering::Release);
+            }
         }
     });
 }

@@ -46,15 +46,20 @@ wait 1
 expect \[bot\] dialog: .*Wayshrine 1041 100 1025
 
 # Pick B: the player lands on top of it.
-bot click wayshrine:go/minecraft/overworld/1041/100/1025
+bot click-label Wayshrine 1041 100 1025
 wait 1
 expect tester travelled to Wayshrine 1041 100 1025
 expect \[bot\] teleported to .*1041\.5.*101.*1025\.5
 
-# A forged choice for a shrine the player never discovered is refused.
+# A replay from away from the shrine, or a forged choice, is refused.
+cmd tp tester 1033.5 101 1023.5
+wait 2
+bot click-replay
+wait 1
+expect tester asked for travel without a valid shrine menu
 bot click wayshrine:go/minecraft/overworld/0/64/0
 wait 1
-expect tester asked for unknown destination minecraft:overworld/0/64/0
+expect tester asked for travel without a valid shrine menu
 
 # Restart: shrines and discoveries are saved. Using B now lists A.
 bot quit

@@ -25,11 +25,11 @@ use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     net::TcpListener,
     process::{Child, ChildStdin},
-    sync::{Mutex, broadcast},
+    sync::{Mutex, broadcast, mpsc, oneshot, watch},
 };
 use tracing::{info, warn};
 
-use crate::App;
+use crate::{App, backups::Busy};
 
 /// Log lines a console client gets when it connects.
 const BACKLOG_LINES: usize = 500;
@@ -84,6 +84,8 @@ struct Running {
     pid: u32,
     stdin: ChildStdin,
     started: Instant,
+    kill: mpsc::Sender<oneshot::Sender<io::Result<()>>>,
+    exit: watch::Receiver<Option<Result<(), String>>>,
 }
 
 struct Managed {
@@ -205,6 +207,50 @@ fn missing(name: &str) -> ServerError {
     (StatusCode::NOT_FOUND, format!("no server named {name}"))
 }
 
+async fn wait_for_exit(
+    exit: &mut watch::Receiver<Option<Result<(), String>>>,
+) -> Result<(), ServerError> {
+    let result = exit
+        .wait_for(Option::is_some)
+        .await
+        .map_err(internal)?
+        .clone()
+        .expect("waited for exit result");
+    result.map_err(internal)
+}
+
+/// Wait on the channels belonging to this exact child, even if its PID is reused.
+async fn stop_process(
+    name: &str,
+    pid: u32,
+    kill: mpsc::Sender<oneshot::Sender<io::Result<()>>>,
+    mut exit: watch::Receiver<Option<Result<(), String>>>,
+    grace: Duration,
+) -> Result<(), ServerError> {
+    if let Ok(result) = tokio::time::timeout(grace, wait_for_exit(&mut exit)).await {
+        return result;
+    }
+    warn!("{name} did not stop in {grace:?}; killing pid {pid}");
+    let forced = async {
+        let (reply, response) = oneshot::channel();
+        if kill.send(reply).await.is_ok() {
+            // If the child exited first, its waiter drops the request and publishes exit below.
+            if let Ok(result) = response.await {
+                result.map_err(internal)?;
+            }
+        }
+        wait_for_exit(&mut exit).await
+    };
+    tokio::time::timeout(STOP_TIMEOUT, forced)
+        .await
+        .map_err(|_| {
+            (
+                StatusCode::GATEWAY_TIMEOUT,
+                format!("{name} exit not confirmed"),
+            )
+        })?
+}
+
 fn blocked_port(port: u16, owner: Option<&str>) -> String {
     let reason = owner.map_or_else(
         || "is already in use".to_string(),
@@ -247,6 +293,95 @@ async fn read_server_file(dir: &Path) -> Option<ServerFile> {
         .await
         .ok()?;
     serde_json::from_str(&text).ok()
+}
+
+/// Prepare a complete deployment before changing the live mods or config. Keep displaced
+/// mods until the config is published, so a failed rename can be rolled back.
+fn deploy_files(dir: &Path, build: &Path, file: &ServerFile) -> io::Result<()> {
+    use std::fs;
+
+    let mods = dir.join("mods");
+    let stage = dir.join(".deploy");
+    // Refuse to overwrite a staging directory retained after a failed rollback.
+    fs::create_dir(&stage)?;
+    let new = stage.join("new");
+    let old = stage.join("old");
+    let mut displaced = Vec::new();
+    let mut installed = Vec::new();
+    let result = (|| {
+        fs::create_dir(&new)?;
+        fs::create_dir(&old)?;
+        let mut replacements = Vec::new();
+        match fs::read_dir(build.join("mods")) {
+            Ok(entries) => {
+                for entry in entries {
+                    let entry = entry?;
+                    if entry.path().extension().is_some_and(|e| e == "mmc") {
+                        let name = entry.file_name();
+                        fs::copy(entry.path(), new.join(&name))?;
+                        replacements.push(name);
+                    }
+                }
+            }
+            // A pack without mods is valid; other directory errors must fail deployment.
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+            Err(err) => return Err(err),
+        }
+        let config = stage.join("server.json");
+        fs::write(
+            &config,
+            serde_json::to_vec_pretty(file).map_err(io::Error::other)?,
+        )?;
+
+        fs::create_dir_all(&mods)?;
+        let mut previous = Vec::new();
+        for entry in fs::read_dir(&mods)? {
+            let entry = entry?;
+            if entry.path().extension().is_some_and(|e| e == "mmc") {
+                if entry.file_type()?.is_dir() {
+                    return Err(io::Error::other("a .mmc entry is a directory"));
+                }
+                previous.push(entry.file_name());
+            }
+        }
+        for name in previous {
+            fs::rename(mods.join(&name), old.join(&name))?;
+            displaced.push(name);
+        }
+        for name in replacements {
+            fs::rename(new.join(&name), mods.join(&name))?;
+            installed.push(name);
+        }
+        // Last fallible publication step: the old config remains in place until this succeeds.
+        fs::rename(config, dir.join("server.json"))
+    })();
+    if let Err(err) = result {
+        let mut rollback_errors = Vec::new();
+        for name in installed.iter().rev() {
+            if let Err(err) = fs::remove_file(mods.join(name)) {
+                rollback_errors.push(err);
+            }
+        }
+        for name in displaced.iter().rev() {
+            if let Err(err) = fs::rename(old.join(name), mods.join(name)) {
+                rollback_errors.push(err);
+            }
+        }
+        if !rollback_errors.is_empty() {
+            return Err(io::Error::other(format!(
+                "deployment failed: {err}; rollback failed: {rollback_errors:?}; previous mods retained in {}",
+                old.display()
+            )));
+        }
+        if let Err(cleanup) = fs::remove_dir_all(&stage) {
+            warn!("could not remove {}: {cleanup}", stage.display());
+        }
+        return Err(err);
+    }
+    if let Err(err) = fs::remove_dir_all(&stage) {
+        warn!("could not remove {}: {err}", stage.display());
+    }
+    Ok(())
 }
 
 impl Servers {
@@ -298,6 +433,7 @@ impl Servers {
         stopped: bool,
         change: impl AsyncFnOnce(&Path) -> io::Result<()>,
     ) -> Result<(), ServerError> {
+        let _busy = Busy::claim(name)?;
         let managed = self.entry(name).await;
         let guard = managed.lock().await;
         let dir = self.root.join(name);
@@ -315,6 +451,7 @@ impl Servers {
     }
 
     async fn set_port(&self, name: &str, port: u16) -> Result<(), ServerError> {
+        let _busy = Busy::claim(name)?;
         let managed = self.entry(name).await;
         let mut guard = managed.lock().await;
         let dir = self.root.join(name);
@@ -332,6 +469,7 @@ impl Servers {
     }
 
     async fn delete(&self, name: &str) -> Result<(), ServerError> {
+        let _busy = Busy::claim(name)?;
         let managed = self.entry(name).await;
         let mut guard = managed.lock().await;
         let dir = self.root.join(name);
@@ -362,7 +500,6 @@ impl Servers {
                 format!("Stop {name} before deleting it."),
             ));
         }
-        let _backup = crate::backups::Busy::claim(name)?;
         crate::backups::purge_server(name).await?;
         if let Err(err) = tokio::fs::remove_dir_all(&dir).await {
             // Keep a partially removed server visible so deletion can be retried.
@@ -561,6 +698,11 @@ impl Servers {
     }
 
     async fn start(&self, name: &str) -> Result<Option<u16>, ServerError> {
+        let _busy = Busy::claim(name)?;
+        self.start_locked(name).await
+    }
+
+    async fn start_locked(&self, name: &str) -> Result<Option<u16>, ServerError> {
         let dir = self.root.join(name);
         let managed = self.entry(name).await;
         let mut guard = managed.lock().await;
@@ -621,12 +763,16 @@ impl Servers {
             ));
         };
         info!("started {name} (pid {pid})");
+        let (kill, mut kill_rx) = mpsc::channel::<oneshot::Sender<io::Result<()>>>(1);
+        let (exit_tx, exit) = watch::channel(None);
         guard.state = ServerState::Starting;
         guard.exit_code = None;
         guard.running = Some(Running {
             pid,
             stdin,
             started: Instant::now(),
+            kill,
+            exit,
         });
         let port = address.map(|address| address.port());
         if let Some(port) = port {
@@ -664,13 +810,31 @@ impl Servers {
         let ports = self.java_ports.clone();
         let name = name.to_owned();
         tokio::spawn(async move {
-            let status = child.wait().await;
+            let status = loop {
+                tokio::select! {
+                    biased;
+                    status = child.wait() => break status,
+                    Some(reply) = kill_rx.recv() => {
+                        let _ = reply.send(child.start_kill());
+                    }
+                }
+            };
+            drop(kill_rx);
+            let status = match status {
+                Ok(status) => status,
+                Err(err) => {
+                    // Without confirmed exit, retain the running entry and port reservation.
+                    warn!("{name}: cannot confirm child exit: {err}");
+                    exit_tx.send_replace(Some(Err(err.to_string())));
+                    return;
+                }
+            };
             // The bind error may still be in a pipe when the process exits.
             for reader in readers {
                 let _ = reader.await;
             }
             let mut managed = managed.lock().await;
-            let code = status.ok().and_then(|s| s.code());
+            let code = status.code();
             if let Some(port) = port {
                 ports.lock().await.remove(&port);
             }
@@ -685,48 +849,56 @@ impl Servers {
             managed.exit_code = if blocked { None } else { code };
             managed.push_line(format!("[agent] {name} exited with {code:?}"));
             info!("{name} exited with {code:?}");
+            exit_tx.send_replace(Some(Ok(())));
         });
         Ok(port)
     }
 
     async fn stop(&self, name: &str) -> Result<(), (StatusCode, String)> {
+        let _busy = Busy::claim(name)?;
+        if self.stop_locked(name).await? {
+            Ok(())
+        } else {
+            Err((StatusCode::CONFLICT, format!("{name} is not running")))
+        }
+    }
+
+    async fn stop_locked(&self, name: &str) -> Result<bool, ServerError> {
         let managed = self.entry(name).await;
-        {
+        let (pid, kill, exit) = {
             let mut guard = managed.lock().await;
             let Some(running) = guard.running.as_mut() else {
-                return Err((StatusCode::CONFLICT, format!("{name} is not running")));
+                return Ok(false);
             };
             if running.stdin.write_all(b"stop\n").await.is_err() {
                 warn!("{name}: console closed; waiting for exit");
             }
+            let process = (running.pid, running.kill.clone(), running.exit.clone());
             guard.state = ServerState::Stopping;
-        }
-        let deadline = Instant::now() + STOP_TIMEOUT;
-        loop {
-            let pid = managed.lock().await.running.as_ref().map(|r| r.pid);
-            let Some(pid) = pid else {
-                return Ok(());
-            };
-            if Instant::now() >= deadline {
-                warn!("{name} did not stop in {STOP_TIMEOUT:?}; killing pid {pid}");
-                let pid = Pid::from_u32(pid);
-                if let Ok(mut system) = System::new() {
-                    system.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
-                    if let Some(process) = system.process(pid) {
-                        process.kill();
-                    }
-                }
-                return Ok(());
-            }
-            tokio::time::sleep(Duration::from_millis(200)).await;
-        }
+            process
+        };
+        stop_process(name, pid, kill, exit, STOP_TIMEOUT).await?;
+        Ok(true)
     }
 
     pub async fn stop_all(&self) {
         let names: Vec<String> = self.managed.lock().await.keys().cloned().collect();
         for name in names {
-            let _ = self.stop(&name).await;
+            // Shutdown must not skip a server just because a backup is in progress.
+            let _busy = loop {
+                if let Ok(busy) = Busy::claim(&name) {
+                    break busy;
+                }
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            };
+            let _ = self.stop_locked(&name).await;
         }
+    }
+
+    async fn restart(&self, name: &str) -> Result<Option<u16>, ServerError> {
+        let _busy = Busy::claim(name)?;
+        self.stop_locked(name).await?;
+        self.start_locked(name).await
     }
 
     /// Points a stopped server at a build and replaces its drop-in mods with the build's.
@@ -737,6 +909,7 @@ impl Servers {
         exe: PathBuf,
         pack: String,
     ) -> Result<(), (StatusCode, String)> {
+        let _busy = Busy::claim(name)?;
         let dir = self.root.join(name);
         let managed = self.entry(name).await;
         // Held to the end, so nobody starts the server halfway through.
@@ -745,28 +918,13 @@ impl Servers {
         if guard.running.is_some() {
             return Err((StatusCode::CONFLICT, format!("stop {name} first")));
         }
-        let mods = dir.join("mods");
-        tokio::fs::create_dir_all(&mods).await.map_err(internal)?;
-        let mut old = tokio::fs::read_dir(&mods).await.map_err(internal)?;
-        while let Some(entry) = old.next_entry().await.map_err(internal)? {
-            if entry.path().extension().is_some_and(|e| e == "mmc") {
-                tokio::fs::remove_file(entry.path())
-                    .await
-                    .map_err(internal)?;
-            }
-        }
-        if let Ok(mut new) = tokio::fs::read_dir(build.join("mods")).await {
-            while let Some(entry) = new.next_entry().await.map_err(internal)? {
-                if entry.path().extension().is_some_and(|e| e == "mmc") {
-                    tokio::fs::copy(entry.path(), mods.join(entry.file_name()))
-                        .await
-                        .map_err(internal)?;
-                }
-            }
-        }
         file.exe = exe;
         file.pack = Some(pack);
-        write_server_file(&dir, &file).await.map_err(internal)?;
+        let source = build.to_path_buf();
+        tokio::task::spawn_blocking(move || deploy_files(&dir, &source, &file))
+            .await
+            .map_err(internal)?
+            .map_err(internal)?;
         drop(guard);
         info!("{name} now runs {}", build.display());
         Ok(())
@@ -803,11 +961,16 @@ pub async fn deploy(
             format!("no build named {}", body.build),
         );
     };
-    match app
-        .servers
-        .deploy(&name, &build, exe, format!("{pack} {version}"))
-        .await
-    {
+    // Keep the operation guard through publication even if the client disconnects.
+    let result = tokio::spawn(async move {
+        app.servers
+            .deploy(&name, &build, exe, format!("{pack} {version}"))
+            .await
+    })
+    .await
+    .map_err(internal)
+    .and_then(|result| result);
+    match result {
         Ok(()) => StatusCode::OK.into_response(),
         Err((status, message)) => error(status, message),
     }
@@ -837,6 +1000,10 @@ pub async fn create(State(app): State<Arc<App>>, Json(body): Json<CreateServer>)
             "Choose a port from 1 to 65535.".into(),
         );
     }
+    let _busy = match Busy::claim(&body.name) {
+        Ok(busy) => busy,
+        Err((status, message)) => return error(status, message),
+    };
     let managed = app.servers.entry(&body.name).await;
     let _guard = managed.lock().await;
     let dir = app.servers.root.join(&body.name);
@@ -921,7 +1088,11 @@ pub async fn start(State(app): State<Arc<App>>, UrlPath(name): UrlPath<String>) 
     if let Some(response) = bad_name(&name) {
         return response;
     }
-    match app.servers.start(&name).await {
+    let result = tokio::spawn(async move { app.servers.start(&name).await })
+        .await
+        .map_err(internal)
+        .and_then(|result| result);
+    match result {
         Ok(port) => started(port),
         Err((status, message)) => error(status, message),
     }
@@ -931,7 +1102,11 @@ pub async fn stop(State(app): State<Arc<App>>, UrlPath(name): UrlPath<String>) -
     if let Some(response) = bad_name(&name) {
         return response;
     }
-    match app.servers.stop(&name).await {
+    let result = tokio::spawn(async move { app.servers.stop(&name).await })
+        .await
+        .map_err(internal)
+        .and_then(|result| result);
+    match result {
         Ok(()) => StatusCode::OK.into_response(),
         Err((status, message)) => error(status, message),
     }
@@ -941,9 +1116,11 @@ pub async fn restart(State(app): State<Arc<App>>, UrlPath(name): UrlPath<String>
     if let Some(response) = bad_name(&name) {
         return response;
     }
-    // Not running is fine for a restart.
-    let _ = app.servers.stop(&name).await;
-    match app.servers.start(&name).await {
+    let result = tokio::spawn(async move { app.servers.restart(&name).await })
+        .await
+        .map_err(internal)
+        .and_then(|result| result);
+    match result {
         Ok(port) => started(port),
         Err((status, message)) => error(status, message),
     }
@@ -1074,6 +1251,137 @@ async fn console_session(mut socket: WebSocket, managed: Arc<Mutex<Managed>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn forced_stop_waits_for_exit_and_propagates_kill_failure() {
+        let (kill, mut requests) = mpsc::channel(1);
+        let (exit_tx, exit) = watch::channel(None);
+        let stopping = tokio::spawn(stop_process("test", 42, kill, exit, Duration::ZERO));
+        let reply = requests.recv().await.unwrap();
+        reply.send(Ok(())).unwrap();
+        tokio::task::yield_now().await;
+        assert!(
+            !stopping.is_finished(),
+            "kill request is not exit confirmation"
+        );
+        exit_tx.send_replace(Some(Ok(())));
+        assert!(stopping.await.unwrap().is_ok());
+
+        let (kill, mut requests) = mpsc::channel(1);
+        let (_exit_tx, exit) = watch::channel(None);
+        let stopping = tokio::spawn(stop_process("test", 42, kill, exit, Duration::ZERO));
+        let reply = requests.recv().await.unwrap();
+        reply.send(Err(io::Error::other("kill failed"))).unwrap();
+        assert_eq!(
+            stopping.await.unwrap().unwrap_err().0,
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+    }
+
+    #[test]
+    fn deploy_preserves_existing_mods_until_replacement_is_ready() {
+        use std::fs;
+        let root = std::env::temp_dir().join(format!("agent-deploy-{}", std::process::id()));
+        let dir = root.join("server");
+        let build = root.join("build");
+        let mods = dir.join("mods");
+        fs::create_dir_all(&mods).unwrap();
+        fs::create_dir_all(&build).unwrap();
+        fs::write(mods.join("old.mmc"), b"old").unwrap();
+        fs::write(mods.join("keep.jar"), b"keep").unwrap();
+        fs::write(dir.join("server.json"), b"old config").unwrap();
+        let file = ServerFile {
+            exe: "new-server".into(),
+            args: Vec::new(),
+            pack: Some("new pack".into()),
+            port: None,
+        };
+
+        // A source path that cannot be enumerated must not be treated as an empty pack.
+        fs::write(build.join("mods"), b"not a directory").unwrap();
+        assert!(deploy_files(&dir, &build, &file).is_err());
+        fs::remove_file(build.join("mods")).unwrap();
+        fs::create_dir_all(build.join("mods/broken.mmc")).unwrap();
+        fs::write(build.join("mods/new.mmc"), b"new").unwrap();
+        assert!(deploy_files(&dir, &build, &file).is_err());
+        assert_eq!(fs::read(mods.join("old.mmc")).unwrap(), b"old");
+        assert_eq!(fs::read(dir.join("server.json")).unwrap(), b"old config");
+        assert!(!mods.join("new.mmc").exists());
+
+        // Force final config publication to fail after mods have been exchanged.
+        fs::remove_dir(build.join("mods/broken.mmc")).unwrap();
+        fs::remove_file(dir.join("server.json")).unwrap();
+        fs::create_dir(dir.join("server.json")).unwrap();
+        assert!(deploy_files(&dir, &build, &file).is_err());
+        assert_eq!(fs::read(mods.join("old.mmc")).unwrap(), b"old");
+        assert!(!mods.join("new.mmc").exists());
+        assert!(!dir.join(".deploy").exists());
+
+        fs::remove_dir(dir.join("server.json")).unwrap();
+        fs::write(dir.join("server.json"), b"old config").unwrap();
+        deploy_files(&dir, &build, &file).unwrap();
+        assert!(!mods.join("old.mmc").exists());
+        assert_eq!(fs::read(mods.join("new.mmc")).unwrap(), b"new");
+        assert_eq!(fs::read(mods.join("keep.jar")).unwrap(), b"keep");
+        let saved: ServerFile =
+            serde_json::from_slice(&fs::read(dir.join("server.json")).unwrap()).unwrap();
+        assert_eq!(saved.pack, file.pack);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn backup_excludes_lifecycle_and_folder_mutations() {
+        let name = "backup-exclusion-test";
+        let servers = Servers::new(PathBuf::new(), Vec::new());
+        let busy = Busy::claim(name).unwrap();
+        assert_eq!(
+            servers.start(name).await.unwrap_err().0,
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            servers.stop(name).await.unwrap_err().0,
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            servers.restart(name).await.unwrap_err().0,
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            servers.set_port(name, 1234).await.unwrap_err().0,
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            servers.delete(name).await.unwrap_err().0,
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            servers
+                .deploy(name, Path::new("missing"), PathBuf::new(), String::new())
+                .await
+                .unwrap_err()
+                .0,
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            servers
+                .with_stopped(name, async |_| panic!("folder mutation ran"))
+                .await
+                .unwrap_err()
+                .0,
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            servers
+                .with_folder(name, async |_| panic!("folder mutation ran"))
+                .await
+                .unwrap_err()
+                .0,
+            StatusCode::CONFLICT
+        );
+        assert!(Busy::claim("unrelated-server").is_ok());
+        drop(busy);
+        assert!(Busy::claim(name).is_ok());
+    }
 
     #[tokio::test]
     async fn busy_java_port_blocks_a_stopped_server_and_can_be_changed() {

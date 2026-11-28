@@ -20,7 +20,7 @@ use moddedmc_api::{
 
 use crate::{
     KineticData, WorldLevel,
-    kinetics::{Be, Kind, Kinetics, MAX_ROTATION_SPEED, face_axis},
+    kinetics::{Be, Kind, MAX_ROTATION_SPEED, face_axis},
 };
 
 /// Add-on NBT remains owned by the add-on. Only this nested compound belongs
@@ -240,31 +240,29 @@ unsafe extern "C" fn shaft_faces(raw: abi::WorldRef, pos: Pos) -> u8 {
 
 /// Called by Create's regular dirty-block flush. Do not replace the add-on's
 /// own NBT or write to a different incarnation at the same position.
-pub(crate) fn flush(world: World<'_>, kinetics: &mut Kinetics, pos: Pos, be: &Be) {
-    let Some(node) = be.addon else { return };
+pub(crate) fn flush(world: World<'_>, pos: Pos, be: &Be) -> bool {
+    let Some(node) = be.addon else { return false };
     let Some(snapshot) = world.entity_snapshot(pos) else {
-        return;
+        return false;
     };
     if node.incarnation != snapshot.incarnation {
-        return;
+        return false;
     }
     let Ok(mut data) = fastnbt::from_bytes::<HashMap<String, Value>>(&snapshot.nbt) else {
-        return;
+        return false;
     };
     let Ok(saved) = fastnbt::to_value(crate::save(pos, be)) else {
-        return;
+        return false;
     };
     data.insert(NBT_KEY.into(), saved);
     let Ok(bytes) = fastnbt::to_bytes(&data) else {
-        return;
+        return false;
     };
     if !world.compare_entity(pos, &snapshot, &bytes) {
-        if let Some(current) = kinetics.get_mut(pos) {
-            current.dirty = true;
-        }
-        return;
+        return false;
     }
     let _ = world.rotate(pos, be.kind.axis(), be.get_speed());
+    true
 }
 
 #[cfg(test)]

@@ -1,6 +1,5 @@
-# The producer bridge is not yet present. Seed energy through ordinary NBT
-# commands to exercise the actual loaded block entity consumer.
-mods target\mods\create-new-age.mmc
+# Isolate the consumer by seeding energy through ordinary NBT commands.
+mods target\mods\create.mmc target\mods\create-new-age.mmc
 start
 expect registered content block create_new_age:street_light \(32 states\)
 botstart tester
@@ -16,30 +15,29 @@ wait 0.5
 cmd execute if block 2380 100 2382 create_new_age:street_light
 wait 0.5
 expect Test passed
-# Single-mod resource pack maps the unlit and lit_15 models to these
-# exact stock wire states (custom properties aren't accepted by /execute).
-bot expect block 2380 100 2382 minecraft:note_block[instrument=basedrum,note=21,powered=true]
+# Exact server property, independent of carrier allocation.
+cmd new_age_state 2380 100 2382
 wait 0.5
-expect ^\[bot\] expect block ok
+expect new_age_state 2380 100 2382 create_new_age:street_light\[.*light_level=0(?:,|\])
 cmd data merge block 2380 100 2382 {energy:10000L,ScrollValue:15}
 wait 1
-bot expect block 2380 100 2382 minecraft:note_block[instrument=basedrum,note=24,powered=true]
+cmd new_age_state 2380 100 2382
 wait 0.5
-expect ^\[bot\] expect block ok
+expect new_age_state 2380 100 2382 create_new_age:street_light\[.*light_level=15(?:,|\])
 cmd save-all flush
 stop
 start
 botstart tester
 wait 3
 expect \[bot\] joined as tester
-bot expect block 2380 100 2382 minecraft:note_block[instrument=basedrum,note=24,powered=true]
+cmd new_age_state 2380 100 2382
 wait 0.5
-expect ^\[bot\] expect block ok
+expect new_age_state 2380 100 2382 create_new_age:street_light\[.*light_level=15(?:,|\])
 cmd data merge block 2380 100 2382 {energy:25L,ScrollValue:15}
 wait 1
-bot expect block 2380 100 2382 minecraft:note_block[instrument=basedrum,note=21,powered=true]
+cmd new_age_state 2380 100 2382
 wait 0.5
-expect ^\[bot\] expect block ok
+expect new_age_state 2380 100 2382 create_new_age:street_light\[.*light_level=0(?:,|\])
 cmd data get block 2380 100 2382 energy
 wait 0.5
 expect block data: 0L$
