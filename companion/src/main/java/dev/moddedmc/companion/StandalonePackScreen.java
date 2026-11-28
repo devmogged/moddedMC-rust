@@ -21,6 +21,8 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
 import net.minecraft.locale.Language;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
@@ -143,42 +145,76 @@ final class StandalonePackScreen extends Screen {
     private static long now() { return System.nanoTime() / 1_000_000L; }
 
     private String dialogueText() {
-        if (layout.dialogue() == null) return "";
-        var localized = state.get(layout.dialogue().field() + "_localized");
-        if (localized != null && localized.isJsonArray()) {
-            var lines = new ArrayList<String>();
-            for (var line : localized.getAsJsonArray()) lines.add(localizedText(line));
-            return String.join("\n", lines);
-        }
-        return string(state, layout.dialogue().field());
+        return dialogueComponent().getString();
     }
 
-    private static String localizedText(JsonElement entry) {
+    private Component dialogueComponent() {
+        if (layout.dialogue() == null) return Component.literal("");
+        var localized = state.get(layout.dialogue().field() + "_localized");
+        if (localized != null && localized.isJsonArray()) {
+            var result = Component.literal("");
+            boolean first = true;
+            for (var line : localized.getAsJsonArray()) {
+                if (!first) result.append("\n");
+                result.append(localizedComponent(line));
+                first = false;
+            }
+            return result;
+        }
+        return Component.literal(string(state, layout.dialogue().field()));
+    }
+
+    private static MutableComponent localizedComponent(JsonElement entry) {
         String key = string(entry, "key"), name = string(entry, "name");
         var language = Language.getInstance();
-        if (key.isEmpty() || !language.has(key)) return string(entry, "fallback");
+        if (key.isEmpty() || !language.has(key)) return emphasis(Component.literal(string(entry, "fallback")), entry);
         String template = language.getOrDefault(key).replace("{name}", name);
-        var args = new ArrayList<String>();
+        var args = new ArrayList<Component>();
         var values = entry.getAsJsonObject().get("args");
         if (values != null && values.isJsonArray())
-            for (var value : values.getAsJsonArray()) args.add(localizedText(value));
+            for (var value : values.getAsJsonArray()) args.add(localizedComponent(value));
         var matcher = java.util.regex.Pattern.compile("%%|%(?:(\\d+)\\$)?s").matcher(template);
-        var result = new StringBuilder();
+        var result = Component.literal("");
         int next = 0;
+        int end = 0;
         while (matcher.find()) {
-            String value;
-            if (matcher.group().equals("%%")) value = "%";
+            result.append(template.substring(end, matcher.start()));
+            if (matcher.group().equals("%%")) result.append("%");
             else {
                 int index = next;
                 if (matcher.group(1) == null) next++;
                 else try { index = Integer.parseInt(matcher.group(1)) - 1; }
                 catch (NumberFormatException ignored) { index = -1; }
-                value = index >= 0 && index < args.size() ? args.get(index) : name;
+                result.append(index >= 0 && index < args.size() ? args.get(index) : Component.literal(name));
             }
-            matcher.appendReplacement(result, java.util.regex.Matcher.quoteReplacement(value));
+            end = matcher.end();
         }
-        matcher.appendTail(result);
-        return result.toString();
+        result.append(template.substring(end));
+        return emphasis(result, entry);
+    }
+
+    private static MutableComponent emphasis(MutableComponent component, JsonElement entry) {
+        if (entry == null || !entry.isJsonObject()) return component;
+        var italic = entry.getAsJsonObject().get("italic");
+        var bold = entry.getAsJsonObject().get("bold");
+        if (italic != null && italic.isJsonPrimitive() && italic.getAsJsonPrimitive().isBoolean())
+            component.withStyle(style -> style.withItalic(italic.getAsBoolean()));
+        if (bold != null && bold.isJsonPrimitive() && bold.getAsJsonPrimitive().isBoolean())
+            component.withStyle(style -> style.withBold(bold.getAsBoolean()));
+        return component;
+    }
+
+    /** Preserve each argument's emphasis while revealing Unicode code points. */
+    private static Component visiblePrefix(Component full, int count) {
+        var result = Component.literal("");
+        int[] remaining = {count};
+        full.visit((style, value) -> {
+            int take = Math.min(remaining[0], value.codePointCount(0, value.length()));
+            if (take > 0) result.append(Component.literal(DialogueAnimation.prefix(value, take)).withStyle(style));
+            remaining[0] -= take;
+            return java.util.Optional.empty();
+        }, Style.EMPTY);
+        return result;
     }
 
     private int visibleCount(String value) {
@@ -217,7 +253,7 @@ final class StandalonePackScreen extends Screen {
         var choices = new ArrayList<Choice>();
         int total = 0, visibleHeight = 0;
         for (var row : rows(list.source())) {
-            var lines = wrap(rowText(row, list), w);
+            var lines = font.split(rowComponent(row, list), w);
             int h = Math.max(16, lines.size() * 9 + 8);
             if (choices.size() < 5) visibleHeight += h + (choices.isEmpty() ? 0 : 5);
             total += h + (choices.isEmpty() ? 0 : 5);
@@ -412,11 +448,15 @@ final class StandalonePackScreen extends Screen {
         return Math.clamp(offsets.getOrDefault(definition.source(), 0), 0, Math.max(0, rows(definition.source()).size() - definition.count()));
     }
     private String rowText(JsonElement row, StandaloneLayout.Rows definition) {
+        return rowComponent(row, definition).getString();
+    }
+
+    private Component rowComponent(JsonElement row, StandaloneLayout.Rows definition) {
         if (definition.field() != null && row.isJsonObject()) {
             var localized = row.getAsJsonObject().get(definition.field() + "_localized");
-            if (localized != null && localized.isJsonObject()) return localizedText(localized);
+            if (localized != null && localized.isJsonObject()) return localizedComponent(localized);
         }
-        return definition.field() == null ? (row.isJsonPrimitive() ? row.getAsString() : "") : string(row, definition.field());
+        return Component.literal(definition.field() == null ? (row.isJsonPrimitive() ? row.getAsString() : "") : string(row, definition.field()));
     }
     private void atlas(GuiGraphicsExtractor graphics, String name, int x, int y) {
         var a = layout.atlases().get(name);
@@ -517,11 +557,11 @@ final class StandalonePackScreen extends Screen {
         }
         for (var label : layout.labels()) if (visible(label.tab()) && (!label.selected() || entry != null)) {
             String value = string(label.selected() ? entry : state, label.field());
+            List<FormattedCharSequence> lines;
             if (layout.dialogue() != null && label.field().equals(layout.dialogue().field())) {
-                value = dialogueText();
-                value = DialogueAnimation.prefix(value, visibleCount(value));
-            }
-            var lines = wrap(value, label.width());
+                var full = dialogueComponent();
+                lines = font.split(visiblePrefix(full, visibleCount(full.getString())), label.width());
+            } else lines = wrap(value, label.width());
             for (int i = 0; i < Math.min(lines.size(), label.lines()); i++) {
                 var line = lines.get(i);
                 int x = label.x() + (label.center() ? Math.max(0, (label.width() - font.width(line)) / 2) : 0);
