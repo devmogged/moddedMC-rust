@@ -7,7 +7,6 @@ use moddedmc_api::{
     content::World,
     entities::{Entity, EntityChange, EntityView, SET_BODY_YAW, SET_MOTION, SET_YAW},
     mob_ai::goal_phase,
-    mobs::ProjectileStep,
     tick_count,
 };
 use serde::{Deserialize, Serialize};
@@ -91,7 +90,6 @@ struct State {
     charge: i32,
     right: bool,
     hit: Vec<i32>,
-    shots: Vec<Shot>,
     rider: Option<i32>,
     primary_since: Option<i64>,
     releasing: bool,
@@ -111,17 +109,6 @@ struct State {
     accelerate: bool,
     skyfall_offset: i32,
     skyfall_air: bool,
-}
-#[derive(Serialize, Deserialize)]
-struct Shot {
-    #[serde(default)]
-    id: Option<i32>,
-    position: [f64; 3],
-    velocity: [f64; 3],
-    age: i32,
-    multiplier: f32,
-    #[serde(default)]
-    travelled: f64,
 }
 #[derive(Serialize, Deserialize)]
 struct BulldozeHit {
@@ -826,27 +813,26 @@ fn tick_attack(
             });
             if let Some(dir) = direction {
                 let velocity = scale(dir, 5.0);
-                if let Some(id) = MOBS.get().and_then(|mobs| {
-                    mobs.spawn_controlled_projectile(
-                        world,
-                        "minecraft:fireball",
-                        mob.id(),
-                        origin,
-                        velocity,
-                    )
-                }) {
+                let token = if s.rider.is_none() {
+                    learning::token(mob)
+                } else {
+                    0
+                };
+                let expected_distance = learning::predict(mob, 0.0, 12.0)
+                    .map_or(0.0, |target| length(sub(target, origin)));
+                if crate::effect_actors::charged::ignivorus(
+                    world,
+                    mob,
+                    origin,
+                    velocity,
+                    charge_multiplier(s.charge),
+                    token,
+                    expected_distance,
+                ) {
                     if s.rider.is_none() {
                         learning::release(mob);
-                        learning::defer_projectile(mob, id, 202);
+                        learning::defer(mob, learning::Outcome::Cancelled, 202);
                     }
-                    s.shots.push(Shot {
-                        id: Some(id),
-                        position: origin,
-                        velocity,
-                        age: 0,
-                        multiplier: charge_multiplier(s.charge),
-                        travelled: 0.0,
-                    });
                 }
             }
         }
@@ -1469,81 +1455,8 @@ pub fn rider_movement(mob: Entity<'_>, sprint: bool) -> (bool, bool, bool, bool,
     )
 }
 
-/// IgnivorusFireballEntity.explode: charge-scaled explosion in an AABB.
-fn fireball_impact(
-    world: World<'_>,
-    mob: Entity<'_>,
-    projectile: Entity<'_>,
-    at: [f64; 3],
-    multiplier: f32,
-    token: u64,
-) {
-    let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
-        return;
-    };
-    let radius = 8.0 * f64::from(multiplier);
-    let visual_scale = 4.0 * f64::from(multiplier);
-    for id in entities.entities_in(world, add(at, [-radius; 3]), add(at, [radius; 3]), mob.id()) {
-        entities.with_entity(world, id, |target| {
-            if !abilities::enemy(world, mob, target)
-                || crate::TAGS.get().is_some_and(|tags| {
-                    tags.contains(
-                        "entity_type",
-                        "saintsdragons:immune_to/fire",
-                        mobs.kind(target).unwrap_or_else(|| target.type_id()),
-                    )
-                })
-            {
-                return;
-            }
-            // Java explosion(direct projectile, causing dragon) selects player_explosion.
-            let damaged = mobs
-                .hurt_from(
-                    target,
-                    projectile,
-                    mob,
-                    "minecraft:player_explosion",
-                    70.0 * multiplier,
-                )
-                .unwrap_or(false);
-            if token != 0
-                && let Some(uuid) = mobs.uuid(target)
-            {
-                learning::contact_token(mob, token, uuid, damaged);
-            }
-            mobs.set_on_fire(target, (80.0 * visual_scale) as u32);
-            if let Some(view) = target.view()
-                && visual_scale >= 6.0
-            {
-                let (strength, lift) = if visual_scale >= 8.0 {
-                    (visual_scale * 0.25, 0.5)
-                } else {
-                    (visual_scale * 0.15, 0.3)
-                };
-                let push = scale(unit(sub(view.position, at)), strength);
-                target.change(&EntityChange {
-                    mask: SET_MOTION,
-                    motion: add(view.motion, add(push, [0.0, lift, 0.0])),
-                    ..Default::default()
-                });
-            }
-        });
-    }
-    particles(world, at, 2.0, "minecraft:explosion");
-    if let Some(effects) = EFFECTS.get() {
-        effects.play_sound(
-            world,
-            at,
-            "minecraft:entity.generic.explode",
-            SOUND_NEUTRAL,
-            1.0 + visual_scale as f32 * 0.2,
-            (0.9 / visual_scale as f32).max(0.4),
-        );
-    }
-}
-
 /// IgnivorusFireballEntity.motionForTick: delayed gravity by charge stage.
-fn shot_motion(velocity: [f64; 3], travelled: f64, multiplier: f32) -> [f64; 3] {
+pub(crate) fn shot_motion(velocity: [f64; 3], travelled: f64, multiplier: f32) -> [f64; 3] {
     let straight = if multiplier >= 2.0 {
         85.0
     } else if multiplier >= 1.5 {
@@ -1558,66 +1471,13 @@ fn shot_motion(velocity: [f64; 3], travelled: f64, multiplier: f32) -> [f64; 3] 
     }
 }
 
-/// Fireball flight and impact continue independently of the ability's recovery.
+/// Tick the rider controls; fireballs have their own saved actor tick.
 pub fn ambient(world: World<'_>, mob: Entity<'_>) {
     learning::expire(mob);
     let mut s = State::load(mob);
-    let changed = tick_rider(world, mob, &mut s);
-    if s.shots.is_empty() {
-        if changed {
-            s.save(mob);
-        }
-        return;
+    if tick_rider(world, mob, &mut s) {
+        s.save(mob);
     }
-    let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
-        return;
-    };
-    s.shots.retain_mut(|shot| {
-        let Some(id) = shot.id else {
-            return false;
-        };
-        entities
-            .with_entity(world, id, |projectile| {
-                if projectile.projectile_owner() != Some(mob.id())
-                    || projectile.type_id().trim_start_matches("minecraft:") != "fireball"
-                {
-                    return false;
-                }
-                shot.age += 1;
-                shot.velocity = shot_motion(shot.velocity, shot.travelled, shot.multiplier);
-                let Some(hit) =
-                    mobs.step_controlled_projectile(projectile, shot.velocity, |target| {
-                        abilities::enemy(world, mob, target)
-                    })
-                else {
-                    return false;
-                };
-                let (p, impact, blocked) = match hit {
-                    ProjectileStep::Miss(p) => (p, shot.age > 200, false),
-                    ProjectileStep::Block(p) => (p, true, true),
-                    ProjectileStep::Entity(p) => (p, true, false),
-                };
-                shot.travelled += length(sub(p, shot.position));
-                shot.position = p;
-                if impact {
-                    let token = learning::projectile_token(mob, id);
-                    fireball_impact(world, mob, projectile, p, shot.multiplier, token);
-                    projectile.discard();
-                    learning::settle(
-                        mob,
-                        token,
-                        if blocked {
-                            learning::Outcome::Blocked
-                        } else {
-                            learning::Outcome::Completed
-                        },
-                    );
-                }
-                !impact
-            })
-            .unwrap_or(false)
-    });
-    s.save(mob);
 }
 
 #[cfg(test)]

@@ -496,19 +496,6 @@ pub(crate) fn projectile_expectation(mob: Entity<'_>, aerial: bool) -> Expectati
 pub(crate) fn defer(mob: Entity<'_>, outcome: Outcome, lifetime: u64) {
     with(mob, |l, now| l.defer(now, outcome, lifetime, None));
 }
-pub(crate) fn defer_projectile(mob: Entity<'_>, id: i32, lifetime: u64) {
-    with(mob, |l, now| {
-        l.defer(now, Outcome::Cancelled, lifetime, Some(id))
-    });
-}
-pub(crate) fn projectile_token(mob: Entity<'_>, id: i32) -> u64 {
-    with(mob, |l, _| {
-        l.pending
-            .iter()
-            .find(|(_, _, _, projectile)| *projectile == Some(id))
-            .map_or(0, |(t, _, _, _)| t.token)
-    })
-}
 pub(crate) fn expire(mob: Entity<'_>) {
     with(mob, |l, now| l.expire(now));
 }

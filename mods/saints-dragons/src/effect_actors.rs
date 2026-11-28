@@ -14,6 +14,8 @@ use std::{
     sync::{LazyLock, Mutex, OnceLock},
 };
 
+pub(crate) mod charged;
+
 static ACTORS: OnceLock<Actors> = OnceLock::new();
 static KIND: OnceLock<ActorKind> = OnceLock::new();
 
@@ -22,6 +24,7 @@ pub(crate) enum Effect {
     Fissure(Fissure),
     Pillar(pillars::Pillar),
     Fireball(Fireball),
+    Charged(charged::Charged),
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
@@ -46,14 +49,25 @@ fn uuid() -> [u8; 16] {
 }
 
 pub(crate) fn spawn(world: World<'_>, at: [f64; 3], width: f32, height: f32, effect: Effect) {
+    spawn_with_uuid(world, uuid(), at, width, height, effect);
+}
+
+fn spawn_with_uuid(
+    world: World<'_>,
+    id: [u8; 16],
+    at: [f64; 3],
+    width: f32,
+    height: f32,
+    effect: Effect,
+) -> bool {
     if let (Some(actors), Some(kind), Ok(data)) =
         (ACTORS.get(), KIND.get(), serde_json::to_vec(&effect))
     {
-        actors.spawn(
+        return actors.spawn(
             &world,
             *kind,
             &Spawn {
-                uuid: uuid(),
+                uuid: id,
                 position: at,
                 width,
                 height,
@@ -62,6 +76,7 @@ pub(crate) fn spawn(world: World<'_>, at: [f64; 3], width: f32, height: f32, eff
             },
         );
     }
+    false
 }
 
 fn event(event: Event<'_>) -> bool {
@@ -85,6 +100,11 @@ fn event(event: Event<'_>) -> bool {
             }
         }
         Effect::Fireball(shot) => {
+            if !shot.event(&event) {
+                return false;
+            }
+        }
+        Effect::Charged(shot) => {
             if !shot.event(&event) {
                 return false;
             }
@@ -297,7 +317,9 @@ pub fn fissure(world: World<'_>, player: Entity<'_>, position: [f64; 3]) {
     let Some(owner) = MOBS.get().and_then(|m| m.uuid(player)) else {
         return;
     };
-    // ToolsArmorConfig release defaults. The decal itself is a companion visual.
+    let Some((damage, radius, duration)) = crate::config::fissure_settings() else {
+        return;
+    };
     spawn(
         world,
         snap(world, position, 0.0),
@@ -305,10 +327,10 @@ pub fn fissure(world: World<'_>, player: Entity<'_>, position: [f64; 3]) {
         0.1,
         Effect::Fissure(Fissure {
             age: 0,
-            duration: 140,
+            duration,
             owner,
-            radius: 9.0,
-            damage: 10.0,
+            radius,
+            damage,
             next: Vec::new(),
         }),
     );

@@ -97,6 +97,9 @@ await 10 \[bot\] expect riding ok ravager
 # ground rend starts, surges after 20 ticks and recovers by 70; no storm.
 # Hold G for 20+ ticks while aiming through a line of hostile targets:
 # beam hits all in path, drains energy; release G stops it.
+# Place oxidized copper, waxed oxidized copper, an unpowered lever and a stone
+# button within beam reach: copper returns to its first stage (wax remains),
+# lever stays on, button releases on its ordinary scheduled tick.
 # R: roar strikes aggressors; Ctrl+4: stationary flex, 65 tick lock.
 # X: toggles stored melee mode. Left-click attack is not exposed.
 bot input sneak

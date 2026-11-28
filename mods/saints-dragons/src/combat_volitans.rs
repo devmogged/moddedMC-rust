@@ -13,7 +13,7 @@ use moddedmc_api::{
         SET_YAW,
     },
     mob_ai::goal_phase,
-    mobs::{PLAYER_INPUT_JUMP, PLAYER_INPUT_SPRINT, ProjectileStep},
+    mobs::{PLAYER_INPUT_JUMP, PLAYER_INPUT_SPRINT},
     player_actions::{ACTION_PRESSED, ACTION_RELEASED},
     tick_count,
 };
@@ -133,7 +133,6 @@ struct Action {
 enum ShotKind {
     Water,
     Poison,
-    Orb(i32),
     Spine,
     DashSpine,
 }
@@ -390,7 +389,7 @@ fn prey(e: Entity<'_>) -> bool {
         "minecraft:cod" | "minecraft:pufferfish" | "minecraft:salmon" | "minecraft:tropical_fish"
     )
 }
-fn poison_immune(e: Entity<'_>) -> bool {
+pub(crate) fn poison_immune(e: Entity<'_>) -> bool {
     let kind = MOBS
         .get()
         .and_then(|m| m.kind(e))
@@ -1052,7 +1051,7 @@ fn run_action(
                 let origin = aim(mob, v);
                 let lead = add(center, tv.motion.map(|x| x * 0.6));
                 let velocity = unit(offset(lead, origin)).map(|x| x * 3.5);
-                launch_orb(world, mob, rt, origin, velocity);
+                crate::effect_actors::charged::volitans(world, mob, origin, velocity);
             }
         }
         Attack::Breath => {
@@ -1232,27 +1231,6 @@ fn hit(world: World<'_>, mob: Entity<'_>, t: Entity<'_>, damage: f32) {
         ai.attack(world, mob, t.id(), damage);
     }
 }
-fn launch_orb(
-    world: World<'_>,
-    mob: Entity<'_>,
-    rt: &mut Runtime,
-    origin: [f64; 3],
-    velocity: [f64; 3],
-) {
-    if let Some(id) = MOBS.get().and_then(|m| {
-        m.spawn_controlled_projectile(world, "minecraft:snowball", mob.id(), origin, velocity)
-    }) {
-        rt.shots.push(Shot {
-            kind: ShotKind::Orb(id),
-            pos: origin,
-            velocity,
-            age: 0,
-            display: None,
-            learning_token: 0,
-        });
-    }
-}
-
 fn rider_cooldown(kind: Attack) -> i64 {
     match kind {
         Attack::Bite => 10,
@@ -1677,10 +1655,9 @@ fn run_rider_action(
                 sound(world, mob, "poison_ball_shoot", 2.0);
             }
             if age >= a.duration {
-                launch_orb(
+                crate::effect_actors::charged::volitans(
                     world,
                     mob,
-                    rt,
                     aim(mob, v),
                     look_dir(look.yaw, look.pitch).map(|x| x * 3.5),
                 );
@@ -1964,73 +1941,10 @@ fn spine_ring(
         });
     }
 }
-fn impact_orb(world: World<'_>, mob: Entity<'_>, p: [f64; 3]) {
-    particle(world, "minecraft:witch", p, 1.8, 80);
-    crate::vfx::burst(
-        world,
-        p,
-        2.5,
-        "volitans/poison/poison_explosion/poison_explosion",
-        17,
-        false,
-    );
-    for_near(world, mob, p, 5.0, false, |t| {
-        if poison_immune(t) {
-            return;
-        }
-        t.hurt_by(mob.id(), "minecraft:mob_attack", 12.0);
-        t.add_effect("minecraft:poison", 120, 0, false, true);
-        if let Some(v) = t.view() {
-            let d = unit(offset(v.position, p));
-            motion(t, add(v.motion, [d[0] * 0.396, 0.05, d[2] * 0.396]));
-        }
-    });
-}
-fn orb_motion(mut velocity: [f64; 3], age: u32) -> [f64; 3] {
+pub(crate) fn orb_motion(mut velocity: [f64; 3], age: u32) -> [f64; 3] {
     // VolitansPoisonOrbEntity.tick: ramp gravity over the first 20 ticks.
     velocity[1] -= 0.05 * (f64::from(age) / 20.0).min(1.0);
     velocity
-}
-fn step_orb(world: World<'_>, mob: Entity<'_>, shot: &mut Shot, id: i32) -> bool {
-    let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
-        return false;
-    };
-    shot.velocity = orb_motion(shot.velocity, shot.age);
-    entities
-        .with_entity(world, id, |orb| {
-            if orb.projectile_owner() != Some(mob.id())
-                || orb.type_id().trim_start_matches("minecraft:") != "snowball"
-            {
-                return false;
-            }
-            let Some(hit) = mobs
-                .step_controlled_projectile(orb, shot.velocity, |target| enemy(world, mob, target))
-            else {
-                return false;
-            };
-            let (p, impact) = match hit {
-                ProjectileStep::Miss(p) => (p, shot.age > 200),
-                ProjectileStep::Block(p) | ProjectileStep::Entity(p) => (p, true),
-            };
-            if impact {
-                impact_orb(world, mob, p);
-                orb.discard();
-                return false;
-            }
-            particle(world, "minecraft:witch", p, 0.12, 2);
-            crate::vfx::projectile(
-                world,
-                &mut shot.display,
-                crate::vfx::POISON_ORB,
-                p,
-                shot.velocity,
-                0.9,
-            );
-            shot.pos = p;
-            shot.velocity = shot.velocity.map(|x| x * 0.99);
-            true
-        })
-        .unwrap_or(false)
 }
 fn water_contact(world: World<'_>, mob: Entity<'_>, p: [f64; 3]) {
     let pos = cell(p);
@@ -2067,9 +1981,6 @@ fn step_shot(
     breath_hits: &mut HashMap<i32, u64>,
 ) -> bool {
     shot.age += 1;
-    if let ShotKind::Orb(id) = shot.kind {
-        return step_orb(world, mob, shot, id);
-    }
     let next = add(shot.pos, shot.velocity);
     let breath = matches!(shot.kind, ShotKind::Water | ShotKind::Poison);
     let radius = if breath {
@@ -2154,7 +2065,6 @@ fn step_shot(
     let (visual, lifetime, drag) = match shot.kind {
         ShotKind::Water => ("minecraft:splash", 28, 0.997),
         ShotKind::Poison => ("minecraft:witch", 28, 0.997),
-        ShotKind::Orb(_) => unreachable!("orbs use the controlled projectile path"),
         ShotKind::Spine | ShotKind::DashSpine => ("minecraft:crit", 40, 0.99),
     };
     particle(world, visual, next, if breath { 0.15 } else { 0.12 }, 2);

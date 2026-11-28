@@ -122,6 +122,8 @@ pub enum WorldExtension {
     /// `signal` and `update_neighbors`.
     Signal,
     CompareState,
+    LightningInteraction,
+    BlockSolid,
 }
 
 impl WorldExtension {
@@ -234,6 +236,14 @@ impl WorldExtension {
             Self::CompareState => (
                 std::mem::offset_of!(abi::BlockWorldV1, compare_state),
                 "moddedmc:block_world.compare_state",
+            ),
+            Self::LightningInteraction => (
+                std::mem::offset_of!(abi::BlockWorldV1, lightning_interact),
+                "moddedmc:block_world.lightning_interact",
+            ),
+            Self::BlockSolid => (
+                std::mem::offset_of!(abi::BlockWorldV1, block_solid),
+                "moddedmc:block_world.block_solid",
             ),
         }
     }
@@ -971,6 +981,34 @@ impl World<'_> {
         // SAFETY: the size check covers the appended field; `out` is live for the call.
         unsafe { ((&raw const (*self.api.ptr).destroy_speed).read())(self.raw, pos, &raw mut out) }
             .then_some(out)
+    }
+
+    /// Apply the copper cleaning and switch activation effects of lightning to loaded blocks.
+    pub fn lightning_interact(self, positions: &[Pos]) -> Option<usize> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, lightning_interact))?;
+        // SAFETY: the appended field is size checked and the slice is borrowed for the call.
+        Some(unsafe {
+            ((&raw const (*api).lightning_interact).read())(
+                self.raw,
+                positions.as_ptr(),
+                positions.len(),
+            )
+        })
+    }
+
+    /// Vanilla BlockState.isSolid for the current loaded block.
+    pub fn block_solid(self, pos: Pos) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, block_solid))?;
+        // SAFETY: the appended field is size checked and the world is borrowed.
+        match unsafe { ((&raw const (*api).block_solid).read())(self.raw, pos) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
     }
 
     /// Vanilla `canSurvive` for `state` placed at `pos`, without placing it. `None` for an unknown
