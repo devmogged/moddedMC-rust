@@ -135,14 +135,17 @@ fn goal_snapshot(mob: Entity<'_>) -> Value {
     goals
 }
 
-fn toggle(world: World<'_>, player: Entity<'_>, uuid: [u8;16], dragon: [u8;16], dimension: &'static str) {
+fn toggle(world: World<'_>, player: Entity<'_>, uuid: [u8;16], dragon: [u8;16], dimension: &'static str, name: &str) {
     let mut selected = SELECTED.lock().unwrap_or_else(PoisonError::into_inner);
     if selected.get(&uuid).is_some_and(|s| s.dragon == dragon) {
         selected.remove(&uuid);
         drop(selected);
         send(world, player.id(), json!({"type":"clear"}));
+        if let Some(mobs) = MOBS.get() { mobs.message(player, "Dragon debug: OFF", true); }
     } else {
         selected.insert(uuid, Selection { dragon, dimension, layers: 15 });
+        drop(selected);
+        if let Some(mobs) = MOBS.get() { mobs.message(player, &format!("Dragon debug: {name}"), true); }
     }
 }
 
@@ -156,7 +159,9 @@ pub fn stick(click: &moddedmc_api::interaction::UseMob<'_>, item: &str) -> bool 
     }
     let (Some(uuid), Some(dragon), Some(dimension)) =
         (mobs.uuid(player), mobs.uuid(mob), click.world.dimension_id()) else { return false };
-    toggle(click.world, player, uuid, dragon, dimension);
+    let kind = mobs.kind(mob).and_then(|kind| kind.strip_prefix("saintsdragons:")).unwrap_or("");
+    let name = crate::roster::names().find(|(id,_)| *id == kind).map_or(kind, |(_,name)| name);
+    toggle(click.world, player, uuid, dragon, dimension, name);
     true
 }
 
@@ -176,17 +181,22 @@ pub fn command(tag: u64, command: &Command<'_>) -> Option<i32> {
             let mut dragon = None;
             COMMANDS.get()?.select(command,"dragon",Argument::Entity,|w,mob,_| {
                 if w.dimension_id() == Some(dimension) && mobs.kind(mob).and_then(|kind| kind.strip_prefix("saintsdragons:")).is_some_and(|kind| hunger::DRAGONS.contains(&kind)) {
-                    dragon = mobs.uuid(mob);
+                    let kind = mobs.kind(mob).and_then(|kind| kind.strip_prefix("saintsdragons:")).unwrap_or("");
+                    let name = crate::roster::names().find(|(id,_)| *id == kind).map_or(kind, |(_,name)| name);
+                    dragon = mobs.uuid(mob).map(|id| (id, name));
                 }
             });
-            let dragon = dragon?;
-            toggle(world, entity, uuid, dragon, dimension);
+            let (dragon,name) = dragon?;
+            toggle(world, entity, uuid, dragon, dimension, name);
         } else {
             let layer = (tag - LAYER)/2;
             let mask = if layer == 4 { 15 } else { 1 << layer };
             let mut selected = SELECTED.lock().unwrap_or_else(PoisonError::into_inner);
             let selection = selected.get_mut(&uuid)?;
             if tag % 2 == 0 { selection.layers |= mask; } else { selection.layers &= !mask; }
+            drop(selected);
+            let name = ["shape","rays","awareness","projectiles","all"][layer as usize];
+            command.reply(&format!("Dragon vision {name}: {}", tag % 2 == 0));
         }
         Some(1)
     })).flatten().unwrap_or(0);

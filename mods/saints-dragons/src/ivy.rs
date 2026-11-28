@@ -2990,7 +2990,10 @@ pub fn experience_tick(world: World<'_>, ivy: Entity<'_>) {
             if remaining == xp { return; }
             if orb.discard() {
                 if remaining > 0 { mobs.award_experience(world, view.position, remaining); }
-                effects.play_sound(world, view.position, "minecraft:entity.experience_orb.pickup", SOUND_NEUTRAL, 0.1, 0.9);
+                if let Some(view) = ivy.view() {
+                    let pitch = 0.9 + (crate::ai::random(10001) as f32 - crate::ai::random(10001) as f32) * 0.000035;
+                    effects.play_sound(world, view.position, "minecraft:entity.experience_orb.pickup", SOUND_NEUTRAL, 0.1, pitch);
+                }
             }
         });
     }
