@@ -1642,9 +1642,6 @@ pub fn hurt_final(
     lethal: bool,
     absorption: f32,
 ) -> f32 {
-    if !downed_state(ivy).downed {
-        wear_armor(world, ivy, damage_type, amount);
-    }
     if amount > 0.0
         && !downed_state(ivy).active()
         && let Some((causing, _)) = MOB_AI.get().and_then(|ai| ai.damage_source())
@@ -2933,6 +2930,21 @@ fn equipped_weapon(world: World<'_>, ivy: Entity<'_>) -> Option<f32> {
     attribute(stack, "attack_damage", "mainhand", 1.0).map(|damage| damage.max(0.0) as f32)
 }
 
+/// IvyTheDragonMerchant's equipped weapon enchantments use the saved stack's effective levels.
+fn weapon_enchantment(world: World<'_>, ivy: Entity<'_>, name: &str) -> u32 {
+    let Some(slots) = MOBS.get().and_then(|m| m.uuid(ivy)).and_then(|uuid| inventory(world, uuid)) else {
+        return 0;
+    };
+    let Some(Value::Compound(levels)) = slots.get(4).and_then(Option::as_deref)
+        .and_then(|stack| component(stack, "minecraft:enchantments")) else {
+        return 0;
+    };
+    match levels.get(name) {
+        Some(Value::Int(level)) => (*level).max(0) as u32,
+        _ => 0,
+    }
+}
+
 /// Successful sword attacks wear the actual persisted equipment, preserving components.
 fn wear_weapon(world: World<'_>, ivy: Entity<'_>) {
     consume_inventory(world, ivy, |slots| {
@@ -2965,7 +2977,7 @@ fn wear_weapon(world: World<'_>, ivy: Entity<'_>) {
     });
 }
 
-fn wear_armor(world: World<'_>, ivy: Entity<'_>, damage_type: &str, amount: f32) {
+pub fn wear_armor(world: World<'_>, ivy: Entity<'_>, damage_type: &str, amount: f32) {
     let Some(tags) = crate::TAGS.get() else {
         return;
     };
@@ -2976,16 +2988,15 @@ fn wear_armor(world: World<'_>, ivy: Entity<'_>, damage_type: &str, amount: f32)
         return;
     };
     let fire = tags.contains("damage_type", "minecraft:is_fire", damage_type);
-    consume_inventory(world, ivy, |slots| {
+    if consume_inventory(world, ivy, |slots| {
         let mut changed = false;
         for slot in slots.iter_mut().take(4) {
             let Some(bytes) = slot.as_deref() else {
                 continue;
             };
             if fire
-                && stacks
-                    .component(bytes, "minecraft:damage_resistant")
-                    .is_some()
+                && matches!(component(bytes, "minecraft:damage_resistant"), Some(Value::Compound(value))
+                    if matches!(value.get("types"), Some(Value::String(types)) if types == "#minecraft:is_fire"))
             {
                 continue;
             }
@@ -2998,7 +3009,9 @@ fn wear_armor(world: World<'_>, ivy: Entity<'_>, damage_type: &str, amount: f32)
             }
         }
         changed
-    });
+    }).is_some() {
+        update_armor(world, ivy);
+    }
 }
 
 fn update_armor(world: World<'_>, ivy: Entity<'_>) {
@@ -3066,15 +3079,24 @@ fn impact(
             hit.damage
         };
         if ai.attack(world, ivy, id, damage) && hit.sword {
+            let fire_aspect = weapon_enchantment(world, ivy, "minecraft:fire_aspect");
+            if fire_aspect > 0 {
+                mobs.set_on_fire(target, fire_aspect.saturating_mul(80));
+            }
             wear_weapon(world, ivy);
         }
         let delta = flight::offset(view.position, from.position);
         if delta[0].hypot(delta[2]) > 0.01 {
+            let knockback = hit.knockback + if hit.sword {
+                f64::from(weapon_enchantment(world, ivy, "minecraft:knockback")) * 0.35
+            } else {
+                0.0
+            };
             target.change(&EntityChange {
                 mask: SET_MOTION,
                 motion: flight::add(
                     view.motion,
-                    [delta[0] * hit.knockback, hit.lift, delta[2] * hit.knockback],
+                    [delta[0] * knockback, hit.lift, delta[2] * knockback],
                 ),
                 ..EntityChange::default()
             });

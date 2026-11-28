@@ -331,6 +331,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         }
         if species.name == crate::ivy::SPECIES {
             ai.on_heal(registry, &kind, crate::ivy::heal)?;
+            ai.on_armor_wear(registry, &kind, crate::ivy::wear_armor)?;
         }
         if stun {
             ai.add_goal(

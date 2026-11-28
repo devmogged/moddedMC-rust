@@ -215,6 +215,7 @@ impl Mod for SaintsDragons {
         ai.require_extension(MobAiExtension::DamageSource)?;
         ai.require_extension(MobAiExtension::HurtFinal)?;
         ai.require_extension(MobAiExtension::Heal)?;
+        ai.require_extension(MobAiExtension::ArmorWear)?;
         let _ = MOB_AI.set(ai);
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::MobUse)?;

@@ -240,6 +240,7 @@ pub fn attach(server: &Arc<Server>) {
     companion::attach(server, HAS_MODS.load(Ordering::Relaxed));
     player_actions::attach(server);
     let _ = pumpkin_core::entity::item::install_item_destroyed_hook(entities::item_destroyed);
+    let _ = pumpkin_core::entity::living::install_armor_wear_hook(mob_ai::armor_wear);
     pack_screen::attach(server);
     let pm = &server.plugin_manager;
     pm.register::<ServerTickStartEvent, _>(Arc::new(TickHandler), EventPriority::Normal, true);

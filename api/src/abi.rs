@@ -2604,8 +2604,11 @@ pub struct MobAiV1 {
         unsafe extern "C" fn(reg: Reg, kind: Str, callback: HurtFinalCallback) -> i32,
     /// Observe healing before health changes; false consumes/cancels ordinary healing.
     pub on_heal: unsafe extern "C" fn(Reg, Str, HealCallback) -> i32,
+    /// Hear accepted damage immediately before armor wear and mitigation.
+    pub on_armor_wear: unsafe extern "C" fn(Reg, Str, ArmorWearCallback) -> i32,
 }
 
+pub type ArmorWearCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
 pub type HealCallback = unsafe extern "C" fn(WorldRef, EntityRef, f32) -> bool;
 
 /// Returns the adjusted damage. Lethal accounts for current health and absorption.
@@ -2647,7 +2650,8 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, damage_source), 96);
         assert_eq!(offset_of!(MobAiV1, on_hurt_final), 104);
         assert_eq!(offset_of!(MobAiV1, on_heal), 112);
-        assert_eq!(size_of::<MobAiV1>(), 120);
+        assert_eq!(offset_of!(MobAiV1, on_armor_wear), 120);
+        assert_eq!(size_of::<MobAiV1>(), 128);
         assert_eq!(offset_of!(GoalDefinition, key), 16);
         assert_eq!(offset_of!(GoalDefinition, controls), 28);
         assert_eq!(offset_of!(GoalDefinition, callback), 32);
