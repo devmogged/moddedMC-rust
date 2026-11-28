@@ -37,7 +37,7 @@ fn update(f: impl FnOnce(&mut Shrines) -> bool) {
         return;
     }
     let path = moddedmc_api::data_dir().join("shrines.txt");
-    if let Err(error) = std::fs::write(&path, shrines.save()) {
+    if let Err(error) = shrines.write_file(&path) {
         moddedmc_api::error(&format!(
             "wayshrine: could not save {}: {error}",
             path.display()
@@ -79,9 +79,15 @@ struct Wayshrine;
 
 impl Mod for Wayshrine {
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-        let saved = std::fs::read_to_string(moddedmc_api::data_dir().join("shrines.txt"))
-            .unwrap_or_default();
-        *SHRINES.lock().unwrap_or_else(PoisonError::into_inner) = Shrines::load(&saved);
+        let path = moddedmc_api::data_dir().join("shrines.txt");
+        let saved = Shrines::read_file(&path).map_err(|error| {
+            moddedmc_api::error(&format!(
+                "wayshrine: could not load {}: {error}",
+                path.display()
+            ));
+            RegistrationError::InvalidDefinition
+        })?;
+        *SHRINES.lock().unwrap_or_else(PoisonError::into_inner) = saved;
         registry.add_block_entity(BlockEntityDef {
             id: BLOCK_ID.into(),
             state_version: STATE_VERSION,
