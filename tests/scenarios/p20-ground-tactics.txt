@@ -35,7 +35,8 @@ cmd tp @e[tag=ground_target,limit=1] 1054.5 109 1040.5
 wait 15
 cmd data get entity @e[tag=ground_swimmer,limit=1] Pos
 await 10 has the following entity data:
-# Manual: verify lift at the bank and eight stable ground ticks before normal ground movement.
+# Require dry ground contact well past the bank (the eight-tick handoff itself needs tick instrumentation).
+await-cmd 20 Test passed && execute if entity @e[tag=ground_swimmer,x=1051,y=108,z=1000,dx=9,dy=3,dz=60,nbt={OnGround:1b}]
 cmd saintsdragons spawn nulljaw 1008 113 1008
 await 30 saintsdragons:nulljaw: spawned
 cmd saintsdragons spawn nulljaw 1030 113 1008
