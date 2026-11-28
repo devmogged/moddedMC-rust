@@ -895,6 +895,7 @@ unsafe extern "C" fn camera_impulse(
     intensity: f32,
     duration: u32,
 ) -> bool {
+    // SAFETY: the caller borrows the world handle for this call.
     let Some(world) = (unsafe { world(raw) }) else {
         return false;
     };
@@ -931,6 +932,7 @@ unsafe extern "C" fn screen_shake(
     hold: u32,
     decay: f32,
 ) -> bool {
+    // SAFETY: the caller borrows the world handle for this call.
     let Some(world) = (unsafe { world(raw) }) else {
         return false;
     };

@@ -2409,7 +2409,7 @@ pub fn in_world_tick(world: WorldRef) -> bool {
 }
 
 /// Cross-mod automation is dispatched only from a different owner's serial content tick.
-pub(crate) fn cross_mod_automation(world: WorldRef, block: BlockId) -> bool {
+pub fn cross_mod_automation(world: WorldRef, block: BlockId) -> bool {
     in_world_tick(world)
         && runtime_block(block).is_some_and(|block| {
             TICK_OWNER.with(|owner| owner.get().is_some_and(|owner| owner != block.owner))

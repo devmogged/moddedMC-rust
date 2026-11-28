@@ -17,6 +17,7 @@ pub static CONTAINER_LOOT: abi::ContainerLootV1 = abi::ContainerLootV1 {
 static POOLS: std::sync::Mutex<Vec<abi::LootPoolsFn>> = std::sync::Mutex::new(Vec::new());
 
 unsafe extern "C" fn register_pools(reg: abi::Reg, callback: abi::LootPoolsFn) -> i32 {
+    // SAFETY: registration passes the current live staging handle.
     let stage = unsafe { crate::native::staging(reg) };
     if stage.loot_pools.is_some() {
         return abi::code::DUPLICATE_ID;
@@ -43,6 +44,7 @@ fn pools(key: &str) -> Vec<pumpkin_core::world::loot::LootAppendPool> {
         put: pool,
     };
     for callback in callbacks {
+        // SAFETY: the key and sink context remain valid for this synchronous callback.
         unsafe { callback(Str::new(key.as_bytes()), sink) };
     }
     out
@@ -50,6 +52,7 @@ fn pools(key: &str) -> Vec<pumpkin_core::world::loot::LootAppendPool> {
 
 unsafe extern "C" fn pool(ctx: *mut std::ffi::c_void, item: Str, count: u32, chance: f64) {
     use pumpkin_core::world::loot::LootAppendPool;
+    // SAFETY: pools supplies a live, exclusively borrowed output vector for this call.
     let out = unsafe { &mut *ctx.cast::<Vec<LootAppendPool>>() };
     if out.len() >= 4096
         || !(1..=4096).contains(&count)
@@ -58,6 +61,7 @@ unsafe extern "C" fn pool(ctx: *mut std::ffi::c_void, item: Str, count: u32, cha
     {
         return;
     }
+    // SAFETY: the callback borrows the item identifier for the duration of this call.
     let item = unsafe { item.str() };
     if let Some(item) =
         pumpkin_data::item::Item::from_registry_key(item.trim_start_matches("minecraft:"))
@@ -96,6 +100,7 @@ unsafe extern "C" fn generate(
     if !std::ptr::eq(world, player.world().as_ref()) {
         return false;
     }
+    // SAFETY: the caller borrows the loot identifier for this call.
     let Some(table) = world.get_loot_table(unsafe { key.str() }) else {
         return false;
     };
