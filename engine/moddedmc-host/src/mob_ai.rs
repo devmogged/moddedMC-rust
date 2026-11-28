@@ -148,14 +148,19 @@ mod damage_source_tests {
     #[test]
     fn nested_hurt_cannot_modify_outer_damage() {
         let event = EntityDamageEvent::new(1, DamageType::FALL, 10.0);
+        // SAFETY: the function only accesses thread-local state.
         assert!(!unsafe { set_incoming_damage(3.0) });
         with_damage_source(&event, || {
             INCOMING_DAMAGE.set(Some(10.0));
+            // SAFETY: the function only accesses thread-local state.
             assert!(unsafe { set_incoming_damage(3.0) });
+            // SAFETY: the function only accesses thread-local state.
             assert!(!unsafe { set_incoming_damage(f32::NAN) });
             with_damage_source(&event, || {
+                // SAFETY: the function only accesses thread-local state.
                 assert!(!unsafe { set_incoming_damage(7.0) });
                 INCOMING_DAMAGE.set(Some(10.0));
+                // SAFETY: the function only accesses thread-local state.
                 assert!(unsafe { set_incoming_damage(2.0) });
             });
             assert_eq!(INCOMING_DAMAGE.get(), Some(3.0));
@@ -479,9 +484,9 @@ impl EventHandler<EntityDamageEvent> for HurtHandler {
             // `registry_key` is the death message id (`inFire`); this is `minecraft:in_fire`.
             let name = damage_type_name(server, &event.damage_type);
             let base: &dyn EntityBase = entity.as_ref();
-            // SAFETY: the world, the mob and the name outlive this synchronous callback.
             let (take, amount) = with_damage_source(event, || {
                 INCOMING_DAMAGE.set(Some(event.damage));
+                // SAFETY: the world, the mob and the name outlive this synchronous callback.
                 let take = unsafe {
                     callback(
                         ptr::from_ref(world.as_ref()).cast(),
@@ -492,10 +497,10 @@ impl EventHandler<EntityDamageEvent> for HurtHandler {
                 };
                 (take, INCOMING_DAMAGE.get().unwrap_or(event.damage))
             });
-            if !take {
-                event.set_cancelled(true);
-            } else {
+            if take {
                 event.damage = amount;
+            } else {
+                event.set_cancelled(true);
             }
         })
     }

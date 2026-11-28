@@ -465,11 +465,36 @@ pub fn permit_display_use(player: i32) -> bool {
         .is_some_and(|client| client.permit("\0display_use", abi::ACTION_PRESSED, Instant::now()))
 }
 
+fn handle_multipart(server: &Server, player: &Player, data: &[u8]) -> bool {
+    let [VERSION, 8, a, b, c, d, uuid @ ..] = data else {
+        return false;
+    };
+    if uuid.len() != 16
+        || !server.advanced_config.pvp.enabled
+        || !player.has_client_loaded()
+        || !lock(&CLIENTS).get_mut(&player.entity_id()).is_some_and(|client|
+            client.permit("\0multipart", abi::ACTION_PRESSED, Instant::now()))
+    {
+        return true;
+    }
+    let id = i32::from_be_bytes([*a, *b, *c, *d]);
+    let world = player.world();
+    if let Some(target) = world.get_entity_by_id(id)
+        && target.get_entity().entity_uuid.as_bytes() == uuid
+        && crate::mobs::registered_kind(target.as_ref()).is_some()
+        && world.entity_tracker.get_tracked_entity(id)
+            .is_some_and(|tracker| tracker.is_seen_by(&player.gameprofile.id))
+    {
+        player.attack_multipart(&target);
+    }
+    true
+}
+
 struct Payload;
 impl EventHandler<PlayerCustomPayloadEvent> for Payload {
     fn handle_blocking<'a>(
         &'a self,
-        _server: &'a Arc<Server>,
+        server: &'a Arc<Server>,
         event: &'a mut PlayerCustomPayloadEvent,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
@@ -501,23 +526,7 @@ impl EventHandler<PlayerCustomPayloadEvent> for Payload {
                 return;
             }
             let entity: &dyn EntityBase = player.as_ref();
-            if let [VERSION, 8, a, b, c, d, uuid @ ..] = event.data.as_ref() {
-                if uuid.len() != 16 || !_server.advanced_config.pvp.enabled
-                    || !player.has_client_loaded()
-                    || !lock(&CLIENTS).get_mut(&player_id).is_some_and(|client|
-                        client.permit("\0multipart", abi::ACTION_PRESSED, Instant::now())) {
-                    return;
-                }
-                let id = i32::from_be_bytes([*a, *b, *c, *d]);
-                let world = player.world();
-                if let Some(target) = world.get_entity_by_id(id)
-                    && target.get_entity().entity_uuid.as_bytes() == uuid
-                    && crate::mobs::registered_kind(target.as_ref()).is_some()
-                    && world.entity_tracker.get_tracked_entity(id)
-                        .is_some_and(|tracker| tracker.is_seen_by(&player.gameprofile.id))
-                {
-                    player.attack_multipart(&target);
-                }
+            if handle_multipart(server, player, &event.data) {
                 return;
             }
             if let Some((id, bone, position)) = parse_bone(&event.data) {

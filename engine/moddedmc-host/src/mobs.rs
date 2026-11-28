@@ -93,7 +93,12 @@ unsafe extern "C" fn set_multipart_regions(raw: EntityRef, regions: *const abi::
     if registered_kind(mob).is_none() || len > 64 || (len != 0 && regions.is_null()) {
         return false;
     }
-    let regions = if len == 0 { &[] } else { unsafe { std::slice::from_raw_parts(regions, len) } };
+    let regions = if len == 0 {
+        &[]
+    } else {
+        // SAFETY: the SDK supplies a readable slice of len regions for this call.
+        unsafe { std::slice::from_raw_parts(regions, len) }
+    };
     let mut bounds = Vec::with_capacity(len);
     for region in regions {
         if !(0.0..=16.0).contains(&region.damage_multiplier) ||
