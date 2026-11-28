@@ -1,0 +1,113 @@
+# A satisfied gauge drives a transmitter; a receiving link pauses a second gauge.
+# Both reciprocal relationships survive restart and are removed when a link breaks.
+mods target\mods\create.mmc
+start
+expect registered content block create:factory_gauge \(48 states\)
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3184.5 104 3184.5
+wait 3
+cmd fill 3176 97 3176 3195 110 3195 minecraft:air
+cmd fill 3176 99 3176 3195 99 3195 minecraft:stone
+cmd setblock 3180 100 3180 minecraft:chest
+cmd setblock 3180 100 3181 create:packager[facing=south,powered=false]
+cmd setblock 3180 101 3181 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+wait 1
+cmd data merge block 3180 101 3181 {Freq:[I;22,33,44,55]}
+cmd gamemode survival tester
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create:factory_gauge 2
+cmd tp tester 3180.5 100 3183.5 180 0
+bot hotbar 0
+wait 0.5
+bot use 3180 101 3181 south main 0.5 0.2 1
+wait 0.5
+cmd tp tester 3182.5 100 3187.5 180 30
+wait 0.5
+bot use 3182 99 3185 up main 0.75 1 0.25
+wait 0.5
+cmd tp tester 3188.5 100 3187.5 180 30
+wait 0.5
+bot use 3188 99 3185 up main 0.75 1 0.25
+wait 0.5
+cmd data get block 3182 100 3185 bottom_left.Freq
+cmd data get block 3188 100 3185 bottom_left.Freq
+wait 0.5
+expect-all 3182, 100, 3185 has the following block data:.*22, 33, 44, 55 && 3188, 100, 3185 has the following block data:.*22, 33, 44, 55
+cmd data merge block 3182 100 3185 {bottom_left:{Filter:{id:"minecraft:diamond",count:1},UpTo:1b,FilterAmount:5}}
+cmd data merge block 3188 100 3185 {bottom_left:{Filter:{id:"minecraft:iron_ingot",count:1},UpTo:1b,FilterAmount:5}}
+cmd item replace entity tester hotbar.0 with create:redstone_link 2
+cmd tp tester 3185.5 100 3187.5 180 30
+bot hotbar 0
+wait 0.5
+bot use 3184 99 3185 up
+wait 0.5
+bot use 3186 99 3185 up
+wait 0.5
+cmd item replace entity tester hotbar.0 with create:wrench
+wait 0.5
+bot use 3186 100 3185 north
+wait 1
+cmd data get block 3184 100 3185 Transmitter
+cmd data get block 3186 100 3185 Transmitter
+wait 0.5
+expect-all 3184, 100, 3185 has the following block data: 1b && 3186, 100, 3185 has the following block data: 0b
+cmd item replace entity tester hotbar.0 with minecraft:air
+cmd tp tester 3182.5 100 3187.5 180 30
+wait 1
+bot use 3182 100 3185 up main 0.75 0.125 0.25
+wait 1
+bot click-label Connect redstone link
+wait 0.5
+bot use 3184 100 3185 up main 0.5 0.125 0.5
+wait 0.5
+cmd tp tester 3188.5 100 3187.5 180 30
+wait 0.5
+bot use 3188 100 3185 up main 0.75 0.125 0.25
+wait 1
+bot click-label Connect redstone link
+wait 0.5
+bot use 3186 100 3185 up main 0.5 0.125 0.5
+wait 0.5
+cmd data get block 3182 100 3185 bottom_left.TargetedByLinks
+cmd data get block 3184 100 3185 LinkedGauges
+cmd data get block 3188 100 3185 bottom_left.TargetedByLinks
+cmd data get block 3186 100 3185 LinkedGauges
+wait 0.5
+expect-all 3182, 100, 3185 has the following block data:.*3184, 100, 3185 && 3184, 100, 3185 has the following block data:.*3182, 100, 3185 && 3188, 100, 3185 has the following block data:.*3186, 100, 3185 && 3186, 100, 3185 has the following block data:.*3188, 100, 3185
+cmd item replace block 3180 100 3180 container.0 with minecraft:diamond 10
+wait 4
+cmd data get block 3184 100 3185 Transmit
+cmd data get block 3186 100 3185 Receive
+cmd data get block 3188 100 3185 bottom_left.RedstonePowered
+wait 0.5
+expect-all 3184, 100, 3185 has the following block data: 15 && 3186, 100, 3185 has the following block data: 15 && 3188, 100, 3185 has the following block data: 1b
+cmd save-all
+wait 1
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3188.5 100 3187.5 180 30
+wait 5
+cmd data get block 3184 100 3185 Transmit
+cmd data get block 3186 100 3185 Receive
+cmd data get block 3188 100 3185 bottom_left.RedstonePowered
+cmd data get block 3184 100 3185 LinkedGauges
+wait 0.5
+expect-all 3184, 100, 3185 has the following block data: 15 && 3186, 100, 3185 has the following block data: 15 && 3188, 100, 3185 has the following block data: 1b && 3184, 100, 3185 has the following block data:.*3182, 100, 3185
+cmd item replace block 3180 100 3180 container.0 with minecraft:air
+wait 4
+cmd data get block 3184 100 3185 Transmit
+cmd data get block 3186 100 3185 Receive
+cmd data get block 3188 100 3185 bottom_left.RedstonePowered
+wait 0.5
+expect-all 3184, 100, 3185 has the following block data: 0 && 3186, 100, 3185 has the following block data: 0 && 3188, 100, 3185 has the following block data: 0b
+cmd setblock 3186 100 3185 minecraft:air
+wait 1
+cmd data get block 3188 100 3185 bottom_left.TargetedByLinks
+wait 0.5
+expect 3188, 100, 3185 has the following block data: \[\]
+stop

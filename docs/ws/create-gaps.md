@@ -84,9 +84,9 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   and separate guarded address editor. Frogports export matching packages to the
   inventory below, retaining the exact payload when blocked and retrying on the
   lazy tick. Fresh/restart scenarios cover packaging, manual pickup/unpacking,
-  port insertion, payload persistence and blocked export recovery. The SDK currently supports one native
-  output block per mod; all Postbox output registrations require generic
-  multi-block support. The standalone text protocol rejects wildcard input,
+  port insertion, payload persistence and blocked export recovery. A shared SDK
+  extraction callback now registers all package ports alongside the Item Vault
+  without changing the ABI. The standalone text protocol rejects wildcard input,
   and the managed inventory protocol lacks integrated text fields. Target
   connections, adjacent outbound pulling, animations and train mail delivery
   remain pending. Total logistics state allocation: 293 of 1,200.
@@ -133,7 +133,7 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   the destination chest retains restocker mode and marks it waiting. Verified package
   SHA-256 `1B285FFDE548BC5B39152472A949E3CA7FBD73C407EB3012CE43FFE755A0FA9F`.
   225 unit tests and strict Clippy. Normal block-break multi-panel drops, unloaded-peer
-  cleanup, other mounting orientations, redstone support, crafting UI, dynamic models
+  cleanup, other mounting orientations, crafting UI, dynamic models
   and exact promise accounting across aliased inventories/unloads remain pending.
   Global table and stock observation performance need improvement; no crash-atomic claim.
 - Stock identity/cache slice: canonical vanilla double-chest identity for summaries,
@@ -145,6 +145,14 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `CA290591F5ABBE78BE977ADA3F8A46044BEAC2342AB884EE0F80900A11102E36`.
   Other shared inventories, exact arrival events, local multi-gauge promises and
   cross-dimensional container access still require work.
+- Factory redstone support: reciprocal gauge/link connections, satisfied-gauge
+  transmit power and receiver-driven pause, with persistent connections. The
+  survival-placement scenario verifies signal 15 and receiver pause, restart,
+  stock removal returning both signals to zero, and loaded-peer cleanup on break.
+  The factory editor scenario also passes on the rebased package (SHA-256
+  `0AA84635177E4351277377CB12C22444C632477C756366D9EA3153664833805E`).
+  Real-client rendering, unloaded-peer cleanup and other mounting orientations
+  still need verification.
 
 - Crafting, stonecutting and block loot follow the missing IDs above. The palette pass includes
   recipes whose ingredients, tags and results resolve today. Optional cross-mod inputs still

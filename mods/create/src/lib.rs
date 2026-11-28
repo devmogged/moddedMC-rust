@@ -406,19 +406,10 @@ impl Mod for Create {
         ITEM_INPUT
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
-            .register_output(
+            .register_outputs(
                 registry,
-                logistics_port::FROG,
-                18,
-                extract_item,
-            )?;
-        ITEM_INPUT
-            .get()
-            .ok_or(RegistrationError::InvalidDefinition)?
-            .register_output(
-                registry,
-                item_vault::ID,
-                item_vault::HOST_OUTPUT_SLOTS,
+                std::iter::once((item_vault::ID, item_vault::HOST_OUTPUT_SLOTS))
+                    .chain(logistics_port::blocks().map(|block| (block, 18))),
                 extract_item,
             )?;
         depot::register(*content, registry)?;
@@ -2521,6 +2512,14 @@ fn receive_item(offer: item_input::Offer<'_>) -> u32 {
         belt_tunnel::receive_item(offer)
     } else {
         crafter::receive_item(offer)
+    }
+}
+
+fn extract_item(take: item_input::Take<'_>) -> Option<Vec<u8>> {
+    if states().is_some_and(|states| states.vaults.contains_key(&take.state)) {
+        item_vault::extract(take)
+    } else {
+        logistics_port::extract_item(take)
     }
 }
 

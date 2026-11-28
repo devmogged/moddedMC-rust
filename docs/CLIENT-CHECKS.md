@@ -42,7 +42,11 @@ Run these checks with the official client and the server resource pack.
   backend multi-network shortage/debit/promise scenario passes. Bot-driven survival
   floor placement, reciprocal links, restart, wrench removal and actual package
   restocking pass. Wall/ceiling placement, real-client visual checks, dynamic shapes,
-  normal multi-panel block break and redstone support remain pending.
+  normal multi-panel block break remain pending. Connect a satisfied gauge to a
+  transmitting Redstone Link and a receiving link to another gauge; expect the
+  receiver to pause that gauge. Remove stock, restart and break the link; the
+  floor-mounted bot scenario verifies the signals, persistence and cleanup.
+  Check the corresponding indicators and wall/ceiling interactions on the client.
 
 ## Mounted Mechanical Saw (`db90e12`)
 
