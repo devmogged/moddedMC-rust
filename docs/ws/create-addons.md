@@ -88,3 +88,122 @@ The root ABI currently loads each `.mmc`'s `data/` as a built-in datapack, but d
 - Additional `src/electrical_network.rs` ports `NetworkPathManager` and `NetworkPathConductivityContext` with depth-limited shortest-path BFS, per-edge conductivity saturation/refill, no longer-path fallback, consumer sharing and cached path invalidation. Four regressions cover the original Java edge cases, plus a 2,000-node cold-path topology regression. The Rust BFS now reconstructs from a parent map once, matching Java's `QueueElement` structure instead of cloning a path for each BFS expansion. One debug-build cold-path measurement on the same laptop improved 7,690 µs → 2,793 µs (single samples; **not** a controlled performance benchmark). Its pure caller supplies receiver capacity, not the full external handler API; exact equal-depth tie ordering and original mod integration remain unverified.
 - New `src/energy_storage.rs` models `SimpleNetworkEnergyStorage`: 64-bit capacity/FE, disabled input/output, max per-operation transfer, internal bypass, simulation, capacity clamping and snapshot/restore. Five tests include a cross-module network conductivity/energy-conservation check. Caller-side transaction rollback, final-commit hooks, external energy handlers and world connector behavior remain to be integrated.
 - `cargo test -p create-new-age` passed 13/13 and `cargo clippy -p create-new-age --all-targets -- -D warnings` passed. This is **only an `rlib`**, not an installable mod; world-level tag/magnet detection, energy transactions and network propagation need `WS-4-01` kinetics and `WS-4-05` generic energy services. No original-mod runtime parity is claimed.
+
+### New Age 1.2.0 release scope (W2, issue #68)
+
+Binary: Modrinth IwtuwMZy, NeoForge 1.21.1; SHA-512 `5075c6482b800af7044b594ad694855e7d56f386cb0354967eafe99d77e84b4e26ee7f880d287672d24d84ea8086fd074b7695e46632f32f215b31ce859ada72`. Source branch 1.21.1 at `57f66ebd5771e24a0ff217942b62ccc5fc3b3815`; release bytecode takes precedence. The branch contains unreleased heat casing and encased heat-pipe variants, absent from the binary registry.
+
+- Blocks (36): `advanced_energiser`, `advanced_motor`, `advanced_motor_extension`, `advanced_solar_heating_plate`, `basic_energiser`, `basic_motor`, `basic_motor_extension`, `basic_solar_heating_plate`, `carbon_brushes`, `copper_wire_block`, `corium`, `electrical_connector`, `fluxuated_magnetite`, `generator_coil`, `heat_pipe`, `heat_pump`, `heater`, `lamp_post`, `layered_magnet`, `magnetite_block`, `netherite_magnet`, `overcharged_diamond_wire_block`, `overcharged_golden_wire_block`, `overcharged_iron_wire_block`, `reactor_casing`, `reactor_fuel_acceptor`, `reactor_glass`, `reactor_heat_vent`, `reactor_rod`, `redstone_magnet`, `reinforced_energiser`, `reinforced_motor`, `solid_corium`, `stirling_engine`, `street_light`, `thorium_ore`.
+- Standalone items (18): `overcharged_gold`, `overcharged_iron`, `overcharged_diamond`, `nuclear_fuel`, `thorium`, `radioactive_thorium`, `incomplete_fuel`, `incomplete_reactor_casing`, `incomplete_wire`, `incomplete_enchanted_golden_apple`, `overcharged_iron_sheet`, `overcharged_golden_sheet`, `blank_circuit`, `copper_circuit`, `copper_wire`, `overcharged_iron_wire`, `overcharged_golden_wire`, `overcharged_diamond_wire`. All 36 blocks have item models; no standalone energy battery or registered fluid.
+- Block entities (19): `energiser`, `electrical_connector`, `generator_coil`, `carbon_brushes`, `heat_pipe`, `heat_pump`, `heater`, `basic_solar_heating_plate`, `advanced_solar_heating_plate`, `reactor_rod`, `reactor_fuel_acceptor`, `reactor_heat_vent`, `stirling_engine`, `basic_motor`, `advanced_motor`, `reinforced_motor`, `basic_motor_extension`, `advanced_motor_extension`, `street_light`.
+- Custom recipe type: `create_new_age:energising`. Other recipes use vanilla or Create types.
+- Wire conductivity (FE/t): copper 1024, overcharged iron 2048, gold 4096, diamond 8192 before multiplier.
+- Config defaults (server, then client): `suToEnergy` = `0.029296875`, `maxCoils` = `8`, `conductivityMultiplier` = `1.0`, `maxPathfindingDepth` = `24`, `energiserSpeedMultiplier` = `1.0`, `overheatingMultiplier` = `1.0`, `passiveHeatSourceMultiplier` = `1.0`, `passivePipeHeatLoss` = `1.0`, `boilerRequiredHeatMultiplier` = `1.0`, `solarPanelHeatMultiplier` = `1.0`, `maxWireLength` = `16`, `streetLightCapacity` = `10000`, `streetLightLevelExtraction` = `1`, `motorSuMultiplier` = `1.0`, `basicMotorCapacity` = `16000`, `advancedMotorCapacity` = `64000`, `reinforcedMotorCapacity` = `128000`, `basicMotorSpeed` = `128`, `advancedMotorSpeed` = `256`, `reinforcedMotorSpeed` = `256`, `basicMotorStress` = `512`, `advancedMotorStress` = `2048`, `reinforcedMotorStress` = `8192`, `basicMotorExtensionMultiplier` = `2.0`, `advancedMotorExtensionMultiplier` = `8.0`, `basicMotorExtensionExtraCapacity` = `64000`, `advancedMotorExtensionExtraCapacity` = `256000`, `basicMotorExtensionScrollStep` = `1`, `advancedMotorExtensionScrollStep` = `8`, `maxRodsInDirection` = `32`, `radiationDamageExplosionScale` = `2.0`, `radiationDamageExplosionFire` = `true`, `reactorOverheatExplosionMultiplier` = `0.9`, `geigerCounterSounds` = `true`, `nauseaInducingRadiation` = `true`, `ReactorRodHeat` = `30.0`, `ReactorRodHeatLoss` = `25.0`, `wireSectionsPerMeter` = `10`, `wireThickness` = `0.03`.
+
+Release data inventory (paths relative to jar; listing is scope, not implementation):
+
+- `data/create_new_age/loot_table/blocks/advanced_energiser.json`
+- `data/create_new_age/loot_table/blocks/advanced_motor.json`
+- `data/create_new_age/loot_table/blocks/advanced_motor_extension.json`
+- `data/create_new_age/loot_table/blocks/advanced_solar_heating_plate.json`
+- `data/create_new_age/loot_table/blocks/basic_energiser.json`
+- `data/create_new_age/loot_table/blocks/basic_motor.json`
+- `data/create_new_age/loot_table/blocks/basic_motor_extension.json`
+- `data/create_new_age/loot_table/blocks/basic_solar_heating_plate.json`
+- `data/create_new_age/loot_table/blocks/carbon_brushes.json`
+- `data/create_new_age/loot_table/blocks/copper_wire_block.json`
+- `data/create_new_age/loot_table/blocks/corium.json`
+- `data/create_new_age/loot_table/blocks/electrical_connector.json`
+- `data/create_new_age/loot_table/blocks/fluxuated_magnetite.json`
+- `data/create_new_age/loot_table/blocks/generator_coil.json`
+- `data/create_new_age/loot_table/blocks/heat_pipe.json`
+- `data/create_new_age/loot_table/blocks/heat_pump.json`
+- `data/create_new_age/loot_table/blocks/heater.json`
+- `data/create_new_age/loot_table/blocks/lamp_post.json`
+- `data/create_new_age/loot_table/blocks/layered_magnet.json`
+- `data/create_new_age/loot_table/blocks/magnetite_block.json`
+- `data/create_new_age/loot_table/blocks/netherite_magnet.json`
+- `data/create_new_age/loot_table/blocks/overcharged_diamond_wire_block.json`
+- `data/create_new_age/loot_table/blocks/overcharged_golden_wire_block.json`
+- `data/create_new_age/loot_table/blocks/overcharged_iron_wire_block.json`
+- `data/create_new_age/loot_table/blocks/reactor_casing.json`
+- `data/create_new_age/loot_table/blocks/reactor_fuel_acceptor.json`
+- `data/create_new_age/loot_table/blocks/reactor_glass.json`
+- `data/create_new_age/loot_table/blocks/reactor_heat_vent.json`
+- `data/create_new_age/loot_table/blocks/reactor_rod.json`
+- `data/create_new_age/loot_table/blocks/redstone_magnet.json`
+- `data/create_new_age/loot_table/blocks/reinforced_energiser.json`
+- `data/create_new_age/loot_table/blocks/reinforced_motor.json`
+- `data/create_new_age/loot_table/blocks/solid_corium.json`
+- `data/create_new_age/loot_table/blocks/stirling_engine.json`
+- `data/create_new_age/loot_table/blocks/street_light.json`
+- `data/create_new_age/loot_table/blocks/thorium_ore.json`
+- `data/create_new_age/recipe/compacting/blank_circuit.json`
+- `data/create_new_age/recipe/crushing/radioactive_thorium.json`
+- `data/create_new_age/recipe/cutting/copper_wire.json`
+- `data/create_new_age/recipe/cutting/overcharged_golden_wire.json`
+- `data/create_new_age/recipe/cutting/overcharged_iron_wire.json`
+- `data/create_new_age/recipe/deploying/copper_circuit.json`
+- `data/create_new_age/recipe/energising/experience_bottle.json`
+- `data/create_new_age/recipe/energising/overcharged_diamond.json`
+- `data/create_new_age/recipe/energising/overcharged_gold.json`
+- `data/create_new_age/recipe/energising/overcharged_golden_sheet.json`
+- `data/create_new_age/recipe/energising/overcharged_iron.json`
+- `data/create_new_age/recipe/energising/overcharged_iron_sheet.json`
+- `data/create_new_age/recipe/mechanical_crafting/advanced_motor_extension.json`
+- `data/create_new_age/recipe/mechanical_crafting/reactor_rod.json`
+- `data/create_new_age/recipe/mechanical_crafting/reinforced_motor.json`
+- `data/create_new_age/recipe/mixing/thorium.json`
+- `data/create_new_age/recipe/pressing/overcharged_golden_sheet.json`
+- `data/create_new_age/recipe/pressing/overcharged_iron_sheet.json`
+- `data/create_new_age/recipe/sequenced_assembly/enchanted_golden_apple.json`
+- `data/create_new_age/recipe/sequenced_assembly/nuclear_fuel.json`
+- `data/create_new_age/recipe/sequenced_assembly/overcharged_diamond_wire.json`
+- `data/create_new_age/recipe/sequenced_assembly/reactor_casing.json`
+- `data/create_new_age/recipe/shaped/advanced_energiser.json`
+- `data/create_new_age/recipe/shaped/advanced_motor.json`
+- `data/create_new_age/recipe/shaped/advanced_solar_heating_plate.json`
+- `data/create_new_age/recipe/shaped/basic_motor.json`
+- `data/create_new_age/recipe/shaped/basic_motor_extension.json`
+- `data/create_new_age/recipe/shaped/basic_solar_heating_plate.json`
+- `data/create_new_age/recipe/shaped/carbon_brushes.json`
+- `data/create_new_age/recipe/shaped/copper_wire_block.json`
+- `data/create_new_age/recipe/shaped/electrical_connector.json`
+- `data/create_new_age/recipe/shaped/fluxuated_magnetite.json`
+- `data/create_new_age/recipe/shaped/generator_coil.json`
+- `data/create_new_age/recipe/shaped/heat_pipe.json`
+- `data/create_new_age/recipe/shaped/heat_pipe_mirrored.json`
+- `data/create_new_age/recipe/shaped/heat_pump.json`
+- `data/create_new_age/recipe/shaped/heater.json`
+- `data/create_new_age/recipe/shaped/lamp_post.json`
+- `data/create_new_age/recipe/shaped/layered_magnet.json`
+- `data/create_new_age/recipe/shaped/netherite_magnet.json`
+- `data/create_new_age/recipe/shaped/overcharged_diamond_wire_block.json`
+- `data/create_new_age/recipe/shaped/overcharged_golden_wire_block.json`
+- `data/create_new_age/recipe/shaped/overcharged_iron_wire_block.json`
+- `data/create_new_age/recipe/shaped/reactor_fuel_acceptor.json`
+- `data/create_new_age/recipe/shaped/reactor_glass.json`
+- `data/create_new_age/recipe/shaped/redstone_magnet.json`
+- `data/create_new_age/recipe/shaped/reinforced_energiser.json`
+- `data/create_new_age/recipe/shaped/stirling_engine.json`
+- `data/create_new_age/recipe/shaped/street_light.json`
+- `data/create_new_age/recipe/shapeless/basic_energiser.json`
+- `data/create_new_age/recipe/shapeless/copper_wire.json`
+- `data/create_new_age/recipe/shapeless/overcharged_diamond_wire.json`
+- `data/create_new_age/recipe/shapeless/overcharged_golden_wire.json`
+- `data/create_new_age/recipe/shapeless/overcharged_iron_wire.json`
+- `data/create_new_age/recipe/shapeless/reactor_heat_vent.json`
+- `data/create_new_age/tags/block/magnet.json`
+- `data/create_new_age/tags/block/magnet/force_4.json`
+- `data/create_new_age/tags/block/stops_radiation.json`
+- `data/create_new_age/tags/item/hazmat_suit.json`
+- `data/create_new_age/tags/item/magnet.json`
+- `data/create_new_age/tags/item/nuclear/energy_28800.json`
+- `data/create_new_age/tags/item/nuclear/fuel.json`
+- `data/create_new_age/tags/item/stops_radiation.json`
+- `data/minecraft/tags/block/mineable/axe.json`
+- `data/minecraft/tags/block/mineable/pickaxe.json`
+- `data/minecraft/tags/block/needs_iron_tool.json`
+- `data/minecraft/tags/block/needs_stone_tool.json`
+
+World generation: magnetite and thorium configured/placed features. Current W2 implementation: native connector and four wire types, 12 connector states and 12 wire-block states; two-endpoint saved NBT, binding, consumption, break recovery, loaded reciprocal topology and bandwidth budgets. Street lights add 32 states and the released 10,000 FE storage/tick logic. The fresh packed wiring and street-light scenarios passed on port 25620, seed 20261126: reciprocal wire NBT and item conservation through restart and break, lit/unlit carrier transitions, restart persistence, and exact depletion to 0 FE. The street-light test injects energy using NBT; it does not prove generator-to-light transfer. Remaining: wire renderer and selected-inventory auto-unbind, energy producers and Create integration, other machines, radiation, full recipes, world generation, client checks and source/runtime differential evidence.

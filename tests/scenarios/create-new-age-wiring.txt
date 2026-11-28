@@ -1,0 +1,72 @@
+# New Age 1.2.0: connector placement, exact reciprocal NBT, item conservation and restart.
+mods target\mods\create-new-age.mmc
+start
+expect registered content block create_new_age:electrical_connector \(12 states\)
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2370.5 104 2370.5
+wait 2
+cmd fill 2368 99 2368 2376 99 2376 minecraft:stone
+cmd fill 2368 100 2368 2376 104 2376 minecraft:air
+cmd setblock 2370 100 2372 create_new_age:electrical_connector
+cmd setblock 2373 100 2372 create_new_age:electrical_connector
+wait 0.5
+cmd execute if block 2370 100 2372 create_new_age:electrical_connector
+wait 0.5
+expect Test passed
+cmd execute if block 2373 100 2372 create_new_age:electrical_connector
+wait 0.5
+expect Test passed
+cmd tp tester 2371.5 100 2370.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create_new_age:copper_wire 3
+wait 0.5
+bot hotbar 0
+bot use 2370 100 2372 up
+wait 0.5
+bot use 2373 100 2372 up
+wait 1
+cmd clear tester create_new_age:copper_wire 0
+wait 0.5
+expect Found 2 matching
+cmd data get block 2370 100 2372 connections[0].wire
+wait 0.5
+expect (?i)block data.*"COPPER"
+cmd data get block 2373 100 2372 connections[0].position
+wait 0.5
+expect (?i)block data.*\[2370,\s*100,\s*2372\]
+# Duplicate connection consumes nothing and clears the binding.
+bot use 2370 100 2372 up
+wait 0.5
+bot use 2373 100 2372 up
+wait 0.5
+cmd clear tester create_new_age:copper_wire 0
+wait 0.5
+expect Found 2 matching
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd data get block 2370 100 2372 connections[0].position
+wait 0.5
+expect (?i)block data.*\[2373,\s*100,\s*2372\]
+cmd data get block 2373 100 2372 connections[0].wire
+wait 0.5
+expect (?i)block data.*"COPPER"
+# The removed endpoint returns exactly one copper wire and deletes the reciprocal edge.
+cmd setblock 2370 100 2372 minecraft:air
+wait 1
+cmd data get block 2373 100 2372 connections
+wait 0.5
+expect (?i)block data.*\[\]
+cmd tp tester 2370.5 100 2372.5
+wait 3
+cmd clear tester create_new_age:copper_wire 0
+wait 0.5
+expect Found 3 matching
+reject (?i)panicked|trapped|ERROR
+stop

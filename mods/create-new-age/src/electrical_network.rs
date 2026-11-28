@@ -5,7 +5,7 @@
 //! Callers supply connector identities and accepted energy amounts. No mod ABI
 //! has been frozen; source ordering for equal-length paths needs a Java oracle.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 type Connector = u32;
 type Edge = (Connector, Connector);
@@ -76,6 +76,24 @@ impl ElectricalNetwork {
     /// generation. Each edge gets its whole budget on its first read next tick.
     pub fn tick(&mut self) {
         self.tick = self.tick.wrapping_add(1);
+    }
+
+    /// Network membership is independent of the pathfinding depth limit.
+    /// The Java network counts every consumer in its connected component when
+    /// dividing an insert, even if some of them are too far away to receive it.
+    pub fn component(&self, start: Connector) -> HashSet<Connector> {
+        let mut visited = HashSet::from([start]);
+        let mut pending = vec![start];
+        while let Some(node) = pending.pop() {
+            if let Some(neighbours) = self.neighbours.get(&node) {
+                for &next in neighbours {
+                    if visited.insert(next) {
+                        pending.push(next);
+                    }
+                }
+            }
+        }
+        visited
     }
 
     fn find_path(&self, start: Connector, target: Connector) -> Option<Vec<Connector>> {

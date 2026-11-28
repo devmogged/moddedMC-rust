@@ -2,7 +2,7 @@
 # Verify custom item identities and restart persistence; live machines are not claimed.
 mods target\mods\create-new-age.mmc
 start
-expect Loaded built-in datapack 'mod/create-new-age': 0 recipe\(s\), 0 loot table\(s\), 2 tag\(s\)
+expect Loaded built-in datapack 'mod/create-new-age': 13 recipe\(s\), 11 loot table\(s\), 9 tag\(s\)
 botstart tester
 wait 3
 expect \[bot\] joined as tester

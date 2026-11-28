@@ -1,0 +1,185 @@
+//! Loaded New Age connector topology. Saved NBT is the authority; graph
+//! updates reconcile the two endpoint records and preserve unaffected budgets.
+use std::collections::{HashMap, HashSet};
+
+use moddedmc_api::Pos;
+
+use crate::{electrical_network::ElectricalNetwork, wiring::WireType};
+
+pub type Links = HashMap<Pos, WireType>;
+
+#[derive(Clone)]
+struct Node {
+    id: u32,
+    links: Links,
+}
+
+pub struct Topology {
+    nodes: HashMap<Pos, Node>,
+    edges: HashMap<(u32, u32), WireType>,
+    graph: ElectricalNetwork,
+    next_id: u32,
+    free_ids: Vec<u32>,
+    multiplier: f64,
+}
+
+impl Topology {
+    pub fn new(depth: u32, multiplier: f64) -> Self {
+        Self {
+            nodes: HashMap::new(),
+            edges: HashMap::new(),
+            graph: ElectricalNetwork::new(depth),
+            next_id: 0,
+            free_ids: Vec::new(),
+            multiplier,
+        }
+    }
+
+    pub fn tick(&mut self) {
+        self.graph.tick();
+    }
+
+    fn allocate(&mut self) -> u32 {
+        self.free_ids.pop().unwrap_or_else(|| {
+            let id = self.next_id;
+            self.next_id = self.next_id.checked_add(1).expect("connector ID exhausted");
+            id
+        })
+    }
+
+    fn edge(a: u32, b: u32) -> (u32, u32) {
+        (a.min(b), a.max(b))
+    }
+
+    /// A loaded endpoint changes, or disappears on unload/removal. Only
+    /// matching reciprocal records conduct; an unloaded endpoint cannot be
+    /// used as a transit node. Re-loading its NBT restores the connection.
+    pub fn sync(&mut self, pos: Pos, links: Option<Links>) {
+        let previous = self.nodes.remove(&pos);
+        if previous.is_none() && links.is_none() {
+            return;
+        }
+        let mut affected = HashSet::new();
+        if let Some(node) = &previous {
+            affected.extend(node.links.keys().copied());
+        }
+        let id = previous.as_ref().map_or_else(|| self.allocate(), |n| n.id);
+        if let Some(links) = links {
+            affected.extend(links.keys().copied());
+            self.nodes.insert(pos, Node { id, links });
+        }
+        for other in affected {
+            if other == pos {
+                continue;
+            }
+            let Some(peer) = self.nodes.get(&other) else {
+                continue;
+            };
+            let edge = Self::edge(id, peer.id);
+            let wire = self
+                .nodes
+                .get(&pos)
+                .and_then(|node| node.links.get(&other))
+                .copied()
+                .filter(|wire| peer.links.get(&pos) == Some(wire));
+            if self.edges.get(&edge).copied() == wire {
+                continue;
+            }
+            if self.edges.remove(&edge).is_some() {
+                self.graph.remove_connection(edge.0, edge.1);
+            }
+            if let Some(wire) = wire {
+                self.graph
+                    .add_connection(edge.0, edge.1, wire.conductivity(self.multiplier));
+                self.edges.insert(edge, wire);
+            }
+        }
+        if !self.nodes.contains_key(&pos) {
+            self.free_ids.push(id);
+        }
+    }
+
+    /// Transfer against the current component only, using per-recipient
+    /// accepted capacity and shared edge budgets. Receivers outside the
+    /// component are excluded before computing the Java consumer share.
+    pub fn distribute(&mut self, source: Pos, requested: i64, consumers: &mut [(Pos, i64)]) -> i64 {
+        let Some(source) = self.nodes.get(&source).map(|n| n.id) else {
+            return 0;
+        };
+        let component = self.graph.component(source);
+        let mut indices = Vec::new();
+        let mut capacities = Vec::new();
+        for (index, (pos, capacity)) in consumers.iter().enumerate() {
+            if let Some(node) = self.nodes.get(pos)
+                && component.contains(&node.id)
+            {
+                indices.push(index);
+                capacities.push((node.id, *capacity));
+            }
+        }
+        let inserted = self.graph.distribute(source, requested, &mut capacities);
+        for (index, (_, capacity)) in indices.into_iter().zip(capacities) {
+            consumers[index].1 = capacity;
+        }
+        inserted
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn p(x: i32) -> Pos {
+        Pos { x, y: 64, z: 0 }
+    }
+
+    #[test]
+    fn reciprocal_links_merge_split_and_reload_without_spurious_conduction() {
+        let mut topology = Topology::new(24, 1.0);
+        topology.sync(p(0), Some(HashMap::from([(p(1), WireType::Copper)])));
+        topology.sync(
+            p(1),
+            Some(HashMap::from([
+                (p(0), WireType::Copper),
+                (p(2), WireType::Gold),
+            ])),
+        );
+        topology.sync(p(2), Some(HashMap::from([(p(1), WireType::Gold)])));
+        let mut consumers = [(p(2), 4000), (p(3), 4000)];
+        assert_eq!(topology.distribute(p(0), 2000, &mut consumers), 0);
+        topology.tick();
+        assert_eq!(topology.distribute(p(0), 2000, &mut consumers), 1024);
+        assert_eq!(consumers, [(p(2), 2976), (p(3), 4000)]);
+        topology.sync(p(1), None);
+        topology.tick();
+        assert_eq!(topology.distribute(p(0), 2000, &mut consumers), 0);
+        topology.sync(
+            p(1),
+            Some(HashMap::from([
+                (p(0), WireType::Copper),
+                (p(2), WireType::Gold),
+            ])),
+        );
+        topology.tick();
+        assert_eq!(topology.distribute(p(0), 2000, &mut consumers), 1024);
+        topology.sync(p(1), Some(HashMap::from([(p(0), WireType::Copper)])));
+        topology.tick();
+        assert_eq!(topology.distribute(p(0), 2000, &mut consumers), 0);
+    }
+
+    #[test]
+    fn unchanged_edges_keep_their_consumed_budget_and_wrong_wire_does_not_conduct() {
+        let mut topology = Topology::new(24, 1.0);
+        let left = HashMap::from([(p(1), WireType::Copper)]);
+        topology.sync(p(0), Some(left.clone()));
+        topology.sync(p(1), Some(HashMap::from([(p(0), WireType::Iron)])));
+        topology.tick();
+        let mut consumers = [(p(1), 4000)];
+        assert_eq!(topology.distribute(p(0), 1000, &mut consumers), 0);
+        topology.sync(p(1), Some(HashMap::from([(p(0), WireType::Copper)])));
+        topology.tick();
+        assert_eq!(topology.distribute(p(0), 1000, &mut consumers), 1000);
+        topology.sync(p(0), Some(left));
+        assert_eq!(topology.distribute(p(0), 1000, &mut consumers), 24);
+    }
+}

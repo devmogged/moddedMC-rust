@@ -1,10 +1,13 @@
 //! Create: New Age 1.2.0+mc1.21.1 (NeoForge).
-//! Passive items are registered in the native .mmc.
-//! Generator-coil, wiring and energy mechanics still await host integration.
+//! Passive items, magnets, electrical connectors and wire blocks are registered.
+//! Generator-coil and energy transport still need world integration.
 
 mod content;
 pub mod electrical_network;
 pub mod energy_storage;
 pub mod generator_coil;
+pub mod street_light;
+pub mod topology;
+pub mod wiring;
 
 moddedmc_api::export_mod!(content::CreateNewAge);
