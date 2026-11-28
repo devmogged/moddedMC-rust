@@ -196,7 +196,8 @@ public final class DisplayRigs {
     private record Definition(Identifier geometry, Identifier animations, Identifier texture, String clip,
                               float scale, float yOffset, float yawOffset, List<Identifier> hideParts,
                               Map<String, Identifier> textures, List<Seat> riderSeats, java.util.Optional<Identifier> previewGeometry, int transitionTicks,
-                              String reportBone, boolean mountedInventory, List<Identifier> equipmentLayers) {
+                              String reportBone, boolean mountedInventory, List<Identifier> equipmentLayers,
+                              boolean translucent) {
         private static final Codec<Definition> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Identifier.CODEC.fieldOf("geometry").forGetter(Definition::geometry),
                 Identifier.CODEC.fieldOf("animations").forGetter(Definition::animations),
@@ -212,7 +213,8 @@ public final class DisplayRigs {
                 Codec.intRange(0, 20).optionalFieldOf("transition_ticks", 3).forGetter(Definition::transitionTicks),
                 Codec.STRING.optionalFieldOf("report_bone", "").forGetter(Definition::reportBone),
                 Codec.BOOL.optionalFieldOf("mounted_inventory", false).forGetter(Definition::mountedInventory),
-                Identifier.CODEC.listOf().optionalFieldOf("equipment_layers", List.of()).forGetter(Definition::equipmentLayers)
+                Identifier.CODEC.listOf().optionalFieldOf("equipment_layers", List.of()).forGetter(Definition::equipmentLayers),
+                Codec.BOOL.optionalFieldOf("translucent", false).forGetter(Definition::translucent)
         ).apply(instance, Definition::new));
     }
 
@@ -401,7 +403,9 @@ public final class DisplayRigs {
                 });
             }
             if (!Boolean.TRUE.equals(pass.getGeckolibData(HIDE_GEOMETRY))) {
-                super.submitRenderTasks(pass, collector, renderType);
+                super.submitRenderTasks(pass, collector, definition.translucent()
+                        ? RenderTypes.entityTranslucent(pass.getOrDefaultGeckolibData(TEXTURE, definition.texture()))
+                        : renderType);
                 int equipment = pass.getOrDefaultGeckolibData(EQUIPMENT, 0);
                 var layers = definition.equipmentLayers();
                 for (int i = 0; i < Math.min(layers.size(), 2); i++) {
