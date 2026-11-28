@@ -130,6 +130,74 @@ impl Transform {
     fn point(self, p: Vec3) -> Vec3 {
         std::array::from_fn(|i| self.0[i][3] + (0..3).map(|j| self.0[i][j] * p[j]).sum::<f64>())
     }
+
+    fn rotation(rotation: Vec3) -> Self {
+        Self::rotate(2, rotation[2])
+            .then(Self::rotate(1, -rotation[1]))
+            .then(Self::rotate(0, -rotation[0]))
+    }
+
+    fn inverse_rotation(self) -> Self {
+        Self(std::array::from_fn(|i| {
+            std::array::from_fn(|j| if j == 3 { 0.0 } else { self.0[j][i] })
+        }))
+    }
+
+    fn authored_angles(self) -> Vec3 {
+        let m = self.0;
+        let y = (-m[2][0]).clamp(-1.0, 1.0).asin();
+        let (x, z) = if y.cos().abs() > 1e-8 {
+            (m[2][1].atan2(m[2][2]), m[1][0].atan2(m[0][0]))
+        } else {
+            (0.0, (-m[0][1]).atan2(m[1][1]))
+        };
+        [-x.to_degrees(), -y.to_degrees(), z.to_degrees()]
+    }
+
+    fn axis_angle(axis: Vec3, degrees: f64) -> Self {
+        let (s, c) = degrees.to_radians().sin_cos();
+        Self(std::array::from_fn(|i| {
+            std::array::from_fn(|j| {
+                if j == 3 {
+                    return 0.0;
+                }
+                let skew = if i == j {
+                    0.0
+                } else if (i + 1) % 3 == j {
+                    -axis[(i + 2) % 3]
+                } else {
+                    axis[(j + 2) % 3]
+                };
+                (if i == j { c } else { 0.0 }) + axis[i] * axis[j] * (1.0 - c) + skew * s
+            })
+        }))
+    }
+}
+
+fn dot(a: Vec3, b: Vec3) -> f64 {
+    (0..3).map(|i| a[i] * b[i]).sum()
+}
+
+fn normalized(v: Vec3) -> Option<Vec3> {
+    let n = dot(v, v).sqrt();
+    (n.is_finite() && n > 1e-8).then(|| v.map(|x| x / n))
+}
+
+fn cross(a: Vec3, b: Vec3) -> Vec3 {
+    std::array::from_fn(|i| a[(i + 1) % 3] * b[(i + 2) % 3] - a[(i + 2) % 3] * b[(i + 1) % 3])
+}
+
+fn correction(from: Vec3, to: Vec3) -> (Vec3, f64) {
+    let angle = dot(from, to).clamp(-1.0, 1.0).acos().to_degrees();
+    let axis = normalized(cross(from, to)).unwrap_or_else(|| {
+        let other = if from[0].abs() < 0.9 {
+            [1.0, 0.0, 0.0]
+        } else {
+            [0.0, 1.0, 0.0]
+        };
+        normalized(cross(from, other)).unwrap_or([0.0, 0.0, 1.0])
+    });
+    (axis, angle)
 }
 
 struct Bone {
@@ -596,23 +664,64 @@ impl Rig {
             "neck4Controller",
             "headController",
         ];
+        let look_weight = 1.0 - state.breath_weight();
         if !mounted && !wet && !matches!(base, "sit" | "sleep" | "stunned") {
             let pitch = -f64::from(view.pitch) * if flying { 0.5 } else { 1.0 };
             let yaw = -wrap(f64::from(view.head_yaw - view.body_yaw)) + state.deviation * 2.0;
             for (i, name) in neck.iter().enumerate() {
-                let weight = 0.30 + i as f64 * 0.01;
+                let weight = (0.30 + i as f64 * 0.01) * look_weight;
                 rotate(name, 0, pitch * weight, false);
                 rotate(name, 1, yaw * weight, false);
             }
         }
         rotate("root", 1, -state.deviation, true);
+        rotate("body", 2, -state.bank.clamp(-90.0, 90.0), true);
+        rotate("root", 0, state.flight_pitch.clamp(-90.0, 90.0), true);
+        if flying {
+            rotate(
+                "middlebody",
+                2,
+                (state.bank / 90.0).clamp(-1.0, 1.0) * 45.0,
+                false,
+            );
+            rotate("hip", 2, (state.bank / 90.0).clamp(-1.0, 1.0) * 60.0, false);
+            for (name, angles) in [
+                ("wing", [0.0, -30.0, 8.5]),
+                ("wingjoint", [0.0, 77.5, -7.5]),
+                ("innerphalanges", [-1.833, -60.015, -2.5]),
+                ("phalanges", [0.0, 0.0, 0.0]),
+                ("middlephalanges", [0.0, -12.5, 0.0]),
+                ("outerphalanges", [2.5, -12.5, 0.0]),
+            ] {
+                for (axis, angle) in angles.into_iter().enumerate() {
+                    let actual = angle * state.dive * if axis < 2 { -1.0 } else { 1.0 };
+                    rotate(&format!("left{name}"), axis, actual, false);
+                    rotate(
+                        &format!("right{name}"),
+                        axis,
+                        actual * if axis == 0 { 1.0 } else { -1.0 },
+                        false,
+                    );
+                }
+            }
+        }
         let turn = if flying {
             0.0
         } else {
             -state.yaw_velocity.clamp(-25.0, 25.0)
         };
         for (i, name) in neck.iter().enumerate() {
-            rotate(name, 1, turn * (0.40 + i as f64 * 0.01), false);
+            let lean = if mounted && flying {
+                -state.bank / 45.0 * 32.0
+            } else {
+                0.0
+            };
+            rotate(
+                name,
+                1,
+                (turn + lean) * (0.40 + i as f64 * 0.01) * look_weight,
+                false,
+            );
         }
         if flying {
             rotate("middlebody", 1, state.tail * 0.15, false);
@@ -623,6 +732,52 @@ impl Rig {
             .zip([0.5, 0.75, 1.0, 1.25])
         {
             rotate(name, 1, state.tail * weight, false);
+        }
+        if let Some(aim) = state.breath_aim {
+            self.breath_pose(pose, view.body_yaw, aim, state.breath_weight());
+        }
+    }
+
+    fn breath_pose(&self, pose: &mut [[Vec3; 3]], yaw: f32, aim: Vec3, weight: f64) {
+        let Some(&head) = self.indices.get("headController") else {
+            return;
+        };
+        if weight <= 0.0 {
+            return;
+        }
+        let root = Transform::rotate(1, 180.0 - f64::from(yaw));
+        let world_rotations = |pose: &[[Vec3; 3]]| {
+            let mut rotations: Vec<Transform> = Vec::with_capacity(self.bones.len());
+            for (i, bone) in self.bones.iter().enumerate() {
+                rotations.push(
+                    bone.parent
+                        .map_or(root, |p| rotations[p])
+                        .then(Transform::rotation(pose[i][0])),
+                );
+            }
+            rotations
+        };
+        let initial = world_rotations(pose);
+        let (axis, angle) = correction(initial[head].point([0.0, 0.0, -1.0]), aim);
+        let angle = angle.min(135.0) * weight;
+        for (name, share) in [
+            ("neck1Controller", 0.25),
+            ("neck2Controller", 0.16),
+            ("neck3Controller", 0.22),
+            ("neck4Controller", 0.26),
+            ("headController", 0.30),
+        ] {
+            let Some(&i) = self.indices.get(name) else {
+                continue;
+            };
+            let rotations = world_rotations(pose);
+            let parent = self.bones[i].parent.map_or(root, |p| rotations[p]);
+            let step = Transform::axis_angle(axis, angle * share / 1.19);
+            pose[i][0] = parent
+                .inverse_rotation()
+                .then(step)
+                .then(rotations[i])
+                .authored_angles();
         }
     }
 }
@@ -637,11 +792,19 @@ struct Steering {
     yaw_velocity: f64,
     deviation: f64,
     tail: f64,
+    flight_yaw: f64,
+    bank_yaw: f64,
+    bank: f64,
+    flight_pitch: f64,
+    dive: f64,
+    position: Vec3,
+    breath_aim: Option<Vec3>,
+    breath_blend: f64,
 }
 
 impl Steering {
     // DragonEntity.tickRotationAnimationState, at partial tick 1.
-    fn tick(&mut self, view: EntityView, mounted: bool) {
+    fn tick(&mut self, view: EntityView, mounted: bool, wet: bool, aim: Option<Vec3>) {
         let yaw = f64::from(view.body_yaw);
         self.yaw_velocity += (wrap(yaw - self.yaw) * 2.0 - self.yaw_velocity) * 0.25;
         self.yaw = yaw;
@@ -652,6 +815,64 @@ impl Steering {
             wrap(f64::from(view.head_yaw - view.body_yaw)) * 0.25
         };
         self.deviation += wrap(target - self.deviation) * 0.25;
+        let flight_yaw = f64::from(view.yaw);
+        let velocity = if mounted {
+            std::array::from_fn(|i| view.position[i] - self.position[i])
+        } else {
+            view.motion
+        };
+        self.position = view.position;
+        let flying = !view.on_ground && !wet;
+        if flying {
+            self.bank_yaw = self.bank_yaw * 0.7 + wrap(flight_yaw - self.flight_yaw) * 0.3;
+            self.bank += ((self.bank_yaw * 5.5).clamp(-90.0, 90.0) - self.bank) * 0.32;
+        } else {
+            self.bank = 0.0;
+            self.bank_yaw = 0.0;
+        }
+        self.flight_yaw = flight_yaw;
+        let mut pitch = 0.0;
+        if flying && dot(view.motion, view.motion) > 0.06 * 0.06 {
+            let vertical = if view.motion[1].abs() < 0.06 {
+                0.0
+            } else {
+                view.motion[1]
+            };
+            pitch = vertical
+                .atan2(view.motion[0].hypot(view.motion[2]).max(0.08))
+                .to_degrees();
+            if pitch.abs() < 4.0 {
+                pitch = 0.0;
+            }
+        }
+        self.flight_pitch += (pitch - self.flight_pitch) * 0.34;
+        let dive = if flying && velocity[1] < 0.0 {
+            normalized(velocity).map_or(0.0, |v| {
+                ((-v[1]).powf(1.5) / 60_f64.to_radians().sin().powf(1.5)).clamp(0.0, 1.0)
+            })
+        } else {
+            0.0
+        };
+        self.dive += (dive - self.dive) * 0.5;
+        if self.dive < 0.001 {
+            self.dive = 0.0;
+        }
+        if let Some(aim) = aim.and_then(normalized) {
+            self.breath_aim = Some(self.breath_aim.map_or(aim, |previous| {
+                let (axis, angle) = correction(previous, aim);
+                Transform::axis_angle(axis, angle * 0.45).point(previous)
+            }));
+            self.breath_blend = (self.breath_blend + 1.0 / 6.0).min(1.0);
+        } else {
+            self.breath_blend = (self.breath_blend - 1.0 / 8.0).max(0.0);
+            if self.breath_blend == 0.0 {
+                self.breath_aim = None;
+            }
+        }
+    }
+
+    fn breath_weight(&self) -> f64 {
+        self.breath_blend * self.breath_blend * (3.0 - 2.0 * self.breath_blend)
     }
 }
 
@@ -722,6 +943,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
         Some("minecraft:water" | "minecraft:flowing_water")
     );
     let (base, action) = crate::combat_ignivorus::collision_clips(mob, view, wet, clip);
+    let aim = crate::combat_ignivorus::collision_breath_aim(world, mob, view);
     state
         .clips
         .retain(|(w, _), entry| *w != id || now.saturating_sub(entry.seen) < 100);
@@ -736,6 +958,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
             seen: now,
             steering: Steering {
                 yaw: f64::from(view.body_yaw),
+                flight_yaw: f64::from(view.yaw),
+                position: view.position,
                 ..Steering::default()
             },
         });
@@ -751,7 +975,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
         entry.hurt = None;
     }
     if now != entry.seen {
-        entry.steering.tick(view, mounted);
+        entry.steering.tick(view, mounted, wet, aim);
     }
     entry.seen = now;
     let age = |start| now.saturating_sub(start) as f64 / 20.0;

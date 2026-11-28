@@ -161,6 +161,31 @@ fn rider_aim(world: World<'_>, s: &State) -> Option<[f64; 3]> {
         rider.view().map(|v| look_direction(v.yaw, v.pitch))
     })?
 }
+pub(crate) fn collision_breath_aim(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+) -> Option<[f64; 3]> {
+    let s = State::load(mob);
+    if s.attack != Some(Attack::Breath) || s.age < 9 {
+        return None;
+    }
+    let origin = add(
+        add(view.position, [0.0, 3.0, 0.0]),
+        scale(forward(view.yaw), 3.0),
+    );
+    breath_direction(world, mob, &s, origin)
+}
+
+fn breath_direction(
+    world: World<'_>,
+    mob: Entity<'_>,
+    s: &State,
+    origin: [f64; 3],
+) -> Option<[f64; 3]> {
+    rider_aim(world, s)
+        .or_else(|| learning::predict(mob, 1.0, 2.0).map(|target| unit(sub(target, origin))))
+}
 fn target_at(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<([f64; 3], f64)> {
     ENTITIES.get()?.with_entity(world, id, |e| {
         if !abilities::enemy(world, mob, e) {
@@ -850,9 +875,7 @@ fn tick_attack(
                 learning::release(mob);
             }
             let origin = add(add(at, [0.0, 3.0, 0.0]), scale(f, 3.0));
-            let direction = rider_aim(world, s).or_else(|| {
-                learning::predict(mob, 1.0, 2.0).map(|target| unit(sub(target, origin)))
-            });
+            let direction = breath_direction(world, mob, s, origin);
             if let Some(dir) = direction {
                 let mut end = origin;
                 for step in 1..=96 {
