@@ -245,11 +245,19 @@ fn snapshot(mob: Entity<'_>) -> State {
     state(mob, |s| copy = *s);
     copy
 }
-fn begin_ride(mob: Entity<'_>, rider: Entity<'_>) {
+fn clear_shift_shake(world: World<'_>, mob: Entity<'_>, active: Option<Running>) {
+    if active.is_some_and(|r| r.attack == Attack::Shift)
+        && let Some(effects) = EFFECTS.get()
+    {
+        effects.screen_shake(world, mob.id(), 18.0, 0.0, 0, 0.02);
+    }
+}
+fn begin_ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
+    let mut interrupted = None;
     state(mob, |s| {
         if s.rider != Some(rider.id()) {
             s.rider = Some(rider.id());
-            s.active = None;
+            interrupted = s.active.take();
             s.guard = None;
             s.ascend = false;
             s.descend = false;
@@ -258,12 +266,14 @@ fn begin_ride(mob: Entity<'_>, rider: Entity<'_>) {
             s.flex_end = 0;
         }
     });
+    clear_shift_shake(world, mob, interrupted);
 }
-fn end_ride(mob: Entity<'_>) {
+fn end_ride(world: World<'_>, mob: Entity<'_>) {
     let now = tick_count();
+    let mut interrupted = None;
     state(mob, |s| {
         if s.rider.take().is_some() {
-            s.active = None;
+            interrupted = s.active.take();
             if let Some(guard) = s.guard.take() {
                 s.guard_ready = now
                     + if matches!(guard, Guard::Parry(_)) {
@@ -276,6 +286,7 @@ fn end_ride(mob: Entity<'_>) {
             s.flex_end = 0;
         }
     });
+    clear_shift_shake(world, mob, interrupted);
 }
 fn sound(world: World<'_>, mob: Entity<'_>, name: &str, volume: f32) {
     if let (Some(effects), Some(view)) = (EFFECTS.get(), mob.view()) {
@@ -314,7 +325,7 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
     {
         return;
     }
-    begin_ride(mob, rider);
+    begin_ride(world, mob, rider);
     let action = match action {
         "moddedmc:mounted_attack" => "attack",
         "moddedmc:double_tap/forward" => "double_tap_forward",
@@ -574,7 +585,7 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     else {
         return;
     };
-    begin_ride(mob, rider);
+    begin_ride(world, mob, rider);
     let now = tick_count();
     let in_water = wet(world, view.position);
     let saved = Saved::load(mob);
@@ -595,6 +606,7 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     if let Some(r) = s.active {
         if now >= r.end {
             state(mob, |s| s.active = None);
+            clear_shift_shake(world, mob, Some(r));
         } else if r.attack.hit(now.saturating_sub(r.start)) {
             hit(
                 world,
@@ -908,11 +920,11 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if !eligible(mob) {
         ai.set_target(world, mob, None);
         if mobs.passengers(mob).is_empty() {
-            end_ride(mob);
+            end_ride(world, mob);
         }
         return false;
     }
-    end_ride(mob);
+    end_ride(world, mob);
     let s = snapshot(mob);
     let current = ai.target(mob);
     if let Some(id) = current
@@ -972,6 +984,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         && tick_count() >= r.end
     {
         state(mob, |s| s.active = None);
+        clear_shift_shake(world, mob, Some(r));
     }
     if Saved::load(mob).phase_two && snapshot(mob).active.is_none() {
         if ai
@@ -1142,6 +1155,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             if let Some(r) = s.active {
                 if now >= r.end {
                     state(mob, |s| s.active = None);
+                    clear_shift_shake(world, mob, Some(r));
                 } else {
                     if r.attack == Attack::Barrage
                         && let Some((_, (p, _, _))) = target
