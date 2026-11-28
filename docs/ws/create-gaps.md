@@ -107,8 +107,11 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   order fragments, with no debit on a strict shortage. The fresh/restart scenario
   requests 25 diamonds from two sources (12 + 13), tests power-15 link exclusion,
   and retains both fragments and the remaining five diamonds after restart.
-  Stock Ticker has an interim guarded one-item request dialog. Remaining work:
-  full multi-item order and requester editors, keeper and UI parity, network
+  The guarded Stock Ticker cart and Redstone Requester editor support multiple
+  item quantities and destination configuration. The player scenario verifies
+  tuning and placing a ticker, keeper gating, exact multi-item packaging, and
+  requester configuration surviving restart. Remaining work: released UI and
+  keeper interaction parity, network
   ownership/locking, cross-dimensional links, shared inventory identity (e.g.
   double chests), comparator success output, promises and Factory Gauge/shop
   integration. Cross-container rollback is not crash-atomic.

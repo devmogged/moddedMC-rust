@@ -5,7 +5,7 @@ use crate::{
     belt_inventory::{count, with_count},
     belt_tunnel::{read, shift},
     directed_detector::orientation,
-    filtering::{Compound, same_item},
+    filtering::{Compound, compound, same_item},
     logistics_packager as packager,
     processing_recipes::item_id,
 };
@@ -549,7 +549,7 @@ fn keeper(world: World<'_>, pos: Pos) -> bool {
             return true;
         }
         for seat in [adjacent, shift(adjacent, 0)] {
-            if crate::seat::carrier_at(world, crate::seat::position(seat), 0.1).is_some() {
+            if crate::seat::occupied(world, seat) {
                 return true;
             }
         }
@@ -565,8 +565,165 @@ struct Session {
     incarnation: u64,
     freq: Frequency,
     items: Vec<(Value, i32)>,
+    requester: bool,
+    cart: Order,
+    address: String,
+    partial: bool,
+    original: Option<(Option<Value>, String, bool)>,
+    page: usize,
+    selected: Option<usize>,
 }
 static SESSIONS: LazyLock<Mutex<HashMap<String, Session>>> = LazyLock::new(Mutex::default);
+const PAGE_SIZE: usize = 10;
+fn request_count(order: &Order, item: &Value) -> i32 {
+    order
+        .ordered_stacks
+        .entries
+        .iter()
+        .find(|entry| same_item(&entry.item_stack, item, true))
+        .map_or(0, |entry| entry.count)
+}
+fn change_count(order: &mut Order, item: &Value, delta: i32, limit: i32) {
+    let old = request_count(order, item);
+    let new = old.saturating_add(delta).clamp(0, limit);
+    if let Some(index) = order
+        .ordered_stacks
+        .entries
+        .iter()
+        .position(|entry| same_item(&entry.item_stack, item, true))
+    {
+        if new == 0 {
+            order.ordered_stacks.entries.remove(index);
+        } else {
+            order.ordered_stacks.entries[index].count = new;
+        }
+    } else if new > 0 && order.ordered_stacks.entries.len() < 64 {
+        order.ordered_stacks.entries.push(Entry {
+            item_stack: with_count(item, 1),
+            count: new,
+        });
+    }
+}
+fn address_valid(address: &str) -> bool {
+    address.len() <= 25
+        && address
+            .bytes()
+            .all(|b| b.is_ascii() && !b.is_ascii_control() && b != b'/')
+}
+fn show(player: &Player<'_>, mut session: Session, address_editor: bool) {
+    session.nonce = NONCE.fetch_add(1, Ordering::Relaxed);
+    let action = |op: &str| format!("{PREFIX}{}/{op}", session.nonce);
+    let button = |label: String, op: &str| MenuButton {
+        label,
+        tooltip: String::new(),
+        action: action(op),
+    };
+    let mut buttons = Vec::new();
+    let title = if session.requester {
+        "Redstone Requester"
+    } else {
+        "Stock Ticker"
+    };
+    let body =
+        if address_editor {
+            let set = action("set_address");
+            let clear = action("clear_address");
+            let back = action("back");
+            buttons.push(button("Clear address".into(), "clear_address"));
+            buttons.push(button("Back".into(), "back"));
+            buttons.push(MenuButton {
+            label:String::new(),action:"moddedmc:pack_screen".into(),
+            tooltip:serde_json::json!({
+                "id":"create:logistics_config",
+                "state":{"title":title,"current":format!("Address: {}",session.address),
+                    "rows":[{"label":"Save typed address","action":clear,"typed":set,"close":true},
+                            {"label":"Clear address","action":clear,"close":true},
+                            {"label":"Back","action":back,"close":true}]},
+                "actions":{(set):true,(clear):false,(back):false}
+            }).to_string()
+        });
+            format!("Destination: {}", session.address)
+        } else if let Some(index) = session.selected {
+            let Some((item, available)) = session.items.get(index) else {
+                return;
+            };
+            let selected = request_count(&session.cart, item);
+            for delta in [-64, -16, -1, 1, 16, 64] {
+                buttons.push(button(format!("{delta:+}"), &format!("change/{delta}")));
+            }
+            buttons.push(button("Back to stock".into(), "back"));
+            format!(
+                "{} | Available: {available} | Requested: {selected}",
+                item_id(item).unwrap_or("?")
+            )
+        } else {
+            let start = session
+                .page
+                .saturating_mul(PAGE_SIZE)
+                .min(session.items.len());
+            for (index, (item, n)) in session.items.iter().enumerate().skip(start).take(PAGE_SIZE) {
+                let requested = request_count(&session.cart, item);
+                buttons.push(button(
+                    format!(
+                        "{} x {n} [request {requested}]",
+                        item_id(item).unwrap_or("?")
+                    ),
+                    &format!("select/{index}"),
+                ));
+            }
+            if session.page > 0 {
+                buttons.push(button("Previous page".into(), "previous"));
+            }
+            if start + PAGE_SIZE < session.items.len() {
+                buttons.push(button("Next page".into(), "next"));
+            }
+            buttons.push(button("Edit destination".into(), "address"));
+            buttons.push(button("Clear order".into(), "clear"));
+            if session.requester {
+                buttons.push(button(
+                    format!(
+                        "Partial requests: {}",
+                        if session.partial {
+                            "allowed"
+                        } else {
+                            "disabled"
+                        }
+                    ),
+                    "toggle",
+                ));
+            }
+            buttons.push(button(
+                if session.requester {
+                    "Save request".into()
+                } else {
+                    "Send request".into()
+                },
+                "confirm",
+            ));
+            let total = session
+                .cart
+                .ordered_stacks
+                .entries
+                .iter()
+                .map(|e| i64::from(e.count))
+                .sum::<i64>();
+            format!(
+                "Destination: {} | {} items in order",
+                session.address, total
+            )
+        };
+    let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
+    let now = moddedmc_api::tick_count();
+    sessions.retain(|_, s| s.expires > now);
+    session.expires = now.saturating_add(1200);
+    sessions.insert(player.name().into(), session);
+    drop(sessions);
+    player.show_menu(&Menu {
+        title: title.into(),
+        body,
+        buttons,
+    });
+}
 fn open(
     player: &Player<'_>,
     world: World<'_>,
@@ -580,53 +737,73 @@ fn open(
     let Some(dimension) = world.dimension_id() else {
         return;
     };
+    let requester = state(before.state).is_some_and(|s| s.block == REQUESTER);
     let mut items = summary(world, freq);
-    items.truncate(24);
-    let nonce = NONCE.fetch_add(1, Ordering::Relaxed);
-    let mut buttons = Vec::new();
-    for (index, (item, n)) in items.iter().enumerate() {
-        buttons.push(MenuButton {
-            label: format!("{} × {n}", item_id(item).unwrap_or("?")),
-            tooltip: "Request one item".into(),
-            action: format!("{PREFIX}{nonce}/{index}"),
-        });
+    let cart = if requester {
+        fields
+            .get("EncodedRequest")
+            .and_then(decode_order)
+            .unwrap_or_default()
+    } else {
+        Order::default()
+    };
+    for entry in &cart.ordered_stacks.entries {
+        if !items
+            .iter()
+            .any(|(item, _)| same_item(item, &entry.item_stack, true))
+        {
+            items.push((entry.item_stack.clone(), 0));
+        }
     }
-    let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
-    let now = moddedmc_api::tick_count();
-    sessions.retain(|_, s| s.expires > now);
-    sessions.insert(
-        player.name().into(),
+    let address = text_field(
+        fields,
+        if requester {
+            "EncodedAddress"
+        } else {
+            "PreviousAddress"
+        },
+    )
+    .to_owned();
+    let partial = bool_field(fields, "AllowPartial");
+    let original = requester.then(|| {
+        (
+            fields.get("EncodedRequest").cloned(),
+            address.clone(),
+            partial,
+        )
+    });
+    show(
+        player,
         Session {
-            nonce,
-            expires: now.saturating_add(1200),
+            nonce: 0,
+            expires: 0,
             dimension: dimension.into(),
             pos,
             incarnation: before.incarnation,
             freq,
             items,
+            requester,
+            cart,
+            address,
+            partial,
+            original,
+            page: 0,
+            selected: None,
         },
+        false,
     );
-    drop(sessions);
-    player.show_menu(&Menu {
-        title: "Stock Ticker".into(),
-        body: format!(
-            "Select an item to request one. Destination: {}",
-            text_field(fields, "PreviousAddress")
-        ),
-        buttons,
-    });
 }
 pub(crate) fn click(player: &Player<'_>, action: &str) {
     let Some(action) = action.strip_prefix(PREFIX) else {
         return;
     };
-    let Some((nonce, index)) = action.split_once('/') else {
+    let Some((nonce, operation)) = action.split_once('/') else {
         return;
     };
-    let (Ok(nonce), Ok(index)) = (nonce.parse::<u64>(), index.parse::<usize>()) else {
+    let Ok(nonce) = nonce.parse::<u64>() else {
         return;
     };
-    let session = {
+    let mut session = {
         let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
         if !sessions
             .get(player.name())
@@ -638,9 +815,6 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             return;
         };
         s
-    };
-    let Some((item, _)) = session.items.get(index) else {
-        return;
     };
     let success = player
         .with_entity_context(|world, entity| {
@@ -656,42 +830,134 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             if !entity.may_build()
                 || distance > 64.
                 || world.dimension_id() != Some(session.dimension.as_str())
-                || !keeper(world, session.pos)
+                || (!session.requester && !keeper(world, session.pos))
             {
                 return false;
             }
-            let Some((before, s, fields)) = snapshot(world, session.pos) else {
+            let Some((before, s, mut fields)) = snapshot(world, session.pos) else {
                 return false;
             };
             if before.incarnation != session.incarnation
-                || s.block != TICKER
+                || s.block != if session.requester { REQUESTER } else { TICKER }
                 || frequency(&fields) != Some(session.freq)
             {
                 return false;
             }
-            issue(
-                world,
-                session.freq,
-                &Order {
-                    ordered_stacks: Entries {
-                        entries: vec![Entry {
-                            item_stack: item.clone(),
-                            count: 1,
-                        }],
-                    },
-                    ordered_crafts: Vec::new(),
-                },
-                text_field(&fields, "PreviousAddress"),
-                false,
-                50,
-            )
+            if operation == "confirm" {
+                if session.requester {
+                    if session.original.as_ref()
+                        != Some(&(
+                            fields.get("EncodedRequest").cloned(),
+                            text_field(&fields, "EncodedAddress").to_owned(),
+                            bool_field(&fields, "AllowPartial"),
+                        ))
+                    {
+                        return false;
+                    }
+                    let Some(value) = fastnbt::to_bytes(&session.cart)
+                        .ok()
+                        .and_then(|b| fastnbt::from_bytes::<Value>(&b).ok())
+                    else {
+                        return false;
+                    };
+                    fields.insert("EncodedRequest".into(), value);
+                    fields.insert(
+                        "EncodedAddress".into(),
+                        Value::String(session.address.clone()),
+                    );
+                    fields.insert(
+                        "AllowPartial".into(),
+                        Value::Byte(i8::from(session.partial)),
+                    );
+                    return save(world, session.pos, &before, &fields);
+                }
+                if !issue(
+                    world,
+                    session.freq,
+                    &session.cart,
+                    &session.address,
+                    false,
+                    50,
+                ) {
+                    return false;
+                }
+                fields.insert(
+                    "PreviousAddress".into(),
+                    Value::String(session.address.clone()),
+                );
+                let _ = save(world, session.pos, &before, &fields);
+                return true;
+            }
+            let mut address_editor = false;
+            match operation {
+                "back" => session.selected = None,
+                "address" => {
+                    session.selected = None;
+                    address_editor = true;
+                }
+                "clear_address" => session.address.clear(),
+                "clear" => session.cart = Order::default(),
+                "toggle" if session.requester => session.partial = !session.partial,
+                "previous" => session.page = session.page.saturating_sub(1),
+                "next" => {
+                    session.page =
+                        (session.page + 1).min(session.items.len().saturating_sub(1) / PAGE_SIZE)
+                }
+                _ if operation.starts_with("select/") => {
+                    let Some(index) = operation
+                        .strip_prefix("select/")
+                        .and_then(|s| s.parse::<usize>().ok())
+                        .filter(|&i| i < session.items.len())
+                    else {
+                        return false;
+                    };
+                    session.selected = Some(index);
+                }
+                _ if operation.starts_with("change/") => {
+                    let Some(delta) = operation
+                        .strip_prefix("change/")
+                        .and_then(|s| s.parse::<i32>().ok())
+                        .filter(|d| [-64, -16, -1, 1, 16, 64].contains(d))
+                    else {
+                        return false;
+                    };
+                    let Some((item, n)) = session.selected.and_then(|i| session.items.get(i))
+                    else {
+                        return false;
+                    };
+                    change_count(
+                        &mut session.cart,
+                        item,
+                        delta,
+                        if session.requester {
+                            4096
+                        } else {
+                            (*n).min(4096)
+                        },
+                    );
+                    session.cart.ordered_crafts.clear();
+                }
+                _ if operation.starts_with("set_address/") => {
+                    let Some(address) = operation
+                        .strip_prefix("set_address/")
+                        .filter(|s| address_valid(s))
+                    else {
+                        return false;
+                    };
+                    session.address = address.into();
+                }
+                _ => return false,
+            }
+            // The interaction has been validated before any new session is issued.
+            show(player, session, address_editor);
+            true
         })
         .unwrap_or(false);
-    player.action_bar(if success {
-        "Stock request sent"
-    } else {
-        "Stock request unavailable"
-    });
+    if !success {
+        player.action_bar("Stock request unavailable");
+    } else if operation == "confirm" {
+        player.action_bar("Stock order confirmed");
+    }
 }
 pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     let s = state(ctx.state)?;
@@ -710,7 +976,11 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     {
         let freq = frequency(&fields)?;
         let parts = item_component(&mut item)?;
-        let mut data = HashMap::new();
+        let mut data = parts
+            .get("minecraft:block_entity_data")
+            .and_then(compound)
+            .cloned()
+            .unwrap_or_default();
         data.insert("id".into(), Value::String(entity_id(&block).into()));
         set_freq(&mut data, freq);
         parts.insert("minecraft:block_entity_data".into(), Value::Compound(data));
@@ -719,8 +989,8 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         }
         return Some(BlockUseResult::Success);
     }
-    if s.block == TICKER {
-        if !keeper(ctx.world, ctx.position) {
+    if s.block == TICKER || s.block == REQUESTER {
+        if s.block == TICKER && !keeper(ctx.world, ctx.position) {
             ctx.action_bar("Stock keeper missing");
         } else if let Some(player) = player.as_player() {
             open(&player, ctx.world, ctx.position, &before, &fields);
@@ -751,5 +1021,21 @@ mod tests {
         let order = decode_order(&value).unwrap();
         assert_eq!(order.ordered_stacks.entries[0].count, 17);
         assert!(order.ordered_crafts.is_empty());
+    }
+    #[test]
+    fn cart_counts_keep_component_identity_and_bounds() {
+        let a = fastnbt::nbt!({"id":"minecraft:stone","count":32i32});
+        let b = fastnbt::nbt!({"id":"minecraft:stone","count":1i32,"components":{"minecraft:custom_data":{"variant":1i32}}});
+        let mut cart = Order::default();
+        change_count(&mut cart, &a, 64, 19);
+        change_count(&mut cart, &b, 2, 4096);
+        assert_eq!(request_count(&cart, &a), 19);
+        assert_eq!(request_count(&cart, &b), 2);
+        change_count(&mut cart, &a, -64, 19);
+        assert_eq!(cart.ordered_stacks.entries.len(), 1);
+        assert_eq!(request_count(&cart, &b), 2);
+        assert!(address_valid("Depot 1"));
+        assert!(!address_valid("a/b"));
+        assert!(!address_valid(&"a".repeat(26)));
     }
 }

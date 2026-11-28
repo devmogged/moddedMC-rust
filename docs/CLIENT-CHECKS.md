@@ -33,8 +33,9 @@ Run these checks with the official client and the server resource pack.
   and a Stock Ticker by right-clicking an existing link, and place the tuned
   blocks. Check facing, waterlogging, network retention and clearing a tuned
   item in the air. Add a keeper beside the ticker, check the stock totals and
-  request a listed item; verify the interim dialog's result. The full stock
-  ordering screen and requester editing remain pending.
+  request multiple listed items; verify quantity edits, pagination and delivery
+  address entry. Save a Redstone Requester cart, toggle partial requests, restart,
+  and pulse it. The fallback dialog is functional but not the released stock GUI.
 
 ## Mounted Mechanical Saw (`db90e12`)
 

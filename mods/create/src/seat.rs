@@ -176,6 +176,12 @@ fn passenger(world: World<'_>, position: [f64; 3], carrier: i32) -> Option<(i32,
         })
 }
 
+pub(crate) fn occupied(world: World<'_>, pos: Pos) -> bool {
+    let position = position(pos);
+    carrier_at(world, position, 0.1)
+        .is_some_and(|carrier| passenger(world, position, carrier).is_some())
+}
+
 fn sit_down(world: World<'_>, position: [f64; 3], rider: Entity<'_>) -> Option<i32> {
     let entities = ENTITIES.get()?;
     let carrier = entities.spawn_carrier(world, CARRIER_SEAT, position, KEY, TAG)?;
