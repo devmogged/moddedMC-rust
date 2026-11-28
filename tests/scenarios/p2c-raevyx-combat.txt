@@ -60,15 +60,18 @@ cmd saintsdragons storm 1025 100 1025
 wait 0.5
 expect Raevyx storm unavailable
 cmd tick rate 1
+await 10 Set the target tick rate
 cmd setblock 1035 100 1035 saintsdragons:raevyx_egg
+await 10 Changed the block
 cmd data merge block 1035 100 1035 {HatchProgress:0.995d}
+await 10 Modified block data
 cmd tick sprint 55t
-wait 5
-expect \[bot\] chat: .*commands.tick.sprint.report
+await 20 \[bot\] chat: .*commands.tick.sprint.report
+# Keep the accelerated hatch assertion at 1 TPS, with a bounded wait for
+# the final block update rather than racing the sprint completion.
+await-cmd 12 Test passed && execute if block 1035 100 1035 minecraft:air
 cmd tick rate 20
-cmd execute if block 1035 100 1035 minecraft:air
-wait 0.5
-expect Test passed
+await 10 Set the target tick rate
 # The wild adult can take off immediately in the thunder it summoned.
 cmd data merge entity @e[tag=combat_adult,limit=1] {NoAI:1b,Motion:[0.0d,0.0d,0.0d]}
 await 10 Modified entity data
