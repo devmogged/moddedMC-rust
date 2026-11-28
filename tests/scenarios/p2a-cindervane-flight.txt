@@ -20,8 +20,13 @@ cmd fill 1017 120 1017 1033 122 1017 minecraft:stone
 cmd fill 1017 120 1033 1033 122 1033 minecraft:stone
 cmd time set midnight
 wait 4
+# Reposition the client after the arena has been constructed.
+cmd tp tester 1025.5 121 1025.5
+await 10 Teleported tester
 cmd cindervane spawn 1025 120 1025
-wait 3
+await 10 spawned
+await-cmd 10 Test passed\. Count: 5 && execute if entity @e[type=minecraft:item_display,x=1025,y=120,z=1025,distance=..8]
+wait 1
 bot expect entity item_display near 1025.5 121.15 1025.5 within 8 count 5
 wait 0.5
 expect \[bot\] expect entity ok item_display
