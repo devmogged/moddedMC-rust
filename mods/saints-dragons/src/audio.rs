@@ -483,8 +483,6 @@ fn ambient_pitch(name: &str, base: f32, variance: f32, roll: f32) -> f32 {
 #[derive(Default)]
 struct AudioState {
     remaining: u64,
-    clip: &'static str,
-    clip_tick: u64,
     last: u64,
     on_ground: Option<bool>,
     swarm_ambient: i32,
@@ -509,45 +507,8 @@ pub fn sweep(now: u64) {
     }
 }
 
-/// Released adult movement animation sound_effects. Seconds converted to nearest server tick.
-/// shortcut: the stock client has no animation callback or sub-tick playback; use the selected server clip.
-fn movement_cues(name: &str, clip: &str) -> Option<(u64, &'static [u64])> {
-    Some(match (name, clip) {
-        ("cindervane", "run") => (24, &[0, 13]),
-        ("cindervane", "flap") => (60, &[18]),
-        ("cindervane", "fly_idle") => (120, &[0, 56]),
-        ("cindervane", "sprint_flap") => (180, &[12, 46, 83, 118, 153]),
-        ("raevyx", "walk") => (33, &[1, 18]),
-        ("raevyx", "run") => (25, &[1, 13]),
-        ("raevyx", "flap") => (144, &[14, 50, 87, 123]),
-        ("raevyx", "fly_idle") => (144, &[14, 51, 88, 124]),
-        ("raevyx", "sprint_flap") => (144, &[4, 27, 48, 69, 89, 110, 129]),
-        ("ignivorus", "walk") => (50, &[0, 18, 28, 43]),
-        ("ignivorus", "run") => (25, &[0, 13]),
-        ("ignivorus", "flap") => (240, &[15, 65, 113, 160, 208]),
-        ("ignivorus", "fly_idle") => (42, &[7]),
-        ("ignivorus", "sprint_flap") => (192, &[12, 37, 61, 85, 109, 133, 156, 180]),
-        ("ignivorus", "phase2_walk") => (42, &[1, 22]),
-        ("ignivorus", "phase2_run") => (33, &[1, 18]),
-        ("ignivorus", "bulldozing") => (27, &[0, 13]),
-        ("volitans", "walk") => (33, &[0, 17]),
-        ("volitans", "run") => (25, &[0, 4]),
-        ("volitans", "flap") => (194, &[0, 29, 55, 83, 112, 141, 168]),
-        ("volitans", "fly_idle") => (180, &[2, 27, 52, 77, 102, 126, 154]),
-        ("volitans", "sprint_flap") => (96, &[0, 25, 49, 72]),
-        ("stegonaut", "walk") => (33, &[0, 17]),
-        ("stegonaut", "run") => (20, &[0, 12]),
-        ("varasuchus", "walk") => (50, &[0, 13, 25, 38]),
-        ("varasuchus", "run") => (33, &[0, 16]),
-        ("varasuchus", "run2") => (27, &[0, 13]),
-        ("atroxiia", "walk") => (50, &[0, 23]),
-        ("atroxiia", "run") => (25, &[0, 13]),
-        ("mossback", "walk") => (15, &[0, 7]),
-        _ => return None,
-    })
-}
-
-/// Server-side timing for DragonEntity.tickAmbientVocalSounds and movement clips.
+/// Server-side ambient vocal and flight-transition timing. Movement sound
+/// keyframes are played by the companion's GeckoLib animation controller.
 pub fn tick_clip(
     world: World<'_>,
     mob: Entity<'_>,
@@ -584,7 +545,7 @@ pub fn tick_clip(
         && !(matches!(name, "cindervane" | "volitans")
             && matches!(clip, "takeoff" | "landing" | "landed"))
         && !(name == "ignivorus" && matches!(clip, "bulldozing" | "leap"));
-    let (voice, cue, transition, swarm_voice) = {
+    let (voice, transition, swarm_voice) = {
         let mut all = AUDIO.lock().unwrap_or_else(PoisonError::into_inner);
         let state = all.get_or_insert_default().entry(mob.id()).or_default();
         if state.on_ground.is_some() && state.last == now {
@@ -608,15 +569,6 @@ pub fn tick_clip(
             let i = p.voice(random_float());
             Some((i, p.voices[i]))
         });
-        if state.clip != clip || now.saturating_sub(state.last) > 1 {
-            state.clip = clip;
-            state.clip_tick = 0;
-        } else if state.last != now {
-            state.clip_tick += 1;
-        }
-        let cue = !juvenile
-            && movement_cues(name, clip)
-                .is_some_and(|(period, ticks)| ticks.contains(&(state.clip_tick % period)));
         let transition = state
             .on_ground
             .filter(|old| *old != view.on_ground)
@@ -631,7 +583,7 @@ pub fn tick_clip(
         };
         state.on_ground = Some(view.on_ground);
         state.last = now;
-        (voice, cue, transition, swarm_voice)
+        (voice, transition, swarm_voice)
     };
     if swarm_voice && let Some(effects) = EFFECTS.get() {
         // SoundSource.HOSTILE is ordinal 5.
@@ -653,31 +605,6 @@ pub fn tick_clip(
             volume,
             ambient_pitch(name, pitch, variance, random_float()),
         );
-    }
-    if cue {
-        let flap = matches!(clip, "flap" | "fly_idle" | "sprint_flap");
-        if flap {
-            let (volume, pitch) = match name {
-                "cindervane" => (1.1, 0.98 + (random_float() - 0.5) * 0.1),
-                "ignivorus" => (1.2, 0.95 + (random_float() - 0.5) * 0.1),
-                "volitans" => (1.0, 0.96 + (random_float() - 0.5) * 0.1),
-                "raevyx" => {
-                    let speed = view.motion[0].hypot(view.motion[2]) as f32;
-                    ((0.9 + speed * 0.2).max(0.6), 1.0 + speed * 0.3)
-                }
-                _ => return,
-            };
-            play(
-                world,
-                mob,
-                &format!("saintsdragons:{name}_flap"),
-                volume,
-                pitch,
-            );
-        } else {
-            // DragonEntity.playAnimationKeyframeSound plays steps at volume and pitch 1.
-            play(world, mob, &format!("saintsdragons:{name}_step"), 1.0, 1.0);
-        }
     }
     if let Some(landed) = transition {
         // shortcut: ground contact is the available flight transition signal for roster carriers.
@@ -747,20 +674,7 @@ mod tests {
         assert!((ambient_pitch("raevyx", 1.0, 0.08, 0.0) - 1.0).abs() < 0.0001);
     }
     #[test]
-    fn released_keyframes_use_clip_time() {
-        assert_eq!(
-            movement_cues("ignivorus", "walk"),
-            Some((50, &[0, 18, 28, 43][..]))
-        );
-        assert_eq!(
-            movement_cues("raevyx", "flap"),
-            Some((144, &[14, 50, 87, 123][..]))
-        );
-        assert_eq!(movement_cues("raevyx", "idle"), None);
-        assert_eq!(
-            movement_cues("volitans", "flap"),
-            Some((194, &[0, 29, 55, 83, 112, 141, 168][..]))
-        );
+    fn moop_hurt_uses_generic_sound() {
         assert_eq!(
             vocal("saintsdragons:moop", false).unwrap().0,
             "minecraft:entity.generic.hurt"

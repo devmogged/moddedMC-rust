@@ -37,6 +37,8 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Display.ItemDisplay;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.component.CustomData;
@@ -257,7 +259,37 @@ public final class DisplayRigs {
 
         @Override
         public void registerControllers(AnimatableManager.ControllerRegistrar registrar) {
-            if (!still) registrar.add(new AnimationController<RigInstance>("display", renderer.definition.transitionTicks(), test -> test.setAndContinue(clip)));
+            if (!still) registrar.add(new AnimationController<RigInstance>("display", renderer.definition.transitionTicks(), test -> test.setAndContinue(clip))
+                    .setSoundKeyframeHandler(event -> movementSound(event.keyframeData().getSound())));
+        }
+
+        /** The released animation's sound keys, fired on the same timeline as its bones. */
+        private void movementSound(String key) {
+            // Action and vocal sounds still use the server's entity audio leases.
+            // Never replay world sounds when a screen renders a separate preview.
+            if (preview || hidden || key == null || !renderer.definition.animations().getNamespace().equals("saintsdragons")) return;
+            if (!key.endsWith("_step") && !key.endsWith("_flap")) return;
+            var client = Minecraft.getInstance();
+            var display = owner.get();
+            if (display == null || client.level == null || client.isPaused() || display.isRemoved()) return;
+            var entity = client.level.getEntity(mountId);
+            if (entity == null) entity = display;
+            var sound = Identifier.tryParse("saintsdragons:" + key);
+            if (sound == null) return;
+            float volume = 1f, pitch = 1f;
+            float variation = (entity.getRandom().nextFloat() - 0.5f) * 0.1f;
+            switch (key) {
+                case "cindervane_flap" -> { volume = 1.1f; pitch = 0.98f + variation; }
+                case "ignivorus_flap" -> { volume = 1.2f; pitch = 0.95f + variation; }
+                case "volitans_flap" -> pitch = 0.96f + variation;
+                case "raevyx_flap" -> {
+                    float speed = (float) entity.getDeltaMovement().horizontalDistance();
+                    volume = Math.max(0.6f, 0.9f + speed * 0.2f);
+                    pitch = 1f + speed * 0.3f;
+                }
+                default -> {}
+            }
+            client.level.playLocalSound(entity, SoundEvent.createVariableRangeEvent(sound), SoundSource.NEUTRAL, volume, pitch);
         }
 
         @Override
