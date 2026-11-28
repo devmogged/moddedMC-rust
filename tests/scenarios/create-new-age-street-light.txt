@@ -11,29 +11,37 @@ cmd tp tester 2380.5 104 2380.5
 wait 2
 cmd fill 2378 99 2378 2388 99 2388 minecraft:stone
 cmd fill 2378 100 2378 2388 104 2388 minecraft:air
-cmd setblock 2380 100 2382 create_new_age:street_light[light_level=0,mode=inert]
+cmd setblock 2380 100 2382 create_new_age:street_light
 wait 0.5
-cmd data merge block 2380 100 2382 {energy:10000L,ScrollValue:15}
-wait 1
-cmd execute if block 2380 100 2382 create_new_age:street_light[light_level=15,mode=inert]
+cmd execute if block 2380 100 2382 create_new_age:street_light
 wait 0.5
 expect Test passed
+# Single-mod resource pack maps the unlit and lit_15 models to these
+# exact stock wire states (custom properties aren't accepted by /execute).
+bot expect block 2380 100 2382 minecraft:note_block[instrument=harp,note=12,powered=true]
+wait 0.5
+expect ^\[bot\] expect block ok
+cmd data merge block 2380 100 2382 {energy:10000L,ScrollValue:15}
+wait 1
+bot expect block 2380 100 2382 minecraft:note_block[instrument=harp,note=15,powered=true]
+wait 0.5
+expect ^\[bot\] expect block ok
 cmd save-all flush
 stop
 start
 botstart tester
 wait 3
 expect \[bot\] joined as tester
-cmd execute if block 2380 100 2382 create_new_age:street_light[light_level=15,mode=inert]
+bot expect block 2380 100 2382 minecraft:note_block[instrument=harp,note=15,powered=true]
 wait 0.5
-expect Test passed
+expect ^\[bot\] expect block ok
 cmd data merge block 2380 100 2382 {energy:25L,ScrollValue:15}
 wait 1
-cmd execute if block 2380 100 2382 create_new_age:street_light[light_level=0,mode=inert]
+bot expect block 2380 100 2382 minecraft:note_block[instrument=harp,note=12,powered=true]
 wait 0.5
-expect Test passed
+expect ^\[bot\] expect block ok
 cmd data get block 2380 100 2382 energy
 wait 0.5
-expect 0L
+expect block data: 0L$
 reject (?i)panicked|trapped|ERROR
 stop
