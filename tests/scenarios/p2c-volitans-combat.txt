@@ -57,29 +57,29 @@ cmd summon minecraft:villager 1025.5 120 1047.5 {NoAI:1b,Tags:["orb_probe"]}
 cmd attribute @e[tag=orb_probe,limit=1] minecraft:max_health base set 100
 cmd data merge entity @e[tag=orb_probe,limit=1] {Health:100f}
 cmd data merge entity @e[tag=volitans_probe,limit=1] {data:{"saintsdragons:volitans_combat":{ready:[9223372036854775807L,9223372036854775807L,9223372036854775807L,9223372036854775807L,0L,9223372036854775807L,9223372036854775807L],major:0L,cadence:0L}}}
-# Slow the simulation to observe the brief, real projectile.
+# Slow the simulation to observe the brief, persistent nonliving projectile.
 cmd tick rate 5
 cmd damage @e[tag=volitans_probe,limit=1] 1 minecraft:mob_attack by @e[tag=orb_probe,limit=1]
 wait 4
-cmd execute if entity @e[type=minecraft:snowball,x=1025,y=120,z=1025,distance=..28]
+cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
 wait 0.4
-cmd execute if entity @e[type=minecraft:snowball,x=1025,y=120,z=1025,distance=..28]
+cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
 wait 0.4
-cmd execute if entity @e[type=minecraft:snowball,x=1025,y=120,z=1025,distance=..28]
+cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
 wait 0.4
-cmd execute if entity @e[type=minecraft:snowball,x=1025,y=120,z=1025,distance=..28]
+cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
 wait 0.4
-cmd execute if entity @e[type=minecraft:snowball,x=1025,y=120,z=1025,distance=..28]
+cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
 wait 0.4
-cmd execute if entity @e[type=minecraft:snowball,x=1025,y=120,z=1025,distance=..28]
+cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
 wait 0.4
-cmd execute if entity @e[type=minecraft:snowball,x=1025,y=120,z=1025,distance=..28]
+cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
 wait 0.4
-cmd execute if entity @e[type=minecraft:snowball,x=1025,y=120,z=1025,distance=..28]
+cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
 wait 0.4
-cmd execute if entity @e[type=minecraft:snowball,x=1025,y=120,z=1025,distance=..28]
+cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
 wait 0.4
-cmd execute if entity @e[type=minecraft:snowball,x=1025,y=120,z=1025,distance=..28]
+cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
 wait 0.4
 expect Test passed
 cmd tick rate 20

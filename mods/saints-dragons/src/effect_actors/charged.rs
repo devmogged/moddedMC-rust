@@ -1,0 +1,427 @@
+//! IgnivorusFireballEntity and VolitansPoisonOrbEntity: flight belongs to the saved actor.
+use super::{Effect, spawn_with_uuid, uuid};
+use crate::{
+    EFFECTS, ENTITIES, MOBS, abilities,
+    combat_raevyx::learning,
+    flight::{add, length_squared, offset},
+};
+use moddedmc_api::{
+    content::World,
+    effects::SOUND_NEUTRAL,
+    entities::{ENTITY_ALIVE, ENTITY_LIVING, Entity, EntityChange, SET_MOTION},
+    mobs::ProjectileStep,
+    native_entity::{Event, Phase},
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex},
+};
+
+type Uuid = [u8; 16];
+type Vec3 = [f64; 3];
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+enum Kind {
+    Ignivorus,
+    Volitans {
+        owner: Uuid,
+        poison_ticks: i32,
+        poison_level: u8,
+    },
+}
+
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Charged {
+    kind: Kind,
+    velocity: Vec3,
+    age: u32,
+    travelled: f64,
+    scale: f32,
+    radius: f64,
+    damage: f32,
+    lifetime: u32,
+}
+
+// Ignivorus' Java entity deliberately does not save its owner or learning trial.
+// Volitans, in contrast, saves Owner and resolves it on each tick.
+static IGNIVORUS_OWNERS: LazyLock<Mutex<HashMap<Uuid, (Uuid, u64)>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+static DISPLAYS: LazyLock<Mutex<HashMap<Uuid, i32>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+pub(crate) fn ignivorus(
+    world: World<'_>,
+    mob: Entity<'_>,
+    origin: Vec3,
+    velocity: Vec3,
+    multiplier: f32,
+    token: u64,
+) -> bool {
+    let Some(owner) = MOBS.get().and_then(|m| m.uuid(mob)) else {
+        return false;
+    };
+    let id = uuid();
+    let shot = Charged {
+        kind: Kind::Ignivorus,
+        velocity,
+        age: 0,
+        travelled: 0.0,
+        scale: 4.0 * multiplier,
+        radius: 8.0 * f64::from(multiplier),
+        damage: 70.0 * multiplier,
+        lifetime: 200,
+    };
+    let size = shot.size();
+    IGNIVORUS_OWNERS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(id, (owner, token));
+    if spawn_with_uuid(world, id, origin, size, size, Effect::Charged(shot)) {
+        true
+    } else {
+        IGNIVORUS_OWNERS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&id);
+        false
+    }
+}
+
+pub(crate) fn volitans(world: World<'_>, mob: Entity<'_>, origin: Vec3, velocity: Vec3) {
+    let Some(owner) = MOBS.get().and_then(|m| m.uuid(mob)) else {
+        return;
+    };
+    let shot = Charged {
+        kind: Kind::Volitans {
+            owner,
+            poison_ticks: 120,
+            poison_level: 0,
+        },
+        velocity,
+        age: 0,
+        travelled: 0.0,
+        scale: 2.2,
+        radius: 5.0,
+        damage: 12.0,
+        lifetime: 200,
+    };
+    let size = shot.size();
+    spawn_with_uuid(world, uuid(), origin, size, size, Effect::Charged(shot));
+}
+
+impl Charged {
+    fn size(&self) -> f32 {
+        0.98 * self.scale
+    }
+
+    fn owner(&self, id: Uuid) -> (Option<Uuid>, u64) {
+        match self.kind {
+            Kind::Ignivorus => IGNIVORUS_OWNERS
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get(&id)
+                .map_or((None, 0), |&(owner, token)| (Some(owner), token)),
+            Kind::Volitans { owner, .. } => (Some(owner), 0),
+        }
+    }
+
+    fn eligible(world: World<'_>, target: Entity<'_>, owner: Option<i32>) -> bool {
+        if !target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
+            || target.flags() & ENTITY_ALIVE == 0
+        {
+            return false;
+        }
+        owner.is_none_or(|id| {
+            id != target.id()
+                && ENTITIES.get().is_some_and(|entities| {
+                    entities
+                        .with_entity(world, id, |mob| !crate::allies::is_ally(world, mob, target))
+                        .unwrap_or(true)
+                })
+        })
+    }
+
+    fn remove_display(world: World<'_>, display: Option<i32>) {
+        if let Some(id) = display {
+            crate::vfx::remove(world, id);
+        }
+    }
+
+    pub(super) fn event(&mut self, event: &Event<'_>) -> bool {
+        let id = event.actor.uuid;
+        let world = event.world;
+        if event.phase == Phase::Used {
+            return false;
+        }
+        let mut display = DISPLAYS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&id);
+        if matches!(event.phase, Phase::Unloaded | Phase::Removed) {
+            Self::remove_display(world, display);
+            IGNIVORUS_OWNERS
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&id);
+            return false;
+        }
+        let Some(mobs) = MOBS.get() else { return false };
+        let Some(view) = event.actor.entity.view() else {
+            return false;
+        };
+        let mut position = view.position;
+        if event.phase == Phase::Tick {
+            self.age += 1;
+            let (owner_uuid, token) = self.owner(id);
+            let owner = owner_uuid.and_then(|uuid| mobs.by_uuid(world, &uuid));
+            self.velocity = match self.kind {
+                Kind::Ignivorus => crate::combat_ignivorus::shot_motion(
+                    self.velocity,
+                    self.travelled,
+                    self.scale / 4.0,
+                ),
+                Kind::Volitans { .. } => {
+                    crate::combat_volitans::orb_motion(self.velocity, self.age)
+                }
+            };
+            // Both Java entities select the closest collision, with a 0.3 entity margin.
+            let Some(hit) = mobs.step_effect_projectile(
+                event.actor.entity,
+                self.velocity,
+                0.3,
+                false,
+                |target| Self::eligible(world, target, owner),
+            ) else {
+                Self::remove_display(world, display);
+                event.actor.entity.discard();
+                return false;
+            };
+            let (at, impact, blocked) = match hit {
+                ProjectileStep::Miss(at) => (at, self.age > self.lifetime, false),
+                ProjectileStep::Block(at) => (at, true, true),
+                ProjectileStep::Entity(at) => (at, true, false),
+            };
+            self.travelled += length_squared(offset(at, position)).sqrt();
+            position = at;
+            if impact {
+                self.explode(event, at, owner, token, blocked);
+                Self::remove_display(world, display);
+                event.actor.entity.discard();
+                return false;
+            }
+            if matches!(self.kind, Kind::Volitans { .. }) {
+                self.velocity = self.velocity.map(|v| v * 0.99);
+            }
+            if let Some(effects) = EFFECTS.get() {
+                let particle = if matches!(self.kind, Kind::Ignivorus) {
+                    "minecraft:flame"
+                } else {
+                    "minecraft:witch"
+                };
+                effects.particles(world, particle, at, [0.2; 3], 0.03, 4);
+            }
+        }
+        // shortcut: use the existing projectile display rig until the exact renderer is ported.
+        let (model, scale) = match self.kind {
+            Kind::Ignivorus => (crate::vfx::FIREBALL, self.scale / 4.0),
+            Kind::Volitans { .. } => (crate::vfx::POISON_ORB, 0.9),
+        };
+        crate::vfx::projectile(world, &mut display, model, position, self.velocity, scale);
+        if let Some(display) = display {
+            DISPLAYS
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(id, display);
+        }
+        true
+    }
+
+    fn explode(
+        &self,
+        event: &Event<'_>,
+        point: Vec3,
+        owner: Option<i32>,
+        token: u64,
+        blocked: bool,
+    ) {
+        let world = event.world;
+        let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get()) else {
+            return;
+        };
+        let direct = event.actor.entity;
+        let radius = self.radius;
+        for id in entities.entities_in(
+            world,
+            point.map(|x| x - radius),
+            point.map(|x| x + radius),
+            direct.id(),
+        ) {
+            entities.with_entity(world, id, |target| {
+                if !Self::eligible(world, target, owner) {
+                    return;
+                }
+                match self.kind {
+                    Kind::Ignivorus => {
+                        let hurt = |source: Entity<'_>| {
+                            let immune = abilities::fire_immune(target);
+                            let damaged = !immune
+                                && mobs
+                                    .hurt_from(
+                                        target,
+                                        direct,
+                                        source,
+                                        "minecraft:player_explosion",
+                                        self.damage,
+                                    )
+                                    .unwrap_or(false);
+                            if token != 0
+                                && let Some(uuid) = mobs.uuid(target)
+                            {
+                                learning::contact_token(source, token, uuid, damaged);
+                            }
+                        };
+                        if owner
+                            .and_then(|id| entities.with_entity(world, id, hurt))
+                            .is_none()
+                        {
+                            if !abilities::fire_immune(target) {
+                                mobs.hurt_from(
+                                    target,
+                                    direct,
+                                    direct,
+                                    "minecraft:explosion",
+                                    self.damage,
+                                );
+                            }
+                        }
+                        if abilities::fire_immune(target) {
+                            return;
+                        }
+                        mobs.set_on_fire(target, (80.0 * self.scale) as u32);
+                        if self.scale >= 6.0 {
+                            let (strength, lift) = if self.scale >= 8.0 {
+                                (0.25, 0.5)
+                            } else {
+                                (0.15, 0.3)
+                            };
+                            push(target, point, f64::from(self.scale) * strength, lift, true);
+                        }
+                    }
+                    Kind::Volitans {
+                        poison_ticks,
+                        poison_level,
+                        ..
+                    } => {
+                        if crate::combat_volitans::poison_immune(target) {
+                            return;
+                        }
+                        if let Some(owner) = owner {
+                            target.hurt_by(owner, "minecraft:mob_attack", self.damage);
+                        } else {
+                            target.hurt("minecraft:magic", self.damage);
+                        }
+                        if poison_ticks > 0 {
+                            target.add_effect(
+                                "minecraft:poison",
+                                poison_ticks,
+                                poison_level,
+                                false,
+                                true,
+                            );
+                        }
+                        push(target, point, 0.18 * f64::from(self.scale), 0.05, false);
+                    }
+                }
+            });
+        }
+        match self.kind {
+            Kind::Ignivorus => {
+                if let Some(id) = owner {
+                    entities.with_entity(world, id, |mob| {
+                        learning::settle(
+                            mob,
+                            token,
+                            if blocked {
+                                learning::Outcome::Blocked
+                            } else {
+                                learning::Outcome::Completed
+                            },
+                        )
+                    });
+                }
+                abilities::terrain::ignivorus_impact(world, point, self.scale);
+                if let Some(effects) = EFFECTS.get() {
+                    effects.particles(world, "minecraft:explosion", point, [2.0; 3], 0.0, 12);
+                    effects.play_sound(
+                        world,
+                        point,
+                        "minecraft:entity.generic.explode",
+                        SOUND_NEUTRAL,
+                        1.0 + self.scale * 0.2,
+                        (0.9 / self.scale).max(0.4),
+                    );
+                }
+            }
+            Kind::Volitans { .. } => {
+                crate::vfx::burst(
+                    world,
+                    point,
+                    2.5,
+                    "volitans/poison/poison_explosion/poison_explosion",
+                    17,
+                    false,
+                );
+                if let Some(effects) = EFFECTS.get() {
+                    effects.particles(world, "minecraft:witch", point, [1.8; 3], 0.0, 80);
+                    effects.play_sound(
+                        world,
+                        point,
+                        "minecraft:block.slime_block.break",
+                        SOUND_NEUTRAL,
+                        1.0 + self.scale * 0.08,
+                        0.8,
+                    );
+                }
+            }
+        }
+    }
+}
+
+fn push(target: Entity<'_>, point: Vec3, strength: f64, lift: f64, vertical: bool) {
+    let Some(view) = target.view() else { return };
+    let delta = offset(view.position, point);
+    let norm = length_squared(delta).sqrt();
+    if norm <= 0.001 {
+        return;
+    }
+    let mut impulse = delta.map(|v| v * strength / norm);
+    impulse[1] = if vertical { impulse[1] + lift } else { lift };
+    target.change(&EntityChange {
+        mask: SET_MOTION,
+        motion: add(view.motion, impulse),
+        ..Default::default()
+    });
+}
+
+#[test]
+fn saved_projectile_keeps_flight_parameters() {
+    let shot = Charged {
+        kind: Kind::Volitans {
+            owner: [4; 16],
+            poison_ticks: 120,
+            poison_level: 0,
+        },
+        velocity: [3.5, -0.1, 0.0],
+        age: 17,
+        travelled: 55.0,
+        scale: 2.2,
+        radius: 5.0,
+        damage: 12.0,
+        lifetime: 200,
+    };
+    let restored: Charged = serde_json::from_slice(&serde_json::to_vec(&shot).unwrap()).unwrap();
+    assert_eq!(restored.velocity, shot.velocity);
+    assert_eq!(restored.age, shot.age);
+    assert_eq!(restored.owner([0; 16]), (Some([4; 16]), 0));
+    assert!((restored.size() - 2.156).abs() < 0.0001);
+}

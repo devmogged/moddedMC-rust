@@ -146,6 +146,89 @@ pub(crate) fn volley(world: World<'_>, position: [f64; 3]) {
     }
 }
 
+/// IgnivorusFireballEntity.destroyBlocks and igniteArea: nested radius 6/12
+/// destruction and one eligible fire placement attempt per vertical column.
+pub(crate) fn ignivorus_impact(world: World<'_>, position: [f64; 3], scale: f32) {
+    if !griefing(world) {
+        return;
+    }
+    let Some(content) = CONTENT.get() else { return };
+    let Some(air) = content.state("minecraft:air") else {
+        return;
+    };
+    let center = cell(position);
+    for (radius, max_power) in [(6_i32, false), (12, true)] {
+        if scale < if max_power { 8.0 } else { 6.0 } {
+            continue;
+        }
+        let core = f64::from(radius) * if max_power { 0.6 } else { 0.5 };
+        for dx in -radius..=radius {
+            for dy in -radius..=radius {
+                for dz in -radius..=radius {
+                    let dist = f64::from(dx * dx + dy * dy + dz * dz).sqrt();
+                    if dist > f64::from(radius) {
+                        continue;
+                    }
+                    let pos = offset(center, dx, dy, dz);
+                    if !block(world, pos).is_some_and(|state| !is_air(state)) {
+                        continue;
+                    }
+                    let Some(hardness) = world.destroy_speed(pos) else {
+                        continue;
+                    };
+                    if hardness < 0.0 || hardness > 100.0 || (!max_power && hardness > 50.0) {
+                        continue;
+                    }
+                    let chance = (1.0 - (dist - core) / (f64::from(radius) - core))
+                        * if max_power {
+                            0.9
+                        } else if hardness > 3.0 {
+                            0.8
+                        } else {
+                            1.0
+                        };
+                    if dist <= core || unit_random() < chance {
+                        world.write(&[BlockUpdate {
+                            position: pos,
+                            state: air,
+                            flags: UPDATE_ALL | UPDATE_KNOWN_SHAPE,
+                        }]);
+                    }
+                }
+            }
+        }
+    }
+    if !crate::config::gameplay("fireDragonBlockIgnitionEnabled") {
+        return;
+    }
+    let Some(fire) = content.state("minecraft:fire") else {
+        return;
+    };
+    let radius = scale.ceil() as i32 + 1;
+    for dx in -radius..=radius {
+        for dz in -radius..=radius {
+            let dist_sq = dx * dx + dz * dz;
+            if dist_sq > (radius + 1) * (radius + 1) {
+                continue;
+            }
+            for dy in (-radius..=radius).rev() {
+                let pos = offset(center, dx, dy, dz);
+                // shortcut: top-face sturdy is a conservative substitute for BlockState.isSolid.
+                if block(world, pos).is_some_and(is_air)
+                    && world.face_sturdy(offset(pos, 0, -1, 0), 1)
+                    && world.can_survive(pos, fire) == Some(true)
+                {
+                    let chance = 1.0 - f64::from(dist_sq).sqrt() / f64::from(radius + 1) * 0.5;
+                    if unit_random() < chance {
+                        ignite(world, pos, true);
+                    }
+                    break;
+                }
+            }
+        }
+    }
+}
+
 fn imprint_depth(dx: i32, dz: i32) -> Option<i32> {
     let radius = f64::from(IMPRINT_RADIUS);
     let distance_sq = f64::from(dx * dx + dz * dz);
