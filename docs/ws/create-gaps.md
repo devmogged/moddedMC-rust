@@ -42,7 +42,7 @@ Source: Create `mc1.21.1-6.0.10`, commit `ac0c444d9828da3453ae8cc65338e8de063286
 | Release blocks/items | Block entity | Remaining acceptance |
 | --- | --- | --- |
 | `item_vault` | `item_vault` | Stationary multiblock topology and shared member inventory scenario-verified across restart and split/rejoin; 256-slot host output limit, comparator and mounted storage remain. |
-| `item_hatch`, `creative_crate` | `item_hatch`, `creative_crate` | Selected-stack filtered hatch insertion scenario-verified across restart; bulk deposit, mounting and creative crate integration remain. |
+| `item_hatch`, `creative_crate` | `item_hatch`, `creative_crate` | Selected-stack filtered hatch insertion and Creative Crate ghost sample, exact-component bottomless chute supply and hopper voiding scenario-verified across restart. Bulk hatch deposit, mounted storage and crate hopper extraction (shared output registration) remain. |
 | `white_toolbox`, `orange_toolbox`, `magenta_toolbox`, `light_blue_toolbox`, `yellow_toolbox`, `lime_toolbox`, `pink_toolbox`, `gray_toolbox`, `light_gray_toolbox`, `cyan_toolbox`, `purple_toolbox`, `blue_toolbox`, `brown_toolbox`, `green_toolbox`, `red_toolbox`, `black_toolbox` | `toolbox` | Compartment inventory, dyeing, player restocking, preserved item components and mounted storage. |
 | `linked_controller` (standalone item), `lectern_controller` (block only) | `lectern_controller` | Frequency binding, player actions, moving Redstone Links. |
 | `analog_lever` | `analog_lever` | 12 states; click strength and delayed redstone output scenario-verified across restart. Client tint, particles and goggles text remain. |
