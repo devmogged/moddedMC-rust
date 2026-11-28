@@ -1308,6 +1308,9 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
         return Some(track);
     }
     let states = states()?;
+    if let Some(state) = logistics_packager::place(&args) {
+        return Some(state);
+    }
     if states.links.contains_key(&args.state) {
         return redstone_link::place(&args, states);
     }

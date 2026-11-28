@@ -139,7 +139,7 @@ pub(crate) fn register(
                 item_model: model,
                 states: &states,
             },
-            Some(place),
+            Some(crate::placed_state),
         )?;
         content.set_block_material(
             registry,
@@ -169,7 +169,7 @@ fn state(id: u32) -> Option<PackagerState> {
     STATES.get()?.get(&id).copied()
 }
 
-fn place(args: Placement<'_>) -> Option<u32> {
+pub(crate) fn place(args: &Placement<'_>) -> Option<u32> {
     let mut block = state(args.state)?;
     let (sin_yaw, cos_yaw) = args.yaw.to_radians().sin_cos();
     let (sin_pitch, cos_pitch) = args.pitch.to_radians().sin_cos();
