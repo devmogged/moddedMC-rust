@@ -1685,6 +1685,8 @@ pub struct EffectsV1 {
         hold: u32,
         decay: f32,
     ) -> bool,
+    /// Send a bounded diagnostic overlay payload to one player.
+    pub debug_overlay: unsafe extern "C" fn(WorldRef, i32, Str) -> bool,
 }
 
 /// A pending mob effect, before it is stored or applied.
@@ -1720,7 +1722,8 @@ fn effects_v1_layout() {
     assert_eq!(offset_of!(EffectsV1, has_effect), 144);
     assert_eq!(offset_of!(EffectsV1, camera_impulse), 152);
     assert_eq!(offset_of!(EffectsV1, screen_shake), 160);
-    assert_eq!(size_of::<EffectsV1>(), 168);
+    assert_eq!(offset_of!(EffectsV1, debug_overlay), 168);
+    assert_eq!(size_of::<EffectsV1>(), 176);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
     assert_eq!(offset_of!(ParticleOptions, block_state), 20);

@@ -965,6 +965,17 @@ unsafe extern "C" fn screen_shake(
     true
 }
 
+unsafe extern "C" fn debug_overlay(raw: WorldRef, player: i32, payload: Str) -> bool {
+    if payload.len > 65536 {
+        return false;
+    }
+    // SAFETY: borrowed ABI handles and bytes.
+    let Some(world) = (unsafe { world(raw) }) else { return false };
+    let Some(player) = world.get_player_by_id(player) else { return false };
+    player.try_send_client_packet(&CCustomPayload::new("moddedmc:debug_overlay", unsafe { payload.bytes() }));
+    true
+}
+
 pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     size: size_of::<abi::EffectsV1>(),
     play_sound,
@@ -987,6 +998,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     has_effect: crate::entities::has_effect,
     camera_impulse,
     screen_shake,
+    debug_overlay,
 };
 
 #[cfg(test)]

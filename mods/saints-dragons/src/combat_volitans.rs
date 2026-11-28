@@ -1682,6 +1682,9 @@ fn rider_melee(world: World<'_>, mob: Entity<'_>, a: &mut Action, v: EntityView,
         .map_or((2.0, 2.0), |b| (b.max[0] - b.min[0], b.max[1] - b.min[1]));
     let range = if a.kind == Attack::Claw { 3.5 } else { 4.5 };
     let (min, max) = melee_sweep(v, width, height, range);
+    crate::debug::ability_box(world, mob, min, max, match a.kind {
+        Attack::Claw => 0x66FFAA, Attack::Gore => 0xFFCC33, _ => 0x33D1FF,
+    });
     let Some(entities) = ENTITIES.get() else {
         return;
     };

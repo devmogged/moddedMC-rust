@@ -662,6 +662,7 @@ fn rider_bite(
     let end = add(origin, [-sin * range, 0.0, cos * range]);
     let min = std::array::from_fn(|i| origin[i].min(end[i]) - range);
     let max = std::array::from_fn(|i| origin[i].max(end[i]) + range);
+    crate::debug::ability_box(world, mob, min, max, 0xFF5533);
     for id in entities.entities_in(world, min, max, mob.id()) {
         entities.with_entity(world, id, |target| {
             if !enemy(world, mob, target) {

@@ -711,6 +711,7 @@ fn tick_attack(
                 let air = mob.view().is_some_and(|v| !v.on_ground);
                 let range = if air { 8.0 } else { 6.0 };
                 let center = add(at, scale(f, 5.0));
+                crate::debug::ability_box(world,mob,center.map(|v| v-range),center.map(|v| v+range),0xFF6A22);
                 // shortcut: carrier-centered sweep; multipart body geometry needs a host hook.
                 area(
                     world,

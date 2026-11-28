@@ -60,6 +60,15 @@ pub fn require() -> Result<Effects, InterfaceUnavailable> {
 }
 
 impl Effects {
+    /// Optional companion diagnostic payload; older hosts simply return false.
+    pub fn debug_overlay(self, world: World<'_>, player: i32, payload: &[u8]) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, debug_overlay)) else {
+            return false;
+        };
+        // SAFETY: checked prefix, borrowed world and bytes.
+        unsafe { ((&raw const (*api).debug_overlay).read())(world.raw(), player, abi::Str::new(payload)) }
+    }
+
     pub fn require_active_effects(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(offset_of!(abi::EffectsV1, entity_chatter))

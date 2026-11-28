@@ -462,6 +462,21 @@ struct Planner {
 }
 static PLANNER: LazyLock<Mutex<Planner>> = LazyLock::new(|| Mutex::new(Planner::default()));
 
+pub fn debug_snapshot(id: i32) -> serde_json::Value {
+    let planner = PLANNER.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(request) = planner.requests.get(&id) else { return serde_json::Value::Null };
+    serde_json::json!({
+        "mode": if request.swim { "swim" } else { "flight" },
+        "target": request.target,
+        "route": request.route.as_ref().map(|r| r.points.iter().take(512).copied().collect::<Vec<_>>()),
+        "reached": request.route.as_ref().map(|r| r.reached),
+        "open": request.search.as_ref().map(|s| s.open.iter().take(512).map(|n| center(n.key)).collect::<Vec<_>>()),
+        "closed": request.search.as_ref().map(|s| s.closed.iter().take(512).copied().map(center).collect::<Vec<_>>()),
+        "visited": request.search.as_ref().map(|s| s.visited),
+        "searching": request.search.is_some(),
+    })
+}
+
 pub fn forget(id: i32) {
     let mut planner = PLANNER.lock().unwrap_or_else(PoisonError::into_inner);
     planner.requests.remove(&id);
