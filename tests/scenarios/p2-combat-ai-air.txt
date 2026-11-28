@@ -1,0 +1,31 @@
+mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+# Ignivorus responds to an airborne retaliation target.
+start
+botstart tester
+wait 3
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1025.5 125 1035.5
+cmd forceload add 1000 1000 1060 1060
+wait 12
+cmd fill 1000 99 1000 1060 99 1060 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd time set midnight
+cmd saintsdragons spawn ignivorus 1025 100 1025
+await 30 saintsdragons:ignivorus: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] add air_dragon
+cmd summon minecraft:iron_golem 1025.5 125 1045.5 {NoAI:1b,NoGravity:1b,Tags:["air_target"]}
+cmd damage @e[tag=air_dragon,limit=1] 1 minecraft:mob_attack by @e[tag=air_target,limit=1]
+wait 10
+cmd data get entity @e[tag=air_dragon,limit=1] Pos
+await 10 has the following entity data:
+# Manual: observe takeoff, chase, breath/fireball opening and egress.
+cmd tp @e[tag=air_target,limit=1] 1045.5 100 1045.5
+wait 8
+cmd data get entity @e[tag=air_dragon,limit=1] Pos
+await 10 has the following entity data:
+# Manual: observe approach and reorientation for a grounded target.
+reject (?i)panic|panicked
+bot quit
+stop

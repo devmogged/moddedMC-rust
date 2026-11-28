@@ -1,0 +1,48 @@
+mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+# Volitans fights a stationary retaliation target in a deep pool with a dry bank.
+start
+botstart tester
+wait 3
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1025.5 113 1035.5
+cmd forceload add 1000 1000 1060 1060
+wait 12
+cmd fill 1000 99 1000 1060 99 1060 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1000 100 1000 1060 107 1060 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1000 108 1000 1060 112 1060 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1000 100 1000 1050 109 1060 minecraft:water
+await 30 Successfully filled
+cmd fill 1051 100 1000 1060 109 1060 minecraft:stone
+await 30 Successfully filled
+cmd time set midnight
+cmd saintsdragons spawn volitans 1025 104 1025
+await 30 saintsdragons:volitans: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},limit=1] add swim_dragon
+cmd summon minecraft:iron_golem 1025.5 100 1043.5 {NoAI:1b,Tags:["swim_target"]}
+cmd damage @e[tag=swim_dragon,limit=1] 1 minecraft:mob_attack by @e[tag=swim_target,limit=1]
+wait 6
+cmd data get entity @e[tag=swim_dragon,limit=1] Pos
+await 10 has the following entity data:
+# Manual: observe a broad flank rather than swimming directly into the target.
+# Move the opponent into melee range, observe a bite/claw/gore, then separation.
+# Briefly obstruct sight; the last visible course should be retained.
+cmd tp @e[tag=swim_target,limit=1] 1054.5 110 1043.5
+wait 8
+cmd data get entity @e[tag=swim_dragon,limit=1] Pos
+await 10 has the following entity data:
+# Manual: check the dry-bank handoff, forward motion and lift, and eventual ground chase.
+cmd tp @e[tag=swim_dragon,limit=1] 1056.5 110 1043.5
+cmd tp @e[tag=swim_target,limit=1] 1040.5 101 1043.5
+cmd damage @e[tag=swim_dragon,limit=1] 1 minecraft:mob_attack by @e[tag=swim_target,limit=1]
+wait 8
+cmd data get entity @e[tag=swim_dragon,limit=1] Pos
+await 10 has the following entity data:
+# Manual: check the dragon approaches a standable entry before crossing into water.
+reject (?i)panic|panicked
+bot quit
+stop

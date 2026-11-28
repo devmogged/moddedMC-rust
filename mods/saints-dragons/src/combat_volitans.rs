@@ -27,6 +27,7 @@ use std::{
 pub const TARGET: u64 = 130;
 pub const COMBAT: u64 = 131;
 const KEY: &str = "saintsdragons:volitans_combat";
+mod water;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Attack {
@@ -156,6 +157,8 @@ struct Runtime {
     next_burrow: u64,
     last_target: Option<i32>,
     opener_used: bool,
+    water: water::Course,
+    water_entry: water::Entry,
     rider: RiderRuntime,
 }
 #[derive(Default)]
@@ -669,6 +672,8 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             eligible(mob) && (target.is_some() || with_runtime(mob, |s| s.action.is_some()))
         }
         goal_phase::STOP => {
+            with_runtime(mob, |s| s.water = water::Course::default());
+            with_runtime(mob, |s| s.water_entry = water::Entry::default());
             if let Some(action) = with_runtime(mob, |s| s.action.take()) {
                 if action.kind == Attack::Breath {
                     sound(world, mob, "breath_end", 2.0);
@@ -704,6 +709,18 @@ fn tick_combat(
         return;
     };
     let m = medium(world, view);
+    if m == Medium::Water {
+        rt.water_entry = water::Entry::default();
+    }
+    let exiting =
+        rt.water
+            .tick_shore_exit(world, mob, view, target.map(|(id, _)| id), tick_count());
+    if exiting && rt.action.is_none() {
+        return;
+    }
+    if !exiting && m != Medium::Water {
+        rt.water = water::Course::default();
+    }
     let observation = target
         .and_then(|(id, _)| {
             ENTITIES
@@ -727,7 +744,31 @@ fn tick_combat(
         face(mob, v.position, view);
     }
     if let Some(mut action) = rt.action.take() {
+        if m == Medium::Water && action.kind.melee() {
+            rt.water.hold_melee();
+            motion(mob, [0.0; 3]);
+        }
         if run_action(world, mob, rt, &mut action, view, target, gap, m) {
+            if !exiting
+                && m == Medium::Water
+                && action.kind == Attack::Breath
+                && let Some((id, (_, _, center, prey))) = target
+            {
+                let destination = rt.water.destination(
+                    world,
+                    mob,
+                    view,
+                    id,
+                    clear_line(world, aim(mob, view), center),
+                    prey,
+                    true,
+                    true,
+                    expectation.spacing(),
+                    tick_count(),
+                );
+                rt.water
+                    .swim(world, mob, view, id, destination, tick_count());
+            }
             rt.action = Some(action);
         } else if action.kind == Attack::Breath {
             learning::defer(mob, action.learning_outcome, 30);
@@ -738,6 +779,13 @@ fn tick_combat(
         return;
     };
     let visible = clear_line(world, aim(mob, view), center);
+    if rt.water_entry.entering()
+        && rt
+            .water_entry
+            .tick(world, mob, view, id, visible, tick_count())
+    {
+        return;
+    }
     let retreat = unit(offset(v.position, view.position))
         .iter()
         .zip(v.motion)
@@ -745,9 +793,41 @@ fn tick_combat(
         .sum::<f64>()
         >= 0.07;
     let s = saved(mob);
-    if let Some(a) = choose(&s, rt, m, gap, visible, prey, retreat, now(world)) {
+    let swim_target = (m == Medium::Water).then(|| {
+        rt.water.destination(
+            world,
+            mob,
+            view,
+            id,
+            visible,
+            prey,
+            false,
+            now(world) >= s.ready[Attack::Breath as usize] && energy(&s, now(world)) >= 0.25,
+            expectation.spacing(),
+            tick_count(),
+        )
+    });
+    let making_space =
+        m == Medium::Water && gap <= 6.2 && rt.water.making_space(tick_count(), prey);
+    if let Some(a) = (!making_space)
+        .then(|| choose(&s, rt, m, gap, visible, prey, retreat, now(world)))
+        .flatten()
+    {
         start(world, mob, rt, a, id, m, view);
         ai.stop(mob);
+        if m == Medium::Water && a.melee() {
+            rt.water.hold_melee();
+            motion(mob, [0.0; 3]);
+        } else if a == Attack::Breath
+            && let Some(destination) = swim_target
+        {
+            rt.water.begin_breath();
+            rt.water
+                .swim(world, mob, view, id, destination, tick_count());
+        }
+    } else if let Some(destination) = swim_target {
+        rt.water
+            .swim(world, mob, view, id, destination, tick_count());
     } else {
         let stop_gap = if m == Medium::Ground
             && !prey
@@ -759,6 +839,14 @@ fn tick_combat(
         } else {
             3.5
         };
+        if m == Medium::Ground
+            && gap > stop_gap
+            && rt
+                .water_entry
+                .tick(world, mob, view, id, visible, tick_count())
+        {
+            return;
+        }
         chase(world, mob, rt, view, v.position, m, gap, false, stop_gap);
     }
 }
