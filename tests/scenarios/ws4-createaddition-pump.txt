@@ -1,0 +1,50 @@
+# Electrical pump uses Create's actual fluid network without a shaft source.
+mods target\mods\create.mmc target\mods\createaddition.mmc
+start
+expect registered content block createaddition:electric_pump \(24 states\)
+botstart tester
+wait 3
+cmd op tester
+cmd gamemode creative tester
+cmd tp tester 1027.5 101 1024.5 0 60
+wait 4
+cmd fill 1020 99 1018 1033 108 1033 minecraft:air
+cmd setblock 1027 99 1026 minecraft:stone
+cmd setblock 1027 100 1026 create:fluid_tank
+cmd setblock 1027 104 1026 create:fluid_tank
+cmd setblock 1027 101 1026 create:fluid_pipe
+cmd setblock 1027 103 1026 create:fluid_pipe
+cmd setblock 1027 102 1026 createaddition:electric_pump[facing=up,powered=false,waterlogged=false]
+await-cmd 8 energy=0 active=false set_rpm=32 rpm=0 stress=0 capacity=0 && createaddition_energy 1027 102 1026
+cmd item replace entity tester weapon.mainhand with minecraft:water_bucket
+wait 0.5
+bot use 1027 100 1026
+await-cmd 8 Tank\(minecraft:water 1000/8000 mB\) && fluidpipe 1027 100 1026
+cmd setblock 1026 102 1026 createaddition:creative_energy
+await-cmd 8 active=true set_rpm=32 rpm=32 stress=0 capacity=0 && createaddition_energy 1027 102 1026
+await-cmd 8 Pressure\(down=32.00/0.00,up=0.00/32.00\) && fluidpipe 1027 103 1026
+cmd createaddition_energy 1027 102 1026 128
+await-cmd 8 Pressure\(down=128.00/0.00,up=0.00/128.00\) && fluidpipe 1027 103 1026
+await-cmd 15 Tank\(empty 0/8000 mB\) && fluidpipe 1027 100 1026
+await-cmd 8 Tank\(minecraft:water 1000/8000 mB\) && fluidpipe 1027 104 1026
+cmd setblock 1027 102 1025 minecraft:redstone_block
+await-cmd 8 active=false set_rpm=128 rpm=0 stress=0 capacity=0 && createaddition_energy 1027 102 1026
+await-cmd 8 Pressure\(none\) && fluidpipe 1027 103 1026
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1027.5 101 1024.5 0 60
+await-cmd 8 active=false set_rpm=128 rpm=0 stress=0 capacity=0 && createaddition_energy 1027 102 1026
+await-cmd 8 Tank\(minecraft:water 1000/8000 mB\) && fluidpipe 1027 104 1026
+cmd setblock 1027 102 1025 minecraft:air
+await-cmd 8 active=true set_rpm=128 rpm=128 stress=0 capacity=0 && createaddition_energy 1027 102 1026
+await-cmd 8 Pressure\(down=128.00/0.00,up=0.00/128.00\) && fluidpipe 1027 103 1026
+cmd setblock 1026 102 1026 minecraft:air
+await-cmd 15 active=false set_rpm=128 rpm=0 stress=0 capacity=0 && createaddition_energy 1027 102 1026
+await-cmd 8 Pressure\(none\) && fluidpipe 1027 103 1026
+reject (?i)panicked|trapped|failed to register|dependencies missing
+bot quit
+stop
