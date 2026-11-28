@@ -41,10 +41,12 @@ mod hunt;
 mod ivy;
 mod ivy_chatter;
 mod ivy_trades;
+mod landing;
 mod moop;
 mod mossback;
 mod multipart;
 mod nucleus;
+mod nulljaw_pack;
 mod pack_flight;
 mod particles;
 mod pillars;
@@ -56,6 +58,7 @@ mod spawners;
 mod spawns;
 mod stun;
 mod swarm;
+mod swim_route;
 mod taming;
 mod venom_arrow;
 mod vfx;
@@ -339,6 +342,11 @@ impl Mod for SaintsDragons {
                 taming::RIDE_OR_SIT,
                 0,
                 goal_control::MOVE | goal_control::LOOK | goal_control::JUMP,
+            ),
+            (
+                swim_route::ESCAPE,
+                0,
+                goal_control::MOVE | goal_control::LOOK,
             ),
             (
                 combat::GROUND_COMBAT,

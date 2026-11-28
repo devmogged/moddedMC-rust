@@ -1051,14 +1051,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             }
             ai.look_at(mob, at.position);
             let yaw = turn(mob, view, delta, if swimming { 8.0 } else { 12.0 });
-            if swimming {
-                ai.stop(mob);
-                let norm = length(delta).max(0.01);
-                mob.change(&EntityChange {
-                    mask: SET_MOTION,
-                    motion: delta.map(|v| v / norm * 0.30),
-                    ..Default::default()
-                });
+            if crate::swim_route::chase(world, mob, view, at.position, 0.30) {
             } else if g > 6.0 || !visible {
                 if t % 5 == 0 || !ai.navigating(mob) {
                     ai.walk_to(mob, at.position, 1.45);

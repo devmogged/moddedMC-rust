@@ -68,6 +68,7 @@ pub fn landing(id: i32) -> Option<bool> {
 
 pub fn stop(id: i32) {
     crate::flight_route::forget(id);
+    crate::landing::forget(id);
     with(|state| {
         state.active.remove(&id);
     });
@@ -349,29 +350,9 @@ pub fn land(world: World<'_>, mob: Entity<'_>, view: EntityView, leader: Option<
     with(|state| {
         state.active.insert(mob.id(), true);
     });
-    let Some(body) = mob.body() else { return };
-    let mut motion = [0.0, -0.22, 0.0];
-    if let Some(leader) = leader {
-        let [x, _, z] = offset(leader.view.position, view.position);
-        if x.hypot(z) > 10.0 {
-            let goal = [
-                leader.view.position[0],
-                view.position[1],
-                leader.view.position[2],
-            ];
-            let waypoint = crate::flight_route::waypoint(world, mob, view.position, goal, false);
-            let horizontal = limit(offset(waypoint, view.position), 0.75);
-            if flight::clear_body(world, body, horizontal) {
-                motion[0] = horizontal[0];
-                motion[2] = horizontal[2];
-                if waypoint != goal {
-                    motion[1] = horizontal[1].clamp(-0.42, 0.45);
-                }
-            } else {
-                crate::flight_route::blocked(mob.id());
-            }
-        }
-    }
+    let (anchor, separation) =
+        leader.map_or((view.position, 0.0), |leader| (leader.view.position, 9.0));
+    let motion = crate::landing::motion(world, mob, view, anchor, separation, 0.75);
     move_dragon(mob, view, motion);
 }
 

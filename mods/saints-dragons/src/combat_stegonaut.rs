@@ -481,14 +481,9 @@ pub fn fight(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     ..EntityChange::default()
                 });
                 if gap > 3.4 {
-                    if wet {
-                        let length = delta.iter().map(|v| v * v).sum::<f64>().sqrt().max(0.01);
-                        mob.change(&EntityChange {
-                            mask: SET_MOTION,
-                            motion: delta.map(|v| v / length * 0.12),
-                            ..EntityChange::default()
-                        });
-                    } else if !ai.navigating(mob) || moddedmc_api::tick_count().is_multiple_of(5) {
+                    if !crate::swim_route::chase(world, mob, view, at.position, 0.12)
+                        && (!ai.navigating(mob) || moddedmc_api::tick_count().is_multiple_of(5))
+                    {
                         ai.walk_to(mob, at.position, 1.25);
                     }
                 } else {

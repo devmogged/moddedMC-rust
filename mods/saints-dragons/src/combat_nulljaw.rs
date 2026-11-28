@@ -468,8 +468,7 @@ fn retaliate(world: World<'_>, mob: Entity<'_>, attacker: i32, at: Point) {
     }
     responders.sort_unstable();
     for squad in responders.chunks(4) {
-        // shortcut: UUID order chooses the squad leader; idle pack leadership is not exposed.
-        let key = (squad[0].1, attacker);
+        let key = (crate::nulljaw_pack::combat_leader(world, squad), attacker);
         for &(_, id) in squad {
             entities.with_entity(world, id, |e| ai.set_target(world, e, Some(attacker)));
             state(|s| assign(s, id, key));
