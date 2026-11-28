@@ -200,7 +200,7 @@ unsafe extern "C" fn lightning_interact(
         let mut block = Block::from_state_id(state);
         let unwaxed = get_unwaxed(block.id);
         let copper = unwaxed.map_or(block, |id| id.to_block());
-        let mut touched = if let Some(first) = get_first(copper).filter(|first| *first != copper) {
+        let mut touched = get_first(copper).filter(|first| *first != copper).is_some_and(|first| {
             let cleaned = if unwaxed.is_some() {
                 get_waxed(first.id).map_or(first, |id| id.to_block())
             } else {
@@ -211,9 +211,7 @@ unsafe extern "C" fn lightning_interact(
             world.sync_world_event(WorldEvent::ParticlesScrape, pos, 0);
             block = cleaned;
             true
-        } else {
-            false
-        };
+        });
         if block.has_tag(&pumpkin_data::tag::Block::MINECRAFT_BUTTONS) {
             touched |= ButtonBlock::press(&world, &pos);
         } else if block == &Block::LEVER && !LeverLikeProperties::from_state_id(state).powered {
