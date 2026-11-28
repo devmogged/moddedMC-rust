@@ -111,8 +111,20 @@ pub fn legacy_taming(species: &str) -> bool {
 
 pub fn aggressive_wild(species: &str) -> bool {
     let species = species.trim_start_matches("saintsdragons:");
-    matches!(species, "cindervane" | "raevyx" | "varasuchus" | "ignivorus" | "stegonaut" | "volitans" | "atroxiia")
-        && extra_bool(species, "aggressive_wild", matches!(species, "volitans" | "varasuchus"))
+    matches!(
+        species,
+        "cindervane"
+            | "raevyx"
+            | "varasuchus"
+            | "ignivorus"
+            | "stegonaut"
+            | "volitans"
+            | "atroxiia"
+    ) && extra_bool(
+        species,
+        "aggressive_wild",
+        matches!(species, "volitans" | "varasuchus"),
+    )
 }
 
 pub fn ability_number(species: &str, ability: &str, key: &str, fallback: f64) -> f64 {

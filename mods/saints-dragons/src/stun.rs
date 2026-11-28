@@ -168,9 +168,11 @@ fn wild(mob: Entity<'_>) -> Option<(&'static Profile, f32, f32)> {
     let mobs = MOBS.get()?;
     let profile = profile(mobs.kind(mob)?)?;
     let (health, max) = mobs.health(mob)?;
-    (health > 0.0 && !taming::is_tamed(mob) && !crate::eggs::is_juvenile(mob)
+    (health > 0.0
+        && !taming::is_tamed(mob)
+        && !crate::eggs::is_juvenile(mob)
         && !crate::dragon_config::legacy_taming(profile.kind))
-        .then_some((profile, health, max))
+    .then_some((profile, health, max))
 }
 
 fn threshold(profile: &Profile, max: f32) -> f32 {

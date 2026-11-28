@@ -216,7 +216,10 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         let legacy = crate::dragon_config::legacy_taming(kind);
         let (health, max) = mobs.health(mob)?;
         if TAGS.get()?.contains("item", VARASUCHUS_FOODS, item) && (legacy || health < max) {
-            if !crate::baby::start_eating(mob.id(), if legacy { 40 } else { VARASUCHUS_FEED_COOLDOWN }) {
+            if !crate::baby::start_eating(
+                mob.id(),
+                if legacy { 40 } else { VARASUCHUS_FEED_COOLDOWN },
+            ) {
                 mobs.message(player, "Varasuchus is still eating...", true);
                 return Some(UseResult::Consume);
             }
@@ -235,8 +238,12 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
                 let base = crate::dragon_config::extra(kind, "taming_chance", RODEO_CHANCE);
                 let chance = match item {
                     taming::HEARTY_MEAL => (base * 2.0).min(100.0),
-                    "minecraft:tropical_fish" => crate::dragon_config::food_chance(kind, "tropical", 25.0),
-                    "minecraft:beef" => crate::dragon_config::food_chance(kind, "beef", RODEO_CHANCE),
+                    "minecraft:tropical_fish" => {
+                        crate::dragon_config::food_chance(kind, "tropical", 25.0)
+                    }
+                    "minecraft:beef" => {
+                        crate::dragon_config::food_chance(kind, "beef", RODEO_CHANCE)
+                    }
                     _ => base,
                 };
                 let success = roll(chance) && taming::tame(click.world, mob, mobs.uuid(player)?);
