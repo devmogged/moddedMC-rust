@@ -1,76 +1,84 @@
 # Grooming produces released scale loot and persists the regrowth timer.
-mods target\mods\saints-dragons-audio\saints-dragons.mmc
+mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 start
 botstart tester
 wait 3
 cmd op tester
-cmd tp tester 1025.5 100 1027.5
-cmd forceload add 1025 1025
+cmd tp tester 1025.5 160 1027.5
+cmd forceload add 1016 1016 1034 1034
 wait 3
-cmd fill 1024 99 1024 1032 99 1032 minecraft:stone
-cmd fill 1024 100 1024 1032 105 1032 minecraft:air
+cmd fill 1016 159 1016 1034 159 1034 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1016 160 1016 1034 165 1034 minecraft:air
+await 30 Successfully filled|No blocks were filled
 cmd time set midnight
-cmd cindervane spawn 1025 100 1025
+cmd cindervane spawn 1025 160 1025
+await 30 cindervane: spawned
+cmd data merge entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},x=1025.5,y=160,z=1025.5,distance=..4,limit=1] {NoAI:1b,Tags:["plucking_probe"]}
+await 10 Modified entity data
+cmd tp @e[tag=plucking_probe,limit=1] 1025.5 160 1025.5
+await 10 Teleported Ravager
+cmd gamemode survival tester
 cmd item replace entity tester weapon.offhand with saintsdragons:creative_dragon_tame_meal
 wait 0.5
-bot use-entity ravager 1025.5 100 1025.5 off
+bot use-entity ravager 1025.5 160 1025.5 off
 wait 0.5
 expect requires Creative mode
-cmd cindervane find 1025 100 1025
+cmd cindervane find 1025 160 1025
 wait 0.5
 expect state=wild
 cmd gamemode creative tester
 wait 0.3
-bot use-entity ravager 1025.5 100 1025.5 off
+bot use-entity ravager 1025.5 160 1025.5 off
 wait 0.5
 expect Dragon tamed
-bot use-entity ravager 1025.5 100 1025.5 off
+bot use-entity ravager 1025.5 160 1025.5 off
 wait 0.5
 expect already yours
 cmd gamemode survival tester
 cmd item replace entity tester weapon.offhand with saintsdragons:scale_plucker
 wait 0.5
-bot use-entity ravager 1025.5 100 1025.5 off
+bot use-entity ravager 1025.5 160 1025.5 off
 wait 0.5
 expect Cindervane's scales are ready to be brushed normally
 cmd item replace entity tester weapon.offhand with saintsdragons:golden_dragon_brush
 wait 0.5
-bot use-entity ravager 1025.5 100 1025.5 off
+bot use-entity ravager 1025.5 160 1025.5 off
 wait 0.5
 expect Brushed off (6|7|8|9|10) scales
-cmd data get entity @e[type=minecraft:item,x=1025,y=100,z=1025,distance=..4,sort=nearest,limit=1] Item.id
+cmd data get entity @e[type=minecraft:item,x=1025,y=160,z=1025,distance=..4,nbt={Item:{id:"saintsdragons:cindervane_scale"}},limit=1] Item.id
 wait 0.5
 expect saintsdragons:cindervane_scale
 cmd data get entity tester Inventory[{Slot:-106b}].components
 wait 0.5
 expect minecraft:damage.*1
-bot use-entity ravager 1025.5 100 1025.5 off
+bot use-entity ravager 1025.5 160 1025.5 off
 wait 0.5
 expect scales are still growing
 cmd item replace entity tester weapon.offhand with saintsdragons:scale_plucker
 wait 0.5
-bot use-entity ravager 1025.5 100 1025.5 off
+bot use-entity ravager 1025.5 160 1025.5 off
 wait 0.5
 expect You forcibly pluck a scale from Cindervane
-cmd cindervane find 1025 100 1025
+cmd cindervane find 1025 160 1025
 wait 0.5
 expect health=75.0
 cmd data get entity tester Inventory[{Slot:-106b}].components
 wait 0.5
 expect minecraft:damage: 1, minecraft:max_damage: 64
-bot use-entity ravager 1025.5 100 1025.5 off
+bot use-entity ravager 1025.5 160 1025.5 off
 wait 0.5
 expect already been forcibly plucked
 cmd item replace entity tester weapon.offhand with saintsdragons:golden_dragon_brush
 wait 0.5
-bot use-entity ravager 1025.5 100 1025.5 off
-bot use-entity ravager 1025.5 100 1025.5 off
+bot use-entity ravager 1025.5 160 1025.5 off
+bot use-entity ravager 1025.5 160 1025.5 off
 wait 0.2
 expect Brushing raised the dragon.s happiness
 cmd data get entity tester Inventory[{Slot:-106b}].components
 wait 0.5
 expect minecraft:damage: 1, minecraft:max_damage: 256
-bot use-entity ravager 1025.5 100 1025.5 off
+bot use-entity ravager 1025.5 160 1025.5 off
 wait 0.5
 expect Brushing raised the dragon.s happiness
 cmd data get entity tester Inventory[{Slot:-106b}].components
@@ -83,12 +91,12 @@ stop
 start
 botstart tester
 wait 2
-cmd tp tester 1025.5 100 1027.5
+cmd tp tester 1025.5 160 1027.5
 wait 3
-cmd cindervane find 1025 100 1025
+cmd cindervane find 1025 160 1025
 wait 0.5
 expect state=tamed
-bot use-entity ravager 1025.5 100 1025.5 off
+bot use-entity ravager 1025.5 160 1025.5 off
 wait 0.5
 expect already been forcibly plucked
 bot quit
