@@ -90,6 +90,16 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   and the managed inventory protocol lacks integrated text fields. Target
   connections, adjacent outbound pulling, animations and train mail delivery
   remain pending. Total logistics state allocation: 293 of 1,200.
+- Chain Conveyor gameplay slice: one additional state (294/1,200 total).
+  Reciprocal links consume chains according to distance and propagate real signed
+  RPM and stress through Create's existing kinetic graph. Persisted looping and
+  travelling packages retain their complete stack components; route advertisements
+  use release priority and expiry. The fresh/restart chain scenario verifies
+  two conveyors at 64 RPM, a two-chain debit, a selected Frogport target,
+  delivery of 17 diamonds in an addressed package, and link cleanup on break.
+  Still missing: straight-chain target selection, full animation and anticipation,
+  rendered chains/packages, riding, disconnect interaction, adjacent source
+  pulling and physical package entities. No crash-atomic claim is made.
 
 - Crafting, stonecutting and block loot follow the missing IDs above. The palette pass includes
   recipes whose ingredients, tags and results resolve today. Optional cross-mod inputs still

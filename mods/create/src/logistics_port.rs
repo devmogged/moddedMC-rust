@@ -265,6 +265,18 @@ struct Port {
     address_filter: String,
     inventory: Inventory,
     failed_last_export: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    target: Option<ChainTarget>,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(super) struct ChainTarget {
+    #[serde(rename = "type")]
+    kind: String,
+    pub(super) relative_pos: fastnbt::IntArray,
+    pub(super) chain_pos: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) connection: Option<fastnbt::IntArray>,
+    pub(super) flipped: bool,
 }
 impl Default for Port {
     fn default() -> Self {
@@ -273,6 +285,7 @@ impl Default for Port {
             address_filter: String::new(),
             inventory: Inventory::default(),
             failed_last_export: false,
+            target: None,
         }
     }
 }
@@ -703,6 +716,79 @@ pub(crate) fn configuration(world: World<'_>, pos: Pos) -> Option<(u64, String, 
         port.address_filter,
         port.accepts_packages,
     ))
+}
+
+pub(super) fn attach_chain(
+    world: World<'_>,
+    pos: Pos,
+    conveyor: Pos,
+    angle: f32,
+    flipped: bool,
+) -> bool {
+    let Some((before, mut port)) = snapshot(world, pos) else {
+        return false;
+    };
+    if !state(before.state).is_some_and(|s| s.block == FROG) {
+        return false;
+    }
+    let relative = crate::logistics_chain::difference(pos, conveyor);
+    if relative.iter().any(|v| v.abs() > 7) || relative.iter().map(|v| v * v).sum::<i32>() > 49 {
+        return false;
+    }
+    port.target = Some(ChainTarget {
+        kind: "create:chain_conveyor".into(),
+        relative_pos: fastnbt::IntArray::new(relative.to_vec()),
+        chain_pos: angle,
+        connection: None,
+        flipped,
+    });
+    mutate(world, pos, &before, &port)
+}
+
+pub(super) fn chain_ports(world: World<'_>) -> Vec<(Pos, ChainTarget, Option<String>)> {
+    let positions = {
+        let loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
+        loaded
+            .as_ref()
+            .and_then(|m| m.get(&world.id()))
+            .map(|p| p.iter().copied().collect::<Vec<_>>())
+            .unwrap_or_default()
+    };
+    positions
+        .into_iter()
+        .filter_map(|pos| {
+            let (_, port) = snapshot(world, pos)?;
+            let target = port.target?;
+            if target.kind != "create:chain_conveyor" || !target.chain_pos.is_finite() {
+                return None;
+            }
+            let filter = port.accepts_packages.then_some(port.address_filter);
+            Some((pos, target, filter))
+        })
+        .collect()
+}
+
+pub(super) fn receive_from_chain(world: World<'_>, pos: Pos, item: &Value) -> bool {
+    let Some((before, mut port)) = snapshot(world, pos) else {
+        return false;
+    };
+    if port.failed_last_export || !port.insert(item.clone(), true) {
+        return false;
+    }
+    mutate(world, pos, &before, &port)
+}
+
+pub(super) fn take_outbound(world: World<'_>, pos: Pos) -> Option<Value> {
+    let (before, mut port) = snapshot(world, pos)?;
+    let mut slots = port.slots()?;
+    let slot = slots
+        .iter_mut()
+        .find(|s| s.as_ref().is_some_and(|item| !port.inbound(item)))?;
+    let item = slot.take()?;
+    if !port.update(slots) || !mutate(world, pos, &before, &port) {
+        return None;
+    }
+    Some(item)
 }
 
 pub(crate) fn configure(

@@ -83,6 +83,8 @@ mod kinetics;
 mod large_water_wheel;
 mod list_filter;
 mod logistics_address;
+mod logistics_chain;
+mod logistics_chain_routes;
 mod logistics_config;
 mod logistics_order;
 mod logistics_package;
@@ -377,6 +379,7 @@ impl Mod for Create {
         nixie_tube::register(*content, registry)?;
         logistics_packager::register(*content, registry)?;
         logistics_port::register(*content, registry)?;
+        logistics_chain::register(*content, registry)?;
         let input_blocks: Vec<_> = [
             crafter::ID,
             belt_tunnel::ID,
@@ -1230,6 +1233,7 @@ fn states() -> Option<&'static StateIds> {
         nixie_tube::add_states(content, &mut ids);
         logistics_packager::add_states(content, &mut ids);
         logistics_port::add_states(content, &mut ids);
+        logistics_chain::add_states(content, &mut ids);
         ids.add(content, fluids::item_drain::ID, "", None);
         chute::add_states(content, &mut ids);
         funnel::add_states(content, &mut ids);
@@ -1328,6 +1332,9 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
         return Some(track);
     }
     let states = states()?;
+    if states.kind(args.state) == Some(Kind::ChainConveyor) {
+        return logistics_chain::place(&args, states);
+    }
     if let Some(state) = logistics_packager::place(&args) {
         return Some(state);
     }
@@ -1658,7 +1665,7 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
             format!("{}[waterlogged={}]", depot::ID, states.wet(ids[6]))
         }
         Some(Kind::Turntable | Kind::Belt(_) | Kind::Press(_) | Kind::Pump(_) | Kind::Valve(_))
-        | Some(Kind::Millstone | Kind::Mixer)
+        | Some(Kind::Millstone | Kind::Mixer | Kind::ChainConveyor)
         | Some(Kind::Addon { .. })
         | None => {
             return Some(args.state);
@@ -1698,6 +1705,8 @@ fn nearest_looking_direction(yaw: f32, pitch: f32) -> u8 {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct KineticData {
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    conveyor: Option<logistics_chain::Data>,
     #[serde(default)]
     speed: f32,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1810,6 +1819,12 @@ fn load(world: World<'_>, pos: Pos, kind: Kind) -> Be {
         be.powered_shaft = Some(Box::new(data.powered_shaft.unwrap_or_default()));
     }
     be.speed = data.speed;
+    if kind == Kind::ChainConveyor {
+        be.conveyor = Some(Box::new(logistics_chain::Conveyor::load(
+            data.conveyor.unwrap_or_default(),
+            data.speed,
+        )));
+    }
     if chain_drive::from_kind(Some(kind)).is_some_and(|drive| drive.powered.is_some()) {
         be.chain_signal = data.signal.unwrap_or(0).clamp(0, 15) as u8;
     }
@@ -1912,6 +1927,7 @@ fn load(world: World<'_>, pos: Pos, kind: Kind) -> Be {
 fn save(pos: Pos, be: &Be) -> KineticData {
     KineticData {
         speed: be.speed,
+        conveyor: be.conveyor.as_ref().map(|c| c.data.clone()),
         pointer: be.valve,
         powered_shaft: be.powered_shaft.as_deref().cloned(),
         press: be.press.as_ref().map(|press| press.data),
@@ -2264,6 +2280,8 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                         if before.is_some() {
                             if event.reason == content::MOVED_STATE_CHANGED {
                                 kinetics.remove_moved(&mut level, pos);
+                            } else if before == Some(Kind::ChainConveyor) {
+                                logistics_chain::remove(world, kinetics, &mut level, pos);
                             } else {
                                 kinetics.remove(&mut level, pos);
                             }
@@ -2297,6 +2315,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             gantry::refresh_lines(world, &mut level, kinetics);
         }
         kinetics.tick(&mut level);
+        logistics_chain::tick(world, kinetics);
         water_wheel::tick(world, time, events, states, kinetics, &mut level);
         if let Some(&content) = CONTENT.get() {
             let rails_changed = kinetics.rail_updates.tick(world, content, time, events);
@@ -2398,6 +2417,7 @@ fn redstone_connects(state: u32, direction: u8) -> bool {
 }
 
 fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
+    logistics_chain::player_placed(world, player, pos, state);
     if states().is_some_and(|states| matches!(states.kind(state), Some(Kind::Arm(_)))) {
         arm::player_placed(world, player, pos);
     } else {
@@ -2417,6 +2437,7 @@ fn content_replaced(world: World<'_>, event: &ContentEvent) {
 }
 
 fn player_will_destroy(context: &moddedmc_api::interaction::PlayerWillDestroy<'_>) {
+    logistics_chain::player_will_destroy(context);
     piston::player_will_destroy(context);
     large_water_wheel::player_will_destroy(context);
 }
@@ -2583,6 +2604,11 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 
 /// `useItemOn` for the mod's blocks.
 fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
+    if let Some(states) = states()
+        && states.kind(context.state) == Some(Kind::ChainConveyor)
+    {
+        return logistics_chain::use_block(context, states);
+    }
     if let Some(result) = logistics_port::use_block(context) {
         return result;
     }

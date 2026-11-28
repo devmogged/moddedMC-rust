@@ -23,6 +23,12 @@ Run these checks with the official client and the server resource pack.
   filter away before confirming to test rejection of a stale edit. This is a
   separate configuration screen, not the released integrated inventory GUI;
   wildcard entry, connected-target display and animation remain pending.
+- With iron chains in hand, click two Chain Conveyors six blocks apart.
+  Expect two chains consumed and the remote conveyor to turn at the source
+  RPM. Select a conveyor with a Frogport item, then place the port nearby.
+  Address a package to the receiving port and check delivery into the chest
+  below it. Verify wheel model, orientation and selection feedback; moving
+  package models, rendered chain links and riding are not yet implemented.
 
 ## Mounted Mechanical Saw (`db90e12`)
 
