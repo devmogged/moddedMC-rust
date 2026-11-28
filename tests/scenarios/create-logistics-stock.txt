@@ -1,0 +1,66 @@
+# Two network-linked packagers contribute to one exact addressed order.
+# Strict shortage and a disabled link must not debit either source.
+mods target\mods\create.mmc
+start
+expect-all registered content block create:stock_link \(48 states\) && registered content block create:stock_ticker \(4 states\) && registered content block create:redstone_requester \(4 states\)
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3124.5 104 3124.5
+wait 3
+cmd fill 3116 97 3116 3135 110 3135 minecraft:air
+cmd fill 3116 99 3116 3135 99 3135 minecraft:stone
+cmd setblock 3120 100 3120 minecraft:chest
+cmd setblock 3120 100 3121 create:packager[facing=south,powered=false]
+cmd setblock 3120 101 3121 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 3125 100 3120 minecraft:chest
+cmd setblock 3125 100 3121 create:packager[facing=south,powered=false]
+cmd setblock 3125 101 3121 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 3123 100 3127 create:redstone_requester[axis=z,powered=false]
+cmd item replace block 3120 100 3120 container.0 with minecraft:diamond 12
+cmd item replace block 3125 100 3120 container.0 with minecraft:diamond 18
+wait 1
+cmd data merge block 3120 101 3121 {Freq:[I;10,20,30,40]}
+cmd data merge block 3125 101 3121 {Freq:[I;10,20,30,40]}
+cmd data merge block 3123 100 3127 {Freq:[I;10,20,30,40],EncodedAddress:"Depot",AllowPartial:0b,EncodedRequest:{ordered_stacks:{entries:[{item_stack:{id:"minecraft:diamond",count:1},count:25}]},ordered_crafts:[]}}
+cmd setblock 3125 102 3121 minecraft:redstone_block
+wait 1
+cmd setblock 3124 100 3127 minecraft:redstone_block
+wait 2
+cmd data get block 3123 100 3127 Success
+cmd data get block 3120 100 3120 Items
+cmd data get block 3125 100 3120 Items
+wait 0.5
+expect-all 3123, 100, 3127 has the following block data: 0b && 3120, 100, 3120 has the following block data:.*count: 12 && 3125, 100, 3120 has the following block data:.*count: 18
+cmd setblock 3124 100 3127 minecraft:air
+cmd setblock 3125 102 3121 minecraft:air
+wait 1
+cmd setblock 3124 100 3127 minecraft:redstone_block
+wait 3
+cmd data get block 3123 100 3127 Success
+cmd data get block 3120 100 3120 Items
+cmd data get block 3125 100 3120 Items
+cmd data get block 3120 100 3121 HeldBox
+cmd data get block 3125 100 3121 HeldBox
+wait 0.5
+expect-all 3123, 100, 3127 has the following block data: 1b && 3120, 100, 3120 has the following block data: \[\] && 3125, 100, 3120 has the following block data:.*count: 5 && 3120, 100, 3121 has the following block data:.*Depot && 3125, 100, 3121 has the following block data:.*Depot
+cmd data get block 3120 100 3121 HeldBox.components."minecraft:custom_data"."create:package".package_order_data
+cmd data get block 3125 100 3121 HeldBox.components."minecraft:custom_data"."create:package".package_order_data
+wait 0.5
+expect-all 3120, 100, 3121 has the following block data:.*link_index: 0 && 3125, 100, 3121 has the following block data:.*link_index: 1
+cmd save-all
+wait 1
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3124.5 101 3124.5
+wait 3
+cmd data get block 3123 100 3127 Success
+cmd data get block 3125 100 3120 Items
+cmd data get block 3120 100 3121 HeldBox
+cmd data get block 3125 100 3121 HeldBox
+wait 0.5
+expect-all 3123, 100, 3127 has the following block data: 1b && 3125, 100, 3120 has the following block data:.*count: 5 && 3120, 100, 3121 has the following block data:.*Depot && 3125, 100, 3121 has the following block data:.*Depot
+stop

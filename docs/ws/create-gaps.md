@@ -100,6 +100,18 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   Still missing: straight-chain target selection, full animation and anticipation,
   rendered chains/packages, riding, disconnect interaction, adjacent source
   pulling and physical package entities. No crash-atomic claim is made.
+- Stock gameplay slice: 56 additional states (350/1,200 total), persisted
+  network frequencies, tuned block items, linked Packager suppression of
+  redstone packaging, live stock summaries and priority-based source allocation.
+  The redstone requester consumes exact inventory quantities and writes addressed
+  order fragments, with no debit on a strict shortage. The fresh/restart scenario
+  requests 25 diamonds from two sources (12 + 13), tests power-15 link exclusion,
+  and retains both fragments and the remaining five diamonds after restart.
+  Stock Ticker has an interim guarded one-item request dialog. Remaining work:
+  full multi-item order and requester editors, keeper and UI parity, network
+  ownership/locking, cross-dimensional links, shared inventory identity (e.g.
+  double chests), comparator success output, promises and Factory Gauge/shop
+  integration. Cross-container rollback is not crash-atomic.
 
 - Crafting, stonecutting and block loot follow the missing IDs above. The palette pass includes
   recipes whose ingredients, tags and results resolve today. Optional cross-mod inputs still

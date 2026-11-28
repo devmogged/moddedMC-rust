@@ -29,6 +29,12 @@ Run these checks with the official client and the server resource pack.
   Address a package to the receiving port and check delivery into the chest
   below it. Verify wheel model, orientation and selection feedback; moving
   package models, rendered chain links and riding are not yet implemented.
+- Attach Stock Links to Packagers from each mounting face, tune a second link
+  and a Stock Ticker by right-clicking an existing link, and place the tuned
+  blocks. Check facing, waterlogging, network retention and clearing a tuned
+  item in the air. Add a keeper beside the ticker, check the stock totals and
+  request a listed item; verify the interim dialog's result. The full stock
+  ordering screen and requester editing remain pending.
 
 ## Mounted Mechanical Saw (`db90e12`)
 

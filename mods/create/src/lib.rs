@@ -90,6 +90,7 @@ mod logistics_order;
 mod logistics_package;
 mod logistics_packager;
 mod logistics_port;
+mod logistics_stock;
 mod manual_application;
 mod metal_ladder;
 mod millstone;
@@ -380,6 +381,7 @@ impl Mod for Create {
         logistics_packager::register(*content, registry)?;
         logistics_port::register(*content, registry)?;
         logistics_chain::register(*content, registry)?;
+        logistics_stock::register(*content, registry)?;
         let input_blocks: Vec<_> = [
             crafter::ID,
             belt_tunnel::ID,
@@ -579,6 +581,7 @@ impl Mod for Create {
 
     fn menu_click(&self, player: moddedmc_api::Player<'_>, action: &str) {
         logistics_config::click(&player, action);
+        logistics_stock::click(&player, action);
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
@@ -1234,6 +1237,7 @@ fn states() -> Option<&'static StateIds> {
         logistics_packager::add_states(content, &mut ids);
         logistics_port::add_states(content, &mut ids);
         logistics_chain::add_states(content, &mut ids);
+        logistics_stock::add_states(content, &mut ids);
         ids.add(content, fluids::item_drain::ID, "", None);
         chute::add_states(content, &mut ids);
         funnel::add_states(content, &mut ids);
@@ -1339,6 +1343,9 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
         return Some(state);
     }
     if let Some(state) = logistics_port::place(&args) {
+        return Some(state);
+    }
+    if let Some(state) = logistics_stock::place(&args) {
         return Some(state);
     }
     if states.links.contains_key(&args.state) {
@@ -2065,6 +2072,7 @@ impl Level for WorldLevel<'_> {
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     let Some(states) = states() else { return };
+    logistics_stock::tick(world, time, events);
     logistics_packager::tick(world, time, events);
     logistics_port::tick(world, time, events);
     with_world(world, |kinetics| {
@@ -2507,6 +2515,9 @@ fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
         attribute_filter::ID => attribute_filter::use_item(context),
         experience_materials::NUGGET => experience_materials::use_item(context),
         logistics_package::FILTER => logistics_config::filter_use(context),
+        logistics_stock::LINK | logistics_stock::TICKER | logistics_stock::REQUESTER => {
+            logistics_stock::item_use(context)
+        }
         id if logistics_package::is_package(id) => logistics_package::item_use(context),
         _ => sandpaper::item_use(context),
     }
@@ -2604,6 +2615,9 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 
 /// `useItemOn` for the mod's blocks.
 fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
+    if let Some(result) = logistics_stock::use_block(context) {
+        return result;
+    }
     if let Some(states) = states()
         && states.kind(context.state) == Some(Kind::ChainConveyor)
     {

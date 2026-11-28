@@ -1,0 +1,755 @@
+//! Create stock frequencies, live inventory summaries and addressed requests.
+//! Links are loaded-world-local until the host offers cross-world container access.
+use crate::{
+    CONTENT, DIRECTIONS, StateIds,
+    belt_inventory::{count, with_count},
+    belt_tunnel::{read, shift},
+    directed_detector::orientation,
+    filtering::{Compound, same_item},
+    logistics_packager as packager,
+    processing_recipes::item_id,
+};
+use fastnbt::{IntArray, Value};
+use moddedmc_api::{
+    Menu, MenuButton, Player, Pos, RegistrationError, Registry,
+    content::{
+        self, Block, BlockMaterial, BlockUpdate, Content, ContentEvent, EntitySnapshot, Placement,
+        ShapeBox, State, World,
+    },
+    interaction::{BlockUseResult, ItemUse, ItemUsePhase, ItemUseResult, UseBlock},
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{HashMap, HashSet, hash_map::RandomState},
+    hash::{BuildHasher, Hasher},
+    sync::{
+        LazyLock, Mutex, OnceLock, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
+};
+
+pub(crate) const LINK: &str = "create:stock_link";
+pub(crate) const TICKER: &str = "create:stock_ticker";
+pub(crate) const REQUESTER: &str = "create:redstone_requester";
+const BLOCKS: [&str; 3] = [LINK, TICKER, REQUESTER];
+const PREFIX: &str = "create:stock/";
+type Frequency = [i32; 4];
+type Loaded = HashMap<usize, HashSet<Pos>>;
+static LOADED: Mutex<Option<Loaded>> = Mutex::new(None);
+static STATES: OnceLock<HashMap<u32, StockState>> = OnceLock::new();
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct StockState {
+    block: &'static str,
+    facing: u8,
+    face: u8,
+    powered: bool,
+    wet: bool,
+}
+impl StockState {
+    fn variants(block: &'static str) -> Vec<Self> {
+        let mut variants = Vec::new();
+        for facing in 2..6 {
+            for face in 0..3 {
+                for powered in [false, true] {
+                    for wet in [false, true] {
+                        if block == TICKER && (face != 0 || powered || wet)
+                            || block == REQUESTER
+                                && (face != 0 || wet || facing == 3 || facing == 5)
+                        {
+                            continue;
+                        }
+                        variants.push(Self {
+                            block,
+                            facing,
+                            face,
+                            powered,
+                            wet,
+                        });
+                    }
+                }
+            }
+        }
+        variants
+    }
+    fn properties(self) -> String {
+        match self.block {
+            LINK => format!(
+                "face={},facing={},powered={},waterlogged={}",
+                ["floor", "ceiling", "wall"][usize::from(self.face)],
+                DIRECTIONS[usize::from(self.facing)],
+                self.powered,
+                self.wet
+            ),
+            TICKER => format!("facing={}", DIRECTIONS[usize::from(self.facing)]),
+            _ => format!(
+                "axis={},powered={}",
+                if self.facing < 4 { "z" } else { "x" },
+                self.powered
+            ),
+        }
+    }
+    fn selector(self) -> String {
+        format!("{}[{}]", self.block, self.properties())
+    }
+    fn id(self) -> Option<u32> {
+        CONTENT.get()?.state(&self.selector())
+    }
+    fn outward(self) -> u8 {
+        match self.face {
+            0 => 1,
+            1 => 0,
+            _ => self.facing,
+        }
+    }
+    fn model(self) -> String {
+        let powered = if self.powered { "_powered" } else { "" };
+        match self.block {
+            LINK => format!(
+                "create:block/stock_link/block_{}{powered}",
+                if self.face == 2 {
+                    "horizontal"
+                } else {
+                    "vertical"
+                }
+            ),
+            TICKER => "create:block/stock_ticker".into(),
+            _ => format!("create:block/redstone_requester/block{powered}"),
+        }
+    }
+    fn rotation(self) -> [f32; 4] {
+        match self.block {
+            LINK => orientation(
+                if self.face == 1 { 180 } else { 0 },
+                [0, 0, 180, 0, 90, 270][usize::from(self.facing)],
+            ),
+            TICKER => orientation(0, [0, 0, 0, 180, 270, 90][usize::from(self.facing)]),
+            _ => orientation(0, if self.facing < 4 { 0 } else { 90 }),
+        }
+    }
+    fn shape(self) -> Vec<ShapeBox> {
+        if self.block == TICKER {
+            return vec![
+                ShapeBox {
+                    min: [1, 0, 1],
+                    max: [15, 4, 15],
+                },
+                ShapeBox {
+                    min: [2, 0, 2],
+                    max: [14, 16, 14],
+                },
+            ];
+        }
+        if self.block != LINK {
+            return vec![ShapeBox {
+                min: [0, 0, 0],
+                max: [16, 16, 16],
+            }];
+        }
+        let (min, max) = match self.outward() {
+            0 => ([1, 11, 1], [15, 16, 15]),
+            1 => ([1, 0, 1], [15, 5, 15]),
+            2 => ([1, 1, 11], [15, 15, 16]),
+            3 => ([1, 1, 0], [15, 15, 5]),
+            4 => ([11, 1, 1], [16, 15, 15]),
+            _ => ([0, 1, 1], [5, 15, 15]),
+        };
+        vec![ShapeBox { min, max }]
+    }
+}
+fn state(id: u32) -> Option<StockState> {
+    STATES.get()?.get(&id).copied()
+}
+fn entity_id(block: &str) -> &str {
+    if block == LINK {
+        "create:packager_link"
+    } else {
+        block
+    }
+}
+pub(crate) fn register(
+    content: Content,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    for block in BLOCKS {
+        let variants: Vec<_> = StockState::variants(block)
+            .into_iter()
+            .map(|s| (s, s.properties(), s.model(), s.shape()))
+            .collect();
+        let states: Vec<_> = variants
+            .iter()
+            .map(|(s, props, model, shape)| State {
+                properties: props,
+                physical: "minecraft:iron_block",
+                model: "",
+                rotating_model: model,
+                x: 0,
+                y: 0,
+                orientation: s.rotation(),
+                shape,
+            })
+            .collect();
+        let model = format!("create:item/{}", block.trim_start_matches("create:"));
+        content.add_block(
+            registry,
+            &Block {
+                id: block,
+                display_name: match block {
+                    LINK => "Stock Link",
+                    TICKER => "Stock Ticker",
+                    _ => "Redstone Requester",
+                },
+                entity: entity_id(block),
+                item_model: &model,
+                states: &states,
+            },
+            Some(crate::placed_state),
+        )?;
+        content.set_block_material(
+            registry,
+            block,
+            &BlockMaterial {
+                template: "minecraft:iron_block",
+                hardness: None,
+                map_color: None,
+            },
+        )?;
+    }
+    Ok(())
+}
+pub(crate) fn add_states(content: Content, ids: &mut StateIds) {
+    let mut map = HashMap::new();
+    for block in BLOCKS {
+        for s in StockState::variants(block) {
+            ids.add(content, block, &s.properties(), None);
+            if let Some(id) = s.id() {
+                map.insert(id, s);
+            }
+        }
+    }
+    let _ = STATES.set(map);
+}
+fn power(world: World<'_>, pos: Pos, s: StockState) -> u8 {
+    (0..6)
+        .filter(|&d| s.block != LINK || d ^ 1 != s.outward())
+        .map(|d| world.signal(shift(pos, d), d))
+        .max()
+        .unwrap_or(0)
+}
+pub(crate) fn place(args: &Placement<'_>) -> Option<u32> {
+    let mut s = state(args.state)?;
+    let look = crate::nearest_looking_direction(args.yaw, 0.);
+    s.facing = look ^ 1;
+    if s.block == LINK {
+        s.face = match args.face {
+            0 => 1,
+            1 => 0,
+            _ => 2,
+        };
+        if s.face == 2 {
+            s.facing = args.face;
+        } else if s.face == 1 {
+            s.facing ^= 1;
+        }
+        s.wet = crate::states()?.wet(read(args.world, args.position));
+        s.powered = power(args.world, args.position, s) > 0;
+    } else if s.block == TICKER {
+        if args.sneak {
+            s.facing ^= 1;
+        }
+    } else {
+        s.facing = if look < 4 { 2 } else { 4 };
+        s.powered = args.world.has_neighbor_signal(args.position);
+    }
+    s.id()
+}
+fn uuid() -> Frequency {
+    let mut a = RandomState::new().build_hasher();
+    let mut b = RandomState::new().build_hasher();
+    a.write_u64(NONCE.load(Ordering::Relaxed));
+    b.write_u64(NONCE.fetch_add(1, Ordering::Relaxed));
+    let mut bytes = [0u8; 16];
+    bytes[..8].copy_from_slice(&a.finish().to_be_bytes());
+    bytes[8..].copy_from_slice(&b.finish().to_be_bytes());
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    std::array::from_fn(|i| {
+        i32::from_be_bytes(bytes[i * 4..i * 4 + 4].try_into().expect("four bytes"))
+    })
+}
+fn frequency(fields: &Compound) -> Option<Frequency> {
+    let Value::IntArray(freq) = fields.get("Freq")? else {
+        return None;
+    };
+    let freq: Frequency = (&freq[..]).try_into().ok()?;
+    (freq != [0; 4]).then_some(freq)
+}
+fn set_freq(fields: &mut Compound, freq: Frequency) {
+    fields.insert("Freq".into(), Value::IntArray(IntArray::new(freq.to_vec())));
+}
+fn snapshot(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, StockState, Compound)> {
+    let before = world.entity_snapshot(pos)?;
+    let s = state(before.state)?;
+    let fields = fastnbt::from_bytes(&before.nbt).ok()?;
+    Some((before, s, fields))
+}
+fn save(world: World<'_>, pos: Pos, before: &EntitySnapshot, fields: &Compound) -> bool {
+    fastnbt::to_bytes(fields)
+        .is_ok_and(|bytes| bytes.len() <= 60_000 && world.compare_entity(pos, before, &bytes))
+}
+fn initialized(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, StockState, Compound)> {
+    let (before, s, mut fields) = snapshot(world, pos)?;
+    if frequency(&fields).is_some() {
+        return Some((before, s, fields));
+    }
+    set_freq(&mut fields, uuid());
+    if !save(world, pos, &before, &fields) {
+        return None;
+    }
+    snapshot(world, pos)
+}
+pub(crate) fn has_link(world: World<'_>, pos: Pos) -> bool {
+    (0..6).any(|d| {
+        state(read(world, shift(pos, d))).is_some_and(|s| s.block == LINK && s.outward() == d)
+    })
+}
+fn sources(world: World<'_>, freq: Frequency) -> Vec<Pos> {
+    let positions = LOADED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|worlds| worlds.get(&world.id()))
+        .map(|s| s.iter().copied().collect::<Vec<_>>())
+        .unwrap_or_default();
+    let mut candidates = Vec::new();
+    for pos in positions {
+        let Some((_, s, fields)) = snapshot(world, pos) else {
+            continue;
+        };
+        if s.block != LINK || frequency(&fields) != Some(freq) {
+            continue;
+        }
+        let power = power(world, pos, s);
+        if power < 15 {
+            candidates.push((power, shift(pos, s.outward() ^ 1)));
+        }
+    }
+    candidates.sort_unstable_by_key(|(power, pos)| (*power, pos.x, pos.y, pos.z));
+    let mut targets = HashSet::new();
+    candidates
+        .into_iter()
+        .filter_map(|(_, pos)| {
+            let target = packager::stock_target(world, pos)?;
+            targets.insert(target).then_some(pos)
+        })
+        .collect()
+}
+fn summary(world: World<'_>, freq: Frequency) -> Vec<(Value, i32)> {
+    let mut totals: Vec<(Value, i32)> = Vec::new();
+    for pos in sources(world, freq) {
+        for item in packager::stock_items(world, pos).unwrap_or_default() {
+            if let Some((_, n)) = totals
+                .iter_mut()
+                .find(|(sample, _)| same_item(sample, &item, true))
+            {
+                *n = n.saturating_add(count(&item));
+            } else {
+                totals.push((with_count(&item, 1), count(&item)));
+            }
+        }
+    }
+    totals.sort_by_key(|(item, n)| {
+        (
+            std::cmp::Reverse(*n),
+            item_id(item).unwrap_or("").to_owned(),
+        )
+    });
+    totals
+}
+#[derive(Clone, Serialize, Deserialize)]
+struct Entry {
+    item_stack: Value,
+    count: i32,
+}
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct Entries {
+    entries: Vec<Entry>,
+}
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct Order {
+    ordered_stacks: Entries,
+    #[serde(default)]
+    ordered_crafts: Vec<Value>,
+}
+fn decode_order(value: &Value) -> Option<Order> {
+    let bytes = fastnbt::to_bytes(value).ok()?;
+    fastnbt::from_bytes(&bytes).ok().or_else(|| {
+        Some(Order {
+            ordered_stacks: fastnbt::from_bytes(&bytes).ok()?,
+            ordered_crafts: Vec::new(),
+        })
+    })
+}
+fn issue(
+    world: World<'_>,
+    freq: Frequency,
+    order: &Order,
+    address: &str,
+    partial: bool,
+    limit: usize,
+) -> bool {
+    let requests: Vec<_> = order
+        .ordered_stacks
+        .entries
+        .iter()
+        .map(|entry| (entry.item_stack.clone(), entry.count))
+        .collect();
+    let Ok(bytes) = fastnbt::to_bytes(order) else {
+        return false;
+    };
+    let Ok(context) = fastnbt::from_bytes(&bytes) else {
+        return false;
+    };
+    let mut id = uuid()[0];
+    if id == -1 {
+        id = 0;
+    }
+    packager::request_stock(
+        world,
+        &sources(world, freq),
+        packager::StockRequest {
+            items: &requests,
+            address,
+            order_id: id,
+            order_context: &context,
+            allow_partial: partial,
+            queue_limit: limit,
+        },
+    )
+}
+fn text_field<'a>(fields: &'a Compound, key: &str) -> &'a str {
+    if let Some(Value::String(value)) = fields.get(key) {
+        value
+    } else {
+        ""
+    }
+}
+fn bool_field(fields: &Compound, key: &str) -> bool {
+    matches!(fields.get(key), Some(Value::Byte(1)))
+}
+pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    let positions = {
+        let mut loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
+        let positions = loaded
+            .get_or_insert_with(HashMap::new)
+            .entry(world.id())
+            .or_default();
+        for event in events {
+            if event.reason == content::UNLOADED || state(event.state).is_none() {
+                positions.remove(&event.position);
+            } else {
+                positions.insert(event.position);
+            }
+        }
+        positions.iter().copied().collect::<Vec<_>>()
+    };
+    for pos in positions {
+        let Some((before, mut s, mut fields)) = initialized(world, pos) else {
+            continue;
+        };
+        if s.block == TICKER {
+            continue;
+        }
+        let actual = if s.block == LINK {
+            power(world, pos, s)
+        } else {
+            u8::from(world.has_neighbor_signal(pos)) * 15
+        };
+        if s.block == LINK {
+            if fields.get("Power") != Some(&Value::Int(i32::from(actual))) {
+                fields.insert("Power".into(), Value::Int(i32::from(actual)));
+                let _ = save(world, pos, &before, &fields);
+            }
+        } else {
+            let powered = actual > 0;
+            if powered != bool_field(&fields, "Powered") {
+                let success = powered
+                    && fields
+                        .get("EncodedRequest")
+                        .and_then(decode_order)
+                        .is_some_and(|order| {
+                            frequency(&fields).is_some_and(|freq| {
+                                issue(
+                                    world,
+                                    freq,
+                                    &order,
+                                    text_field(&fields, "EncodedAddress"),
+                                    bool_field(&fields, "AllowPartial"),
+                                    20,
+                                )
+                            })
+                        });
+                fields.insert("Success".into(), Value::Byte(i8::from(success)));
+                fields.insert("Powered".into(), Value::Byte(i8::from(powered)));
+                let _ = save(world, pos, &before, &fields);
+            }
+        }
+        if s.powered != (actual > 0) {
+            s.powered = actual > 0;
+            if let Some(id) = s.id() {
+                world.write(&[BlockUpdate {
+                    position: pos,
+                    state: id,
+                    flags: content::UPDATE_CLIENTS,
+                }]);
+            }
+        }
+    }
+    let _ = time;
+}
+
+fn item_component(item: &mut Value) -> Option<&mut Compound> {
+    let Value::Compound(fields) = item else {
+        return None;
+    };
+    let Value::Compound(parts) = fields
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(HashMap::new()))
+    else {
+        return None;
+    };
+    Some(parts)
+}
+pub(crate) fn item_use(ctx: &mut ItemUse<'_>) -> ItemUseResult {
+    if ctx.phase != ItemUsePhase::Start {
+        return ItemUseResult::Pass;
+    }
+    let Some(mut item) = ctx
+        .stack
+        .read()
+        .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok())
+    else {
+        return ItemUseResult::Pass;
+    };
+    let Some(parts) = item_component(&mut item) else {
+        return ItemUseResult::Pass;
+    };
+    if parts.remove("minecraft:block_entity_data").is_none() {
+        return ItemUseResult::Pass;
+    }
+    if fastnbt::to_bytes(&item).is_ok_and(|bytes| ctx.stack.write(&bytes)) {
+        ctx.action_bar("Stock network cleared");
+    }
+    ItemUseResult::Handled
+}
+fn keeper(world: World<'_>, pos: Pos) -> bool {
+    for d in 2..6 {
+        let adjacent = shift(pos, d);
+        if crate::blaze_burner::is_burner(read(world, adjacent)) {
+            return true;
+        }
+        for seat in [adjacent, shift(adjacent, 0)] {
+            if crate::seat::carrier_at(world, crate::seat::position(seat), 0.1).is_some() {
+                return true;
+            }
+        }
+    }
+    false
+}
+static NONCE: AtomicU64 = AtomicU64::new(1);
+struct Session {
+    nonce: u64,
+    expires: u64,
+    dimension: String,
+    pos: Pos,
+    incarnation: u64,
+    freq: Frequency,
+    items: Vec<(Value, i32)>,
+}
+static SESSIONS: LazyLock<Mutex<HashMap<String, Session>>> = LazyLock::new(Mutex::default);
+fn open(
+    player: &Player<'_>,
+    world: World<'_>,
+    pos: Pos,
+    before: &EntitySnapshot,
+    fields: &Compound,
+) {
+    let Some(freq) = frequency(fields) else {
+        return;
+    };
+    let Some(dimension) = world.dimension_id() else {
+        return;
+    };
+    let mut items = summary(world, freq);
+    items.truncate(24);
+    let nonce = NONCE.fetch_add(1, Ordering::Relaxed);
+    let mut buttons = Vec::new();
+    for (index, (item, n)) in items.iter().enumerate() {
+        buttons.push(MenuButton {
+            label: format!("{} × {n}", item_id(item).unwrap_or("?")),
+            tooltip: "Request one item".into(),
+            action: format!("{PREFIX}{nonce}/{index}"),
+        });
+    }
+    let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
+    let now = moddedmc_api::tick_count();
+    sessions.retain(|_, s| s.expires > now);
+    sessions.insert(
+        player.name().into(),
+        Session {
+            nonce,
+            expires: now.saturating_add(1200),
+            dimension: dimension.into(),
+            pos,
+            incarnation: before.incarnation,
+            freq,
+            items,
+        },
+    );
+    drop(sessions);
+    player.show_menu(&Menu {
+        title: "Stock Ticker".into(),
+        body: format!(
+            "Select an item to request one. Destination: {}",
+            text_field(fields, "PreviousAddress")
+        ),
+        buttons,
+    });
+}
+pub(crate) fn click(player: &Player<'_>, action: &str) {
+    let Some(action) = action.strip_prefix(PREFIX) else {
+        return;
+    };
+    let Some((nonce, index)) = action.split_once('/') else {
+        return;
+    };
+    let (Ok(nonce), Ok(index)) = (nonce.parse::<u64>(), index.parse::<usize>()) else {
+        return;
+    };
+    let session = {
+        let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
+        if !sessions
+            .get(player.name())
+            .is_some_and(|s| s.nonce == nonce && s.expires > moddedmc_api::tick_count())
+        {
+            return;
+        }
+        let Some(s) = sessions.remove(player.name()) else {
+            return;
+        };
+        s
+    };
+    let Some((item, _)) = session.items.get(index) else {
+        return;
+    };
+    let success = player
+        .with_entity_context(|world, entity| {
+            let position = player.position();
+            let distance = [
+                position.x - f64::from(session.pos.x) - 0.5,
+                position.y - f64::from(session.pos.y) - 0.5,
+                position.z - f64::from(session.pos.z) - 0.5,
+            ]
+            .iter()
+            .map(|n| n * n)
+            .sum::<f64>();
+            if !entity.may_build()
+                || distance > 64.
+                || world.dimension_id() != Some(session.dimension.as_str())
+                || !keeper(world, session.pos)
+            {
+                return false;
+            }
+            let Some((before, s, fields)) = snapshot(world, session.pos) else {
+                return false;
+            };
+            if before.incarnation != session.incarnation
+                || s.block != TICKER
+                || frequency(&fields) != Some(session.freq)
+            {
+                return false;
+            }
+            issue(
+                world,
+                session.freq,
+                &Order {
+                    ordered_stacks: Entries {
+                        entries: vec![Entry {
+                            item_stack: item.clone(),
+                            count: 1,
+                        }],
+                    },
+                    ordered_crafts: Vec::new(),
+                },
+                text_field(&fields, "PreviousAddress"),
+                false,
+                50,
+            )
+        })
+        .unwrap_or(false);
+    player.action_bar(if success {
+        "Stock request sent"
+    } else {
+        "Stock request unavailable"
+    });
+}
+pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
+    let s = state(ctx.state)?;
+    let player = ctx.player?;
+    if ctx.sneaking || !player.may_build() {
+        return Some(BlockUseResult::Pass);
+    }
+    let (before, _, fields) = initialized(ctx.world, ctx.position)?;
+    if let Some(mut item) = ctx
+        .stack
+        .read()
+        .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok())
+        && let Some(block) = item_id(&item)
+            .filter(|id| BLOCKS.contains(id))
+            .map(str::to_owned)
+    {
+        let freq = frequency(&fields)?;
+        let parts = item_component(&mut item)?;
+        let mut data = HashMap::new();
+        data.insert("id".into(), Value::String(entity_id(&block).into()));
+        set_freq(&mut data, freq);
+        parts.insert("minecraft:block_entity_data".into(), Value::Compound(data));
+        if fastnbt::to_bytes(&item).is_ok_and(|bytes| ctx.stack.write(&bytes)) {
+            ctx.action_bar("Stock network tuned");
+        }
+        return Some(BlockUseResult::Success);
+    }
+    if s.block == TICKER {
+        if !keeper(ctx.world, ctx.position) {
+            ctx.action_bar("Stock keeper missing");
+        } else if let Some(player) = player.as_player() {
+            open(&player, ctx.world, ctx.position, &before, &fields);
+        }
+        return Some(BlockUseResult::Success);
+    }
+    Some(BlockUseResult::Pass)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn state_counts_and_freq_codec() {
+        assert_eq!(StockState::variants(LINK).len(), 48);
+        assert_eq!(StockState::variants(TICKER).len(), 4);
+        assert_eq!(StockState::variants(REQUESTER).len(), 4);
+        let a = uuid();
+        let b = uuid();
+        assert_ne!(a, b);
+        let mut fields = HashMap::new();
+        set_freq(&mut fields, a);
+        assert_eq!(frequency(&fields), Some(a));
+    }
+    #[test]
+    fn request_codec_supports_legacy_entries() {
+        let value = fastnbt::nbt!({"entries":[{"item_stack":{"id":"minecraft:stone","count":1i32},"count":17i32}]});
+        let order = decode_order(&value).unwrap();
+        assert_eq!(order.ordered_stacks.entries[0].count, 17);
+        assert!(order.ordered_crafts.is_empty());
+    }
+}
