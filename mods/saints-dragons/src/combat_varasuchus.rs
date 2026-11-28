@@ -1074,6 +1074,16 @@ fn start(world: World<'_>, mob: Entity<'_>, attack: Attack, phase_two: bool, wet
         let mut saved = Saved::load(mob);
         saved.phase_two = phase_two;
         saved.save(mob);
+        if let Some(effects) = EFFECTS.get() {
+            effects.screen_shake(
+                world,
+                mob.id(),
+                18.0,
+                if phase_two { 1.5 } else { 0.0 },
+                attack.duration(wet) as u32,
+                0.02,
+            );
+        }
     }
     if let (Some(effects), Some(view)) = (EFFECTS.get(), mob.view()) {
         let sound = if cfg!(feature = "original-assets") {

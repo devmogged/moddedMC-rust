@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
@@ -66,7 +67,7 @@ public final class ArcFrames {
         if (!Double.isFinite(length) || length < 0.001 || length > 256 || lifetime < 1
                 || lifetime > 200 || age >= lifetime) return HIDDEN;
         ListTag rows = ribbon.getListOrEmpty("layers");
-        if (rows.isEmpty() || rows.size() > 4) return HIDDEN;
+        if (rows.isEmpty() || rows.size() > 5) return HIDDEN;
         var layers = new ArrayList<TextureLayer>(rows.size());
         for (int i = 0; i < rows.size(); i++) {
             var row = rows.getCompoundOrEmpty(i);
@@ -84,17 +85,46 @@ public final class ArcFrames {
             float r = row.getFloatOr("r", 1), g = row.getFloatOr("g", 1), b = row.getFloatOr("b", 1);
             if (!Float.isFinite(r) || !Float.isFinite(g) || !Float.isFinite(b)
                     || r < 0 || r > 1 || g < 0 || g > 1 || b < 0 || b > 1) return HIDDEN;
-            layers.add(new TextureLayer(texture, width, alpha, repeats, r, g, b, frames == 1));
+            float scroll = row.getFloatOr("scroll", 0), fade = row.getFloatOr("edge_fade", 0),
+                    overlap = row.getFloatOr("overlap", 0);
+            if (!Float.isFinite(scroll) || scroll < 0 || scroll > 1
+                    || !Float.isFinite(fade) || fade < 0 || fade > 0.5f
+                    || !Float.isFinite(overlap) || overlap < 0 || overlap >= 0.5f
+                    || (scroll > 0 && (fade <= 0 || overlap <= 0))) return HIDDEN;
+            layers.add(new TextureLayer(texture, width, alpha, repeats, r, g, b, frames == 1, scroll, fade, overlap));
         }
         boolean flat = ribbon.getIntOr("flat", 0) != 0;
         Vec3 direction = segment.normalize();
         Vec3 a = direction.cross(Math.abs(direction.y) > 0.85 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0)).normalize();
         Vec3 b = direction.cross(a).normalize();
         Vec3 start = segment.scale(-0.5), end = segment.scale(0.5);
+        Vec3 midpoint = display.position();
+        double beamClock = (double)display.level().getGameTime() + delta;
+        var player = Minecraft.getInstance().player;
+        var vehicle = player == null ? null : player.getVehicle();
+        boolean controlling = vehicle != null && vehicle.getId() == ribbon.getIntOr("source", -1)
+                && vehicle.getFirstPassenger() == player;
         return (pose, collector, camera) -> {
+            Vec3 view = camera.pos.subtract(midpoint);
+            var cameraRight = new org.joml.Vector3f(1, 0, 0).rotate(camera.orientation);
+            Vec3 right = new Vec3(cameraRight.x(), cameraRight.y(), cameraRight.z());
+            Vec3 fallback = right.subtract(direction.scale(right.dot(direction))).normalize();
+            if (fallback.lengthSqr() < 1e-6) fallback = a;
+            boolean firstPerson = controlling && camera.isFirstPerson;
+            Vec3 radial = direction.cross(view.normalize());
+            Vec3 facing = radial.normalize();
+            if (facing.dot(fallback) < 0) facing = facing.scale(-1);
+            float blend = firstPerson ? 0 : Math.clamp((float)((radial.length() - 0.05) / 0.15), 0, 1);
+            final Vec3 primary = fallback.lerp(facing, blend * blend * (3 - 2 * blend)).normalize();
+            final Vec3 secondary = direction.cross(primary).normalize();
+            Vec3 beamStart = firstPerson ? start.add(direction.scale(Math.min(1, Math.max(0, length - 0.05)))) : start;
             for (TextureLayer layer : layers) {
                 collector.submitCustomGeometry(pose, RenderTypes.entityTranslucentEmissive(layer.texture),
                         (matrix, vertices) -> {
+                            if (layer.scroll > 0) {
+                                scrollingRibbon(matrix, vertices, beamStart, end, primary, secondary, layer, beamClock, firstPerson);
+                                return;
+                            }
                             for (int i = 0; i < layer.repeats; i++) {
                                 Vec3 p = start.lerp(end, (double) i / layer.repeats);
                                 Vec3 q = start.lerp(end, (double) (i + 1) / layer.repeats);
@@ -107,7 +137,52 @@ public final class ArcFrames {
     }
 
     record TextureLayer(Identifier texture, float width, float alpha, int repeats,
-                        float r, float g, float b, boolean longitudinalU) {}
+                        float r, float g, float b, boolean longitudinalU,
+                        float scroll, float fade, float overlap) {}
+
+    /** BeamRibbonRenderer: overlapping scrolling tiles with smooth end and seam fades. */
+    private static void scrollingRibbon(PoseStack.Pose pose, VertexConsumer out, Vec3 start, Vec3 end,
+                                        Vec3 right, Vec3 companion, TextureLayer layer, double clock, boolean firstPerson) {
+        float span = 1f / layer.repeats, step = span * (1 - layer.overlap);
+        double phase = clock * layer.scroll;
+        float scroll = (float)(phase - Math.floor(phase)) * step;
+        int segments = Math.clamp((int)Math.ceil(start.distanceTo(end) * 0.75), 12, 48);
+        for (int tile = -2; tile <= (int)Math.ceil(1 / step) + 1; tile++) {
+            float tileStart = tile * step + scroll;
+            float lo = Math.max(0, tileStart), hi = Math.min(1, tileStart + span);
+            if (hi - lo <= 1e-6f) continue;
+            int count = Math.max(4, (int)Math.ceil((hi - lo) * segments));
+            for (int i = 0; i < count; i++) {
+                float p = lo + (hi - lo) * i / count, q = lo + (hi - lo) * (i + 1) / count;
+                float u = (p - tileStart) / span, v = (q - tileStart) / span;
+                float pa = layer.alpha * edgeFade(p, layer.fade) * edgeFade(u, layer.overlap);
+                float qa = layer.alpha * edgeFade(q, layer.fade) * edgeFade(v, layer.overlap);
+                Vec3 p0 = start.lerp(end, p), p1 = start.lerp(end, q);
+                beamQuad(pose, out, p0, p1, right.scale(layer.width * (firstPerson ? 1 : 1.5)), u, v, pa, qa, layer);
+                if (!firstPerson) beamQuad(pose, out, p0, p1, companion.scale(layer.width * 1.5), u, v, pa, qa, layer);
+            }
+        }
+    }
+
+    static float edgeFade(float progress, float fraction) {
+        float a = Math.clamp(progress / fraction, 0, 1), b = Math.clamp((1 - progress) / fraction, 0, 1);
+        return a * a * (3 - 2 * a) * b * b * (3 - 2 * b);
+    }
+
+    private static void beamQuad(PoseStack.Pose pose, VertexConsumer out, Vec3 p, Vec3 q, Vec3 axis,
+                                 float u, float v, float pa, float qa, TextureLayer layer) {
+        beamVertex(pose, out, p.subtract(axis), u, 1, pa, layer);
+        beamVertex(pose, out, q.subtract(axis), v, 1, qa, layer);
+        beamVertex(pose, out, q.add(axis), v, 0, qa, layer);
+        beamVertex(pose, out, p.add(axis), u, 0, pa, layer);
+    }
+
+    private static void beamVertex(PoseStack.Pose pose, VertexConsumer out, Vec3 p,
+                                   float u, float v, float alpha, TextureLayer layer) {
+        out.addVertex(pose, (float)p.x, (float)p.y, (float)p.z)
+                .setColor(layer.r, layer.g, layer.b, alpha).setUv(u, v)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(pose, 0, 1, 0);
+    }
 
     static int textureIndex(float age, int lifetime, int frames) {
         return Math.clamp((int) (age * frames / lifetime), 0, frames - 1);

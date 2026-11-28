@@ -1,4 +1,8 @@
 # Named alternate movement actions; release Space/WASD input requires a moving client.
+# Manual companion acceptance: land after a Dragonlord jump without gliding.
+# Verify a 16-tick decaying impact shake, stronger in first person, attenuated
+# with distance and absent outside 36 blocks. Set screen effect scale to zero
+# and repeat: the camera must remain stationary. These visuals require a real client.
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 start
 expect-all registered player action saintsdragons:dragonlord_jump && registered player action saintsdragons:blood_tempest_forward && registered player action saintsdragons:blood_tempest_back && registered player action saintsdragons:blood_tempest_left && registered player action saintsdragons:blood_tempest_right
