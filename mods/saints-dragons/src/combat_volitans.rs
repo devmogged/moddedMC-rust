@@ -769,9 +769,9 @@ fn aim(mob: Entity<'_>, view: EntityView) -> [f64; 3] {
 /// Volitans.computeBreathOriginFallback; use an animated locator for the
 /// controlling owner when its report is fresh and near the expected mouth.
 fn breath_origin(mob: Entity<'_>, view: EntityView, yaw: f32, pitch: f32) -> [f64; 3] {
-    let (width, height) = mob.body().map_or((2.4, 2.1), |b| {
-        (b.max[0] - b.min[0], b.max[1] - b.min[1])
-    });
+    let (width, height) = mob
+        .body()
+        .map_or((2.4, 2.1), |b| (b.max[0] - b.min[0], b.max[1] - b.min[1]));
     let (sy, cy) = (-f64::from(yaw).to_radians()).sin_cos();
     let (sp, cp) = f64::from(pitch).to_radians().sin_cos();
     let (up, forward) = (height * 0.72, width * 0.75);

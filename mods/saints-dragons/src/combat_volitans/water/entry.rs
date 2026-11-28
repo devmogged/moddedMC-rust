@@ -60,7 +60,9 @@ impl Entry {
                 ..Self::default()
             };
         }
-        let Some(a) = anchor(world, target).filter(|a| a.wet && visible && !super::wet(world, view.position)) else {
+        let Some(a) =
+            anchor(world, target).filter(|a| a.wet && visible && !super::wet(world, view.position))
+        else {
             *self = Self::default();
             return false;
         };
@@ -166,8 +168,16 @@ impl Entry {
                 y: s.surface_y,
                 z: s.origin.z + dz,
             };
-            if let Some(d) = evaluate(world, mob, body, view.position, p, width, height, &self.rejected)
-            {
+            if let Some(d) = evaluate(
+                world,
+                mob,
+                body,
+                view.position,
+                p,
+                width,
+                height,
+                &self.rejected,
+            ) {
                 let entry_dist = length_squared(offset(d.water, s.target));
                 if entry_dist.sqrt() <= length_squared(offset(view.position, s.target)).sqrt() + 4.0
                 {
@@ -308,8 +318,10 @@ fn evaluate(
             f64::from(water.z) + 0.5,
         ];
         let shift = offset(water, from);
-        if !mob.collision_box_clear(water, add(body.min, shift), add(body.max, shift))
-            .unwrap_or_else(|| clear_bounds(world, add(body.min, shift), add(body.max, shift))) {
+        if !mob
+            .collision_box_clear(water, add(body.min, shift), add(body.max, shift))
+            .unwrap_or_else(|| clear_bounds(world, add(body.min, shift), add(body.max, shift)))
+        {
             continue;
         }
         return Some(Destination {

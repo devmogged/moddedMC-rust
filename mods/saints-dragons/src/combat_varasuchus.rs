@@ -1186,11 +1186,21 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 ..EntityChange::default()
             });
             let stop = if prey && !in_water { 1.45 } else { 5.0 };
-            if gap > stop {
-                if !crate::swim_route::chase_varasuchus(world, mob, view, p, id, has_line_of_sight(world, mob, id), 0.30 * 1.45)
-                    && (now.is_multiple_of(5) || !ai.navigating(mob))
+            let (anchor, anchor_width) = crate::swim_route::ground_anchor(world, id, p, width);
+            let movement_gap =
+                (dist(view.position, anchor) - (own_width + anchor_width) * 0.5).max(0.0);
+            if movement_gap > stop {
+                if !crate::swim_route::chase_varasuchus(
+                    world,
+                    mob,
+                    view,
+                    anchor,
+                    id,
+                    has_line_of_sight(world, mob, id),
+                    0.30,
+                ) && (now.is_multiple_of(5) || !ai.navigating(mob))
                 {
-                    ai.walk_to(mob, p, 1.5);
+                    ai.walk_to(mob, anchor, 1.5);
                 }
             } else {
                 ai.stop(mob);

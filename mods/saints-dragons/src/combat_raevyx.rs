@@ -838,9 +838,18 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 state.save(mob);
                 return false;
             }
-            if gap > 4.5 || !visible {
+            let target_width = ENTITIES
+                .get()
+                .and_then(|e| e.with_entity(world, id, |t| t.body()).flatten())
+                .map_or(0.6, |b| b.max[0] - b.min[0]);
+            let own_width = mob.body().map_or(2.5, |b| b.max[0] - b.min[0]);
+            let (anchor, anchor_width) =
+                crate::swim_route::ground_anchor(world, id, target.position, target_width);
+            let movement_gap =
+                (distance(view.position, anchor) - (own_width + anchor_width) * 0.5).max(0.0);
+            if movement_gap > 4.5 || !visible {
                 if !ai.navigating(mob) || moddedmc_api::tick_count().is_multiple_of(5) {
-                    ai.walk_to(mob, target.position, 1.45);
+                    ai.walk_to(mob, anchor, 1.45);
                 }
             } else {
                 ai.stop(mob);
