@@ -23,7 +23,9 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, RESOURCES, STACKS, codex, flight, taming};
+use crate::{
+    EFFECTS, ENTITIES, INTERACTION, MOB_AI, MOBS, RESOURCES, STACKS, codex, flight, taming,
+};
 
 pub const KIND: &str = "saintsdragons:ivy_oleander";
 pub const SPECIES: &str = "ivy_oleander";
@@ -716,8 +718,9 @@ fn parse_uuid(value: &Value) -> Option<[u8; 16]> {
     bytes.try_into().ok()
 }
 
-fn gift(world: World<'_>, viewer: Entity<'_>, ivy: Entity<'_>) -> bool {
-    let (Some(mobs), Some(stacks), Some(view)) = (MOBS.get(), STACKS.get(), viewer.view()) else {
+/// DialogueSessionRegistry.applyNodeAction: give the bound plushie to the owner.
+fn gift(viewer: Entity<'_>, ivy: Entity<'_>) -> bool {
+    let (Some(mobs), Some(interaction)) = (MOBS.get(), INTERACTION.get()) else {
         return false;
     };
     let (Some(owner), Some(ivy)) = (mobs.uuid(viewer), mobs.uuid(ivy)) else {
@@ -737,14 +740,10 @@ fn gift(world: World<'_>, viewer: Entity<'_>, ivy: Entity<'_>) -> bool {
             )])),
         ),
     ]);
-    fastnbt::to_bytes(&stack)
-        .ok()
-        .and_then(|data| stacks.spawn(world, view.position, [0.0, 0.08, 0.0], &data))
-        .is_some()
+    fastnbt::to_bytes(&stack).is_ok_and(|data| interaction.give(viewer, &data))
 }
 
 fn effects(
-    world: World<'_>,
     viewer: Entity<'_>,
     ivy: Entity<'_>,
     kind: &str,
@@ -770,7 +769,7 @@ fn effects(
         "give_ivy_plushie"
             if taming::is_owner(ivy, viewer)
                 && !memory.flags.contains("ivy_plushie_received")
-                && gift(world, viewer, ivy) =>
+                && gift(viewer, ivy) =>
         {
             memory.flags.insert("ivy_plushie_received".into());
         }
@@ -824,7 +823,7 @@ fn show(
     let tree = dialogue(path)?;
     let node = tree.states.get(state.unwrap_or(&tree.start_at))?;
     let flags = flags(world, viewer, ivy, &memory);
-    effects(world, viewer, ivy, &node.kind, &flags, &mut memory);
+    effects(viewer, ivy, &node.kind, &flags, &mut memory);
     save_memory(world, viewer, &memory);
     let lang = language();
     let name = if memory.name.is_empty() {
@@ -2036,6 +2035,7 @@ struct Fight {
     move_: Option<Move>,
     sword_damage: Option<f32>,
     stance: bool,
+    entering_until: u64,
 }
 
 static FIGHTS: LazyLock<Mutex<HashMap<i32, Fight>>> = LazyLock::new(Mutex::default);
@@ -3045,9 +3045,13 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
         state.retreat = None;
         state.dash_read = DashRead::default();
         state.ready = now + if state.sword_damage.is_some() { 17 } else { 10 };
+        state.entering_until = state.ready;
     }
     if retreat_recovery_tick(world, ivy, &mut state, now, at, view, distance) {
         // Recovery takes priority over attacks.
+    } else if now < state.entering_until {
+        // IvyCombatBrain.beginStance: stop navigation during the stance transition.
+        ai.stop(ivy);
     } else if let Some(action) = state.move_ {
         ai.stop(ivy);
         let elapsed = now.saturating_sub(state.start);

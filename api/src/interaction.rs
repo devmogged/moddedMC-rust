@@ -676,6 +676,19 @@ unsafe extern "C" fn melee_damage(item: abi::Str, target_kind: abi::Str, damage:
 }
 
 impl Interaction {
+    /// Add a saved stack to a live player, dropping any remainder.
+    pub fn give(self, player: Entity<'_>, stack: &[u8]) -> bool {
+        if self
+            .require_extension(InteractionExtension::BlockUse)
+            .is_err()
+            || player.as_player().is_none()
+        {
+            return false;
+        }
+        // SAFETY: the extension is size checked and both arguments are borrowed.
+        unsafe { ((&raw const (*self.0.ptr).give).read())(player.raw(), abi::Str::new(stack)) }
+    }
+
     /// Modify direct player melee damage from this mod's items, before target defenses.
     /// Needs `InteractionExtension::MeleeDamage`.
     pub fn on_melee_damage(
