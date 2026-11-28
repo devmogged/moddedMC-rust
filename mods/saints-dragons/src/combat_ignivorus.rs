@@ -325,6 +325,21 @@ fn sound(world: World<'_>, at: [f64; 3], clip: &str) {
         effects.play_sound(world, at, &id, SOUND_NEUTRAL, 1.0, 1.0);
     }
 }
+fn dovahkiin_sound(world: World<'_>, at: [f64; 3], clip: &str) {
+    if cfg!(feature = "original-assets")
+        && crate::dragon_config::extra_bool("ignivorus", "dovahkiin_ignivorus", false)
+        && let Some(effects) = EFFECTS.get()
+    {
+        effects.play_sound(
+            world,
+            at,
+            &format!("saintsdragons:ignivorus_{clip}"),
+            SOUND_NEUTRAL,
+            2.0,
+            1.0,
+        );
+    }
+}
 fn particles(world: World<'_>, at: [f64; 3], radius: f64, kind: &str) {
     if let Some(effects) = EFFECTS.get() {
         effects.particles(world, kind, at, [radius, 0.5, radius], 0.03, 12);
@@ -679,6 +694,9 @@ fn begin_ai_attack(
         _ => attack.clip(),
     };
     sound(world, view.position, cue);
+    if attack == Attack::Breath {
+        dovahkiin_sound(world, view.position, "yol");
+    }
     if attack == Attack::Roar
         && let Some(effects) = EFFECTS.get()
     {
@@ -801,6 +819,9 @@ fn tick_attack(
         }
         // shortcut: sampled breath ray rather than expanding swept sections; upgrade with a shared projectile/terrain interface.
         Attack::Breath if age >= 9 => {
+            if age == 9 {
+                dovahkiin_sound(world, at, "toor_shul");
+            }
             if age == 9 && s.rider.is_none() {
                 learning::release(mob);
             }
@@ -998,6 +1019,9 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
         _ => a.clip(),
     };
     sound(world, v.position, cue);
+    if a == Attack::Breath {
+        dovahkiin_sound(world, v.position, "yol");
+    }
     if a == Attack::Roar
         && let Some(effects) = EFFECTS.get()
     {

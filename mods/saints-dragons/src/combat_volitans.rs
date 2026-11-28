@@ -839,6 +839,11 @@ fn chase(
         } else {
             0.46
         };
+        let speed = if m == Medium::Air {
+            speed * crate::dragon_config::wild_flight_multiplier("volitans", mob)
+        } else {
+            speed
+        };
         let step = dir.map(|x| x * speed);
         if clear_line(world, view.position, add(view.position, step)) {
             motion(mob, step);

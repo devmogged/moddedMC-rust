@@ -97,6 +97,14 @@ pub fn food_chance(species: &str, food: &str, fallback: f64) -> f64 {
     extra(species, &format!("taming_chance_{food}"), fallback).clamp(0.0, 100.0)
 }
 
+pub fn wild_flight_multiplier(species: &str, mob: moddedmc_api::entities::Entity<'_>) -> f64 {
+    if crate::taming::is_tamed(mob) {
+        1.0
+    } else {
+        extra(species, "wild_flying_speed_multiplier", 1.0).max(0.0)
+    }
+}
+
 pub fn extra_bool(species: &str, key: &str, fallback: bool) -> bool {
     with_profile(species, |root| {
         root.and_then(|r| r.get("extra")?.get(key))

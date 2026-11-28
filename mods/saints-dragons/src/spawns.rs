@@ -29,7 +29,7 @@ const SPAWNS: &[Spawn<'static>] = &[
         weight: 7,
         min_count: 1,
         max_count: 4,
-        location: SpawnLocation::OnGround,
+        location: SpawnLocation::Unrestricted,
         carrier_rules: false,
     },
     Spawn {

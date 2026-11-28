@@ -267,7 +267,8 @@ fn steer(
     };
     let delta = offset(target, view.position);
     let length = length_squared(delta).sqrt();
-    let motion = delta.map(|v| v * speed / length.max(speed));
+    let speed = speed * crate::dragon_config::wild_flight_multiplier("raevyx", mob);
+    let motion = delta.map(|v| v * speed / length.max(speed).max(f64::EPSILON));
     if !clear(world, body, [0.0; 3], motion) {
         if route {
             crate::flight_route::blocked(mob.id());
