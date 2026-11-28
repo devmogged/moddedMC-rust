@@ -65,3 +65,5 @@ The app installs the agent:
 - Over SSH (`app/src-tauri/src/install.rs`, offered when Add device can't reach an agent): it reads `uname -sm`, copies the agent built for that target (`aarch64-unknown-linux-gnu` on the Pi; from `MODDEDMC_AGENT_DIR/<triple>/` or the checkout's `target/<triple>/release/`), writes `agent.toml` with the owner set to the app user's Tailscale login unless one exists, runs `loginctl enable-linger` so it runs without a login session, and enables the `moddedmc-agent` systemd user service. Linux only. The script was run under WSL with systemd stubbed; it hasn't run against a real Pi yet.
 
 Nothing else is installed on the device. Pack builds are made on the laptop and pushed.
+
+After a local runtime update, the app restarts the replaced agent if none of its managed servers are active. At launch it also compares the running agent's version with the installed release and restarts an older idle agent. If managed servers are starting, running or stopping, or the app cannot confirm their state, it leaves the agent running and retries at the next launch.

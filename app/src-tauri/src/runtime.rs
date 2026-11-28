@@ -270,7 +270,7 @@ pub async fn runtime_status(app: AppHandle) -> Result<Status, String> {
 }
 
 /// Download this PC's server and agent from the latest release, verify them and put them in
-/// place. A running copy keeps running; the new one is used from its next start.
+/// place. Restart an idle agent after publication; running servers keep their current binaries.
 #[tauri::command]
 pub async fn runtime_install(app: AppHandle) -> Result<String, String> {
     let _guard = try_install_lock()?;
@@ -298,7 +298,13 @@ pub async fn runtime_install(app: AppHandle) -> Result<String, String> {
         .await
         .map_err(|e| e.to_string())?;
     dests.push(version);
+    let agent_replaced = dests.contains(&exe(&dir, "agent"));
     staging.publish(&dests)?;
+    if agent_replaced && agent_up().await {
+        ensure_agent_locked(&app, &dir, true)
+            .await
+            .map_err(|e| format!("Server files installed, but the agent could not restart: {e}"))?;
+    }
     Ok(manifest.version)
 }
 
@@ -426,19 +432,94 @@ async fn agent_up() -> bool {
         .is_ok_and(|r| r.is_ok())
 }
 
-/// Start this PC's agent if it isn't running. It keeps running after the app closes, so servers
-/// stay up; its log goes to `runtime/agent.log`.
+#[derive(Deserialize)]
+struct RunningAgent {
+    agent_version: String,
+}
+
+#[derive(Deserialize)]
+struct AgentServer {
+    state: String,
+    external: bool,
+}
+
+fn release_version(version: &str) -> Option<(u64, u64, u64)> {
+    let mut parts = version.trim().trim_start_matches('v').split('.');
+    let version = (
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+    );
+    parts.next().is_none().then_some(version)
+}
+
+fn older_agent(running: &str, installed: &str) -> bool {
+    release_version(running)
+        .zip(release_version(installed))
+        .is_some_and(|(running, installed)| running < installed)
+}
+
+fn should_restart(running: &str, installed: &str, replaced: bool, servers: &[AgentServer]) -> bool {
+    (replaced || older_agent(running, installed))
+        && servers
+            .iter()
+            .all(|s| s.external || matches!(s.state.as_str(), "stopped" | "crashed"))
+}
+
+async fn agent_json<T: serde::de::DeserializeOwned>(path: &str) -> Option<T> {
+    crate::agent::http()
+        .get(format!("http://{AGENT_ADDR}{path}"))
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?
+        .json()
+        .await
+        .ok()
+}
+
+/// Start this PC's agent, or replace an idle older copy. Its log goes to `runtime/agent.log`.
 #[tauri::command]
 pub async fn agent_ensure(app: AppHandle) -> Result<(), String> {
-    if agent_up().await {
-        return Ok(());
-    }
     let _guard = RUNTIME_LOCK.lock().await;
-    if agent_up().await {
-        return Ok(());
-    }
     let dir = dir(&app)?;
-    let agent = exe(&dir, "agent");
+    ensure_agent_locked(&app, &dir, false).await
+}
+
+async fn ensure_agent_locked(app: &AppHandle, dir: &Path, replaced: bool) -> Result<(), String> {
+    if agent_up().await {
+        let Some(installed) = installed(dir).await else {
+            return Ok(());
+        };
+        let Some(running) = agent_json::<RunningAgent>("/v1/device").await else {
+            return Ok(());
+        };
+        if !replaced && !older_agent(&running.agent_version, &installed) {
+            return Ok(());
+        }
+        // Shutdown stops every managed server. Leave the old agent alone if any are active
+        // or we cannot confirm their state; the next launch can retry.
+        let Some(servers) = agent_json::<Vec<AgentServer>>("/v1/servers").await else {
+            return Ok(());
+        };
+        if !should_restart(&running.agent_version, &installed, replaced, &servers) {
+            return Ok(());
+        }
+        // shortcut: the v0.1.0 API has separate list and shutdown calls; an atomic
+        // idle-only shutdown would also protect against a concurrent remote start.
+        agent_shutdown().await;
+        for _ in 0..40 {
+            if !agent_up().await {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+        if agent_up().await {
+            return Err("The previous agent did not stop.".into());
+        }
+    }
+    let agent = exe(dir, "agent");
     if !agent.is_file() {
         return Err("The server files aren't installed yet.".into());
     }
@@ -446,7 +527,7 @@ pub async fn agent_ensure(app: AppHandle) -> Result<(), String> {
     let err = log.try_clone().map_err(|e| e.to_string())?;
     let mut command = std::process::Command::new(&agent);
     command
-        .current_dir(&dir)
+        .current_dir(dir)
         .stdin(std::process::Stdio::null())
         .stdout(log)
         .stderr(err);
@@ -488,6 +569,31 @@ pub async fn agent_shutdown() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restart_only_when_replaced_or_older_and_idle() {
+        let server = |state: &str, external| AgentServer {
+            state: state.into(),
+            external,
+        };
+        assert!(should_restart("0.1.0", "v0.1.1", false, &[]));
+        assert!(!should_restart("0.1.1", "v0.1.1", false, &[]));
+        assert!(!should_restart("0.2.0", "v0.1.1", false, &[]));
+        assert!(should_restart("0.1.9", "v0.1.10", false, &[]));
+        assert!(!should_restart("0.1.0", "dev", false, &[]));
+        assert!(should_restart("0.1.1", "v0.1.1", true, &[]));
+        for state in ["running", "starting", "stopping", "unknown"] {
+            let servers = [server(state, false)];
+            assert!(!should_restart("0.1.0", "v0.1.1", false, &servers));
+            assert!(!should_restart("0.1.0", "v0.1.1", true, &servers));
+        }
+        let idle = [
+            server("stopped", false),
+            server("crashed", false),
+            server("running", true),
+        ];
+        assert!(should_restart("0.1.0", "v0.1.1", false, &idle));
+    }
 
     #[tokio::test]
     async fn concurrent_install_is_rejected_until_guard_is_released() {
