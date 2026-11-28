@@ -98,6 +98,8 @@ struct State {
     dive_drop: f64,
     dive_peak: f64,
     dive_rider: Option<i32>,
+    dive_sample_tick: u64,
+    dive_sample_position: Option<[f64; 3]>,
     storm_age: Option<i32>,
     storm_air: bool,
     storm_cooldown: i32,
@@ -151,6 +153,8 @@ impl Default for State {
             dive_drop: 0.0,
             dive_peak: 0.0,
             dive_rider: None,
+            dive_sample_tick: 0,
+            dive_sample_position: None,
             storm_age: None,
             storm_air: false,
             storm_cooldown: 0,
@@ -1243,33 +1247,53 @@ fn impact_stats(speed: f64) -> (f64, f32, f64, f64) {
 
 fn impact(world: World<'_>, mob: Entity<'_>, at: [f64; 3], speed: f64) {
     let (power, damage, radius, knockback) = impact_stats(speed);
+    let (Some(entities), Some(body)) = (ENTITIES.get(), mob.body()) else {
+        return;
+    };
+    let at = [at[0], body.min[1], at[2]];
     crate::particles::dive_impact(world, at, power);
-    let targets = nearby(world, mob, at, radius);
-    for &(id, pos, _) in &targets {
-        let d = flight::offset(pos, at);
-        let outward = unit([d[0], 0.0, d[2]]);
-        melee(
-            world,
-            mob,
-            id,
-            damage,
-            [
-                outward[0] * knockback,
-                0.3 + power * 0.35,
-                outward[2] * knockback,
-            ],
-        );
+    let inflate = [radius, (radius * 0.6).max(3.0), radius];
+    let min = std::array::from_fn(|i| body.min[i] - inflate[i]);
+    let max = std::array::from_fn(|i| body.max[i] + inflate[i]);
+    let mut closest: Option<(i32, f64)> = None;
+    for id in entities.entities_in(world, min, max, mob.id()) {
+        let found = entities
+            .with_entity(world, id, |target| {
+                if !enemy(world, mob, target) {
+                    return None;
+                }
+                let b = target.body()?;
+                let v = target.view()?;
+                let gap = [0, 2].map(|i| (b.min[i] - at[i]).max(at[i] - b.max[i]).max(0.0));
+                if gap[0] * gap[0] + gap[1] * gap[1] > radius * radius {
+                    return None;
+                }
+                let d = flight::offset(v.position, at);
+                let outward = unit([d[0], 0.0, d[2]]);
+                target.hurt_by(mob.id(), "minecraft:mob_attack", damage);
+                target.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion: flight::add(
+                        v.motion,
+                        [
+                            outward[0] * knockback,
+                            0.3 + power * 0.35,
+                            outward[2] * knockback,
+                        ],
+                    ),
+                    ..Default::default()
+                });
+                Some(flight::length_squared(d))
+            })
+            .flatten();
+        if let Some(d) = found
+            && closest.is_none_or(|(_, old)| d < old)
+        {
+            closest = Some((id, d));
+        }
     }
-    if let Some(&(id, _, _)) = targets.first() {
-        chain(
-            world,
-            mob,
-            id,
-            (7.0 + 8.0 * power) as f32 * State::load(mob).damage_multiplier(),
-            12.0,
-            4,
-            0.8,
-        );
+    if let Some((id, _)) = closest {
+        chain(world, mob, id, (7.0 + 8.0 * power) as f32, 12.0, 4, 0.8);
     }
     spark(world, at, 35);
     sound(world, mob, "dive_impact", 2.0);
@@ -1947,19 +1971,34 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
             });
         }
     }
-    if rider.is_some() && state.dive_rider == rider && view.on_ground {
+    let now = moddedmc_api::tick_count();
+    let movement = state
+        .dive_sample_position
+        .replace(view.position)
+        .filter(|_| state.dive_sample_tick.checked_add(1) == Some(now))
+        .map(|p| flight::offset(view.position, p));
+    state.dive_sample_tick = now;
+    let continuous = rider.is_some()
+        && state.dive_rider == rider
+        && movement.is_some()
+        && !world
+            .fluid_id(flight::cell(view.position))
+            .is_some_and(|id| id.ends_with("water"));
+    if continuous && view.on_ground {
         if state.dive_ticks >= 8 && state.dive_drop >= 12.0 && state.dive_peak >= 1.45 {
             impact(world, mob, view.position, state.dive_peak);
         }
         state.dive_ticks = 0;
         state.dive_drop = 0.0;
         state.dive_peak = 0.0;
-    } else if rider.is_some() && !view.on_ground && view.motion[1] < -0.25 {
+    } else if continuous
+        && !view.on_ground
+        && view.motion[1] < -0.25
+        && let Some(delta) = movement.filter(|d| d[1] < 0.0)
+    {
         state.dive_ticks += 1;
-        state.dive_drop -= view.motion[1];
-        state.dive_peak = state
-            .dive_peak
-            .max(flight::length_squared(view.motion).sqrt());
+        state.dive_drop -= delta[1];
+        state.dive_peak = state.dive_peak.max(flight::length_squared(delta).sqrt());
     } else {
         if rider.is_some()
             && state.dive_rider == rider

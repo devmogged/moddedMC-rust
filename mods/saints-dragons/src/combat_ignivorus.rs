@@ -5,7 +5,7 @@ use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, abilities, taming};
 use moddedmc_api::{
     abi::SOUND_NEUTRAL,
     content::World,
-    entities::{Entity, EntityChange, SET_BODY_YAW, SET_MOTION, SET_YAW},
+    entities::{Entity, EntityChange, EntityView, SET_BODY_YAW, SET_MOTION, SET_YAW},
     mob_ai::goal_phase,
     mobs::ProjectileStep,
     tick_count,
@@ -1266,40 +1266,182 @@ fn tick_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
             finish_rider(world, mob, s);
         }
     }
-    if s.bulldoze && now() >= s.locked_until {
-        let center = add(v.position, scale(forward(v.yaw), 4.5));
-        let mut seen = s
-            .bulldoze_hits
-            .iter()
-            .filter(|hit| hit.until > now())
-            .map(|hit| hit.id)
-            .collect::<HashSet<_>>();
-        let old = seen.clone();
-        area(
-            world,
-            mob,
-            center,
-            7.0,
-            2.5,
-            Hit {
-                damage: 10.0,
-                fire: 0,
-                push: 1.0,
-                lift: 0.2,
-                melee: false,
-                learn: false,
-            },
-            &mut seen,
-        );
-        s.bulldoze_hits.retain(|hit| hit.until > now());
-        s.bulldoze_hits
-            .extend(seen.difference(&old).map(|id| BulldozeHit {
-                id: *id,
-                until: now() + 5,
-            }));
-        // shortcut: tunnel carving needs exact protected-block/griefing checks and multipart sweep.
+    if s.bulldoze {
+        let rider = ENTITIES
+            .get()
+            .and_then(|e| e.with_entity(world, id, |r| r.view()).flatten());
+        let f = bulldoze_direction(v, rider);
+        bulldoze_damage(world, mob, s, f);
+        bulldoze_tunnel(world, mob, f);
     }
     true
+}
+
+fn bulldoze_direction(v: EntityView, rider: Option<EntityView>) -> [f64; 3] {
+    let look = rider.unwrap_or(v);
+    let pitch = f64::from(look.pitch).to_radians().cos();
+    if pitch * pitch >= 1.0e-6 {
+        return scale(forward(look.yaw), pitch.signum());
+    }
+    let horizontal = [v.motion[0], 0.0, v.motion[2]];
+    if length(horizontal) >= 0.001 {
+        unit(horizontal)
+    } else {
+        forward(v.yaw)
+    }
+}
+
+fn bulldoze_damage(world: World<'_>, mob: Entity<'_>, s: &mut State, f: [f64; 3]) {
+    let (Some(body), Some(entities), Some(view)) = (mob.body(), ENTITIES.get(), mob.view()) else {
+        return;
+    };
+    let center: [f64; 3] = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
+    let ahead = add(center, scale(f, 4.5));
+    let inflate = [7.0, 2.5, 7.0];
+    let min = std::array::from_fn(|i| body.min[i].min(ahead[i]) - inflate[i]);
+    let max = std::array::from_fn(|i| body.max[i].max(ahead[i]) + inflate[i]);
+    s.bulldoze_hits.retain(|hit| hit.until > now());
+    for id in entities.entities_in(world, min, max, mob.id()) {
+        if s.bulldoze_hits.iter().any(|hit| hit.id == id) {
+            continue;
+        }
+        if entities.with_entity(world, id, |e| {
+            if !abilities::enemy(world, mob, e) {
+                return false;
+            }
+            let Some(target) = e.view() else { return false };
+            e.hurt_by(mob.id(), "minecraft:mob_attack", 10.0);
+            let d = sub(target.position, view.position);
+            let horizontal = [d[0], 0.0, d[2]];
+            let dir = if length(horizontal) > 1.0e-6 {
+                unit(horizontal)
+            } else {
+                f
+            };
+            let strength = 2.0
+                * (1.0
+                    - e.attribute_value("minecraft:knockback_resistance")
+                        .unwrap_or(0.0))
+                .clamp(0.0, 1.0);
+            if strength > 0.0 {
+                let motion = e.view().map_or(target.motion, |v| v.motion);
+                e.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion: [
+                        motion[0] * 0.5 + dir[0] * strength,
+                        if target.on_ground {
+                            (motion[1] * 0.5 + strength).min(0.4)
+                        } else {
+                            motion[1]
+                        },
+                        motion[2] * 0.5 + dir[2] * strength,
+                    ],
+                    ..Default::default()
+                });
+            }
+            true
+        }) == Some(true)
+        {
+            s.bulldoze_hits.push(BulldozeHit {
+                id,
+                until: now() + 5,
+            });
+        }
+    }
+}
+
+/// Ignivorus.clearBulldozeTunnel: head samples followed by the swept body,
+/// sharing the released 60-block budget and preserving the floor.
+fn bulldoze_tunnel(world: World<'_>, mob: Entity<'_>, f: [f64; 3]) {
+    if !crate::config::gameplay("dragonGriefingEnabled")
+        || !MOBS
+            .get()
+            .is_some_and(|m| m.boolean_gamerule(world, "minecraft:mob_griefing") == Some(true))
+    {
+        return;
+    }
+    let (Some(body), Some(content)) = (mob.body(), crate::CONTENT.get()) else {
+        return;
+    };
+    let mut visited = HashSet::new();
+    let mut broken = 0;
+    for pos in bulldoze_cells(body, f) {
+        if broken >= 60 {
+            break;
+        }
+        if !visited.insert(pos) {
+            continue;
+        }
+        let mut state = [moddedmc_api::content::UNLOADED_STATE];
+        if !world.read(&[pos], &mut state)
+            || state[0] == moddedmc_api::content::UNLOADED_STATE
+            || !content.describe_state(state[0]).is_some_and(|id| {
+                !matches!(
+                    id.as_str(),
+                    "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+                )
+            })
+            || world.fluid_id(pos).as_deref() != Some("minecraft:empty")
+            || !world
+                .destroy_speed(pos)
+                .is_some_and(|h| (0.0..=5.0).contains(&h))
+            || world.block_entity(pos).is_some()
+        {
+            continue;
+        }
+        if world.destroy(pos, true) {
+            broken += 1;
+        }
+    }
+}
+
+fn bulldoze_cells(body: moddedmc_api::abi::EntityBody, f: [f64; 3]) -> Vec<moddedmc_api::Pos> {
+    let center: [f64; 3] = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
+    let right = [-f[2], 0.0, f[0]];
+    // shortcut: use the released fallback origin until animated head bones are exposed.
+    let origin = add(center, scale(f, (body.max[0] - body.min[0]) * 0.5 + 0.35));
+    let floor = body.min[1].floor() as i32 + 1;
+    let min_y = floor.max((origin[1] - 7.0 * 0.45).floor() as i32);
+    let mut cells = Vec::new();
+    for step in 0..3 {
+        let p = add(origin, scale(f, 0.5 + f64::from(step) * 0.75));
+        for side in 0..=18 {
+            let sample = add(p, scale(right, -7.0 + f64::from(side) * 0.75));
+            for y in min_y..min_y + 7 {
+                cells.push(moddedmc_api::Pos {
+                    x: sample[0].floor() as i32,
+                    y,
+                    z: sample[2].floor() as i32,
+                });
+            }
+        }
+    }
+    let min_x = (body.min[0] - 0.15 + (f[0] * 8.0).min(0.0)).floor() as i32;
+    let max_x = (body.max[0] + 0.15 + (f[0] * 8.0).max(0.0)).floor() as i32;
+    let min_z = (body.min[2] - 0.15 + (f[2] * 8.0).min(0.0)).floor() as i32;
+    let max_z = (body.max[2] + 0.15 + (f[2] * 8.0).max(0.0)).floor() as i32;
+    let max_y = (body.max[1] + 0.05).floor() as i32;
+    for x in min_x..=max_x {
+        for y in floor..=max_y {
+            for z in min_z..=max_z {
+                cells.push(moddedmc_api::Pos { x, y, z });
+            }
+        }
+    }
+    cells
+}
+
+#[test]
+fn bulldoze_sweep_preserves_floor_and_reaches_eight_blocks_ahead() {
+    let body = moddedmc_api::abi::EntityBody {
+        min: [-2.0, 64.0, -2.0],
+        max: [2.0, 70.0, 2.0],
+        ..Default::default()
+    };
+    let cells = bulldoze_cells(body, [0.0, 0.0, 1.0]);
+    assert!(cells.iter().all(|p| p.y >= 65));
+    assert!(cells.contains(&moddedmc_api::Pos { x: 0, y: 65, z: 10 }));
+    assert!(!cells.iter().any(|p| p.z > 10));
 }
 
 /// Mounted movement state used by taming's shared rider goal.

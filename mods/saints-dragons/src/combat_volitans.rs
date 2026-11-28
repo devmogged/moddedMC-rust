@@ -159,6 +159,7 @@ struct Runtime {
     opener_used: bool,
     water: water::Course,
     water_entry: water::Entry,
+    reactive_ready: u64,
     rider: RiderRuntime,
 }
 #[derive(Default)]
@@ -207,6 +208,131 @@ pub fn exit_invulnerable(mob: Entity<'_>) -> bool {
                         .is_some_and(|(start, _)| tick_count().saturating_sub(start) < 52)
             })
     })
+}
+
+/// Volitans.tryReactiveHitEvade: incoming sourced hits have a 35% chance
+/// to trigger an available ground backstep or side dodge.
+pub fn reactive_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
+    let (Some(ai), Some(entities), Some(mobs), Some(mut view)) =
+        (MOB_AI.get(), ENTITIES.get(), MOBS.get(), mob.view())
+    else {
+        return false;
+    };
+    if amount <= 0.0
+        || !eligible(mob)
+        || !mobs.passengers(mob).is_empty()
+        || mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
+        || medium(world, view) != Medium::Ground
+        || (!crate::taming::is_tamed(mob)
+            && mob
+                .data("saintsdragons:taming_stun")
+                .is_some_and(|d| !d.is_empty()))
+    {
+        return false;
+    }
+    let Some((causing, direct)) = ai.damage_source() else {
+        return false;
+    };
+    if causing < 0 && direct < 0 {
+        return false;
+    }
+    let living = |id| {
+        entities
+            .with_entity(world, id, |e| {
+                let v = e.view()?;
+                (v.kind & moddedmc_api::abi::ENTITY_LIVING != 0).then_some(id)
+            })
+            .flatten()
+    };
+    let attacker = living(causing).or_else(|| living(direct)).or_else(|| {
+        entities
+            .with_entity(world, direct, |e| e.projectile_owner())
+            .flatten()
+            .and_then(living)
+    });
+    if attacker.is_some_and(|id| {
+        entities.with_entity(world, id, |e| matches!(mobs.game_mode(e), Some(1 | 3))) == Some(true)
+    }) || crate::ai::random(100) >= 35
+    {
+        return false;
+    }
+    let threat = attacker
+        .and_then(|id| entities.with_entity(world, id, |e| e.view()))
+        .flatten();
+    let tick = tick_count();
+    let mut rt = with_runtime(mob, std::mem::take);
+    let evaded = if tick < rt.reactive_ready || rt.rider.dash.is_some() || rt.action.is_some() {
+        false
+    } else {
+        let mut selected = None;
+        for _ in 0..2 {
+            let backstep = crate::ai::random(2) == 0;
+            if backstep && tick < rt.rider.dash_ready {
+                continue;
+            }
+            if backstep {
+                if let Some(threat) = threat {
+                    let [x, _, z] = offset(threat.position, view.position);
+                    if x * x + z * z > 1.0e-4 {
+                        view.body_yaw = (z.atan2(x).to_degrees() - 90.0) as f32;
+                        mob.change(&EntityChange {
+                            mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
+                            yaw: view.body_yaw,
+                            body_yaw: view.body_yaw,
+                            head_yaw: view.body_yaw,
+                            ..Default::default()
+                        });
+                    }
+                }
+                selected = Some(1);
+            } else {
+                let yaw = f64::from(view.body_yaw).to_radians();
+                let side = threat.map_or(0.0, |t| {
+                    let d = offset(view.position, t.position);
+                    d[0] * yaw.cos() + d[2] * yaw.sin()
+                });
+                selected = Some(if side.abs() > 0.05 {
+                    if side > 0.0 { 2 } else { 3 }
+                } else if crate::ai::random(2) == 0 {
+                    2
+                } else {
+                    3
+                });
+            }
+            break;
+        }
+        if let Some(i) = selected {
+            let (angle, speed) = match i {
+                1 => (180.0, dash_speed(12.0, 8, 0.90)),
+                2 => (-90.0, 1.0),
+                _ => (90.0, 1.0),
+            };
+            rt.rider.dash = Some(Dash {
+                direction: i,
+                start: tick,
+                velocity: look_dir(view.body_yaw + angle, 0.0).map(|x| x * speed),
+            });
+            rt.rider.dash_ready = tick + 30;
+            rt.reactive_ready = tick + if i == 1 { 26 } else { 20 };
+            sound(
+                world,
+                mob,
+                if i == 1 { DASH_CLIPS[i] } else { "dodge" },
+                1.6,
+            );
+            ai.stop(mob);
+            if let Some(id) = attacker
+                && entities.with_entity(world, id, |e| enemy(world, mob, e)) == Some(true)
+            {
+                ai.set_target(world, mob, Some(id));
+            }
+            true
+        } else {
+            false
+        }
+    };
+    with_runtime(mob, |s| *s = rt);
+    evaded
 }
 fn with_runtime<T>(mob: Entity<'_>, f: impl FnOnce(&mut Runtime) -> T) -> T {
     let mut all = RUNTIME.lock().unwrap_or_else(PoisonError::into_inner);
@@ -675,7 +801,9 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .and_then(|id| target_info(world, mob, id).map(|info| (id, info)));
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => {
-            eligible(mob) && (target.is_some() || with_runtime(mob, |s| s.action.is_some()))
+            eligible(mob)
+                && (target.is_some()
+                    || with_runtime(mob, |s| s.action.is_some() || s.rider.dash.is_some()))
         }
         goal_phase::STOP => {
             with_runtime(mob, |s| s.water = water::Course::default());
@@ -715,6 +843,12 @@ fn tick_combat(
         return;
     };
     let m = medium(world, view);
+    if rt.rider.dash.is_some() {
+        ai.stop(mob);
+        if update_dash(world, mob, rt, view) {
+            return;
+        }
+    }
     if m == Medium::Water {
         rt.water_entry = water::Entry::default();
     }
