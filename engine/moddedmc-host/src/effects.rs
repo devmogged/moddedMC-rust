@@ -901,8 +901,13 @@ unsafe extern "C" fn camera_impulse(
     let Some(source) = world.get_entity_by_id(entity) else {
         return false;
     };
-    if finite(origin).is_none() || !radius.is_finite() || radius <= 0.0
-        || !intensity.is_finite() || intensity <= 0.0 || duration == 0 || duration > 1800
+    if finite(origin).is_none()
+        || !radius.is_finite()
+        || radius <= 0.0
+        || !intensity.is_finite()
+        || intensity <= 0.0
+        || duration == 0
+        || duration > 1800
     {
         return false;
     }
@@ -912,7 +917,48 @@ unsafe extern "C" fn camera_impulse(
         return false;
     };
     world.send_to_tracking_players_and_self(
-        source.get_entity(), &CCustomPayload::new("moddedmc:camera_impulse", &payload),
+        source.get_entity(),
+        &CCustomPayload::new("moddedmc:camera_impulse", &payload),
+    );
+    true
+}
+
+unsafe extern "C" fn screen_shake(
+    raw: WorldRef,
+    entity: i32,
+    radius: f32,
+    intensity: f32,
+    hold: u32,
+    decay: f32,
+) -> bool {
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    let Some(source) = world.get_entity_by_id(entity) else {
+        return false;
+    };
+    if !radius.is_finite()
+        || radius <= 0.0
+        || radius > 64.0
+        || !intensity.is_finite()
+        || intensity < 0.0
+        || intensity > 16.0
+        || !decay.is_finite()
+        || decay < 0.0
+        || hold > 1800
+    {
+        return false;
+    }
+    let source = source.get_entity();
+    let Ok(payload) = serde_json::to_vec(&serde_json::json!({
+        "entity": source.entity_id, "uuid": source.entity_uuid.to_string(),
+        "radius": radius, "intensity": intensity, "hold": hold, "decay": decay,
+    })) else {
+        return false;
+    };
+    world.send_to_tracking_players_and_self(
+        source,
+        &CCustomPayload::new("moddedmc:screen_shake", &payload),
     );
     true
 }
@@ -938,6 +984,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     add_effect_with_flags: crate::entities::add_effect_with_flags,
     has_effect: crate::entities::has_effect,
     camera_impulse,
+    screen_shake,
 };
 
 #[cfg(test)]

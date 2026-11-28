@@ -880,6 +880,11 @@ fn tick_attack(
 ) {
     state.age += 1;
     let age = state.age;
+    if attack == Attack::Roar
+        && let Some(effects) = EFFECTS.get()
+    {
+        effects.screen_shake(world, mob.id(), 25.0, 1.0, 0, 0.34);
+    }
     let id = state.target;
     let dir = state.direction;
     if attack == Attack::Rend {
@@ -1247,6 +1252,16 @@ fn impact_stats(speed: f64) -> (f64, f32, f64, f64) {
 
 fn impact(world: World<'_>, mob: Entity<'_>, at: [f64; 3], speed: f64) {
     let (power, damage, radius, knockback) = impact_stats(speed);
+    if let Some(effects) = EFFECTS.get() {
+        effects.screen_shake(
+            world,
+            mob.id(),
+            25.0,
+            (0.7 + 0.5 * power) as f32,
+            10 + (power * 6.0).floor() as u32,
+            0.34,
+        );
+    }
     let (Some(entities), Some(body)) = (ENTITIES.get(), mob.body()) else {
         return;
     };
@@ -1841,6 +1856,14 @@ fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'
     let age = state.storm_age? + 1;
     let (charge, cast) = storm_timing(state.storm_air);
     state.storm_age = Some(age);
+    if let Some(effects) = EFFECTS.get() {
+        if !state.storm_air && age == 38 {
+            effects.screen_shake(world, mob.id(), 25.0, 1.8, 0, 0.34);
+        }
+        if age >= if state.storm_air { 35 } else { 49 } && age < cast {
+            effects.screen_shake(world, mob.id(), 25.0, 1.5, 0, 0.34);
+        }
+    }
     if age == charge {
         if state.supercharge == 0
             && let (Some(health), Some(mobs)) = (crate::MOB_HEALTH.get(), MOBS.get())

@@ -838,6 +838,16 @@ fn damage_push(
 }
 
 fn slam(world: World<'_>, mob: Entity<'_>, second: bool) {
+    if let Some(effects) = EFFECTS.get() {
+        effects.screen_shake(
+            world,
+            mob.id(),
+            24.0,
+            if second { 1.35 } else { 0.75 },
+            if second { 10 } else { 6 },
+            0.18,
+        );
+    }
     let (Some(entities), Some(v), Some(b)) = (ENTITIES.get(), mob.view(), mob.body()) else {
         return;
     };

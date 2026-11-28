@@ -134,7 +134,37 @@ impl Effects {
         // SAFETY: table prefix checked and world borrowed for this call.
         unsafe {
             ((&raw const (*api).camera_impulse).read())(
-                world.raw(), entity, abi::Vec3(origin), radius, intensity, duration,
+                world.raw(),
+                entity,
+                abi::Vec3(origin),
+                radius,
+                intensity,
+                duration,
+            )
+        }
+    }
+
+    pub fn screen_shake(
+        self,
+        world: World<'_>,
+        entity: i32,
+        radius: f32,
+        intensity: f32,
+        hold: u32,
+        decay: f32,
+    ) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, screen_shake)) else {
+            return false;
+        };
+        // SAFETY: table prefix checked and world borrowed for this call.
+        unsafe {
+            ((&raw const (*api).screen_shake).read())(
+                world.raw(),
+                entity,
+                radius,
+                intensity,
+                hold,
+                decay,
             )
         }
     }

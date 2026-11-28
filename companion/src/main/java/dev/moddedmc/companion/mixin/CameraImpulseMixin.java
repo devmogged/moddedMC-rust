@@ -1,6 +1,7 @@
 package dev.moddedmc.companion.mixin;
 
 import dev.moddedmc.companion.CameraImpulse;
+import dev.moddedmc.companion.ScreenShake;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import org.spongepowered.asm.mixin.Mixin;
@@ -17,7 +18,8 @@ abstract class CameraImpulseMixin {
     @Inject(method = "update", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/Camera;alignWithEntity(F)V", shift = At.Shift.AFTER))
     private void moddedmc$impulse(DeltaTracker tracker, CallbackInfo ci) {
-        var offset = CameraImpulse.sample(getCameraEntityPartialTicks(tracker));
+        float partial = getCameraEntityPartialTicks(tracker);
+        var offset = ScreenShake.sample(partial).add(CameraImpulse.sample(partial));
         if (offset.lengthSqr() > 0) move((float)offset.x, (float)offset.y, (float)offset.z);
     }
 }

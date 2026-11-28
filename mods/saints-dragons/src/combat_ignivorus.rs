@@ -684,6 +684,11 @@ fn begin_ai_attack(
         _ => attack.clip(),
     };
     sound(world, view.position, cue);
+    if attack == Attack::Roar
+        && let Some(effects) = EFFECTS.get()
+    {
+        effects.screen_shake(world, mob.id(), 30.0, 1.8, 0, 0.025);
+    }
 }
 
 fn tick_attack(
@@ -851,6 +856,11 @@ fn tick_attack(
             }
         }
         Attack::Skyfall if (125..145).contains(&age) => {
+            if age == 125
+                && let Some(effects) = EFFECTS.get()
+            {
+                effects.screen_shake(world, mob.id(), 30.0, 3.5, 0, 0.025);
+            }
             let radius = 48.0 * f64::from(age - 124) / 20.0;
             seen.extend(s.hit.iter().copied());
             area(
@@ -953,6 +963,11 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
         _ => a.clip(),
     };
     sound(world, v.position, cue);
+    if a == Attack::Roar
+        && let Some(effects) = EFFECTS.get()
+    {
+        effects.screen_shake(world, mob.id(), 30.0, 1.8, 0, 0.025);
+    }
     true
 }
 

@@ -1408,6 +1408,15 @@ fn nudge(mob: Entity<'_>, yaw: f32, speed: f64) {
 
 /// Ability tracks from the seven Atroxiia ability classes. Slither is rider-only.
 fn execute(world: World<'_>, mob: Entity<'_>, a: Attack, t: i64, target: Option<i32>, yaw: f32) {
+    if let Some((intensity, hold)) = match (a, t) {
+        (Attack::Quake, 18) => Some((0.55, 6)),
+        (Attack::Quake, 36) => Some((1.1, 10)),
+        (Attack::Precise, 64) => Some((0.75, 8)),
+        _ => None,
+    } && let Some(effects) = crate::EFFECTS.get()
+    {
+        effects.screen_shake(world, mob.id(), 20.0, intensity, hold, 0.18);
+    }
     if a == Attack::Quake {
         crate::particles::quake(world, mob, t);
     }

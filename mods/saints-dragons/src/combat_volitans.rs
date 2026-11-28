@@ -1121,6 +1121,12 @@ fn run_action(
             let ground = a.medium == Medium::Ground;
             let begin = if ground { 23 } else { 0 };
             let end = if ground { 63 } else { 33 };
+            if ground
+                && age == begin
+                && let Some(effects) = crate::EFFECTS.get()
+            {
+                effects.screen_shake(world, mob.id(), 20.0, 0.85, 40, 0.0);
+            }
             if (begin..end).contains(&age) {
                 for_near(
                     world,
@@ -1735,6 +1741,9 @@ fn run_rider_action(
                 a.exit = Some((tick_count(), false));
                 motion(mob, [0.0; 3]);
                 sound(world, mob, "slammed", 1.9);
+                if let Some(effects) = crate::EFFECTS.get() {
+                    effects.screen_shake(world, mob.id(), 20.0, 1.2, 12, 0.0);
+                }
                 particle(world, "minecraft:cloud", v.position, 3.0, 120);
                 for_near(world, mob, v.position, 20.0, true, |t| {
                     if !poison_immune(t) {
