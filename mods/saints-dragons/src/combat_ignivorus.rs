@@ -340,6 +340,13 @@ struct Hit {
     learn: bool,
 }
 fn strike(world: World<'_>, mob: Entity<'_>, id: i32, center: [f64; 3], hit: Hit) -> bool {
+    strike_with_direction(world, mob, id, center, hit, None)
+}
+
+fn strike_with_direction(
+    world: World<'_>, mob: Entity<'_>, id: i32, center: [f64; 3], hit: Hit,
+    direction: Option<[f64; 3]>,
+) -> bool {
     let (Some(ai), Some(entities), Some(mobs)) = (MOB_AI.get(), ENTITIES.get(), MOBS.get()) else {
         return false;
     };
@@ -375,11 +382,11 @@ fn strike(world: World<'_>, mob: Entity<'_>, id: i32, center: [f64; 3], hit: Hit
             if hit.fire > 0 {
                 mobs.set_on_fire(e, hit.fire);
             }
-            let dir = unit(sub(view.position, center));
+            let dir = direction.unwrap_or_else(|| unit(sub(view.position, center)));
             e.change(&EntityChange {
                 mask: SET_MOTION,
                 motion: add(
-                    view.motion,
+                    e.view().map_or(view.motion, |v| v.motion),
                     [dir[0] * hit.push, hit.lift, dir[2] * hit.push],
                 ),
                 ..Default::default()
@@ -707,38 +714,39 @@ fn tick_attack(
     };
     match a {
         Attack::Bite if age == 6 => {
+            let Some(view) = mob.view() else { return };
+            let air = !view.on_ground;
+            let direction = look_direction(view.yaw, view.pitch);
+            let hit = melee(
+                crate::dragon_config::damage("ignivorus", "bite", 50.0) + 5.0,
+                60,
+                if air { 0.4 } else { 0.25 },
+                if air { 0.2 } else { 0.08 },
+            );
             if s.rider.is_some() {
-                let air = mob.view().is_some_and(|v| !v.on_ground);
                 let range = if air { 8.0 } else { 6.0 };
-                let center = add(at, scale(f, 5.0));
-                // shortcut: carrier-centered sweep; multipart body geometry needs a host hook.
-                area(
-                    world,
-                    mob,
-                    center,
-                    range,
-                    range,
-                    melee(
-                        crate::dragon_config::damage("ignivorus", "bite", 50.0) + 5.0,
-                        60,
-                        if air { 0.4 } else { 0.25 },
-                        if air { 0.2 } else { 0.08 },
-                    ),
-                    &mut seen,
-                );
+                if let (Some(body), Some(entities)) = (mob.body(), ENTITIES.get()) {
+                    let body_forward = forward(view.body_yaw);
+                    let origin = add(
+                        add(at, [0.0, (body.max[1] - body.min[1]) * 0.52, 0.0]),
+                        scale(body_forward, (body.max[0] - body.min[0]) * 0.35 + 5.0),
+                    );
+                    let end = add(origin, scale(body_forward, range));
+                    let min = std::array::from_fn(|i| origin[i].min(end[i]) - range);
+                    let max = std::array::from_fn(|i| origin[i].max(end[i]) + range);
+                    for id in entities.entities_in(world, min, max, mob.id()) {
+                        if strike_with_direction(world, mob, id, at, hit, Some(direction)) {
+                            seen.insert(id);
+                        }
+                    }
+                }
+                if seen.is_empty()
+                    && let Some(id) = MOB_AI.get().and_then(|ai| ai.target(mob))
+                {
+                    strike_with_direction(world, mob, id, at, hit, Some(direction));
+                }
             } else {
-                strike(
-                    world,
-                    mob,
-                    s.target,
-                    at,
-                    melee(
-                        crate::dragon_config::damage("ignivorus", "bite", 50.0) + 5.0,
-                        60,
-                        0.25,
-                        0.08,
-                    ),
-                );
+                strike_with_direction(world, mob, s.target, at, hit, Some(direction));
             }
         }
         Attack::Slam if age == 15 => {

@@ -1256,17 +1256,20 @@ fn run_action(
                     a.burrow_progress = tick_count();
                 }
                 let reached = if a.rider {
-                    a.released || age >= 314
+                    a.released
                 } else {
                     gap <= 4.75 && m == Medium::Ground
                 };
-                let aborted = m != Medium::Ground
+                let timed_out = age >= 314;
+                let aborted = m == Medium::Water
                     || (!a.rider
                         && (target.is_none()
-                            || age >= 314
                             || tick_count() - a.burrow_progress >= 50));
-                if reached || aborted {
-                    a.exit = Some((tick_count(), reached && !aborted));
+                if reached || aborted || timed_out {
+                    a.exit = Some((tick_count(), (reached || timed_out) && !aborted));
+                    rt.rider.ascend = false;
+                    rt.rider.descend = false;
+                    rt.rider.takeoff_block = rt.rider.takeoff_block.max(tick_count() + 60);
                     sound(world, mob, "burrow_exit", 2.0);
                 } else if a.rider {
                     if age.is_multiple_of(6) && length_squared(v.motion) > 0.015 {
@@ -1284,7 +1287,7 @@ fn run_action(
                 if elapsed == 28 && burst {
                     particle(world, "minecraft:cloud", v.position, 3.0, 120);
                     for_near(world, mob, v.position, 12.0, true, |t| {
-                        hit(world, mob, t, 30.0);
+                        hit(world, mob, t, crate::dragon_config::damage("volitans", "burrow", 30.0));
                         if let Some(tv) = t.view() {
                             motion(
                                 t,
@@ -1296,6 +1299,9 @@ fn run_action(
                             );
                         }
                     });
+                }
+                if elapsed == 50 {
+                    particle(world, "minecraft:cloud", v.position, 2.0, 42);
                 }
                 return elapsed < 52;
             }
@@ -1421,7 +1427,8 @@ pub fn rider_input(world: World<'_>, mob: Entity<'_>, player: Entity<'_>, action
                 .rider
                 .action
                 .as_mut()
-                .filter(|a| a.kind == Attack::Burrow && a.exit.is_none())
+                .filter(|a| a.kind == Attack::Burrow && a.exit.is_none()
+                    && tick_count().saturating_sub(a.start) >= 14)
             {
                 a.released = true;
             } else if !locked {
@@ -1568,7 +1575,8 @@ fn finish_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime) {
         let block = match a.kind {
             Attack::Orb => 16,
             Attack::Roar if a.medium == Medium::Ground => 10,
-            Attack::Burrow | Attack::Ultimate => 8,
+            Attack::Burrow if a.exit.is_none() => 16,
+            Attack::Ultimate => 8,
             _ => 0,
         };
         rt.rider.takeoff_block = rt.rider.takeoff_block.max(tick_count() + block);
@@ -1590,7 +1598,8 @@ fn start_dash(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, v: EntityView
     let tick = tick_count();
     if medium(world, v) != Medium::Ground
         || tick < rt.rider.dash_ready
-        || rt.rider.action.is_some()
+        || rt.rider.action.as_ref().is_some_and(|a| a.kind == Attack::Burrow
+            && tick.saturating_sub(a.start) >= 14 && a.exit.is_none())
         || rt.rider.dash.is_some()
     {
         return;
