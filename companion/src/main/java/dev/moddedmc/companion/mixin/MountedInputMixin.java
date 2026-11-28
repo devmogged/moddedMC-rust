@@ -2,6 +2,7 @@ package dev.moddedmc.companion.mixin;
 
 import dev.moddedmc.companion.BlockDisplayUse;
 import dev.moddedmc.companion.PlayerActions;
+import dev.moddedmc.companion.MultipartTargeting;
 import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -14,7 +15,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class MountedInputMixin {
     @Inject(method = "startAttack", at = @At("HEAD"), cancellable = true)
     private void moddedmc$attack(CallbackInfoReturnable<Boolean> cir) {
-        if (PlayerActions.suppressAttack((Minecraft) (Object) this)) cir.setReturnValue(false);
+        Minecraft client = (Minecraft) (Object) this;
+        if (PlayerActions.suppressAttack(client) || MultipartTargeting.attack(client)) cir.setReturnValue(false);
     }
 
     @ModifyVariable(method = "continueAttack", at = @At("HEAD"), argsOnly = true)

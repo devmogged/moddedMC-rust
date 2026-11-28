@@ -55,6 +55,9 @@ expect has the following entity data: "saintsdragons:ignivorus"
 cmd data get entity @e[type=minecraft:ravager,x=1025,y=105,z=1027,distance=..5,limit=1] Health
 wait 0.5
 expect has the following entity data: 90f
+cmd attribute @e[type=minecraft:ravager,x=1025,y=105,z=1027,distance=..5,limit=1] minecraft:scale base get
+wait 0.5
+expect is 0\.275
 cmd data get entity @e[type=minecraft:ravager,x=1025,y=105,z=1027,distance=..5,limit=1] data."saintsdragons:growth".remaining
 wait 0.5
 expect has the following entity data: 239[0-9][0-9]
@@ -80,6 +83,9 @@ cmd data get entity @e[type=minecraft:ravager,tag=p2s_hatchling,limit=1] data."s
 cmd attribute @e[type=minecraft:ravager,tag=p2s_hatchling,limit=1] minecraft:max_health base get
 wait 0.5
 expect is 450
+cmd attribute @e[type=minecraft:ravager,tag=p2s_hatchling,limit=1] minecraft:scale base get
+wait 0.5
+expect is 1(?:\.0)?
 
 cmd setblock 1027 105 1026 saintsdragons:ignivorus_egg
 cmd loot give tester mine 1027 105 1026 minecraft:diamond_pickaxe

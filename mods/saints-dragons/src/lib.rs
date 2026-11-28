@@ -34,6 +34,7 @@ mod family;
 mod flight;
 mod flight_route;
 mod hitboxes;
+mod multipart;
 mod hunger;
 mod hunt;
 mod ivy;
@@ -195,6 +196,7 @@ impl Mod for SaintsDragons {
         mobs.require_extension(MobsExtension::ControlledProjectiles)?;
         mobs.require_extension(MobsExtension::EffectProjectiles)?;
         mobs.require_extension(MobsExtension::BeamWires)?;
+        mobs.require_extension(MobsExtension::MultipartRegions)?;
         let _ = MOBS.set(mobs);
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;

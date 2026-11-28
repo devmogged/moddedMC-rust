@@ -185,6 +185,34 @@ pub fn flight_boost(player: &Player, ticks: u32) -> bool {
     true
 }
 
+/// Send server-computed attack bounds only to negotiated clients tracking this mob.
+pub fn multipart_regions(mob: &dyn EntityBase, regions: &[abi::MultipartRegion]) {
+    let base = mob.get_entity();
+    let world = base.world.load_full();
+    let Some(server) = world.server.upgrade() else { return };
+    let Some(tracker) = world.entity_tracker.get_tracked_entity(base.entity_id) else { return };
+    let clients = lock(&CLIENTS);
+    let players: Vec<_> = world.players.load().iter().filter(|player| {
+        clients.contains_key(&player.entity_id()) && tracker.is_seen_by(&player.gameprofile.id)
+    }).cloned().collect();
+    drop(clients);
+    if players.is_empty() { return; }
+    let mut packet = vec![VERSION, 7];
+    packet.extend_from_slice(&base.entity_id.to_be_bytes());
+    packet.extend_from_slice(base.entity_uuid.as_bytes());
+    packet.push(regions.len() as u8);
+    for region in regions {
+        for coordinate in region.min.into_iter().chain(region.max) {
+            packet.extend_from_slice(&(coordinate as f32).to_be_bytes());
+        }
+    }
+    server.spawn_task(async move {
+        for player in players {
+            JavaPlayer(&player).send_custom_payload(CHANNEL, &packet).await;
+        }
+    });
+}
+
 struct Glide;
 impl EventHandler<EntityToggleGlideEvent> for Glide {
     fn handle_blocking<'a>(
@@ -473,6 +501,25 @@ impl EventHandler<PlayerCustomPayloadEvent> for Payload {
                 return;
             }
             let entity: &dyn EntityBase = player.as_ref();
+            if let [VERSION, 8, a, b, c, d, uuid @ ..] = event.data.as_ref() {
+                if uuid.len() != 16 || !_server.advanced_config.pvp.enabled
+                    || !player.has_client_loaded()
+                    || !lock(&CLIENTS).get_mut(&player_id).is_some_and(|client|
+                        client.permit("\0multipart", abi::ACTION_PRESSED, Instant::now())) {
+                    return;
+                }
+                let id = i32::from_be_bytes([*a, *b, *c, *d]);
+                let world = player.world();
+                if let Some(target) = world.get_entity_by_id(id)
+                    && target.get_entity().entity_uuid.as_bytes() == uuid
+                    && crate::mobs::registered_kind(target.as_ref()).is_some()
+                    && world.entity_tracker.get_tracked_entity(id)
+                        .is_some_and(|tracker| tracker.is_seen_by(&player.gameprofile.id))
+                {
+                    player.attack_multipart(&target);
+                }
+                return;
+            }
             if let Some((id, bone, position)) = parse_bone(&event.data) {
                 if lock(&CLIENTS)
                     .get_mut(&player_id)

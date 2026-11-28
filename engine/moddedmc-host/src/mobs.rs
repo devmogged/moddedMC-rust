@@ -83,7 +83,38 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     on_projectile_impact: crate::entities::on_projectile_impact,
     step_effect_projectile: crate::entities::step_effect_projectile,
     power_beam_wires: crate::beam_wires::power,
+    set_multipart_regions,
 };
+
+unsafe extern "C" fn set_multipart_regions(raw: EntityRef, regions: *const abi::MultipartRegion, len: usize) -> bool {
+    // SAFETY: the entity and region slice are borrowed from the SDK for this call.
+    let Some(mob) = (unsafe { entity(raw) }) else { return false };
+    if registered_kind(mob).is_none() || len > 64 || (len != 0 && regions.is_null()) {
+        return false;
+    }
+    let regions = if len == 0 { &[] } else { unsafe { std::slice::from_raw_parts(regions, len) } };
+    let mut bounds = Vec::with_capacity(len);
+    for region in regions {
+        if !(0.0..=16.0).contains(&region.damage_multiplier) ||
+            !(0..3).all(|i| region.min[i].is_finite() && region.max[i].is_finite() &&
+                region.min[i] >= -64.0 && region.max[i] <= 64.0 && region.min[i] < region.max[i]) {
+            return false;
+        }
+        bounds.push((pumpkin_util::math::boundingbox::BoundingBox {
+            min: Vector3::new(region.min[0], region.min[1], region.min[2]),
+            max: Vector3::new(region.max[0], region.max[1], region.max[2]),
+        }, region.damage_multiplier));
+    }
+    let base = mob.get_entity();
+    let mut old = base.multipart_regions.write().unwrap_or_else(PoisonError::into_inner);
+    let changed = !old.is_empty() || !bounds.is_empty();
+    *old = bounds;
+    drop(old);
+    if changed {
+        crate::player_actions::multipart_regions(mob, regions);
+    }
+    true
+}
 
 unsafe extern "C" fn active_raid(raw_world: WorldRef, raw_mob: EntityRef) -> bool {
     // SAFETY: both handles are borrowed for the call.
@@ -554,6 +585,15 @@ unsafe extern "C" fn set_attribute_base(raw: EntityRef, attribute: Str, value: f
         return false;
     };
     living.set_attribute_base(attribute, value);
+    // Native dimensions must follow the computed scale immediately (e.g. when
+    // a mod hatches or matures a mob), including the eye position.
+    if attribute == &Attributes::SCALE {
+        let scale = living.get_attribute_value(&Attributes::SCALE) as f32;
+        if living.entity.scale.load() != scale {
+            living.entity.scale.store(scale);
+            living.entity.refresh_dimensions();
+        }
+    }
     true
 }
 
