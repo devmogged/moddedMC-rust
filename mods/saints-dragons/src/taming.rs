@@ -169,6 +169,10 @@ fn tamed(mob: Entity<'_>) -> Option<Tamed> {
     Tamed::decode(&MOBS.get()?.state(mob)?)
 }
 
+pub(crate) fn visual_equipment(mob: Entity<'_>) -> u8 {
+    tamed(mob).map_or(0, |state| u8::from(state.saddle) | (u8::from(state.chest) << 1))
+}
+
 pub fn rescue_eligible(mob: Entity<'_>) -> bool {
     let Some(state) = tamed(mob) else {
         return false;
