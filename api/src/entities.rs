@@ -58,6 +58,7 @@ pub enum EntitiesExtension {
     IncomingDamage,
     CollisionBox,
     ProjectileIdentity,
+    DamageAccepted,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -90,6 +91,22 @@ static TABLE: OnceLock<InterfacePrefix<abi::EntitiesV1>> = OnceLock::new();
 static INSIDE: OnceLock<Inside> = OnceLock::new();
 type ItemDestroyed = fn(World<'_>, &[u8], &str);
 static ITEM_DESTROYED: OnceLock<ItemDestroyed> = OnceLock::new();
+type DamageAccepted = fn(World<'_>, Entity<'_>, &str, f32, f32, f32);
+static DAMAGE_ACCEPTED: OnceLock<DamageAccepted> = OnceLock::new();
+
+unsafe extern "C" fn damage_accepted(
+    world: abi::WorldRef, entity: abi::EntityRef, kind: abi::Str,
+    amount: f32, health: f32, absorbed: f32,
+) {
+    guard("damage accepted", (), || {
+        if let (Some(world), Some(entity), Some(callback)) =
+            (World::borrowed(world), Entity::borrowed(entity), DAMAGE_ACCEPTED.get())
+        {
+            // SAFETY: the host borrows the kind for this callback.
+            callback(world, entity, unsafe { kind.str() }, amount, health, absorbed);
+        }
+    });
+}
 
 unsafe extern "C" fn item_destroyed(world: abi::WorldRef, stack: abi::Str, cause: abi::Str) {
     guard("item destroyed", (), || {
@@ -131,6 +148,22 @@ unsafe extern "C" fn inside(world: abi::WorldRef, pos: Pos, state: u32, entity: 
 }
 
 impl Entities {
+    pub fn on_damage_accepted(
+        self, reg: &mut Registry<'_>, kind: &str, callback: DamageAccepted,
+    ) -> Result<(), RegistrationError> {
+        let api = self.0.upto(std::mem::offset_of!(abi::EntitiesV1, on_damage_accepted))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let first = DAMAGE_ACCEPTED.get_or_init(|| callback);
+        if !std::ptr::fn_addr_eq(*first, callback) {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: registration and kind are borrowed, table prefix checked.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_damage_accepted).read())(
+                reg.reg, abi::Str::new(kind.as_bytes()), damage_accepted)
+        })
+    }
+
     pub fn on_item_destroyed(
         self,
         reg: &mut Registry<'_>,
@@ -302,6 +335,10 @@ impl Entities {
             EntitiesExtension::ProjectileIdentity => (
                 std::mem::offset_of!(abi::EntitiesV1, is_projectile),
                 "moddedmc:entities.is_projectile",
+            ),
+            EntitiesExtension::DamageAccepted => (
+                std::mem::offset_of!(abi::EntitiesV1, on_damage_accepted),
+                "moddedmc:entities.on_damage_accepted",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {

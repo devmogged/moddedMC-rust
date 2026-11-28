@@ -322,6 +322,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
             || cfg!(feature = "original-assets")
         {
             ai.on_hurt(registry, &kind, crate::combat::hurt)?;
+            crate::ENTITIES.get().ok_or(missing)?.on_damage_accepted(registry, &kind, crate::combat::damage_accepted)?;
         }
         if matches!(
             species.name,

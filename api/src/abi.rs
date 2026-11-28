@@ -514,7 +514,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, set_incoming_damage), 496);
         assert_eq!(offset_of!(EntitiesV1, collision_box_clear), 504);
         assert_eq!(offset_of!(EntitiesV1, is_projectile), 512);
-        assert_eq!(size_of::<EntitiesV1>(), 520);
+        assert_eq!(offset_of!(EntitiesV1, on_damage_accepted), 520);
+        assert_eq!(size_of::<EntitiesV1>(), 528);
         assert_eq!(offset_of!(PlayerFallState, movement), 8);
         assert_eq!(size_of::<PlayerFallState>(), 32);
         assert_eq!(offset_of!(InteractionV1, on_vanilla_use_on_block), 104);
@@ -1267,7 +1268,13 @@ pub struct EntitiesV1 {
         unsafe extern "C" fn(entity: EntityRef, anchor: Vec3, min: Vec3, max: Vec3) -> bool,
     /// Identify native projectiles even when they have no loaded owner.
     pub is_projectile: unsafe extern "C" fn(entity: EntityRef) -> bool,
+    /// Register an observer for accepted living hits after native damage is applied.
+    pub on_damage_accepted:
+        unsafe extern "C" fn(reg: Reg, kind: Str, callback: DamageAcceptedFn) -> i32,
 }
+
+/// Original hit amount after pre-hit overrides, health loss and absorbed damage.
+pub type DamageAcceptedFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32, f32, f32);
 
 /// Saved stack NBT, and the damage-type registry key or "despawn".
 pub type ItemDestroyedFn = unsafe extern "C" fn(WorldRef, Str, Str);

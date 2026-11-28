@@ -22,7 +22,8 @@ use pumpkin_core::{
         BoxFuture, Cancellable, EventHandler,
         api::events::{
             entity::{
-                entity_damage::EntityDamageEvent, entity_damage_final::EntityDamageFinalEvent,
+                entity_damage::EntityDamageEvent, entity_damage_accepted::EntityDamageAcceptedEvent,
+                entity_damage_final::EntityDamageFinalEvent,
                 entity_death::EntityDeathEvent, entity_regain_health::EntityRegainHealthEvent,
             },
             player::player_interact_entity_event::PlayerInteractEntityEvent,
@@ -184,6 +185,7 @@ pub struct TypeAi {
     goals: Vec<StagedGoal>,
     hurt: Option<abi::HurtCallback>,
     hurt_final: Option<abi::HurtFinalCallback>,
+    damage_accepted: Option<abi::DamageAcceptedFn>,
     heal: Option<abi::HealCallback>,
     use_mob: Option<abi::UseMobFn>,
     death: Option<abi::MobDeathFn>,
@@ -257,6 +259,18 @@ unsafe extern "C" fn on_hurt_final(reg: Reg, kind: Str, callback: abi::HurtFinal
         return code::DUPLICATE_ID;
     }
     ai.hurt_final = Some(callback);
+    code::OK
+}
+
+pub unsafe extern "C" fn on_damage_accepted(reg: Reg, kind: Str, callback: abi::DamageAcceptedFn) -> i32 {
+    // SAFETY: registration and kind are borrowed for the call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if ai.damage_accepted.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.damage_accepted = Some(callback);
     code::OK
 }
 
@@ -416,6 +430,7 @@ pub fn register(staged: BTreeMap<String, TypeAi>) {
         entry.goals.extend(ai.goals);
         entry.hurt = entry.hurt.or(ai.hurt);
         entry.hurt_final = entry.hurt_final.or(ai.hurt_final);
+        entry.damage_accepted = entry.damage_accepted.or(ai.damage_accepted);
         entry.heal = entry.heal.or(ai.heal);
         entry.use_mob = entry.use_mob.or(ai.use_mob);
         entry.death = entry.death.or(ai.death);
@@ -543,6 +558,34 @@ impl EventHandler<EntityDamageFinalEvent> for HurtFinalHandler {
             if amount.is_finite() {
                 event.hit.damage = amount.max(0.0);
             }
+        })
+    }
+}
+
+/// Dispatch only accepted hits, with their original source scope restored.
+pub struct DamageAcceptedHandler;
+
+impl EventHandler<EntityDamageAcceptedEvent> for DamageAcceptedHandler {
+    fn handle_blocking<'a>(
+        &'a self, server: &'a Arc<Server>, event: &'a mut EntityDamageAcceptedEvent,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if types().values().all(|ai| ai.damage_accepted.is_none()) {
+                return;
+            }
+            let Some((world, entity)) = find(server, event.hit.entity_id) else { return };
+            let Some(callback) = mobs::registered_kind(entity.as_ref())
+                .and_then(|kind| types().get(kind).and_then(|ai| ai.damage_accepted))
+            else { return };
+            let name = damage_type_name(server, &event.hit.damage_type);
+            let base: &dyn EntityBase = entity.as_ref();
+            // SAFETY: world, entity and name outlive this synchronous callback.
+            with_damage_source(&event.hit, || unsafe {
+                callback(
+                    ptr::from_ref(world.as_ref()).cast(), ptr::from_ref(&base).cast(),
+                    Str::new(name.as_bytes()), event.hit.damage, event.health_damage, event.absorbed_damage,
+                )
+            });
         })
     }
 }

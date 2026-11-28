@@ -656,6 +656,11 @@ an absolute bounding box, rejecting unloaded anchor chunks.
 `is_projectile` at offset 512 identifies a native projectile independently
 of its owner. Require `EntitiesExtension::ProjectileIdentity`.
 
+`on_damage_accepted` at offset 520 registers a non-vetoing per-mob
+observer after an accepted native living hit, including absorbed hits, with
+the pre-mitigation amount, health loss, absorbed amount and scoped damage
+source. Require `EntitiesExtension::DamageAccepted`.
+
 A mod may register one legacy menu kind and one managed menu kind together.
 Their callbacks are independent. The v1 action registration attaches to the
 most recently registered kind; register each action immediately after its kind.

@@ -163,16 +163,23 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
     {
         mobs.set_on_fire(mob, 0);
     }
-    if !immune && amount > 0.0 {
+    !immune
+}
+
+/// DragonEntity.hurt runs these reactions only after the native hit succeeds.
+pub fn damage_accepted(world: World<'_>, mob: Entity<'_>, _damage_type: &str,
+    amount: f32, _health: f32, _absorbed: f32) {
+    let Some(kind) = MOBS.get().and_then(|mobs| mobs.kind(mob)) else { return };
+    if kind == crate::mossback::KIND {
+        return;
+    }
+    if amount > 0.0 && mob.flags() & ENTITY_ALIVE != 0 {
         if kind == crate::wild::VARASUCHUS {
             crate::roost::wake(mob, false, 200);
         }
         crate::audio::hurt(world, mob, kind);
     }
-    if !immune {
-        crate::hunger::hit(world, mob);
-    }
-    !immune
+    crate::hunger::hit(world, mob);
 }
 
 pub fn hurt_final(

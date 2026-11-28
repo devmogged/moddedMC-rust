@@ -68,7 +68,8 @@ use pumpkin_core::{
         BoxFuture, Cancellable, EventHandler, EventPriority,
         api::events::{
             entity::{
-                entity_damage::EntityDamageEvent, entity_damage_final::EntityDamageFinalEvent,
+                entity_damage::EntityDamageEvent, entity_damage_accepted::EntityDamageAcceptedEvent,
+                entity_damage_final::EntityDamageFinalEvent,
                 entity_death::EntityDeathEvent, entity_potion_effect::EntityPotionEffectEvent,
             },
             player::player_interact_entity_event::PlayerInteractEntityEvent,
@@ -255,6 +256,9 @@ pub fn attach(server: &Arc<Server>) {
         true,
     );
     pm.register::<EntityDeathEvent, _>(Arc::new(mob_ai::DeathHandler), EventPriority::Normal, true);
+    pm.register::<EntityDamageAcceptedEvent, _>(
+        Arc::new(mob_ai::DamageAcceptedHandler), EventPriority::Normal, true,
+    );
     pm.register::<pumpkin_core::plugin::api::events::entity::entity_regain_health::EntityRegainHealthEvent, _>(
         Arc::new(mob_ai::HealHandler), EventPriority::Normal, true,
     );
