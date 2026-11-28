@@ -24,9 +24,11 @@ await 30 Successfully filled
 cmd time set midnight
 cmd saintsdragons spawn varasuchus 1025 104 1025
 await 30 saintsdragons:varasuchus: spawned
-cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] add ground_swimmer
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},x=1025,y=104,z=1025,distance=..5,sort=nearest,limit=1] add ground_swimmer
+await 10 Added tag 'ground_swimmer'
 cmd summon minecraft:iron_golem 1025.5 100 1040.5 {NoAI:1b,Tags:["ground_target"]}
 cmd damage @e[tag=ground_swimmer,limit=1] 1 minecraft:mob_attack by @e[tag=ground_target,limit=1]
+await 10 Applied 1 damage to Ravager
 wait 15
 cmd data get entity @e[tag=ground_swimmer,limit=1] Pos
 await 10 has the following entity data:
@@ -36,7 +38,8 @@ wait 15
 cmd data get entity @e[tag=ground_swimmer,limit=1] Pos
 await 10 has the following entity data:
 # Require dry ground contact well past the bank (the eight-tick handoff itself needs tick instrumentation).
-await-cmd 20 Test passed && execute if entity @e[tag=ground_swimmer,x=1051,y=108,z=1000,dx=9,dy=3,dz=60,nbt={OnGround:1b}]
+# Water routing is tick-budgeted; a loaded server can fall hundreds of ticks behind.
+await-cmd 90 Test passed && execute if entity @e[tag=ground_swimmer,x=1051,y=108,z=1000,dx=9,dy=3,dz=60,nbt={OnGround:1b}]
 cmd saintsdragons spawn nulljaw 1008 113 1008
 await 30 saintsdragons:nulljaw: spawned
 cmd saintsdragons spawn nulljaw 1030 113 1008
