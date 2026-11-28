@@ -244,7 +244,6 @@ pub fn reactive_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
         return false;
     };
     if amount <= 0.0
-        || !eligible(mob)
         || !mobs.passengers(mob).is_empty()
         || mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
         || medium(world, view) != Medium::Ground
@@ -286,7 +285,11 @@ pub fn reactive_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
         .flatten();
     let tick = tick_count();
     let mut rt = with_runtime(mob, std::mem::take);
-    let evaded = if tick < rt.reactive_ready || rt.rider.dash.is_some() || rt.action.is_some() {
+    let controls_locked = rt.action.as_ref().is_some_and(|action| {
+        matches!(action.kind, Attack::Burrow | Attack::Ultimate)
+            || (action.kind == Attack::Roar && action.medium == Medium::Ground)
+    });
+    let evaded = if tick < rt.reactive_ready || rt.rider.dash.is_some() || controls_locked {
         false
     } else {
         let mut selected = None;
@@ -869,11 +872,9 @@ fn tick_combat(
         return;
     };
     let m = medium(world, view);
-    if rt.rider.dash.is_some() {
+    if rt.rider.dash.is_some() && rt.action.is_none() {
         ai.stop(mob);
-        if update_dash(world, mob, rt, view) {
-            return;
-        }
+        return;
     }
     if m == Medium::Water {
         rt.water_entry = water::Entry::default();
@@ -2233,6 +2234,15 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
         let mut rt = with_runtime(mob, std::mem::take);
         finish_rider(world, mob, &mut rt);
         rt.rider = RiderRuntime::default();
+        with_runtime(mob, |s| *s = rt);
+    }
+    // Reactive ground movement is independent of the combat goal (including stay).
+    if rider.is_none()
+        && with_runtime(mob, |rt| rt.rider.dash.is_some())
+        && let Some(view) = mob.view()
+    {
+        let mut rt = with_runtime(mob, std::mem::take);
+        update_dash(world, mob, &mut rt, view);
         with_runtime(mob, |s| *s = rt);
     }
     let (mut shots, mut hits, clip) = with_runtime(mob, |rt| {

@@ -39,6 +39,7 @@ struct Memory {
     rescue: Option<[u8; 16]>,
     intercept: Option<([f64; 3], u64)>,
     familiarity: HashMap<[u8; 16], (u64, u8)>,
+    stego_projectile: Option<(i32, u64, [f64; 3], f64)>,
 }
 
 impl Memory {
@@ -99,6 +100,58 @@ pub fn forget(id: i32) {
     {
         all.remove(&id);
     }
+}
+
+/// Damage-side projectile observations do not require a clear ray to the impact.
+/// Stegonaut's vision range is 24 blocks; back-project half that distance.
+pub fn remember_stego_projectile(world: World<'_>, mob: Entity<'_>) {
+    let (Some(ai), Some(entities), Some(mobs)) = (MOB_AI.get(), ENTITIES.get(), MOBS.get()) else {
+        return;
+    };
+    let Some((_, direct)) = ai.damage_source() else { return };
+    let Some(Some((source, position, velocity))) = entities.with_entity(world, direct, |projectile| {
+        let owner = projectile.projectile_owner()?;
+        let view = projectile.view()?;
+        let source = entities.with_entity(world, owner, |owner| {
+            abilities::enemy(world, mob, owner).then(|| {
+                visible(world, mob, owner).then(|| mobs.uuid(owner)).flatten()
+            })
+        }).flatten()?;
+        Some((source, view.position, view.motion))
+    }) else { return };
+    let speed = flight::length_squared(velocity).sqrt();
+    if speed < 0.01 {
+        return;
+    }
+    let now = tick_count();
+    let direction = velocity.map(|v| -v / speed);
+    memory(mob.id(), |m| {
+        let mut confidence = 0.65_f64;
+        let mut bearing = direction;
+        if let Some((last, seen, previous, old_confidence)) = m.stego_projectile {
+            if last == direct && now.saturating_sub(seen) < 60 {
+                return;
+            }
+            if now.saturating_sub(seen) < 60
+                && (0..3).map(|i| previous[i] * direction[i]).sum::<f64>() > 0.85
+            {
+                bearing = std::array::from_fn(|i| 0.4 * previous[i] + 0.6 * direction[i]);
+                let length = flight::length_squared(bearing).sqrt();
+                bearing = bearing.map(|v| v / length);
+                confidence = (old_confidence + 0.1).min(0.85);
+            }
+        }
+        m.stego_projectile = Some((direct, now, bearing, confidence));
+        let origin = std::array::from_fn(|i| position[i] + 12.0 * bearing[i]);
+        m.track = Some(Track {
+            source,
+            at: origin,
+            expires: now + 240,
+            confidence,
+            hostile: true,
+            assess_until: now,
+        });
+    });
 }
 
 fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
