@@ -1,0 +1,78 @@
+# Create 6.0.10 Peculiar/Haunted Bell: directional strikes, cooldown, redstone, conversion.
+mods target\mods\create.mmc
+start
+expect-all registered content block create:peculiar_bell \(32 states\) && registered content block create:haunted_bell \(32 states\)
+cmd difficulty peaceful
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3002.5 105 3005.5
+wait 3
+cmd fill 2994 97 2994 3008 110 3016 minecraft:air
+cmd fill 2994 97 2994 3008 99 3016 minecraft:stone
+cmd tp tester 3002.5 100 3005.5
+cmd gamemode survival tester
+cmd setblock 3000 100 3004 create:peculiar_bell[attachment=floor,facing=east,powered=false]
+cmd setblock 3000 100 3007 create:haunted_bell[attachment=floor,facing=east,powered=false]
+wait 1
+cmd tick rate 5
+await 5 Set the target tick rate to 5
+# A vertical strike must not ring a floor-mounted bell.
+bot use 3000 100 3004 up
+wait 0.5
+cmd execute unless data block 3000 100 3004 "moddedmc:RingingDirection"
+wait 0.5
+expect Test passed
+bot use 3000 100 3004 east main 0.5 0.5 0.5
+wait 0.5
+cmd data get block 3000 100 3004 "moddedmc:RingingDirection"
+wait 0.5
+expect block data: 5b?
+bot use 3000 100 3004 west main 0.5 0.5 0.5
+wait 0.5
+cmd data get block 3000 100 3004 "moddedmc:RingingDirection"
+wait 0.5
+expect block data: 4b?
+bot use 3000 100 3007 east main 0.5 0.5 0.5
+wait 0.5
+cmd data get block 3000 100 3007 "moddedmc:RingingDirection"
+wait 0.5
+expect block data: 5b?
+bot use 3000 100 3007 west main 0.5 0.5 0.5
+wait 0.5
+cmd data get block 3000 100 3007 "moddedmc:RingingDirection"
+wait 0.5
+expect block data: 5b?
+stop
+start
+botstart tester
+wait 4
+cmd tick rate 20
+wait 4
+cmd execute unless data block 3000 100 3007 "moddedmc:RingingDirection"
+wait 0.5
+expect Test passed
+cmd setblock 3001 100 3007 minecraft:redstone_block
+wait 0.5
+cmd execute if block 3000 100 3007 create:haunted_bell[powered=true]
+cmd data get block 3000 100 3007 "moddedmc:RingingDirection"
+wait 0.5
+expect-all Test passed && block data: 5b?
+cmd setblock 3001 100 3007 minecraft:air
+wait 0.5
+cmd execute if block 3000 100 3007 create:haunted_bell[powered=false]
+wait 0.5
+expect Test passed
+# Wall-mounted bell above soul fire must transform without losing attachment.
+cmd setblock 3001 101 3011 minecraft:stone
+cmd setblock 3000 101 3011 create:peculiar_bell[attachment=single_wall,facing=east,powered=false]
+cmd setblock 3000 99 3011 minecraft:soul_sand
+cmd setblock 3000 100 3011 minecraft:soul_fire
+wait 1
+cmd execute if block 3000 101 3011 create:haunted_bell[attachment=single_wall,facing=east]
+wait 0.5
+expect Test passed
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

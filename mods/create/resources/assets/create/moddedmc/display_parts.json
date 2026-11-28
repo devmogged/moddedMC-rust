@@ -1,5 +1,7 @@
 {
   "analog_lever/handle": "create:block/analog_lever/handle",
+  "peculiar_bell/bell": "create:block/peculiar_bell",
+  "haunted_bell/bell": "create:block/haunted_bell",
   "arm/base": "create:block/mechanical_arm/base",
   "arm/lower_body": "create:block/mechanical_arm/lower_body",
   "arm/upper_body": "create:block/mechanical_arm/upper_body",

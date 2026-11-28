@@ -14,6 +14,7 @@ cmd fill 2994 97 2994 3008 99 3016 minecraft:stone
 cmd tp tester 3002.5 100 3005.5
 cmd gamemode survival tester
 cmd item replace entity tester hotbar.0 with create:placard
+wait 1
 bot hotbar 0
 bot use 3000 99 3004 up
 wait 0.5

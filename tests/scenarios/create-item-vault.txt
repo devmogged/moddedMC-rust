@@ -5,11 +5,14 @@ expect registered content block create:item_vault \(4 states\)
 cmd difficulty peaceful
 botstart tester
 wait 3
+expect \[bot\] joined as tester
+cmd gamemode creative tester
 cmd tp tester 3002.5 105 3006.5
 wait 3
 cmd fill 2995 94 2995 3009 108 3011 minecraft:air
 cmd fill 2995 95 2995 3009 97 3011 minecraft:stone
-cmd fill 3000 100 3004 3002 100 3004 create:item_vault[axis=x,large=false]
+# The command parser lacks the custom large property; default is false.
+cmd fill 3000 100 3004 3002 100 3004 create:item_vault[axis=x]
 wait 2
 cmd data get block 3000 100 3004 Length
 wait 0.5
@@ -59,7 +62,7 @@ wait 3
 cmd data get block 3000 100 3004 Inventory.Items[0].count
 wait 0.5
 expect block data: 3$
-cmd setblock 3001 100 3004 create:item_vault[axis=x,large=false]
+cmd setblock 3001 100 3004 create:item_vault[axis=x]
 wait 4
 cmd data get block 3002 98 3004 Items[{Slot:2b}].id
 wait 0.5

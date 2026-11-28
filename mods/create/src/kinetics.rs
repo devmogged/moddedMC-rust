@@ -753,6 +753,7 @@ pub struct Kinetics {
     pub(crate) analog_lever_visuals: HashMap<Pos, crate::analog_lever::Visual>,
     pub(crate) brass_diodes: HashMap<Pos, crate::brass_diodes::Data>,
     pub(crate) desk_bells: crate::desk_bell::Active,
+    pub(crate) large_bells: crate::large_bells::Active,
     pub(crate) vaults: crate::item_vault::Connectivity,
     pub(crate) placards: crate::placard::Active,
     pub(crate) hatches: crate::item_hatch::Active,

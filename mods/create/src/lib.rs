@@ -66,6 +66,7 @@ mod filtering;
 mod funnel;
 mod item_hatch;
 mod item_vault;
+mod large_bells;
 mod placard;
 mod redstone_link;
 // WS-2 Create fluids
@@ -349,6 +350,7 @@ impl Mod for Create {
         analog_lever::register(*content, registry)?;
         brass_diodes::register(*content, registry)?;
         desk_bell::register(*content, registry)?;
+        large_bells::register(*content, registry)?;
         item_vault::register(*content, registry)?;
         item_hatch::register(*content, registry)?;
         placard::register(*content, registry)?;
@@ -1012,6 +1014,7 @@ struct StateIds {
     analog_levers: HashMap<u32, analog_lever::Mount>,
     brass_diodes: HashMap<u32, brass_diodes::Diode>,
     desk_bells: HashMap<u32, desk_bell::Bell>,
+    large_bells: HashMap<u32, large_bells::Bell>,
     vaults: HashMap<u32, item_vault::Vault>,
     hatches: HashMap<u32, item_hatch::Hatch>,
     placards: HashMap<u32, placard::Placard>,
@@ -1178,6 +1181,7 @@ fn states() -> Option<&'static StateIds> {
         analog_lever::add_states(content, &mut ids);
         brass_diodes::add_states(content, &mut ids);
         desk_bell::add_states(content, &mut ids);
+        large_bells::add_states(content, &mut ids);
         item_vault::add_states(content, &mut ids);
         item_hatch::add_states(content, &mut ids);
         placard::add_states(content, &mut ids);
@@ -1287,6 +1291,9 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
     }
     if states.desk_bells.contains_key(&args.state) {
         return desk_bell::place(args);
+    }
+    if let Some(&bell) = states.large_bells.get(&args.state) {
+        return large_bells::place(args, bell);
     }
     if states.vaults.contains_key(&args.state) {
         return item_vault::place(args);
@@ -2013,6 +2020,11 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             {
                 desk_bell::event(world, states, &mut kinetics.desk_bells, event);
             }
+            if states.large_bells.contains_key(&event.state)
+                || states.large_bells.contains_key(&event.previous)
+            {
+                large_bells::event(world, states, &mut kinetics.large_bells, event);
+            }
             if states.placards.contains_key(&event.state)
                 || states.placards.contains_key(&event.previous)
             {
@@ -2270,6 +2282,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         analog_lever::tick(world, states, &mut kinetics.analog_lever_visuals, time);
         brass_diodes::tick(world, states, &mut kinetics.brass_diodes);
         desk_bell::tick(world, states, &mut kinetics.desk_bells);
+        large_bells::tick(world, states, &mut kinetics.large_bells, time);
         kinetics.vaults.tick(world, states, events, time);
         placard::tick(world, states, &mut kinetics.placards);
         item_hatch::tick(world, states, &mut kinetics.hatches);
@@ -2520,6 +2533,11 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         if let Some(&bell) = states.desk_bells.get(&context.state) {
             return with_world(context.world, |kinetics| {
                 desk_bell::use_block(context, bell, &mut kinetics.desk_bells)
+            });
+        }
+        if let Some(&bell) = states.large_bells.get(&context.state) {
+            return with_world(context.world, |kinetics| {
+                large_bells::use_block(context, bell, &mut kinetics.large_bells)
             });
         }
         if let Some(&placard) = states.placards.get(&context.state) {

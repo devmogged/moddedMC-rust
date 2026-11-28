@@ -16,6 +16,7 @@ cmd setblock 3000 100 3003 minecraft:chest
 cmd setblock 3000 100 3004 create:item_hatch[facing=north,open=false,waterlogged=false]
 cmd gamemode survival tester
 cmd item replace entity tester hotbar.0 with minecraft:iron_ingot 12
+wait 1
 bot hotbar 0
 bot use 3000 100 3004 south main 0.5 0.197 0.406
 wait 0.5
@@ -68,6 +69,7 @@ wait 0.5
 expect block data:.*minecraft:iron_ingot
 cmd item replace block 3000 100 3003 container.1 with minecraft:air
 cmd item replace entity tester hotbar.0 with minecraft:stone 3
+wait 0.5
 bot hotbar 0
 bot use 3000 100 3004 south main 0.5 0.8 0.2
 wait 0.5
@@ -75,6 +77,7 @@ cmd clear tester minecraft:stone 0
 wait 0.5
 expect Found 3 matching item
 cmd item replace entity tester hotbar.0 with minecraft:iron_ingot 8
+wait 0.5
 bot use 3000 100 3004 south main 0.5 0.8 0.2
 wait 1
 cmd data get block 3000 100 3003 Items[{Slot:1b}].count
