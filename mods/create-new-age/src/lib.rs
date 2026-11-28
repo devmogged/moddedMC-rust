@@ -5,6 +5,7 @@ pub mod config;
 mod content;
 pub mod electrical_network;
 mod energising;
+pub mod energising_recipes;
 pub mod energy_storage;
 pub mod generator_coil;
 mod lamp_post;
