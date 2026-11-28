@@ -3,16 +3,16 @@
 use std::sync::OnceLock;
 
 use crate::{
-    InterfaceUnavailable, RegistrationError, Registry, abi, entities::Entity, guard,
-    require_interface, require_interface_prefix, s,
+    InterfacePrefix, InterfaceUnavailable, RegistrationError, Registry, abi, entities::Entity,
+    guard, require_interface, s,
 };
 
 #[derive(Clone, Copy)]
-pub struct Items(&'static abi::ItemsV1);
+pub struct Items(InterfacePrefix<abi::ItemsV1>);
 
 pub fn require() -> Result<Items, InterfaceUnavailable> {
     // SAFETY: the base fields are unchanged and later fields are checked before use.
-    unsafe { require_interface_prefix(abi::ITEMS, 1, abi::ITEMS_V1_BASE_SIZE) }.map(Items)
+    unsafe { InterfacePrefix::require(abi::ITEMS, 1, abi::ITEMS_V1_BASE_SIZE) }.map(Items)
 }
 
 #[derive(Clone, Copy)]
@@ -65,12 +65,13 @@ impl Items {
         item: &str,
         max_damage: u16,
     ) -> Result<(), RegistrationError> {
-        if self.0.size < size_of::<abi::ItemsV1>() {
-            return Err(RegistrationError::InvalidDefinition);
-        }
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ItemsV1, item_durability))
+            .ok_or(RegistrationError::InvalidDefinition)?;
         // SAFETY: the table size was checked and the registrar and id are borrowed.
         RegistrationError::from_code(unsafe {
-            (self.0.item_durability)(reg.reg, s(item), max_damage)
+            ((&raw const (*api).item_durability).read())(reg.reg, s(item), max_damage)
         })
     }
 
@@ -81,7 +82,50 @@ impl Items {
     ) -> Result<(), RegistrationError> {
         let def = item.definition();
         // SAFETY: registration and the borrowed definition are live for the call.
-        RegistrationError::from_code(unsafe { (self.0.add_item)(reg.reg, &def) })
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).add_item).read())(reg.reg, &def)
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn original_items_table_still_registers_items() {
+        #[repr(C)]
+        struct OriginalItems {
+            size: usize,
+            add_item: unsafe extern "C" fn(abi::Reg, *const abi::ContentItemDefinition) -> i32,
+        }
+        unsafe extern "C" fn add(_: abi::Reg, _: *const abi::ContentItemDefinition) -> i32 {
+            abi::code::OK
+        }
+        static OLD: OriginalItems = OriginalItems {
+            size: size_of::<OriginalItems>(),
+            add_item: add,
+        };
+        assert_eq!(OLD.size, abi::ITEMS_V1_BASE_SIZE);
+        let items = Items(InterfacePrefix {
+            ptr: (&raw const OLD).cast(),
+            size: OLD.size,
+        });
+        let mut reg = Registry {
+            reg: std::ptr::null_mut(),
+            _call: std::marker::PhantomData,
+        };
+        let item = Item {
+            id: "test:item",
+            display_name: "Test",
+            carrier: "minecraft:iron_ingot",
+            model: "test:item",
+        };
+        assert_eq!(items.add_item(&mut reg, &item), Ok(()));
+        assert_eq!(
+            items.item_durability(&mut reg, item.id, 10),
+            Err(RegistrationError::InvalidDefinition)
+        );
     }
 }
 
