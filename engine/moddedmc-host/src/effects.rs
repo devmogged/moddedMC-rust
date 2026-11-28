@@ -972,6 +972,7 @@ unsafe extern "C" fn debug_overlay(raw: WorldRef, player: i32, payload: Str) -> 
     // SAFETY: borrowed ABI handles and bytes.
     let Some(world) = (unsafe { world(raw) }) else { return false };
     let Some(player) = world.get_player_by_id(player) else { return false };
+    // SAFETY: the caller lends the payload bytes for the duration of this call.
     player.try_send_client_packet(&CCustomPayload::new("moddedmc:debug_overlay", unsafe { payload.bytes() }));
     true
 }

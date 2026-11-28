@@ -78,7 +78,7 @@ pub unsafe extern "C" fn navigation_state(raw: abi::EntityRef, out: *mut abi::Na
     *out = abi::NavigationState {
         done: nav.is_done(),
         path_found: path.is_some(),
-        can_reach: path.is_some_and(|path| path.can_reach()),
+        can_reach: path.is_some_and(pumpkin_core::entity::ai::pathfinder::path::Path::can_reach),
         stuck: nav.is_stuck(),
         idle: nav.is_idle(),
     };

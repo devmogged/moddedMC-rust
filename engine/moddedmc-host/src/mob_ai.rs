@@ -87,7 +87,7 @@ pub unsafe extern "C" fn drop_damage_loot(raw: EntityRef, table: Str, damage_typ
     };
     let killer = world.get_entity_by_id(causing);
     let source = world.get_entity_by_id(direct);
-    let last_attacker = target.get_living_entity().and_then(|living| living.get_last_hurt_by_mob());
+    let last_attacker = target.get_living_entity().and_then(pumpkin_core::entity::living::LivingEntity::get_last_hurt_by_mob);
     let player = killer.as_deref().and_then(|e| e.get_player())
         .or_else(|| last_attacker.as_deref().and_then(|e| e.get_player()));
     let native = target.get_entity();
@@ -714,7 +714,7 @@ impl EventRwHandler<EntityDamageObservedEvent> for DamageObservedHandler {
                 callback(
                     ptr::from_ref(world.as_ref()).cast(), ptr::from_ref(&base).cast(),
                     Str::new(name.as_bytes()), event.hit.damage,
-                )
+                );
             });
         })
     }
@@ -739,7 +739,7 @@ impl EventRwHandler<EntityDamageAcceptedEvent> for DamageAcceptedHandler {
                 callback(
                     ptr::from_ref(world.as_ref()).cast(), ptr::from_ref(&base).cast(),
                     Str::new(name.as_bytes()), event.hit.damage, event.health_damage, event.absorbed_damage,
-                )
+                );
             });
         })
     }
@@ -767,7 +767,7 @@ impl EventRwHandler<EntityDamageRejectedEvent> for DamageRejectedHandler {
                 callback(
                     ptr::from_ref(world.as_ref()).cast(), ptr::from_ref(&base).cast(),
                     Str::new(name.as_bytes()), event.hit.damage,
-                )
+                );
             });
         })
     }
