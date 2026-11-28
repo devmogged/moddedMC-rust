@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.UUID;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -324,6 +325,15 @@ public final class PlayerActions {
         var data = ByteBuffer.allocate(4 + id.length);
         data.put((byte) VERSION).put((byte) 2).put((byte) phase).put((byte) id.length).put(id);
         client.getConnection().send(new ServerboundCustomPayloadPacket(new Packet(data.array())));
+    }
+
+    static boolean attackMultipart(Minecraft client, Entity parent) {
+        if (!enabled || client.getConnection() == null) return false;
+        UUID id = parent.getUUID();
+        var data = ByteBuffer.allocate(22).put((byte) VERSION).put((byte) 8)
+                .putInt(parent.getId()).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits());
+        client.getConnection().send(new ServerboundCustomPayloadPacket(new Packet(data.array())));
+        return true;
     }
 
     /** Report an animated world-space locator from the controlling rider, at most once per tick. */

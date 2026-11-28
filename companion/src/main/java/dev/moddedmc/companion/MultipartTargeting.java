@@ -53,7 +53,7 @@ public final class MultipartTargeting {
         }
     }
 
-    /** Attack through the ordinary parent packet. Right click retains vanilla body picking. */
+    /** Request a part attack. Right click retains vanilla body picking. */
     public static boolean attack(Minecraft client) {
         var player = client.player;
         if (player == null || client.level == null || client.gameMode == null
@@ -90,7 +90,7 @@ public final class MultipartTargeting {
             }
         }
         if (target == null) return false;
-        client.gameMode.attack(player, target);
+        if (!PlayerActions.attackMultipart(client, target)) return false;
         player.swing(InteractionHand.MAIN_HAND);
         return true;
     }

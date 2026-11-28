@@ -501,6 +501,25 @@ impl EventHandler<PlayerCustomPayloadEvent> for Payload {
                 return;
             }
             let entity: &dyn EntityBase = player.as_ref();
+            if let [VERSION, 8, a, b, c, d, uuid @ ..] = event.data.as_ref() {
+                if uuid.len() != 16 || !_server.advanced_config.pvp.enabled
+                    || !player.has_client_loaded()
+                    || !lock(&CLIENTS).get_mut(&player_id).is_some_and(|client|
+                        client.permit("\0multipart", abi::ACTION_PRESSED, Instant::now())) {
+                    return;
+                }
+                let id = i32::from_be_bytes([*a, *b, *c, *d]);
+                let world = player.world();
+                if let Some(target) = world.get_entity_by_id(id)
+                    && target.get_entity().entity_uuid.as_bytes() == uuid
+                    && crate::mobs::registered_kind(target.as_ref()).is_some()
+                    && world.entity_tracker.get_tracked_entity(id)
+                        .is_some_and(|tracker| tracker.is_seen_by(&player.gameprofile.id))
+                {
+                    player.attack_multipart(&target);
+                }
+                return;
+            }
             if let Some((id, bone, position)) = parse_bone(&event.data) {
                 if lock(&CLIENTS)
                     .get_mut(&player_id)
