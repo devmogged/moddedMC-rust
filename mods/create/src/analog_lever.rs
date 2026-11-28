@@ -202,7 +202,7 @@ pub(crate) fn register(
             item_model: "create:item/analog_lever",
             states: &states,
         },
-        Some(place),
+        Some(crate::placed_state),
     )
 }
 
@@ -217,7 +217,7 @@ pub(crate) fn add_states(content: Content, states: &mut StateIds) {
 
 /// FaceAttachedHorizontalDirectionalBlock tries every nearest looking direction until it
 /// finds a sturdy attachment face.
-fn place(args: Placement<'_>) -> Option<u32> {
+pub(crate) fn place(args: Placement<'_>) -> Option<u32> {
     let content = *crate::CONTENT.get()?;
     let (sy, cy) = args.yaw.to_radians().sin_cos();
     let (sp, cp) = args.pitch.to_radians().sin_cos();

@@ -1,0 +1,65 @@
+# Placard: exact component matching, one-item ownership, pulse and restart.
+mods target\mods\create.mmc
+start
+expect registered content block create:placard \(48 states\)
+cmd difficulty peaceful
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3002.5 105 3005.5
+wait 3
+cmd fill 2994 97 2994 3008 110 3016 minecraft:air
+cmd fill 2994 97 2994 3008 99 3016 minecraft:stone
+cmd tp tester 3002.5 100 3005.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:placard
+bot hotbar 0
+bot use 3000 99 3004 up
+wait 0.5
+cmd execute if block 3000 100 3004 create:placard[face=floor,powered=false]
+wait 0.5
+expect Test passed
+cmd setblock 2999 100 3004 minecraft:redstone_wire
+cmd setblock 3000 98 3004 minecraft:redstone_lamp
+cmd item replace entity tester hotbar.0 with minecraft:shears[minecraft:damage=5]
+bot use 3000 100 3004 up
+wait 0.5
+cmd data get block 3000 100 3004 Item.components."minecraft:damage"
+cmd clear tester minecraft:shears 0
+wait 0.5
+expect-all block data: 5 && (No items were found|Found 0 matching items)
+# A differently damaged probe does not activate or consume.
+cmd item replace entity tester hotbar.0 with minecraft:shears[minecraft:damage=6]
+bot use 3000 100 3004 up
+wait 0.5
+cmd execute if block 3000 100 3004 create:placard[powered=false] if block 2999 100 3004 minecraft:redstone_wire[power=0]
+cmd clear tester minecraft:shears 0
+wait 0.5
+expect-all Test passed && Found 1 matching item
+cmd tick rate 5
+await 5 Set the target tick rate to 5
+cmd item replace entity tester hotbar.0 with minecraft:shears[minecraft:damage=5]
+bot use 3000 100 3004 up
+wait 0.5
+cmd execute if block 3000 100 3004 create:placard[powered=true] if block 2999 100 3004 minecraft:redstone_wire[power=15] if block 3000 98 3004 minecraft:redstone_lamp[lit=true]
+cmd clear tester minecraft:shears 0
+wait 0.5
+expect-all Test passed && Found 1 matching item
+stop
+start
+botstart tester
+wait 4
+expect \[bot\] joined as tester
+cmd data get block 3000 100 3004 Item.components."minecraft:damage"
+cmd execute if block 3000 100 3004 create:placard[powered=false] if block 2999 100 3004 minecraft:redstone_wire[power=0]
+wait 0.5
+expect-all block data: 5 && Test passed
+cmd setblock 3000 100 3004 minecraft:air
+wait 1
+cmd execute if entity @e[type=item,nbt={Item:{id:"minecraft:shears",count:1,components:{"minecraft:damage":5}}}]
+wait 0.5
+expect Test passed
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop
