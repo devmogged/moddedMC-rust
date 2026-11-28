@@ -85,14 +85,14 @@ distance 6, explosion resistance 100, one bucket per item stack.
 
 ## Gameplay checkpoint (in progress)
 
-The kinetic service is merged. Native stationary motor/alternator/creative source,
+The kinetic service (PR #73) and additive fluid pump SDK (PR #122) are merged. Native stationary motor/alternator/creative source,
 rolling mill, wire graph and connector/spool/relay callbacks, modular accumulator,
 capacitor metadata and stationary Tesla discharge have been implemented. There
-are 248 registered stable block states (1 electrum, 19 electrical, 4 rolling,
-208 wire, 4 accumulator, 12 Tesla). Transient wire rotation is not represented
+are 272 registered stable block states (1 electrum, 19 electrical, 4 rolling,
+208 wire, 4 accumulator, 12 Tesla, 24 electric pump). Transient wire rotation is not represented
 as a Cartesian block-state multiplier; contraption transforms remain unresolved.
 
-Verification: 39 Additions and 194 Create unit tests passed; strict Clippy and
+Verification after rebase onto 94a3f6a9: 41 Additions and 224 Create unit tests passed; strict Clippy and
 gated dev build passed. Both DLLs register after consolidating singleton SDK
 placement callbacks. Full combined startup still fails with stock-client carrier
 exhaustion (issue #67 comment 7242816788), distinct from runtime ID capacity #72.
@@ -103,7 +103,16 @@ four rods and saved output. It exposed missing restored rolling stress; the
 late-registration network reconciliation regression now passes. Diagnostic wire
 v1/v2 demonstrated reciprocal endpoints and survival spool consumption/refund
 through restart; it exposed reversed placement directions, now fixed in code.
-Post-fix live reruns and the accumulator scenario are pending. The independent
+Post-fix diagnostic machine and wire v4 scenarios passed fresh and restart checks.
+Accumulator v5 passed formation, actual FE charging, persistence of 7,500,000 FE,
+and redistribution to three 2,000,000 FE survivors after member removal. The fix
+reads the outgoing entity before removal rather than requiring its changed block
+state to match the old entity. Electric pump diagnostic v1 passed actual Create
+fluid-network transfer, redstone and restart checks. The diagnostic Create copy
+retains real kinetics and fluid networks but omits unrelated registrations; the
+complete Additions package is unchanged. These are not full-pack acceptance.
+The standard packer still hardcodes release builds; gated dev-profile builds and
+fixture packaging with -SkipBuild are used instead. The independent
 biomass pellet now uses the original 6400-tick native fuel component; six
 unconditional processing/smoking recipes and four tags were restored directly
 from the release. Recipe execution and furnace fuel remain to be live-verified.
