@@ -31,6 +31,11 @@ green foliage and red fruit are visible on the port's block carrier.
   position takes precedence over the deferred rope restoration.
 - The released recipes for packing and unpacking the cabbage, tomato and
   onion crates and rice bag, and for turning rice panicles into rice.
+- Flint, iron, diamond, golden and netherite knives with the source tier's
+  attack, tool, durability and repair components. Their crafting, smithing and
+  recycling recipes come from the released datapack. Breaking a ripe rice
+  panicle with a knife yields one rice and one straw. Breaking it by hand
+  yields the rice panicle.
 - Original block models, textures, loot tables and axe mineability tags.
 - Thirteen original vanilla-format recipes: three vanilla-crop crates and
   their unpacking recipes; canvas, book, painting and scaffolding from canvas;
@@ -79,12 +84,14 @@ recorded nutrition and saturation modifiers into 26.3 food components.
 ## Remaining behavior
 
 Wild crop acquisition, rope connections, bell ringing, reeling and rope
-configuration remain open. Straw harvesting, bark extraction, cooking,
-prepared foods, tools, decorations and most loot are still missing.
+configuration remain open. Straw harvesting from vanilla plants, knife
+carving and knockback, bark extraction, cooking, prepared foods, decorations
+and most loot are still missing.
 The original 1.3.4 NeoForge server confirmed mature onions, cabbages,
 rice and rooted tomatoes, including the rice panicle's light threshold.
 Run `tests/scenarios/farmersdelight-crop-growth.txt` to exercise the port's
 planting, growth, harvesting and persistence on the 26.3 server. Run
 `tests/scenarios/farmersdelight-tomato-ropes.txt` for vertical rope
 placement, bone meal, hanging fruit, and restart persistence. See
-`docs/ws/buja.md` for the earlier milestones.
+`tests/scenarios/farmersdelight-knives-straw.txt` for knife crafting, durability,
+rice harvest and rope crafting, and `docs/ws/buja.md` for the earlier milestones.
