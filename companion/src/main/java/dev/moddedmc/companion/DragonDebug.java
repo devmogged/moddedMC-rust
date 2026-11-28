@@ -1,5 +1,6 @@
 package dev.moddedmc.companion;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.google.gson.*;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -18,7 +19,6 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.lwjgl.glfw.GLFW;
 
 /** Optional native AI diagnostic HUD and world gizmos. */
 public final class DragonDebug {
@@ -65,7 +65,7 @@ public final class DragonDebug {
             tick++;
             if (tick >= deadline) clear();
             boxes.removeIf(box -> tick >= box.deadline);
-            boolean down = GLFW.glfwGetKey(client.getWindow().handle(), GLFW.GLFW_KEY_F7) == GLFW.GLFW_PRESS;
+            boolean down = InputConstants.isKeyDown(InputConstants.KEY_F7);
             if (down && !pressed && client.gui.screen() == null) {
                 abilityEnabled = !abilityEnabled;
                 if (!abilityEnabled) boxes.clear();
@@ -222,9 +222,8 @@ public final class DragonDebug {
     public static boolean scroll(double delta) {
         var client=Minecraft.getInstance();
         if (brain == null || delta == 0 || client.player == null || client.gui.screen()!=null) return false;
-        long window=client.getWindow().handle();
-        if (GLFW.glfwGetKey(window,GLFW.GLFW_KEY_LEFT_SHIFT)!=GLFW.GLFW_PRESS
-            && GLFW.glfwGetKey(window,GLFW.GLFW_KEY_RIGHT_SHIFT)!=GLFW.GLFW_PRESS) return false;
+        if (!InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)
+            && !InputConstants.isKeyDown(InputConstants.KEY_RSHIFT)) return false;
         if (!client.player.getMainHandItem().is(net.minecraft.world.item.Items.DEBUG_STICK)
             && !client.player.getOffhandItem().is(net.minecraft.world.item.Items.DEBUG_STICK)) return false;
         int chunks=Math.max(1,(pageLines().size()+capacity-1)/capacity);

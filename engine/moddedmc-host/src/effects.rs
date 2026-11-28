@@ -124,13 +124,13 @@ impl Shake {
         }
     }
 
-    fn payload(&self, uuid: Uuid) -> Vec<u8> {
+    fn payload(&self, uuid: Uuid) -> Option<Vec<u8>> {
         serde_json::to_vec(&serde_json::json!({
             "entity": self.entity, "uuid": uuid.to_string(),
             "radius": self.radius, "intensity": self.amount, "hold": self.hold,
             "held": self.held, "decay": self.decay, "snapshot": true,
         }))
-        .expect("finite screen shake state")
+        .ok()
     }
 }
 
@@ -210,13 +210,16 @@ fn tick_shakes(time: u64) {
             {
                 continue;
             }
-            current.insert(id);
             if !shake.viewers.contains(&id) {
+                let Some(payload) = shake.payload(*uuid) else {
+                    continue;
+                };
                 player.try_send_client_packet(&CCustomPayload::new(
                     "moddedmc:screen_shake",
-                    &shake.payload(*uuid),
+                    &payload,
                 ));
             }
+            current.insert(id);
         }
         shake.viewers = current;
         true
@@ -1089,7 +1092,9 @@ unsafe extern "C" fn screen_shake(
         })
         .map(|player| player.entity_id())
         .collect();
-    let payload = shake.payload(source.entity_uuid);
+    let Some(payload) = shake.payload(source.entity_uuid) else {
+        return false;
+    };
     if intensity == 0.0 {
         shakes.remove(&key);
     }
