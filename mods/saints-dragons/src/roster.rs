@@ -361,6 +361,12 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 1,
                 goal_control::MOVE | goal_control::LOOK,
             )))
+            .chain(crate::swim_route::escape_supported(species.name).then_some((
+                crate::swim_route::ESCAPE, 0, goal_control::MOVE | goal_control::LOOK,
+            )))
+            .chain((species.name == "varasuchus").then_some((
+                crate::swim_route::SWIM_IDLE, 2, goal_control::MOVE | goal_control::LOOK,
+            )))
             .chain(crate::family::speed(species.name).is_some().then_some((
                 crate::family::GOAL,
                 2,

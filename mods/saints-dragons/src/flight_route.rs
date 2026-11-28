@@ -444,9 +444,11 @@ struct Request {
     touched: u64,
     submitted: u64,
     swarm: bool,
+    swim: bool,
     search: Option<Search>,
     route: Option<Route>,
     cells: HashMap<Pos, Option<Box<[CollisionBox]>>>,
+    water: HashMap<Pos, bool>,
     sweeps: HashMap<[u64; 6], bool>,
 }
 #[derive(Default)]
@@ -469,8 +471,17 @@ pub fn forget(id: i32) {
 /// Request or consume a route. Until a result arrives, the caller retains its short
 /// local collision guard. A missing or exhausted partial route never authorizes motion.
 pub fn waypoint(world: World<'_>, mob: Entity<'_>, at: Point, target: Point, swarm: bool) -> Point {
+    route_waypoint(world, mob, at, target, swarm, false)
+}
+
+/// Water routes use the same bounded search queue, but never cross a dry route cell.
+pub fn swim_waypoint(world: World<'_>, mob: Entity<'_>, at: Point, target: Point) -> Point {
+    route_waypoint(world, mob, at, target, false, true)
+}
+
+fn route_waypoint(world: World<'_>, mob: Entity<'_>, at: Point, target: Point, swarm: bool, swim: bool) -> Point {
     let (Some(dimension), Some(body)) = (world.dimension_id(), mob.body()) else {
-        return target;
+        return if swim { at } else { target };
     };
     let id = mob.id();
     let now = tick_count();
@@ -478,6 +489,7 @@ pub fn waypoint(world: World<'_>, mob: Entity<'_>, at: Point, target: Point, swa
     let replace = planner.requests.get(&id).is_none_or(|r| {
         r.dimension != dimension
             || r.swarm != swarm
+            || r.swim != swim
             || (r.search.is_none()
                 && now.saturating_sub(r.submitted) >= 8
                 && distance(r.target, target) > if swarm { 1.0 } else { 4.0 })
@@ -517,9 +529,11 @@ pub fn waypoint(world: World<'_>, mob: Entity<'_>, at: Point, target: Point, swa
                     touched: now,
                     submitted: now,
                     swarm,
+                    swim,
                     search: Some(Search::new(at, target, bounds, height)),
                     route: None,
                     cells: HashMap::new(),
+                    water: HashMap::new(),
                     sweeps: HashMap::new(),
                 },
             );
@@ -528,13 +542,16 @@ pub fn waypoint(world: World<'_>, mob: Entity<'_>, at: Point, target: Point, swa
         }
     }
     let Some(request) = planner.requests.get_mut(&id) else {
-        return target;
+        return if swim { at } else { target };
     };
+    if request.dimension != dimension || request.swim != swim || request.swarm != swarm {
+        return if swim { at } else { target };
+    }
     request.touched = now;
     let Some(route) = request.route.as_mut() else {
-        return target;
+        return if swim { at } else { target };
     };
-    if route.direct && route.reached {
+    if route.direct && route.reached && !swim {
         return target;
     }
     let arrival = if swarm { 0.6 } else { 0.8 };
@@ -549,7 +566,7 @@ pub fn waypoint(world: World<'_>, mob: Entity<'_>, at: Point, target: Point, swa
         .points
         .front()
         .copied()
-        .unwrap_or(if route.reached { target } else { at })
+        .unwrap_or(if route.reached && !swim { target } else { at })
 }
 
 /// Reject a stale result when the immediate movement is obstructed; leave a pending
@@ -574,7 +591,9 @@ pub fn tick(world: World<'_>, now: u64) {
     };
     let mut planner = PLANNER.lock().unwrap_or_else(PoisonError::into_inner);
     let mut pellucida = None;
-    advance(&mut planner, dimension, now, TICK_LIMITS, |pos, swarm| {
+    advance(&mut planner, dimension, now, TICK_LIMITS, |pos| {
+        world.fluid_id(pos).is_some_and(|f| f.ends_with("water"))
+    }, |pos, swarm| {
         world.collision_shape(pos).map(|shapes| {
             if !shapes.is_empty()
                 && swarm
@@ -601,6 +620,7 @@ fn advance(
     dimension: &str,
     now: u64,
     limits: TickLimits,
+    mut read_water: impl FnMut(Pos) -> bool,
     mut read_shapes: impl FnMut(Pos, bool) -> Option<Box<[CollisionBox]>>,
 ) {
     if planner.tick != now {
@@ -645,6 +665,7 @@ fn advance(
         let Some(search) = r.search.as_mut() else {
             continue;
         };
+        let search_bounds = search.bounds;
         let result = search.step(&mut |b, movement| {
             let sweep_key = std::array::from_fn(|i| {
                 if i < 3 {
@@ -658,6 +679,26 @@ fn advance(
             }
             if Instant::now() >= deadline {
                 return Err(());
+            }
+            if r.swim {
+                // Sample the path's feet anchor at half-block intervals, including both ends.
+                // The body itself is swept against real collision shapes below.
+                let start = std::array::from_fn(|i| b.min[i] - search_bounds.min[i]);
+                let steps = (length_squared(movement).sqrt() * 2.0).ceil().max(1.0) as usize;
+                for i in 0..=steps {
+                    let pos = cell(add(start, scale(movement, i as f64 / steps as f64)));
+                    if let std::collections::hash_map::Entry::Vacant(entry) = r.water.entry(pos) {
+                        if reads >= limits.cell_reads || Instant::now() >= deadline {
+                            return Err(());
+                        }
+                        reads += 1;
+                        entry.insert(read_water(pos));
+                    }
+                    if !r.water[&pos] {
+                        r.sweeps.insert(sweep_key, false);
+                        return Ok(false);
+                    }
+                }
             }
             let ok = sweep(b, movement, |pos, b, movement| {
                 if let std::collections::hash_map::Entry::Vacant(entry) = r.cells.entry(pos) {
@@ -678,6 +719,7 @@ fn advance(
             r.route = Some(route);
             r.search = None;
             r.cells = HashMap::new();
+            r.water = HashMap::new();
             r.sweeps = HashMap::new();
         } else {
             planner.queue.push_back(id);
@@ -724,9 +766,11 @@ mod tests {
                     touched: 0,
                     submitted: 0,
                     swarm: false,
+                    swim: false,
                     search: Some(Search::new(origin, target, bounds, (-64, 320))),
                     route: None,
                     cells: HashMap::new(),
+                    water: HashMap::new(),
                     sweeps: HashMap::new(),
                 },
             );
@@ -738,7 +782,7 @@ mod tests {
                 r.touched = now;
             }
             let start = Instant::now();
-            advance(&mut planner, dimension, now, limits, |pos, _| {
+            advance(&mut planner, dimension, now, limits, |_| true, |pos, _| {
                 let solid = pos.x == 18 && (5..=12).contains(&pos.y);
                 Some(if solid {
                     vec![CollisionBox {

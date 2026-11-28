@@ -1174,14 +1174,8 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             });
             let stop = if prey && !in_water { 1.45 } else { 5.0 };
             if gap > stop {
-                if in_water {
-                    let length = dist(p, view.position).max(0.01);
-                    mob.change(&EntityChange {
-                        mask: SET_MOTION,
-                        motion: delta.map(|d| d / length * 0.30),
-                        ..EntityChange::default()
-                    });
-                } else if now.is_multiple_of(5) || !ai.navigating(mob) {
+                if !crate::swim_route::chase(world, mob, view, p, 0.30 * 1.45)
+                    && (now.is_multiple_of(5) || !ai.navigating(mob)) {
                     ai.walk_to(mob, p, 1.5);
                 }
             } else {

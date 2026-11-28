@@ -52,6 +52,7 @@ mod spawners;
 mod spawns;
 mod stun;
 mod swarm;
+mod swim_route;
 mod taming;
 mod venom_arrow;
 mod vfx;
@@ -309,6 +310,7 @@ impl Mod for SaintsDragons {
                 0,
                 goal_control::MOVE | goal_control::LOOK | goal_control::JUMP,
             ),
+            (swim_route::ESCAPE, 0, goal_control::MOVE | goal_control::LOOK),
             (
                 combat::GROUND_COMBAT,
                 1,
