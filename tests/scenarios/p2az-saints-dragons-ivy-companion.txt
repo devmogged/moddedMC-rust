@@ -472,6 +472,7 @@ await 5 following entity data: (?!.*minecraft:night_vision)(?=.*minecraft:regene
 # for it to expire naturally (effect clear currently accepts only players).
 await-cmd 65 following entity data: \[(?!.*minecraft:regeneration).*\] && data get entity @e[tag=ivy_probe,limit=1] active_effects
 cmd damage @e[tag=ivy_probe,limit=1] 100 minecraft:generic
+await-cmd 5 following entity data: 1(?:\.0)?f && data get entity @e[tag=ivy_probe,limit=1] Health
 await-cmd 5 following entity data: 1b && data get entity @e[tag=ivy_probe,limit=1] data."saintsdragons:ivy_downed".Downed
 reject (?i)panic|panicked
 bot quit
