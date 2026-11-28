@@ -17,55 +17,61 @@ cmd time set midnight
 wait 4
 
 cmd cindervane spawn 1025 120 1025
-cmd summon minecraft:iron_golem 1025.5 120 1028.25 {NoAI:1b}
-wait 3
+await 10 spawned
+cmd summon minecraft:iron_golem 1025.5 120 1028.25 {NoAI:1b,Tags:["combat_target"]}
+await 10 Summoned new Iron Golem
+wait 0.5
 cmd tp @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] 1025.5 120 1025.5 0 0
 wait 0.25
-cmd damage @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] 1 minecraft:mob_attack by @e[type=minecraft:iron_golem,limit=1]
+cmd damage @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] 1 minecraft:mob_attack by @e[type=minecraft:iron_golem,tag=combat_target,sort=nearest,limit=1]
 wait 0.6
 cmd cindervane find 1025 120 1025
 wait 0.9
-cmd data get entity @e[type=minecraft:iron_golem,limit=1] Health
+cmd data get entity @e[type=minecraft:iron_golem,tag=combat_target,sort=nearest,limit=1] Health
 wait 0.5
 expect attack=double-bite fire=active
 expect Iron Golem has the following entity data: (?:[0-9]{1,2})(?:\.[0-9]+)?f
 cmd damage @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] 1000 minecraft:generic
-cmd kill @e[type=minecraft:iron_golem,limit=1]
+cmd kill @e[type=minecraft:iron_golem,tag=combat_target,sort=nearest,limit=1]
 wait 2
 
 cmd cindervane spawn 1025 120 1025
-cmd summon minecraft:iron_golem 1025.5 120 1033.25 {NoAI:1b}
-wait 3
+await 10 spawned
+cmd summon minecraft:iron_golem 1025.5 120 1033.25 {NoAI:1b,Tags:["combat_target"]}
+await 10 Summoned new Iron Golem
+wait 0.5
 cmd tp @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] 1025.5 120 1025.5 0 0
 wait 0.25
-cmd damage @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] 1 minecraft:mob_attack by @e[type=minecraft:iron_golem,limit=1]
+cmd damage @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] 1 minecraft:mob_attack by @e[type=minecraft:iron_golem,tag=combat_target,sort=nearest,limit=1]
 wait 0.8
 cmd cindervane find 1025 120 1025
 wait 1.3
-cmd data get entity @e[type=minecraft:iron_golem,limit=1] Health
+cmd data get entity @e[type=minecraft:iron_golem,tag=combat_target,sort=nearest,limit=1] Health
 wait 0.5
 expect attack=slash-grab
 expect Iron Golem has the following entity data: (?:[0-9]{1,2})(?:\.[0-9]+)?f
 cmd damage @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] 1000 minecraft:generic
-cmd kill @e[type=minecraft:iron_golem,limit=1]
+cmd kill @e[type=minecraft:iron_golem,tag=combat_target,sort=nearest,limit=1]
 wait 2
 
 cmd cindervane spawn 1025 120 1025
-cmd summon minecraft:iron_golem 1025.5 120 1046.5 {NoAI:1b}
-wait 3
+await 10 spawned
+cmd summon minecraft:iron_golem 1025.5 120 1046.5 {NoAI:1b,Tags:["combat_target"]}
+await 10 Summoned new Iron Golem
+wait 0.5
 cmd tp @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] 1025.5 120 1025.5 0 0
 wait 0.25
-cmd damage @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] 1 minecraft:mob_attack by @e[type=minecraft:iron_golem,limit=1]
+cmd damage @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] 1 minecraft:mob_attack by @e[type=minecraft:iron_golem,tag=combat_target,sort=nearest,limit=1]
 wait 1
 cmd cindervane find 1025 120 1025
 wait 0.5
 expect attack=magma-volley
 wait 3
-cmd data get entity @e[type=minecraft:iron_golem,limit=1] Health
+cmd data get entity @e[type=minecraft:iron_golem,tag=combat_target,sort=nearest,limit=1] Health
 wait 0.5
 expect Iron Golem has the following entity data: (?:[0-9]{1,2})(?:\.[0-9]+)?f
 cmd damage @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] 1000 minecraft:generic
-cmd kill @e[type=minecraft:iron_golem,limit=1]
+cmd kill @e[type=minecraft:iron_golem,tag=combat_target,sort=nearest,limit=1]
 wait 2
 
 reject (?i)panic|panicked
