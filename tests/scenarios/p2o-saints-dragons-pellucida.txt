@@ -6,6 +6,7 @@ botstart tester
 wait 2
 expect \[bot\] fetched content resource pack
 cmd op tester
+cmd gamemode survival tester
 cmd tp tester 1025.5 105 1025.5
 cmd forceload add 1025 1025
 wait 3
@@ -27,11 +28,7 @@ wait 0.5
 expect Test passed
 cmd item replace entity tester hotbar.0 with minecraft:air
 bot dig start 1025 105 1027 up
-wait 2
-bot dig finish
-wait 1
-cmd data get entity @e[type=minecraft:item,x=1025,y=105,z=1027,distance=..3,limit=1] Item.id
-wait 0.5
-expect has the following entity data:.*saintsdragons:draconian_pellucida
+await-cmd 5 Test passed && execute if block 1025 105 1027 minecraft:air
+await-cmd 5 has the following entity data: "saintsdragons:draconian_pellucida" && data get entity @e[type=minecraft:item,x=1025,y=105,z=1027,distance=..3,nbt={Item:{id:"saintsdragons:draconian_pellucida"}},limit=1] Item.id
 bot quit
 stop
