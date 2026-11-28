@@ -522,7 +522,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, drop_damage_loot), 560);
         assert_eq!(offset_of!(EntitiesV1, previous_position), 568);
         assert_eq!(offset_of!(EntitiesV1, on_damage_observed), 576);
-        assert_eq!(size_of::<EntitiesV1>(), 584);
+        assert_eq!(offset_of!(EntitiesV1, on_damage_rejected), 584);
+        assert_eq!(size_of::<EntitiesV1>(), 592);
         assert_eq!(offset_of!(PlayerFallState, movement), 8);
         assert_eq!(size_of::<PlayerFallState>(), 32);
         assert_eq!(offset_of!(InteractionV1, on_vanilla_use_on_block), 104);
@@ -1291,6 +1292,9 @@ pub struct EntitiesV1 {
     pub previous_position: unsafe extern "C" fn(entity: EntityRef, out: *mut Vec3) -> bool,
     pub on_damage_observed:
         unsafe extern "C" fn(reg: Reg, kind: Str, callback: DamageObservedFn) -> i32,
+    /// Observe a native living hit returning false, with the original source.
+    pub on_damage_rejected:
+        unsafe extern "C" fn(reg: Reg, kind: Str, callback: DamageRejectedFn) -> i32,
 }
 
 #[repr(C)]
@@ -1306,6 +1310,7 @@ pub struct NavigationState {
 /// Original hit amount after pre-hit overrides, health loss and absorbed damage.
 pub type DamageAcceptedFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32, f32, f32);
 pub type DamageObservedFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
+pub type DamageRejectedFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
 
 /// Saved stack NBT, and the damage-type registry key or "despawn".
 pub type ItemDestroyedFn = unsafe extern "C" fn(WorldRef, Str, Str);
@@ -1726,7 +1731,12 @@ pub struct EffectsV1 {
         hold: u32,
         decay: f32,
     ) -> bool,
+    /// Bind native ammunition lifecycle callbacks after ArrowAmmoV1::bind.
+    pub arrow_lifecycle: unsafe extern "C" fn(Reg, Str, ArrowTickFn, ArrowImpactFn) -> i32,
 }
+
+pub type ArrowTickFn = unsafe extern "C" fn(WorldRef, EntityRef, bool);
+pub type ArrowImpactFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef) -> bool;
 
 /// A pending mob effect, before it is stored or applied.
 pub type EffectCallback = unsafe extern "C" fn(
@@ -1761,7 +1771,8 @@ fn effects_v1_layout() {
     assert_eq!(offset_of!(EffectsV1, has_effect), 144);
     assert_eq!(offset_of!(EffectsV1, camera_impulse), 152);
     assert_eq!(offset_of!(EffectsV1, screen_shake), 160);
-    assert_eq!(size_of::<EffectsV1>(), 168);
+    assert_eq!(offset_of!(EffectsV1, arrow_lifecycle), 168);
+    assert_eq!(size_of::<EffectsV1>(), 176);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
     assert_eq!(offset_of!(ParticleOptions, block_state), 20);

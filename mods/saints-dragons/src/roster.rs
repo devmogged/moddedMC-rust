@@ -333,6 +333,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         }
         if species.name == crate::ivy::SPECIES {
             ai.on_heal(registry, &kind, crate::ivy::heal)?;
+            crate::ENTITIES.get().ok_or(missing)?.on_damage_rejected(registry, &kind, crate::ivy::damage_rejected)?;
         }
         if stun {
             ai.add_goal(

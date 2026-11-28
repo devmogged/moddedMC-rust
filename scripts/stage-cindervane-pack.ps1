@@ -42,7 +42,8 @@ if ($AllDragons) {
         @{ name = 'amethyst_pillar'; path = 'objects/stegonaut/amethyst_pillar'; clip = 'animation.amethyst_pillar_emerge' },
         @{ name = 'cindervane_fireball'; path = 'objects/shared/fireball/fireball_stage_1'; clip = '' },
         @{ name = 'volitans_poison_orb'; path = 'objects/volitans/volitans_poison_orb'; clip = 'spin' },
-        @{ name = 'volitans_spine'; path = 'objects/volitans/volitans_spine'; clip = 'volitans_spine' }
+        @{ name = 'volitans_spine'; path = 'objects/volitans/volitans_spine'; clip = 'volitans_spine' },
+        @{ name = 'arrow_of_venom'; path = 'objects/volitans/arrow_of_venom'; clip = 'idle' }
     )) {
         $path = $effect.path
         $copies["$assets/geo/$path.geo.json"] = "$assets/geckolib/models/$path.geo.json"
@@ -53,7 +54,7 @@ if ($AllDragons) {
             animations = "saintsdragons:$path"
             texture = "saintsdragons:textures/$path.png"
             clip = $effect.clip
-            yaw_offset = 180
+            yaw_offset = $(if ($effect.name -eq 'arrow_of_venom') { 0 } else { 180 })
             transition_ticks = $(if ($effect.name -eq 'amethyst_pillar') { 1 } else { 0 })
             author = 'Leon Saint'
         } | ConvertTo-Json -Compress
@@ -454,6 +455,12 @@ try {
                             $bytes = $encoding.GetBytes($nbt)
                             $gzip = [IO.Compression.GZipStream]::new($writer, [IO.Compression.CompressionMode]::Compress, $true)
                             try { $gzip.Write($bytes, 0, $bytes.Length) } finally { $gzip.Dispose() }
+                        } elseif ($path -eq "$assets/animations/objects/volitans/arrow_of_venom.animation.json") {
+                            $text = [IO.StreamReader]::new($reader)
+                            try { $json = $text.ReadToEnd() | ConvertFrom-Json } finally { $text.Dispose() }
+                            $json.animations | Add-Member -NotePropertyName idle -NotePropertyValue @{ loop = $true; animation_length = 1; bones = @{} }
+                            $bytes = [Text.Encoding]::UTF8.GetBytes(($json | ConvertTo-Json -Depth 100 -Compress))
+                            $writer.Write($bytes, 0, $bytes.Length)
                         } elseif ($entry.Length -gt 8MB -and $path.EndsWith('.animation.json')) {
                             # Remove JSON whitespace outside strings while preserving every token.
                             $text = [IO.StreamReader]::new($reader)

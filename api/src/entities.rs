@@ -63,6 +63,7 @@ pub enum EntitiesExtension {
     DamageLoot,
     PreviousPosition,
     DamageObserved,
+    DamageRejected,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -104,6 +105,22 @@ unsafe extern "C" fn damage_observed(world: abi::WorldRef, entity: abi::EntityRe
     guard("damage observed", (), || {
         if let (Some(world), Some(entity), Some(callback)) =
             (World::borrowed(world), Entity::borrowed(entity), DAMAGE_OBSERVED.get())
+        {
+            // SAFETY: the host borrows the kind for this callback.
+            callback(world, entity, unsafe { kind.str() }, amount);
+        }
+    });
+}
+
+type DamageRejected = fn(World<'_>, Entity<'_>, &str, f32);
+static DAMAGE_REJECTED: OnceLock<DamageRejected> = OnceLock::new();
+
+unsafe extern "C" fn damage_rejected(
+    world: abi::WorldRef, entity: abi::EntityRef, kind: abi::Str, amount: f32,
+) {
+    guard("damage rejected", (), || {
+        if let (Some(world), Some(entity), Some(callback)) =
+            (World::borrowed(world), Entity::borrowed(entity), DAMAGE_REJECTED.get())
         {
             // SAFETY: the host borrows the kind for this callback.
             callback(world, entity, unsafe { kind.str() }, amount);
@@ -178,6 +195,22 @@ impl Entities {
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).on_damage_observed).read())(
                 reg.reg, abi::Str::new(kind.as_bytes()), damage_observed)
+        })
+    }
+
+    pub fn on_damage_rejected(
+        self, reg: &mut Registry<'_>, kind: &str, callback: DamageRejected,
+    ) -> Result<(), RegistrationError> {
+        let api = self.0.upto(std::mem::offset_of!(abi::EntitiesV1, on_damage_rejected))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let first = DAMAGE_REJECTED.get_or_init(|| callback);
+        if !std::ptr::fn_addr_eq(*first, callback) {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: registration and kind are borrowed, table prefix checked.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_damage_rejected).read())(
+                reg.reg, abi::Str::new(kind.as_bytes()), damage_rejected)
         })
     }
 
@@ -388,6 +421,10 @@ impl Entities {
             EntitiesExtension::DamageObserved => (
                 std::mem::offset_of!(abi::EntitiesV1, on_damage_observed),
                 "moddedmc:entities.on_damage_observed",
+            ),
+            EntitiesExtension::DamageRejected => (
+                std::mem::offset_of!(abi::EntitiesV1, on_damage_rejected),
+                "moddedmc:entities.on_damage_rejected",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {

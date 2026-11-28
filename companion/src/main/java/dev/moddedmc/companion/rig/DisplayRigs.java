@@ -64,6 +64,24 @@ public final class DisplayRigs {
 
     private DisplayRigs() {}
 
+    /** Suppress a projectile carrier only while its released rig is available and tracked. */
+    public static boolean hasProjectileRig(Entity carrier) {
+        var level = Minecraft.getInstance().level;
+        if (level == null) return false;
+        refresh();
+        for (Entity entity : level.entitiesForRendering()) {
+            if (!(entity instanceof ItemDisplay display) || display.itemRenderState() == null) continue;
+            var stack = display.itemRenderState().itemStack();
+            var model = stack.get(DataComponents.ITEM_MODEL);
+            if (model == null || !rigs.containsKey(model)) continue;
+            var data = stack.get(DataComponents.CUSTOM_DATA);
+            if (data != null && data.copyTag().getIntOr("moddedmc:rig_mount", -1) == carrier.getId()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static RigFrame extract(ItemDisplay display, int light, float delta) {
         var itemState = display.itemRenderState();
         if (itemState == null) return null;

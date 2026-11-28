@@ -1,6 +1,5 @@
 //! Ivy's released dialogue tree, recruited ownership, and plushie recall.
 use std::{
-    cell::Cell,
     collections::{HashMap, HashSet},
     sync::{
         LazyLock, Mutex, OnceLock, PoisonError,
@@ -13,12 +12,11 @@ use moddedmc_api::{
     InterfaceUnavailable, Menu, MenuButton, Player, RegistrationError, Registry,
     content::World,
     effects::SOUND_NEUTRAL,
-    entities::{ENTITY_ALIVE, Entity, EntityBody, EntityChange, SET_MOTION},
+    entities::{ENTITY_ALIVE, Entity, EntityChange, SET_MOTION},
     interaction::{UseItem, UseMob, UseResult},
     inventory_menu::{self, Access, Change, MenuKind, Validated, Validity, ValiditySlots},
     items::{Item, ItemDefaults},
     mob_ai::goal_phase,
-    mobs::ProjectileStep,
     saved_data::{self, Key, SavedData},
 };
 use serde::{Deserialize, Serialize};
@@ -1248,33 +1246,8 @@ pub fn heal(_world: World<'_>, ivy: Entity<'_>, amount: f32) -> bool {
 
 pub fn hurt(world: World<'_>, ivy: Entity<'_>, damage_type: &str, amount: f32) -> bool {
     let mut state = downed_state(ivy);
-    if !state.active()
-        && let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get())
-        && let Some((causing, _)) = ai.damage_source()
-    {
-        entities.with_entity(world, causing, |attacker| {
-            if !enemy(world, ivy, attacker)
-                && attacker
-                    .view()
-                    .is_some_and(|v| v.kind & moddedmc_api::entities::ENTITY_LIVING != 0)
-            {
-                if ai.target(ivy) == Some(causing) {
-                    ai.set_target(world, ivy, None);
-                }
-                if ai
-                    .target(ivy)
-                    .is_none_or(|id| target_position(world, ivy, id).is_none())
-                {
-                    let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
-                    if let Some(fight) = states.get_mut(&ivy.id()) {
-                        fight.move_ = None;
-                        fight.retreat = None;
-                        fight.stance = false;
-                        fight.target = None;
-                    }
-                }
-            }
-        });
+    if !state.downed {
+        return !reactive_hurt(world, ivy, amount);
     }
     if !state.downed
         || matches!(
@@ -1644,17 +1617,6 @@ pub fn hurt_final(
 ) -> f32 {
     if !downed_state(ivy).downed {
         wear_armor(world, ivy, damage_type, amount);
-    }
-    if amount > 0.0
-        && !downed_state(ivy).active()
-        && let Some((causing, _)) = MOB_AI.get().and_then(|ai| ai.damage_source())
-        && let Some(entities) = ENTITIES.get()
-    {
-        entities.with_entity(world, causing, |attacker| {
-            if taming::is_owner(ivy, attacker) {
-                chatter_speak(world, ivy, "owner_hurt", Some(attacker), 90, 120);
-            }
-        });
     }
     if !lethal
         || matches!(
@@ -2079,7 +2041,6 @@ struct Fight {
     retreat_ready: u64,
     projectile_ready: u64,
     projectile_punish_until: u64,
-    projectiles: Vec<VenomShot>,
     owner_synced: bool,
     target: Option<i32>,
     start: u64,
@@ -2087,6 +2048,9 @@ struct Fight {
     hook_ready: u64,
     combo_ready: u64,
     dash_ready: u64,
+    dodge_ready: u64,
+    dodging: bool,
+    committed_pillager: Option<i32>,
     commit_ready: u64,
     dash_read: DashRead,
     move_: Option<Move>,
@@ -2111,12 +2075,6 @@ const THROW: [Move; 2] = [
         cooldown: 100,
     },
 ];
-
-struct VenomShot {
-    id: i32,
-    velocity: [f64; 3],
-    age: u32,
-}
 
 fn visible_target(world: World<'_>, ivy: Entity<'_>, target: Entity<'_>) -> bool {
     let eye = |entity: Entity<'_>| {
@@ -2160,9 +2118,9 @@ fn can_throw(
 
 /// IvyCombatBrain.throwVenomArrowAtTarget: two arrows, predict four ticks of
 /// horizontal movement, use the arrow's released velocity multiplier.
-fn throw_venom(world: World<'_>, ivy: Entity<'_>, id: i32, state: &mut Fight) {
-    let (Some(entities), Some(mobs), Some(view), Some(body)) =
-        (ENTITIES.get(), MOBS.get(), ivy.view(), ivy.body())
+fn throw_venom(world: World<'_>, ivy: Entity<'_>, id: i32) {
+    let (Some(entities), Some(view), Some(body)) =
+        (ENTITIES.get(), ivy.view(), ivy.body())
     else {
         return;
     };
@@ -2214,7 +2172,7 @@ fn throw_venom(world: World<'_>, ivy: Entity<'_>, id: i32, state: &mut Fight) {
         return;
     };
     let Some(projectile) =
-        mobs.spawn_controlled_projectile(world, "minecraft:arrow", ivy.id(), origin, velocity)
+        entities.spawn_projectile(world, crate::venom_arrow::ID, ivy.id(), None, origin, velocity)
     else {
         return;
     };
@@ -2224,122 +2182,6 @@ fn throw_venom(world: World<'_>, ivy: Entity<'_>, id: i32, state: &mut Fight) {
         entities.with_entity(world, projectile, |arrow| arrow.discard());
         return;
     }
-    state.projectiles.push(VenomShot {
-        id: projectile,
-        velocity,
-        age: 0,
-    });
-}
-
-// Same entry-plane test and 0.3 expansion used by the host trace. The v1
-// projectile result returns only position/kind, so remember the nearest
-// candidate during its synchronous filter call.
-fn projectile_entry(from: [f64; 3], delta: [f64; 3], body: EntityBody) -> Option<f64> {
-    let min = body.min.map(|x| x - 0.3);
-    let max = body.max.map(|x| x + 0.3);
-    let mut scale = 1.0;
-    let mut hit = false;
-    for axis in 0..3 {
-        if delta[axis].abs() <= 1.0e-7 {
-            continue;
-        }
-        let plane = if delta[axis] > 0.0 {
-            min[axis]
-        } else {
-            max[axis]
-        };
-        let s = (plane - from[axis]) / delta[axis];
-        if s <= 0.0 || s >= scale {
-            continue;
-        }
-        if (0..3).filter(|&i| i != axis).all(|i| {
-            let p = from[i] + s * delta[i];
-            min[i] - 1.0e-7 < p && p < max[i] + 1.0e-7
-        }) {
-            scale = s;
-            hit = true;
-        }
-    }
-    hit.then_some(scale)
-}
-
-fn tick_venom(world: World<'_>, ivy: Entity<'_>) {
-    let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
-        return;
-    };
-    let mut shots = {
-        let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
-        std::mem::take(&mut states.entry(ivy.id()).or_default().projectiles)
-    };
-    shots.retain_mut(|shot| {
-        entities
-            .with_entity(world, shot.id, |arrow| {
-                if arrow.projectile_owner() != Some(ivy.id())
-                    || arrow.type_id().trim_start_matches("minecraft:") != "arrow"
-                {
-                    return false;
-                }
-                let Some(view) = arrow.view() else {
-                    return false;
-                };
-                let nearest = Cell::new(None::<(f64, i32)>);
-                let hit = mobs.step_controlled_projectile(arrow, shot.velocity, |candidate| {
-                    if candidate.id() == ivy.id() {
-                        return false;
-                    }
-                    if let Some(s) = candidate
-                        .body()
-                        .and_then(|b| projectile_entry(view.position, shot.velocity, b))
-                        && nearest.get().is_none_or(|(old, _)| s < old)
-                    {
-                        nearest.set(Some((s, candidate.id())));
-                    }
-                    true
-                });
-                match hit {
-                    Some(ProjectileStep::Entity(_)) => {
-                        if let Some((_, target)) = nearest.get() {
-                            entities.with_entity(world, target, |target| {
-                                // A friendly collision discards the arrow without damage or poison.
-                                if enemy(world, ivy, target) {
-                                    let damage =
-                                        (flight::length_squared(shot.velocity).sqrt() * 2.0).ceil()
-                                            as f32;
-                                    if mobs.hurt_from(target, arrow, ivy, "minecraft:arrow", damage)
-                                        == Some(true)
-                                    {
-                                        crate::venom_arrow::apply_venom(target);
-                                    }
-                                }
-                            });
-                        }
-                    }
-                    Some(ProjectileStep::Miss(position)) if shot.age < 200 => {
-                        shot.age += 1;
-                        let water = matches!(
-                            world.fluid_id(flight::cell(position)).as_deref(),
-                            Some("minecraft:water" | "minecraft:flowing_water")
-                        );
-                        if !water {
-                            shot.velocity = shot.velocity.map(|x| x * 0.99);
-                        }
-                        shot.velocity[1] -= 0.05;
-                        return true;
-                    }
-                    _ => {}
-                }
-                arrow.discard();
-                false
-            })
-            .unwrap_or(false)
-    });
-    FIGHTS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .entry(ivy.id())
-        .or_default()
-        .projectiles
-        .extend(shots);
 }
 
 struct Chatter {
@@ -2724,7 +2566,7 @@ fn combat_allowed(world: World<'_>, ivy: Entity<'_>) -> bool {
         })
 }
 
-fn enemy(world: World<'_>, ivy: Entity<'_>, target: Entity<'_>) -> bool {
+pub(crate) fn enemy(world: World<'_>, ivy: Entity<'_>, target: Entity<'_>) -> bool {
     crate::abilities::enemy(world, ivy, target)
         && (target.as_player().is_none() || taming::is_tamed(ivy))
         && !matches!(
@@ -2732,6 +2574,260 @@ fn enemy(world: World<'_>, ivy: Entity<'_>, target: Entity<'_>) -> bool {
             "iron_golem" | "villager" | "wandering_trader"
         )
         && !(taming::owner(target).is_some() && taming::owner(ivy) == taming::owner(target))
+}
+
+fn friendly(world: World<'_>, ivy: Entity<'_>, target: Entity<'_>) -> bool {
+    target.id() == ivy.id()
+        || crate::allies::is_ally(world, ivy, target)
+        || matches!(
+            target.type_id().trim_start_matches("minecraft:"),
+            "iron_golem" | "villager" | "wandering_trader"
+        )
+}
+
+fn clear_friendly_reaction(world: World<'_>, ivy: Entity<'_>, attacker: i32) {
+    let Some(ai) = MOB_AI.get() else { return };
+    if ai.target(ivy) == Some(attacker) {
+        ai.set_target(world, ivy, None);
+    }
+    let invalid = ai.target(ivy).is_none_or(|id| {
+        ENTITIES.get().and_then(|entities| {
+            entities.with_entity(world, id, |target| enemy(world, ivy, target))
+        }) != Some(true)
+    });
+    let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
+    if invalid && let Some(state) = states.get_mut(&ivy.id()) && state.stance {
+        state.move_ = None;
+        state.retreat = None;
+        state.stance = false;
+        state.target = None;
+        state.start = 0;
+        state.entering_until = 0;
+        state.ready = 0;
+        state.hook_ready = 0;
+        state.combo_ready = 0;
+        state.dash_ready = 0;
+        state.dodge_ready = 0;
+        state.projectile_ready = 0;
+        state.projectile_punish_until = 0;
+        state.retreat_ready = 0;
+        state.commit_ready = 0;
+        state.committed_pillager = None;
+        state.dodging = false;
+        state.dash_read = DashRead::default();
+        state.sword_damage = None;
+    }
+}
+
+/// IvyCombatBrain.resolveReactiveTarget: prioritize nearby evokers and a committed pillager.
+fn reactive_target(world: World<'_>, ivy: Entity<'_>, attacker: Entity<'_>) -> Option<i32> {
+    if !enemy(world, ivy, attacker) {
+        return None;
+    }
+    let kind = attacker.type_id();
+    if attacker.as_player().is_some() || kind.trim_start_matches("minecraft:") == "evoker" {
+        return Some(attacker.id());
+    }
+    let entities = ENTITIES.get()?;
+    let body = ivy.body()?;
+    let from = ivy.view()?.position;
+    let evoker = entities.entities_in(
+        world, body.min.map(|v| v - 16.0), body.max.map(|v| v + 16.0), ivy.id()
+    ).into_iter().filter_map(|id| {
+        entities.with_entity(world, id, |target| {
+            if target.type_id().trim_start_matches("minecraft:") != "evoker"
+                || !enemy(world, ivy, target) {
+                return None;
+            }
+            let distance = flight::length_squared(flight::offset(target.view()?.position, from));
+            (distance <= 36.0 || visible_target(world, ivy, target)).then_some((distance, id))
+        }).flatten()
+    }).min_by(|a, b| a.0.total_cmp(&b.0));
+    if let Some((_, id)) = evoker {
+        return Some(id);
+    }
+    let committed = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner)
+        .entry(ivy.id()).or_default().committed_pillager;
+    if let Some(id) = committed
+        && entities.with_entity(world, id, |target| enemy(world, ivy, target)) == Some(true)
+    {
+        return Some(id);
+    }
+    FIGHTS.lock().unwrap_or_else(PoisonError::into_inner).entry(ivy.id()).or_default()
+        .committed_pillager = (kind.trim_start_matches("minecraft:") == "pillager").then_some(attacker.id());
+    Some(attacker.id())
+}
+
+fn begin_reactive_stance(world: World<'_>, ivy: Entity<'_>, target: i32, now: u64) {
+    let Some(ai) = MOB_AI.get() else { return };
+    ai.set_target(world, ivy, Some(target));
+    let sword = equipped_weapon(world, ivy);
+    let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
+    let state = states.entry(ivy.id()).or_default();
+    state.target = Some(target);
+    if !state.stance {
+        state.stance = true;
+        state.sword_damage = sword;
+        state.move_ = None;
+        state.retreat = None;
+        state.dodging = false;
+        state.ready = now + if sword.is_some() { 17 } else { 10 };
+        state.entering_until = state.ready;
+    }
+}
+
+/// IvyTheDragonMerchant.isBlockedHostileDamage, including Zombie subclasses.
+fn blocks_hostile(kind: &str) -> bool {
+    matches!(kind.trim_start_matches("minecraft:"),
+        "zombie" | "husk" | "drowned" | "zombie_villager" | "pillager" |
+        "vindicator" | "evoker" | "vex" | "witch")
+}
+
+/// Pre-hit vetoes must occur before mitigation; friendly reactions run after it.
+fn reactive_hurt(world: World<'_>, ivy: Entity<'_>, amount: f32) -> bool {
+    let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) else { return false };
+    let Some((causing, _)) = ai.damage_source() else { return false };
+    entities.with_entity(world, causing, |attacker| {
+        if attacker.view().is_none_or(|v| v.kind & moddedmc_api::entities::ENTITY_LIVING == 0) {
+            return false;
+        }
+        if attacker.as_player().is_some() || friendly(world, ivy, attacker) {
+            return false;
+        }
+        let now = moddedmc_api::tick_count();
+        let blocked = blocks_hostile(attacker.type_id());
+        let (recovering, ready) = {
+            let states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
+            states.get(&ivy.id()).map_or((false, true), |state| (
+                state.retreat.as_ref().is_some_and(|r| r.start.is_some()),
+                now >= state.dodge_ready && state.move_.is_none() && now >= state.entering_until,
+            ))
+        };
+        if recovering {
+            return false;
+        }
+        if !blocked && (amount <= 0.0 || !ready) {
+            return false;
+        }
+        if downed_state(ivy).active() {
+            return blocked;
+        }
+        let Some(target) = reactive_target(world, ivy, attacker) else { return blocked };
+        begin_reactive_stance(world, ivy, target, now);
+        let Some(at) = target_position(world, ivy, target) else { return blocked };
+        ai.look_at(ivy, at);
+        let (entering, dodging) = {
+            let states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
+            let state = &states[&ivy.id()];
+            (now < state.entering_until, state.dodging && state.move_.is_some())
+        };
+        if entering || (blocked && dodging) {
+            return blocked;
+        }
+        start_reactive_dodge(world, ivy, at, now, if blocked { 55 } else { 45 });
+        true
+    }).unwrap_or(false)
+}
+
+fn start_reactive_dodge(world: World<'_>, ivy: Entity<'_>, at: [f64; 3], now: u64, chance: u64) {
+    let Some(view) = ivy.view() else { return };
+    let mut away = flight::offset(view.position, at);
+    if away[0].powi(2) + away[2].powi(2) < 1.0e-4 {
+        let yaw = f64::from(view.yaw).to_radians();
+        away = [-yaw.sin(), 0.0, yaw.cos()];
+    }
+    let close = flight::length_squared(flight::offset(view.position, at)) <= 3.25 * 3.25;
+    let radial = away.map(|v| v / flight::length_squared(away).sqrt());
+    let counter = close && crate::ai::random(100) < chance;
+    let sword_damage = equipped_weapon(world, ivy);
+    let sword = sword_damage.is_some();
+    let (action, motion) = if counter {
+        let left = crate::ai::random(2) == 0;
+        let side = if left { 1.0 } else { -1.0 };
+        let step = [-radial[2] * side * 0.44 - radial[0] * 0.18,
+            -radial[1] * 0.18, radial[0] * side * 0.44 - radial[2] * 0.18];
+        let scale = 0.54 / flight::length_squared(step).sqrt();
+        let action = match (sword, left) {
+            (false, true) => Move { clip: "dodge_left_liver_shot", duration: 13, hits: const { &[hit(9, 5.0, 2.55, 0.09, 0.0, false, true)] }, cooldown: 0 },
+            (false, false) => Move { clip: "dodge_right_liver_shot", duration: 13, hits: const { &[hit(9, 5.0, 2.55, 0.09, 0.0, false, true)] }, cooldown: 0 },
+            (true, true) => Move { clip: "sword_dodge_left_parry", duration: 14, hits: const { &[hit(11, 5.0, 2.55, 0.09, 0.0, true, true)] }, cooldown: 0 },
+            (true, false) => Move { clip: "sword_dodge_right_parry", duration: 14, hits: const { &[hit(8, 5.0, 2.55, 0.09, 0.0, true, true)] }, cooldown: 0 },
+        };
+        (action, [step[0] * scale, view.motion[1] + 0.08, step[2] * scale])
+    } else {
+        let dodge = crate::ai::random(if close { 3 } else { 2 }) as usize;
+        let clips = if sword { ["sword_dodge_left", "sword_dodge_right", "sword_dodge_backwards"] }
+            else { ["dodge_left", "dodge_right", "dodge_backwards"] };
+        let horizontal = away[0].hypot(away[2]);
+        let side = if dodge == 0 { 0.42 } else { -0.42 };
+        let impulse = if dodge == 2 { radial.map(|v| v * 0.48) }
+            else { [-away[2] / horizontal * side, 0.0, away[0] / horizontal * side] };
+        (Move { clip: clips[dodge], duration: 9, hits: &[], cooldown: 0 },
+            flight::add(view.motion, [impulse[0], 0.08, impulse[2]]))
+    };
+    ivy.change(&EntityChange { mask: SET_MOTION, motion, ..EntityChange::default() });
+    let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
+    let state = states.entry(ivy.id()).or_default();
+    state.sword_damage = sword_damage;
+    state.move_ = Some(action);
+    state.dodging = true;
+    state.start = now;
+    state.dodge_ready = now + if counter { 26 } else { 20 };
+}
+
+fn friendly_hit(world: World<'_>, ivy: Entity<'_>, attacker: Entity<'_>) -> bool {
+    if attacker.as_player().is_some() {
+        !enemy(world, ivy, attacker)
+    } else {
+        attacker.view().is_some_and(|view| view.kind & moddedmc_api::entities::ENTITY_LIVING != 0)
+            && friendly(world, ivy, attacker)
+    }
+}
+
+/// Java clears a friendly reaction even when super.hurt returns false.
+pub fn damage_rejected(world: World<'_>, ivy: Entity<'_>, _kind: &str, _amount: f32) {
+    if downed_state(ivy).downed {
+        return;
+    }
+    let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) else { return };
+    let Some((causing, _)) = ai.damage_source() else { return };
+    entities.with_entity(world, causing, |attacker| {
+        if friendly_hit(world, ivy, attacker) {
+            clear_friendly_reaction(world, ivy, causing);
+        }
+    });
+}
+
+/// IvyTheDragonMerchant.hurt: owner chatter precedes friendly clearing; hostile
+/// retaliation runs only once native damage has succeeded.
+pub fn damage_accepted(world: World<'_>, ivy: Entity<'_>) {
+    let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) else { return };
+    let Some((causing, _)) = ai.damage_source() else { return };
+    entities.with_entity(world, causing, |attacker| {
+        let alive = ivy.flags() & ENTITY_ALIVE != 0;
+        if attacker.as_player().is_some() && alive && taming::is_owner(ivy, attacker) {
+            chatter_speak(world, ivy, "owner_hurt", Some(attacker), 90, 120);
+        }
+        if friendly_hit(world, ivy, attacker) {
+            clear_friendly_reaction(world, ivy, causing);
+            return;
+        }
+        if !alive || downed_state(ivy).active() {
+            return;
+        }
+        if let Some(target) = reactive_target(world, ivy, attacker) {
+            let now = moddedmc_api::tick_count();
+            begin_reactive_stance(world, ivy, target, now);
+            let self_hurt = MOBS.get().and_then(|mobs| mobs.last_hurt_by_mob(ivy));
+            let non_player = entities.with_entity(world, target, |target| target.as_player().is_none()) == Some(true);
+            let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
+            let state = states.entry(ivy.id()).or_default();
+            state.self_hurt = self_hurt;
+            if non_player {
+                state.projectile_punish_until = now + 35;
+            }
+        }
+    });
 }
 
 fn target_position(world: World<'_>, ivy: Entity<'_>, id: i32) -> Option<[f64; 3]> {
@@ -2791,7 +2887,6 @@ fn nearest_hostile(world: World<'_>, ivy: Entity<'_>) -> Option<i32> {
 
 /// IvyCompanionController.OwnerDefenseGoal: react to a new attacker of Ivy or her owner.
 pub fn target_tick(world: World<'_>, ivy: Entity<'_>) {
-    tick_venom(world, ivy);
     water_clutch(world, ivy);
     chatter_tick(world, ivy);
     let (Some(ai), Some(mobs), Some(entities)) = (MOB_AI.get(), MOBS.get(), ENTITIES.get()) else {
@@ -3102,6 +3197,7 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
                 state.move_ = None;
                 state.retreat = None;
                 state.stance = false;
+                state.dodging = false;
                 state.target = None;
                 state.dash_read = DashRead::default();
             }
@@ -3125,6 +3221,7 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
         state.sword_damage = equipped_weapon(world, ivy);
         state.stance = true;
         state.move_ = None;
+        state.dodging = false;
         state.retreat = None;
         state.dash_read = DashRead::default();
         state.ready = now + if state.sword_damage.is_some() { 17 } else { 10 };
@@ -3141,7 +3238,7 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
         let sword_dash = action.clip == DASH[1].clip;
         if THROW.iter().any(|throw| throw.clip == action.clip) {
             if matches!(elapsed, 6 | 14) {
-                throw_venom(world, ivy, id, &mut state);
+                throw_venom(world, ivy, id);
             }
             if elapsed == 19 {
                 ivy.change(&EntityChange {
@@ -3179,6 +3276,7 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
         }
         if elapsed >= action.duration {
             state.move_ = None;
+            state.dodging = false;
         }
     } else if distance > 2.45 {
         let retreat = state.dash_read.retreating(view.position, at);
@@ -3668,25 +3766,6 @@ mod tests {
         assert_eq!(
             fastnbt::from_bytes::<Compound>(slots[9].as_deref().unwrap()).unwrap(),
             single_milk
-        );
-    }
-
-    #[test]
-    fn controlled_arrow_identifies_first_expanded_body() {
-        let body = EntityBody {
-            min: [2.0, 0.0, -0.1],
-            max: [2.6, 2.0, 0.1],
-            ..EntityBody::default()
-        };
-        let entry = projectile_entry([0.0, 1.0, 0.0], [4.0, 0.0, 0.0], body).unwrap();
-        assert!((entry - 0.425).abs() < 1.0e-9);
-        assert_eq!(
-            projectile_entry([0.0, 1.0, 1.0], [4.0, 0.0, 0.0], body),
-            None
-        );
-        assert_eq!(
-            projectile_entry([0.0, 1.0, 0.0], [1.0, 0.0, 0.0], body),
-            None
         );
     }
 
