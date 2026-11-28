@@ -440,10 +440,15 @@ fn retaliate(world: World<'_>, mob: Entity<'_>, attacker: i32, at: Point) {
     }
     let mut responders = vec![(mobs.uuid(mob).unwrap_or_default(), mob.id())];
     if !taming::is_tamed(mob) {
-        for id in near(world, at, 28.0, mob.id()) {
+        let (min, max) = mob.body().map_or_else(
+            || (at.map(|v| v - 28.0), at.map(|v| v + 28.0)),
+            |body| (body.min.map(|v| v - 28.0), body.max.map(|v| v + 28.0)),
+        );
+        for id in entities.entities_in(world, min, max, mob.id()) {
             if let Some(Some(uuid)) = entities.with_entity(world, id, |e| {
                 (mobs.kind(e) == Some(KIND)
-                    && eligible(e)
+                    && e.flags() & ENTITY_ALIVE != 0
+                    && !crate::eggs::is_juvenile(e)
                     && !taming::is_tamed(e)
                     && entities
                         .with_entity(world, attacker, |a| enemy(world, e, a))

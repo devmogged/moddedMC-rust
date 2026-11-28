@@ -1351,12 +1351,18 @@ fn ridden_geometry(mob: Entity<'_>, rider: Entity<'_>) -> Option<([f64; 3], [f64
     let (view, body, look) = (mob.view()?, mob.body()?, rider.view()?);
     let (sin, cos) = f64::from(look.yaw).to_radians().sin_cos();
     let (ps, pc) = f64::from(look.pitch).to_radians().sin_cos();
+    let horizontal = if pc * pc < 1.0e-6 {
+        let (s, c) = f64::from(view.yaw).to_radians().sin_cos();
+        [-s, c]
+    } else {
+        [-sin * pc.signum(), cos * pc.signum()]
+    };
     let width = body.max[0] - body.min[0];
     Some((
         [
-            view.position[0] - sin * width * 0.35,
+            view.position[0] + horizontal[0] * width * 0.35,
             view.position[1] + (body.max[1] - body.min[1]) * 0.52,
-            view.position[2] + cos * width * 0.35,
+            view.position[2] + horizontal[1] * width * 0.35,
         ],
         [-sin * pc, -ps, cos * pc],
     ))
