@@ -1457,12 +1457,11 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     return false;
                 };
                 let margin = [horizontal, vertical, horizontal];
-                let intersects = swept_catch(body.min, body.max, rider.min, rider.max,
-                    std::array::from_fn(|i| state.movement[i] - view.motion[i]), margin);
+                let intersects = (0..3).all(|i| {
+                    body.min[i] - margin[i] < rider.max[i]
+                        && body.max[i] + margin[i] > rider.min[i]
+                });
                 if intersects
-                    && world
-                        .raycast(view.position, p.position, Some(mob.id()))
-                        .is_some_and(|(block, _)| block.is_none())
                     && player.start_riding(mob.id(), true)
                 {
                     player.reset_fall_distance();
@@ -1493,6 +1492,11 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     let lead = (d / 2.0).clamp(1.5, 12.0);
                     let mut at = std::array::from_fn(|i| p.position[i] + state.movement[i] * lead);
                     at[1] -= 0.04 * lead * lead + (body.max[1] - body.min[1]) * 0.65;
+                    if let Some((bottom, _)) = moddedmc_api::worldgen_lookup::require()
+                        .ok().and_then(|lookup| lookup.height_bounds(world))
+                    {
+                        at[1] = at[1].max(f64::from(bottom) + 1.0);
+                    }
                     m.intercept = Some((at, now + 3));
                     at
                 });
