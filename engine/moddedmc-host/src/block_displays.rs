@@ -9,7 +9,7 @@ use moddedmc_api::abi::{self, WorldRef};
 use pumpkin_core::{
     entity::{Entity, EntityBase, decoration::display::BlockDisplayEntity, player::Player},
     plugin::{
-        BoxFuture, EventHandler,
+        BoxFuture, EventRwHandler,
         api::events::player::player_custom_payload::PlayerCustomPayloadEvent,
     },
     server::Server,
@@ -218,8 +218,8 @@ fn use_click(player: &Player, id: i32) {
 
 pub struct UseDisplay;
 
-impl EventHandler<PlayerCustomPayloadEvent> for UseDisplay {
-    fn handle_blocking<'a>(
+impl EventRwHandler<PlayerCustomPayloadEvent> for UseDisplay {
+    fn handle<'a>(
         &'a self,
         _: &'a Arc<Server>,
         event: &'a mut PlayerCustomPayloadEvent,

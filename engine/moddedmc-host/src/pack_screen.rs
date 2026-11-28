@@ -3,7 +3,7 @@ use crate::{HOST, lock};
 use pumpkin_core::{
     entity::player::{JavaPlayer, Player},
     plugin::{
-        BoxFuture, EventHandler, EventPriority,
+        BoxFuture, EventPriority, EventRwHandler,
         player::{player_custom_payload::PlayerCustomPayloadEvent, player_leave::PlayerLeaveEvent},
     },
     server::Server,
@@ -162,16 +162,18 @@ fn resolve(session: &Session, click: &Click) -> Option<String> {
 pub fn attach(server: &Server) {
     server
         .plugin_manager
-        .register::<PlayerCustomPayloadEvent, _>(Arc::new(Payload), EventPriority::Normal, true);
-    server.plugin_manager.register::<PlayerLeaveEvent, _>(
-        Arc::new(Leave),
-        EventPriority::Normal,
-        true,
-    );
+        .register_blocking::<PlayerCustomPayloadEvent, _>(
+            Arc::new(Payload),
+            EventPriority::Normal,
+            None,
+        );
+    server
+        .plugin_manager
+        .register_blocking::<PlayerLeaveEvent, _>(Arc::new(Leave), EventPriority::Normal, None);
 }
 struct Payload;
-impl EventHandler<PlayerCustomPayloadEvent> for Payload {
-    fn handle_blocking<'a>(
+impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
+    fn handle<'a>(
         &'a self,
         _: &'a Arc<Server>,
         event: &'a mut PlayerCustomPayloadEvent,
@@ -215,8 +217,8 @@ impl EventHandler<PlayerCustomPayloadEvent> for Payload {
     }
 }
 struct Leave;
-impl EventHandler<PlayerLeaveEvent> for Leave {
-    fn handle_blocking<'a>(
+impl EventRwHandler<PlayerLeaveEvent> for Leave {
+    fn handle<'a>(
         &'a self,
         _: &'a Arc<Server>,
         event: &'a mut PlayerLeaveEvent,

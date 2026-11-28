@@ -172,7 +172,7 @@ fn schedule_water(world: &World, pos: &BlockPos) {
     world.schedule_fluid_tick(
         &Fluid::WATER,
         *pos,
-        Fluid::WATER.flow_speed as u8,
+        Fluid::WATER.flow.tick_delay,
         TickPriority::Normal,
     );
 }

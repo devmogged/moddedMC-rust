@@ -1425,11 +1425,11 @@ static OPEN_TRADES: Mutex<BTreeMap<Uuid, (TradeScreen, Uuid)>> = Mutex::new(BTre
 pub struct MerchantCloseHandler;
 
 impl
-    pumpkin_core::plugin::EventHandler<
+    pumpkin_core::plugin::EventRwHandler<
         pumpkin_core::plugin::api::events::player::inventory_close::InventoryCloseEvent,
     > for MerchantCloseHandler
 {
-    fn handle_blocking<'a>(
+    fn handle<'a>(
         &'a self,
         _server: &'a Arc<pumpkin_core::server::Server>,
         event: &'a mut pumpkin_core::plugin::api::events::player::inventory_close::InventoryCloseEvent,

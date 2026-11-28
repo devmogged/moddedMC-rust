@@ -233,7 +233,8 @@ unsafe extern "C" fn would_regenerate_source(raw: WorldRef, pos: Pos, name: Str)
     } else if fluid.matches_type(&Fluid::LAVA) {
         rules.lava_source_conversion
     } else {
-        fluid.can_convert_to_source
+        // Upstream only defines source conversion for water and lava.
+        false
     };
     if !conversion {
         return 0;

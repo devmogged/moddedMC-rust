@@ -10,7 +10,7 @@ use moddedmc_api::abi::{self, Str, WorldRef};
 use pumpkin_core::{
     entity::{EntityBase, player::Player},
     plugin::{
-        BoxFuture, Cancellable, EventHandler,
+        BoxFuture, Cancellable, EventRwHandler,
         api::events::entity::entity_potion_effect::EntityPotionEffectEvent,
     },
     server::Server,
@@ -398,8 +398,8 @@ unsafe extern "C" fn stop_music(raw: WorldRef, player: i32, key: Str) -> bool {
 
 pub struct EffectVetoHandler;
 
-impl EventHandler<EntityPotionEffectEvent> for EffectVetoHandler {
-    fn handle_blocking<'a>(
+impl EventRwHandler<EntityPotionEffectEvent> for EffectVetoHandler {
+    fn handle<'a>(
         &'a self,
         server: &'a Arc<Server>,
         event: &'a mut EntityPotionEffectEvent,

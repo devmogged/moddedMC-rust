@@ -12,7 +12,7 @@ use pumpkin_core::{
         r#type::from_type,
     },
     plugin::{
-        BoxFuture, Cancellable, EventHandler,
+        BoxFuture, Cancellable, EventRwHandler,
         api::events::player::player_interact_entity_event::PlayerInteractEntityEvent,
     },
     server::Server,
@@ -115,8 +115,8 @@ impl EntityBase for Proxy {
 
 pub struct UseVisual;
 
-impl EventHandler<PlayerInteractEntityEvent> for UseVisual {
-    fn handle_blocking<'a>(
+impl EventRwHandler<PlayerInteractEntityEvent> for UseVisual {
+    fn handle<'a>(
         &'a self,
         _server: &'a Arc<Server>,
         event: &'a mut PlayerInteractEntityEvent,
@@ -197,7 +197,10 @@ pub unsafe extern "C" fn player_profile(raw: abi::PlayerRef, out: abi::Sink) -> 
     let settings = player.config.load();
     profile.put_int("skin_layers", i32::from(settings.skin_parts));
     profile.put_int("main_arm", i32::from(settings.main_hand as u8));
-    profile.put_int("hotbar_slot", i32::from(player.inventory().get_selected_slot()));
+    profile.put_int(
+        "hotbar_slot",
+        i32::from(player.inventory().get_selected_slot()),
+    );
     let bytes = Nbt::from(profile).write();
     // SAFETY: the output callback and bytes are valid through the call.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
