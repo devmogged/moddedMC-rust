@@ -484,7 +484,21 @@ pub(crate) fn collision_clips(
     selected: &'static str,
 ) -> (&'static str, Option<&'static str>) {
     let s = State::load(mob);
-    let action = clip(mob);
+    let action = clip(mob).map(|clip| {
+        if !s.phase_two && view.on_ground {
+            match clip {
+                "fireball_level1_charge" => "fireball_level1_charge_ground",
+                "fireball_level2_charge" => "fireball_level2_charge_ground",
+                "fireball_level3_charge" => "fireball_level3_charge_ground",
+                "fireball_level1_shoot" => "fireball_level1_shoots_ground",
+                "fireball_level2_shoot" => "fireball_level2_shoots_ground",
+                "fireball_level3_shoot" => "fireball_level3_shoots_ground",
+                _ => clip,
+            }
+        } else {
+            clip
+        }
+    });
     let speed = view.motion[0].hypot(view.motion[2]);
     let moving = speed > 0.035;
     let running = s.accelerate || speed > 0.32;

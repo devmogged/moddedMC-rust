@@ -579,8 +579,7 @@ impl Rig {
     fn bounds(
         &self,
         base: (&str, f64),
-        action: Option<(&str, f64)>,
-        hurt: Option<f64>,
+        triggers: [Option<(&str, f64)>; 5],
         view: EntityView,
         steering: &Steering,
         mounted: bool,
@@ -588,20 +587,18 @@ impl Rig {
     ) -> Option<Vec<MultipartRegion>> {
         let mut pose: Vec<_> = self.bones.iter().map(|b| [b.rotation, ZERO, ONE]).collect();
         self.animate(&mut pose, base.0, base.1)?;
-        if let Some((clip, time)) = action {
+        let mut skyfall = false;
+        for (clip, time) in triggers.into_iter().flatten() {
             if self
                 .clips
                 .get(clip)
                 .is_some_and(|c| c.looping || c.hold || time <= c.length)
             {
                 self.animate(&mut pose, clip, time)?;
+                skyfall |= clip.starts_with("skyfall");
             }
         }
-        if let Some(time) = hurt {
-            self.animate(&mut pose, "hurt", time)?;
-        }
-        if !action.is_some_and(|(name, _)| name.starts_with("skyfall")) && base.0 != "investigating"
-        {
+        if !skyfall && !matches!(base.0, "investigating" | "die") {
             self.steer(&mut pose, view, steering, mounted, wet, base.0);
         }
         let root = Transform::rotate(1, 180.0 - f64::from(view.body_yaw));
@@ -796,6 +793,8 @@ struct Steering {
     bank_yaw: f64,
     bank: f64,
     flight_pitch: f64,
+    rider_pitch: f64,
+    vertical_pitch: bool,
     dive: f64,
     position: Vec3,
     breath_aim: Option<Vec3>,
@@ -804,7 +803,16 @@ struct Steering {
 
 impl Steering {
     // DragonEntity.tickRotationAnimationState, at partial tick 1.
-    fn tick(&mut self, view: EntityView, mounted: bool, wet: bool, aim: Option<Vec3>) {
+    fn tick(
+        &mut self,
+        view: EntityView,
+        mounted: bool,
+        wet: bool,
+        aim: Option<Vec3>,
+        rider: Option<RiderPitch>,
+        landing: bool,
+        reset_pitch: bool,
+    ) {
         let yaw = f64::from(view.body_yaw);
         self.yaw_velocity += (wrap(yaw - self.yaw) * 2.0 - self.yaw_velocity) * 0.25;
         self.yaw = yaw;
@@ -845,7 +853,55 @@ impl Steering {
                 pitch = 0.0;
             }
         }
-        self.flight_pitch += (pitch - self.flight_pitch) * 0.34;
+        if !flying || reset_pitch {
+            self.flight_pitch = 0.0;
+            self.rider_pitch = 0.0;
+            self.vertical_pitch = false;
+        } else if let Some(rider) = rider {
+            let vertical = rider.up != rider.down;
+            let slow = vertical || self.vertical_pitch;
+            let mut raw = if rider.moving || vertical {
+                rider.pitch
+            } else {
+                0.0
+            };
+            if vertical {
+                let bias: f64 =
+                    if rider.forward { 45.0 } else { 90.0 } * if rider.up { -1.0 } else { 1.0 };
+                raw = if raw.signum() != bias.signum() && raw.abs() >= bias.abs() {
+                    0.0
+                } else {
+                    raw + bias
+                };
+            }
+            if rider.moving || vertical || slow {
+                self.rider_pitch +=
+                    (-raw.clamp(-90.0, 90.0) - self.rider_pitch) * if slow { 0.28 } else { 0.80 };
+            } else {
+                self.rider_pitch = 0.0;
+            }
+            let target = if rider.near_terrain && (rider.down || rider.pitch > 30.0) {
+                -35.0
+            } else {
+                self.rider_pitch
+            };
+            self.flight_pitch += (target - self.flight_pitch) * if slow { 0.24 } else { 0.62 };
+            self.vertical_pitch = vertical
+                || (self.vertical_pitch
+                    && !rider.up
+                    && !rider.down
+                    && (self.flight_pitch - target).abs() > 0.01_f64.to_degrees());
+        } else {
+            self.rider_pitch = 0.0;
+            self.vertical_pitch = false;
+            if landing {
+                pitch = pitch.min(-32.0);
+            }
+            self.flight_pitch += (pitch - self.flight_pitch) * 0.34;
+        }
+        if self.flight_pitch.abs() < 0.001_f64.to_degrees() {
+            self.flight_pitch = 0.0;
+        }
         let dive = if flying && velocity[1] < 0.0 {
             normalized(velocity).map_or(0.0, |v| {
                 ((-v[1]).powf(1.5) / 60_f64.to_radians().sin().powf(1.5)).clamp(0.0, 1.0)
@@ -876,12 +932,82 @@ impl Steering {
     }
 }
 
+struct RiderPitch {
+    pitch: f64,
+    moving: bool,
+    forward: bool,
+    up: bool,
+    down: bool,
+    near_terrain: bool,
+}
+
 struct ControllerState {
     base: (&'static str, u64),
-    action: Option<(&'static str, u64)>,
-    hurt: Option<u64>,
+    controllers: [Trigger; 5],
+    bulldoze: bool,
+    grounded: bool,
     steering: Steering,
     seen: u64,
+}
+
+// IgnivorusCollisionState.CONTROLLERS order: movement, flight, action,
+// fast action, interaction. Each retains its own trigger clock.
+#[derive(Default)]
+struct Trigger {
+    observed: Option<&'static str>,
+    active: Option<(&'static str, u64)>,
+}
+
+impl Trigger {
+    fn observe(&mut self, clip: Option<&'static str>, now: u64, rig: Option<&Rig>) {
+        if self.observed == clip {
+            return;
+        }
+        self.observed = clip;
+        if let Some(name) = clip.map(animation_name) {
+            self.active = Some((name, now));
+        } else if self.active.is_some_and(|(name, _)| {
+            name.contains("_charge")
+                || rig
+                    .and_then(|r| r.clips.get(name))
+                    .is_some_and(|c| c.looping || c.hold)
+        }) {
+            self.active = None;
+        }
+    }
+
+    fn sample(&mut self, now: u64, rig: &Rig) -> Option<(&'static str, f64)> {
+        let (name, start) = self.active?;
+        let age = now.saturating_sub(start) as f64 / 20.0;
+        if rig
+            .clips
+            .get(name)
+            .is_some_and(|c| c.looping || c.hold || age <= c.length)
+        {
+            Some((name, age))
+        } else {
+            self.active = None;
+            None
+        }
+    }
+}
+
+fn action_controller(name: &str) -> usize {
+    if name.starts_with("fireball_") {
+        3
+    } else if matches!(
+        name,
+        "bite" | "roar" | "fire_breath_start" | "fire_breathing" | "fire_breath_stop"
+    ) {
+        2
+    } else if matches!(
+        name,
+        "takeoff" | "rider_takeoff" | "phase2_takeoff" | "skyfall_air"
+    ) {
+        1
+    } else {
+        0
+    }
 }
 
 fn animation_name(clip: &'static str) -> &'static str {
@@ -935,7 +1061,26 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
     }
     let now = crate::visuals::display_tick(world);
     let id = world.id();
-    let mounted = !mobs.passengers(mob).is_empty();
+    let passengers = mobs.passengers(mob);
+    let mounted = !passengers.is_empty();
+    let (locked, up, down, _, _) = crate::combat_ignivorus::rider_movement(mob, false);
+    let rider = passengers.first().and_then(|id| {
+        crate::ENTITIES.get()?.with_entity(world, *id, |rider| {
+            let input = rider.body()?.input;
+            let pos = crate::flight::cell(view.position);
+            let near_terrain = world
+                .surface_height(pos.x, pos.z, moddedmc_api::abi::heightmap::MOTION_BLOCKING)
+                .is_some_and(|y| (-0.25..=8.0).contains(&(view.position[1] - f64::from(y))));
+            Some(RiderPitch {
+                pitch: f64::from(rider.view()?.pitch),
+                moving: input[0].abs() > 0.01 || input[2].abs() > 0.01,
+                forward: input[2] > 0.01,
+                up,
+                down,
+                near_terrain,
+            })
+        })?
+    });
     let wet = matches!(
         world
             .fluid_id(crate::flight::cell(view.position))
@@ -947,14 +1092,17 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
     state
         .clips
         .retain(|(w, _), entry| *w != id || now.saturating_sub(entry.seen) < 100);
-    let action = action.map(animation_name);
+    let rest = crate::roost::sleep_clip(mob.id());
+    let eating = crate::baby::eating_clip(mob.id());
+    let bulldoze = matches!(base, "bulldozing" | "bulldozer_idle");
     let State { clips, rig, .. } = &mut *state;
     let entry = clips
         .entry((id, mob.id()))
         .or_insert_with(|| ControllerState {
             base: (base, now),
-            action: None,
-            hurt: None,
+            controllers: std::array::from_fn(|_| Trigger::default()),
+            bulldoze,
+            grounded: view.on_ground,
             seen: now,
             steering: Steering {
                 yaw: f64::from(view.body_yaw),
@@ -966,24 +1114,72 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
     if entry.base.0 != base || now < entry.seen {
         entry.base = (base, now);
     }
-    if entry.action.map(|(name, _)| name) != action || now < entry.seen {
-        entry.action = action.map(|name| (name, now));
+    let mut selected = [None; 5];
+    if let Some(action) = action {
+        selected[action_controller(action)] = Some(action);
     }
-    if hurt {
-        entry.hurt.get_or_insert(now);
+    if let Some(rest) =
+        rest.filter(|s| matches!(*s, "sit_down" | "sit_up" | "fall_asleep" | "wake_up"))
+    {
+        selected[0] = selected[0].or(Some(rest));
+    }
+    if selected[0].is_none() && entry.bulldoze != bulldoze {
+        selected[0] = Some(if bulldoze {
+            "bulldozer_enter"
+        } else {
+            "bulldozer_exit"
+        });
+    }
+    if entry.grounded != view.on_ground {
+        if view.on_ground {
+            selected[0] = selected[0].or(Some(if base.starts_with("phase2_") {
+                "phase2_landed"
+            } else {
+                "landed"
+            }));
+        } else if view.motion[1] > 0.08 {
+            selected[1] = selected[1].or(Some(if base.starts_with("phase2_") {
+                "phase2_takeoff"
+            } else {
+                "takeoff"
+            }));
+        }
+    }
+    if selected[2].is_none()
+        && matches!(
+            entry.controllers[2].observed,
+            Some("fire_breathing" | "fire_breath_start")
+        )
+    {
+        selected[2] = Some("fire_breath_stop");
+    }
+    selected[4] = if hurt { Some("hurt") } else { eating };
+    entry.bulldoze = bulldoze;
+    entry.grounded = view.on_ground;
+    if matches!(base, "stunned" | "die") || now < entry.seen {
+        entry.controllers = std::array::from_fn(|_| Trigger::default());
     } else {
-        entry.hurt = None;
+        for (controller, clip) in entry.controllers.iter_mut().zip(selected) {
+            controller.observe(clip, now, rig.as_ref());
+        }
     }
     if now != entry.seen {
-        entry.steering.tick(view, mounted, wet, aim);
+        entry.steering.tick(
+            view,
+            mounted,
+            wet,
+            aim,
+            rider,
+            crate::flight::landing(mob.id()) == Some(true),
+            locked || matches!(base, "stunned" | "sit" | "die"),
+        );
     }
     entry.seen = now;
     let age = |start| now.saturating_sub(start) as f64 / 20.0;
     let bounds = rig.as_ref().and_then(|rig| {
         rig.bounds(
             (entry.base.0, age(entry.base.1)),
-            entry.action.map(|(name, start)| (name, age(start))),
-            entry.hurt.map(age),
+            std::array::from_fn(|i| entry.controllers[i].sample(now, rig)),
             view,
             &entry.steering,
             mounted,
