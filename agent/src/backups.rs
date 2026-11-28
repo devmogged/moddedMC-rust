@@ -505,6 +505,13 @@ fn internal_error(err: impl std::fmt::Display) -> (StatusCode, String) {
     (StatusCode::INTERNAL_SERVER_ERROR, err.to_string())
 }
 
+/// The operation owns its guards and cleanup even if its HTTP caller is dropped.
+async fn owned_operation<T: Send + 'static>(
+    operation: impl std::future::Future<Output = Result<T, (StatusCode, String)>> + Send + 'static,
+) -> Result<T, (StatusCode, String)> {
+    tokio::spawn(operation).await.map_err(internal_error)?
+}
+
 /// Takes a snapshot. A running server saves first and doesn't write while the files are read.
 async fn back_up(app: &App, name: &str, scheduled: bool) -> Result<Snapshot, (StatusCode, String)> {
     let _busy = Busy::claim(name)?;
@@ -562,7 +569,7 @@ pub async fn create(State(app): State<Arc<App>>, UrlPath(name): UrlPath<String>)
     if let Some(response) = bad_name(&name) {
         return response;
     }
-    match back_up(&app, &name, false).await {
+    match owned_operation(async move { back_up(&app, &name, false).await }).await {
         Ok(snapshot) => (StatusCode::CREATED, Json(snapshot)).into_response(),
         Err((status, message)) => error(status, message),
     }
@@ -578,15 +585,18 @@ pub async fn restore_one(
     if !valid_name(&id) {
         return error(StatusCode::BAD_REQUEST, format!("bad backup id {id:?}"));
     }
-    let _busy = match Busy::claim(&name) {
-        Ok(busy) => busy,
-        Err((status, message)) => return error(status, message),
-    };
+    match owned_operation(async move { restore_backup(&app, &name, &id).await }).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err((status, message)) => error(status, message),
+    }
+}
+
+async fn restore_backup(app: &App, name: &str, id: &str) -> Result<(), (StatusCode, String)> {
+    let _busy = Busy::claim(name)?;
     let _store = STORE.read().await;
-    let result = app
-        .servers
-        .with_stopped(&name, async |dir: &Path| {
-            let (dir, server, id) = (dir.to_path_buf(), name.clone(), id.clone());
+    app.servers
+        .with_stopped(name, async |dir: &Path| {
+            let (dir, server, id) = (dir.to_path_buf(), name.to_owned(), id.to_owned());
             tokio::task::spawn_blocking(move || {
                 let manifest = read_manifest(&server, &id).ok_or_else(|| {
                     std::io::Error::new(std::io::ErrorKind::NotFound, format!("no backup {id}"))
@@ -596,14 +606,9 @@ pub async fn restore_one(
             .await
             .map_err(std::io::Error::other)?
         })
-        .await;
-    match result {
-        Ok(()) => {
-            info!("{name}: restored backup {id}");
-            StatusCode::NO_CONTENT.into_response()
-        }
-        Err((status, message)) => error(status, message),
-    }
+        .await?;
+    info!("{name}: restored backup {id}");
+    Ok(())
 }
 
 /// Removes this server's backup data while it is locked against start and folder changes.
@@ -765,7 +770,12 @@ pub async fn run_schedules(app: Arc<App>) {
             if !due {
                 continue;
             }
-            let taken = match back_up(&app, &name, true).await {
+            let (backup_app, backup_name) = (app.clone(), name.clone());
+            let taken = match owned_operation(async move {
+                back_up(&backup_app, &backup_name, true).await
+            })
+            .await
+            {
                 Ok(snapshot) => snapshot,
                 Err((_, message)) => {
                     warn!("{name}: scheduled backup failed: {message}");
@@ -907,5 +917,31 @@ mod tests {
         assert_eq!(std::fs::read(dir.join(".ignored")).unwrap(), b"keep");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 3);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn cancelled_caller_does_not_release_operation_guards() {
+        let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+        let (resume_tx, resume_rx) = tokio::sync::oneshot::channel();
+        let (done_tx, done_rx) = tokio::sync::oneshot::channel();
+        let caller = tokio::spawn(owned_operation(async move {
+            let busy = Busy::claim("cancelled-backup-test")?;
+            let store = STORE.read().await;
+            started_tx.send(()).unwrap();
+            resume_rx.await.unwrap();
+            drop(store);
+            drop(busy);
+            done_tx.send(()).unwrap();
+            Ok(())
+        }));
+        started_rx.await.unwrap();
+        caller.abort();
+        assert!(caller.await.unwrap_err().is_cancelled());
+        assert!(Busy::claim("cancelled-backup-test").is_err());
+        assert!(STORE.try_write().is_err());
+        resume_tx.send(()).unwrap();
+        done_rx.await.unwrap();
+        assert!(Busy::claim("cancelled-backup-test").is_ok());
+        assert!(STORE.try_write().is_ok());
     }
 }
