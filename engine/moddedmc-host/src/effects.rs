@@ -869,6 +869,7 @@ unsafe extern "C" fn entity_chatter(
     let Some(entity) = world.get_entity_by_id(entity) else {
         return false;
     };
+    // SAFETY: the three strings are borrowed for this call.
     let (key, name, sound) = unsafe { (key.str(), name.str(), sound.str()) };
     if key.len() > 256 || name.len() > 256 || sound.len() > 256 || ttl > 1800 {
         return false;
