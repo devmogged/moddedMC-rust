@@ -352,7 +352,7 @@ fn strike_with_direction(
     };
     entities
         .with_entity(world, id, |e| {
-            if !abilities::enemy(world, mob, e) {
+            if !abilities::enemy(world, mob, e) || (hit.melee && e.is_attackable() != Some(true)) {
                 return false;
             }
             if !hit.melee
@@ -428,6 +428,47 @@ fn area(
             seen.insert(id);
         }
     }
+}
+
+fn radial_melee_targets(
+    world: World<'_>,
+    mob: Entity<'_>,
+    center: [f64; 3],
+    radius: f64,
+    side: Option<(f32, bool)>,
+) -> Vec<i32> {
+    let Some(entities) = ENTITIES.get() else { return Vec::new() };
+    let mut targets = Vec::new();
+    for id in entities.entities_in(
+        world, sub(center, [radius; 3]), add(center, [radius; 3]), mob.id(),
+    ) {
+        if let Some(Some(distance)) = entities.with_entity(world, id, |e| {
+            if !abilities::enemy(world, mob, e) || e.is_attackable() != Some(true) {
+                return None;
+            }
+            let body = e.body()?;
+            let delta = sub(scale(add(body.min, body.max), 0.5), center);
+            let distance = length(delta);
+            if distance > radius {
+                return None;
+            }
+            if let Some((yaw, right)) = side {
+                let look = forward(yaw);
+                let angle = (delta[2].atan2(delta[0]) - look[2].atan2(look[0])
+                    + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU)
+                    - std::f64::consts::PI;
+                if right && !(-2.356..=2.356).contains(&angle) {
+                    return None;
+                }
+                // The released left-side predicate accepts this entire wrapped range.
+            }
+            Some(distance)
+        }) {
+            targets.push((id, distance));
+        }
+    }
+    targets.sort_by(|a, b| a.1.total_cmp(&b.1));
+    targets.into_iter().map(|(id, _)| id).collect()
 }
 
 pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
@@ -659,7 +700,9 @@ fn begin_ai_attack(
     } else if attack == Attack::Fireball {
         learning::begin_projectile(mob, view.position, !view.on_ground);
     }
-    s.right = !s.right;
+    if matches!(attack, Attack::Wing | Attack::Stomp) {
+        s.right = !s.right;
+    }
     s.charge = if gap >= 30.0 && speed < 0.22 {
         50
     } else if gap >= 18.0 {
@@ -750,54 +793,50 @@ fn tick_attack(
             }
         }
         Attack::Slam if age == 15 => {
-            let width = mob.body().map_or(2.5, |b| b.max[0] - b.min[0]);
-            area(
-                world,
-                mob,
-                at,
-                width * 2.25,
-                8.0,
-                melee(
+            let (Some(body), Some(entities)) = (mob.body(), ENTITIES.get()) else { return };
+            let width = body.max[0] - body.min[0];
+            let height = body.max[1] - body.min[1];
+            let inflate = [width.max(1.5) * 1.75, (height * 1.75).max(1.5), width.max(1.5) * 1.75];
+            let min = sub(body.min, inflate);
+            let max = add(body.max, inflate);
+            let hit = melee(
                     crate::dragon_config::damage("ignivorus", "body_slam", 40.0),
                     0,
                     1.1 + width * 0.15,
                     0.6,
-                ),
-                &mut seen,
             );
+            for id in entities.entities_in(world, min, max, mob.id()) {
+                let direction = entities.with_entity(world, id, |e| {
+                    e.view().map(|v| {
+                        let delta = sub(v.position, at);
+                        if length(delta) < 0.01 { [0.0, 0.0, 1.0] } else { unit(delta) }
+                    })
+                }).flatten();
+                strike_with_direction(world, mob, id, at, hit, direction);
+            }
             particles(world, at, width, "minecraft:poof");
         }
         Attack::Stomp if age == 20 => {
-            area(
-                world,
-                mob,
-                at,
-                18.0,
-                18.0,
-                melee(
+            for id in radial_melee_targets(world, mob, at, 18.0, None) {
+                strike(world, mob, id, at, melee(
                     crate::dragon_config::damage("ignivorus", "stomp", 18.0),
                     0,
                     0.0,
                     0.75,
-                ),
-                &mut seen,
-            );
+                ));
+            }
         }
         Attack::Wing if age == 12 => {
-            area(
-                world,
-                mob,
-                at,
-                22.0,
-                22.0,
-                melee(
+            let height = mob.body().map_or(0.0, |b| b.max[1] - b.min[1]);
+            let center = add(at, [0.0, height * 0.5, 0.0]);
+            for id in radial_melee_targets(world, mob, center, 22.0, Some((yaw, s.right))) {
+                strike(world, mob, id, at, melee(
                     crate::dragon_config::damage("ignivorus", "wing_swipe", 15.0),
                     0,
                     4.0,
                     0.5,
-                ),
-                &mut seen,
-            );
+                ));
+            }
         }
         // shortcut: sampled breath ray rather than expanding swept sections; upgrade with a shared projectile/terrain interface.
         Attack::Breath if age >= 9 => {
@@ -970,7 +1009,9 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
     s.charge = 0;
     s.releasing = false;
     s.target = -1;
-    s.right = !s.right;
+    if matches!(a, Attack::Wing | Attack::Stomp) {
+        s.right = !s.right;
+    }
     s.hit.clear();
     s.skyfall_air = !v.on_ground;
     s.skyfall_offset = 0;
