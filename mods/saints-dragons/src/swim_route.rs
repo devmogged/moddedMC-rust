@@ -120,6 +120,7 @@ fn ring_column(index: usize) -> Option<(i32, i32)> {
 
 fn shore_column(
     world: World<'_>,
+    mob: Entity<'_>,
     body: EntityBody,
     at: Point,
     origin: Pos,
@@ -149,10 +150,12 @@ fn shore_column(
                     let mut land_point =
                         add(center(land), [-x as f64 * inset, 0.0, -z as f64 * inset]);
                     land_point[1] -= 0.5;
-                    if wet(world, water_point)
-                        && clear_body(world, body, offset(water_point, at))
-                        && clear_body(world, body, offset(land_point, at))
-                    {
+                    let fits = |point| {
+                        let shift = offset(point, at);
+                        mob.collision_box_clear(point, add(body.min, shift), add(body.max, shift))
+                            .unwrap_or_else(|| clear_body(world, body, shift))
+                    };
+                    if wet(world, water_point) && fits(water_point) && fits(land_point) {
                         return Some((water_point, land_point));
                     }
                 }
@@ -175,7 +178,7 @@ fn find_shore(world: World<'_>, mob: Entity<'_>, v: EntityView, c: &mut Course, 
             break;
         };
         c.column += 1;
-        if let Some(shore) = shore_column(world, body, v.position, base, dx, dz) {
+        if let Some(shore) = shore_column(world, mob, body, v.position, base, dx, dz) {
             c.shore = Some(shore);
             break;
         }
