@@ -58,6 +58,27 @@ have their own block item. The release's data and original asset JAR remain the 
 
 ## Recipe gaps by serializer
 
+### Logistics inventory (issue #70, Create 6.0.10)
+
+Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTypes` and
+`content/logistics`:
+
+- Blocks and block entities: Packager, Re-Packager, Frogport, Chain Conveyor, Stock Link
+  (`packager_link` block entity), Stock Ticker, Factory Gauge (`factory_panel` block
+  entity), Redstone Requester; 16 dyed Postboxes (shared `package_postbox` entity);
+  16 dyed and Andesite, Brass and Copper Table Cloths (shared `table_cloth` entity).
+- Standalone items: four standard cardboard package styles (12x12, 10x12, 10x8, 12x10),
+  ten rare styles (Creeper, Darcy, Evan, Jinx, Kryppers, Simi, Starlotte, Thunder, Up,
+  Vector), Package Filter and Shopping List. Each block also has its corresponding item.
+- Entity: `create:package` (physical package).
+- First implementation slice: 36 Packager/Re-Packager block states, package payloads,
+  address matching, redstone packaging, manual intake and pickup, fragmented order
+  reassembly and persisted output queue. Unit-verified; fresh server and restart
+  scenario evidence pending. Separate container and custom-entity writes are not
+  crash-atomic (see issue #50). Package throwing, entity physics, managed address
+  screens, automation extraction, port/chain transport, stock requests, gauges,
+  table cloths and shopping workflows still need implementation and validation.
+
 - Crafting, stonecutting and block loot follow the missing IDs above. The palette pass includes
   recipes whose ingredients, tags and results resolve today. Optional cross-mod inputs still
   depend on the appropriate registrations and conditions.

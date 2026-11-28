@@ -2,6 +2,18 @@
 
 Run these checks with the official client and the server resource pack.
 
+## Create logistics (issue #70; pending)
+
+- Place Packagers facing a chest from each of the six directions and power them.
+  Expect the correct model orientation, a package appearing at the front after
+  the packaging animation, and pickup preserving the contained stacks.
+- Use an addressed package on a second Packager with a destination chest.
+  Expect the inward animation, the original item components and counts in the
+  chest, and no duplicate package. Restart before pickup and repeat.
+- Send fragmented orders through a Re-Packager. Expect incomplete orders to remain
+  in the input chest, completed orders to emerge in packages with their original
+  destination, and recipe packages to preserve their grid layout.
+
 ## Mounted Mechanical Saw (`db90e12`)
 
 - Mount a Saw sideways on a sticky piston with a chest and point it at an oak tree. Power the piston. Expect the Saw blade and contraption to move together, the Saw to pause as it cuts, and the tree drops to go into the chest.
