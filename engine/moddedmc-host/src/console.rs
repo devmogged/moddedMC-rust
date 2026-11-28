@@ -7,7 +7,7 @@ use std::{fmt::Write as _, sync::Arc};
 
 use pumpkin_core::{
     block::entities::create_block_entity_for_state,
-    plugin::{BoxFuture, Cancellable, EventHandler, server::server_command::ServerCommandEvent},
+    plugin::{BoxFuture, Cancellable, EventRwHandler, server::server_command::ServerCommandEvent},
     server::Server,
     world::World,
 };
@@ -33,8 +33,8 @@ pub enum Request {
 
 pub struct ConsoleHandler;
 
-impl EventHandler<ServerCommandEvent> for ConsoleHandler {
-    fn handle_blocking<'a>(
+impl EventRwHandler<ServerCommandEvent> for ConsoleHandler {
+    fn handle<'a>(
         &'a self,
         _server: &'a Arc<Server>,
         event: &'a mut ServerCommandEvent,

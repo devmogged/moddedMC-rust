@@ -19,7 +19,7 @@ use pumpkin_core::{
         mob::Mob,
     },
     plugin::{
-        BoxFuture, Cancellable, EventHandler,
+        BoxFuture, Cancellable, EventRwHandler,
         api::events::{
             entity::{
                 entity_damage::EntityDamageEvent, entity_damage_final::EntityDamageFinalEvent,
@@ -277,8 +277,8 @@ fn find(server: &Server, id: i32) -> Option<(Arc<World>, Arc<dyn EntityBase>)> {
 /// the carrier's own interaction.
 pub struct UseMobHandler;
 
-impl EventHandler<PlayerInteractEntityEvent> for UseMobHandler {
-    fn handle_blocking<'a>(
+impl EventRwHandler<PlayerInteractEntityEvent> for UseMobHandler {
+    fn handle<'a>(
         &'a self,
         _server: &'a Arc<Server>,
         event: &'a mut PlayerInteractEntityEvent,
@@ -326,8 +326,8 @@ impl EventHandler<PlayerInteractEntityEvent> for UseMobHandler {
 /// Tells a mod mob type's callback that one of its mobs died, before its loot drops.
 pub struct DeathHandler;
 
-impl EventHandler<EntityDeathEvent> for DeathHandler {
-    fn handle_blocking<'a>(
+impl EventRwHandler<EntityDeathEvent> for DeathHandler {
+    fn handle<'a>(
         &'a self,
         server: &'a Arc<Server>,
         event: &'a mut EntityDeathEvent,
@@ -375,8 +375,8 @@ pub fn register(staged: BTreeMap<String, TypeAi>) {
 /// Asks a mod mob type's hurt callback about each hit as vanilla `hurt` starts.
 pub struct HurtHandler;
 
-impl EventHandler<EntityDamageEvent> for HurtHandler {
-    fn handle_blocking<'a>(
+impl EventRwHandler<EntityDamageEvent> for HurtHandler {
+    fn handle<'a>(
         &'a self,
         server: &'a Arc<Server>,
         event: &'a mut EntityDamageEvent,
@@ -418,8 +418,8 @@ impl EventHandler<EntityDamageEvent> for HurtHandler {
 /// Dispatch damage after mitigation to the registered mod mob.
 pub struct HurtFinalHandler;
 
-impl EventHandler<EntityDamageFinalEvent> for HurtFinalHandler {
-    fn handle_blocking<'a>(
+impl EventRwHandler<EntityDamageFinalEvent> for HurtFinalHandler {
+    fn handle<'a>(
         &'a self,
         server: &'a Arc<Server>,
         event: &'a mut EntityDamageFinalEvent,

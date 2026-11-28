@@ -114,7 +114,7 @@ pub unsafe extern "C" fn spawn(
     // Keep World::drop_stack's plugin contract.
     let mut event = ItemSpawnEvent::new(id, position, stack.item.registry_key.to_string());
     if let Some(server) = world.server.upgrade() {
-        server.plugin_manager.fire_blocking(&server, &mut event);
+        event = server.plugin_manager.fire_blocking(&server, event);
     }
     if event.cancelled {
         return 0;

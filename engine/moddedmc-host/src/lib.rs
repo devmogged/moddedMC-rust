@@ -63,7 +63,7 @@ use pumpkin_core::{
     entity::player::Player,
     net::ClientPlatform,
     plugin::{
-        BoxFuture, Cancellable, EventHandler, EventPriority,
+        BoxFuture, Cancellable, EventPriority, EventRwHandler,
         api::events::{
             entity::{
                 entity_damage::EntityDamageEvent, entity_damage_final::EntityDamageFinalEvent,
@@ -235,51 +235,75 @@ pub fn attach(server: &Arc<Server>) {
     player_actions::attach(server);
     pack_screen::attach(server);
     let pm = &server.plugin_manager;
-    pm.register::<ServerTickStartEvent, _>(Arc::new(TickHandler), EventPriority::Normal, true);
-    pm.register::<WorldSaveEvent, _>(Arc::new(SavedDataSaveHandler), EventPriority::Normal, true);
-    pm.register::<BlockPlaceEvent, _>(Arc::new(PlaceHandler), EventPriority::Normal, true);
-    pm.register::<BlockBreakEvent, _>(Arc::new(BreakHandler), EventPriority::Normal, true);
-    pm.register::<PlayerInteractEvent, _>(Arc::new(UseHandler), EventPriority::Normal, true);
-    pm.register::<DialogClickActionEvent, _>(Arc::new(MenuHandler), EventPriority::Normal, true);
-    pm.register::<EntityDamageEvent, _>(Arc::new(mob_ai::HurtHandler), EventPriority::Normal, true);
-    pm.register::<EntityDamageFinalEvent, _>(
+    pm.register_blocking::<ServerTickStartEvent, _>(
+        Arc::new(TickHandler),
+        EventPriority::Normal,
+        None,
+    );
+    pm.register_blocking::<WorldSaveEvent, _>(
+        Arc::new(SavedDataSaveHandler),
+        EventPriority::Normal,
+        None,
+    );
+    pm.register_blocking::<BlockPlaceEvent, _>(Arc::new(PlaceHandler), EventPriority::Normal, None);
+    pm.register_blocking::<BlockBreakEvent, _>(Arc::new(BreakHandler), EventPriority::Normal, None);
+    pm.register_blocking::<PlayerInteractEvent, _>(
+        Arc::new(UseHandler),
+        EventPriority::Normal,
+        None,
+    );
+    pm.register_blocking::<DialogClickActionEvent, _>(
+        Arc::new(MenuHandler),
+        EventPriority::Normal,
+        None,
+    );
+    pm.register_blocking::<EntityDamageEvent, _>(
+        Arc::new(mob_ai::HurtHandler),
+        EventPriority::Normal,
+        None,
+    );
+    pm.register_blocking::<EntityDamageFinalEvent, _>(
         Arc::new(mob_ai::HurtFinalHandler),
         EventPriority::Normal,
-        true,
+        None,
     );
-    pm.register::<EntityDeathEvent, _>(Arc::new(mob_ai::DeathHandler), EventPriority::Normal, true);
-    pm.register::<EntityPotionEffectEvent, _>(
+    pm.register_blocking::<EntityDeathEvent, _>(
+        Arc::new(mob_ai::DeathHandler),
+        EventPriority::Normal,
+        None,
+    );
+    pm.register_blocking::<EntityPotionEffectEvent, _>(
         Arc::new(effects::EffectVetoHandler),
         EventPriority::Normal,
-        true,
+        None,
     );
-    pm.register::<pumpkin_core::plugin::api::events::player::inventory_close::InventoryCloseEvent, _>(
-        Arc::new(mobs::MerchantCloseHandler), EventPriority::Normal, true,
+    pm.register_blocking::<pumpkin_core::plugin::api::events::player::inventory_close::InventoryCloseEvent, _>(
+        Arc::new(mobs::MerchantCloseHandler), EventPriority::Normal, None,
     );
-    pm.register::<EntityDamageEvent, _>(
+    pm.register_blocking::<EntityDamageEvent, _>(
         Arc::new(equipment::WornHurtHandler),
         EventPriority::Normal,
-        true,
+        None,
     );
-    pm.register::<pumpkin_core::plugin::api::events::player::player_custom_payload::PlayerCustomPayloadEvent, _>(
+    pm.register_blocking::<pumpkin_core::plugin::api::events::player::player_custom_payload::PlayerCustomPayloadEvent, _>(
         Arc::new(block_displays::UseDisplay),
         EventPriority::Normal,
-        true,
+        None,
     );
-    pm.register::<PlayerInteractEntityEvent, _>(
+    pm.register_blocking::<PlayerInteractEntityEvent, _>(
         Arc::new(actor_visual::UseVisual),
         EventPriority::Normal,
-        true,
+        None,
     );
-    pm.register::<PlayerInteractEntityEvent, _>(
+    pm.register_blocking::<PlayerInteractEntityEvent, _>(
         Arc::new(mob_ai::UseMobHandler),
         EventPriority::Normal,
-        true,
+        None,
     );
-    pm.register::<ServerCommandEvent, _>(
+    pm.register_blocking::<ServerCommandEvent, _>(
         Arc::new(console::ConsoleHandler),
         EventPriority::Normal,
-        true,
+        None,
     );
     install_commands(server);
     interfaces::watch_shutdown(server);
@@ -415,8 +439,8 @@ fn valid_id(id: &str) -> bool {
 
 struct SavedDataSaveHandler;
 
-impl EventHandler<WorldSaveEvent> for SavedDataSaveHandler {
-    fn handle_blocking<'a>(
+impl EventRwHandler<WorldSaveEvent> for SavedDataSaveHandler {
+    fn handle<'a>(
         &'a self,
         _server: &'a Arc<Server>,
         _event: &'a mut WorldSaveEvent,
@@ -427,8 +451,8 @@ impl EventHandler<WorldSaveEvent> for SavedDataSaveHandler {
 
 struct TickHandler;
 
-impl EventHandler<ServerTickStartEvent> for TickHandler {
-    fn handle_blocking<'a>(
+impl EventRwHandler<ServerTickStartEvent> for TickHandler {
+    fn handle<'a>(
         &'a self,
         server: &'a Arc<Server>,
         event: &'a mut ServerTickStartEvent,
@@ -913,8 +937,8 @@ fn state_version_matches(world: &World, pos: &BlockPos, def: &EntityType) -> boo
 
 struct PlaceHandler;
 
-impl EventHandler<BlockPlaceEvent> for PlaceHandler {
-    fn handle_blocking<'a>(
+impl EventRwHandler<BlockPlaceEvent> for PlaceHandler {
+    fn handle<'a>(
         &'a self,
         _server: &'a Arc<Server>,
         event: &'a mut BlockPlaceEvent,
@@ -957,8 +981,8 @@ fn is_block_item(stack: &ItemStack, block: &Block) -> bool {
 
 struct BreakHandler;
 
-impl EventHandler<BlockBreakEvent> for BreakHandler {
-    fn handle_blocking<'a>(
+impl EventRwHandler<BlockBreakEvent> for BreakHandler {
+    fn handle<'a>(
         &'a self,
         server: &'a Arc<Server>,
         event: &'a mut BlockBreakEvent,
@@ -1042,8 +1066,8 @@ fn block_item(block: &BlockType) -> Option<ItemStack> {
 
 struct UseHandler;
 
-impl EventHandler<PlayerInteractEvent> for UseHandler {
-    fn handle_blocking<'a>(
+impl EventRwHandler<PlayerInteractEvent> for UseHandler {
+    fn handle<'a>(
         &'a self,
         server: &'a Arc<Server>,
         event: &'a mut PlayerInteractEvent,
@@ -1105,8 +1129,8 @@ impl EventHandler<PlayerInteractEvent> for UseHandler {
 /// Menu clicks go to every mod; each acts only on its own action ids.
 struct MenuHandler;
 
-impl EventHandler<DialogClickActionEvent> for MenuHandler {
-    fn handle_blocking<'a>(
+impl EventRwHandler<DialogClickActionEvent> for MenuHandler {
+    fn handle<'a>(
         &'a self,
         _server: &'a Arc<Server>,
         event: &'a mut DialogClickActionEvent,

@@ -12,7 +12,7 @@ use pumpkin_core::{
         player::{JavaPlayer, Player},
     },
     plugin::{
-        BoxFuture, EventHandler, EventPriority,
+        BoxFuture, EventPriority, EventRwHandler,
         entity::entity_toggle_glide::EntityToggleGlideEvent,
         player::{player_custom_payload::PlayerCustomPayloadEvent, player_leave::PlayerLeaveEvent},
     },
@@ -186,8 +186,8 @@ pub fn flight_boost(player: &Player, ticks: u32) -> bool {
 }
 
 struct Glide;
-impl EventHandler<EntityToggleGlideEvent> for Glide {
-    fn handle_blocking<'a>(
+impl EventRwHandler<EntityToggleGlideEvent> for Glide {
+    fn handle<'a>(
         &'a self,
         _server: &'a Arc<Server>,
         event: &'a mut EntityToggleGlideEvent,
@@ -417,19 +417,23 @@ const fn mount_query(data: &[u8]) -> Option<i32> {
 }
 
 pub fn attach(server: &Server) {
-    server.plugin_manager.register::<EntityToggleGlideEvent, _>(
-        Arc::new(Glide),
-        EventPriority::Normal,
-        true,
-    );
     server
         .plugin_manager
-        .register::<PlayerCustomPayloadEvent, _>(Arc::new(Payload), EventPriority::Normal, true);
-    server.plugin_manager.register::<PlayerLeaveEvent, _>(
-        Arc::new(Leave),
-        EventPriority::Normal,
-        true,
-    );
+        .register_blocking::<EntityToggleGlideEvent, _>(
+            Arc::new(Glide),
+            EventPriority::Normal,
+            None,
+        );
+    server
+        .plugin_manager
+        .register_blocking::<PlayerCustomPayloadEvent, _>(
+            Arc::new(Payload),
+            EventPriority::Normal,
+            None,
+        );
+    server
+        .plugin_manager
+        .register_blocking::<PlayerLeaveEvent, _>(Arc::new(Leave), EventPriority::Normal, None);
 }
 
 pub fn permit_display_use(player: i32) -> bool {
@@ -439,8 +443,8 @@ pub fn permit_display_use(player: i32) -> bool {
 }
 
 struct Payload;
-impl EventHandler<PlayerCustomPayloadEvent> for Payload {
-    fn handle_blocking<'a>(
+impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
+    fn handle<'a>(
         &'a self,
         _server: &'a Arc<Server>,
         event: &'a mut PlayerCustomPayloadEvent,
@@ -542,8 +546,8 @@ impl EventHandler<PlayerCustomPayloadEvent> for Payload {
 }
 
 struct Leave;
-impl EventHandler<PlayerLeaveEvent> for Leave {
-    fn handle_blocking<'a>(
+impl EventRwHandler<PlayerLeaveEvent> for Leave {
+    fn handle<'a>(
         &'a self,
         _server: &'a Arc<Server>,
         event: &'a mut PlayerLeaveEvent,

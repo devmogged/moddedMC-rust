@@ -9,7 +9,8 @@ use moddedmc_api::abi::{self, Reg, Str, code};
 use pumpkin_core::{
     entity::{EntityBase, player::Player},
     plugin::{
-        BoxFuture, Cancellable, EventHandler, api::events::entity::entity_damage::EntityDamageEvent,
+        BoxFuture, Cancellable, EventRwHandler,
+        api::events::entity::entity_damage::EntityDamageEvent,
     },
     server::Server,
 };
@@ -190,8 +191,8 @@ unsafe extern "C" fn worn_armor(raw: abi::EntityRef, out: abi::Sink) -> bool {
 /// Lets each distinct worn content item with a hurt hook change or cancel a player's damage.
 pub struct WornHurtHandler;
 
-impl EventHandler<EntityDamageEvent> for WornHurtHandler {
-    fn handle_blocking<'a>(
+impl EventRwHandler<EntityDamageEvent> for WornHurtHandler {
+    fn handle<'a>(
         &'a self,
         server: &'a Arc<Server>,
         event: &'a mut EntityDamageEvent,
