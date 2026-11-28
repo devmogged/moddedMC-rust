@@ -173,6 +173,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, speed: f64, flying: Option<f64>, 
     };
     state.save(mob);
     // An untamed dragon runs at full speed (`clearSpeedModifiers`).
+    let flying =
+        flying.map(|base| crate::dragon_config::attribute(species, "minecraft:flying_speed", base));
     apply_speed(mob, happiness.unwrap_or(100), speed, flying);
     // Varasuchus's abilities apply hunger directly to the live attack attribute.
     // Rewriting that attribute here would apply hunger twice and erase modifiers.

@@ -271,7 +271,13 @@ impl Fireball {
                     return;
                 }
                 let hurt = |source: moddedmc_api::entities::Entity<'_>| {
-                    mobs.hurt_from(target, direct, source, "minecraft:player_explosion", 20.0)
+                    mobs.hurt_from(
+                        target,
+                        direct,
+                        source,
+                        "minecraft:player_explosion",
+                        crate::dragon_config::damage("cindervane", "magma_volley", 20.0),
+                    )
                 };
                 if owner
                     .and_then(|id| entities.with_entity(world, id, hurt))

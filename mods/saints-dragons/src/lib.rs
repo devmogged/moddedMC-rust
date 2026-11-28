@@ -29,6 +29,8 @@ mod consumables;
 mod crucible;
 mod dance;
 mod discs;
+mod dragon_config;
+mod dragon_loot;
 mod eggs;
 mod family;
 mod flight;
@@ -37,6 +39,7 @@ mod hitboxes;
 mod hunger;
 mod hunt;
 mod ivy;
+mod ivy_chatter;
 mod ivy_trades;
 mod moop;
 mod mossback;
@@ -226,7 +229,10 @@ impl Mod for SaintsDragons {
         let _ = INTERACTION.set(interaction);
         let _ = ITEMS.set(items::require()?);
         let _ = ITEM_DEFAULTS.set(items::require_defaults()?);
-        let _ = RESOURCES.set(resources::require()?);
+        let resources = resources::require()?;
+        resources.require_structure_switch()?;
+        let _ = RESOURCES.set(resources);
+        moddedmc_api::container_loot::require()?.require_pools()?;
         let stacks = stacks::require()?;
         stacks.require_extension(stacks::StacksExtension::Component)?;
         stacks.require_damage()?;
@@ -241,6 +247,21 @@ impl Mod for SaintsDragons {
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let missing = RegistrationError::InvalidDefinition;
+        moddedmc_api::container_loot::require()
+            .map_err(|_| missing)?
+            .register_pools(registry, dragon_loot::pools)?;
+        for (kind, set) in [
+            ("ivy", "saintsdragons:ivy_house"),
+            ("ignivorus", "saintsdragons:igni_roost_set"),
+            ("varasuchus", "saintsdragons:varasuchus_roost"),
+        ] {
+            if !config::spawning_enabled(kind) {
+                RESOURCES
+                    .get()
+                    .ok_or(missing)?
+                    .disable_structure_set(registry, set)?;
+            }
+        }
         rider_actions::register(registry)?;
         raevyx_weather::register(registry)?;
         effect_actors::register(registry)?;
@@ -292,12 +313,14 @@ impl Mod for SaintsDragons {
         nucleus::register(content, defaults, registry)?;
         eggs::register(content, *ITEMS.get().ok_or(missing)?, registry)?;
         crucible::register(content, registry)?;
+        let mut attributes = CINDERVANE_ATTRIBUTES.to_vec();
+        dragon_config::attributes("cindervane", &mut attributes);
         MOBS.get().ok_or(missing)?.add_mob(
             registry,
             &Mob {
                 id: CINDERVANE,
                 carrier: CINDERVANE_CARRIER,
-                attributes: CINDERVANE_ATTRIBUTES,
+                attributes: &attributes,
             },
         )?;
         let ai = MOB_AI.get().ok_or(missing)?;

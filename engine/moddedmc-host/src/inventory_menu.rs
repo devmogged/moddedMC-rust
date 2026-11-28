@@ -203,6 +203,8 @@ mod registration_tests {
             player_actions: Vec::new(),
             equipment: Vec::new(),
             item_destroyed: None,
+            disabled_structure_sets: Vec::new(),
+            loot_pools: None,
         };
         let reg = (&raw mut staging).cast();
         let mut legacy_id = 0;

@@ -714,7 +714,7 @@ fn tick_attack(
                     range,
                     range,
                     melee(
-                        55.0,
+                        crate::dragon_config::damage("ignivorus", "bite", 50.0) + 5.0,
                         60,
                         if air { 0.4 } else { 0.25 },
                         if air { 0.2 } else { 0.08 },
@@ -722,7 +722,18 @@ fn tick_attack(
                     &mut seen,
                 );
             } else {
-                strike(world, mob, s.target, at, melee(55.0, 60, 0.25, 0.08));
+                strike(
+                    world,
+                    mob,
+                    s.target,
+                    at,
+                    melee(
+                        crate::dragon_config::damage("ignivorus", "bite", 50.0) + 5.0,
+                        60,
+                        0.25,
+                        0.08,
+                    ),
+                );
             }
         }
         Attack::Slam if age == 15 => {
@@ -733,7 +744,12 @@ fn tick_attack(
                 at,
                 width * 2.25,
                 8.0,
-                melee(40.0, 0, 1.1 + width * 0.15, 0.6),
+                melee(
+                    crate::dragon_config::damage("ignivorus", "body_slam", 40.0),
+                    0,
+                    1.1 + width * 0.15,
+                    0.6,
+                ),
                 &mut seen,
             );
             particles(world, at, width, "minecraft:poof");
@@ -745,7 +761,12 @@ fn tick_attack(
                 at,
                 18.0,
                 18.0,
-                melee(18.0, 0, 0.0, 0.75),
+                melee(
+                    crate::dragon_config::damage("ignivorus", "stomp", 18.0),
+                    0,
+                    0.0,
+                    0.75,
+                ),
                 &mut seen,
             );
         }
@@ -756,7 +777,12 @@ fn tick_attack(
                 at,
                 22.0,
                 22.0,
-                melee(15.0, 0, 4.0, 0.5),
+                melee(
+                    crate::dragon_config::damage("ignivorus", "wing_swipe", 15.0),
+                    0,
+                    4.0,
+                    0.5,
+                ),
                 &mut seen,
             );
         }
@@ -790,7 +816,13 @@ fn tick_attack(
                             p,
                             (0.6 + 0.3 * f64::from(step)).min(8.0),
                             (0.6 + 0.3 * f64::from(step)).min(8.0),
-                            ranged(40.0, 60, 0.0, 0.0),
+                            ranged(
+                                crate::dragon_config::damage("ignivorus", "fire_breath", 80.0)
+                                    * 0.5,
+                                60,
+                                0.0,
+                                0.0,
+                            ),
                             &mut seen,
                         );
                     }
@@ -844,7 +876,12 @@ fn tick_attack(
                 at,
                 radius,
                 radius,
-                ranged(200.0, 160, 1.2, 0.4),
+                ranged(
+                    crate::dragon_config::damage("ignivorus", "ultimate", 200.0),
+                    160,
+                    1.2,
+                    0.4,
+                ),
                 &mut seen,
             );
             s.hit = seen.into_iter().collect();
@@ -869,7 +906,12 @@ fn tick_attack(
                 at,
                 20.0,
                 20.0,
-                melee(50.0, 0, 5.5, 0.8),
+                melee(
+                    crate::dragon_config::damage("ignivorus", "leap_slam", 50.0),
+                    0,
+                    5.5,
+                    0.8,
+                ),
                 &mut seen,
             );
         }
@@ -1295,7 +1337,11 @@ fn bulldoze_damage(world: World<'_>, mob: Entity<'_>, s: &mut State, f: [f64; 3]
                 return false;
             }
             let Some(target) = e.view() else { return false };
-            e.hurt_by(mob.id(), "minecraft:mob_attack", 10.0);
+            e.hurt_by(
+                mob.id(),
+                "minecraft:mob_attack",
+                crate::dragon_config::damage("ignivorus", "bulldoze", 10.0),
+            );
             let d = sub(target.position, view.position);
             let horizontal = [d[0], 0.0, d[2]];
             let dir = if length(horizontal) > 1.0e-6 {

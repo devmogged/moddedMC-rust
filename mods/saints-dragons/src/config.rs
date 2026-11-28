@@ -66,6 +66,10 @@ pub fn custom_spawning(kind: &str) -> bool {
     boolean(spawning(), &format!("{name}CustomSpawningEnabled"), true)
 }
 
+pub fn spawning_enabled(kind: &str) -> bool {
+    boolean(spawning(), &format!("{kind}SpawningEnabled"), true)
+}
+
 pub fn gameplay(key: &str) -> bool {
     boolean(
         SETTINGS

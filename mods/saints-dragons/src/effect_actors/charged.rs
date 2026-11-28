@@ -281,6 +281,8 @@ impl Charged {
                 }
                 match self.kind {
                     Kind::Ignivorus => {
+                        let damage = crate::dragon_config::damage("ignivorus", "fireball", 70.0)
+                            * (self.scale / 4.0);
                         let hurt = |source: Entity<'_>| {
                             let immune = abilities::fire_immune(target);
                             let damaged = !immune
@@ -290,7 +292,7 @@ impl Charged {
                                         direct,
                                         source,
                                         "minecraft:player_explosion",
-                                        self.damage,
+                                        damage,
                                     )
                                     .unwrap_or(false);
                             if token != 0
@@ -309,7 +311,7 @@ impl Charged {
                                 direct,
                                 direct,
                                 "minecraft:explosion",
-                                self.damage,
+                                damage,
                             );
                         }
                         if abilities::fire_immune(target) {

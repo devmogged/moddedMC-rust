@@ -92,17 +92,17 @@ impl Attack {
     }
     fn damage(self, phase_two: bool) -> f32 {
         match self {
-            Self::Bite => 15.0,
-            Self::Bite2 => 25.0,
+            Self::Bite => crate::dragon_config::damage("varasuchus", "bite_phase1", 15.0),
+            Self::Bite2 => crate::dragon_config::damage("varasuchus", "bite_phase2", 25.0),
             Self::Horn => {
                 if phase_two {
-                    15.8
+                    crate::dragon_config::damage("varasuchus", "horn_gore_phase2", 15.8)
                 } else {
-                    8.0
+                    crate::dragon_config::damage("varasuchus", "horn_gore_phase1", 8.0)
                 }
             }
-            Self::Claw => 12.0,
-            Self::Tail => 7.0,
+            Self::Claw => crate::dragon_config::damage("varasuchus", "claw_attack", 8.0) * 1.5,
+            Self::Tail => crate::dragon_config::damage("varasuchus", "tail_attack", 7.0),
             Self::Barrage => 15.0,
             Self::Shift => 0.0,
         }
@@ -113,7 +113,7 @@ impl Attack {
         if let Some(value) = attribute.filter(|v| *v > 0.0) {
             match self {
                 Self::Bite | Self::Bite2 | Self::Horn => damage *= (value / 10.0) as f32,
-                Self::Claw => damage = (value * 1.2) as f32,
+                Self::Claw => damage *= (value / 10.0) as f32,
                 _ => {}
             }
         }
@@ -468,7 +468,16 @@ fn dash_hit(world: World<'_>, mob: Entity<'_>, phase_two: bool) {
             if !enemy(world, mob, e) {
                 return;
             }
-            ai.attack(world, mob, id, if phase_two { 15.0 } else { 10.0 });
+            ai.attack(
+                world,
+                mob,
+                id,
+                if phase_two {
+                    crate::dragon_config::damage("varasuchus", "dash_claw", 15.0)
+                } else {
+                    crate::dragon_config::damage("varasuchus", "dash_tail_swipe", 10.0)
+                },
+            );
             if !phase_two && let Some(other) = e.view() {
                 let d = flight::offset(other.position, view.position);
                 let n = flight::length_squared(d).sqrt().max(0.0001);
@@ -531,7 +540,13 @@ pub fn parry(world: World<'_>, mob: Entity<'_>) -> bool {
             let Some(other) = e.view() else {
                 return;
             };
-            ai.attack(world, mob, id, 10.0 * hunger::melee_multiplier(mob));
+            ai.attack(
+                world,
+                mob,
+                id,
+                crate::dragon_config::damage("varasuchus", "tailguard_parry", 10.0)
+                    * hunger::melee_multiplier(mob),
+            );
             let mut delta = flight::offset(other.position, view.position);
             if flight::length_squared(delta) < 0.0001 {
                 let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();

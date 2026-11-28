@@ -888,7 +888,14 @@ fn tick_attack(
     match attack {
         Attack::Bite if age == 3 => {
             if target_view(world, mob, id).is_some() {
-                melee(world, mob, id, 15.0 * state.damage_multiplier(), [0.0; 3]);
+                melee(
+                    world,
+                    mob,
+                    id,
+                    crate::dragon_config::damage("raevyx", "bite", 15.0)
+                        * state.damage_multiplier(),
+                    [0.0; 3],
+                );
                 chain(
                     world,
                     mob,
@@ -902,7 +909,9 @@ fn tick_attack(
         }
         Attack::Gore if age == 3 => {
             let mult = state.damage_multiplier();
-            let damage = 15.0 * mult * crate::hunger::melee_multiplier(mob);
+            let damage = crate::dragon_config::damage("raevyx", "horn_gore", 15.0)
+                * mult
+                * crate::hunger::melee_multiplier(mob);
             armor_hit(
                 world,
                 mob,
@@ -1147,7 +1156,9 @@ fn tick_attack(
                         world,
                         mob,
                         id,
-                        (35.0 * state.damage_multiplier()).min((hp - max * 0.25).max(0.0)),
+                        (crate::dragon_config::damage("raevyx", "lightning_beam", 35.0)
+                            * state.damage_multiplier())
+                        .min((hp - max * 0.25).max(0.0)),
                         true,
                     );
                     if let Some(uuid) = entities
@@ -1523,7 +1534,12 @@ fn rider_beam(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &State
                 } else {
                     "saintsdragons:raevyx_lightning"
                 };
-                target.hurt_by(mob.id(), damage_type, 35.0 * state.damage_multiplier());
+                target.hurt_by(
+                    mob.id(),
+                    damage_type,
+                    crate::dragon_config::damage("raevyx", "lightning_beam", 35.0)
+                        * state.damage_multiplier(),
+                );
             }
         });
     }
@@ -1824,6 +1840,10 @@ pub(crate) fn storm_casting(mob: Entity<'_>) -> bool {
     state
         .storm_age
         .is_some_and(|age| age < storm_timing(state.storm_air).1)
+}
+
+pub(crate) fn supercharged(mob: Entity<'_>) -> bool {
+    State::load(mob).supercharge > 0
 }
 
 fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'static str> {

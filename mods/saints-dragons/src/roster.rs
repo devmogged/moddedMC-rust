@@ -280,6 +280,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let kind = format!("saintsdragons:{}", species.name);
         let swarm_damage = swarm::damage(species.name);
         let mut attributes = species.attributes();
+        crate::dragon_config::attributes(species.name, &mut attributes);
         if species.name == crate::ivy::SPECIES {
             attributes.push(("minecraft:armor_toughness", 0.0));
         }
@@ -870,6 +871,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .then(|| crate::combat_volitans::ambient(world, mob))
         .flatten();
     if crate::hunger::DRAGONS.contains(&name) {
+        crate::dragon_config::apply(mob, name, &species.attributes());
         if crate::breed::breeds(name) {
             crate::breed::tick_age(mob);
         }

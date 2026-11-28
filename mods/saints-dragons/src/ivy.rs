@@ -2335,24 +2335,9 @@ fn chatter_speak(
     duration: u32,
     cooldown: u64,
 ) {
-    let Some(bytes) = RESOURCES
-        .get()
-        .and_then(|res| res.read(&format!("saintsdragons:ivy_chatter/{pool}.txt")))
-    else {
+    let Some(key) = crate::ivy_chatter::choose(pool) else {
         return;
     };
-    let Ok(text) = std::str::from_utf8(&bytes) else {
-        return;
-    };
-    let lines: Vec<_> = text
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .collect();
-    if lines.is_empty() {
-        return;
-    }
-    let key = lines[crate::ai::random(lines.len() as u64) as usize].to_owned();
     let name = chatter_name(world, ivy, viewer);
     if let Some(effects) = EFFECTS.get() {
         effects.entity_chatter(
