@@ -188,6 +188,21 @@ const DASH_CLIPS: [&str; 4] = [
     "dodge_right",
 ];
 static RUNTIME: Mutex<Option<HashMap<i32, Runtime>>> = Mutex::new(None);
+
+pub fn debug_snapshot(world: World<'_>, mob: Entity<'_>) -> serde_json::Value {
+    let s = saved(mob);
+    let time = now(world);
+    let lock = RUNTIME.lock().unwrap_or_else(PoisonError::into_inner);
+    let runtime = lock.as_ref().and_then(|all| all.get(&mob.id()));
+    let action = runtime.and_then(|r| r.rider.action.as_ref().or(r.action.as_ref()));
+    let names = ["bite","claw","gore","breath","orb","roar","burrow"];
+    let cooldowns: std::collections::BTreeMap<_, _> = names.into_iter().zip(s.ready.map(|t| (t-time).max(0))).collect();
+    serde_json::json!({
+        "ability":action.map(|a| a.kind.name()),"age":action.map(|a| (time.max(0) as u64).saturating_sub(a.start)),
+        "cooldowns":cooldowns,"cadence":(s.cadence-time).max(0),"major":(s.major-time).max(0),
+        "energy":energy(&s,time),"last":s.last,"depleted":s.depleted
+    })
+}
 // Volitans.tickVenomNeutralized: transient, refreshed rather than stacked.
 static NEUTRALIZED: Mutex<Option<HashMap<i32, u64>>> = Mutex::new(None);
 

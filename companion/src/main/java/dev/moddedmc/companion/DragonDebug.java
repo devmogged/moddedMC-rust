@@ -27,6 +27,7 @@ public final class DragonDebug {
     private static Object level;
     private static long tick, deadline;
     private static boolean abilityEnabled, pressed;
+    private static int page, chunk, capacity = 1;
     private record Box(AABB bounds, int color, long deadline) {}
 
     static void register() {
@@ -39,7 +40,12 @@ public final class DragonDebug {
                 var data = JsonParser.parseString(new String(packet.bytes, StandardCharsets.UTF_8)).getAsJsonObject();
                 switch (data.get("type").getAsString()) {
                     case "clear" -> clear();
-                    case "brain" -> { brain = data; deadline = tick + 40; }
+                    case "brain" -> {
+                        if (brain == null || !data.get("entity").equals(brain.get("entity"))) {
+                            page = 0; chunk = 0;
+                        }
+                        brain = data; deadline = tick + 40;
+                    }
                     case "path" -> path = data;
                     case "vision" -> vision = data;
                     case "ability" -> {
@@ -69,7 +75,7 @@ public final class DragonDebug {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> reset());
     }
 
-    private static void clear() { brain = path = vision = null; }
+    private static void clear() { brain = path = vision = null; page = chunk = 0; }
     private static void reset() { clear(); boxes.clear(); abilityEnabled = pressed = false; }
     private static void resetWorld(Minecraft client) {
         if (level != client.level) { level = client.level; reset(); }
@@ -142,6 +148,8 @@ public final class DragonDebug {
                 nodes(route.get("open"),null,0xFF55AAFF,false);
                 nodes(route.get("closed"),null,0xFFFF5555,false);
                 marker(vec(route.get("target")),0xFFFFFF55);
+                marker(vec(route.get("best")),0xFFFFAA00);
+                marker(vec(route.get("goal")),0xFF55FFFF);
             }
             if (vision != null) {
                 int layers = vision.get("layers").getAsInt();
@@ -153,7 +161,15 @@ public final class DragonDebug {
                     boundary(eye,forward,vision.get("profile"),false,0xFF35E7EB);
                     boundary(eye,forward,vision.get("profile"),true,0xFF477EFF);
                 }
-                if ((layers & 2) != 0) line(eye,vec(vision.get("target")),vision.has("visible") && !vision.get("visible").isJsonNull() && vision.get("visible").getAsBoolean() ? 0xFF55FF55 : 0xFFFF5555);
+                if ((layers & 2) != 0 && vision.has("rays") && vision.get("rays").isJsonArray()) {
+                    for (var element : vision.getAsJsonArray("rays")) {
+                        var ray=object(element);
+                        boolean clear=ray.get("clear").getAsBoolean();
+                        Vec3 end=vec(ray.get("to"));
+                        line(vec(ray.get("from")),end,clear ? 0xFF45FF65 : 0xFFFF4545);
+                        if (!clear) marker(end,0xFFFF4545);
+                    }
+                }
                 if ((layers & 4) != 0) {
                     marker(vec(object(memory.get("track")).get("position")),0xFFFFAA00);
                     marker(vec(memory.get("attention")),0xFFAA55FF);
@@ -166,13 +182,69 @@ public final class DragonDebug {
             for (var box : boxes) Gizmos.cuboid(box.bounds,GizmoStyle.stroke(box.color,2));
         } catch (RuntimeException ignored) {}
     }
+    private static final String[] PAGES = {"Overview","Behaviours","Memories","Pathing","Decisions"};
+    private static void rows(List<String> lines, JsonObject data, String prefix) {
+        for (var e : data.entrySet()) {
+            if (e.getValue().isJsonObject()) rows(lines,e.getValue().getAsJsonObject(),prefix+e.getKey()+".");
+            else if (!e.getValue().isJsonArray() || e.getValue().getAsJsonArray().size() <= 4)
+                lines.add(prefix+e.getKey()+": "+e.getValue());
+        }
+    }
+    private static List<String> pageLines() {
+        var lines = new ArrayList<String>();
+        var combat = object(brain.get("combat"));
+        switch (page) {
+            case 0 -> {
+                for (var key : List.of("activity","sleep","order","hunger","maxHunger","hunting","tamed","target","navigating","flying","grounded"))
+                    lines.add(key+": "+brain.get(key));
+            }
+            case 1 -> {
+                for (var key : List.of("ability","riderAbility","age","phase","guard"))
+                    if (combat.has(key)) lines.add(key+": "+combat.get(key));
+                rows(lines,object(combat.get("cooldowns")),"cooldown.");
+            }
+            case 2 -> rows(lines,vision == null ? new JsonObject() : object(vision.get("memory")),"");
+            case 3 -> rows(lines,path == null ? new JsonObject() : object(path.get("route")),"");
+            case 4 -> rows(lines,combat,"");
+        }
+        if (lines.isEmpty()) lines.add("No active native state");
+        return lines;
+    }
+    public static boolean scroll(double delta) {
+        var client=Minecraft.getInstance();
+        if (brain == null || delta == 0 || client.player == null || client.gui.screen()!=null) return false;
+        long window=client.getWindow().handle();
+        if (GLFW.glfwGetKey(window,GLFW.GLFW_KEY_LEFT_SHIFT)!=GLFW.GLFW_PRESS
+            && GLFW.glfwGetKey(window,GLFW.GLFW_KEY_RIGHT_SHIFT)!=GLFW.GLFW_PRESS) return false;
+        if (!client.player.getMainHandItem().is(net.minecraft.world.item.Items.DEBUG_STICK)
+            && !client.player.getOffhandItem().is(net.minecraft.world.item.Items.DEBUG_STICK)) return false;
+        int chunks=Math.max(1,(pageLines().size()+capacity-1)/capacity);
+        if (delta<0) {
+            if (chunk+1<chunks) chunk++;
+            else { page=(page+1)%PAGES.length; chunk=0; }
+        } else if (chunk>0) chunk--;
+        else {
+            page=(page+PAGES.length-1)%PAGES.length;
+            chunk=Math.max(0,(pageLines().size()+capacity-1)/capacity-1);
+        }
+        return true;
+    }
     public static void drawHud(GuiGraphicsExtractor graphics) {
         if (brain == null) return;
         var font = Minecraft.getInstance().font;
-        int y=8;
-        graphics.fill(5,5,Math.min(310,graphics.guiWidth()-5),155,0xB0101218);
-        for (var key : List.of("name","entity","activity","sleep","order","hunger","hunting","tamed","target","navigating","flying","path","searching","visited")) {
-            graphics.text(font,key+": "+brain.get(key),10,y,0xFFFFFFFF,true);
+        int width=Math.max(30,Math.min(310,graphics.guiWidth()-10));
+        capacity=Math.max(1,(graphics.guiHeight()-30)/10);
+        var lines=pageLines();
+        int chunks=Math.max(1,(lines.size()+capacity-1)/capacity);
+        chunk=Math.min(chunk,chunks-1);
+        int first=chunk*capacity, end=Math.min(lines.size(),first+capacity);
+        int y=10;
+        graphics.fill(5,5,5+width,20+(end-first)*10,0xB0101218);
+        String header=PAGES[page]+" "+(chunk+1)+"/"+chunks+" | "+brain.get("name")+" #"+brain.get("entity");
+        graphics.text(font,font.plainSubstrByWidth(header,width-10),10,y,0xFF62D9FF,true);
+        y+=10;
+        for (int i=first;i<end;i++) {
+            graphics.text(font,font.plainSubstrByWidth(lines.get(i),width-10),10,y,0xFFFFFFFF,true);
             y+=10;
         }
     }

@@ -128,6 +128,18 @@ impl State {
     }
 }
 
+pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
+    let s = State::load(mob);
+    let now = moddedmc_api::tick_count() as i64;
+    let names = ["bite","slam","stomp","wing","breath","roar","fireball","skyfall","leap"];
+    let cooldowns: std::collections::BTreeMap<_, _> = names.into_iter().zip(s.ready.map(|t| (t-now).max(0))).collect();
+    serde_json::json!({
+        "ability":s.attack.map(Attack::clip),"age":s.age,"cooldowns":cooldowns,
+        "decision":(s.next_decision-now).max(0),"last":s.last.map(Attack::clip),
+        "phaseTwo":s.phase_two,"charge":s.charge,"breathUsed":s.breath_used
+    })
+}
+
 fn now() -> i64 {
     tick_count() as i64
 }

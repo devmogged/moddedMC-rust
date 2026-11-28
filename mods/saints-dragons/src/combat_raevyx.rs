@@ -252,6 +252,18 @@ impl State {
     }
 }
 
+pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
+    let s = State::load(mob);
+    let names = ["bite","horn_gore","ground_rend","beam","roar","dash"];
+    let cooldowns: std::collections::BTreeMap<_, _> = names.into_iter().zip(s.cooldowns).collect();
+    serde_json::json!({
+        "ability":s.active.map(|a| format!("{a:?}")), "age":s.age,
+        "cooldowns":cooldowns,"cadence":s.cadence,"major":s.major,
+        "decision":s.decision,"energy":s.energy,"supercharge":s.supercharge,
+        "beamLost":s.beam_lost,"beamBlocked":s.beam_blocked
+    })
+}
+
 fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     flight::length_squared(flight::offset(a, b)).sqrt()
 }

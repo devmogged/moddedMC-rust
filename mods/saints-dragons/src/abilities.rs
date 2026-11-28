@@ -145,6 +145,18 @@ pub fn enemy(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
 }
 
 impl Abilities {
+    pub fn debug_snapshot(&self, now: u64) -> serde_json::Value {
+        let cooldowns: std::collections::BTreeMap<_, _> = ATTACKS.iter().enumerate()
+            .map(|(i, attack)| (attack.name(), self.cooldown[i].saturating_sub(now))).collect();
+        serde_json::json!({
+            "ability":self.running.as_ref().map(|a| a.kind.name()),
+            "age":self.running.as_ref().map(|a| now.saturating_sub(a.start)),
+            "last":self.last.map(Attack::name), "previous":self.previous.map(Attack::name),
+            "cooldowns":cooldowns,"cadence":self.cadence.saturating_sub(now),
+            "fireCooldown":self.fire_cooldown.saturating_sub(now),"fire":now<self.fire_until
+        })
+    }
+
     pub const fn busy(&self) -> bool {
         self.running.is_some()
     }

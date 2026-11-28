@@ -1,5 +1,5 @@
 //! Opt-in diagnostics for the native dragon AI. No simulation state is modified.
-use std::{collections::HashMap, sync::{LazyLock, Mutex, PoisonError}};
+use std::{collections::{HashMap, VecDeque}, sync::{LazyLock, Mutex, PoisonError, atomic::{AtomicBool, Ordering}}};
 use moddedmc_api::{Command, Registry, RegistrationError, commands::{Argument, Node}, content::World, entities::{Entity, ENTITY_ALIVE}};
 use serde_json::{Value, json};
 use crate::{COMMANDS, EFFECTS, ENTITIES, MOBS, MOB_AI, flight, flight_route, hunger, hunt, senses, taming};
@@ -10,6 +10,62 @@ const LAYER: u64 = 9010;
 #[derive(Clone, Copy)]
 struct Selection { dragon: [u8;16], dimension: &'static str, layers: u8 }
 static SELECTED: LazyLock<Mutex<HashMap<[u8;16], Selection>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+#[derive(Clone, Copy)]
+struct Ray { from: [f64;3], to: [f64;3], clear: bool, tick: u64 }
+#[derive(Default)]
+struct Rays { until: u64, rays: VecDeque<Ray> }
+static RAYS: LazyLock<Mutex<HashMap<i32, Rays>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static TRACE_RAYS: AtomicBool = AtomicBool::new(false);
+
+fn watch_rays(id: i32) {
+    let now = moddedmc_api::tick_count();
+    let mut all = RAYS.lock().unwrap_or_else(PoisonError::into_inner);
+    all.retain(|_, trace| trace.until >= now);
+    all.entry(id).or_default().until = now + 12;
+    TRACE_RAYS.store(true, Ordering::Relaxed);
+}
+
+fn ray_snapshot(id: i32) -> Value {
+    let now = moddedmc_api::tick_count();
+    let mut all = RAYS.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(trace) = all.get_mut(&id) else { return Value::Null };
+    trace.rays.retain(|ray| now.saturating_sub(ray.tick) <= 8);
+    json!(trace.rays.iter().map(|r| json!({"from":r.from,"to":r.to,"clear":r.clear})).collect::<Vec<_>>())
+}
+
+pub fn record_ray(world: World<'_>, id: i32, from: [f64;3], to: [f64;3], block: Option<moddedmc_api::Pos>) {
+    if !TRACE_RAYS.load(Ordering::Relaxed) { return; }
+    let now = moddedmc_api::tick_count();
+    let mut all = RAYS.lock().unwrap_or_else(PoisonError::into_inner);
+    all.retain(|_, trace| trace.until >= now);
+    if all.is_empty() { TRACE_RAYS.store(false, Ordering::Relaxed); }
+    let Some(trace) = all.get_mut(&id) else { return };
+    // The raycast returns the first collider's block; clip the ray to its actual shapes.
+    let end = block.and_then(|p| {
+        let base = [f64::from(p.x), f64::from(p.y), f64::from(p.z)];
+        let delta: [f64;3] = std::array::from_fn(|i| to[i]-from[i]);
+        let mut nearest = f64::INFINITY;
+        for shape in world.collision_shape(p)? {
+            let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
+            for i in 0..3 {
+                let min = base[i] + shape.min[i];
+                let max = base[i] + shape.max[i];
+                if delta[i].abs() < 1e-12 {
+                    if from[i] < min || from[i] > max { lo = 2.0; break; }
+                } else {
+                    let a = (min-from[i])/delta[i];
+                    let b = (max-from[i])/delta[i];
+                    lo = lo.max(a.min(b)); hi = hi.min(a.max(b));
+                }
+            }
+            if lo <= hi { nearest = nearest.min(lo); }
+        }
+        nearest.is_finite().then(|| std::array::from_fn(|i| from[i]+delta[i]*nearest))
+    }).unwrap_or(to);
+    trace.rays.retain(|ray| now.saturating_sub(ray.tick) <= 8);
+    if trace.rays.len() == 64 { trace.rays.pop_front(); }
+    trace.rays.push_back(Ray { from, to:end, clear:block.is_none(), tick:now });
+}
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let mut nodes = vec![
@@ -42,6 +98,20 @@ fn vision_profile(kind: &str) -> [f64; 6] {
         "nulljaw" => [16., 4., 110., 45., 80., 45.],
         "stegonaut" => [24., 6., 110., 45., 80., 45.],
         _ => [48., 8., 110., 45., 80., 45.],
+    }
+}
+
+fn combat_snapshot(world: World<'_>, mob: Entity<'_>, kind: &str) -> Value {
+    match kind.strip_prefix("saintsdragons:").unwrap_or(kind) {
+        "cindervane" => crate::combat::debug_snapshot(mob),
+        "atroxiia" => crate::combat_atroxiia::debug_snapshot(mob),
+        "ignivorus" => crate::combat_ignivorus::debug_snapshot(mob),
+        "nulljaw" => crate::combat_nulljaw::debug_snapshot(mob),
+        "raevyx" => crate::combat_raevyx::debug_snapshot(mob),
+        "stegonaut" => crate::combat_stegonaut::debug_snapshot(mob),
+        "varasuchus" => crate::combat_varasuchus::debug_snapshot(mob),
+        "volitans" => crate::combat_volitans::debug_snapshot(world, mob),
+        _ => Value::Null,
     }
 }
 
@@ -122,15 +192,14 @@ pub fn tick(world: World<'_>, time: u64) {
                     if mob.flags() & ENTITY_ALIVE == 0 { return; }
                     let Some(v) = mob.view() else { return };
                     valid = true;
+                    if selection.layers & 2 != 0 { watch_rays(dragon); }
                     let target = ai.target(mob);
                     let target_pos = target.and_then(|t| entities.with_entity(world,t,|e| {
                         let mut at = e.view()?.position;
                         at[1] += e.eye_height().unwrap_or(0.0);
                         Some(at)
                     }).flatten());
-                    let visible = if selection.layers & 2 != 0 {
-                        target.and_then(|t| entities.with_entity(world,t,|e| senses::visible(world,mob,e)))
-                    } else { None };
+                    let rays = if selection.layers & 2 != 0 { ray_snapshot(dragon) } else { Value::Null };
                     let mut eye = v.position;
                     eye[1] += mob.eye_height().unwrap_or(0.0);
                     let yaw = f64::from(v.head_yaw).to_radians();
@@ -156,10 +225,11 @@ pub fn tick(world: World<'_>, time: u64) {
                         "tamed":taming::is_tamed(mob),"target":target,"navigating":ai.navigating(mob),
                         "flying":flight::active(dragon),"grounded":v.on_ground,
                         "activity":activity,"sleep":roost_sleep(dragon),"order":taming::order_name(mob),
-                        "path":route.get("mode"),"searching":route.get("searching"),"visited":route.get("visited")}));
+                        "path":route.get("mode"),"searching":route.get("searching"),"visited":route.get("visited"),
+                        "combat":combat_snapshot(world,mob,kind)}));
                     send(world,id,json!({"type":"path","entity":dragon,"position":v.position,"route":route}));
                     send(world,id,json!({"type":"vision","entity":dragon,"layers":selection.layers,
-                        "eye":eye,"forward":forward,"profile":profile,"target":target_pos,"visible":visible,"memory":memory}));
+                        "eye":eye,"forward":forward,"profile":profile,"target":target_pos,"rays":rays,"memory":memory}));
                 });
             }
             if !valid {

@@ -474,6 +474,15 @@ pub fn debug_snapshot(id: i32) -> serde_json::Value {
         "closed": request.search.as_ref().map(|s| s.closed.iter().take(512).copied().map(center).collect::<Vec<_>>()),
         "visited": request.search.as_ref().map(|s| s.visited),
         "searching": request.search.is_some(),
+        "best": request.search.as_ref().map(|s| center(s.best)),
+        "goal": request.search.as_ref().map(|s| center(s.goal)),
+        "candidateCount": request.search.as_ref().map(|s| s.clear_nodes.len()),
+        "submittedTick": request.submitted,
+        "requestAgeTicks": planner.tick.saturating_sub(request.submitted),
+        "plannerTick": planner.tick,
+        "plannerSteps": planner.steps,
+        "plannerElapsedMicros": planner.elapsed.as_micros() as u64,
+        "plannerCellReads": planner.cell_reads,
     })
 }
 

@@ -693,6 +693,16 @@ pub fn active_attack(mob: Entity<'_>) -> Option<Attack> {
     with_combat(mob, |c| c.abilities.active())
 }
 
+pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
+    let all = COMBAT.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(c) = all.as_ref().and_then(|all| all.get(&mob.id())) else { return serde_json::Value::Null };
+    let mut value = c.abilities.debug_snapshot(moddedmc_api::tick_count());
+    value["decision"] = serde_json::json!(c.decision);
+    value["repath"] = serde_json::json!(c.repath);
+    value["chaseCommit"] = serde_json::json!(c.chase_commit);
+    value
+}
+
 /// `isFacingTarget` at close range: the yaw's direction against the horizontal way to it.
 fn facing(yaw: f32, dx: f64, dz: f64, threshold: f64) -> bool {
     let length = (dx * dx + dz * dz).sqrt();

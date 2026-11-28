@@ -249,9 +249,10 @@ fn eye(entity: Entity<'_>) -> Option<[f64; 3]> {
 
 pub(crate) fn visible(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
     eye(mob).zip(eye(target)).is_some_and(|(from, to)| {
-        world
-            .raycast(from, to, Some(mob.id()))
-            .is_some_and(|(block, _)| block.is_none())
+        world.raycast(from, to, Some(mob.id())).is_some_and(|(block, _)| {
+            crate::debug::record_ray(world, mob.id(), from, to, block);
+            block.is_none()
+        })
     })
 }
 
