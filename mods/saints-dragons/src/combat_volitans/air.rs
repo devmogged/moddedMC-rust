@@ -25,32 +25,49 @@ pub(super) struct Course {
     next_breath: u64,
     egress: Option<(u64, f::Point)>,
     side: f64,
-}
-
-pub(super) fn can_takeoff(
-    world: World<'_>,
-    mob: Entity<'_>,
-    view: EntityView,
-    v: EntityView,
-    center: f::Point,
-) -> bool {
-    f::target_high(world, view, v)
-        && !f::water(world, view.position)
-        && f::takeoff_clear(world, mob, view)
-        && clear_line(world, aim(mob, view), center)
-        && f::prefers_air(
-            false,
-            true,
-            f::length(offset(v.position, view.position)),
-            false,
-        )
+    tactic: f::TacticalFlight,
 }
 
 impl Course {
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn plan(
+        &mut self,
+        world: World<'_>,
+        mob: Entity<'_>,
+        view: EntityView,
+        id: i32,
+        v: EntityView,
+        center: f::Point,
+        prey: bool,
+        locked: bool,
+    ) -> f::Tactic {
+        let s = saved(mob);
+        let time = now(world);
+        let ranged =
+            time >= s.major && time >= s.ready[Attack::Breath as usize] && energy(&s, time) >= 0.25;
+        self.tactic.plan(
+            world,
+            mob,
+            view,
+            id,
+            v,
+            clear_line(world, aim(mob, view), center),
+            locked,
+            ranged,
+            prey,
+            false,
+            f::FlightProfile::VOLITANS,
+        )
+    }
+
     pub(super) fn reset(&mut self, mob: Entity<'_>) {
         if self.target.is_some() {
             f::stop(mob);
-            *self = Self::default();
+            let tactic = std::mem::take(&mut self.tactic);
+            *self = Self {
+                tactic,
+                ..Self::default()
+            };
         }
     }
 
@@ -78,7 +95,9 @@ impl Course {
             return;
         };
         if self.target != Some(id) {
+            let tactic = std::mem::take(&mut self.tactic);
             *self = Self {
+                tactic,
                 target: Some(id),
                 side: if crate::ai::random(2) == 0 { -1.0 } else { 1.0 },
                 ..Self::default()
@@ -103,7 +122,7 @@ impl Course {
         let feet = self.last_seen.unwrap_or(view.position);
         let radial = f::horizontal(offset(view.position, feet), f::forward(view.body_yaw));
         let distance = f::length(offset(view.position, feet));
-        let ground = v.on_ground || f::water(world, feet);
+        let ground = !self.tactic.target_air() || f::water(world, feet);
         let velocity = if visible { v.motion } else { [0.0; 3] };
         let mut predicted = f::predict(feet, velocity, 3.0, 6.0);
         if ground {

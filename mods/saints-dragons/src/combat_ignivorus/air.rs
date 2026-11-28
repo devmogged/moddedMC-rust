@@ -3,6 +3,7 @@ use super::{Attack, State, add, forward, learning, length, now, scale, sub, unit
 use crate::{
     ENTITIES, MOB_AI, MOBS,
     ai::random,
+    combat::air as shared,
     flight::{cell, clear_body},
     flight_route,
 };
@@ -47,7 +48,7 @@ struct Flight {
     run: Option<Point>,
     blocked: bool,
     next_course: i64,
-    medium: crate::combat::air::MediumMemory,
+    tactic: shared::TacticalFlight,
     target_air: bool,
     flying: bool,
     last_visible: Option<Point>,
@@ -123,16 +124,10 @@ impl Flight {
     fn reached(&self, at: Point) -> bool {
         self.route.is_some_and(|r| length(sub(r, at)) <= 4.0)
     }
-    fn observe(&mut self, world: World<'_>, view: EntityView, target: EntityView, visible: bool) {
+    fn observe(&mut self, target: EntityView, visible: bool) {
         if visible {
             self.last_visible = Some(target.position);
         }
-        let separated = visible
-            && !target.on_ground
-            && !crate::combat::air::water(world, target.position)
-            && (target.position[1] - view.position[1] > 4.5
-                || crate::combat::air::above_floor(world, target.position, 2.5));
-        self.target_air = self.medium.observe(now() as u64, separated, visible);
     }
     fn fit(
         &self,
@@ -259,7 +254,23 @@ pub(super) fn tick(
         };
     }
     flight.touched = now();
-    flight.observe(world, view, tv, visible);
+    flight.observe(tv, visible);
+    let ranged = s.ready[Attack::Breath.index()] <= now() && s.breath_used <= 144.0
+        || s.ready[Attack::Fireball.index()] <= now();
+    let tactic = flight.tactic.plan(
+        world,
+        mob,
+        view,
+        target,
+        tv,
+        visible,
+        s.attack.is_some(),
+        ranged,
+        false,
+        false,
+        shared::FlightProfile::ignivorus(s.phase_two),
+    );
+    flight.target_air = flight.tactic.target_air();
     let result = tick_flight(
         world,
         mob,
@@ -271,6 +282,7 @@ pub(super) fn tick(
         width,
         visible,
         expectation,
+        tactic,
     );
     FLIGHTS
         .lock()
@@ -292,6 +304,7 @@ fn tick_flight(
     width: f64,
     visible: bool,
     expectation: learning::Expectation,
+    tactic: shared::Tactic,
 ) -> Tick {
     if wet(world, mob)
         || s.attack
@@ -332,14 +345,21 @@ fn tick_flight(
         );
         return Tick::Moved;
     }
-    if view.on_ground && !f.target_air && f.flying && s.attack.is_none() {
+    if tactic == shared::Tactic::Land && !view.on_ground && s.attack.is_none() {
+        shared::land(world, mob, view, feet, 0.45);
+        f.flying = true;
+        f.route = None;
+        return Tick::Moved;
+    }
+    if view.on_ground && tactic != shared::Tactic::Air && f.flying && s.attack.is_none() {
+        shared::stop(mob);
         f.flying = false;
         f.route = None;
         f.phase(Phase::Chase);
         return Tick::Ground;
     }
     if view.on_ground && !f.flying {
-        if !f.target_air
+        if tactic != shared::Tactic::Air
             || !visible
             || s.attack.is_some()
             || !crate::combat::air::takeoff_clear(world, mob, view)

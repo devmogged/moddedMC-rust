@@ -130,6 +130,297 @@ impl MediumMemory {
         }
         self.airborne
     }
+
+    fn settled(&self, now: u64) -> bool {
+        self.ground_since
+            .is_some_and(|since| now.saturating_sub(since) >= 30)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Tactic {
+    #[default]
+    Ground,
+    Air,
+    Land,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct FlightProfile {
+    pub firing_range: f64,
+    pub approach_radius: f64,
+    pub approach_height: f64,
+    pub ground_ticks: u64,
+    pub air_ticks: u64,
+    pub ground_bias: i32,
+}
+impl FlightProfile {
+    pub(crate) const RAEVYX: Self = Self {
+        firing_range: 64.0 * 1.1,
+        approach_radius: 22.0,
+        approach_height: 8.0,
+        ground_ticks: 80,
+        air_ticks: 100,
+        ground_bias: 0,
+    };
+    pub(crate) const VOLITANS: Self = Self {
+        firing_range: 42.0 * 0.9,
+        approach_radius: 22.0,
+        approach_height: 8.0,
+        ground_ticks: 120,
+        air_ticks: 100,
+        ground_bias: 6,
+    };
+    pub(crate) fn ignivorus(phase_two: bool) -> Self {
+        Self {
+            firing_range: 96.0 * 0.65,
+            approach_radius: 32.0,
+            approach_height: 10.0,
+            ground_ticks: if phase_two { 240 } else { 180 },
+            air_ticks: 140,
+            ground_bias: if phase_two { 22 } else { 12 },
+        }
+    }
+}
+
+/// Movement-only projection of DragonCombatFlightState and DragonTacticalPlannerBehaviour.
+/// A committed ability retains the medium; an invalid option is discarded immediately.
+#[derive(Default)]
+pub(crate) struct TacticalFlight {
+    target: Option<i32>,
+    medium: MediumMemory,
+    aerial: bool,
+    medium_since: u64,
+    tactic: Tactic,
+    tactic_since: u64,
+    next_evaluation: u64,
+    next_variation: u64,
+    air_preference: i32,
+    next_opening: u64,
+    opening: bool,
+    progress: Option<(u64, Point)>,
+    landing_progress: Option<(u64, Point)>,
+    landing_retry: u64,
+    recovery_until: u64,
+}
+impl TacticalFlight {
+    pub(crate) fn target_air(&self) -> bool {
+        self.medium.airborne
+    }
+    pub(crate) fn is_landing(&self) -> bool {
+        self.tactic == Tactic::Land
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn plan(
+        &mut self,
+        world: World<'_>,
+        mob: Entity<'_>,
+        view: EntityView,
+        id: i32,
+        target: EntityView,
+        visible: bool,
+        locked: bool,
+        ranged: bool,
+        prey: bool,
+        surface: bool,
+        profile: FlightProfile,
+    ) -> Tactic {
+        let now = moddedmc_api::tick_count();
+        let aerial = !view.on_ground && !water(world, view.position);
+        if self.target != Some(id) {
+            *self = Self {
+                target: Some(id),
+                aerial,
+                medium_since: now,
+                tactic: if aerial { Tactic::Air } else { Tactic::Ground },
+                tactic_since: now,
+                ..Self::default()
+            };
+        }
+        if self.aerial != aerial {
+            if !aerial && self.tactic == Tactic::Land {
+                self.recovery_until = now + 8;
+                crate::landing::forget(mob.id());
+                flight_route::forget(mob.id());
+                self.tactic = Tactic::Ground;
+                self.tactic_since = now;
+            }
+            self.aerial = aerial;
+            self.medium_since = now;
+        }
+        let separation = offset(target.position, view.position);
+        let distance = length(separation);
+        let separated = visible
+            && !target.on_ground
+            && !water(world, target.position)
+            && (separation[1] > 4.5 || above_floor(world, target.position, 2.5));
+        let target_air = self.medium.observe(now, separated, visible);
+        if !visible || locked {
+            return if aerial { Tactic::Air } else { Tactic::Ground };
+        }
+        let failed = if !aerial && distance >= 8.0 {
+            let progress = self.progress.get_or_insert((now, view.position));
+            if length(offset(view.position, progress.1)) >= 0.08 {
+                *progress = (now, view.position);
+            }
+            now.saturating_sub(progress.0) >= 60
+        } else {
+            self.progress = None;
+            false
+        };
+        let needs = target_air
+            || failed
+            || separation[1] >= 4.5 && separation[0].hypot(separation[2]) <= 12.0;
+        if now >= self.next_variation {
+            self.next_variation = now + 80;
+            self.air_preference = crate::ai::random(17) as i32 - 8;
+        }
+        let since = now.saturating_sub(self.medium_since);
+        let escape = if target_air {
+            separation
+        } else {
+            [separation[0], 0.0, separation[2]]
+        };
+        let escaping = length(escape) >= 18.0 && dot(target.motion, unit(escape)) > 0.10;
+        let can_launch = !aerial && now >= self.recovery_until && takeoff_clear(world, mob, view);
+        let mut scores = [None; 3];
+        if !aerial {
+            if !can_launch || !needs && !surface {
+                scores[0] = Some(75 + profile.ground_bias + if distance <= 14.0 { 15 } else { 0 });
+            }
+            if can_launch && (needs || surface) {
+                scores[1] = Some(140);
+            } else if can_launch
+                && since >= profile.ground_ticks
+                && !prey
+                && (12.0..=profile.firing_range).contains(&distance)
+            {
+                if now >= self.next_opening {
+                    self.next_opening = now + 20;
+                    let radial = horizontal(scale(separation, -1.0), [1.0, 0.0, 0.0]);
+                    let lift = add(view.position, [0.0, profile.approach_height, 0.0]);
+                    self.opening = mob.body().is_some_and(|body| {
+                        let up = offset(lift, view.position);
+                        flight_route::motion_clear(world, body, up)
+                            && [-1.0, 1.0].into_iter().any(|sign| {
+                                let candidate = add(
+                                    add(
+                                        add(
+                                            target.position,
+                                            scale(radial, profile.approach_radius * 0.7),
+                                        ),
+                                        scale(side(radial), sign * profile.approach_radius * 0.7),
+                                    ),
+                                    [0.0, profile.approach_height, 0.0],
+                                );
+                                let lifted_body = moddedmc_api::entities::EntityBody {
+                                    min: add(body.min, up),
+                                    max: add(body.max, up),
+                                    ..body
+                                };
+                                fit(world, mob, view, candidate).is_some_and(|fitted| {
+                                    flight_route::motion_clear(
+                                        world,
+                                        lifted_body,
+                                        offset(fitted, lift),
+                                    )
+                                })
+                            })
+                    });
+                }
+                if self.opening {
+                    scores[1] = Some(
+                        62 + self.air_preference
+                            + if ranged { 35 } else { 0 }
+                            + if distance >= 24.0 { 12 } else { 0 }
+                            + if escaping { 25 } else { 0 },
+                    );
+                }
+            }
+        } else {
+            scores[1] = Some(if needs {
+                140
+            } else {
+                80 + if ranged { 25 } else { 0 } + if escaping { 25 } else { 0 }
+            });
+            if self.is_landing() {
+                let progress = self.landing_progress.get_or_insert((now, view.position));
+                if length_squared(offset(view.position, progress.1)) >= 0.25 {
+                    *progress = (now, view.position);
+                }
+                if now.saturating_sub(progress.0) > 40 {
+                    self.landing_retry = now + 40;
+                    self.landing_progress = None;
+                    crate::landing::forget(mob.id());
+                }
+            }
+            if !needs
+                && !surface
+                && self.medium.settled(now)
+                && since >= profile.air_ticks
+                && now >= self.landing_retry
+            {
+                let separation = mob
+                    .body()
+                    .map_or(5.0, |b| ((b.max[0] - b.min[0]) * 0.5 + 3.0).max(5.0));
+                if crate::landing::choose(world, mob, view, target.position, separation).is_some() {
+                    scores[2] = Some(
+                        82 + profile.ground_bias - self.air_preference
+                            + if ranged { 0 } else { 25 }
+                            + if distance < 18.0 { 12 } else { 0 }
+                            + if since > profile.air_ticks * 3 { 30 } else { 0 },
+                    );
+                }
+            }
+        }
+        let current = self.tactic as usize;
+        let best = (0..3)
+            .filter(|&i| scores[i].is_some())
+            .max_by_key(|&i| (scores[i], i))
+            .unwrap_or(current);
+        let age = now.saturating_sub(self.tactic_since);
+        let (min, max) = if self.tactic == Tactic::Ground {
+            (60, 200)
+        } else {
+            (80, 240)
+        };
+        if scores[current].is_none()
+            || now >= self.next_evaluation
+                && (age >= max
+                    || age >= min && scores[best].unwrap_or(0) >= scores[current].unwrap_or(0) + 15)
+        {
+            if best != current {
+                self.tactic = [Tactic::Ground, Tactic::Air, Tactic::Land][best];
+                self.landing_progress = None;
+                flight_route::forget(mob.id());
+            }
+            self.tactic_since = now;
+        }
+        if now >= self.next_evaluation {
+            self.next_evaluation = now + 10;
+        }
+        self.tactic
+    }
+}
+
+pub(crate) fn land(world: World<'_>, mob: Entity<'_>, view: EntityView, target: Point, speed: f64) {
+    if let Some(ai) = MOB_AI.get() {
+        ai.stop(mob);
+    }
+    if let Some(mobs) = MOBS.get() {
+        mobs.set_no_gravity(mob, true);
+    }
+    let separation = mob
+        .body()
+        .map_or(5.0, |b| ((b.max[0] - b.min[0]) * 0.5 + 3.0).max(5.0));
+    let motion = crate::landing::motion(world, mob, view, target, separation, speed);
+    mob.reset_fall_distance();
+    mob.change(&EntityChange {
+        mask: SET_MOTION,
+        motion,
+        ..Default::default()
+    });
 }
 
 /// FlightMotionPolicy and AsyncFlightMovementExecutor: braking, turn speed,

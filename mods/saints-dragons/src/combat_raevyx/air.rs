@@ -51,6 +51,7 @@ struct Course {
     next_water_bite: u64,
     water_until: u64,
     make_space: bool,
+    tactic: f::TacticalFlight,
 }
 
 impl Course {
@@ -89,6 +90,7 @@ impl Course {
             next_water_bite: now + 200,
             water_until: if wet { now + 10 } else { 0 },
             make_space: false,
+            tactic: f::TacticalFlight::default(),
         }
     }
     fn enter(&mut self, phase: Phase, now: u64) {
@@ -181,20 +183,6 @@ pub(super) fn tick(
 ) -> Control {
     let wet = f::water(world, view.position);
     let target_wet = visible && f::water(world, target.position);
-    let target_air = !target.on_ground && !target_wet;
-    let distance = f::length(offset(target.position, view.position));
-    let takeoff = view.on_ground
-        && visible
-        && state.active.is_none()
-        && (target_wet
-            || (target_air
-                && target.position[1] - view.position[1] > 4.5
-                && f::prefers_air(false, true, distance, false)))
-        && f::fit(world, mob, view, add(view.position, [0.0, 8.0, 0.0])).is_some();
-    if wet || (view.on_ground && !takeoff) {
-        reset(mob);
-        return Control::Ground;
-    }
     let now = tick_count();
     let mut course = COURSES
         .lock()
@@ -218,6 +206,48 @@ pub(super) fn tick(
         if target_wet {
             course.water_until = now + 10;
         }
+    }
+    let prey = ENTITIES
+        .get()
+        .and_then(|e| e.with_entity(world, id, |t| hunt::prey_type("raevyx", t.type_id())))
+        .unwrap_or(false);
+    let ranged = state.ready(Attack::Beam) && state.energy >= 0.6 && state.mobility >= 0.25;
+    let was_landing = course.tactic.is_landing();
+    let tactic = course.tactic.plan(
+        world,
+        mob,
+        view,
+        id,
+        target,
+        visible,
+        state.active.is_some(),
+        ranged,
+        prey,
+        now < course.water_until,
+        f::FlightProfile::RAEVYX,
+    );
+    let takeoff = view.on_ground && tactic == f::Tactic::Air;
+    if wet || view.on_ground && !takeoff {
+        if was_landing || course.route.is_some() || course.phase != Phase::Chase {
+            f::stop(mob);
+            course.enter(Phase::Chase, now);
+        }
+        COURSES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_or_insert_default()
+            .insert(mob.id(), course);
+        return Control::Ground;
+    }
+    if tactic == f::Tactic::Land {
+        f::land(world, mob, view, target.position, 0.65);
+        course.enter(Phase::Chase, now);
+        COURSES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_or_insert_default()
+            .insert(mob.id(), course);
+        return Control::Flying(None);
     }
     let chosen = if takeoff {
         let forward = f::horizontal(offset(center, view.position), f::forward(view.yaw));
@@ -272,7 +302,7 @@ fn tick_course(
     now: u64,
 ) -> Option<Attack> {
     let surface = now < c.water_until;
-    let target_air = !target.on_ground && !surface;
+    let target_air = c.tactic.target_air() && !surface;
     let prey = ENTITIES
         .get()
         .and_then(|e| e.with_entity(world, id, |t| hunt::prey_type("raevyx", t.type_id())))

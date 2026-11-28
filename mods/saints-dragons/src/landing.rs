@@ -130,7 +130,7 @@ fn sample(index: usize) -> Option<(f64, f64)> {
 }
 
 /// Search a few loaded columns per tick. Ordinary landing prefers dry support.
-fn choose(
+pub(crate) fn choose(
     world: World<'_>,
     mob: Entity<'_>,
     v: EntityView,
