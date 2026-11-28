@@ -33,6 +33,70 @@ struct Attention {
     score: f64,
 }
 
+#[derive(Clone, Copy, Default)]
+struct Contact {
+    checked: u64,
+    seen: u64,
+    at: [f64; 3],
+    awareness: f64,
+    clear: bool,
+    recognized: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Vision {
+    range: f64,
+    near: f64,
+    broad: bool,
+}
+
+impl Vision {
+    fn for_species(name: &str) -> Self {
+        let (range, near, broad) = match name {
+            "cindervane" => (56.0, 10.0, true),
+            "raevyx" => (84.0, 12.0, true),
+            "ignivorus" => (128.0, 18.0, true),
+            "volitans" => (64.0, 12.0, true),
+            "varasuchus" | "atroxiia" => (48.0, 8.0, false),
+            "stegonaut" => (24.0, 6.0, false),
+            "nulljaw" => (16.0, 4.0, false),
+            _ => (32.0, 6.0, false),
+        };
+        Self { range, near, broad }
+    }
+
+    fn contains(self, origin: [f64; 3], forward: [f64; 3], point: [f64; 3], retained: bool) -> bool {
+        let delta = flight::offset(point, origin);
+        let distance = flight::length_squared(delta).sqrt();
+        if distance > self.range { return false; }
+        if distance < 1e-6 { return true; }
+        let end = self.near / (self.near + self.range);
+        let blend = ((self.near / (self.near + distance) - end) / (1.0 - end)).clamp(0.0, 1.0);
+        let (far_h, near_v, far_v) = if self.broad { (50.0, 85.0, 55.0) } else { (45.0, 80.0, 45.0) };
+        let margin = if retained { 12.0 } else { 0.0 };
+        let h = (far_h + (110.0 - far_h) * blend + margin).min(150.0);
+        let v = (far_v + (near_v - far_v) * blend + margin).min(89.0);
+        let horizontal = forward[0].hypot(forward[2]);
+        let right = if horizontal < 1e-3 { [1.0, 0.0, 0.0] } else {
+            [forward[2] / horizontal, 0.0, -forward[0] / horizontal]
+        };
+        let up = [forward[1]*right[2], forward[2]*right[0]-forward[0]*right[2], -forward[1]*right[0]];
+        let (x, y, z) = (dot(delta, right), dot(delta, up), dot(delta, forward));
+        x.atan2(z).to_degrees().abs() <= h && y.atan2(x.hypot(z)).to_degrees().abs() <= v
+    }
+}
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    (0..3).map(|i| a[i] * b[i]).sum()
+}
+
+fn forward(mob: Entity<'_>) -> Option<[f64; 3]> {
+    let v = mob.view()?;
+    let (sy, cy) = f64::from(v.head_yaw).to_radians().sin_cos();
+    let (sp, cp) = f64::from(v.pitch).to_radians().sin_cos();
+    Some([-sy * cp, -sp, cy * cp])
+}
+
 #[derive(Default)]
 struct Memory {
     cursor: u64,
@@ -50,6 +114,9 @@ struct Memory {
     anonymous_attention: HashMap<Sound, u64>,
     attention: Option<Attention>,
     stego_projectile: Option<(i32, u64, [f64; 3], f64)>,
+    contacts: HashMap<[u8; 16], Contact>,
+    scan_offset: usize,
+    projectiles: HashMap<i32, u64>,
 }
 
 impl Memory {
@@ -197,12 +264,19 @@ pub fn remember_stego_projectile(world: World<'_>, mob: Entity<'_>) {
     let now = tick_count();
     let direction = velocity.map(|v| -v / speed);
     memory(mob.id(), |m| {
+        m.projectiles.retain(|_, seen| now.saturating_sub(*seen) <= 80);
+        if m.projectiles.contains_key(&direct) {
+            return;
+        }
+        if m.projectiles.len() >= 32
+            && let Some(oldest) = m.projectiles.iter().min_by_key(|(_, seen)| *seen).map(|(id, _)| *id)
+        {
+            m.projectiles.remove(&oldest);
+        }
+        m.projectiles.insert(direct, now);
         let mut confidence = 0.65_f64;
         let mut bearing = direction;
-        if let Some((last, seen, previous, old_confidence)) = m.stego_projectile {
-            if last == direct && now.saturating_sub(seen) < 60 {
-                return;
-            }
+        if let Some((_, seen, previous, old_confidence)) = m.stego_projectile {
             if now.saturating_sub(seen) < 60
                 && (0..3).map(|i| previous[i] * direction[i]).sum::<f64>() > 0.85
             {
@@ -235,12 +309,114 @@ fn eye(entity: Entity<'_>) -> Option<[f64; 3]> {
     Some(at)
 }
 
-pub(crate) fn visible(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
-    eye(mob).zip(eye(target)).is_some_and(|(from, to)| {
-        world
-            .raycast(from, to, Some(mob.id()))
-            .is_some_and(|(block, _)| block.is_none())
-    })
+fn vision_eligible(mob: Entity<'_>, target: Entity<'_>) -> bool {
+    target.id() != mob.id()
+        && target.flags() & ENTITY_ALIVE != 0
+        && target.view().is_some_and(|v| v.kind & moddedmc_api::entities::ENTITY_LIVING != 0 || v.kind & ENTITY_PLAYER != 0)
+        && !matches!(MOBS.get().and_then(|m| m.game_mode(target)), Some(1 | 3))
+        && !mob.has_indirect_passenger(target.id())
+        && mob.vehicle() != Some(target.id())
+        && !(mob.vehicle().is_some() && mob.vehicle() == target.vehicle())
+}
+
+fn vision_profile(mob: Entity<'_>) -> Vision {
+    Vision::for_species(MOBS.get().and_then(|m| m.kind(mob)).unwrap_or("").trim_start_matches("saintsdragons:"))
+}
+
+fn visual_contact(mob: Entity<'_>, target: Entity<'_>) -> Option<Contact> {
+    if !vision_eligible(mob, target) { return None; }
+    let uuid = MOBS.get()?.uuid(target)?;
+    let c = memory(mob.id(), |m| m.contacts.get(&uuid).copied())?;
+    let retained = c.recognized || MOB_AI.get()?.target(mob) == Some(target.id());
+    (c.clear && tick_count().saturating_sub(c.checked) <= 4
+        && vision_profile(mob).contains(eye(mob)?, forward(mob)?, c.at, retained)).then_some(c)
+}
+
+pub(crate) fn visible(_world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
+    visual_contact(mob, target).is_some()
+}
+
+pub(crate) fn recognizes(mob: Entity<'_>, target: Entity<'_>) -> bool {
+    visual_contact(mob, target).is_some_and(|c| c.recognized)
+}
+
+fn sample_contact(world: World<'_>, mob: Entity<'_>, target: Entity<'_>, now: u64, profile: Vision) {
+    if !vision_eligible(mob, target) { return; }
+    let (Some(uuid), Some(origin), Some(direction), Some(body)) = (
+        MOBS.get().and_then(|m| m.uuid(target)), eye(mob), forward(mob), target.body()
+    ) else { return; };
+    let (old, familiar) = memory(mob.id(), |m| (
+        m.contacts.get(&uuid).copied(), m.track.is_some_and(|t| t.source == Some(uuid) && t.expires > now)
+    ));
+    if old.is_some_and(|c| c.checked == now) { return; }
+    let mut contact = old.unwrap_or_default();
+    let elapsed = if contact.clear { now.saturating_sub(contact.checked).min(4) } else { 1 };
+    contact.checked = now;
+    let retained = contact.recognized || MOB_AI.get().is_some_and(|ai| ai.target(mob) == Some(target.id()));
+    let center = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
+    let low = [center[0], body.min[1] + (body.max[1] - body.min[1]) * 0.2, center[2]];
+    let seen = [eye(target).unwrap_or(center), center, low].into_iter().find(|&point| {
+        profile.contains(origin, direction, point, retained) && world.raycast(origin, point, Some(mob.id())).is_some_and(|(block, _)| block.is_none())
+    });
+    contact.clear = seen.is_some();
+    if let Some(at) = seen {
+        contact.at = at;
+        contact.seen = now;
+        let delta = flight::offset(at, origin);
+        let d = flight::length_squared(delta).sqrt();
+        let centrality = (dot(direction, delta) / d.max(1e-6)).max(0.15);
+        let gain = if familiar || retained { 0.35 } else { (0.025 + 0.10 * (1.0 - d / profile.range).max(0.0)) * centrality };
+        contact.awareness = (contact.awareness + gain * elapsed as f64).min(1.0);
+        contact.recognized |= contact.awareness >= 1.0;
+    }
+    memory(mob.id(), |m| {
+        if old.is_none() && m.contacts.len() >= 32 {
+            if let Some(key) = m.contacts.iter().min_by_key(|(_, c)| c.checked).map(|(key, _)| *key) {
+                m.contacts.remove(&key);
+            }
+        }
+        m.contacts.insert(uuid, contact);
+    });
+}
+
+/// DragonVision.tick: sample the current target and eight rotating contacts every four ticks.
+fn vision_tick(world: World<'_>, mob: Entity<'_>, name: &str, now: u64, sleeping: bool) {
+    memory(mob.id(), |m| {
+        if sleeping { m.contacts.clear(); return; }
+        m.contacts.retain(|_, c| {
+            if now.saturating_sub(c.checked) > 4 { c.clear = false; }
+            if !c.clear { c.awareness = (c.awareness - 0.025).max(0.0); }
+            if c.awareness <= 0.15 { c.recognized = false; }
+            now.saturating_sub(c.checked) <= 80 || now.saturating_sub(c.seen) <= 80
+        });
+    });
+    if sleeping { return; }
+    let (Some(entities), Some(ai), Some(body), Some(origin)) = (ENTITIES.get(), MOB_AI.get(), mob.body(), eye(mob)) else { return; };
+    let profile = Vision::for_species(name);
+    if let Some(id) = ai.target(mob) {
+        entities.with_entity(world, id, |target| sample_contact(world, mob, target, now, profile));
+    }
+    if !(now + mob.id() as u64).is_multiple_of(4) { return; }
+    let mut candidates: Vec<_> = entities.entities_matching(world, body.min.map(|v| v-profile.range), body.max.map(|v| v+profile.range), mob.id(), 0)
+        .into_iter().filter_map(|id| entities.with_entity(world, id, |target| {
+            if !vision_eligible(mob, target) { return None; }
+            let b = target.body()?;
+            let center = std::array::from_fn(|i| (b.min[i] + b.max[i]) * 0.5);
+            let d = distance(origin, center);
+            (d <= profile.range).then_some((id, target.view()?.kind & ENTITY_PLAYER == 0, d))
+        }).flatten()).collect();
+    candidates.sort_by(|a,b| a.1.cmp(&b.1).then_with(|| a.2.total_cmp(&b.2)).then_with(|| a.0.cmp(&b.0)));
+    let priority = candidates.len().min(2);
+    let rest = candidates.len() - priority;
+    let count = rest.min(8 - priority);
+    let offset = memory(mob.id(), |m| {
+        let old = m.scan_offset;
+        if rest > 0 { m.scan_offset = (old + count) % rest; }
+        old
+    });
+    for index in (0..priority).chain((0..count).map(|i| priority + (offset+i)%rest)) {
+        entities.with_entity(world, candidates[index].0, |target| sample_contact(world, mob, target, now, profile));
+    }
 }
 
 fn aggressive(name: &str, mob: Entity<'_>) -> bool {
@@ -443,6 +619,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         .round()
         .clamp(24.0, 48.0);
     let sleeping = matches!(roost::sleep_clip(mob.id()), Some("sleep" | "fall_asleep"));
+    vision_tick(world, mob, name, now, sleeping);
     memory(mob.id(), |m| {
         m.disturbance = (m.disturbance - if sleeping { 0.05 } else { 0.2 }).max(0.0)
     });
@@ -483,7 +660,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                         (
                             e.view().is_some_and(|v| v.kind & ENTITY_PLAYER != 0),
                             matches!(mobs.game_mode(e), Some(1 | 3)),
-                            visible(world, mob, e),
+                            recognizes(mob, e),
                         )
                     })
                 })
@@ -659,6 +836,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             m.attention
                 .filter(|a| now < a.expires && m.track.is_none())
                 .map(|a| a.at)
+                .or_else(|| m.contacts.values().filter(|c| c.clear && !c.recognized && c.awareness >= 0.2)
+                    .max_by(|a,b| a.awareness.total_cmp(&b.awareness)).map(|c| c.at))
         })
     {
         ai_api.look_at(mob, at);
@@ -689,7 +868,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                     .with_entity(world, id, |e| {
                         if mobs.raid_member(world, e) != Some(true)
                             || !abilities::enemy(world, mob, e)
-                            || !visible(world, mob, e)
+                            || !recognizes(mob, e)
                         {
                             return None;
                         }
