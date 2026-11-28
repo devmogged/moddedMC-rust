@@ -1,0 +1,64 @@
+# Cloth ownership, exact components and four-slot limit survive restart.
+mods target\mods\create.mmc
+start
+expect-all registered content block create:red_table_cloth \(2 states\) && registered content block create:copper_table_cloth \(2 states\)
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3204.5 104 3204.5
+wait 3
+cmd fill 3196 97 3196 3212 110 3212 minecraft:air
+cmd fill 3196 99 3196 3212 99 3212 minecraft:stone
+cmd gamemode survival tester
+cmd tp tester 3200.5 100 3202.5 180 30
+cmd item replace entity tester hotbar.0 with create:red_table_cloth 2
+bot hotbar 0
+wait 0.5
+bot use 3200 99 3200 up main 0.5 1 0.5
+wait 1
+bot use 3200 100 3200 up main 0.9 0.0625 0.5
+wait 1
+cmd execute if block 3201 100 3200 create:red_table_cloth[entity=false] run say cloth_assist_ok
+wait 0.5
+expect cloth_assist_ok
+cmd item replace entity tester hotbar.0 with minecraft:shears[minecraft:damage=7]
+wait 0.5
+bot use 3200 100 3200 up main 0.5 0.0625 0.5
+wait 0.5
+cmd item replace entity tester hotbar.0 with minecraft:diamond 5
+wait 0.5
+bot use 3200 100 3200 up main 0.5 0.0625 0.5
+wait 0.5
+bot use 3200 100 3200 up main 0.5 0.0625 0.5
+wait 0.5
+bot use 3200 100 3200 up main 0.5 0.0625 0.5
+wait 0.5
+bot use 3200 100 3200 up main 0.5 0.0625 0.5
+wait 0.5
+cmd data get block 3200 100 3200 Items
+cmd data get entity tester Inventory
+wait 0.5
+expect-all 3200, 100, 3200 has the following block data:.*"minecraft:damage": 7.*minecraft:shears.*minecraft:diamond.*minecraft:diamond.*minecraft:diamond && tester has the following entity data:.*count: 2, id: "minecraft:diamond"
+cmd save-all
+wait 1
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3200.5 100 3202.5 180 30
+wait 2
+cmd data get block 3200 100 3200 Items[0].components."minecraft:damage"
+wait 0.5
+expect block data: 7$
+bot hotbar 1
+wait 0.5
+bot use 3200 100 3200 up main 0.5 0.0625 0.5
+wait 0.5
+cmd data get block 3200 100 3200 Items
+cmd data get entity tester Inventory
+wait 0.5
+expect-all 3200, 100, 3200 has the following block data:.*minecraft:shears.*minecraft:diamond.*minecraft:diamond && tester has the following entity data:.*count: 3, id: "minecraft:diamond"
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop
