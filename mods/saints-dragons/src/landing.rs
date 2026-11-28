@@ -43,7 +43,9 @@ fn valid(
     water_allowed: bool,
 ) -> Option<bool> {
     let translation = offset(site, at);
-    if !(0..=3).all(|y| crate::flight_route::box_clear(world, mob, body, at, add(translation, [0.0, y as f64, 0.0]))) {
+    if !(0..=3).all(|y| {
+        crate::flight_route::box_clear(world, mob, body, at, add(translation, [0.0, y as f64, 0.0]))
+    }) {
         return None;
     }
     let min = cell(add(body.min, add(translation, [0.05, -0.05, 0.05])));
@@ -232,7 +234,15 @@ pub fn motion(
     let delta = offset(point, v.position);
     if (-TOUCHDOWN_HEIGHT..=0.1).contains(&delta[1]) && delta[0].hypot(delta[2]) <= 1.0 {
         mob.reset_fall_distance();
-        return touchdown_velocity(v.motion, delta, speed);
+        let velocity = touchdown_velocity(v.motion, delta, speed);
+        // Check the descent to the support plane, allowing the final contact with
+        // the floor itself so the native physics can establish on_ground.
+        let checked = [velocity[0], velocity[1].max(delta[1].min(0.0)), velocity[2]];
+        return if crate::flight_route::motion_clear(world, mob, body, v.position, checked) {
+            velocity
+        } else {
+            [0.0; 3]
+        };
     }
     let approach = add(point, [0.0, TOUCHDOWN_HEIGHT, 0.0]);
     let waypoint = crate::flight_route::waypoint(world, mob, v.position, approach, false);

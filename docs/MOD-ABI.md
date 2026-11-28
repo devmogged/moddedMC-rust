@@ -653,6 +653,10 @@ callback are rejected. Nested damage callbacks have independent scopes.
 `EntitiesExtension::CollisionBox` for a native collision and border check on
 an absolute bounding box, rejecting unloaded anchor chunks.
 
+`set_pitch` follows at offset 512. Require `EntitiesExtension::Pitch`
+for native pitch updates independently of yaw. Non-finite angles are rejected;
+finite angles are clamped to the native -90 to 90 degree range.
+
 A mod may register one legacy menu kind and one managed menu kind together.
 Their callbacks are independent. The v1 action registration attaches to the
 most recently registered kind; register each action immediately after its kind.

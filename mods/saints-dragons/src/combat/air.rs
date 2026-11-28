@@ -79,44 +79,55 @@ pub(crate) fn above_floor(world: World<'_>, p: Point, height: f64) -> bool {
     })
 }
 pub(crate) fn target_airborne(world: World<'_>, id: i32, target: EntityView, height: f64) -> bool {
+    let anchor = crate::combat_volitans::water::anchor(world, id);
     let v = movement_view(world, id, target);
-    if v.on_ground || water(world, v.position) {
+    if v.on_ground || anchor.is_some_and(|a| a.wet) || water(world, v.position) {
         return false;
     }
-    if v.position != target.position {
+    if anchor.is_some_and(|a| a.id != id) {
         return true;
     }
-    let gliding = ENTITIES.get().and_then(|e| {
-        e.with_entity(world, id, |e| {
-            v.kind & moddedmc_api::entities::ENTITY_PLAYER != 0
-                && e.flags() & moddedmc_api::entities::ENTITY_FLYING != 0
+    let gliding = ENTITIES
+        .get()
+        .and_then(|e| {
+            e.with_entity(world, id, |e| {
+                v.kind & moddedmc_api::entities::ENTITY_PLAYER != 0
+                    && e.player_fall_flying().unwrap_or(false)
+            })
         })
-    }).unwrap_or(false);
+        .unwrap_or(false);
     gliding || above_floor(world, v.position, height)
 }
 /// Follow the same root-vehicle identity as ground and water pursuit.
 pub(crate) fn movement_view(world: World<'_>, id: i32, target: EntityView) -> EntityView {
     crate::combat_volitans::water::anchor(world, id)
         .filter(|a| a.id != id)
-        .and_then(|a| ENTITIES.get()?.with_entity(world, a.id, |e| e.view()).flatten())
+        .and_then(|a| {
+            ENTITIES
+                .get()?
+                .with_entity(world, a.id, |e| e.view())
+                .flatten()
+        })
         .unwrap_or(target)
 }
 /// DragonAirCombatHelper.canTriggerAiFlightForTarget: check the launch corridor,
 /// not just the box at its upper endpoint.
 pub(crate) fn takeoff_clear(world: World<'_>, mob: Entity<'_>, view: EntityView) -> bool {
+    let wet = mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0 || water(world, view.position);
     !crate::eggs::is_juvenile(mob)
         && crate::taming::order_name(mob) != "stay"
         && crate::roost::sleep_clip(mob.id()).is_none()
         && mob.vehicle().is_none()
         && MOBS.get().is_some_and(|m| m.passengers(mob).is_empty())
-        && (view.on_ground || water(world, view.position))
-        && (water(world, view.position)
-            || mob
-                .body()
-                .is_some_and(|body| flight_route::motion_clear(world, mob, body, view.position, [0.0, 3.0, 0.0])))
+        && (view.on_ground || wet)
+        && (wet
+            || mob.body().is_some_and(|body| {
+                flight_route::motion_clear(world, mob, body, view.position, [0.0, 3.0, 0.0])
+            }))
 }
 pub(crate) fn target_high(world: World<'_>, view: EntityView, target: EntityView) -> bool {
-    !target.on_ground && !water(world, target.position)
+    !target.on_ground
+        && !water(world, target.position)
         && target.position[1] - view.position[1] > 5.0
         && above_floor(world, target.position, 8.0)
 }
@@ -251,7 +262,9 @@ impl TacticalFlight {
         profile: FlightProfile,
     ) -> Tactic {
         let now = moddedmc_api::tick_count();
-        let aerial = !view.on_ground && !water(world, view.position);
+        let aerial = !view.on_ground
+            && mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER == 0
+            && !water(world, view.position);
         if self.target != Some(id) {
             *self = Self {
                 target: Some(id),
@@ -273,11 +286,13 @@ impl TacticalFlight {
             self.aerial = aerial;
             self.medium_since = now;
         }
+        let anchor = crate::combat_volitans::water::anchor(world, id);
         let target = movement_view(world, id, target);
         let separation = offset(target.position, view.position);
         let distance = length(separation);
         let separated = visible
             && !target.on_ground
+            && !anchor.is_some_and(|a| a.wet)
             && !water(world, target.position)
             && (separation[1] > 4.5 || above_floor(world, target.position, 2.5));
         let target_air = self.medium.observe(now, separated, visible);
@@ -442,6 +457,7 @@ pub(crate) fn land(world: World<'_>, mob: Entity<'_>, view: EntityView, target: 
         .body()
         .map_or(5.0, |b| ((b.max[0] - b.min[0]) * 0.5 + 3.0).max(5.0));
     let motion = crate::landing::motion(world, mob, view, target, separation, speed);
+    update_pitch(mob, view, motion, false);
     mob.reset_fall_distance();
     mob.change(&EntityChange {
         mask: SET_MOTION,
@@ -457,6 +473,7 @@ pub(crate) fn flight_velocity(
     delta: Point,
     speed: f64,
     arrival: bool,
+    pass_through: bool,
     takeoff: bool,
     diving: bool,
 ) -> Point {
@@ -513,7 +530,7 @@ pub(crate) fn flight_velocity(
         desired[0] = direction[0] / dh * horizontal_speed;
         desired[2] = direction[2] / dh * horizontal_speed;
     }
-    let acceleration = if arrival || takeoff {
+    let acceleration = if !pass_through || takeoff {
         0.12
     } else {
         (speed * 0.10).clamp(0.12, 0.36)
@@ -537,12 +554,27 @@ pub(crate) fn flight_velocity(
     }
     desired
 }
+
+/// Match the executor's gradual native pitch, including the dive rate.
+pub(crate) fn update_pitch(mob: Entity<'_>, view: EntityView, motion: Point, diving: bool) {
+    if length_squared(motion) < 1.0e-4 {
+        return;
+    }
+    let target = -motion[1].atan2(motion[0].hypot(motion[2])).to_degrees() as f32;
+    let diff = super::wrap(target - view.pitch);
+    if diff.abs() >= 3.5 {
+        let step = if diving { 7.0 } else { 2.5 };
+        mob.set_pitch(view.pitch + diff.clamp(-step, step));
+    }
+}
 pub(crate) fn fit(world: World<'_>, mob: Entity<'_>, view: EntityView, p: Point) -> Option<Point> {
     let body = mob.body()?;
     [0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0]
         .into_iter()
         .map(|dy| add(p, [0.0, dy, 0.0]))
-        .find(|&dest| flight_route::box_clear(world, mob, body, view.position, offset(dest, view.position)))
+        .find(|&dest| {
+            flight_route::box_clear(world, mob, body, view.position, offset(dest, view.position))
+        })
 }
 pub(crate) fn hold(mob: Entity<'_>) {
     if let Some(ai) = MOB_AI.get() {
@@ -595,18 +627,21 @@ pub(crate) fn steer_request(
         mobs.set_no_gravity(mob, true);
     }
     let Some(body) = mob.body() else { return false };
+    let exhausted = flight_route::exhausted(mob.id(), dest);
     let waypoint = flight_route::waypoint(world, mob, view.position, dest, false);
+    let exhausted = exhausted || flight_route::exhausted(mob.id(), dest);
     let d = offset(waypoint, view.position);
     let desired = flight_velocity(
         view.motion,
         d,
         speed,
         brake && length(offset(waypoint, dest)) < 0.1,
+        !brake,
         view.on_ground,
         !view.on_ground && d[1] < -7.0,
     );
-    let clear = flight_route::motion_clear(world, mob, body, view.position, desired);
-    if !clear {
+    let clear = !exhausted && flight_route::motion_clear(world, mob, body, view.position, desired);
+    if !clear && !exhausted {
         flight_route::blocked(mob.id());
     }
     let heading = horizontal(offset(aim, view.position), forward(view.body_yaw));
@@ -622,6 +657,9 @@ pub(crate) fn steer_request(
         head_yaw: yaw,
         ..Default::default()
     });
+    if clear {
+        update_pitch(mob, view, desired, !view.on_ground && d[1] < -7.0);
+    }
     clear
 }
 
@@ -642,11 +680,19 @@ mod tests {
 
     #[test]
     fn flight_velocity_limits_acceleration_and_brakes() {
-        let initial = flight_velocity([0.0; 3], [100.0, 0.0, 0.0], 5.0, true, false, false);
+        let initial = flight_velocity([0.0; 3], [100.0, 0.0, 0.0], 5.0, true, false, false, false);
         assert!((length(initial) - 0.12).abs() < 1e-9);
-        let braking = flight_velocity([0.5, 0.0, 0.0], [0.01, 0.0, 0.0], 5.0, true, false, false);
+        let braking = flight_velocity(
+            [0.5, 0.0, 0.0],
+            [0.01, 0.0, 0.0],
+            5.0,
+            true,
+            false,
+            false,
+            false,
+        );
         assert!(length(braking) < 0.5);
-        let launch = flight_velocity([0.0; 3], [0.0, 8.0, 0.0], 5.0, true, true, false);
+        let launch = flight_velocity([0.0; 3], [0.0, 8.0, 0.0], 5.0, true, false, true, false);
         assert!(launch[1] > 0.0 && launch[1] <= 0.12);
     }
 }

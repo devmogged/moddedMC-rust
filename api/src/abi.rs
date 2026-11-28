@@ -513,7 +513,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, with_entity_uuid), 488);
         assert_eq!(offset_of!(EntitiesV1, set_incoming_damage), 496);
         assert_eq!(offset_of!(EntitiesV1, collision_box_clear), 504);
-        assert_eq!(size_of::<EntitiesV1>(), 512);
+        assert_eq!(offset_of!(EntitiesV1, set_pitch), 512);
+        assert_eq!(size_of::<EntitiesV1>(), 520);
         assert_eq!(offset_of!(PlayerFallState, movement), 8);
         assert_eq!(size_of::<PlayerFallState>(), 32);
         assert_eq!(offset_of!(InteractionV1, on_vanilla_use_on_block), 104);
@@ -1264,6 +1265,8 @@ pub struct EntitiesV1 {
     /// Test a proposed absolute collision box and require its anchor chunk loaded.
     pub collision_box_clear:
         unsafe extern "C" fn(entity: EntityRef, anchor: Vec3, min: Vec3, max: Vec3) -> bool,
+    /// Set native entity pitch, without changing its yaw.
+    pub set_pitch: unsafe extern "C" fn(entity: EntityRef, pitch: f32) -> bool,
 }
 
 /// Saved stack NBT, and the damage-type registry key or "despawn".
@@ -2307,7 +2310,8 @@ pub struct MobsV1 {
     /// Replace the transient wire power contribution of a living source.
     pub power_beam_wires: unsafe extern "C" fn(WorldRef, EntityRef, *const Pos, usize) -> bool,
     /// Replace the transient, origin-relative multipart melee bounds for a living mob.
-    pub set_multipart_regions: unsafe extern "C" fn(EntityRef, *const MultipartRegion, usize) -> bool,
+    pub set_multipart_regions:
+        unsafe extern "C" fn(EntityRef, *const MultipartRegion, usize) -> bool,
     /// Register a successful natural/chunk-generation spawn callback for this kind.
     pub on_spawned: unsafe extern "C" fn(Reg, Str, MobSpawnedFn) -> i32,
 }

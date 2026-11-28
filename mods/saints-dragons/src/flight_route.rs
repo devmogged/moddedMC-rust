@@ -527,6 +527,19 @@ pub fn waypoint(world: World<'_>, mob: Entity<'_>, at: Point, target: Point, swa
     route_waypoint(world, mob, at, target, swarm, false)
 }
 
+/// A completed partial route that has exhausted its waypoints is not a successful
+/// arrival. Pending searches are deliberately not considered failed.
+pub(crate) fn exhausted(id: i32, target: Point) -> bool {
+    let planner = PLANNER.lock().unwrap_or_else(PoisonError::into_inner);
+    planner.requests.get(&id).is_some_and(|r| {
+        distance(r.target, target) <= 4.0
+            && r.search.is_none()
+            && r.route
+                .as_ref()
+                .is_some_and(|p| !p.reached && p.points.is_empty())
+    })
+}
+
 /// Water routes use the same bounded search queue, but never cross a dry route cell.
 pub fn swim_waypoint(world: World<'_>, mob: Entity<'_>, at: Point, target: Point) -> Point {
     route_waypoint(world, mob, at, target, false, true)

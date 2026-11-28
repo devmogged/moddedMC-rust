@@ -57,6 +57,7 @@ pub enum EntitiesExtension {
     GlobalLookup,
     IncomingDamage,
     CollisionBox,
+    Pitch,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -297,6 +298,10 @@ impl Entities {
             EntitiesExtension::CollisionBox => (
                 std::mem::offset_of!(abi::EntitiesV1, collision_box_clear),
                 "moddedmc:entities.collision_box_clear",
+            ),
+            EntitiesExtension::Pitch => (
+                std::mem::offset_of!(abi::EntitiesV1, set_pitch),
+                "moddedmc:entities.set_pitch",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -904,9 +909,21 @@ impl<'a> Entity<'a> {
         // SAFETY: the appended field is size checked and the entity is borrowed.
         Some(unsafe {
             ((&raw const (*api).collision_box_clear).read())(
-                self.raw, abi::Vec3(anchor), abi::Vec3(min), abi::Vec3(max),
+                self.raw,
+                abi::Vec3(anchor),
+                abi::Vec3(min),
+                abi::Vec3(max),
             )
         })
+    }
+
+    /// Set native pitch in degrees, retaining the current yaw.
+    pub fn set_pitch(self, pitch: f32) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, set_pitch))?;
+        // SAFETY: the appended field is size checked and the entity is borrowed.
+        Some(unsafe { ((&raw const (*api).set_pitch).read())(self.raw, pitch) })
     }
 
     pub fn projectile_owner(self) -> Option<i32> {

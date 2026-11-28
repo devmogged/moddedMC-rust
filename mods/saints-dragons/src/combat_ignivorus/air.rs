@@ -173,7 +173,9 @@ impl Flight {
             });
             return;
         };
+        let exhausted = flight_route::exhausted(mob.id(), destination);
         let waypoint = flight_route::waypoint(world, mob, view.position, destination, false);
+        let exhausted = exhausted || flight_route::exhausted(mob.id(), destination);
         let delta = sub(waypoint, view.position);
         let speed = self.route_speed * SPEED;
         let desired = crate::combat::air::flight_velocity(
@@ -182,17 +184,21 @@ impl Flight {
             speed,
             length(sub(waypoint, destination)) < 0.1
                 && !matches!(self.phase, Phase::BitePass | Phase::Egress),
+            matches!(self.phase, Phase::BitePass | Phase::Egress),
             view.on_ground,
             !view.on_ground && delta[1] < -7.0,
         );
-        let motion = if flight_route::motion_clear(world, mob, body, view.position, desired) {
-            self.blocked = false;
-            desired
-        } else {
-            self.blocked = true;
-            flight_route::blocked(mob.id());
-            [0.0; 3]
-        };
+        let motion =
+            if !exhausted && flight_route::motion_clear(world, mob, body, view.position, desired) {
+                self.blocked = false;
+                desired
+            } else {
+                self.blocked = true;
+                if !exhausted {
+                    flight_route::blocked(mob.id());
+                }
+                [0.0; 3]
+            };
         let wanted = aim.map_or(delta, |p| sub(p, view.position));
         let current = forward(view.body_yaw);
         let heading = turned(current, horizontal(wanted, current), 6.0);
@@ -206,6 +212,7 @@ impl Flight {
             head_yaw: yaw,
             ..Default::default()
         });
+        crate::combat::air::update_pitch(mob, view, motion, !view.on_ground && delta[1] < -7.0);
     }
     fn egress(&mut self, world: World<'_>, mob: Entity<'_>, view: EntityView, feet: Point) {
         self.phase(Phase::Egress);

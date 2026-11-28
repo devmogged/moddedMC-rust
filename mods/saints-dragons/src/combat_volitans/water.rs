@@ -46,7 +46,7 @@ pub(crate) struct Anchor {
     pub(crate) position: Point,
     center: Point,
     pub(crate) width: f64,
-    wet: bool,
+    pub(crate) wet: bool,
 }
 
 pub(crate) fn anchor(world: World<'_>, id: i32) -> Option<Anchor> {
@@ -78,7 +78,8 @@ pub(crate) fn anchor(world: World<'_>, id: i32) -> Option<Anchor> {
                 position: view.position,
                 center: std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5),
                 width: body.max[0] - body.min[0],
-                wet: wet(world, view.position),
+                wet: e.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0
+                    || wet(world, view.position),
             })
         })
         .flatten()

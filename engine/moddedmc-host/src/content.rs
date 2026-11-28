@@ -201,18 +201,20 @@ unsafe extern "C" fn lightning_interact(
         let mut block = Block::from_state_id(state);
         let unwaxed = get_unwaxed(block.id);
         let copper = unwaxed.map_or(block, |id| id.to_block());
-        let mut touched = get_first(copper).filter(|first| *first != copper).is_some_and(|first| {
-            let cleaned = if unwaxed.is_some() {
-                get_waxed(first.id).map_or(first, |id| id.to_block())
-            } else {
-                first
-            };
-            state = cleaned.with_properties_of(block, state);
-            world.set_block_state(&pos, state, BlockFlags::NOTIFY_ALL);
-            world.sync_world_event(WorldEvent::ParticlesScrape, pos, 0);
-            block = cleaned;
-            true
-        });
+        let mut touched = get_first(copper)
+            .filter(|first| *first != copper)
+            .is_some_and(|first| {
+                let cleaned = if unwaxed.is_some() {
+                    get_waxed(first.id).map_or(first, |id| id.to_block())
+                } else {
+                    first
+                };
+                state = cleaned.with_properties_of(block, state);
+                world.set_block_state(&pos, state, BlockFlags::NOTIFY_ALL);
+                world.sync_world_event(WorldEvent::ParticlesScrape, pos, 0);
+                block = cleaned;
+                true
+            });
         if block.has_tag(&pumpkin_data::tag::Block::MINECRAFT_BUTTONS) {
             touched |= ButtonBlock::press(&world, &pos);
         } else if block == &Block::LEVER && !LeverLikeProperties::from_state_id(state).powered {
@@ -3468,6 +3470,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     with_entity_uuid: crate::entities::with_entity_uuid,
     set_incoming_damage: crate::mob_ai::set_incoming_damage,
     collision_box_clear: crate::entities::collision_box_clear,
+    set_pitch: crate::entities::set_pitch,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
