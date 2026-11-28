@@ -345,7 +345,13 @@ pub fn replaced(world: World<'_>, event: &ContentEvent) {
     {
         return;
     }
-    let Some((_, tag)) = snapshot(world, event.position) else {
+    // Replacement is notified after the block state changes but before the
+    // old entity is removed. The transactional snapshot rejects that state
+    // mismatch; read the outgoing entity without attempting a write to it.
+    let Some(tag) = world
+        .entity(event.position)
+        .and_then(|bytes| fastnbt::from_bytes::<Tag>(&bytes).ok())
+    else {
         return;
     };
     let Some(owner) = controller_from_tag(&tag, event.position) else {
