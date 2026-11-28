@@ -24,6 +24,67 @@ use crate::content::{entity, shared, world};
 
 static ITEM_DESTROYED: Mutex<Vec<abi::ItemDestroyedFn>> = Mutex::new(Vec::new());
 
+pub unsafe extern "C" fn set_pitch(raw: abi::EntityRef, pitch: f32) -> bool {
+    // SAFETY: entity is borrowed for the callback.
+    let Some(base) = (unsafe { entity(raw) }).filter(|base| base.get_mob().is_some()) else {
+        return false;
+    };
+    if !pitch.is_finite() {
+        return false;
+    }
+    base.get_entity().set_pitch(pitch);
+    true
+}
+
+pub unsafe extern "C" fn air_supply(raw: abi::EntityRef, out: *mut i32) -> bool {
+    // SAFETY: entity and output are borrowed for the call.
+    let (Some(base), Some(out)) = (unsafe { entity(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    if let Some(player) = base.get_player() {
+        *out = player.breath_manager.air_supply.load(Ordering::Relaxed);
+    } else if let Some(living) = base.get_living_entity() {
+        *out = living.entity.air_supply.load(Ordering::Relaxed);
+    } else {
+        return false;
+    }
+    true
+}
+
+pub unsafe extern "C" fn set_air_supply(raw: abi::EntityRef, air: i32) -> bool {
+    // SAFETY: entity is borrowed for the callback.
+    let Some(base) = (unsafe { entity(raw) }) else { return false };
+    if let Some(player) = base.get_player() {
+        player.breath_manager.air_supply.store(air.clamp(0, 300), Ordering::Relaxed);
+        player.breath_manager.send_air_supply(player);
+    } else if let Some(living) = base.get_living_entity() {
+        living.entity.set_air_supply(air);
+    } else {
+        return false;
+    }
+    true
+}
+
+pub unsafe extern "C" fn navigation_state(raw: abi::EntityRef, out: *mut abi::NavigationState) -> bool {
+    // SAFETY: entity and output are borrowed for this call.
+    let (Some(mob), Some(out)) = (
+        (unsafe { entity(raw) }).and_then(EntityBase::get_mob),
+        unsafe { out.as_mut() },
+    ) else {
+        return false;
+    };
+    let nav = mob.get_mob_entity().navigator.lock().unwrap_or_else(PoisonError::into_inner);
+    let path = nav.get_path();
+    *out = abi::NavigationState {
+        done: nav.is_done(),
+        path_found: path.is_some(),
+        can_reach: path.is_some_and(|path| path.can_reach()),
+        stuck: nav.is_stuck(),
+        idle: nav.is_idle(),
+    };
+    true
+}
+
 pub unsafe extern "C" fn on_item_destroyed(reg: abi::Reg, callback: abi::ItemDestroyedFn) -> i32 {
     // SAFETY: registration is borrowed during the mod's register call.
     let staging = unsafe { crate::native::staging(reg) };

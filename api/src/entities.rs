@@ -57,6 +57,7 @@ pub enum EntitiesExtension {
     GlobalLookup,
     IncomingDamage,
     CollisionBox,
+    NativeMotion,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -297,6 +298,10 @@ impl Entities {
             EntitiesExtension::CollisionBox => (
                 std::mem::offset_of!(abi::EntitiesV1, collision_box_clear),
                 "moddedmc:entities.collision_box_clear",
+            ),
+            EntitiesExtension::NativeMotion => (
+                std::mem::offset_of!(abi::EntitiesV1, navigation_state),
+                "moddedmc:entities.navigation_state",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -907,6 +912,36 @@ impl<'a> Entity<'a> {
                 self.raw, abi::Vec3(anchor), abi::Vec3(min), abi::Vec3(max),
             )
         })
+    }
+
+    pub fn set_pitch(self, pitch: f32) -> bool {
+        let Some(api) = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, set_pitch)) else {
+            return false;
+        };
+        // SAFETY: field is size checked and entity is borrowed.
+        unsafe { ((&raw const (*api).set_pitch).read())(self.raw, pitch) }
+    }
+
+    pub fn air_supply(self) -> Option<i32> {
+        let api = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, air_supply))?;
+        let mut out = 0;
+        // SAFETY: field is size checked and the output is writable for this call.
+        unsafe { ((&raw const (*api).air_supply).read())(self.raw, &mut out) }.then_some(out)
+    }
+
+    pub fn set_air_supply(self, air: i32) -> bool {
+        let Some(api) = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, set_air_supply)) else {
+            return false;
+        };
+        // SAFETY: field is size checked and entity is borrowed.
+        unsafe { ((&raw const (*api).set_air_supply).read())(self.raw, air) }
+    }
+
+    pub fn navigation_state(self) -> Option<abi::NavigationState> {
+        let api = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, navigation_state))?;
+        let mut out = abi::NavigationState::default();
+        // SAFETY: field is size checked and the output is writable for this call.
+        unsafe { ((&raw const (*api).navigation_state).read())(self.raw, &mut out) }.then_some(out)
     }
 
     pub fn projectile_owner(self) -> Option<i32> {

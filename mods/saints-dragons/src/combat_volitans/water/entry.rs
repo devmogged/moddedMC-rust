@@ -115,7 +115,9 @@ impl Entry {
             if self
                 .path_requested
                 .is_some_and(|t| now.saturating_sub(t) >= 5)
-                && !ai.navigating(mob)
+                && mob.navigation_state().is_some_and(|nav| {
+                    nav.stuck || (nav.idle && (nav.done || !nav.path_found))
+                })
             {
                 self.reject(d, now);
                 return true;

@@ -204,6 +204,11 @@ impl Flight {
         let current = forward(view.body_yaw);
         let heading = turned(current, horizontal(wanted, current), 6.0);
         let yaw = (-heading[0]).atan2(heading[2]).to_degrees() as f32;
+        let pitch = -wanted[1].atan2(wanted[0].hypot(wanted[2])).to_degrees() as f32;
+        let change = (pitch - view.pitch + 180.0).rem_euclid(360.0) - 180.0;
+        if change.abs() >= 3.5 {
+            mob.set_pitch(view.pitch + change.clamp(-2.5, 2.5));
+        }
         mob.reset_fall_distance();
         mob.change(&EntityChange {
             mask: SET_MOTION | SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
