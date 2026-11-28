@@ -9,9 +9,9 @@ cmd gamerule minecraft:spawn_mobs false
 cmd tp tester 1026.5 224 1027.5 0 0
 cmd forceload add 1025 1025
 wait 4
-cmd fill 1024 223 1038 223 1038 minecraft:stone
+cmd fill 1024 223 1024 1038 223 1038 minecraft:stone
 await 30 Successfully filled|No blocks were filled
-cmd fill 1024 224 1038 232 1038 minecraft:air
+cmd fill 1024 224 1024 1038 232 1038 minecraft:air
 await 30 Successfully filled|No blocks were filled
 cmd saintsdragons spawn volitans 1025 224 1025
 await 30 saintsdragons:volitans: spawned
