@@ -2746,10 +2746,10 @@ fn start_reactive_dodge(world: World<'_>, ivy: Entity<'_>, at: [f64; 3], now: u6
             -radial[1] * 0.18, radial[0] * side * 0.44 - radial[2] * 0.18];
         let scale = 0.54 / flight::length_squared(step).sqrt();
         let action = match (sword, left) {
-            (false, true) => Move { clip: "dodge_left_liver_shot", duration: 13, hits: &[hit(9, 5.0, 2.55, 0.09, 0.0, false, true)], cooldown: 0 },
-            (false, false) => Move { clip: "dodge_right_liver_shot", duration: 13, hits: &[hit(9, 5.0, 2.55, 0.09, 0.0, false, true)], cooldown: 0 },
-            (true, true) => Move { clip: "sword_dodge_left_parry", duration: 14, hits: &[hit(11, 5.0, 2.55, 0.09, 0.0, true, true)], cooldown: 0 },
-            (true, false) => Move { clip: "sword_dodge_right_parry", duration: 14, hits: &[hit(8, 5.0, 2.55, 0.09, 0.0, true, true)], cooldown: 0 },
+            (false, true) => Move { clip: "dodge_left_liver_shot", duration: 13, hits: const { &[hit(9, 5.0, 2.55, 0.09, 0.0, false, true)] }, cooldown: 0 },
+            (false, false) => Move { clip: "dodge_right_liver_shot", duration: 13, hits: const { &[hit(9, 5.0, 2.55, 0.09, 0.0, false, true)] }, cooldown: 0 },
+            (true, true) => Move { clip: "sword_dodge_left_parry", duration: 14, hits: const { &[hit(11, 5.0, 2.55, 0.09, 0.0, true, true)] }, cooldown: 0 },
+            (true, false) => Move { clip: "sword_dodge_right_parry", duration: 14, hits: const { &[hit(8, 5.0, 2.55, 0.09, 0.0, true, true)] }, cooldown: 0 },
         };
         (action, [step[0] * scale, view.motion[1] + 0.08, step[2] * scale])
     } else {
@@ -2795,10 +2795,12 @@ pub fn damage_accepted(world: World<'_>, ivy: Entity<'_>) {
         if let Some(target) = reactive_target(world, ivy, attacker) {
             let now = moddedmc_api::tick_count();
             begin_reactive_stance(world, ivy, target, now);
+            let self_hurt = MOBS.get().and_then(|mobs| mobs.last_hurt_by_mob(ivy));
+            let non_player = entities.with_entity(world, target, |target| target.as_player().is_none()) == Some(true);
             let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
             let state = states.entry(ivy.id()).or_default();
-            state.self_hurt = MOBS.get().and_then(|mobs| mobs.last_hurt_by_mob(ivy));
-            if entities.with_entity(world, target, |target| target.as_player().is_none()) == Some(true) {
+            state.self_hurt = self_hurt;
+            if non_player {
                 state.projectile_punish_until = now + 35;
             }
         }
