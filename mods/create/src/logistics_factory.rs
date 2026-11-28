@@ -1,0 +1,1023 @@
+//! Factory Gauge monitoring, ingredient requests and restocking (Create 6.0.10).
+use crate::{
+    CONTENT, DIRECTIONS, STACKS, StateIds,
+    belt_inventory::{count, with_count},
+    belt_tunnel::{read, shift},
+    directed_detector::orientation,
+    filtering::{Compound, compound, same_item},
+    logistics_network::{self as network, Frequency, Promises},
+    logistics_packager as packager,
+    logistics_stock::{self as stock, Entries, Entry, Order},
+    processing_recipes::item_id,
+};
+use fastnbt::{IntArray, Value};
+use moddedmc_api::{
+    Menu, MenuButton, Player, Pos, RegistrationError, Registry,
+    content::{
+        self, Block, BlockMaterial, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox,
+        State, World,
+    },
+    interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{
+        LazyLock, Mutex, OnceLock, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
+};
+
+pub(crate) const ID: &str = "create:factory_gauge";
+const SLOTS: [&str; 4] = ["top_left", "top_right", "bottom_left", "bottom_right"];
+const REQUEST_INTERVAL: i32 = 100;
+const PREFIX: &str = "create:factory/";
+static STATES: OnceLock<HashMap<u32, GaugeState>> = OnceLock::new();
+type Loaded = HashMap<usize, HashSet<Pos>>;
+static LOADED: LazyLock<Mutex<Loaded>> = LazyLock::new(Mutex::default);
+
+#[derive(Clone, Copy)]
+struct GaugeState {
+    face: u8,
+    facing: u8,
+    powered: bool,
+    wet: bool,
+}
+impl GaugeState {
+    fn variants() -> Vec<Self> {
+        let mut out = Vec::with_capacity(48);
+        for face in 0..3 {
+            for facing in 2..6 {
+                for powered in [false, true] {
+                    for wet in [false, true] {
+                        out.push(Self {
+                            face,
+                            facing,
+                            powered,
+                            wet,
+                        });
+                    }
+                }
+            }
+        }
+        out
+    }
+    fn properties(self) -> String {
+        format!(
+            "face={},facing={},powered={},waterlogged={}",
+            ["floor", "ceiling", "wall"][usize::from(self.face)],
+            DIRECTIONS[usize::from(self.facing)],
+            self.powered,
+            self.wet
+        )
+    }
+    fn id(self) -> Option<u32> {
+        CONTENT
+            .get()?
+            .state(&format!("{ID}[{}]", self.properties()))
+    }
+    fn outward(self) -> u8 {
+        match self.face {
+            0 => 1,
+            1 => 0,
+            _ => self.facing,
+        }
+    }
+    fn angles(self) -> (i16, i16) {
+        let x = [0, 180, 90][usize::from(self.face)];
+        let y = [0, 0, 180, 0, 90, 270][usize::from(self.facing)]
+            + if self.face == 1 { 180 } else { 0 };
+        (x, y)
+    }
+    fn shape(self) -> ShapeBox {
+        let (min, max) = match self.outward() {
+            0 => ([0, 14, 0], [16, 16, 16]),
+            1 => ([0, 0, 0], [16, 2, 16]),
+            2 => ([0, 0, 14], [16, 16, 16]),
+            3 => ([0, 0, 0], [16, 16, 2]),
+            4 => ([14, 0, 0], [16, 16, 16]),
+            _ => ([0, 0, 0], [2, 16, 16]),
+        };
+        ShapeBox { min, max }
+    }
+    fn slot(self, hit: [f32; 3]) -> usize {
+        let (x, y) = self.angles();
+        let rotate = |p: [f32; 3], axis: usize, angle: i16| {
+            let (sin, cos) = f32::from(angle).to_radians().sin_cos();
+            let (a, b) = if axis == 0 { (1, 2) } else { (2, 0) };
+            let mut v = p;
+            v[a] = (p[a] - 0.5) * cos - (p[b] - 0.5) * sin + 0.5;
+            v[b] = (p[a] - 0.5) * sin + (p[b] - 0.5) * cos + 0.5;
+            v
+        };
+        (0..4)
+            .min_by(|&a, &b| {
+                let distance = |slot| {
+                    let p = [
+                        if slot % 2 == 0 { 0.75 } else { 0.25 },
+                        0.,
+                        if slot < 2 { 0.75 } else { 0.25 },
+                    ];
+                    let p = rotate(rotate(rotate(p, 1, 180), 0, x), 1, y);
+                    p.iter().zip(hit).map(|(a, b)| (a - b).powi(2)).sum::<f32>()
+                };
+                distance(a).total_cmp(&distance(b))
+            })
+            .unwrap_or(2)
+    }
+}
+fn state(id: u32) -> Option<GaugeState> {
+    STATES.get()?.get(&id).copied()
+}
+pub(crate) fn register(
+    content: Content,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    let variants: Vec<_> = GaugeState::variants()
+        .into_iter()
+        .map(|s| (s, s.properties(), [s.shape()]))
+        .collect();
+    let states: Vec<_> = variants
+        .iter()
+        .map(|(s, p, shape)| {
+            let (x, y) = s.angles();
+            State {
+                properties: p,
+                physical: "minecraft:iron_block",
+                model: "",
+                rotating_model: "create:block/factory_gauge/panel",
+                x: 0,
+                y: 0,
+                orientation: orientation(x, y),
+                shape,
+            }
+        })
+        .collect();
+    content.add_block(
+        registry,
+        &Block {
+            id: ID,
+            display_name: "Factory Gauge",
+            entity: "create:factory_panel",
+            item_model: "create:item/factory_gauge",
+            states: &states,
+        },
+        Some(crate::placed_state),
+    )?;
+    content.set_block_material(
+        registry,
+        ID,
+        &BlockMaterial {
+            template: "minecraft:iron_block",
+            hardness: None,
+            map_color: None,
+        },
+    )?;
+    Ok(())
+}
+pub(crate) fn add_states(content: Content, ids: &mut StateIds) {
+    let mut map = HashMap::new();
+    for s in GaugeState::variants() {
+        ids.add(content, ID, &s.properties(), None);
+        if let Some(id) = s.id() {
+            map.insert(id, s);
+        }
+    }
+    let _ = STATES.set(map);
+}
+pub(crate) fn place(args: &Placement<'_>) -> Option<u32> {
+    let mut s = state(args.state)?;
+    let look = crate::nearest_looking_direction(args.yaw, 0.);
+    s.face = match args.face {
+        0 => 1,
+        1 => 0,
+        _ => 2,
+    };
+    s.facing = if s.face == 2 {
+        args.face
+    } else if s.face == 0 {
+        look
+    } else {
+        look ^ 1
+    };
+    s.wet = crate::states()?.wet(read(args.world, args.position));
+    s.powered = false;
+    s.id()
+}
+pub(crate) fn use_item_on(ctx: &UseOnBlock<'_>) -> Option<UseResult> {
+    if ctx.item != ID {
+        return None;
+    }
+    let item = fastnbt::from_bytes::<Value>(&ctx.stack.read()?).ok()?;
+    if stock::tuned_frequency(&item).is_none() {
+        ctx.action_bar("Tune factory gauge on a stock link first");
+        return Some(UseResult::Fail);
+    }
+    None
+}
+fn snapshot(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, GaugeState, Compound)> {
+    let before = world.entity_snapshot(pos)?;
+    let s = state(before.state)?;
+    let fields = fastnbt::from_bytes(&before.nbt).ok()?;
+    Some((before, s, fields))
+}
+fn save(world: World<'_>, pos: Pos, before: &EntitySnapshot, fields: &Compound) -> bool {
+    fastnbt::to_bytes(fields)
+        .is_ok_and(|b| b.len() <= 60_000 && world.compare_entity(pos, before, &b))
+}
+fn slot_fields(fields: &Compound, slot: usize) -> Option<Compound> {
+    compound(fields.get(SLOTS[slot])?).cloned()
+}
+fn put(fields: &mut Compound, slot: usize, panel: Compound) {
+    fields.insert(SLOTS[slot].into(), Value::Compound(panel));
+}
+fn integer(fields: &Compound, key: &str, default: i32) -> i32 {
+    match fields.get(key) {
+        Some(Value::Int(n)) => *n,
+        _ => default,
+    }
+}
+fn boolean(fields: &Compound, key: &str) -> bool {
+    matches!(fields.get(key), Some(Value::Byte(1)))
+}
+fn string<'a>(fields: &'a Compound, key: &str) -> &'a str {
+    match fields.get(key) {
+        Some(Value::String(s)) => s,
+        _ => "",
+    }
+}
+fn flag(fields: &mut Compound, key: &str, v: bool) {
+    fields.insert(key.into(), Value::Byte(i8::from(v)));
+}
+fn number(fields: &mut Compound, key: &str, v: i32) {
+    fields.insert(key.into(), Value::Int(v));
+}
+fn filter(panel: &Compound) -> Option<&Value> {
+    panel
+        .get("Filter")
+        .filter(|i| item_id(i).is_some_and(|id| id != "minecraft:air"))
+}
+fn new_panel(freq: Frequency) -> Compound {
+    let mut fields = Compound::new();
+    stock::set_freq(&mut fields, freq);
+    number(&mut fields, "FilterAmount", 0);
+    number(&mut fields, "RecipeOutput", 1);
+    number(&mut fields, "PromiseClearingInterval", -1);
+    fields
+}
+pub(crate) fn player_placed(world: World<'_>, pos: Pos) {
+    let Some((before, _, mut fields)) = snapshot(world, pos) else {
+        return;
+    };
+    if SLOTS.iter().any(|s| fields.contains_key(*s)) {
+        return;
+    }
+    let Some(freq) = stock::frequency(&fields) else {
+        return;
+    };
+    put(&mut fields, 2, new_panel(freq));
+    let _ = save(world, pos, &before, &fields);
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct PanelPosition {
+    pos: IntArray,
+    slot: String,
+}
+impl PanelPosition {
+    fn new(pos: Pos, slot: usize) -> Self {
+        Self {
+            pos: IntArray::new(vec![pos.x, pos.y, pos.z]),
+            slot: SLOTS[slot].into(),
+        }
+    }
+    fn location(&self) -> Option<(Pos, usize)> {
+        let [x, y, z] = <&[i32; 3]>::try_from(&self.pos[..]).ok()?;
+        Some((
+            Pos {
+                x: *x,
+                y: *y,
+                z: *z,
+            },
+            SLOTS.iter().position(|s| *s == self.slot)?,
+        ))
+    }
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Connection {
+    position: PanelPosition,
+    amount: i32,
+    arrow_bending: i32,
+}
+fn list<T: serde::de::DeserializeOwned>(fields: &Compound, key: &str) -> Option<Vec<T>> {
+    let Some(value) = fields.get(key) else {
+        return Some(Vec::new());
+    };
+    #[derive(Deserialize)]
+    struct List<T> {
+        list: Vec<T>,
+    }
+    let b = fastnbt::to_bytes(&fastnbt::nbt!({"list":value.clone()})).ok()?;
+    Some(fastnbt::from_bytes::<List<T>>(&b).ok()?.list)
+}
+fn put_list<T: Serialize>(fields: &mut Compound, key: &str, items: &[T]) -> bool {
+    #[derive(Serialize)]
+    struct List<'a, T> {
+        list: &'a [T],
+    }
+    let Some(mut map) = fastnbt::to_bytes(&List { list: items })
+        .ok()
+        .and_then(|b| fastnbt::from_bytes::<Compound>(&b).ok())
+    else {
+        return false;
+    };
+    let Some(v) = map.remove("list") else {
+        return false;
+    };
+    fields.insert(key.into(), v);
+    true
+}
+fn local_promises(panel: &Compound) -> Promises {
+    panel
+        .get("Promises")
+        .and_then(|v| fastnbt::to_bytes(v).ok())
+        .and_then(|b| fastnbt::from_bytes(&b).ok())
+        .unwrap_or_default()
+}
+fn put_promises(panel: &mut Compound, promises: &Promises) {
+    if let Some(v) = fastnbt::to_bytes(promises)
+        .ok()
+        .and_then(|b| fastnbt::from_bytes(&b).ok())
+    {
+        panel.insert("Promises".into(), v);
+    }
+}
+fn quantity(items: &[(Value, i32)], item: &Value) -> i32 {
+    items
+        .iter()
+        .find(|(s, _)| same_item(s, item, true))
+        .map_or(0, |(_, n)| *n)
+}
+fn max_count(item: &Value) -> Option<i32> {
+    Some(
+        STACKS
+            .get()?
+            .info(&fastnbt::to_bytes(item).ok()?)?
+            .max_count as i32,
+    )
+}
+fn expiry(panel: &Compound) -> i64 {
+    match integer(panel, "PromiseClearingInterval", -1) {
+        n if n < 0 => -1,
+        0 => 600,
+        n => i64::from(n) * 1200,
+    }
+}
+fn near(a: Pos, b: Pos) -> bool {
+    let delta = [
+        i64::from(a.x) - i64::from(b.x),
+        i64::from(a.y) - i64::from(b.y),
+        i64::from(a.z) - i64::from(b.z),
+    ];
+    delta.iter().all(|v| v.abs() < 24) && delta.iter().map(|v| v * v).sum::<i64>() < 576
+}
+fn crafting_context(panel: &Compound) -> Vec<Value> {
+    let Some(Value::List(items)) = panel.get("Craft") else {
+        return Vec::new();
+    };
+    if items.is_empty() || items.len() > 9 {
+        return Vec::new();
+    }
+    let entries: Vec<_> = items
+        .iter()
+        .map(|item| fastnbt::nbt!({"item_stack":with_count(item,1),"count":1i32}))
+        .collect();
+    vec![fastnbt::nbt!({"pattern":{"entries":entries},"count":1i32})]
+}
+fn issue_ingredients(world: World<'_>, pos: Pos, panel: &Compound) -> bool {
+    let Some(connections) = list::<Connection>(panel, "TargetedBy") else {
+        return false;
+    };
+    if connections.is_empty() || connections.len() > 9 {
+        return false;
+    }
+    let mut groups: HashMap<Frequency, Vec<(Value, i32)>> = HashMap::new();
+    for link in connections {
+        let Some((source, slot)) = link.position.location() else {
+            return false;
+        };
+        if !near(pos, source) || link.amount <= 0 || link.amount > 4096 {
+            return false;
+        }
+        let Some((_, _, fields)) = snapshot(world, source) else {
+            return false;
+        };
+        let Some(source) = slot_fields(&fields, slot) else {
+            return false;
+        };
+        let (Some(freq), Some(item)) = (stock::frequency(&source), filter(&source)) else {
+            return false;
+        };
+        let entries = groups.entry(freq).or_default();
+        if let Some((_, n)) = entries.iter_mut().find(|(s, _)| same_item(s, item, true)) {
+            *n = n.saturating_add(link.amount);
+        } else {
+            entries.push((item.clone(), link.amount));
+        }
+    }
+    let crafts = crafting_context(panel);
+    let mut orders = Vec::new();
+    for (freq, items) in groups {
+        if stock::unavailable_links(world, freq) != Some(0) {
+            return false;
+        }
+        let order = Order {
+            ordered_stacks: Entries {
+                entries: items
+                    .iter()
+                    .map(|(item, n)| Entry {
+                        item_stack: item.clone(),
+                        count: *n,
+                    })
+                    .collect(),
+            },
+            ordered_crafts: crafts.clone(),
+        };
+        let Some(context) = fastnbt::to_bytes(&order)
+            .ok()
+            .and_then(|b| fastnbt::from_bytes::<Value>(&b).ok())
+        else {
+            return false;
+        };
+        orders.push((
+            stock::sources(world, freq),
+            items,
+            context,
+            stock::order_id(),
+        ));
+    }
+    packager::request_groups(
+        world,
+        orders
+            .iter()
+            .map(|(sources, items, context, id)| {
+                (
+                    sources.clone(),
+                    packager::StockRequest {
+                        items,
+                        address: string(panel, "RecipeAddress"),
+                        order_id: *id,
+                        order_context: context,
+                        allow_partial: false,
+                        queue_limit: 10,
+                    },
+                )
+            })
+            .collect(),
+    )
+}
+fn monitor(world: World<'_>, pos: Pos, panel: &mut Compound, restock: Option<Pos>, now: i64) {
+    let Some(freq) = stock::frequency(panel) else {
+        return;
+    };
+    let Some(item) = filter(panel).cloned() else {
+        flag(panel, "Satisfied", true);
+        flag(panel, "PromisedSatisfied", true);
+        return;
+    };
+    let Some(max) = max_count(&item).filter(|&n| n > 0) else {
+        return;
+    };
+    let demand = integer(panel, "FilterAmount", 0)
+        .max(0)
+        .saturating_mul(if boolean(panel, "UpTo") { 1 } else { max });
+    let mut local = local_promises(panel);
+    let (level, promised, unloaded) = if let Some(p) = restock {
+        let items = packager::stock_items(world, p);
+        let level = items.as_ref().map_or(0, |items| {
+            items
+                .iter()
+                .filter(|s| same_item(s, &item, true))
+                .map(count)
+                .fold(0i32, i32::saturating_add)
+        });
+        (
+            level,
+            local.expire(&item, now, expiry(panel)),
+            i32::from(items.is_none()),
+        )
+    } else {
+        let level = quantity(&stock::summary(world, freq), &item);
+        let Some(promised) = network::promised(world, freq, &item, expiry(panel)) else {
+            return;
+        };
+        let Some(unloaded) = stock::unavailable_links(world, freq) else {
+            return;
+        };
+        (level, promised, i32::try_from(unloaded).unwrap_or(i32::MAX))
+    };
+    let satisfied = level >= demand;
+    let promised_satisfied = level.saturating_add(promised) >= demand;
+    number(panel, "LastLevel", level);
+    number(panel, "LastPromised", promised);
+    number(panel, "LastUnloadedLinks", unloaded);
+    flag(panel, "Satisfied", satisfied);
+    flag(panel, "PromisedSatisfied", promised_satisfied);
+    flag(panel, "Waiting", unloaded > 0);
+    if restock.is_some() {
+        put_promises(panel, &local);
+    }
+    if satisfied || promised_satisfied || unloaded > 0 || boolean(panel, "RedstonePowered") {
+        return;
+    }
+    let timer = integer(panel, "Timer", 0).clamp(0, REQUEST_INTERVAL);
+    if timer > 0 {
+        number(panel, "Timer", timer - 1);
+        return;
+    }
+    number(panel, "Timer", REQUEST_INTERVAL);
+    let address = string(panel, "RecipeAddress");
+    if address.trim().is_empty() {
+        return;
+    }
+    if let Some(p) = restock {
+        let Some(target) = packager::stock_target(world, p) else {
+            return;
+        };
+        let sources: Vec<_> = stock::sources(world, freq)
+            .into_iter()
+            .filter(|&s| packager::stock_target(world, s) != Some(target))
+            .collect();
+        let available = sources
+            .iter()
+            .filter_map(|&s| packager::stock_items(world, s))
+            .flatten()
+            .filter(|s| same_item(s, &item, true))
+            .map(|s| count(&s))
+            .fold(0i32, i32::saturating_add);
+        let n = demand
+            .saturating_sub(level)
+            .saturating_sub(promised)
+            .clamp(0, max.saturating_mul(9))
+            .min(available);
+        if n <= 0 {
+            return;
+        }
+        let order = Order {
+            ordered_stacks: Entries {
+                entries: vec![Entry {
+                    item_stack: item.clone(),
+                    count: n,
+                }],
+            },
+            ordered_crafts: vec![],
+        };
+        let Some(context) = fastnbt::to_bytes(&order)
+            .ok()
+            .and_then(|b| fastnbt::from_bytes(&b).ok())
+        else {
+            return;
+        };
+        if packager::request_stock(
+            world,
+            &sources,
+            packager::StockRequest {
+                items: &[(item.clone(), n)],
+                address,
+                order_id: stock::order_id(),
+                order_context: &context,
+                allow_partial: false,
+                queue_limit: 10,
+            },
+        ) {
+            local.add(&item, n, now);
+            put_promises(panel, &local);
+        }
+    } else if network::exists(world, freq) && issue_ingredients(world, pos, panel) {
+        let _ = network::promise(
+            world,
+            freq,
+            &item,
+            integer(panel, "RecipeOutput", 1).clamp(1, 4096),
+        );
+    }
+}
+pub(crate) fn arrived(world: World<'_>, packager: Pos, item: &Value, n: i32) {
+    for d in 0..6 {
+        let pos = shift(packager, d);
+        let Some((before, s, mut fields)) = snapshot(world, pos) else {
+            continue;
+        };
+        if s.outward() != d {
+            continue;
+        }
+        let mut changed = false;
+        for slot in 0..4 {
+            let Some(mut panel) = slot_fields(&fields, slot) else {
+                continue;
+            };
+            let old = local_promises(&panel);
+            let mut promises = old.clone();
+            promises.arrive(item, n);
+            if old != promises {
+                put_promises(&mut panel, &promises);
+                put(&mut fields, slot, panel);
+                changed = true;
+            }
+        }
+        if changed {
+            let _ = save(world, pos, &before, &fields);
+        }
+    }
+}
+pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
+    let positions = {
+        let mut loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
+        let positions = loaded.entry(world.id()).or_default();
+        for e in events {
+            if e.reason == content::UNLOADED || state(e.state).is_none() {
+                positions.remove(&e.position);
+            } else {
+                positions.insert(e.position);
+            }
+        }
+        positions.iter().copied().collect::<Vec<_>>()
+    };
+    let Some(now) = world.game_time() else {
+        return;
+    };
+    for pos in positions {
+        let Some((_, s, _)) = snapshot(world, pos) else {
+            continue;
+        };
+        let support = shift(pos, s.outward() ^ 1);
+        let restock = packager::stock_target(world, support).map(|_| support);
+        if let Some(p) = restock {
+            let _ = stock::sample_packager(world, p);
+        }
+        let Some((before, _, mut fields)) = snapshot(world, pos) else {
+            continue;
+        };
+        let old = fields.clone();
+        if !SLOTS.iter().any(|s| fields.contains_key(*s)) {
+            if let Some(freq) = stock::frequency(&fields) {
+                put(&mut fields, 2, new_panel(freq));
+            } else {
+                continue;
+            }
+        }
+        flag(&mut fields, "Restocker", restock.is_some());
+        for slot in 0..4 {
+            let Some(mut panel) = slot_fields(&fields, slot) else {
+                continue;
+            };
+            monitor(world, pos, &mut panel, restock, now);
+            put(&mut fields, slot, panel);
+        }
+        if fields != old {
+            let _ = save(world, pos, &before, &fields);
+        }
+    }
+}
+
+#[derive(Clone)]
+struct Session {
+    world: usize,
+    pos: Pos,
+    incarnation: u64,
+    slot: usize,
+    frequency: Frequency,
+    expires: u64,
+    nonce: u64,
+}
+static SESSIONS: LazyLock<Mutex<HashMap<String, Session>>> = LazyLock::new(Mutex::default);
+static CONNECTIONS: LazyLock<Mutex<HashMap<String, Session>>> = LazyLock::new(Mutex::default);
+static NONCE: AtomicU64 = AtomicU64::new(1);
+fn show(player: &Player<'_>, mut session: Session, panel: &Compound, address: bool) {
+    session.nonce = NONCE.fetch_add(1, Ordering::Relaxed);
+    session.expires = moddedmc_api::tick_count().saturating_add(1200);
+    let action = |op: &str| format!("{PREFIX}{}/{op}", session.nonce);
+    let button = |label: String, op: &str| MenuButton {
+        label,
+        tooltip: String::new(),
+        action: action(op),
+    };
+    let mut buttons = Vec::new();
+    let body = if address {
+        let set = action("set_address");
+        let clear = action("clear_address");
+        buttons.push(MenuButton{label:"Edit address".into(),action:"moddedmc:pack_screen".into(),tooltip:serde_json::json!({"id":"create:logistics_config","state":{"title":"Factory Gauge","current":string(panel,"RecipeAddress"),"rows":[{"label":"Save address","action":clear,"typed":set,"close":true},{"label":"Clear address","action":clear,"close":true}]},"actions":{(set):true,(clear):false}}).to_string()});
+        format!("Address: {}", string(panel, "RecipeAddress"))
+    } else {
+        buttons.push(button(
+            format!("Target amount: {}", integer(panel, "FilterAmount", 0)),
+            "noop",
+        ));
+        for delta in [-64, -16, -1, 1, 16, 64] {
+            buttons.push(button(
+                format!("Target {delta:+}"),
+                &format!("amount/{delta}"),
+            ));
+        }
+        buttons.push(button(
+            if boolean(panel, "UpTo") {
+                "Unit: items"
+            } else {
+                "Unit: stacks"
+            }
+            .into(),
+            "unit",
+        ));
+        buttons.push(button(
+            format!("Recipe output: {}", integer(panel, "RecipeOutput", 1)),
+            "noop",
+        ));
+        buttons.push(button("Output +1".into(), "output/1"));
+        buttons.push(button("Output -1".into(), "output/-1"));
+        buttons.push(button("Edit destination".into(), "address"));
+        buttons.push(button("Connect ingredient gauge".into(), "connect"));
+        for (i, c) in list::<Connection>(panel, "TargetedBy")
+            .unwrap_or_default()
+            .iter()
+            .enumerate()
+        {
+            buttons.push(button(
+                format!("Ingredient {}: {} (+1)", i + 1, c.amount),
+                &format!("ingredient/{i}/1"),
+            ));
+            buttons.push(button(
+                format!("Ingredient {} (-1)", i + 1),
+                &format!("ingredient/{i}/-1"),
+            ));
+            buttons.push(button(
+                format!("Disconnect ingredient {}", i + 1),
+                &format!("remove/{i}"),
+            ));
+        }
+        buttons.push(button("Clear filter".into(), "clear_filter"));
+        format!(
+            "{} | Stock {} | Promised {} | Missing links {} | Destination {}",
+            filter(panel).and_then(item_id).unwrap_or("No filter"),
+            integer(panel, "LastLevel", 0),
+            integer(panel, "LastPromised", 0),
+            integer(panel, "LastUnloadedLinks", 0),
+            string(panel, "RecipeAddress")
+        )
+    };
+    let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
+    let now = moddedmc_api::tick_count();
+    sessions.retain(|_, s| s.expires > now);
+    sessions.insert(player.name().into(), session);
+    drop(sessions);
+    player.show_menu(&Menu {
+        title: "Factory Gauge".into(),
+        body,
+        buttons,
+    });
+}
+fn session_valid(
+    world: World<'_>,
+    player: moddedmc_api::entities::Entity<'_>,
+    session: &Session,
+) -> Option<(EntitySnapshot, Compound, Compound)> {
+    if world.id() != session.world
+        || moddedmc_api::tick_count() >= session.expires
+        || !player.may_build()
+        || !network::may_interact(world, session.frequency, player)
+    {
+        return None;
+    }
+    let (before, _, fields) = snapshot(world, session.pos)?;
+    if before.incarnation != session.incarnation {
+        return None;
+    }
+    let panel = slot_fields(&fields, session.slot)?;
+    (stock::frequency(&panel) == Some(session.frequency)).then_some((before, fields, panel))
+}
+pub(crate) fn click(player: &Player<'_>, action: &str) {
+    let Some((nonce, op)) = action.strip_prefix(PREFIX).and_then(|s| s.split_once('/')) else {
+        return;
+    };
+    let Ok(nonce) = nonce.parse::<u64>() else {
+        return;
+    };
+    let session = {
+        let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
+        if sessions.get(player.name()).is_none_or(|s| s.nonce != nonce) {
+            return;
+        }
+        let Some(session) = sessions.remove(player.name()) else {
+            return;
+        };
+        session
+    };
+    let _ = player.with_entity_context(|world, entity| {
+        let p = player.position();
+        let distance = [
+            p.x - f64::from(session.pos.x) - 0.5,
+            p.y - f64::from(session.pos.y) - 0.5,
+            p.z - f64::from(session.pos.z) - 0.5,
+        ]
+        .iter()
+        .map(|d| d * d)
+        .sum::<f64>();
+        if distance > 64. {
+            return;
+        }
+        let Some((before, mut fields, mut panel)) = session_valid(world, entity, &session) else {
+            return;
+        };
+        if op == "address" {
+            show(player, session, &panel, true);
+            return;
+        }
+        if op == "connect" {
+            CONNECTIONS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(player.name().into(), session);
+            player.action_bar("Click the ingredient gauge");
+            return;
+        }
+        match op {
+            "noop" => {}
+            "unit" => {
+                let v = !boolean(&panel, "UpTo");
+                flag(&mut panel, "UpTo", v);
+            }
+            "clear_filter" => {
+                panel.remove("Filter");
+            }
+            "clear_address" => {
+                panel.remove("RecipeAddress");
+            }
+            _ if op.starts_with("set_address/") => {
+                let s = &op[12..];
+                if s.len() > 25 || !s.is_ascii() {
+                    return;
+                }
+                panel.insert("RecipeAddress".into(), Value::String(s.into()));
+            }
+            _ if op.starts_with("amount/") || op.starts_with("output/") => {
+                let Some((kind, n)) = op.split_once('/') else {
+                    return;
+                };
+                let Ok(delta) = n.parse::<i32>() else {
+                    return;
+                };
+                let (key, min) = if kind == "amount" {
+                    ("FilterAmount", 0)
+                } else {
+                    ("RecipeOutput", 1)
+                };
+                let n = integer(&panel, key, min)
+                    .saturating_add(delta)
+                    .clamp(min, 4096);
+                number(&mut panel, key, n);
+            }
+            _ if op.starts_with("ingredient/") || op.starts_with("remove/") => {
+                let mut parts = op.split('/');
+                let kind = parts.next().unwrap_or("");
+                let Some(i) = parts.next().and_then(|s| s.parse::<usize>().ok()) else {
+                    return;
+                };
+                let Some(mut connections) = list::<Connection>(&panel, "TargetedBy") else {
+                    return;
+                };
+                if i >= connections.len() {
+                    return;
+                }
+                if kind == "remove" {
+                    connections.remove(i);
+                } else {
+                    let Some(delta) = parts.next().and_then(|s| s.parse::<i32>().ok()) else {
+                        return;
+                    };
+                    connections[i].amount =
+                        connections[i].amount.saturating_add(delta).clamp(1, 4096);
+                }
+                let _ = put_list(&mut panel, "TargetedBy", &connections);
+            }
+            _ => return,
+        }
+        put(&mut fields, session.slot, panel.clone());
+        if save(world, session.pos, &before, &fields) {
+            show(player, session, &panel, false);
+        }
+    });
+}
+pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
+    let (before, s, mut fields) = snapshot(ctx.world, ctx.position)?;
+    let entity = ctx.player?;
+    if !entity.may_build() {
+        return Some(BlockUseResult::Fail);
+    }
+    let player = entity.as_player()?;
+    let slot = s.slot(ctx.hit);
+    let held = ctx
+        .stack
+        .read()
+        .and_then(|b| fastnbt::from_bytes::<Value>(&b).ok())
+        .filter(|v| count(v) > 0);
+    if let Some(item) = held.as_ref().filter(|i| item_id(i) == Some(ID)) {
+        let Some(freq) = stock::tuned_frequency(item) else {
+            ctx.action_bar("Tune factory gauge first");
+            return Some(BlockUseResult::Success);
+        };
+        if slot_fields(&fields, slot).is_none() && network::may_interact(ctx.world, freq, entity) {
+            put(&mut fields, slot, new_panel(freq));
+            if save(ctx.world, ctx.position, &before, &fields) && !ctx.creative {
+                ctx.stack.shrink(1);
+            }
+        }
+        return Some(BlockUseResult::Success);
+    }
+    let mut panel = slot_fields(&fields, slot)?;
+    let freq = stock::frequency(&panel)?;
+    if !network::may_interact(ctx.world, freq, entity) {
+        ctx.action_bar("Stock network locked");
+        return Some(BlockUseResult::Success);
+    }
+    if let Some(target) = CONNECTIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(player.name())
+    {
+        if near(target.pos, ctx.position)
+            && (target.pos != ctx.position || target.slot != slot)
+            && let Some((other_before, mut other_fields, mut other)) =
+                session_valid(ctx.world, entity, &target)
+            && let Some(mut links) = list::<Connection>(&other, "TargetedBy")
+            && links.len() < 9
+            && !links
+                .iter()
+                .any(|c| c.position == PanelPosition::new(ctx.position, slot))
+        {
+            links.push(Connection {
+                position: PanelPosition::new(ctx.position, slot),
+                amount: 1,
+                arrow_bending: -1,
+            });
+            let _ = put_list(&mut other, "TargetedBy", &links);
+            put(&mut other_fields, target.slot, other);
+            if save(ctx.world, target.pos, &other_before, &other_fields) {
+                ctx.action_bar("Ingredient gauge connected");
+            }
+        }
+        return Some(BlockUseResult::Success);
+    }
+    if filter(&panel).is_none()
+        && let Some(item) = held
+            .as_ref()
+            .filter(|i| item_id(i).is_some_and(|id| id != "minecraft:air"))
+    {
+        panel.insert("Filter".into(), with_count(item, 1));
+        put(&mut fields, slot, panel);
+        let _ = save(ctx.world, ctx.position, &before, &fields);
+        return Some(BlockUseResult::Success);
+    }
+    if let Some(result) = stock::tune_item(ctx, freq) {
+        return Some(result);
+    }
+    show(
+        &player,
+        Session {
+            world: ctx.world.id(),
+            pos: ctx.position,
+            incarnation: before.incarnation,
+            slot,
+            frequency: freq,
+            expires: 0,
+            nonce: 0,
+        },
+        &panel,
+        false,
+    );
+    Some(BlockUseResult::Success)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn release_states_and_panel_position() {
+        assert_eq!(GaugeState::variants().len(), 48);
+        let p = Pos { x: 1, y: 2, z: 3 };
+        for s in 0..4 {
+            assert_eq!(PanelPosition::new(p, s).location(), Some((p, s)));
+        }
+    }
+    #[test]
+    fn connections_roundtrip_and_expiry() {
+        let mut panel = new_panel([1, 2, 3, 4]);
+        let c = Connection {
+            position: PanelPosition::new(Pos { x: 1, y: 2, z: 3 }, 2),
+            amount: 3,
+            arrow_bending: -1,
+        };
+        assert!(put_list(&mut panel, "TargetedBy", std::slice::from_ref(&c)));
+        assert_eq!(list::<Connection>(&panel, "TargetedBy").unwrap(), vec![c]);
+        assert_eq!(expiry(&panel), -1);
+        number(&mut panel, "PromiseClearingInterval", 0);
+        assert_eq!(expiry(&panel), 600);
+    }
+}

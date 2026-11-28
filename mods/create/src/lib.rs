@@ -86,6 +86,8 @@ mod logistics_address;
 mod logistics_chain;
 mod logistics_chain_routes;
 mod logistics_config;
+mod logistics_factory;
+mod logistics_network;
 mod logistics_order;
 mod logistics_package;
 mod logistics_packager;
@@ -247,6 +249,7 @@ impl Mod for Create {
         experience_materials::require()?;
         logistics_package::require()?;
         logistics_config::require()?;
+        logistics_network::require()?;
         logistics_port::require(content)?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Player)?;
@@ -382,6 +385,8 @@ impl Mod for Create {
         logistics_port::register(*content, registry)?;
         logistics_chain::register(*content, registry)?;
         logistics_stock::register(*content, registry)?;
+        logistics_factory::register(*content, registry)?;
+        logistics_network::register(registry)?;
         let input_blocks: Vec<_> = [
             crafter::ID,
             belt_tunnel::ID,
@@ -582,6 +587,7 @@ impl Mod for Create {
     fn menu_click(&self, player: moddedmc_api::Player<'_>, action: &str) {
         logistics_config::click(&player, action);
         logistics_stock::click(&player, action);
+        logistics_factory::click(&player, action);
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
@@ -1238,6 +1244,7 @@ fn states() -> Option<&'static StateIds> {
         logistics_port::add_states(content, &mut ids);
         logistics_chain::add_states(content, &mut ids);
         logistics_stock::add_states(content, &mut ids);
+        logistics_factory::add_states(content, &mut ids);
         ids.add(content, fluids::item_drain::ID, "", None);
         chute::add_states(content, &mut ids);
         funnel::add_states(content, &mut ids);
@@ -1346,6 +1353,9 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
         return Some(state);
     }
     if let Some(state) = logistics_stock::place(&args) {
+        return Some(state);
+    }
+    if let Some(state) = logistics_factory::place(&args) {
         return Some(state);
     }
     if states.links.contains_key(&args.state) {
@@ -2073,6 +2083,7 @@ impl Level for WorldLevel<'_> {
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     let Some(states) = states() else { return };
     logistics_stock::tick(world, time, events);
+    logistics_factory::tick(world, events);
     logistics_packager::tick(world, time, events);
     logistics_port::tick(world, time, events);
     with_world(world, |kinetics| {
@@ -2426,6 +2437,8 @@ fn redstone_connects(state: u32, direction: u8) -> bool {
 
 fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
     logistics_chain::player_placed(world, player, pos, state);
+    logistics_stock::player_placed(world, player, pos, state);
+    logistics_factory::player_placed(world, pos);
     if states().is_some_and(|states| matches!(states.kind(state), Some(Kind::Arm(_)))) {
         arm::player_placed(world, player, pos);
     } else {
@@ -2515,15 +2528,19 @@ fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
         attribute_filter::ID => attribute_filter::use_item(context),
         experience_materials::NUGGET => experience_materials::use_item(context),
         logistics_package::FILTER => logistics_config::filter_use(context),
-        logistics_stock::LINK | logistics_stock::TICKER | logistics_stock::REQUESTER => {
-            logistics_stock::item_use(context)
-        }
+        logistics_stock::LINK
+        | logistics_stock::TICKER
+        | logistics_stock::REQUESTER
+        | logistics_factory::ID => logistics_stock::item_use(context),
         id if logistics_package::is_package(id) => logistics_package::item_use(context),
         _ => sandpaper::item_use(context),
     }
 }
 
 fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
+    if let Some(result) = logistics_factory::use_item_on(context) {
+        return result;
+    }
     if context.item == arm::ID {
         return states().map_or(UseResult::Fail, |states| arm::select(context, states));
     }
@@ -2615,6 +2632,9 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 
 /// `useItemOn` for the mod's blocks.
 fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
+    if let Some(result) = logistics_factory::use_block(context) {
+        return result;
+    }
     if let Some(result) = logistics_stock::use_block(context) {
         return result;
     }

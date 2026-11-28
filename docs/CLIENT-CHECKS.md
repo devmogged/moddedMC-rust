@@ -36,6 +36,12 @@ Run these checks with the official client and the server resource pack.
   request multiple listed items; verify quantity edits, pagination and delivery
   address entry. Save a Redstone Requester cart, toggle partial requests, restart,
   and pulse it. The fallback dialog is functional but not the released stock GUI.
+- Tune Factory Gauge items, place them against floor/wall/ceiling and configure
+  separate ingredient/output networks. Check all four panel hit targets, filter
+  and stock/promise indicators, addressed ingredient packages and restart. The
+  backend multi-network shortage/debit/promise scenario passes; real-client
+  panel placement, removal, reciprocal connections, dynamic shapes, restocking
+  and redstone support remain pending.
 
 ## Mounted Mechanical Saw (`db90e12`)
 

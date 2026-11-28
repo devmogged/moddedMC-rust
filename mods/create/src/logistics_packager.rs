@@ -10,8 +10,8 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     containers::{Container, NO_FACE},
     content::{
-        self, Block, BlockMaterial, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State,
-        World,
+        self, Block, BlockMaterial, BlockUpdate, Content, ContentEvent, EntitySnapshot, Placement,
+        ShapeBox, State, World,
     },
     interaction::{BlockUseResult, UseBlock},
 };
@@ -545,10 +545,32 @@ pub(crate) fn stock_items(world: World<'_>, pos: Pos) -> Option<Vec<Value>> {
 #[derive(Clone)]
 struct StockPlan {
     pos: Pos,
+    target: Pos,
     debits: Vec<Debit>,
     boxes: Vec<Vec<Value>>,
-    before: Data,
+    expected: EntitySnapshot,
     after: Data,
+}
+
+// The host CAS accepts complete saved NBT, including its identity metadata.
+// Keep unknown custom fields as well; an order changes only Packager data.
+fn stock_replacement(expected: &EntitySnapshot, after: &Data) -> Option<Vec<u8>> {
+    let mut full: crate::filtering::Compound = fastnbt::from_bytes(&expected.nbt).ok()?;
+    let updates: crate::filtering::Compound =
+        fastnbt::from_bytes(&fastnbt::to_bytes(after).ok()?).ok()?;
+    for key in [
+        "HeldBox",
+        "InsertedBox",
+        "PendingBox",
+        "QueuedExitingPackages",
+    ] {
+        if !updates.contains_key(key) {
+            full.remove(key);
+        }
+    }
+    full.extend(updates);
+    let bytes = fastnbt::to_bytes(&full).ok()?;
+    (bytes.len() <= 60_000).then_some(bytes)
 }
 
 /// Reserve each physical slot at most once, even for repeated order entries.
@@ -630,7 +652,11 @@ pub(crate) struct StockRequest<'a> {
     pub(crate) queue_limit: usize,
 }
 
-pub(crate) fn request_stock(world: World<'_>, sources: &[Pos], request: StockRequest<'_>) -> bool {
+fn plan_stock(
+    world: World<'_>,
+    sources: &[Pos],
+    request: StockRequest<'_>,
+) -> Option<Vec<StockPlan>> {
     let StockRequest {
         items: requests,
         address,
@@ -644,11 +670,9 @@ pub(crate) fn request_stock(world: World<'_>, sources: &[Pos], request: StockReq
             .iter()
             .any(|(item, n)| *n <= 0 || item_id(item).is_none())
     {
-        return false;
+        return None;
     }
-    let Some(stacks) = STACKS.get() else {
-        return false;
-    };
+    let stacks = STACKS.get()?;
     let mut remaining = requests.to_vec();
     let mut plans = Vec::new();
     let mut seen = HashSet::new();
@@ -665,7 +689,10 @@ pub(crate) fn request_stock(world: World<'_>, sources: &[Pos], request: StockReq
         let Some(container) = target(world, pos, s) else {
             continue;
         };
-        let Some(before) = load(world, pos) else {
+        let Some(expected) = world.entity_snapshot(pos) else {
+            continue;
+        };
+        let Ok(before) = fastnbt::from_bytes::<Data>(&expected.nbt) else {
             continue;
         };
         let Some(nslots) = container.slots() else {
@@ -677,23 +704,22 @@ pub(crate) fn request_stock(world: World<'_>, sources: &[Pos], request: StockReq
                 (count(&item) > 0).then_some((slot, item))
             })
             .collect();
-        let Some((debits, boxes)) = allocate_stock(&mut slots, &mut remaining, |item| {
+        let (debits, boxes) = allocate_stock(&mut slots, &mut remaining, |item| {
             Some(stacks.info(&fastnbt::to_bytes(item).ok()?)?.max_count as i32)
-        }) else {
-            return false;
-        };
+        })?;
         if boxes.is_empty() {
             continue;
         }
         if before.queued_exiting_packages.len() >= queue_limit {
-            return false;
+            return None;
         }
         plans.push(StockPlan {
             pos,
+            target: target_pos,
             debits,
             boxes,
             after: before.clone(),
-            before,
+            expected,
         });
         if remaining.iter().all(|(_, n)| *n == 0) {
             break;
@@ -701,7 +727,7 @@ pub(crate) fn request_stock(world: World<'_>, sources: &[Pos], request: StockReq
     }
     let complete = remaining.iter().all(|(_, n)| *n == 0);
     if plans.is_empty() || (!complete && !allow_partial) || plans.len() >= 1000 {
-        return false;
+        return None;
     }
     let last_link = plans.len() - 1;
     for (link, plan) in plans.iter_mut().enumerate() {
@@ -711,10 +737,7 @@ pub(crate) fn request_stock(world: World<'_>, sources: &[Pos], request: StockReq
                 if items.len() == 1 && item_id(&items[0]).is_some_and(package::is_package) {
                     items[0].clone()
                 } else {
-                    let Some(item) = package::make_package(items, address) else {
-                        return false;
-                    };
-                    item
+                    package::make_package(items, address)?
                 };
             if package::set_address(&mut item, address).is_none()
                 || package::set_order(
@@ -734,7 +757,7 @@ pub(crate) fn request_stock(world: World<'_>, sources: &[Pos], request: StockReq
                     .and_then(|bytes| stacks.info(&bytes))
                     .is_none()
             {
-                return false;
+                return None;
             }
             if plan.after.held_box.is_none()
                 && plan.after.animation_ticks == 0
@@ -750,16 +773,65 @@ pub(crate) fn request_stock(world: World<'_>, sources: &[Pos], request: StockReq
                 });
             }
         }
-        if fastnbt::to_bytes(&plan.after).map_or(true, |bytes| bytes.len() > 60_000) {
+        stock_replacement(&plan.expected, &plan.after)?;
+    }
+    Some(plans)
+}
+
+pub(crate) fn request_stock(world: World<'_>, sources: &[Pos], request: StockRequest<'_>) -> bool {
+    plan_stock(world, sources, request).is_some_and(|plans| commit_stock(world, &plans))
+}
+
+pub(crate) fn request_groups(world: World<'_>, groups: Vec<(Vec<Pos>, StockRequest<'_>)>) -> bool {
+    let mut plans = Vec::new();
+    let mut targets = HashSet::new();
+    for (sources, request) in groups {
+        let Some(group) = plan_stock(world, &sources, request) else {
+            return false;
+        };
+        for plan in group {
+            if !targets.insert(plan.target) {
+                return false;
+            }
+            plans.push(plan);
+        }
+    }
+    !plans.is_empty() && commit_stock(world, &plans)
+}
+
+fn commit_stock(world: World<'_>, plans: &[StockPlan]) -> bool {
+    let Some(stacks) = STACKS.get() else {
+        return false;
+    };
+    // Establish a fresh stock baseline before removing ingredients. Later
+    // arrivals must be compared with the debited stock, not the old order.
+    let mut replacement = Vec::with_capacity(plans.len());
+    for plan in plans {
+        let Some(current) = world.entity_snapshot(plan.pos) else {
+            return false;
+        };
+        if current.incarnation != plan.expected.incarnation
+            || current.state != plan.expected.state
+            || fastnbt::from_bytes::<Value>(&current.nbt).ok()
+                != fastnbt::from_bytes::<Value>(&plan.expected.nbt).ok()
+        {
             return false;
         }
+        if stock_target(world, plan.pos) != Some(plan.target) {
+            return false;
+        }
+        let Some(bytes) = stock_replacement(&plan.expected, &plan.after) else {
+            return false;
+        };
+        replacement.push(bytes);
+        let _ = crate::logistics_stock::sample_packager(world, plan.pos);
     }
     // Debit all sources first. On a mismatch, put back the actual extracted
     // stacks, not the originally requested values.
     let mut taken: Vec<(Pos, Vec<Debit>)> = Vec::new();
     let rollback = |taken: Vec<(Pos, Vec<Debit>)>| {
         for (pos, debits) in taken {
-            if let Some(container) = state(read(world, pos)).and_then(|s| target(world, pos, s)) {
+            if let Some(container) = CONTAINERS.get().and_then(|c| c.at(world, pos, NO_FACE)) {
                 restore(world, pos, &container, debits);
             } else {
                 for debit in debits {
@@ -779,13 +851,17 @@ pub(crate) fn request_stock(world: World<'_>, sources: &[Pos], request: StockReq
             }
         }
     };
-    for plan in &plans {
+    for plan in plans {
+        if stock_target(world, plan.pos) != Some(plan.target) {
+            rollback(taken);
+            return false;
+        }
         let Some(container) = state(read(world, plan.pos)).and_then(|s| target(world, plan.pos, s))
         else {
             rollback(taken);
             return false;
         };
-        taken.push((plan.pos, Vec::new()));
+        taken.push((plan.target, Vec::new()));
         for debit in &plan.debits {
             let Some(bytes) = container.extract(debit.slot, count(&debit.item) as u32, false)
             else {
@@ -809,19 +885,32 @@ pub(crate) fn request_stock(world: World<'_>, sources: &[Pos], request: StockReq
             }
         }
     }
+    let mut published: Vec<EntitySnapshot> = Vec::with_capacity(plans.len());
     for (index, plan) in plans.iter().enumerate() {
-        if !save(world, plan.pos, &plan.after) {
+        if !world.compare_entity(plan.pos, &plan.expected, &replacement[index]) {
             // If a previously published output cannot be rolled back, retain
             // its debit rather than restoring a duplicate inventory.
             let mut undo = Vec::new();
             for (i, entry) in taken.into_iter().enumerate() {
-                if i >= index || save(world, plans[i].pos, &plans[i].before) {
+                if i >= index
+                    || published.get(i).is_some_and(|snapshot| {
+                        world.compare_entity(plans[i].pos, snapshot, &plans[i].expected.nbt)
+                    })
+                {
                     undo.push(entry);
                 }
             }
             rollback(undo);
             return false;
         }
+        published.push(EntitySnapshot {
+            state: plan.expected.state,
+            incarnation: plan.expected.incarnation,
+            nbt: replacement[index].clone(),
+        });
+    }
+    for plan in plans {
+        let _ = crate::logistics_stock::sample_packager(world, plan.pos);
     }
     true
 }
@@ -1206,6 +1295,32 @@ mod tests {
     fn release_state_count() {
         assert_eq!(PackagerState::all(false).count(), 24);
         assert_eq!(PackagerState::all(true).count(), 12);
+    }
+
+    #[test]
+    fn stock_cas_preserves_complete_identity_and_custom_fields() {
+        let expected = EntitySnapshot {
+            state: 42,
+            incarnation: 7,
+            nbt: fastnbt::to_bytes(
+                &fastnbt::nbt!({"id":"create:packager","x":1i32,"y":2i32,"z":3i32,"Unknown":9i32}),
+            )
+            .unwrap(),
+        };
+        let after = Data {
+            animation_ticks: CYCLE,
+            held_box: Some(fastnbt::nbt!({"id":"minecraft:stone","count":1i32})),
+            ..Data::default()
+        };
+        let bytes = stock_replacement(&expected, &after).unwrap();
+        let full: crate::filtering::Compound = fastnbt::from_bytes(&bytes).unwrap();
+        assert_eq!(full["id"], Value::String("create:packager".into()));
+        assert_eq!(full["x"], Value::Int(1));
+        assert_eq!(full["y"], Value::Int(2));
+        assert_eq!(full["z"], Value::Int(3));
+        assert_eq!(full["Unknown"], Value::Int(9));
+        assert_eq!(full["AnimationTicks"], Value::Int(CYCLE));
+        assert_eq!(full["HeldBox"], after.held_box.unwrap());
     }
 
     #[test]

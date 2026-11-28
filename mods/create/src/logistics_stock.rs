@@ -6,7 +6,7 @@ use crate::{
     belt_tunnel::{read, shift},
     directed_detector::orientation,
     filtering::{Compound, compound, same_item},
-    logistics_packager as packager,
+    logistics_network as network, logistics_packager as packager,
     processing_recipes::item_id,
 };
 use fastnbt::{IntArray, Value};
@@ -33,7 +33,7 @@ pub(crate) const TICKER: &str = "create:stock_ticker";
 pub(crate) const REQUESTER: &str = "create:redstone_requester";
 const BLOCKS: [&str; 3] = [LINK, TICKER, REQUESTER];
 const PREFIX: &str = "create:stock/";
-type Frequency = [i32; 4];
+use network::Frequency;
 type Loaded = HashMap<usize, HashSet<Pos>>;
 static LOADED: Mutex<Option<Loaded>> = Mutex::new(None);
 static STATES: OnceLock<HashMap<u32, StockState>> = OnceLock::new();
@@ -163,6 +163,8 @@ fn state(id: u32) -> Option<StockState> {
 fn entity_id(block: &str) -> &str {
     if block == LINK {
         "create:packager_link"
+    } else if block == crate::logistics_factory::ID {
+        "create:factory_panel"
     } else {
         block
     }
@@ -263,7 +265,7 @@ pub(crate) fn place(args: &Placement<'_>) -> Option<u32> {
     }
     s.id()
 }
-fn uuid() -> Frequency {
+pub(crate) fn uuid() -> Frequency {
     let mut a = RandomState::new().build_hasher();
     let mut b = RandomState::new().build_hasher();
     a.write_u64(NONCE.load(Ordering::Relaxed));
@@ -277,14 +279,25 @@ fn uuid() -> Frequency {
         i32::from_be_bytes(bytes[i * 4..i * 4 + 4].try_into().expect("four bytes"))
     })
 }
-fn frequency(fields: &Compound) -> Option<Frequency> {
-    let Value::IntArray(freq) = fields.get("Freq")? else {
+pub(crate) fn order_id() -> i32 {
+    loop {
+        let id = uuid()[0];
+        if id != -1 {
+            return id;
+        }
+    }
+}
+pub(crate) fn uuid_field(fields: &Compound, name: &str) -> Option<Frequency> {
+    let Value::IntArray(freq) = fields.get(name)? else {
         return None;
     };
     let freq: Frequency = (&freq[..]).try_into().ok()?;
     (freq != [0; 4]).then_some(freq)
 }
-fn set_freq(fields: &mut Compound, freq: Frequency) {
+pub(crate) fn frequency(fields: &Compound) -> Option<Frequency> {
+    uuid_field(fields, "Freq")
+}
+pub(crate) fn set_freq(fields: &mut Compound, freq: Frequency) {
     fields.insert("Freq".into(), Value::IntArray(IntArray::new(freq.to_vec())));
 }
 fn snapshot(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, StockState, Compound)> {
@@ -313,14 +326,94 @@ pub(crate) fn has_link(world: World<'_>, pos: Pos) -> bool {
         state(read(world, shift(pos, d))).is_some_and(|s| s.block == LINK && s.outward() == d)
     })
 }
-fn sources(world: World<'_>, freq: Frequency) -> Vec<Pos> {
-    let positions = LOADED
+
+type StockSample = Vec<(Value, i32)>;
+struct Observation {
+    target: Pos,
+    incarnation: u64,
+    items: StockSample,
+}
+type Observations = HashMap<(usize, Pos), Observation>;
+static OBSERVATIONS: LazyLock<Mutex<Observations>> = LazyLock::new(Mutex::default);
+
+fn accumulate(totals: &mut StockSample, item: &Value, amount: i32) {
+    if let Some((_, n)) = totals
+        .iter_mut()
+        .find(|(sample, _)| same_item(sample, item, true))
+    {
+        *n = n.saturating_add(amount);
+    } else {
+        totals.push((with_count(item, 1), amount));
+    }
+}
+
+pub(crate) fn sample_packager(world: World<'_>, pos: Pos) -> Option<StockSample> {
+    let target = packager::stock_target(world, pos)?;
+    let incarnation = world.entity_snapshot(pos)?.incarnation;
+    let mut items = Vec::new();
+    for item in packager::stock_items(world, pos)? {
+        accumulate(&mut items, &item, count(&item));
+    }
+    let old = OBSERVATIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(
+            (world.id(), pos),
+            Observation {
+                target,
+                incarnation,
+                items: items.clone(),
+            },
+        );
+    if let Some(old) = old.filter(|o| o.target == target && o.incarnation == incarnation) {
+        let mut frequencies = HashSet::new();
+        for d in 0..6 {
+            if let Some((_, s, fields)) = snapshot(world, shift(pos, d))
+                && s.block == LINK
+                && s.outward() == d
+                && let Some(freq) = frequency(&fields)
+            {
+                frequencies.insert(freq);
+            }
+        }
+        for (item, amount) in &items {
+            let previous = old
+                .items
+                .iter()
+                .find(|(sample, _)| same_item(sample, item, true))
+                .map_or(0, |(_, n)| *n);
+            let arrived = amount.saturating_sub(previous);
+            if arrived > 0 {
+                for &freq in &frequencies {
+                    network::arrived(world, freq, item, arrived);
+                }
+                crate::logistics_factory::arrived(world, pos, item, arrived);
+            }
+        }
+    }
+    Some(items)
+}
+fn loaded_positions(world: World<'_>) -> Vec<Pos> {
+    LOADED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .and_then(|worlds| worlds.get(&world.id()))
-        .map(|s| s.iter().copied().collect::<Vec<_>>())
-        .unwrap_or_default();
+        .map(|s| s.iter().copied().collect())
+        .unwrap_or_default()
+}
+pub(crate) fn unavailable_links(world: World<'_>, freq: Frequency) -> Option<usize> {
+    let loaded: Vec<_> = loaded_positions(world)
+        .into_iter()
+        .filter(|&pos| {
+            snapshot(world, pos)
+                .is_some_and(|(_, s, fields)| s.block == LINK && frequency(&fields) == Some(freq))
+        })
+        .collect();
+    network::unavailable_links(world, freq, &loaded)
+}
+pub(crate) fn sources(world: World<'_>, freq: Frequency) -> Vec<Pos> {
+    let positions = loaded_positions(world);
     let mut candidates = Vec::new();
     for pos in positions {
         let Some((_, s, fields)) = snapshot(world, pos) else {
@@ -344,18 +437,11 @@ fn sources(world: World<'_>, freq: Frequency) -> Vec<Pos> {
         })
         .collect()
 }
-fn summary(world: World<'_>, freq: Frequency) -> Vec<(Value, i32)> {
+pub(crate) fn summary(world: World<'_>, freq: Frequency) -> Vec<(Value, i32)> {
     let mut totals: Vec<(Value, i32)> = Vec::new();
     for pos in sources(world, freq) {
-        for item in packager::stock_items(world, pos).unwrap_or_default() {
-            if let Some((_, n)) = totals
-                .iter_mut()
-                .find(|(sample, _)| same_item(sample, &item, true))
-            {
-                *n = n.saturating_add(count(&item));
-            } else {
-                totals.push((with_count(&item, 1), count(&item)));
-            }
+        for (item, n) in sample_packager(world, pos).unwrap_or_default() {
+            accumulate(&mut totals, &item, n);
         }
     }
     totals.sort_by_key(|(item, n)| {
@@ -367,19 +453,19 @@ fn summary(world: World<'_>, freq: Frequency) -> Vec<(Value, i32)> {
     totals
 }
 #[derive(Clone, Serialize, Deserialize)]
-struct Entry {
-    item_stack: Value,
-    count: i32,
+pub(crate) struct Entry {
+    pub(crate) item_stack: Value,
+    pub(crate) count: i32,
 }
 #[derive(Clone, Default, Serialize, Deserialize)]
-struct Entries {
-    entries: Vec<Entry>,
+pub(crate) struct Entries {
+    pub(crate) entries: Vec<Entry>,
 }
 #[derive(Clone, Default, Serialize, Deserialize)]
-struct Order {
-    ordered_stacks: Entries,
+pub(crate) struct Order {
+    pub(crate) ordered_stacks: Entries,
     #[serde(default)]
-    ordered_crafts: Vec<Value>,
+    pub(crate) ordered_crafts: Vec<Value>,
 }
 fn decode_order(value: &Value) -> Option<Order> {
     let bytes = fastnbt::to_bytes(value).ok()?;
@@ -390,7 +476,7 @@ fn decode_order(value: &Value) -> Option<Order> {
         })
     })
 }
-fn issue(
+pub(crate) fn issue(
     world: World<'_>,
     freq: Frequency,
     order: &Order,
@@ -410,10 +496,7 @@ fn issue(
     let Ok(context) = fastnbt::from_bytes(&bytes) else {
         return false;
     };
-    let mut id = uuid()[0];
-    if id == -1 {
-        id = 0;
-    }
+    let id = order_id();
     packager::request_stock(
         world,
         &sources(world, freq),
@@ -438,6 +521,19 @@ fn bool_field(fields: &Compound, key: &str) -> bool {
     matches!(fields.get(key), Some(Value::Byte(1)))
 }
 pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    if !events.is_empty() {
+        OBSERVATIONS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|&(id, pos), observation| {
+                id != world.id()
+                    || !events.iter().any(|e| {
+                        (e.position == pos || e.position == observation.target)
+                            && (e.reason == content::UNLOADED
+                                || e.reason == content::STATE_CHANGED && e.previous != e.state)
+                    })
+            });
+    }
     let positions = {
         let mut loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
         let positions = loaded
@@ -453,6 +549,21 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         }
         positions.iter().copied().collect::<Vec<_>>()
     };
+    let sync = time.is_multiple_of(20)
+        || events.iter().any(|e| {
+            state(e.state).is_some_and(|s| s.block == LINK) && e.reason != content::UNLOADED
+        });
+    let mut observed = Vec::new();
+    let removed: Vec<_> = events
+        .iter()
+        .filter(|e| {
+            e.reason != content::UNLOADED
+                && state(e.previous).is_some_and(|s| s.block == LINK)
+                && !state(e.state).is_some_and(|s| s.block == LINK)
+        })
+        .map(|e| e.position)
+        .collect();
+    let mut sampled = HashSet::new();
     for pos in positions {
         let Some((before, mut s, mut fields)) = initialized(world, pos) else {
             continue;
@@ -466,6 +577,12 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             u8::from(world.has_neighbor_signal(pos)) * 15
         };
         if s.block == LINK {
+            if sync {
+                sampled.insert(shift(pos, s.outward() ^ 1));
+            }
+            if sync && let Some(freq) = frequency(&fields) {
+                observed.push((pos, freq, uuid_field(&fields, "PlacedBy")));
+            }
             if fields.get("Power") != Some(&Value::Int(i32::from(actual))) {
                 fields.insert("Power".into(), Value::Int(i32::from(actual)));
                 let _ = save(world, pos, &before, &fields);
@@ -505,7 +622,36 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             }
         }
     }
-    let _ = time;
+    network::reconcile(world, &observed, &removed);
+    for pos in sampled {
+        let _ = sample_packager(world, pos);
+    }
+}
+
+pub(crate) fn player_placed(
+    world: World<'_>,
+    player: moddedmc_api::entities::Entity<'_>,
+    pos: Pos,
+    id: u32,
+) {
+    if !state(id).is_some_and(|s| s.block == LINK) {
+        return;
+    }
+    let Some((before, _, mut fields)) = initialized(world, pos) else {
+        return;
+    };
+    let Some(freq) = frequency(&fields) else {
+        return;
+    };
+    let owner = network::player_uuid(player);
+    if let Some(owner) = owner {
+        fields.insert(
+            "PlacedBy".into(),
+            Value::IntArray(IntArray::new(owner.to_vec())),
+        );
+        let _ = save(world, pos, &before, &fields);
+    }
+    network::reconcile(world, &[(pos, freq, owner)], &[]);
 }
 
 fn item_component(item: &mut Value) -> Option<&mut Compound> {
@@ -519,6 +665,30 @@ fn item_component(item: &mut Value) -> Option<&mut Compound> {
         return None;
     };
     Some(parts)
+}
+pub(crate) fn tuned_frequency(item: &Value) -> Option<Frequency> {
+    frequency(compound(
+        compound(compound(item)?.get("components")?)?.get("minecraft:block_entity_data")?,
+    )?)
+}
+pub(crate) fn tune_item(ctx: &mut UseBlock<'_>, freq: Frequency) -> Option<BlockUseResult> {
+    let mut item = fastnbt::from_bytes::<Value>(&ctx.stack.read()?).ok()?;
+    let block = item_id(&item)
+        .filter(|id| BLOCKS.contains(id) || *id == crate::logistics_factory::ID)?
+        .to_owned();
+    let parts = item_component(&mut item)?;
+    let mut data = parts
+        .get("minecraft:block_entity_data")
+        .and_then(compound)
+        .cloned()
+        .unwrap_or_default();
+    data.insert("id".into(), Value::String(entity_id(&block).into()));
+    set_freq(&mut data, freq);
+    parts.insert("minecraft:block_entity_data".into(), Value::Compound(data));
+    if fastnbt::to_bytes(&item).is_ok_and(|bytes| ctx.stack.write(&bytes)) {
+        ctx.action_bar("Stock network tuned");
+    }
+    Some(BlockUseResult::Success)
 }
 pub(crate) fn item_use(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     if ctx.phase != ItemUsePhase::Start {
@@ -572,6 +742,7 @@ struct Session {
     original: Option<(Option<Value>, String, bool)>,
     page: usize,
     selected: Option<usize>,
+    lock: Option<bool>,
 }
 static SESSIONS: LazyLock<Mutex<HashMap<String, Session>>> = LazyLock::new(Mutex::default);
 const PAGE_SIZE: usize = 10;
@@ -679,6 +850,12 @@ fn show(player: &Player<'_>, mut session: Session, address_editor: bool) {
             }
             buttons.push(button("Edit destination".into(), "address"));
             buttons.push(button("Clear order".into(), "clear"));
+            if let Some(locked) = session.lock {
+                buttons.push(button(
+                    format!("Network: {}", if locked { "locked" } else { "open" }),
+                    "lock",
+                ));
+            }
             if session.requester {
                 buttons.push(button(
                     format!(
@@ -789,6 +966,13 @@ fn open(
             original,
             page: 0,
             selected: None,
+            lock: if requester {
+                None
+            } else {
+                player
+                    .with_entity_context(|world, entity| network::lock_state(world, freq, entity))
+                    .flatten()
+            },
         },
         false,
     );
@@ -840,6 +1024,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             if before.incarnation != session.incarnation
                 || s.block != if session.requester { REQUESTER } else { TICKER }
                 || frequency(&fields) != Some(session.freq)
+                || !network::may_interact(world, session.freq, entity)
             {
                 return false;
             }
@@ -897,6 +1082,12 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                 }
                 "clear_address" => session.address.clear(),
                 "clear" => session.cart = Order::default(),
+                "lock" if !session.requester => {
+                    let Some(locked) = network::toggle_lock(world, session.freq, entity) else {
+                        return false;
+                    };
+                    session.lock = Some(locked);
+                }
                 "toggle" if session.requester => session.partial = !session.partial,
                 "previous" => session.page = session.page.saturating_sub(1),
                 "next" => {
@@ -966,28 +1157,13 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         return Some(BlockUseResult::Pass);
     }
     let (before, _, fields) = initialized(ctx.world, ctx.position)?;
-    if let Some(mut item) = ctx
-        .stack
-        .read()
-        .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok())
-        && let Some(block) = item_id(&item)
-            .filter(|id| BLOCKS.contains(id))
-            .map(str::to_owned)
-    {
-        let freq = frequency(&fields)?;
-        let parts = item_component(&mut item)?;
-        let mut data = parts
-            .get("minecraft:block_entity_data")
-            .and_then(compound)
-            .cloned()
-            .unwrap_or_default();
-        data.insert("id".into(), Value::String(entity_id(&block).into()));
-        set_freq(&mut data, freq);
-        parts.insert("minecraft:block_entity_data".into(), Value::Compound(data));
-        if fastnbt::to_bytes(&item).is_ok_and(|bytes| ctx.stack.write(&bytes)) {
-            ctx.action_bar("Stock network tuned");
-        }
+    let freq = frequency(&fields)?;
+    if !network::may_interact(ctx.world, freq, player) {
+        ctx.action_bar("Stock network locked");
         return Some(BlockUseResult::Success);
+    }
+    if let Some(result) = tune_item(ctx, freq) {
+        return Some(result);
     }
     if s.block == TICKER || s.block == REQUESTER {
         if s.block == TICKER && !keeper(ctx.world, ctx.position) {

@@ -112,9 +112,21 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   tuning and placing a ticker, keeper gating, exact multi-item packaging, and
   requester configuration surviving restart. Remaining work: released UI and
   keeper interaction parity, network
-  ownership/locking, cross-dimensional links, shared inventory identity (e.g.
-  double chests), comparator success output, promises and Factory Gauge/shop
-  integration. Cross-container rollback is not crash-atomic.
+  ownership/locking validation, cross-dimensional links, shared inventory identity (e.g.
+  double chests), comparator success output and shop integration. Cross-container
+  rollback is not crash-atomic.
+- Factory/network slice: 48 additional states (398/1,200 logistics states).
+  Save-global membership, ownership, locking and promise records; multi-network
+  ingredient planning and complete block-entity snapshot CAS on package publication.
+  The fresh/restart factory scenario verifies a shortage leaves both sources untouched,
+  a successful request consumes two iron and three gold, and the persisted diamond
+  promise clears on arrival. The stock scenario also passes on Pumpkin 5e706851.
+  Verified artifact SHA-256 `1D225F6CC22A75FCBEDBB5F217B1F5D4ED93AE38FC857445524ABC10784B56F3`;
+  225 unit tests and strict Clippy. Factory setup in this scenario uses command
+  NBT, not player placement. Multi-panel lifecycle, reciprocal connections, restock
+  player scenarios, redstone support, crafting UI, dynamic models and exact promise
+  accounting across aliased inventories/unloads remain pending. Global table and
+  stock observation performance need improvement; no crash-atomic claim.
 
 - Crafting, stonecutting and block loot follow the missing IDs above. The palette pass includes
   recipes whose ingredients, tags and results resolve today. Optional cross-mod inputs still
