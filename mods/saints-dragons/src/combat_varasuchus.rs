@@ -245,6 +245,18 @@ fn snapshot(mob: Entity<'_>) -> State {
     state(mob, |s| copy = *s);
     copy
 }
+pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
+    let all = STATES.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(s) = all.as_ref().and_then(|all| all.get(&mob.id())) else { return serde_json::Value::Null };
+    let now = moddedmc_api::tick_count();
+    let names = ["bite","bite2","horn","claw","tail","barrage","shift"];
+    let cooldowns: std::collections::BTreeMap<_, _> = names.into_iter().zip(s.ready.map(|t| t.saturating_sub(now))).collect();
+    serde_json::json!({
+        "ability":s.active.map(|a| a.clip),"age":s.active.map(|a| now.saturating_sub(a.start)),
+        "cooldowns":cooldowns,"decision":s.next.saturating_sub(now),"guard":s.guard.map(|g| format!("{g:?}")),
+        "committed":s.committed
+    })
+}
 fn begin_ride(mob: Entity<'_>, rider: Entity<'_>) {
     state(mob, |s| {
         if s.rider != Some(rider.id()) {

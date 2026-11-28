@@ -139,6 +139,7 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     damage_source,
     on_hurt_final,
     on_heal,
+    on_armor_wear,
 };
 
 thread_local! {
@@ -257,6 +258,7 @@ pub struct TypeAi {
     damage_observed: Option<abi::DamageObservedFn>,
     damage_rejected: Option<abi::DamageRejectedFn>,
     heal: Option<abi::HealCallback>,
+    armor_wear: Option<abi::ArmorWearCallback>,
     use_mob: Option<abi::UseMobFn>,
     death: Option<abi::MobDeathFn>,
     merchant_close: Option<abi::MerchantCloseFn>,
@@ -366,6 +368,35 @@ pub unsafe extern "C" fn on_damage_observed(reg: Reg, kind: Str, callback: abi::
     }
     ai.damage_observed = Some(callback);
     code::OK
+}
+
+unsafe extern "C" fn on_armor_wear(reg: Reg, kind: Str, callback: abi::ArmorWearCallback) -> i32 {
+    // SAFETY: registration and kind are borrowed for the call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if ai.armor_wear.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.armor_wear = Some(callback);
+    code::OK
+}
+
+pub fn armor_wear(base: &dyn EntityBase, damage_type: DamageType, amount: f32) {
+    let Some(callback) = mobs::registered_kind(base)
+        .and_then(|kind| types().get(kind).and_then(|ai| ai.armor_wear))
+    else {
+        return;
+    };
+    let world = base.get_entity().world.load_full();
+    let name = world.server.upgrade().map_or_else(
+        || IDSetContent::to_string(&damage_type),
+        |server| damage_type_name(&server, &damage_type),
+    );
+    // SAFETY: the world, entity and damage type remain live for the synchronous call.
+    unsafe {
+        callback(ptr::from_ref(world.as_ref()).cast(), ptr::from_ref(&base).cast(), Str::new(name.as_bytes()), amount);
+    }
 }
 
 unsafe extern "C" fn on_heal(reg: Reg, kind: Str, callback: abi::HealCallback) -> i32 {
@@ -528,6 +559,7 @@ pub fn register(staged: BTreeMap<String, TypeAi>) {
         entry.damage_observed = entry.damage_observed.or(ai.damage_observed);
         entry.damage_rejected = entry.damage_rejected.or(ai.damage_rejected);
         entry.heal = entry.heal.or(ai.heal);
+        entry.armor_wear = entry.armor_wear.or(ai.armor_wear);
         entry.use_mob = entry.use_mob.or(ai.use_mob);
         entry.death = entry.death.or(ai.death);
         entry.merchant_close = entry.merchant_close.or(ai.merchant_close);
@@ -787,6 +819,10 @@ impl ModGoal {
 }
 
 impl Goal for ModGoal {
+    fn debug_key(&self) -> Option<u64> {
+        Some(self.0.key)
+    }
+
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         self.ask(abi::goal_phase::CAN_START, mob)
     }

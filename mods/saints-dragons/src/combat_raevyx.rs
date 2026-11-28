@@ -254,6 +254,18 @@ impl State {
     }
 }
 
+pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
+    let s = State::load(mob);
+    let names = ["bite","horn_gore","ground_rend","beam","roar","dash"];
+    let cooldowns: std::collections::BTreeMap<_, _> = names.into_iter().zip(s.cooldowns).collect();
+    serde_json::json!({
+        "ability":s.active.map(|a| format!("{a:?}")), "age":s.age,
+        "cooldowns":cooldowns,"cadence":s.cadence,"major":s.major,
+        "decision":s.decision,"energy":s.energy,"supercharge":s.supercharge,
+        "beamLost":s.beam_lost,"beamBlocked":s.beam_blocked
+    })
+}
+
 fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     flight::length_squared(flight::offset(a, b)).sqrt()
 }
@@ -878,6 +890,7 @@ fn tick_attack(
     }
     match attack {
         Attack::Bite if age == 3 => {
+            debug_melee_box(world, mob, view, 6.0, 3.75, 3.4, 0x33D1FF);
             if target_view(world, mob, id).is_some() {
                 melee(
                     world,
@@ -899,6 +912,7 @@ fn tick_attack(
             }
         }
         Attack::Gore if age == 3 => {
+            debug_melee_box(world, mob, view, 4.0, 4.0, 4.0, 0xFFCC33);
             let mult = state.damage_multiplier();
             let damage = crate::dragon_config::damage("raevyx", "horn_gore", 15.0)
                 * mult
@@ -1312,6 +1326,21 @@ fn impact(world: World<'_>, mob: Entity<'_>, at: [f64; 3], speed: f64) {
 }
 
 /// The release uses an inflated target box clipped against the rider's beam segment.
+fn debug_melee_box(world: World<'_>, mob: Entity<'_>, view: EntityView, range: f64, horizontal: f64, vertical: f64, color: u32) {
+    let Some(body) = mob.body() else { return };
+    let width = body.max[0] - body.min[0];
+    let height = body.max[1] - body.min[1];
+    let yaw = f64::from(view.body_yaw).to_radians();
+    let direction = [-yaw.sin(), 0.0, yaw.cos()];
+    let mut origin: [f64; 3] = std::array::from_fn(|i| view.position[i] + direction[i] * (width * 0.35 + 2.0));
+    origin[1] += height * 0.52;
+    let end: [f64; 3] = std::array::from_fn(|i| origin[i] + direction[i] * range);
+    let inflation = [horizontal, vertical, horizontal];
+    let min = std::array::from_fn(|i| origin[i].min(end[i]) - inflation[i]);
+    let max = std::array::from_fn(|i| origin[i].max(end[i]) + inflation[i]);
+    crate::debug::ability_box(world, mob, min, max, color);
+}
+
 fn segment_hits(from: [f64; 3], to: [f64; 3], min: [f64; 3], max: [f64; 3]) -> bool {
     let mut lo: f64 = 0.0;
     let mut hi: f64 = 1.0;

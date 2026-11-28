@@ -334,6 +334,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         if species.name == crate::ivy::SPECIES {
             ai.on_heal(registry, &kind, crate::ivy::heal)?;
             crate::ENTITIES.get().ok_or(missing)?.on_damage_rejected(registry, &kind, crate::ivy::damage_rejected)?;
+            ai.on_armor_wear(registry, &kind, crate::ivy::wear_armor)?;
         }
         if stun {
             ai.add_goal(
@@ -895,6 +896,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if name == crate::ivy::SPECIES {
         crate::ivy::downed_tick(world, mob);
         crate::ivy::target_tick(world, mob);
+        crate::ivy::experience_tick(world, mob);
     }
     let volitans_clip = (name == "volitans")
         .then(|| crate::combat_volitans::ambient(world, mob))

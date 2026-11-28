@@ -39,6 +39,7 @@ pub enum MobAiExtension {
     /// `on_hurt_final`.
     HurtFinal,
     Heal,
+    ArmorWear,
 }
 
 #[derive(Clone, Copy)]
@@ -59,6 +60,19 @@ static HURT: OnceLock<HurtHandler> = OnceLock::new();
 static HURT_FINAL: OnceLock<HurtFinalHandler> = OnceLock::new();
 type HealHandler = fn(World<'_>, Entity<'_>, f32) -> bool;
 static HEAL: OnceLock<HealHandler> = OnceLock::new();
+type ArmorWearHandler = fn(World<'_>, Entity<'_>, &str, f32);
+static ARMOR_WEAR: OnceLock<ArmorWearHandler> = OnceLock::new();
+
+unsafe extern "C" fn armor_wear(world: abi::WorldRef, mob: abi::EntityRef, kind: abi::Str, amount: f32) {
+    guard("armor wear", (), || {
+        if let (Some(handler), Some(world), Some(mob)) =
+            (ARMOR_WEAR.get(), World::borrowed(world), Entity::borrowed(mob))
+        {
+            // SAFETY: the host borrows the damage type for this call.
+            handler(world, mob, unsafe { kind.str() }, amount);
+        }
+    });
+}
 
 unsafe extern "C" fn heal(world: abi::WorldRef, mob: abi::EntityRef, amount: f32) -> bool {
     guard("mob heal", true, || {
@@ -150,6 +164,10 @@ impl MobAi {
                 std::mem::offset_of!(abi::MobAiV1, on_heal),
                 "moddedmc:mob_ai.on_heal",
             ),
+            MobAiExtension::ArmorWear => (
+                std::mem::offset_of!(abi::MobAiV1, on_armor_wear),
+                "moddedmc:mob_ai.on_armor_wear",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -193,6 +211,24 @@ impl MobAi {
         // SAFETY: registration is live and the table prefix includes this field.
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).on_hurt_final).read())(reg.reg, s(kind), hurt_final)
+        })
+    }
+
+    pub fn on_armor_wear(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        handler: ArmorWearHandler,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobAiV1, on_armor_wear)) else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        if !std::ptr::fn_addr_eq(*ARMOR_WEAR.get_or_init(|| handler), handler) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: registration and kind are live; the callback is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_armor_wear).read())(reg.reg, s(kind), armor_wear)
         })
     }
 

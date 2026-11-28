@@ -145,6 +145,18 @@ pub fn enemy(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
 }
 
 impl Abilities {
+    pub fn debug_snapshot(&self, now: u64) -> serde_json::Value {
+        let cooldowns: std::collections::BTreeMap<_, _> = ATTACKS.iter().enumerate()
+            .map(|(i, attack)| (attack.name(), self.cooldown[i].saturating_sub(now))).collect();
+        serde_json::json!({
+            "ability":self.running.as_ref().map(|a| a.kind.name()),
+            "age":self.running.as_ref().map(|a| now.saturating_sub(a.start)),
+            "last":self.last.map(Attack::name), "previous":self.previous.map(Attack::name),
+            "cooldowns":cooldowns,"cadence":self.cadence.saturating_sub(now),
+            "fireCooldown":self.fire_cooldown.saturating_sub(now),"fire":now<self.fire_until
+        })
+    }
+
     pub const fn busy(&self) -> bool {
         self.running.is_some()
     }
@@ -662,6 +674,7 @@ fn rider_bite(
     let end = add(origin, [-sin * range, 0.0, cos * range]);
     let min = std::array::from_fn(|i| origin[i].min(end[i]) - range);
     let max = std::array::from_fn(|i| origin[i].max(end[i]) + range);
+    crate::debug::ability_box(world, mob, min, max, 0xFF5533);
     for id in entities.entities_in(world, min, max, mob.id()) {
         entities.with_entity(world, id, |target| {
             if !enemy(world, mob, target) {

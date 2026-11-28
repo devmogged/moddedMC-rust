@@ -81,6 +81,20 @@ struct State {
 // Transient combat state, as in the Java coordinator and Cindervane combat.
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 
+pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
+    let state = STATE.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(state) = state.as_ref() else { return serde_json::Value::Null };
+    let Some(brain) = state.brains.get(&mob.id()) else { return serde_json::Value::Null };
+    let now = moddedmc_api::tick_count();
+    let run = brain.group.and_then(|key| state.groups.get(&key)).and_then(|group| group.runs.get(&mob.id()));
+    serde_json::json!({
+        "ability":brain.bite.map(|_|"bite"),"age":brain.bite.map(|(start,_)| now.saturating_sub(start)),
+        "cooldowns":{"bite":brain.ready.saturating_sub(now),"teleport":brain.teleport_ready.saturating_sub(now)},
+        "decision":brain.next_scan.saturating_sub(now),"projectile":brain.projectile,
+        "phase":run.map(|r| format!("{:?}",r.phase))
+    })
+}
+
 fn state<T>(f: impl FnOnce(&mut State) -> T) -> T {
     f(STATE
         .lock()

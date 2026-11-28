@@ -103,6 +103,59 @@ pub fn require() -> Result<Effects, InterfaceUnavailable> {
 }
 
 impl Effects {
+    /// Optional companion diagnostic payload; older hosts simply return false.
+    pub fn debug_overlay(self, world: World<'_>, player: i32, payload: &[u8]) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, debug_overlay)) else {
+            return false;
+        };
+        // SAFETY: checked prefix, borrowed world and bytes.
+        unsafe { ((&raw const (*api).debug_overlay).read())(world.raw(), player, abi::Str::new(payload)) }
+    }
+
+    pub fn debug_allowed(self, player: Entity<'_>) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, debug_allowed)) else {
+            return false;
+        };
+        // SAFETY: checked prefix; player is borrowed for this call.
+        unsafe { ((&raw const (*api).debug_allowed).read())(player.raw()) }
+    }
+
+    pub fn debug_ground_path(self, mob: Entity<'_>) -> Option<Vec<u8>> {
+        unsafe extern "C" fn copy(ctx: *mut std::ffi::c_void, _: u64, value: abi::Str) {
+            // SAFETY: the sink context and bytes live for the call.
+            unsafe { (&mut *ctx.cast::<Vec<u8>>()).extend_from_slice(value.bytes()) };
+        }
+        let api = self.0.upto(offset_of!(abi::EffectsV1, debug_ground_path))?;
+        let mut bytes = Vec::new();
+        let sink = abi::Sink { ctx: (&raw mut bytes).cast(), put: copy };
+        // SAFETY: checked prefix; the mob and sink are borrowed for this call.
+        unsafe { ((&raw const (*api).debug_ground_path).read())(mob.raw(), sink) }.then_some(bytes)
+    }
+
+    pub fn debug_goals(self, mob: Entity<'_>) -> Option<Vec<u8>> {
+        unsafe extern "C" fn copy(ctx: *mut std::ffi::c_void, _: u64, value: abi::Str) {
+            // SAFETY: the sink context and bytes live for the call.
+            unsafe { (&mut *ctx.cast::<Vec<u8>>()).extend_from_slice(value.bytes()) };
+        }
+        let api = self.0.upto(offset_of!(abi::EffectsV1, debug_goals))?;
+        let mut bytes = Vec::new();
+        let sink = abi::Sink { ctx: (&raw mut bytes).cast(), put: copy };
+        // SAFETY: checked prefix; the mob and sink are borrowed for this call.
+        unsafe { ((&raw const (*api).debug_goals).read())(mob.raw(), sink) }.then_some(bytes)
+    }
+
+    pub fn mob_experience_reward(self, mob: Entity<'_>) -> u32 {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, mob_experience_reward)) else { return 0 };
+        // SAFETY: checked prefix; the entity is borrowed for this call.
+        unsafe { ((&raw const (*api).mob_experience_reward).read())(mob.raw()) }
+    }
+
+    pub fn experience_orb_value(self, orb: Entity<'_>) -> u32 {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, experience_orb_value)) else { return 0 };
+        // SAFETY: checked prefix; the entity is borrowed for this call.
+        unsafe { ((&raw const (*api).experience_orb_value).read())(orb.raw()) }
+    }
+
     pub fn require_active_effects(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(offset_of!(abi::EffectsV1, entity_chatter))

@@ -704,8 +704,11 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     if mobs.kind(mob) == Some(crate::ivy::KIND) {
         return crate::ivy::use_on_mob(click);
     }
-    crate::advancements::award(player, "encounter_dragon", "encounter_dragon");
     let item = held_item(click).unwrap_or_default();
+    if crate::debug::stick(click, &item) {
+        return UseResult::Success;
+    }
+    crate::advancements::award(player, "encounter_dragon", "encounter_dragon");
     if item == CREATIVE_MEAL {
         return apply_creative_meal(click);
     }

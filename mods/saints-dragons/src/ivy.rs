@@ -1615,9 +1615,6 @@ pub fn hurt_final(
     lethal: bool,
     absorption: f32,
 ) -> f32 {
-    if !downed_state(ivy).downed {
-        wear_armor(world, ivy, damage_type, amount);
-    }
     if !lethal
         || matches!(
             damage_type,
@@ -3028,6 +3025,75 @@ fn equipped_weapon(world: World<'_>, ivy: Entity<'_>) -> Option<f32> {
     attribute(stack, "attack_damage", "mainhand", 1.0).map(|damage| damage.max(0.0) as f32)
 }
 
+/// IvyTheDragonMerchant's equipped weapon enchantments use the saved stack's effective levels.
+fn weapon_enchantment(world: World<'_>, ivy: Entity<'_>, name: &str) -> u32 {
+    let Some(slots) = MOBS.get().and_then(|m| m.uuid(ivy)).and_then(|uuid| inventory(world, uuid)) else {
+        return 0;
+    };
+    let Some(Value::Compound(levels)) = slots.get(4).and_then(Option::as_deref)
+        .and_then(|stack| component(stack, "minecraft:enchantments")) else {
+        return 0;
+    };
+    match levels.get(name) {
+        Some(Value::Int(level)) => (*level).max(0) as u32,
+        _ => 0,
+    }
+}
+
+/// Java Mending chooses randomly from every damaged enchanted inventory stack,
+/// repairing two durability per XP (integer division when accounting for XP).
+fn apply_mending(world: World<'_>, ivy: Entity<'_>, xp: u32) -> u32 {
+    if !taming::is_tamed(ivy) || xp == 0 { return xp; }
+    let mut remaining = xp;
+    let saved = consume_inventory(world, ivy, |slots| {
+        let mut candidates: Vec<_> = slots.iter().enumerate().filter_map(|(i, slot)| {
+            let bytes = slot.as_deref()?;
+            let Value::Int(damage) = component(bytes, "minecraft:damage")? else { return None };
+            let Value::Compound(levels) = component(bytes, "minecraft:enchantments")? else { return None };
+            (damage > 0 && matches!(levels.get("minecraft:mending"), Some(Value::Int(level)) if *level > 0))
+                .then_some((i, damage))
+        }).collect();
+        let mut changed = false;
+        while remaining > 0 && !candidates.is_empty() {
+            let (i, damage) = candidates.swap_remove(crate::ai::random(candidates.len() as u64) as usize);
+            let repair = (damage as u32).min(remaining.saturating_mul(2));
+            let Some(bytes) = slots[i].as_deref() else { continue };
+            let Ok(mut stack) = fastnbt::from_bytes::<Compound>(bytes) else { continue };
+            let Value::Compound(components) = stack.entry("components".into())
+                .or_insert_with(|| Value::Compound(Compound::new())) else { continue };
+            components.insert("minecraft:damage".into(), Value::Int(damage - repair as i32));
+            let Ok(bytes) = fastnbt::to_bytes(&stack) else { continue };
+            slots[i] = Some(bytes);
+            remaining -= repair / 2;
+            changed = true;
+        }
+        changed
+    });
+    if saved.is_some() { remaining } else { xp }
+}
+
+pub fn experience_tick(world: World<'_>, ivy: Entity<'_>) {
+    if !taming::is_tamed(ivy) || ivy.age().unwrap_or(0) % 5 != 0 { return; }
+    let (Some(entities), Some(effects), Some(mobs), Some(body)) =
+        (ENTITIES.get(), EFFECTS.get(), MOBS.get(), ivy.body()) else { return };
+    for id in entities.entities_in(world, body.min.map(|v| v - 1.0), body.max.map(|v| v + 1.0), ivy.id()) {
+        entities.with_entity(world, id, |orb| {
+            let xp = effects.experience_orb_value(orb);
+            if xp == 0 { return; }
+            let Some(view) = orb.view() else { return };
+            let remaining = apply_mending(world, ivy, xp);
+            if remaining == xp { return; }
+            if orb.discard() {
+                if remaining > 0 { mobs.award_experience(world, view.position, remaining); }
+                if let Some(view) = ivy.view() {
+                    let pitch = 0.9 + (crate::ai::random(10001) as f32 - crate::ai::random(10001) as f32) * 0.000035;
+                    effects.play_sound(world, view.position, "minecraft:entity.experience_orb.pickup", SOUND_NEUTRAL, 0.1, pitch);
+                }
+            }
+        });
+    }
+}
+
 /// Successful sword attacks wear the actual persisted equipment, preserving components.
 fn wear_weapon(world: World<'_>, ivy: Entity<'_>) {
     consume_inventory(world, ivy, |slots| {
@@ -3060,7 +3126,7 @@ fn wear_weapon(world: World<'_>, ivy: Entity<'_>) {
     });
 }
 
-fn wear_armor(world: World<'_>, ivy: Entity<'_>, damage_type: &str, amount: f32) {
+pub fn wear_armor(world: World<'_>, ivy: Entity<'_>, damage_type: &str, amount: f32) {
     let Some(tags) = crate::TAGS.get() else {
         return;
     };
@@ -3071,16 +3137,15 @@ fn wear_armor(world: World<'_>, ivy: Entity<'_>, damage_type: &str, amount: f32)
         return;
     };
     let fire = tags.contains("damage_type", "minecraft:is_fire", damage_type);
-    consume_inventory(world, ivy, |slots| {
+    if consume_inventory(world, ivy, |slots| {
         let mut changed = false;
         for slot in slots.iter_mut().take(4) {
             let Some(bytes) = slot.as_deref() else {
                 continue;
             };
             if fire
-                && stacks
-                    .component(bytes, "minecraft:damage_resistant")
-                    .is_some()
+                && matches!(component(bytes, "minecraft:damage_resistant"), Some(Value::Compound(value))
+                    if matches!(value.get("types"), Some(Value::String(types)) if types == "#minecraft:is_fire"))
             {
                 continue;
             }
@@ -3093,7 +3158,9 @@ fn wear_armor(world: World<'_>, ivy: Entity<'_>, damage_type: &str, amount: f32)
             }
         }
         changed
-    });
+    }).is_some() {
+        update_armor(world, ivy);
+    }
 }
 
 fn update_armor(world: World<'_>, ivy: Entity<'_>) {
@@ -3160,16 +3227,33 @@ fn impact(
         } else {
             hit.damage
         };
-        if ai.attack(world, ivy, id, damage) && hit.sword {
+        let damaged = ai.attack(world, ivy, id, damage);
+        if damaged && hit.sword {
+            let fire_aspect = weapon_enchantment(world, ivy, "minecraft:fire_aspect");
+            if fire_aspect > 0 {
+                mobs.set_on_fire(target, fire_aspect.saturating_mul(80));
+            }
             wear_weapon(world, ivy);
+        }
+        if damaged && target.flags() & ENTITY_ALIVE == 0
+            && let Some(effects) = EFFECTS.get()
+        {
+            let xp = effects.mob_experience_reward(target);
+            let remaining = apply_mending(world, ivy, xp);
+            if remaining > 0 { mobs.award_experience(world, view.position, remaining); }
         }
         let delta = flight::offset(view.position, from.position);
         if delta[0].hypot(delta[2]) > 0.01 {
+            let knockback = hit.knockback + if hit.sword {
+                f64::from(weapon_enchantment(world, ivy, "minecraft:knockback")) * 0.35
+            } else {
+                0.0
+            };
             target.change(&EntityChange {
                 mask: SET_MOTION,
                 motion: flight::add(
                     view.motion,
-                    [delta[0] * hit.knockback, hit.lift, delta[2] * hit.knockback],
+                    [delta[0] * knockback, hit.lift, delta[2] * knockback],
                 ),
                 ..EntityChange::default()
             });

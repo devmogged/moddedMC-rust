@@ -28,6 +28,7 @@ mod config;
 mod consumables;
 mod crucible;
 mod dance;
+mod debug;
 mod discs;
 mod dragon_config;
 mod dragon_loot;
@@ -225,6 +226,7 @@ impl Mod for SaintsDragons {
         ai.require_extension(MobAiExtension::DamageSource)?;
         ai.require_extension(MobAiExtension::HurtFinal)?;
         ai.require_extension(MobAiExtension::Heal)?;
+        ai.require_extension(MobAiExtension::ArmorWear)?;
         let _ = MOB_AI.set(ai);
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::MobUse)?;
@@ -276,6 +278,7 @@ impl Mod for SaintsDragons {
             }
         }
         rider_actions::register(registry)?;
+        debug::register(registry)?;
         raevyx_weather::register(registry)?;
         effect_actors::register(registry)?;
         CONTENT.get().ok_or(missing)?.on_tick(registry, tick)?;
@@ -452,6 +455,9 @@ impl Mod for SaintsDragons {
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
+        if let Some(result) = debug::command(tag, &command) {
+            return result;
+        }
         if let Some(result) = allies::command(tag, &command) {
             return result;
         }
@@ -557,6 +563,7 @@ fn can_be_affected(
 }
 
 fn tick(world: content::World<'_>, time: u64, events: &[content::ContentEvent]) {
+    debug::tick(world, time);
     taming::cargo::tick_reopen(world);
     flight_route::tick(world, moddedmc_api::tick_count());
     vfx::tick(world);

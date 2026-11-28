@@ -131,6 +131,18 @@ impl State {
     }
 }
 
+pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
+    let s = State::load(mob);
+    let now = moddedmc_api::tick_count() as i64;
+    let names = ["bite","slam","stomp","wing","breath","roar","fireball","skyfall","leap"];
+    let cooldowns: std::collections::BTreeMap<_, _> = names.into_iter().zip(s.ready.map(|t| (t-now).max(0))).collect();
+    serde_json::json!({
+        "ability":s.attack.map(Attack::clip),"age":s.age,"cooldowns":cooldowns,
+        "decision":(s.next_decision-now).max(0),"last":s.last.map(Attack::clip),
+        "phaseTwo":s.phase_two,"charge":s.charge,"breathUsed":s.breath_used
+    })
+}
+
 fn now() -> i64 {
     tick_count() as i64
 }
@@ -974,6 +986,7 @@ fn tick_attack(
                     let end = add(origin, scale(body_forward, range));
                     let min = std::array::from_fn(|i| origin[i].min(end[i]) - range);
                     let max = std::array::from_fn(|i| origin[i].max(end[i]) + range);
+                    crate::debug::ability_box(world, mob, min, max, 0xFF6A22);
                     for id in entities.entities_in(world, min, max, mob.id()) {
                         if strike_with_direction(world, mob, id, at, hit, Some(direction)) {
                             seen.insert(id);

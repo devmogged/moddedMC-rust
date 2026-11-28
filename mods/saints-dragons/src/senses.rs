@@ -150,6 +150,18 @@ impl Memory {
 
 static MEMORIES: Mutex<Option<HashMap<i32, Memory>>> = Mutex::new(None);
 
+pub fn debug_snapshot(id: i32) -> serde_json::Value {
+    let lock = MEMORIES.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(m) = lock.as_ref().and_then(|all| all.get(&id)) else { return serde_json::Value::Null };
+    serde_json::json!({
+        "track": m.track.map(|t| serde_json::json!({"position":t.at,"confidence":t.confidence,"hostile":t.hostile})),
+        "attention": m.attention.map(|a| a.at),
+        "disturbance": m.disturbance,
+        "projectile": m.stego_projectile.map(|(_,_,p,_)| p),
+        "intercept": m.intercept.map(|(p,_)| p),
+    })
+}
+
 fn memory<T>(id: i32, f: impl FnOnce(&mut Memory) -> T) -> T {
     let mut lock = MEMORIES.lock().unwrap_or_else(PoisonError::into_inner);
     f(lock.get_or_insert_default().entry(id).or_default())
@@ -319,9 +331,10 @@ fn eye(entity: Entity<'_>) -> Option<[f64; 3]> {
 
 pub(crate) fn visible(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
     eye(mob).zip(eye(target)).is_some_and(|(from, to)| {
-        world
-            .raycast(from, to, Some(mob.id()))
-            .is_some_and(|(block, _)| block.is_none())
+        world.raycast(from, to, Some(mob.id())).is_some_and(|(block, _)| {
+            crate::debug::record_ray(world, mob.id(), from, to, block);
+            block.is_none()
+        })
     })
 }
 

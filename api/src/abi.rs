@@ -1731,6 +1731,18 @@ pub struct EffectsV1 {
         hold: u32,
         decay: f32,
     ) -> bool,
+    /// Send a bounded diagnostic overlay payload to one player.
+    pub debug_overlay: unsafe extern "C" fn(WorldRef, i32, Str) -> bool,
+    /// True for a player who can use game-master blocks (creative, operator level 2+).
+    pub debug_allowed: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Read the current native navigation path as a bounded JSON snapshot.
+    pub debug_ground_path: unsafe extern "C" fn(EntityRef, Sink) -> bool,
+    /// Read the native registered goal states without invoking their callbacks.
+    pub debug_goals: unsafe extern "C" fn(EntityRef, Sink) -> bool,
+    /// Vanilla experience reward for a killed mob (zero for non-mobs).
+    pub mob_experience_reward: unsafe extern "C" fn(EntityRef) -> u32,
+    /// Value of a live experience orb after its pickup grace period, or zero.
+    pub experience_orb_value: unsafe extern "C" fn(EntityRef) -> u32,
     /// Bind native ammunition lifecycle callbacks after ArrowAmmoV1::bind.
     pub arrow_lifecycle: unsafe extern "C" fn(Reg, Str, ArrowTickFn, ArrowImpactFn) -> i32,
 }
@@ -1771,8 +1783,14 @@ fn effects_v1_layout() {
     assert_eq!(offset_of!(EffectsV1, has_effect), 144);
     assert_eq!(offset_of!(EffectsV1, camera_impulse), 152);
     assert_eq!(offset_of!(EffectsV1, screen_shake), 160);
-    assert_eq!(offset_of!(EffectsV1, arrow_lifecycle), 168);
-    assert_eq!(size_of::<EffectsV1>(), 176);
+    assert_eq!(offset_of!(EffectsV1, debug_overlay), 168);
+    assert_eq!(offset_of!(EffectsV1, debug_allowed), 176);
+    assert_eq!(offset_of!(EffectsV1, debug_ground_path), 184);
+    assert_eq!(offset_of!(EffectsV1, debug_goals), 192);
+    assert_eq!(offset_of!(EffectsV1, mob_experience_reward), 200);
+    assert_eq!(offset_of!(EffectsV1, experience_orb_value), 208);
+    assert_eq!(offset_of!(EffectsV1, arrow_lifecycle), 216);
+    assert_eq!(size_of::<EffectsV1>(), 224);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
     assert_eq!(offset_of!(ParticleOptions, block_state), 20);
@@ -2664,8 +2682,11 @@ pub struct MobAiV1 {
         unsafe extern "C" fn(reg: Reg, kind: Str, callback: HurtFinalCallback) -> i32,
     /// Observe healing before health changes; false consumes/cancels ordinary healing.
     pub on_heal: unsafe extern "C" fn(Reg, Str, HealCallback) -> i32,
+    /// Hear accepted damage immediately before armor wear and mitigation.
+    pub on_armor_wear: unsafe extern "C" fn(Reg, Str, ArmorWearCallback) -> i32,
 }
 
+pub type ArmorWearCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
 pub type HealCallback = unsafe extern "C" fn(WorldRef, EntityRef, f32) -> bool;
 
 /// Returns the adjusted damage. Lethal accounts for current health and absorption.
@@ -2707,7 +2728,8 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, damage_source), 96);
         assert_eq!(offset_of!(MobAiV1, on_hurt_final), 104);
         assert_eq!(offset_of!(MobAiV1, on_heal), 112);
-        assert_eq!(size_of::<MobAiV1>(), 120);
+        assert_eq!(offset_of!(MobAiV1, on_armor_wear), 120);
+        assert_eq!(size_of::<MobAiV1>(), 128);
         assert_eq!(offset_of!(GoalDefinition, key), 16);
         assert_eq!(offset_of!(GoalDefinition, controls), 28);
         assert_eq!(offset_of!(GoalDefinition, callback), 32);

@@ -49,6 +49,17 @@ impl State {
     }
 }
 
+pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
+    let s = State::load(mob);
+    let r = RiderState::load(mob);
+    serde_json::json!({
+        "ability":match s.attack { 1=>Some("bite"),2=>Some("chin_slam"),_=>None },
+        "age":s.age,"riderAbility":r.clip(),
+        "cooldowns":{"bite":s.bite_cooldown,"chin_slam":s.chin_cooldown,"rider_melee":r.melee,"eating":r.eating_cd,"slam":r.slam_cd,"flex":r.flex_cd},
+        "cadence":s.cooldown,"decision":s.poll
+    })
+}
+
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let ai = MOB_AI.get().ok_or(RegistrationError::InvalidDefinition)?;
     for (key, priority, controls) in [

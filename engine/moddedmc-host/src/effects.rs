@@ -965,6 +965,92 @@ unsafe extern "C" fn screen_shake(
     true
 }
 
+unsafe extern "C" fn debug_overlay(raw: WorldRef, player: i32, payload: Str) -> bool {
+    if payload.len > 65536 {
+        return false;
+    }
+    // SAFETY: borrowed ABI handles and bytes.
+    let Some(world) = (unsafe { world(raw) }) else { return false };
+    let Some(player) = world.get_player_by_id(player) else { return false };
+    player.try_send_client_packet(&CCustomPayload::new("moddedmc:debug_overlay", unsafe { payload.bytes() }));
+    true
+}
+
+unsafe extern "C" fn debug_allowed(raw: abi::EntityRef) -> bool {
+    // SAFETY: entity is borrowed for this call.
+    unsafe { crate::content::entity(raw) }
+        .and_then(EntityBase::get_player)
+        .is_some_and(Player::can_use_game_master_blocks)
+}
+
+unsafe extern "C" fn debug_ground_path(raw: abi::EntityRef, out: abi::Sink) -> bool {
+    // SAFETY: entity and sink are borrowed for this call.
+    let Some(mob) = (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_mob) else {
+        return false;
+    };
+    let mut nav = mob.get_mob_entity().navigator.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let point = |pos: pumpkin_util::math::position::BlockPos| {
+        let p = pos.0;
+        [f64::from(p.x) + 0.5, f64::from(p.y), f64::from(p.z) + 0.5]
+    };
+    let mut snapshot = serde_json::json!({"mode":"ground","stuck":nav.is_stuck()});
+    if let Some(path) = nav.get_path() {
+        snapshot["route"] = serde_json::json!(path.get_remaining_nodes().iter().take(512)
+            .map(|node| point(node.pos)).collect::<Vec<_>>());
+        snapshot["target"] = serde_json::json!(point(path.get_target()));
+        snapshot["reached"] = serde_json::json!(path.can_reach());
+        snapshot["index"] = serde_json::json!(path.get_next_node_index());
+        snapshot["total"] = serde_json::json!(path.get_node_count());
+    }
+    if let Some(search) = nav.debug_search() {
+        snapshot["open"] = serde_json::json!(search.open.iter().copied().map(point).collect::<Vec<_>>());
+        snapshot["closed"] = serde_json::json!(search.closed.iter().copied().map(point).collect::<Vec<_>>());
+        snapshot["visited"] = serde_json::json!(search.visited);
+        snapshot["candidateCount"] = serde_json::json!(search.candidates);
+        snapshot["elapsedMicros"] = serde_json::json!(search.elapsed_micros);
+    }
+    drop(nav);
+    let Ok(bytes) = serde_json::to_vec(&snapshot) else { return false };
+    // SAFETY: the sink copies the borrowed bytes synchronously.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
+unsafe extern "C" fn debug_goals(raw: abi::EntityRef, out: abi::Sink) -> bool {
+    use pumpkin_core::entity::ai::goal::Controls;
+    // SAFETY: entity and sink are borrowed for this call.
+    let Some(mob) = (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_mob) else {
+        return false;
+    };
+    let mob = mob.get_mob_entity();
+    let goals: Vec<_> = mob.goals_selector.debug_goals().into_iter()
+        .chain(mob.target_selector.debug_goals())
+        .map(|(key, priority, running, controls)| serde_json::json!({
+            "key":key, "priority":priority, "running":running,
+            "move":controls.get(Controls::MOVE), "look":controls.get(Controls::LOOK),
+            "jump":controls.get(Controls::JUMP), "target":controls.get(Controls::TARGET)
+        })).collect();
+    let Ok(bytes) = serde_json::to_vec(&goals) else { return false };
+    // SAFETY: the sink copies the borrowed bytes synchronously.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
+unsafe extern "C" fn mob_experience_reward(raw: abi::EntityRef) -> u32 {
+    // SAFETY: entity is borrowed for this call.
+    unsafe { crate::content::entity(raw) }
+        .filter(|entity| entity.get_mob().is_some())
+        .map_or(0, |entity| entity.get_experience_reward(None))
+}
+
+unsafe extern "C" fn experience_orb_value(raw: abi::EntityRef) -> u32 {
+    use pumpkin_core::entity::experience_orb::ExperienceOrbEntity;
+    // SAFETY: entity is borrowed for this call.
+    unsafe { crate::content::entity(raw) }
+        .and_then(|entity| entity.cast_any().downcast_ref::<ExperienceOrbEntity>())
+        .map_or(0, ExperienceOrbEntity::pickup_value)
+}
+
 pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     size: size_of::<abi::EffectsV1>(),
     play_sound,
@@ -987,6 +1073,12 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     has_effect: crate::entities::has_effect,
     camera_impulse,
     screen_shake,
+    debug_overlay,
+    debug_allowed,
+    debug_ground_path,
+    debug_goals,
+    mob_experience_reward,
+    experience_orb_value,
     arrow_lifecycle: crate::content::bind_arrow_lifecycle,
 };
 
