@@ -685,6 +685,25 @@ pub unsafe extern "C" fn hurt_from(
         })
 }
 
+pub unsafe extern "C" fn perception_state(
+    raw: abi::EntityRef,
+    out: *mut abi::EntityPerceptionState,
+) -> bool {
+    // SAFETY: the entity and output are borrowed for this call.
+    let (Some(base), Some(out)) = (unsafe { entity(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    let e = base.get_entity();
+    let previous = e.last_pos.load();
+    *out = abi::EntityPerceptionState {
+        invisible: e.invisible.load(Ordering::Relaxed),
+        projectile: base.get_projectile_owner().is_some(),
+        age: e.tick_count.load(Ordering::Relaxed),
+        previous: [previous.x, previous.y, previous.z],
+    };
+    true
+}
+
 pub unsafe extern "C" fn projectile_owner(raw: abi::EntityRef) -> i32 {
     // SAFETY: the entity is borrowed for this call.
     unsafe { entity(raw) }

@@ -653,6 +653,11 @@ callback are rejected. Nested damage callbacks have independent scopes.
 `EntitiesExtension::CollisionBox` for a native collision and border check on
 an absolute bounding box, rejecting unloaded anchor chunks.
 
+`EntitiesV1::perception_state` (offset 512) reports the native invisibility flag,
+projectile classification (including projectiles without a resolved owner),
+entity age in ticks and previous position. Require
+`EntitiesExtension::PerceptionState` before using it.
+
 A mod may register one legacy menu kind and one managed menu kind together.
 Their callbacks are independent. The v1 action registration attaches to the
 most recently registered kind; register each action immediately after its kind.

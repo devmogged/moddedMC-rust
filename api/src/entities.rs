@@ -57,6 +57,7 @@ pub enum EntitiesExtension {
     GlobalLookup,
     IncomingDamage,
     CollisionBox,
+    PerceptionState,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -297,6 +298,10 @@ impl Entities {
             EntitiesExtension::CollisionBox => (
                 std::mem::offset_of!(abi::EntitiesV1, collision_box_clear),
                 "moddedmc:entities.collision_box_clear",
+            ),
+            EntitiesExtension::PerceptionState => (
+                std::mem::offset_of!(abi::EntitiesV1, perception_state),
+                "moddedmc:entities.perception_state",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -907,6 +912,13 @@ impl<'a> Entity<'a> {
                 self.raw, abi::Vec3(anchor), abi::Vec3(min), abi::Vec3(max),
             )
         })
+    }
+
+    pub fn perception_state(self) -> Option<abi::EntityPerceptionState> {
+        let api = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, perception_state))?;
+        let mut state = abi::EntityPerceptionState::default();
+        // SAFETY: the appended field is size checked and the entity and output are borrowed.
+        unsafe { ((&raw const (*api).perception_state).read())(self.raw, &mut state) }.then_some(state)
     }
 
     pub fn projectile_owner(self) -> Option<i32> {

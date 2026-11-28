@@ -513,7 +513,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, with_entity_uuid), 488);
         assert_eq!(offset_of!(EntitiesV1, set_incoming_damage), 496);
         assert_eq!(offset_of!(EntitiesV1, collision_box_clear), 504);
-        assert_eq!(size_of::<EntitiesV1>(), 512);
+        assert_eq!(offset_of!(EntitiesV1, perception_state), 512);
+        assert_eq!(size_of::<EntitiesV1>(), 520);
         assert_eq!(offset_of!(PlayerFallState, movement), 8);
         assert_eq!(size_of::<PlayerFallState>(), 32);
         assert_eq!(offset_of!(InteractionV1, on_vanilla_use_on_block), 104);
@@ -1264,6 +1265,17 @@ pub struct EntitiesV1 {
     /// Test a proposed absolute collision box and require its anchor chunk loaded.
     pub collision_box_clear:
         unsafe extern "C" fn(entity: EntityRef, anchor: Vec3, min: Vec3, max: Vec3) -> bool,
+    /// Native visibility, projectile classification and previous-tick position.
+    pub perception_state: unsafe extern "C" fn(EntityRef, *mut EntityPerceptionState) -> bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct EntityPerceptionState {
+    pub invisible: bool,
+    pub projectile: bool,
+    pub age: i32,
+    pub previous: [f64; 3],
 }
 
 /// Saved stack NBT, and the damage-type registry key or "despawn".
