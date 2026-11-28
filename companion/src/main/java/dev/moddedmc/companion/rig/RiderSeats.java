@@ -46,6 +46,31 @@ public final class RiderSeats {
         return position(mount, rider, delta, rider.getEyeHeight());
     }
 
+    public record CameraRig(String species, String clip, double bank) {}
+
+    public static synchronized CameraRig cameraRig(Entity mount, Entity rider) {
+        if (mount == null || rider.getVehicle() != mount) return null;
+        var sample = SAMPLES.get(mount);
+        if (sample == null || sample.mount().get() != mount) return null;
+        var display = sample.display().get();
+        if (display == null || display.isRemoved() || display.level() != mount.level()) return null;
+        var item = display.itemRenderState();
+        if (item == null) return null;
+        var model = item.itemStack().get(DataComponents.ITEM_MODEL);
+        var data = item.itemStack().get(DataComponents.CUSTOM_DATA);
+        if (model == null || !model.getNamespace().equals("saintsdragons") || data == null) return null;
+        var tag = data.copyTag();
+        if (tag.getIntOr("moddedmc:rig_mount", -1) != mount.getId()) return null;
+        int index = mount.getPassengers().indexOf(rider);
+        var anchor = index >= 0 && index < sample.anchors().length ? sample.anchors()[index] : null;
+        double bank = anchor != null && fresh(anchor.tick(), mount.tickCount, anchor.maxAge())
+                ? Math.toDegrees(Math.atan2(-anchor.up().x, anchor.up().y)) : 0;
+        String path = model.getPath();
+        if (!path.endsWith("_display")) return null;
+        return new CameraRig(path.substring(0, path.length() - "_display".length()),
+                tag.getStringOr("moddedmc:rig_clip", ""), bank);
+    }
+
     private static Vec3 position(Entity mount, Entity rider, float delta, float eyeHeight) {
         if (mount == null || rider.getVehicle() != mount) return null;
         var sample = SAMPLES.get(mount);

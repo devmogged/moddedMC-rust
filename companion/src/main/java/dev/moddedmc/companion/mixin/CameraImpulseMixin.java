@@ -3,15 +3,23 @@ package dev.moddedmc.companion.mixin;
 import dev.moddedmc.companion.CameraImpulse;
 import dev.moddedmc.companion.ScreenShake;
 import dev.moddedmc.companion.rig.RiderSeats;
+import dev.moddedmc.companion.rig.DragonCamera;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.util.Mth;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import org.joml.Vector3fc;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Camera.class)
@@ -20,6 +28,18 @@ abstract class CameraImpulseMixin {
     @Shadow public abstract float getCameraEntityPartialTicks(DeltaTracker tracker);
     @Shadow public abstract Entity entity();
     @Shadow protected abstract void setPosition(Vec3 position);
+    @Shadow protected abstract void setRotation(float yaw, float pitch);
+    @Shadow public abstract boolean isDetached();
+    @Shadow public abstract float yRot();
+    @Shadow public abstract float xRot();
+    @Shadow @Final private Quaternionf rotation;
+    @Shadow @Final private Vector3f up;
+    @Shadow @Final private Vector3f left;
+    @Shadow @Final private static Vector3fc UP;
+    @Shadow @Final private static Vector3fc LEFT;
+    @Shadow private int matrixPropertiesDirty;
+    @Unique private final DragonCamera moddedmc$dragonCamera = new DragonCamera();
+    @Unique private DragonCamera.Frame moddedmc$cameraFrame = DragonCamera.Frame.NONE;
 
     // Set the animated eye pivot before vanilla performs third-person collision clipping.
     @Inject(method = "alignWithEntity", at = @At(value = "FIELD",
@@ -27,9 +47,31 @@ abstract class CameraImpulseMixin {
             shift = At.Shift.AFTER))
     private void moddedmc$seatPivot(float partial, CallbackInfo ci) {
         Entity rider = entity();
+        moddedmc$cameraFrame = moddedmc$dragonCamera.update(rider, partial, isDetached());
         if (rider == null) return;
         Vec3 seat = RiderSeats.eyePosition(rider.getVehicle(), rider, partial);
         if (seat != null) setPosition(seat);
+    }
+
+    @ModifyArg(method = "alignWithEntity", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/Camera;getMaxZoom(F)F"), index = 0)
+    private float moddedmc$dragonZoom(float vanilla) {
+        return moddedmc$cameraFrame.zoom() < 0 ? vanilla : moddedmc$cameraFrame.zoom();
+    }
+
+    @Inject(method = "alignWithEntity", at = @At("TAIL"))
+    private void moddedmc$dragonOffsets(float partial, CallbackInfo ci) {
+        var frame = moddedmc$cameraFrame;
+        if (frame.height() != 0 || frame.lateral() != 0) move(0, frame.height(), frame.lateral());
+        if (frame.pitch() != 0 || frame.wobbleYaw() != 0 || frame.wobblePitch() != 0) {
+            setRotation(yRot() + frame.wobbleYaw(), Mth.clamp(xRot() + frame.pitch() + frame.wobblePitch(), -90, 90));
+        }
+        if (frame.wobbleRoll() != 0) {
+            rotation.rotateZ((float) Math.toRadians(frame.wobbleRoll()));
+            UP.rotate(rotation, up);
+            LEFT.rotate(rotation, left);
+            matrixPropertiesDirty |= 3;
+        }
     }
 
     @Inject(method = "update", at = @At(value = "INVOKE",
