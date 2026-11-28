@@ -1914,6 +1914,7 @@ fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'
 /// Tick energy and cooldowns even outside the combat goal. Rider diving is inferred from
 /// the stock client's downward movement; custom dive input is not exposed by the host.
 pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'static str> {
+    let dodge_clip = air::tick_dodge(world, mob, view);
     let mut state = State::load(mob);
     let storm_clip = tick_storm(world, mob, &mut state);
     state.flex_ticks = (state.flex_ticks - 1).max(0);
@@ -2048,7 +2049,8 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
         state.dive_peak = 0.0;
     }
     state.dive_rider = rider;
-    let clip = storm_clip
+    let clip = dodge_clip
+        .or(storm_clip)
         .or_else(|| state.active.map(|attack| attack.clip(state.age)))
         .or_else(|| (state.flex_ticks > 0).then_some("flex"));
     state.save(mob);
@@ -2057,13 +2059,71 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
 
 pub fn immune(mob: Entity<'_>, damage_type: &str) -> bool {
     let state = State::load(mob);
-    matches!(
-        damage_type,
-        "minecraft:fall" | "minecraft:lightning_bolt" | "saintsdragons:raevyx_lightning"
-    ) || state.active == Some(Attack::Rend)
+    air::dodge_immune(mob)
+        || matches!(
+            damage_type,
+            "minecraft:fall" | "minecraft:lightning_bolt" | "saintsdragons:raevyx_lightning"
+        )
+        || state.active == Some(Attack::Rend)
         || state
             .storm_age
             .is_some_and(|age| age < storm_timing(state.storm_air).1)
+}
+
+pub fn reactive_air_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
+    let (Some(ai), Some(entities), Some(mobs), Some(view)) =
+        (MOB_AI.get(), ENTITIES.get(), MOBS.get(), mob.view())
+    else {
+        return false;
+    };
+    let state = State::load(mob);
+    if amount <= 0.0
+        || view.on_ground
+        || !mobs.passengers(mob).is_empty()
+        || mob.vehicle().is_some()
+        || mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
+        || matches!(state.active, Some(Attack::Rend | Attack::Dash))
+        || state.storm_age.is_some()
+        || (!taming::is_tamed(mob)
+            && mob
+                .data("saintsdragons:taming_stun")
+                .is_some_and(|d| !d.is_empty()))
+    {
+        return false;
+    }
+    let Some((causing, direct)) = ai.damage_source() else {
+        return false;
+    };
+    if causing < 0 && direct < 0 {
+        return false;
+    }
+    let living = |id| {
+        entities
+            .with_entity(world, id, |e| {
+                (e.view()?.kind & moddedmc_api::abi::ENTITY_LIVING != 0).then_some(id)
+            })
+            .flatten()
+    };
+    let attacker = living(causing).or_else(|| living(direct)).or_else(|| {
+        entities
+            .with_entity(world, direct, |e| e.projectile_owner())
+            .flatten()
+            .and_then(living)
+    });
+    if attacker.is_some_and(|id| {
+        entities.with_entity(world, id, |e| matches!(mobs.game_mode(e), Some(1 | 3))) == Some(true)
+    }) || random(100) >= 35
+        || !air::start_dodge(world, mob, view)
+    {
+        return false;
+    }
+    ai.stop(mob);
+    if let Some(id) = attacker
+        && entities.with_entity(world, id, |e| enemy(world, mob, e)) == Some(true)
+    {
+        ai.set_target(world, mob, Some(id));
+    }
+    true
 }
 
 #[cfg(test)]

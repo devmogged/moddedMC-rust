@@ -27,6 +27,7 @@ enum Phase {
     BeamPass,
     RoarPass,
     Breakaway,
+    Evade,
 }
 
 struct Course {
@@ -152,6 +153,106 @@ impl Course {
 }
 
 static COURSES: Mutex<Option<HashMap<i32, Course>>> = Mutex::new(None);
+struct Dodge {
+    uuid: Option<[u8; 16]>,
+    start: u64,
+    velocity: f::Point,
+    left: bool,
+}
+static DODGES: Mutex<Option<HashMap<i32, Dodge>>> = Mutex::new(None);
+
+fn dodge_active(mob: Entity<'_>, age: u64) -> bool {
+    let uuid = crate::MOBS.get().and_then(|m| m.uuid(mob));
+    DODGES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|d| d.get(&mob.id()))
+        .is_some_and(|d| d.uuid == uuid && tick_count().saturating_sub(d.start) < age)
+}
+
+pub(super) fn dodge_immune(mob: Entity<'_>) -> bool {
+    dodge_active(mob, 8)
+}
+
+pub(super) fn start_dodge(world: World<'_>, mob: Entity<'_>, view: EntityView) -> bool {
+    if view.on_ground
+        || f::water(world, view.position)
+        || world
+            .fluid_id(crate::flight::cell(view.position))
+            .is_some_and(|s| s.ends_with("lava"))
+        || dodge_active(mob, 60)
+        || !COURSES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .and_then(|c| c.get(&mob.id()))
+            .is_some_and(|c| !c.tactic.is_landing())
+            && !crate::flight::active(mob.id())
+    {
+        return false;
+    }
+    let Some(body) = mob.body() else { return false };
+    let side = f::side(f::forward(view.yaw));
+    let first = random(2) == 0;
+    let Some((left, velocity)) = [first, !first].into_iter().find_map(|left| {
+        let motion = f::scale(side, if left { 30.0 } else { -30.0 });
+        crate::flight_route::motion_clear(world, body, motion)
+            .then_some((left, f::scale(motion, 1.0 / 12.0)))
+    }) else {
+        return false;
+    };
+    let now = tick_count();
+    let mut all = DODGES.lock().unwrap_or_else(PoisonError::into_inner);
+    let all = all.get_or_insert_default();
+    all.retain(|_, d| now.saturating_sub(d.start) < 60);
+    all.insert(
+        mob.id(),
+        Dodge {
+            uuid: crate::MOBS.get().and_then(|m| m.uuid(mob)),
+            start: now,
+            velocity,
+            left,
+        },
+    );
+    crate::flight_route::forget(mob.id());
+    true
+}
+
+pub(super) fn tick_dodge(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+) -> Option<&'static str> {
+    let all = DODGES.lock().unwrap_or_else(PoisonError::into_inner);
+    let d = all.as_ref()?.get(&mob.id())?;
+    if tick_count().saturating_sub(d.start) >= 12
+        || d.uuid != crate::MOBS.get().and_then(|m| m.uuid(mob))
+        || view.on_ground
+    {
+        return None;
+    }
+    let body = mob.body()?;
+    let velocity = if crate::flight_route::motion_clear(world, body, d.velocity) {
+        d.velocity
+    } else {
+        [0.0; 3]
+    };
+    if let Some(ai) = crate::MOB_AI.get() {
+        ai.stop(mob);
+    }
+    mob.reset_fall_distance();
+    mob.change(&moddedmc_api::entities::EntityChange {
+        mask: moddedmc_api::entities::SET_MOTION,
+        motion: velocity,
+        ..Default::default()
+    });
+    Some(if d.left {
+        "dodge_air_left"
+    } else {
+        "dodge_air_right"
+    })
+}
 #[derive(Clone, Copy)]
 pub(super) enum Control {
     Ground,
@@ -206,6 +307,17 @@ pub(super) fn tick(
         if target_wet {
             course.water_until = now + 10;
         }
+    }
+    if dodge_active(mob, 12) && !view.on_ground {
+        if course.phase != Phase::Evade {
+            course.enter(Phase::Evade, now);
+        }
+        COURSES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_or_insert_default()
+            .insert(mob.id(), course);
+        return Control::Flying(None);
     }
     let prey = ENTITIES
         .get()
@@ -340,6 +452,22 @@ fn tick_course(
     );
     let age = now.saturating_sub(c.since);
     let mut attack = None;
+    if c.phase == Phase::Evade {
+        if distance > 46.0 || flee {
+            c.enter(Phase::Chase, now);
+        } else {
+            c.escape(
+                world,
+                mob,
+                view,
+                feet,
+                target_air,
+                surface,
+                view.position,
+                now,
+            );
+        }
+    }
 
     if !visible && surface {
         f::hold(mob);
@@ -691,6 +819,7 @@ fn tick_course(
                 speed = 6.5 * 0.5;
             }
         }
+        Phase::Evade => return None,
         Phase::Breakaway => {
             if c.route.is_none() {
                 c.escape(

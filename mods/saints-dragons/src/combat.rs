@@ -136,6 +136,11 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
     if !crate::stun::hurt(world, mob, damage_type, amount) {
         return false;
     }
+    if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:raevyx")
+        && crate::combat_raevyx::reactive_air_evade(world, mob, amount)
+    {
+        return false;
+    }
     if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:volitans")
         && !matches!(
             damage_type,
