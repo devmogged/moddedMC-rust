@@ -15,7 +15,7 @@ public final class RiderSeats {
 
     private RiderSeats() {}
 
-    record Anchor(Vec3 local, int tick, int maxAge) {}
+    record Anchor(Vec3 local, Vec3 up, int tick, int maxAge) {}
 
     private record Sample(WeakReference<Entity> mount, WeakReference<ItemDisplay> display, Anchor[] anchors) {}
 
@@ -24,8 +24,13 @@ public final class RiderSeats {
     }
 
     static Anchor anchor(Entity mount, float delta, Vec3 world, int maxAge) {
-        return new Anchor(toLocal(world.subtract(mount.getPosition(delta)),
-                Mth.rotLerp(delta, mount.yRotO, mount.getYRot())), mount.tickCount, maxAge);
+        return anchor(mount, delta, world, new Vec3(0, 1, 0), maxAge);
+    }
+
+    static Anchor anchor(Entity mount, float delta, Vec3 world, Vec3 up, int maxAge) {
+        float yaw = Mth.rotLerp(delta, mount.yRotO, mount.getYRot());
+        return new Anchor(toLocal(world.subtract(mount.getPosition(delta)), yaw),
+                toLocal(up, yaw), mount.tickCount, maxAge);
     }
 
     static synchronized void sample(ItemDisplay display, Entity mount, Anchor[] anchors) {
@@ -34,6 +39,14 @@ public final class RiderSeats {
 
     /** Reapply the sampled offset to the mount's current position and yaw, as Java does. */
     public static synchronized Vec3 position(Entity mount, Entity rider, float delta) {
+        return position(mount, rider, delta, 0);
+    }
+
+    public static synchronized Vec3 eyePosition(Entity mount, Entity rider, float delta) {
+        return position(mount, rider, delta, rider.getEyeHeight());
+    }
+
+    private static Vec3 position(Entity mount, Entity rider, float delta, float eyeHeight) {
         if (mount == null || rider.getVehicle() != mount) return null;
         var sample = SAMPLES.get(mount);
         if (sample == null || sample.mount().get() != mount) return null;
@@ -47,7 +60,7 @@ public final class RiderSeats {
         if (index < 0 || index >= sample.anchors().length) return null;
         var anchor = sample.anchors()[index];
         if (anchor == null || !fresh(anchor.tick(), mount.tickCount, anchor.maxAge())) return null;
-        return mount.getPosition(delta).add(toWorld(anchor.local(),
+        return mount.getPosition(delta).add(toWorld(anchor.local().add(anchor.up().scale(eyeHeight)),
                 Mth.rotLerp(delta, mount.yRotO, mount.getYRot())));
     }
 

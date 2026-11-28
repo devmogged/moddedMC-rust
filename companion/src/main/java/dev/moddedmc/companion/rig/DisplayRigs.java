@@ -363,10 +363,14 @@ public final class DisplayRigs {
                         pose.pushPose();
                         try {
                             RenderUtil.transformToBone(pose, bone);
-                            var point = pose.last().pose().transformPosition(
+                            // Java's passenger transform strips model scale before applying seat offsets.
+                            var transform = new org.joml.Matrix4f(pose.last().pose()).normalize3x3();
+                            var point = transform.transformPosition(
                                     new Vector3f(seat.x() / 16f, seat.y() / 16f, seat.z() / 16f));
+                            var up = transform.transformDirection(new Vector3f(0, 1, 0)).normalize();
                             Vec3 world = pass.cameraState().pos.add(point.x, point.y + seat.height(), point.z);
-                            positions[i] = RiderSeats.anchor(frame.mount(), frame.delta(), world, seat.maxAge());
+                            positions[i] = RiderSeats.anchor(frame.mount(), frame.delta(), world,
+                                    new Vec3(up.x, up.y, up.z), seat.maxAge());
                         } finally {
                             pose.popPose();
                         }
