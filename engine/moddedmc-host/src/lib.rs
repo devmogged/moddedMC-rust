@@ -165,6 +165,7 @@ pub struct Staging<'a> {
     equipment: Vec<(String, equipment::Hook)>,
     item_destroyed: Option<abi::ItemDestroyedFn>,
     disabled_structure_sets: Vec<String>,
+    loot_pools: Option<abi::LootPoolsFn>,
 }
 
 /// Loaded custom blocks of one world.
@@ -507,6 +508,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         equipment_hooks,
         item_destroyed,
         disabled_structure_sets,
+        loot_pools,
     ) = {
         let registry = read(&HOST.registry);
         let mut staging = Staging {
@@ -533,6 +535,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             equipment: Vec::new(),
             item_destroyed: None,
             disabled_structure_sets: Vec::new(),
+            loot_pools: None,
         };
         let result = module.register(&mut staging);
         (
@@ -558,6 +561,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.equipment,
             staging.item_destroyed,
             staging.disabled_structure_sets,
+            staging.loot_pools,
         )
     };
     let result = match result {
@@ -604,6 +608,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     for id in disabled_structure_sets {
         pumpkin_world::generation::generator::disable_structure_set(&id);
     }
+    container_loot::register(loot_pools);
     lock(&HOST.commands).push(PendingCommands {
         module,
         legacy: commands,

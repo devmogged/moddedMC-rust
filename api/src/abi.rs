@@ -2955,7 +2955,17 @@ pub struct ContainerLootV1 {
     /// Emit only occupied slots, using their zero-based index and serialized ItemStack NBT.
     /// Unknown loot tables, invalid sizes, or a player in another world fail the entire call.
     pub generate: unsafe extern "C" fn(WorldRef, PlayerRef, Str, i64, Pos, usize, Sink) -> bool,
+    /// Register a callback supplying independent pools for each named loot table.
+    pub register_pools: unsafe extern "C" fn(Reg, LootPoolsFn) -> i32,
 }
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct LootPoolSink {
+    pub ctx: *mut std::ffi::c_void,
+    pub put: unsafe extern "C" fn(*mut std::ffi::c_void, Str, u32, f64),
+}
+pub type LootPoolsFn = unsafe extern "C" fn(Str, LootPoolSink);
 
 pub const CONTAINER_CONVERSION: &str = "moddedmc:container_conversion";
 pub const CONVERSION_PASS: i32 = 0;

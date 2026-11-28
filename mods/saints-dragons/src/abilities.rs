@@ -57,8 +57,10 @@ fn configured_enabled(attack: Attack) -> bool {
     match attack {
         Attack::Bite => crate::dragon_config::enabled("cindervane", "bite"),
         Attack::DoubleBite => crate::dragon_config::enabled("cindervane", "double_bite"),
-        Attack::SlashGrab => crate::dragon_config::enabled("cindervane", "slash_grab_hit1")
-            && crate::dragon_config::enabled("cindervane", "slash_grab_hit2"),
+        Attack::SlashGrab => {
+            crate::dragon_config::enabled("cindervane", "slash_grab_hit1")
+                && crate::dragon_config::enabled("cindervane", "slash_grab_hit2")
+        }
         Attack::MagmaVolley => crate::dragon_config::enabled("cindervane", "magma_volley"),
     }
 }
@@ -263,7 +265,10 @@ impl Abilities {
     }
 
     pub fn start_fire(&mut self, now: u64, rider: i32) -> bool {
-        if now < self.fire_until || now < self.fire_cooldown || !crate::dragon_config::enabled("cindervane", "fire_body") {
+        if now < self.fire_until
+            || now < self.fire_cooldown
+            || !crate::dragon_config::enabled("cindervane", "fire_body")
+        {
             return false;
         }
         self.rider_fire = Some(rider);
@@ -360,17 +365,37 @@ impl Abilities {
         if let Some(rider) = action.rider {
             match (action.kind, age) {
                 (Attack::Bite, 5) => {
-                    rider_bite(world, mob, configured_damage("bite", 12.0), &mut action.first_hits, false);
+                    rider_bite(
+                        world,
+                        mob,
+                        configured_damage("bite", 12.0),
+                        &mut action.first_hits,
+                        false,
+                    );
                 }
-                (Attack::DoubleBite, 4 | 11) => {
-                    rider_bite(world, mob, configured_damage("double_bite", 15.0), &mut action.first_hits, age == 11)
-                }
+                (Attack::DoubleBite, 4 | 11) => rider_bite(
+                    world,
+                    mob,
+                    configured_damage("double_bite", 15.0),
+                    &mut action.first_hits,
+                    age == 11,
+                ),
                 (Attack::SlashGrab, 16) => {
                     action.target = rider_grab_candidate(world, mob).unwrap_or(-1);
-                    rider_slash(world, mob, action.target, configured_damage("slash_grab_hit1", 5.0));
+                    rider_slash(
+                        world,
+                        mob,
+                        action.target,
+                        configured_damage("slash_grab_hit1", 5.0),
+                    );
                 }
                 (Attack::SlashGrab, 26) => {
-                    rider_slash(world, mob, action.target, configured_damage("slash_grab_hit2", 7.0));
+                    rider_slash(
+                        world,
+                        mob,
+                        action.target,
+                        configured_damage("slash_grab_hit2", 7.0),
+                    );
                     if let Some(entities) = ENTITIES.get() {
                         entities.with_entity(world, action.target, |target| {
                             target.change(&EntityChange {
@@ -404,13 +429,28 @@ impl Abilities {
             }
         }
         match (action.kind, age) {
-            (Attack::Bite, 5) => melee(world, mob, action.target, configured_damage("bite", 12.0), 4.5, false),
-            (Attack::DoubleBite, 4 | 11) => melee(world, mob, action.target, configured_damage("double_bite", 15.0), 4.75, age == 11),
+            (Attack::Bite, 5) => melee(
+                world,
+                mob,
+                action.target,
+                configured_damage("bite", 12.0),
+                4.5,
+                false,
+            ),
+            (Attack::DoubleBite, 4 | 11) => melee(
+                world,
+                mob,
+                action.target,
+                configured_damage("double_bite", 15.0),
+                4.75,
+                age == 11,
+            ),
             (Attack::SlashGrab, 16) => {
                 let grab = rider_grab_candidate(world, mob);
                 action.target = grab.or(action.strike_target).unwrap_or(-1);
                 let damage = configured_damage("slash_grab_hit1", 5.0);
-                action.held = slash_primary(world, mob, action.target, damage, grab.is_some(), false);
+                action.held =
+                    slash_primary(world, mob, action.target, damage, grab.is_some(), false);
                 slash(world, mob, action.target, damage, false);
             }
             (Attack::SlashGrab, 26) => {
@@ -419,10 +459,23 @@ impl Abilities {
                     action.target
                 } else {
                     let id = action.strike_target.unwrap_or(-1);
-                    slash_primary(world, mob, id, configured_damage("slash_grab_hit2", 7.0), false, true);
+                    slash_primary(
+                        world,
+                        mob,
+                        id,
+                        configured_damage("slash_grab_hit2", 7.0),
+                        false,
+                        true,
+                    );
                     id
                 };
-                slash(world, mob, excluded, configured_damage("slash_grab_hit2", 7.0), true);
+                slash(
+                    world,
+                    mob,
+                    excluded,
+                    configured_damage("slash_grab_hit2", 7.0),
+                    true,
+                );
                 action.held = false;
             }
             (Attack::SlashGrab, 17..=25) if action.held => {
@@ -703,7 +756,10 @@ fn rider_fire_aura(world: World<'_>, mob: Entity<'_>) {
             if !enemy(world, mob, target) || fire_immune(target) {
                 return;
             }
-            target.hurt("minecraft:dragon_breath", configured_damage("fire_body", 3.0));
+            target.hurt(
+                "minecraft:dragon_breath",
+                configured_damage("fire_body", 3.0),
+            );
             mobs.set_on_fire(target, 80);
             if let Some(at) = target.view() {
                 let delta = offset(at.position, add(view.position, [0.0, 1.25, 0.0]));
@@ -1031,7 +1087,15 @@ pub fn effects(world: World<'_>, mob: Entity<'_>, shots: &mut Vec<Shot>, fire: b
                 0.06,
                 12,
             );
-            area(world, mob, view.position, 3.5, 2.5, configured_damage("fire_body", 3.0), 80);
+            area(
+                world,
+                mob,
+                view.position,
+                3.5,
+                2.5,
+                configured_damage("fire_body", 3.0),
+                80,
+            );
         }
     }
     for shot in shots.drain(..) {

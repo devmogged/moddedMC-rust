@@ -30,6 +30,7 @@ mod crucible;
 mod dance;
 mod discs;
 mod dragon_config;
+mod dragon_loot;
 mod eggs;
 mod family;
 mod flight;
@@ -223,6 +224,7 @@ impl Mod for SaintsDragons {
         let resources = resources::require()?;
         resources.require_structure_switch()?;
         let _ = RESOURCES.set(resources);
+        moddedmc_api::container_loot::require()?.require_pools()?;
         let stacks = stacks::require()?;
         stacks.require_extension(stacks::StacksExtension::Component)?;
         stacks.require_damage()?;
@@ -237,6 +239,9 @@ impl Mod for SaintsDragons {
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let missing = RegistrationError::InvalidDefinition;
+        moddedmc_api::container_loot::require()
+            .map_err(|_| missing)?
+            .register_pools(registry, dragon_loot::pools)?;
         for (kind, set) in [
             ("ivy", "saintsdragons:ivy_house"),
             ("ignivorus", "saintsdragons:igni_roost_set"),

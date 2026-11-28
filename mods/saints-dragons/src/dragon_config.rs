@@ -1,16 +1,31 @@
 //! DragonAttributeConfigLoader: datapack values followed by server-local JSON overrides.
 use moddedmc_api::entities::Entity;
 use serde_json::Value;
-use std::{collections::BTreeMap, sync::{Mutex, PoisonError}};
+use std::{
+    collections::BTreeMap,
+    sync::{Mutex, PoisonError},
+};
 
-const SPECIES: &[&str] = &["cindervane", "raevyx", "varasuchus", "ignivorus",
-    "stegonaut", "volitans", "nulljaw", "atroxiia", "draconian_swarm"];
+const SPECIES: &[&str] = &[
+    "cindervane",
+    "raevyx",
+    "varasuchus",
+    "ignivorus",
+    "stegonaut",
+    "volitans",
+    "nulljaw",
+    "atroxiia",
+    "draconian_swarm",
+];
 static PROFILES: Mutex<Option<(u64, BTreeMap<String, Value>)>> = Mutex::new(None);
 
 fn merge(base: &mut Value, overlay: Value) {
     if let (Some(base), Value::Object(overlay)) = (base.as_object_mut(), &overlay) {
         for (key, value) in overlay {
-            merge(base.entry(key.clone()).or_insert(Value::Null), value.clone());
+            merge(
+                base.entry(key.clone()).or_insert(Value::Null),
+                value.clone(),
+            );
         }
     } else {
         *base = overlay;
@@ -18,29 +33,42 @@ fn merge(base: &mut Value, overlay: Value) {
 }
 
 fn parse(bytes: &[u8]) -> Option<Value> {
-    serde_json::from_slice::<Value>(bytes).ok().filter(Value::is_object)
+    serde_json::from_slice::<Value>(bytes)
+        .ok()
+        .filter(Value::is_object)
 }
 
 fn with_profile<T>(species: &str, f: impl FnOnce(Option<&Value>) -> T) -> T {
     let name = species.strip_prefix("saintsdragons:").unwrap_or(species);
-    let Some(resources) = crate::RESOURCES.get() else { return f(None); };
+    let Some(resources) = crate::RESOURCES.get() else {
+        return f(None);
+    };
     let generation = resources.generation();
     let mut cache = PROFILES.lock().unwrap_or_else(PoisonError::into_inner);
     if cache.as_ref().is_none_or(|(old, _)| *old != generation) {
         let mut profiles = BTreeMap::new();
         for species in SPECIES {
-            let mut root = resources.read(&format!("saintsdragons:dragon_attributes/{species}.json"))
-                .and_then(|b| parse(&b)).unwrap_or_else(|| serde_json::json!({}));
-            let path = moddedmc_api::data_dir().join("server").join("dragon_attributes")
+            let mut root = resources
+                .read(&format!("saintsdragons:dragon_attributes/{species}.json"))
+                .and_then(|b| parse(&b))
+                .unwrap_or_else(|| serde_json::json!({}));
+            let path = moddedmc_api::data_dir()
+                .join("server")
+                .join("dragon_attributes")
                 .join(format!("{species}.json"));
             match std::fs::read(&path) {
-                Ok(bytes) => if let Some(local) = parse(&bytes) {
-                    merge(&mut root, local);
-                } else {
-                    moddedmc_api::warn(&format!("Saint's Dragons: invalid {}", path.display()));
-                },
-                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {},
-                Err(err) => moddedmc_api::warn(&format!("Saint's Dragons: cannot read {}: {err}", path.display())),
+                Ok(bytes) => {
+                    if let Some(local) = parse(&bytes) {
+                        merge(&mut root, local);
+                    } else {
+                        moddedmc_api::warn(&format!("Saint's Dragons: invalid {}", path.display()));
+                    }
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(err) => moddedmc_api::warn(&format!(
+                    "Saint's Dragons: cannot read {}: {err}",
+                    path.display()
+                )),
             }
             profiles.insert((*species).to_owned(), root);
         }
@@ -54,11 +82,15 @@ fn finite(value: Option<&Value>) -> Option<f64> {
 }
 
 pub fn number(species: &str, key: &str, fallback: f64) -> f64 {
-    with_profile(species, |root| finite(root.and_then(|r| r.get(key))).unwrap_or(fallback))
+    with_profile(species, |root| {
+        finite(root.and_then(|r| r.get(key))).unwrap_or(fallback)
+    })
 }
 
 pub fn extra(species: &str, key: &str, fallback: f64) -> f64 {
-    with_profile(species, |root| finite(root.and_then(|r| r.get("extra")?.get(key))).unwrap_or(fallback))
+    with_profile(species, |root| {
+        finite(root.and_then(|r| r.get("extra")?.get(key))).unwrap_or(fallback)
+    })
 }
 
 pub fn damage(species: &str, ability: &str, fallback: f32) -> f32 {
@@ -70,8 +102,11 @@ pub fn damage(species: &str, ability: &str, fallback: f32) -> f32 {
 }
 
 pub fn enabled(species: &str, ability: &str) -> bool {
-    with_profile(species, |root| root.and_then(|r| r.get("abilities")?.get(ability)?.get("enabled"))
-        .and_then(Value::as_bool).unwrap_or(true))
+    with_profile(species, |root| {
+        root.and_then(|r| r.get("abilities")?.get(ability)?.get("enabled"))
+            .and_then(Value::as_bool)
+            .unwrap_or(true)
+    })
 }
 
 pub fn attribute(species: &str, name: &str, fallback: f64) -> f64 {
@@ -82,7 +117,11 @@ pub fn attribute(species: &str, name: &str, fallback: f64) -> f64 {
         _ => return fallback,
     };
     let value = number(species, key, fallback);
-    if value >= 0.0 && (key != "max_health" || value > 0.0) { value } else { fallback }
+    if value >= 0.0 && (key != "max_health" || value > 0.0) {
+        value
+    } else {
+        fallback
+    }
 }
 
 pub fn attributes(species: &str, attributes: &mut [(&str, f64)]) {
@@ -98,14 +137,25 @@ pub fn apply(mob: Entity<'_>, species: &str, defaults: &[(&str, f64)]) {
     if crate::eggs::is_juvenile(mob) || !SPECIES.contains(&species) {
         return;
     }
-    let Some(health) = crate::MOB_HEALTH.get() else { return; };
-    let selected: Vec<_> = defaults.iter().filter(|(key, _)| {
-        matches!(*key, "minecraft:max_health" | "minecraft:armor" | "minecraft:flying_speed")
-    }).map(|(key, fallback)| (*key, attribute(species, key, *fallback), *fallback)).collect();
+    let Some(health) = crate::MOB_HEALTH.get() else {
+        return;
+    };
+    let selected: Vec<_> = defaults
+        .iter()
+        .filter(|(key, _)| {
+            matches!(
+                *key,
+                "minecraft:max_health" | "minecraft:armor" | "minecraft:flying_speed"
+            )
+        })
+        .map(|(key, fallback)| (*key, attribute(species, key, *fallback), *fallback))
+        .collect();
     let values: Vec<_> = selected.iter().map(|(_, value, _)| *value).collect();
     let mut applied = APPLIED.lock().unwrap_or_else(PoisonError::into_inner);
     let previous = applied.get(&mob.id());
-    if previous == Some(&values) || (previous.is_none() && selected.iter().all(|(_, v, default)| v == default)) {
+    if previous == Some(&values)
+        || (previous.is_none() && selected.iter().all(|(_, v, default)| v == default))
+    {
         return;
     }
     let old_health = crate::MOBS.get().and_then(|mobs| mobs.health(mob));
@@ -113,13 +163,25 @@ pub fn apply(mob: Entity<'_>, species: &str, defaults: &[(&str, f64)]) {
         if previous.map_or(value == default, |old| old.get(index) == Some(&value)) {
             continue;
         }
-        if key == "minecraft:max_health" && species == "raevyx" && crate::combat_raevyx::supercharged(mob) {
+        if key == "minecraft:max_health"
+            && species == "raevyx"
+            && crate::combat_raevyx::supercharged(mob)
+        {
             // The storm buff restores its saved base when it expires; retry then.
             return;
         }
         health.set_attribute(mob, key, value);
-        if key == "minecraft:max_health" && let Some((hp, max)) = old_health {
-            health.set(mob, if hp >= max { value as f32 } else { hp.min(value as f32) });
+        if key == "minecraft:max_health"
+            && let Some((hp, max)) = old_health
+        {
+            health.set(
+                mob,
+                if hp >= max {
+                    value as f32
+                } else {
+                    hp.min(value as f32)
+                },
+            );
         }
     }
     applied.insert(mob.id(), values);
@@ -130,8 +192,12 @@ mod tests {
     use super::*;
     #[test]
     fn local_override_keeps_unrelated_datapack_ability_fields() {
-        let mut base = serde_json::json!({"max_health":80,"abilities":{"bite":{"damage":12,"enabled":true}}});
-        merge(&mut base, serde_json::json!({"abilities":{"bite":{"damage":25}}}));
+        let mut base =
+            serde_json::json!({"max_health":80,"abilities":{"bite":{"damage":12,"enabled":true}}});
+        merge(
+            &mut base,
+            serde_json::json!({"abilities":{"bite":{"damage":25}}}),
+        );
         assert_eq!(base["max_health"], 80);
         assert_eq!(base["abilities"]["bite"]["damage"], 25);
         assert_eq!(base["abilities"]["bite"]["enabled"], true);
