@@ -199,6 +199,9 @@ pub fn damage_accepted(
     if kind == crate::mossback::KIND {
         return;
     }
+    if kind == crate::ivy::KIND {
+        crate::ivy::damage_accepted(world, mob);
+    }
     if is_dragon(kind) {
         crate::roost::wake(mob, false, 600);
     }
