@@ -199,6 +199,15 @@ public final class DragonDebug {
                     lines.add(key+": "+brain.get(key));
             }
             case 1 -> {
+                var behaviours=brain.get("behaviours");
+                if (behaviours!=null && behaviours.isJsonArray()) for (var element:behaviours.getAsJsonArray()) {
+                    var goal=object(element);
+                    String controls="";
+                    for (var key:List.of("move","look","jump","target"))
+                        if (goal.has(key)&&goal.get(key).getAsBoolean()) controls+=" "+key;
+                    lines.add((goal.get("running").getAsBoolean()?"RUNNING ":"IDLE ")
+                        +goal.get("name").getAsString()+" #"+goal.get("key")+" p"+goal.get("priority")+controls);
+                }
                 for (var key : List.of("ability","riderAbility","age","phase","guard"))
                     if (combat.has(key)) lines.add(key+": "+combat.get(key));
                 rows(lines,object(combat.get("cooldowns")),"cooldown.");

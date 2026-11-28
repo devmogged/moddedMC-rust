@@ -115,6 +115,26 @@ fn combat_snapshot(world: World<'_>, mob: Entity<'_>, kind: &str) -> Value {
     }
 }
 
+fn goal_snapshot(mob: Entity<'_>) -> Value {
+    let Some(mut goals) = EFFECTS.get().and_then(|effects| effects.debug_goals(mob))
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok()) else { return Value::Null };
+    if let Some(goals) = goals.as_array_mut() {
+        for goal in goals {
+            let name = match goal.get("key").and_then(Value::as_u64).unwrap_or(0) {
+                1 => "idle_look", 2 => "ground_wander", 3 | 100 | 110 | 120 | 130 | 140 | 150 | 160 => "targeting",
+                4 | 101 | 111 | 121 | 131 | 141 | 151 | 161 => "combat",
+                5 => "ride_or_sit", 6 => "follow_owner", 7 => "flight", 8 | 9 => "ambient",
+                11 => "roost", 12 => "stun", 13 => "breed", 40 => "social", 41 => "drink",
+                142 => "aura", 200 => "hunt", 210 => "investigate", 211 => "rescue",
+                350 => "family", 520 => "roost_depth", 640 => "escape_water", 641 => "swim_idle",
+                642 => "nulljaw_pack", _ => "native_goal",
+            };
+            goal["name"] = json!(name);
+        }
+    }
+    goals
+}
+
 fn toggle(world: World<'_>, player: Entity<'_>, uuid: [u8;16], dragon: [u8;16], dimension: &'static str) {
     let mut selected = SELECTED.lock().unwrap_or_else(PoisonError::into_inner);
     if selected.get(&uuid).is_some_and(|s| s.dragon == dragon) {
@@ -226,7 +246,7 @@ pub fn tick(world: World<'_>, time: u64) {
                         "flying":flight::active(dragon),"grounded":v.on_ground,
                         "activity":activity,"sleep":roost_sleep(dragon),"order":taming::order_name(mob),
                         "path":route.get("mode"),"searching":route.get("searching"),"visited":route.get("visited"),
-                        "combat":combat_snapshot(world,mob,kind)}));
+                        "combat":combat_snapshot(world,mob,kind),"behaviours":goal_snapshot(mob)}));
                     send(world,id,json!({"type":"path","entity":dragon,"position":v.position,"route":route}));
                     send(world,id,json!({"type":"vision","entity":dragon,"layers":selection.layers,
                         "eye":eye,"forward":forward,"profile":profile,"target":target_pos,"rays":rays,"memory":memory}));

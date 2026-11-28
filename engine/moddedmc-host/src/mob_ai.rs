@@ -625,6 +625,10 @@ impl ModGoal {
 }
 
 impl Goal for ModGoal {
+    fn debug_key(&self) -> Option<u64> {
+        Some(self.0.key)
+    }
+
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         self.ask(abi::goal_phase::CAN_START, mob)
     }

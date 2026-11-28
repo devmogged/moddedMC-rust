@@ -988,20 +988,49 @@ unsafe extern "C" fn debug_ground_path(raw: abi::EntityRef, out: abi::Sink) -> b
     let Some(mob) = (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_mob) else {
         return false;
     };
-    let nav = mob.get_mob_entity().navigator.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let Some(path) = nav.get_path() else { return false };
-    let target = path.get_target().0;
-    let points: Vec<_> = path.get_remaining_nodes().iter().take(512).map(|node| {
-        let p = node.pos.0;
+    let mut nav = mob.get_mob_entity().navigator.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let point = |pos: pumpkin_util::math::position::BlockPos| {
+        let p = pos.0;
         [f64::from(p.x) + 0.5, f64::from(p.y), f64::from(p.z) + 0.5]
-    }).collect();
-    let snapshot = serde_json::json!({
-        "mode": "ground", "route": points, "target": [target.x, target.y, target.z],
-        "reached": path.can_reach(), "index": path.get_next_node_index(),
-        "total": path.get_node_count(), "stuck": nav.is_stuck()
-    });
+    };
+    let mut snapshot = serde_json::json!({"mode":"ground","stuck":nav.is_stuck()});
+    if let Some(path) = nav.get_path() {
+        snapshot["route"] = serde_json::json!(path.get_remaining_nodes().iter().take(512)
+            .map(|node| point(node.pos)).collect::<Vec<_>>());
+        snapshot["target"] = serde_json::json!(point(path.get_target()));
+        snapshot["reached"] = serde_json::json!(path.can_reach());
+        snapshot["index"] = serde_json::json!(path.get_next_node_index());
+        snapshot["total"] = serde_json::json!(path.get_node_count());
+    }
+    if let Some(search) = nav.debug_search() {
+        snapshot["open"] = serde_json::json!(search.open.iter().copied().map(point).collect::<Vec<_>>());
+        snapshot["closed"] = serde_json::json!(search.closed.iter().copied().map(point).collect::<Vec<_>>());
+        snapshot["visited"] = serde_json::json!(search.visited);
+        snapshot["candidateCount"] = serde_json::json!(search.candidates);
+        snapshot["elapsedMicros"] = serde_json::json!(search.elapsed_micros);
+    }
     drop(nav);
     let Ok(bytes) = serde_json::to_vec(&snapshot) else { return false };
+    // SAFETY: the sink copies the borrowed bytes synchronously.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
+unsafe extern "C" fn debug_goals(raw: abi::EntityRef, out: abi::Sink) -> bool {
+    use pumpkin_core::entity::ai::goal::Controls;
+    // SAFETY: entity and sink are borrowed for this call.
+    let Some(mob) = (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_mob) else {
+        return false;
+    };
+    let mob = mob.get_mob_entity();
+    let goals: Vec<_> = mob.goals_selector.debug_goals().into_iter()
+        .chain(mob.target_selector.debug_goals())
+        .map(|(key, priority, running, controls)| serde_json::json!({
+            "key":key, "priority":priority, "running":running,
+            "move":controls.get(Controls::MOVE), "look":controls.get(Controls::LOOK),
+            "jump":controls.get(Controls::JUMP), "target":controls.get(Controls::TARGET)
+        })).collect();
+    let Ok(bytes) = serde_json::to_vec(&goals) else { return false };
     // SAFETY: the sink copies the borrowed bytes synchronously.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true
@@ -1032,6 +1061,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     debug_overlay,
     debug_allowed,
     debug_ground_path,
+    debug_goals,
 };
 
 #[cfg(test)]

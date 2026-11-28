@@ -1691,6 +1691,8 @@ pub struct EffectsV1 {
     pub debug_allowed: unsafe extern "C" fn(EntityRef) -> bool,
     /// Read the current native navigation path as a bounded JSON snapshot.
     pub debug_ground_path: unsafe extern "C" fn(EntityRef, Sink) -> bool,
+    /// Read the native registered goal states without invoking their callbacks.
+    pub debug_goals: unsafe extern "C" fn(EntityRef, Sink) -> bool,
 }
 
 /// A pending mob effect, before it is stored or applied.
@@ -1729,7 +1731,8 @@ fn effects_v1_layout() {
     assert_eq!(offset_of!(EffectsV1, debug_overlay), 168);
     assert_eq!(offset_of!(EffectsV1, debug_allowed), 176);
     assert_eq!(offset_of!(EffectsV1, debug_ground_path), 184);
-    assert_eq!(size_of::<EffectsV1>(), 192);
+    assert_eq!(offset_of!(EffectsV1, debug_goals), 192);
+    assert_eq!(size_of::<EffectsV1>(), 200);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
     assert_eq!(offset_of!(ParticleOptions, block_state), 20);
