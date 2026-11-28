@@ -190,9 +190,11 @@ struct Ribbon {
     alpha: f32,
     repeats: i32,
     color: [f32; 3],
+    /// Scroll cycles per tick, beam-end fade fraction, tile overlap fraction.
+    scroll: [f32; 3],
 }
 
-fn ribbon_stack(delta: [f64; 3], lifetime: i32, flat: bool, styles: &[Ribbon]) -> Vec<u8> {
+fn ribbon_stack(delta: [f64; 3], lifetime: i32, flat: bool, source: i32, styles: &[Ribbon]) -> Vec<u8> {
     let layers = styles
         .iter()
         .map(|style| {
@@ -208,6 +210,9 @@ fn ribbon_stack(delta: [f64; 3], lifetime: i32, flat: bool, styles: &[Ribbon]) -
                 ("r".to_owned(), Value::Float(style.color[0])),
                 ("g".to_owned(), Value::Float(style.color[1])),
                 ("b".to_owned(), Value::Float(style.color[2])),
+                ("scroll".to_owned(), Value::Float(style.scroll[0])),
+                ("edge_fade".to_owned(), Value::Float(style.scroll[1])),
+                ("overlap".to_owned(), Value::Float(style.scroll[2])),
             ]))
         })
         .collect();
@@ -221,6 +226,7 @@ fn ribbon_stack(delta: [f64; 3], lifetime: i32, flat: bool, styles: &[Ribbon]) -
                 ("z".to_owned(), Value::Float(delta[2] as f32)),
                 ("lifetime".to_owned(), Value::Int(lifetime)),
                 ("flat".to_owned(), Value::Byte(i8::from(flat))),
+                ("source".to_owned(), Value::Int(source)),
                 ("layers".to_owned(), Value::List(layers)),
             ])),
         )]),
@@ -233,6 +239,7 @@ fn ribbon(
     to: [f64; 3],
     lifetime: i32,
     flat: bool,
+    source: i32,
     styles: &[Ribbon],
 ) {
     let delta = std::array::from_fn(|i| to[i] - from[i]);
@@ -245,7 +252,7 @@ fn ribbon(
     let midpoint = std::array::from_fn(|i| (from[i] + to[i]) * 0.5);
     if let Some(id) = displays.spawn_item(
         world,
-        &ribbon_stack(delta, lifetime, flat, styles),
+        &ribbon_stack(delta, lifetime, flat, source, styles),
         &display(midpoint, 0.0),
     ) {
         ARCS.lock()
@@ -256,7 +263,7 @@ fn ribbon(
     }
 }
 
-/// RaevyxBeamLightningRenderer's four principal release textures and widths.
+/// RaevyxBeamLightningRenderer's five scrolling release layers.
 pub fn beam(world: World<'_>, mob: Entity<'_>, from: [f64; 3], to: [f64; 3]) {
     let color = if crate::appearance::Appearance::load(mob)
         .texture("raevyx")
@@ -268,20 +275,31 @@ pub fn beam(world: World<'_>, mob: Entity<'_>, from: [f64; 3], to: [f64; 3]) {
     };
     let styles = [
         Ribbon {
-            texture: "raevyx/beam/lightning_beam_aura",
-            frames: 1,
-            width: 0.92,
-            alpha: 0.72,
-            repeats: 2,
-            color,
-        },
-        Ribbon {
             texture: "raevyx/beam/lightning_beam",
             frames: 1,
             width: 0.75,
             alpha: 1.0,
             repeats: 2,
             color,
+            scroll: [0.075, 0.12, 0.28],
+        },
+        Ribbon {
+            texture: "raevyx/beam/lightning_beam_aura",
+            frames: 1,
+            width: 0.92,
+            alpha: 0.72,
+            repeats: 2,
+            color,
+            scroll: [0.11, 0.12, 0.28],
+        },
+        Ribbon {
+            texture: "raevyx/beam/lightning_beam_aura",
+            frames: 1,
+            width: 1.16,
+            alpha: 0.05,
+            repeats: 2,
+            color: color.map(|v| v * 0.05),
+            scroll: [0.14, 0.12, 0.28],
         },
         Ribbon {
             texture: "raevyx/beam/lightning_beam_swirl",
@@ -290,6 +308,7 @@ pub fn beam(world: World<'_>, mob: Entity<'_>, from: [f64; 3], to: [f64; 3]) {
             alpha: 0.85,
             repeats: 2,
             color,
+            scroll: [0.09, 0.5, 0.28],
         },
         Ribbon {
             texture: "raevyx/beam/lightning_beam_second_swirl",
@@ -298,9 +317,10 @@ pub fn beam(world: World<'_>, mob: Entity<'_>, from: [f64; 3], to: [f64; 3]) {
             alpha: 0.60,
             repeats: 2,
             color: [0.0; 3],
+            scroll: [0.10, 0.5, 0.28],
         },
     ];
-    ribbon(world, from, to, 3, false, &styles);
+    ribbon(world, from, to, 3, false, mob.id(), &styles);
 }
 
 pub enum Element {
@@ -327,8 +347,9 @@ pub fn breath(world: World<'_>, from: [f64; 3], to: [f64; 3], element: Element, 
         alpha: 0.85,
         repeats: (length / 2.0).ceil().clamp(1.0, 48.0) as i32,
         color: [1.0; 3],
+        scroll: [0.0; 3],
     };
-    ribbon(world, from, to, 5, false, &[style]);
+    ribbon(world, from, to, 5, false, -1, &[style]);
 }
 
 /// Released animated impact and dash sprites, sampled at the combat event.
@@ -352,6 +373,7 @@ pub fn burst(
         to,
         frames,
         flat,
+        -1,
         &[Ribbon {
             texture,
             frames,
@@ -359,6 +381,7 @@ pub fn burst(
             alpha: 1.0,
             repeats: 1,
             color: [1.0; 3],
+            scroll: [0.0; 3],
         }],
     );
 }
@@ -417,9 +440,10 @@ mod tests {
             alpha: 0.8,
             repeats: 2,
             color: [1.0, 0.75, 0.15],
+            scroll: [0.0; 3],
         };
         let nbt: HashMap<String, Value> =
-            fastnbt::from_bytes(&ribbon_stack([2.0, 0.0, 3.0], 5, false, &[style])).unwrap();
+            fastnbt::from_bytes(&ribbon_stack([2.0, 0.0, 3.0], 5, false, -1, &[style])).unwrap();
         let Value::Compound(components) = &nbt["components"] else {
             panic!()
         };
