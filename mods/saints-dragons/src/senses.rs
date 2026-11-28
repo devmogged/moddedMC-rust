@@ -35,6 +35,15 @@ struct Attention {
     score: f64,
 }
 
+#[derive(Clone, Copy)]
+struct Investigation {
+    observed: u64,
+    origin: [f64; 3],
+    direction: f64,
+    aerial: bool,
+    arrived: Option<u64>,
+}
+
 #[derive(Clone, Copy, Default)]
 struct Contact {
     checked: u64,
@@ -105,6 +114,8 @@ struct Memory {
     seen: u64,
     heard: Option<(u64, f64)>,
     track: Option<Track>,
+    investigation: Option<Investigation>,
+    searched: Vec<([f64; 3], u64, u64)>,
     disturbance: f64,
     last_disturbance: Option<u64>,
     scent_next: u64,
@@ -1164,32 +1175,130 @@ pub fn investigate(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         goal_phase::TICK => {
             if let Some(track) = track {
-                if track.hostile
-                    && let Some(id) = track.source.and_then(|uuid| mobs.by_uuid(world, &uuid))
+                if let Some(id) = track.source.and_then(|uuid| mobs.by_uuid(world, &uuid))
                     && entities
                         .with_entity(world, id, |e| {
-                            abilities::enemy(world, mob, e) && recognizes(mob, e)
+                            recognizes(mob, e) && (!track.hostile || abilities::enemy(world, mob, e))
                         })
                         .unwrap_or(false)
                 {
-                    ai.set_target(world, mob, Some(id));
+                    if track.hostile { ai.set_target(world, mob, Some(id)); }
+                    memory(mob.id(), |m| m.track = None);
                     return false;
                 }
-                ai.look_at(mob, track.at);
-                if now < track.assess_until || distance(view.position, track.at) <= 2.0 {
+                if now < track.assess_until {
+                    ai.look_at(mob, track.at);
                     ai.stop(mob);
+                    return false;
+                }
+                let wet = mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0;
+                let aerial = !view.on_ground && !wet && mobs.kind(mob).is_some_and(|k|
+                    rescue_supported(k.trim_start_matches("saintsdragons:")));
+                let width = mob.body().map_or(2.0, |b| b.max[0] - b.min[0]);
+                let reach = if track.hostile && !aerial && !wet { 1.5 } else { (width * 0.75).max(2.0) };
+                let state = memory(mob.id(), |m| {
+                    m.searched.retain(|(_, _, until)| now < *until);
+                    if m.searched.iter().any(|(at, observed, _)| track.observed <= *observed && distance(*at, track.at) <= reach) {
+                        m.track = None;
+                        return None;
+                    }
+                    let state = m.investigation.get_or_insert(Investigation {
+                        observed: track.observed, origin: track.at,
+                        direction: (track.at[2] - view.position[2]).atan2(track.at[0] - view.position[0]),
+                        aerial, arrived: None,
+                    });
+                    if state.observed != track.observed && distance(state.origin, track.at) > 1.0 {
+                        *state = Investigation {
+                            observed: track.observed, origin: track.at,
+                            direction: (track.at[2] - view.position[2]).atan2(track.at[0] - view.position[0]),
+                            aerial, arrived: None,
+                        };
+                    }
+                    if state.arrived.is_none() && distance(view.position, state.origin) <= reach {
+                        state.arrived = Some(now);
+                    }
+                    Some(*state)
+                });
+                let Some(state) = state else { return false; };
+                let mut destination = state.origin;
+                let mut speed = if track.hostile { 1.25 } else { 0.85 };
+                if let Some(arrived) = state.arrived {
+                    let elapsed = now.saturating_sub(arrived);
+                    let limit = if state.aerial { 120 } else if track.hostile && !wet { 100 } else { 60 };
+                    if elapsed >= limit {
+                        memory(mob.id(), |m| {
+                            m.track = None;
+                            m.searched.push((state.origin, track.observed, now + 600));
+                            if m.searched.len() > 4 { m.searched.remove(0); }
+                        });
+                        return false;
+                    }
+                    let radius = if state.aerial { (width * 1.5).max(6.0) } else { (width * 1.25).clamp(4.0, 8.0) };
+                    if state.aerial || (track.hostile && !wet) {
+                        let angle = state.direction + if state.aerial {
+                            (elapsed / 40 + 1) as f64 * std::f64::consts::FRAC_PI_2
+                        } else {
+                            match elapsed / 40 { 0 => 0.0, 1 => std::f64::consts::FRAC_PI_2, _ => -std::f64::consts::FRAC_PI_2 }
+                        };
+                        destination = flight::add(state.origin, [angle.cos() * radius, if state.aerial { 2.0 } else { 0.0 }, angle.sin() * radius]);
+                        if state.aerial { speed = 1.5; }
+                    } else {
+                        let angle = (now % 40) as f64 * std::f64::consts::TAU / 40.0;
+                        ai.stop(mob);
+                        ai.look_at(mob, flight::add(state.origin, [angle.cos() * 4.0, 1.0, angle.sin() * 4.0]));
+                        return false;
+                    }
+                }
+                ai.look_at(mob, destination);
+                if state.aerial && aerial {
+                    fly_towards(world, mob, destination, if state.arrived.is_some() { speed } else { 3.0_f64.max(speed) });
+                } else if wet && crate::swim_route::chase(world, mob, view, destination, speed) {
+                    // Swimming uses the same routed pursuit controller as combat.
                 } else if now.is_multiple_of(10) {
-                    ai.walk_to(mob, track.at, 0.85);
+                    ai.walk_to(mob, destination, speed);
                 }
             }
             false
         }
         goal_phase::STOP => {
+            let aerial = memory(mob.id(), |m| m.investigation.take().is_some_and(|s| s.aerial));
+            if aerial {
+                crate::flight_route::forget(mob.id());
+                mobs.set_no_gravity(mob, false);
+                if !view.on_ground && !rescue_active(mob.id()) { flight::released(mob); }
+            }
             ai.stop(mob);
             false
         }
         _ => false,
     }
+}
+
+fn fly_towards(world: World<'_>, mob: Entity<'_>, destination: [f64; 3], speed: f64) {
+    let (Some(view), Some(body), Some(mobs)) = (mob.view(), mob.body(), MOBS.get()) else { return; };
+    let waypoint = crate::flight_route::waypoint(world, mob, view.position, destination, false);
+    let delta = flight::offset(waypoint, view.position);
+    let step = (speed * mob.attribute_value("minecraft:flying_speed").unwrap_or(0.25)).clamp(0.2, 1.4);
+    let scale = step / flight::length_squared(delta).sqrt().max(step);
+    let desired = delta.map(|v| v * scale);
+    let motion = std::array::from_fn(|i| view.motion[i] + (desired[i] - view.motion[i]) * 0.2);
+    mobs.set_no_gravity(mob, true);
+    mob.reset_fall_distance();
+    mob.change(&EntityChange {
+        mask: SET_MOTION | SET_ON_GROUND,
+        on_ground: false,
+        motion: if mob.can_move_by(motion) && flight::clear_body(world, body, motion) {
+            motion
+        } else {
+            crate::flight_route::blocked(mob.id());
+            [0.0; 3]
+        },
+        ..Default::default()
+    });
+}
+
+pub fn rescue_active(id: i32) -> bool {
+    memory(id, |m| m.rescue.is_some())
 }
 
 fn rescue_profile(name: &str) -> Option<(f64, f64, f64)> {
@@ -1210,6 +1319,7 @@ fn rescue_eligible(mob: Entity<'_>) -> bool {
     free(mob)
         && taming::rescue_eligible(mob)
         && mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER == 0
+        && crate::combat::active_attack(mob).is_none()
         && MOB_AI.get().is_some_and(|ai| ai.target(mob).is_none())
 }
 
@@ -1292,7 +1402,8 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             };
             let d = distance(view.position, p.position);
             if phase == goal_phase::CAN_START {
-                if !rescue_eligible(mob) || d > 256.0 || !dangerous_fall(world, player) {
+                if !rescue_eligible(mob) || d > 256.0 || !dangerous_fall(world, player)
+                    || (view.on_ground && !mob.can_move_by([0.0, 1.0, 0.0])) {
                     return false;
                 }
                 let better = entities
@@ -1339,7 +1450,7 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 });
                 roost::wake(mob, true, 400);
                 ai.stop(mob);
-                crate::flight_route::forget(mob.id());
+                flight::forget(mob.id());
                 mobs.set_no_gravity(mob, true);
             } else if phase == goal_phase::TICK && state.falling {
                 let (Some(body), Some(rider)) = (mob.body(), player.body()) else {
@@ -1385,30 +1496,8 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     m.intercept = Some((at, now + 3));
                     at
                 });
-                let waypoint =
-                    crate::flight_route::waypoint(world, mob, view.position, intercept, false);
-                let delta = flight::offset(waypoint, view.position);
-                // The Java speed multiplier is applied by the flight controller; cap each
-                // actual movement step and check collision before moving the carrier.
-                let step = (speed
-                    * mob
-                        .attribute_value("minecraft:flying_speed")
-                        .unwrap_or(0.25))
-                .clamp(0.2, 1.4);
-                let scale = step / flight::length_squared(delta).sqrt().max(step);
-                let motion = delta.map(|v| v * scale);
                 ai.look_at(mob, p.position);
-                mob.reset_fall_distance();
-                mob.change(&EntityChange {
-                    mask: SET_MOTION | SET_ON_GROUND,
-                    on_ground: false,
-                    motion: if mob.can_move_by(motion) && flight::clear_body(world, body, motion) {
-                        motion
-                    } else {
-                        [0.0; 3]
-                    },
-                    ..Default::default()
-                });
+                fly_towards(world, mob, intercept, speed);
             }
             false
         })
