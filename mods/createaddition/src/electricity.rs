@@ -17,6 +17,25 @@ pub fn motor_consumption(rpm: f32, fe_at_max_rpm: i32, minimum_consumption: i32)
         .max(f64::from(minimum_consumption)) as i32
 }
 
+/// ElectricPumpBlockEntity uses a 32 RPM floor and Java Math.round, not
+/// the motor's truncation, minimum FE setting or startup hysteresis.
+pub fn pump_consumption(rpm: i32, fe_at_max_rpm: i32) -> i32 {
+    if rpm <= 0 {
+        return 0;
+    }
+    (f64::from(fe_at_max_rpm) * f64::from(rpm.max(32)) / MAX_RPM)
+        .round()
+        .max(1.0) as i32
+}
+
+pub fn pump_tick(energy: &mut i32, consumption: i32, powered: bool) -> bool {
+    let running = !powered && consumption > 0 && *energy >= consumption;
+    if running {
+        *energy -= consumption;
+    }
+    running
+}
+
 /// `AlternatorBlockEntity.getEnergyProductionRate` with live config.
 /// The Java int input is absolute-valued first, then converted to double.
 pub fn alternator_production(rpm: i32, fe_at_max_rpm: i32, efficiency: f64) -> i32 {
@@ -69,6 +88,23 @@ pub fn alternator_generate(energy: i32, capacity: i32, production: i32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn electric_pump_uses_rounded_floor_and_exact_energy_threshold() {
+        assert_eq!(pump_consumption(0, 120), 0);
+        assert_eq!(pump_consumption(1, 120), 15);
+        assert_eq!(pump_consumption(32, 120), 15);
+        assert_eq!(pump_consumption(33, 120), 15);
+        assert_eq!(pump_consumption(34, 120), 16);
+        assert_eq!(pump_consumption(256, 120), 120);
+        let mut energy = 15;
+        assert!(!pump_tick(&mut energy, 15, true));
+        assert_eq!(energy, 15);
+        assert!(pump_tick(&mut energy, 15, false));
+        assert_eq!(energy, 0);
+        assert!(!pump_tick(&mut energy, 15, false));
+        assert!(!pump_tick(&mut energy, 0, false));
+    }
 
     #[test]
     fn motor_fe_rate_matches_java_truncation_and_minimum() {
