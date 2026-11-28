@@ -972,6 +972,7 @@ struct Steering {
     idle_weight: f64,
     effort: FlightEffort,
     blend_active: bool,
+    rider_landing_ticks: u8,
     position: Vec3,
     breath_aim: Option<Vec3>,
     breath_blend: f64,
@@ -990,6 +991,7 @@ impl Steering {
         reset_pitch: bool,
         collided: bool,
         base: &str,
+        flight_speed: f64,
     ) {
         let yaw = f64::from(view.body_yaw);
         self.yaw_velocity += (wrap(yaw - self.yaw) * 2.0 - self.yaw_velocity) * 0.25;
@@ -1006,6 +1008,17 @@ impl Steering {
         let velocity = if mounted { measured } else { view.motion };
         self.position = view.position;
         let flying = !view.on_ground && !wet;
+        if flying && mounted {
+            self.rider_landing_ticks = self.rider_landing_ticks.saturating_sub(1);
+            if rider
+                .as_ref()
+                .is_some_and(|r| r.near_terrain && (r.down || r.pitch > 30.0))
+            {
+                self.rider_landing_ticks = 5;
+            }
+        } else {
+            self.rider_landing_ticks = 0;
+        }
         if flying && collided {
             self.bank_yaw *= 0.45;
             self.bank *= 0.45;
@@ -1097,19 +1110,17 @@ impl Steering {
         if flying {
             let active = !landing
                 && matches!(base, "glide" | "flap" | "sprint_flap" | "fly_idle")
-                && !rider
-                    .as_ref()
-                    .is_some_and(|r| r.near_terrain && (r.down || r.pitch > 30.0));
+                && self.rider_landing_ticks == 0;
             self.blend_active = active;
             let diving = self.dive >= 0.10;
             let rider_moving =
                 rider.as_ref().is_some_and(|r| r.moving || r.up || r.down) && !reset_pitch;
             let sprint =
                 rider.as_ref().is_some_and(|r| r.sprint) || (!mounted && base == "sprint_flap");
-            let cruise = if mounted { 0.35 * 3.95 } else { 0.35 * 2.25 };
+            let cruise = flight_speed * if mounted { 3.95 } else { 2.25 };
             let requested = if mounted {
                 if rider_moving {
-                    if sprint { 0.35 * 4.75 } else { cruise }
+                    if sprint { flight_speed * 4.75 } else { cruise }
                 } else {
                     0.0
                 }
@@ -1222,18 +1233,22 @@ struct Trigger {
 
 impl Trigger {
     fn observe(&mut self, clip: Option<&'static str>, now: u64, rig: Option<&Rig>) {
-        if self.observed == clip {
+        let canonical = |s: &'static str| {
+            let s = animation_name(s);
+            s.strip_suffix("_ground").unwrap_or(s)
+        };
+        if self.observed.map(canonical) == clip.map(canonical) {
             return;
         }
         self.observed = clip;
         if let Some(name) = clip.map(animation_name) {
-            self.active = Some((name, now));
-        } else if self.active.is_some_and(|(name, _)| {
-            name.contains("_charge")
-                || rig
-                    .and_then(|r| r.clips.get(name))
-                    .is_some_and(|c| c.looping || c.hold)
-        }) {
+            if rig.is_some_and(|r| r.clips.contains_key(name)) {
+                self.active = Some((name, now));
+            }
+        } else if self
+            .active
+            .is_some_and(|(name, _)| name.starts_with("skyfall") || name == "drinking")
+        {
             self.active = None;
         }
     }
@@ -1241,10 +1256,15 @@ impl Trigger {
     fn sample(&mut self, now: u64, rig: &Rig) -> Option<(&'static str, f64)> {
         let (name, start) = self.active?;
         let age = now.saturating_sub(start) as f64 / 20.0;
-        if rig
-            .clips
-            .get(name)
-            .is_some_and(|c| c.looping || c.hold || age <= c.length)
+        let expired = (name.contains("_charge")
+            && age > 0.15
+            && !self.observed.is_some_and(|s| s.contains("_charge")))
+            || (name == "fire_breathing" && self.observed != Some("fire_breathing"));
+        if !expired
+            && rig
+                .clips
+                .get(name)
+                .is_some_and(|c| c.looping || c.hold || age <= c.length)
         {
             Some((name, age))
         } else {
@@ -1300,6 +1320,34 @@ struct State {
 
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| Mutex::new(State::default()));
 
+// RideableFlyingDragon.getAltitudeAboveCollisionTerrain: inspect the footprint,
+// not the heightmap column (which may contain a roof above the dragon).
+fn near_landing_terrain(world: World<'_>, mob: Entity<'_>, view: EntityView) -> bool {
+    let Some(body) = mob.body() else { return false };
+    let mut altitude = f64::INFINITY;
+    for x in [view.position[0], body.min[0] + 0.25, body.max[0] - 0.25] {
+        for z in [view.position[2], body.min[2] + 0.25, body.max[2] - 0.25] {
+            let start = body.min[1].floor() as i32;
+            for y in (start.saturating_sub(24)..=start).rev() {
+                let pos = crate::flight::cell([x, f64::from(y), z]);
+                if world
+                    .fluid_id(pos)
+                    .is_some_and(|id| id != "minecraft:empty")
+                {
+                    return false;
+                }
+                if let Some(shapes) = world.collision_shape(pos) {
+                    if let Some(top) = shapes.iter().map(|b| b.max[1]).reduce(f64::max) {
+                        altitude = altitude.min(body.min[1] - (f64::from(y) + top));
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    altitude.max(0.0) <= 8.0
+}
+
 pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static str, hurt: bool) {
     let Some(mobs) = crate::MOBS.get() else {
         return;
@@ -1330,10 +1378,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
         crate::ENTITIES.get()?.with_entity(world, *id, |rider| {
             let input = rider.body()?.input;
             let keys = mobs.player_input(rider).unwrap_or_default();
-            let pos = crate::flight::cell(view.position);
-            let near_terrain = world
-                .surface_height(pos.x, pos.z, moddedmc_api::abi::heightmap::MOTION_BLOCKING)
-                .is_some_and(|y| (-0.25..=8.0).contains(&(view.position[1] - f64::from(y))));
+            let near_terrain = !view.on_ground && near_landing_terrain(world, mob, view);
             Some(RiderPitch {
                 pitch: f64::from(rider.view()?.pitch),
                 moving: input[0].abs() > 0.01 || input[2].abs() > 0.01,
@@ -1351,7 +1396,14 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
             .as_deref(),
         Some("minecraft:water" | "minecraft:flowing_water")
     );
-    let (base, action) = crate::combat_ignivorus::collision_clips(world, mob, view, wet, clip);
+    let (base, action, phase_two) = crate::combat_ignivorus::collision_clips(
+        world,
+        mob,
+        view,
+        wet,
+        clip,
+        rider.as_ref().map(|r| (r.moving, r.sprint)),
+    );
     let aim = crate::combat_ignivorus::collision_breath_aim(world, mob, view);
     state
         .clips
@@ -1391,15 +1443,11 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
             "bulldozer_exit"
         });
     }
-    if entry.grounded != view.on_ground {
+    if entry.grounded != view.on_ground && base != "ignivorus_leap" {
         if view.on_ground {
-            selected[0] = selected[0].or(Some(if base.starts_with("phase2_") {
-                "phase2_landed"
-            } else {
-                "landed"
-            }));
+            selected[0] = selected[0].or(Some(if phase_two { "phase2_landed" } else { "landed" }));
         } else if view.motion[1] > 0.08 {
-            selected[1] = selected[1].or(Some(if base.starts_with("phase2_") {
+            selected[1] = selected[1].or(Some(if phase_two {
                 "phase2_takeoff"
             } else {
                 "takeoff"
@@ -1435,6 +1483,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
             locked || matches!(base, "stunned" | "sit" | "die"),
             mobs.movement_collided(mob).unwrap_or(false),
             base,
+            mob.attribute_value("minecraft:flying_speed")
+                .unwrap_or(0.35),
         );
     }
     let base = if entry.steering.blend_active {

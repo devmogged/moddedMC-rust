@@ -487,9 +487,39 @@ pub(crate) fn collision_clips(
     view: EntityView,
     wet: bool,
     selected: &'static str,
-) -> (&'static str, Option<&'static str>) {
+    rider_moving: Option<(bool, bool)>,
+) -> (&'static str, Option<&'static str>, bool) {
     let s = State::load(mob);
-    let action = clip(mob).map(|clip| {
+    // Collision triggers follow the ability section, not the companion's single
+    // display clip. AI chooses its intended charge duration at attack start.
+    let action = if s.attack == Some(Attack::Fireball) {
+        let releasing = s.releasing || (s.rider.is_none() && s.age >= s.charge);
+        let charge = if releasing {
+            s.charge
+        } else {
+            s.age.min(s.charge)
+        };
+        if releasing {
+            Some(match charge_multiplier(charge) {
+                2.0 => "fireball_level3_shoot",
+                1.5 => "fireball_level2_shoot",
+                _ => "fireball_level1_shoot",
+            })
+        } else if charge < 3 {
+            None
+        } else {
+            Some(match charge_multiplier(charge) {
+                2.0 => "fireball_level3_charge",
+                1.5 => "fireball_level2_charge",
+                _ => "fireball_level1_charge",
+            })
+        }
+    } else if s.attack == Some(Attack::Leap) {
+        (s.age >= 30).then_some("leap_impact")
+    } else {
+        clip(mob)
+    };
+    let action = action.map(|clip| {
         if !s.phase_two && view.on_ground {
             match clip {
                 "fireball_level1_charge" => "fireball_level1_charge_ground",
@@ -505,8 +535,7 @@ pub(crate) fn collision_clips(
         }
     });
     let speed = view.motion[0].hypot(view.motion[2]);
-    let moving = speed > 0.035;
-    let running = s.accelerate || speed > 0.32;
+    let (moving, running) = rider_moving.unwrap_or((speed > 0.035, s.accelerate || speed > 0.32));
     let base = if crate::stun::goal(goal_phase::CAN_START, world, mob) {
         "stunned"
     } else if s.attack == Some(Attack::Skyfall) && view.on_ground {
@@ -566,7 +595,8 @@ pub(crate) fn collision_clips(
                 )
                 .then_some(selected)
             })
-            .filter(|_| !matches!(base, "stunned" | "die" | "ignivorus_leap")),
+            .filter(|_| !matches!(base, "stunned" | "die")),
+        s.phase_two,
     )
 }
 pub fn immune(mob: Entity<'_>, damage_type: &str) -> bool {
