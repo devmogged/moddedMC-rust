@@ -1647,6 +1647,15 @@ pub struct EffectsV1 {
     ) -> bool,
     /// Whether a loaded living entity currently has this vanilla effect.
     pub has_effect: unsafe extern "C" fn(entity: EntityRef, effect: Str) -> bool,
+    /// Transient proximity-scaled camera translation on the source's tracking clients.
+    pub camera_impulse: unsafe extern "C" fn(
+        world: WorldRef,
+        entity: i32,
+        origin: Vec3,
+        radius: f32,
+        intensity: f32,
+        duration: u32,
+    ) -> bool,
 }
 
 /// A pending mob effect, before it is stored or applied.
@@ -1680,7 +1689,8 @@ fn effects_v1_layout() {
     assert_eq!(offset_of!(EffectsV1, entity_chatter), 128);
     assert_eq!(offset_of!(EffectsV1, add_effect_with_flags), 136);
     assert_eq!(offset_of!(EffectsV1, has_effect), 144);
-    assert_eq!(size_of::<EffectsV1>(), 152);
+    assert_eq!(offset_of!(EffectsV1, camera_impulse), 152);
+    assert_eq!(size_of::<EffectsV1>(), 160);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
     assert_eq!(offset_of!(ParticleOptions, block_state), 20);

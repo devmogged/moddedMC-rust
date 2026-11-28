@@ -887,6 +887,36 @@ unsafe extern "C" fn entity_chatter(
     true
 }
 
+unsafe extern "C" fn camera_impulse(
+    raw: WorldRef,
+    entity: i32,
+    origin: abi::Vec3,
+    radius: f32,
+    intensity: f32,
+    duration: u32,
+) -> bool {
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    let Some(source) = world.get_entity_by_id(entity) else {
+        return false;
+    };
+    if finite(origin).is_none() || !radius.is_finite() || radius <= 0.0
+        || !intensity.is_finite() || intensity <= 0.0 || duration == 0 || duration > 1800
+    {
+        return false;
+    }
+    let Ok(payload) = serde_json::to_vec(&serde_json::json!({
+        "origin": origin.0, "radius": radius, "intensity": intensity, "duration": duration
+    })) else {
+        return false;
+    };
+    world.send_to_tracking_players_and_self(
+        source.get_entity(), &CCustomPayload::new("moddedmc:camera_impulse", &payload),
+    );
+    true
+}
+
 pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     size: size_of::<abi::EffectsV1>(),
     play_sound,
@@ -907,6 +937,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     entity_chatter,
     add_effect_with_flags: crate::entities::add_effect_with_flags,
     has_effect: crate::entities::has_effect,
+    camera_impulse,
 };
 
 #[cfg(test)]

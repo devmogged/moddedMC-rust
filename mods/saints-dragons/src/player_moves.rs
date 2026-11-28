@@ -630,7 +630,9 @@ fn shockwave(world: World<'_>, player: Entity<'_>, at: [f64; 3]) {
         0.92,
     );
     crate::effect_actors::fissure(world, player, at);
-    // shortcut: debris, decal and camera effects require their companion renderers.
+    if let Some(effects) = crate::EFFECTS.get() {
+        effects.camera_impulse(world, player.id(), at, 36.0, 2.25, 16);
+    }
 }
 
 #[cfg(test)]
