@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 mod air;
+mod breath;
 
 pub const TARGETING: u64 = 110;
 pub const COMBAT: u64 = 111;
@@ -941,7 +942,6 @@ fn tick_attack(
                 &mut seen,
             );
         }
-        // shortcut: sampled breath ray rather than expanding swept sections; upgrade with a shared projectile/terrain interface.
         Attack::Breath if age >= 9 => {
             if age == 9 && s.rider.is_none() {
                 learning::release(mob);
@@ -951,6 +951,9 @@ fn tick_attack(
             s.breath_visual_direction = None;
             s.breath_visual_tick = now();
             if let Some(dir) = direction {
+                breath::emit(world, mob, origin, dir, learning::token(mob));
+                // Particle fallback for the stock client; collision is advanced
+                // independently by the traveling sections in ambient().
                 let mut end = origin;
                 for step in 1..=96 {
                     let p = add(origin, scale(dir, f64::from(step)));
@@ -964,30 +967,11 @@ fn tick_attack(
                     if age % 5 == 0 {
                         particles(world, p, 0.5, "minecraft:flame");
                     }
-                    if age % 10 == 0 {
-                        area(
-                            world,
-                            mob,
-                            p,
-                            (0.6 + 0.3 * f64::from(step)).min(8.0),
-                            (0.6 + 0.3 * f64::from(step)).min(8.0),
-                            ranged(
-                                crate::dragon_config::damage("ignivorus", "fire_breath", 80.0)
-                                    * 0.5,
-                                60,
-                                0.0,
-                                0.0,
-                            ),
-                            &mut seen,
-                        );
-                    }
                 }
                 if age % 5 == 0 {
                     crate::vfx::breath(world, origin, end, crate::vfx::Element::Fire, 1.0);
                 }
-                if length(sub(end, origin)) > 1.0e-4 {
-                    s.breath_visual_direction = Some(unit(sub(end, origin)));
-                }
+                s.breath_visual_direction = Some(unit(dir));
             }
         }
         Attack::Roar if matches!(age, 10 | 16 | 22) && !(s.rider.is_some() && s.skyfall_air) => {
@@ -1691,6 +1675,7 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) {
     if tick_rider(world, mob, &mut s) {
         s.save(mob);
     }
+    breath::tick(world, mob);
 }
 
 #[cfg(test)]
