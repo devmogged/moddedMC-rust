@@ -66,6 +66,7 @@ public final class PlayerActions {
         PayloadTypeRegistry.serverboundPlay().register(Packet.TYPE, Packet.CODEC);
         ClientConfigurationConnectionEvents.INIT.register((listener, client) -> enabled = false);
         ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> {
+            MultipartTargeting.clear();
             active.clear();
             resetMounted();
             boostTicks = 0;
@@ -74,6 +75,7 @@ public final class PlayerActions {
             if (enabled) listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[] {VERSION, 0})));
         });
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> {
+            MultipartTargeting.clear();
             persist();
             active.clear();
             resetMounted();
@@ -82,6 +84,12 @@ public final class PlayerActions {
         });
         ClientPlayNetworking.registerGlobalReceiver(Packet.TYPE, (packet, context) -> {
             byte[] bytes = packet.bytes();
+            if (bytes.length >= 23 && bytes[0] == VERSION && bytes[1] == 7) {
+                context.client().execute(() -> {
+                    if (enabled) MultipartTargeting.receive(context.client(), bytes);
+                });
+                return;
+            }
             if (bytes.length == 6 && bytes[0] == VERSION && bytes[1] == 5) {
                 int ticks = ByteBuffer.wrap(bytes, 2, 4).getInt();
                 context.client().execute(() -> {

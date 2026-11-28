@@ -5,4 +5,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $assetPack = & "$PSScriptRoot/stage-cindervane-pack.ps1" -Jar $Jar -AllDragons
-& "$PSScriptRoot/pack-mod.ps1" -Crate saints-dragons -OutDir $OutDir -AssetPack $assetPack -IncludeStructureTemplates -Features original-assets
+$serverAssets = @{
+    'assets/saintsdragons/geckolib/models/entity/ignivorus/ignivorus.geo.json' = 'data/saintsdragons/collision_rig/geometry'
+    'assets/saintsdragons/geckolib/animations/entity/ignivorus/ignivorus.animation.json' = 'data/saintsdragons/collision_rig/animations'
+}
+& "$PSScriptRoot/pack-mod.ps1" -Crate saints-dragons -OutDir $OutDir -AssetPack $assetPack -IncludeStructureTemplates -ServerAssetCopies $serverAssets -Features original-assets

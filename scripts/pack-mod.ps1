@@ -10,6 +10,7 @@ param(
     [string[]] $Dependencies = @(),
     [string] $AssetPack,
     [switch] $IncludeStructureTemplates,
+    [hashtable] $ServerAssetCopies = @{},
     [string[]] $Features = @()
 )
 $ErrorActionPreference = 'Stop'
@@ -87,6 +88,36 @@ try {
                 try {
                     $writer = $zip.CreateEntry($name).Open()
                     try { $reader.CopyTo($writer) } finally { $writer.Dispose() }
+                } finally { $reader.Dispose() }
+            }
+            # Large client resources can also be consumed by a mod on the server.
+            # Split the copies at the SDK resource read limit; preserve exact bytes.
+            foreach ($sourceName in $ServerAssetCopies.Keys) {
+                $prefix = $ServerAssetCopies[$sourceName]
+                if ($prefix -cnotmatch '^data/[a-z0-9_.-]+(/[a-z0-9_.-]+)+$' -or
+                    ($prefix -split '/') -contains '..' -or ($prefix -split '/') -contains '.') {
+                    throw "Invalid server asset destination: $prefix"
+                }
+                $entry = $assets.GetEntry($sourceName)
+                if (!$entry -or $entry.Length -gt 16MB) { throw "Invalid server asset: $sourceName" }
+                $reader = $entry.Open()
+                try {
+                    $buffer = [byte[]]::new(4MB)
+                    $index = 0
+                    do {
+                        $count = 0
+                        while ($count -lt $buffer.Length) {
+                            $read = $reader.Read($buffer, $count, $buffer.Length - $count)
+                            if (!$read) { break }
+                            $count += $read
+                        }
+                        if (!$count) { break }
+                        $name = "$prefix.$index.bin"
+                        if (!$names.Add($name)) { throw "Duplicate resource path: $name" }
+                        $writer = $zip.CreateEntry($name).Open()
+                        try { $writer.Write($buffer, 0, $count) } finally { $writer.Dispose() }
+                        $index++
+                    } while ($count -eq $buffer.Length)
                 } finally { $reader.Dispose() }
             }
         } finally { $assets.Dispose() }

@@ -105,7 +105,14 @@ unsafe extern "C" fn set_multipart_regions(raw: EntityRef, regions: *const abi::
             max: Vector3::new(region.max[0], region.max[1], region.max[2]),
         }, region.damage_multiplier));
     }
-    *mob.get_entity().multipart_regions.write().unwrap_or_else(PoisonError::into_inner) = bounds;
+    let base = mob.get_entity();
+    let mut old = base.multipart_regions.write().unwrap_or_else(PoisonError::into_inner);
+    let changed = !old.is_empty() || !bounds.is_empty();
+    *old = bounds;
+    drop(old);
+    if changed {
+        crate::player_actions::multipart_regions(mob, regions);
+    }
     true
 }
 
