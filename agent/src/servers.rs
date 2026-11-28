@@ -249,6 +249,95 @@ async fn read_server_file(dir: &Path) -> Option<ServerFile> {
     serde_json::from_str(&text).ok()
 }
 
+/// Prepare a complete deployment before changing the live mods or config. Keep displaced
+/// mods until the config is published, so a failed rename can be rolled back.
+fn deploy_files(dir: &Path, build: &Path, file: &ServerFile) -> io::Result<()> {
+    use std::fs;
+
+    let mods = dir.join("mods");
+    let stage = dir.join(".deploy");
+    // Refuse to overwrite a staging directory retained after a failed rollback.
+    fs::create_dir(&stage)?;
+    let new = stage.join("new");
+    let old = stage.join("old");
+    let mut displaced = Vec::new();
+    let mut installed = Vec::new();
+    let result = (|| {
+        fs::create_dir(&new)?;
+        fs::create_dir(&old)?;
+        let mut replacements = Vec::new();
+        match fs::read_dir(build.join("mods")) {
+            Ok(entries) => {
+                for entry in entries {
+                    let entry = entry?;
+                    if entry.path().extension().is_some_and(|e| e == "mmc") {
+                        let name = entry.file_name();
+                        fs::copy(entry.path(), new.join(&name))?;
+                        replacements.push(name);
+                    }
+                }
+            }
+            // A pack without mods is valid; other directory errors must fail deployment.
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+            Err(err) => return Err(err),
+        }
+        let config = stage.join("server.json");
+        fs::write(
+            &config,
+            serde_json::to_vec_pretty(file).map_err(io::Error::other)?,
+        )?;
+
+        fs::create_dir_all(&mods)?;
+        let mut previous = Vec::new();
+        for entry in fs::read_dir(&mods)? {
+            let entry = entry?;
+            if entry.path().extension().is_some_and(|e| e == "mmc") {
+                if entry.file_type()?.is_dir() {
+                    return Err(io::Error::other("a .mmc entry is a directory"));
+                }
+                previous.push(entry.file_name());
+            }
+        }
+        for name in previous {
+            fs::rename(mods.join(&name), old.join(&name))?;
+            displaced.push(name);
+        }
+        for name in replacements {
+            fs::rename(new.join(&name), mods.join(&name))?;
+            installed.push(name);
+        }
+        // Last fallible publication step: the old config remains in place until this succeeds.
+        fs::rename(config, dir.join("server.json"))
+    })();
+    if let Err(err) = result {
+        let mut rollback_errors = Vec::new();
+        for name in installed.iter().rev() {
+            if let Err(err) = fs::remove_file(mods.join(name)) {
+                rollback_errors.push(err);
+            }
+        }
+        for name in displaced.iter().rev() {
+            if let Err(err) = fs::rename(old.join(name), mods.join(name)) {
+                rollback_errors.push(err);
+            }
+        }
+        if !rollback_errors.is_empty() {
+            return Err(io::Error::other(format!(
+                "deployment failed: {err}; rollback failed: {rollback_errors:?}; previous mods retained in {}",
+                old.display()
+            )));
+        }
+        if let Err(cleanup) = fs::remove_dir_all(&stage) {
+            warn!("could not remove {}: {cleanup}", stage.display());
+        }
+        return Err(err);
+    }
+    if let Err(err) = fs::remove_dir_all(&stage) {
+        warn!("could not remove {}: {err}", stage.display());
+    }
+    Ok(())
+}
+
 impl Servers {
     pub fn new(root: PathBuf, find_in: Vec<PathBuf>) -> Self {
         Self {
@@ -771,28 +860,13 @@ impl Servers {
         if guard.running.is_some() {
             return Err((StatusCode::CONFLICT, format!("stop {name} first")));
         }
-        let mods = dir.join("mods");
-        tokio::fs::create_dir_all(&mods).await.map_err(internal)?;
-        let mut old = tokio::fs::read_dir(&mods).await.map_err(internal)?;
-        while let Some(entry) = old.next_entry().await.map_err(internal)? {
-            if entry.path().extension().is_some_and(|e| e == "mmc") {
-                tokio::fs::remove_file(entry.path())
-                    .await
-                    .map_err(internal)?;
-            }
-        }
-        if let Ok(mut new) = tokio::fs::read_dir(build.join("mods")).await {
-            while let Some(entry) = new.next_entry().await.map_err(internal)? {
-                if entry.path().extension().is_some_and(|e| e == "mmc") {
-                    tokio::fs::copy(entry.path(), mods.join(entry.file_name()))
-                        .await
-                        .map_err(internal)?;
-                }
-            }
-        }
         file.exe = exe;
         file.pack = Some(pack);
-        write_server_file(&dir, &file).await.map_err(internal)?;
+        let source = build.to_path_buf();
+        tokio::task::spawn_blocking(move || deploy_files(&dir, &source, &file))
+            .await
+            .map_err(internal)?
+            .map_err(internal)?;
         drop(guard);
         info!("{name} now runs {}", build.display());
         Ok(())
@@ -829,11 +903,16 @@ pub async fn deploy(
             format!("no build named {}", body.build),
         );
     };
-    match app
-        .servers
-        .deploy(&name, &build, exe, format!("{pack} {version}"))
-        .await
-    {
+    // Keep the operation guard through publication even if the client disconnects.
+    let result = tokio::spawn(async move {
+        app.servers
+            .deploy(&name, &build, exe, format!("{pack} {version}"))
+            .await
+    })
+    .await
+    .map_err(internal)
+    .and_then(|result| result);
+    match result {
         Ok(()) => StatusCode::OK.into_response(),
         Err((status, message)) => error(status, message),
     }
@@ -1102,6 +1181,57 @@ async fn console_session(mut socket: WebSocket, managed: Arc<Mutex<Managed>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deploy_preserves_existing_mods_until_replacement_is_ready() {
+        use std::fs;
+        let root = std::env::temp_dir().join(format!("agent-deploy-{}", std::process::id()));
+        let dir = root.join("server");
+        let build = root.join("build");
+        let mods = dir.join("mods");
+        fs::create_dir_all(&mods).unwrap();
+        fs::create_dir_all(&build).unwrap();
+        fs::write(mods.join("old.mmc"), b"old").unwrap();
+        fs::write(mods.join("keep.jar"), b"keep").unwrap();
+        fs::write(dir.join("server.json"), b"old config").unwrap();
+        let file = ServerFile {
+            exe: "new-server".into(),
+            args: Vec::new(),
+            pack: Some("new pack".into()),
+            port: None,
+        };
+
+        // A source path that cannot be enumerated must not be treated as an empty pack.
+        fs::write(build.join("mods"), b"not a directory").unwrap();
+        assert!(deploy_files(&dir, &build, &file).is_err());
+        fs::remove_file(build.join("mods")).unwrap();
+        fs::create_dir_all(build.join("mods/broken.mmc")).unwrap();
+        fs::write(build.join("mods/new.mmc"), b"new").unwrap();
+        assert!(deploy_files(&dir, &build, &file).is_err());
+        assert_eq!(fs::read(mods.join("old.mmc")).unwrap(), b"old");
+        assert_eq!(fs::read(dir.join("server.json")).unwrap(), b"old config");
+        assert!(!mods.join("new.mmc").exists());
+
+        // Force final config publication to fail after mods have been exchanged.
+        fs::remove_dir(build.join("mods/broken.mmc")).unwrap();
+        fs::remove_file(dir.join("server.json")).unwrap();
+        fs::create_dir(dir.join("server.json")).unwrap();
+        assert!(deploy_files(&dir, &build, &file).is_err());
+        assert_eq!(fs::read(mods.join("old.mmc")).unwrap(), b"old");
+        assert!(!mods.join("new.mmc").exists());
+        assert!(!dir.join(".deploy").exists());
+
+        fs::remove_dir(dir.join("server.json")).unwrap();
+        fs::write(dir.join("server.json"), b"old config").unwrap();
+        deploy_files(&dir, &build, &file).unwrap();
+        assert!(!mods.join("old.mmc").exists());
+        assert_eq!(fs::read(mods.join("new.mmc")).unwrap(), b"new");
+        assert_eq!(fs::read(mods.join("keep.jar")).unwrap(), b"keep");
+        let saved: ServerFile =
+            serde_json::from_slice(&fs::read(dir.join("server.json")).unwrap()).unwrap();
+        assert_eq!(saved.pack, file.pack);
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[tokio::test]
     async fn backup_excludes_lifecycle_and_folder_mutations() {
