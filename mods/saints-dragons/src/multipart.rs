@@ -407,11 +407,11 @@ impl Rig {
                 None
             };
             let mut corners = Vec::new();
-            if REGIONS.iter().any(|(_, names)| names.contains(&name)) {
-                if let Some(cubes) = bone["cubes"].as_array() {
-                    for cube in cubes {
-                        corners.extend(cube_corners(cube, bone));
-                    }
+            if REGIONS.iter().any(|(_, names)| names.contains(&name))
+                && let Some(cubes) = bone["cubes"].as_array()
+            {
+                for cube in cubes {
+                    corners.extend(cube_corners(cube, bone));
                 }
             }
             indices.insert(name.to_owned(), bones.len());

@@ -1505,7 +1505,8 @@ fn consume_recovery(world: World<'_>, ivy: Entity<'_>, kind: RecoveryKind) {
         RecoveryKind::Milk => drink_milk(world, ivy),
         RecoveryKind::Food => {
             if (!taming::is_tamed(ivy)
-                || consume_inventory(world, ivy, |slots| consume_matching(slots, cooked_food)).is_some())
+                || consume_inventory(world, ivy, |slots| consume_matching(slots, cooked_food))
+                    .is_some())
                 && let Some(mobs) = MOBS.get()
             {
                 mobs.heal(ivy, 8.0);
@@ -2730,17 +2731,31 @@ fn hostile_priority(kind: &str) -> Option<u8> {
 fn nearest_hostile(world: World<'_>, ivy: Entity<'_>) -> Option<i32> {
     let (entities, from) = (ENTITIES.get()?, ivy.view()?.position);
     entities
-        .entities_in(world, from.map(|v| v - 32.0), from.map(|v| v + 32.0), ivy.id())
+        .entities_in(
+            world,
+            from.map(|v| v - 32.0),
+            from.map(|v| v + 32.0),
+            ivy.id(),
+        )
         .into_iter()
         .filter_map(|id| {
-            entities.with_entity(world, id, |target| {
-                let priority = hostile_priority(target.type_id())?;
-                let distance = flight::length_squared(flight::offset(target.view()?.position, from));
-                (distance <= 32.0 * 32.0 && enemy(world, ivy, target) && visible_target(world, ivy, target))
+            entities
+                .with_entity(world, id, |target| {
+                    let priority = hostile_priority(target.type_id())?;
+                    let distance =
+                        flight::length_squared(flight::offset(target.view()?.position, from));
+                    (distance <= 32.0 * 32.0
+                        && enemy(world, ivy, target)
+                        && visible_target(world, ivy, target))
                     .then_some((priority, distance, id))
-            }).flatten()
+                })
+                .flatten()
         })
-        .min_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.total_cmp(&b.1)).then_with(|| a.2.cmp(&b.2)))
+        .min_by(|a, b| {
+            a.0.cmp(&b.0)
+                .then_with(|| a.1.total_cmp(&b.1))
+                .then_with(|| a.2.cmp(&b.2))
+        })
         .map(|(_, _, id)| id)
 }
 
@@ -2749,9 +2764,7 @@ pub fn target_tick(world: World<'_>, ivy: Entity<'_>) {
     tick_venom(world, ivy);
     water_clutch(world, ivy);
     chatter_tick(world, ivy);
-    let (Some(ai), Some(mobs), Some(entities)) =
-        (MOB_AI.get(), MOBS.get(), ENTITIES.get())
-    else {
+    let (Some(ai), Some(mobs), Some(entities)) = (MOB_AI.get(), MOBS.get(), ENTITIES.get()) else {
         return;
     };
     let own_hurt = mobs.last_hurt_by_mob(ivy);

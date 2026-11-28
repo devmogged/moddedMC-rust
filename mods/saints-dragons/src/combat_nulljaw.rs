@@ -240,15 +240,7 @@ fn toggle_cloak(world: World<'_>, mob: Entity<'_>, player: Entity<'_>) {
         && let Some(effects) = EFFECTS.get()
     {
         effects.add_effect_with_flags(mob, INVISIBILITY, CLOAK_DURATION, 0, false, false, true);
-        effects.add_effect_with_flags(
-            player,
-            INVISIBILITY,
-            CLOAK_DURATION,
-            0,
-            false,
-            false,
-            true,
-        );
+        effects.add_effect_with_flags(player, INVISIBILITY, CLOAK_DURATION, 0, false, false, true);
     }
 }
 

@@ -169,17 +169,27 @@ pub fn remember_stego_projectile(world: World<'_>, mob: Entity<'_>) {
     let (Some(ai), Some(entities), Some(mobs)) = (MOB_AI.get(), ENTITIES.get(), MOBS.get()) else {
         return;
     };
-    let Some((_, direct)) = ai.damage_source() else { return };
-    let Some(Some((source, position, velocity))) = entities.with_entity(world, direct, |projectile| {
-        let owner = projectile.projectile_owner()?;
-        let view = projectile.view()?;
-        let source = entities.with_entity(world, owner, |owner| {
-            abilities::enemy(world, mob, owner).then(|| {
-                visible(world, mob, owner).then(|| mobs.uuid(owner)).flatten()
-            })
-        }).flatten()?;
-        Some((source, view.position, view.motion))
-    }) else { return };
+    let Some((_, direct)) = ai.damage_source() else {
+        return;
+    };
+    let Some(Some((source, position, velocity))) =
+        entities.with_entity(world, direct, |projectile| {
+            let owner = projectile.projectile_owner()?;
+            let view = projectile.view()?;
+            let source = entities
+                .with_entity(world, owner, |owner| {
+                    abilities::enemy(world, mob, owner).then(|| {
+                        visible(world, mob, owner)
+                            .then(|| mobs.uuid(owner))
+                            .flatten()
+                    })
+                })
+                .flatten()?;
+            Some((source, view.position, view.motion))
+        })
+    else {
+        return;
+    };
     let speed = flight::length_squared(velocity).sqrt();
     if speed < 0.01 {
         return;
@@ -1048,7 +1058,7 @@ mod tests {
         m.familiarity(first, 110, true, false);
         m.remember_attention(Sound::Step, first, [5.0; 3], 0.3, false, 110);
         assert_eq!(m.attention.unwrap().expires, 120);
-        assert_eq!(m.familiarity.get(&first.unwrap()).unwrap().2, 710);
+        assert_eq!(m.familiarity.get(&[1; 16]).unwrap().2, 710);
     }
     #[test]
     fn hearing_attenuates_with_distance_and_cover() {

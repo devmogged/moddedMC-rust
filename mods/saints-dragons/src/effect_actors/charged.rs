@@ -45,7 +45,8 @@ pub(crate) struct Charged {
 
 // Ignivorus' Java entity deliberately does not save its owner or learning trial.
 // Volitans, in contrast, saves Owner and resolves it on each tick.
-static IGNIVORUS_OWNERS: LazyLock<Mutex<HashMap<Uuid, (Uuid, u64, f64)>>> =
+type IgnivorusOwner = (Uuid, u64, f64);
+static IGNIVORUS_OWNERS: LazyLock<Mutex<HashMap<Uuid, IgnivorusOwner>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 static DISPLAYS: LazyLock<Mutex<HashMap<Uuid, i32>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -258,7 +259,13 @@ impl Charged {
         };
         let direct = event.actor.entity;
         let radius = self.radius;
-        let poison_active = owner.and_then(|id| entities.with_entity(world, id, |mob| !crate::combat_volitans::venom_neutralized(mob))).unwrap_or(true);
+        let poison_active = owner
+            .and_then(|id| {
+                entities.with_entity(world, id, |mob| {
+                    !crate::combat_volitans::venom_neutralized(mob)
+                })
+            })
+            .unwrap_or(true);
         if matches!(self.kind, Kind::Ignivorus) {
             abilities::terrain::ignivorus_destroy(world, point, self.scale);
         }
@@ -295,16 +302,15 @@ impl Charged {
                         if owner
                             .and_then(|id| entities.with_entity(world, id, hurt))
                             .is_none()
+                            && !abilities::fire_immune(target)
                         {
-                            if !abilities::fire_immune(target) {
-                                mobs.hurt_from(
-                                    target,
-                                    direct,
-                                    direct,
-                                    "minecraft:explosion",
-                                    self.damage,
-                                );
-                            }
+                            mobs.hurt_from(
+                                target,
+                                direct,
+                                direct,
+                                "minecraft:explosion",
+                                self.damage,
+                            );
                         }
                         if abilities::fire_immune(target) {
                             return;

@@ -396,7 +396,12 @@ pub fn tick_species(
         crate::particles::flight_dust(world, mob, view);
     }
     if matches!(species, "ignivorus" | "baby_ignivorus") {
-        crate::multipart::tick(world, mob, view, hurt_clip(mob.id(), display_tick(world)).unwrap_or(clip));
+        crate::multipart::tick(
+            world,
+            mob,
+            view,
+            hurt_clip(mob.id(), display_tick(world)).unwrap_or(clip),
+        );
     }
     let description = ItemDisplay {
         position: view.position,

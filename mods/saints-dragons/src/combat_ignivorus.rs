@@ -828,11 +828,10 @@ fn tick_attack(
                     charge_multiplier(s.charge),
                     token,
                     expected_distance,
-                ) {
-                    if s.rider.is_none() {
-                        learning::release(mob);
-                        learning::defer(mob, learning::Outcome::Cancelled, 202);
-                    }
+                ) && s.rider.is_none()
+                {
+                    learning::release(mob);
+                    learning::defer(mob, learning::Outcome::Cancelled, 202);
                 }
             }
         }
