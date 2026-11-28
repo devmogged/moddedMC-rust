@@ -25,11 +25,11 @@ mod combat_stegonaut;
 mod combat_varasuchus;
 mod combat_volitans;
 mod config;
-mod dragon_config;
 mod consumables;
 mod crucible;
 mod dance;
 mod discs;
+mod dragon_config;
 mod eggs;
 mod family;
 mod flight;
@@ -220,7 +220,9 @@ impl Mod for SaintsDragons {
         let _ = INTERACTION.set(interaction);
         let _ = ITEMS.set(items::require()?);
         let _ = ITEM_DEFAULTS.set(items::require_defaults()?);
-        let _ = RESOURCES.set(resources::require()?);
+        let resources = resources::require()?;
+        resources.require_structure_switch()?;
+        let _ = RESOURCES.set(resources);
         let stacks = stacks::require()?;
         stacks.require_extension(stacks::StacksExtension::Component)?;
         stacks.require_damage()?;
@@ -235,6 +237,18 @@ impl Mod for SaintsDragons {
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let missing = RegistrationError::InvalidDefinition;
+        for (kind, set) in [
+            ("ivy", "saintsdragons:ivy_house"),
+            ("ignivorus", "saintsdragons:igni_roost_set"),
+            ("varasuchus", "saintsdragons:varasuchus_roost"),
+        ] {
+            if !config::spawning_enabled(kind) {
+                RESOURCES
+                    .get()
+                    .ok_or(missing)?
+                    .disable_structure_set(registry, set)?;
+            }
+        }
         rider_actions::register(registry)?;
         raevyx_weather::register(registry)?;
         effect_actors::register(registry)?;

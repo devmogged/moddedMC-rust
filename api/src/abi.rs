@@ -1863,6 +1863,8 @@ pub struct ResourcesV1 {
     pub read: unsafe extern "C" fn(id: Str, out: Sink) -> bool,
     /// 0 before datapacks first load, then a new value after every load, `/reload` included.
     pub generation: unsafe extern "C" fn() -> u64,
+    /// Exclude this structure set from natural generation at world construction.
+    pub disable_structure_set: unsafe extern "C" fn(Reg, Str) -> i32,
 }
 
 pub const CONTAINERS: &str = "moddedmc:containers";
