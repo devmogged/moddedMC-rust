@@ -190,9 +190,8 @@ pub fn on_place(args: &OnPlaceArgs<'_>) -> BlockStateId {
 }
 
 pub fn placed(args: &PlacedArgs<'_>) {
-    if !args.notify
-        && properties(args.block, args.state_id)
-            .is_some_and(|(props, _)| props.half == DoubleBlockHalf::Lower)
+    if properties(args.block, args.state_id)
+        .is_some_and(|(props, _)| props.half == DoubleBlockHalf::Lower)
     {
         args.world
             .schedule_block_tick(args.block, *args.position, 1, TickPriority::Normal);

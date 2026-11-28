@@ -1,10 +1,12 @@
 //! Create 6.0.10 sliding and folding door states and shapes.
 
 use moddedmc_api::{
-    RegistrationError, Registry,
+    Pos, RegistrationError, Registry,
     block_physics::BlockPhysics,
-    content::{Block, BlockMaterial, Content, ShapeBox, State},
+    content::{Block, BlockMaterial, CollisionBox, Content, ShapeBox, State},
 };
+
+use crate::{collider::Collider, contraption::PaletteEntry, kinetics::offset};
 
 struct Family {
     path: &'static str,
@@ -51,6 +53,102 @@ const DOORS: [Family; 5] = [
         folds: false,
     },
 ];
+
+fn family(id: &str) -> Option<&'static Family> {
+    let path = id.strip_prefix("create:")?;
+    DOORS.iter().find(|family| family.path == path)
+}
+
+pub fn is_door(id: &str) -> bool {
+    family(id).is_some()
+}
+
+pub fn attaches_to(entry: &PaletteEntry, face: usize) -> bool {
+    is_door(&entry.name)
+        && (face == 1
+            || face == 0
+                && entry
+                    .properties
+                    .get("half")
+                    .is_some_and(|half| half == "lower"))
+}
+
+pub fn counterpart(entry: &PaletteEntry, pos: Pos) -> Option<Pos> {
+    let dy = match entry.properties.get("half")?.as_str() {
+        "lower" => 1,
+        "upper" => -1,
+        _ => return None,
+    };
+    Some(offset(pos, [0, dy, 0]))
+}
+
+pub fn pair_position(entry: &PaletteEntry, pos: Pos) -> Option<Pos> {
+    let clockwise = match entry.properties.get("facing")?.as_str() {
+        "north" => [1, 0, 0],
+        "east" => [0, 0, 1],
+        "south" => [-1, 0, 0],
+        "west" => [0, 0, -1],
+        _ => return None,
+    };
+    let side = match entry.properties.get("hinge")?.as_str() {
+        "left" => clockwise,
+        "right" => clockwise.map(|component| -component),
+        _ => return None,
+    };
+    Some(offset(pos, side))
+}
+
+pub fn is_pair(entry: &PaletteEntry, neighbor: &PaletteEntry) -> bool {
+    entry.name == neighbor.name
+        && entry.properties.get("half") == neighbor.properties.get("half")
+        && entry.properties.get("hinge") != neighbor.properties.get("hinge")
+        && entry.properties.get("facing") == neighbor.properties.get("facing")
+        && entry.properties.get("open") == neighbor.properties.get("open")
+}
+
+pub fn set_moving_state(entry: &mut PaletteEntry, open: bool) {
+    entry.properties.insert("open".into(), open.to_string());
+    entry.properties.insert("visible".into(), "false".into());
+}
+
+pub fn display_state(entry: &PaletteEntry) -> Option<u32> {
+    let mut display = entry.clone();
+    display
+        .properties
+        .insert("visible".into(), (!is_open(entry)?).to_string());
+    display.state()
+}
+
+pub fn is_open(entry: &PaletteEntry) -> Option<bool> {
+    entry.properties.get("open")?.parse().ok()
+}
+
+pub fn collider(entry: &PaletteEntry) -> Option<Collider> {
+    let family = family(&entry.name)?;
+    let facing = entry.properties.get("facing")?;
+    let direction = ["north", "east", "south", "west"]
+        .iter()
+        .position(|key| key == facing)?;
+    let shape = if is_open(entry)? {
+        opened_shape(
+            direction,
+            entry.properties.get("hinge")? == "right",
+            family.folds,
+        )
+    } else {
+        let (min, max) = match direction {
+            0 => ([0, 0, 13], [16, 16, 16]),
+            1 => ([0, 0, 0], [3, 16, 16]),
+            2 => ([0, 0, 0], [16, 16, 3]),
+            _ => ([13, 0, 0], [16, 16, 16]),
+        };
+        ShapeBox { min, max }
+    };
+    Some(Collider::from_shape(CollisionBox {
+        min: shape.min.map(|coordinate| f64::from(coordinate) / 16.0),
+        max: shape.max.map(|coordinate| f64::from(coordinate) / 16.0),
+    }))
+}
 
 fn opened_shape(facing: usize, right: bool, folds: bool) -> ShapeBox {
     // North-facing boxes from SlidingDoorShapes, rotated around the block center.

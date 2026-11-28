@@ -3,16 +3,13 @@ use moddedmc_api::{
     RegistrationError, Registry,
     block_physics::BlockPhysics,
     content::{Block, BlockMaterial, CollisionBox, Content, State},
-    interaction::UseBlock,
 };
 
 use crate::{
     DIRECTIONS,
     collider::Collider,
     contraption::PaletteEntry,
-    glue,
     kinetics::{face_axis, positive},
-    processing_recipes,
 };
 
 const THICKNESS: f64 = 3.0 / 16.0;
@@ -22,24 +19,6 @@ pub const GLASS: &str = "create:framed_glass_trapdoor";
 
 pub fn is_trapdoor(id: &str) -> bool {
     matches!(id, TRAIN | GLASS)
-}
-
-pub fn uses_glue(context: &UseBlock<'_>, content: Content) -> bool {
-    context.with_item
-        && content
-            .describe_state(context.state)
-            .is_some_and(|selector| {
-                selector
-                    .split_once('[')
-                    .is_some_and(|(block, _)| is_trapdoor(block))
-            })
-        && context
-            .stack
-            .read()
-            .and_then(|bytes| fastnbt::from_bytes::<fastnbt::Value>(&bytes).ok())
-            .as_ref()
-            .and_then(processing_recipes::item_id)
-            == Some(glue::ID)
 }
 
 pub fn toggle(entry: &PaletteEntry) -> Option<(PaletteEntry, Collider, bool)> {

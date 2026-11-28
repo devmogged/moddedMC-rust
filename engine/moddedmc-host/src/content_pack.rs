@@ -280,6 +280,7 @@ fn build_pack(
     }
     pack.scaffolding_catalog(blocks)?;
     pack.trapdoor_catalog(blocks)?;
+    pack.sliding_door_shapes(blocks)?;
     for (name, variants) in carrier_variants {
         if let Some(block) = Block::from_name(name) {
             pack.carrier_variants(block, variants)?;
@@ -974,6 +975,49 @@ impl Pack {
             self.missing = true;
             PLACEHOLDER
         }
+    }
+
+    fn sliding_door_shapes(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
+        let mut shapes = BTreeMap::new();
+        for block in blocks
+            .iter()
+            .filter_map(|assets| Block::from_name(&assets.id))
+        {
+            let carrier = block.default_state.id.vanilla_view().to_block();
+            if !crate::content_doors::CARRIERS
+                .iter()
+                .any(|(door, _)| *door == carrier)
+            {
+                continue;
+            }
+            for state in block.states {
+                if let Some(entry) = pumpkin_data::content::state(state.id.as_u16()) {
+                    shapes.entry(entry.carrier.as_u16()).or_insert_with(|| {
+                        entry
+                            .shape
+                            .iter()
+                            .map(|bounds| {
+                                [
+                                    bounds.min.x,
+                                    bounds.min.y,
+                                    bounds.min.z,
+                                    bounds.max.x,
+                                    bounds.max.y,
+                                    bounds.max.z,
+                                ]
+                            })
+                            .collect::<Vec<_>>()
+                    });
+                }
+            }
+        }
+        if !shapes.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/sliding_door_shapes.json",
+                &serde_json::to_value(shapes)?,
+            )?;
+        }
+        Ok(())
     }
 
     fn trapdoor_catalog(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {

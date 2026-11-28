@@ -185,3 +185,9 @@ Use Java 26.3 with the matching Fabric companion, the Saints Dragons server mod 
 - Put two Andesite Doors side by side with their hinges on the outside. Use one upper half and expect both doorways to open. Wire a lever at either height on either door and expect both doorways to follow redstone edges. Restart with the lever on and expect the doors to remain open.
 - Throw a wind charge at a single unpowered Train Door and expect it to toggle. Break the upper half with a pickaxe in Survival and expect both halves to disappear and one item to drop. Re-place it and sneak-use the wrench on the lower half. Expect one door in inventory.
 - Place vanilla Waxed Copper and Waxed Weathered Copper Doors beside the Create doors. Expect the vanilla doors to keep their copper models when they open and close. [Issue #66](https://github.com/devmogged/moddedMC-rust/issues/66)
+
+## Create mounted sliding doors and extended outlines
+
+- With the companion, open an Andesite Door. Aim at the part of its outline that extends into the neighboring cell and expect the crosshair to select the original door. Hold a solid block between the camera and the door and expect the nearer hit to win.
+- Make an opposing-hinge pair of Andesite Doors on an upward Mechanical Bearing. Glue the lower halves, start the bearing slowly, and use either half. Expect all four halves to open. Restart while it turns and expect the same open state. Stop the bearing and expect both doors to return with their open state and original hinges.
+- Stand at the edge of an open Train Door and walk into its neighboring cell. Expect the extended collision to follow the door. The animated panels and station control checks will follow those implementations. [Issue #66](https://github.com/devmogged/moddedMC-rust/issues/66)

@@ -22,8 +22,10 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -38,6 +40,7 @@ public final class Companion implements ClientModInitializer {
         private volatile byte[] creativeCatalog;
         private volatile Map<BlockState, ScaffoldingCatalog.Entry> scaffolding = Map.of();
         private volatile TrapdoorCatalog trapdoors = TrapdoorCatalog.EMPTY;
+        private volatile SlidingDoorShapes slidingDoors = SlidingDoorShapes.EMPTY;
 
         private Session(Protocol.Offer offer) {
             this.offer = offer;
@@ -85,7 +88,7 @@ public final class Companion implements ClientModInitializer {
 
     static boolean canUseBlockDisplays() {
         var current = session;
-        return current != null && !current.trapdoors.states().isEmpty()
+        return current != null && (!current.trapdoors.states().isEmpty() || !current.slidingDoors.states().isEmpty())
                 && (capabilities & Protocol.BLOCK_DISPLAY_USE) != 0;
     }
 
@@ -97,6 +100,22 @@ public final class Companion implements ClientModInitializer {
     public static ScaffoldingCatalog.Entry scaffold(BlockState state) {
         var current = session;
         return current == null ? null : current.scaffolding.get(state);
+    }
+
+    public static VoxelShape slidingDoorShape(BlockState state) {
+        var current = session;
+        return current == null || !(state.getBlock() instanceof DoorBlock) ? null : current.slidingDoors.shapes().get(state);
+    }
+
+    static boolean hasSlidingDoorShapes() {
+        var current = session;
+        return current != null && !current.slidingDoors.shapes().isEmpty();
+    }
+
+    static boolean isDisplayDoor(BlockState state) {
+        var current = session;
+        return current != null && (current.trapdoors.states().contains(state)
+                || current.slidingDoors.states().contains(state));
     }
 
     public static boolean isServerTrapdoor(BlockState state) {
@@ -130,6 +149,7 @@ public final class Companion implements ClientModInitializer {
         current.creativeCatalog = CreativeCatalog.load(local);
         current.scaffolding = ScaffoldingCatalog.load(local);
         current.trapdoors = TrapdoorCatalog.load(local);
+        current.slidingDoors = SlidingDoorShapes.load(local);
         LOGGER.info("Loaded verified moddedMC asset pack {}", current.offer.manifest());
         return local;
     }
