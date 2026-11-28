@@ -30,6 +30,7 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 mod addon_kinetics;
+mod analog_lever;
 mod arm;
 mod arm_display;
 mod attribute_filter;
@@ -42,6 +43,7 @@ mod belt_inventory;
 mod belt_movement;
 mod belt_tunnel;
 mod blaze_burner;
+mod brass_diodes;
 mod brass_tunnel;
 mod chain_drive;
 mod chassis;
@@ -54,6 +56,7 @@ mod crusher;
 mod decor;
 mod deployer;
 mod depot;
+mod desk_bell;
 mod directed_detector;
 mod display_model;
 mod drill;
@@ -61,6 +64,10 @@ mod elevator;
 mod fan;
 mod filtering;
 mod funnel;
+mod item_hatch;
+mod item_vault;
+mod large_bells;
+mod placard;
 mod redstone_link;
 // WS-2 Create fluids
 pub mod fluids;
@@ -216,6 +223,7 @@ impl Mod for Create {
         content.require_extension(WorldExtension::RedstoneConductor)?;
         content.require_extension(WorldExtension::PlayerActorBlockDrops)?;
         content.require_extension(WorldExtension::NeighborShapes)?;
+        content.require_extension(WorldExtension::ContentEntityTransaction)?;
         let _ = CONTENT.set(content);
         // WS-3: save-global Create railway data through the generic ABI.
         trains::require_saved()?;
@@ -246,7 +254,9 @@ impl Mod for Create {
         item_stacks.require_extension(stacks::StacksExtension::Fuel)?;
         let _ = STACKS.set(item_stacks);
         let _ = CRAFTING.set(crafting::require()?);
-        let _ = ITEM_INPUT.set(item_input::require()?);
+        let item_input = item_input::require()?;
+        item_input.require_output()?;
+        let _ = ITEM_INPUT.set(item_input);
         let _ = DISPLAYS.set(stacks::require_displays()?);
         let _ = BLOCK_DISPLAYS.set(block_displays::require()?);
         let _ = CONTAINERS.set(containers::require()?);
@@ -337,13 +347,34 @@ impl Mod for Create {
         threshold_switch::register(*content, registry)?;
         content_observer::register(*content, registry)?;
         redstone_link::register(*content, registry)?;
+        analog_lever::register(*content, registry)?;
+        brass_diodes::register(*content, registry)?;
+        desk_bell::register(*content, registry)?;
+        large_bells::register(*content, registry)?;
+        item_vault::register(*content, registry)?;
+        item_hatch::register(*content, registry)?;
+        placard::register(*content, registry)?;
         ITEM_INPUT
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
             .register(
                 registry,
-                &[crafter::ID, belt_tunnel::ID, belt_tunnel::BRASS],
+                &[
+                    crafter::ID,
+                    belt_tunnel::ID,
+                    belt_tunnel::BRASS,
+                    item_vault::ID,
+                ],
                 receive_item,
+            )?;
+        ITEM_INPUT
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .register_output(
+                registry,
+                item_vault::ID,
+                item_vault::HOST_OUTPUT_SLOTS,
+                item_vault::extract,
             )?;
         depot::register(*content, registry)?;
         deployer::register(*content, registry)?;
@@ -980,6 +1011,13 @@ struct StateIds {
     switches: HashMap<u32, threshold_switch::SwitchState>,
     observers: HashMap<u32, content_observer::ObserverState>,
     links: HashMap<u32, redstone_link::LinkState>,
+    analog_levers: HashMap<u32, analog_lever::Mount>,
+    brass_diodes: HashMap<u32, brass_diodes::Diode>,
+    desk_bells: HashMap<u32, desk_bell::Bell>,
+    large_bells: HashMap<u32, large_bells::Bell>,
+    vaults: HashMap<u32, item_vault::Vault>,
+    hatches: HashMap<u32, item_hatch::Hatch>,
+    placards: HashMap<u32, placard::Placard>,
     crusher_controllers: HashMap<u32, (u8, bool)>,
     by_id: HashMap<u32, KnownState>,
     by_selector: HashMap<String, u32>,
@@ -1140,6 +1178,13 @@ fn states() -> Option<&'static StateIds> {
         threshold_switch::add_states(content, &mut ids);
         content_observer::add_states(content, &mut ids);
         redstone_link::add_states(content, &mut ids);
+        analog_lever::add_states(content, &mut ids);
+        brass_diodes::add_states(content, &mut ids);
+        desk_bell::add_states(content, &mut ids);
+        large_bells::add_states(content, &mut ids);
+        item_vault::add_states(content, &mut ids);
+        item_hatch::add_states(content, &mut ids);
+        placard::add_states(content, &mut ids);
         ids.add(content, fluids::item_drain::ID, "", None);
         chute::add_states(content, &mut ids);
         funnel::add_states(content, &mut ids);
@@ -1240,6 +1285,27 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
     let states = states()?;
     if states.links.contains_key(&args.state) {
         return redstone_link::place(&args, states);
+    }
+    if states.analog_levers.contains_key(&args.state) {
+        return analog_lever::place(args);
+    }
+    if states.desk_bells.contains_key(&args.state) {
+        return desk_bell::place(args);
+    }
+    if let Some(&bell) = states.large_bells.get(&args.state) {
+        return large_bells::place(args, bell);
+    }
+    if states.vaults.contains_key(&args.state) {
+        return item_vault::place(args);
+    }
+    if states.hatches.contains_key(&args.state) {
+        return item_hatch::place(args);
+    }
+    if states.placards.contains_key(&args.state) {
+        return placard::place(args);
+    }
+    if let Some(&diode) = states.brass_diodes.get(&args.state) {
+        return brass_diodes::place(&args, diode);
     }
     if states.observers.contains_key(&args.state) {
         return content_observer::place(&args, states);
@@ -1939,6 +2005,36 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             {
                 redstone_link::event(world, states, &mut kinetics.redstone_links, event);
             }
+            if states.analog_levers.contains_key(&event.state)
+                || states.analog_levers.contains_key(&event.previous)
+            {
+                analog_lever::event(world, states, &mut kinetics.analog_lever_visuals, event);
+            }
+            if states.brass_diodes.contains_key(&event.state)
+                || states.brass_diodes.contains_key(&event.previous)
+            {
+                brass_diodes::event(world, states, &mut kinetics.brass_diodes, event);
+            }
+            if states.desk_bells.contains_key(&event.state)
+                || states.desk_bells.contains_key(&event.previous)
+            {
+                desk_bell::event(world, states, &mut kinetics.desk_bells, event);
+            }
+            if states.large_bells.contains_key(&event.state)
+                || states.large_bells.contains_key(&event.previous)
+            {
+                large_bells::event(world, states, &mut kinetics.large_bells, event);
+            }
+            if states.placards.contains_key(&event.state)
+                || states.placards.contains_key(&event.previous)
+            {
+                placard::event(world, states, &mut kinetics.placards, event);
+            }
+            if states.hatches.contains_key(&event.state)
+                || states.hatches.contains_key(&event.previous)
+            {
+                item_hatch::event(world, states, &mut kinetics.hatches, event);
+            }
             if states.switches.contains_key(&event.state)
                 || states.switches.contains_key(&event.previous)
             {
@@ -2183,6 +2279,13 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         funnel::tick(world, kinetics);
         content_observer::tick(world, states, kinetics);
         redstone_link::tick(world, states, &mut kinetics.redstone_links);
+        analog_lever::tick(world, states, &mut kinetics.analog_lever_visuals, time);
+        brass_diodes::tick(world, states, &mut kinetics.brass_diodes);
+        desk_bell::tick(world, states, &mut kinetics.desk_bells);
+        large_bells::tick(world, states, &mut kinetics.large_bells, time);
+        kinetics.vaults.tick(world, states, events, time);
+        placard::tick(world, states, &mut kinetics.placards);
+        item_hatch::tick(world, states, &mut kinetics.hatches);
         funnel::pull_from_depots(world, kinetics);
         depot::tick(world, kinetics);
         fan::tick(world, kinetics);
@@ -2196,6 +2299,14 @@ fn redstone_signal(query: &interaction::RedstoneQuery<'_>) -> u8 {
         content_observer::signal(*state, query)
     } else if let Some(state) = states().and_then(|states| states.links.get(&query.state)) {
         redstone_link::signal(*state, query)
+    } else if let Some(mount) = states().and_then(|states| states.analog_levers.get(&query.state)) {
+        analog_lever::signal(*mount, query)
+    } else if let Some(diode) = states().and_then(|states| states.brass_diodes.get(&query.state)) {
+        brass_diodes::signal(*diode, query)
+    } else if let Some(bell) = states().and_then(|states| states.desk_bells.get(&query.state)) {
+        desk_bell::signal(*bell, query)
+    } else if let Some(placard) = states().and_then(|states| states.placards.get(&query.state)) {
+        placard::signal(*placard, query)
     } else if states().is_some_and(|states| states.switches.contains_key(&query.state)) {
         threshold_switch::signal(query)
     } else {
@@ -2208,6 +2319,14 @@ fn redstone_connects(state: u32, direction: u8) -> bool {
         content_observer::connects(*observer, direction)
     } else if let Some(link) = states().and_then(|states| states.links.get(&state)) {
         redstone_link::connects(*link)
+    } else if states().is_some_and(|states| states.analog_levers.contains_key(&state)) {
+        direction < 6
+    } else if let Some(diode) = states().and_then(|states| states.brass_diodes.get(&state)) {
+        brass_diodes::connects(*diode, direction)
+    } else if states().is_some_and(|states| {
+        states.desk_bells.contains_key(&state) || states.placards.contains_key(&state)
+    }) {
+        direction < 6
     } else {
         threshold_switch::connects(state, direction) || elevator::connects(state, direction)
     }
@@ -2224,6 +2343,9 @@ fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
 fn content_replaced(world: World<'_>, event: &ContentEvent) {
     fluids::tank_connectivity::replaced(world, event);
     basin::replaced(world, event);
+    item_vault::replaced(world, event);
+    placard::replaced(world, event);
+    item_hatch::replaced(world, event);
 }
 
 fn player_will_destroy(context: &moddedmc_api::interaction::PlayerWillDestroy<'_>) {
@@ -2273,7 +2395,9 @@ fn validate_kinetic_placement(context: &UseOnBlock<'_>) -> UseResult {
 }
 
 fn receive_item(offer: item_input::Offer<'_>) -> u32 {
-    if states().is_some_and(|states| states.tunnels.contains_key(&offer.state)) {
+    if states().is_some_and(|states| states.vaults.contains_key(&offer.state)) {
+        item_vault::receive(offer)
+    } else if states().is_some_and(|states| states.tunnels.contains_key(&offer.state)) {
         belt_tunnel::receive_item(offer)
     } else {
         crafter::receive_item(offer)
@@ -2396,6 +2520,34 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         if let Some(&state) = states.links.get(&context.state) {
             return with_world(context.world, |kinetics| {
                 redstone_link::use_block(context, states, state, &mut kinetics.redstone_links)
+            });
+        }
+        if states.analog_levers.contains_key(&context.state) {
+            return analog_lever::use_block(context);
+        }
+        if let Some(&diode) = states.brass_diodes.get(&context.state)
+            && let Some(result) = brass_diodes::use_block(context, diode)
+        {
+            return result;
+        }
+        if let Some(&bell) = states.desk_bells.get(&context.state) {
+            return with_world(context.world, |kinetics| {
+                desk_bell::use_block(context, bell, &mut kinetics.desk_bells)
+            });
+        }
+        if let Some(&bell) = states.large_bells.get(&context.state) {
+            return with_world(context.world, |kinetics| {
+                large_bells::use_block(context, bell, &mut kinetics.large_bells)
+            });
+        }
+        if let Some(&placard) = states.placards.get(&context.state) {
+            return with_world(context.world, |kinetics| {
+                placard::use_block(context, placard, &mut kinetics.placards)
+            });
+        }
+        if let Some(&hatch) = states.hatches.get(&context.state) {
+            return with_world(context.world, |kinetics| {
+                item_hatch::use_block(context, hatch, &mut kinetics.hatches)
             });
         }
         if let Some(&state) = states.observers.get(&context.state) {

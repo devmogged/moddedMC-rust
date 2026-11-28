@@ -171,6 +171,22 @@ Use Java 26.3 with the matching Fabric companion, the Saints Dragons server mod 
 - Sneak-click a link with an empty hand and expect the mode to toggle. Hold a Linked Controller and expect a click on a slot not to set the frequency.
 - Break the block a link hangs on and expect the link to drop as an item. Rejoin after a restart and expect the frequency items, mode and output to look the same.
 
+## Create Analog Lever ([issue #71](https://github.com/devmogged/moddedMC-rust/issues/71))
+
+- Place an Analog Lever on a floor, wall and ceiling. Expect the released base orientation and a lever handle that reflects the output strength. Click fifteen times and expect strength 15; sneak-click to return to zero. The redstone output should update fifteen ticks after the last change, and the clicked lever should retain its value across restart.
+- Connect wire and a lamp through its supporting block. Expect the wire's analog level and the lamp's strong-power response to match Create. Remove the support and expect one lever item to drop. The dynamic handle and click particles need client verification; indicator tint, ambient particles and goggles text remain missing.
+
+## Create brass diodes ([issue #71](https://github.com/devmogged/moddedMC-rust/issues/71))
+
+- Place each pulse diode with its input facing a redstone source. Expect the Pulse Repeater to produce a short pulse after its delay, the Pulse Extender to hold output after input falls, and the Pulse Timer to pulse periodically until input inhibits it. Right-click to invert output. Check directional models and restart persistence. The scroll-value controls and clipboard integration remain missing.
+
+## Create storage and bells ([issue #71](https://github.com/devmogged/moddedMC-rust/issues/71))
+
+- Place three Item Vaults along the same axis. Expect their casing to join and end faces to match the release. Fill through a hopper at one end and extract through another at the opposite end. Break the middle member and expect the remaining inventories to stay with their physical members. Check the larger 2x2 and 3x3 vaults separately; the current host output slot limit is 256.
+- Put an Item Hatch on a chest, configure its filter using an iron ingot and use its opening with a matching stack. Expect the filter icon and opening animation to face the player, a partial deposit to leave the remainder in hand, and the filter to survive restart. Sneaking bulk deposit is still missing.
+- Place a Placard on a floor, wall and ceiling. Insert one damaged item, then probe with an exact match and a different damage value. Expect only the exact match to pulse redstone without consuming the probe. Check displayed item orientation and removal on break; left-click retrieval is still missing.
+- Place a Desk Bell on each supported face, ring it by hand and expect a twenty-tick redstone pulse, sound and motion. Place a Peculiar Bell and a Haunted Bell on floor, wall and ceiling mounts; strike across the released axis, trigger with redstone, and check the swinging bell and sound. Strike the Haunted Bell twice in quick succession and expect its recharge to prevent the second ring. Place soul fire below a Peculiar Bell and check that it converts without changing its attachment. Check haunted bell effects and animations against the original client; mounted behavior remains open.
+
 ## Create sneak-wrench pickup ([issue #65](https://github.com/devmogged/moddedMC-rust/issues/65))
 
 - In Survival, sneak-use a wrench on a Shaft, Gearbox, Mechanical Press, Redstone Link, White Sail and Fluid Pipe. Expect each block to vanish with the wrench removal sound and its item to go into your inventory, with no item entity on the ground. Repeat in Creative and expect the block removed and no item given. Sneak-use the wrench on stone and expect nothing to happen.
