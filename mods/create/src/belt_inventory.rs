@@ -34,6 +34,9 @@ const FIXED: u8 = 8;
 const DISPLAY_INTERPOLATION: i32 = 2;
 /// Save moving items' positions this often even when nothing else changed.
 const SAVE_INTERVAL: u32 = 20;
+/// The host's custom block entity write limit is 64 KiB. Leave room for the
+/// surrounding kinetic fields and for movement/processing metadata added later.
+const MAX_INVENTORY_BYTES: usize = 60 * 1024;
 
 /// `TransportedItemStack`, with its NBT field names.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -354,6 +357,13 @@ impl BeltInventory {
             captured.insert(stack);
         }
         captured
+    }
+
+    /// Include queued insertions: they are saved even before the next belt tick.
+    fn can_accept(&self, stack: &TransportedItemStack) -> bool {
+        let mut candidate = self.captured();
+        candidate.insert(stack.clone());
+        fastnbt::to_bytes(&candidate).is_ok_and(|bytes| bytes.len() <= MAX_INVENTORY_BYTES)
     }
 
     /// `canInsertAtFromSide`. `facing` is the controller's movement facing.
@@ -790,14 +800,19 @@ pub fn insert_into_segment(
         return 0;
     }
     let accepted = count(&stack.item).min(stack.max_count());
-    if accepted > 0 && !simulate {
+    if accepted > 0 {
         let mut new_stack = TransportedItemStack::new(with_count(&stack.item, accepted));
         new_stack.in_segment = index;
         new_stack.pos =
             index as f32 + 0.5 + if inventory.positive_order { -1.0 } else { 1.0 } / 16.0;
         new_stack.prev_pos = new_stack.pos;
-        inventory.to_insert.push(new_stack);
-        be.dirty = true;
+        if !inventory.can_accept(&new_stack) {
+            return 0;
+        }
+        if !simulate {
+            inventory.to_insert.push(new_stack);
+            be.dirty = true;
+        }
     }
     accepted
 }
@@ -953,9 +968,6 @@ pub fn try_inserting_from_side(
     if !inventory.can_insert_at_from_side(index, side, chain.movement_facing()) {
         return false;
     }
-    if simulate {
-        return true;
-    }
     let mut stack = stack.clone();
     stack.pos = index as f32 + 0.5 - direction_aware.signum() / 16.0;
     if facing != side {
@@ -980,6 +992,12 @@ pub fn try_inserting_from_side(
     stack.in_segment = index;
     stack.in_direction = i32::from(side);
     stack.prev_pos = stack.pos;
+    if !inventory.can_accept(&stack) {
+        return false;
+    }
+    if simulate {
+        return true;
+    }
     inventory.to_insert.push(stack);
     be.dirty = true;
     true
@@ -1091,6 +1109,9 @@ pub fn entity_inside(kinetics: &mut Kinetics, pos: Pos, entity: Entity<'_>, moti
     let toward = if inventory.positive_order { -1.0 } else { 1.0 };
     stack.pos = index as f32 + 0.5 + toward / 16.0;
     stack.prev_pos = stack.pos;
+    if !inventory.can_accept(&stack) {
+        return;
+    }
     inventory.to_insert.push(stack);
     be.dirty = true;
     if remainder == 0 {
@@ -1336,4 +1357,36 @@ pub fn use_item_on(kinetics: &mut Kinetics, context: &mut UseBlock<'_>) -> Block
         }
     }
     BlockUseResult::TryEmptyHand
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stack_with_component(size: usize) -> TransportedItemStack {
+        TransportedItemStack::new(Value::Compound(
+            [
+                ("id".into(), Value::String("minecraft:stone".into())),
+                ("count".into(), Value::Int(1)),
+                (
+                    "components".into(),
+                    Value::ByteArray(fastnbt::ByteArray::new(vec![1; size])),
+                ),
+            ]
+            .into(),
+        ))
+    }
+
+    #[test]
+    fn admission_counts_queued_items_and_rejects_oversize_stacks() {
+        let mut inventory = BeltInventory::default();
+        let item = stack_with_component(32 * 1024);
+        assert!(inventory.can_accept(&item));
+        inventory.to_insert.push(item.clone());
+        assert!(!inventory.can_accept(&item));
+        assert!(!inventory.can_accept(&stack_with_component(64 * 1024)));
+        assert!(inventory.can_accept(&stack_with_component(8)));
+        assert_eq!(inventory.to_insert.len(), 1);
+        assert!(inventory.items.is_empty());
+    }
 }

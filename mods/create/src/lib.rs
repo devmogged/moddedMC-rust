@@ -2655,9 +2655,10 @@ fn turntable_entity_inside(world: World<'_>, pos: Pos, entity: Entity<'_>) {
 
 /// Save changed block entities and show their speed (`getSpeed`, zero when overstressed).
 fn flush(world: World<'_>, kinetics: &mut Kinetics) {
-    for (pos, be) in kinetics.drain_dirty() {
+    for (pos, be) in kinetics.dirty_snapshots() {
         if be.addon.is_some() {
-            addon_kinetics::flush(world, kinetics, pos, &be);
+            let saved = addon_kinetics::flush(world, pos, &be);
+            kinetics.finish_save(pos, saved);
             continue;
         }
         let mut data = save(pos, &be);
@@ -2666,16 +2667,19 @@ fn flush(world: World<'_>, kinetics: &mut Kinetics) {
         {
             data.covered = Some(belt_casing::display(world, pos, &be, kinetics, states));
         }
-        if matches!(be.kind, Kind::HosePulley(_)) {
-            fluids::hose_pulley::save_kinetics(world, pos, &data);
-        } else if let Ok(bytes) = fastnbt::to_bytes(&data) {
-            let _ = world.set_entity(pos, &bytes);
-        }
+        let saved = if matches!(be.kind, Kind::HosePulley(_)) {
+            fluids::hose_pulley::save_kinetics(world, pos, &data)
+        } else {
+            fastnbt::to_bytes(&data).is_ok_and(|bytes| world.set_entity(pos, &bytes))
+        };
+        kinetics.finish_save(pos, saved);
         let rpm = if matches!(be.kind, Kind::Crafter(_)) {
             0.0
         } else {
             be.get_speed()
         };
+        // Rotation is best-effort: the host returns false for blocks without a rotating
+        // model (e.g. middle belt segments). It must not keep a successful save dirty.
         let _ = world.rotate(pos, be.kind.axis(), rpm);
     }
 }
