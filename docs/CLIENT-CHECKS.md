@@ -202,3 +202,7 @@ Use Java 26.3 with the matching Fabric companion, the Saints Dragons server mod 
 ## Create: New Age machine and thermal draft (issue #68)
 
 Pending until the combined server can start: compare released models/orientations and collision for coils, brushes, each motor and extension, energisers, pipes, heater, Stirling engine, reactor rod/vent/fuel acceptor, casing/glass, ores and corium. Check powered rotation sign, magnet-dependent generation, wire delivery, motor redstone and extension scroll controls, energiser head animation and actual held-stack conversion, heat transport and boiler use. Check reactor active lighting, fuel insertion/extraction, shielded/unshielded radiation, active break/explosion and corium falling/solidification. Compare solar in partial shade/day/night/weather and all 384 pump states after implementation. The coil model is currently an approximation; client visuals and omitted behaviors are not verified by unit tests.
+
+## Standalone Fabric companion (`8b75fdad`)
+
+- Create a clean Minecraft Java 26.3 profile with Fabric Loader 0.20.1 and the packaged companion as its only mod. Start the profile and expect it to reach the main menu. Join a server running Create, accept the server pack, and open Creative inventory. Expect a Server Mods tab populated with the server's registered items. [Issue #53](https://github.com/devmogged/moddedMC-rust/issues/53)
