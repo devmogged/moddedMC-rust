@@ -48,7 +48,7 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "25"
@@ -64,6 +64,9 @@ jobs:
           $conf = Get-Content app/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
           $conf.version = $version
           $conf | ConvertTo-Json -Depth 20 | Set-Content -Encoding utf8 app/src-tauri/tauri.conf.json
+          # The app restarts an older running agent by comparing its reported version with the tag.
+          $agent = (Get-Content agent/Cargo.toml -Raw) -replace '(?m)^version = ".*"', "version = `"$version`""
+          Set-Content -NoNewline -Encoding utf8NoBOM agent/Cargo.toml $agent
 
       - name: Build the server
         working-directory: engine
