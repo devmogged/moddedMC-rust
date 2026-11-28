@@ -84,6 +84,27 @@ pub fn require_storage() -> Result<MobStorage, InterfaceUnavailable> {
     unsafe { crate::require_interface(abi::MOB_STORAGE, 1) }.map(MobStorage)
 }
 
+#[derive(Clone, Copy)]
+pub struct MobTransfer(&'static abi::MobStorageV1Transfer);
+
+pub fn require_transfer() -> Result<MobTransfer, InterfaceUnavailable> {
+    // SAFETY: this is the published extended mob storage table.
+    unsafe { crate::require_interface(abi::MOB_STORAGE, 1) }.map(MobTransfer)
+}
+
+impl MobTransfer {
+    pub fn transfer(
+        self,
+        mob: Entity<'_>,
+        destination: World<'_>,
+        position: [f64; 3],
+    ) -> Option<i32> {
+        // SAFETY: both handles are borrowed for this synchronous call.
+        let id = unsafe { (self.0.transfer)(mob.raw(), destination.raw(), abi::Vec3(position)) };
+        (id >= 0).then_some(id)
+    }
+}
+
 impl MobStorage {
     pub fn save(self, mob: Entity<'_>) -> Option<Vec<u8>> {
         let mut bytes = Vec::new();
@@ -201,6 +222,11 @@ pub enum MobsExtension {
     RaidContext,
     /// Native swept custom projectile movement and direct/causing damage sources.
     ControlledProjectiles,
+    ProjectileImpacts,
+    EffectProjectiles,
+    BeamWires,
+    MultipartRegions,
+    SuccessfulSpawns,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -208,6 +234,46 @@ pub enum ProjectileStep {
     Miss([f64; 3]),
     Block([f64; 3]),
     Entity([f64; 3]),
+}
+
+/// Borrowed collision information before native impact effects run.
+pub struct ProjectileImpact<'a> {
+    pub world: World<'a>,
+    pub projectile: Entity<'a>,
+    pub target: Option<Entity<'a>>,
+    pub block: Option<abi::Pos>,
+    pub position: [f64; 3],
+    pub world_border: bool,
+}
+pub type ProjectileImpactHandler = fn(ProjectileImpact<'_>) -> bool;
+static PROJECTILE_IMPACT: OnceLock<ProjectileImpactHandler> = OnceLock::new();
+
+unsafe extern "C" fn projectile_impact(
+    world: abi::WorldRef,
+    projectile: abi::EntityRef,
+    target: abi::EntityRef,
+    block: *const abi::Pos,
+    position: abi::Vec3,
+    world_border: bool,
+) -> bool {
+    guard("projectile impact", false, || {
+        let (Some(handler), Some(world), Some(projectile)) = (
+            PROJECTILE_IMPACT.get(),
+            World::borrowed(world),
+            Entity::borrowed(projectile),
+        ) else {
+            return false;
+        };
+        handler(ProjectileImpact {
+            world,
+            projectile,
+            target: Entity::borrowed(target),
+            // SAFETY: optional position is borrowed for the synchronous callback.
+            block: unsafe { block.as_ref() }.copied(),
+            position: position.0,
+            world_border,
+        })
+    })
 }
 
 #[cfg(test)]
@@ -350,6 +416,33 @@ pub type SpawnRule = fn(world: World<'_>, spawn: &SpawnCheck<'_>) -> bool;
 
 static SPAWN_RULE: OnceLock<SpawnRule> = OnceLock::new();
 
+/// Successful natural spawn; return true to mark the group claimed.
+pub type SpawnedHandler = fn(World<'_>, Entity<'_>, u8, u64, bool) -> bool;
+static SPAWNED: Mutex<BTreeMap<String, SpawnedHandler>> = Mutex::new(BTreeMap::new());
+
+unsafe extern "C" fn spawned(
+    world: abi::WorldRef,
+    mob: abi::EntityRef,
+    reason: u8,
+    group: u64,
+    claimed: bool,
+) -> bool {
+    guard("successful spawn", false, || {
+        let (Some(world), Some(mob)) = (World::borrowed(world), Entity::borrowed(mob)) else {
+            return false;
+        };
+        let Some(kind) = require().ok().and_then(|mobs| mobs.kind(mob)) else {
+            return false;
+        };
+        let handler = SPAWNED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(kind)
+            .copied();
+        handler.is_some_and(|handler| handler(world, mob, reason, group, claimed))
+    })
+}
+
 unsafe extern "C" fn spawn_rule(world: abi::WorldRef, check: *const abi::SpawnCheck) -> bool {
     guard("spawn rule", false, || {
         // SAFETY: the host passes a live check for this call.
@@ -482,6 +575,26 @@ impl Mobs {
             MobsExtension::ControlledProjectiles => (
                 std::mem::offset_of!(abi::MobsV1, hurt_from),
                 "moddedmc:mobs.controlled_projectiles",
+            ),
+            MobsExtension::ProjectileImpacts => (
+                std::mem::offset_of!(abi::MobsV1, on_projectile_impact),
+                "moddedmc:mobs.projectile_impacts",
+            ),
+            MobsExtension::EffectProjectiles => (
+                std::mem::offset_of!(abi::MobsV1, step_effect_projectile),
+                "moddedmc:mobs.effect_projectiles",
+            ),
+            MobsExtension::BeamWires => (
+                std::mem::offset_of!(abi::MobsV1, power_beam_wires),
+                "moddedmc:mobs.beam_wires",
+            ),
+            MobsExtension::MultipartRegions => (
+                std::mem::offset_of!(abi::MobsV1, set_multipart_regions),
+                "moddedmc:mobs.multipart_regions",
+            ),
+            MobsExtension::SuccessfulSpawns => (
+                std::mem::offset_of!(abi::MobsV1, on_spawned),
+                "moddedmc:mobs.successful_spawns",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -660,6 +773,102 @@ impl Mobs {
         }
     }
 
+    /// Return true from the callback to prevent the native impact.
+    pub fn on_projectile_impact(
+        self,
+        reg: &mut Registry<'_>,
+        handler: ProjectileImpactHandler,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, on_projectile_impact))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        PROJECTILE_IMPACT
+            .set(handler)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: registration is active and field size was checked.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_projectile_impact).read())(reg.reg, projectile_impact)
+        })
+    }
+
+    /// Sweep an actor against blocks and living targets without running vanilla effects.
+    pub fn step_effect_projectile<F: Fn(Entity<'_>) -> bool>(
+        self,
+        projectile: Entity<'_>,
+        velocity: [f64; 3],
+        margin: f64,
+        block_first: bool,
+        filter: F,
+    ) -> Option<ProjectileStep> {
+        use std::ffi::c_void;
+        unsafe extern "C" fn accept<F: Fn(Entity<'_>) -> bool>(
+            context: *const c_void,
+            raw: abi::EntityRef,
+        ) -> bool {
+            // SAFETY: filter is borrowed for the synchronous host call.
+            let filter = unsafe { &*context.cast::<F>() };
+            guard("effect projectile filter", false, || {
+                Entity::borrowed(raw).is_some_and(filter)
+            })
+        }
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, step_effect_projectile))?;
+        let mut out = abi::Vec3([0.0; 3]);
+        // SAFETY: field size checked and all handles and context are borrowed.
+        let result = unsafe {
+            ((&raw const (*api).step_effect_projectile).read())(
+                projectile.raw(),
+                abi::Vec3(velocity),
+                margin,
+                block_first,
+                (&raw const filter).cast(),
+                accept::<F>,
+                &raw mut out,
+            )
+        };
+        match result {
+            0 => Some(ProjectileStep::Miss(out.0)),
+            1 => Some(ProjectileStep::Block(out.0)),
+            2 => Some(ProjectileStep::Entity(out.0)),
+            _ => None,
+        }
+    }
+
+    /// Renew this source's transient wire power. Empty positions release its wires.
+    pub fn power_beam_wires(
+        self,
+        world: World<'_>,
+        source: Entity<'_>,
+        wires: &[abi::Pos],
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, power_beam_wires))
+        else {
+            return false;
+        };
+        // SAFETY: the world, source and positions are borrowed for the call.
+        unsafe {
+            ((&raw const (*api).power_beam_wires).read())(
+                world.raw(),
+                source.raw(),
+                wires.as_ptr(),
+                wires.len(),
+            )
+        }
+    }
+
+    /// Replace origin-relative world-axis-aligned melee regions. Empty restores vanilla targeting.
+    pub fn set_multipart_regions(self, mob: Entity<'_>, regions: &[abi::MultipartRegion]) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobsV1, set_multipart_regions)) else {
+            return false;
+        };
+        // SAFETY: the mob and slice are borrowed for this synchronous call.
+        unsafe { ((&raw const (*api).set_multipart_regions).read())(mob.raw(), regions.as_ptr(), regions.len()) }
+    }
+
     /// Apply damage using separate direct and causing source entities.
     pub fn hurt_from(
         self,
@@ -800,6 +1009,36 @@ impl Mobs {
             callbacks.remove(kind);
         }
         registered
+    }
+
+    /// Hear a successfully inserted natural or chunk-generation mob of this kind.
+    pub fn on_spawned(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        handler: SpawnedHandler,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobsV1, on_spawned)) else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        {
+            let mut handlers = SPAWNED.lock().unwrap_or_else(PoisonError::into_inner);
+            if handlers.contains_key(kind) {
+                return Err(RegistrationError::DuplicateId);
+            }
+            handlers.insert(kind.to_owned(), handler);
+        }
+        // SAFETY: registration is live and the trampoline is static.
+        let result = RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_spawned).read())(reg.reg, s(kind), spawned)
+        });
+        if result.is_err() {
+            SPAWNED
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(kind);
+        }
+        result
     }
 
     /// Hear the closing of a trade screen opened by this mob kind.

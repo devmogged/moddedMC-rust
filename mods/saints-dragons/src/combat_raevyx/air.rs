@@ -1,0 +1,703 @@
+//! Raevyx's committed aerial runs, orbit, beam alignment and flyby egress.
+use super::{Attack, State, learning};
+use crate::{
+    ENTITIES,
+    ai::random,
+    combat::air as f,
+    flight::{add, offset},
+    hunt,
+};
+use moddedmc_api::{
+    content::World,
+    entities::{Entity, EntityView},
+    tick_count,
+};
+use std::{
+    collections::HashMap,
+    sync::{Mutex, PoisonError},
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Phase {
+    Chase,
+    Orbit,
+    BeamSetup,
+    MeleeCommit,
+    MeleeStrike,
+    BeamPass,
+    RoarPass,
+    Breakaway,
+}
+
+struct Course {
+    target: i32,
+    phase: Phase,
+    since: u64,
+    side: f64,
+    height: f64,
+    pass_height: f64,
+    route: Option<f::Point>,
+    anchor: f::Point,
+    intercept: f::Point,
+    run: f::Point,
+    last: f::Point,
+    last_velocity: f::Point,
+    blocked: u8,
+    contained: u8,
+    aligned: u8,
+    next_beam: u64,
+    next_roar: u64,
+    next_roar_roll: u64,
+    next_water_bite: u64,
+    water_until: u64,
+    make_space: bool,
+}
+
+impl Course {
+    fn new(
+        target: i32,
+        view: EntityView,
+        tv: EntityView,
+        center: f::Point,
+        now: u64,
+        wet: bool,
+    ) -> Self {
+        let phase = if !view.on_ground && tv.on_ground && !wet {
+            Phase::Orbit
+        } else {
+            Phase::Chase
+        };
+        Self {
+            target,
+            phase,
+            since: now,
+            side: if random(2) == 0 { -1.0 } else { 1.0 },
+            height: 22.0 + random(12001) as f64 / 1000.0,
+            pass_height: random(6001) as f64 / 1000.0 - 3.0,
+            route: None,
+            anchor: center,
+            intercept: center,
+            run: f::forward(view.yaw),
+            last: center,
+            last_velocity: [0.0; 3],
+            blocked: 0,
+            contained: 0,
+            aligned: 0,
+            next_beam: 0,
+            next_roar: 0,
+            next_roar_roll: 0,
+            next_water_bite: now + 200,
+            water_until: if wet { now + 10 } else { 0 },
+            make_space: false,
+        }
+    }
+    fn enter(&mut self, phase: Phase, now: u64) {
+        self.phase = phase;
+        self.since = now;
+        self.route = None;
+        self.blocked = 0;
+        self.contained = 0;
+        self.aligned = 0;
+    }
+    fn ground_height(
+        &self,
+        world: World<'_>,
+        mob: Entity<'_>,
+        view: EntityView,
+        p: f::Point,
+        y: f64,
+    ) -> f::Point {
+        let Some(body) = mob.body() else {
+            return p;
+        };
+        // Do not place a ground attack lane over a ceiling in the current column.
+        let ceiling = (1..=36)
+            .find(|&dy| !crate::flight::clear_body(world, body, [0.0, f64::from(dy), 0.0]))
+            .map_or(y, |dy| y.min(view.position[1] + f64::from(dy) - 2.0));
+        [p[0], ceiling, p[2]]
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn escape(
+        &mut self,
+        world: World<'_>,
+        mob: Entity<'_>,
+        view: EntityView,
+        feet: f::Point,
+        target_air: bool,
+        surface: bool,
+        from: f::Point,
+        now: u64,
+    ) {
+        let run = f::horizontal(self.run, f::forward(view.yaw));
+        let mut dest = add(
+            add(from, f::scale(run, 30.0)),
+            f::scale(f::side(run), self.side * 6.0),
+        );
+        if target_air {
+            dest[1] = feet[1] + (view.position[1] - feet[1]).clamp(-4.0, 4.0);
+        } else {
+            dest = self.ground_height(
+                world,
+                mob,
+                view,
+                dest,
+                feet[1] + if surface { 10.0 } else { self.height },
+            );
+        }
+        self.enter(Phase::Breakaway, now);
+        self.route = f::fit(world, mob, view, dest).or(Some(dest));
+    }
+}
+
+static COURSES: Mutex<Option<HashMap<i32, Course>>> = Mutex::new(None);
+#[derive(Clone, Copy)]
+pub(super) enum Control {
+    Ground,
+    Flying(Option<Attack>),
+}
+pub(super) fn reset(mob: Entity<'_>) {
+    let old = COURSES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_or_insert_default()
+        .remove(&mob.id());
+    if old.is_some() {
+        f::stop(mob);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn tick(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    id: i32,
+    target: EntityView,
+    center: f::Point,
+    visible: bool,
+    beam_ok: bool,
+    expected: learning::Expectation,
+    state: &State,
+) -> Control {
+    let wet = f::water(world, view.position);
+    let target_wet = visible && f::water(world, target.position);
+    let target_air = !target.on_ground && !target_wet;
+    let distance = f::length(offset(target.position, view.position));
+    let takeoff = view.on_ground
+        && visible
+        && state.active.is_none()
+        && (target_wet
+            || (target_air
+                && target.position[1] - view.position[1] > 4.5
+                && f::prefers_air(false, true, distance, false)))
+        && f::fit(world, mob, view, add(view.position, [0.0, 8.0, 0.0])).is_some();
+    if wet || (view.on_ground && !takeoff) {
+        reset(mob);
+        return Control::Ground;
+    }
+    let now = tick_count();
+    let mut course = COURSES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_or_insert_default()
+        .remove(&mob.id())
+        .filter(|c| c.target == id)
+        .unwrap_or_else(|| {
+            Course::new(
+                id,
+                view,
+                target,
+                if visible { center } else { view.position },
+                now,
+                target_wet,
+            )
+        });
+    if visible {
+        course.last = center;
+        course.last_velocity = target.motion;
+        if target_wet {
+            course.water_until = now + 10;
+        }
+    }
+    let chosen = if takeoff {
+        let forward = f::horizontal(offset(center, view.position), f::forward(view.yaw));
+        let lift = add(view.position, [0.0, 8.0, 0.0]);
+        let side = f::scale(f::side(forward), course.side * 6.0);
+        let lane = [
+            add(add(lift, f::scale(forward, 12.0)), side),
+            add(add(lift, f::scale(forward, 12.0)), f::scale(side, -1.0)),
+            lift,
+        ]
+        .into_iter()
+        .find_map(|p| f::fit(world, mob, view, p));
+        if let Some(lane) = lane {
+            f::steer(world, mob, view, lane, center, 2.0, 12.0);
+        }
+        None
+    } else {
+        tick_course(
+            world,
+            mob,
+            view,
+            id,
+            target,
+            visible,
+            beam_ok,
+            expected,
+            state,
+            &mut course,
+            now,
+        )
+    };
+    COURSES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_or_insert_default()
+        .insert(mob.id(), course);
+    Control::Flying(chosen)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn tick_course(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    id: i32,
+    target: EntityView,
+    visible: bool,
+    beam_ok: bool,
+    expected: learning::Expectation,
+    state: &State,
+    c: &mut Course,
+    now: u64,
+) -> Option<Attack> {
+    let surface = now < c.water_until;
+    let target_air = !target.on_ground && !surface;
+    let prey = ENTITIES
+        .get()
+        .and_then(|e| e.with_entity(world, id, |t| hunt::prey_type("raevyx", t.type_id())))
+        .unwrap_or(false);
+    let feet = if visible { target.position } else { c.last };
+    let center = c.last;
+    let velocity = c.last_velocity;
+    let delta = offset(center, view.position);
+    let radial = f::horizontal(f::scale(delta, -1.0), f::forward(view.yaw));
+    let tangent = f::scale(f::side(radial), c.side);
+    let distance = f::length(offset(feet, view.position));
+    let maneuver = if target_air {
+        distance
+    } else {
+        delta[0].hypot(delta[2])
+    };
+    let flee = f::dot(
+        velocity,
+        if target_air {
+            f::unit(delta)
+        } else {
+            f::scale(radial, -1.0)
+        },
+    ) >= 0.10;
+    let ready_beam = state.active.is_none()
+        && state.ready(Attack::Beam)
+        && state.energy >= 0.6
+        && state.mobility >= 0.25
+        && now >= c.next_beam
+        && !prey;
+    let beam_open = ready_beam && beam_ok && (16.0..=54.4).contains(&distance);
+    let facing = f::dot(
+        f::forward(view.yaw),
+        f::horizontal(delta, f::forward(view.yaw)),
+    );
+    let age = now.saturating_sub(c.since);
+    let mut attack = None;
+
+    if !visible && surface {
+        f::hold(mob);
+        return None;
+    }
+    // An already active attack owns its pass even if the target moves outside the orbit.
+    if state.active == Some(Attack::Beam) && c.phase != Phase::BeamPass {
+        c.enter(Phase::BeamPass, now);
+    } else if state.active.is_none()
+        && maneuver > 46.0
+        && !matches!(c.phase, Phase::Chase | Phase::BeamSetup | Phase::BeamPass)
+    {
+        c.enter(Phase::Chase, now);
+    }
+    if matches!(c.phase, Phase::Chase | Phase::Orbit) && state.active.is_none() {
+        let opening = surface || age >= 10;
+        if opening && beam_open && (target_air || surface) {
+            c.enter(Phase::BeamSetup, now);
+        } else if opening
+            && !prey
+            && visible
+            && (7.0..=40.0).contains(&distance)
+            && state.ready(Attack::Roar)
+            && now >= c.next_roar
+            && now >= c.next_roar_roll
+        {
+            c.next_roar_roll = now + 40 + random(21);
+            if random(100) < if ready_beam { 30 } else { 45 } {
+                c.next_roar = now + 160 + random(41);
+                c.enter(Phase::RoarPass, now);
+                attack = Some(Attack::Roar);
+            } else if beam_open {
+                c.enter(Phase::BeamSetup, now);
+            }
+        } else if opening && beam_open {
+            c.enter(Phase::BeamSetup, now);
+        }
+    }
+    let age = now.saturating_sub(c.since);
+    let reached = c
+        .route
+        .is_some_and(|r| f::length(offset(r, view.position)) <= 5.0);
+    let failed = c.blocked >= 12;
+    let mut speed = 0.0;
+    // Resolve one immediate phase transition per tick; committed waypoints survive target motion.
+    match c.phase {
+        Phase::Chase => {
+            let dive = !surface && f::dive(view, feet);
+            let mut dest = if visible {
+                f::predict(feet, velocity, if dive { 3.0 } else { 6.0 }, 12.0)
+            } else {
+                feet
+            };
+            if surface {
+                dest[1] = feet[1] + 10.0;
+            } else if !target_air && !dive {
+                dest = c.ground_height(
+                    world,
+                    mob,
+                    view,
+                    dest,
+                    feet[1] + if ready_beam { c.height } else { 6.0 },
+                );
+            }
+            c.route = Some(dest);
+            speed = if dive { 12.5 } else { 11.0 } * 0.5;
+            if state.active.is_none() && visible {
+                if !surface && distance <= 7.0 && facing >= 0.10 && state.ready(Attack::Bite) {
+                    attack = Some(Attack::Bite);
+                } else if ready_beam
+                    && distance < 18.0
+                    && target_air
+                    && f::dot(velocity, radial) > 0.15
+                {
+                    c.run = f::scale(radial, 1.0);
+                    c.escape(
+                        world,
+                        mob,
+                        view,
+                        feet,
+                        target_air,
+                        surface,
+                        view.position,
+                        now,
+                    );
+                    c.make_space = true;
+                    speed = 6.5 * 0.5;
+                } else {
+                    c.contained = if !flee && maneuver <= 18.0 {
+                        c.contained.saturating_add(1)
+                    } else {
+                        0
+                    };
+                    if age >= 12 && c.contained >= 12 {
+                        c.enter(Phase::Orbit, now);
+                    } else if age >= 12
+                        && !beam_open
+                        && maneuver <= 32.0
+                        && (!flee || maneuver <= 18.0)
+                    {
+                        c.enter(Phase::MeleeCommit, now);
+                    }
+                }
+            }
+        }
+        Phase::Orbit => {
+            if maneuver > 32.0 || flee || failed {
+                c.enter(Phase::Chase, now);
+            } else if age >= 20 && (!beam_open || reached || age >= 40) {
+                c.enter(Phase::MeleeCommit, now);
+            } else {
+                if c.route.is_none()
+                    || reached
+                    || (age.is_multiple_of(10) && f::length(offset(c.anchor, center)) > 10.0)
+                {
+                    let direction = add(
+                        f::scale(radial, 58f64.to_radians().cos()),
+                        f::scale(tangent, 58f64.to_radians().sin()),
+                    );
+                    let mut dest = add(
+                        f::predict(feet, velocity, 4.0, 8.0),
+                        f::scale(direction, if surface { 24.0 } else { 22.0 }),
+                    );
+                    dest[1] += c.pass_height;
+                    if !target_air {
+                        dest = c.ground_height(
+                            world,
+                            mob,
+                            view,
+                            dest,
+                            feet[1] + if surface { 10.0 } else { c.height },
+                        );
+                    }
+                    c.route = Some(dest);
+                    c.anchor = center;
+                }
+                speed = 4.0 * 0.5;
+            }
+        }
+        Phase::BeamSetup => {
+            if !beam_open
+                || age >= if surface { 100 } else { 60 }
+                || failed
+                || (!target_air && c.route.is_some() && f::length(offset(c.anchor, center)) > 12.0)
+            {
+                c.next_beam = now + if surface { 40 } else { 100 };
+                c.enter(
+                    if maneuver <= 32.0 {
+                        Phase::MeleeCommit
+                    } else {
+                        Phase::Chase
+                    },
+                    now,
+                );
+            } else {
+                if c.route.is_none() || target_air {
+                    let spacing = if target_air {
+                        expected.air_spacing()
+                    } else {
+                        expected.air_spacing().max(c.height * 1.25)
+                    };
+                    let mut dest = add(
+                        add(
+                            f::predict(feet, velocity, 3.0, 6.0),
+                            f::scale(radial, spacing),
+                        ),
+                        f::scale(f::side(radial), c.side * 4.0 - expected.air_side()),
+                    );
+                    if !target_air {
+                        dest = c.ground_height(
+                            world,
+                            mob,
+                            view,
+                            dest,
+                            feet[1] + if surface { 10.0 } else { c.height * 0.75 },
+                        );
+                    }
+                    if c.route.is_none() {
+                        c.anchor = center;
+                    }
+                    c.route = f::fit(world, mob, view, dest);
+                }
+                c.aligned = if facing >= 0.95 && visible {
+                    c.aligned.saturating_add(1)
+                } else {
+                    0
+                };
+                speed = if target_air {
+                    (velocity[0].hypot(velocity[2]) + 0.35).clamp(0.5, 5.5)
+                } else {
+                    0.35
+                };
+                if c.aligned >= 3
+                    && (target_air
+                        || reached
+                        || c.route
+                            .is_some_and(|r| f::length(offset(r, view.position)) <= 8.0))
+                {
+                    c.enter(Phase::BeamPass, now);
+                    attack = Some(Attack::Beam);
+                }
+            }
+        }
+        Phase::MeleeCommit => {
+            if surface && (now < c.next_water_bite || !visible) {
+                c.run = radial;
+                c.escape(
+                    world,
+                    mob,
+                    view,
+                    feet,
+                    target_air,
+                    surface,
+                    view.position,
+                    now,
+                );
+                speed = 6.5 * 0.5;
+            } else {
+                if c.route.is_none() {
+                    c.intercept = f::predict(feet, velocity, 8.0, 16.0);
+                    if surface {
+                        c.intercept[1] = feet[1] + 0.75;
+                        c.next_water_bite = now + 200;
+                    }
+                    c.run = f::unit(offset(c.intercept, view.position));
+                    c.route = Some(c.intercept);
+                }
+                speed = if f::dive(view, feet) && !surface {
+                    7.5
+                } else {
+                    6.0
+                } * 0.5;
+                if failed || age > 8 && f::length(offset(feet, c.intercept)) > 18.0 {
+                    c.enter(Phase::Chase, now);
+                } else if f::dot(c.run, offset(c.intercept, view.position)) < -2.0 || age >= 50 {
+                    c.escape(
+                        world,
+                        mob,
+                        view,
+                        feet,
+                        target_air,
+                        surface,
+                        view.position,
+                        now,
+                    );
+                    speed = 6.5 * 0.5;
+                } else if state.active.is_none()
+                    && visible
+                    && distance <= 7.0
+                    && facing >= 0.15
+                    && state.ready(Attack::Bite)
+                {
+                    attack = Some(Attack::Bite);
+                    c.escape(
+                        world,
+                        mob,
+                        view,
+                        feet,
+                        target_air,
+                        surface,
+                        c.intercept,
+                        now,
+                    );
+                    c.phase = Phase::MeleeStrike;
+                    speed = 6.5 * 0.5;
+                }
+            }
+        }
+        Phase::MeleeStrike => {
+            speed = 6.5 * 0.5;
+            if age >= 10 || (age >= 5 && state.active != Some(Attack::Bite)) {
+                c.phase = Phase::Breakaway;
+                c.since = now;
+            }
+        }
+        Phase::BeamPass => {
+            if (state.active != Some(Attack::Beam) && age >= 8)
+                || age >= 110
+                || (surface && age >= 60)
+            {
+                c.run = f::horizontal(view.motion, radial);
+                c.escape(
+                    world,
+                    mob,
+                    view,
+                    feet,
+                    target_air,
+                    surface,
+                    view.position,
+                    now,
+                );
+                speed = 6.5 * 0.5;
+            } else if failed {
+                c.enter(Phase::Chase, now);
+            } else {
+                if visible && (c.route.is_none() || age.is_multiple_of(6) || reached) {
+                    let course = f::horizontal(velocity, f::scale(radial, -1.0));
+                    let mut dest = add(
+                        add(f::predict(feet, velocity, 3.0, 6.0), f::scale(radial, 26.0)),
+                        f::scale(f::side(course), c.side * 4.0),
+                    );
+                    if !target_air {
+                        dest = c.ground_height(
+                            world,
+                            mob,
+                            view,
+                            dest,
+                            feet[1] + if surface { 10.0 } else { c.height * 0.75 },
+                        );
+                    }
+                    c.route = Some(dest);
+                }
+                speed = (velocity[0].hypot(velocity[2]) + 0.35).clamp(0.35, 5.5);
+            }
+        }
+        Phase::RoarPass => {
+            if c.route.is_none() {
+                let mut dest = add(
+                    add(
+                        f::predict(feet, velocity, 4.0, 10.0),
+                        f::scale(radial, -22.0),
+                    ),
+                    f::scale(tangent, 12.0),
+                );
+                if !target_air {
+                    dest = c.ground_height(
+                        world,
+                        mob,
+                        view,
+                        dest,
+                        feet[1] + if surface { 10.0 } else { 6.0 },
+                    );
+                }
+                c.run = f::unit(offset(dest, view.position));
+                c.route = Some(dest);
+            }
+            speed = 4.75 * 0.5;
+            if reached || failed || age >= 40 || (age >= 5 && state.active != Some(Attack::Roar)) {
+                c.escape(
+                    world,
+                    mob,
+                    view,
+                    feet,
+                    target_air,
+                    surface,
+                    view.position,
+                    now,
+                );
+                speed = 6.5 * 0.5;
+            }
+        }
+        Phase::Breakaway => {
+            if c.route.is_none() {
+                c.escape(
+                    world,
+                    mob,
+                    view,
+                    feet,
+                    target_air,
+                    surface,
+                    view.position,
+                    now,
+                );
+            }
+            speed = 6.5 * 0.5;
+            if failed
+                || age >= 14
+                    && (distance >= if c.make_space { 22.0 } else { 34.0 } || reached || age >= 60)
+            {
+                c.side = -c.side;
+                c.make_space = false;
+                c.enter(Phase::Chase, now);
+            }
+        }
+    }
+    if let Some(dest) = c.route {
+        let aim = if matches!(c.phase, Phase::MeleeStrike | Phase::Breakaway) {
+            dest
+        } else {
+            center
+        };
+        if f::steer(world, mob, view, dest, aim, speed, 12.0) {
+            c.blocked = 0;
+        } else {
+            c.blocked = c.blocked.saturating_add(1);
+        }
+    } else {
+        f::hold(mob);
+    }
+    attack
+}

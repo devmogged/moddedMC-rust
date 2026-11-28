@@ -169,6 +169,33 @@ pub unsafe extern "C" fn with_entity(
     true
 }
 
+pub unsafe extern "C" fn with_entity_uuid(
+    raw: WorldRef,
+    uuid: *const [u8; 16],
+    ctx: *mut c_void,
+    visit: unsafe extern "C" fn(*mut c_void, WorldRef, abi::EntityRef),
+) -> bool {
+    // SAFETY: the world and UUID are borrowed for this call.
+    let (Some(world), Some(uuid)) = (unsafe { world(raw) }, unsafe { uuid.as_ref() }) else {
+        return false;
+    };
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    let uuid = Uuid::from_bytes(*uuid);
+    for level in server.worlds.load().iter() {
+        if let Some(found) = level.get_entity_by_uuid(uuid)
+            && !found.get_entity().removed.load(Ordering::Acquire)
+        {
+            let base: &dyn EntityBase = found.as_ref();
+            // SAFETY: level and found outlive the synchronous callback.
+            unsafe { visit(ctx, Arc::as_ptr(level).cast(), (&raw const base).cast()) };
+            return true;
+        }
+    }
+    false
+}
+
 pub unsafe extern "C" fn hurt(raw: abi::EntityRef, damage_type: Str, amount: f32) -> bool {
     if !amount.is_finite() || amount < 0.0 || damage_type.len == 0 || damage_type.len > 256 {
         return false;
@@ -384,7 +411,7 @@ unsafe fn spawn_projectile_inner(
     // SAFETY: the projectile kind is borrowed for this call.
     let name = unsafe { kind.str() };
     let name = name.strip_prefix("minecraft:").unwrap_or(name);
-    if controlled && !matches!(name, "fireball" | "snowball") {
+    if controlled && !matches!(name, "fireball" | "snowball" | "arrow") {
         return -1;
     }
     if !matches!(
@@ -489,6 +516,126 @@ pub unsafe extern "C" fn step_controlled_projectile(
         .map_or_else(|| base.pos.load() + velocity, ProjectileHit::hit_pos);
     base.set_pos(position);
     // SAFETY: output checked above and borrowed for the call.
+    unsafe { out.write(abi::Vec3([position.x, position.y, position.z])) };
+    match hit {
+        None => 0,
+        Some(ProjectileHit::Block { .. }) => 1,
+        Some(ProjectileHit::Entity { .. }) => 2,
+    }
+}
+
+static PROJECTILE_IMPACT_CALLBACKS: Mutex<Vec<abi::ProjectileImpactFn>> = Mutex::new(Vec::new());
+
+pub unsafe extern "C" fn on_projectile_impact(
+    reg: abi::Reg,
+    callback: abi::ProjectileImpactFn,
+) -> i32 {
+    // SAFETY: reg is the active mod registration.
+    let slot = &mut unsafe { crate::native::staging(reg) }.projectile_impact;
+    if slot.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    abi::code::OK
+}
+
+pub fn register_projectile_impact(callback: Option<abi::ProjectileImpactFn>) {
+    let Some(callback) = callback else { return };
+    let mut callbacks = crate::lock(&PROJECTILE_IMPACT_CALLBACKS);
+    if callbacks.is_empty()
+        && !pumpkin_core::entity::projectile::install_projectile_impact_hook(
+            dispatch_projectile_impact,
+        )
+    {
+        tracing::error!("moddedmc: projectile impact hook already installed");
+        return;
+    }
+    callbacks.push(callback);
+}
+
+fn dispatch_projectile_impact(
+    projectile: &dyn EntityBase,
+    hit: &pumpkin_core::entity::projectile::ProjectileHit,
+) -> bool {
+    use pumpkin_core::entity::projectile::ProjectileHit;
+    let callbacks = crate::lock(&PROJECTILE_IMPACT_CALLBACKS).clone();
+    let world = projectile.get_entity().world.load();
+    let (target, block, border) = match hit {
+        ProjectileHit::Entity { entity, .. } => (Some(entity.as_ref()), None, false),
+        ProjectileHit::Block {
+            pos, world_border, ..
+        } => (
+            None,
+            Some(abi::Pos {
+                x: pos.0.x,
+                y: pos.0.y,
+                z: pos.0.z,
+            }),
+            *world_border,
+        ),
+    };
+    let point = hit.hit_pos();
+    let mut canceled = false;
+    for callback in callbacks {
+        // SAFETY: all handles and the optional position live for the synchronous call.
+        canceled |= unsafe {
+            callback(
+                Arc::as_ptr(&world).cast(),
+                (&raw const projectile).cast(),
+                target
+                    .as_ref()
+                    .map_or(std::ptr::null(), |t| std::ptr::from_ref(t).cast()),
+                block.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+                abi::Vec3([point.x, point.y, point.z]),
+                border,
+            )
+        };
+    }
+    canceled
+}
+
+pub unsafe extern "C" fn step_effect_projectile(
+    raw: abi::EntityRef,
+    velocity: abi::Vec3,
+    margin: f64,
+    block_first: bool,
+    context: *const c_void,
+    filter: abi::ProjectileFilter,
+    out: *mut abi::Vec3,
+) -> i32 {
+    use pumpkin_core::entity::projectile::{ProjectileHit, trace_projectile_ordered};
+    use pumpkin_world::clip::ClipBlock;
+    // SAFETY: handle and output are borrowed for the call.
+    let (Some(projectile), Some(velocity), false) =
+        (unsafe { entity(raw) }, finite(velocity), out.is_null())
+    else {
+        return -1;
+    };
+    let base = projectile.get_entity();
+    if base.is_removed()
+        || base.entity_type != &EntityType::INTERACTION
+        || velocity.length_squared() > 64.0 * 64.0
+        || !(0.0..=1.0).contains(&margin)
+    {
+        return -1;
+    }
+    base.set_velocity(velocity);
+    let hit = trace_projectile_ordered(
+        projectile,
+        |candidate| {
+            candidate.get_living_entity().is_some_and(LivingEntity::is_alive)
+                // SAFETY: caller's filter context is borrowed synchronously.
+                && unsafe { filter(context, (&raw const candidate).cast()) }
+        },
+        ClipBlock::Collider,
+        margin,
+        block_first,
+    );
+    let position = hit
+        .as_ref()
+        .map_or_else(|| base.pos.load() + velocity, ProjectileHit::hit_pos);
+    base.set_pos(position);
+    // SAFETY: output is checked above and borrowed for this call.
     unsafe { out.write(abi::Vec3([position.x, position.y, position.z])) };
     match hit {
         None => 0,
@@ -680,6 +827,32 @@ pub unsafe extern "C" fn can_move_by(raw: abi::EntityRef, delta: abi::Vec3) -> b
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .collision_shape_contains(&bounds)
+}
+
+pub unsafe extern "C" fn collision_box_clear(
+    raw: abi::EntityRef,
+    anchor: abi::Vec3,
+    min: abi::Vec3,
+    max: abi::Vec3,
+) -> bool {
+    // SAFETY: entity is borrowed for this call.
+    let (Some(base), Some(anchor), Some(min), Some(max)) =
+        (unsafe { entity(raw) }, finite(anchor), finite(min), finite(max))
+    else {
+        return false;
+    };
+    if min.x >= max.x || min.y >= max.y || min.z >= max.z {
+        return false;
+    }
+    let world = base.get_entity().world.load();
+    if !world.level.is_chunk_loaded(&BlockPos::floored_v(anchor).chunk_position()) {
+        return false;
+    }
+    let bounds = BoundingBox::new(min, max);
+    let inside_border = world.worldborder.lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .collision_shape_contains(&bounds);
+    inside_border && world.no_collision(base, bounds)
 }
 
 pub unsafe extern "C" fn player_item_cooldown(raw: abi::EntityRef, item: Str, ticks: u32) -> bool {
@@ -992,6 +1165,19 @@ pub unsafe extern "C" fn add_effect(
     ambient: bool,
     visible: bool,
 ) -> bool {
+    // SAFETY: forwards the same borrowed handles for this call.
+    unsafe { add_effect_with_flags(raw, effect, duration, amplifier, ambient, visible, visible) }
+}
+
+pub unsafe extern "C" fn add_effect_with_flags(
+    raw: abi::EntityRef,
+    effect: Str,
+    duration: i32,
+    amplifier: u8,
+    ambient: bool,
+    show_particles: bool,
+    show_icon: bool,
+) -> bool {
     // SAFETY: the entity is live and the id is borrowed for the call.
     let (Some(base), name) = (unsafe { entity(raw) }, unsafe { effect.str() }) else {
         return false;
@@ -1006,8 +1192,8 @@ pub unsafe extern "C" fn add_effect(
         duration,
         amplifier,
         ambient,
-        show_particles: visible,
-        show_icon: visible,
+        show_particles,
+        show_icon,
         blend: false,
     };
     if let Some(player) = base.get_player() {
@@ -1018,6 +1204,24 @@ pub unsafe extern "C" fn add_effect(
         return false;
     }
     true
+}
+
+pub unsafe extern "C" fn has_effect(raw: abi::EntityRef, effect: Str) -> bool {
+    // SAFETY: the entity and effect id are borrowed for this call.
+    let (Some(base), name) = (unsafe { entity(raw) }, unsafe { effect.str() }) else {
+        return false;
+    };
+    let Some(effect) = StatusEffect::from_name(name.strip_prefix("minecraft:").unwrap_or(name))
+    else {
+        return false;
+    };
+    base.get_player().map_or_else(
+        || {
+            base.get_living_entity()
+                .is_some_and(|living| living.has_effect(effect))
+        },
+        |player| player.has_effect(effect),
+    )
 }
 
 pub unsafe extern "C" fn step_height(raw: abi::EntityRef) -> f64 {

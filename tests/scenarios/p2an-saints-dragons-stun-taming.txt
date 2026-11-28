@@ -1,6 +1,7 @@
 # Raevyx stun taming from 0.9.88: food does nothing until the dragon is weakened. A hit that would
 # take it below its 60 HP stun health leaves it at 60 and holds it for 30 s. Feeding it then rolls
 # the taming chance, and a failure heals it back to full. A held dragon left unfed recovers.
+# Run with -Seed 1795250760817187037.
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 start
 botstart tester
@@ -10,18 +11,22 @@ cmd gamemode creative tester
 cmd gamerule minecraft:spawn_mobs false
 cmd tp tester 1025.5 100 1028.5
 cmd forceload add 1025 1025
-wait 3
+await-cmd 60 Test passed && execute if loaded 1015 99 1015 if loaded 1035 99 1035
 cmd fill 1015 99 1015 1035 99 1035 minecraft:stone
 cmd fill 1015 100 1015 1035 110 1035 minecraft:air
+# The test is for grounded taming rather than autonomous flight.
+cmd fill 1015 108 1015 1035 108 1035 minecraft:stone
+cmd time set day
 cmd saintsdragons spawn raevyx 1025 100 1025
-cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},x=1025.5,y=100,z=1025.5,distance=..8,limit=1] add stun_probe
+cmd data merge entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},x=1025.5,y=100,z=1025.5,distance=..8,sort=nearest,limit=1] {NoAI:1b,Tags:["stun_probe"]}
 wait 1
 cmd item replace entity tester weapon.offhand with minecraft:mutton
 cmd tp @e[tag=stun_probe,limit=1] 1025.5 100 1025.5
+await 5 Teleported Ravager to 1025.5, 100, 1025.5
 wait 0.25
 bot use-entity ravager 1025.5 100 1025.5 off
-wait 0.5
-expect too strong! Weaken it to 60 HP first
+await 5 too strong! Weaken it to 60 HP first
+cmd data merge entity @e[tag=stun_probe,limit=1] {NoAI:0b}
 cmd tp @e[tag=stun_probe,limit=1] 1025.5 100 1025.5
 cmd damage @e[tag=stun_probe,limit=1] 150 minecraft:magic
 wait 0.5
@@ -188,15 +193,17 @@ expect Raevyx is being healed
 cmd kill @e[tag=stun_probe]
 wait 1
 cmd saintsdragons spawn raevyx 1025 100 1020
-cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},x=1025.5,y=100,z=1020.5,distance=..4,limit=1] add recovery_probe
+cmd data merge entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},x=1025.5,y=100,z=1020.5,distance=..4,sort=nearest,limit=1] {NoAI:1b,Tags:["recovery_probe"]}
 wait 1
+cmd tp @e[tag=recovery_probe,limit=1] 1025.5 100 1020.5
+await 5 Teleported Ravager to 1025.5, 100, 1020.5
+cmd data merge entity @e[tag=recovery_probe,limit=1] {NoAI:0b}
 cmd damage @e[tag=recovery_probe,limit=1] 150 minecraft:magic
 wait 0.5
 cmd data get entity @e[tag=recovery_probe,limit=1] Health
 wait 0.5
 expect has the following entity data: 60f
-wait 31
-expect You took too long to decide\. Raevyx has recovered
+await 45 You took too long to decide\. Raevyx has recovered
 # Recovery releases AI, so query the same dragon even if it moves away.
 cmd data get entity @e[tag=recovery_probe,limit=1] Health
 wait 0.5

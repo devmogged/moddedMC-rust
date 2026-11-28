@@ -7,6 +7,7 @@
 //! chunk), and delivers due block entities to each mod in one batch per tick.
 
 mod actor_visual;
+mod beam_wires;
 mod block_displays;
 mod companion;
 mod console;
@@ -157,12 +158,15 @@ pub struct Staging<'a> {
     saved_keys: Vec<(u64, String)>,
     player_death: Option<abi::PlayerDeathCallback>,
     brewed_potion: Option<abi::BrewedPotionFn>,
+    projectile_impact: Option<abi::ProjectileImpactFn>,
     inventory_menu: inventory_menu::Registration,
     native_actor: Option<(u64, abi::NativeEntityCallback)>,
     services: Vec<services::Registration>,
     player_actions: Vec<player_actions::Registration>,
     equipment: Vec<(String, equipment::Hook)>,
     item_destroyed: Option<abi::ItemDestroyedFn>,
+    disabled_structure_sets: Vec<String>,
+    loot_pools: Option<abi::LootPoolsFn>,
 }
 
 /// Loaded custom blocks of one world.
@@ -251,6 +255,9 @@ pub fn attach(server: &Arc<Server>) {
         true,
     );
     pm.register::<EntityDeathEvent, _>(Arc::new(mob_ai::DeathHandler), EventPriority::Normal, true);
+    pm.register::<pumpkin_core::plugin::api::events::entity::entity_regain_health::EntityRegainHealthEvent, _>(
+        Arc::new(mob_ai::HealHandler), EventPriority::Normal, true,
+    );
     pm.register::<EntityPotionEffectEvent, _>(
         Arc::new(effects::EffectVetoHandler),
         EventPriority::Normal,
@@ -449,6 +456,7 @@ impl EventHandler<ServerTickStartEvent> for TickHandler {
             }
             tick_due(event.tick);
             content::tick(server, event.tick as u64);
+            beam_wires::tick(server);
             effects::tick_display(event.tick as u64);
         })
     }
@@ -493,12 +501,15 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         saved_keys,
         player_death_callback,
         brewed_potion_callback,
+        projectile_impact_callback,
         inventory_menu_kind,
         native_actor_kind,
         services,
         player_actions,
         equipment_hooks,
         item_destroyed,
+        disabled_structure_sets,
+        loot_pools,
     ) = {
         let registry = read(&HOST.registry);
         let mut staging = Staging {
@@ -517,12 +528,15 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             saved_keys: Vec::new(),
             player_death: None,
             brewed_potion: None,
+            projectile_impact: None,
             inventory_menu: inventory_menu::Registration::default(),
             native_actor: None,
             services: Vec::new(),
             player_actions: Vec::new(),
             equipment: Vec::new(),
             item_destroyed: None,
+            disabled_structure_sets: Vec::new(),
+            loot_pools: None,
         };
         let result = module.register(&mut staging);
         (
@@ -540,12 +554,15 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.saved_keys,
             staging.player_death,
             staging.brewed_potion,
+            staging.projectile_impact,
             staging.inventory_menu,
             staging.native_actor,
             staging.services,
             staging.player_actions,
             staging.equipment,
             staging.item_destroyed,
+            staging.disabled_structure_sets,
+            staging.loot_pools,
         )
     };
     let result = match result {
@@ -582,12 +599,17 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     saved_data::register(module.id, saved_keys);
     player_death::register(module.id, player_death_callback);
     interaction::register_brewed_potion(brewed_potion_callback);
+    entities::register_projectile_impact(projectile_impact_callback);
     inventory_menu::register(module.id, inventory_menu_kind);
     native_entity::register(module.id, native_actor_kind);
     services::commit(services);
     player_actions::commit(player_actions);
     equipment::register(equipment_hooks);
     entities::register_item_destroyed(item_destroyed);
+    for id in disabled_structure_sets {
+        pumpkin_world::generation::generator::disable_structure_set(&id);
+    }
+    container_loot::register(loot_pools);
     lock(&HOST.commands).push(PendingCommands {
         module,
         legacy: commands,

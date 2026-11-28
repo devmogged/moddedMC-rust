@@ -1051,14 +1051,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             }
             ai.look_at(mob, at.position);
             let yaw = turn(mob, view, delta, if swimming { 8.0 } else { 12.0 });
-            if swimming {
-                ai.stop(mob);
-                let norm = length(delta).max(0.01);
-                mob.change(&EntityChange {
-                    mask: SET_MOTION,
-                    motion: delta.map(|v| v / norm * 0.30),
-                    ..Default::default()
-                });
+            if crate::swim_route::chase(world, mob, view, at.position, 0.30) {
             } else if g > 6.0 || !visible {
                 if t % 5 == 0 || !ai.navigating(mob) {
                     ai.walk_to(mob, at.position, 1.45);
@@ -1176,6 +1169,9 @@ fn frost_ticks(current: i32, duration: i32) -> i32 {
 
 /// AtroxiiaFrostImpact.apply.
 fn frost(world: World<'_>, target: Entity<'_>, ticks: i32, particles: bool) {
+    if !crate::dragon_config::enabled("atroxiia", "frost_impact") {
+        return;
+    }
     let ticks = ticks.max(1);
     target.add_effect("minecraft:slowness", ticks, 6, false, true);
     target.add_effect("minecraft:weakness", ticks, 1, false, true);
@@ -1240,7 +1236,17 @@ struct Hit {
     lift: f64,
     stun: i32,
 }
-fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack, spec: Hit, pull: bool) {
+fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack, mut spec: Hit, pull: bool) {
+    let key = match attack {
+        Attack::Sweep => "devastating_sweep",
+        Attack::Quake => "helheim_quake",
+        Attack::Gungnir => "gungnir_stab",
+        Attack::Precise => "precise_strike",
+        Attack::Slam => "slam",
+        Attack::Swipe => "swipe",
+        Attack::Bite => "underwater_bite",
+    };
+    spec.damage = crate::dragon_config::damage("atroxiia", key, spec.damage);
     let (Some(entities), Some(ai), Some(v), Some(body)) =
         (ENTITIES.get(), MOB_AI.get(), mob.view(), mob.body())
     else {
@@ -1408,6 +1414,15 @@ fn nudge(mob: Entity<'_>, yaw: f32, speed: f64) {
 
 /// Ability tracks from the seven Atroxiia ability classes. Slither is rider-only.
 fn execute(world: World<'_>, mob: Entity<'_>, a: Attack, t: i64, target: Option<i32>, yaw: f32) {
+    if let Some((intensity, hold)) = match (a, t) {
+        (Attack::Quake, 18) => Some((0.55, 6)),
+        (Attack::Quake, 36) => Some((1.1, 10)),
+        (Attack::Precise, 64) => Some((0.75, 8)),
+        _ => None,
+    } && let Some(effects) = crate::EFFECTS.get()
+    {
+        effects.screen_shake(world, mob.id(), 20.0, intensity, hold, 0.18);
+    }
     if a == Attack::Quake {
         crate::particles::quake(world, mob, t);
     }
@@ -1478,7 +1493,13 @@ fn execute(world: World<'_>, mob: Entity<'_>, a: Attack, t: i64, target: Option<
                 && locate(world, mob, id)
                     .is_some_and(|(at, body, _)| gap(v, at, width(b), width(body)) <= 5.0)
             {
-                ai.attack(world, mob, id, 10.0 * crate::hunger::melee_multiplier(mob));
+                ai.attack(
+                    world,
+                    mob,
+                    id,
+                    crate::dragon_config::damage("atroxiia", "underwater_bite", 10.0)
+                        * crate::hunger::melee_multiplier(mob),
+                );
                 if let Some(entities) = ENTITIES.get() {
                     entities.with_entity(world, id, |e| push(e, forward(v.yaw), 0.2, 0.05));
                 }

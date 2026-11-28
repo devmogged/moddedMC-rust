@@ -134,7 +134,7 @@ fn cooking_radius_uses_block_centers_in_three_dimensions() {
 }
 
 /// CindervaneFireballEntity.igniteArea: the 3 by 3 impact layer.
-pub(super) fn volley(world: World<'_>, position: [f64; 3]) {
+pub(crate) fn volley(world: World<'_>, position: [f64; 3]) {
     if !griefing(world) {
         return;
     }
@@ -142,6 +142,93 @@ pub(super) fn volley(world: World<'_>, position: [f64; 3]) {
     for dx in -1..=1 {
         for dz in -1..=1 {
             ignite(world, offset(center, dx, 0, dz), false);
+        }
+    }
+}
+
+/// IgnivorusFireballEntity.destroyBlocks and igniteArea: nested radius 6/12
+/// destruction and one eligible fire placement attempt per vertical column.
+pub(crate) fn ignivorus_destroy(world: World<'_>, position: [f64; 3], scale: f32) {
+    if !griefing(world) {
+        return;
+    }
+    let Some(content) = CONTENT.get() else { return };
+    let Some(air) = content.state("minecraft:air") else {
+        return;
+    };
+    let center = cell(position);
+    for (radius, max_power) in [(6_i32, false), (12, true)] {
+        if scale < if max_power { 8.0 } else { 6.0 } {
+            continue;
+        }
+        let core = f64::from(radius) * if max_power { 0.6 } else { 0.5 };
+        for dx in -radius..=radius {
+            for dy in -radius..=radius {
+                for dz in -radius..=radius {
+                    let dist = f64::from(dx * dx + dy * dy + dz * dz).sqrt();
+                    if dist > f64::from(radius) {
+                        continue;
+                    }
+                    let pos = offset(center, dx, dy, dz);
+                    if !block(world, pos).is_some_and(|state| !is_air(state)) {
+                        continue;
+                    }
+                    let Some(hardness) = world.destroy_speed(pos) else {
+                        continue;
+                    };
+                    if hardness < 0.0 || hardness > 100.0 || (!max_power && hardness > 50.0) {
+                        continue;
+                    }
+                    let chance = (1.0 - (dist - core) / (f64::from(radius) - core))
+                        * if max_power {
+                            0.9
+                        } else if hardness > 3.0 {
+                            0.8
+                        } else {
+                            1.0
+                        };
+                    if dist <= core || unit_random() < chance {
+                        world.write(&[BlockUpdate {
+                            position: pos,
+                            state: air,
+                            flags: UPDATE_ALL | UPDATE_KNOWN_SHAPE,
+                        }]);
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub(crate) fn ignivorus_ignite(world: World<'_>, position: [f64; 3], scale: f32) {
+    if !griefing(world) || !crate::config::gameplay("fireDragonBlockIgnitionEnabled") {
+        return;
+    }
+    let Some(content) = CONTENT.get() else { return };
+    let center = cell(position);
+    let Some(fire) = content.state("minecraft:fire") else {
+        return;
+    };
+    let radius = scale.ceil() as i32 + 1;
+    for dx in -radius..=radius {
+        for dz in -radius..=radius {
+            let dist_sq = dx * dx + dz * dz;
+            if dist_sq > (radius + 1) * (radius + 1) {
+                continue;
+            }
+            for dy in (-radius..=radius).rev() {
+                let pos = offset(center, dx, dy, dz);
+                if block(world, pos).is_some_and(is_air)
+                    && world.block_solid(offset(pos, 0, -1, 0)) == Some(true)
+                    && world.can_survive(pos, fire) == Some(true)
+                {
+                    let chance = 1.0 - f64::from(dist_sq).sqrt() / f64::from(radius + 1) * 0.5;
+                    if unit_random() < chance {
+                        ignite(world, pos, false);
+                    }
+                    break;
+                }
+            }
         }
     }
 }

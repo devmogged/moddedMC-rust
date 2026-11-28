@@ -6,6 +6,7 @@ use toml::Value;
 struct Settings {
     spawning: Option<Value>,
     server: Option<Value>,
+    tools_armor: Option<Value>,
 }
 
 static SETTINGS: OnceLock<Settings> = OnceLock::new();
@@ -38,6 +39,7 @@ pub fn load() {
     SETTINGS.get_or_init(|| Settings {
         spawning: read("spawning.toml"),
         server: read("servercommon.toml"),
+        tools_armor: read("tools_armor.toml"),
     });
 }
 
@@ -59,6 +61,15 @@ fn spawning() -> Option<&'static Value> {
     SETTINGS.get()?.spawning.as_ref()?.get("spawning")
 }
 
+pub fn custom_spawning(kind: &str) -> bool {
+    let name = kind.strip_prefix("saintsdragons:").unwrap_or(kind);
+    boolean(spawning(), &format!("{name}CustomSpawningEnabled"), true)
+}
+
+pub fn spawning_enabled(kind: &str) -> bool {
+    boolean(spawning(), &format!("{kind}SpawningEnabled"), true)
+}
+
 pub fn gameplay(key: &str) -> bool {
     boolean(
         SETTINGS
@@ -67,6 +78,32 @@ pub fn gameplay(key: &str) -> bool {
         key,
         true,
     )
+}
+
+/// Released Dragonlord ground fissure settings, sampled when the actor is created.
+pub fn fissure_settings() -> Option<(f32, f64, u32)> {
+    fissure_settings_from(
+        SETTINGS
+            .get()
+            .and_then(|s| s.tools_armor.as_ref()?.get("dragonlord")),
+    )
+}
+
+fn fissure_settings_from(root: Option<&Value>) -> Option<(f32, f64, u32)> {
+    if !boolean(root, "dragonlordLavaFissureEnabled", true) {
+        return None;
+    }
+    let decimal = |key: &str, default: f64, min: f64, max: f64| {
+        root.and_then(|root| root.get(key))
+            .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|n| n as f64)))
+            .filter(|v| (min..=max).contains(v))
+            .unwrap_or(default)
+    };
+    Some((
+        decimal("dragonlordLavaFissureDamage", 10.0, 0.0, 100000.0) as f32,
+        decimal("dragonlordLavaFissureRadius", 9.0, 0.5, 100.0),
+        number(root, "dragonlordLavaFissureDurationTicks", 140, 1, 72000) as u32,
+    ))
 }
 
 pub fn restock_interval() -> i64 {
@@ -103,6 +140,15 @@ fn spawn_settings_from(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fissure_settings_validate_and_disable() {
+        assert_eq!(fissure_settings_from(None), Some((10.0, 9.0, 140)));
+        let root: Value = toml::from_str("dragonlordLavaFissureDamage = 12\ndragonlordLavaFissureRadius = 4.5\ndragonlordLavaFissureDurationTicks = 0").unwrap();
+        assert_eq!(fissure_settings_from(Some(&root)), Some((12.0, 4.5, 140)));
+        let disabled: Value = toml::from_str("dragonlordLavaFissureEnabled = false").unwrap();
+        assert_eq!(fissure_settings_from(Some(&disabled)), None);
+    }
 
     #[test]
     fn spawning_settings_validate_and_disable() {

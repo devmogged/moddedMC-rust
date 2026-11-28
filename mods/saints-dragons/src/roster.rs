@@ -280,6 +280,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let kind = format!("saintsdragons:{}", species.name);
         let swarm_damage = swarm::damage(species.name);
         let mut attributes = species.attributes();
+        crate::dragon_config::attributes(species.name, &mut attributes);
         if species.name == crate::ivy::SPECIES {
             attributes.push(("minecraft:armor_toughness", 0.0));
         }
@@ -303,6 +304,9 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
         mobs.on_death(registry, &kind, taming::death)?;
+        if matches!(species.name, "raevyx" | "mossback") {
+            mobs.on_spawned(registry, &kind, crate::family::spawned)?;
+        }
         if species.name == crate::ivy::SPECIES {
             mobs.on_merchant_close(registry, &kind, crate::ivy::merchant_close)?;
         }
@@ -324,6 +328,9 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
             crate::ivy::SPECIES | "varasuchus" | "stegonaut"
         ) {
             ai.on_hurt_final(registry, &kind, crate::combat::hurt_final)?;
+        }
+        if species.name == crate::ivy::SPECIES {
+            ai.on_heal(registry, &kind, crate::ivy::heal)?;
         }
         if stun {
             ai.add_goal(
@@ -358,6 +365,23 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 1,
                 goal_control::MOVE | goal_control::LOOK,
             )))
+            .chain(
+                crate::swim_route::escape_supported(species.name).then_some((
+                    crate::swim_route::ESCAPE,
+                    0,
+                    goal_control::MOVE | goal_control::LOOK,
+                )),
+            )
+            .chain((species.name == "varasuchus").then_some((
+                crate::swim_route::SWIM_IDLE,
+                2,
+                goal_control::MOVE | goal_control::LOOK,
+            )))
+            .chain((species.name == "nulljaw").then_some((
+                crate::nulljaw_pack::GOAL,
+                2,
+                goal_control::MOVE | goal_control::LOOK,
+            )))
             .chain(crate::family::speed(species.name).is_some().then_some((
                 crate::family::GOAL,
                 2,
@@ -371,6 +395,11 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
             .chain(crate::senses::rescue_supported(species.name).then_some((
                 crate::senses::RESCUE,
                 0,
+                goal_control::MOVE | goal_control::LOOK,
+            )))
+            .chain((species.name == "volitans").then_some((
+                crate::roost::DEPTH,
+                1,
                 goal_control::MOVE | goal_control::LOOK,
             )))
             .chain(crate::hunger::DRAGONS.contains(&species.name).then_some((
@@ -846,6 +875,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(species) = SPECIES.iter().find(|species| species.name == name) else {
         return false;
     };
+    crate::family::spawn_pending(world, mob, name);
     if name == "mossback" {
         crate::mossback::ambient(world, mob, view);
         return false;
@@ -858,6 +888,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .then(|| crate::combat_volitans::ambient(world, mob))
         .flatten();
     if crate::hunger::DRAGONS.contains(&name) {
+        crate::dragon_config::apply(mob, name, &species.attributes());
         if crate::breed::breeds(name) {
             crate::breed::tick_age(mob);
         }

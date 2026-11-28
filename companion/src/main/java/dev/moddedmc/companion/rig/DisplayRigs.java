@@ -37,6 +37,8 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Display.ItemDisplay;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.component.CustomData;
@@ -99,6 +101,23 @@ public final class DisplayRigs {
             RiderSeats.clear();
         }
 
+    }
+
+    /** A mounted inventory is declared by the rig associated with the actual vehicle. */
+    public static boolean hasMountedInventory(Entity vehicle) {
+        var level = Minecraft.getInstance().level;
+        if (level == null || vehicle == null) return false;
+        refresh();
+        for (Entity entity : level.entitiesForRendering()) {
+            if (!(entity instanceof ItemDisplay display) || display.itemRenderState() == null) continue;
+            var stack = display.itemRenderState().itemStack();
+            var model = stack.get(DataComponents.ITEM_MODEL);
+            var renderer = model == null ? null : rigs.get(model);
+            if (renderer == null || !renderer.definition.mountedInventory()) continue;
+            var data = stack.get(DataComponents.CUSTOM_DATA);
+            if (data != null && data.copyTag().getIntOr("moddedmc:rig_mount", -1) == vehicle.getId()) return true;
+        }
+        return false;
     }
 
     /** A screen owns its preview animation cache; never touches a world's animation instance or seats. */
@@ -174,7 +193,7 @@ public final class DisplayRigs {
     private record Definition(Identifier geometry, Identifier animations, Identifier texture, String clip,
                               float scale, float yOffset, float yawOffset, List<Identifier> hideParts,
                               Map<String, Identifier> textures, List<Seat> riderSeats, java.util.Optional<Identifier> previewGeometry, int transitionTicks,
-                              String reportBone) {
+                              String reportBone, boolean mountedInventory) {
         private static final Codec<Definition> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Identifier.CODEC.fieldOf("geometry").forGetter(Definition::geometry),
                 Identifier.CODEC.fieldOf("animations").forGetter(Definition::animations),
@@ -188,7 +207,8 @@ public final class DisplayRigs {
                 Seat.CODEC.listOf().optionalFieldOf("rider_seats", List.of()).forGetter(Definition::riderSeats),
                 Identifier.CODEC.optionalFieldOf("preview_geometry").forGetter(Definition::previewGeometry),
                 Codec.intRange(0, 20).optionalFieldOf("transition_ticks", 3).forGetter(Definition::transitionTicks),
-                Codec.STRING.optionalFieldOf("report_bone", "").forGetter(Definition::reportBone)
+                Codec.STRING.optionalFieldOf("report_bone", "").forGetter(Definition::reportBone),
+                Codec.BOOL.optionalFieldOf("mounted_inventory", false).forGetter(Definition::mountedInventory)
         ).apply(instance, Definition::new));
     }
 
@@ -239,7 +259,37 @@ public final class DisplayRigs {
 
         @Override
         public void registerControllers(AnimatableManager.ControllerRegistrar registrar) {
-            if (!still) registrar.add(new AnimationController<RigInstance>("display", renderer.definition.transitionTicks(), test -> test.setAndContinue(clip)));
+            if (!still) registrar.add(new AnimationController<RigInstance>("display", renderer.definition.transitionTicks(), test -> test.setAndContinue(clip))
+                    .setSoundKeyframeHandler(event -> movementSound(event.keyframeData().getSound())));
+        }
+
+        /** The released animation's sound keys, fired on the same timeline as its bones. */
+        private void movementSound(String key) {
+            // Action and vocal sounds still use the server's entity audio leases.
+            // Never replay world sounds when a screen renders a separate preview.
+            if (preview || hidden || key == null || !renderer.definition.animations().getNamespace().equals("saintsdragons")) return;
+            if (!key.endsWith("_step") && !key.endsWith("_flap")) return;
+            var client = Minecraft.getInstance();
+            var display = owner.get();
+            if (display == null || client.level == null || client.isPaused() || display.isRemoved()) return;
+            var entity = client.level.getEntity(mountId);
+            if (entity == null) entity = display;
+            var sound = Identifier.tryParse("saintsdragons:" + key);
+            if (sound == null) return;
+            float volume = 1f, pitch = 1f;
+            float variation = (entity.getRandom().nextFloat() - 0.5f) * 0.1f;
+            switch (key) {
+                case "cindervane_flap" -> { volume = 1.1f; pitch = 0.98f + variation; }
+                case "ignivorus_flap" -> { volume = 1.2f; pitch = 0.95f + variation; }
+                case "volitans_flap" -> pitch = 0.96f + variation;
+                case "raevyx_flap" -> {
+                    float speed = (float) entity.getDeltaMovement().horizontalDistance();
+                    volume = Math.max(0.6f, 0.9f + speed * 0.2f);
+                    pitch = 1f + speed * 0.3f;
+                }
+                default -> {}
+            }
+            client.level.playLocalSound(entity, SoundEvent.createVariableRangeEvent(sound), SoundSource.NEUTRAL, volume, pitch);
         }
 
         @Override

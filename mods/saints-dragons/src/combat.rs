@@ -1,4 +1,6 @@
 //! Cindervane retaliation, attack selection and navigation.
+pub(crate) mod air;
+mod cinder_air;
 
 use std::{
     collections::HashMap,
@@ -54,6 +56,7 @@ struct Combat {
     slash_mode: bool,
     flex_until: u64,
     flex_cooldown: u64,
+    air: cinder_air::Course,
 }
 
 // shortcut: per-mob entries stay until the server stops, like ai.rs's.
@@ -65,6 +68,21 @@ fn with_combat<T>(mob: Entity<'_>, f: impl FnOnce(&mut Combat) -> T) -> T {
 }
 
 pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -> bool {
+    if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:stegonaut") {
+        crate::senses::remember_stego_projectile(world, mob);
+    }
+    // Forge's LivingHurtEvent awards this before damage is applied, for every dragon species.
+    if crate::eggs::is_juvenile(mob)
+        && let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get())
+        && let Some((causing, _)) = ai.damage_source()
+        && causing >= 0
+    {
+        entities.with_entity(world, causing, |player| {
+            if matches!(player.type_id(), "player" | "minecraft:player") {
+                crate::advancements::award(player, "why", "hit_baby");
+            }
+        });
+    }
     if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some(crate::mossback::KIND) {
         return crate::mossback::hurt(world, mob, damage_type, amount);
     }
@@ -91,6 +109,21 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
     if species_source_immune(world, mob) {
         return false;
     }
+    if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:stegonaut")
+        && is_fall_damage(damage_type)
+    {
+        let _ = mob.set_incoming_damage(amount * 0.3);
+    }
+    // Volitans.hurt only rejects magic while it actually has Poison.
+    if damage_type == "minecraft:magic"
+        && MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:volitans")
+        && crate::EFFECTS
+            .get()
+            .and_then(|effects| effects.has_effect(mob, "minecraft:poison"))
+            == Some(true)
+    {
+        return false;
+    }
     if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:volitans")
         && !matches!(
             damage_type,
@@ -101,6 +134,15 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
         return false;
     }
     if !crate::stun::hurt(world, mob, damage_type, amount) {
+        return false;
+    }
+    if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:volitans")
+        && !matches!(
+            damage_type,
+            "minecraft:out_of_world" | "minecraft:generic_kill"
+        )
+        && crate::combat_volitans::reactive_evade(world, mob, amount)
+    {
         return false;
     }
     let Some(kind) = MOBS.get().and_then(|mobs| mobs.kind(mob)) else {
@@ -154,9 +196,6 @@ pub fn hurt_final(
                 amount
             }
         }
-        // Stegonaut.hurt scales all fall-tag damage by 0.3.
-        // shortcut: the final-damage callback cannot change the pre-mitigation amount.
-        Some("saintsdragons:stegonaut") if is_fall_damage(damage_type) => amount * 0.3,
         _ => amount,
     }
 }
@@ -286,6 +325,10 @@ pub fn ground_combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         goal_phase::STOP => {
+            let flying = with_combat(mob, |c| std::mem::take(&mut c.air).active());
+            if flying {
+                air::stop(mob);
+            }
             let mut attacks = with_combat(mob, |c| std::mem::take(&mut c.abilities));
             if !attacks.rider_attack() {
                 attacks.cancel(world, mob);
@@ -320,6 +363,9 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
             c.abilities = attacks;
         });
         ai.stop(mob);
+        if with_combat(mob, |c| c.air.active()) {
+            air::hold(mob);
+        }
         return;
     }
     with_combat(mob, |c| c.abilities = attacks);
@@ -353,6 +399,29 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
     let visible = world
         .raycast(origin, center, Some(mob.id()))
         .is_some_and(|(block, _)| block.is_none());
+    if let Some(view) = mob.view() {
+        let mut course = with_combat(mob, |c| std::mem::take(&mut c.air));
+        let mut abilities = with_combat(mob, |c| std::mem::take(&mut c.abilities));
+        let handled = course.tick(
+            world,
+            mob,
+            view,
+            target,
+            at,
+            center,
+            motion,
+            gap,
+            visible,
+            &mut abilities,
+        );
+        with_combat(mob, |c| {
+            c.air = course;
+            c.abilities = abilities;
+        });
+        if handled {
+            return;
+        }
+    }
     let target_speed = motion[0].hypot(motion[2]);
     let horizontal = dx.hypot(dz);
     let away_speed = if horizontal > 1e-3 {

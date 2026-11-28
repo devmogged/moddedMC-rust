@@ -69,7 +69,7 @@ pub fn baby(mob: Entity<'_>) -> bool {
     state(mob).baby()
 }
 
-fn set_baby(mob: Entity<'_>) -> bool {
+pub(crate) fn set_baby(mob: Entity<'_>) -> bool {
     let Some(health) = MOB_HEALTH.get() else {
         return false;
     };

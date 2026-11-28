@@ -121,6 +121,9 @@ pub enum WorldExtension {
     WeatherState,
     /// `signal` and `update_neighbors`.
     Signal,
+    CompareState,
+    LightningInteraction,
+    BlockSolid,
 }
 
 impl WorldExtension {
@@ -229,6 +232,18 @@ impl WorldExtension {
             Self::Signal => (
                 std::mem::offset_of!(abi::BlockWorldV1, update_neighbors),
                 "moddedmc:block_world.update_neighbors",
+            ),
+            Self::CompareState => (
+                std::mem::offset_of!(abi::BlockWorldV1, compare_state),
+                "moddedmc:block_world.compare_state",
+            ),
+            Self::LightningInteraction => (
+                std::mem::offset_of!(abi::BlockWorldV1, lightning_interact),
+                "moddedmc:block_world.lightning_interact",
+            ),
+            Self::BlockSolid => (
+                std::mem::offset_of!(abi::BlockWorldV1, block_solid),
+                "moddedmc:block_world.block_solid",
             ),
         }
     }
@@ -486,6 +501,42 @@ impl Content {
             })
     }
 
+    /// Evaluate the player's breeding criteria for the supplied parent and child types.
+    pub fn require_bred_animals(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, trigger_bred_animals))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.trigger_bred_animals",
+                version: 1,
+            })
+    }
+
+    /// Evaluate the player's breeding criteria for the supplied parent and child types.
+    pub fn trigger_bred_animals(
+        self,
+        player: crate::entities::Entity<'_>,
+        parent: &str,
+        partner: &str,
+        child: Option<&str>,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, trigger_bred_animals))
+        else {
+            return false;
+        };
+        // SAFETY: the field is size checked; the entity and strings are borrowed for this call.
+        unsafe {
+            ((&raw const (*api).trigger_bred_animals).read())(
+                player.raw(),
+                s(parent),
+                s(partner),
+                s(child.unwrap_or_default()),
+            )
+        }
+    }
+
     /// Set a staged block's material independently of its physical state shapes.
     pub fn set_block_material(
         self,
@@ -641,6 +692,14 @@ impl World<'_> {
         unsafe {
             ((&raw const (*self.api.ptr).write).read())(self.raw, updates.as_ptr(), updates.len())
         }
+    }
+
+    /// Change properties without replacing the block entity or overwriting a changed block.
+    pub fn compare_state(self, pos: Pos, expected: u32, next: u32) -> bool {
+        WorldExtension::CompareState.available(self.api)
+            && unsafe {
+                ((&raw const (*self.api.ptr).compare_state).read())(self.raw, pos, expected, next)
+            }
     }
 
     /// Apply an ordered batch, resolving neighbor shapes for entries that request it.
@@ -958,6 +1017,34 @@ impl World<'_> {
         // SAFETY: the size check covers the appended field; `out` is live for the call.
         unsafe { ((&raw const (*self.api.ptr).destroy_speed).read())(self.raw, pos, &raw mut out) }
             .then_some(out)
+    }
+
+    /// Apply the copper cleaning and switch activation effects of lightning to loaded blocks.
+    pub fn lightning_interact(self, positions: &[Pos]) -> Option<usize> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, lightning_interact))?;
+        // SAFETY: the appended field is size checked and the slice is borrowed for the call.
+        Some(unsafe {
+            ((&raw const (*api).lightning_interact).read())(
+                self.raw,
+                positions.as_ptr(),
+                positions.len(),
+            )
+        })
+    }
+
+    /// Vanilla BlockState.isSolid for the current loaded block.
+    pub fn block_solid(self, pos: Pos) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, block_solid))?;
+        // SAFETY: the appended field is size checked and the world is borrowed.
+        match unsafe { ((&raw const (*api).block_solid).read())(self.raw, pos) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
     }
 
     /// Vanilla `canSurvive` for `state` placed at `pos`, without placing it. `None` for an unknown

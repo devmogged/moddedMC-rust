@@ -2,6 +2,7 @@ package dev.moddedmc.companion;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.moddedmc.companion.mixin.OptionsAccessor;
+import dev.moddedmc.companion.rig.DisplayRigs;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -13,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.UUID;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -21,6 +23,8 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
@@ -38,6 +42,7 @@ public final class PlayerActions {
     private static final Map<String, Binding> active = new LinkedHashMap<>();
     private static final Map<String, Definition> mounted = new HashMap<>();
     private static final String ATTACK = "moddedmc:mounted_attack", USE = "moddedmc:mounted_use";
+    private static final String INVENTORY = "moddedmc:mounted_inventory";
     private static final String[] DIRECTIONS = {"forward", "back", "left", "right"};
     private static final String BUILTIN_KEY = "moddedmc:mounted";
     private static final MountedInput mountedInput = new MountedInput();
@@ -62,6 +67,7 @@ public final class PlayerActions {
         PayloadTypeRegistry.serverboundPlay().register(Packet.TYPE, Packet.CODEC);
         ClientConfigurationConnectionEvents.INIT.register((listener, client) -> enabled = false);
         ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> {
+            MultipartTargeting.clear();
             active.clear();
             resetMounted();
             boostTicks = 0;
@@ -70,6 +76,7 @@ public final class PlayerActions {
             if (enabled) listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[] {VERSION, 0})));
         });
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> {
+            MultipartTargeting.clear();
             persist();
             active.clear();
             resetMounted();
@@ -78,6 +85,12 @@ public final class PlayerActions {
         });
         ClientPlayNetworking.registerGlobalReceiver(Packet.TYPE, (packet, context) -> {
             byte[] bytes = packet.bytes();
+            if (bytes.length >= 23 && bytes[0] == VERSION && bytes[1] == 7) {
+                context.client().execute(() -> {
+                    if (enabled) MultipartTargeting.receive(context.client(), bytes);
+                });
+                return;
+            }
             if (bytes.length == 6 && bytes[0] == VERSION && bytes[1] == 5) {
                 int ticks = ByteBuffer.wrap(bytes, 2, 4).getInt();
                 context.client().execute(() -> {
@@ -142,7 +155,7 @@ public final class PlayerActions {
         var mappings = new ArrayList<>(Arrays.asList(client.options.keyMappings));
         for (var action : definitions) {
             if (action.key.equals(BUILTIN_KEY)) {
-                if (action.id.equals(ATTACK) || action.id.equals(USE)
+                if (action.id.equals(ATTACK) || action.id.equals(USE) || action.id.equals(INVENTORY)
                         || Arrays.stream(DIRECTIONS).anyMatch(dir -> action.id.equals("moddedmc:double_tap/" + dir))) {
                     mounted.put(action.id, action);
                 }
@@ -218,6 +231,22 @@ public final class PlayerActions {
             client.getConnection().send(new ServerboundCustomPayloadPacket(new Packet(query.array())));
         }
         if (!confirmedVehicle || vehicle == 0) return;
+        var inventory = mounted.get(INVENTORY);
+        // Use the player's vanilla inventory mapping (including rebindings).
+        // If vanilla opened it before this tick, replace it as the release does.
+        var screen = client.gui.screen();
+        boolean ownInventory = screen instanceof InventoryScreen || screen instanceof CreativeModeInventoryScreen;
+        if (inventory != null && (ownInventory || screen == null && client.options.keyInventory.isDown())
+                && client.player.getVehicle().getFirstPassenger() == client.player
+                && DisplayRigs.hasMountedInventory(client.player.getVehicle())) {
+            boolean clicked = client.options.keyInventory.consumeClick();
+            if (ownInventory || clicked) {
+                while (client.options.keyInventory.consumeClick()) {}
+                if (ownInventory) client.gui.setScreen(null);
+                send(client, inventory, PRESSED);
+                return;
+            }
+        }
         boolean eligible = mountedEligible(client);
         var attack = mounted.get(ATTACK);
         var use = mounted.get(USE);
@@ -296,6 +325,15 @@ public final class PlayerActions {
         var data = ByteBuffer.allocate(4 + id.length);
         data.put((byte) VERSION).put((byte) 2).put((byte) phase).put((byte) id.length).put(id);
         client.getConnection().send(new ServerboundCustomPayloadPacket(new Packet(data.array())));
+    }
+
+    static boolean attackMultipart(Minecraft client, Entity parent) {
+        if (!enabled || client.getConnection() == null) return false;
+        UUID id = parent.getUUID();
+        var data = ByteBuffer.allocate(22).put((byte) VERSION).put((byte) 8)
+                .putInt(parent.getId()).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits());
+        client.getConnection().send(new ServerboundCustomPayloadPacket(new Packet(data.array())));
+        return true;
     }
 
     /** Report an animated world-space locator from the controlling rider, at most once per tick. */

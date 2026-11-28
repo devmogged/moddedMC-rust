@@ -18,6 +18,9 @@ await 30 Successfully filled|No blocks were filled
 cmd time set midnight
 wait 1
 cmd cindervane spawn 1025 100 1025
+await 10 cindervane: spawned \d+, state set true
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},x=1025,y=100,z=1025,distance=..3,sort=nearest,limit=1] add riding_probe
+await 10 Added tag
 cmd item replace entity tester weapon.offhand with saintsdragons:hearty_dragon_meal
 wait 1
 # Each meal rolls 50 percent. Wait past the 44-tick feeding cooldown before trying again.
@@ -70,8 +73,9 @@ cmd cindervane find 1025 100 1025
 wait 1
 expect state=tamed\+saddled ai=on
 # Let the final meal's 200-tick regeneration expire before measuring damage.
-wait 11
-cmd damage @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] 10 minecraft:magic
+cmd tick sprint 240t
+await 30 \[bot\] chat: (?=.*commands\.tick\.sprint\.report)(?=.*with [0-9.]+ [0-9.]+)
+cmd damage @e[tag=riding_probe,limit=1] 10 minecraft:magic
 wait 1
 cmd cindervane find 1025 100 1025
 wait 1
@@ -113,7 +117,7 @@ wait 0.5
 expect \[bot\] expect riding ok none
 cmd tp tester 1033.5 101 1025.5
 wait 1
-cmd damage @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] 1000 minecraft:generic
+cmd damage @e[tag=riding_probe,limit=1] 1000 minecraft:generic
 wait 3
 cmd cindervane find 1025 100 1025
 wait 1

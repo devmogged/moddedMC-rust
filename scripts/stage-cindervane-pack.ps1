@@ -9,6 +9,7 @@ Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 . "$PSScriptRoot/ivy-house-legacy.ps1"
 . "$PSScriptRoot/nucleus-rig.ps1"
+. "$PSScriptRoot/crucible-rig.ps1"
 
 $source = (Resolve-Path -LiteralPath $Jar).Path
 $releaseHash = '1093be9e314248646162bf8362e30cee63f6c6ed57d1f6590ce784cc69aee532'
@@ -30,8 +31,12 @@ $files = [ordered]@{
 }
 $species = @('cindervane')
 if ($AllDragons) {
+    foreach ($locale in @('en_us', 'zh_cn')) {
+        $copies["$assets/lang/$locale.json"] = "$assets/lang/$locale.json"
+    }
     $nucleusSource = Join-Path (Split-Path $source -Parent) 'saints-dragons-src/common/src/main/java/com/leon/saintsdragons/client/model/block/DraconianNucleusAnimations.java'
     Add-NucleusRig $files $assets $nucleusSource
+    Add-CrucibleRig $files $assets (Join-Path (Split-Path $source -Parent) 'saints-dragons-src/common/src/main')
     foreach ($effect in @(
         @{ name = 'ignivorus_magma_pillar'; path = 'objects/ignivorus/ignivorus_magma_pillar'; clip = 'animation.ignivorus_magma_pillar.emerge' },
         @{ name = 'amethyst_pillar'; path = 'objects/stegonaut/amethyst_pillar'; clip = 'animation.amethyst_pillar_emerge' },
@@ -82,8 +87,10 @@ if ($AllDragons) {
         textures = $vfxTextures
     } | ConvertTo-Json -Compress
     $copies["$assets/textures/gui/draconic_crucible_gui.png"] = "$assets/textures/gui/draconic_crucible_gui.png"
+    $copies["$assets/textures/gui/dragon_inventory_gui.png"] = "$assets/textures/gui/dragon_inventory_gui.png"
     $copies["$assets/textures/gui/dialogue/dialogue_box.png"] = "$assets/textures/gui/dialogue/dialogue_box.png"
     $copies["$assets/textures/gui/ivy/ivy_inventory.png"] = "$assets/textures/gui/ivy/ivy_inventory.png"
+    $copies["$assets/textures/gui/draconian_swarm/draconian_swarm_wave_bar.png"] = "$assets/textures/gui/draconian_swarm/draconian_swarm_wave_bar.png"
     $copies["$assets/textures/gui/draconiccodex/physiology_tab.png"] = "$assets/textures/gui/draconiccodex/physiology_tab.png"
     $copies["$assets/textures/gui/draconiccodex/physiology_tab_closed.png"] = "$assets/textures/gui/draconiccodex/physiology_tab_closed.png"
     $copies["$assets/textures/gui/draconiccodex/ecology_tab.png"] = "$assets/textures/gui/draconiccodex/ecology_tab.png"
@@ -120,6 +127,11 @@ foreach ($name in $species) {
         yaw_offset = 180
         author = 'Leon Saint'
     }
+    if ($name -in @('cindervane','atroxiia','stegonaut')) {
+        $rig.mounted_inventory = $true
+    }
+    if ($name -eq 'raevyx') { $rig.report_bone = 'beamBone' }
+    if ($name -eq 'volitans') { $rig.report_bone = 'breathBone' }
     if ($name -eq 'cindervane') {
         # The stock body display is 1.85x and sits 1.15 blocks above the feet.
         $rig.scale = 1.0 / 1.85
@@ -216,6 +228,7 @@ if ($AllDragons) {
         'models/item/draconic_codex.json',
         'textures/item/draconic_codex.png',
         'textures/block/draconic_nucleus.png',
+        'textures/block/draconic_crucible_active.png',
         'textures/item/draconian_swarm/draconian_controller.png'
     )) {
         $copies["$assets/$relative"] = "$assets/$relative"

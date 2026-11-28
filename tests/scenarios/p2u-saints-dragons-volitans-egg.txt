@@ -5,11 +5,12 @@ expect registered content block saintsdragons:volitans_egg
 botstart tester
 wait 2
 cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
 cmd tp tester 1025.5 105 1025.5
 cmd forceload add 1025 1025
 wait 3
-cmd fill 1024 104 1024 1028 104 1028 minecraft:stone
-cmd fill 1024 105 1024 1028 108 1028 minecraft:air
+cmd fill 1019 104 1020 1032 104 1034 minecraft:stone
+cmd fill 1019 105 1020 1032 113 1034 minecraft:air
 cmd setblock 1024 105 1027 minecraft:stone
 cmd setblock 1026 105 1027 minecraft:stone
 cmd setblock 1025 105 1028 minecraft:stone
@@ -34,6 +35,10 @@ wait 0.8
 cmd data get block 1025 105 1027 HatchProgress
 wait 0.5
 expect has the following block data: 0.9999d
+# The temporary water-retaining walls would intersect the hatchling's body.
+cmd setblock 1024 105 1027 minecraft:air
+cmd setblock 1026 105 1027 minecraft:air
+cmd setblock 1025 105 1028 minecraft:air
 cmd item replace entity tester hotbar.0 with minecraft:water_bucket
 wait 0.5
 bot look 0 40

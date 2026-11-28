@@ -33,6 +33,12 @@ bot expect riding ravager
 # X toggles melee; airborne X rejects. Ctrl+4: 170-tick flex lock.
 # After the mounted-input merge: left click bites/slams; double-tap S changes
 # phase (wing/stomp); double-tap W bulldozes or leaps in phase two.
+# Manual bulldoze continuation: in phase one, face +Z and place stone at
+# 1025 121 1033, obsidian at 1026 121 1033, chest at 1024 121 1033,
+# and water at 1027 121 1033. Enable mob griefing and double-tap W.
+# Stone should be removed; the floor, obsidian, chest and water must remain.
+# Repeat after disabling mob griefing and after disabling dragonGriefingEnabled
+# in the server config: all blocks should remain.
 bot input sneak
 wait 0.5
 bot expect riding none

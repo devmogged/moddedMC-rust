@@ -11,18 +11,25 @@ import dev.moddedmc.companion.rig.GuiRigState;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.locale.Language;
 import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.util.Mth;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+import com.mojang.blaze3d.platform.InputConstants;
 
 /** Pack-defined book/dialog with local selection, tabs, scrolling and server-bound controls. */
 final class StandalonePackScreen extends Screen {
@@ -34,7 +41,15 @@ final class StandalonePackScreen extends Screen {
     private int left, top, page, ticks;
     private boolean waiting;
     private EditBox input;
+    private Button nameConfirm;
+    private int choiceScroll;
     private int animationTicks;
+    private final long openedAt = now();
+    private long textAt, lastBlipAt, cameraAt;
+    private long choicesAt = -1;
+    private int lastBlip;
+    private boolean skipped, cameraStarted;
+    private float startYaw, startPitch, targetYaw, targetPitch;
     private final HashMap<StandaloneLayout.RigPreview, DisplayRigs.Preview> previews = new HashMap<>();
     private final HashMap<Identifier, ItemStack> catalogItems = new HashMap<>();
     private byte[] catalogBytes;
@@ -54,6 +69,12 @@ final class StandalonePackScreen extends Screen {
         this.state = state;
         waiting = false;
         ticks = 0;
+        textAt = now();
+        choicesAt = -1;
+        choiceScroll = 0;
+        skipped = false;
+        lastBlip = 0;
+        lastBlipAt = 0;
         for (var list : layout.lists()) if (list.actionField() != null) offsets.remove(list.source());
         inputVisibility();
         if (selected.isEmpty()) selected = string(state, "selected");
@@ -62,34 +83,45 @@ final class StandalonePackScreen extends Screen {
 
     @Override protected void init() {
         left = Math.max(0, (width - layout.width()) / 2);
-        top = Math.max(0, layout.bottomAligned() ? height - layout.height() - 1 : (height - layout.height()) / 2);
+        top = panelTop();
         var definition = layout.input();
         if (definition != null) {
             String value = input == null ? "" : input.getValue();
-            input = addRenderableWidget(new EditBox(font, left + definition.x(), top + definition.y(),
-                    definition.width(), definition.height(), Component.literal("Input")));
+            int inputWidth = layout.dialogue() == null ? definition.width() : Math.min(180, Math.max(120, width - 104));
+            int inputX = layout.dialogue() == null ? left + definition.x() : (width - inputWidth - 70) / 2;
+            int inputY = layout.dialogue() == null ? top + definition.y() : nameInputY();
+            input = addRenderableWidget(new EditBox(font, inputX, inputY,
+                    inputWidth, layout.dialogue() == null ? definition.height() : 20, Component.literal("Input")));
             input.setMaxLength(definition.maxLength());
             input.setBordered(definition.visibleWhen() != null);
             input.setTextShadow(false);
             input.setTextColor(layout.color());
             input.setTextColorUneditable(layout.color());
             input.setValue(value);
+            if (layout.dialogue() != null)
+                nameConfirm = addRenderableWidget(Button.builder(Component.literal("Confirm"), button -> submitName())
+                        .bounds(inputX + inputWidth + 6, inputY, 64, 20).build());
             inputVisibility();
         }
     }
 
     private void inputVisibility() {
         if (input == null) return;
-        boolean visible = visible(layout.input().tab()) && (layout.input().visibleWhen() == null
+        boolean visible = dialogueComplete() && visible(layout.input().tab()) && (layout.input().visibleWhen() == null
                 || "true".equals(string(state, layout.input().visibleWhen())));
         input.setVisible(visible);
         input.setEditable(visible);
+        if (nameConfirm != null) {
+            nameConfirm.visible = visible;
+            nameConfirm.active = visible && !waiting && input.getValue().codePoints().filter(cp -> !Character.isWhitespace(cp)).count() <= 50;
+        }
         if (!visible) input.setFocused(false);
     }
 
     @Override public boolean isPauseScreen() { return false; }
     @Override public void tick() {
         animationTicks++;
+        inputVisibility();
         if (waiting || layout.refreshAction() == null || ++ticks < layout.refreshInterval()) return;
         String action = string(state, layout.refreshAction());
         if (!action.isEmpty()) {
@@ -106,6 +138,216 @@ final class StandalonePackScreen extends Screen {
     private static int number(JsonElement object, String field, int fallback) {
         try { return Integer.parseInt(string(object, field)); }
         catch (NumberFormatException ignored) { return fallback; }
+    }
+
+    private static long now() { return System.nanoTime() / 1_000_000L; }
+
+    private String dialogueText() {
+        if (layout.dialogue() == null) return "";
+        var localized = state.get(layout.dialogue().field() + "_localized");
+        if (localized != null && localized.isJsonArray()) {
+            var lines = new ArrayList<String>();
+            for (var line : localized.getAsJsonArray()) lines.add(localizedText(line));
+            return String.join("\n", lines);
+        }
+        return string(state, layout.dialogue().field());
+    }
+
+    private static String localizedText(JsonElement entry) {
+        String key = string(entry, "key"), name = string(entry, "name");
+        var language = Language.getInstance();
+        if (key.isEmpty() || !language.has(key)) return string(entry, "fallback");
+        String template = language.getOrDefault(key).replace("{name}", name);
+        var args = new ArrayList<String>();
+        var values = entry.getAsJsonObject().get("args");
+        if (values != null && values.isJsonArray())
+            for (var value : values.getAsJsonArray()) args.add(localizedText(value));
+        var matcher = java.util.regex.Pattern.compile("%%|%(?:(\\d+)\\$)?s").matcher(template);
+        var result = new StringBuilder();
+        int next = 0;
+        while (matcher.find()) {
+            String value;
+            if (matcher.group().equals("%%")) value = "%";
+            else {
+                int index = next;
+                if (matcher.group(1) == null) next++;
+                else try { index = Integer.parseInt(matcher.group(1)) - 1; }
+                catch (NumberFormatException ignored) { index = -1; }
+                value = index >= 0 && index < args.size() ? args.get(index) : name;
+            }
+            matcher.appendReplacement(result, java.util.regex.Matcher.quoteReplacement(value));
+        }
+        matcher.appendTail(result);
+        return result.toString();
+    }
+
+    private int visibleCount(String value) {
+        var d = layout.dialogue();
+        return skipped || d == null ? value.codePointCount(0, value.length())
+                : DialogueAnimation.visibleCount(value, now() - textAt, d.delayMs(), d.intervalMs());
+    }
+
+    private boolean dialogueComplete() {
+        if (layout.dialogue() == null || skipped) return true;
+        String value = dialogueText();
+        return visibleCount(value) == value.codePointCount(0, value.length());
+    }
+
+    private boolean nameInput() {
+        return "true".equals(string(state, "name_input"));
+    }
+
+    private int nameInputY() {
+        return Math.max(8, top + layout.backgroundY() - 30);
+    }
+
+    private void submitName() {
+        for (var list : layout.lists()) if (list.inputActionField() != null)
+            for (var row : rows(list.source())) if (!string(row, list.inputActionField()).isEmpty()) {
+                sendRow(list, row);
+                return;
+            }
+    }
+
+    private record Choice(JsonElement row, List<FormattedCharSequence> lines, int height) {}
+    private record Choices(int x, int width, int top, int bottom, int maxScroll, List<Choice> rows) {}
+
+    private Choices choices(StandaloneLayout.Rows list) {
+        int w = Math.max(80, Math.min(240, width - 32));
+        var choices = new ArrayList<Choice>();
+        int total = 0, visibleHeight = 0;
+        for (var row : rows(list.source())) {
+            var lines = wrap(rowText(row, list), w);
+            int h = Math.max(16, lines.size() * 9 + 8);
+            if (choices.size() < 5) visibleHeight += h + (choices.isEmpty() ? 0 : 5);
+            total += h + (choices.isEmpty() ? 0 : 5);
+            choices.add(new Choice(row, lines, h));
+        }
+        int bottom = top + layout.backgroundY() - 10;
+        int viewport = Math.max(0, Math.min(visibleHeight, bottom - 8));
+        int max = Math.max(0, total - viewport);
+        choiceScroll = Math.clamp(choiceScroll, 0, max);
+        return new Choices((width - w) / 2, w, bottom - viewport, bottom, max, choices);
+    }
+
+    private void extractChoices(GuiGraphicsExtractor graphics, StandaloneLayout.Rows list, int mx, int my) {
+        if (nameInput()) return;
+        var c = choices(list);
+        if (c.bottom() <= c.top()) return;
+        graphics.enableScissor(0, c.top(), width, c.bottom());
+        try {
+            int y = c.top() - choiceScroll;
+            for (var choice : c.rows()) {
+                boolean hover = my >= c.top() && my < c.bottom()
+                        && hit(mx, my, c.x() - 4, y - 2, c.width() + 8, choice.height() + 4);
+                graphics.fill(c.x() - 4, y - 2, c.x() + c.width() + 4, y + choice.height() + 2,
+                        hover ? 0xaafff1e1 : 0x66fff1e1);
+                for (int n = 0; n < choice.lines().size(); n++)
+                    graphics.text(font, choice.lines().get(n), c.x(), y + 4 + n * 9, hover ? 0xff2a1b12 : 0xff3a2a1e, false);
+                y += choice.height() + 5;
+            }
+        } finally { graphics.disableScissor(); }
+    }
+
+    private StandaloneLayout.Rows arrowList() {
+        if (layout.dialogue() == null || layout.dialogue().arrow() == null
+                || "true".equals(string(state, "name_input"))) return null;
+        for (var list : layout.lists()) {
+            if (list.actionField() == null) continue;
+            var rows = rows(list.source());
+            if (rows.size() == 1 && ("...".equals(rowText(rows.get(0), list).trim())
+                    || "true".equals(string(state, "terminal")))) return list;
+        }
+        return null;
+    }
+
+    private long arrowDelay() {
+        var arrow = layout.dialogue().arrow();
+        return "...".equals(dialogueText().trim()) ? arrow.ellipsisDelayMs() : arrow.delayMs();
+    }
+
+    private boolean advanceDialogue() {
+        if (layout.dialogue() == null) return false;
+        if (!dialogueComplete()) {
+            skipped = true;
+            choicesAt = now();
+            inputVisibility();
+            return true;
+        }
+        var list = arrowList();
+        if (list == null) return false;
+        if (choicesAt < 0) choicesAt = now();
+        if (now() - choicesAt >= arrowDelay() || "true".equals(string(state, "terminal"))) {
+            sendRow(list, rows(list.source()).get(0));
+        }
+        return true;
+    }
+
+    private void sendRow(StandaloneLayout.Rows list, JsonElement row) {
+        String action = string(row, list.actionField());
+        String typedAction = string(row, list.inputActionField());
+        String value = input == null || typedAction.isEmpty() ? "" : input.getValue().trim();
+        if (waiting || action.isEmpty() || (layout.dialogue() == null
+                ? !value.matches("[A-Za-z0-9_. -]{0,64}")
+                : value.length() > 128 || value.codePoints().anyMatch(Character::isISOControl)
+                    || value.codePoints().filter(cp -> !Character.isWhitespace(cp)).count() > 50)) return;
+        waiting = true;
+        PackScreens.click(token, value.isEmpty() ? action : typedAction, value);
+        if (input != null) input.setValue("");
+        if ("true".equals(string(row, list.closeField()))) minecraft.gui.setScreen(null);
+    }
+
+    private int panelTop() {
+        int target = Math.max(0, layout.bottomAligned() ? height - layout.height() - 1 : (height - layout.height()) / 2);
+        var d = layout.dialogue();
+        if (d == null) return target;
+        float t = Math.clamp((now() - openedAt) / (float)d.slideMs(), 0, 1);
+        int start = height + 8 - layout.backgroundY();
+        return Math.round(Mth.lerp(DialogueAnimation.easeOut(t), start, target));
+    }
+
+    private void dialogueFrame() {
+        var d = layout.dialogue();
+        if (d == null) return;
+        top = panelTop();
+        if (input != null) input.setY(nameInputY());
+        if (nameConfirm != null) nameConfirm.setY(nameInputY());
+        inputVisibility();
+        String value = dialogueText();
+        int count = visibleCount(value);
+        long time = now();
+        if (dialogueComplete() && choicesAt < 0) choicesAt = time;
+        if (!skipped && d.voice() != null && time - lastBlipAt >= d.voiceIntervalMs()) {
+            while (lastBlip < count) {
+                int index = lastBlip++;
+                if (!DialogueAnimation.voiced(value.codePointAt(value.offsetByCodePoints(0, index)), index)) continue;
+                float pitch = (float)java.util.concurrent.ThreadLocalRandom.current().nextDouble(.94, 1.07);
+                minecraft.getSoundManager().play(SimpleSoundInstance.forUI(
+                        SoundEvent.createVariableRangeEvent(Identifier.parse(d.voice())), pitch, .42f));
+                lastBlipAt = time;
+                break;
+            }
+        }
+        if (minecraft.player == null || minecraft.level == null || d.speakerField() == null) return;
+        if (!cameraStarted) {
+            var speaker = minecraft.level.getEntity(number(state, d.speakerField(), -1));
+            if (speaker == null) return;
+            var offset = speaker.getEyePosition().add(0, -.25, 0).subtract(minecraft.player.getEyePosition());
+            startYaw = minecraft.player.getYRot();
+            startPitch = minecraft.player.getXRot();
+            targetYaw = (float)Math.toDegrees(Math.atan2(offset.z, offset.x)) - 90;
+            targetPitch = (float)-Math.toDegrees(Math.atan2(offset.y, Math.hypot(offset.x, offset.z)));
+            cameraAt = time;
+            cameraStarted = true;
+        }
+        if (cameraAt == 0) return;
+        float t = Math.clamp((time - cameraAt) / (float)d.cameraMs(), 0, 1);
+        float eased = DialogueAnimation.easeInOut(t);
+        float yaw = startYaw + Mth.wrapDegrees(targetYaw - startYaw) * eased;
+        minecraft.player.setYRot(yaw);
+        minecraft.player.setYHeadRot(yaw);
+        minecraft.player.setXRot(Mth.lerp(eased, startPitch, targetPitch));
+        if (t == 1) cameraAt = 0;
     }
 
     private void preview(GuiGraphicsExtractor graphics, StandaloneLayout.RigPreview definition,
@@ -170,6 +412,10 @@ final class StandalonePackScreen extends Screen {
         return Math.clamp(offsets.getOrDefault(definition.source(), 0), 0, Math.max(0, rows(definition.source()).size() - definition.count()));
     }
     private String rowText(JsonElement row, StandaloneLayout.Rows definition) {
+        if (definition.field() != null && row.isJsonObject()) {
+            var localized = row.getAsJsonObject().get(definition.field() + "_localized");
+            if (localized != null && localized.isJsonObject()) return localizedText(localized);
+        }
         return definition.field() == null ? (row.isJsonPrimitive() ? row.getAsString() : "") : string(row, definition.field());
     }
     private void atlas(GuiGraphicsExtractor graphics, String name, int x, int y) {
@@ -210,6 +456,7 @@ final class StandalonePackScreen extends Screen {
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics, int mx, int my, float tick) {
+        dialogueFrame();
         if (!layout.bottomAligned()) extractBackground(graphics, mx, my, tick);
         if (layout.backgroundHeight() == 0) {
             blit(graphics, layout.texture(), 0, 0, layout.width(), layout.height(), layout.textureWidth(), layout.textureHeight());
@@ -229,6 +476,11 @@ final class StandalonePackScreen extends Screen {
         }
         for (var t : layout.tabs()) atlas(graphics, visible(t.key()) ? t.active() : t.inactive(), t.x(), t.y());
         for (var list : layout.lists()) if (visible(list.tab())) {
+            if (list.actionField() != null && (!dialogueComplete() || list == arrowList())) continue;
+            if (layout.dialogue() != null && list.actionField() != null) {
+                extractChoices(graphics, list, mx, my);
+                continue;
+            }
             var rows = rows(list.source());
             int start = offset(list);
             if (rows.isEmpty() && list.empty() != null) {
@@ -254,8 +506,22 @@ final class StandalonePackScreen extends Screen {
             if (start > 0) text(graphics, "â†‘", list.x() + list.width() - 9, list.y(), color);
             if (start + list.count() < rows.size()) text(graphics, "â†“", list.x() + list.width() - 9, list.y() + (list.count() - 1) * list.spacing(), color);
         }
+        if (choicesAt >= 0 && arrowList() != null) {
+            var arrow = layout.dialogue().arrow();
+            int fade = "...".equals(dialogueText().trim()) ? arrow.ellipsisFadeMs() : arrow.fadeMs();
+            int alpha = Math.round(255 * Math.clamp((now() - choicesAt - arrowDelay()) / (float)fade, 0, 1));
+            if (alpha > 0) graphics.blit(RenderPipelines.GUI_TEXTURED,
+                    Identifier.fromNamespaceAndPath(id.getNamespace(), layout.texture()),
+                    left + arrow.x(), top + arrow.y(), arrow.u(), arrow.v(), arrow.width(), arrow.height(),
+                    layout.textureWidth(), layout.textureHeight(), (alpha << 24) | 0xffffff);
+        }
         for (var label : layout.labels()) if (visible(label.tab()) && (!label.selected() || entry != null)) {
-            var lines = wrap(string(label.selected() ? entry : state, label.field()), label.width());
+            String value = string(label.selected() ? entry : state, label.field());
+            if (layout.dialogue() != null && label.field().equals(layout.dialogue().field())) {
+                value = dialogueText();
+                value = DialogueAnimation.prefix(value, visibleCount(value));
+            }
+            var lines = wrap(value, label.width());
             for (int i = 0; i < Math.min(lines.size(), label.lines()); i++) {
                 var line = lines.get(i);
                 int x = label.x() + (label.center() ? Math.max(0, (label.width() - font.width(line)) / 2) : 0);
@@ -318,6 +584,22 @@ final class StandalonePackScreen extends Screen {
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (event.button() != 0) return super.mouseClicked(event, doubleClick);
+        if (advanceDialogue()) return true;
+        if (layout.dialogue() != null) {
+            if (!nameInput()) for (var list : layout.lists()) if (list.actionField() != null && visible(list.tab())) {
+                var c = choices(list);
+                if (event.y() < c.top() || event.y() >= c.bottom()) continue;
+                int rowY = c.top() - choiceScroll;
+                for (var choice : c.rows()) {
+                    if (hit(event.x(), event.y(), c.x() - 4, rowY - 2, c.width() + 8, choice.height() + 4)) {
+                        sendRow(list, choice.row());
+                        return true;
+                    }
+                    rowY += choice.height() + 5;
+                }
+            }
+            return super.mouseClicked(event, doubleClick);
+        }
         double x = event.x() - left, y = event.y() - top;
         for (var t : layout.tabs()) if (hit(x, y, t.x(), t.y(), t.width(), t.height())) {
             tab = t.key();
@@ -361,14 +643,7 @@ final class StandalonePackScreen extends Screen {
             if (index < rows.size()) {
                 var row = rows.get(index);
                 if (list.actionField() != null) {
-                    String action = string(row, list.actionField());
-                    String typedAction = string(row, list.inputActionField());
-                    String value = input == null || typedAction.isEmpty() ? "" : input.getValue().trim();
-                    if (waiting || action.isEmpty() || !value.matches("[A-Za-z0-9_. -]{0,64}")) return true;
-                    waiting = true;
-                    PackScreens.click(token, value.isEmpty() ? action : typedAction, value);
-                    if (input != null) input.setValue("");
-                    if ("true".equals(string(row, list.closeField()))) minecraft.gui.setScreen(null);
+                    sendRow(list, row);
                 } else { selected = string(row, "id"); page = 0; }
                 return true;
             }
@@ -376,7 +651,29 @@ final class StandalonePackScreen extends Screen {
         return super.mouseClicked(event, doubleClick);
     }
 
+    @Override public boolean keyPressed(KeyEvent event) {
+        boolean enter = event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER;
+        if ((enter || event.key() == InputConstants.KEY_SPACE) && advanceDialogue()) return true;
+        if (enter && layout.dialogue() != null && dialogueComplete() && "true".equals(string(state, "name_input"))) {
+            submitName();
+            return true;
+        }
+        return super.keyPressed(event);
+    }
+
     @Override public boolean mouseScrolled(double mx, double my, double horizontal, double vertical) {
+        if (!dialogueComplete()) return true;
+        if (layout.dialogue() != null) {
+            if (!nameInput() && arrowList() == null && vertical != 0)
+                for (var list : layout.lists()) if (list.actionField() != null && visible(list.tab())) {
+                    var c = choices(list);
+                    if (hit(mx, my, c.x() - 4, c.top(), c.width() + 8, c.bottom() - c.top())) {
+                        choiceScroll = Math.clamp(choiceScroll + (int)Math.round(-vertical * 18), 0, c.maxScroll());
+                        return true;
+                    }
+                }
+            return super.mouseScrolled(mx, my, horizontal, vertical);
+        }
         if (vertical != 0) {
             for (var list : layout.lists()) if (visible(list.tab()) && hit(mx-left, my-top, list.x(), list.y(), list.width(), list.count()*list.spacing())) {
                 offsets.put(list.source(), Math.clamp(offset(list) + (vertical < 0 ? 1 : -1), 0, Math.max(0, rows(list.source()).size()-list.count())));

@@ -60,6 +60,115 @@ pub fn require() -> Result<Effects, InterfaceUnavailable> {
 }
 
 impl Effects {
+    pub fn require_active_effects(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, entity_chatter))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.active_effects",
+                version: 1,
+            })
+    }
+
+    /// Return copied ids and category ordinals (0 beneficial, 1 harmful, 2 neutral).
+    pub fn active_effects(self, entity: Entity<'_>) -> Option<Vec<(u64, String)>> {
+        unsafe extern "C" fn collect(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
+            // SAFETY: the host calls this sink only while the local vector is live.
+            let effects = unsafe { &mut *ctx.cast::<Vec<(u64, String)>>() };
+            effects.push((key, unsafe { value.str() }.to_owned()));
+        }
+        let api = self.0.upto(offset_of!(abi::EffectsV1, active_effects))?;
+        let mut effects = Vec::new();
+        let out = abi::Sink {
+            ctx: (&raw mut effects).cast(),
+            put: collect,
+        };
+        // SAFETY: entity and sink are borrowed for this synchronous call.
+        unsafe { ((&raw const (*api).active_effects).read())(entity.raw(), out) }.then_some(effects)
+    }
+
+    pub fn fall_distance(self, entity: Entity<'_>) -> Option<f32> {
+        let api = self.0.upto(offset_of!(abi::EffectsV1, fall_distance))?;
+        // SAFETY: entity is borrowed for this call.
+        let value = unsafe { ((&raw const (*api).fall_distance).read())(entity.raw()) };
+        value.is_finite().then_some(value)
+    }
+
+    pub fn entity_chatter(
+        self,
+        world: World<'_>,
+        entity: i32,
+        key: &str,
+        name: &str,
+        sound: &str,
+        ttl: u32,
+    ) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, entity_chatter)) else {
+            return false;
+        };
+        // SAFETY: table prefix checked; all arguments are borrowed for this call.
+        unsafe {
+            ((&raw const (*api).entity_chatter).read())(
+                world.raw(),
+                entity,
+                s(key),
+                s(name),
+                s(sound),
+                ttl,
+            )
+        }
+    }
+
+    pub fn camera_impulse(
+        self,
+        world: World<'_>,
+        entity: i32,
+        origin: [f64; 3],
+        radius: f32,
+        intensity: f32,
+        duration: u32,
+    ) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, camera_impulse)) else {
+            return false;
+        };
+        // SAFETY: table prefix checked and world borrowed for this call.
+        unsafe {
+            ((&raw const (*api).camera_impulse).read())(
+                world.raw(),
+                entity,
+                abi::Vec3(origin),
+                radius,
+                intensity,
+                duration,
+            )
+        }
+    }
+
+    pub fn screen_shake(
+        self,
+        world: World<'_>,
+        entity: i32,
+        radius: f32,
+        intensity: f32,
+        hold: u32,
+        decay: f32,
+    ) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, screen_shake)) else {
+            return false;
+        };
+        // SAFETY: table prefix checked and world borrowed for this call.
+        unsafe {
+            ((&raw const (*api).screen_shake).read())(
+                world.raw(),
+                entity,
+                radius,
+                intensity,
+                hold,
+                decay,
+            )
+        }
+    }
+
     pub fn require_encounter_display(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(offset_of!(abi::EffectsV1, stop_music))
@@ -220,6 +329,54 @@ impl Effects {
         };
         // SAFETY: the table prefix was checked.
         unsafe { ((&raw const (*api).set_entity_silent).read())(world.raw(), entity, silent) }
+    }
+
+    pub fn require_effect_flags(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, has_effect))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.has_effect",
+                version: 1,
+            })
+    }
+
+    /// Apply a vanilla effect with separate particle and icon visibility.
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_effect_with_flags(
+        self,
+        entity: Entity<'_>,
+        effect: &str,
+        duration: i32,
+        amplifier: u8,
+        ambient: bool,
+        show_particles: bool,
+        show_icon: bool,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, add_effect_with_flags))
+        else {
+            return false;
+        };
+        // SAFETY: prefix checked and both handles are borrowed for this call.
+        unsafe {
+            ((&raw const (*api).add_effect_with_flags).read())(
+                entity.raw(),
+                s(effect),
+                duration,
+                amplifier,
+                ambient,
+                show_particles,
+                show_icon,
+            )
+        }
+    }
+
+    pub fn has_effect(self, entity: Entity<'_>, effect: &str) -> Option<bool> {
+        let api = self.0.upto(offset_of!(abi::EffectsV1, has_effect))?;
+        // SAFETY: prefix checked and both handles are borrowed for this call.
+        Some(unsafe { ((&raw const (*api).has_effect).read())(entity.raw(), s(effect)) })
     }
 
     /// Require the appended mob effect admission callback.
@@ -454,5 +611,15 @@ mod tests {
         });
         assert!(effects.require_block_animation().is_ok());
         assert!(effects.require_entity_audio().is_err());
+    }
+
+    #[test]
+    fn entity_audio_prefix_has_no_effect_flags() {
+        let effects = Effects(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: offset_of!(abi::EffectsV1, add_effect_with_flags),
+        });
+        assert!(effects.require_entity_audio().is_ok());
+        assert!(effects.require_effect_flags().is_err());
     }
 }

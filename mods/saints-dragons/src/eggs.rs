@@ -355,15 +355,25 @@ fn particles(world: World<'_>, pos: Pos, starting: bool) {
     }
 }
 
+/// Vanilla 1.20.1 AgeableMob supplies the first half-size factor;
+/// DragonEntity.getDimensions applies the species' extra baby hitbox factor.
+fn juvenile_scale(hitbox_scale: f64) -> f64 {
+    0.5 * hitbox_scale
+}
+
 fn attributes(mob: Entity<'_>, species: &Species, juvenile: bool) -> bool {
     let (max, armor, scale) = if juvenile {
         (
             f64::from(species.juvenile.0),
             species.juvenile.1,
-            species.juvenile.2,
+            juvenile_scale(species.juvenile.2),
         )
     } else {
-        (species.adult.0, species.adult.1, 1.0)
+        (
+            crate::dragon_config::attribute(species.name, "minecraft:max_health", species.adult.0),
+            crate::dragon_config::attribute(species.name, "minecraft:armor", species.adult.1),
+            1.0,
+        )
     };
     growth_attributes(mob, max, armor, scale)
         && species.attack.is_none_or(|attack| {
@@ -395,7 +405,7 @@ pub fn birth_nulljaw(world: World<'_>, at: [f64; 3], owner: Option<[u8; 16]>) ->
         return false;
     };
     entities.with_entity(world, id, |mob| {
-        if !growth_attributes(mob, 70.0, 4.0, 0.55)
+        if !growth_attributes(mob, 70.0, 4.0, juvenile_scale(0.55))
             || !health.set(mob, 70.0)
             || !save_growth(
                 mob,
@@ -468,6 +478,31 @@ fn hatch(
         entities.with_entity(world, id, |mob| mob.discard());
     }
     false
+}
+
+pub(crate) fn init_family_baby(mob: Entity<'_>, name: &str, female: bool) -> bool {
+    let (Some(species), Some(health)) = (
+        SPECIES.iter().find(|species| species.name == name),
+        MOB_HEALTH.get(),
+    ) else {
+        return false;
+    };
+    if !attributes(mob, species, true)
+        || !health.set(mob, species.juvenile.0)
+        || !save_growth(
+            mob,
+            &Growth {
+                remaining: GROW_TICKS,
+                piebald_on_maturity: false,
+                void_kissed_on_maturity: false,
+                stunted: false,
+            },
+        )
+    {
+        return false;
+    }
+    Appearance::set_female(female, mob);
+    true
 }
 
 fn init_hatchling(world: World<'_>, mob: Entity<'_>, species: &Species, egg: &Egg) -> bool {
@@ -682,6 +717,24 @@ pub fn grow(mob: Entity<'_>, name: &str) -> bool {
     let Some(mut growth) = growth(mob) else {
         return false;
     };
+    // Migrate juveniles saved before the vanilla age factor was accounted for,
+    // including permanently stunted dragons. Do not reset unrelated attributes.
+    let old_scale = if name == "nulljaw" {
+        Some(0.55)
+    } else {
+        SPECIES
+            .iter()
+            .find(|species| species.name == name)
+            .map(|species| species.juvenile.2)
+    };
+    if let Some(old_scale) = old_scale
+        && mob
+            .attribute_value("minecraft:scale")
+            .is_some_and(|scale| (scale - old_scale).abs() < 1e-6)
+        && let Some(health) = MOB_HEALTH.get()
+    {
+        health.set_attribute(mob, "minecraft:scale", juvenile_scale(old_scale));
+    }
     if growth.stunted {
         return true;
     }
@@ -784,11 +837,16 @@ fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
     }
     let raevyx = species.name == "raevyx";
     let ticks = if raevyx && world.is_thundering() {
-        9_600
+        crate::dragon_config::extra(species.name, "egg_hatch_time_ticks_thunder", 9_600.0)
     } else {
-        species.ticks
-    };
-    egg.hatch_progress = (egg.hatch_progress + 1.0 / f64::from(ticks)).min(1.0);
+        crate::dragon_config::extra(
+            species.name,
+            "egg_hatch_time_ticks_normal",
+            f64::from(species.ticks),
+        )
+    }
+    .max(1.0);
+    egg.hatch_progress = (egg.hatch_progress + 1.0 / ticks).min(1.0);
     if egg.hatch_progress >= 1.0 || (raevyx && nearby_lightning(world, pos)) {
         let by_lightning = egg.hatch_progress < 1.0;
         let hatched = hatch(
@@ -1002,6 +1060,14 @@ fn cindervane_piebald(female: bool, roll: u64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn juvenile_dimensions_include_both_age_and_species_scale() {
+        assert_eq!(juvenile_scale(1.0), 0.5);
+        assert_eq!(juvenile_scale(0.55), 0.275);
+        assert_eq!(juvenile_scale(0.4), 0.2);
+        assert_eq!(juvenile_scale(0.30), 0.15);
+    }
 
     #[test]
     fn underwater_nest_prefers_nearest_floor_and_respects_search_limits() {

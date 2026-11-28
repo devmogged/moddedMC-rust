@@ -80,7 +80,47 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     spawn_controlled_projectile: crate::entities::spawn_controlled_projectile,
     step_controlled_projectile: crate::entities::step_controlled_projectile,
     hurt_from: crate::entities::hurt_from,
+    on_projectile_impact: crate::entities::on_projectile_impact,
+    step_effect_projectile: crate::entities::step_effect_projectile,
+    power_beam_wires: crate::beam_wires::power,
+    set_multipart_regions,
+    on_spawned,
 };
+
+unsafe extern "C" fn set_multipart_regions(raw: EntityRef, regions: *const abi::MultipartRegion, len: usize) -> bool {
+    // SAFETY: the entity and region slice are borrowed from the SDK for this call.
+    let Some(mob) = (unsafe { entity(raw) }) else { return false };
+    if registered_kind(mob).is_none() || len > 64 || (len != 0 && regions.is_null()) {
+        return false;
+    }
+    let regions = if len == 0 {
+        &[]
+    } else {
+        // SAFETY: the SDK supplies a readable slice of len regions for this call.
+        unsafe { std::slice::from_raw_parts(regions, len) }
+    };
+    let mut bounds = Vec::with_capacity(len);
+    for region in regions {
+        if !(0.0..=16.0).contains(&region.damage_multiplier) ||
+            !(0..3).all(|i| region.min[i].is_finite() && region.max[i].is_finite() &&
+                region.min[i] >= -64.0 && region.max[i] <= 64.0 && region.min[i] < region.max[i]) {
+            return false;
+        }
+        bounds.push((pumpkin_util::math::boundingbox::BoundingBox {
+            min: Vector3::new(region.min[0], region.min[1], region.min[2]),
+            max: Vector3::new(region.max[0], region.max[1], region.max[2]),
+        }, region.damage_multiplier));
+    }
+    let base = mob.get_entity();
+    let mut old = base.multipart_regions.write().unwrap_or_else(PoisonError::into_inner);
+    let changed = !old.is_empty() || !bounds.is_empty();
+    *old = bounds;
+    drop(old);
+    if changed {
+        crate::player_actions::multipart_regions(mob, regions);
+    }
+    true
+}
 
 unsafe extern "C" fn active_raid(raw_world: WorldRef, raw_mob: EntityRef) -> bool {
     // SAFETY: both handles are borrowed for the call.
@@ -367,11 +407,76 @@ unsafe extern "C" fn suppress_loot(raw: EntityRef) -> bool {
     true
 }
 
-pub static MOB_STORAGE: abi::MobStorageV1 = abi::MobStorageV1 {
-    size: size_of::<abi::MobStorageV1>(),
-    save: save_mob,
-    restore: restore_mob,
+pub static MOB_STORAGE: abi::MobStorageV1Transfer = abi::MobStorageV1Transfer {
+    base: abi::MobStorageV1 {
+        size: size_of::<abi::MobStorageV1Transfer>(),
+        save: save_mob,
+        restore: restore_mob,
+    },
+    transfer: transfer_mob,
 };
+
+// Serialize transfers so two simultaneous recalls cannot move the same UUID twice.
+static TRANSFER: Mutex<()> = Mutex::new(());
+
+unsafe extern "C" fn transfer_mob(raw: EntityRef, destination: WorldRef, at: Vec3) -> i32 {
+    // SAFETY: entity and destination are live for this call.
+    let (Some(base), Some(destination)) = (
+        unsafe { entity(raw) },
+        unsafe { world(destination) }.and_then(shared),
+    ) else {
+        return -1;
+    };
+    let Some(kind) = registered_kind(base) else {
+        return -1;
+    };
+    let Some(carrier) = types().get(kind).map(|ty| ty.carrier) else {
+        return -1;
+    };
+    let _lock = TRANSFER.lock().unwrap_or_else(PoisonError::into_inner);
+    let original = base.get_entity();
+    let source = original.world.load_full();
+    let [x, y, z] = at.0;
+    let cell = BlockPos::new(x.floor() as i32, y.floor() as i32, z.floor() as i32);
+    if Arc::ptr_eq(&source, &destination)
+        || !at.0.into_iter().all(f64::is_finite)
+        || !original.is_alive()
+        || original.removed.load(Ordering::Acquire)
+        || !destination.is_loaded(&cell)
+        || destination
+            .get_entity_by_uuid(original.entity_uuid)
+            .is_some()
+        || source.get_entity_by_uuid(original.entity_uuid).is_none()
+    {
+        return -1;
+    }
+    let mut saved = NbtCompound::new();
+    base.write_nbt(&mut saved);
+    saved.child_tags.remove("Passengers");
+    saved.put(
+        "Pos",
+        NbtTag::List(at.0.into_iter().map(NbtTag::Double).collect()),
+    );
+    saved.put("Motion", NbtTag::List(vec![NbtTag::Double(0.0); 3]));
+    saved.put_bool("OnGround", false);
+    saved.put_double("fall_distance", 0.0);
+    let moved = load_entity(carrier, Vector3::new(x, y, z), &saved, &destination);
+    let moved_base = moved.get_entity();
+    if moved_base.entity_uuid != original.entity_uuid
+        || registered_kind(moved.as_ref()) != Some(kind)
+        || !moved_base.is_alive()
+        || !destination.no_collision(moved.as_ref(), moved_base.bounding_box.load())
+    {
+        return -1;
+    }
+    let id = moved_base.entity_id;
+    // Commit the destination first: a spawn veto must leave the source intact.
+    if !destination.spawn_entity(moved) {
+        return -1;
+    }
+    source.remove_entity(base);
+    id
+}
 
 unsafe extern "C" fn save_mob(raw: EntityRef, out: Sink) -> bool {
     // SAFETY: the entity is borrowed for this call.
@@ -486,6 +591,15 @@ unsafe extern "C" fn set_attribute_base(raw: EntityRef, attribute: Str, value: f
         return false;
     };
     living.set_attribute_base(attribute, value);
+    // Native dimensions must follow the computed scale immediately (e.g. when
+    // a mod hatches or matures a mob), including the eye position.
+    if attribute == &Attributes::SCALE {
+        let scale = living.get_attribute_value(&Attributes::SCALE) as f32;
+        if living.entity.scale.load() != scale {
+            living.entity.scale.store(scale);
+            living.entity.refresh_dimensions();
+        }
+    }
     true
 }
 
@@ -500,6 +614,108 @@ pub struct Registration {
     structure_init: Option<abi::StructureMobInitFn>,
     effect_veto: Option<abi::EffectCallback>,
     spawns: Vec<NaturalSpawn>,
+    spawned: Option<abi::MobSpawnedFn>,
+    geometry: Option<Geometry>,
+}
+
+struct Geometry {
+    dimensions: pumpkin_util::math::boundingbox::EntityDimensions,
+    immovable: bool,
+    pass_through: String,
+}
+
+pub unsafe extern "C" fn mob_geometry(
+    reg: Reg,
+    kind: Str,
+    width: f32,
+    height: f32,
+    eyes: f32,
+    immovable: bool,
+    pass_through: Str,
+) -> i32 {
+    // SAFETY: the staging handle and strings are borrowed for registration.
+    let (staging, kind, pass_through) =
+        unsafe { (native::staging(reg), kind.str(), pass_through.str()) };
+    if !(0.01..=32.0).contains(&width)
+        || !(0.01..=32.0).contains(&height)
+        || !(0.0..=height).contains(&eyes)
+        || (!pass_through.is_empty() && !crate::valid_id(pass_through))
+    {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    if mob.geometry.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    mob.geometry = Some(Geometry {
+        dimensions: pumpkin_util::math::boundingbox::EntityDimensions::new(width, height, eyes),
+        immovable,
+        pass_through: pass_through.to_owned(),
+    });
+    code::OK
+}
+
+fn apply_geometry(entity: &pumpkin_core::entity::Entity, geometry: &Geometry) {
+    entity
+        .immovable
+        .store(geometry.immovable, Ordering::Relaxed);
+    entity.pass_through_block.store(
+        pumpkin_data::Block::from_registry_key(&geometry.pass_through)
+            .or_else(|| pumpkin_data::content::block(&geometry.pass_through))
+            .map(|block| block.id.as_u16()),
+    );
+    entity.native_dimensions.store(Some(geometry.dimensions));
+    entity.refresh_dimensions();
+}
+
+pub fn restore_geometry(entity: &pumpkin_core::entity::Entity, kind: &str) {
+    if let Some(geometry) = types().get(kind).and_then(|mob| mob.geometry.as_ref()) {
+        apply_geometry(entity, geometry);
+    }
+}
+
+pub unsafe extern "C" fn mob_spawn_clear(raw: WorldRef, kind: Str, position: Vec3) -> bool {
+    // SAFETY: world and kind are borrowed for this call.
+    let (Some(world), kind) = (unsafe { world(raw) }.and_then(shared), unsafe {
+        kind.str()
+    }) else {
+        return false;
+    };
+    let [x, y, z] = position.0;
+    if ![x, y, z]
+        .iter()
+        .all(|v| v.is_finite() && v.abs() <= 30_000_000.0)
+    {
+        return false;
+    }
+    let Some(mob) = create(kind, &world, Vector3::new(x, y, z)) else {
+        return false;
+    };
+    spawn_clear(&world, mob.as_ref())
+}
+
+fn spawn_clear(world: &World, mob: &dyn EntityBase) -> bool {
+    let bounds = mob.get_entity().bounding_box.load();
+    let min = bounds.min_block_pos().chunk_position();
+    let max = bounds.max_block_pos().chunk_position();
+    for x in min.x..=max.x {
+        for z in min.y..=max.y {
+            if !world
+                .level
+                .is_chunk_loaded(&pumpkin_util::math::vector2::Vector2::new(x, z))
+            {
+                return false;
+            }
+        }
+    }
+    world.no_collision(mob, bounds)
+        && world
+            .worldborder
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .collision_shape_contains(&bounds)
 }
 
 /// A biome spawn pool entry from `add_spawn`.
@@ -585,6 +801,8 @@ unsafe extern "C" fn add_mob(reg: Reg, def: *const abi::MobDefinition) -> i32 {
         structure_init: None,
         effect_veto: None,
         spawns: Vec::new(),
+        spawned: None,
+        geometry: None,
     });
     code::OK
 }
@@ -636,6 +854,9 @@ pub fn create(
     if let Some(registered) = registered {
         let entity = mob.get_entity();
         entity.set_custom_data(NAMESPACE, TYPE_KEY, NbtTag::String(registered.id.into()));
+        if let Some(geometry) = &registered.geometry {
+            apply_geometry(entity, geometry);
+        }
         if let Some(living) = mob.get_living_entity() {
             for (attribute, value) in &registered.attributes {
                 living.set_attribute_base(attribute, *value);
@@ -705,7 +926,50 @@ pub fn install_natural_spawns() -> bool {
         entries: spawn_entries,
         check: spawn_check,
         create: |world, spawn, position| create(spawn.id, world, position),
+        spawned: successful_spawn,
     })
+}
+
+unsafe extern "C" fn on_spawned(reg: Reg, kind: Str, callback: abi::MobSpawnedFn) -> i32 {
+    // SAFETY: staging and the identifier are borrowed for registration.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    if mob.spawned.is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    mob.spawned = Some(callback);
+    code::OK
+}
+
+fn successful_spawn(
+    world: &Arc<World>,
+    spawn: &'static EmbedderSpawn,
+    mob: &dyn EntityBase,
+    reason: EntitySpawnReason,
+    group: u64,
+    claimed: bool,
+) -> bool {
+    let callback = types().get(spawn.id).and_then(|entry| entry.spawned);
+    let Some(callback) = callback else {
+        return false;
+    };
+    let reason = match reason {
+        EntitySpawnReason::Natural => abi::natural_spawn_reason::NATURAL,
+        EntitySpawnReason::ChunkGeneration => abi::natural_spawn_reason::CHUNK_GENERATION,
+        _ => return false,
+    };
+    // SAFETY: the world and entity reference live throughout the synchronous callback.
+    unsafe {
+        callback(
+            ptr::from_ref::<World>(world).cast(),
+            ptr::from_ref(&mob).cast(),
+            reason,
+            group,
+            claimed,
+        )
+    }
 }
 
 /// Each biome and category's mod entries, built on first use after registration.
@@ -725,6 +989,7 @@ fn spawn_entries(
             .map(|(mob, spawn)| EmbedderSpawn {
                 id: mob.id,
                 carrier: mob.carrier,
+                dimensions: mob.geometry.as_ref().map(|geometry| geometry.dimensions),
                 category,
                 location: spawn.location.clone(),
                 weight: spawn.weight,
@@ -776,7 +1041,18 @@ fn spawn_check(
         chunk_generation: matches!(reason, EntitySpawnReason::ChunkGeneration),
     };
     // SAFETY: the world and the check outlive this synchronous callback.
-    unsafe { check(ptr::from_ref::<World>(world).cast(), &raw const check_data) }
+    (unsafe { check(ptr::from_ref::<World>(world).cast(), &raw const check_data) })
+        && (spawn.dimensions.is_none()
+            || create(
+                spawn.id,
+                world,
+                Vector3::new(
+                    f64::from(pos.0.x) + 0.5,
+                    f64::from(pos.0.y),
+                    f64::from(pos.0.z) + 0.5,
+                ),
+            )
+            .is_some_and(|mob| spawn_clear(world, mob.as_ref())))
 }
 
 pub static STRUCTURE_MOBS: abi::StructureMobsV1 = abi::StructureMobsV1 {

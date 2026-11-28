@@ -628,9 +628,11 @@ impl Pack {
 
     fn action_translations(&mut self) {
         for namespace in crate::player_actions::namespaces() {
-            let path = format!("assets/{namespace}/lang/en_us.json");
-            if let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file)) {
-                self.files.insert(path, bytes);
+            for locale in ["en_us", "zh_cn"] {
+                let path = format!("assets/{namespace}/lang/{locale}.json");
+                if let Some(bytes) = self.read_asset(&namespace, &path) {
+                    self.files.insert(path, bytes);
+                }
             }
         }
     }

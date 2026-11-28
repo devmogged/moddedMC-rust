@@ -1,0 +1,539 @@
+//! VolitansWaterCombatMovement (0.9.88). Course decisions are transient.
+use super::{aim, clear_line, distance, learning, motion, unit, wet};
+use crate::{
+    ENTITIES, MOB_AI, MOBS,
+    ai::random,
+    flight::{add, cell, length_squared, offset},
+};
+use moddedmc_api::{
+    content::World,
+    entities::{ENTITY_PLAYER, Entity, EntityView},
+};
+
+type Point = [f64; 3];
+
+mod entry;
+pub(super) use entry::Entry;
+
+#[derive(Default)]
+pub(super) struct Course {
+    opponent: Option<([u8; 16], i32)>,
+    destination: Option<Point>,
+    observed_center: Option<Point>,
+    next_decision: u64,
+    committed_until: u64,
+    melee_until: u64,
+    separate_until: u64,
+    was_melee: bool,
+    was_breath: bool,
+    side: f64,
+    blocked: bool,
+    shore: Option<ShoreExit>,
+}
+
+struct ShoreExit {
+    target: i32,
+    origin: Point,
+    direction: Point,
+    started: u64,
+    stable: u8,
+    reached_dry: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Anchor {
+    id: i32,
+    center: Point,
+    width: f64,
+    wet: bool,
+}
+
+fn anchor(world: World<'_>, id: i32) -> Option<Anchor> {
+    let entities = ENTITIES.get()?;
+    let mut current = id;
+    // DragonTargetingHelper.movementAnchor follows a player's root vehicle.
+    if entities.with_entity(world, id, |e| {
+        e.view().is_some_and(|v| v.kind & ENTITY_PLAYER != 0)
+    })? {
+        for _ in 0..32 {
+            let Some(vehicle) = entities
+                .with_entity(world, current, |e| e.vehicle())
+                .flatten()
+            else {
+                break;
+            };
+            if vehicle == current {
+                break;
+            }
+            current = vehicle;
+        }
+    }
+    entities
+        .with_entity(world, current, |e| {
+            let body = e.body()?;
+            let view = e.view()?;
+            Some(Anchor {
+                id: current,
+                center: std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5),
+                width: body.max[0] - body.min[0],
+                wet: wet(world, view.position),
+            })
+        })
+        .flatten()
+}
+
+impl Course {
+    pub(super) fn tick_shore_exit(
+        &mut self,
+        world: World<'_>,
+        mob: Entity<'_>,
+        view: EntityView,
+        target: Option<i32>,
+        now: u64,
+    ) -> bool {
+        let Some(shore) = self.shore.as_mut() else {
+            return false;
+        };
+        if target != Some(shore.target)
+            || anchor(world, shore.target).is_none_or(|a| a.wet)
+            || now.saturating_sub(shore.started) >= 80
+        {
+            self.shore = None;
+            return false;
+        }
+        let Some(body) = mob.body() else {
+            self.shore = None;
+            return false;
+        };
+        let width = body.max[0] - body.min[0];
+        let height = body.max[1] - body.min[1];
+        let in_water = wet(world, view.position);
+        shore.reached_dry |= !in_water;
+        let progress: f64 = offset(view.position, shore.origin)
+            .iter()
+            .zip(shore.direction)
+            .map(|(a, b)| a * b)
+            .sum();
+        if !in_water && view.on_ground && progress >= (width * 0.85).max(2.5) {
+            shore.stable += 1;
+            if shore.stable >= 8 {
+                self.shore = None;
+                return false;
+            }
+        } else {
+            shore.stable = 0;
+        }
+        let scale = width.max(height);
+        let minimum = (0.12 + scale * 0.018).clamp(0.16, 0.26);
+        let forward: f64 = view
+            .motion
+            .iter()
+            .zip(shore.direction)
+            .map(|(a, b)| a * b)
+            .sum();
+        let mut velocity = add(
+            view.motion,
+            shore.direction.map(|v| v * (minimum - forward).max(0.0)),
+        );
+        if in_water {
+            let lift = if shore.reached_dry {
+                0.04
+            } else {
+                (0.10 + scale * 0.025).clamp(0.14, 0.36)
+            };
+            velocity[1] = velocity[1].max(lift);
+        } else if !clear_bounds(
+            world,
+            add(body.min, [velocity[0], 0.0, velocity[2]]),
+            add(body.max, [velocity[0], 0.0, velocity[2]]),
+        ) {
+            velocity[1] = velocity[1].max(0.12);
+        }
+        if let Some(ai) = MOB_AI.get() {
+            ai.stop(mob);
+        }
+        motion(mob, velocity);
+        true
+    }
+
+    pub(super) fn swim(
+        &mut self,
+        world: World<'_>,
+        mob: Entity<'_>,
+        view: EntityView,
+        target: i32,
+        dest: Point,
+        now: u64,
+    ) {
+        let a = anchor(world, target);
+        let speed = if self.was_breath { 0.16 } else { 0.28 }
+            * 1.42
+            * if a.is_some_and(|a| distance(a.center, view.position) > 15.0) {
+                1.5
+            } else {
+                1.0
+            };
+        self.blocked = !swim(world, mob, view, dest, speed);
+        if !self.blocked {
+            return;
+        }
+        let Some(a) = a.filter(|a| !a.wet) else {
+            return;
+        };
+        let Some(body) = mob.body() else { return };
+        let mut direction = offset(a.center, view.position);
+        direction[1] = 0.0;
+        if length_squared(direction) < 1e-4 {
+            return;
+        }
+        let direction = unit(direction);
+        let width = body.max[0] - body.min[0];
+        let height = body.max[1] - body.min[1];
+        if !dry_shore(world, view.position, direction, width, height) {
+            return;
+        }
+        self.shore = Some(ShoreExit {
+            target,
+            origin: view.position,
+            direction,
+            started: now,
+            stable: 0,
+            reached_dry: false,
+        });
+        self.tick_shore_exit(world, mob, view, Some(target), now);
+    }
+
+    pub(super) fn hold_melee(&mut self) {
+        self.was_melee = true;
+    }
+
+    pub(super) fn begin_breath(&mut self) {
+        self.was_breath = true;
+    }
+
+    pub(super) fn making_space(&self, now: u64, prey: bool) -> bool {
+        !prey && now < self.separate_until
+    }
+
+    fn after_ability(&mut self, now: u64, breath: bool) {
+        if self.was_melee || (self.was_breath && !breath) {
+            self.destination = None;
+            self.next_decision = 0;
+            self.melee_until = now + 40;
+            if self.was_melee {
+                self.separate_until = now + 30;
+            }
+        }
+        self.was_melee = false;
+        self.was_breath = breath;
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn destination(
+        &mut self,
+        world: World<'_>,
+        mob: Entity<'_>,
+        view: EntityView,
+        target: i32,
+        visible: bool,
+        prey: bool,
+        breath: bool,
+        ranged_ready: bool,
+        spacing: f64,
+        now: u64,
+    ) -> Point {
+        let Some(a) = anchor(world, target) else {
+            return view.position;
+        };
+        let Some(uuid) = ENTITIES
+            .get()
+            .and_then(|e| e.with_entity(world, target, |t| MOBS.get()?.uuid(t)))
+            .flatten()
+        else {
+            return view.position;
+        };
+        if self.opponent != Some((uuid, a.id)) {
+            *self = Self {
+                opponent: Some((uuid, a.id)),
+                side: if random(2) == 0 { -1.0 } else { 1.0 },
+                melee_until: now + 24,
+                ..Self::default()
+            };
+        }
+        if !visible {
+            return self
+                .destination
+                .or(self.observed_center)
+                .unwrap_or(view.position);
+        }
+        if self
+            .observed_center
+            .is_some_and(|old| distance(old, a.center) > 32.0)
+        {
+            self.destination = None;
+        }
+        self.observed_center = Some(a.center);
+        if !a.wet {
+            self.destination = None;
+            return a.center;
+        }
+        self.after_ability(now, breath);
+        if let Some(dest) = self.destination {
+            if now < self.next_decision {
+                return dest;
+            }
+            // The SDK has no async swim path-end or horizontal-collision signal.
+            if now < self.committed_until && distance(view.position, dest) >= 4.0 && !self.blocked {
+                return dest;
+            }
+        }
+        self.next_decision = now + 20;
+        self.committed_until = now + 40 + random(21);
+        // The learning sample currently observes the rider; preserve the vehicle's center.
+        let center = if a.id == target {
+            learning::predict(mob, 4.0, 4.0).unwrap_or(a.center)
+        } else {
+            a.center
+        };
+        let Some(body) = mob.body() else {
+            return center;
+        };
+        let own_center = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
+        let height = body.max[1] - body.min[1];
+        let radii = (body.max[0] - body.min[0] + a.width) * 0.5;
+        let mut away = offset(own_center, center);
+        away[1] = 0.0;
+        if length_squared(away) < 1e-6 {
+            let yaw = f64::from(view.yaw).to_radians();
+            away = [-yaw.sin(), 0.0, yaw.cos()];
+        } else {
+            away = unit(away);
+        }
+        let gap = (distance(own_center, center) - radii).max(0.0);
+        let ranged = breath || ranged_ready;
+        let melee = prey || (!ranged && now >= self.melee_until);
+        if random(100) < 25 {
+            self.side = -self.side;
+        }
+        let desired = radii + if melee { 2.5 } else { 10.0 + spacing * 0.5 };
+        let sweep = if gap > 30.0 {
+            15.0
+        } else if ranged {
+            75.0
+        } else {
+            45.0
+        };
+        let sweep = (sweep * self.side).to_radians();
+        let mut preferred = None;
+        let mut best = None;
+        let mouth = offset(aim(mob, view), view.position);
+        let range = 0.9 * 1.6 * (1.0 - 0.997_f64.powi(27)) / (1.0 - 0.997);
+        for attempt in 0..6 {
+            let vertical = if attempt < 2 {
+                (random(10_000) as f64 / 10_000.0 - 0.5) * 4.0
+            } else if attempt < 4 {
+                -height.min(3.0)
+            } else {
+                0.0
+            };
+            let candidate = candidate(center, away, desired, sweep, height, vertical, attempt);
+            let preferred = *preferred.get_or_insert(candidate);
+            if !can_occupy(world, candidate, view.position, body.min, body.max) {
+                continue;
+            }
+            let origin = add(candidate, mouth);
+            if distance(origin, center) > range {
+                continue;
+            }
+            let dir = offset(center, origin);
+            let yaw = (-dir[0]).atan2(dir[2]).to_degrees();
+            let turn = ((yaw - f64::from(view.body_yaw) + 180.0).rem_euclid(360.0) - 180.0).abs();
+            let score = if clear_line(world, origin, center) {
+                30.0
+            } else {
+                0.0
+            } - distance(candidate, preferred) * 0.8
+                - distance(view.position, candidate) * 0.15
+                - turn * 0.025;
+            // shortcut: DragonCombatDecisionSupport position failure penalties are not exposed.
+            if best.is_none_or(|(_, old, _)| score > old) {
+                best = Some((candidate, score, attempt));
+            }
+        }
+        let dest = if let Some((dest, _, attempt)) = best {
+            if attempt % 2 != 0 {
+                self.side = -self.side;
+            }
+            if melee {
+                self.melee_until = now + 50;
+            }
+            dest
+        } else {
+            self.committed_until = self.next_decision;
+            add(center, [0.0, -height * 0.5, 0.0])
+        };
+        self.destination = Some(dest);
+        dest
+    }
+}
+
+fn candidate(
+    center: Point,
+    away: Point,
+    desired: f64,
+    sweep: f64,
+    height: f64,
+    vertical: f64,
+    attempt: usize,
+) -> Point {
+    let turn = if attempt.is_multiple_of(2) {
+        sweep
+    } else {
+        -sweep
+    };
+    let scale = desired * if attempt < 4 { 1.0 } else { 0.65 };
+    add(
+        center,
+        [
+            (away[0] * turn.cos() - away[2] * turn.sin()) * scale,
+            vertical - height * 0.5,
+            (away[0] * turn.sin() + away[2] * turn.cos()) * scale,
+        ],
+    )
+}
+
+fn can_occupy(world: World<'_>, at: Point, from: Point, min: Point, max: Point) -> bool {
+    let shift = offset(at, from);
+    let (min, max) = (add(min, shift), add(max, shift));
+    for x in [min[0] + 0.05, max[0] - 0.05] {
+        for y in [min[1] + 0.05, max[1] - 0.05] {
+            for z in [min[2] + 0.05, max[2] - 0.05] {
+                if !wet(world, [x, y, z]) {
+                    return false;
+                }
+            }
+        }
+    }
+    clear_bounds(world, min, max)
+}
+
+fn clear_bounds(world: World<'_>, min: Point, max: Point) -> bool {
+    // shortcut: block AABB clearance, upgrade when native entity/border collision is available.
+    let lo = cell(min);
+    let hi = cell(max);
+    for x in lo.x..=hi.x {
+        for y in lo.y..=hi.y {
+            for z in lo.z..=hi.z {
+                let pos = moddedmc_api::Pos { x, y, z };
+                let origin = [f64::from(x), f64::from(y), f64::from(z)];
+                if world.collision_shape(pos).is_none_or(|shapes| {
+                    shapes.iter().any(|s| {
+                        (0..3)
+                            .all(|i| min[i] < origin[i] + s.max[i] && max[i] > origin[i] + s.min[i])
+                    })
+                }) {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
+fn dry_shore(world: World<'_>, position: Point, direction: Point, width: f64, height: f64) -> bool {
+    let half = width * 0.5;
+    let front = half * (direction[0].abs() + direction[2].abs());
+    let lateral = [-direction[2], 0.0, direction[0]];
+    let reach = (half * 0.65).clamp(0.75, 2.0);
+    for i in 0..3 {
+        for j in -1..=1 {
+            let sample = add(
+                add(
+                    position,
+                    direction.map(|v| v * (front + 0.3 + f64::from(i) * 0.5)),
+                ),
+                lateral.map(|v| v * reach * f64::from(j)),
+            );
+            for dy in [0, 1, -1, 2, -2, 3, -3] {
+                let feet = add(sample, [0.0, f64::from(dy), 0.0]).map(f64::floor);
+                let floor = cell(add(feet, [0.0, -1.0, 0.0]));
+                if world.collision_shape(floor).is_none_or(|s| s.is_empty()) {
+                    continue;
+                }
+                if (0..(height.ceil() as i32).max(2)).all(|y| {
+                    let p = add(feet, [0.0, f64::from(y), 0.0]);
+                    world.fluid_id(cell(p)).as_deref() == Some("minecraft:empty")
+                        && world.collision_shape(cell(p)).is_some_and(|s| s.is_empty())
+                }) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+fn swim(world: World<'_>, mob: Entity<'_>, view: EntityView, dest: Point, speed: f64) -> bool {
+    if let Some(ai) = MOB_AI.get() {
+        ai.stop(mob);
+    }
+    let delta = offset(dest, view.position);
+    if length_squared(delta) < 0.25 {
+        motion(mob, [0.0; 3]);
+        return false;
+    }
+    let step = unit(delta).map(|x| x * speed.min(length_squared(delta).sqrt()));
+    // shortcut: local swimming until a generic async water pathfinder is available.
+    if let Some(body) = mob.body()
+        && clear_bounds(world, add(body.min, step), add(body.max, step))
+    {
+        motion(mob, step);
+        return true;
+    }
+    motion(mob, [0.0; 3]);
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn separates_for_thirty_ticks_after_melee_but_never_from_prey() {
+        let mut state = Course {
+            destination: Some([1.0; 3]),
+            next_decision: 200,
+            ..Course::default()
+        };
+        state.hold_melee();
+        state.after_ability(100, false);
+        assert!(state.making_space(129, false));
+        assert!(!state.making_space(130, false));
+        assert!(!state.making_space(101, true));
+        assert_eq!(state.melee_until, 140);
+        assert_eq!(state.destination, None);
+        assert_eq!(state.next_decision, 0);
+        state.after_ability(110, true);
+        state.after_ability(120, false);
+        assert_eq!(state.melee_until, 160);
+        assert_eq!(state.separate_until, 130);
+    }
+    #[test]
+    fn flank_candidates_alternate_and_final_pair_contracts() {
+        let c = |i| {
+            candidate(
+                [0.0; 3],
+                [1.0, 0.0, 0.0],
+                10.0,
+                75_f64.to_radians(),
+                4.0,
+                0.0,
+                i,
+            )
+        };
+        let (a, b, close) = (c(0), c(1), c(4));
+        assert!((a[0] - b[0]).abs() < 1e-8);
+        assert!((a[2] + b[2]).abs() < 1e-8);
+        assert!((close[0].hypot(close[2]) - 6.5).abs() < 1e-8);
+        assert_eq!(close[1], -2.0);
+    }
+}

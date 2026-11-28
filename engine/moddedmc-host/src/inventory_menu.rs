@@ -80,6 +80,7 @@ pub static INVENTORY_MENU: abi::InventoryMenuV1Managed = abi::InventoryMenuV1Man
     register_managed: stage_managed,
     open_managed: managed::open,
     mutate: managed::mutate,
+    open_limited: managed::open_limited,
 };
 
 unsafe extern "C" fn stage_kind(
@@ -195,12 +196,15 @@ mod registration_tests {
             saved_keys: Vec::new(),
             player_death: None,
             brewed_potion: None,
+            projectile_impact: None,
             inventory_menu: Registration::default(),
             native_actor: None,
             services: Vec::new(),
             player_actions: Vec::new(),
             equipment: Vec::new(),
             item_destroyed: None,
+            disabled_structure_sets: Vec::new(),
+            loot_pools: None,
         };
         let reg = (&raw mut staging).cast();
         let mut legacy_id = 0;

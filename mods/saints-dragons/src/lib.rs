@@ -29,17 +29,24 @@ mod consumables;
 mod crucible;
 mod dance;
 mod discs;
+mod dragon_config;
+mod dragon_loot;
 mod eggs;
 mod family;
 mod flight;
 mod flight_route;
+mod hitboxes;
 mod hunger;
 mod hunt;
 mod ivy;
+mod ivy_chatter;
 mod ivy_trades;
+mod landing;
 mod moop;
 mod mossback;
+mod multipart;
 mod nucleus;
+mod nulljaw_pack;
 mod pack_flight;
 mod particles;
 mod pillars;
@@ -51,6 +58,7 @@ mod spawners;
 mod spawns;
 mod stun;
 mod swarm;
+mod swim_route;
 mod taming;
 mod venom_arrow;
 mod vfx;
@@ -114,6 +122,7 @@ static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static TAGS: OnceLock<Tags> = OnceLock::new();
 
 struct SaintsDragons;
+mod effect_actors;
 mod raevyx_weather;
 mod rider_actions;
 
@@ -131,6 +140,9 @@ impl Mod for SaintsDragons {
         content.require_extension(WorldExtension::Dimension)?;
         content.require_extension(WorldExtension::Surface)?;
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
+        content.require_extension(WorldExtension::CompareState)?;
+        content.require_extension(WorldExtension::LightningInteraction)?;
+        content.require_extension(WorldExtension::BlockSolid)?;
         content.require_extension(WorldExtension::RawBrightness)?;
         content.require_extension(WorldExtension::DescribeState)?;
         content.require_extension(WorldExtension::GameTime)?;
@@ -138,12 +150,14 @@ impl Mod for SaintsDragons {
         spawners::require()?;
         content.require_comparator_output()?;
         content.require_block_material()?;
+        content.require_bred_animals()?;
         let _ = CONTENT.set(content);
         let effects = effects::require()?;
         effects.require_effect_veto()?;
         effects.require_encounter_display()?;
         effects.require_block_animation()?;
         effects.require_entity_audio()?;
+        effects.require_effect_flags()?;
         let _ = EFFECTS.set(effects);
         let commands = commands::require()?;
         commands.require_selectors()?;
@@ -151,6 +165,7 @@ impl Mod for SaintsDragons {
         let entities = entities::require()?;
         combat_raevyx::require(content, entities)?;
         raevyx_weather::require()?;
+        effect_actors::require()?;
         entities.require_extension(EntitiesExtension::Carriers)?;
         entities.require_extension(EntitiesExtension::Data)?;
         entities.require_extension(EntitiesExtension::Player)?;
@@ -162,6 +177,10 @@ impl Mod for SaintsDragons {
         entities.require_extension(EntitiesExtension::CanFreeze)?;
         entities.require_extension(EntitiesExtension::EntityEvents)?;
         entities.require_extension(EntitiesExtension::Senses)?;
+        entities.require_extension(EntitiesExtension::MobGeometry)?;
+        entities.require_extension(EntitiesExtension::GlobalLookup)?;
+        entities.require_extension(EntitiesExtension::IncomingDamage)?;
+        entities.require_extension(EntitiesExtension::CollisionBox)?;
         if cfg!(feature = "original-assets") {
             entities.require_extension(EntitiesExtension::ScoreboardTags)?;
         }
@@ -186,11 +205,16 @@ impl Mod for SaintsDragons {
         mobs.require_extension(MobsExtension::RigBones)?;
         mobs.require_extension(MobsExtension::RaidContext)?;
         mobs.require_extension(MobsExtension::ControlledProjectiles)?;
+        mobs.require_extension(MobsExtension::EffectProjectiles)?;
+        mobs.require_extension(MobsExtension::BeamWires)?;
+        mobs.require_extension(MobsExtension::MultipartRegions)?;
+        mobs.require_extension(MobsExtension::SuccessfulSpawns)?;
         let _ = MOBS.set(mobs);
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;
         ai.require_extension(MobAiExtension::DamageSource)?;
         ai.require_extension(MobAiExtension::HurtFinal)?;
+        ai.require_extension(MobAiExtension::Heal)?;
         let _ = MOB_AI.set(ai);
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::MobUse)?;
@@ -208,9 +232,13 @@ impl Mod for SaintsDragons {
         let _ = INTERACTION.set(interaction);
         let _ = ITEMS.set(items::require()?);
         let _ = ITEM_DEFAULTS.set(items::require_defaults()?);
-        let _ = RESOURCES.set(resources::require()?);
+        let resources = resources::require()?;
+        resources.require_structure_switch()?;
+        let _ = RESOURCES.set(resources);
+        moddedmc_api::container_loot::require()?.require_pools()?;
         let stacks = stacks::require()?;
         stacks.require_extension(stacks::StacksExtension::Component)?;
+        stacks.require_damage()?;
         let _ = STACKS.set(stacks);
         let _ = TAGS.set(tags::require()?);
         visuals::start()?;
@@ -222,8 +250,24 @@ impl Mod for SaintsDragons {
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let missing = RegistrationError::InvalidDefinition;
+        moddedmc_api::container_loot::require()
+            .map_err(|_| missing)?
+            .register_pools(registry, dragon_loot::pools)?;
+        for (kind, set) in [
+            ("ivy", "saintsdragons:ivy_house"),
+            ("ignivorus", "saintsdragons:igni_roost_set"),
+            ("varasuchus", "saintsdragons:varasuchus_roost"),
+        ] {
+            if !config::spawning_enabled(kind) {
+                RESOURCES
+                    .get()
+                    .ok_or(missing)?
+                    .disable_structure_set(registry, set)?;
+            }
+        }
         rider_actions::register(registry)?;
         raevyx_weather::register(registry)?;
+        effect_actors::register(registry)?;
         CONTENT.get().ok_or(missing)?.on_tick(registry, tick)?;
         let interaction = INTERACTION.get().ok_or(missing)?;
         interaction.on_use_block(registry, |click| {
@@ -272,12 +316,14 @@ impl Mod for SaintsDragons {
         nucleus::register(content, defaults, registry)?;
         eggs::register(content, *ITEMS.get().ok_or(missing)?, registry)?;
         crucible::register(content, registry)?;
+        let mut attributes = CINDERVANE_ATTRIBUTES.to_vec();
+        dragon_config::attributes("cindervane", &mut attributes);
         MOBS.get().ok_or(missing)?.add_mob(
             registry,
             &Mob {
                 id: CINDERVANE,
                 carrier: CINDERVANE_CARRIER,
-                attributes: CINDERVANE_ATTRIBUTES,
+                attributes: &attributes,
             },
         )?;
         let ai = MOB_AI.get().ok_or(missing)?;
@@ -287,6 +333,9 @@ impl Mod for SaintsDragons {
         MOBS.get()
             .ok_or(missing)?
             .on_death(registry, CINDERVANE, taming::death)?;
+        MOBS.get()
+            .ok_or(missing)?
+            .on_spawned(registry, CINDERVANE, family::spawned)?;
         INTERACTION
             .get()
             .ok_or(missing)?
@@ -296,6 +345,11 @@ impl Mod for SaintsDragons {
                 taming::RIDE_OR_SIT,
                 0,
                 goal_control::MOVE | goal_control::LOOK | goal_control::JUMP,
+            ),
+            (
+                swim_route::ESCAPE,
+                0,
+                goal_control::MOVE | goal_control::LOOK,
             ),
             (
                 combat::GROUND_COMBAT,
@@ -356,6 +410,7 @@ impl Mod for SaintsDragons {
             &nodes,
         )?;
         roster::register(registry)?;
+        hitboxes::register(registry)?;
         for kind in ["saintsdragons:volitans", mossback::KIND] {
             EFFECTS
                 .get()
@@ -490,8 +545,8 @@ fn can_be_affected(
 }
 
 fn tick(world: content::World<'_>, time: u64, events: &[content::ContentEvent]) {
+    taming::cargo::tick_reopen(world);
     flight_route::tick(world, moddedmc_api::tick_count());
-    pillars::tick(world, moddedmc_api::tick_count());
     vfx::tick(world);
     combat::heat_tick(world);
     ivy::trade_resume_tick(world);

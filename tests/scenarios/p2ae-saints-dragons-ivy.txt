@@ -13,21 +13,23 @@ cmd fill 1024 223 1024 1038 223 1038 minecraft:stone
 cmd fill 1024 224 1024 1038 232 1038 minecraft:air
 cmd time set midnight
 cmd cindervane spawn 1025 224 1025
-wait 2
-expect cindervane: spawned
+await 15 cindervane: spawned
 cmd item replace entity tester hotbar.0 with saintsdragons:creative_dragon_tame_meal
+await 10 Replaced a slot on tester with \[Creative Dragon Taming Meal\]
 wait 0.5
 bot use-entity ravager 1025.5 224 1025.5 main
-wait 0.5
-expect Dragon tamed
+await 10 Dragon tamed
 cmd item replace entity tester hotbar.0 with saintsdragons:ivy_the_merchant_spawn_egg
+await 10 Replaced a slot on tester with \[Ivy the Merchant Spawn Egg\]
 wait 0.5
 bot use 1027 223 1026 up
-wait 0.5
-cmd data merge entity @e[type=minecraft:villager,limit=1] {NoAI:1b,Tags:["ivy_probe"]}
+await-cmd 10 following entity data: "saintsdragons:ivy_oleander" && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"saintsdragons:ivy_oleander"}}},limit=1] data.moddedmc.mob
+cmd data merge entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"saintsdragons:ivy_oleander"}}},limit=1] {NoAI:1b,Tags:["ivy_probe"]}
+await 10 Modified entity data of Villager
 cmd data get entity @e[tag=ivy_probe,limit=1] data.moddedmc.mob
 wait 0.5
 expect following entity data: "saintsdragons:ivy_oleander"
+# Keep the explicit air stack: offering a nonstackable gift must handle it as empty.
 cmd item replace entity tester hotbar.0 with minecraft:air
 wait 0.5
 bot use-entity villager 1027.5 224 1026.5 main
@@ -238,32 +240,36 @@ bot click saintsdragons:ivy/51/0
 wait 0.5
 expect \[bot\] dialog: .*Ivy the Merchant
 # quest_cindervane_complete/recruit_ivy -> recruited_greeting/recruited_greeting
+cmd tp @e[tag=ivy_probe,limit=1] 1027.5 224 1026.5
+wait 0.2
 bot use-entity villager 1027.5 224 1026.5 main
 wait 0.5
 expect \[bot\] dialog: .*Ivy the Merchant
 # recruited_greeting/recruited_greeting -> known_greeting/return_prompt
+cmd tp @e[tag=ivy_probe,limit=1] 1027.5 224 1026.5
+wait 0.2
 bot click saintsdragons:ivy/53/0
 wait 0.5
 expect \[bot\] dialog: .*Ivy the Merchant
 # known_greeting/return_prompt -> known_greeting/plushie_prepared
+cmd tp @e[tag=ivy_probe,limit=1] 1027.5 224 1026.5
+wait 0.2
 bot click saintsdragons:ivy/54/2
 wait 0.5
 expect \[bot\] dialog: .*Ivy the Merchant
 # known_greeting/plushie_prepared -> known_greeting/plushie_important
+cmd tp @e[tag=ivy_probe,limit=1] 1027.5 224 1026.5
+wait 0.2
 bot click saintsdragons:ivy/55/0
 wait 0.5
 expect \[bot\] dialog: .*Ivy the Merchant
 # known_greeting/plushie_important -> known_greeting/plushie_gift
+cmd tp @e[tag=ivy_probe,limit=1] 1027.5 224 1026.5
+wait 0.2
 bot click saintsdragons:ivy/56/0
-wait 0.5
-expect \[bot\] dialog: .*Ivy the Merchant
-wait 1
-cmd data get entity tester Inventory[{id:"saintsdragons:ivy_octopus_plushie"}].id
-wait 0.5
-expect following entity data: "saintsdragons:ivy_octopus_plushie"
-cmd data get entity tester Inventory[{id:"saintsdragons:ivy_octopus_plushie"}].components."minecraft:custom_data".BoundIvyUUID
-wait 0.5
-expect following entity data: \[I;
+await 5 \[bot\] dialog: .*saintsdragons:ivy/57/0
+await-cmd 5 following entity data: "saintsdragons:ivy_octopus_plushie" && data get entity tester Inventory[{id:"saintsdragons:ivy_octopus_plushie"}].id
+await-cmd 5 following entity data: \[I; && data get entity tester Inventory[{id:"saintsdragons:ivy_octopus_plushie"}].components."minecraft:custom_data".BoundIvyUUID
 bot quit
 stop
 start

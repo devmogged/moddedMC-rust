@@ -93,7 +93,19 @@ function Start-Server {
 # Offline mode without encryption/compression lets moddedmc-bot join; telemetry stays off.
 $config = Join-Path $RunDir 'pumpkin.toml'
 if (-not (Test-Path $config)) {
-    $seedSetting = if ($PSBoundParameters.ContainsKey('Seed')) { "seed = `"$Seed`"`n" } else { '' }
+    # Coordinate-based scenarios document their required seed in the header.
+    # Preserve an explicit override, but use the fixture seed when omitted.
+    $hasSeed = $PSBoundParameters.ContainsKey('Seed')
+    if (-not $hasSeed) {
+        foreach ($header in Get-Content $Scenario) {
+            if ($header -match '^\s*#.*\s-Seed\s+(-?\d+)\b') {
+                $Seed = [long]$Matches[1]
+                $hasSeed = $true
+                break
+            }
+        }
+    }
+    $seedSetting = if ($hasSeed) { "seed = `"$Seed`"`n" } else { '' }
     [IO.File]::WriteAllText($config, @"
 ${seedSetting}[telemetry]
 enabled = false

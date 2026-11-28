@@ -1,0 +1,53 @@
+mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+# Generic water pursuit around a wall, then shore handoff; Nulljaw pack response.
+start
+botstart tester
+wait 3
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1025.5 115 1035.5
+cmd forceload add 1000 1000 1060 1060
+wait 12
+cmd fill 1000 99 1000 1060 99 1060 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1000 100 1000 1060 107 1060 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1000 108 1000 1060 114 1060 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd fill 1000 100 1000 1048 108 1060 minecraft:water
+await 30 Successfully filled
+cmd fill 1049 100 1000 1060 108 1060 minecraft:stone
+await 30 Successfully filled
+cmd fill 1020 100 1031 1031 108 1031 minecraft:stone
+await 30 Successfully filled
+cmd time set midnight
+cmd saintsdragons spawn varasuchus 1025 104 1025
+await 30 saintsdragons:varasuchus: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] add ground_swimmer
+cmd summon minecraft:iron_golem 1025.5 100 1040.5 {NoAI:1b,Tags:["ground_target"]}
+cmd damage @e[tag=ground_swimmer,limit=1] 1 minecraft:mob_attack by @e[tag=ground_target,limit=1]
+wait 15
+cmd data get entity @e[tag=ground_swimmer,limit=1] Pos
+await 10 has the following entity data:
+# Manual: verify the swimmer routes around the obstacle and does not cross the dry wall.
+cmd tp @e[tag=ground_target,limit=1] 1054.5 109 1040.5
+wait 15
+cmd data get entity @e[tag=ground_swimmer,limit=1] Pos
+await 10 has the following entity data:
+# Manual: verify lift at the bank and eight stable ground ticks before normal ground movement.
+cmd saintsdragons spawn nulljaw 1008 113 1008
+await 30 saintsdragons:nulljaw: spawned
+cmd saintsdragons spawn nulljaw 1030 113 1008
+await 30 saintsdragons:nulljaw: spawned
+cmd saintsdragons spawn nulljaw 1010 113 1020
+await 30 saintsdragons:nulljaw: spawned
+wait 8
+cmd damage @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},limit=1,sort=nearest] 1 minecraft:mob_attack by @e[tag=ground_target,limit=1]
+wait 8
+cmd execute if entity @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}}]
+await 10 Test passed
+# Manual: observe pack movement and response to retaliation; leader ranking is covered by a unit case.
+reject (?i)panic|panicked
+bot quit
+stop

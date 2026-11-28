@@ -92,17 +92,17 @@ impl Attack {
     }
     fn damage(self, phase_two: bool) -> f32 {
         match self {
-            Self::Bite => 15.0,
-            Self::Bite2 => 25.0,
+            Self::Bite => crate::dragon_config::damage("varasuchus", "bite_phase1", 15.0),
+            Self::Bite2 => crate::dragon_config::damage("varasuchus", "bite_phase2", 25.0),
             Self::Horn => {
                 if phase_two {
-                    15.8
+                    crate::dragon_config::damage("varasuchus", "horn_gore_phase2", 15.8)
                 } else {
-                    8.0
+                    crate::dragon_config::damage("varasuchus", "horn_gore_phase1", 8.0)
                 }
             }
-            Self::Claw => 12.0,
-            Self::Tail => 7.0,
+            Self::Claw => crate::dragon_config::damage("varasuchus", "claw_attack", 8.0) * 1.5,
+            Self::Tail => crate::dragon_config::damage("varasuchus", "tail_attack", 7.0),
             Self::Barrage => 15.0,
             Self::Shift => 0.0,
         }
@@ -113,7 +113,7 @@ impl Attack {
         if let Some(value) = attribute.filter(|v| *v > 0.0) {
             match self {
                 Self::Bite | Self::Bite2 | Self::Horn => damage *= (value / 10.0) as f32,
-                Self::Claw => damage = (value * 1.2) as f32,
+                Self::Claw => damage *= (value / 10.0) as f32,
                 _ => {}
             }
         }
@@ -468,7 +468,16 @@ fn dash_hit(world: World<'_>, mob: Entity<'_>, phase_two: bool) {
             if !enemy(world, mob, e) {
                 return;
             }
-            ai.attack(world, mob, id, if phase_two { 15.0 } else { 10.0 });
+            ai.attack(
+                world,
+                mob,
+                id,
+                if phase_two {
+                    crate::dragon_config::damage("varasuchus", "dash_claw", 15.0)
+                } else {
+                    crate::dragon_config::damage("varasuchus", "dash_tail_swipe", 10.0)
+                },
+            );
             if !phase_two && let Some(other) = e.view() {
                 let d = flight::offset(other.position, view.position);
                 let n = flight::length_squared(d).sqrt().max(0.0001);
@@ -531,7 +540,13 @@ pub fn parry(world: World<'_>, mob: Entity<'_>) -> bool {
             let Some(other) = e.view() else {
                 return;
             };
-            ai.attack(world, mob, id, 10.0 * hunger::melee_multiplier(mob));
+            ai.attack(
+                world,
+                mob,
+                id,
+                crate::dragon_config::damage("varasuchus", "tailguard_parry", 10.0)
+                    * hunger::melee_multiplier(mob),
+            );
             let mut delta = flight::offset(other.position, view.position);
             if flight::length_squared(delta) < 0.0001 {
                 let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
@@ -890,19 +905,6 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     else {
         return false;
     };
-    if crate::eggs::is_juvenile(mob) {
-        // shortcut: last_hurt_by reports successful hits, not the Fabric attack callback.
-        if let Some((id, stamp)) = ai.last_hurt_by(mob)
-            && snapshot(mob).last_hurt != Some(stamp)
-        {
-            state(mob, |s| s.last_hurt = Some(stamp));
-            entities.with_entity(world, id, |player| {
-                if matches!(player.type_id(), "player" | "minecraft:player") {
-                    crate::advancements::award(player, "why", "hit_baby");
-                }
-            });
-        }
-    }
     if !eligible(mob) {
         ai.set_target(world, mob, None);
         if mobs.passengers(mob).is_empty() {
@@ -932,6 +934,16 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         found = crate::senses::owner_attack(world, mob, |id| target_at(world, mob, id).is_some());
     }
     if found.is_none()
+        && !taming::is_tamed(mob)
+        && let Some(threat) = crate::family::defend(world, mob)
+    {
+        if let Some(id) = threat.filter(|id| target_at(world, mob, *id).is_some()) {
+            ai.set_target(world, mob, Some(id));
+            state(mob, |s| s.committed = true);
+        }
+        return false;
+    }
+    if found.is_none()
         && let Some((id, stamp)) = ai.last_hurt_by(mob)
         && s.last_hurt != Some(stamp)
     {
@@ -945,24 +957,6 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         state(mob, |s| s.committed = true);
     } else if ai.target(mob).is_none() && (tick_count() + mob.id() as u64).is_multiple_of(10) {
         let at = view.position;
-        if !taming::is_tamed(mob) {
-            // shortcut: nearby wild babies approximate the original assigned-mother and vision checks.
-            let baby = entities
-                .entities_in(world, at.map(|x| x - 16.0), at.map(|x| x + 16.0), mob.id())
-                .into_iter()
-                .any(|id| {
-                    entities.with_entity(world, id, |e| {
-                        mobs.kind(e) == Some(KIND)
-                            && crate::eggs::is_juvenile(e)
-                            && !taming::is_tamed(e)
-                    }) == Some(true)
-                });
-            if baby {
-                found = nearest(world, mob, at, 32.0, |e| {
-                    matches!(e.type_id(), "player" | "minecraft:player")
-                });
-            }
-        }
         if found.is_none() && hunger::level(mob) <= 60 && (tick_count() / 10).is_multiple_of(8) {
             found = nearest(world, mob, at, 32.0, is_prey);
         }
@@ -1080,6 +1074,16 @@ fn start(world: World<'_>, mob: Entity<'_>, attack: Attack, phase_two: bool, wet
         let mut saved = Saved::load(mob);
         saved.phase_two = phase_two;
         saved.save(mob);
+        if let Some(effects) = EFFECTS.get() {
+            effects.screen_shake(
+                world,
+                mob.id(),
+                18.0,
+                if phase_two { 1.5 } else { 0.0 },
+                attack.duration(wet) as u32,
+                0.02,
+            );
+        }
     }
     if let (Some(effects), Some(view)) = (EFFECTS.get(), mob.view()) {
         let sound = if cfg!(feature = "original-assets") {
@@ -1182,14 +1186,9 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             });
             let stop = if prey && !in_water { 1.45 } else { 5.0 };
             if gap > stop {
-                if in_water {
-                    let length = dist(p, view.position).max(0.01);
-                    mob.change(&EntityChange {
-                        mask: SET_MOTION,
-                        motion: delta.map(|d| d / length * 0.30),
-                        ..EntityChange::default()
-                    });
-                } else if now.is_multiple_of(5) || !ai.navigating(mob) {
+                if !crate::swim_route::chase(world, mob, view, p, 0.30 * 1.45)
+                    && (now.is_multiple_of(5) || !ai.navigating(mob))
+                {
                     ai.walk_to(mob, p, 1.5);
                 }
             } else {
@@ -1351,12 +1350,18 @@ fn ridden_geometry(mob: Entity<'_>, rider: Entity<'_>) -> Option<([f64; 3], [f64
     let (view, body, look) = (mob.view()?, mob.body()?, rider.view()?);
     let (sin, cos) = f64::from(look.yaw).to_radians().sin_cos();
     let (ps, pc) = f64::from(look.pitch).to_radians().sin_cos();
+    let horizontal = if pc * pc < 1.0e-6 {
+        let (s, c) = f64::from(view.yaw).to_radians().sin_cos();
+        [-s, c]
+    } else {
+        [-sin * pc.signum(), cos * pc.signum()]
+    };
     let width = body.max[0] - body.min[0];
     Some((
         [
-            view.position[0] - sin * width * 0.35,
+            view.position[0] + horizontal[0] * width * 0.35,
             view.position[1] + (body.max[1] - body.min[1]) * 0.52,
-            view.position[2] + cos * width * 0.35,
+            view.position[2] + horizontal[1] * width * 0.35,
         ],
         [-sin * pc, -ps, cos * pc],
     ))

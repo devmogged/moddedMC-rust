@@ -45,6 +45,7 @@ struct FlightState {
 static FLIGHTS: Mutex<Option<HashMap<i32, FlightState>>> = Mutex::new(None);
 
 pub fn forget(id: i32) {
+    crate::landing::forget(id);
     crate::flight_route::forget(id);
     if let Some(states) = FLIGHTS
         .lock()
@@ -208,6 +209,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         goal_phase::STOP => {
             crate::flight_route::forget(mob.id());
+            crate::landing::forget(mob.id());
             state.active = None;
             state.retry = now + LANDING_COOLDOWN;
             false
@@ -236,12 +238,12 @@ fn fly(
         if grounded {
             return false;
         }
-        // shortcut: use a controlled descent until tamed dragons have their released flight AI.
         flight.landing = true;
         mob.reset_fall_distance();
+        let Some(view) = mob.view() else { return false };
         return mob.change(&EntityChange {
             mask: SET_MOTION,
-            motion: [0.0, -0.22, 0.0],
+            motion: crate::landing::motion(world, mob, view, flight.home, 0.0, CRUISE_SPEED),
             ..EntityChange::default()
         });
     }
@@ -250,19 +252,24 @@ fn fly(
     if age >= 600 || (flight.landing && grounded) {
         return false;
     }
-    // shortcut: orbit a loaded clearing and return to it. The original plans long cruises and
-    // picks landing approaches with a separate navigation planner and weather profile.
+    // shortcut: orbit a loaded clearing; the original plans longer weather-dependent cruises.
     flight.landing |= age >= 260
         || crate::cindervane_wild::protecting(mob.id())
         || world
             .day_time()
             .is_some_and(|time| (13000..23000).contains(&time.ticks.rem_euclid(24000)));
+    if flight.landing {
+        let Some(view) = mob.view() else { return false };
+        let motion = crate::landing::motion(world, mob, view, flight.home, 0.0, CRUISE_SPEED);
+        return mob.change(&EntityChange {
+            mask: SET_MOTION,
+            motion,
+            ..Default::default()
+        });
+    }
     let [x, y, z] = flight.home;
     let altitude = y + CRUISE_HEIGHT;
-    let goal = if flight.landing {
-        let horizontal = (x - at[0]).hypot(z - at[2]);
-        [x, if horizontal < 1.0 { y - 1.0 } else { altitude }, z]
-    } else if age < 24 {
+    let goal = if age < 24 {
         [x, altitude, z]
     } else {
         let point = [
@@ -275,12 +282,7 @@ fn fly(
         }
         point
     };
-    // The final landing descent intentionally contacts the ground.
-    let waypoint = if flight.landing && (x - at[0]).hypot(z - at[2]) < 1.0 {
-        goal
-    } else {
-        crate::flight_route::waypoint(world, mob, at, goal, false)
-    };
+    let waypoint = crate::flight_route::waypoint(world, mob, at, goal, false);
     let [dx, dy, dz] = offset(waypoint, at);
     let horizontal = dx.hypot(dz).max(CRUISE_SPEED);
     let motion = [

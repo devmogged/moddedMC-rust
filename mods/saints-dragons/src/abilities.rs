@@ -1,10 +1,10 @@
 //! Cindervane's double bite, slash grab, Magma Volley and Fire Body.
 
-mod terrain;
+pub(crate) mod terrain;
 
 use moddedmc_api::{
     content::World,
-    entities::{ENTITY_ALIVE, ENTITY_LIVING, Entity, EntityBody, EntityChange, SET_MOTION},
+    entities::{ENTITY_ALIVE, ENTITY_LIVING, Entity, EntityChange, SET_MOTION},
     tick_count,
 };
 
@@ -48,6 +48,22 @@ const ATTACKS: [Attack; 4] = [
     Attack::SlashGrab,
     Attack::MagmaVolley,
 ];
+
+fn configured_damage(key: &str, fallback: f32) -> f32 {
+    crate::dragon_config::damage("cindervane", key, fallback)
+}
+
+fn configured_enabled(attack: Attack) -> bool {
+    match attack {
+        Attack::Bite => crate::dragon_config::enabled("cindervane", "bite"),
+        Attack::DoubleBite => crate::dragon_config::enabled("cindervane", "double_bite"),
+        Attack::SlashGrab => {
+            crate::dragon_config::enabled("cindervane", "slash_grab_hit1")
+                && crate::dragon_config::enabled("cindervane", "slash_grab_hit2")
+        }
+        Attack::MagmaVolley => crate::dragon_config::enabled("cindervane", "magma_volley"),
+    }
+}
 
 /// CindervaneGroundCombatBehaviour.CombatSnapshot.
 #[derive(Clone, Copy)]
@@ -114,9 +130,6 @@ struct Running {
 pub struct Shot {
     position: [f64; 3],
     motion: [f64; 3],
-    age: u16,
-    rider: bool,
-    display: Option<i32>,
 }
 
 pub fn enemy(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
@@ -162,6 +175,7 @@ impl Abilities {
     pub fn choose(&mut self, now: u64, target: i32, snapshot: CombatSnapshot) -> bool {
         if (snapshot.gap <= 3.25 || (snapshot.nearby_enemies >= 2 && snapshot.gap <= 6.5))
             && now >= self.fire_cooldown
+            && crate::dragon_config::enabled("cindervane", "fire_body")
         {
             self.fire_until = now + 100;
             self.fire_cooldown = now + 240;
@@ -178,7 +192,7 @@ impl Abilities {
         .into_iter()
         .filter_map(|kind| ATTACKS.iter().position(|&a| a == kind).map(|i| (i, kind)))
         .filter_map(|(i, kind)| {
-            if now < self.cooldown[i] {
+            if now < self.cooldown[i] || !configured_enabled(kind) {
                 return None;
             }
             let penalty = if self.last == Some(kind) {
@@ -213,6 +227,101 @@ impl Abilities {
         true
     }
 
+    pub(crate) fn air_fire(&mut self, now: u64, gap: f64, visible: bool, wet: bool) -> bool {
+        if self.rider_fire.is_some() {
+            return false;
+        }
+        if self.fire_active() {
+            let age = 160 - self.fire_until.saturating_sub(now).min(160);
+            if wet || (!self.busy() && age >= 60 && (gap > 11.0 || !visible)) {
+                self.fire_until = 0;
+            }
+            return false;
+        }
+        if wet || gap > 3.5 || self.busy() || now < self.cadence || now < self.fire_cooldown {
+            return false;
+        }
+        self.fire_until = now + 160;
+        self.fire_cooldown = now + 240;
+        self.cadence = now + 10;
+        true
+    }
+
+    pub(crate) fn air_attack(
+        &mut self,
+        now: u64,
+        target: i32,
+        gap: f64,
+        facing: bool,
+        prey: bool,
+        bomb: bool,
+    ) -> bool {
+        if self.busy() || now < self.cadence || !facing {
+            return false;
+        }
+        let choices = if bomb {
+            [(Attack::MagmaVolley, 100.0), (Attack::Bite, 0.0)]
+        } else {
+            [
+                (
+                    Attack::DoubleBite,
+                    if !prey && gap <= 5.25 {
+                        92.0 + (5.25 - gap) * 6.0
+                    } else {
+                        0.0
+                    },
+                ),
+                (
+                    Attack::Bite,
+                    if gap <= 5.75 {
+                        58.0 + (5.75 - gap) * 3.0
+                    } else {
+                        0.0
+                    },
+                ),
+            ]
+        };
+        let Some((kind, index, _)) = choices
+            .into_iter()
+            .filter_map(|(kind, score)| {
+                let index = ATTACKS.iter().position(|&a| a == kind)?;
+                if score <= 0.0 || now < self.cooldown[index] {
+                    return None;
+                }
+                let penalty = if self.last == Some(kind) {
+                    26.0
+                } else if self.previous == Some(kind) {
+                    10.0
+                } else {
+                    0.0
+                };
+                Some((
+                    kind,
+                    index,
+                    score - penalty + (crate::ai::random(10000) as f64 / 10000.0 - 0.5) * 4.0,
+                ))
+            })
+            .max_by(|a, b| a.2.total_cmp(&b.2))
+        else {
+            return false;
+        };
+        let (_, cadence, cooldown) = kind.timers();
+        self.running = Some(Running {
+            kind,
+            target,
+            strike_target: None,
+            start: now,
+            held: false,
+            rider: None,
+            first_hits: Vec::new(),
+        });
+        self.cadence = now + cadence;
+        self.cooldown[index] = now + cooldown;
+        self.previous = self.last;
+        self.last = Some(kind);
+        true
+    }
+
     pub fn cancel(&mut self, world: World<'_>, mob: Entity<'_>) {
         if let Some(action) = self.running.take()
             && action.held
@@ -228,7 +337,7 @@ impl Abilities {
     /// The release starts its cooldown when the ability ends.
     pub fn start_rider(&mut self, now: u64, rider: i32, kind: Attack) -> bool {
         let index = ATTACKS.iter().position(|&a| a == kind).unwrap();
-        if self.busy() || now < self.cooldown[index] {
+        if self.busy() || now < self.cooldown[index] || !configured_enabled(kind) {
             return false;
         }
         let (duration, cooldown) = rider_timers(kind);
@@ -251,7 +360,10 @@ impl Abilities {
     }
 
     pub fn start_fire(&mut self, now: u64, rider: i32) -> bool {
-        if now < self.fire_until || now < self.fire_cooldown {
+        if now < self.fire_until
+            || now < self.fire_cooldown
+            || !crate::dragon_config::enabled("cindervane", "fire_body")
+        {
             return false;
         }
         self.rider_fire = Some(rider);
@@ -348,17 +460,37 @@ impl Abilities {
         if let Some(rider) = action.rider {
             match (action.kind, age) {
                 (Attack::Bite, 5) => {
-                    rider_bite(world, mob, 12.0, &mut action.first_hits, false);
+                    rider_bite(
+                        world,
+                        mob,
+                        configured_damage("bite", 12.0),
+                        &mut action.first_hits,
+                        false,
+                    );
                 }
-                (Attack::DoubleBite, 4 | 11) => {
-                    rider_bite(world, mob, 15.0, &mut action.first_hits, age == 11)
-                }
+                (Attack::DoubleBite, 4 | 11) => rider_bite(
+                    world,
+                    mob,
+                    configured_damage("double_bite", 15.0),
+                    &mut action.first_hits,
+                    age == 11,
+                ),
                 (Attack::SlashGrab, 16) => {
                     action.target = rider_grab_candidate(world, mob).unwrap_or(-1);
-                    rider_slash(world, mob, action.target, 5.0);
+                    rider_slash(
+                        world,
+                        mob,
+                        action.target,
+                        configured_damage("slash_grab_hit1", 5.0),
+                    );
                 }
                 (Attack::SlashGrab, 26) => {
-                    rider_slash(world, mob, action.target, 7.0);
+                    rider_slash(
+                        world,
+                        mob,
+                        action.target,
+                        configured_damage("slash_grab_hit2", 7.0),
+                    );
                     if let Some(entities) = ENTITIES.get() {
                         entities.with_entity(world, action.target, |target| {
                             target.change(&EntityChange {
@@ -392,13 +524,29 @@ impl Abilities {
             }
         }
         match (action.kind, age) {
-            (Attack::Bite, 5) => melee(world, mob, action.target, 12.0, 4.5, false),
-            (Attack::DoubleBite, 4 | 11) => melee(world, mob, action.target, 15.0, 4.75, age == 11),
+            (Attack::Bite, 5) => melee(
+                world,
+                mob,
+                action.target,
+                configured_damage("bite", 12.0),
+                4.5,
+                false,
+            ),
+            (Attack::DoubleBite, 4 | 11) => melee(
+                world,
+                mob,
+                action.target,
+                configured_damage("double_bite", 15.0),
+                4.75,
+                age == 11,
+            ),
             (Attack::SlashGrab, 16) => {
                 let grab = rider_grab_candidate(world, mob);
                 action.target = grab.or(action.strike_target).unwrap_or(-1);
-                action.held = slash_primary(world, mob, action.target, 5.0, grab.is_some(), false);
-                slash(world, mob, action.target, 5.0, false);
+                let damage = configured_damage("slash_grab_hit1", 5.0);
+                action.held =
+                    slash_primary(world, mob, action.target, damage, grab.is_some(), false);
+                slash(world, mob, action.target, damage, false);
             }
             (Attack::SlashGrab, 26) => {
                 let excluded = if action.held {
@@ -406,10 +554,23 @@ impl Abilities {
                     action.target
                 } else {
                     let id = action.strike_target.unwrap_or(-1);
-                    slash_primary(world, mob, id, 7.0, false, true);
+                    slash_primary(
+                        world,
+                        mob,
+                        id,
+                        configured_damage("slash_grab_hit2", 7.0),
+                        false,
+                        true,
+                    );
                     id
                 };
-                slash(world, mob, excluded, 7.0, true);
+                slash(
+                    world,
+                    mob,
+                    excluded,
+                    configured_damage("slash_grab_hit2", 7.0),
+                    true,
+                );
                 action.held = false;
             }
             (Attack::SlashGrab, 17..=25) if action.held => {
@@ -656,9 +817,6 @@ fn rider_volley(world: World<'_>, mob: Entity<'_>, rider: i32) -> Vec<Shot> {
             Shot {
                 position: add(origin, d.map(|v| v * 5.0)),
                 motion: add(d.map(|v| v * 0.55), [0.0, -0.15, 0.0]),
-                age: 0,
-                rider: true,
-                display: None,
             }
         })
         .collect()
@@ -693,7 +851,10 @@ fn rider_fire_aura(world: World<'_>, mob: Entity<'_>) {
             if !enemy(world, mob, target) || fire_immune(target) {
                 return;
             }
-            target.hurt("minecraft:dragon_breath", 3.0);
+            target.hurt(
+                "minecraft:dragon_breath",
+                configured_damage("fire_body", 3.0),
+            );
             mobs.set_on_fire(target, 80);
             if let Some(at) = target.view() {
                 let delta = offset(at.position, add(view.position, [0.0, 1.25, 0.0]));
@@ -725,7 +886,7 @@ fn rider_fire_aura(world: World<'_>, mob: Entity<'_>) {
     }
 }
 
-fn fire_immune(entity: Entity<'_>) -> bool {
+pub(crate) fn fire_immune(entity: Entity<'_>) -> bool {
     crate::TAGS.get().is_some_and(|tags| {
         tags.contains(
             "entity_type",
@@ -926,7 +1087,7 @@ fn release(world: World<'_>, mob: Entity<'_>, id: i32, damage: bool) {
             && !crate::allies::is_ally(world, mob, target)
         {
             mobs.reset_hurt_cooldown(target);
-            ai.attack(world, mob, id, 7.0);
+            ai.attack(world, mob, id, configured_damage("slash_grab_hit2", 7.0));
             target.change(&EntityChange {
                 mask: SET_MOTION,
                 motion: [0.0, -0.65, 0.0],
@@ -959,9 +1120,6 @@ fn volley(world: World<'_>, mob: Entity<'_>, id: i32) -> Vec<Shot> {
             Shot {
                 position: add(view.position, [cos * 2.0, 1.5, sin * 2.0]),
                 motion: [cos * 0.55, vertical, sin * 0.55],
-                age: 0,
-                rider: false,
-                display: None,
             }
         })
         .collect()
@@ -1024,94 +1182,20 @@ pub fn effects(world: World<'_>, mob: Entity<'_>, shots: &mut Vec<Shot>, fire: b
                 0.06,
                 12,
             );
-            area(world, mob, view.position, 3.5, 2.5, 3.0, 80);
+            area(
+                world,
+                mob,
+                view.position,
+                3.5,
+                2.5,
+                configured_damage("fire_body", 3.0),
+                80,
+            );
         }
     }
-    shots.retain_mut(|shot| {
-        shot.age += 1;
-        shot.motion[1] -= 0.04;
-        let next = add(shot.position, shot.motion);
-        let lower = std::array::from_fn(|i| shot.position[i].min(next[i]) - 0.3);
-        let upper = std::array::from_fn(|i| shot.position[i].max(next[i]) + 0.3);
-        let targets: Vec<EntityBody> = ENTITIES.get().map_or_else(Vec::new, |entities| {
-            entities
-                .entities_in(world, lower, upper, mob.id())
-                .into_iter()
-                .filter_map(|id| {
-                    entities
-                        .with_entity(world, id, |entity| {
-                            if enemy(world, mob, entity) {
-                                entity.body()
-                            } else {
-                                None
-                            }
-                        })
-                        .flatten()
-                })
-                .collect()
-        });
-        let steps = ((length_squared(shot.motion).sqrt() * 4.0).ceil() as u32).max(1);
-        for i in 1..=steps {
-            let point = add(
-                shot.position,
-                shot.motion.map(|v| v * f64::from(i) / f64::from(steps)),
-            );
-            let Some(shape) = world.collision_shape(crate::flight::cell(point)) else {
-                return false;
-            };
-            if !shape.is_empty()
-                || shot.age >= 200
-                || targets.iter().any(|body| {
-                    (0..3).all(|axis| {
-                        (body.min[axis] - 0.3..=body.max[axis] + 0.3).contains(&point[axis])
-                    })
-                })
-            {
-                visuals.particles(world, "minecraft:lava", point, [1.0, 0.45, 1.0], 0.0, 12);
-                crate::vfx::burst(
-                    world,
-                    point,
-                    3.0,
-                    "shared/explosions/fire_ground_impact/fire_ground_impact",
-                    6,
-                    false,
-                );
-                if shot.rider {
-                    if let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) {
-                        for id in entities.entities_in(
-                            world,
-                            add(point, [-7.0; 3]),
-                            add(point, [7.0; 3]),
-                            mob.id(),
-                        ) {
-                            entities.with_entity(world, id, |target| {
-                                if enemy(world, mob, target) && !fire_immune(target) {
-                                    target.hurt_by(mob.id(), "minecraft:player_explosion", 20.0);
-                                    mobs.set_on_fire(target, 80);
-                                }
-                            });
-                        }
-                    }
-                } else {
-                    area(world, mob, point, 7.0, 3.5, 20.0, 0);
-                }
-                terrain::volley(world, point);
-                return false;
-            }
-        }
-        visuals.particles(world, "minecraft:flame", next, [0.2; 3], 0.03, 4);
-        crate::vfx::projectile(
-            world,
-            &mut shot.display,
-            crate::vfx::FIREBALL,
-            next,
-            shot.motion,
-            1.0,
-        );
-        shot.position = next;
-        shot.motion = shot.motion.map(|v| v * 0.98);
-        true
-    });
+    for shot in shots.drain(..) {
+        crate::effect_actors::fireball(world, mob, shot.position, shot.motion);
+    }
 }
 
 #[cfg(test)]

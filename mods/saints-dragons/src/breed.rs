@@ -207,6 +207,10 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     if !click.sneaking || !taming::is_tamed(mob) || !TAGS.get()?.contains("item", &foods, item) {
         return None;
     }
+    if !crate::config::gameplay("dragonBreedingEnabled") {
+        message(player, "Dragon breeding is disabled on this server", "");
+        return Some(UseResult::Success);
+    }
     if breeder.name == "varasuchus" && crate::MOBS.get()?.game_mode(player) == Some(3) {
         return None;
     }
@@ -255,7 +259,8 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
 
 /// `breedingAllowed` and the age half of `canMate`.
 fn ready(world: World<'_>, mob: Entity<'_>, breeder: &Breeder) -> bool {
-    taming::is_tamed(mob)
+    crate::config::gameplay("dragonBreedingEnabled")
+        && taming::is_tamed(mob)
         && !crate::eggs::is_juvenile(mob)
         && (breeder.name != "volitans"
             || (position(mob).is_some_and(|at| crate::eggs::water_at(world, block(at)))
@@ -531,7 +536,24 @@ fn lay(world: World<'_>, mob: Entity<'_>, partner: Entity<'_>, breeder: &Breeder
             for uuid in causes.into_iter().flatten() {
                 if let Some(id) = mobs.by_uuid(world, &uuid)
                     && entities.with_entity(world, id, |player| {
-                        mobs.award_stat(player, "minecraft:custom", "minecraft:animals_bred", 1)
+                        let awarded = mobs.award_stat(
+                            player,
+                            "minecraft:custom",
+                            "minecraft:animals_bred",
+                            1,
+                        );
+                        if let Some(content) = crate::CONTENT.get()
+                            && let Some(kind) = mobs.kind(mob)
+                            && let Some(other_kind) = mobs.kind(partner)
+                        {
+                            content.trigger_bred_animals(
+                                player,
+                                kind,
+                                other_kind,
+                                (breeder.name == "nulljaw").then_some(kind),
+                            );
+                        }
+                        awarded
                     }) == Some(Some(true))
                 {
                     break;
@@ -539,7 +561,6 @@ fn lay(world: World<'_>, mob: Entity<'_>, partner: Entity<'_>, breeder: &Breeder
             }
         }
     }
-    // shortcut: the contextual BRED_ANIMALS advancement trigger still needs a host call.
     for dragon in [mob, partner] {
         Breeding {
             cooldown: COOLDOWN_TICKS as i32,

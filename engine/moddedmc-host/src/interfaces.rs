@@ -98,7 +98,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::STRUCTURE_MOBS, 1) => ptr::from_ref(&crate::mobs::STRUCTURE_MOBS).cast(),
         (abi::MOB_HEALTH, 1) => ptr::from_ref(&crate::mobs::MOB_HEALTH).cast(),
         (abi::MOB_AI, 1) => ptr::from_ref(&crate::mob_ai::MOB_AI).cast(),
-        (abi::RESOURCES, 1) => ptr::from_ref(&crate::resources::RESOURCES).cast(),
+        (abi::RESOURCES, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::resources::RESOURCES).cast()
+        }
         (abi::SAVED_DATA, 1) => ptr::from_ref(&crate::saved_data::SAVED_DATA).cast(),
         (abi::EQUIPMENT, 1) => {
             native::request_pre_world();

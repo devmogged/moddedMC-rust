@@ -6,6 +6,7 @@ wait 3
 cmd op tester
 cmd gamemode creative tester
 cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
 cmd tp tester 1025.5 120 1033.5
 cmd forceload add 1007 1007 1043 1043
 wait 12
@@ -15,32 +16,33 @@ cmd fill 1007 120 1007 1043 129 1043 minecraft:air
 await 30 Successfully filled|No blocks were filled
 cmd fill 1007 120 1027 1043 125 1027 minecraft:stone
 await 30 Successfully filled|No blocks were filled
-cmd saintsdragons spawn varasuchus 1025 120 1025
+# A Varasuchus is 4.5 blocks wide; leave its entire hitbox clear of the wall.
+cmd saintsdragons spawn varasuchus 1025 120 1023
+await 5 saintsdragons:varasuchus: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},x=1025,y=120,z=1023,sort=nearest,limit=1] add vara_dragon
+await 5 Added tag
 cmd summon minecraft:iron_golem 1025.5 120 1029.5 {NoAI:1b,Tags:["vara_target"]}
 wait 2
-cmd tp @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] 1025.5 120 1025.5 0 0
-cmd attribute @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] minecraft:attack_damage base get
+cmd tp @e[tag=vara_dragon,limit=1] 1025.5 120 1023.5 0 0
+cmd attribute @e[tag=vara_dragon,limit=1] minecraft:attack_damage base get
 wait 0.5
 expect is 10(?:\.0)?\b
 cmd attribute @e[tag=vara_target,limit=1] minecraft:armor base set 20
 cmd attribute @e[tag=vara_target,limit=1] minecraft:armor_toughness base set 0
 cmd attribute @e[tag=vara_target,limit=1] minecraft:knockback_resistance base set 1
-cmd damage @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] 1 minecraft:mob_attack by @e[tag=vara_target,limit=1]
+cmd damage @e[tag=vara_dragon,limit=1] 1 minecraft:mob_attack by @e[tag=vara_target,limit=1]
+await 5 Applied 1 damage
 wait 1.5
 cmd data get entity @e[tag=vara_target,limit=1] Health
 wait 0.5
 expect Iron Golem has the following entity data: 100(?:\.0)?f
 cmd fill 1007 120 1027 1043 125 1027 minecraft:air
-wait 0.5
-cmd data get entity @e[tag=vara_target,limit=1] Health
-wait 0.5
+await 30 Successfully filled
+cmd tp @e[tag=vara_dragon,limit=1] 1025.5 120 1025.5 0 0
 # 8 raw horn damage against 17 effective armor gives 3.84 damage.
-expect Iron Golem has the following entity data: 96\.1[56][0-9]*f
-cmd data merge entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] {Health:90.0f}
-wait 3
-cmd data get entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] data."saintsdragons:varasuchus_combat".PhaseTwo
-wait 0.5
-expect has the following entity data: 1b
+await-cmd 5 Iron Golem has the following entity data: 96\.1[56][0-9]*f && data get entity @e[tag=vara_target,limit=1] Health
+cmd data merge entity @e[tag=vara_dragon,limit=1] {Health:90.0f}
+await-cmd 8 has the following entity data: 1b && data get entity @e[tag=vara_dragon,limit=1] data."saintsdragons:varasuchus_combat".PhaseTwo
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

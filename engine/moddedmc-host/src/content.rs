@@ -91,6 +91,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     set_comparator_output,
     on_random_tick,
     set_block_material,
+    trigger_bred_animals,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -152,7 +153,109 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     set_weather_state,
     signal,
     update_neighbors,
+    compare_state,
+    lightning_interact,
+    block_solid,
 };
+
+unsafe extern "C" fn block_solid(raw: WorldRef, pos: Pos) -> i32 {
+    // SAFETY: the world handle is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return -1;
+    };
+    world
+        .get_block_state_id_if_loaded(&block_pos(pos))
+        .map_or(-1, |id| i32::from(BlockState::from_id(id).is_solid()))
+}
+
+unsafe extern "C" fn lightning_interact(
+    raw: WorldRef,
+    positions: *const Pos,
+    count: usize,
+) -> usize {
+    use pumpkin_core::block::blocks::{
+        redstone::{buttons::ButtonBlock, lever::LeverBlock, lightning_rod::LightningRodBlock},
+        weathering_copper::get_first,
+    };
+    use pumpkin_data::{
+        block_properties::{LeverLikeProperties, LightningRodLikeProperties},
+        block_transformer::{get_unwaxed, get_waxed},
+        tag::Taggable,
+        world::WorldEvent,
+    };
+    // SAFETY: the caller borrows a world and a slice of positions for the call.
+    let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
+        return 0;
+    };
+    if positions.is_null() || count > 8192 {
+        return 0;
+    }
+    // SAFETY: the validated count and borrowed non-null slice are supplied by the SDK.
+    let positions = unsafe { std::slice::from_raw_parts(positions, count) };
+    let mut changed = 0;
+    for &pos in positions {
+        let pos = block_pos(pos);
+        let Some(mut state) = world.get_block_state_id_if_loaded(&pos) else {
+            continue;
+        };
+        let mut block = Block::from_state_id(state);
+        let unwaxed = get_unwaxed(block.id);
+        let copper = unwaxed.map_or(block, |id| id.to_block());
+        let mut touched = get_first(copper).filter(|first| *first != copper).is_some_and(|first| {
+            let cleaned = if unwaxed.is_some() {
+                get_waxed(first.id).map_or(first, |id| id.to_block())
+            } else {
+                first
+            };
+            state = cleaned.with_properties_of(block, state);
+            world.set_block_state(&pos, state, BlockFlags::NOTIFY_ALL);
+            world.sync_world_event(WorldEvent::ParticlesScrape, pos, 0);
+            block = cleaned;
+            true
+        });
+        if block.has_tag(&pumpkin_data::tag::Block::MINECRAFT_BUTTONS) {
+            touched |= ButtonBlock::press(&world, &pos);
+        } else if block == &Block::LEVER && !LeverLikeProperties::from_state_id(state).powered {
+            LeverBlock::pull(&world, &pos);
+            touched = true;
+        } else if block.has_tag(&pumpkin_data::tag::Block::MINECRAFT_LIGHTNING_RODS)
+            && !LightningRodLikeProperties::from_state_id(state).powered
+        {
+            LightningRodBlock::trigger(&world, &pos);
+            touched = true;
+        }
+        changed += usize::from(touched);
+    }
+    changed
+}
+
+unsafe extern "C" fn compare_state(raw: WorldRef, pos: Pos, expected: u32, next: u32) -> bool {
+    // SAFETY: the callback borrows the world for this call.
+    let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
+        return false;
+    };
+    let (Some(expected), Some(next)) = (
+        u16::try_from(expected)
+            .ok()
+            .and_then(BlockStateId::from_runtime_id),
+        u16::try_from(next)
+            .ok()
+            .and_then(BlockStateId::from_runtime_id),
+    ) else {
+        return false;
+    };
+    if expected == next || Block::from_state_id(expected).id != Block::from_state_id(next).id {
+        return false;
+    }
+    world
+        .set_block_state_if(
+            &block_pos(pos),
+            next,
+            BlockFlags::NOTIFY_LISTENERS | BlockFlags::NOTIFY_NEIGHBORS,
+            |current| current == expected,
+        )
+        .is_some()
+}
 
 unsafe extern "C" fn dimension_id(raw: WorldRef) -> Str {
     // SAFETY: the world handle is borrowed for the synchronous callback.
@@ -2358,11 +2461,20 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
 
 thread_local! {
     static TICK_WORLD: Cell<WorldRef> = const { Cell::new(ptr::null()) };
+    static TICK_OWNER: Cell<Option<usize>> = const { Cell::new(None) };
 }
 
 /// Whether this thread is dispatching the serial content tick for this world.
 pub fn in_world_tick(world: WorldRef) -> bool {
     TICK_WORLD.with(|current| current.get() == world && !world.is_null())
+}
+
+/// Cross-mod automation is dispatched only from a different owner's serial content tick.
+pub fn cross_mod_automation(world: WorldRef, block: BlockId) -> bool {
+    in_world_tick(world)
+        && runtime_block(block).is_some_and(|block| {
+            TICK_OWNER.with(|owner| owner.get().is_some_and(|owner| owner != block.owner))
+        })
 }
 
 pub fn tick(server: &Arc<Server>, time: u64) {
@@ -2383,11 +2495,13 @@ pub fn tick(server: &Arc<Server>, time: u64) {
             let events = events.get(owner).map_or(&[][..], Vec::as_slice);
             let raw = ptr::from_ref(world.as_ref()).cast();
             TICK_WORLD.with(|current| current.set(raw));
+            TICK_OWNER.with(|current| current.set(Some(*owner)));
             // SAFETY: the world and event array are live for this synchronous callback.
             unsafe {
                 callback(raw, time, events.as_ptr(), events.len());
             };
             TICK_WORLD.with(|current| current.set(ptr::null()));
+            TICK_OWNER.with(|current| current.set(None));
         }
         render(world, runtime, time);
     }
@@ -3348,6 +3462,12 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     player_fall_state: crate::entities::player_fall_state,
     game_events: crate::entities::game_events,
     on_item_destroyed: crate::entities::on_item_destroyed,
+    mob_geometry: crate::mobs::mob_geometry,
+    mob_spawn_clear: crate::mobs::mob_spawn_clear,
+    eye_height: entity_eye_height,
+    with_entity_uuid: crate::entities::with_entity_uuid,
+    set_incoming_damage: crate::mob_ai::set_incoming_damage,
+    collision_box_clear: crate::entities::collision_box_clear,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
@@ -3371,6 +3491,33 @@ pub const unsafe fn entity<'a>(raw: abi::EntityRef) -> Option<&'a dyn EntityBase
         Some(entity) => Some(*entity),
         None => None,
     }
+}
+
+unsafe extern "C" fn trigger_bred_animals(
+    raw: abi::EntityRef,
+    parent: Str,
+    partner: Str,
+    child: Str,
+) -> bool {
+    use pumpkin_core::entity::player::advancement::trigger::AdvancementTrigger;
+    // SAFETY: the entity and all strings are borrowed for the duration of this call.
+    let (Some(player), parent, partner, child) = (
+        unsafe { entity(raw) }.and_then(EntityBase::get_player),
+        unsafe { parent.str() },
+        unsafe { partner.str() },
+        unsafe { child.str() },
+    ) else {
+        return false;
+    };
+    if parent.is_empty() || partner.is_empty() {
+        return false;
+    }
+    player.trigger_advancement(AdvancementTrigger::BredAnimal {
+        parent_type: parent.to_owned(),
+        partner_type: partner.to_owned(),
+        child_type: (!child.is_empty()).then(|| child.to_owned()),
+    });
+    true
 }
 
 unsafe extern "C" fn entity_view(raw: abi::EntityRef, out: *mut abi::EntityView) -> bool {
@@ -3403,6 +3550,11 @@ unsafe extern "C" fn entity_view(raw: abi::EntityRef, out: *mut abi::EntityView)
     // SAFETY: out is a live, aligned EntityView owned by the caller.
     unsafe { out.write(view) };
     true
+}
+
+unsafe extern "C" fn entity_eye_height(raw: abi::EntityRef) -> f64 {
+    // SAFETY: the entity is borrowed for the duration of the call.
+    unsafe { entity(raw) }.map_or(f64::NAN, |base| base.get_entity().get_eye_height())
 }
 
 unsafe extern "C" fn entity_type_id(raw: abi::EntityRef) -> Str {

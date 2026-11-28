@@ -6,6 +6,14 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ArcFramesTest {
     @Test
+    void beamTilesFadeAtSeamsAndReachFullOpacityInside() {
+        assertEquals(0, ArcFrames.edgeFade(0, 0.28f), 1e-6);
+        assertEquals(0, ArcFrames.edgeFade(1, 0.28f), 1e-6);
+        assertEquals(0.5f, ArcFrames.edgeFade(0.14f, 0.28f), 1e-6);
+        assertEquals(1, ArcFrames.edgeFade(0.5f, 0.28f), 1e-6);
+    }
+
+    @Test
     void animatedFramesSpanLifetimeAndClampAtBothEnds() {
         assertEquals(0, ArcFrames.textureIndex(-1, 5, 17));
         assertEquals(0, ArcFrames.textureIndex(0, 5, 17));

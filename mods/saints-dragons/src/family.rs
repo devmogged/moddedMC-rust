@@ -15,6 +15,222 @@ use crate::{ENTITIES, MOB_AI, MOBS, cindervane_wild, eggs, flight, flight_route,
 
 pub const GOAL: u64 = 350;
 
+const PENDING: &str = "saintsdragons:family_spawn";
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Pending {
+    count: i32,
+}
+
+fn family_count(name: &str, reason: u8, claimed: bool, roll: u64, extra: u64) -> i32 {
+    use moddedmc_api::abi::natural_spawn_reason::{CHUNK_GENERATION, NATURAL};
+    if claimed || roll >= 5 {
+        return 0;
+    }
+    match (name, reason) {
+        ("cindervane", NATURAL | CHUNK_GENERATION) => 1,
+        ("raevyx", CHUNK_GENERATION) => 2 + (extra % 2) as i32,
+        _ => 0,
+    }
+}
+
+/// Cindervane/Raevyx.finalizeSpawn: mark the group only when a family was selected.
+pub(crate) fn spawned(
+    world: World<'_>,
+    mob: Entity<'_>,
+    reason: u8,
+    _group: u64,
+    claimed: bool,
+) -> bool {
+    let Some(name) = MOBS
+        .get()
+        .and_then(|mobs| mobs.kind(mob))
+        .and_then(|kind| kind.strip_prefix("saintsdragons:"))
+    else {
+        return false;
+    };
+    if name == "mossback" {
+        use moddedmc_api::abi::natural_spawn_reason::{CHUNK_GENERATION, NATURAL};
+        if !matches!(reason, NATURAL | CHUNK_GENERATION) {
+            return false;
+        }
+        // Animal.finalizeSpawn: the first group member is an adult; later members
+        // can be babies with the default AgeableMobGroupData 5% chance.
+        if claimed && crate::ai::random(100) < 5 {
+            crate::mossback::set_baby(mob);
+        }
+        return true;
+    }
+    crate::appearance::ensure(mob, name, world.dimension_id() == Some("minecraft:the_end"));
+    let count = family_count(
+        name,
+        reason,
+        claimed,
+        crate::ai::random(100),
+        crate::ai::random(2),
+    );
+    if count == 0 {
+        return false;
+    }
+    let Ok(bytes) = fastnbt::to_bytes(&Pending { count }) else {
+        return false;
+    };
+    if !mob.set_data(PENDING, &bytes) {
+        return false;
+    }
+    crate::appearance::Appearance::force_female(mob);
+    true
+}
+
+/// DragonEntity.spawnPendingFamilyBabies: process the saved one-shot only after insertion.
+pub(crate) fn spawn_pending(world: World<'_>, mother: Entity<'_>, name: &str) {
+    if !matches!(name, "cindervane" | "raevyx") {
+        return;
+    }
+    let Some(pending) = mother
+        .data(PENDING)
+        .and_then(|bytes| fastnbt::from_bytes::<Pending>(&bytes).ok())
+    else {
+        return;
+    };
+    let (Some(entities), Some(mobs), Some(view)) = (ENTITIES.get(), MOBS.get(), mother.view())
+    else {
+        return;
+    };
+    let Some(uuid) = mobs.uuid(mother) else {
+        return;
+    };
+    if !mother.set_data(PENDING, &[]) {
+        return;
+    }
+    let count = pending.count.clamp(0, 3);
+    for i in 0..count {
+        let angle = std::f64::consts::TAU * f64::from(i) / f64::from(count);
+        let distance = 1.0 + crate::ai::random(1 << 24) as f64 / f64::from(1 << 25);
+        let [x, y, z] = view.position;
+        let Some(id) = crate::roster::spawn(
+            world,
+            &format!("saintsdragons:{name}"),
+            [x + angle.cos() * distance, y, z + angle.sin() * distance],
+        ) else {
+            continue;
+        };
+        entities.with_entity(world, id, |baby| {
+            if !eggs::init_family_baby(baby, name, crate::ai::random(2) == 1) {
+                baby.discard();
+                return;
+            }
+            cindervane_wild::save_link(baby, cindervane_wild::PARENT, Some(uuid));
+            baby.change(&EntityChange {
+                mask: moddedmc_api::entities::SET_YAW,
+                yaw: crate::ai::random(360_000) as f32 / 1000.0,
+                ..Default::default()
+            });
+        });
+    }
+}
+
+pub(crate) fn assigned_parent(baby: Entity<'_>) -> Option<[u8; 16]> {
+    cindervane_wild::link(baby, cindervane_wild::PARENT)
+}
+
+/// Assign an unclaimed juvenile to the nearest living female within the released
+/// 12 x 6 x 12 inflated body search. Keep the same persisted link as parent following.
+pub(crate) fn mother(world: World<'_>, baby: Entity<'_>) -> Option<[u8; 16]> {
+    use cindervane_wild::{PARENT, save_link};
+    if let Some(uuid) = assigned_parent(baby) {
+        return Some(uuid);
+    }
+    let (entities, mobs, body, view) = (ENTITIES.get()?, MOBS.get()?, baby.body()?, baby.view()?);
+    let kind = mobs.kind(baby)?;
+    let extent = [12.0, 6.0, 12.0];
+    let nearest = entities
+        .entities_in(
+            world,
+            std::array::from_fn(|i| body.min[i] - extent[i]),
+            std::array::from_fn(|i| body.max[i] + extent[i]),
+            baby.id(),
+        )
+        .into_iter()
+        .filter_map(|id| {
+            entities
+                .with_entity(world, id, |adult| {
+                    if mobs.kind(adult) != Some(kind)
+                        || eggs::is_juvenile(adult)
+                        || adult.flags() & ENTITY_ALIVE == 0
+                        || !crate::appearance::Appearance::is_female(adult)
+                    {
+                        return None;
+                    }
+                    Some((
+                        flight::length_squared(flight::offset(
+                            adult.view()?.position,
+                            view.position,
+                        )),
+                        mobs.uuid(adult)?,
+                    ))
+                })
+                .flatten()
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, uuid)| uuid)?;
+    save_link(baby, PARENT, Some(nearest));
+    Some(nearest)
+}
+
+/// Mothers prioritize the newest valid attacker of an assigned juvenile.
+/// Return Some(None) when protecting but no valid attacker exists.
+pub(crate) fn defend(world: World<'_>, mob: Entity<'_>) -> Option<Option<i32>> {
+    if eggs::is_juvenile(mob) || !crate::appearance::Appearance::is_female(mob) {
+        return None;
+    }
+    let (entities, mobs, body, view) = (ENTITIES.get()?, MOBS.get()?, mob.body()?, mob.view()?);
+    let kind = mobs.kind(mob)?;
+    let uuid = mobs.uuid(mob)?;
+    let mut protecting = false;
+    let mut newest = None;
+    for id in entities.entities_in(
+        world,
+        body.min.map(|v| v - 16.0),
+        body.max.map(|v| v + 16.0),
+        mob.id(),
+    ) {
+        let Some(threat) = entities
+            .with_entity(world, id, |baby| {
+                if mobs.kind(baby) != Some(kind)
+                    || !eggs::is_juvenile(baby)
+                    || baby.flags() & ENTITY_ALIVE == 0
+                    || mother(world, baby) != Some(uuid)
+                {
+                    return None;
+                }
+                Some(mobs.last_hurt_by_mob(baby))
+            })
+            .flatten()
+        else {
+            continue;
+        };
+        protecting = true;
+        let Some((attacker, stamp)) = threat else {
+            continue;
+        };
+        if newest.is_some_and(|(_, old)| old >= stamp) {
+            continue;
+        }
+        if entities.with_entity(world, attacker, |enemy| {
+            mobs.kind(enemy) != Some(kind)
+                && crate::abilities::enemy(world, mob, enemy)
+                && enemy.view().is_some_and(|v| {
+                    flight::length_squared(flight::offset(v.position, view.position)) <= 256.0
+                })
+        }) == Some(true)
+        {
+            newest = Some((attacker, stamp));
+        }
+    }
+    protecting.then(|| newest.map(|(id, _)| id))
+}
+
 pub fn speed(name: &str) -> Option<f64> {
     Some(match name {
         "raevyx" => 1.15,
@@ -190,6 +406,17 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_eligible_unclaimed_spawn_groups_can_form_families() {
+        use moddedmc_api::abi::natural_spawn_reason::*;
+        assert_eq!(family_count("cindervane", NATURAL, false, 4, 0), 1);
+        assert_eq!(family_count("cindervane", CHUNK_GENERATION, false, 0, 0), 1);
+        assert_eq!(family_count("raevyx", NATURAL, false, 0, 0), 0);
+        assert_eq!(family_count("raevyx", CHUNK_GENERATION, false, 0, 1), 3);
+        assert_eq!(family_count("raevyx", CHUNK_GENERATION, false, 0, 0), 2);
+        assert_eq!(family_count("cindervane", NATURAL, true, 0, 0), 0);
+        assert_eq!(family_count("cindervane", NATURAL, false, 5, 0), 0);
+    }
     #[test]
     fn only_species_with_released_follow_parent_goals_are_registered() {
         assert_eq!(speed("nulljaw"), Some(0.9));

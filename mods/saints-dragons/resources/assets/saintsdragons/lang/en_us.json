@@ -8,5 +8,6 @@
   "key.saintsdragons.ability_tertiary": "Channel Ability",
   "key.saintsdragons.toggle_melee": "Toggle Melee Mode",
   "key.saintsdragons.flex": "Flex",
-  "key.saintsdragons.open_inventory": "Open Dragon Inventory"
+  "key.saintsdragons.open_inventory": "Open Dragon Inventory",
+  "gui.saintsdragons.draconian_swarm.wave": "Draconian Swarm - Wave %s"
 }

@@ -34,10 +34,13 @@ struct Definition {
     id: String,
     state: Value,
     actions: HashMap<String, bool>,
+    #[serde(default)]
+    free_text_actions: HashSet<String>,
 }
 struct Session {
     token: String,
     actions: HashMap<String, bool>,
+    free_text_actions: HashSet<String>,
 }
 #[derive(Deserialize)]
 struct Click {
@@ -80,6 +83,7 @@ pub fn show(player: &Player, json: &str) -> bool {
         || !definition.state.is_object()
         || definition.actions.len() > 512
         || definition.actions.keys().any(|action| !valid_id(action))
+        || definition.free_text_actions.iter().any(|action| definition.actions.get(action) != Some(&true))
     {
         return false;
     }
@@ -111,6 +115,7 @@ pub fn show(player: &Player, json: &str) -> bool {
         Session {
             token,
             actions: definition.actions,
+            free_text_actions: definition.free_text_actions,
         },
     );
     let mut packet = vec![VERSION, 1];
@@ -129,6 +134,14 @@ fn resolve(session: &Session, click: &Click) -> Option<String> {
     }
     let input = *session.actions.get(&click.action)?;
     if input {
+        if session.free_text_actions.contains(&click.action) {
+            if click.text.is_empty() || click.text.encode_utf16().count() > 128
+                || click.text.chars().any(char::is_control)
+            {
+                return None;
+            }
+            return Some(format!("{}/{}", click.action, click.text));
+        }
         // A bounded, slash-free argument; mod callbacks must still validate its meaning.
         if click.text.is_empty()
             || click.text.len() > 64
@@ -225,6 +238,7 @@ mod tests {
                 ("example:add".into(), true),
                 ("example:refresh".into(), false),
             ]),
+            free_text_actions: HashSet::new(),
         };
         let mut click = Click {
             token: "2".into(),
@@ -236,6 +250,14 @@ mod tests {
             Some("example:add/Player_1")
         );
         click.text = "evil/path".into();
+        assert!(resolve(&session, &click).is_none());
+        let mut session = session;
+        session.free_text_actions.insert("example:add".into());
+        click.text = "龙 / Ivy".into();
+        assert_eq!(resolve(&session, &click).as_deref(), Some("example:add/龙 / Ivy"));
+        click.text = "a\n".into();
+        assert!(resolve(&session, &click).is_none());
+        click.text = "a".repeat(129);
         assert!(resolve(&session, &click).is_none());
         click.action = "example:refresh".into();
         assert!(resolve(&session, &click).is_none());

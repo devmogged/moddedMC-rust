@@ -302,9 +302,21 @@ fn attack_range(wet: bool) -> f64 {
 
 fn attack_spec(attack: i32) -> (i32, f32, f64, f64, &'static str) {
     if attack == 1 {
-        (21, 5.0, 0.25, 0.06, "bite")
+        (
+            21,
+            crate::dragon_config::damage("stegonaut", "bite", 5.0),
+            0.25,
+            0.06,
+            "bite",
+        )
     } else {
-        (17, 12.0, 0.3, 0.14, "chin_slam")
+        (
+            17,
+            crate::dragon_config::damage("stegonaut", "chin_slam", 8.0) + 4.0,
+            0.3,
+            0.14,
+            "chin_slam",
+        )
     }
 }
 
@@ -469,14 +481,9 @@ pub fn fight(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     ..EntityChange::default()
                 });
                 if gap > 3.4 {
-                    if wet {
-                        let length = delta.iter().map(|v| v * v).sum::<f64>().sqrt().max(0.01);
-                        mob.change(&EntityChange {
-                            mask: SET_MOTION,
-                            motion: delta.map(|v| v / length * 0.12),
-                            ..EntityChange::default()
-                        });
-                    } else if !ai.navigating(mob) || moddedmc_api::tick_count().is_multiple_of(5) {
+                    if !crate::swim_route::chase(world, mob, view, at.position, 0.12)
+                        && (!ai.navigating(mob) || moddedmc_api::tick_count().is_multiple_of(5))
+                    {
                         ai.walk_to(mob, at.position, 1.25);
                     }
                 } else {
@@ -838,13 +845,35 @@ fn damage_push(
 }
 
 fn slam(world: World<'_>, mob: Entity<'_>, second: bool) {
+    if let Some(effects) = EFFECTS.get() {
+        effects.screen_shake(
+            world,
+            mob.id(),
+            24.0,
+            if second { 1.35 } else { 0.75 },
+            if second { 10 } else { 6 },
+            0.18,
+        );
+    }
     let (Some(entities), Some(v), Some(b)) = (ENTITIES.get(), mob.view(), mob.body()) else {
         return;
     };
     let (radius, height, damage, push, lift) = if second {
-        (20.0, 6.0, 25.0, 1.8, 0.5)
+        (
+            20.0,
+            6.0,
+            crate::dragon_config::damage("stegonaut", "ground_slam2", 25.0),
+            crate::dragon_config::extra("stegonaut", "ground_slam2_knockback", 1.8),
+            0.5,
+        )
     } else {
-        (10.0, 3.0, 20.0, 1.35, 0.38)
+        (
+            10.0,
+            3.0,
+            crate::dragon_config::damage("stegonaut", "ground_slam", 20.0),
+            crate::dragon_config::extra("stegonaut", "ground_slam_knockback", 1.35),
+            0.38,
+        )
     };
     let ext = [radius, height, radius];
     let min = std::array::from_fn(|i| b.min[i] - ext[i]);
@@ -947,7 +976,15 @@ fn tick_chunk(world: World<'_>, mob: Entity<'_>, chunk: &mut GroundChunk) -> boo
     for id in entities.entities_in(world, p.map(|x| x - 3.2), p.map(|x| x + 3.2), mob.id()) {
         entities.with_entity(world, id, |target| {
             if enemy(world, mob, target) {
-                damage_push(mob, target, p, 10.0, 0.66, 0.16, false);
+                damage_push(
+                    mob,
+                    target,
+                    p,
+                    crate::dragon_config::damage("stegonaut", "ground_eating", 10.0),
+                    0.66,
+                    0.16,
+                    false,
+                );
             }
         });
     }
@@ -1120,7 +1157,7 @@ fn has_bound_binder(player: Entity<'_>) -> bool {
 /// share one target set per dimension. Refresh every 20 ticks and remove lost targets.
 pub fn portable_aura(world: World<'_>, time: u64) {
     use moddedmc_api::entities::{ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER};
-    if !time.is_multiple_of(20) {
+    if !crate::config::gameplay("stegonautBuffsEnabled") || !time.is_multiple_of(20) {
         return;
     }
     let (Some(dimension), Some(mobs), Some(entities)) =
@@ -1228,7 +1265,9 @@ pub fn aura(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
     }
     rider_tick(world, mob);
-    if !moddedmc_api::tick_count().is_multiple_of(20) {
+    if !crate::config::gameplay("stegonautBuffsEnabled")
+        || !moddedmc_api::tick_count().is_multiple_of(20)
+    {
         return false;
     }
     let (Some(owner), Some(mobs), Some(entities), Some(dimension)) = (
