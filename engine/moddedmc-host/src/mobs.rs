@@ -554,6 +554,15 @@ unsafe extern "C" fn set_attribute_base(raw: EntityRef, attribute: Str, value: f
         return false;
     };
     living.set_attribute_base(attribute, value);
+    // Native dimensions must follow the computed scale immediately (e.g. when
+    // a mod hatches or matures a mob), including the eye position.
+    if attribute == &Attributes::SCALE {
+        let scale = living.get_attribute_value(&Attributes::SCALE) as f32;
+        if living.entity.scale.load() != scale {
+            living.entity.scale.store(scale);
+            living.entity.refresh_dimensions();
+        }
+    }
     true
 }
 
