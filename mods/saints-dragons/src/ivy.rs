@@ -885,6 +885,7 @@ fn show(
             "speaker_id": ivy.id(), "terminal": terminal,
         });
         let mut allowed = HashMap::new();
+        let mut free_text_actions = Vec::new();
         let mut choices = Vec::new();
         for (index, button) in buttons.iter().enumerate() {
             allowed.insert(button.action.clone(), false);
@@ -896,6 +897,7 @@ fn show(
             if name_input && index == 0 {
                 let action = format!("{}/name", button.action);
                 allowed.insert(action.clone(), true);
+                free_text_actions.push(action.clone());
                 state["name_action"] = serde_json::json!(action);
                 row["typed_action"] = serde_json::json!(action);
             }
@@ -907,6 +909,7 @@ fn show(
             action: "moddedmc:pack_screen".into(),
             tooltip: serde_json::json!({
                 "id": "saintsdragons:ivy_dialogue", "state": state, "actions": allowed,
+                "free_text_actions": free_text_actions,
             })
             .to_string(),
         });
@@ -1020,10 +1023,8 @@ pub fn click(player: &Player<'_>, action: &str) -> bool {
         None => None,
         Some(suffix) => match suffix.strip_prefix("name/") {
             Some(value)
-                if value.len() <= 64
-                    && value
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b"_.- ".contains(&b)) =>
+                if value.encode_utf16().count() <= 128
+                    && !value.chars().any(char::is_control) =>
             {
                 Some(value)
             }

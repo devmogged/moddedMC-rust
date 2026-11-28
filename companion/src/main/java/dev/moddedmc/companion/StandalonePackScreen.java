@@ -92,6 +92,8 @@ final class StandalonePackScreen extends Screen {
             input = addRenderableWidget(new EditBox(font, inputX, inputY,
                     inputWidth, layout.dialogue() == null ? definition.height() : 20, Component.literal("Input")));
             input.setMaxLength(definition.maxLength());
+            if (layout.dialogue() != null)
+                input.setFilter(valueText -> valueText.codePoints().filter(cp -> !Character.isWhitespace(cp)).count() <= 50);
             input.setBordered(definition.visibleWhen() != null);
             input.setTextShadow(false);
             input.setTextColor(layout.color());
@@ -251,7 +253,9 @@ final class StandalonePackScreen extends Screen {
         String action = string(row, list.actionField());
         String typedAction = string(row, list.inputActionField());
         String value = input == null || typedAction.isEmpty() ? "" : input.getValue().trim();
-        if (waiting || action.isEmpty() || !value.matches("[A-Za-z0-9_. -]{0,64}")) return;
+        if (waiting || action.isEmpty() || (layout.dialogue() == null
+                ? !value.matches("[A-Za-z0-9_. -]{0,64}")
+                : value.length() > 128 || value.codePoints().anyMatch(Character::isISOControl))) return;
         waiting = true;
         PackScreens.click(token, value.isEmpty() ? action : typedAction, value);
         if (input != null) input.setValue("");
