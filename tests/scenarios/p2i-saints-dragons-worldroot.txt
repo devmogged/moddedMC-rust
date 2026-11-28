@@ -24,6 +24,8 @@ cmd forceload add 1025 1025
 wait 3
 cmd fill 1024 104 1024 1030 104 1030 minecraft:stone
 cmd fill 1024 105 1024 1030 108 1030 minecraft:air
+# The bot must observe the broken sword, not pick up the cow's drops into the emptied slot.
+cmd gamerule minecraft:mob_drops false
 cmd summon minecraft:cow 1025.5 105 1027.5 {NoAI:1b}
 cmd item replace entity tester hotbar.0 with saintsdragons:worldroot_sword[minecraft:damage=1949]
 wait 1
