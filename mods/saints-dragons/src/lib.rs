@@ -144,6 +144,7 @@ impl Mod for SaintsDragons {
         content.require_extension(WorldExtension::CompareState)?;
         content.require_extension(WorldExtension::LightningInteraction)?;
         content.require_extension(WorldExtension::BlockSolid)?;
+        content.require_extension(WorldExtension::PlayingJukebox)?;
         content.require_extension(WorldExtension::RawBrightness)?;
         content.require_extension(WorldExtension::DescribeState)?;
         content.require_extension(WorldExtension::GameTime)?;
@@ -179,6 +180,8 @@ impl Mod for SaintsDragons {
         entities.require_extension(EntitiesExtension::CanFreeze)?;
         entities.require_extension(EntitiesExtension::EntityEvents)?;
         entities.require_extension(EntitiesExtension::Senses)?;
+        entities.require_extension(EntitiesExtension::PerceptionState)?;
+        entities.require_extension(EntitiesExtension::WaterContact)?;
         entities.require_extension(EntitiesExtension::MobGeometry)?;
         entities.require_extension(EntitiesExtension::GlobalLookup)?;
         entities.require_extension(EntitiesExtension::IncomingDamage)?;

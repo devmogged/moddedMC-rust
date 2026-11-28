@@ -363,9 +363,15 @@ pub(super) fn goal(
     let p = profile(weather.thundering && weather.raining, weather.raining);
     let free =
         mobs.passengers(mob).is_empty() && mob.vehicle().is_none() && ai.target(mob).is_none();
+    let protecting = crate::family::protecting(mob.id());
     match phase {
         goal_phase::CAN_START => {
+            if protecting && free && !view.on_ground && !crate::combat_raevyx::storm_casting(mob) {
+                state.pending = None;
+                return true;
+            }
             if !free
+                || protecting
                 || taming::is_tamed(mob)
                 || crate::eggs::is_juvenile(mob)
                 || crate::combat_raevyx::storm_casting(mob)
@@ -411,7 +417,7 @@ pub(super) fn goal(
             if !free || crate::combat_raevyx::storm_casting(mob) {
                 return false;
             }
-            flight.landing |= taming::is_tamed(mob)
+            flight.landing |= protecting || taming::is_tamed(mob)
                 || (!view.on_ground && random(p.keep) == 0 && !danger(world, view.position));
             !flight.landing || !view.on_ground
         }

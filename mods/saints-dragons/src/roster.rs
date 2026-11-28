@@ -955,7 +955,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         swarm::hover(mob, view.motion);
     }
     let clip = if cfg!(feature = "original-assets") {
-        crate::roost::sleep_clip(mob.id())
+        crate::roost::sleep_clip(mob.id()).or_else(|| crate::senses::assessment_clip(mob, name))
     } else {
         None
     };

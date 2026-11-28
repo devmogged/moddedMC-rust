@@ -788,6 +788,25 @@ pub unsafe extern "C" fn hurt_from(
         })
 }
 
+pub unsafe extern "C" fn perception_state(
+    raw: abi::EntityRef,
+    out: *mut abi::EntityPerceptionState,
+) -> bool {
+    // SAFETY: the entity and output are borrowed for this call.
+    let (Some(base), Some(out)) = (unsafe { entity(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    let e = base.get_entity();
+
+    *out = abi::EntityPerceptionState {
+        invisible: e.invisible.load(Ordering::Relaxed),
+        projectile: base.get_projectile_owner().is_some(),
+        age: e.tick_count.load(Ordering::Relaxed),
+        previous: native_previous_position(base),
+    };
+    true
+}
+
 pub unsafe extern "C" fn projectile_owner(raw: abi::EntityRef) -> i32 {
     // SAFETY: the entity is borrowed for this call.
     unsafe { entity(raw) }
@@ -805,9 +824,13 @@ pub unsafe extern "C" fn previous_position(raw: abi::EntityRef, out: *mut abi::V
     let (Some(base), Some(out)) = (unsafe { entity(raw) }, unsafe { out.as_mut() }) else {
         return false;
     };
-    let p = base.get_entity().last_pos.load();
-    *out = abi::Vec3([p.x, p.y, p.z]);
+    *out = abi::Vec3(native_previous_position(base));
     true
+}
+
+fn native_previous_position(base: &dyn EntityBase) -> [f64; 3] {
+    let p = base.get_entity().last_pos.load();
+    [p.x, p.y, p.z]
 }
 
 pub unsafe extern "C" fn is_attackable(raw: abi::EntityRef) -> bool {

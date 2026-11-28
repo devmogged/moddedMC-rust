@@ -99,6 +99,7 @@ fn can_fight(mob: Entity<'_>) -> bool {
         && mob.vehicle().is_none()
 }
 
+#[cfg(test)]
 fn uuid_words(uuid: [u8; 16]) -> [i32; 4] {
     std::array::from_fn(|i| i32::from_be_bytes(uuid[i * 4..i * 4 + 4].try_into().unwrap()))
 }
@@ -137,66 +138,38 @@ fn usable(world: World<'_>, mob: Entity<'_>, id: i32, range: f64) -> bool {
         .unwrap_or(false)
 }
 
-/// Find the newest attacker of a juvenile assigned to this female, assigning a
-/// previously unassigned juvenile to its closest female within the released box.
+/// Migrate the old Stegonaut-only parent field into the common assigned-parent link.
+pub(crate) fn take_legacy_parent(mob: Entity<'_>) -> Option<[u8; 16]> {
+    let mut state = State::load(mob);
+    let words = state.parent.take()?;
+    let mut bytes = [0; 16];
+    for (chunk, word) in bytes.chunks_exact_mut(4).zip(words) {
+        chunk.copy_from_slice(&word.to_be_bytes());
+    }
+    state.save(mob);
+    Some(bytes)
+}
+
+/// Find the newest attacker of a juvenile assigned to this female.
 fn baby_threat(world: World<'_>, mob: Entity<'_>) -> (bool, Option<i32>) {
-    let (Some(entities), Some(mobs), Some(ai)) = (ENTITIES.get(), MOBS.get(), MOB_AI.get()) else {
+    let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
         return (false, None);
     };
-    if !crate::appearance::Appearance::is_female(mob) {
+    if eggs::is_juvenile(mob) || !crate::appearance::Appearance::is_female(mob) {
         return (false, None);
     }
-    let Some(mother) = mobs.uuid(mob).map(uuid_words) else {
+    let Some(mother) = mobs.uuid(mob) else {
         return (false, None);
     };
     let mut protecting = false;
-    let mut newest: Option<(i32, i32)> = None;
+    let mut newest: Option<(i32, i64)> = None;
     for id in nearby(world, mob, 16.0) {
-        let result = entities
-            .with_entity(world, id, |baby| {
-                if !stegonaut(baby)
-                    || !eggs::is_juvenile(baby)
-                    || baby.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
-                {
-                    return None;
-                }
-                let mut state = State::load(baby);
-                if state.parent.is_none() {
-                    let (Some(view), Some(body)) = (baby.view(), baby.body()) else {
-                        return None;
-                    };
-                    let extents = [12.0, 6.0, 12.0];
-                    let lower = std::array::from_fn(|i| body.min[i] - extents[i]);
-                    let upper = std::array::from_fn(|i| body.max[i] + extents[i]);
-                    state.parent = entities
-                        .entities_in(world, lower, upper, baby.id())
-                        .into_iter()
-                        .filter_map(|adult_id| {
-                            entities
-                                .with_entity(world, adult_id, |adult| {
-                                    if !stegonaut(adult)
-                                        || eggs::is_juvenile(adult)
-                                        || !crate::appearance::Appearance::is_female(adult)
-                                        || adult.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
-                                    {
-                                        return None;
-                                    }
-                                    Some((
-                                        distance(view.position, adult.view()?.position),
-                                        uuid_words(mobs.uuid(adult)?),
-                                    ))
-                                })
-                                .flatten()
-                        })
-                        .min_by(|a, b| a.0.total_cmp(&b.0))
-                        .map(|(_, uuid)| uuid);
-                    if state.parent.is_some() {
-                        state.save(baby);
-                    }
-                }
-                (state.parent == Some(mother)).then(|| ai.last_hurt_by(baby))
-            })
-            .flatten();
+        let result = entities.with_entity(world, id, |baby| {
+            (stegonaut(baby) && eggs::is_juvenile(baby)
+                && baby.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
+                && crate::family::mother(world, baby) == Some(mother))
+                .then(|| crate::family::last_damager(world, baby))
+        }).flatten();
         if let Some(threat) = result {
             protecting = true;
             if let Some((attacker, timestamp)) = threat

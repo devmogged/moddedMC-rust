@@ -197,6 +197,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | | `compare_state(world, position, expected, next)` | Atomic conditional state change within the same registered block type. Preserves its existing block entity and sends ordinary listener/neighbor updates. False for unloaded positions, differing types, identical states, or a stale expected state. Appended: require `WorldExtension::CompareState`. |
 | | `lightning_interact(world, positions, count)` | Byte 344. Clean copper to its first weathering stage, preserving wax and shared properties, and activate unpowered buttons, levers and lightning rods through native block behavior. Loaded positions only; at most 8192 entries. Returns number changed. Require `WorldExtension::LightningInteraction`. |
 | | `block_solid(world, position)` | Byte 352. Native block-state solidity, -1 unloaded, 0 false, 1 true. Require `WorldExtension::BlockSolid`. |
+| | `playing_jukebox_nearby(world, center, radius)` | Byte 360. Loaded block-entity index and live playback state, inclusive cube with radius 0..=32. Require `WorldExtension::PlayingJukebox`. |
 | | `collision_shape(world, position, out, capacity)` | Vanilla `BlockState.getCollisionShape(level, pos)` with an empty context, as f64 boxes relative to the block (random offset included); returns the box count, -1 when unloaded. Appended: require `WorldExtension::CollisionShape`. |
 | | `describe_state(state, out)` | The full `namespace:block[key=value,...]` selector `Content::state` reads back, every property included. False for an unknown state. Appended: require `WorldExtension::DescribeState`. |
 | | `fluid_id(world, position, out)` | Vanilla `FluidState.getType()` registry id, the source id for waterlogged and aquatic blocks, `minecraft:empty` for none. False when unloaded. Appended: require `WorldExtension::FluidId`. |
@@ -692,6 +693,10 @@ the original source scope. Require `EntitiesExtension::DamageObserved`.
 when native living damage returns false, including immunity, cancellation and
 hit cooldown. The callback receives the original amount and scoped source;
 it runs before the damage call returns. Require `EntitiesExtension::DamageRejected`.
+`EntitiesV1::perception_state` (offset 592) reports the native invisibility flag,
+projectile classification (including projectiles without a resolved owner),
+entity age in ticks and previous position. Require
+`EntitiesExtension::PerceptionState` before using it.
 
 A mod may register one legacy menu kind and one managed menu kind together.
 Their callbacks are independent. The v1 action registration attaches to the
@@ -944,6 +949,10 @@ at startup when the corresponding group is mandatory.
   `eye_height(EntityRef) -> f64` (byte 480) reads the native pose/scale-dependent
   eye height for any entity (NaN for an invalid reference).
   Both SDK methods return `None` on an older host.
+- `EntitiesExtension::WaterContact` requires `water_contact(EntityRef) -> i32`
+  (byte 600). Bits 0, 1 and 2 report native body water contact, underwater
+  including fluid-surface-aware eye immersion, and body lava contact respectively.
+  Negative denotes an invalid reference; SDK returns an optional tuple.
 - `EntitiesExtension::ItemDestroyed` requires `on_item_destroyed(Reg, ItemDestroyedFn) -> i32`
   (byte 456). Registers a synchronous observer of permanent dropped-stack loss, after
   the engine claims the stack. It receives the borrowed world, complete saved stack NBT

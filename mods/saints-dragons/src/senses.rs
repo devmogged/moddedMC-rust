@@ -19,6 +19,8 @@ pub const RESCUE: u64 = 211;
 struct Track {
     source: Option<[u8; 16]>,
     at: [f64; 3],
+    kind: Option<Sound>,
+    observed: u64,
     expires: u64,
     confidence: f64,
     hostile: bool,
@@ -33,12 +35,87 @@ struct Attention {
     score: f64,
 }
 
+#[derive(Clone, Copy)]
+struct Investigation {
+    observed: u64,
+    origin: [f64; 3],
+    direction: f64,
+    aerial: bool,
+    arrived: Option<u64>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Contact {
+    checked: u64,
+    seen: u64,
+    at: [f64; 3],
+    awareness: f64,
+    clear: bool,
+    recognized: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Vision {
+    range: f64,
+    near: f64,
+    broad: bool,
+}
+
+impl Vision {
+    fn for_species(name: &str) -> Self {
+        let (range, near, broad) = match name {
+            "cindervane" => (56.0, 10.0, true),
+            "raevyx" => (84.0, 12.0, true),
+            "ignivorus" => (128.0, 18.0, true),
+            "volitans" => (64.0, 12.0, true),
+            "varasuchus" | "atroxiia" => (48.0, 8.0, false),
+            "stegonaut" => (24.0, 6.0, false),
+            "nulljaw" => (16.0, 4.0, false),
+            _ => (32.0, 6.0, false),
+        };
+        Self { range, near, broad }
+    }
+
+    fn contains(self, origin: [f64; 3], forward: [f64; 3], point: [f64; 3], retained: bool) -> bool {
+        let delta = flight::offset(point, origin);
+        let distance = flight::length_squared(delta).sqrt();
+        if distance > self.range { return false; }
+        if distance < 1e-6 { return true; }
+        let end = self.near / (self.near + self.range);
+        let blend = ((self.near / (self.near + distance) - end) / (1.0 - end)).clamp(0.0, 1.0);
+        let (far_h, near_v, far_v) = if self.broad { (50.0, 85.0, 55.0) } else { (45.0, 80.0, 45.0) };
+        let margin = if retained { 12.0 } else { 0.0 };
+        let h = (far_h + (110.0 - far_h) * blend + margin).min(150.0);
+        let v = (far_v + (near_v - far_v) * blend + margin).min(89.0);
+        let horizontal = forward[0].hypot(forward[2]);
+        let right = if horizontal < 1e-3 { [1.0, 0.0, 0.0] } else {
+            [forward[2] / horizontal, 0.0, -forward[0] / horizontal]
+        };
+        let up = [forward[1]*right[2], forward[2]*right[0]-forward[0]*right[2], -forward[1]*right[0]];
+        let (x, y, z) = (dot(delta, right), dot(delta, up), dot(delta, forward));
+        x.atan2(z).to_degrees().abs() <= h && y.atan2(x.hypot(z)).to_degrees().abs() <= v
+    }
+}
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    (0..3).map(|i| a[i] * b[i]).sum()
+}
+
+fn forward(mob: Entity<'_>) -> Option<[f64; 3]> {
+    let v = mob.view()?;
+    let (sy, cy) = f64::from(v.head_yaw).to_radians().sin_cos();
+    let (sp, cp) = f64::from(v.pitch).to_radians().sin_cos();
+    Some([-sy * cp, -sp, cy * cp])
+}
+
 #[derive(Default)]
 struct Memory {
     cursor: u64,
     seen: u64,
     heard: Option<(u64, f64)>,
     track: Option<Track>,
+    investigation: Option<Investigation>,
+    searched: Vec<([f64; 3], u64, u64)>,
     disturbance: f64,
     last_disturbance: Option<u64>,
     scent_next: u64,
@@ -49,12 +126,62 @@ struct Memory {
     familiarity: HashMap<[u8; 16], (u64, u8, u64)>,
     anonymous_attention: HashMap<Sound, u64>,
     attention: Option<Attention>,
-    projectile_evidence: Option<(u64, [f64; 3], f64)>,
-    projectile_ids: Vec<([u8; 16], u64)>,
     projectile_observation: Option<(Option<[u8; 16]>, [f64; 3], u64)>,
+    stego_projectile: Option<([u8; 16], u64, [f64; 3], f64)>,
+    contacts: HashMap<[u8; 16], Contact>,
+    scan_offset: usize,
+    projectiles: HashMap<[u8; 16], u64>,
+    pressure: HashMap<[u8; 16], (u64, Vec<([u8; 16], u64)>)>,
+    projectile_threat: Option<([u8; 16], u64)>,
 }
 
 impl Memory {
+    /// DragonInvestigation.remember: preserve coalesced destinations and give
+    /// stronger observations a 20-tick grace period.
+    fn remember_track(&mut self, candidate: Track) {
+        if let Some(old) = self.track.as_mut().filter(|t| t.expires > candidate.observed) {
+            let age = candidate.observed.saturating_sub(old.observed);
+            if candidate.observed < old.observed { return; }
+            if old.kind == Some(Sound::Projectile) && candidate.kind == old.kind
+                && projectile_coalesces(old.source, old.at, old.observed, candidate.source, candidate.at, candidate.observed)
+            {
+                old.expires = candidate.expires;
+                return;
+            }
+            let old_priority = old.kind.map_or(7, Sound::investigation_priority);
+            let priority = candidate.kind.map_or(7, Sound::investigation_priority);
+            let projectile_redirect = old.kind.is_none() && candidate.kind == Some(Sound::Projectile)
+                && candidate.confidence >= 0.65;
+            let replace = projectile_redirect || if age == 0 {
+                priority > old_priority || (priority == old_priority && candidate.confidence > old.confidence)
+            } else {
+                !(old_priority > priority && age < 20)
+                    && (priority > old_priority || candidate.confidence >= old.confidence || age >= 20)
+            };
+            if !replace { return; }
+        }
+        self.track = Some(candidate);
+    }
+
+    fn projectile_pressure(&mut self, source: [u8; 16], id: [u8; 16], now: u64) {
+        self.pressure.retain(|_, (start, _)| now.saturating_sub(*start) <= 60);
+        if self.pressure.len() >= 24 && !self.pressure.contains_key(&source)
+            && let Some(oldest) = self.pressure.iter().min_by_key(|(_, (start, _))| *start).map(|(key, _)| *key)
+        {
+            self.pressure.remove(&oldest);
+        }
+        let (_, recent) = self.pressure.entry(source).or_insert_with(|| (now, Vec::new()));
+        if recent.iter().any(|(other, _)| *other == id) { return; }
+        recent.push((id, now));
+        if recent.len() > 8 { recent.remove(0); }
+        if recent.len() >= 2 {
+            if self.projectile_threat.is_none_or(|(uuid, until)| uuid == source || now >= until) {
+                self.projectile_threat = Some((source, now + 200));
+            }
+            self.familiarity(Some(source), now, false, true);
+        }
+    }
+
     fn familiarity(
         &mut self,
         source: Option<[u8; 16]>,
@@ -179,66 +306,67 @@ pub fn forget(id: i32) {
 
 /// DragonVision.observeProjectileImpact: the impact itself is evidence even
 /// if the shooter was not recognized or the projectile has no owner.
-pub fn remember_incoming_projectile(world: World<'_>, mob: Entity<'_>, kind: &str) {
+pub fn remember_incoming_projectile(world: World<'_>, mob: Entity<'_>, _kind: &str) {
     let (Some(ai), Some(entities), Some(mobs)) = (MOB_AI.get(), ENTITIES.get(), MOBS.get()) else {
         return;
-    };
-    let range = match kind {
-        "saintsdragons:stegonaut" => 12.0,
-        "saintsdragons:nulljaw" => 8.0,
-        "saintsdragons:atroxiia" | "saintsdragons:varasuchus" |
-        "saintsdragons:cindervane" | "saintsdragons:raevyx" |
-        "saintsdragons:ignivorus" | "saintsdragons:volitans" => 24.0,
-        _ => return,
     };
     let Some((_, direct)) = ai.damage_source() else {
         return;
     };
     let Some(Some((uuid, source, position, velocity))) =
         entities.with_entity(world, direct, |projectile| {
-            if projectile.is_projectile() != Some(true) {
-                return None;
-            }
+            let state = projectile.perception_state()?;
+            if !state.projectile { return None; }
             let view = projectile.view()?;
-            let source = match projectile.projectile_owner() {
-                Some(owner) => entities.with_entity(world, owner, |owner| {
-                    abilities::enemy(world, mob, owner).then(|| {
-                        visible(world, mob, owner)
-                            .then(|| mobs.uuid(owner))
-                            .flatten()
-                    })
-                }).flatten()?,
-                None => None,
-            };
-            let previous = projectile.previous_position().unwrap_or(view.position);
-            let velocity = projectile_impact_velocity(
-                view.position, previous, view.motion, projectile.age().unwrap_or(0),
-            );
+            let source = projectile_source(world, mob, projectile)?;
+            let velocity = projectile_impact_velocity(view.position, state.previous, view.motion, state.age);
             Some((mobs.uuid(projectile)?, source, view.position, velocity))
         })
     else {
         return;
     };
+    remember_projectile(mob, uuid, source, position, velocity);
+}
+
+/// None means an allied/invalid projectile; Some(None) means no recognized owner.
+fn projectile_source(world: World<'_>, mob: Entity<'_>, projectile: Entity<'_>) -> Option<Option<[u8; 16]>> {
+    let (entities, mobs) = (ENTITIES.get()?, MOBS.get()?);
+    let Some(owner) = projectile.projectile_owner() else { return Some(None); };
+    entities.with_entity(world, owner, |e| {
+        if !abilities::enemy(world, mob, e) { return None; }
+        Some(recognizes(mob, e).then(|| mobs.uuid(e)).flatten())
+    }).flatten()
+}
+
+fn previous_projectile_position(position: [f64; 3], motion: [f64; 3], state: moddedmc_api::abi::EntityPerceptionState) -> [f64; 3] {
+    if state.age <= 1 || flight::length_squared(flight::offset(position, state.previous)) > (4.0 * flight::length_squared(motion)).max(4.0) {
+        position
+    } else {
+        state.previous
+    }
+}
+
+fn remember_projectile(mob: Entity<'_>, direct: [u8; 16], source: Option<[u8; 16]>, position: [f64; 3], velocity: [f64; 3]) {
     let speed = flight::length_squared(velocity).sqrt();
     if !speed.is_finite() || speed < 0.01 {
         return;
     }
     let now = tick_count();
     let direction = velocity.map(|v| -v / speed);
-    let Some(view) = mob.view() else { return };
-    let arrival = mob.body().map_or(2.0, |body| ((body.max[0] - body.min[0]) * 0.75).max(2.0));
     memory(mob.id(), |m| {
-        m.projectile_ids.retain(|(_, seen)| now.saturating_sub(*seen) <= 80);
-        if m.projectile_ids.iter().any(|(id, _)| *id == uuid) {
+        m.projectiles.retain(|_, seen| now.saturating_sub(*seen) <= 80);
+        if m.projectiles.contains_key(&direct) {
             return;
         }
-        if m.projectile_ids.len() == 32 {
-            m.projectile_ids.remove(0);
+        if m.projectiles.len() >= 32
+            && let Some(oldest) = m.projectiles.iter().min_by_key(|(_, seen)| *seen).map(|(id, _)| *id)
+        {
+            m.projectiles.remove(&oldest);
         }
-        m.projectile_ids.push((uuid, now));
+        m.projectiles.insert(direct, now);
         let mut confidence = 0.65_f64;
         let mut bearing = direction;
-        if let Some((seen, previous, old_confidence)) = m.projectile_evidence {
+        if let Some((_, seen, previous, old_confidence)) = m.stego_projectile {
             if now.saturating_sub(seen) < 60
                 && (0..3).map(|i| previous[i] * direction[i]).sum::<f64>() > 0.85
             {
@@ -248,23 +376,23 @@ pub fn remember_incoming_projectile(world: World<'_>, mob: Entity<'_>, kind: &st
                 confidence = (old_confidence + 0.1).min(0.85);
             }
         }
-        m.projectile_evidence = Some((now, bearing, confidence));
-        let origin = std::array::from_fn(|i| position[i] + range * bearing[i]);
-        let ttl = (((distance(view.position, origin) - arrival).max(0.0) * 8.0).ceil() + 100.0)
-            .clamp(160.0, 400.0) as u64;
-        if let Some((old_source, old_origin, seen)) = m.projectile_observation
-            && let Some(track) = m.track.as_mut()
-            && track.expires > now && track.at == old_origin && track.source == old_source
-            && projectile_coalesces(old_source, old_origin, seen, source, origin, now)
-        {
-            track.expires = now + ttl;
-            return;
+        m.stego_projectile = Some((direct, now, bearing, confidence));
+        let origin = std::array::from_fn(|i| position[i] + (vision_profile(mob).range * 0.5).min(24.0) * bearing[i]);
+        if let Some(uuid) = source {
+            m.projectile_pressure(uuid, direct, now);
         }
-        m.projectile_observation = Some((source, origin, now));
-        m.track = Some(Track {
+        if !m.projectile_observation.is_some_and(|(old_source, old_origin, seen)|
+            projectile_coalesces(old_source, old_origin, seen, source, origin, now))
+        {
+            m.projectile_observation = Some((source, origin, now));
+        }
+        m.remember_attention(Sound::Projectile, source, origin, confidence, true, now);
+        m.remember_track(Track {
             source,
             at: origin,
-            expires: now + ttl,
+            kind: Some(Sound::Projectile),
+            observed: now,
+            expires: now + investigation_ttl(mob, origin),
             confidence,
             hostile: true,
             assess_until: now,
@@ -323,19 +451,178 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     flight::length_squared(flight::offset(a, b)).sqrt()
 }
 
+fn arrival_distance(mob: Entity<'_>) -> f64 {
+    mob.body().map_or(2.0, |b| ((b.max[0] - b.min[0]) * 0.75).max(2.0))
+}
+
+fn investigation_ttl(mob: Entity<'_>, destination: [f64; 3]) -> u64 {
+    let travel = mob.view().map_or(0.0, |v| (distance(v.position, destination) - arrival_distance(mob)).max(0.0));
+    ((travel * 8.0).ceil() + 100.0).clamp(160.0, 400.0) as u64
+}
+
 fn eye(entity: Entity<'_>) -> Option<[f64; 3]> {
     let mut at = entity.view()?.position;
     at[1] += entity.eye_height()?;
     Some(at)
 }
 
-pub(crate) fn visible(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
-    eye(mob).zip(eye(target)).is_some_and(|(from, to)| {
-        world.raycast(from, to, Some(mob.id())).is_some_and(|(block, _)| {
-            crate::debug::record_ray(world, mob.id(), from, to, block);
-            block.is_none()
-        })
+fn ray_clear(world: World<'_>, mob: Entity<'_>, from: [f64; 3], to: [f64; 3]) -> bool {
+    world.raycast(from, to, Some(mob.id())).is_some_and(|(block, _)| {
+        crate::debug::record_ray(world, mob.id(), from, to, block);
+        block.is_none()
     })
+}
+
+fn vision_eligible(mob: Entity<'_>, target: Entity<'_>) -> bool {
+    target.id() != mob.id()
+        && target.flags() & ENTITY_ALIVE != 0
+        && target.perception_state().is_some_and(|state| !state.invisible)
+        && target.view().is_some_and(|v| v.kind & moddedmc_api::entities::ENTITY_LIVING != 0 || v.kind & ENTITY_PLAYER != 0)
+        && !matches!(MOBS.get().and_then(|m| m.game_mode(target)), Some(1 | 3))
+        && !mob.has_indirect_passenger(target.id())
+        && mob.vehicle() != Some(target.id())
+        && !(mob.vehicle().is_some() && mob.vehicle() == target.vehicle())
+}
+
+fn vision_profile(mob: Entity<'_>) -> Vision {
+    Vision::for_species(MOBS.get().and_then(|m| m.kind(mob)).unwrap_or("").trim_start_matches("saintsdragons:"))
+}
+
+fn visual_contact(mob: Entity<'_>, target: Entity<'_>) -> Option<Contact> {
+    if !vision_eligible(mob, target) { return None; }
+    let uuid = MOBS.get()?.uuid(target)?;
+    let c = memory(mob.id(), |m| m.contacts.get(&uuid).copied())?;
+    let retained = c.recognized || MOB_AI.get()?.target(mob) == Some(target.id());
+    (c.clear && tick_count().saturating_sub(c.checked) <= 4
+        && vision_profile(mob).contains(eye(mob)?, forward(mob)?, c.at, retained)).then_some(c)
+}
+
+pub(crate) fn visible(_world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
+    visual_contact(mob, target).is_some()
+}
+
+pub(crate) fn recognizes(mob: Entity<'_>, target: Entity<'_>) -> bool {
+    visual_contact(mob, target).is_some_and(|c| c.recognized)
+}
+
+fn sample_contact(world: World<'_>, mob: Entity<'_>, target: Entity<'_>, now: u64, profile: Vision) {
+    if !vision_eligible(mob, target) { return; }
+    let (Some(uuid), Some(origin), Some(direction), Some(body)) = (
+        MOBS.get().and_then(|m| m.uuid(target)), eye(mob), forward(mob), target.body()
+    ) else { return; };
+    let (old, familiar) = memory(mob.id(), |m| (
+        m.contacts.get(&uuid).copied(), m.track.is_some_and(|t| t.source == Some(uuid) && t.expires > now)
+    ));
+    if old.is_some_and(|c| c.checked == now) { return; }
+    let mut contact = old.unwrap_or_default();
+    let elapsed = if contact.clear { now.saturating_sub(contact.checked).min(4) } else { 1 };
+    contact.checked = now;
+    let retained = contact.recognized || MOB_AI.get().is_some_and(|ai| ai.target(mob) == Some(target.id()));
+    let center = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
+    let low = [center[0], body.min[1] + (body.max[1] - body.min[1]) * 0.2, center[2]];
+    let seen = [eye(target).unwrap_or(center), center, low].into_iter().find(|&point| {
+        profile.contains(origin, direction, point, retained) && ray_clear(world, mob, origin, point)
+    });
+    contact.clear = seen.is_some();
+    if let Some(at) = seen {
+        contact.at = at;
+        contact.seen = now;
+        let delta = flight::offset(at, origin);
+        let d = flight::length_squared(delta).sqrt();
+        let centrality = (dot(direction, delta) / d.max(1e-6)).max(0.15);
+        let gain = if familiar || retained { 0.35 } else { (0.025 + 0.10 * (1.0 - d / profile.range).max(0.0)) * centrality };
+        contact.awareness = (contact.awareness + gain * elapsed as f64).min(1.0);
+        contact.recognized |= contact.awareness >= 1.0;
+    }
+    memory(mob.id(), |m| {
+        if old.is_none() && m.contacts.len() >= 32 {
+            if let Some(key) = m.contacts.iter().min_by_key(|(_, c)| c.checked).map(|(key, _)| *key) {
+                m.contacts.remove(&key);
+            }
+        }
+        m.contacts.insert(uuid, contact);
+    });
+}
+
+/// DragonVision.tick: sample the current target and eight rotating contacts every four ticks.
+fn vision_tick(world: World<'_>, mob: Entity<'_>, name: &str, now: u64, sleeping: bool) {
+    memory(mob.id(), |m| {
+        m.projectiles.retain(|_, seen| now.saturating_sub(*seen) <= 80);
+        if m.projectile_threat.is_some_and(|(_, until)| now >= until) { m.projectile_threat = None; }
+        if sleeping { m.contacts.clear(); m.stego_projectile = None; return; }
+        m.contacts.retain(|_, c| {
+            if now.saturating_sub(c.checked) > 4 { c.clear = false; }
+            if !c.clear { c.awareness = (c.awareness - 0.025).max(0.0); }
+            if c.awareness <= 0.15 { c.recognized = false; }
+            now.saturating_sub(c.checked) <= 80 || now.saturating_sub(c.seen) <= 80
+        });
+    });
+    if sleeping { return; }
+    let (Some(entities), Some(ai), Some(body), Some(origin)) = (ENTITIES.get(), MOB_AI.get(), mob.body(), eye(mob)) else { return; };
+    let profile = Vision::for_species(name);
+    if let Some(id) = ai.target(mob) {
+        entities.with_entity(world, id, |target| sample_contact(world, mob, target, now, profile));
+    }
+    sample_projectiles(world, mob, profile, now);
+    if !(now + mob.id() as u64).is_multiple_of(4) { return; }
+    let mut candidates: Vec<_> = entities.entities_matching(world, body.min.map(|v| v-profile.range), body.max.map(|v| v+profile.range), mob.id(), 0)
+        .into_iter().filter_map(|id| entities.with_entity(world, id, |target| {
+            if !vision_eligible(mob, target) { return None; }
+            let b = target.body()?;
+            let center = std::array::from_fn(|i| (b.min[i] + b.max[i]) * 0.5);
+            let d = distance(origin, center);
+            (d <= profile.range).then_some((id, target.view()?.kind & ENTITY_PLAYER == 0, d))
+        }).flatten()).collect();
+    candidates.sort_by(|a,b| a.1.cmp(&b.1).then_with(|| a.2.total_cmp(&b.2)).then_with(|| a.0.cmp(&b.0)));
+    let priority = candidates.len().min(2);
+    let rest = candidates.len() - priority;
+    let count = rest.min(8 - priority);
+    let offset = memory(mob.id(), |m| {
+        let old = m.scan_offset;
+        if rest > 0 { m.scan_offset = (old + count) % rest; }
+        old
+    });
+    for index in (0..priority).chain((0..count).map(|i| priority + (offset+i)%rest)) {
+        entities.with_entity(world, candidates[index].0, |target| sample_contact(world, mob, target, now, profile));
+    }
+}
+
+fn sample_projectiles(world: World<'_>, mob: Entity<'_>, profile: Vision, now: u64) {
+    let (Some(entities), Some(mobs), Some(body), Some(view), Some(origin), Some(direction)) =
+        (ENTITIES.get(), MOBS.get(), mob.body(), mob.view(), eye(mob), forward(mob)) else { return; };
+    let mut candidates: Vec<_> = entities.entities_matching(world, body.min.map(|v| v - 32.0), body.max.map(|v| v + 32.0), mob.id(), 0)
+        .into_iter().filter_map(|id| {
+            entities.with_entity(world, id, |p| {
+                let state = p.perception_state()?;
+                if !state.projectile || p.flags() & ENTITY_ALIVE == 0 { return None; }
+                let uuid = mobs.uuid(p)?;
+                if memory(mob.id(), |m| m.projectiles.contains_key(&uuid)) { return None; }
+                let source = projectile_source(world, mob, p)?;
+                let pv = p.view()?;
+                (flight::length_squared(pv.motion) > 0.04).then_some((uuid, source, pv, distance(view.position, pv.position), state))
+            }).flatten()
+        }).collect();
+    candidates.sort_by(|a,b| a.3.total_cmp(&b.3));
+    let mut checked = 0;
+    for (uuid, source, p, _, state) in candidates {
+        let previous = previous_projectile_position(p.position, p.motion, state);
+        let relative = flight::offset(p.motion, view.motion);
+        let margin = [2.0; 3];
+        let passing = swept_catch(body.min, body.max, previous, previous, flight::offset(p.position, previous), margin);
+        let center = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
+        let approaching = dot(flight::offset(center, p.position), relative) > 0.0
+            && swept_catch(body.min, body.max, p.position, p.position, relative.map(|x| x * 12.0), margin);
+        if !passing && !approaching { continue; }
+        if checked >= 4 { break; }
+        checked += 1;
+        let observed = [p.position, std::array::from_fn(|i| (p.position[i] + previous[i]) * 0.5), previous]
+            .into_iter().find(|&point| profile.contains(origin, direction, point, false)
+                && ray_clear(world, mob, origin, point));
+        if let Some(at) = observed {
+            remember_projectile(mob, uuid, source, at, p.motion);
+        }
+    }
+    let _ = now;
 }
 
 fn aggressive(name: &str, mob: Entity<'_>) -> bool {
@@ -344,7 +631,7 @@ fn aggressive(name: &str, mob: Entity<'_>) -> bool {
         && matches!(name, "volitans" | "varasuchus")
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Sound {
     Explosion,
     Combat,
@@ -359,6 +646,17 @@ enum Sound {
 }
 
 impl Sound {
+    fn investigation_priority(self) -> u8 {
+        match self {
+            Self::Explosion => 6,
+            Self::Combat | Self::Projectile => 5,
+            Self::Roar | Self::Teleport => 4,
+            Self::Block => 3,
+            Self::Splash | Self::Impact => 2,
+            Self::Scent | Self::Step => 1,
+        }
+    }
+
     fn passive(self) -> bool {
         matches!(self, Self::Step | Self::Splash | Self::Impact | Self::Scent)
     }
@@ -537,7 +835,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         * 0.9)
         .round()
         .clamp(24.0, 48.0);
-    let sleeping = matches!(roost::sleep_clip(mob.id()), Some("sleep" | "fall_asleep"));
+    let sleeping = roost::sleep_clip(mob.id()).is_some();
+    vision_tick(world, mob, name, now, sleeping);
     memory(mob.id(), |m| {
         m.disturbance = (m.disturbance - if sleeping { 0.05 } else { 0.2 }).max(0.0)
     });
@@ -578,7 +877,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                         (
                             e.view().is_some_and(|v| v.kind & ENTITY_PLAYER != 0),
                             matches!(mobs.game_mode(e), Some(1 | 3)),
-                            visible(world, mob, e),
+                            recognizes(mob, e),
                         )
                     })
                 })
@@ -628,11 +927,40 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             let source_uuid = source
                 .filter(|_| sound != Sound::Projectile || recognized)
                 .map(|(_, uuid)| uuid);
-            let threatening = source.is_some_and(|(id, _)| {
+            let projectile_impact = event.kind.trim_start_matches("minecraft:") == "projectile_land"
+                && mob.body().is_some_and(|body| {
+                    let horizontal = (body.max[0] - body.min[0]).max(6.0);
+                    let extent = [horizontal, 4.0, horizontal];
+                    (0..3).all(|i| event.position[i] >= body.min[i] - extent[i]
+                        && event.position[i] <= body.max[i] + extent[i])
+                });
+            let remembered_origin = projectile_impact && event.source.is_some_and(|(id, uuid)| {
+                if memory(mob.id(), |m| m.projectiles.contains_key(&uuid)) { return true; }
+                entities.with_entity(world, id, |p| {
+                    let (Some(state), Some(view), Some(source)) = (p.perception_state(), p.view(), projectile_source(world, mob, p)) else { return false; };
+                    if !state.projectile || sleeping || !forward(mob).is_some_and(|direction| vision_profile(mob).contains(ear, direction, view.position, false))
+                        || !world.raycast(ear, view.position, Some(mob.id())).is_some_and(|(block, _)| block.is_none())
+                    { return false; }
+                    let previous = previous_projectile_position(view.position, view.motion, state);
+                    let velocity = if flight::length_squared(view.motion) < 0.0001 {
+                        flight::offset(view.position, previous)
+                    } else { view.motion };
+                    if flight::length_squared(velocity) < 0.0001 { return false; }
+                    remember_projectile(mob, uuid, source, view.position, velocity);
+                    true
+                }).unwrap_or(false)
+            });
+            if projectile_impact && let Some(source) = source_uuid
+                && let Some((_, projectile)) = event.source.filter(|(_, uuid)| *uuid != source)
+            {
+                memory(mob.id(), |m| m.projectile_pressure(source, projectile, now));
+            }
+            let threatening = source.is_some_and(|(id, uuid)| {
                 ai_api.target(mob) == Some(id)
                     || mobs
                         .last_hurt_by_mob(mob)
                         .is_some_and(|(attacker, _)| attacker == id)
+                    || memory(mob.id(), |m| m.projectile_threat.is_some_and(|(source, until)| source == uuid && now < until))
             });
             let multiplier = memory(mob.id(), |m| {
                 m.familiarity(
@@ -666,13 +994,15 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 || (player && aggressive(name, mob));
             memory(mob.id(), |m| {
                 m.remember_attention(sound, source_uuid, at, c, threatening, now);
+                if remembered_origin { return; }
                 if let Some(track) = m
                     .track
                     .as_mut()
-                    .filter(|t| source_uuid.is_some() && t.source == source_uuid)
+                    .filter(|t| source_uuid.is_some() && t.source == source_uuid
+                        && ai_api.target(mob).is_some())
                 {
                     track.at = at;
-                    track.confidence = track.confidence.max(c);
+                    track.confidence = (track.confidence * 0.65).max(c);
                     if !track.hostile {
                         track.expires = now + 240;
                     }
@@ -682,21 +1012,16 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                     && (!recognized || sound == Sound::Projectile)
                     && !(sound == Sound::Block && source_uuid.is_none())
                 {
-                    let ttl = ((d - 2.0).max(0.0) * 8.0 + 100.0)
-                        .ceil()
-                        .clamp(160.0, 400.0) as u64;
-                    if m.track
-                        .is_none_or(|t| t.expires <= now || (!t.hostile && c >= t.confidence))
-                    {
-                        m.track = Some(Track {
+                    m.remember_track(Track {
                             source: source_uuid,
                             at,
-                            expires: now + ttl,
+                            kind: Some(sound),
+                            observed: now,
+                            expires: now + investigation_ttl(mob, at),
                             confidence: c,
                             hostile,
                             assess_until: now,
                         });
-                    }
                 }
             });
         }
@@ -716,6 +1041,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 m.track = Some(Track {
                     source: Some(uuid),
                     at,
+                    kind: None,
+                    observed: now,
                     expires: now + 240,
                     confidence: 1.0,
                     hostile: true,
@@ -735,6 +1062,15 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             m.track = None;
         }
     });
+    if ai_api.target(mob).is_none() && free(mob)
+        && let Some((uuid, until)) = memory(mob.id(), |m| m.projectile_threat)
+        && now < until
+        && let Some(id) = mobs.by_uuid(world, &uuid)
+        && entities.with_entity(world, id, |e| abilities::enemy(world, mob, e) && recognizes(mob,e)).unwrap_or(false)
+    {
+        ai_api.set_target(world, mob, Some(id));
+        memory(mob.id(), |m| m.projectile_threat = None);
+    }
     if ai_api.target(mob).is_none()
         && free(mob)
         && let Some(track) = memory(mob.id(), |m| m.track)
@@ -742,7 +1078,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         && let Some(id) = track.source.and_then(|uuid| mobs.by_uuid(world, &uuid))
         && entities
             .with_entity(world, id, |e| {
-                abilities::enemy(world, mob, e) && visible(world, mob, e)
+                abilities::enemy(world, mob, e) && recognizes(mob, e)
             })
             .unwrap_or(false)
     {
@@ -754,6 +1090,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             m.attention
                 .filter(|a| now < a.expires && m.track.is_none())
                 .map(|a| a.at)
+                .or_else(|| m.contacts.values().filter(|c| c.clear && !c.recognized && c.awareness >= 0.2)
+                    .max_by(|a,b| a.awareness.total_cmp(&b.awareness)).map(|c| c.at))
         })
     {
         ai_api.look_at(mob, at);
@@ -784,7 +1122,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                     .with_entity(world, id, |e| {
                         if mobs.raid_member(world, e) != Some(true)
                             || !abilities::enemy(world, mob, e)
-                            || !visible(world, mob, e)
+                            || !recognizes(mob, e)
                         {
                             return None;
                         }
@@ -830,7 +1168,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                     (d <= horizontal
                         && (prey || (player && aggressive(name, mob)))
                         && abilities::enemy(world, mob, e)
-                        && !visible(world, mob, e)
+                        && !recognizes(mob, e)
                         && mobs.uuid(e).is_some_and(|uuid| {
                             memory(mob.id(), |m| {
                                 m.familiarity
@@ -846,7 +1184,18 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         .min_by(|a, b| a.2.total_cmp(&b.2));
     if let Some((uuid, at, d, hostile)) = candidate {
         let fraction = (d / horizontal).clamp(0.0, 1.0);
-        let assess_until = now + 24 + ai::random(13);
+        let assessment = if crate::swim_route::wet(world, view.position) {
+            0
+        } else {
+            match name {
+                "atroxiia" | "varasuchus" => 70,
+                "ignivorus" => 120,
+                "raevyx" => 129,
+                "volitans" => 90,
+                _ => 24 + ai::random(13),
+            }
+        };
+        let assess_until = now + assessment;
         memory(mob.id(), |m| {
             m.scent_next = assess_until + 240 + ai::random(161);
             let at = uncertain(at, 1.5 + fraction * 4.5);
@@ -856,13 +1205,23 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             m.track = Some(Track {
                 source: Some(uuid),
                 at,
-                expires: assess_until + 240,
+                kind: Some(Sound::Scent),
+                observed: now,
+                expires: assess_until + investigation_ttl(mob, at),
                 confidence,
                 hostile,
                 assess_until,
             });
         });
     }
+}
+
+pub(crate) fn assessment_clip(mob: Entity<'_>, name: &str) -> Option<&'static str> {
+    (matches!(name, "atroxiia" | "varasuchus" | "ignivorus" | "raevyx" | "volitans")
+        && free(mob)
+        && MOB_AI.get().is_some_and(|ai| ai.target(mob).is_none())
+        && memory(mob.id(), |m| m.track.is_some_and(|t| tick_count() < t.assess_until)))
+        .then_some("investigating")
 }
 
 pub fn investigate(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -882,32 +1241,130 @@ pub fn investigate(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         goal_phase::TICK => {
             if let Some(track) = track {
-                if track.hostile
-                    && let Some(id) = track.source.and_then(|uuid| mobs.by_uuid(world, &uuid))
+                if let Some(id) = track.source.and_then(|uuid| mobs.by_uuid(world, &uuid))
                     && entities
                         .with_entity(world, id, |e| {
-                            abilities::enemy(world, mob, e) && visible(world, mob, e)
+                            recognizes(mob, e) && (!track.hostile || abilities::enemy(world, mob, e))
                         })
                         .unwrap_or(false)
                 {
-                    ai.set_target(world, mob, Some(id));
+                    if track.hostile { ai.set_target(world, mob, Some(id)); }
+                    memory(mob.id(), |m| m.track = None);
                     return false;
                 }
-                ai.look_at(mob, track.at);
-                if now < track.assess_until || distance(view.position, track.at) <= 2.0 {
+                if now < track.assess_until {
+                    ai.look_at(mob, track.at);
                     ai.stop(mob);
+                    return false;
+                }
+                let wet = mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0;
+                let aerial = !view.on_ground && !wet && mobs.kind(mob).is_some_and(|k|
+                    rescue_supported(k.trim_start_matches("saintsdragons:")));
+                let width = mob.body().map_or(2.0, |b| b.max[0] - b.min[0]);
+                let reach = if track.hostile && !aerial && !wet { 1.5 } else { (width * 0.75).max(2.0) };
+                let state = memory(mob.id(), |m| {
+                    m.searched.retain(|(_, _, until)| now < *until);
+                    if m.searched.iter().any(|(at, observed, _)| track.observed <= *observed && distance(*at, track.at) <= reach) {
+                        m.track = None;
+                        return None;
+                    }
+                    let state = m.investigation.get_or_insert(Investigation {
+                        observed: track.observed, origin: track.at,
+                        direction: (track.at[2] - view.position[2]).atan2(track.at[0] - view.position[0]),
+                        aerial, arrived: None,
+                    });
+                    if state.observed != track.observed && distance(state.origin, track.at) > 1.0 {
+                        *state = Investigation {
+                            observed: track.observed, origin: track.at,
+                            direction: (track.at[2] - view.position[2]).atan2(track.at[0] - view.position[0]),
+                            aerial, arrived: None,
+                        };
+                    }
+                    if state.arrived.is_none() && distance(view.position, state.origin) <= reach {
+                        state.arrived = Some(now);
+                    }
+                    Some(*state)
+                });
+                let Some(state) = state else { return false; };
+                let mut destination = state.origin;
+                let mut speed = if track.hostile { 1.25 } else { 0.85 };
+                if let Some(arrived) = state.arrived {
+                    let elapsed = now.saturating_sub(arrived);
+                    let limit = if state.aerial { 120 } else if track.hostile && !wet { 100 } else { 60 };
+                    if elapsed >= limit {
+                        memory(mob.id(), |m| {
+                            m.track = None;
+                            m.searched.push((state.origin, track.observed, now + 600));
+                            if m.searched.len() > 4 { m.searched.remove(0); }
+                        });
+                        return false;
+                    }
+                    let radius = if state.aerial { (width * 1.5).max(6.0) } else { (width * 1.25).clamp(4.0, 8.0) };
+                    if state.aerial || (track.hostile && !wet) {
+                        let angle = state.direction + if state.aerial {
+                            (elapsed / 40 + 1) as f64 * std::f64::consts::FRAC_PI_2
+                        } else {
+                            match elapsed / 40 { 0 => 0.0, 1 => std::f64::consts::FRAC_PI_2, _ => -std::f64::consts::FRAC_PI_2 }
+                        };
+                        destination = flight::add(state.origin, [angle.cos() * radius, if state.aerial { 2.0 } else { 0.0 }, angle.sin() * radius]);
+                        if state.aerial { speed = 1.5; }
+                    } else {
+                        let angle = (now % 40) as f64 * std::f64::consts::TAU / 40.0;
+                        ai.stop(mob);
+                        ai.look_at(mob, flight::add(state.origin, [angle.cos() * 4.0, 1.0, angle.sin() * 4.0]));
+                        return false;
+                    }
+                }
+                ai.look_at(mob, destination);
+                if state.aerial && aerial {
+                    fly_towards(world, mob, destination, if state.arrived.is_some() { speed } else { 3.0_f64.max(speed) });
+                } else if wet && crate::swim_route::chase(world, mob, view, destination, speed) {
+                    // Swimming uses the same routed pursuit controller as combat.
                 } else if now.is_multiple_of(10) {
-                    ai.walk_to(mob, track.at, 0.85);
+                    ai.walk_to(mob, destination, speed);
                 }
             }
             false
         }
         goal_phase::STOP => {
+            let aerial = memory(mob.id(), |m| m.investigation.take().is_some_and(|s| s.aerial));
+            if aerial {
+                crate::flight_route::forget(mob.id());
+                mobs.set_no_gravity(mob, false);
+                if !view.on_ground && !rescue_active(mob.id()) { flight::released(mob); }
+            }
             ai.stop(mob);
             false
         }
         _ => false,
     }
+}
+
+fn fly_towards(world: World<'_>, mob: Entity<'_>, destination: [f64; 3], speed: f64) {
+    let (Some(view), Some(body), Some(mobs)) = (mob.view(), mob.body(), MOBS.get()) else { return; };
+    let waypoint = crate::flight_route::waypoint(world, mob, view.position, destination, false);
+    let delta = flight::offset(waypoint, view.position);
+    let step = (speed * mob.attribute_value("minecraft:flying_speed").unwrap_or(0.25)).clamp(0.2, 1.4);
+    let scale = step / flight::length_squared(delta).sqrt().max(step);
+    let desired = delta.map(|v| v * scale);
+    let motion = std::array::from_fn(|i| view.motion[i] + (desired[i] - view.motion[i]) * 0.2);
+    mobs.set_no_gravity(mob, true);
+    mob.reset_fall_distance();
+    mob.change(&EntityChange {
+        mask: SET_MOTION | SET_ON_GROUND,
+        on_ground: false,
+        motion: if mob.can_move_by(motion) && flight::clear_body(world, body, motion) {
+            motion
+        } else {
+            crate::flight_route::blocked(mob.id());
+            [0.0; 3]
+        },
+        ..Default::default()
+    });
+}
+
+pub fn rescue_active(id: i32) -> bool {
+    memory(id, |m| m.rescue.is_some())
 }
 
 fn rescue_profile(name: &str) -> Option<(f64, f64, f64)> {
@@ -928,6 +1385,7 @@ fn rescue_eligible(mob: Entity<'_>) -> bool {
     free(mob)
         && taming::rescue_eligible(mob)
         && mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER == 0
+        && crate::combat::active_attack(mob).is_none()
         && MOB_AI.get().is_some_and(|ai| ai.target(mob).is_none())
 }
 
@@ -955,8 +1413,17 @@ fn dangerous_fall(world: World<'_>, player: Entity<'_>) -> bool {
         ) else {
             return false;
         };
-        if block.is_some() {
-            return step >= 20;
+        if let Some(block) = block {
+            let Some(shapes) = world.collision_shape(block) else { return false };
+            let top = shapes.iter().filter(|shape| {
+                let local_x = x - f64::from(block.x);
+                let local_z = z - f64::from(block.z);
+                (shape.min[0]..=shape.max[0]).contains(&local_x)
+                    && (shape.min[2]..=shape.max[2]).contains(&local_z)
+            }).map(|shape| f64::from(block.y) + shape.max[1])
+              .filter(|top| *top <= y)
+              .max_by(f64::total_cmp);
+            return top.is_some_and(|top| y - top >= 20.0);
         }
     }
     true
@@ -980,8 +1447,12 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             m.intercept = None;
         });
         if mobs.passengers(mob).is_empty() {
+            if !view.on_ground {
+                flight::released(mob);
+            }
             mobs.set_no_gravity(mob, false);
         }
+        crate::flight_route::forget(mob.id());
         return false;
     }
     let Some(owner) = taming::owner(mob) else {
@@ -997,7 +1468,8 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             };
             let d = distance(view.position, p.position);
             if phase == goal_phase::CAN_START {
-                if !rescue_eligible(mob) || d > 256.0 || !dangerous_fall(world, player) {
+                if !rescue_eligible(mob) || d > 256.0 || !dangerous_fall(world, player)
+                    || (view.on_ground && !mob.can_move_by([0.0, 1.0, 0.0])) {
                     return false;
                 }
                 let better = entities
@@ -1044,6 +1516,7 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 });
                 roost::wake(mob, true, 400);
                 ai.stop(mob);
+                flight::forget(mob.id());
                 mobs.set_no_gravity(mob, true);
             } else if phase == goal_phase::TICK && state.falling {
                 let (Some(body), Some(rider)) = (mob.body(), player.body()) else {
@@ -1051,13 +1524,10 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 };
                 let margin = [horizontal, vertical, horizontal];
                 let intersects = (0..3).all(|i| {
-                    body.max[i] + margin[i] >= rider.min[i]
-                        && body.min[i] - margin[i] <= rider.max[i]
+                    body.min[i] - margin[i] < rider.max[i]
+                        && body.max[i] + margin[i] > rider.min[i]
                 });
                 if intersects
-                    && world
-                        .raycast(view.position, p.position, Some(mob.id()))
-                        .is_some_and(|(block, _)| block.is_none())
                     && player.start_riding(mob.id(), true)
                 {
                     player.reset_fall_distance();
@@ -1088,37 +1558,41 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     let lead = (d / 2.0).clamp(1.5, 12.0);
                     let mut at = std::array::from_fn(|i| p.position[i] + state.movement[i] * lead);
                     at[1] -= 0.04 * lead * lead + (body.max[1] - body.min[1]) * 0.65;
+                    if let Some((bottom, _)) = moddedmc_api::worldgen_lookup::require()
+                        .ok().and_then(|lookup| lookup.height_bounds(world))
+                    {
+                        at[1] = at[1].max(f64::from(bottom) + 1.0);
+                    }
                     m.intercept = Some((at, now + 3));
                     at
                 });
-                let waypoint =
-                    crate::flight_route::waypoint(world, mob, view.position, intercept, false);
-                let delta = flight::offset(waypoint, view.position);
-                // The Java speed multiplier is applied by the flight controller; cap each
-                // actual movement step and check collision before moving the carrier.
-                let step = (speed
-                    * mob
-                        .attribute_value("minecraft:flying_speed")
-                        .unwrap_or(0.25))
-                .clamp(0.2, 1.4);
-                let scale = step / flight::length_squared(delta).sqrt().max(step);
-                let motion = delta.map(|v| v * scale);
                 ai.look_at(mob, p.position);
-                mob.reset_fall_distance();
-                mob.change(&EntityChange {
-                    mask: SET_MOTION | SET_ON_GROUND,
-                    on_ground: false,
-                    motion: if mob.can_move_by(motion) && flight::clear_body(world, body, motion) {
-                        motion
-                    } else {
-                        [0.0; 3]
-                    },
-                    ..Default::default()
-                });
+                fly_towards(world, mob, intercept, speed);
             }
             false
         })
         .unwrap_or(false)
+}
+
+/// Slab intersection of the relative one-tick sweep against the inflated dragon box.
+fn swept_catch(min: [f64; 3], max: [f64; 3], rider_min: [f64; 3], rider_max: [f64; 3],
+    relative: [f64; 3], margin: [f64; 3]) -> bool {
+    let mut entry: f64 = 0.0;
+    let mut exit: f64 = 1.0;
+    for i in 0..3 {
+        let low = min[i] - margin[i] - rider_max[i];
+        let high = max[i] + margin[i] - rider_min[i];
+        if relative[i].abs() < 1e-9 {
+            if low > 0.0 || high < 0.0 { return false; }
+        } else {
+            let a = low / relative[i];
+            let b = high / relative[i];
+            entry = entry.max(a.min(b));
+            exit = exit.min(a.max(b));
+            if entry > exit { return false; }
+        }
+    }
+    true
 }
 
 #[cfg(test)]
@@ -1169,5 +1643,35 @@ mod tests {
         assert_eq!(Sound::Step.disturbance(0.17, false), 0.0);
         assert!(Sound::Impact.disturbance(0.7, false) > Sound::Step.disturbance(0.3, false));
         assert!(Sound::Splash.disturbance(0.5, true) > Sound::Splash.disturbance(0.5, false));
+    }
+
+    #[test]
+    fn projectile_investigation_preserves_origin_and_rejects_weak_noise() {
+        let mut memory = Memory::default();
+        let initial = Track { source: Some([1; 16]), at: [0.0; 3],
+            kind: Some(Sound::Projectile), observed: 10, expires: 170,
+            confidence: 0.65, hostile: true, assess_until: 10 };
+        memory.remember_track(initial);
+        memory.remember_track(Track { at: [10.0; 3], observed: 15, expires: 175, ..initial });
+        assert_eq!(memory.track.unwrap().at, initial.at);
+        assert_eq!(memory.track.unwrap().expires, 175);
+        memory.remember_track(Track { kind: Some(Sound::Block), observed: 16, confidence: 0.9, ..initial });
+        assert_eq!(memory.track.unwrap().kind, Some(Sound::Projectile));
+        memory.remember_track(Track { kind: Some(Sound::Explosion), observed: 17, ..initial });
+        assert_eq!(memory.track.unwrap().kind, Some(Sound::Explosion));
+    }
+
+    #[test]
+    fn projectile_history_ignores_new_and_teleported_segments() {
+        let mut state = moddedmc_api::abi::EntityPerceptionState {
+            age: 1, previous: [0.0; 3], ..Default::default()
+        };
+        let position = [1.0, 0.0, 0.0];
+        let motion = [1.0, 0.0, 0.0];
+        assert_eq!(previous_projectile_position(position, motion, state), position);
+        state.age = 2;
+        assert_eq!(previous_projectile_position(position, motion, state), [0.0; 3]);
+        state.previous = [50.0; 3];
+        assert_eq!(previous_projectile_position(position, motion, state), position);
     }
 }

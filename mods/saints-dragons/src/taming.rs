@@ -223,6 +223,37 @@ pub fn order_name(mob: Entity<'_>) -> &'static str {
     }
 }
 
+/// Save the command before the sleep component temporarily orders a tamed dragon to sit.
+pub(crate) fn sleep_lock_command(mob: Entity<'_>, name: &str) -> Option<i32> {
+    let mut state = tamed(mob)?;
+    let snapshot = match state.order {
+        Order::Follow => 0,
+        Order::Sit => 1,
+        Order::Wander => 2,
+    };
+    if !matches!(name, "ignivorus" | "stegonaut") && state.order != Order::Sit {
+        state.order = Order::Sit;
+        MOBS.get()?.set_state(mob, &state.encode());
+    }
+    Some(snapshot)
+}
+
+pub(crate) fn sleep_unlock_command(mob: Entity<'_>, name: &str, snapshot: i32) {
+    if matches!(name, "ignivorus" | "stegonaut") {
+        return;
+    }
+    let (Some(mut state), Some(mobs)) = (tamed(mob), MOBS.get()) else {
+        return;
+    };
+    state.order = match snapshot {
+        0 => Order::Follow,
+        1 => Order::Sit,
+        2 => Order::Wander,
+        _ => return,
+    };
+    mobs.set_state(mob, &state.encode());
+}
+
 pub fn cycle_ivy_order(ivy: Entity<'_>, viewer: Entity<'_>) {
     let (Some(mut state), Some(mobs)) = (tamed(ivy), MOBS.get()) else {
         return;

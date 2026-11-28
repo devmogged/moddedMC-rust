@@ -124,6 +124,7 @@ pub enum WorldExtension {
     CompareState,
     LightningInteraction,
     BlockSolid,
+    PlayingJukebox,
 }
 
 impl WorldExtension {
@@ -244,6 +245,10 @@ impl WorldExtension {
             Self::BlockSolid => (
                 std::mem::offset_of!(abi::BlockWorldV1, block_solid),
                 "moddedmc:block_world.block_solid",
+            ),
+            Self::PlayingJukebox => (
+                std::mem::offset_of!(abi::BlockWorldV1, playing_jukebox_nearby),
+                "moddedmc:block_world.playing_jukebox_nearby",
             ),
         }
     }
@@ -825,6 +830,13 @@ impl World<'_> {
             ((&raw const (*self.api.ptr).read_block_entity).read())(self.raw, pos, sink(&mut out))
         }
         .then_some(out)
+    }
+
+    /// Queries the loaded block-entity index and native jukebox playback state.
+    pub fn playing_jukebox_nearby(self, center: Pos, radius: i32) -> Option<bool> {
+        let api = self.api.upto(std::mem::offset_of!(abi::BlockWorldV1, playing_jukebox_nearby))?;
+        // SAFETY: the size check covers the callback, which borrows the world for this call.
+        Some(unsafe { ((&raw const (*api).playing_jukebox_nearby).read())(self.raw, center, radius) })
     }
 
     /// Replaces the block entity at `pos` with NBT from [`World::block_entity`], after the

@@ -523,7 +523,9 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, previous_position), 568);
         assert_eq!(offset_of!(EntitiesV1, on_damage_observed), 576);
         assert_eq!(offset_of!(EntitiesV1, on_damage_rejected), 584);
-        assert_eq!(size_of::<EntitiesV1>(), 592);
+        assert_eq!(offset_of!(EntitiesV1, perception_state), 592);
+        assert_eq!(offset_of!(EntitiesV1, water_contact), 600);
+        assert_eq!(size_of::<EntitiesV1>(), 608);
         assert_eq!(offset_of!(PlayerFallState, movement), 8);
         assert_eq!(size_of::<PlayerFallState>(), 32);
         assert_eq!(offset_of!(InteractionV1, on_vanilla_use_on_block), 104);
@@ -892,6 +894,9 @@ pub struct BlockWorldV1 {
         unsafe extern "C" fn(world: WorldRef, positions: *const Pos, count: usize) -> usize,
     /// Vanilla BlockState.isSolid; -1 for an unloaded position.
     pub block_solid: unsafe extern "C" fn(world: WorldRef, pos: Pos) -> i32,
+    /// Whether a loaded jukebox is actively playing in the inclusive position cube.
+    /// Radius must be 0..=32; no chunks are loaded by the query.
+    pub playing_jukebox_nearby: unsafe extern "C" fn(world: WorldRef, center: Pos, radius: i32) -> bool,
 }
 
 #[repr(C)]
@@ -951,7 +956,8 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, compare_state), 336);
         assert_eq!(offset_of!(BlockWorldV1, lightning_interact), 344);
         assert_eq!(offset_of!(BlockWorldV1, block_solid), 352);
-        assert_eq!(size_of::<BlockWorldV1>(), 360);
+        assert_eq!(offset_of!(BlockWorldV1, playing_jukebox_nearby), 360);
+        assert_eq!(size_of::<BlockWorldV1>(), 368);
         assert_eq!(size_of::<WeatherState>(), 16);
         assert_eq!(size_of::<DayTime>(), 16);
     }
@@ -1295,6 +1301,20 @@ pub struct EntitiesV1 {
     /// Observe a native living hit returning false, with the original source.
     pub on_damage_rejected:
         unsafe extern "C" fn(reg: Reg, kind: Str, callback: DamageRejectedFn) -> i32,
+    /// Native visibility, projectile classification and previous-tick position.
+    pub perception_state: unsafe extern "C" fn(EntityRef, *mut EntityPerceptionState) -> bool,
+    /// Native body water contact (bit 0), underwater including eye immersion (bit 1),
+    /// and body lava contact (bit 2). Negative for an invalid entity.
+    pub water_contact: unsafe extern "C" fn(EntityRef) -> i32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct EntityPerceptionState {
+    pub invisible: bool,
+    pub projectile: bool,
+    pub age: i32,
+    pub previous: [f64; 3],
 }
 
 #[repr(C)]

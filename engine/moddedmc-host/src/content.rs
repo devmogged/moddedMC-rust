@@ -156,7 +156,45 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     compare_state,
     lightning_interact,
     block_solid,
+    playing_jukebox_nearby,
 };
+
+unsafe extern "C" fn playing_jukebox_nearby(raw: WorldRef, center: Pos, radius: i32) -> bool {
+    use pumpkin_core::block::entities::jukebox::JukeboxBlockEntity;
+    // SAFETY: the world handle is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else { return false; };
+    if !(0..=32).contains(&radius) { return false; }
+    let min = [center.x.saturating_sub(radius), center.y.saturating_sub(radius), center.z.saturating_sub(radius)];
+    let max = [center.x.saturating_add(radius), center.y.saturating_add(radius), center.z.saturating_add(radius)];
+    let contains = |pos: &BlockPos| {
+        (min[0]..=max[0]).contains(&pos.0.x)
+            && (min[1]..=max[1]).contains(&pos.0.y)
+            && (min[2]..=max[2]).contains(&pos.0.z)
+    };
+    for x in min[0].div_euclid(16)..=max[0].div_euclid(16) {
+        for z in min[2].div_euclid(16)..=max[2].div_euclid(16) {
+            let chunk = block_pos(Pos { x: x * 16, y: 0, z: z * 16 }).chunk_position();
+            // Pending NBT can still exist after a chunk has loaded; gather those
+            // positions without holding the chunk lock while publishing an entity.
+            let Some(pending) = world.level.read_chunk_sync(&chunk, |chunk| {
+                lock(&chunk.pending_block_entities).iter()
+                    .filter(|(pos, nbt)| contains(pos) && nbt.get_string("id") == Some("minecraft:jukebox"))
+                    .map(|(pos, _)| *pos).collect::<Vec<_>>()
+            }) else { continue; };
+            if let Some(live) = world.block_entities.get(&chunk)
+                && live.iter().any(|(pos, entity)| contains(pos)
+                    && entity.as_any().downcast_ref::<JukeboxBlockEntity>().is_some_and(JukeboxBlockEntity::is_playing))
+            {
+                return true;
+            }
+            if pending.iter().any(|pos| world.get_block_entity(pos).is_some_and(|entity|
+                entity.as_any().downcast_ref::<JukeboxBlockEntity>().is_some_and(JukeboxBlockEntity::is_playing))) {
+                return true;
+            }
+        }
+    }
+    false
+}
 
 unsafe extern "C" fn block_solid(raw: WorldRef, pos: Pos) -> i32 {
     // SAFETY: the world handle is borrowed for this call.
@@ -3508,6 +3546,8 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     previous_position: crate::entities::previous_position,
     on_damage_observed: crate::mob_ai::on_damage_observed,
     on_damage_rejected: crate::mob_ai::on_damage_rejected,
+    perception_state: crate::entities::perception_state,
+    water_contact: entity_water_contact,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
@@ -3595,6 +3635,15 @@ unsafe extern "C" fn entity_view(raw: abi::EntityRef, out: *mut abi::EntityView)
 unsafe extern "C" fn entity_eye_height(raw: abi::EntityRef) -> f64 {
     // SAFETY: the entity is borrowed for the duration of the call.
     unsafe { entity(raw) }.map_or(f64::NAN, |base| base.get_entity().get_eye_height())
+}
+
+unsafe extern "C" fn entity_water_contact(raw: abi::EntityRef) -> i32 {
+    // SAFETY: the entity is borrowed for this synchronous call.
+    let Some(base) = (unsafe { entity(raw) }) else { return -1 };
+    let entity = base.get_entity();
+    i32::from(entity.is_in_water())
+        | (i32::from(entity.is_under_water()) << 1)
+        | (i32::from(entity.touching_lava.load(std::sync::atomic::Ordering::Relaxed)) << 2)
 }
 
 unsafe extern "C" fn entity_type_id(raw: abi::EntityRef) -> Str {

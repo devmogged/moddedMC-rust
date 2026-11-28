@@ -258,8 +258,20 @@ pub fn social(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         || mob.vehicle().is_some()
         || eggs::water_at(world, flight::cell(view.position))
         || flight::autonomous_landing(mob.id()).is_some()
-        || protecting(mob.id())
     {
+        return false;
+    }
+    if protecting(mob.id()) {
+        if !view.on_ground && pack_flight::landing(mob.id()).is_some() {
+            return match phase {
+                goal_phase::CAN_START | goal_phase::CONTINUE => true,
+                goal_phase::START | goal_phase::TICK => {
+                    pack_flight::land(world, mob, view, None);
+                    false
+                }
+                _ => false,
+            };
+        }
         return false;
     }
     let now = tick_count();

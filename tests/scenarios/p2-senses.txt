@@ -45,6 +45,9 @@ await-cmd 10 state=tamed ai=on .*target=none && cindervane find 1025 100 1025
 cmd fill 1013 100 1029 1037 110 1029 minecraft:air
 await 30 Successfully filled
 await-cmd 10 state=tamed ai=on .*target=iron_golem && cindervane find 1025 100 1025
+# Invisibility is a native vision exclusion, even after recognition.
+cmd effect give @e[tag=sense_target,limit=1] minecraft:invisibility 30 0 true
+await-cmd 10 state=tamed ai=on .*target=none && cindervane find 1025 100 1025
 # A real vanilla explosion outside damage range must still wake a sleeping
 # dragon. Keep the blast 12 blocks away so health remains unchanged.
 cmd kill @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1]

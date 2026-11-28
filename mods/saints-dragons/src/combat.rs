@@ -210,6 +210,7 @@ pub fn damage_accepted(
         crate::ivy::damage_accepted(world, mob);
     }
     if is_dragon(kind) {
+        crate::family::damage_accepted(world, mob);
         crate::roost::wake(mob, false, 600);
     }
     if kind == "saintsdragons:nulljaw" {
