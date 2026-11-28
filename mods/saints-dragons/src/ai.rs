@@ -143,6 +143,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         AMBIENT => match phase {
             goal_phase::CAN_START | goal_phase::CONTINUE => true,
             goal_phase::TICK => {
+                crate::family::spawn_pending(world, mob, "cindervane");
                 crate::dragon_config::apply(mob, "cindervane", crate::CINDERVANE_ATTRIBUTES);
                 crate::breed::tick_age(mob);
                 crate::hunger::tick(world, mob, 0.30, Some(0.60), "cindervane");

@@ -333,6 +333,9 @@ impl Mod for SaintsDragons {
         MOBS.get()
             .ok_or(missing)?
             .on_death(registry, CINDERVANE, taming::death)?;
+        MOBS.get()
+            .ok_or(missing)?
+            .on_spawned(registry, CINDERVANE, family::spawned)?;
         INTERACTION
             .get()
             .ok_or(missing)?
