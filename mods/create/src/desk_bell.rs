@@ -90,7 +90,7 @@ pub(crate) fn register(
             (
                 bell,
                 bell.properties(),
-                format!("minecraft:lantern[hanging=false,waterlogged={}]", bell.wet),
+                format!("minecraft:iron_chain[axis=y,waterlogged={}]", bell.wet),
                 bell.shape(),
             )
         })
@@ -102,11 +102,11 @@ pub(crate) fn register(
             State {
                 properties: props,
                 physical,
-                model: bell.model(),
-                rotating_model: "",
-                x,
-                y,
-                orientation: [0.0, 0.0, 0.0, 1.0],
+                model: "",
+                rotating_model: bell.model(),
+                x: 0,
+                y: 0,
+                orientation: crate::directed_detector::orientation(x, y),
                 shape,
             }
         })

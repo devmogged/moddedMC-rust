@@ -130,11 +130,11 @@ pub(crate) fn register(
             State {
                 properties,
                 physical,
-                model: "create:block/placard",
-                rotating_model: "",
-                x,
-                y,
-                orientation: [0.0, 0.0, 0.0, 1.0],
+                model: "",
+                rotating_model: "create:block/placard",
+                x: 0,
+                y: 0,
+                orientation: crate::directed_detector::orientation(x, y),
                 shape,
             }
         })

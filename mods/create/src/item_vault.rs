@@ -63,11 +63,14 @@ pub(crate) fn register(
         .map(|(vault, properties)| State {
             properties,
             physical: "minecraft:iron_block",
-            model: "create:block/item_vault",
-            rotating_model: "",
+            model: "",
+            rotating_model: "create:block/item_vault",
             x: 0,
-            y: if vault.x_axis { 90 } else { 0 },
-            orientation: [0.0, 0.0, 0.0, 1.0],
+            y: 0,
+            orientation: crate::directed_detector::orientation(
+                0,
+                if vault.x_axis { 90 } else { 0 },
+            ),
             shape: &[],
         })
         .collect();

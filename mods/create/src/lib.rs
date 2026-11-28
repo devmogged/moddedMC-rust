@@ -64,6 +64,7 @@ mod elevator;
 mod fan;
 mod filtering;
 mod funnel;
+mod item_hatch;
 mod item_vault;
 mod placard;
 mod redstone_link;
@@ -349,6 +350,7 @@ impl Mod for Create {
         brass_diodes::register(*content, registry)?;
         desk_bell::register(*content, registry)?;
         item_vault::register(*content, registry)?;
+        item_hatch::register(*content, registry)?;
         placard::register(*content, registry)?;
         ITEM_INPUT
             .get()
@@ -1011,6 +1013,7 @@ struct StateIds {
     brass_diodes: HashMap<u32, brass_diodes::Diode>,
     desk_bells: HashMap<u32, desk_bell::Bell>,
     vaults: HashMap<u32, item_vault::Vault>,
+    hatches: HashMap<u32, item_hatch::Hatch>,
     placards: HashMap<u32, placard::Placard>,
     crusher_controllers: HashMap<u32, (u8, bool)>,
     by_id: HashMap<u32, KnownState>,
@@ -1176,6 +1179,7 @@ fn states() -> Option<&'static StateIds> {
         brass_diodes::add_states(content, &mut ids);
         desk_bell::add_states(content, &mut ids);
         item_vault::add_states(content, &mut ids);
+        item_hatch::add_states(content, &mut ids);
         placard::add_states(content, &mut ids);
         ids.add(content, fluids::item_drain::ID, "", None);
         chute::add_states(content, &mut ids);
@@ -1286,6 +1290,9 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
     }
     if states.vaults.contains_key(&args.state) {
         return item_vault::place(args);
+    }
+    if states.hatches.contains_key(&args.state) {
+        return item_hatch::place(args);
     }
     if states.placards.contains_key(&args.state) {
         return placard::place(args);
@@ -2011,6 +2018,11 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             {
                 placard::event(world, states, &mut kinetics.placards, event);
             }
+            if states.hatches.contains_key(&event.state)
+                || states.hatches.contains_key(&event.previous)
+            {
+                item_hatch::event(world, states, &mut kinetics.hatches, event);
+            }
             if states.switches.contains_key(&event.state)
                 || states.switches.contains_key(&event.previous)
             {
@@ -2260,6 +2272,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         desk_bell::tick(world, states, &mut kinetics.desk_bells);
         kinetics.vaults.tick(world, states, events, time);
         placard::tick(world, states, &mut kinetics.placards);
+        item_hatch::tick(world, states, &mut kinetics.hatches);
         funnel::pull_from_depots(world, kinetics);
         depot::tick(world, kinetics);
         fan::tick(world, kinetics);
@@ -2319,6 +2332,7 @@ fn content_replaced(world: World<'_>, event: &ContentEvent) {
     basin::replaced(world, event);
     item_vault::replaced(world, event);
     placard::replaced(world, event);
+    item_hatch::replaced(world, event);
 }
 
 fn player_will_destroy(context: &moddedmc_api::interaction::PlayerWillDestroy<'_>) {
@@ -2511,6 +2525,11 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         if let Some(&placard) = states.placards.get(&context.state) {
             return with_world(context.world, |kinetics| {
                 placard::use_block(context, placard, &mut kinetics.placards)
+            });
+        }
+        if let Some(&hatch) = states.hatches.get(&context.state) {
+            return with_world(context.world, |kinetics| {
+                item_hatch::use_block(context, hatch, &mut kinetics.hatches)
             });
         }
         if let Some(&state) = states.observers.get(&context.state) {

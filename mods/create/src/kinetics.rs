@@ -755,6 +755,7 @@ pub struct Kinetics {
     pub(crate) desk_bells: crate::desk_bell::Active,
     pub(crate) vaults: crate::item_vault::Connectivity,
     pub(crate) placards: crate::placard::Active,
+    pub(crate) hatches: crate::item_hatch::Active,
     pub item_drains: HashMap<Pos, crate::fluids::item_drain::ItemDrain>,
     pub hose_pulleys: crate::fluids::hose_pulley::HosePulleys,
     pub spouts: HashMap<Pos, crate::fluids::spout::Spout>,

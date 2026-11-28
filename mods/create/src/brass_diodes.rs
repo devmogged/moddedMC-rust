@@ -140,11 +140,11 @@ pub(crate) fn register(
             .map(|(diode, properties, model, physical)| State {
                 properties,
                 physical,
-                model,
-                rotating_model: "",
+                model: "",
+                rotating_model: model,
                 x: 0,
-                y: diode.rotation(),
-                orientation: [0.0, 0.0, 0.0, 1.0],
+                y: 0,
+                orientation: crate::directed_detector::orientation(0, diode.rotation()),
                 shape: &[],
             })
             .collect();
