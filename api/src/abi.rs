@@ -517,7 +517,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, on_damage_accepted), 520);
         assert_eq!(offset_of!(EntitiesV1, drop_damage_loot), 528);
         assert_eq!(offset_of!(EntitiesV1, previous_position), 536);
-        assert_eq!(size_of::<EntitiesV1>(), 544);
+        assert_eq!(offset_of!(EntitiesV1, on_damage_observed), 544);
+        assert_eq!(size_of::<EntitiesV1>(), 552);
         assert_eq!(offset_of!(PlayerFallState, movement), 8);
         assert_eq!(size_of::<PlayerFallState>(), 32);
         assert_eq!(offset_of!(InteractionV1, on_vanilla_use_on_block), 104);
@@ -1276,10 +1277,13 @@ pub struct EntitiesV1 {
     pub drop_damage_loot:
         unsafe extern "C" fn(entity: EntityRef, table: Str, damage_type: Str) -> bool,
     pub previous_position: unsafe extern "C" fn(entity: EntityRef, out: *mut Vec3) -> bool,
+    pub on_damage_observed:
+        unsafe extern "C" fn(reg: Reg, kind: Str, callback: DamageObservedFn) -> i32,
 }
 
 /// Original hit amount after pre-hit overrides, health loss and absorbed damage.
 pub type DamageAcceptedFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32, f32, f32);
+pub type DamageObservedFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
 
 /// Saved stack NBT, and the damage-type registry key or "despawn".
 pub type ItemDestroyedFn = unsafe extern "C" fn(WorldRef, Str, Str);

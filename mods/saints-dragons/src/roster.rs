@@ -323,6 +323,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         {
             ai.on_hurt(registry, &kind, crate::combat::hurt)?;
             crate::ENTITIES.get().ok_or(missing)?.on_damage_accepted(registry, &kind, crate::combat::damage_accepted)?;
+            crate::ENTITIES.get().ok_or(missing)?.on_damage_observed(registry, &kind, crate::combat::damage_observed)?;
         }
         if matches!(
             species.name,

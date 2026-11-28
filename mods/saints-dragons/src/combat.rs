@@ -72,9 +72,6 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
     let rider_hit = kind.is_some_and(is_dragon)
         && current_rider_damage(world, mob)
         && !damage_tag(damage_type, "minecraft:bypasses_invulnerability");
-    if let Some(kind) = kind && !rider_hit {
-        crate::senses::remember_incoming_projectile(world, mob, kind);
-    }
     // Forge's LivingHurtEvent awards this before damage is applied, for every dragon species.
     if crate::eggs::is_juvenile(mob)
         && let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get())
@@ -182,6 +179,16 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
         mobs.set_on_fire(mob, 0);
     }
     !immune
+}
+
+/// Projectile evidence precedes native invulnerability and cooldown checks.
+pub fn damage_observed(world: World<'_>, mob: Entity<'_>, damage_type: &str, _amount: f32) {
+    if let Some(kind) = MOBS.get().and_then(|mobs| mobs.kind(mob))
+        && is_dragon(kind)
+        && (!current_rider_damage(world, mob) || damage_tag(damage_type, "minecraft:bypasses_invulnerability"))
+    {
+        crate::senses::remember_incoming_projectile(world, mob, kind);
+    }
 }
 
 /// DragonEntity.hurt runs these reactions only after the native hit succeeds.

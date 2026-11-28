@@ -669,6 +669,10 @@ Returns true only if a nonempty stack was dropped. Require
 `previous_position` at offset 536 reads the native last movement-tick
 position. Require `EntitiesExtension::PreviousPosition`.
 
+`on_damage_observed` at offset 544 registers a read-only attempted-hit
+observer before the native invulnerability and hurt-cooldown checks, with
+the original source scope. Require `EntitiesExtension::DamageObserved`.
+
 A mod may register one legacy menu kind and one managed menu kind together.
 Their callbacks are independent. The v1 action registration attaches to the
 most recently registered kind; register each action immediately after its kind.

@@ -61,6 +61,7 @@ pub enum EntitiesExtension {
     DamageAccepted,
     DamageLoot,
     PreviousPosition,
+    DamageObserved,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -95,6 +96,19 @@ type ItemDestroyed = fn(World<'_>, &[u8], &str);
 static ITEM_DESTROYED: OnceLock<ItemDestroyed> = OnceLock::new();
 type DamageAccepted = fn(World<'_>, Entity<'_>, &str, f32, f32, f32);
 static DAMAGE_ACCEPTED: OnceLock<DamageAccepted> = OnceLock::new();
+type DamageObserved = fn(World<'_>, Entity<'_>, &str, f32);
+static DAMAGE_OBSERVED: OnceLock<DamageObserved> = OnceLock::new();
+
+unsafe extern "C" fn damage_observed(world: abi::WorldRef, entity: abi::EntityRef, kind: abi::Str, amount: f32) {
+    guard("damage observed", (), || {
+        if let (Some(world), Some(entity), Some(callback)) =
+            (World::borrowed(world), Entity::borrowed(entity), DAMAGE_OBSERVED.get())
+        {
+            // SAFETY: the host borrows the kind for this callback.
+            callback(world, entity, unsafe { kind.str() }, amount);
+        }
+    });
+}
 
 unsafe extern "C" fn damage_accepted(
     world: abi::WorldRef, entity: abi::EntityRef, kind: abi::Str,
@@ -150,6 +164,22 @@ unsafe extern "C" fn inside(world: abi::WorldRef, pos: Pos, state: u32, entity: 
 }
 
 impl Entities {
+    pub fn on_damage_observed(
+        self, reg: &mut Registry<'_>, kind: &str, callback: DamageObserved,
+    ) -> Result<(), RegistrationError> {
+        let api = self.0.upto(std::mem::offset_of!(abi::EntitiesV1, on_damage_observed))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let first = DAMAGE_OBSERVED.get_or_init(|| callback);
+        if !std::ptr::fn_addr_eq(*first, callback) {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: registration and kind are borrowed, table prefix checked.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_damage_observed).read())(
+                reg.reg, abi::Str::new(kind.as_bytes()), damage_observed)
+        })
+    }
+
     pub fn on_damage_accepted(
         self, reg: &mut Registry<'_>, kind: &str, callback: DamageAccepted,
     ) -> Result<(), RegistrationError> {
@@ -349,6 +379,10 @@ impl Entities {
             EntitiesExtension::PreviousPosition => (
                 std::mem::offset_of!(abi::EntitiesV1, previous_position),
                 "moddedmc:entities.previous_position",
+            ),
+            EntitiesExtension::DamageObserved => (
+                std::mem::offset_of!(abi::EntitiesV1, on_damage_observed),
+                "moddedmc:entities.on_damage_observed",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
