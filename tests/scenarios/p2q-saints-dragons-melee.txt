@@ -167,4 +167,3 @@ await 10 has the following entity data: (?:22\.2[0-9]*|18\.3[0-9]*)f
 
 bot quit
 stop
-
