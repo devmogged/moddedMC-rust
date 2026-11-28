@@ -43,7 +43,7 @@ const MAX_KEEP: u32 = 1000;
 /// Taking and restoring snapshots read and add blobs; garbage collection removes the ones no
 /// manifest names yet, so it must not run while a snapshot is half written.
 static STORE: RwLock<()> = RwLock::const_new(());
-/// Servers with a backup or restore in progress.
+/// Servers with a backup, restore, or other exclusive operation in progress.
 static BUSY: std::sync::Mutex<BTreeSet<String>> = std::sync::Mutex::new(BTreeSet::new());
 
 pub struct Busy(String);
@@ -59,7 +59,7 @@ impl Busy {
         } else {
             Err((
                 StatusCode::CONFLICT,
-                format!("a backup of {server} is already running"),
+                format!("another operation on {server} is already running"),
             ))
         }
     }
@@ -421,7 +421,12 @@ pub async fn create(State(app): State<Arc<App>>, UrlPath(name): UrlPath<String>)
     if let Some(response) = bad_name(&name) {
         return response;
     }
-    match back_up(&app, &name, false).await {
+    // A disconnected HTTP client must not release Busy while a snapshot is still reading files.
+    let result = tokio::spawn(async move { back_up(&app, &name, false).await })
+        .await
+        .map_err(internal_error)
+        .and_then(|result| result);
+    match result {
         Ok(snapshot) => (StatusCode::CREATED, Json(snapshot)).into_response(),
         Err((status, message)) => error(status, message),
     }
@@ -437,28 +442,31 @@ pub async fn restore_one(
     if !valid_name(&id) {
         return error(StatusCode::BAD_REQUEST, format!("bad backup id {id:?}"));
     }
-    let _busy = match Busy::claim(&name) {
-        Ok(busy) => busy,
-        Err((status, message)) => return error(status, message),
-    };
-    let _store = STORE.read().await;
-    let result = app
-        .servers
-        .with_stopped(&name, async |dir: &Path| {
-            let (dir, server, id) = (dir.to_path_buf(), name.clone(), id.clone());
-            tokio::task::spawn_blocking(move || {
-                let manifest = read_manifest(&server, &id).ok_or_else(|| {
-                    std::io::Error::new(std::io::ErrorKind::NotFound, format!("no backup {id}"))
-                })?;
-                restore(&dir, &manifest)
+    // with_stopped claims the operation guard; retain it even if the request disconnects.
+    let log_name = name.clone();
+    let log_id = id.clone();
+    let result = tokio::spawn(async move {
+        app.servers
+            .with_stopped(&name, async |dir: &Path| {
+                let _store = STORE.read().await;
+                let (dir, server, id) = (dir.to_path_buf(), name.clone(), id.clone());
+                tokio::task::spawn_blocking(move || {
+                    let manifest = read_manifest(&server, &id).ok_or_else(|| {
+                        std::io::Error::new(std::io::ErrorKind::NotFound, format!("no backup {id}"))
+                    })?;
+                    restore(&dir, &manifest)
+                })
+                .await
+                .map_err(std::io::Error::other)?
             })
             .await
-            .map_err(std::io::Error::other)?
-        })
-        .await;
+    })
+    .await
+    .map_err(internal_error)
+    .and_then(|result| result);
     match result {
         Ok(()) => {
-            info!("{name}: restored backup {id}");
+            info!("{log_name}: restored backup {log_id}");
             StatusCode::NO_CONTENT.into_response()
         }
         Err((status, message)) => error(status, message),

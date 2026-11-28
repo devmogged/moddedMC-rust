@@ -29,7 +29,7 @@ use tokio::{
 };
 use tracing::{info, warn};
 
-use crate::App;
+use crate::{App, backups::Busy};
 
 /// Log lines a console client gets when it connects.
 const BACKLOG_LINES: usize = 500;
@@ -298,6 +298,7 @@ impl Servers {
         stopped: bool,
         change: impl AsyncFnOnce(&Path) -> io::Result<()>,
     ) -> Result<(), ServerError> {
+        let _busy = Busy::claim(name)?;
         let managed = self.entry(name).await;
         let guard = managed.lock().await;
         let dir = self.root.join(name);
@@ -315,6 +316,7 @@ impl Servers {
     }
 
     async fn set_port(&self, name: &str, port: u16) -> Result<(), ServerError> {
+        let _busy = Busy::claim(name)?;
         let managed = self.entry(name).await;
         let mut guard = managed.lock().await;
         let dir = self.root.join(name);
@@ -332,6 +334,7 @@ impl Servers {
     }
 
     async fn delete(&self, name: &str) -> Result<(), ServerError> {
+        let _busy = Busy::claim(name)?;
         let managed = self.entry(name).await;
         let mut guard = managed.lock().await;
         let dir = self.root.join(name);
@@ -362,7 +365,6 @@ impl Servers {
                 format!("Stop {name} before deleting it."),
             ));
         }
-        let _backup = crate::backups::Busy::claim(name)?;
         crate::backups::purge_server(name).await?;
         if let Err(err) = tokio::fs::remove_dir_all(&dir).await {
             // Keep a partially removed server visible so deletion can be retried.
@@ -561,6 +563,11 @@ impl Servers {
     }
 
     async fn start(&self, name: &str) -> Result<Option<u16>, ServerError> {
+        let _busy = Busy::claim(name)?;
+        self.start_locked(name).await
+    }
+
+    async fn start_locked(&self, name: &str) -> Result<Option<u16>, ServerError> {
         let dir = self.root.join(name);
         let managed = self.entry(name).await;
         let mut guard = managed.lock().await;
@@ -690,6 +697,11 @@ impl Servers {
     }
 
     async fn stop(&self, name: &str) -> Result<(), (StatusCode, String)> {
+        let _busy = Busy::claim(name)?;
+        self.stop_locked(name).await
+    }
+
+    async fn stop_locked(&self, name: &str) -> Result<(), ServerError> {
         let managed = self.entry(name).await;
         {
             let mut guard = managed.lock().await;
@@ -725,8 +737,21 @@ impl Servers {
     pub async fn stop_all(&self) {
         let names: Vec<String> = self.managed.lock().await.keys().cloned().collect();
         for name in names {
-            let _ = self.stop(&name).await;
+            // Shutdown must not skip a server just because a backup is in progress.
+            let _busy = loop {
+                if let Ok(busy) = Busy::claim(&name) {
+                    break busy;
+                }
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            };
+            let _ = self.stop_locked(&name).await;
         }
+    }
+
+    async fn restart(&self, name: &str) -> Result<Option<u16>, ServerError> {
+        let _busy = Busy::claim(name)?;
+        let _ = self.stop_locked(name).await;
+        self.start_locked(name).await
     }
 
     /// Points a stopped server at a build and replaces its drop-in mods with the build's.
@@ -737,6 +762,7 @@ impl Servers {
         exe: PathBuf,
         pack: String,
     ) -> Result<(), (StatusCode, String)> {
+        let _busy = Busy::claim(name)?;
         let dir = self.root.join(name);
         let managed = self.entry(name).await;
         // Held to the end, so nobody starts the server halfway through.
@@ -837,6 +863,10 @@ pub async fn create(State(app): State<Arc<App>>, Json(body): Json<CreateServer>)
             "Choose a port from 1 to 65535.".into(),
         );
     }
+    let _busy = match Busy::claim(&body.name) {
+        Ok(busy) => busy,
+        Err((status, message)) => return error(status, message),
+    };
     let managed = app.servers.entry(&body.name).await;
     let _guard = managed.lock().await;
     let dir = app.servers.root.join(&body.name);
@@ -941,9 +971,7 @@ pub async fn restart(State(app): State<Arc<App>>, UrlPath(name): UrlPath<String>
     if let Some(response) = bad_name(&name) {
         return response;
     }
-    // Not running is fine for a restart.
-    let _ = app.servers.stop(&name).await;
-    match app.servers.start(&name).await {
+    match app.servers.restart(&name).await {
         Ok(port) => started(port),
         Err((status, message)) => error(status, message),
     }
@@ -1074,6 +1102,60 @@ async fn console_session(mut socket: WebSocket, managed: Arc<Mutex<Managed>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn backup_excludes_lifecycle_and_folder_mutations() {
+        let name = "backup-exclusion-test";
+        let servers = Servers::new(PathBuf::new(), Vec::new());
+        let busy = Busy::claim(name).unwrap();
+        assert_eq!(
+            servers.start(name).await.unwrap_err().0,
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            servers.stop(name).await.unwrap_err().0,
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            servers.restart(name).await.unwrap_err().0,
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            servers.set_port(name, 1234).await.unwrap_err().0,
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            servers.delete(name).await.unwrap_err().0,
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            servers
+                .deploy(name, Path::new("missing"), PathBuf::new(), String::new())
+                .await
+                .unwrap_err()
+                .0,
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            servers
+                .with_stopped(name, async |_| panic!("folder mutation ran"))
+                .await
+                .unwrap_err()
+                .0,
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            servers
+                .with_folder(name, async |_| panic!("folder mutation ran"))
+                .await
+                .unwrap_err()
+                .0,
+            StatusCode::CONFLICT
+        );
+        assert!(Busy::claim("unrelated-server").is_ok());
+        drop(busy);
+        assert!(Busy::claim(name).is_ok());
+    }
 
     #[tokio::test]
     async fn busy_java_port_blocks_a_stopped_server_and_can_be_changed() {
