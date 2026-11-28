@@ -854,6 +854,8 @@ impl Blocks {
         let positions: Vec<_> = targets.iter().map(|&(position, _)| position).collect();
         let mut destination = vec![UNLOADED_STATE; positions.len()];
         world.read(&positions, &mut destination);
+        let tilted = transform.axis != 1 && transform.quarter_turns() != 0;
+        let mut tilted_doors = Vec::new();
         let Some((place, saved_entities)) = targets
             .into_iter()
             .zip(&destination)
@@ -887,6 +889,11 @@ impl Blocks {
                         .insert("visible".into(), (!open).to_string());
                     state.properties.insert("powered".into(), "false".into());
                     flags |= content::UPDATE_MOVED;
+                    if tilted {
+                        // Remove the placed halves with normal loot after the batch commits.
+                        flags |= content::UPDATE_KNOWN_SHAPE;
+                        tilted_doors.push(position);
+                    }
                 } else if entry.name == saw::ID {
                     flags |= content::UPDATE_MOVED;
                 }
@@ -951,6 +958,9 @@ impl Blocks {
                 }
                 return false;
             }
+        }
+        for position in tilted_doors {
+            world.destroy(position, true);
         }
         true
     }

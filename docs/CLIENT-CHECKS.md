@@ -211,6 +211,7 @@ Use Java 26.3 with the matching Fabric companion, the Saints Dragons server mod 
 
 - With the companion, open an Andesite Door. Aim at the part of its outline that extends into the neighboring cell and expect the crosshair to select the original door. Hold a solid block between the camera and the door and expect the nearer hit to win.
 - Make an opposing-hinge pair of Andesite Doors on an upward Mechanical Bearing. Glue the lower halves, start the bearing slowly, and use either half. Expect all four halves to open. Restart while it turns and expect the same open state. Stop the bearing and expect both doors to return with their open state and original hinges.
+- Mount a closed Andesite Door on an east-facing Mechanical Bearing, rotate it through a quarter turn, and stop the bearing. Expect both halves to break and one door item to drop. Save and rejoin before collecting it. Expect the one drop to remain and the halves to stay gone.
 - Stand at the edge of an open Train Door and walk into its neighboring cell. Expect the extended collision to follow the door. The animated panels and station control checks will follow those implementations. [Issue #66](https://github.com/devmogged/moddedMC-rust/issues/66)
 
 ## Create: New Age wiring and street lights
