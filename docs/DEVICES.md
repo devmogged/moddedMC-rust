@@ -69,3 +69,5 @@ The app installs the agent:
 Nothing else is installed on the device. Pack builds are made on the laptop and pushed.
 
 After a local runtime update, the app restarts the replaced agent if none of its managed servers are active. At launch it also compares the running agent's version with the installed release and restarts an older idle agent. If managed servers are starting, running or stopping, or the app cannot confirm their state, it leaves the agent running and retries at the next launch.
+
+Local runtime updates skip programs whose SHA-256 already matches. If the installed program matches a patch base in the release manifest, the app downloads the zstd patch and verifies the reconstructed program before swapping it in. If the patch is unavailable or fails, it downloads the full gzip copy, then the plain executable if necessary. Older releases without patch or gzip metadata still install.

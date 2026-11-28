@@ -105,13 +105,32 @@ jobs:
           if ($jars.Count -ne 1) { throw 'Expected exactly one production companion JAR' }
           Copy-Item -LiteralPath $jars[0].FullName -Destination out/moddedmc-companion.jar
           $base = "https://github.com/${{ github.repository }}/releases/download/$env:TAG"
+          # Patch from the newest stable release: that's what installed apps have (they never take pre-releases).
+          $previous = gh release list --limit 100 --json tagName,isDraft,isPrerelease |
+            ConvertFrom-Json | Where-Object { !$_.isDraft -and !$_.isPrerelease -and $_.tagName -like 'v*' -and $_.tagName -ne $env:TAG } |
+            Select-Object -First 1
+          if ($LASTEXITCODE -ne 0) { throw 'Could not list previous releases' }
+          $oldManifest = $null
+          if ($previous) {
+            New-Item -ItemType Directory -Force previous-runtime | Out-Null
+            gh release download $previous.tagName --dir previous-runtime --pattern runtime.json --pattern 'moddedmc-*-windows-x86_64.exe'
+            if ($LASTEXITCODE -eq 0) {
+              $oldManifest = Get-Content previous-runtime/runtime.json -Raw | ConvertFrom-Json
+              if (!(Get-Command zstd -ErrorAction SilentlyContinue)) {
+                choco install zstandard -y --no-progress
+                if ($LASTEXITCODE -ne 0) { throw 'Could not install zstd' }
+              }
+            } else {
+              Write-Warning 'Previous release has no runtime files; publishing full downloads only.'
+            }
+          }
           $files = foreach ($role in 'server', 'agent') {
             $path = "out/moddedmc-$role-windows-x86_64.exe"
             # The app downloads the .gz; the plain .exe stays for apps from v0.1.0, which don't read gz_url.
             $in = [IO.File]::OpenRead($path)
             $gz = [IO.Compression.GZipStream]::new([IO.File]::Create("$path.gz"), [IO.Compression.CompressionLevel]::SmallestSize)
             $in.CopyTo($gz); $gz.Dispose(); $in.Dispose()
-            [ordered]@{
+            $file = [ordered]@{
               role    = $role
               target  = 'windows-x86_64'
               url     = "$base/moddedmc-$role-windows-x86_64.exe"
@@ -120,7 +139,22 @@ jobs:
               gz_url  = "$base/moddedmc-$role-windows-x86_64.exe.gz"
               gz_size = (Get-Item "$path.gz").Length
             }
+            $old = $oldManifest.files | Where-Object { $_.role -eq $role -and $_.target -eq $file.target } |
+              Select-Object -First 1
+            $oldPath = "previous-runtime/moddedmc-$role-windows-x86_64.exe"
+            if ($old -and (Test-Path $oldPath) -and (Get-FileHash $oldPath -Algorithm SHA256).Hash.ToLower() -eq $old.sha256) {
+              $patch = "$path.$($old.sha256.Substring(0, 12)).zst"
+              zstd "--patch-from=$oldPath" $path -19 --long=31 -o $patch
+              if ($LASTEXITCODE -ne 0) { throw "Could not make $role patch" }
+              $file.patches = @(@{
+                from_sha256 = $old.sha256
+                url = "$base/$(Split-Path $patch -Leaf)"
+                size = (Get-Item $patch).Length
+              })
+            }
+            $file
           }
           [ordered]@{ version = $env:TAG; files = @($files) } | ConvertTo-Json -Depth 5 |
             Set-Content -Encoding utf8NoBOM out/runtime.json
-          gh release upload $env:TAG out/moddedmc-server-windows-x86_64.exe out/moddedmc-agent-windows-x86_64.exe out/moddedmc-server-windows-x86_64.exe.gz out/moddedmc-agent-windows-x86_64.exe.gz out/runtime.json out/moddedmc-companion.jar --clobber
+          $assets = @(Get-ChildItem out -File | Select-Object -ExpandProperty FullName)
+          gh release upload $env:TAG @assets --clobber
