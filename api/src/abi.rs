@@ -2310,6 +2310,8 @@ pub struct MobsV1 {
     pub set_multipart_regions: unsafe extern "C" fn(EntityRef, *const MultipartRegion, usize) -> bool,
     /// Register a successful natural/chunk-generation spawn callback for this kind.
     pub on_spawned: unsafe extern "C" fn(Reg, Str, MobSpawnedFn) -> i32,
+    /// True if movement collided horizontally or vertically on the native tick.
+    pub movement_collided: unsafe extern "C" fn(EntityRef) -> bool,
 }
 
 #[repr(C)]
@@ -2515,7 +2517,8 @@ mod mobs_layout {
         assert_eq!(offset_of!(MultipartRegion, damage_multiplier), 48);
         assert_eq!(size_of::<MultipartRegion>(), 56);
         assert_eq!(offset_of!(MobsV1, on_spawned), 368);
-        assert_eq!(size_of::<MobsV1>(), 376);
+        assert_eq!(offset_of!(MobsV1, movement_collided), 376);
+        assert_eq!(size_of::<MobsV1>(), 384);
         assert_eq!(offset_of!(SpawnDefinition, weight), 48);
         assert_eq!(size_of::<SpawnDefinition>(), 64);
         assert_eq!(offset_of!(SpawnCheck, biome), 32);

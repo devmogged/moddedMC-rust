@@ -227,6 +227,7 @@ pub enum MobsExtension {
     BeamWires,
     MultipartRegions,
     SuccessfulSpawns,
+    MovementCollision,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -596,6 +597,10 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, on_spawned),
                 "moddedmc:mobs.successful_spawns",
             ),
+            MobsExtension::MovementCollision => (
+                std::mem::offset_of!(abi::MobsV1, movement_collided),
+                "moddedmc:mobs.movement_collision",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -867,6 +872,13 @@ impl Mobs {
         };
         // SAFETY: the mob and slice are borrowed for this synchronous call.
         unsafe { ((&raw const (*api).set_multipart_regions).read())(mob.raw(), regions.as_ptr(), regions.len()) }
+    }
+
+    /// Whether the native movement tick collided with a block.
+    pub fn movement_collided(self, mob: Entity<'_>) -> Option<bool> {
+        let api = self.0.upto(std::mem::offset_of!(abi::MobsV1, movement_collided))?;
+        // SAFETY: the entity is borrowed for this synchronous call.
+        Some(unsafe { ((&raw const (*api).movement_collided).read())(mob.raw()) })
     }
 
     /// Apply damage using separate direct and causing source entities.

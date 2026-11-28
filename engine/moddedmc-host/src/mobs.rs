@@ -85,7 +85,16 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     power_beam_wires: crate::beam_wires::power,
     set_multipart_regions,
     on_spawned,
+    movement_collided,
 };
+
+unsafe extern "C" fn movement_collided(raw: EntityRef) -> bool {
+    // SAFETY: the entity is borrowed for this call.
+    let Some(mob) = (unsafe { entity(raw) }) else { return false };
+    let base = mob.get_entity();
+    base.horizontal_collision.load(Ordering::Relaxed)
+        || base.vertical_collision.load(Ordering::Relaxed)
+}
 
 unsafe extern "C" fn set_multipart_regions(raw: EntityRef, regions: *const abi::MultipartRegion, len: usize) -> bool {
     // SAFETY: the entity and region slice are borrowed from the SDK for this call.

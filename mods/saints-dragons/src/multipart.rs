@@ -812,6 +812,7 @@ impl Steering {
         rider: Option<RiderPitch>,
         landing: bool,
         reset_pitch: bool,
+        collided: bool,
     ) {
         let yaw = f64::from(view.body_yaw);
         self.yaw_velocity += (wrap(yaw - self.yaw) * 2.0 - self.yaw_velocity) * 0.25;
@@ -834,6 +835,10 @@ impl Steering {
         if flying {
             self.bank_yaw = self.bank_yaw * 0.7 + wrap(flight_yaw - self.flight_yaw) * 0.3;
             self.bank += ((self.bank_yaw * 5.5).clamp(-90.0, 90.0) - self.bank) * 0.32;
+            if collided {
+                self.bank_yaw *= 0.45;
+                self.bank *= 0.45;
+            }
         } else {
             self.bank = 0.0;
             self.bank_yaw = 0.0;
@@ -1172,6 +1177,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
             rider,
             crate::flight::landing(mob.id()) == Some(true),
             locked || matches!(base, "stunned" | "sit" | "die"),
+            mobs.movement_collided(mob).unwrap_or(false),
         );
     }
     entry.seen = now;
