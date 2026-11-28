@@ -15,8 +15,8 @@ use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
 use pumpkin_world::world::BlockFlags;
 
 use crate::{
-    HOST, NAMESPACE, index_insert, lock, notify_placed, read, read_block_id, read_state,
-    write_identity,
+    HOST, KEY_STATE, NAMESPACE, decode_state, index_insert, lock, notify_placed, read,
+    read_block_id, write_identity,
 };
 
 pub enum Request {
@@ -171,7 +171,11 @@ fn dump(world: &Arc<World>, id: &str, limit: usize) {
                 .get(&pos.chunk_position())
                 .is_some_and(|c| c.contains_key(pos))
         })
-        .filter_map(|pos| Some((pos, read_state(world, &pos)?)))
+        // A debug dump shows the raw bytes, whatever layout version they were saved with.
+        .filter_map(|pos| {
+            let tag = world.get_block_entity_custom_data(&pos, NAMESPACE, KEY_STATE)?;
+            Some((pos, decode_state(tag)?))
+        })
         .collect();
     found.sort_by_key(|(pos, _)| (pos.0.x, pos.0.y, pos.0.z));
     tracing::info!("moddedmc dump: {} live {id}", found.len());
