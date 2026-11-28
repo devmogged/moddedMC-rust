@@ -65,9 +65,12 @@ fn states() -> &'static HashMap<u32, Spec> {
         map
     })
 }
-fn place(p: Placement<'_>) -> Option<u32> {
+pub(crate) fn handles_state(state: u32) -> bool {
+    states().contains_key(&state)
+}
+pub(crate) fn place(p: Placement<'_>) -> Option<u32> {
     Spec {
-        face: if p.sneak { p.face } else { p.face ^ 1 },
+        face: if p.sneak { p.face ^ 1 } else { p.face },
         powered: false,
     }
     .state()
@@ -96,7 +99,10 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = ENTITIES.set(entities);
     Ok(())
 }
-pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+pub fn register(
+    registry: &mut Registry<'_>,
+    place: content::Place,
+) -> Result<(), RegistrationError> {
     let c = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
     let mut rows = Vec::new();
     // Released default state is north, unpowered.
@@ -123,7 +129,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
             physical: if s.powered {
                 "minecraft:redstone_lamp[lit=true]"
             } else {
-                "minecraft:iron_block"
+                "minecraft:gold_block"
             },
             model: if s.powered {
                 "createaddition:block/tesla_coil/powered"
@@ -156,6 +162,17 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
             states: &variants,
         },
         Some(place),
+    )?;
+    // CABlocks uses SharedProperties::softMetal for all states, including
+    // the emitting state whose physical template supplies light.
+    c.set_block_material(
+        registry,
+        ID,
+        &content::BlockMaterial {
+            template: "minecraft:gold_block",
+            hardness: None,
+            map_color: None,
+        },
     )
 }
 fn snapshot(world: World<'_>, p: Pos) -> Option<(EntitySnapshot, Spec, Tag, EnergyStore)> {

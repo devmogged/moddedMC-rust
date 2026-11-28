@@ -296,7 +296,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = DATA.set(saved_data::require()?);
     Ok(())
 }
-pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+pub fn register(reg: &mut Registry<'_>, place: content::Place) -> Result<(), RegistrationError> {
     let api = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
     let items = items::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for (id, name) in [
@@ -340,7 +340,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                     physical: if s.block == 1 && s.powered {
                         "minecraft:redstone_lamp[lit=true]"
                     } else {
-                        "minecraft:stone"
+                        "minecraft:andesite"
                     },
                     model: &models[i],
                     rotating_model: "",
@@ -360,7 +360,18 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 item_model,
                 states: &states,
             },
-            Some(placement),
+            Some(place),
+        )?;
+        // CABlocks uses Create's stone (andesite) material for every
+        // connector and relay; an emitting state must not change mining.
+        api.set_block_material(
+            reg,
+            IDS[block as usize],
+            &content::BlockMaterial {
+                template: "minecraft:andesite",
+                hardness: None,
+                map_color: None,
+            },
         )?;
     }
     let interaction = INTERACTION
@@ -375,12 +386,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let _ = KEY.set(key);
     Ok(())
 }
-fn placement(args: Placement<'_>) -> Option<u32> {
+pub(crate) fn handles_state(state: u32) -> bool {
+    states().contains_key(&state)
+}
+pub(crate) fn placement(args: Placement<'_>) -> Option<u32> {
     let mut spec = *states().get(&args.state)?;
     if spec.block == 3 {
         spec.vertical = args.face >= 2;
         spec.face = if spec.vertical {
-            args.face ^ 1
+            args.face
         } else {
             let look = [3, 4, 2, 5][((args.yaw / 90.0 + 0.5).floor() as i32 & 3) as usize];
             match (look, args.sneak) {
@@ -398,12 +412,14 @@ fn placement(args: Placement<'_>) -> Option<u32> {
             return None;
         }
     } else {
-        spec.face = args.face ^ 1;
+        // The host placement direction points from the new block to its
+        // support, i.e. opposite the Java BlockPlaceContext clicked face.
+        spec.face = args.face;
         spec.mode = crate::machines::connector_mode(args.world, offset(args.position, spec.face));
         if let Some(state) = actual(args.world, offset(args.position, spec.face))
             && let Some(name) = CONTENT.get()?.describe_state(state)
         {
-            spec.girder = girder_variant(&name, args.face);
+            spec.girder = girder_variant(&name, args.face ^ 1);
         }
     }
     spec.state()
@@ -983,6 +999,30 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         }
         r.persist(world);
     });
+}
+
+pub(crate) fn inspect(world: World<'_>, p: Pos, command: &moddedmc_api::Command<'_>) -> i32 {
+    let Some(ep) = endpoint(world, bp(p)) else {
+        command.reply("No loaded wire connector");
+        return 0;
+    };
+    with_runtime(world, |r| {
+        let adjacent = offset(p, ep.spec.face);
+        let (input, output) = r
+            .graph
+            .network(Port(bp(p), 0))
+            .map_or((0, 0), |n| n.stored());
+        command.reply(&format!(
+            "createaddition wire {} nodes={} healthy={} input={} output={} adjacent_mode={}",
+            ep.spec.props(),
+            ep.vertex.slots.len(),
+            r.healthy,
+            input,
+            output,
+            crate::machines::connector_mode(world, adjacent),
+        ));
+    });
+    1
 }
 
 #[cfg(test)]

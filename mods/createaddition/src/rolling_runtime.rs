@@ -120,7 +120,7 @@ pub fn register(registry: &mut Registry<'_>, place: Place) -> Result<(), Registr
     let props = FACES.map(|name| format!("facing={name}"));
     let states = std::array::from_fn::<_, 4, _>(|i| State {
         properties: &props[i],
-        physical: "minecraft:stone",
+        physical: "minecraft:andesite",
         model: "createaddition:block/rolling_mill/block",
         rotating_model: "create:block/shaft",
         x: 0,

@@ -359,6 +359,14 @@ fn looking(yaw: f32, pitch: f32) -> u8 {
 }
 
 fn placement(args: Placement<'_>) -> Option<u32> {
+    // The SDK owns one placement trampoline per DLL. Dispatch here, rather
+    // than registering a different callback for each family of blocks.
+    if crate::wire_runtime::handles_state(args.state) {
+        return crate::wire_runtime::placement(args);
+    }
+    if crate::tesla::handles_state(args.state) {
+        return crate::tesla::place(args);
+    }
     let Some(&kind) = states().get(&args.state) else {
         return crate::rolling_runtime::placement(args, *KINETICS.get()?);
     };
@@ -548,9 +556,9 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         Some(placement),
     )?;
     crate::rolling_runtime::register(registry, placement)?;
-    crate::wire_runtime::register(registry)?;
+    crate::wire_runtime::register(registry, placement)?;
     crate::accumulator::register(registry)?;
-    crate::tesla::register(registry)?;
+    crate::tesla::register(registry, placement)?;
     content.on_tick(registry, tick)?;
     COMMANDS
         .get()
@@ -565,6 +573,20 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 number(Some(0), "y", -2048, 2047, None),
                 number(Some(1), "z", -30_000_000, 30_000_000, Some(0)),
                 number(Some(2), "rpm", -256, 256, Some(1)),
+            ],
+        )?;
+    COMMANDS
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .add(
+            registry,
+            "createaddition_wire",
+            "Inspect a connector's state and energy network",
+            2,
+            &[
+                number(None, "x", -30_000_000, 30_000_000, None),
+                number(Some(0), "y", -2048, 2047, None),
+                number(Some(1), "z", -30_000_000, 30_000_000, Some(2)),
             ],
         )
 }
@@ -798,7 +820,7 @@ pub(crate) fn connector_receive(world: World<'_>, pos: Pos, amount: i32, simulat
     })
 }
 
-pub fn command(command: Command<'_>) -> i32 {
+pub fn command(tag: u64, command: Command<'_>) -> i32 {
     let Some(api) = COMMANDS.get() else { return 0 };
     let (Some(x), Some(y), Some(z), Some(world)) = (
         api.integer(&command, "x"),
@@ -809,6 +831,9 @@ pub fn command(command: Command<'_>) -> i32 {
         return 0;
     };
     let pos = Pos { x, y, z };
+    if tag == 2 {
+        return crate::wire_runtime::inspect(world, pos, &command);
+    }
     with_world(world, |machines| {
         let Some(machine) = machines.by_pos.get_mut(&pos) else {
             command.reply("No loaded electrical machine");

@@ -92,12 +92,22 @@ are 248 registered stable block states (1 electrum, 19 electrical, 4 rolling,
 208 wire, 4 accumulator, 12 Tesla). Transient wire rotation is not represented
 as a Cartesian block-state multiplier; contraption transforms remain unresolved.
 
-Verification: 38 Additions unit tests passed; fmt check, strict Clippy and native
-DLL build passed through the two-slot gate. Dev package metadata declares Create.
-The machine, wire and accumulator fresh/restart scenarios are not live-verified:
-the combined package previously exhausted stock-client carriers before world
-startup. See issue #67 comment 7242282509. Do not conflate that with runtime ID
-capacity #72. No Java oracle or real client rendering was performed.
+Verification: 39 Additions and 194 Create unit tests passed; strict Clippy and
+gated dev build passed. Both DLLs register after consolidating singleton SDK
+placement callbacks. Full combined startup still fails with stock-client carrier
+exhaustion (issue #67 comment 7242816788), distinct from runtime ID capacity #72.
+A reduced, uncommitted diagnostic Create package retains real kinetics while
+omitting unrelated registrations. Diagnostic machine v3 demonstrated signed
+speed, overload/recovery, redstone, actual alternator FE, rolling two ingots into
+four rods and saved output. It exposed missing restored rolling stress; the
+late-registration network reconciliation regression now passes. Diagnostic wire
+v1/v2 demonstrated reciprocal endpoints and survival spool consumption/refund
+through restart; it exposed reversed placement directions, now fixed in code.
+Post-fix live reruns and the accumulator scenario are pending. The independent
+biomass pellet now uses the original 6400-tick native fuel component; six
+unconditional processing/smoking recipes and four tags were restored directly
+from the release. Recipe execution and furnace fuel remain to be live-verified.
+No Java oracle or real client rendering was performed.
 
 Unresolved shared boundaries: generic sided FE, fluid and contraption operations,
 Create held-belt processing, custom status effects and mob equipment inspection.

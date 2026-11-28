@@ -230,7 +230,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         .zip(&models)
         .map(|(properties, model)| State {
             properties,
-            physical: "minecraft:copper_block",
+            physical: "minecraft:gold_block",
             model,
             rotating_model: "",
             x: 0,

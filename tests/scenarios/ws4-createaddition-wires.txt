@@ -39,15 +39,9 @@ expect Found 1 matching
 cmd clear tester createaddition:spool 0
 wait 0.5
 expect Found 1 matching
-cmd data get block 1025 100 1025 nodes
-wait 0.5
-expect type: 0
-cmd data get block 1028 100 1025 nodes
-wait 0.5
-expect type: 0
-cmd createaddition_energy 1029 100 1025
-wait 0.5
-expect active=true set_rpm=32 rpm=32
+await-cmd 8 ^createaddition wire facing=west,mode=pull,.*nodes=1 healthy=true.*adjacent_mode=1 && createaddition_wire 1025 100 1025
+await-cmd 8 ^createaddition wire facing=east,mode=push,.*nodes=1 healthy=true.*adjacent_mode=2 && createaddition_wire 1028 100 1025
+await-cmd 8 active=true set_rpm=32 rpm=32 && createaddition_energy 1029 100 1025
 # Duplicate connection must not consume the remaining copper spool.
 bot use 1025 100 1025
 wait 0.5
@@ -64,9 +58,7 @@ botstart tester
 wait 3
 cmd tp tester 1026.5 101 1023.5
 wait 3
-cmd createaddition_energy 1029 100 1025
-wait 0.5
-expect active=true set_rpm=32 rpm=32
+await-cmd 8 active=true set_rpm=32 rpm=32 && createaddition_energy 1029 100 1025
 cmd clear tester createaddition:spool 0
 wait 0.5
 expect Found 1 matching
@@ -86,9 +78,7 @@ expect \[\]
 cmd data get block 1028 100 1025 nodes
 wait 0.5
 expect \[\]
-cmd createaddition_energy 1029 100 1025
-wait 0.5
-expect energy=0 active=false set_rpm=32 rpm=0
+await-cmd 8 energy=0 active=false set_rpm=32 rpm=0 && createaddition_energy 1029 100 1025
 reject (?i)panicked|trapped|wire endpoint rollback failed|failed to register|dependencies missing
 bot quit
 stop
