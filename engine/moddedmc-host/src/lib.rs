@@ -999,7 +999,7 @@ struct BreakHandler;
 impl EventHandler<BlockBreakEvent> for BreakHandler {
     fn handle_blocking<'a>(
         &'a self,
-        server: &'a Arc<Server>,
+        _server: &'a Arc<Server>,
         event: &'a mut BlockBreakEvent,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
@@ -1007,23 +1007,12 @@ impl EventHandler<BlockBreakEvent> for BreakHandler {
                 return;
             }
             let pos = event.block_position;
-            let world = event.player.as_ref().map_or_else(
-                || {
-                    server
-                        .worlds
-                        .load()
-                        .iter()
-                        .find(|w| read_block_id(w, &pos).is_some())
-                        .cloned()
-                },
-                |player| Some(player.world()),
-            );
-            let Some(world) = world else { return };
-            let Some(id) = read_block_id(&world, &pos) else {
+            let world = &event.world;
+            let Some(id) = read_block_id(world, &pos) else {
                 return;
             };
-            index_remove(&world, &pos);
-            notify_broken(&world, pos, &id, event.player.as_ref());
+            index_remove(world, &pos);
+            notify_broken(world, pos, &id, event.player.as_ref());
             if !event.drop {
                 return;
             }
