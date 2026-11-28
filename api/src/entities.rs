@@ -55,6 +55,8 @@ pub enum EntitiesExtension {
     ItemDestroyed,
     MobGeometry,
     GlobalLookup,
+    IncomingDamage,
+    CollisionBox,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -287,6 +289,14 @@ impl Entities {
             EntitiesExtension::GlobalLookup => (
                 std::mem::offset_of!(abi::EntitiesV1, with_entity_uuid),
                 "moddedmc:entities.with_entity_uuid",
+            ),
+            EntitiesExtension::IncomingDamage => (
+                std::mem::offset_of!(abi::EntitiesV1, set_incoming_damage),
+                "moddedmc:entities.set_incoming_damage",
+            ),
+            EntitiesExtension::CollisionBox => (
+                std::mem::offset_of!(abi::EntitiesV1, collision_box_clear),
+                "moddedmc:entities.collision_box_clear",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -869,6 +879,34 @@ impl<'a> Entity<'a> {
             .upto(std::mem::offset_of!(abi::EntitiesV1, set_ticks_frozen))?;
         // SAFETY: the field is size checked and the handle is borrowed.
         Some(unsafe { ((&raw const (*api).set_ticks_frozen).read())(self.raw, ticks) })
+    }
+
+    /// Set the amount of the current synchronous pre-mitigation mob hurt callback.
+    /// Returns None on older hosts and false outside that callback or for invalid amounts.
+    pub fn set_incoming_damage(self, amount: f32) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, set_incoming_damage))?;
+        // SAFETY: the appended field is size checked; the host scopes the active hit.
+        Some(unsafe { ((&raw const (*api).set_incoming_damage).read())(amount) })
+    }
+
+    /// Native block, entity and border clearance for an absolute box.
+    pub fn collision_box_clear(
+        self,
+        anchor: [f64; 3],
+        min: [f64; 3],
+        max: [f64; 3],
+    ) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, collision_box_clear))?;
+        // SAFETY: the appended field is size checked and the entity is borrowed.
+        Some(unsafe {
+            ((&raw const (*api).collision_box_clear).read())(
+                self.raw, abi::Vec3(anchor), abi::Vec3(min), abi::Vec3(max),
+            )
+        })
     }
 
     pub fn projectile_owner(self) -> Option<i32> {

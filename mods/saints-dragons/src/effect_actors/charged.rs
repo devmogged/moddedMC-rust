@@ -258,6 +258,7 @@ impl Charged {
         };
         let direct = event.actor.entity;
         let radius = self.radius;
+        let poison_active = owner.and_then(|id| entities.with_entity(world, id, |mob| !crate::combat_volitans::venom_neutralized(mob))).unwrap_or(true);
         if matches!(self.kind, Kind::Ignivorus) {
             abilities::terrain::ignivorus_destroy(world, point, self.scale);
         }
@@ -323,7 +324,7 @@ impl Charged {
                         poison_level,
                         ..
                     } => {
-                        if crate::combat_volitans::poison_immune(target) {
+                        if poison_active && crate::combat_volitans::poison_immune(target) {
                             return;
                         }
                         if let Some(owner) = owner {
@@ -331,7 +332,7 @@ impl Charged {
                         } else {
                             target.hurt("minecraft:magic", self.damage);
                         }
-                        if poison_ticks > 0 {
+                        if poison_active && poison_ticks > 0 {
                             target.add_effect(
                                 "minecraft:poison",
                                 poison_ticks,

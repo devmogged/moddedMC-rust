@@ -509,7 +509,9 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, mob_spawn_clear), 472);
         assert_eq!(offset_of!(EntitiesV1, eye_height), 480);
         assert_eq!(offset_of!(EntitiesV1, with_entity_uuid), 488);
-        assert_eq!(size_of::<EntitiesV1>(), 496);
+        assert_eq!(offset_of!(EntitiesV1, set_incoming_damage), 496);
+        assert_eq!(offset_of!(EntitiesV1, collision_box_clear), 504);
+        assert_eq!(size_of::<EntitiesV1>(), 512);
         assert_eq!(offset_of!(PlayerFallState, movement), 8);
         assert_eq!(size_of::<PlayerFallState>(), 32);
         assert_eq!(offset_of!(InteractionV1, on_vanilla_use_on_block), 104);
@@ -1252,6 +1254,11 @@ pub struct EntitiesV1 {
         *mut c_void,
         unsafe extern "C" fn(*mut c_void, WorldRef, EntityRef),
     ) -> bool,
+    /// Replace the raw amount of the current pre-mitigation mob hurt callback.
+    pub set_incoming_damage: unsafe extern "C" fn(amount: f32) -> bool,
+    /// Test a proposed absolute collision box and require its anchor chunk loaded.
+    pub collision_box_clear:
+        unsafe extern "C" fn(entity: EntityRef, anchor: Vec3, min: Vec3, max: Vec3) -> bool,
 }
 
 /// Saved stack NBT, and the damage-type registry key or "despawn".

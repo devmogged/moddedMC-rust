@@ -172,6 +172,8 @@ impl Mod for SaintsDragons {
         entities.require_extension(EntitiesExtension::Senses)?;
         entities.require_extension(EntitiesExtension::MobGeometry)?;
         entities.require_extension(EntitiesExtension::GlobalLookup)?;
+        entities.require_extension(EntitiesExtension::IncomingDamage)?;
+        entities.require_extension(EntitiesExtension::CollisionBox)?;
         if cfg!(feature = "original-assets") {
             entities.require_extension(EntitiesExtension::ScoreboardTags)?;
         }

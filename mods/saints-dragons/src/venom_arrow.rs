@@ -31,8 +31,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn after_hurt(_item: &str, target: Entity<'_>) {
+    apply_venom(target);
+}
+
+pub(crate) fn apply_venom(target: Entity<'_>) {
     if let Some(mobs) = MOBS.get() {
         mobs.reset_hurt_cooldown(target);
+        if mobs.kind(target) == Some("saintsdragons:volitans") {
+            crate::combat_volitans::neutralize_venom(target);
+        }
     }
     target.add_effect("minecraft:poison", POISON_TICKS, 1, false, true);
     target.add_effect("minecraft:blindness", BLINDNESS_TICKS, 0, false, true);

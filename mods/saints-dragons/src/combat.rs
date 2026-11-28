@@ -65,6 +65,9 @@ fn with_combat<T>(mob: Entity<'_>, f: impl FnOnce(&mut Combat) -> T) -> T {
 }
 
 pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -> bool {
+    if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:stegonaut") {
+        crate::senses::remember_stego_projectile(world, mob);
+    }
     if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some(crate::mossback::KIND) {
         return crate::mossback::hurt(world, mob, damage_type, amount);
     }
@@ -89,6 +92,21 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
         return false;
     }
     if species_source_immune(world, mob) {
+        return false;
+    }
+    if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:stegonaut")
+        && is_fall_damage(damage_type)
+    {
+        let _ = mob.set_incoming_damage(amount * 0.3);
+    }
+    // Volitans.hurt only rejects magic while it actually has Poison.
+    if damage_type == "minecraft:magic"
+        && MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:volitans")
+        && crate::EFFECTS
+            .get()
+            .and_then(|effects| effects.has_effect(mob, "minecraft:poison"))
+            == Some(true)
+    {
         return false;
     }
     if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:volitans")
@@ -163,9 +181,6 @@ pub fn hurt_final(
                 amount
             }
         }
-        // Stegonaut.hurt scales all fall-tag damage by 0.3.
-        // shortcut: the final-damage callback cannot change the pre-mitigation amount.
-        Some("saintsdragons:stegonaut") if is_fall_damage(damage_type) => amount * 0.3,
         _ => amount,
     }
 }

@@ -74,21 +74,34 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
 
 thread_local! {
     static DAMAGE_SOURCE: Cell<Option<(i32, i32)>> = const { Cell::new(None) };
+    static INCOMING_DAMAGE: Cell<Option<f32>> = const { Cell::new(None) };
 }
 
 /// Scope the damage source to a synchronous hurt callback, restoring any enclosing hit.
 pub fn with_damage_source<T>(event: &EntityDamageEvent, callback: impl FnOnce() -> T) -> T {
-    struct Restore(Option<(i32, i32)>);
+    struct Restore(Option<(i32, i32)>, Option<f32>);
     impl Drop for Restore {
         fn drop(&mut self) {
             DAMAGE_SOURCE.set(self.0);
+            INCOMING_DAMAGE.set(self.1);
         }
     }
-    let _restore = Restore(DAMAGE_SOURCE.replace(Some((
-        event.causing_entity_id.unwrap_or(-1),
-        event.direct_entity_id.unwrap_or(-1),
-    ))));
+    let _restore = Restore(
+        DAMAGE_SOURCE.replace(Some((
+            event.causing_entity_id.unwrap_or(-1),
+            event.direct_entity_id.unwrap_or(-1),
+        ))),
+        INCOMING_DAMAGE.replace(None),
+    );
     callback()
+}
+
+pub unsafe extern "C" fn set_incoming_damage(amount: f32) -> bool {
+    if !amount.is_finite() || amount < 0.0 || INCOMING_DAMAGE.get().is_none() {
+        return false;
+    }
+    INCOMING_DAMAGE.set(Some(amount));
+    true
 }
 
 unsafe extern "C" fn damage_source(causing: *mut i32, direct: *mut i32) -> bool {
@@ -130,6 +143,24 @@ mod damage_source_tests {
             assert_eq!(read_source(), (true, 3, 4));
         });
         assert_eq!(read_source(), (false, -1, -1));
+    }
+
+    #[test]
+    fn nested_hurt_cannot_modify_outer_damage() {
+        let event = EntityDamageEvent::new(1, DamageType::FALL, 10.0);
+        assert!(!unsafe { set_incoming_damage(3.0) });
+        with_damage_source(&event, || {
+            INCOMING_DAMAGE.set(Some(10.0));
+            assert!(unsafe { set_incoming_damage(3.0) });
+            assert!(!unsafe { set_incoming_damage(f32::NAN) });
+            with_damage_source(&event, || {
+                assert!(!unsafe { set_incoming_damage(7.0) });
+                INCOMING_DAMAGE.set(Some(10.0));
+                assert!(unsafe { set_incoming_damage(2.0) });
+            });
+            assert_eq!(INCOMING_DAMAGE.get(), Some(3.0));
+        });
+        assert_eq!(INCOMING_DAMAGE.get(), None);
     }
 }
 
@@ -449,16 +480,22 @@ impl EventHandler<EntityDamageEvent> for HurtHandler {
             let name = damage_type_name(server, &event.damage_type);
             let base: &dyn EntityBase = entity.as_ref();
             // SAFETY: the world, the mob and the name outlive this synchronous callback.
-            let take = with_damage_source(event, || unsafe {
-                callback(
-                    ptr::from_ref(world.as_ref()).cast(),
-                    ptr::from_ref(&base).cast(),
-                    Str::new(name.as_bytes()),
-                    event.damage,
-                )
+            let (take, amount) = with_damage_source(event, || {
+                INCOMING_DAMAGE.set(Some(event.damage));
+                let take = unsafe {
+                    callback(
+                        ptr::from_ref(world.as_ref()).cast(),
+                        ptr::from_ref(&base).cast(),
+                        Str::new(name.as_bytes()),
+                        event.damage,
+                    )
+                };
+                (take, INCOMING_DAMAGE.get().unwrap_or(event.damage))
             });
             if !take {
                 event.set_cancelled(true);
+            } else {
+                event.damage = amount;
             }
         })
     }

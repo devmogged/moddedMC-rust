@@ -186,7 +186,32 @@ const DASH_CLIPS: [&str; 4] = [
     "dodge_right",
 ];
 static RUNTIME: Mutex<Option<HashMap<i32, Runtime>>> = Mutex::new(None);
+// Volitans.tickVenomNeutralized: transient, refreshed rather than stacked.
+static NEUTRALIZED: Mutex<Option<HashMap<i32, u64>>> = Mutex::new(None);
+
+pub fn neutralize_venom(mob: Entity<'_>) {
+    let mut all = NEUTRALIZED.lock().unwrap_or_else(PoisonError::into_inner);
+    all.get_or_insert_with(HashMap::new)
+        .insert(mob.id(), tick_count() + 600);
+}
+
+pub(crate) fn venom_neutralized(mob: Entity<'_>) -> bool {
+    NEUTRALIZED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|all| all.get(&mob.id()))
+        .is_some_and(|until| tick_count() < *until)
+}
+
 pub fn forget(id: i32) {
+    if let Some(all) = NEUTRALIZED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_mut()
+    {
+        all.remove(&id);
+    }
     if let Some(all) = RUNTIME
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -218,7 +243,6 @@ pub fn reactive_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
         return false;
     };
     if amount <= 0.0
-        || !eligible(mob)
         || !mobs.passengers(mob).is_empty()
         || mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
         || medium(world, view) != Medium::Ground
@@ -260,7 +284,11 @@ pub fn reactive_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
         .flatten();
     let tick = tick_count();
     let mut rt = with_runtime(mob, std::mem::take);
-    let evaded = if tick < rt.reactive_ready || rt.rider.dash.is_some() || rt.action.is_some() {
+    let controls_locked = rt.action.as_ref().is_some_and(|action| {
+        matches!(action.kind, Attack::Burrow | Attack::Ultimate)
+            || (action.kind == Attack::Roar && action.medium == Medium::Ground)
+    });
+    let evaded = if tick < rt.reactive_ready || rt.rider.dash.is_some() || controls_locked {
         false
     } else {
         let mut selected = None;
@@ -684,6 +712,7 @@ fn start(
         Attack::Ultimate | Attack::Flex => return,
     };
     let poison = kind == Attack::Breath
+        && !venom_neutralized(mob)
         && !s.poison_last
         && crate::ai::random(100) < 75
         && ENTITIES.get().is_some_and(|e| {
@@ -842,11 +871,9 @@ fn tick_combat(
         return;
     };
     let m = medium(world, view);
-    if rt.rider.dash.is_some() {
+    if rt.rider.dash.is_some() && rt.action.is_none() {
         ai.stop(mob);
-        if update_dash(world, mob, rt, view) {
-            return;
-        }
+        return;
     }
     if m == Medium::Water {
         rt.water_entry = water::Entry::default();
@@ -1128,15 +1155,18 @@ fn run_action(
                     if ground { 20.0 } else { 12.0 },
                     true,
                     |t| {
-                        if !poison_immune(t) && a.hit.insert(t.id()) {
+                        let poison_active = !venom_neutralized(mob);
+                        if (!poison_active || !poison_immune(t)) && a.hit.insert(t.id()) {
                             hit(world, mob, t, if ground { 10.0 } else { 7.0 });
-                            t.add_effect(
-                                "minecraft:poison",
-                                if ground { 1200 } else { 200 },
-                                if ground { 2 } else { 1 },
-                                false,
-                                true,
-                            );
+                            if poison_active {
+                                t.add_effect(
+                                    "minecraft:poison",
+                                    if ground { 1200 } else { 200 },
+                                    if ground { 2 } else { 1 },
+                                    false,
+                                    true,
+                                );
+                            }
                             stun(t, if ground { 40 } else { 20 });
                         }
                     },
@@ -1714,9 +1744,12 @@ fn run_rider_action(
                 sound(world, mob, "slammed", 1.9);
                 particle(world, "minecraft:cloud", v.position, 3.0, 120);
                 for_near(world, mob, v.position, 20.0, true, |t| {
-                    if !poison_immune(t) {
+                    let poison_active = !venom_neutralized(mob);
+                    if !poison_active || !poison_immune(t) {
                         hit(world, mob, t, 24.0);
-                        t.add_effect("minecraft:poison", 600, 1, false, true);
+                        if poison_active {
+                            t.add_effect("minecraft:poison", 600, 1, false, true);
+                        }
                         stun(t, 40);
                         if let Some(tv) = t.view() {
                             let d = unit(offset(tv.position, v.position));
@@ -2022,9 +2055,12 @@ fn step_shot(
                         return;
                     }
                     touched = true;
-                    if shot.kind == ShotKind::DashSpine && !poison_immune(t) {
+                    let poison_active = !venom_neutralized(mob);
+                    if shot.kind == ShotKind::DashSpine && (!poison_active || !poison_immune(t)) {
                         hit(world, mob, t, 5.0);
-                        t.add_effect("minecraft:poison", 100, 0, false, true);
+                        if poison_active {
+                            t.add_effect("minecraft:poison", 100, 0, false, true);
+                        }
                     }
                     if breath
                         && breath_hits
@@ -2034,11 +2070,13 @@ fn step_shot(
                         breath_hits.insert(id, tick_count());
                         let mut damaged = false;
                         if shot.kind == ShotKind::Poison {
-                            if !poison_immune(t) {
+                            if !poison_active || !poison_immune(t) {
                                 damaged = MOB_AI
                                     .get()
                                     .is_some_and(|ai| ai.attack(world, mob, t.id(), 1.4));
-                                t.add_effect("minecraft:poison", 80, 0, false, true);
+                                if poison_active {
+                                    t.add_effect("minecraft:poison", 80, 0, false, true);
+                                }
                             }
                         } else {
                             damaged = MOB_AI
@@ -2103,6 +2141,15 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
         let mut rt = with_runtime(mob, std::mem::take);
         finish_rider(world, mob, &mut rt);
         rt.rider = RiderRuntime::default();
+        with_runtime(mob, |s| *s = rt);
+    }
+    // Reactive ground movement is independent of the combat goal (including stay).
+    if rider.is_none()
+        && with_runtime(mob, |rt| rt.rider.dash.is_some())
+        && let Some(view) = mob.view()
+    {
+        let mut rt = with_runtime(mob, std::mem::take);
+        update_dash(world, mob, &mut rt, view);
         with_runtime(mob, |s| *s = rt);
     }
     let (mut shots, mut hits, clip) = with_runtime(mob, |rt| {
