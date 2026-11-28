@@ -236,6 +236,29 @@ impl Mod for CreateAddition {
                 },
                 None,
             )?;
+        CONTENT
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .add_block(
+                registry,
+                &Block {
+                    id: "createaddition:biomass_pellet_block",
+                    display_name: "Biomass Pellet Block",
+                    entity: "",
+                    item_model: "createaddition:item/biomass_pellet_block",
+                    states: &[State {
+                        properties: "",
+                        physical: "minecraft:dried_kelp_block",
+                        model: "createaddition:block/biomass_pellet_block/block",
+                        rotating_model: "",
+                        x: 0,
+                        y: 0,
+                        orientation: [0.0, 0.0, 0.0, 1.0],
+                        shape: &[],
+                    }],
+                },
+                None,
+            )?;
         crate::machines::register(registry)
     }
 
