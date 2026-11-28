@@ -7,7 +7,10 @@ use std::{
 use moddedmc_api::{
     Pos,
     content::World,
-    entities::{Entity, EntityChange, EntityView, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_YAW},
+    entities::{
+        Entity, EntityBody, EntityChange, EntityView, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION,
+        SET_YAW,
+    },
     mob_ai::goal_phase,
     tick_count,
 };
@@ -108,7 +111,14 @@ fn ring_column(index: usize) -> Option<(i32, i32)> {
     None
 }
 
-fn shore_column(world: World<'_>, origin: Pos, dx: i32, dz: i32) -> Option<(Point, Point)> {
+fn shore_column(
+    world: World<'_>,
+    body: EntityBody,
+    at: Point,
+    origin: Pos,
+    dx: i32,
+    dz: i32,
+) -> Option<(Point, Point)> {
     for y in (origin.y - 8..=origin.y + 8).rev() {
         let land = Pos {
             x: origin.x + dx,
@@ -126,9 +136,18 @@ fn shore_column(world: World<'_>, origin: Pos, dx: i32, dz: i32) -> Option<(Poin
                     z: land.z + z,
                 };
                 if wet(world, center(p)) && clear(world, p) {
-                    let mut land_point = center(land);
+                    let extent = (body.max[0] - body.min[0]).max(body.max[2] - body.min[2]) * 0.5;
+                    let inset = (extent - 0.5).max(0.0) + 0.1;
+                    let water_point = add(center(p), [x as f64 * inset, 0.0, z as f64 * inset]);
+                    let mut land_point =
+                        add(center(land), [-x as f64 * inset, 0.0, -z as f64 * inset]);
                     land_point[1] -= 0.5;
-                    return Some((center(p), land_point));
+                    if wet(world, water_point)
+                        && clear_body(world, body, offset(water_point, at))
+                        && clear_body(world, body, offset(land_point, at))
+                    {
+                        return Some((water_point, land_point));
+                    }
                 }
             }
         }
@@ -136,10 +155,11 @@ fn shore_column(world: World<'_>, origin: Pos, dx: i32, dz: i32) -> Option<(Poin
     None
 }
 
-fn find_shore(world: World<'_>, c: &mut Course, origin: Pos) {
+fn find_shore(world: World<'_>, mob: Entity<'_>, v: EntityView, c: &mut Course, origin: Pos) {
     if c.shore.is_some() {
         return;
     }
+    let Some(body) = mob.body() else { return };
     let base = *c.origin.get_or_insert(origin);
     for _ in 0..4 {
         let Some((dx, dz)) = ring_column(c.column) else {
@@ -148,7 +168,7 @@ fn find_shore(world: World<'_>, c: &mut Course, origin: Pos) {
             break;
         };
         c.column += 1;
-        if let Some(shore) = shore_column(world, base, dx, dz) {
+        if let Some(shore) = shore_column(world, body, v.position, base, dx, dz) {
             c.shore = Some(shore);
             break;
         }
@@ -195,7 +215,9 @@ fn steer(
     let step = if clear_body(world, body, step) && wet(world, add(v.position, step)) {
         step
     } else {
-        crate::flight_route::blocked(mob.id());
+        if yaw_delta.abs() < 45.0 {
+            crate::flight_route::blocked(mob.id());
+        }
         [0.0; 3]
     };
     c.velocity = Some(step);
@@ -301,7 +323,7 @@ pub fn chase(world: World<'_>, mob: Entity<'_>, v: EntityView, target: Point, sp
             c.column = 0;
             swim(world, mob, v, &mut c, target, speed, 8.0);
         } else {
-            find_shore(world, &mut c, cell(target));
+            find_shore(world, mob, v, &mut c, cell(target));
             if let Some((water, land)) = c.shore {
                 let reach = mob
                     .body()
@@ -399,7 +421,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 shore_exit(world, mob, v, &mut c, land);
             } else if key == ESCAPE {
                 let origin = owner.filter(|&p| !wet(world, p)).unwrap_or(v.position);
-                find_shore(world, &mut c, cell(origin));
+                find_shore(world, mob, v, &mut c, cell(origin));
                 let speed = if name == "varasuchus" { 0.30 } else { 0.12 };
                 if let Some((water, land)) = c.shore {
                     let reach = mob
