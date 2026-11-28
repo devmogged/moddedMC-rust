@@ -94,9 +94,6 @@ public final class ArcFrames {
             layers.add(new TextureLayer(texture, width, alpha, repeats, r, g, b, frames == 1, scroll, fade, overlap));
         }
         boolean flat = ribbon.getIntOr("flat", 0) != 0;
-        Vec3 direction = segment.normalize();
-        Vec3 a = direction.cross(Math.abs(direction.y) > 0.85 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0)).normalize();
-        Vec3 b = direction.cross(a).normalize();
         Vec3 start = segment.scale(-0.5), end = segment.scale(0.5);
         Vec3 midpoint = display.position();
         double beamClock = (double)display.level().getGameTime() + delta;
@@ -104,7 +101,16 @@ public final class ArcFrames {
         var vehicle = player == null ? null : player.getVehicle();
         boolean controlling = vehicle != null && vehicle.getId() == ribbon.getIntOr("source", -1)
                 && vehicle.getFirstPassenger() == player;
+        var source = display.level().getEntity(ribbon.getIntOr("source", -1));
         return (pose, collector, camera) -> {
+            // Preserve the authoritative impact point; only replace the visual origin.
+            Vec3 locator = RigLocators.position(source, "beamBone", delta);
+            Vec3 candidate = locator == null ? start : locator.subtract(midpoint);
+            Vec3 origin = candidate.distanceToSqr(start) <= 64 && candidate.distanceToSqr(end) > 0.0025
+                    ? candidate : start;
+            Vec3 direction = end.subtract(origin).normalize();
+            Vec3 a = direction.cross(Math.abs(direction.y) > 0.85 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0)).normalize();
+            Vec3 b = direction.cross(a).normalize();
             Vec3 view = camera.pos.subtract(midpoint);
             var cameraRight = new org.joml.Vector3f(1, 0, 0).rotate(camera.orientation);
             Vec3 right = new Vec3(cameraRight.x(), cameraRight.y(), cameraRight.z());
@@ -117,7 +123,7 @@ public final class ArcFrames {
             float blend = firstPerson ? 0 : Math.clamp((float)((radial.length() - 0.05) / 0.15), 0, 1);
             final Vec3 primary = fallback.lerp(facing, blend * blend * (3 - 2 * blend)).normalize();
             final Vec3 secondary = direction.cross(primary).normalize();
-            Vec3 beamStart = firstPerson ? start.add(direction.scale(Math.min(1, Math.max(0, length - 0.05)))) : start;
+            Vec3 beamStart = firstPerson ? origin.add(direction.scale(Math.min(1, Math.max(0, origin.distanceTo(end) - 0.05)))) : origin;
             for (TextureLayer layer : layers) {
                 collector.submitCustomGeometry(pose, RenderTypes.entityTranslucentEmissive(layer.texture),
                         (matrix, vertices) -> {

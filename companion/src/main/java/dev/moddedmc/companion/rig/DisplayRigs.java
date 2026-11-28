@@ -99,6 +99,7 @@ public final class DisplayRigs {
             rigs = load(Minecraft.getInstance().getResourceManager(), models, animations);
             INSTANCES.clear();
             RiderSeats.clear();
+            RigLocators.clear();
         }
 
     }
@@ -338,7 +339,7 @@ public final class DisplayRigs {
             if (!rig.preview && (!definition.riderSeats().isEmpty() || !definition.reportBone().isEmpty()) && rig.mountId >= 0
                     && Minecraft.getInstance().level != null) {
                 Entity mount = Minecraft.getInstance().level.getEntity(rig.mountId);
-                if (mount != null && mount.isVehicle()) {
+                if (mount != null && (mount.isVehicle() || !definition.reportBone().isEmpty())) {
                     state.addGeckolibData(SEATS, new SeatFrame(display, mount, delta));
                 }
             }
@@ -370,7 +371,7 @@ public final class DisplayRigs {
                             pose.popPose();
                         }
                     }
-                    RiderSeats.sample(frame.display(), frame.mount(), positions);
+                    if (frame.mount().isVehicle()) RiderSeats.sample(frame.display(), frame.mount(), positions);
                     if (!definition.reportBone().isEmpty()) {
                         var bone = pass.model().getBone(definition.reportBone()).orElse(null);
                         if (bone != null) {
@@ -380,6 +381,7 @@ public final class DisplayRigs {
                                 RenderUtil.transformToBone(pose, bone);
                                 var point = pose.last().pose().transformPosition(new Vector3f());
                                 Vec3 world = pass.cameraState().pos.add(point.x, point.y, point.z);
+                                RigLocators.sample(frame.display(), frame.mount(), definition.reportBone(), frame.delta(), world);
                                 PlayerActions.reportRigBone(frame.mount(), definition.reportBone(), world);
                             } finally {
                                 pose.popPose();
