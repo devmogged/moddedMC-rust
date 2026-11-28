@@ -883,6 +883,9 @@ pub struct BlockWorldV1 {
         unsafe extern "C" fn(world: WorldRef, positions: *const Pos, count: usize) -> usize,
     /// Vanilla BlockState.isSolid; -1 for an unloaded position.
     pub block_solid: unsafe extern "C" fn(world: WorldRef, pos: Pos) -> i32,
+    /// Whether a loaded jukebox is actively playing in the inclusive position cube.
+    /// Radius must be 0..=32; no chunks are loaded by the query.
+    pub playing_jukebox_nearby: unsafe extern "C" fn(world: WorldRef, center: Pos, radius: i32) -> bool,
 }
 
 #[repr(C)]
@@ -942,7 +945,8 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, compare_state), 336);
         assert_eq!(offset_of!(BlockWorldV1, lightning_interact), 344);
         assert_eq!(offset_of!(BlockWorldV1, block_solid), 352);
-        assert_eq!(size_of::<BlockWorldV1>(), 360);
+        assert_eq!(offset_of!(BlockWorldV1, playing_jukebox_nearby), 360);
+        assert_eq!(size_of::<BlockWorldV1>(), 368);
         assert_eq!(size_of::<WeatherState>(), 16);
         assert_eq!(size_of::<DayTime>(), 16);
     }

@@ -156,7 +156,45 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     compare_state,
     lightning_interact,
     block_solid,
+    playing_jukebox_nearby,
 };
+
+unsafe extern "C" fn playing_jukebox_nearby(raw: WorldRef, center: Pos, radius: i32) -> bool {
+    use pumpkin_core::block::entities::jukebox::JukeboxBlockEntity;
+    // SAFETY: the world handle is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else { return false; };
+    if !(0..=32).contains(&radius) { return false; }
+    let min = [center.x.saturating_sub(radius), center.y.saturating_sub(radius), center.z.saturating_sub(radius)];
+    let max = [center.x.saturating_add(radius), center.y.saturating_add(radius), center.z.saturating_add(radius)];
+    let contains = |pos: &BlockPos| {
+        (min[0]..=max[0]).contains(&pos.0.x)
+            && (min[1]..=max[1]).contains(&pos.0.y)
+            && (min[2]..=max[2]).contains(&pos.0.z)
+    };
+    for x in min[0].div_euclid(16)..=max[0].div_euclid(16) {
+        for z in min[2].div_euclid(16)..=max[2].div_euclid(16) {
+            let chunk = block_pos(Pos { x: x * 16, y: 0, z: z * 16 }).chunk_position();
+            // Pending NBT can still exist after a chunk has loaded; gather those
+            // positions without holding the chunk lock while publishing an entity.
+            let Some(pending) = world.level.read_chunk_sync(&chunk, |chunk| {
+                lock(&chunk.pending_block_entities).iter()
+                    .filter(|(pos, nbt)| contains(pos) && nbt.get_string("id") == Some("minecraft:jukebox"))
+                    .map(|(pos, _)| *pos).collect::<Vec<_>>()
+            }) else { continue; };
+            if let Some(live) = world.block_entities.get(&chunk)
+                && live.iter().any(|(pos, entity)| contains(pos)
+                    && entity.as_any().downcast_ref::<JukeboxBlockEntity>().is_some_and(JukeboxBlockEntity::is_playing))
+            {
+                return true;
+            }
+            if pending.iter().any(|pos| world.get_block_entity(pos).is_some_and(|entity|
+                entity.as_any().downcast_ref::<JukeboxBlockEntity>().is_some_and(JukeboxBlockEntity::is_playing))) {
+                return true;
+            }
+        }
+    }
+    false
+}
 
 unsafe extern "C" fn block_solid(raw: WorldRef, pos: Pos) -> i32 {
     // SAFETY: the world handle is borrowed for this call.
