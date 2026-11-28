@@ -1240,7 +1240,17 @@ struct Hit {
     lift: f64,
     stun: i32,
 }
-fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack, spec: Hit, pull: bool) {
+fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack, mut spec: Hit, pull: bool) {
+    let key = match attack {
+        Attack::Sweep => "devastating_sweep",
+        Attack::Quake => "helheim_quake",
+        Attack::Gungnir => "gungnir_stab",
+        Attack::Precise => "precise_strike",
+        Attack::Slam => "slam",
+        Attack::Swipe => "swipe",
+        Attack::Bite => "underwater_bite",
+    };
+    spec.damage = crate::dragon_config::damage("atroxiia", key, spec.damage);
     let (Some(entities), Some(ai), Some(v), Some(body)) =
         (ENTITIES.get(), MOB_AI.get(), mob.view(), mob.body())
     else {
@@ -1478,7 +1488,13 @@ fn execute(world: World<'_>, mob: Entity<'_>, a: Attack, t: i64, target: Option<
                 && locate(world, mob, id)
                     .is_some_and(|(at, body, _)| gap(v, at, width(b), width(body)) <= 5.0)
             {
-                ai.attack(world, mob, id, 10.0 * crate::hunger::melee_multiplier(mob));
+                ai.attack(
+                    world,
+                    mob,
+                    id,
+                    crate::dragon_config::damage("atroxiia", "underwater_bite", 10.0)
+                        * crate::hunger::melee_multiplier(mob),
+                );
                 if let Some(entities) = ENTITIES.get() {
                     entities.with_entity(world, id, |e| push(e, forward(v.yaw), 0.2, 0.05));
                 }

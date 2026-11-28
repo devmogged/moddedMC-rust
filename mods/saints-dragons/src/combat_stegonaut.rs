@@ -302,9 +302,21 @@ fn attack_range(wet: bool) -> f64 {
 
 fn attack_spec(attack: i32) -> (i32, f32, f64, f64, &'static str) {
     if attack == 1 {
-        (21, 5.0, 0.25, 0.06, "bite")
+        (
+            21,
+            crate::dragon_config::damage("stegonaut", "bite", 5.0),
+            0.25,
+            0.06,
+            "bite",
+        )
     } else {
-        (17, 12.0, 0.3, 0.14, "chin_slam")
+        (
+            17,
+            crate::dragon_config::damage("stegonaut", "chin_slam", 8.0) + 4.0,
+            0.3,
+            0.14,
+            "chin_slam",
+        )
     }
 }
 
@@ -842,9 +854,21 @@ fn slam(world: World<'_>, mob: Entity<'_>, second: bool) {
         return;
     };
     let (radius, height, damage, push, lift) = if second {
-        (20.0, 6.0, 25.0, 1.8, 0.5)
+        (
+            20.0,
+            6.0,
+            crate::dragon_config::damage("stegonaut", "ground_slam2", 25.0),
+            crate::dragon_config::extra("stegonaut", "ground_slam2_knockback", 1.8),
+            0.5,
+        )
     } else {
-        (10.0, 3.0, 20.0, 1.35, 0.38)
+        (
+            10.0,
+            3.0,
+            crate::dragon_config::damage("stegonaut", "ground_slam", 20.0),
+            crate::dragon_config::extra("stegonaut", "ground_slam_knockback", 1.35),
+            0.38,
+        )
     };
     let ext = [radius, height, radius];
     let min = std::array::from_fn(|i| b.min[i] - ext[i]);
@@ -947,7 +971,15 @@ fn tick_chunk(world: World<'_>, mob: Entity<'_>, chunk: &mut GroundChunk) -> boo
     for id in entities.entities_in(world, p.map(|x| x - 3.2), p.map(|x| x + 3.2), mob.id()) {
         entities.with_entity(world, id, |target| {
             if enemy(world, mob, target) {
-                damage_push(mob, target, p, 10.0, 0.66, 0.16, false);
+                damage_push(
+                    mob,
+                    target,
+                    p,
+                    crate::dragon_config::damage("stegonaut", "ground_eating", 10.0),
+                    0.66,
+                    0.16,
+                    false,
+                );
             }
         });
     }

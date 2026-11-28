@@ -160,9 +160,24 @@ impl Member {
     /// LatcherBiteGoal, WingedPullAttackGoal and WhettledClawAttackGoal.
     fn melee(self) -> (f64, u64, u64, f32) {
         match self {
-            Self::Latcher => (1.25, 2, 12, 4.0),
-            Self::Winged => (1.75, 5, 16, 1.5),
-            Self::Whettled => (2.5, 5, 18, 4.0),
+            Self::Latcher => (
+                1.25,
+                2,
+                12,
+                crate::dragon_config::damage("draconian_swarm", "latcher_bite", 4.0),
+            ),
+            Self::Winged => (
+                1.75,
+                5,
+                16,
+                crate::dragon_config::damage("draconian_swarm", "winged_attack", 1.5),
+            ),
+            Self::Whettled => (
+                2.5,
+                5,
+                18,
+                crate::dragon_config::damage("draconian_swarm", "whettled_clawattack", 4.0),
+            ),
         }
     }
 
@@ -764,7 +779,18 @@ fn tick_fight(
                 .find(|&&v| v == id)
                 .or(hits.first())
                 .copied()
-                .filter(|&v| ai.attack(world, mob, v, 9.0));
+                .filter(|&v| {
+                    ai.attack(
+                        world,
+                        mob,
+                        v,
+                        crate::dragon_config::damage(
+                            "draconian_swarm",
+                            "whettled_movehornattack",
+                            9.0,
+                        ),
+                    )
+                });
             if let Some(v) = hit {
                 impulse(world, v, direction, 0.2, 1.25, 0.16);
                 retreat(f, member, view, target, now);
@@ -850,7 +876,14 @@ fn tick_fight(
                 .find(|&&v| v == id)
                 .or(hits.first())
                 .copied()
-                .filter(|&v| ai.attack(world, mob, v, 2.025));
+                .filter(|&v| {
+                    ai.attack(
+                        world,
+                        mob,
+                        v,
+                        crate::dragon_config::damage("draconian_swarm", "winged_attack2", 2.025),
+                    )
+                });
             if let Some(v) = hit {
                 impulse(world, v, unit(velocity), 0.25, 0.9, 0.12);
                 retreat(f, member, view, target, now);

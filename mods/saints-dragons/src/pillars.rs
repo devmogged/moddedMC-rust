@@ -143,7 +143,7 @@ pub fn magma_wave(
             [x, f64::from(y), z],
             yaw(forward),
             Kind::Magma(stage),
-            18.0 + stage as f32 * 4.0,
+            crate::dragon_config::damage("ignivorus", "magma_pillar", 18.0) + stage as f32 * 4.0,
             0.9 + f64::from(stage) * 0.2,
         );
     }
@@ -199,7 +199,7 @@ pub fn sword_wave(world: World<'_>, player: Entity<'_>, at: [f64; 3], forward: [
             position,
             yaw(forward),
             Kind::Magma(stage as u32),
-            18.0 + stage as f32 * 4.0,
+            crate::dragon_config::damage("ignivorus", "magma_pillar", 18.0) + stage as f32 * 4.0,
             0.9 + stage as f64 * 0.2,
         );
     }
