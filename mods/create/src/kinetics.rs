@@ -1265,6 +1265,14 @@ impl Kinetics {
                 self.init_from_te(id, capacity, stress, size);
             }
             self.add_silently(id, pos);
+            // Independent DLLs register restored nodes after Create's own
+            // tick. A native shaft may already have validated its source and
+            // updated totals before the restored add-on joins. Reconcile the
+            // real network once this late member is accounted for rather than
+            // relying on Java's simultaneous block-entity loading order.
+            if self.bes[&pos].addon.is_some() {
+                self.update_network(id);
+            }
         }
         let be = &self.bes[&pos];
         if be.kind.generator() && (be.source.is_none() || be.generated_speed() > be.speed) {
@@ -2268,6 +2276,47 @@ mod tests {
         rig.ticks(2);
         assert_eq!(rig.speed(shaft), 0.0);
         assert_eq!(rig.speed(consumer), 0.0);
+    }
+
+    #[test]
+    fn addon_restore_after_native_tick_reconciles_network_stress() {
+        use moddedmc_api::services::create_kinetics::Drive;
+        let mut rig = Rig::new();
+        let (generator, shaft, consumer) = (pos(0, 0, 0), pos(1, 0, 0), pos(2, 0, 0));
+        rig.addon(generator, Drive::generator(X, 1 << EAST, -256.0, 64.0));
+        rig.place(&[(shaft, Kind::Shaft(X))]);
+        rig.addon(consumer, Drive::consumer(X, (1 << WEST) | (1 << EAST), 8.0));
+        rig.ticks(3);
+        let restore = |at| {
+            let saved = rig.kinetics.get(at).unwrap();
+            let mut be = Be::new(saved.kind);
+            be.addon = saved.addon;
+            be.speed = saved.speed;
+            be.source = saved.source;
+            be.network = saved.network;
+            be.capacity = saved.capacity;
+            be.stress = saved.stress;
+            be.network_size = saved.network_size;
+            be.last_capacity_provided = saved.last_capacity_provided;
+            be.last_stress_applied = saved.last_stress_applied;
+            be.overstressed = saved.overstressed;
+            be
+        };
+        let mut restarted = Rig::new();
+        // The host ticks Create before calling the independent add-on DLL.
+        restarted.kinetics.insert(shaft, restore(shaft));
+        restarted.ticks(1);
+        restarted.kinetics.insert(generator, restore(generator));
+        restarted.kinetics.insert(consumer, restore(consumer));
+        restarted.ticks(3);
+        for at in [generator, shaft, consumer] {
+            let be = restarted.kinetics.get(at).unwrap();
+            assert_eq!(
+                (be.get_speed(), be.stress, be.capacity),
+                (-256.0, 2048.0, 16384.0),
+                "{at:?}"
+            );
+        }
     }
 
     #[test]

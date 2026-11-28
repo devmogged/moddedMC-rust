@@ -1,10 +1,16 @@
 //! Create Crafts & Additions, release neoforge-1.21.1-1.7.2, MIT.
-//! Energy and rolling-mill transitions are source-checked; gameplay wiring awaits
-//! WS-0's Create kinetic service and generic energy capability.
+//! Independent native add-on using Create's versioned kinetic service.
 
+mod accumulator;
+pub mod capacitor;
 mod content;
 pub mod electricity;
 pub mod energy_storage;
+mod machines;
 pub mod rolling_mill;
+mod rolling_runtime;
+mod tesla;
+pub mod wire_graph;
+mod wire_runtime;
 
 moddedmc_api::export_mod!(content::CreateAddition);

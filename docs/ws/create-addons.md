@@ -86,6 +86,21 @@ The root ABI currently loads each `.mmc`'s `data/` as a built-in datapack, but d
 - `src/rolling_mill.rs` now ports the independently testable Rolling Mill timer, RPM scaling, missing-recipe retry, nine-slot backpressure, item consumption, output stacking and Java `Timer` NBT. The exact released `data/createaddition/recipe/rolling/copper_ingot.json` is an unshipped test fixture; its 2× copper rod output is verified against the Rust recipe. `getProcessingSpeed()` was checked using `javap -c -p` against the 1.7.2 release jar; full timer/loot/belt runtime still needs original-mod oracle and kinetic/items services. Eight focused tests cover the source-specific cases.
 - `cargo test -p createaddition` passed 15/15 and `cargo clippy -p createaddition --all-targets -- -D warnings` passed. This crate deliberately remains an `rlib`; it is **not a runnable `.mmc`**, and no claims about Create network integration or original Java server oracle parity are made. Promotion to a separately packaged mod awaits `WS-4-01` kinetic service and `WS-4-05` generic sided energy/transaction service, source-matched item/block content and scenarios.
 
+### W1 stationary Crafts & Additions checkpoint (issue #67)
+
+The historical logic-only milestone above has been superseded by a native DLL.
+The kinetic service (#73) and independent fluid-pump SDK (#122) are merged.
+The stationary gameplay checkpoint registers 272 stable states against the 400-state cap.
+Fresh/restart diagnostic scenarios passed for motor signed RPM, stress overload and recovery,
+alternator FE, rolling copper rods, survival spool linking/unlinking and refunds,
+electric pump fluid transfer, and accumulator formation, charge persistence and split.
+Post-rebase validation on 94a3f6a9 passed 224 Create and 41 Additions tests and strict Clippy.
+Full Create plus Additions startup remains blocked by stock-client carrier exhaustion.
+Live diagnostic runs used an uncommitted reduced-registration Create package retaining
+the actual kinetic and fluid networks, with the complete Additions package. They do not
+establish full-pack coexistence or real-client rendering. See [release inventory](createaddition-1.7.2.md)
+for outstanding behavior, data, shared integration boundaries and acceptance criteria.
+
 ### M2 preparation: New Age generator coil (logic only)
 
 - Source: New Age `1.2.0+mc1.21.1` NeoForge release, public 1.21.1 source `GeneratorCoilBlockEntity`, `RelativeBlockPos` and `ServerConfig` at `57f66eb`. The generator `tick()` bytecode was cross-checked using `javap -c -p` directly on the released jar, including the float multiplication before applying the double `suToEnergy` conversion.

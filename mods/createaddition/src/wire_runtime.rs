@@ -1,0 +1,1052 @@
+//! Native stationary connector/relay gameplay. The graph remains a cache of
+//! authoritative block-entity endpoints; unloaded chunks are never forced in.
+use crate::wire_graph::{BlockPos, ConnectError, NodeKind, Port, Vertex, WireGraph, WireType};
+use fastnbt::{ByteArray, Value};
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    content::{
+        self, Block, BlockUpdate, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox,
+        State, World,
+    },
+    interaction::{
+        self, BlockUseResult, Interaction, InteractionExtension, PlayerWillDestroy, UseBlock,
+        UseOnBlock, UseResult,
+    },
+    items::{self, Item},
+    saved_data::{self, Key, SavedData},
+    stacks::{self, ItemStacks},
+};
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::{Mutex, OnceLock, PoisonError},
+};
+
+type Compound = HashMap<String, Value>;
+const IDS: [&str; 4] = [
+    "createaddition:connector",
+    "createaddition:small_light_connector",
+    "createaddition:large_connector",
+    "createaddition:redstone_relay",
+];
+const NAMES: [&str; 4] = [
+    "Connector",
+    "Small Light Connector",
+    "Large Connector",
+    "Redstone Relay",
+];
+const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
+const MODES: [&str; 4] = ["none", "pull", "push", "passive"];
+const SPOOL: &str = "createaddition:spool";
+const DIR: [[i32; 3]; 6] = [
+    [0, -1, 0],
+    [0, 1, 0],
+    [0, 0, -1],
+    [0, 0, 1],
+    [-1, 0, 0],
+    [1, 0, 0],
+];
+static CONTENT: OnceLock<Content> = OnceLock::new();
+static INTERACTION: OnceLock<Interaction> = OnceLock::new();
+static STACKS: OnceLock<ItemStacks> = OnceLock::new();
+static DATA: OnceLock<SavedData> = OnceLock::new();
+static KEY: OnceLock<Key> = OnceLock::new();
+static STATES: OnceLock<HashMap<u32, Spec>> = OnceLock::new();
+static WORLDS: Mutex<Option<HashMap<usize, Runtime>>> = Mutex::new(None);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Spec {
+    block: u8,
+    face: u8,
+    mode: u8,
+    girder: bool,
+    powered: bool,
+    vertical: bool,
+}
+impl Spec {
+    fn kind(self) -> NodeKind {
+        match self.block {
+            2 => NodeKind::Large,
+            3 => NodeKind::Relay,
+            _ => NodeKind::Small,
+        }
+    }
+    fn id(self) -> &'static str {
+        IDS[self.block as usize]
+    }
+    fn props(self) -> String {
+        if self.block == 3 {
+            format!(
+                "facing={},vertical={},powered={},rotation=none",
+                FACES[self.face as usize], self.vertical, self.powered
+            )
+        } else {
+            let mut props = format!(
+                "facing={},mode={},variant={},rotation=none",
+                FACES[self.face as usize],
+                MODES[self.mode as usize],
+                if self.girder { "girder" } else { "default" }
+            );
+            if self.block == 1 {
+                props.push_str(if self.powered {
+                    ",powered=true"
+                } else {
+                    ",powered=false"
+                });
+            }
+            props
+        }
+    }
+    fn state(self) -> Option<u32> {
+        CONTENT
+            .get()?
+            .state(&format!("{}[{}]", self.id(), self.props()))
+    }
+    fn limit(self) -> i32 {
+        if self.block == 2 { 5000 } else { 1000 }
+    }
+    fn model(self) -> String {
+        if self.block == 3 {
+            return format!(
+                "createaddition:block/redstone_relay/redstone_relay_{}",
+                if self.powered { "on" } else { "off" }
+            );
+        }
+        let folder = ["small", "small_light", "large"][self.block as usize];
+        let mode = MODES[self.mode as usize];
+        let suffix = if self.block == 1 && !self.powered {
+            "_off"
+        } else {
+            ""
+        };
+        format!("createaddition:block/connector/{folder}/{mode}{suffix}")
+    }
+    fn model_rotation(self) -> (i16, i16) {
+        let y = [0, 0, 180, 0, 90, 270][self.face as usize];
+        if self.block == 3 {
+            (
+                if self.vertical { 90 } else { 0 },
+                (y + if self.vertical { 0 } else { 90 }) % 360,
+            )
+        } else {
+            match self.face {
+                0 => (0, 180),
+                1 => (180, 180),
+                _ => (90, y),
+            }
+        }
+    }
+    fn shape(self) -> Vec<ShapeBox> {
+        let boxes = if self.block == 3 {
+            vec![
+                ([0, 0, 0], [16, 2, 16]),
+                ([1, 0, 6], [5, 7, 10]),
+                ([11, 0, 6], [15, 7, 10]),
+            ]
+        } else if self.block == 2 {
+            vec![([5, 0, 5], [11, 7, 11])]
+        } else if self.block == 1 {
+            vec![([6, 0, 6], [10, 5, 10]), ([5, 4, 5], [11, 10, 11])]
+        } else {
+            vec![([6, 0, 6], [10, 5, 10])]
+        };
+        boxes
+            .into_iter()
+            .map(|(mut min, mut max)| {
+                if self.block == 3 && !self.vertical {
+                    if self.face < 4 {
+                        min.swap(0, 2);
+                        max.swap(0, 2);
+                    }
+                } else {
+                    // Base is on the downward support. Rotate into the actual support face.
+                    let transform = |[x, y, z]: [i16; 3]| match self.face {
+                        0 => [x, y, z],
+                        1 => [x, 16 - y, 16 - z],
+                        2 => [x, z, y],
+                        3 => [x, 16 - z, 16 - y],
+                        4 => [y, z, x],
+                        _ => [16 - y, z, 16 - x],
+                    };
+                    let mut lo = [16; 3];
+                    let mut hi = [0; 3];
+                    for a in [min[0], max[0]] {
+                        for b in [min[1], max[1]] {
+                            for c in [min[2], max[2]] {
+                                let p = transform([a, b, c]);
+                                for i in 0..3 {
+                                    lo[i] = lo[i].min(p[i]);
+                                    hi[i] = hi[i].max(p[i]);
+                                }
+                            }
+                        }
+                    }
+                    min = lo;
+                    max = hi;
+                }
+                ShapeBox { min, max }
+            })
+            .collect()
+    }
+    fn available(self, vertex: &Vertex, hit: [f32; 3]) -> Option<u8> {
+        let [x, _, z] = hit;
+        let (first, last) = if self.block == 3 {
+            let output = if self.vertical {
+                match self.face {
+                    2 => x < 0.5,
+                    3 => x > 0.5,
+                    4 => z > 0.5,
+                    _ => z < 0.5,
+                }
+            } else {
+                match self.face {
+                    2 => z < 0.5,
+                    3 => z > 0.5,
+                    4 => x < 0.5,
+                    _ => x > 0.5,
+                }
+            };
+            if output { (4, 8) } else { (0, 4) }
+        } else {
+            (0, self.kind().count())
+        };
+        (first..last).find(|slot| !vertex.slots.contains_key(slot))
+    }
+}
+fn specs(block: u8) -> Vec<Spec> {
+    let mut out = Vec::new();
+    for face in [2, 3, 4, 5, 0, 1] {
+        if block == 3 {
+            if face < 2 {
+                continue;
+            }
+            for vertical in [false, true] {
+                for powered in [false, true] {
+                    out.push(Spec {
+                        block,
+                        face,
+                        mode: 0,
+                        girder: false,
+                        powered,
+                        vertical,
+                    });
+                }
+            }
+        } else {
+            for mode in 0..4 {
+                for girder in [false, true] {
+                    for powered in [false, true] {
+                        if powered && block != 1 {
+                            continue;
+                        }
+                        out.push(Spec {
+                            block,
+                            face,
+                            mode,
+                            girder,
+                            powered,
+                            vertical: false,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+fn states() -> &'static HashMap<u32, Spec> {
+    STATES.get_or_init(|| {
+        (0..4)
+            .flat_map(specs)
+            .filter_map(|s| Some((s.state()?, s)))
+            .collect()
+    })
+}
+fn bp(p: Pos) -> BlockPos {
+    BlockPos(p.x, p.y, p.z)
+}
+fn pos(BlockPos(x, y, z): BlockPos) -> Pos {
+    Pos { x, y, z }
+}
+fn offset(p: Pos, face: u8) -> Pos {
+    let [x, y, z] = DIR[face as usize];
+    Pos {
+        x: p.x + x,
+        y: p.y + y,
+        z: p.z + z,
+    }
+}
+fn actual(world: World<'_>, p: Pos) -> Option<u32> {
+    let mut s = [content::UNLOADED_STATE];
+    world
+        .read(&[p], &mut s)
+        .then_some(s[0])
+        .filter(|v| *v != content::UNLOADED_STATE)
+}
+pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
+    api.require_extension(content::WorldExtension::Dimension)?;
+    api.require_extension(content::WorldExtension::Signal)?;
+    api.require_extension(content::WorldExtension::FaceSturdy)?;
+    api.require_extension(content::WorldExtension::DescribeState)?;
+    let interaction = interaction::require()?;
+    interaction.require_extension(InteractionExtension::BlockUse)?;
+    interaction.require_extension(InteractionExtension::PlayerWillDestroy)?;
+    let _ = CONTENT.set(api);
+    let _ = INTERACTION.set(interaction);
+    let _ = STACKS.set(stacks::require()?);
+    let _ = DATA.set(saved_data::require()?);
+    Ok(())
+}
+pub fn register(reg: &mut Registry<'_>, place: content::Place) -> Result<(), RegistrationError> {
+    let api = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
+    let items = items::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    for (id, name) in [
+        (SPOOL, "Spool"),
+        (WireType::Copper.spool(), "Copper Spool"),
+        (WireType::Gold.spool(), "Gold Spool"),
+        (WireType::Electrum.spool(), "Electrum Spool"),
+        (WireType::Festive.spool(), "Festive Spool"),
+    ] {
+        let model = format!("createaddition:item/{}", id.split_once(':').unwrap().1);
+        items.add_item(
+            reg,
+            &Item {
+                id,
+                display_name: name,
+                carrier: "minecraft:paper",
+                model: &model,
+            },
+        )?;
+    }
+    // Rotation is transient contraption data, not a 10x Cartesian state
+    // multiplier. The full transform handoff is still pending host integration.
+    for block in 0..4 {
+        let specs = specs(block);
+        let props: Vec<_> = specs.iter().map(|s| s.props()).collect();
+        let models: Vec<_> = specs.iter().map(|s| s.model()).collect();
+        let shapes: Vec<_> = specs.iter().map(|s| s.shape()).collect();
+        let item_model = match block {
+            0 => "createaddition:block/connector/small/item",
+            1 => "createaddition:block/connector/small_light/item",
+            2 => "createaddition:block/connector/large/item",
+            _ => "createaddition:item/redstone_relay",
+        };
+        let states: Vec<_> = specs
+            .iter()
+            .enumerate()
+            .map(|(i, s)| {
+                let (x, y) = s.model_rotation();
+                State {
+                    properties: &props[i],
+                    physical: if s.block == 1 && s.powered {
+                        "minecraft:redstone_lamp[lit=true]"
+                    } else {
+                        "minecraft:andesite"
+                    },
+                    model: &models[i],
+                    rotating_model: "",
+                    x,
+                    y,
+                    orientation: [0.0, 0.0, 0.0, 1.0],
+                    shape: &shapes[i],
+                }
+            })
+            .collect();
+        api.add_block(
+            reg,
+            &Block {
+                id: IDS[block as usize],
+                display_name: NAMES[block as usize],
+                entity: IDS[block as usize],
+                item_model,
+                states: &states,
+            },
+            Some(place),
+        )?;
+        // CABlocks uses Create's stone (andesite) material for every
+        // connector and relay; an emitting state must not change mining.
+        api.set_block_material(
+            reg,
+            IDS[block as usize],
+            &content::BlockMaterial {
+                template: "minecraft:andesite",
+                hardness: None,
+                map_color: None,
+            },
+        )?;
+    }
+    let interaction = INTERACTION
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?;
+    interaction.on_use_on_block(reg, use_spool)?;
+    interaction.on_player_will_destroy(reg, player_destroy)?;
+    let key = DATA
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .register(reg, "createaddition_wires")?;
+    let _ = KEY.set(key);
+    Ok(())
+}
+pub(crate) fn handles_state(state: u32) -> bool {
+    states().contains_key(&state)
+}
+pub(crate) fn placement(args: Placement<'_>) -> Option<u32> {
+    let mut spec = *states().get(&args.state)?;
+    if spec.block == 3 {
+        spec.vertical = args.face >= 2;
+        spec.face = if spec.vertical {
+            args.face
+        } else {
+            let look = [3, 4, 2, 5][((args.yaw / 90.0 + 0.5).floor() as i32 & 3) as usize];
+            match (look, args.sneak) {
+                (2, false) | (3, true) => 5,
+                (3, false) | (2, true) => 4,
+                (4, false) | (5, true) => 2,
+                _ => 3,
+            }
+        };
+        let support = if spec.vertical { spec.face } else { 0 };
+        if !args
+            .world
+            .face_sturdy(offset(args.position, support), support ^ 1)
+        {
+            return None;
+        }
+    } else {
+        // The host placement direction points from the new block to its
+        // support, i.e. opposite the Java BlockPlaceContext clicked face.
+        spec.face = args.face;
+        spec.mode = crate::machines::connector_mode(args.world, offset(args.position, spec.face));
+        if let Some(state) = actual(args.world, offset(args.position, spec.face))
+            && let Some(name) = CONTENT.get()?.describe_state(state)
+        {
+            spec.girder = girder_variant(&name, args.face ^ 1);
+        }
+    }
+    spec.state()
+}
+fn girder_variant(name: &str, face: u8) -> bool {
+    let has = |key: &str| {
+        name.split_once('[').is_some_and(|(_, p)| {
+            p.trim_end_matches(']')
+                .split(',')
+                .any(|s| s == format!("{key}=true"))
+        })
+    };
+    if name.starts_with("create:metal_girder[") {
+        !((face == 1 && has("top"))
+            || (face == 0 && has("bottom"))
+            || (face >= 4 && has("x"))
+            || ((2..4).contains(&face) && has("z")))
+    } else if name.starts_with("create:metal_girder_encased_shaft[") {
+        (face == 1 && !has("top")) || (face == 0 && !has("bottom"))
+    } else {
+        false
+    }
+}
+struct Endpoint {
+    spec: Spec,
+    snapshot: EntitySnapshot,
+    data: Compound,
+    vertex: Vertex,
+}
+fn endpoint(world: World<'_>, p: BlockPos) -> Option<Endpoint> {
+    let snapshot = world.entity_snapshot(pos(p))?;
+    let spec = *states().get(&snapshot.state)?;
+    let data = fastnbt::from_bytes::<Compound>(&snapshot.nbt).ok()?;
+    let vertex = Vertex::from_entity(spec.kind(), spec.powered, p, &data)?;
+    Some(Endpoint {
+        spec,
+        snapshot,
+        data,
+        vertex,
+    })
+}
+fn commit(world: World<'_>, p: BlockPos, ep: &Endpoint, vertex: &Vertex) -> bool {
+    let mut data = ep.data.clone();
+    vertex.save_entity(p, &mut data);
+    fastnbt::to_bytes(&data).is_ok_and(|nbt| world.compare_entity(pos(p), &ep.snapshot, &nbt))
+}
+fn restore(world: World<'_>, p: BlockPos, old: &Endpoint, expected: &Vertex) -> bool {
+    let Some(now) = endpoint(world, p) else {
+        return false;
+    };
+    now.snapshot.incarnation == old.snapshot.incarnation
+        && now.vertex.slots == expected.slots
+        && commit(world, p, &now, &old.vertex)
+}
+#[derive(Default)]
+struct Runtime {
+    graph: WireGraph,
+    loaded: BTreeMap<BlockPos, Spec>,
+    pending_relay: HashMap<BlockPos, u64>,
+    saved: Vec<u8>,
+    healthy: bool,
+}
+type Dimensions = BTreeMap<String, ByteArray>;
+fn dimensions(world: World<'_>) -> Option<Dimensions> {
+    let api = DATA.get()?;
+    let key = *KEY.get()?;
+    match api.read(&world, key) {
+        Some(bytes) => fastnbt::from_bytes(&bytes).ok(),
+        None => Some(BTreeMap::new()),
+    }
+}
+fn new_runtime(world: World<'_>) -> Runtime {
+    let mut r = Runtime::default();
+    let Some(dim) = world.dimension_id() else {
+        return r;
+    };
+    let Some(all) = dimensions(world) else {
+        moddedmc_api::error("createaddition wire graph: invalid dimension data");
+        return r;
+    };
+    if let Some(bytes) = all.get(dim) {
+        let bytes: Vec<u8> = bytes.iter().map(|b| *b as u8).collect();
+        let Ok(graph) = WireGraph::load(&bytes) else {
+            moddedmc_api::error("createaddition wire graph: invalid graph data");
+            return r;
+        };
+        r.graph = graph;
+        r.saved = bytes;
+    }
+    r.healthy = true;
+    r
+}
+fn with_runtime<T>(world: World<'_>, f: impl FnOnce(&mut Runtime) -> T) -> T {
+    let mut all = WORLDS.lock().unwrap_or_else(PoisonError::into_inner);
+    f(all
+        .get_or_insert_with(HashMap::new)
+        .entry(world.id())
+        .or_insert_with(|| new_runtime(world)))
+}
+impl Runtime {
+    fn observe(&mut self, p: BlockPos, ep: &Endpoint) {
+        self.loaded.insert(p, ep.spec);
+        self.graph.observe(p, ep.vertex.clone(), true);
+    }
+    fn persist(&mut self, world: World<'_>) {
+        if !self.healthy || !self.graph.needs_save() {
+            return;
+        }
+        let Some(dim) = world.dimension_id() else {
+            return;
+        };
+        let Ok(bytes) = self.graph.save() else {
+            return;
+        };
+        if bytes == self.saved {
+            self.graph.mark_saved();
+            return;
+        }
+        let Some(mut all) = dimensions(world) else {
+            return;
+        };
+        all.insert(
+            dim.into(),
+            ByteArray::new(bytes.iter().map(|b| *b as i8).collect()),
+        );
+        if let Ok(data) = fastnbt::to_bytes(&all)
+            && DATA
+                .get()
+                .unwrap()
+                .write(&world, *KEY.get().unwrap(), &data)
+        {
+            self.saved = bytes;
+            self.graph.mark_saved();
+        }
+    }
+}
+fn stack(id: &str, count: i32) -> Vec<u8> {
+    fastnbt::to_bytes(&Compound::from([
+        ("id".into(), Value::String(id.into())),
+        ("count".into(), Value::Int(count)),
+    ]))
+    .unwrap_or_default()
+}
+fn drop_item(world: World<'_>, p: BlockPos, id: &str, count: i32) {
+    if STACKS
+        .get()
+        .unwrap()
+        .spawn(
+            world,
+            [p.0 as f64 + 0.5, p.1 as f64 + 0.5, p.2 as f64 + 0.5],
+            [0.0, 0.1, 0.0],
+            &stack(id, count),
+        )
+        .is_none()
+    {
+        moddedmc_api::error("createaddition failed to spawn wire/spool");
+    }
+}
+fn spool_type(item: &str) -> Option<Option<WireType>> {
+    if item == SPOOL {
+        return Some(None);
+    }
+    [
+        WireType::Copper,
+        WireType::Gold,
+        WireType::Electrum,
+        WireType::Festive,
+    ]
+    .into_iter()
+    .find(|w| w.spool() == item)
+    .map(Some)
+}
+fn custom_data(data: &mut Compound) -> Option<&mut Compound> {
+    let Value::Compound(components) = data
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    else {
+        return None;
+    };
+    let Value::Compound(custom) = components
+        .entry("minecraft:custom_data".into())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    else {
+        return None;
+    };
+    Some(custom)
+}
+fn selection(custom: &Compound) -> Option<(BlockPos, u8)> {
+    let integer = |k: &str| match custom.get(k) {
+        Some(Value::Int(n)) => Some(*n),
+        _ => None,
+    };
+    Some((
+        BlockPos(integer("x")?, integer("y")?, integer("z")?),
+        u8::try_from(integer("node")?).ok()?,
+    ))
+}
+fn clear_selection(data: &mut Compound) {
+    if let Some(Value::Compound(c)) = data.get_mut("components") {
+        c.remove("minecraft:custom_data");
+    }
+}
+fn message(e: ConnectError) -> &'static str {
+    match e {
+        ConnectError::Invalid => "Invalid wire endpoint",
+        ConnectError::Count => "No available wire slot",
+        ConnectError::Long => "Wire is too long",
+        ConnectError::Exists => "Wire already connected",
+        ConnectError::RequiresHighCurrent => "Requires high current wire",
+        ConnectError::NoConnection => "No wire connection",
+    }
+}
+fn use_spool(args: &mut UseOnBlock<'_>) -> UseResult {
+    let Some(wire) = spool_type(args.item) else {
+        return UseResult::Pass;
+    };
+    let b = bp(args.position);
+    let Some(eb) = endpoint(args.world, b) else {
+        return UseResult::Pass;
+    };
+    let Some(raw) = args.stack.read() else {
+        return UseResult::Fail;
+    };
+    let Ok(mut held) = fastnbt::from_bytes::<Compound>(&raw) else {
+        return UseResult::Fail;
+    };
+    let Some(custom) = custom_data(&mut held) else {
+        return UseResult::Fail;
+    };
+    let selected = selection(custom);
+    if selected.is_none() {
+        if wire.is_none() && eb.vertex.slots.is_empty() {
+            args.action_bar("No wire connection");
+            return UseResult::Consume;
+        }
+        let Some(slot) = eb.spec.available(&eb.vertex, args.hit) else {
+            return UseResult::Pass;
+        };
+        for (k, n) in [
+            ("x", b.0),
+            ("y", b.1),
+            ("z", b.2),
+            ("node", i32::from(slot)),
+        ] {
+            custom.insert(k.into(), Value::Int(n));
+        }
+        if fastnbt::to_bytes(&held).is_ok_and(|bytes| args.stack.write(&bytes)) {
+            args.action_bar("Wire endpoint selected");
+            return UseResult::Consume;
+        }
+        return UseResult::Fail;
+    }
+    let (a, sa) = selected.unwrap();
+    clear_selection(&mut held);
+    let Ok(cleared) = fastnbt::to_bytes(&held) else {
+        return UseResult::Fail;
+    };
+    // Clear on every second click on a wire node, including rejected links.
+    if !args.stack.write(&cleared) {
+        return UseResult::Fail;
+    }
+    let Some(ea) = endpoint(args.world, a) else {
+        args.action_bar("Invalid wire endpoint");
+        return UseResult::Consume;
+    };
+    let mut pair = WireGraph::default();
+    pair.observe(a, ea.vertex.clone(), true);
+    pair.observe(b, eb.vertex.clone(), true);
+    let result = if let Some(wire) = wire {
+        pair.connect(
+            a,
+            sa,
+            b,
+            eb.spec.available(&eb.vertex, args.hit).unwrap_or(u8::MAX),
+            wire,
+        )
+        .map(|_| SPOOL)
+    } else {
+        pair.disconnect(a, b).map(WireType::spool)
+    };
+    let refund = match result {
+        Ok(id) => id,
+        Err(e) => {
+            args.action_bar(message(e));
+            return UseResult::Consume;
+        }
+    };
+    let va = pair.vertex(a).unwrap();
+    let vb = pair.vertex(b).unwrap();
+    if !commit(args.world, a, &ea, va) {
+        args.action_bar("Wire endpoint changed");
+        return UseResult::Consume;
+    }
+    if !commit(args.world, b, &eb, vb) {
+        if !restore(args.world, a, &ea, va) {
+            moddedmc_api::error("createaddition wire endpoint rollback failed");
+        }
+        args.action_bar("Wire endpoint changed");
+        return UseResult::Consume;
+    }
+    if !args.creative {
+        args.stack.shrink(1);
+        if !args.give(&stack(refund, 1)) {
+            drop_item(args.world, b, refund, 1);
+        }
+    }
+    with_runtime(args.world, |r| {
+        if let Some(e) = endpoint(args.world, a) {
+            r.observe(a, &e);
+        }
+        if let Some(e) = endpoint(args.world, b) {
+            r.observe(b, &e);
+        }
+        r.persist(args.world);
+    });
+    args.action_bar(if wire.is_some() {
+        "Wire linked"
+    } else {
+        "Wire removed"
+    });
+    UseResult::Consume
+}
+fn cut(world: World<'_>, p: BlockPos, drop: bool) {
+    let Some(ep) = endpoint(world, p) else {
+        return;
+    };
+    if ep.vertex.slots.is_empty() {
+        return;
+    }
+    let mut empty = ep.vertex.clone();
+    empty.slots.clear();
+    if !commit(world, p, &ep, &empty) {
+        return;
+    }
+    for (&slot, end) in &ep.vertex.slots {
+        if let Some(remote) = endpoint(world, end.other)
+            && remote
+                .vertex
+                .slots
+                .get(&end.slot)
+                .is_some_and(|back| back.other == p && back.slot == slot)
+        {
+            let mut after = remote.vertex.clone();
+            after.slots.remove(&end.slot);
+            if !commit(world, end.other, &remote, &after) {
+                moddedmc_api::error("createaddition wire remote removal failed");
+            }
+        }
+        if drop {
+            let (id, n) = end.wire.wire_drop();
+            drop_item(world, p, id, i32::from(n));
+        }
+    }
+    with_runtime(world, |r| {
+        if let Some(e) = endpoint(world, p) {
+            r.observe(p, &e);
+        }
+        for end in ep.vertex.slots.values() {
+            if let Some(e) = endpoint(world, end.other) {
+                r.observe(end.other, &e);
+            }
+        }
+        r.persist(world);
+    });
+}
+fn player_destroy(args: &PlayerWillDestroy<'_>) {
+    if states().contains_key(&args.state) {
+        cut(args.world, bp(args.position), !args.creative);
+    }
+}
+pub fn replaced(world: World<'_>, event: &ContentEvent) {
+    if let Some(old) = states().get(&event.previous)
+        && states()
+            .get(&event.state)
+            .is_none_or(|new| new.block != old.block)
+        && event.reason != content::MOVED_STATE_CHANGED
+    {
+        cut(world, bp(event.position), true);
+    }
+}
+pub fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
+    let Some(mut s) = states().get(&args.state).copied() else {
+        return BlockUseResult::Pass;
+    };
+    let Some(raw) = args.stack.read() else {
+        return BlockUseResult::Pass;
+    };
+    let Ok(data) = fastnbt::from_bytes::<Compound>(&raw) else {
+        return BlockUseResult::Pass;
+    };
+    match data.get("id") {
+        Some(Value::String(id)) if id == "minecraft:shears" && s.block != 3 => {
+            cut(args.world, bp(args.position), !args.creative);
+            BlockUseResult::Success
+        }
+        Some(Value::String(id)) if id == "create:wrench" && s.block != 3 && !args.sneaking => {
+            s.mode = match s.mode {
+                0 => 1,
+                1 => 2,
+                _ => 0,
+            };
+            if let Some(state) = s.state() {
+                args.world.write(&[BlockUpdate {
+                    position: args.position,
+                    state,
+                    flags: content::UPDATE_ALL,
+                }]);
+            }
+            BlockUseResult::Success
+        }
+        _ => BlockUseResult::Pass,
+    }
+}
+fn redstone(world: World<'_>, p: Pos, s: Spec) -> bool {
+    let sides = if s.vertical {
+        [0, 1]
+    } else if s.face < 4 {
+        [4, 5]
+    } else {
+        [2, 3]
+    };
+    sides.into_iter().any(|side| {
+        let adjacent = offset(p, side);
+        world.signal(adjacent, if s.vertical { side ^ 1 } else { side }) > 0
+            || actual(world, adjacent)
+                .and_then(|id| CONTENT.get()?.describe_state(id))
+                .is_some_and(|name| {
+                    name.starts_with("minecraft:redstone_wire[")
+                        && name
+                            .split_once("power=")
+                            .and_then(|(_, v)| v.split([',', ']']).next())
+                            .and_then(|n| n.parse::<u8>().ok())
+                            .is_some_and(|n| n > 0)
+                })
+    })
+}
+pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
+    with_runtime(world, |r| {
+        if !r.healthy {
+            return;
+        }
+        for event in events {
+            let p = bp(event.position);
+            if event.reason == content::UNLOADED {
+                r.loaded.remove(&p);
+                r.graph.unload(p);
+                r.pending_relay.remove(&p);
+                continue;
+            }
+            if !matches!(
+                event.reason,
+                content::STATE_CHANGED | content::MOVED_STATE_CHANGED | content::LOADED
+            ) {
+                continue;
+            }
+            if !states().contains_key(&event.previous) && !states().contains_key(&event.state) {
+                continue;
+            }
+            if let Some(ep) = endpoint(world, p) {
+                r.observe(p, &ep);
+            } else if actual(world, event.position).is_some_and(|id| !states().contains_key(&id)) {
+                r.loaded.remove(&p);
+                r.pending_relay.remove(&p);
+                r.graph.mark_missing(p);
+            }
+        }
+        // Resolve only loaded positions; a missing chunk is not a missing node.
+        for p in r.graph.next_unresolved(16) {
+            if let Some(ep) = endpoint(world, p) {
+                r.observe(p, &ep);
+            } else if actual(world, pos(p)).is_some_and(|id| !states().contains_key(&id)) {
+                r.graph.mark_missing(p);
+            }
+        }
+        for (p, slot, end) in r.graph.prune_dangling() {
+            if let Some(ep) = endpoint(world, p)
+                && ep.vertex.slots.get(&slot) == Some(&end)
+            {
+                let mut after = ep.vertex.clone();
+                after.slots.remove(&slot);
+                if commit(world, p, &ep, &after)
+                    && let Some(ep) = endpoint(world, p)
+                {
+                    r.observe(p, &ep);
+                }
+            }
+        }
+        r.graph.tick();
+        for (&p, s) in &mut r.loaded {
+            if s.block == 3 {
+                let powered = redstone(world, pos(p), *s);
+                if powered != s.powered {
+                    let due = r.pending_relay.entry(p).or_insert(tick + 2);
+                    if tick >= *due {
+                        let mut next = *s;
+                        next.powered = powered;
+                        if let Some(state) = next.state()
+                            && world.write(&[BlockUpdate {
+                                position: pos(p),
+                                state,
+                                flags: content::UPDATE_CLIENTS,
+                            }]) == 1
+                        {
+                            *s = next;
+                            r.graph.set_powered(p, powered);
+                            r.pending_relay.remove(&p);
+                        }
+                    }
+                } else {
+                    r.pending_relay.remove(&p);
+                }
+                continue;
+            }
+            let Some(net) = r.graph.network(Port(p, 0)) else {
+                continue;
+            };
+            if s.block == 1 {
+                net.demand(1);
+                let has = net.pull(1, false) > 0;
+                if let Some(ep) = endpoint(world, p) {
+                    let mut data = ep.data;
+                    let before = match data.get("tick_toggle_timer") {
+                        Some(Value::Int(n)) => *n,
+                        _ => 0,
+                    };
+                    let threshold = 10
+                        + (p.0
+                            .wrapping_mul(31)
+                            .wrapping_add(p.1.wrapping_mul(45))
+                            .wrapping_add(p.2.wrapping_mul(33))
+                            .wrapping_abs()
+                            % 7)
+                            * 3;
+                    let after = before
+                        .saturating_add(if has { 1 } else { -1 })
+                        .clamp(-threshold, threshold);
+                    data.insert("tick_toggle_timer".into(), Value::Int(after));
+                    if let Ok(bytes) = fastnbt::to_bytes(&data)
+                        && world.compare_entity(pos(p), &ep.snapshot, &bytes)
+                    {
+                        let mut next = *s;
+                        if after >= threshold {
+                            next.powered = true;
+                        } else if after <= -threshold {
+                            next.powered = false;
+                        }
+                        if next != *s
+                            && let Some(state) = next.state()
+                            && world.write(&[BlockUpdate {
+                                position: pos(p),
+                                state,
+                                flags: content::UPDATE_ALL,
+                            }]) == 1
+                        {
+                            *s = next;
+                        }
+                    }
+                }
+            }
+            let adjacent = offset(pos(p), s.face);
+            match s.mode {
+                1 => {
+                    let request = net.push(s.limit(), true);
+                    let amount =
+                        crate::machines::connector_extract(world, adjacent, request, false);
+                    net.push(amount, false);
+                }
+                2 => {
+                    let demand =
+                        crate::machines::connector_receive(world, adjacent, s.limit(), true);
+                    let requested = net.demand(demand);
+                    let amount = net.pull(requested, false);
+                    crate::machines::connector_receive(world, adjacent, amount, false);
+                }
+                _ => {}
+            }
+        }
+        r.persist(world);
+    });
+}
+
+pub(crate) fn inspect(world: World<'_>, p: Pos, command: &moddedmc_api::Command<'_>) -> i32 {
+    let Some(ep) = endpoint(world, bp(p)) else {
+        command.reply("No loaded wire connector");
+        return 0;
+    };
+    with_runtime(world, |r| {
+        let adjacent = offset(p, ep.spec.face);
+        let (input, output) = r
+            .graph
+            .network(Port(bp(p), 0))
+            .map_or((0, 0), |n| n.stored());
+        command.reply(&format!(
+            "createaddition wire {} nodes={} healthy={} input={} output={} adjacent_mode={}",
+            ep.spec.props(),
+            ep.vertex.slots.len(),
+            r.healthy,
+            input,
+            output,
+            crate::machines::connector_mode(world, adjacent),
+        ));
+    });
+    1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn stable_state_budget_and_relay_selection() {
+        assert_eq!((0..4).map(|i| specs(i).len()).sum::<usize>(), 208);
+        let mut s = specs(3)[0];
+        let vertex = Vertex::new(NodeKind::Relay, false);
+        assert_eq!(s.available(&vertex, [0.25, 0.5, 0.25]), Some(4));
+        assert_eq!(s.available(&vertex, [0.25, 0.5, 0.75]), Some(0));
+        s.vertical = true;
+        assert_eq!(s.available(&vertex, [0.25, 0.5, 0.75]), Some(4));
+    }
+    #[test]
+    fn spool_selection_keeps_other_components_until_second_click() {
+        let mut data = Compound::new();
+        let custom = custom_data(&mut data).unwrap();
+        for (k, v) in [("x", -100), ("y", 64), ("z", 33), ("node", 7)] {
+            custom.insert(k.into(), Value::Int(v));
+        }
+        assert_eq!(selection(custom), Some((BlockPos(-100, 64, 33), 7)));
+        clear_selection(&mut data);
+        assert_eq!(selection(custom_data(&mut data).unwrap()), None);
+    }
+}

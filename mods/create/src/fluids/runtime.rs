@@ -138,6 +138,12 @@ impl StateIndex {
                 result.kinds.insert(id, Kind::Valve(valve));
             }
         }
+        for (&state, placement) in crate::addon_pumps::states(content) {
+            result.kinds.entry(state).or_insert(Kind::Pump {
+                facing: placement.facing,
+                wet: placement.waterlogged,
+            });
+        }
         // Existing BlockWorld V1 can read vanilla water blocks. Generic
         // waterlogged states and fluid-state APIs are requested in WS-2-02.
         for level in 0..=15 {
@@ -241,6 +247,19 @@ fn current_water(world: World<'_>, ids: &StateIndex, pos: Pos) -> Option<bool> {
         return None;
     }
     Some(ids.water.contains(&states[0]))
+}
+
+pub(crate) fn addon_pump_placement(
+    world: World<'_>,
+    pos: Pos,
+    look: u8,
+    sneak: bool,
+) -> Option<moddedmc_api::services::create_fluid_pumps::Placement> {
+    let ids = index()?;
+    Some(moddedmc_api::services::create_fluid_pumps::Placement {
+        facing: pump_facing(look, sneak, neighbor_connections(world, ids, pos)?),
+        waterlogged: current_water(world, ids, pos)?,
+    })
 }
 
 /// FluidPipeBlock.getStateForPlacement, GlassFluidPipeBlock.getStateForPlacement,
@@ -429,7 +448,11 @@ pub fn inspect(world: World<'_>, pos: Pos) -> Option<String> {
             tank_runtime::describe(&tank)
         ));
     }
-    Some(describe(*ids.kinds.get(&current[0])?))
+    let kind = *ids.kinds.get(&current[0])?;
+    if crate::addon_pumps::states(*CONTENT.get()?).contains_key(&current[0]) {
+        return CONTENT.get()?.describe_state(current[0]);
+    }
+    Some(describe(kind))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -570,6 +593,11 @@ pub fn pressure_tick(
                 .then_some(PumpSource { pos, facing, speed })
         })
         .collect();
+    pumps.extend(
+        crate::addon_pumps::sources(world, events)
+            .into_iter()
+            .map(|(pos, facing, speed)| PumpSource { pos, facing, speed }),
+    );
     pumps.sort_by_key(|pump| (pump.pos.x, pump.pos.y, pump.pos.z, pump.facing));
 
     let topology_changed = events.iter().any(|event| {
