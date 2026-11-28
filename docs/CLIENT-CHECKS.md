@@ -188,6 +188,10 @@ Use Java 26.3 with the matching Fabric companion, the Saints Dragons server mod 
 - Place a Placard on a floor, wall and ceiling. Insert one damaged item, then probe with an exact match and a different damage value. Expect only the exact match to pulse redstone without consuming the probe. Check displayed item orientation and removal on break; left-click retrieval is still missing.
 - Place a Desk Bell on each supported face, ring it by hand and expect a twenty-tick redstone pulse, sound and motion. Place a Peculiar Bell and a Haunted Bell on floor, wall and ceiling mounts; strike across the released axis, trigger with redstone, and check the swinging bell and sound. Strike the Haunted Bell twice in quick succession and expect its recharge to prevent the second ring. Place soul fire below a Peculiar Bell and check that it converts without changing its attachment. Check haunted bell effects and animations against the original client; mounted behavior remains open.
 
+## Create Nixie Tubes ([issue #71](https://github.com/devmogged/moddedMC-rust/issues/71))
+
+- Place two Nixie Tubes in a row and power one. Use a named tag to write text across both, recolor with dye, and restart. Clear one with an empty hand and vary its redstone input. Expect release body models and mounting geometry; the stock glyph renderer and dynamic text are still missing and require client-side verification when available.
+
 ## Create sneak-wrench pickup ([issue #65](https://github.com/devmogged/moddedMC-rust/issues/65))
 
 - In Survival, sneak-use a wrench on a Shaft, Gearbox, Mechanical Press, Redstone Link, White Sail and Fluid Pipe. Expect each block to vanish with the wrench removal sound and its item to go into your inventory, with no item entity on the ground. Repeat in Creative and expect the block removed and no item given. Sneak-use the wrench on stone and expect nothing to happen.

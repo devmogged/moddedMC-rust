@@ -68,6 +68,7 @@ mod funnel;
 mod item_hatch;
 mod item_vault;
 mod large_bells;
+mod nixie_tube;
 mod placard;
 mod redstone_link;
 // WS-2 Create fluids
@@ -201,6 +202,7 @@ impl Mod for Create {
         let content = content::require()?;
         addon_kinetics::require()?;
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
+        content.require_extension(WorldExtension::ContentEntityReplacement)?;
         content.require_replaced()?;
         content.require_block_material()?;
         decor::require()?;
@@ -356,6 +358,7 @@ impl Mod for Create {
         item_hatch::register(*content, registry)?;
         creative_crate::register(*content, registry)?;
         placard::register(*content, registry)?;
+        nixie_tube::register(*content, registry)?;
         ITEM_INPUT
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
@@ -1021,6 +1024,7 @@ struct StateIds {
     vaults: HashMap<u32, item_vault::Vault>,
     hatches: HashMap<u32, item_hatch::Hatch>,
     placards: HashMap<u32, placard::Placard>,
+    nixies: HashMap<u32, nixie_tube::Nixie>,
     crusher_controllers: HashMap<u32, (u8, bool)>,
     by_id: HashMap<u32, KnownState>,
     by_selector: HashMap<String, u32>,
@@ -1189,6 +1193,7 @@ fn states() -> Option<&'static StateIds> {
         item_hatch::add_states(content, &mut ids);
         creative_crate::add_states(content, &mut ids);
         placard::add_states(content, &mut ids);
+        nixie_tube::add_states(content, &mut ids);
         ids.add(content, fluids::item_drain::ID, "", None);
         chute::add_states(content, &mut ids);
         funnel::add_states(content, &mut ids);
@@ -1310,6 +1315,9 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
     }
     if states.placards.contains_key(&args.state) {
         return placard::place(args);
+    }
+    if let Some(&nixie) = states.nixies.get(&args.state) {
+        return nixie_tube::place(args, nixie);
     }
     if let Some(&diode) = states.brass_diodes.get(&args.state) {
         return brass_diodes::place(&args, diode);
@@ -2043,6 +2051,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                 item_hatch::event(world, states, &mut kinetics.hatches, event);
             }
             kinetics.creative_crates.event(world, states, event);
+            kinetics.nixies.event(states, event);
             if states.switches.contains_key(&event.state)
                 || states.switches.contains_key(&event.previous)
             {
@@ -2295,6 +2304,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         placard::tick(world, states, &mut kinetics.placards);
         item_hatch::tick(world, states, &mut kinetics.hatches);
         kinetics.creative_crates.tick(world, states, time);
+        kinetics.nixies.tick(world, states);
         funnel::pull_from_depots(world, kinetics);
         depot::tick(world, kinetics);
         fan::tick(world, kinetics);
@@ -2333,7 +2343,9 @@ fn redstone_connects(state: u32, direction: u8) -> bool {
     } else if let Some(diode) = states().and_then(|states| states.brass_diodes.get(&state)) {
         brass_diodes::connects(*diode, direction)
     } else if states().is_some_and(|states| {
-        states.desk_bells.contains_key(&state) || states.placards.contains_key(&state)
+        states.desk_bells.contains_key(&state)
+            || states.placards.contains_key(&state)
+            || states.nixies.contains_key(&state)
     }) {
         direction < 6
     } else {
@@ -2564,6 +2576,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         }
         if creative_crate::is_crate(states, context.state) {
             return creative_crate::use_block(context);
+        }
+        if let Some(&nixie) = states.nixies.get(&context.state) {
+            return nixie_tube::use_block(context, states, nixie);
         }
         if let Some(&state) = states.observers.get(&context.state) {
             return with_world(context.world, |kinetics| {
