@@ -1,6 +1,14 @@
 //! Join flow copied from Pumpkin `tools/pumpkin-tester/src/bot.rs` (GPL-3.0) at the pinned commit.
 
-use std::time::Duration;
+use std::{
+    pin::Pin,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering::Relaxed},
+    },
+    task::{Context, Poll},
+    time::Duration,
+};
 
 use bytes::Bytes;
 use pumpkin_core::net::java::{JavaReadHalf, JavaWriteHalf};
@@ -33,7 +41,7 @@ use pumpkin_protocol::{
     ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt},
 };
 use tokio::{
-    io::{AsyncWrite, BufReader, BufWriter},
+    io::{AsyncRead, AsyncWrite, BufReader, BufWriter, ReadBuf},
     net::TcpStream,
     time::timeout,
 };
@@ -42,6 +50,27 @@ use uuid::Uuid;
 pub const PACKET_TIMEOUT: Duration = Duration::from_secs(60);
 const COMPANION_CHANNEL: &str = "moddedmc:negotiate";
 
+struct CountedRead {
+    inner: JavaReadHalf,
+    bytes: Arc<AtomicU64>,
+}
+
+impl AsyncRead for CountedRead {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        output: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        let before = output.filled().len();
+        let result = Pin::new(&mut self.inner).poll_read(cx, output);
+        if matches!(result, Poll::Ready(Ok(()))) {
+            self.bytes
+                .fetch_add((output.filled().len() - before) as u64, Relaxed);
+        }
+        result
+    }
+}
+
 pub struct HeadlessBot {
     pub name: String,
     pub reader: TCPNetworkDecoder<BufReader<JavaReadHalf>>,
@@ -49,6 +78,7 @@ pub struct HeadlessBot {
     pub player: crate::movement::Player,
     pub capture: Option<crate::capture::Capture>,
     pub actions: crate::actions::State,
+    pub bytes_received: Option<Arc<AtomicU64>>,
 }
 
 impl HeadlessBot {
@@ -97,6 +127,15 @@ impl HeadlessBot {
         port: u16,
         name: &str,
     ) -> Result<Self, String> {
+        let mut read_half = read_half;
+        let bytes_received =
+            std::env::var_os("MODDEDMC_BOT_BENCH").map(|_| Arc::new(AtomicU64::new(0)));
+        if let Some(counter) = &bytes_received {
+            read_half = Box::new(CountedRead {
+                inner: read_half,
+                bytes: counter.clone(),
+            });
+        }
         let mut bot = Self {
             name: name.to_string(),
             reader: TCPNetworkDecoder::new(BufReader::new(read_half)),
@@ -104,6 +143,7 @@ impl HeadlessBot {
             player: crate::movement::Player::default(),
             capture: crate::capture::Capture::start(name),
             actions: crate::actions::State::default(),
+            bytes_received,
         };
 
         // 1. Handshake -> Login
