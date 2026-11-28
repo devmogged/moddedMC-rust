@@ -14,7 +14,28 @@ use crate::store::{self, Device, Route, Store};
 
 #[derive(Default)]
 pub struct Tunnels {
-    open: Mutex<HashMap<String, (u16, Child)>>,
+    open: Mutex<HashMap<String, Tunnel>>,
+}
+
+struct Tunnel {
+    target: SshTarget,
+    port: u16,
+    child: Child,
+}
+
+#[derive(PartialEq, Eq)]
+struct SshTarget {
+    host: String,
+    port: u16,
+}
+
+impl From<&Device> for SshTarget {
+    fn from(device: &Device) -> Self {
+        Self {
+            host: device.host.clone(),
+            port: device.port,
+        }
+    }
 }
 
 impl Tunnels {
@@ -32,9 +53,10 @@ impl Tunnels {
 
     async fn ssh(&self, device: &Device) -> Result<u16, String> {
         let mut open = self.open.lock().await;
-        if let Some((port, child)) = open.get_mut(&device.id) {
-            if matches!(child.try_wait(), Ok(None)) {
-                return Ok(*port);
+        let target = SshTarget::from(device);
+        if let Some(tunnel) = open.get_mut(&device.id) {
+            if tunnel.target == target && matches!(tunnel.child.try_wait(), Ok(None)) {
+                return Ok(tunnel.port);
             }
             open.remove(&device.id);
         }
@@ -72,7 +94,14 @@ impl Tunnels {
                 .await
                 .is_ok()
             {
-                open.insert(device.id.clone(), (port, child));
+                open.insert(
+                    device.id.clone(),
+                    Tunnel {
+                        target,
+                        port,
+                        child,
+                    },
+                );
                 return Ok(port);
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
@@ -129,8 +158,7 @@ pub fn device_add(store: State<'_, Store>, device: NewDevice) -> Result<Device, 
         host: host.to_string(),
         port: device.port.unwrap_or_else(store::agent_port),
     };
-    store.add_device(device.clone())?;
-    Ok(device)
+    store.add_device(device)
 }
 
 #[tauri::command]
@@ -141,4 +169,27 @@ pub async fn device_remove(
 ) -> Result<(), String> {
     tunnels.close(&id).await;
     store.remove_device(&id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ssh_target_includes_host_and_remote_port() {
+        let mut device = Device {
+            id: "same-id".into(),
+            name: "Server".into(),
+            route: Route::Ssh,
+            host: "user@first".into(),
+            port: 25599,
+        };
+        let target = SshTarget::from(&device);
+        assert!(target == SshTarget::from(&device));
+        device.host = "user@second".into();
+        assert!(target != SshTarget::from(&device));
+        device.host = "user@first".into();
+        device.port += 1;
+        assert!(target != SshTarget::from(&device));
+    }
 }

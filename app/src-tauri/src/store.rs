@@ -32,6 +32,8 @@ pub fn agent_port() -> u16 {
 struct Data {
     #[serde(default)]
     devices: Vec<Device>,
+    #[serde(default)]
+    next_device_id: u64,
     /// `pack.toml` paths.
     #[serde(default)]
     packs: Vec<String>,
@@ -86,11 +88,22 @@ impl Store {
         self.devices().into_iter().find(|d| d.id == id)
     }
 
-    pub fn add_device(&self, device: Device) -> Result<(), String> {
+    pub fn add_device(&self, mut device: Device) -> Result<Device, String> {
         let mut data = self.data();
-        data.devices.retain(|d| d.id != device.id);
-        data.devices.push(device);
-        self.save(&data)
+        let base = device.id.clone();
+        loop {
+            data.next_device_id = data
+                .next_device_id
+                .checked_add(1)
+                .ok_or("Device IDs exhausted.")?;
+            device.id = format!("{base}-{}", data.next_device_id);
+            if !data.devices.iter().any(|d| d.id == device.id) {
+                break;
+            }
+        }
+        data.devices.push(device.clone());
+        self.save(&data)?;
+        Ok(device)
     }
 
     pub fn remove_device(&self, id: &str) -> Result<(), String> {
@@ -129,4 +142,35 @@ pub fn slug(name: &str) -> String {
         }
     }
     out.trim_end_matches('-').to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn same_name_devices_keep_independent_ids_even_after_removal() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::load(dir.path().to_path_buf());
+        let device = |host: &str| Device {
+            id: "my-server".into(),
+            name: "My Server".into(),
+            route: Route::Ssh,
+            host: host.into(),
+            port: agent_port(),
+        };
+        let first = store.add_device(device("host-one")).unwrap();
+        let second = store.add_device(device("host-two")).unwrap();
+        assert_ne!(first.id, second.id);
+        assert_eq!(store.device(&first.id).unwrap().host, "host-one");
+        assert_eq!(store.device(&second.id).unwrap().host, "host-two");
+        store.remove_device(&first.id).unwrap();
+        drop(store);
+
+        let store = Store::load(dir.path().to_path_buf());
+        let third = store.add_device(device("host-three")).unwrap();
+        assert_ne!(third.id, first.id);
+        assert_ne!(third.id, second.id);
+        assert!(store.device(&first.id).is_none());
+    }
 }
