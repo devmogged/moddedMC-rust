@@ -20,7 +20,7 @@ use moddedmc_api::{
 
 use crate::{
     KineticData, WorldLevel,
-    kinetics::{Be, Kind, Kinetics, MAX_ROTATION_SPEED, face_axis},
+    kinetics::{Be, Kind, MAX_ROTATION_SPEED, face_axis},
 };
 
 /// Add-on NBT remains owned by the add-on. Only this nested compound belongs
