@@ -75,7 +75,43 @@ pub fn load(path: &Path) -> Result<Pack, String> {
     if pack.targets.is_empty() {
         return Err("the pack has no [targets]".into());
     }
+    for (kind, key) in pack
+        .targets
+        .keys()
+        .map(|key| ("target", key))
+        .chain(pack.mods.keys().map(|key| ("mod", key)))
+    {
+        if !safe_output_key(key) {
+            return Err(format!(
+                "{kind} id {key:?} must be a safe filename component"
+            ));
+        }
+    }
     Ok(pack)
+}
+
+// Use a portable subset of filename characters and reject Windows device names,
+// which remain reserved even when an extension is appended.
+fn safe_output_key(key: &str) -> bool {
+    if key.is_empty()
+        || key.starts_with('.')
+        || key.ends_with('.')
+        || !key
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    {
+        return false;
+    }
+    let stem = key
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_uppercase();
+    !matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        && !["COM", "LPT"].iter().any(|&prefix| {
+            stem.strip_prefix(prefix)
+                .is_some_and(|n| n.len() == 1 && matches!(n.as_bytes()[0], b'1'..=b'9'))
+        })
 }
 
 pub fn resolve(base: &Path, id: &str, spec: &ModSpec) -> Result<Resolved, String> {
@@ -208,4 +244,46 @@ pub fn collect(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<(), Str
 
 pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn load_rejects_unsafe_output_keys() {
+        let dir = std::env::temp_dir().join(format!("moddedmc-pack-keys-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("pack.toml");
+        for key in [
+            "",
+            ".",
+            "..",
+            "../outside",
+            "a/b",
+            "a\\b",
+            "/absolute",
+            "C:drive",
+            "NUL",
+            "COM1.txt",
+            "trailing.",
+            "trailing ",
+            "stream:alt",
+        ] {
+            for (target, mod_id) in [(key, "safe-mod"), ("safe-target", key)] {
+                fs::write(&path, format!(
+                    "[pack]\nid = \"example\"\nname = \"Example\"\nversion = \"1\"\n[targets]\n{target:?} = \"x86_64-pc-windows-msvc\"\n[mods]\n{mod_id:?} = {{ mmc = \"mod.mmc\" }}\n"
+                )).unwrap();
+                let result = load(&path);
+                if result.is_ok() {
+                    fs::remove_dir_all(&dir).unwrap();
+                    panic!("unsafe target/mod accepted: {target:?}/{mod_id:?}");
+                }
+            }
+        }
+        fs::write(&path, "[pack]\nid = \"example\"\nname = \"Example\"\nversion = \"1\"\n[targets]\nlinux_x86-64 = \"x86_64-unknown-linux-gnu\"\n[mods]\n\"safe.mod-1\" = { mmc = \"mod.mmc\" }\n").unwrap();
+        let result = load(&path);
+        fs::remove_dir_all(&dir).unwrap();
+        assert!(result.is_ok());
+    }
 }
