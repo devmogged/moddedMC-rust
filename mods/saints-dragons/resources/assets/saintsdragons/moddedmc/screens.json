@@ -269,7 +269,7 @@
       "y": 192,
       "width": 240,
       "height": 16,
-      "maxLength": 64,
+      "maxLength": 128,
       "visibleWhen": "name_input"
     }
   },

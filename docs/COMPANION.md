@@ -118,11 +118,14 @@ prefix: `[1,0]` advertises support; `[1,1]` opens a screen with UTF-8 JSON
 `{id,state,token,replyTo}`; `[1,2]` submits `{token,action,text}`.
 The host accepts at most 256 KiB of open state and 1 KiB per click. A click
 must match the connection's current one-use token and server-provided action
-allowlist; text is restricted to 64 slash-free ASCII characters. Replies identify
+allowlist; text is restricted to 64 slash-free ASCII characters unless the
+action is explicitly listed in `free_text_actions` (128 UTF-16 units, no
+control characters; the callback must consume the entire suffix). Replies identify
 the preceding token so a closed or replaced screen is not reopened.
 The mod uses the existing menu callback ABI: a reserved
 `moddedmc:pack_screen` button carries JSON `{id,state,actions}` in its
 tooltip, where action IDs map to booleans indicating whether text is accepted.
+An optional `free_text_actions` array names existing text-enabled actions.
 The host removes this marker from fallback dialogs. Validated text is appended
 to the action ID after a slash; the receiving mod must still check ownership,
 input semantics, and live state. No ABI fields or inventory slots are added.

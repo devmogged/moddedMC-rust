@@ -655,6 +655,16 @@ fn text(content: &Text, lang: &HashMap<String, String>, name: &str) -> String {
     out
 }
 
+/// Preserve the original translation tree beside the English fallback.
+fn localized_text(content: &Text, lang: &HashMap<String, String>, name: &str) -> serde_json::Value {
+    serde_json::json!({
+        "key": content.translate,
+        "fallback": text(content, lang, name),
+        "name": name,
+        "args": content.with.iter().map(|arg| localized_text(arg, lang, name)).collect::<Vec<_>>(),
+    })
+}
+
 fn speak(player: Entity<'_>, key: &str, fallback: &str) {
     let lang = language();
     if let Some(mobs) = MOBS.get() {
@@ -834,11 +844,13 @@ fn show(
     let nonce = NONCE.fetch_add(1, Ordering::Relaxed);
     let mut actions = Vec::new();
     let mut buttons = Vec::new();
+    let mut choice_texts = Vec::new();
     for choice in node
         .choices
         .iter()
         .filter(|choice| eligible(choice, &flags))
     {
+        choice_texts.push(localized_text(&choice.text, lang, name));
         buttons.push(MenuButton {
             label: text(&choice.text, lang, name),
             action: format!("{ACTION}{nonce}/{}", actions.len()),
@@ -863,27 +875,22 @@ fn show(
             impression: String::new(),
         });
     }
-    let body = match &node.text {
-        Some(NodeText::One(line)) => text(line, lang, name),
-        Some(NodeText::Many(lines)) => lines
-            .iter()
-            .map(|line| text(line, lang, name))
-            .collect::<Vec<_>>()
-            .join("\n"),
-        None if !node.texts.is_empty() => text(
-            &node.texts[crate::ai::random(node.texts.len() as u64) as usize],
-            lang,
-            name,
-        ),
-        None => String::new(),
+    let body_lines: Vec<&Text> = match &node.text {
+        Some(NodeText::One(line)) => vec![line],
+        Some(NodeText::Many(lines)) => lines.iter().collect(),
+        None if !node.texts.is_empty() => vec![&node.texts[crate::ai::random(node.texts.len() as u64) as usize]],
+        None => Vec::new(),
     };
+    let body = body_lines.iter().map(|line| text(line, lang, name)).collect::<Vec<_>>().join("\n");
     let name_input = node.kind == "name_input";
     if cfg!(feature = "original-assets") {
         let mut state = serde_json::json!({
             "speaker": "Ivy Oleander", "body": body, "name_input": name_input,
             "speaker_id": ivy.id(), "terminal": terminal,
+            "body_localized": body_lines.iter().map(|line| localized_text(line, lang, name)).collect::<Vec<_>>(),
         });
         let mut allowed = HashMap::new();
+        let mut free_text_actions = Vec::new();
         let mut choices = Vec::new();
         for (index, button) in buttons.iter().enumerate() {
             allowed.insert(button.action.clone(), false);
@@ -892,9 +899,13 @@ fn show(
                 "label": button.label, "action": button.action,
                 "close": actions[index].next.is_empty() || node.kind == "open_trade" || node.kind == "open_inventory",
             });
+            if let Some(localized) = choice_texts.get(index) {
+                row["label_localized"] = localized.clone();
+            }
             if name_input && index == 0 {
                 let action = format!("{}/name", button.action);
                 allowed.insert(action.clone(), true);
+                free_text_actions.push(action.clone());
                 state["name_action"] = serde_json::json!(action);
                 row["typed_action"] = serde_json::json!(action);
             }
@@ -906,6 +917,7 @@ fn show(
             action: "moddedmc:pack_screen".into(),
             tooltip: serde_json::json!({
                 "id": "saintsdragons:ivy_dialogue", "state": state, "actions": allowed,
+                "free_text_actions": free_text_actions,
             })
             .to_string(),
         });
@@ -1019,10 +1031,8 @@ pub fn click(player: &Player<'_>, action: &str) -> bool {
         None => None,
         Some(suffix) => match suffix.strip_prefix("name/") {
             Some(value)
-                if value.len() <= 64
-                    && value
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b"_.- ".contains(&b)) =>
+                if value.encode_utf16().count() <= 128
+                    && !value.chars().any(char::is_control) =>
             {
                 Some(value)
             }

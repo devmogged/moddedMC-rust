@@ -106,7 +106,7 @@ record StandaloneLayout(int version, String title, int width, int height, String
         }
         for (var control : controls) if (!tab(control.tab) || !atlasFits(control.atlas, control.x, control.y) || !key(control.action)
                 || control.label == null || control.input && input == null) return false;
-        if (input != null && (!tab(input.tab) || !optionalKey(input.visibleWhen) || input.maxLength < 1 || input.maxLength > 64 || !fits(input.x, input.y, input.width, input.height))) return false;
+        if (input != null && (!tab(input.tab) || !optionalKey(input.visibleWhen) || input.maxLength < 1 || input.maxLength > (dialogue == null ? 64 : 128) || !fits(input.x, input.y, input.width, input.height))) return false;
         if (refreshAction != null && (!key(refreshAction) || refreshInterval < 10 || refreshInterval > 1200)) return false;
         return pages == null || tab(pages.tab) && key(pages.field) && pages.lines > 0 && pages.lines <= 32 && pages.spacing > 0 && pages.spacing <= 32
                 && fits(pages.x, pages.y, pages.width, pages.lines * pages.spacing) && fits(pages.navX - 25, pages.navY, 50, 10)

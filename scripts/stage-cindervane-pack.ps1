@@ -31,6 +31,9 @@ $files = [ordered]@{
 }
 $species = @('cindervane')
 if ($AllDragons) {
+    foreach ($locale in @('en_us', 'zh_cn')) {
+        $copies["$assets/lang/$locale.json"] = "$assets/lang/$locale.json"
+    }
     $nucleusSource = Join-Path (Split-Path $source -Parent) 'saints-dragons-src/common/src/main/java/com/leon/saintsdragons/client/model/block/DraconianNucleusAnimations.java'
     Add-NucleusRig $files $assets $nucleusSource
     Add-CrucibleRig $files $assets (Join-Path (Split-Path $source -Parent) 'saints-dragons-src/common/src/main')
@@ -127,6 +130,8 @@ foreach ($name in $species) {
     if ($name -in @('cindervane','atroxiia','stegonaut')) {
         $rig.mounted_inventory = $true
     }
+    if ($name -eq 'raevyx') { $rig.report_bone = 'beamBone' }
+    if ($name -eq 'volitans') { $rig.report_bone = 'breathBone' }
     if ($name -eq 'cindervane') {
         # The stock body display is 1.85x and sits 1.15 blocks above the feet.
         $rig.scale = 1.0 / 1.85

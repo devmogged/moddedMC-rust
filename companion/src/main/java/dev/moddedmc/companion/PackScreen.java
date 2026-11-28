@@ -3,11 +3,14 @@ package dev.moddedmc.companion;
 import java.nio.charset.StandardCharsets;
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.Comparator;
 import dev.moddedmc.companion.rig.DisplayRigs;
 import dev.moddedmc.companion.rig.GuiRigState;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -19,6 +22,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffectUtil;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -150,6 +156,49 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
             String label = Integer.toString(Math.round(value));
             graphics.text(font, label, leftPos + vital.valueX() - font.width(label), y, 0xff000000, false);
         }
+        extractEffects(graphics, living, mx, my);
+    }
+
+    private void extractEffects(GuiGraphicsExtractor graphics, LivingEntity living, int mx, int my) {
+        var effects = new ArrayList<>(living.getActiveEffects());
+        // The released Ivy inventory also displays the two passive binder effects
+        // before the next server aura refresh, with no duration for synthetic icons.
+        if (hasBoundBinder()) {
+            for (var effect : java.util.List.of(MobEffects.RESISTANCE, MobEffects.ABSORPTION)) {
+                if (effects.stream().noneMatch(instance -> instance.getEffect().equals(effect)))
+                    effects.add(new MobEffectInstance(effect, 0, 0, false, false, false));
+            }
+        }
+        effects.sort(Comparator.comparing(effect -> effect.getEffect().value().getDescriptionId()));
+        int x = leftPos - 18 - 24, y = topPos + 7;
+        for (var effect : effects) {
+            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, Hud.getMobEffectSprite(effect.getEffect()), x, y, 18, 18);
+            if (mx >= x && mx < x + 18 && my >= y && my < y + 18) {
+                Component name = effect.getEffect().value().getDisplayName();
+                if (effect.getAmplifier() > 0) name = Component.translatable("potion.withAmplifier", name,
+                        Component.translatable("potion.potency." + effect.getAmplifier()));
+                var lines = new ArrayList<Component>();
+                lines.add(name);
+                if (effect.getDuration() > 0)
+                    lines.add(MobEffectUtil.formatDuration(effect, 1f, minecraft.level.tickRateManager().tickrate()));
+                graphics.setComponentTooltipForNextFrame(font, lines, mx, my);
+            }
+            y += 22;
+        }
+    }
+
+    private boolean hasBoundBinder() {
+        var binder = Identifier.parse("saintsdragons:stegonaut_binder");
+        for (int slot = 0; slot < layout.containerSlots(); slot++) {
+            var stack = menu.getSlot(slot).getItem();
+            if (!binder.equals(stack.get(DataComponents.ITEM_MODEL))) continue;
+            var custom = stack.get(DataComponents.CUSTOM_DATA);
+            if (custom == null) continue;
+            var data = custom.copyTag();
+            if (data.getBooleanOr("IsBound", false) && data.getIntArray("BoundDragonUUID")
+                    .isPresent() && data.getIntArray("BoundDragonUUID").get().length == 4) return true;
+        }
+        return false;
     }
 
     private float armor() {

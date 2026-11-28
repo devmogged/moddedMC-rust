@@ -1012,7 +1012,7 @@ fn tick_attack(
                 state.finish(!view.on_ground);
                 return;
             };
-            let from = center(mob).unwrap_or(view.position);
+            let from = beam_fallback(view.position, state.direction);
             let aerial = !view.on_ground;
             let horizontal_gap = (target.position[0] - view.position[0])
                 .hypot(target.position[2] - view.position[2])
@@ -1483,27 +1483,34 @@ fn clipped_beam(world: World<'_>, mob: Entity<'_>, from: [f64; 3], dir: [f64; 3]
     endpoint(lo)
 }
 
-fn rider_beam(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &State) {
-    let Some(entities) = ENTITIES.get() else {
-        return;
-    };
-    // Released computeBeamStartFallback, using rider aim because animated bone locators
-    // and the dragon's interpolated pitch are not exposed by the host.
-    let dir = state.direction;
+/// Raevyx.computeBeamStartFallback, with the combat aim as head rotation.
+fn beam_fallback(position: [f64; 3], dir: [f64; 3]) -> [f64; 3] {
     let yaw = (-dir[0]).atan2(dir[2]);
-    let pitch = (-dir[1]).asin();
+    let pitch = (-dir[1]).clamp(-1.0, 1.0).asin();
     let (sin, cos) = pitch.sin_cos();
     let (u, f, r) = (47.26875 / 16.0, 98.75 / 16.0, -0.5 / 16.0);
     let up = u * cos - f * sin;
     let forward = u * sin + f * cos;
-    let from = flight::add(
-        view.position,
+    flight::add(
+        position,
         [
             r * yaw.cos() - forward * yaw.sin(),
             up,
             r * yaw.sin() + forward * yaw.cos(),
         ],
-    );
+    )
+}
+
+fn rider_beam(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &State) {
+    let Some(entities) = ENTITIES.get() else {
+        return;
+    };
+    let dir = state.direction;
+    let fallback = beam_fallback(view.position, dir);
+    let from = taming::owner(mob)
+        .and_then(|owner| MOBS.get()?.rig_bone_position(mob, "beamBone", Some(&owner)))
+        .filter(|point| distance(*point, fallback) <= 3.0)
+        .unwrap_or(fallback);
     let to = clipped_beam(world, mob, from, dir);
     let radius = 1.2;
     beam_wires(world, mob, from, to, radius);

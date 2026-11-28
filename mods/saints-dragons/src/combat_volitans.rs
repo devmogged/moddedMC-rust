@@ -764,6 +764,28 @@ fn aim(mob: Entity<'_>, view: EntityView) -> [f64; 3] {
     let height = mob.body().map_or(1.5, |b| (b.max[1] - b.min[1]) * 0.7);
     add(view.position, [-yaw.sin() * 1.8, height, yaw.cos() * 1.8])
 }
+/// Volitans.computeBreathOriginFallback; use an animated locator for the
+/// controlling owner when its report is fresh and near the expected mouth.
+fn breath_origin(mob: Entity<'_>, view: EntityView, yaw: f32, pitch: f32) -> [f64; 3] {
+    let (width, height) = mob.body().map_or((2.4, 2.1), |b| {
+        (b.max[0] - b.min[0], b.max[1] - b.min[1])
+    });
+    let (sy, cy) = (-f64::from(yaw).to_radians()).sin_cos();
+    let (sp, cp) = f64::from(pitch).to_radians().sin_cos();
+    let (up, forward) = (height * 0.72, width * 0.75);
+    let (y, z) = (up * cp - forward * sp, up * sp + forward * cp);
+    let fallback = add(view.position, [-z * sy, y, z * cy]);
+    crate::taming::owner(mob)
+        .and_then(|owner| {
+            let mobs = MOBS.get()?;
+            if mobs.passengers(mob).is_empty() {
+                return None;
+            }
+            mobs.rig_bone_position(mob, "breathBone", Some(&owner))
+        })
+        .filter(|point| length_squared(offset(*point, fallback)) <= 9.0)
+        .unwrap_or(fallback)
+}
 fn face(mob: Entity<'_>, target: [f64; 3], view: EntityView) {
     let [x, _, z] = offset(target, view.position);
     if x.hypot(z) > 0.001 {
@@ -1127,7 +1149,7 @@ fn run_action(
                 save(mob, &s);
                 if let Some(center) = learning::predict(mob, 1.0, 2.0) {
                     a.learning_firing += 1;
-                    let origin = aim(mob, v);
+                    let origin = breath_origin(mob, v, v.head_yaw, v.pitch);
                     rt.shots.push(Shot {
                         kind: if a.poison {
                             ShotKind::Poison
@@ -1720,7 +1742,7 @@ fn run_rider_action(
                         } else {
                             ShotKind::Water
                         },
-                        pos: aim(mob, v),
+                        pos: breath_origin(mob, v, look.yaw, look.pitch),
                         velocity: direction.map(|x| x * 1.6),
                         age: 0,
                         display: None,
