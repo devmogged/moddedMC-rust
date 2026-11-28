@@ -225,6 +225,7 @@ pub enum MobsExtension {
     ProjectileImpacts,
     EffectProjectiles,
     BeamWires,
+    MultipartRegions,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -559,6 +560,10 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, power_beam_wires),
                 "moddedmc:mobs.beam_wires",
             ),
+            MobsExtension::MultipartRegions => (
+                std::mem::offset_of!(abi::MobsV1, set_multipart_regions),
+                "moddedmc:mobs.multipart_regions",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -821,6 +826,15 @@ impl Mobs {
                 wires.len(),
             )
         }
+    }
+
+    /// Replace origin-relative world-axis-aligned melee regions. Empty restores vanilla targeting.
+    pub fn set_multipart_regions(self, mob: Entity<'_>, regions: &[abi::MultipartRegion]) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobsV1, set_multipart_regions)) else {
+            return false;
+        };
+        // SAFETY: the mob and slice are borrowed for this synchronous call.
+        unsafe { ((&raw const (*api).set_multipart_regions).read())(mob.raw(), regions.as_ptr(), regions.len()) }
     }
 
     /// Apply damage using separate direct and causing source entities.
