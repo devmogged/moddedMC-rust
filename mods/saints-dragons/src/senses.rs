@@ -754,7 +754,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                     .filter(|t| source_uuid.is_some() && t.source == source_uuid)
                 {
                     track.at = at;
-                    track.confidence = track.confidence.max(c);
+                    track.confidence = (track.confidence * 0.65).max(c);
                     if !track.hostile {
                         track.expires = now + 240;
                     }
@@ -930,7 +930,18 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         .min_by(|a, b| a.2.total_cmp(&b.2));
     if let Some((uuid, at, d, hostile)) = candidate {
         let fraction = (d / horizontal).clamp(0.0, 1.0);
-        let assess_until = now + 24 + ai::random(13);
+        let assessment = if crate::swim_route::wet(world, view.position) {
+            0
+        } else {
+            match name {
+                "atroxiia" | "varasuchus" => 70,
+                "ignivorus" => 120,
+                "raevyx" => 129,
+                "volitans" => 90,
+                _ => 24 + ai::random(13),
+            }
+        };
+        let assess_until = now + assessment;
         memory(mob.id(), |m| {
             m.scent_next = assess_until + 240 + ai::random(161);
             let at = uncertain(at, 1.5 + fraction * 4.5);
@@ -947,6 +958,14 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             });
         });
     }
+}
+
+pub(crate) fn assessment_clip(mob: Entity<'_>, name: &str) -> Option<&'static str> {
+    (matches!(name, "atroxiia" | "varasuchus" | "ignivorus" | "raevyx" | "volitans")
+        && free(mob)
+        && MOB_AI.get().is_some_and(|ai| ai.target(mob).is_none())
+        && memory(mob.id(), |m| m.track.is_some_and(|t| tick_count() < t.assess_until)))
+        .then_some("investigating")
 }
 
 pub fn investigate(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -1039,8 +1058,17 @@ fn dangerous_fall(world: World<'_>, player: Entity<'_>) -> bool {
         ) else {
             return false;
         };
-        if block.is_some() {
-            return step >= 20;
+        if let Some(block) = block {
+            let Some(shapes) = world.collision_shape(block) else { return false };
+            let top = shapes.iter().filter(|shape| {
+                let local_x = x - f64::from(block.x);
+                let local_z = z - f64::from(block.z);
+                (shape.min[0]..=shape.max[0]).contains(&local_x)
+                    && (shape.min[2]..=shape.max[2]).contains(&local_z)
+            }).map(|shape| f64::from(block.y) + shape.max[1])
+              .filter(|top| *top <= y)
+              .max_by(f64::total_cmp);
+            return top.is_some_and(|top| y - top >= 20.0);
         }
     }
     true
@@ -1064,8 +1092,12 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             m.intercept = None;
         });
         if mobs.passengers(mob).is_empty() {
+            if !view.on_ground {
+                flight::released(mob);
+            }
             mobs.set_no_gravity(mob, false);
         }
+        crate::flight_route::forget(mob.id());
         return false;
     }
     let Some(owner) = taming::owner(mob) else {
@@ -1128,16 +1160,15 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 });
                 roost::wake(mob, true, 400);
                 ai.stop(mob);
+                crate::flight_route::forget(mob.id());
                 mobs.set_no_gravity(mob, true);
             } else if phase == goal_phase::TICK && state.falling {
                 let (Some(body), Some(rider)) = (mob.body(), player.body()) else {
                     return false;
                 };
                 let margin = [horizontal, vertical, horizontal];
-                let intersects = (0..3).all(|i| {
-                    body.max[i] + margin[i] >= rider.min[i]
-                        && body.min[i] - margin[i] <= rider.max[i]
-                });
+                let intersects = swept_catch(body.min, body.max, rider.min, rider.max,
+                    std::array::from_fn(|i| state.movement[i] - view.motion[i]), margin);
                 if intersects
                     && world
                         .raycast(view.position, p.position, Some(mob.id()))
@@ -1203,6 +1234,27 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         })
         .unwrap_or(false)
+}
+
+/// Slab intersection of the relative one-tick sweep against the inflated dragon box.
+fn swept_catch(min: [f64; 3], max: [f64; 3], rider_min: [f64; 3], rider_max: [f64; 3],
+    relative: [f64; 3], margin: [f64; 3]) -> bool {
+    let mut entry: f64 = 0.0;
+    let mut exit: f64 = 1.0;
+    for i in 0..3 {
+        let low = min[i] - margin[i] - rider_max[i];
+        let high = max[i] + margin[i] - rider_min[i];
+        if relative[i].abs() < 1e-9 {
+            if low > 0.0 || high < 0.0 { return false; }
+        } else {
+            let a = low / relative[i];
+            let b = high / relative[i];
+            entry = entry.max(a.min(b));
+            exit = exit.min(a.max(b));
+            if entry > exit { return false; }
+        }
+    }
+    true
 }
 
 #[cfg(test)]
