@@ -16,8 +16,8 @@ use pumpkin_core::{
         BlockBehaviour, BlockHitResult, CanPlaceAtArgs, CanUpdateAtArgs, EmitsRedstonePowerArgs,
         ExplodeArgs, GetComparatorOutputArgs, GetRedstonePowerArgs, GetStateForNeighborUpdateArgs,
         ItemInputArgs, ItemOutputArgs, NormalUseArgs, OnEntityCollisionArgs, OnNeighborUpdateArgs,
-        OnPlaceArgs, PathComputationType, PlayerPlacedArgs, PlayerWillDestroyArgs, RandomTickArgs,
-        UseWithItemArgs,
+        OnPlaceArgs, OnScheduledTickArgs, PathComputationType, PlacedArgs, PlayerPlacedArgs,
+        PlayerWillDestroyArgs, RandomTickArgs, UseWithItemArgs,
         blocks::{
             iron_bars::IronBarsBlock,
             ladder::LadderBlock,
@@ -71,8 +71,8 @@ use pumpkin_world::world::BlockFlags;
 use uuid::Uuid;
 
 use crate::{
-    MAX_STATE_BYTES, content_pack, content_panes, content_walls, interaction, load_mods, lock,
-    native,
+    MAX_STATE_BYTES, content_doors, content_pack, content_panes, content_walls, interaction,
+    load_mods, lock, native,
 };
 
 const MAX_STATES_PER_BLOCK: usize = 1_024;
@@ -497,6 +497,7 @@ struct RuntimeBlock {
     ladder: bool,
     scaffolding: bool,
     trapdoor: bool,
+    sliding_door: bool,
     weathering: bool,
     placement: Option<abi::ContentPlacement>,
     random_tick: Option<abi::ContentRandomTick>,
@@ -1479,6 +1480,9 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     let mut pane_carriers = content_panes::CARRIERS.into_iter();
     let mut ladder_carriers = crate::content_ladders::CARRIERS.into_iter();
     let mut scaffolding_carriers = crate::content_ladders::CARRIERS.into_iter();
+    let mut door_carriers = content_doors::CARRIERS
+        .into_iter()
+        .flat_map(|blocks| [(false, blocks), (true, blocks)]);
     let mut trapdoor_carriers = [false, true].into_iter();
     let mut slab_carriers = crate::content_slab::CARRIERS.into_iter();
     let mut straight_carriers = crate::content_stairs::STRAIGHT_CARRIERS.into_iter();
@@ -1514,6 +1518,15 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             } else {
                 None
             };
+        let door_carrier = if content_doors::has_sliding_door_shape(&block.states) {
+            Some(
+                door_carriers
+                    .next()
+                    .ok_or_else(|| io::Error::other("custom door carrier slots exhausted"))?,
+            )
+        } else {
+            None
+        };
         let trapdoor_carrier = if crate::content_trapdoors::has_trapdoor_shape(&block.states) {
             Some(
                 trapdoor_carriers
@@ -1556,6 +1569,8 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                     crate::content_scaffolding::allocate(state.physical.id, carrier);
                 visual.scaffolding = Some(bottom);
                 (carrier, replacement)
+            } else if let Some((slot, blocks)) = door_carrier {
+                content_doors::allocate(state, slot, blocks)
             } else if let Some(carrier) = trapdoor_carrier {
                 visual.trapdoor = true;
                 crate::content_trapdoors::allocate(state.physical.id, carrier)
@@ -1784,6 +1799,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 ladder: crate::content_ladders::has_ladder_shape(&block.states),
                 scaffolding: crate::content_scaffolding::has_scaffolding_shape(&block.states),
                 trapdoor: crate::content_trapdoors::has_trapdoor_shape(&block.states),
+                sliding_door: content_doors::has_sliding_door_shape(&block.states),
                 weathering: matches!(block.copper_stage, Some(0..=2)),
                 wall: content_walls::has_wall_shape(&block.states),
                 pane: content_panes::has_pane_shape(&block.states),
@@ -1946,6 +1962,9 @@ impl BlockBehaviour for Behaviour {
             Some(block) if block.stairs => StairBlock.is_pathfindable(state, computation),
             Some(block) if block.wall => WallBlock.is_pathfindable(state, computation),
             Some(block) if block.pane => IronBarsBlock.is_pathfindable(state, computation),
+            Some(block) if block.sliding_door => {
+                content_doors::is_pathfindable(state.id, computation)
+            }
             Some(block) if block.trapdoor => {
                 crate::content_trapdoors::is_pathfindable(state, computation)
             }
@@ -2070,6 +2089,9 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn can_place_at(&self, args: CanPlaceAtArgs<'_>) -> bool {
+        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+            return content_doors::can_place_at(&args);
+        }
         if runtime_block(args.block.id).is_some_and(|block| block.ladder) {
             return LadderBlock.can_place_at(args);
         }
@@ -2108,6 +2130,9 @@ impl BlockBehaviour for Behaviour {
         if block.scaffolding {
             return crate::content_scaffolding::neighbor_update(args);
         }
+        if block.sliding_door {
+            return content_doors::neighbor_shape(&args);
+        }
         if block.trapdoor {
             return crate::content_trapdoors::neighbor_shape(&args);
         }
@@ -2124,6 +2149,9 @@ impl BlockBehaviour for Behaviour {
         else {
             return default;
         };
+        if block.sliding_door {
+            return content_doors::on_place(&args);
+        }
         let Some(callback) = block.placement else {
             if block.scaffolding {
                 return crate::content_scaffolding::on_place(args);
@@ -2172,7 +2200,22 @@ impl BlockBehaviour for Behaviour {
             })
     }
 
+    fn placed(&self, args: PlacedArgs<'_>) {
+        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+            content_doors::placed(&args);
+        }
+    }
+
+    fn on_scheduled_tick(&self, args: OnScheduledTickArgs<'_>) {
+        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+            content_doors::scheduled_tick(&args);
+        }
+    }
+
     fn player_placed(&self, args: PlayerPlacedArgs<'_>) {
+        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+            content_doors::player_placed(&args);
+        }
         let Some(runtime) = RUNTIME.get() else { return };
         let Some(callback) = runtime
             .blocks
@@ -2234,6 +2277,9 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn player_will_destroy(&self, args: PlayerWillDestroyArgs<'_>) {
+        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+            content_doors::player_will_destroy(&args);
+        }
         let Some(callback) = RUNTIME.get().and_then(|runtime| {
             let owner = runtime.blocks.get(&args.block.id.as_u16())?.owner;
             runtime.player_will_destroy.get(&owner).copied()
@@ -2281,7 +2327,16 @@ impl BlockBehaviour for Behaviour {
         }
     }
 
+    fn set_door_open(&self, world: &Arc<World>, pos: &BlockPos, block: &Block, open: bool) {
+        if runtime_block(block.id).is_some_and(|block| block.sliding_door) {
+            content_doors::set_open(world, *pos, block, open);
+        }
+    }
+
     fn normal_use(&self, args: NormalUseArgs<'_>) -> BlockActionResult {
+        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+            return content_doors::normal_use(&args);
+        }
         if runtime_block(args.block.id).is_some_and(|block| block.trapdoor) {
             return crate::content_trapdoors::normal_use(&args);
         }
@@ -2307,12 +2362,18 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn explode(&self, args: ExplodeArgs<'_>) {
+        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+            content_doors::explode(&args);
+        }
         if runtime_block(args.block.id).is_some_and(|block| block.trapdoor) {
             crate::content_trapdoors::explode(&args);
         }
     }
 
     fn on_neighbor_update(&self, args: OnNeighborUpdateArgs<'_>) {
+        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+            content_doors::neighbor_update(&args);
+        }
         if runtime_block(args.block.id).is_some_and(|block| block.trapdoor) {
             crate::content_trapdoors::neighbor_update(&args);
         }

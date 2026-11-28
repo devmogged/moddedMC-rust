@@ -1,0 +1,975 @@
+//! Released ElectricWireItem, ElectricalConnectorBlock and connector NBT.
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex, OnceLock, PoisonError},
+};
+
+use crate::street_light::StreetLight;
+use fastnbt::Value;
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    content::{
+        self, Block, BlockMaterial, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State,
+        World, WorldExtension,
+    },
+    effects::{self, Effects},
+    entities,
+    interaction::{
+        self, BlockUseResult, Interaction, InteractionExtension, UseBlock, UseItem, UseOnBlock,
+        UseResult,
+    },
+    items::{Item, Items},
+    stacks::{self, ItemStacks},
+};
+
+const ID: &str = "create_new_age:electrical_connector";
+const LIGHT: &str = "create_new_age:street_light";
+// Host shapes are in integer sixteenths; half-sixteenth boundaries are
+// conservatively rounded outward.
+const LIGHT_SHAPE: [ShapeBox; 5] = [
+    ShapeBox {
+        min: [4, 14, 4],
+        max: [12, 16, 12],
+    },
+    ShapeBox {
+        min: [2, 12, 2],
+        max: [14, 14, 14],
+    },
+    ShapeBox {
+        min: [3, 6, 3],
+        max: [13, 12, 13],
+    },
+    ShapeBox {
+        min: [4, 2, 4],
+        max: [12, 6, 12],
+    },
+    ShapeBox {
+        min: [5, 0, 5],
+        max: [11, 2, 11],
+    },
+];
+const MAX_LENGTH: i32 = 16;
+const DIRECTIONS: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
+const ROTATIONS: [(i16, i16); 6] = [(180, 0), (0, 0), (90, 0), (90, 180), (90, 270), (90, 90)];
+const SHAPES: [[ShapeBox; 1]; 6] = [
+    [ShapeBox {
+        min: [4, 6, 4],
+        max: [12, 16, 12],
+    }],
+    [ShapeBox {
+        min: [4, 0, 4],
+        max: [12, 10, 12],
+    }],
+    [ShapeBox {
+        min: [4, 4, 6],
+        max: [12, 12, 16],
+    }],
+    [ShapeBox {
+        min: [4, 4, 0],
+        max: [12, 12, 10],
+    }],
+    [ShapeBox {
+        min: [6, 4, 4],
+        max: [16, 12, 12],
+    }],
+    [ShapeBox {
+        min: [0, 4, 4],
+        max: [10, 12, 12],
+    }],
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WireType {
+    Copper,
+    Iron,
+    Gold,
+    Diamond,
+}
+
+impl WireType {
+    const ALL: [Self; 4] = [Self::Copper, Self::Iron, Self::Gold, Self::Diamond];
+
+    pub const fn item(self) -> &'static str {
+        match self {
+            Self::Copper => "create_new_age:copper_wire",
+            Self::Iron => "create_new_age:overcharged_iron_wire",
+            Self::Gold => "create_new_age:overcharged_golden_wire",
+            Self::Diamond => "create_new_age:overcharged_diamond_wire",
+        }
+    }
+
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Copper => "Copper Wire",
+            Self::Iron => "Overcharged Iron Wire",
+            Self::Gold => "Overcharged Golden Wire",
+            Self::Diamond => "Overcharged Diamond Wire",
+        }
+    }
+
+    const fn nbt_name(self) -> &'static str {
+        match self {
+            Self::Copper => "COPPER",
+            Self::Iron => "OVERCHARGED_IRON",
+            Self::Gold => "OVERCHARGED_GOLD",
+            Self::Diamond => "OVERCHARGED_DIAMOND",
+        }
+    }
+
+    pub fn conductivity(self, multiplier: f64) -> i64 {
+        let base = match self {
+            Self::Copper => 1024,
+            Self::Iron => 2048,
+            Self::Gold => 4096,
+            Self::Diamond => 8192,
+        };
+        (f64::from(base) * multiplier) as i64
+    }
+
+    fn from_item(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|wire| wire.item() == id)
+    }
+}
+
+type Tag = HashMap<String, Value>;
+type Links = HashMap<Pos, WireType>;
+static CONTENT: OnceLock<Content> = OnceLock::new();
+static INTERACTION: OnceLock<Interaction> = OnceLock::new();
+static STACKS: OnceLock<ItemStacks> = OnceLock::new();
+static EFFECTS: OnceLock<Effects> = OnceLock::new();
+static LINK_MUTATION: Mutex<()> = Mutex::new(());
+static NETWORKS: LazyLock<Mutex<HashMap<usize, crate::topology::Topology>>> =
+    LazyLock::new(Mutex::default);
+type Lights = HashMap<Pos, StreetLight>;
+static LIGHTS: LazyLock<Mutex<HashMap<usize, Lights>>> = LazyLock::new(Mutex::default);
+type Removal = (Pos, Links);
+static REMOVED: LazyLock<Mutex<HashMap<usize, Vec<Removal>>>> = LazyLock::new(Mutex::default);
+
+fn sync_network(world: World<'_>, position: Pos, links: Option<Links>) {
+    NETWORKS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry(world.id())
+        .or_insert_with(|| crate::topology::Topology::new(24, 1.0))
+        .sync(position, links);
+}
+
+pub fn require() -> Result<(), InterfaceUnavailable> {
+    let content = content::require()?;
+    content.require_extension(WorldExtension::DescribeState)?;
+    content.require_extension(WorldExtension::ContentEntityTransaction)?;
+    content.require_extension(WorldExtension::ContentEntityReplacement)?;
+    content.require_block_material()?;
+    content.require_replaced()?;
+    let interaction = interaction::require()?;
+    interaction.require_extension(InteractionExtension::BlockUse)?;
+    interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
+    entities::require()?;
+    let _ = CONTENT.set(content);
+    let _ = INTERACTION.set(interaction);
+    let _ = STACKS.set(stacks::require()?);
+    let _ = EFFECTS.set(effects::require()?);
+    Ok(())
+}
+
+pub fn register(
+    items: Items,
+    content: Content,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    for wire in WireType::ALL {
+        let model = format!(
+            "create_new_age:item/{}",
+            wire.item().split_once(':').unwrap().1
+        );
+        items.add_item(
+            registry,
+            &Item {
+                id: wire.item(),
+                display_name: wire.name(),
+                carrier: "minecraft:string",
+                model: &model,
+            },
+        )?;
+    }
+    let properties: Vec<_> = DIRECTIONS
+        .into_iter()
+        .flat_map(|face| ["inert", "pull"].map(move |mode| format!("facing={face},mode={mode}")))
+        .collect();
+    let states: Vec<_> = properties
+        .iter()
+        .enumerate()
+        .map(|(i, properties)| {
+            let face = i / 2;
+            let (x, y) = ROTATIONS[face];
+            State {
+                properties,
+                physical: "minecraft:stone",
+                model: if i % 2 == 0 {
+                    "create_new_age:block/electrical_connector/inert"
+                } else {
+                    "create_new_age:block/electrical_connector/pull"
+                },
+                rotating_model: "",
+                x,
+                y,
+                orientation: [0., 0., 0., 1.],
+                shape: &SHAPES[face],
+            }
+        })
+        .collect();
+    content.add_block(
+        registry,
+        &Block {
+            id: ID,
+            display_name: "Electrical Connector",
+            entity: ID,
+            item_model: "create_new_age:item/electrical_connector",
+            states: &states,
+        },
+        Some(placement),
+    )?;
+    content.set_block_material(
+        registry,
+        ID,
+        &BlockMaterial {
+            template: "minecraft:stone",
+            hardness: Some(0.4),
+            map_color: None,
+        },
+    )?;
+    let light_properties: Vec<_> = (0..=15)
+        .flat_map(|level| {
+            ["inert", "pull"].map(move |mode| format!("light_level={level},mode={mode}"))
+        })
+        .collect();
+    let light_physical: Vec<_> = (0..=15)
+        .map(|level| format!("minecraft:light[level={level},waterlogged=false]"))
+        .collect();
+    let light_states: Vec<_> = light_properties
+        .iter()
+        .enumerate()
+        .map(|(i, properties)| {
+            let level = i / 2;
+            State {
+                properties,
+                physical: &light_physical[level],
+                model: match level {
+                    0 => "create_new_age:street_light/unlit",
+                    1..=5 => "create_new_age:street_light/lit_5",
+                    6..=10 => "create_new_age:street_light/lit_10",
+                    _ => "create_new_age:street_light/lit_15",
+                },
+                rotating_model: "",
+                x: 0,
+                y: 0,
+                orientation: [0., 0., 0., 1.],
+                shape: &LIGHT_SHAPE,
+            }
+        })
+        .collect();
+    content.add_block(
+        registry,
+        &Block {
+            id: LIGHT,
+            display_name: "Street Light",
+            entity: LIGHT,
+            item_model: "create_new_age:item/street_light",
+            states: &light_states,
+        },
+        None,
+    )?;
+    content.set_block_material(
+        registry,
+        LIGHT,
+        &BlockMaterial {
+            template: "minecraft:redstone_lamp",
+            hardness: None,
+            map_color: None,
+        },
+    )?;
+    for (wire, physical) in WireType::ALL.into_iter().zip([
+        "minecraft:copper_block",
+        "minecraft:iron_block",
+        "minecraft:gold_block",
+        "minecraft:diamond_block",
+    ]) {
+        let id = format!("{}_block", wire.item());
+        let name = format!("{} Block", wire.name());
+        let path = id.split_once(':').unwrap().1;
+        let model = format!("create_new_age:block/{path}");
+        let item_model = format!("create_new_age:item/{path}");
+        let states =
+            [("axis=y", 0, 0), ("axis=x", 90, 90), ("axis=z", 90, 0)].map(|(properties, x, y)| {
+                State {
+                    properties,
+                    physical,
+                    model: &model,
+                    rotating_model: "",
+                    x,
+                    y,
+                    orientation: [0., 0., 0., 1.],
+                    shape: &[],
+                }
+            });
+        content.add_block(
+            registry,
+            &Block {
+                id: &id,
+                display_name: &name,
+                entity: "",
+                item_model: &item_model,
+                states: &states,
+            },
+            Some(placement),
+        )?;
+    }
+    crate::lamp_post::register(content, registry, placement)?;
+    let interaction = INTERACTION
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?;
+    interaction.on_use_on_block(registry, use_wire)?;
+    interaction.on_use_item(registry, use_air)?;
+    interaction.on_use_block(registry, wrench)?;
+    content.on_replaced(registry, replaced)?;
+    content.on_tick(registry, tick)?;
+    Ok(())
+}
+
+fn placement(context: Placement<'_>) -> Option<u32> {
+    let content = *CONTENT.get()?;
+    if crate::lamp_post::is_post(content, context.state) {
+        return crate::lamp_post::place(content, context);
+    }
+    if !is_connector(context.state) {
+        return wire_block_placement(context);
+    }
+    // DirectionalBlock uses the opposite of the nearest looking direction.
+    let yaw = context.yaw.to_radians();
+    let pitch = context.pitch.to_radians();
+    let (x, y, z) = (
+        yaw.sin() * pitch.cos(),
+        pitch.sin(),
+        -yaw.cos() * pitch.cos(),
+    );
+    let facing = if x.abs() > z.abs() && x.abs() > y.abs() {
+        if x > 0.0 { "east" } else { "west" }
+    } else if z.abs() > y.abs() {
+        if z > 0.0 { "south" } else { "north" }
+    } else if y > 0.0 {
+        "up"
+    } else {
+        "down"
+    };
+    CONTENT
+        .get()?
+        .state(&format!("{ID}[facing={facing},mode=inert]"))
+}
+
+fn wire_block_placement(context: Placement<'_>) -> Option<u32> {
+    let content = CONTENT.get()?;
+    let selector = content.describe_state(context.state)?;
+    let id = selector.split_once('[')?.0;
+    let axis = match context.face {
+        0 | 1 => "y",
+        2 | 3 => "z",
+        4 | 5 => "x",
+        _ => return None,
+    };
+    content.state(&format!("{id}[axis={axis}]"))
+}
+
+fn selector(state: u32) -> Option<String> {
+    CONTENT
+        .get()?
+        .describe_state(state)
+        .filter(|s| s.starts_with("create_new_age:electrical_connector["))
+}
+
+fn is_connector(state: u32) -> bool {
+    selector(state).is_some() || light_selector(state).is_some()
+}
+
+fn light_selector(state: u32) -> Option<String> {
+    CONTENT
+        .get()?
+        .describe_state(state)
+        .filter(|s| s.starts_with("create_new_age:street_light["))
+}
+
+fn connector_kind(state: u32) -> Option<&'static str> {
+    if selector(state).is_some() {
+        Some(ID)
+    } else if light_selector(state).is_some() {
+        Some(LIGHT)
+    } else {
+        None
+    }
+}
+
+fn tick_lights(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    let mut worlds = LIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
+    let lights = worlds.entry(world.id()).or_default();
+    for event in events {
+        let is_light = light_selector(event.state).is_some();
+        if event.reason == content::UNLOADED || !is_light {
+            if light_selector(event.previous).is_some() {
+                lights.remove(&event.position);
+            }
+        } else if matches!(
+            event.reason,
+            content::LOADED | content::STATE_CHANGED | content::MOVED_STATE_CHANGED
+        ) {
+            lights
+                .entry(event.position)
+                .or_insert_with(|| StreetLight::new(0, 15));
+        }
+    }
+    lights.retain(|&pos, light| {
+        let Some(snapshot) = world.entity_snapshot(pos) else {
+            return false;
+        };
+        let Some(state) = light_selector(snapshot.state) else {
+            return false;
+        };
+        let Ok(mut tag) = fastnbt::from_bytes::<Tag>(&snapshot.nbt) else {
+            return true;
+        };
+        let stored = match tag.get("energy") {
+            Some(Value::Long(n)) => *n,
+            _ => 0,
+        };
+        let requested = match tag.get("ScrollValue") {
+            Some(Value::Int(n)) => (*n).clamp(0, 15) as u8,
+            _ => 15,
+        };
+        let mut next = light.clone();
+        next.storage.set_stored_energy(stored);
+        next.requested = requested;
+        let level = next.tick(time);
+        let target = level
+            .and_then(|level| {
+                let mode = if state.contains("mode=pull") {
+                    "pull"
+                } else {
+                    "inert"
+                };
+                CONTENT
+                    .get()?
+                    .state(&format!("{LIGHT}[light_level={level},mode={mode}]"))
+            })
+            .unwrap_or(snapshot.state);
+        if stored == next.storage.stored && target == snapshot.state {
+            *light = next;
+            return true;
+        }
+        tag.insert("energy".into(), Value::Long(next.storage.stored));
+        let Ok(bytes) = fastnbt::to_bytes(&tag) else {
+            return true;
+        };
+        let committed = if target == snapshot.state {
+            world.compare_entity(pos, &snapshot, &bytes)
+        } else {
+            world.compare_replace_entity(pos, &snapshot, target, Some(&bytes))
+        };
+        if committed {
+            *light = next;
+        }
+        true
+    });
+}
+
+fn pos_value(pos: Pos) -> Value {
+    Value::List([pos.x, pos.y, pos.z].into_iter().map(Value::Int).collect())
+}
+
+fn parse_pos(value: &Value) -> Option<Pos> {
+    let Value::List(values) = value else {
+        return None;
+    };
+    let [Value::Int(x), Value::Int(y), Value::Int(z)] = values.as_slice() else {
+        return None;
+    };
+    Some(Pos {
+        x: *x,
+        y: *y,
+        z: *z,
+    })
+}
+
+fn read_links(tag: &Tag) -> Option<Links> {
+    let mut links = Links::new();
+    let Some(value) = tag.get("connections") else {
+        return Some(links);
+    };
+    let Value::List(entries) = value else {
+        return None;
+    };
+    for entry in entries {
+        let Value::Compound(entry) = entry else {
+            return None;
+        };
+        let pos = parse_pos(entry.get("position")?)?;
+        let Value::String(name) = entry.get("wire")? else {
+            return None;
+        };
+        let wire = WireType::ALL
+            .into_iter()
+            .find(|wire| wire.nbt_name() == name)?;
+        if links.insert(pos, wire).is_some() {
+            return None;
+        }
+    }
+    Some(links)
+}
+
+fn write_links(tag: &mut Tag, links: &Links) {
+    let mut sorted: Vec<_> = links.iter().collect();
+    sorted.sort_unstable_by_key(|(pos, _)| (pos.x, pos.y, pos.z));
+    tag.insert(
+        "connections".into(),
+        Value::List(
+            sorted
+                .into_iter()
+                .map(|(pos, wire)| {
+                    Value::Compound(HashMap::from([
+                        ("position".into(), pos_value(*pos)),
+                        ("wire".into(), Value::String(wire.nbt_name().into())),
+                    ]))
+                })
+                .collect(),
+        ),
+    );
+}
+
+fn read_binding(data: &[u8]) -> Option<Pos> {
+    let ([x, y, z], []) = data.as_chunks::<4>() else {
+        return None;
+    };
+    Some(Pos {
+        x: i32::from_le_bytes(*x),
+        y: i32::from_le_bytes(*y),
+        z: i32::from_le_bytes(*z),
+    })
+}
+
+fn binding(pos: Pos) -> [u8; 12] {
+    let mut data = [0; 12];
+    for (bytes, value) in data
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip([pos.x, pos.y, pos.z])
+    {
+        bytes.copy_from_slice(&value.to_le_bytes());
+    }
+    data
+}
+
+fn within_length(a: Pos, b: Pos, max: i32) -> bool {
+    let squared: i128 = [(a.x, b.x), (a.y, b.y), (a.z, b.z)]
+        .into_iter()
+        .map(|(a, b)| (i128::from(a) - i128::from(b)).pow(2))
+        .sum();
+    squared <= i128::from(max).pow(2)
+}
+
+fn play(world: World<'_>, pos: Pos, bound: bool) {
+    if let Some(effects) = EFFECTS.get() {
+        effects.play_sound(
+            world,
+            [
+                f64::from(pos.x) + 0.5,
+                f64::from(pos.y) + 0.5,
+                f64::from(pos.z) + 0.5,
+            ],
+            if bound {
+                "minecraft:entity.leash_knot.place"
+            } else {
+                "minecraft:entity.leash_knot.break"
+            },
+            effects::SOUND_PLAYERS,
+            1.,
+            1.,
+        );
+    }
+}
+
+fn use_wire(context: &mut UseOnBlock<'_>) -> UseResult {
+    let Some(wire) = WireType::from_item(context.item) else {
+        return UseResult::Pass;
+    };
+    let world = context.world;
+    let pos = context.position;
+    let _lock = LINK_MUTATION.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(clicked) = world.entity_snapshot(pos).filter(|s| is_connector(s.state)) else {
+        return UseResult::Pass;
+    };
+    let Some(first) = context.stack.data().as_deref().and_then(read_binding) else {
+        if context.stack.set_data(&binding(pos)) {
+            play(world, pos, true);
+            return UseResult::Success;
+        }
+        return UseResult::Fail;
+    };
+    if first == pos {
+        context.stack.set_data(&[]);
+        context.action_bar("Cannot connect a wire to itself");
+        return UseResult::Fail;
+    }
+    if !within_length(first, pos, MAX_LENGTH) {
+        context.action_bar("Wire is too far (maximum 16 blocks)");
+        return UseResult::Fail;
+    }
+    let Ok(mut clicked_tag) = fastnbt::from_bytes::<Tag>(&clicked.nbt) else {
+        return UseResult::Fail;
+    };
+    let Some(mut clicked_links) = read_links(&clicked_tag) else {
+        return UseResult::Fail;
+    };
+    if clicked_links.contains_key(&first) {
+        context.stack.set_data(&[]);
+        context.action_bar("Already connected");
+        return UseResult::Fail;
+    }
+    let Some(source) = world
+        .entity_snapshot(first)
+        .filter(|s| is_connector(s.state))
+    else {
+        return UseResult::Fail;
+    };
+    let Ok(mut source_tag) = fastnbt::from_bytes::<Tag>(&source.nbt) else {
+        return UseResult::Fail;
+    };
+    let Some(mut source_links) = read_links(&source_tag) else {
+        return UseResult::Fail;
+    };
+    if source_links.contains_key(&pos) || context.stack.count() == 0 {
+        return UseResult::Fail;
+    }
+    source_links.insert(pos, wire);
+    clicked_links.insert(first, wire);
+    write_links(&mut source_tag, &source_links);
+    write_links(&mut clicked_tag, &clicked_links);
+    let (Ok(source_bytes), Ok(clicked_bytes)) = (
+        fastnbt::to_bytes(&source_tag),
+        fastnbt::to_bytes(&clicked_tag),
+    ) else {
+        return UseResult::Fail;
+    };
+    if !context.stack.set_data(&[]) {
+        return UseResult::Fail;
+    }
+    if !world.compare_entity(first, &source, &source_bytes) {
+        context.stack.set_data(&binding(first));
+        return UseResult::Fail;
+    }
+    if !world.compare_entity(pos, &clicked, &clicked_bytes) {
+        // Restore only the incarnation we updated. Never overwrite a replacement block.
+        if let Some(current) = world.entity_snapshot(first)
+            && current.incarnation == source.incarnation
+            && fastnbt::from_bytes::<Tag>(&current.nbt)
+                .ok()
+                .and_then(|tag| read_links(&tag))
+                == Some(source_links)
+        {
+            world.compare_entity(first, &current, &source.nbt);
+        }
+        context.stack.set_data(&binding(first));
+        return UseResult::Fail;
+    }
+    if !context.creative {
+        context.stack.shrink(1);
+    }
+    sync_network(world, first, Some(source_links));
+    sync_network(world, pos, Some(clicked_links));
+    play(world, pos, true);
+    context.action_bar("Connected");
+    UseResult::Consume
+}
+
+fn use_air(context: &mut UseItem<'_>) -> UseResult {
+    if WireType::from_item(context.item).is_none()
+        || !context.sneaking()
+        || context
+            .stack
+            .data()
+            .as_deref()
+            .and_then(read_binding)
+            .is_none()
+    {
+        return UseResult::Pass;
+    }
+    if context.stack.set_data(&[]) {
+        if let Some(player) = context.player.and_then(|entity| entity.as_player()) {
+            let pos = player.position();
+            if let Some(effects) = EFFECTS.get() {
+                effects.play_sound(
+                    context.world,
+                    [pos.x, pos.y, pos.z],
+                    "minecraft:entity.leash_knot.break",
+                    effects::SOUND_PLAYERS,
+                    1.,
+                    1.,
+                );
+            }
+            player.action_bar("Wire unbound");
+        }
+        UseResult::Success
+    } else {
+        UseResult::Fail
+    }
+}
+
+fn wrench(context: &mut UseBlock<'_>) -> BlockUseResult {
+    let Some(content) = CONTENT.get().copied() else {
+        return BlockUseResult::Pass;
+    };
+    let post = crate::lamp_post::is_post(content, context.state);
+    let state = selector(context.state);
+    if !post && state.is_none() {
+        return BlockUseResult::Pass;
+    }
+    let Some(stack) = context.stack.read() else {
+        return BlockUseResult::Pass;
+    };
+    let Some(info) = STACKS.get().and_then(|stacks| stacks.info(&stack)) else {
+        return BlockUseResult::Pass;
+    };
+    // The wrench is a Create item; it is not a New Age registration.
+    let Ok(tag) = fastnbt::from_bytes::<Tag>(&stack) else {
+        return BlockUseResult::Pass;
+    };
+    if !matches!(tag.get("id"), Some(Value::String(id)) if id == "create:wrench") || info.count == 0
+    {
+        return BlockUseResult::Pass;
+    }
+    if post {
+        return if crate::lamp_post::wrench(
+            content,
+            context.world,
+            context.position,
+            context.state,
+            context.face,
+        ) {
+            BlockUseResult::Success
+        } else {
+            BlockUseResult::Pass
+        };
+    }
+    let Some(state) = state else {
+        return BlockUseResult::Pass;
+    };
+    let next = if state.contains("mode=inert") {
+        state.replace("mode=inert", "mode=pull")
+    } else {
+        state.replace("mode=pull", "mode=inert")
+    };
+    let Some(state) = CONTENT.get().and_then(|c| c.state(&next)) else {
+        return BlockUseResult::Fail;
+    };
+    if context.world.write(&[BlockUpdate {
+        position: context.position,
+        state,
+        flags: content::UPDATE_ALL,
+    }]) == 1
+    {
+        BlockUseResult::Success
+    } else {
+        BlockUseResult::Fail
+    }
+}
+
+fn replaced(world: World<'_>, event: &ContentEvent) {
+    if !is_connector(event.previous)
+        || connector_kind(event.previous) == connector_kind(event.state)
+        || event.reason == content::MOVED_STATE_CHANGED
+    {
+        return;
+    }
+    let Some(links) = world
+        .entity(event.position)
+        .and_then(|nbt| fastnbt::from_bytes::<Tag>(&nbt).ok())
+        .and_then(|tag| read_links(&tag))
+    else {
+        return;
+    };
+    if !links.is_empty() {
+        REMOVED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(world.id())
+            .or_default()
+            .push((event.position, links));
+    }
+}
+
+fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    if let Some(content) = CONTENT.get().copied() {
+        for event in events {
+            crate::lamp_post::placed(content, world, event);
+        }
+        for event in events {
+            crate::lamp_post::update(content, world, event);
+        }
+    }
+    let removals = REMOVED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&world.id());
+    let _lock = LINK_MUTATION.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(removals) = removals {
+        let mut removed_edges = std::collections::HashSet::new();
+        for (position, links) in removals {
+            sync_network(world, position, None);
+            for (other, wire) in links {
+                let a = (position.x, position.y, position.z);
+                let b = (other.x, other.y, other.z);
+                if !removed_edges.insert(if a <= b { (a, b) } else { (b, a) }) {
+                    continue;
+                }
+                if let Some(snapshot) = world
+                    .entity_snapshot(other)
+                    .filter(|s| is_connector(s.state))
+                {
+                    let Ok(mut tag) = fastnbt::from_bytes::<Tag>(&snapshot.nbt) else {
+                        continue;
+                    };
+                    let Some(mut links) = read_links(&tag) else {
+                        continue;
+                    };
+                    if links.remove(&position) != Some(wire) {
+                        continue;
+                    }
+                    write_links(&mut tag, &links);
+                    if !fastnbt::to_bytes(&tag)
+                        .is_ok_and(|bytes| world.compare_entity(other, &snapshot, &bytes))
+                    {
+                        continue;
+                    }
+                    sync_network(world, other, Some(links));
+                }
+                let stack = HashMap::from([
+                    ("id".to_owned(), Value::String(wire.item().into())),
+                    ("count".to_owned(), Value::Int(1)),
+                ]);
+                if let (Some(stacks), Ok(bytes)) = (STACKS.get(), fastnbt::to_bytes(&stack)) {
+                    stacks.spawn(
+                        world,
+                        [
+                            f64::from(position.x) + 0.5,
+                            f64::from(position.y) + 0.5,
+                            f64::from(position.z) + 0.5,
+                        ],
+                        [0., 0.1, 0.],
+                        &bytes,
+                    );
+                }
+            }
+        }
+    }
+    // A chunk unload removes its nodes from the active electrical graph.
+    // Saved positions remain untouched, so a later load can restore the edge.
+    for event in events {
+        if is_connector(event.previous) && !is_connector(event.state) {
+            sync_network(world, event.position, None);
+            continue;
+        }
+        if !matches!(event.reason, content::LOADED | content::STATE_CHANGED)
+            || !is_connector(event.state)
+        {
+            continue;
+        }
+        let Some(snapshot) = world.entity_snapshot(event.position) else {
+            continue;
+        };
+        let Ok(mut tag) = fastnbt::from_bytes::<Tag>(&snapshot.nbt) else {
+            continue;
+        };
+        let Some(mut links) = read_links(&tag) else {
+            continue;
+        };
+        let before = links.len();
+        links.retain(|pos, _| {
+            let mut state = [content::UNLOADED_STATE];
+            !world.read(&[*pos], &mut state)
+                || state[0] == content::UNLOADED_STATE
+                || is_connector(state[0])
+        });
+        if links.len() != before {
+            write_links(&mut tag, &links);
+            let Ok(bytes) = fastnbt::to_bytes(&tag) else {
+                continue;
+            };
+            if !world.compare_entity(event.position, &snapshot, &bytes) {
+                continue;
+            }
+        }
+        sync_network(world, event.position, Some(links));
+    }
+    if let Some(network) = NETWORKS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_mut(&world.id())
+    {
+        network.tick();
+    }
+    tick_lights(world, time, events);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn release_wire_types_and_inclusive_euclidean_limit() {
+        assert_eq!(
+            WireType::ALL.map(|w| w.conductivity(1.0)),
+            [1024, 2048, 4096, 8192]
+        );
+        assert_eq!(WireType::Copper.conductivity(0.33), 337);
+        let origin = Pos::default();
+        assert!(within_length(origin, Pos { x: 16, y: 0, z: 0 }, 16));
+        assert!(!within_length(origin, Pos { x: 16, y: 1, z: 0 }, 16));
+        assert!(within_length(origin, Pos { x: 9, y: 9, z: 9 }, 16));
+        assert!(!within_length(
+            origin,
+            Pos {
+                x: 10,
+                y: 10,
+                z: 10
+            },
+            16
+        ));
+    }
+
+    #[test]
+    fn connection_nbt_uses_source_keys_and_preserves_unrelated_fields() {
+        let a = Pos {
+            x: -32,
+            y: 64,
+            z: 19,
+        };
+        let b = Pos {
+            x: -30,
+            y: 65,
+            z: 22,
+        };
+        let links = HashMap::from([(a, WireType::Gold), (b, WireType::Diamond)]);
+        let mut tag = HashMap::from([("foreign".into(), Value::Long(71))]);
+        write_links(&mut tag, &links);
+        let roundtrip: Tag = fastnbt::from_bytes(&fastnbt::to_bytes(&tag).unwrap()).unwrap();
+        assert_eq!(roundtrip["foreign"], Value::Long(71));
+        assert_eq!(read_links(&roundtrip), Some(links));
+        let Value::List(entries) = &roundtrip["connections"] else {
+            panic!("not list")
+        };
+        let Value::Compound(entry) = &entries[0] else {
+            panic!("not compound")
+        };
+        assert_eq!(entry["wire"], Value::String("OVERCHARGED_GOLD".into()));
+        assert_eq!(entry["position"], pos_value(a));
+        assert_eq!(read_binding(&binding(a)), Some(a));
+        assert_eq!(read_binding(&[0; 11]), None);
+    }
+}

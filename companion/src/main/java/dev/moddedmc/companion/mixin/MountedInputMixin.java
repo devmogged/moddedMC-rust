@@ -3,7 +3,9 @@ package dev.moddedmc.companion.mixin;
 import dev.moddedmc.companion.BlockDisplayUse;
 import dev.moddedmc.companion.PlayerActions;
 import dev.moddedmc.companion.MultipartTargeting;
+import dev.moddedmc.companion.SlidingDoorShapes;
 import net.minecraft.client.Minecraft;
+import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -13,6 +15,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Minecraft.class)
 abstract class MountedInputMixin {
+    @Inject(method = "pick", at = @At(value = "FIELD", opcode = Opcodes.PUTFIELD,
+            target = "Lnet/minecraft/client/Minecraft;hitResult:Lnet/minecraft/world/phys/HitResult;",
+            shift = At.Shift.AFTER))
+    private void moddedmc$pickExtendedDoor(float partialTick, CallbackInfo ci) {
+        SlidingDoorShapes.pick((Minecraft)(Object)this, partialTick);
+    }
+
     @Inject(method = "startAttack", at = @At("HEAD"), cancellable = true)
     private void moddedmc$attack(CallbackInfoReturnable<Boolean> cir) {
         Minecraft client = (Minecraft) (Object) this;

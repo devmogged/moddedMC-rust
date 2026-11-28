@@ -14,6 +14,7 @@ mod console;
 mod container_loot;
 mod containers;
 mod content;
+mod content_doors;
 mod content_ladders;
 mod content_pack;
 mod content_panes;

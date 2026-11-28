@@ -165,6 +165,8 @@ Built-in mod datapacks can also add world generation features through `data/<nam
 
 To use the vanilla wall placement and neighbor rules, register the complete wall state set with matching vanilla wall physics templates. An opaque wall can use one `*_wall_post` model in every state and leave the rotating model empty. The host generates a multipart item model at `<namespace>:moddedmc/wall/<block_path>` and keeps the matching stock wall state for collision and water. The item model reads the post from custom model data flag 0 and the north, east, south and west arms from strings 0 through 3. The arm values are `none`, `low` and `tall`. A moving contraption can display that same item model with its captured selectors.
 
+To register a two-block sliding door, provide all 64 iron-door physics states twice, with the same facing, half, hinge, open and powered values and an additional boolean `visible`. Start with a closed, unpowered, visible lower half. Use the closed iron template's shape for the closed visible state and register the open shape for the other states. The host places the upper half, updates both halves together, accepts hand use and wind charges, and pairs matching opposing hinges. Use lower-half loot and the `minecraft:doors` block tag for door placement and AI. Waxed copper door wire states carry the model independently of the physical state.
+
 ### Real content tables
 
 | Interface | Function | Contract |
@@ -816,6 +818,30 @@ their consumers' `Mod::start`. Missing or failed providers and cycles skip the a
 mods with an explicit log message. A missing service version also fails `Mod::start`
 without starting the consumer. Mods without dependencies retain existing startup order
 and first-tick registration timing unless they request a pre-world content interface.
+
+### Create kinetics v1
+
+The SDK table `moddedmc_api::services::create_kinetics` is provided by Create.
+Declare the `create` package dependency and call `create_kinetics::require()` in
+`Mod::start`. An add-on registers its own loaded custom block entity with
+`Kinetics::register(world, pos, Drive, restore)`; a generator supplies signed
+world-axis RPM and capacity per absolute RPM, and a consumer supplies stress
+impact per absolute theoretical RPM. Axes are X=0, Y=1, Z=2 and shaft face bits
+are down/up/north/south/west/east. A motor with a single east shaft uses bit 5;
+a through-X shaft uses bits 4 and 5. Only faces along the declared axis are valid.
+The provider uses Create's ordinary rotation propagation, gearing and stress
+network, so effective RPM becomes zero during overstress while theoretical RPM
+remains available in `Reading`. `shaft_faces` supplies the connection mask for
+placement logic, even when a native Create block is stopped.
+
+Call `register` on placement (`restore=false`) or load (`restore=true`), `update`
+when speed, capacity or impact changes, `remove` when a block is physically
+removed and `unload` for chunk unload. Call remove then register for shaft geometry
+changes. These calls are synchronous world-tick operations, not reentrant
+callbacks from a Create-triggered world mutation. Initial attachment happens
+on Create's next tick. The provider persists its own `CreateKinetics` compound
+using the entity identity and guarded NBT update; consumers must preserve that
+compound when saving their own fields. No host ABI table changes are needed.
 Providers needed by an addon register eagerly before worlds load.
 
 Only explicit dependencies on native `.mmc`/other discovered mod IDs are supported;

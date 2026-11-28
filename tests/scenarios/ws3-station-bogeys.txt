@@ -113,9 +113,12 @@ expect ^\[bot\] expect entity ok minecraft:item_display near 2450.5 101.5 2449.5
 cmd loot spawn 2450 102 2449 mine 2450 101 2449
 wait 0.5
 expect Dropped 1 .*Train Casing
-cmd item replace entity tester weapon.mainhand with minecraft:air
 cmd tp tester 2451.5 101 2451.5 180 35
-wait 0.75
+await 5 \[bot\] teleported to .*2451\.5.*2451\.5
+# Keep the casing and displaced stone drops from refilling the hand during this check.
+cmd kill @e[type=minecraft:item,x=2451,y=101,z=2450,distance=..8]
+cmd item replace entity tester weapon.mainhand with minecraft:air
+await 5 Replaced a slot on tester with \[Air\]
 bot use 2451 100 2450
 wait 0.5
 cmd station 2451 100 2450

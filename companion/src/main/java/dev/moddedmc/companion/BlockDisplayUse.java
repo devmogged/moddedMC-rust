@@ -59,7 +59,7 @@ public final class BlockDisplayUse {
                 selected = display;
             }
         }
-        if (selected == null || !Companion.isServerTrapdoor(selected.blockRenderState().blockState())) return false;
+        if (selected == null || !Companion.isDisplayDoor(selected.blockRenderState().blockState())) return false;
         connection.send(new ServerboundCustomPayloadPacket(new Packet(selected.getId())));
         return true;
     }

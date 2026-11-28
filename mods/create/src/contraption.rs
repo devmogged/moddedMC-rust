@@ -28,7 +28,7 @@ use crate::{
     glue::{self, GlueBox, GlueScan},
     harvester,
     kinetics::{FACES, Kind, Kinetics, Part, face_axis, offset, packed, positive},
-    plough, saw, seat, states, sticker, train_trapdoor,
+    plough, saw, seat, sliding_door, states, sticker, train_trapdoor,
     trains::{bogey, controls},
 };
 
@@ -178,6 +178,7 @@ impl BlockMovementChecks {
             || entry.is_vanilla_wall()
             || entry.is_pane_or_bars()
             || train_trapdoor::is_trapdoor(&entry.name)
+            || sliding_door::is_door(&entry.name)
             || matches!(
                 entry.name.as_str(),
                 BELT | sticker::ID
@@ -499,18 +500,81 @@ impl Blocks {
         let previous = block.palette_index();
         let (toggled, shape, open) = train_trapdoor::toggle(self.palette.get(previous)?)?;
         let state = toggled.state()?;
+        self.set_palette_and_collider(index, toggled, shape);
+        Some((state, open))
+    }
+
+    fn set_palette_and_collider(&mut self, index: usize, entry: PaletteEntry, shape: Collider) {
+        let block = &mut self.block_list[index];
         let state_index = self
             .palette
             .iter()
-            .position(|entry| *entry == toggled)
+            .position(|existing| *existing == entry)
             .unwrap_or_else(|| {
                 let next = self.palette.len();
-                self.palette.push(toggled);
+                self.palette.push(entry);
                 next
             });
         block.state = state_index as i32;
         block.shapes = Some(vec![shape]);
-        Some((state, open))
+    }
+
+    fn toggle_sliding_door(&mut self, index: usize) -> Option<(Vec<(usize, u32)>, bool)> {
+        let block = self.block_list.get(index)?;
+        let entry = &self.palette[block.palette_index()];
+        if !sliding_door::is_door(&entry.name) {
+            return None;
+        }
+        let [x, y, z] = block.local_pos();
+        let pos = Pos { x, y, z };
+        let open = !sliding_door::is_open(entry)?;
+        let index_at = |pos: Pos| {
+            self.block_list
+                .iter()
+                .position(|b| b.local_pos() == [pos.x, pos.y, pos.z])
+        };
+        let mut update = vec![(index, pos)];
+        if let Some(pair_pos) = sliding_door::pair_position(entry, pos)
+            && let Some(pair) = index_at(pair_pos)
+            && sliding_door::is_pair(entry, &self.palette[self.block_list[pair].palette_index()])
+        {
+            update.push((pair, pair_pos));
+        }
+        for (index, pos) in update.clone() {
+            let entry = &self.palette[self.block_list[index].palette_index()];
+            let Some(other_pos) = sliding_door::counterpart(entry, pos) else {
+                continue;
+            };
+            if let Some(other) = index_at(other_pos)
+                && self.palette[self.block_list[other].palette_index()].name == entry.name
+            {
+                update.push((other, other_pos));
+            }
+        }
+        let updates = update
+            .into_iter()
+            .map(|(index, _)| {
+                let mut entry = self.palette[self.block_list[index].palette_index()].clone();
+                let next = !sliding_door::is_open(&entry)?;
+                sliding_door::set_moving_state(&mut entry, next);
+                Some((
+                    index,
+                    sliding_door::display_state(&entry)?,
+                    sliding_door::collider(&entry)?,
+                    entry,
+                ))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some((
+            updates
+                .into_iter()
+                .map(|(index, state, shape, entry)| {
+                    self.set_palette_and_collider(index, entry, shape);
+                    (index, state)
+                })
+                .collect(),
+            open,
+        ))
     }
 
     pub fn positions(&self, anchor: Pos) -> impl Iterator<Item = Pos> + Clone {
@@ -585,9 +649,18 @@ impl Blocks {
         anchor: Pos,
         kinetics: &Kinetics,
     ) -> Option<()> {
-        for block in &mut self.block_list {
+        let mut moving_doors = Vec::new();
+        for (index, block) in self.block_list.iter_mut().enumerate() {
             let entry = &self.palette[block.palette_index()];
             let position = offset(anchor, block.local_pos());
+            if sliding_door::is_door(&entry.name) {
+                let mut moving = entry.clone();
+                let open = sliding_door::is_open(entry)?;
+                sliding_door::set_moving_state(&mut moving, open);
+                let shape = sliding_door::collider(&moving)?;
+                moving_doors.push((index, moving, shape));
+                continue;
+            }
             let shapes: Vec<_> = world
                 .collision_shape(position)?
                 .into_iter()
@@ -645,6 +718,9 @@ impl Blocks {
                 }
                 block.nbt = Some(data);
             }
+        }
+        for (index, entry, shape) in moving_doors {
+            self.set_palette_and_collider(index, entry, shape);
         }
         Some(())
     }
@@ -706,6 +782,7 @@ impl Blocks {
                 if let BlockMovement::Movable(next) = get(adjacent)?
                     && (glue.is_glued(world, pos, adjacent)
                         || sticker::attachment(&next, adjacent) == Some(pos)
+                        || sliding_door::attaches_to(&next, face)
                         || harvester::attached_facing(&next) == Some(face as u8)
                         || next.bogey_axis() == Some(face_axis(face as u8))
                         || crate::sail::plane(&next)
@@ -803,7 +880,14 @@ impl Blocks {
                         .insert("waterlogged".into(), wet.to_string());
                 }
                 let mut flags = content::UPDATE_ALL;
-                if entry.name == saw::ID {
+                if sliding_door::is_door(&entry.name) {
+                    let open = sliding_door::is_open(&state)?;
+                    state
+                        .properties
+                        .insert("visible".into(), (!open).to_string());
+                    state.properties.insert("powered".into(), "false".into());
+                    flags |= content::UPDATE_MOVED;
+                } else if entry.name == saw::ID {
                     flags |= content::UPDATE_MOVED;
                 }
                 if entry.name.ends_with("_stairs")
@@ -1018,6 +1102,24 @@ impl ContraptionDisplays {
                 {
                     continue;
                 }
+                if let Some((updates, open)) = blocks.toggle_sliding_door(index) {
+                    for (part, state) in updates {
+                        displays.set_state(world, self.blocks[part], state);
+                    }
+                    if open && let Some(effects) = EFFECTS.get() {
+                        effects.play_sound(
+                            world,
+                            click.player_position.map(|value| value.floor() + 0.5),
+                            "minecraft:block.iron_door.open",
+                            SOUND_BLOCKS,
+                            0.3,
+                            0.9 + RandomState::new().hash_one(id) as u32 as f32
+                                * (0.1 / 4294967296.0),
+                        );
+                    }
+                    changed = true;
+                    continue;
+                }
                 let Some((state, open)) = blocks.toggle_trapdoor(index) else {
                     continue;
                 };
@@ -1145,10 +1247,17 @@ impl ContraptionDisplays {
             if *id == 0 || !displays.update(world, *id, &shown) {
                 self.clickable.remove(&i);
                 if let Some(entry) = blocks.palette.get(block.palette_index())
-                    && let Some(state) = entry.state()
+                    && let Some(state) = if sliding_door::is_door(&entry.name) {
+                        sliding_door::display_state(entry)
+                    } else {
+                        entry.state()
+                    }
                 {
                     *id = displays.spawn(world, state, &shown).unwrap_or(0);
-                    if train_trapdoor::is_trapdoor(&entry.name) && displays.enable_use(world, *id) {
+                    if (train_trapdoor::is_trapdoor(&entry.name)
+                        || sliding_door::is_door(&entry.name))
+                        && displays.enable_use(world, *id)
+                    {
                         self.clickable.insert(i);
                     }
                 }

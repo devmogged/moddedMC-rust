@@ -280,6 +280,7 @@ fn build_pack(
     }
     pack.scaffolding_catalog(blocks)?;
     pack.trapdoor_catalog(blocks)?;
+    pack.sliding_door_shapes(blocks)?;
     for (name, variants) in carrier_variants {
         if let Some(block) = Block::from_name(name) {
             pack.carrier_variants(block, variants)?;
@@ -383,6 +384,9 @@ fn block_variant(block: &Block, state: pumpkin_data::BlockStateId) -> Option<Str
 }
 
 fn stock_carrier_model(block: &Block, state: pumpkin_data::BlockStateId, variant: &str) -> Value {
+    if let Some((model, y)) = crate::content_doors::stock_model(block, state) {
+        return json!({"model": model, "y": y});
+    }
     if block == crate::content_trapdoors::CARRIER {
         use pumpkin_data::block_properties::{Half, HorizontalFacing, OakTrapdoorLikeProperties};
         let props = OakTrapdoorLikeProperties::from_state_id(state);
@@ -973,6 +977,49 @@ impl Pack {
             self.missing = true;
             PLACEHOLDER
         }
+    }
+
+    fn sliding_door_shapes(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
+        let mut shapes = BTreeMap::new();
+        for block in blocks
+            .iter()
+            .filter_map(|assets| Block::from_name(&assets.id))
+        {
+            let carrier = block.default_state.id.vanilla_view().to_block();
+            if !crate::content_doors::CARRIERS
+                .iter()
+                .any(|(door, _)| *door == carrier)
+            {
+                continue;
+            }
+            for state in block.states {
+                if let Some(entry) = pumpkin_data::content::state(state.id.as_u16()) {
+                    shapes.entry(entry.carrier.as_u16()).or_insert_with(|| {
+                        entry
+                            .shape
+                            .iter()
+                            .map(|bounds| {
+                                [
+                                    bounds.min.x,
+                                    bounds.min.y,
+                                    bounds.min.z,
+                                    bounds.max.x,
+                                    bounds.max.y,
+                                    bounds.max.z,
+                                ]
+                            })
+                            .collect::<Vec<_>>()
+                    });
+                }
+            }
+        }
+        if !shapes.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/sliding_door_shapes.json",
+                &serde_json::to_value(shapes)?,
+            )?;
+        }
+        Ok(())
     }
 
     fn trapdoor_catalog(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {

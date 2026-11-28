@@ -1,5 +1,4 @@
-//! Passive New Age items from CNAItems in 1.2.0+mc1.21.1.
-//! ElectricWireItem and every kinetic/reactor block remain unregistered.
+//! Native New Age content from CNAItems and CNABlocks in 1.2.0+mc1.21.1.
 
 use std::sync::OnceLock;
 
@@ -120,6 +119,7 @@ impl Mod for CreateNewAge {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         let _ = ITEMS_API.set(items::require()?);
         let _ = CONTENT.set(content::require()?);
+        crate::wiring::require()?;
         Ok(())
     }
 
@@ -164,6 +164,7 @@ impl Mod for CreateNewAge {
                 None,
             )?;
         }
+        crate::wiring::register(*items, *content, registry)?;
         Ok(())
     }
 }
