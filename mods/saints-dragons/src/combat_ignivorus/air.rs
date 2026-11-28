@@ -151,7 +151,7 @@ impl Flight {
         }
         for dy in [0, 1, -1, 2, -2, 3, -3] {
             let dest = add(at, [0.0, f64::from(dy), 0.0]);
-            if clear_body(world, body, sub(dest, view.position)) {
+            if flight_route::box_clear(world, mob, body, view.position, sub(dest, view.position)) {
                 return Some(dest);
             }
         }
@@ -185,7 +185,7 @@ impl Flight {
             view.on_ground,
             !view.on_ground && delta[1] < -7.0,
         );
-        let motion = if flight_route::motion_clear(world, body, desired) {
+        let motion = if flight_route::motion_clear(world, mob, body, view.position, desired) {
             self.blocked = false;
             desired
         } else {
@@ -259,7 +259,8 @@ pub(super) fn tick(
         };
     }
     flight.touched = now();
-    flight.observe(tv, visible);
+    let anchor = shared::movement_view(world, target, tv);
+    flight.observe(anchor, visible);
     let ranged = s.ready[Attack::Breath.index()] <= now() && s.breath_used <= 144.0
         || s.ready[Attack::Fireball.index()] <= now();
     let tactic = flight.tactic.plan(
@@ -283,7 +284,8 @@ pub(super) fn tick(
         s,
         &mut flight,
         feet,
-        tv.motion,
+        anchor.position,
+        anchor.motion,
         width,
         visible,
         expectation,
@@ -305,6 +307,7 @@ fn tick_flight(
     s: &mut State,
     f: &mut Flight,
     feet: Point,
+    movement_anchor: Point,
     target_motion: Point,
     width: f64,
     visible: bool,
@@ -354,7 +357,7 @@ fn tick_flight(
         return Tick::Moved;
     }
     if tactic == shared::Tactic::Land && !view.on_ground && s.attack.is_none() {
-        shared::land(world, mob, view, feet, 0.45);
+        shared::land(world, mob, view, movement_anchor, 0.45);
         f.flying = true;
         f.route = None;
         return Tick::Moved;
@@ -379,7 +382,7 @@ fn tick_flight(
                 add(
                     view.position,
                     scale(
-                        horizontal(sub(feet, view.position), forward(view.yaw)),
+                        horizontal(sub(movement_anchor, view.position), forward(view.yaw)),
                         16.0,
                     ),
                 ),
@@ -388,7 +391,7 @@ fn tick_flight(
             add(view.position, [0.0, 10.0, 0.0]),
         ]
         .into_iter()
-        .find(|p| clear_body(world, body, sub(*p, view.position))) else {
+        .find(|p| flight_route::box_clear(world, mob, body, view.position, sub(*p, view.position))) else {
             return Tick::Ground;
         };
         f.flying = true;
@@ -401,14 +404,17 @@ fn tick_flight(
     }
     f.flying = true;
     let focus = if visible {
-        feet
+        movement_anchor
     } else {
         f.last_visible.unwrap_or(view.position)
     };
     let target_air = f.target_air;
     let predicted = |ticks| {
-        let center =
-            learning::predict(mob, ticks, 12.0).unwrap_or(add(focus, scale(target_motion, ticks)));
+        let center = if movement_anchor != feet {
+            shared::predict(focus, target_motion, ticks, 12.0)
+        } else {
+            learning::predict(mob, ticks, 12.0).unwrap_or(add(focus, scale(target_motion, ticks)))
+        };
         [
             center[0],
             if target_air {
@@ -522,7 +528,7 @@ fn tick_flight(
             }
             _ => unreachable!(),
         }
-        f.steer(world, mob, view, visible.then_some(focus));
+        f.steer(world, mob, view, visible.then_some(feet));
         return if s.attack.is_some() {
             Tick::AdvanceAttack
         } else {
@@ -644,7 +650,7 @@ fn tick_flight(
             _ => {}
         }
     }
-    f.steer(world, mob, view, visible.then_some(focus));
+    f.steer(world, mob, view, visible.then_some(feet));
     Tick::Moved
 }
 

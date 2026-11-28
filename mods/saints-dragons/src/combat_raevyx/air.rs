@@ -197,7 +197,7 @@ pub(super) fn start_dodge(world: World<'_>, mob: Entity<'_>, view: EntityView) -
     let first = random(2) == 0;
     let Some((left, velocity)) = [first, !first].into_iter().find_map(|left| {
         let motion = f::scale(side, if left { 30.0 } else { -30.0 });
-        crate::flight_route::motion_clear(world, body, motion)
+        crate::flight_route::motion_clear(world, mob, body, view.position, motion)
             .then_some((left, f::scale(motion, 1.0 / 12.0)))
     }) else {
         return false;
@@ -233,7 +233,7 @@ pub(super) fn tick_dodge(
         return None;
     }
     let body = mob.body()?;
-    let velocity = if crate::flight_route::motion_clear(world, body, d.velocity) {
+    let velocity = if crate::flight_route::motion_clear(world, mob, body, view.position, d.velocity) {
         d.velocity
     } else {
         [0.0; 3]
@@ -283,7 +283,8 @@ pub(super) fn tick(
     state: &State,
 ) -> Control {
     let wet = f::water(world, view.position);
-    let target_wet = visible && f::water(world, target.position);
+    let anchor = f::movement_view(world, id, target);
+    let target_wet = visible && f::water(world, anchor.position);
     let now = tick_count();
     let mut course = COURSES
         .lock()
@@ -303,7 +304,7 @@ pub(super) fn tick(
         });
     if visible {
         course.last = center;
-        course.last_velocity = target.motion;
+        course.last_velocity = anchor.motion;
         if target_wet {
             course.water_until = now + 10;
         }
@@ -352,7 +353,7 @@ pub(super) fn tick(
         return Control::Ground;
     }
     if tactic == f::Tactic::Land {
-        f::land(world, mob, view, target.position, 0.65);
+        f::land(world, mob, view, anchor.position, 0.65);
         course.enter(Phase::Chase, now);
         COURSES
             .lock()
@@ -419,7 +420,7 @@ fn tick_course(
         .get()
         .and_then(|e| e.with_entity(world, id, |t| hunt::prey_type("raevyx", t.type_id())))
         .unwrap_or(false);
-    let feet = if visible { target.position } else { c.last };
+    let feet = if visible { f::movement_view(world, id, target).position } else { c.last };
     let center = c.last;
     let velocity = c.last_velocity;
     let delta = offset(center, view.position);

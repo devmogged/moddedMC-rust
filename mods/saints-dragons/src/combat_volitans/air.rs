@@ -104,8 +104,9 @@ impl Course {
             };
         }
         let visible = clear_line(world, aim(mob, view), center);
+        let anchor = f::movement_view(world, id, v);
         if visible {
-            self.last_seen = Some(v.position);
+            self.last_seen = Some(anchor.position);
         }
         if view.on_ground {
             f::steer(
@@ -123,7 +124,7 @@ impl Course {
         let radial = f::horizontal(offset(view.position, feet), f::forward(view.body_yaw));
         let distance = f::length(offset(view.position, feet));
         let ground = !self.tactic.target_air() || f::water(world, feet);
-        let velocity = if visible { v.motion } else { [0.0; 3] };
+        let velocity = if visible { anchor.motion } else { [0.0; 3] };
         let mut predicted = f::predict(feet, velocity, 3.0, 6.0);
         if ground {
             predicted[1] += 8.0;

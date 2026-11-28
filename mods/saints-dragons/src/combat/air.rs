@@ -1,7 +1,7 @@
 //! Shared flight request steering and target prediction for aerial combat.
 use crate::{
-    MOB_AI, MOBS,
-    flight::{add, clear_body, length_squared, offset},
+    ENTITIES, MOB_AI, MOBS,
+    flight::{add, length_squared, offset},
     flight_route,
 };
 use moddedmc_api::{
@@ -78,23 +78,47 @@ pub(crate) fn above_floor(world: World<'_>, p: Point, height: f64) -> bool {
             })
     })
 }
-pub(crate) fn target_airborne(world: World<'_>, v: EntityView, height: f64) -> bool {
-    !v.on_ground && !water(world, v.position) && above_floor(world, v.position, height)
+pub(crate) fn target_airborne(world: World<'_>, id: i32, target: EntityView, height: f64) -> bool {
+    let v = movement_view(world, id, target);
+    if v.on_ground || water(world, v.position) {
+        return false;
+    }
+    if v.position != target.position {
+        return true;
+    }
+    let gliding = ENTITIES.get().and_then(|e| {
+        e.with_entity(world, id, |e| {
+            v.kind & moddedmc_api::entities::ENTITY_PLAYER != 0
+                && e.flags() & moddedmc_api::entities::ENTITY_FLYING != 0
+        })
+    }).unwrap_or(false);
+    gliding || above_floor(world, v.position, height)
+}
+/// Follow the same root-vehicle identity as ground and water pursuit.
+pub(crate) fn movement_view(world: World<'_>, id: i32, target: EntityView) -> EntityView {
+    crate::combat_volitans::water::anchor(world, id)
+        .filter(|a| a.id != id)
+        .and_then(|a| ENTITIES.get()?.with_entity(world, a.id, |e| e.view()).flatten())
+        .unwrap_or(target)
 }
 /// DragonAirCombatHelper.canTriggerAiFlightForTarget: check the launch corridor,
 /// not just the box at its upper endpoint.
 pub(crate) fn takeoff_clear(world: World<'_>, mob: Entity<'_>, view: EntityView) -> bool {
     !crate::eggs::is_juvenile(mob)
+        && crate::taming::order_name(mob) != "stay"
+        && crate::roost::sleep_clip(mob.id()).is_none()
         && mob.vehicle().is_none()
         && MOBS.get().is_some_and(|m| m.passengers(mob).is_empty())
         && (view.on_ground || water(world, view.position))
         && (water(world, view.position)
             || mob
                 .body()
-                .is_some_and(|body| flight_route::motion_clear(world, body, [0.0, 3.0, 0.0])))
+                .is_some_and(|body| flight_route::motion_clear(world, mob, body, view.position, [0.0, 3.0, 0.0])))
 }
 pub(crate) fn target_high(world: World<'_>, view: EntityView, target: EntityView) -> bool {
-    target.position[1] - view.position[1] > 5.0 && target_airborne(world, target, 8.0)
+    !target.on_ground && !water(world, target.position)
+        && target.position[1] - view.position[1] > 5.0
+        && above_floor(world, target.position, 8.0)
 }
 
 /// DragonCombatFlightState samples visible target separation every four ticks.
@@ -249,6 +273,7 @@ impl TacticalFlight {
             self.aerial = aerial;
             self.medium_since = now;
         }
+        let target = movement_view(world, id, target);
         let separation = offset(target.position, view.position);
         let distance = length(separation);
         let separated = visible
@@ -302,7 +327,7 @@ impl TacticalFlight {
                     let lift = add(view.position, [0.0, profile.approach_height, 0.0]);
                     self.opening = mob.body().is_some_and(|body| {
                         let up = offset(lift, view.position);
-                        flight_route::motion_clear(world, body, up)
+                        flight_route::motion_clear(world, mob, body, view.position, up)
                             && [-1.0, 1.0].into_iter().any(|sign| {
                                 let candidate = add(
                                     add(
@@ -322,7 +347,9 @@ impl TacticalFlight {
                                 fit(world, mob, view, candidate).is_some_and(|fitted| {
                                     flight_route::motion_clear(
                                         world,
+                                        mob,
                                         lifted_body,
+                                        lift,
                                         offset(fitted, lift),
                                     )
                                 })
@@ -515,7 +542,7 @@ pub(crate) fn fit(world: World<'_>, mob: Entity<'_>, view: EntityView, p: Point)
     [0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0]
         .into_iter()
         .map(|dy| add(p, [0.0, dy, 0.0]))
-        .find(|&dest| clear_body(world, body, offset(dest, view.position)))
+        .find(|&dest| flight_route::box_clear(world, mob, body, view.position, offset(dest, view.position)))
 }
 pub(crate) fn hold(mob: Entity<'_>) {
     if let Some(ai) = MOB_AI.get() {
@@ -578,7 +605,7 @@ pub(crate) fn steer_request(
         view.on_ground,
         !view.on_ground && d[1] < -7.0,
     );
-    let clear = flight_route::motion_clear(world, body, desired);
+    let clear = flight_route::motion_clear(world, mob, body, view.position, desired);
     if !clear {
         flight_route::blocked(mob.id());
     }

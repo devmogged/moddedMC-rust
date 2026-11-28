@@ -42,7 +42,7 @@ struct ShoreExit {
 
 #[derive(Clone, Copy)]
 pub(crate) struct Anchor {
-    id: i32,
+    pub(crate) id: i32,
     pub(crate) position: Point,
     center: Point,
     pub(crate) width: f64,

@@ -1,5 +1,5 @@
 //! DragonLandingSites and FlightLandingMotion, shared by autonomous and pack flight.
-use crate::flight::{add, cell, clear_body, length_squared, offset};
+use crate::flight::{add, cell, length_squared, offset};
 use moddedmc_api::{
     Pos,
     abi::heightmap,
@@ -36,13 +36,14 @@ pub fn forget(id: i32) {
 
 fn valid(
     world: World<'_>,
+    mob: Entity<'_>,
     body: EntityBody,
     at: Point,
     site: Point,
     water_allowed: bool,
 ) -> Option<bool> {
     let translation = offset(site, at);
-    if !(0..=3).all(|y| clear_body(world, body, add(translation, [0.0, y as f64, 0.0]))) {
+    if !(0..=3).all(|y| crate::flight_route::box_clear(world, mob, body, at, add(translation, [0.0, y as f64, 0.0]))) {
         return None;
     }
     let min = cell(add(body.min, add(translation, [0.05, -0.05, 0.05])));
@@ -83,6 +84,7 @@ fn valid(
 
 fn site(
     world: World<'_>,
+    mob: Entity<'_>,
     body: EntityBody,
     at: Point,
     anchor: Point,
@@ -109,7 +111,7 @@ fn site(
             continue;
         }
         let point = [col.x as f64 + 0.5, height as f64, col.z as f64 + 0.5];
-        return valid(world, body, at, point, water).map(|is_water| (point, is_water));
+        return valid(world, mob, body, at, point, water).map(|is_water| (point, is_water));
     }
     None
 }
@@ -157,7 +159,7 @@ pub(crate) fn choose(
     }
     s.touched = now;
     if let Some(point) = s.selected {
-        if !now.is_multiple_of(20) || valid(world, body, v.position, point, water).is_some() {
+        if !now.is_multiple_of(20) || valid(world, mob, body, v.position, point, water).is_some() {
             return Some(point);
         }
         *s = Search {
@@ -176,7 +178,7 @@ pub(crate) fn choose(
             return s.selected;
         };
         s.sample += 1;
-        if let Some((point, is_water)) = site(world, body, v.position, anchor, x, z, water) {
+        if let Some((point, is_water)) = site(world, mob, body, v.position, anchor, x, z, water) {
             let delta = offset(point, anchor);
             let score = (delta[0].hypot(delta[2]) - separation).abs() * 2.0
                 + length_squared(offset(point, v.position)).sqrt() * 0.1;
@@ -241,7 +243,7 @@ pub fn motion(
         d[1].clamp(-0.42, 0.45),
         d[2] / norm * speed,
     ];
-    if clear_body(world, body, step) {
+    if crate::flight_route::motion_clear(world, mob, body, v.position, step) {
         step
     } else {
         crate::flight_route::blocked(mob.id());

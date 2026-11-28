@@ -142,18 +142,36 @@ fn block_collision(pos: Pos, b: Bounds, movement: Point, shapes: Option<&[Collis
     }
 }
 
-/// Exact swept block-shape clearance for the immediate flight controller.
-/// The host does not yet expose native entity/border collision for this query.
+/// Native box clearance, with the block-only fallback for an older host.
+pub(crate) fn box_clear(
+    world: World<'_>,
+    mob: Entity<'_>,
+    body: moddedmc_api::entities::EntityBody,
+    at: Point,
+    movement: Point,
+) -> bool {
+    mob.collision_box_clear(
+        add(at, movement),
+        add(body.min, movement),
+        add(body.max, movement),
+    )
+    .unwrap_or_else(|| crate::flight::clear_body(world, body, movement))
+}
+
+/// Exact swept block-shape clearance plus native entity and border checks
+/// along the immediate flight corridor. The route search remains block-only.
 pub(crate) fn motion_clear(
     world: World<'_>,
+    mob: Entity<'_>,
     body: moddedmc_api::entities::EntityBody,
+    at: Point,
     movement: Point,
 ) -> bool {
     let bounds = Bounds {
         min: body.min.map(|v| v + 1.0e-4),
         max: body.max.map(|v| v - 1.0e-4),
     };
-    sweep(bounds, movement, |pos, b, movement| {
+    let blocks_clear = sweep(bounds, movement, |pos, b, movement| {
         Ok(block_collision(
             pos,
             b,
@@ -161,7 +179,20 @@ pub(crate) fn motion_clear(
             world.collision_shape(pos).as_deref(),
         ))
     })
-    .unwrap_or(false)
+    .unwrap_or(false);
+    if !blocks_clear {
+        return false;
+    }
+    let steps = (length_squared(movement).sqrt().ceil() as usize).max(1);
+    (1..=steps).all(|i| {
+        let shift = movement.map(|v| v * i as f64 / steps as f64);
+        mob.collision_box_clear(
+            add(at, shift),
+            add(bounds.min, shift),
+            add(bounds.max, shift),
+        )
+        .unwrap_or(true)
+    })
 }
 
 #[derive(Clone, Copy)]

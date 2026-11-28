@@ -46,9 +46,12 @@ impl Course {
             .get()
             .and_then(|e| e.with_entity(world, id, |t| t.view()))
             .flatten();
-        let target_air = target_view.is_some_and(|v| air::target_airborne(world, v, 2.0));
+        let anchor = target_view.map(|v| air::movement_view(world, id, v));
+        let feet = anchor.map_or(feet, |a| a.position);
+        let velocity = anchor.map_or(velocity, |a| a.motion);
+        let target_air = target_view.is_some_and(|v| air::target_airborne(world, id, v, 2.0));
         let takeoff = view.on_ground
-            && target_view.is_some_and(|v| air::target_high(world, view, v))
+            && anchor.is_some_and(|v| air::target_high(world, view, v))
             && visible
             && !abilities.busy()
             && air::takeoff_clear(world, mob, view)
