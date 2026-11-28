@@ -158,7 +158,8 @@ pub(crate) fn damage_accepted(world: World<'_>, mob: Entity<'_>) {
     }
 }
 
-static DAMAGERS: LazyLock<Mutex<HashMap<i32, ([u8; 16], i64)>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+type LastDamager = ([u8; 16], i64);
+static DAMAGERS: LazyLock<Mutex<HashMap<i32, LastDamager>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub(crate) fn last_damager(world: World<'_>, baby: Entity<'_>) -> Option<(i32, i64)> {
     let mobs = MOBS.get()?;

@@ -74,15 +74,15 @@ fn tick(world: World<'_>, arrow: Entity<'_>, impacted: bool) {
     };
     let key = (dimension, arrow.id());
     let mut visuals = VISUALS.lock().unwrap_or_else(|err| err.into_inner());
-    if let Some(visual) = visuals.get_mut(&key) {
-        if displays.update(world, visual.display, &frame) {
-            if impacted != visual.impacted {
-                displays.set_item(world, visual.display, &visual_stack(arrow.id(), impacted));
-                visual.impacted = impacted;
-            }
-            visual.last_seen = now;
-            return;
+    if let Some(visual) = visuals.get_mut(&key)
+        && displays.update(world, visual.display, &frame)
+    {
+        if impacted != visual.impacted {
+            displays.set_item(world, visual.display, &visual_stack(arrow.id(), impacted));
+            visual.impacted = impacted;
         }
+        visual.last_seen = now;
+        return;
     }
     if let Some(display) = displays.spawn_item(world, &visual_stack(arrow.id(), impacted), &frame) {
         visuals.insert(key, Visual { display, impacted, last_seen: now });

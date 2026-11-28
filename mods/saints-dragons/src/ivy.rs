@@ -2181,7 +2181,6 @@ fn throw_venom(world: World<'_>, ivy: Entity<'_>, id: i32) {
         matches!(stack.get("id"), Some(Value::String(id)) if id == crate::venom_arrow::ID)
     )).is_none() {
         entities.with_entity(world, projectile, |arrow| arrow.discard());
-        return;
     }
 }
 

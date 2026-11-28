@@ -193,10 +193,10 @@ pub fn command(tag: u64, command: &Command<'_>) -> Option<i32> {
             let mask = if layer == 4 { 15 } else { 1 << layer };
             let mut selected = SELECTED.lock().unwrap_or_else(PoisonError::into_inner);
             let selection = selected.get_mut(&uuid)?;
-            if tag % 2 == 0 { selection.layers |= mask; } else { selection.layers &= !mask; }
+            if tag.is_multiple_of(2) { selection.layers |= mask; } else { selection.layers &= !mask; }
             drop(selected);
             let name = ["shape","rays","awareness","projectiles","all"][layer as usize];
-            command.reply(&format!("Dragon vision {name}: {}", tag % 2 == 0));
+            command.reply(&format!("Dragon vision {name}: {}", tag.is_multiple_of(2)));
         }
         Some(1)
     })).flatten().unwrap_or(0);
@@ -205,7 +205,7 @@ pub fn command(tag: u64, command: &Command<'_>) -> Option<i32> {
 }
 
 pub fn tick(world: World<'_>, time: u64) {
-    if time % 4 != 0 { return; }
+    if !time.is_multiple_of(4) { return; }
     let (Some(entities),Some(mobs),Some(ai)) = (ENTITIES.get(),MOBS.get(),MOB_AI.get()) else { return };
     if SELECTED.lock().unwrap_or_else(PoisonError::into_inner).is_empty() { return; }
     let mut present = std::collections::HashSet::new();
@@ -236,10 +236,10 @@ pub fn tick(world: World<'_>, time: u64) {
                     let pitch = f64::from(v.pitch).to_radians();
                     let forward = [-yaw.sin()*pitch.cos(), -pitch.sin(), yaw.cos()*pitch.cos()];
                     let mut route = flight_route::debug_snapshot(dragon);
-                    if route.is_null() || (!flight::active(dragon) && ai.navigating(mob) && route.get("mode").and_then(Value::as_str) != Some("swim")) {
-                        if let Some(ground) = EFFECTS.get().and_then(|effects| effects.debug_ground_path(mob)).and_then(|bytes| serde_json::from_slice(&bytes).ok()) {
-                            route = ground;
-                        }
+                    if (route.is_null() || (!flight::active(dragon) && ai.navigating(mob) && route.get("mode").and_then(Value::as_str) != Some("swim")))
+                        && let Some(ground) = EFFECTS.get().and_then(|effects| effects.debug_ground_path(mob)).and_then(|bytes| serde_json::from_slice(&bytes).ok())
+                    {
+                        route = ground;
                     }
                     let memory = senses::debug_snapshot(dragon);
                     let kind = mobs.kind(mob).unwrap_or("");

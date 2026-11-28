@@ -143,7 +143,7 @@ pub(crate) fn take_legacy_parent(mob: Entity<'_>) -> Option<[u8; 16]> {
     let mut state = State::load(mob);
     let words = state.parent.take()?;
     let mut bytes = [0; 16];
-    for (chunk, word) in bytes.chunks_exact_mut(4).zip(words) {
+    for (chunk, word) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(words) {
         chunk.copy_from_slice(&word.to_be_bytes());
     }
     state.save(mob);

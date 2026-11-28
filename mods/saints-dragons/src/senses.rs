@@ -108,6 +108,8 @@ fn forward(mob: Entity<'_>) -> Option<[f64; 3]> {
     Some([-sy * cp, -sp, cy * cp])
 }
 
+type ProjectilePressure = (u64, Vec<([u8; 16], u64)>);
+
 #[derive(Default)]
 struct Memory {
     cursor: u64,
@@ -131,7 +133,7 @@ struct Memory {
     contacts: HashMap<[u8; 16], Contact>,
     scan_offset: usize,
     projectiles: HashMap<[u8; 16], u64>,
-    pressure: HashMap<[u8; 16], (u64, Vec<([u8; 16], u64)>)>,
+    pressure: HashMap<[u8; 16], ProjectilePressure>,
     projectile_threat: Option<([u8; 16], u64)>,
 }
 
@@ -366,15 +368,14 @@ fn remember_projectile(mob: Entity<'_>, direct: [u8; 16], source: Option<[u8; 16
         m.projectiles.insert(direct, now);
         let mut confidence = 0.65_f64;
         let mut bearing = direction;
-        if let Some((_, seen, previous, old_confidence)) = m.stego_projectile {
-            if now.saturating_sub(seen) < 60
-                && (0..3).map(|i| previous[i] * direction[i]).sum::<f64>() > 0.85
-            {
-                bearing = std::array::from_fn(|i| 0.4 * previous[i] + 0.6 * direction[i]);
-                let length = flight::length_squared(bearing).sqrt();
-                bearing = bearing.map(|v| v / length);
-                confidence = (old_confidence + 0.1).min(0.85);
-            }
+        if let Some((_, seen, previous, old_confidence)) = m.stego_projectile
+            && now.saturating_sub(seen) < 60
+            && (0..3).map(|i| previous[i] * direction[i]).sum::<f64>() > 0.85
+        {
+            bearing = std::array::from_fn(|i| 0.4 * previous[i] + 0.6 * direction[i]);
+            let length = flight::length_squared(bearing).sqrt();
+            bearing = bearing.map(|v| v / length);
+            confidence = (old_confidence + 0.1).min(0.85);
         }
         m.stego_projectile = Some((direct, now, bearing, confidence));
         let origin = std::array::from_fn(|i| position[i] + (vision_profile(mob).range * 0.5).min(24.0) * bearing[i]);
@@ -535,10 +536,10 @@ fn sample_contact(world: World<'_>, mob: Entity<'_>, target: Entity<'_>, now: u6
         contact.recognized |= contact.awareness >= 1.0;
     }
     memory(mob.id(), |m| {
-        if old.is_none() && m.contacts.len() >= 32 {
-            if let Some(key) = m.contacts.iter().min_by_key(|(_, c)| c.checked).map(|(key, _)| *key) {
-                m.contacts.remove(&key);
-            }
+        if old.is_none() && m.contacts.len() >= 32
+            && let Some(key) = m.contacts.iter().min_by_key(|(_, c)| c.checked).map(|(key, _)| *key)
+        {
+            m.contacts.remove(&key);
         }
         m.contacts.insert(uuid, contact);
     });

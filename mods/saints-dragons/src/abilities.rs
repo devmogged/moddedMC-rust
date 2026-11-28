@@ -746,11 +746,9 @@ fn tick_slash(world: World<'_>, mob: Entity<'_>, action: &mut Running, age: u64)
         action.held = false;
     }
     if (mount..dismount).contains(&age) {
-        if !action.held {
-            if let Some(id) = rider_grab_candidate(world, mob) {
-                action.target = id;
-                action.held = true;
-            }
+        if !action.held && let Some(id) = rider_grab_candidate(world, mob) {
+            action.target = id;
+            action.held = true;
         }
         if action.held {
             hold_rider_grab(world, mob, action.target);
@@ -777,16 +775,14 @@ fn tick_slash(world: World<'_>, mob: Entity<'_>, action: &mut Running, age: u64)
             primary,
             configured_damage("slash_grab_hit2", 7.0),
         );
-        if action.held {
-            if let Some(entities) = ENTITIES.get() {
-                entities.with_entity(world, primary, |target| {
-                    target.change(&EntityChange {
-                        mask: SET_MOTION,
-                        motion: [0.0, -0.65, 0.0],
-                        ..EntityChange::default()
-                    });
+        if action.held && let Some(entities) = ENTITIES.get() {
+            entities.with_entity(world, primary, |target| {
+                target.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion: [0.0, -0.65, 0.0],
+                    ..EntityChange::default()
                 });
-            }
+            });
         }
         action.held = false;
         action.slash_hits |= 2;

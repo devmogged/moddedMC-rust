@@ -241,10 +241,10 @@ pub fn depth_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         goal_phase::TICK => {
-            if let Some(at) = state.target {
-                if !crate::swim_route::sleep_depth(world, mob, view, at) {
-                    state.target = find();
-                }
+            if let Some(at) = state.target
+                && !crate::swim_route::sleep_depth(world, mob, view, at)
+            {
+                state.target = find();
             }
             false
         }

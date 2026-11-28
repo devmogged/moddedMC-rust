@@ -814,6 +814,7 @@ struct FlightEffort {
 
 impl FlightEffort {
     // DragonFlightEffort, with the IgnivorusStatProfile flight animation constants.
+    #[allow(clippy::too_many_arguments)] // Independent animation inputs mirror the native tick.
     fn tick(
         &mut self,
         measured: Vec3,
@@ -986,6 +987,7 @@ struct Steering {
 
 impl Steering {
     // DragonEntity.tickRotationAnimationState, at partial tick 1.
+    #[allow(clippy::too_many_arguments)] // Independent animation inputs mirror the native tick.
     fn tick(
         &mut self,
         view: EntityView,
@@ -1355,11 +1357,11 @@ fn near_landing_terrain(world: World<'_>, mob: Entity<'_>, view: EntityView) -> 
                 {
                     return false;
                 }
-                if let Some(shapes) = world.collision_shape(pos) {
-                    if let Some(top) = shapes.iter().map(|b| b.max[1]).reduce(f64::max) {
-                        altitude = altitude.min(body.min[1] - (f64::from(y) + top));
-                        break;
-                    }
+                if let Some(shapes) = world.collision_shape(pos)
+                    && let Some(top) = shapes.iter().map(|b| b.max[1]).reduce(f64::max)
+                {
+                    altitude = altitude.min(body.min[1] - (f64::from(y) + top));
+                    break;
                 }
             }
         }
