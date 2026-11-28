@@ -66,6 +66,7 @@ pub struct Table {
     pub update: unsafe extern "C" fn(abi::WorldRef, Pos, Drive) -> bool,
     pub detach: unsafe extern "C" fn(abi::WorldRef, Pos, bool) -> bool,
     pub read: unsafe extern "C" fn(abi::WorldRef, Pos, *mut Reading) -> bool,
+    pub shaft_faces: unsafe extern "C" fn(abi::WorldRef, Pos) -> u8,
 }
 
 #[derive(Clone, Copy)]
@@ -109,5 +110,12 @@ impl Kinetics {
         let mut result = Reading::default();
         // SAFETY: the world and output slot are live for the call.
         unsafe { (self.0.read)(world.raw(), pos, &raw mut result) }.then_some(result)
+    }
+
+    /// Which faces expose shafts, including stopped and not-yet-ticked
+    /// native Create blocks. Zero means no shaft connection.
+    pub fn shaft_faces(self, world: World<'_>, pos: Pos) -> u8 {
+        // SAFETY: the callback only reads the borrowed world.
+        unsafe { (self.0.shaft_faces)(world.raw(), pos) }
     }
 }

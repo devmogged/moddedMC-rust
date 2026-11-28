@@ -790,7 +790,8 @@ are down/up/north/south/west/east. A motor with a single east shaft uses bit 5;
 a through-X shaft uses bits 4 and 5. Only faces along the declared axis are valid.
 The provider uses Create's ordinary rotation propagation, gearing and stress
 network, so effective RPM becomes zero during overstress while theoretical RPM
-remains available in `Reading`.
+remains available in `Reading`. `shaft_faces` supplies the connection mask for
+placement logic, even when a native Create block is stopped.
 
 Call `register` on placement (`restore=false`) or load (`restore=true`), `update`
 when speed, capacity or impact changes, `remove` when a block is physically

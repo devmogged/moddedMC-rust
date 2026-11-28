@@ -193,9 +193,10 @@ impl Mod for Fixture {
             .as_ref()
             .is_some_and(|data| data.contains_key("CreateKinetics"));
         command.reply(&format!(
-            "fixture {x} {y} {z} rpm={} theoretical={} stress={} capacity={} overstressed={} marker={} saved={saved}",
+            "fixture {x} {y} {z} rpm={} theoretical={} stress={} capacity={} overstressed={} marker={} saved={saved} faces={}",
             reading.rpm, reading.theoretical_rpm, reading.stress, reading.capacity,
             reading.overstressed, marker == Some(&Value::Int(13579)),
+            KINETICS.get().unwrap().shaft_faces(world, pos),
         ));
         1
     }

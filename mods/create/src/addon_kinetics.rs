@@ -40,6 +40,7 @@ static TABLE: Table = Table {
     update,
     detach,
     read,
+    shaft_faces,
 };
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
@@ -204,6 +205,37 @@ unsafe extern "C" fn read(raw: abi::WorldRef, pos: Pos, out: *mut Reading) -> bo
             true
         })
     })
+}
+
+unsafe extern "C" fn shaft_faces(raw: abi::WorldRef, pos: Pos) -> u8 {
+    let mut result = 0;
+    guarded(raw, |world| {
+        let Some(states) = crate::states() else {
+            return false;
+        };
+        let mut state = [moddedmc_api::content::UNLOADED_STATE];
+        if !world.read(&[pos], &mut state) {
+            return false;
+        }
+        let kind = states.kind(state[0]).or_else(|| {
+            crate::with_world(world, |kinetics| {
+                kinetics.get(pos).and_then(|be| {
+                    let node = be.addon?;
+                    let snapshot = world.entity_snapshot(pos)?;
+                    (snapshot.incarnation == node.incarnation).then_some(be.kind)
+                })
+            })
+        });
+        if let Some(kind) = kind {
+            for face in 0..6 {
+                if kind.has_shaft_towards(face) {
+                    result |= 1 << face;
+                }
+            }
+        }
+        true
+    });
+    result
 }
 
 /// Called by Create's regular dirty-block flush. Do not replace the add-on's
