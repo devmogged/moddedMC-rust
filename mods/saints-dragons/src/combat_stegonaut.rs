@@ -470,7 +470,8 @@ pub fn fight(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 });
                 if gap > 3.4 {
                     if !crate::swim_route::chase(world, mob, view, at.position, 0.12)
-                        && (!ai.navigating(mob) || moddedmc_api::tick_count().is_multiple_of(5)) {
+                        && (!ai.navigating(mob) || moddedmc_api::tick_count().is_multiple_of(5))
+                    {
                         ai.walk_to(mob, at.position, 1.25);
                     }
                 } else {

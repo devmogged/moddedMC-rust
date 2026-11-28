@@ -111,12 +111,15 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::combat_varasuchus::COMBAT => crate::combat_varasuchus::combat(phase, world, mob),
         crate::combat_nulljaw::TARGETING => crate::combat_nulljaw::targeting(phase, world, mob),
         crate::combat_nulljaw::COMBAT => crate::combat_nulljaw::combat(phase, world, mob),
+        crate::nulljaw_pack::GOAL => crate::nulljaw_pack::goal(phase, world, mob),
         crate::taming::RIDE_OR_SIT => crate::taming::ride_or_sit(phase, world, mob),
         crate::taming::FOLLOW => crate::taming::follow(phase, world, mob),
         crate::flight::GOAL => crate::flight::goal(phase, world, mob),
         crate::roost::GOAL => crate::roost::goal(phase, world, mob),
         crate::roost::DEPTH => crate::roost::depth_goal(phase, world, mob),
-        crate::swim_route::ESCAPE | crate::swim_route::SWIM_IDLE => crate::swim_route::goal(phase, key, world, mob),
+        crate::swim_route::ESCAPE | crate::swim_route::SWIM_IDLE => {
+            crate::swim_route::goal(phase, key, world, mob)
+        }
         crate::swarm::WANDER => crate::swarm::wander(phase, world, mob),
         crate::swarm::TARGETING => crate::swarm::targeting(phase, world, mob),
         crate::swarm::COMBAT => crate::swarm::combat(phase, world, mob),

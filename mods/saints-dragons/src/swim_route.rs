@@ -1,13 +1,21 @@
 //! Shared water chase and emergency escape, using the bounded route planner.
-use std::{collections::HashMap, sync::{LazyLock, Mutex, PoisonError}};
-
-use moddedmc_api::{
-    Pos, content::World,
-    entities::{Entity, EntityView, EntityChange, SET_MOTION, SET_YAW, SET_BODY_YAW, SET_HEAD_YAW},
-    mob_ai::goal_phase, tick_count,
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex, PoisonError},
 };
 
-use crate::{ENTITIES, MOBS, MOB_AI, flight::{add, cell, clear_body, length_squared, offset}};
+use moddedmc_api::{
+    Pos,
+    content::World,
+    entities::{Entity, EntityChange, EntityView, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_YAW},
+    mob_ai::goal_phase,
+    tick_count,
+};
+
+use crate::{
+    ENTITIES, MOB_AI, MOBS,
+    flight::{add, cell, clear_body, length_squared, offset},
+};
 
 type Point = [f64; 3];
 pub const ESCAPE: u64 = 640;
@@ -25,7 +33,8 @@ struct Course {
     started: u64,
     roam: Option<Point>,
 }
-static COURSES: LazyLock<Mutex<HashMap<i32, Course>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static COURSES: LazyLock<Mutex<HashMap<i32, Course>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn take(mob: Entity<'_>) -> Course {
     let now = tick_count();
@@ -41,15 +50,23 @@ fn take(mob: Entity<'_>) -> Course {
     course
 }
 fn put(mob: Entity<'_>, course: Course) {
-    COURSES.lock().unwrap_or_else(PoisonError::into_inner).insert(mob.id(), course);
+    COURSES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(mob.id(), course);
 }
 pub fn forget(id: i32) {
-    COURSES.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
+    COURSES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&id);
     crate::flight_route::forget(id);
 }
 
 pub fn wet(world: World<'_>, p: Point) -> bool {
-    world.fluid_id(cell(p)).is_some_and(|f| f.ends_with("water"))
+    world
+        .fluid_id(cell(p))
+        .is_some_and(|f| f.ends_with("water"))
 }
 
 fn clear(world: World<'_>, p: Pos) -> bool {
@@ -59,8 +76,11 @@ fn clear(world: World<'_>, p: Pos) -> bool {
 fn standable(world: World<'_>, p: Pos) -> bool {
     let above = Pos { y: p.y + 1, ..p };
     let below = Pos { y: p.y - 1, ..p };
-    !wet(world, center(p)) && !wet(world, center(above)) && clear(world, p)
-        && clear(world, above) && world.collision_shape(below).is_some_and(|s| !s.is_empty())
+    !wet(world, center(p))
+        && !wet(world, center(above))
+        && clear(world, p)
+        && clear(world, above)
+        && world.collision_shape(below).is_some_and(|s| !s.is_empty())
 }
 fn center(p: Pos) -> Point {
     [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5]
@@ -68,11 +88,16 @@ fn center(p: Pos) -> Point {
 
 /// Java checks radius 0..24, then randomized columns. Advance a bounded number per tick.
 fn ring_column(index: usize) -> Option<(i32, i32)> {
-    if index == 0 { return Some((0, 0)); }
+    if index == 0 {
+        return Some((0, 0));
+    }
     let mut i = index - 1;
     for r in 1..=24i32 {
         let n = (8 * r) as usize;
-        if i >= n { i -= n; continue; }
+        if i >= n {
+            i -= n;
+            continue;
+        }
         let horizontal = (2 * (2 * r + 1)) as usize;
         if i < horizontal {
             return Some((-r + (i / 2) as i32, if i % 2 == 0 { -r } else { r }));
@@ -85,11 +110,21 @@ fn ring_column(index: usize) -> Option<(i32, i32)> {
 
 fn shore_column(world: World<'_>, origin: Pos, dx: i32, dz: i32) -> Option<(Point, Point)> {
     for y in (origin.y - 8..=origin.y + 8).rev() {
-        let land = Pos { x: origin.x + dx, y, z: origin.z + dz };
-        if !standable(world, land) { continue; }
-        for (x, z) in [(0,-1),(0,1),(-1,0),(1,0)] {
+        let land = Pos {
+            x: origin.x + dx,
+            y,
+            z: origin.z + dz,
+        };
+        if !standable(world, land) {
+            continue;
+        }
+        for (x, z) in [(0, -1), (0, 1), (-1, 0), (1, 0)] {
             for dy in (-2..=1).rev() {
-                let p = Pos { x: land.x + x, y: y + dy, z: land.z + z };
+                let p = Pos {
+                    x: land.x + x,
+                    y: y + dy,
+                    z: land.z + z,
+                };
                 if wet(world, center(p)) && clear(world, p) {
                     let mut land_point = center(land);
                     land_point[1] -= 0.5;
@@ -102,7 +137,9 @@ fn shore_column(world: World<'_>, origin: Pos, dx: i32, dz: i32) -> Option<(Poin
 }
 
 fn find_shore(world: World<'_>, c: &mut Course, origin: Pos) {
-    if c.shore.is_some() { return; }
+    if c.shore.is_some() {
+        return;
+    }
     let base = *c.origin.get_or_insert(origin);
     for _ in 0..4 {
         let Some((dx, dz)) = ring_column(c.column) else {
@@ -119,9 +156,19 @@ fn find_shore(world: World<'_>, c: &mut Course, origin: Pos) {
 }
 
 /// GenericSwimSteeringController: 8 degree yaw, 0.45 pitch factor, 0.28/0.22 lerps.
-fn steer(world: World<'_>, mob: Entity<'_>, v: EntityView, c: &mut Course, target: Point, speed: f64, turn: f64) {
+fn steer(
+    world: World<'_>,
+    mob: Entity<'_>,
+    v: EntityView,
+    c: &mut Course,
+    target: Point,
+    speed: f64,
+    turn: f64,
+) {
     let Some(body) = mob.body() else { return };
-    if let Some(ai) = MOB_AI.get() { ai.stop(mob); }
+    if let Some(ai) = MOB_AI.get() {
+        ai.stop(mob);
+    }
     let mut origin = v.position;
     origin[1] += (body.max[1] - body.min[1]) * 0.18;
     let delta = offset(target, origin);
@@ -137,9 +184,14 @@ fn steer(world: World<'_>, mob: Entity<'_>, v: EntityView, c: &mut Course, targe
     let aligned = speed * (0.18 + ((yaw_delta.to_radians().cos() + 1.0) * 0.5) * 0.82);
     let (sin_yaw, cos_yaw) = yaw.to_radians().sin_cos();
     let (sin_pitch, cos_pitch) = pitch.to_radians().sin_cos();
-    let desired = [-sin_yaw * cos_pitch * aligned, -sin_pitch * aligned, cos_yaw * cos_pitch * aligned];
+    let desired = [
+        -sin_yaw * cos_pitch * aligned,
+        -sin_pitch * aligned,
+        cos_yaw * cos_pitch * aligned,
+    ];
     let old = c.velocity.unwrap_or(v.motion);
-    let step = std::array::from_fn(|i| old[i] + (desired[i] - old[i]) * if i == 1 { 0.22 } else { 0.28 });
+    let step =
+        std::array::from_fn(|i| old[i] + (desired[i] - old[i]) * if i == 1 { 0.22 } else { 0.28 });
     let step = if clear_body(world, body, step) && wet(world, add(v.position, step)) {
         step
     } else {
@@ -149,28 +201,55 @@ fn steer(world: World<'_>, mob: Entity<'_>, v: EntityView, c: &mut Course, targe
     c.velocity = Some(step);
     mob.change(&EntityChange {
         mask: SET_MOTION | SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
-        motion: step, yaw: yaw as f32, body_yaw: yaw as f32, head_yaw: yaw as f32,
+        motion: step,
+        yaw: yaw as f32,
+        body_yaw: yaw as f32,
+        head_yaw: yaw as f32,
         ..Default::default()
     });
 }
 
-fn swim(world: World<'_>, mob: Entity<'_>, v: EntityView, c: &mut Course, target: Point, speed: f64, turn: f64) {
+fn swim(
+    world: World<'_>,
+    mob: Entity<'_>,
+    v: EntityView,
+    c: &mut Course,
+    target: Point,
+    speed: f64,
+    turn: f64,
+) {
     let next = crate::flight_route::swim_waypoint(world, mob, v.position, target);
     if length_squared(offset(next, v.position)) < 0.04 {
-        if let Some(ai) = MOB_AI.get() { ai.stop(mob); }
+        if let Some(ai) = MOB_AI.get() {
+            ai.stop(mob);
+        }
         let motion = v.motion.map(|x| x * 0.5);
         c.velocity = Some(motion);
-        mob.change(&EntityChange { mask: SET_MOTION, motion, ..Default::default() });
+        mob.change(&EntityChange {
+            mask: SET_MOTION,
+            motion,
+            ..Default::default()
+        });
     } else {
         steer(world, mob, v, c, next, speed, turn);
     }
 }
 
-fn shore_exit(world: World<'_>, mob: Entity<'_>, v: EntityView, c: &mut Course, land: Point) -> bool {
+fn shore_exit(
+    world: World<'_>,
+    mob: Entity<'_>,
+    v: EntityView,
+    c: &mut Course,
+    land: Point,
+) -> bool {
     let now = tick_count();
     let (start, mut stable, land) = c.exit.unwrap_or((now, 0, land));
     let dry = !wet(world, v.position);
-    stable = if dry && v.on_ground { stable.saturating_add(1) } else { 0 };
+    stable = if dry && v.on_ground {
+        stable.saturating_add(1)
+    } else {
+        0
+    };
     if now.saturating_sub(start) >= 80 || stable >= 8 {
         c.exit = None;
         c.shore = None;
@@ -186,8 +265,16 @@ fn shore_exit(world: World<'_>, mob: Entity<'_>, v: EntityView, c: &mut Course, 
             ai.stop(mob);
             let d = offset(land, v.position);
             let norm = d[0].hypot(d[2]).max(0.01);
-            let motion = [d[0] / norm * 0.22, if dry { 0.08 } else { 0.26 }, d[2] / norm * 0.22];
-            mob.change(&EntityChange { mask: SET_MOTION, motion, ..Default::default() });
+            let motion = [
+                d[0] / norm * 0.22,
+                if dry { 0.08 } else { 0.26 },
+                d[2] / norm * 0.22,
+            ];
+            mob.change(&EntityChange {
+                mask: SET_MOTION,
+                motion,
+                ..Default::default()
+            });
         }
     }
     true
@@ -202,7 +289,12 @@ pub fn chase(world: World<'_>, mob: Entity<'_>, v: EntityView, target: Point, sp
     } else if !wet(world, v.position) {
         false
     } else {
-        let speed = speed * if length_squared(offset(target, v.position)) > 225.0 { 1.5 } else { 1.0 };
+        let speed = speed
+            * if length_squared(offset(target, v.position)) > 225.0 {
+                1.5
+            } else {
+                1.0
+            };
         if wet(world, target) {
             c.shore = None;
             c.origin = None;
@@ -211,7 +303,9 @@ pub fn chase(world: World<'_>, mob: Entity<'_>, v: EntityView, target: Point, sp
         } else {
             find_shore(world, &mut c, cell(target));
             if let Some((water, land)) = c.shore {
-                let reach = mob.body().map_or(2.5, |b| ((b.max[0] - b.min[0]) * 0.75 + 1.0).max(2.5));
+                let reach = mob
+                    .body()
+                    .map_or(2.5, |b| ((b.max[0] - b.min[0]) * 0.75 + 1.0).max(2.5));
                 if length_squared(offset(water, v.position)) <= reach * reach {
                     crate::flight_route::forget(mob.id());
                     shore_exit(world, mob, v, &mut c, land);
@@ -231,35 +325,74 @@ pub fn chase(world: World<'_>, mob: Entity<'_>, v: EntityView, target: Point, sp
 fn owner_position(world: World<'_>, mob: Entity<'_>) -> Option<Point> {
     let uuid = crate::taming::owner(mob)?;
     let dimension = world.dimension_id()?;
-    ENTITIES.get()?.with_entity_uuid(world, uuid, |level, owner| {
-        (level.dimension_id() == Some(dimension)).then(|| owner.view().map(|v| v.position)).flatten()
-    }).flatten()
+    ENTITIES
+        .get()?
+        .with_entity_uuid(world, uuid, |level, owner| {
+            (level.dimension_id() == Some(dimension))
+                .then(|| owner.view().map(|v| v.position))
+                .flatten()
+        })
+        .flatten()
 }
 
 pub fn escape_supported(name: &str) -> bool {
-    matches!(name, "cindervane" | "raevyx" | "ignivorus" | "atroxiia" | "stegonaut" | "varasuchus")
+    matches!(
+        name,
+        "cindervane" | "raevyx" | "ignivorus" | "atroxiia" | "stegonaut" | "varasuchus"
+    )
 }
 
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
-    let (Some(mobs), Some(ai), Some(v)) = (MOBS.get(), MOB_AI.get(), mob.view()) else { return false };
-    let Some(name) = mobs.kind(mob).and_then(|k| k.strip_prefix("saintsdragons:")) else { return false };
+    let (Some(mobs), Some(ai), Some(v)) = (MOBS.get(), MOB_AI.get(), mob.view()) else {
+        return false;
+    };
+    let Some(name) = mobs
+        .kind(mob)
+        .and_then(|k| k.strip_prefix("saintsdragons:"))
+    else {
+        return false;
+    };
     let water = wet(world, v.position);
-    let eligible = mobs.passengers(mob).is_empty() && crate::taming::order_name(mob) != "stay"
+    let eligible = mobs.passengers(mob).is_empty()
+        && crate::taming::order_name(mob) != "stay"
         && !crate::flight::active(mob.id());
     let fighting = ai.target(mob).is_some();
     let owner = owner_position(world, mob);
     let leave = if name == "varasuchus" {
-        !fighting && owner.is_some_and(|p| !wet(world, p) && length_squared(offset(p, v.position)) > 100.0)
+        !fighting
+            && owner
+                .is_some_and(|p| !wet(world, p) && length_squared(offset(p, v.position)) > 100.0)
     } else {
-        escape_supported(name) && (!fighting || matches!(name, "cindervane" | "raevyx" | "ignivorus"))
+        escape_supported(name)
+            && (!fighting || matches!(name, "cindervane" | "raevyx" | "ignivorus"))
     };
-    let wanted = eligible && water && if key == ESCAPE { leave } else { name == "varasuchus" && !fighting && !leave };
+    let wanted = eligible
+        && water
+        && if key == ESCAPE {
+            leave
+        } else {
+            name == "varasuchus" && !fighting && !leave
+        };
     match phase {
         goal_phase::CAN_START => wanted,
-        goal_phase::CONTINUE => wanted || (eligible && COURSES.lock().unwrap_or_else(PoisonError::into_inner)
-            .get(&mob.id()).is_some_and(|c| c.exit.is_some())),
-        goal_phase::START => { forget(mob.id()); false }
-        goal_phase::STOP => { forget(mob.id()); ai.stop(mob); false }
+        goal_phase::CONTINUE => {
+            wanted
+                || (eligible
+                    && COURSES
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .get(&mob.id())
+                        .is_some_and(|c| c.exit.is_some()))
+        }
+        goal_phase::START => {
+            forget(mob.id());
+            false
+        }
+        goal_phase::STOP => {
+            forget(mob.id());
+            ai.stop(mob);
+            false
+        }
         goal_phase::TICK => {
             let mut c = take(mob);
             if let Some((_, _, land)) = c.exit {
@@ -269,41 +402,57 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 find_shore(world, &mut c, cell(origin));
                 let speed = if name == "varasuchus" { 0.30 } else { 0.12 };
                 if let Some((water, land)) = c.shore {
-                    let reach = mob.body().map_or(2.5, |b| ((b.max[0] - b.min[0]) * 0.75 + 1.0).max(2.5));
+                    let reach = mob
+                        .body()
+                        .map_or(2.5, |b| ((b.max[0] - b.min[0]) * 0.75 + 1.0).max(2.5));
                     if length_squared(offset(water, v.position)) <= reach * reach {
                         crate::flight_route::forget(mob.id());
                         shore_exit(world, mob, v, &mut c, land);
-                    } else { swim(world, mob, v, &mut c, water, speed, 8.0); }
+                    } else {
+                        swim(world, mob, v, &mut c, water, speed, 8.0);
+                    }
                 } else {
                     let mut surface = v.position;
                     for _ in 0..32 {
                         let next = add(surface, [0.0, 1.0, 0.0]);
-                        if !wet(world, next) { break; }
+                        if !wet(world, next) {
+                            break;
+                        }
                         surface = next;
                     }
                     swim(world, mob, v, &mut c, surface, speed, 8.0);
                 }
             } else {
-                let follow = owner.filter(|&p| wet(world, p) && length_squared(offset(p, v.position)) > 256.0);
+                let follow = owner
+                    .filter(|&p| wet(world, p) && length_squared(offset(p, v.position)) > 256.0);
                 if let Some(target) = follow {
                     swim(world, mob, v, &mut c, target, 0.25, 8.0);
                 } else {
                     let now = tick_count();
-                    if c.roam.is_none_or(|p| length_squared(offset(p, v.position)) < 4.0) || now.saturating_sub(c.started) > 60 {
+                    if c.roam
+                        .is_none_or(|p| length_squared(offset(p, v.position)) < 4.0)
+                        || now.saturating_sub(c.started) > 60
+                    {
                         c.started = now;
                         c.roam = (0..28).find_map(|_| {
-                            let delta = [crate::ai::random(25) as f64 - 12.0, crate::ai::random(9) as f64 - 4.0, crate::ai::random(25) as f64 - 12.0];
+                            let delta = [
+                                crate::ai::random(25) as f64 - 12.0,
+                                crate::ai::random(9) as f64 - 4.0,
+                                crate::ai::random(25) as f64 - 12.0,
+                            ];
                             let target = add(v.position, delta);
                             wet(world, target).then_some(target)
                         });
                     }
-                    if let Some(target) = c.roam { swim(world, mob, v, &mut c, target, 0.20, 6.0); }
+                    if let Some(target) = c.roam {
+                        swim(world, mob, v, &mut c, target, 0.20, 6.0);
+                    }
                 }
             }
             put(mob, c);
             false
         }
-        _ => false
+        _ => false,
     }
 }
 
@@ -312,8 +461,9 @@ mod tests {
     use super::*;
     #[test]
     fn shore_ring_visits_each_column_once() {
-        let cells: std::collections::HashSet<_> = (0..49*49).map(|i| ring_column(i).unwrap()).collect();
-        assert_eq!(cells.len(), 49*49);
-        assert!(ring_column(49*49).is_none());
+        let cells: std::collections::HashSet<_> =
+            (0..49 * 49).map(|i| ring_column(i).unwrap()).collect();
+        assert_eq!(cells.len(), 49 * 49);
+        assert!(ring_column(49 * 49).is_none());
     }
 }

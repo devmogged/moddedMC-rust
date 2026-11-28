@@ -1175,7 +1175,8 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let stop = if prey && !in_water { 1.45 } else { 5.0 };
             if gap > stop {
                 if !crate::swim_route::chase(world, mob, view, p, 0.30 * 1.45)
-                    && (now.is_multiple_of(5) || !ai.navigating(mob)) {
+                    && (now.is_multiple_of(5) || !ai.navigating(mob))
+                {
                     ai.walk_to(mob, p, 1.5);
                 }
             } else {

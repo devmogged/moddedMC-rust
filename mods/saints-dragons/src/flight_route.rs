@@ -479,7 +479,14 @@ pub fn swim_waypoint(world: World<'_>, mob: Entity<'_>, at: Point, target: Point
     route_waypoint(world, mob, at, target, false, true)
 }
 
-fn route_waypoint(world: World<'_>, mob: Entity<'_>, at: Point, target: Point, swarm: bool, swim: bool) -> Point {
+fn route_waypoint(
+    world: World<'_>,
+    mob: Entity<'_>,
+    at: Point,
+    target: Point,
+    swarm: bool,
+    swim: bool,
+) -> Point {
     let (Some(dimension), Some(body)) = (world.dimension_id(), mob.body()) else {
         return if swim { at } else { target };
     };
@@ -591,28 +598,33 @@ pub fn tick(world: World<'_>, now: u64) {
     };
     let mut planner = PLANNER.lock().unwrap_or_else(PoisonError::into_inner);
     let mut pellucida = None;
-    advance(&mut planner, dimension, now, TICK_LIMITS, |pos| {
-        world.fluid_id(pos).is_some_and(|f| f.ends_with("water"))
-    }, |pos, swarm| {
-        world.collision_shape(pos).map(|shapes| {
-            if !shapes.is_empty()
-                && swarm
-                && pellucida
-                    .get_or_insert_with(|| {
-                        crate::CONTENT
-                            .get()
-                            .and_then(|c| c.state("saintsdragons:draconian_pellucida"))
-                    })
-                    .is_some_and(|id| {
-                        let mut state = [moddedmc_api::content::UNLOADED_STATE];
-                        world.read(&[pos], &mut state) && state[0] == id
-                    })
-            {
-                return Box::<[CollisionBox]>::default();
-            }
-            shapes.into_boxed_slice()
-        })
-    });
+    advance(
+        &mut planner,
+        dimension,
+        now,
+        TICK_LIMITS,
+        |pos| world.fluid_id(pos).is_some_and(|f| f.ends_with("water")),
+        |pos, swarm| {
+            world.collision_shape(pos).map(|shapes| {
+                if !shapes.is_empty()
+                    && swarm
+                    && pellucida
+                        .get_or_insert_with(|| {
+                            crate::CONTENT
+                                .get()
+                                .and_then(|c| c.state("saintsdragons:draconian_pellucida"))
+                        })
+                        .is_some_and(|id| {
+                            let mut state = [moddedmc_api::content::UNLOADED_STATE];
+                            world.read(&[pos], &mut state) && state[0] == id
+                        })
+                {
+                    return Box::<[CollisionBox]>::default();
+                }
+                shapes.into_boxed_slice()
+            })
+        },
+    );
 }
 
 fn advance(
@@ -782,18 +794,25 @@ mod tests {
                 r.touched = now;
             }
             let start = Instant::now();
-            advance(&mut planner, dimension, now, limits, |_| true, |pos, _| {
-                let solid = pos.x == 18 && (5..=12).contains(&pos.y);
-                Some(if solid {
-                    vec![CollisionBox {
-                        min: [0.0; 3],
-                        max: [1.0; 3],
-                    }]
-                    .into_boxed_slice()
-                } else {
-                    Box::default()
-                })
-            });
+            advance(
+                &mut planner,
+                dimension,
+                now,
+                limits,
+                |_| true,
+                |pos, _| {
+                    let solid = pos.x == 18 && (5..=12).contains(&pos.y);
+                    Some(if solid {
+                        vec![CollisionBox {
+                            min: [0.0; 3],
+                            max: [1.0; 3],
+                        }]
+                        .into_boxed_slice()
+                    } else {
+                        Box::default()
+                    })
+                },
+            );
             times.push(start.elapsed());
             assert!(planner.steps <= limits.steps);
             assert!(planner.cell_reads <= limits.cell_reads);

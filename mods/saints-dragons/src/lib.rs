@@ -38,9 +38,11 @@ mod hunger;
 mod hunt;
 mod ivy;
 mod ivy_trades;
+mod landing;
 mod moop;
 mod mossback;
 mod nucleus;
+mod nulljaw_pack;
 mod pack_flight;
 mod particles;
 mod pillars;
@@ -310,7 +312,11 @@ impl Mod for SaintsDragons {
                 0,
                 goal_control::MOVE | goal_control::LOOK | goal_control::JUMP,
             ),
-            (swim_route::ESCAPE, 0, goal_control::MOVE | goal_control::LOOK),
+            (
+                swim_route::ESCAPE,
+                0,
+                goal_control::MOVE | goal_control::LOOK,
+            ),
             (
                 combat::GROUND_COMBAT,
                 1,
