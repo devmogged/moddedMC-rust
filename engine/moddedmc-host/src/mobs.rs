@@ -116,6 +116,7 @@ unsafe extern "C" fn set_multipart_regions(raw: EntityRef, regions: *const abi::
     let changed = !old.is_empty() || !bounds.is_empty();
     *old = bounds;
     drop(old);
+    base.world.load().track_multipart_entity(base.entity_id, len != 0);
     if changed {
         crate::player_actions::multipart_regions(mob, regions);
     }
