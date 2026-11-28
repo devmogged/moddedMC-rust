@@ -997,7 +997,7 @@ fn tick_attack(
             s.breath_visual_direction = None;
             s.breath_visual_tick = now();
             if let Some(dir) = direction {
-                breath::emit(world, mob, origin, dir, learning::token(mob));
+                breath::emit(world, mob, origin, dir, learning::token(mob), age >= 129);
                 // Particle fallback for the stock client; collision is advanced
                 // independently by the traveling sections in ambient().
                 let mut end = origin;

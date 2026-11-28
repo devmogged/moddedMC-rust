@@ -1,5 +1,5 @@
 //! Traveling fire sections from Java ExpandingBreathSection/SweptBreathStream.
-use super::{add, length, scale, unit};
+use super::{add, length, scale, sub, unit};
 use crate::{ENTITIES, MOB_AI, MOBS, abilities, combat_raevyx::learning};
 use moddedmc_api::{
     abi::{CollisionBox, Pos},
@@ -17,6 +17,7 @@ type Key = (usize, [u8; 16]);
 struct Stream {
     sections: Vec<Section>,
     next_hits: HashMap<[u8; 16], i64>,
+    recent_impacts: HashMap<Pos, i64>,
     last_emit: Option<i64>,
     last_tick: Option<i64>,
 }
@@ -31,6 +32,7 @@ struct Section {
     distance: f64,
     open: [bool; 25],
     token: u64,
+    breaking: bool,
 }
 fn cross(a: Vec3, b: Vec3) -> Vec3 {
     [
@@ -45,7 +47,14 @@ fn half(distance: f64) -> f64 {
 fn key(world: World<'_>, mob: Entity<'_>) -> Option<Key> {
     Some((world.id(), MOBS.get()?.uuid(mob)?))
 }
-pub(super) fn emit(world: World<'_>, mob: Entity<'_>, origin: Vec3, direction: Vec3, token: u64) {
+pub(super) fn emit(
+    world: World<'_>,
+    mob: Entity<'_>,
+    origin: Vec3,
+    direction: Vec3,
+    token: u64,
+    breaking: bool,
+) {
     if length(direction) < 0.0001 {
         return;
     }
@@ -79,7 +88,13 @@ pub(super) fn emit(world: World<'_>, mob: Entity<'_>, origin: Vec3, direction: V
         distance: 0.,
         open: [true; 25],
         token,
+        breaking,
     });
+    if breaking {
+        for section in &mut s.sections {
+            section.breaking = true;
+        }
+    }
 }
 
 struct Sweep {
@@ -88,6 +103,7 @@ struct Sweep {
     from: Vec3,
     to: Vec3,
     stop: f64,
+    impact: Option<(Pos, Vec3)>,
 }
 impl Sweep {
     // Intersect both linear inequalities per axis with the interval [0,1].
@@ -155,9 +171,14 @@ impl Section {
                         return None;
                     };
                     let offset = [f64::from(x), f64::from(y), f64::from(z)];
-                    obstacles.extend(shapes.iter().map(|b| CollisionBox {
-                        min: add(b.min, offset),
-                        max: add(b.max, offset),
+                    obstacles.extend(shapes.iter().map(|b| {
+                        (
+                            pos,
+                            CollisionBox {
+                                min: add(b.min, offset),
+                                max: add(b.max, offset),
+                            },
+                        )
                     }));
                 }
             }
@@ -178,11 +199,19 @@ impl Section {
                 from,
                 to,
                 stop: f64::INFINITY,
+                impact: None,
             };
-            sweep.stop = obstacles
-                .iter()
-                .map(|b| sweep.contact(*b))
-                .fold(f64::INFINITY, f64::min);
+            for (pos, b) in &obstacles {
+                let t = sweep.contact(*b);
+                if t < sweep.stop {
+                    sweep.stop = t;
+                    let point = add(sweep.start, scale(sub(sweep.end, sweep.start), t));
+                    sweep.impact = Some((
+                        *pos,
+                        std::array::from_fn(|i| point[i].clamp(b.min[i], b.max[i])),
+                    ));
+                }
+            }
             if sweep.stop.is_finite() {
                 self.open[lane] = false;
             }
@@ -210,8 +239,13 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     if stream.last_tick != Some(now) {
         stream.last_tick = Some(now);
         stream.next_hits.retain(|_, until| *until > now);
+        stream.recent_impacts.retain(|_, until| *until > now);
         let mut attempted = HashSet::new();
         let mut cache = HashMap::new();
+        let mut cooking = HashSet::new();
+        let mut breaking = Vec::new();
+        let mut break_seen = HashSet::new();
+        let mut ignition = Vec::new();
         let damage =
             (crate::dragon_config::damage("ignivorus", "fire_breath", 80.0) * 0.5).max(0.0);
         for section in &mut stream.sections {
@@ -221,6 +255,21 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             let Some((bounds, sweeps)) = section.advance(world, &mut cache) else {
                 continue;
             };
+            for (pos, point) in sweeps.iter().filter_map(|s| s.impact) {
+                cooking.insert(pos);
+                if section.breaking && break_seen.insert(pos) {
+                    let mut state = [moddedmc_api::content::UNLOADED_STATE];
+                    if world.read(&[pos], &mut state) {
+                        breaking.push((pos, state[0]));
+                    }
+                }
+                if let std::collections::hash_map::Entry::Vacant(entry) =
+                    stream.recent_impacts.entry(pos)
+                {
+                    entry.insert(now + 10);
+                    ignition.push(point);
+                }
+            }
             for id in entities.entities_in(world, bounds.min, bounds.max, mob.id()) {
                 entities.with_entity(world, id, |target| {
                     if !abilities::enemy(world, mob, target) {
@@ -258,6 +307,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 });
             }
         }
+        apply_terrain(world, breaking, cooking, ignition);
         stream.sections.retain(|s| !s.finished());
     }
     // Keep the hit cooldown and emission guard after the last section expires.
@@ -273,6 +323,125 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     }
 }
 
+fn apply_terrain(
+    world: World<'_>,
+    breaking: Vec<(Pos, u32)>,
+    cooking: HashSet<Pos>,
+    ignition: Vec<Vec3>,
+) {
+    let griefing = crate::config::gameplay("dragonGriefingEnabled")
+        && MOBS
+            .get()
+            .is_some_and(|m| m.boolean_gamerule(world, "minecraft:mob_griefing") == Some(true));
+    if griefing {
+        let (mut broken, mut attempts) = (0, 0);
+        for (pos, expected) in breaking {
+            if broken >= 8 || attempts >= 16 {
+                break;
+            }
+            let mut state = [moddedmc_api::content::UNLOADED_STATE];
+            if !world.read(&[pos], &mut state)
+                || state[0] != expected
+                || !world.destroy_speed(pos).is_some_and(|h| h >= 0.0)
+                || world.block_entity(pos).is_some()
+            {
+                continue;
+            }
+            let Some(name) = crate::CONTENT
+                .get()
+                .and_then(|c| c.describe_state(state[0]))
+            else {
+                continue;
+            };
+            let id = name.split('[').next().unwrap_or(&name);
+            if matches!(
+                id,
+                "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+            ) || crate::TAGS
+                .get()
+                .is_some_and(|tags| tags.contains("block", "minecraft:dragon_immune", id))
+            {
+                continue;
+            }
+            attempts += 1;
+            if world.destroy(pos, true) {
+                broken += 1;
+            }
+        }
+    }
+    if let Some(containers) = crate::CONTAINERS.get() {
+        for pos in cooking {
+            if let Some(state) = containers.furnace_heat(world, pos, 0, 0) {
+                let boost = match state.kind {
+                    1 => 10,
+                    2 | 3 => 20,
+                    _ => continue,
+                };
+                if state.total > 0 {
+                    containers.furnace_heat(world, pos, boost, 40);
+                }
+            }
+        }
+    }
+    if griefing && crate::config::gameplay("fireDragonBlockIgnitionEnabled") {
+        for point in ignition {
+            ignite_impact(world, point);
+        }
+    }
+}
+
+fn ignite_impact(world: World<'_>, point: Vec3) {
+    use moddedmc_api::content::{BlockUpdate, UPDATE_ALL, UPDATE_KNOWN_SHAPE};
+    let Some(content) = crate::CONTENT.get() else {
+        return;
+    };
+    let Some(fire) = content.state("minecraft:fire") else {
+        return;
+    };
+    let air =
+        ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"].map(|id| content.state(id));
+    let center = crate::flight::cell(point);
+    let is_air = |pos| {
+        let mut state = [moddedmc_api::content::UNLOADED_STATE];
+        world.read(&[pos], &mut state) && air.contains(&Some(state[0]))
+    };
+    for z in -2..=2 {
+        for y in -2..=2 {
+            for x in -2..=2 {
+                if crate::ai::random(100) >= 60 {
+                    continue;
+                }
+                let mut pos = Pos {
+                    x: center.x + x,
+                    y: center.y + y,
+                    z: center.z + z,
+                };
+                let cell = [
+                    f64::from(pos.x) + 0.5,
+                    f64::from(pos.y) + 0.5,
+                    f64::from(pos.z) + 0.5,
+                ];
+                if length(sub(cell, point)) > 1.2 {
+                    continue;
+                }
+                if !is_air(pos) {
+                    if crate::ai::random(100) >= 35 {
+                        continue;
+                    }
+                    pos.y += 1;
+                }
+                if is_air(pos) && world.can_survive(pos, fire) == Some(true) {
+                    world.write(&[BlockUpdate {
+                        position: pos,
+                        state: fire,
+                        flags: UPDATE_ALL | UPDATE_KNOWN_SHAPE,
+                    }]);
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -284,6 +453,7 @@ mod tests {
             from: [0.1, 0.1, 0.1],
             to: [0.1, 1.0, 1.0],
             stop: f64::INFINITY,
+            impact: None,
         };
         assert!(
             sweep
