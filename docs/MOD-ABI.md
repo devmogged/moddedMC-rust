@@ -653,6 +653,9 @@ callback are rejected. Nested damage callbacks have independent scopes.
 `EntitiesExtension::CollisionBox` for a native collision and border check on
 an absolute bounding box, rejecting unloaded anchor chunks.
 
+`is_projectile` at offset 512 identifies a native projectile independently
+of its owner. Require `EntitiesExtension::ProjectileIdentity`.
+
 A mod may register one legacy menu kind and one managed menu kind together.
 Their callbacks are independent. The v1 action registration attaches to the
 most recently registered kind; register each action immediately after its kind.

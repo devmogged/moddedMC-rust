@@ -57,6 +57,7 @@ pub enum EntitiesExtension {
     GlobalLookup,
     IncomingDamage,
     CollisionBox,
+    ProjectileIdentity,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -297,6 +298,10 @@ impl Entities {
             EntitiesExtension::CollisionBox => (
                 std::mem::offset_of!(abi::EntitiesV1, collision_box_clear),
                 "moddedmc:entities.collision_box_clear",
+            ),
+            EntitiesExtension::ProjectileIdentity => (
+                std::mem::offset_of!(abi::EntitiesV1, is_projectile),
+                "moddedmc:entities.is_projectile",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -918,6 +923,13 @@ impl<'a> Entity<'a> {
         (id >= 0).then_some(id)
     }
 
+    /// Whether this is a native projectile, including ownerless projectiles.
+    pub fn is_projectile(self) -> Option<bool> {
+        let api = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, is_projectile))?;
+        // SAFETY: the field is size checked and the handle is borrowed.
+        Some(unsafe { ((&raw const (*api).is_projectile).read())(self.raw) })
+    }
+
     /// Whether the entity is an attackable living target, or None on an older host.
     pub fn is_attackable(self) -> Option<bool> {
         let api = self
@@ -1237,6 +1249,7 @@ mod tests {
         assert_eq!(entity.ticks_frozen(), None);
         assert_eq!(entity.set_ticks_frozen(20), None);
         assert_eq!(entity.projectile_owner(), None);
+        assert_eq!(entity.is_projectile(), None);
         assert!(
             Entities(api)
                 .require_extension(EntitiesExtension::Projectiles)

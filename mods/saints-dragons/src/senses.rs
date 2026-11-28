@@ -49,7 +49,9 @@ struct Memory {
     familiarity: HashMap<[u8; 16], (u64, u8, u64)>,
     anonymous_attention: HashMap<Sound, u64>,
     attention: Option<Attention>,
-    stego_projectile: Option<(i32, u64, [f64; 3], f64)>,
+    projectile_evidence: Option<(u64, [f64; 3], f64)>,
+    projectile_ids: Vec<([u8; 16], u64)>,
+    projectile_observation: Option<(Option<[u8; 16]>, [f64; 3], u64)>,
 }
 
 impl Memory {
@@ -163,46 +165,64 @@ pub fn forget(id: i32) {
     }
 }
 
-/// Damage-side projectile observations do not require a clear ray to the impact.
-/// Stegonaut's vision range is 24 blocks; back-project half that distance.
-pub fn remember_stego_projectile(world: World<'_>, mob: Entity<'_>) {
+/// DragonVision.observeProjectileImpact: the impact itself is evidence even
+/// if the shooter was not recognized or the projectile has no owner.
+pub fn remember_incoming_projectile(world: World<'_>, mob: Entity<'_>, kind: &str) {
     let (Some(ai), Some(entities), Some(mobs)) = (MOB_AI.get(), ENTITIES.get(), MOBS.get()) else {
         return;
+    };
+    let range = match kind {
+        "saintsdragons:stegonaut" => 12.0,
+        "saintsdragons:nulljaw" => 8.0,
+        "saintsdragons:atroxiia" | "saintsdragons:varasuchus" |
+        "saintsdragons:cindervane" | "saintsdragons:raevyx" |
+        "saintsdragons:ignivorus" | "saintsdragons:volitans" => 24.0,
+        _ => return,
     };
     let Some((_, direct)) = ai.damage_source() else {
         return;
     };
-    let Some(Some((source, position, velocity))) =
+    let Some(Some((uuid, source, position, velocity))) =
         entities.with_entity(world, direct, |projectile| {
-            let owner = projectile.projectile_owner()?;
+            if projectile.is_projectile() != Some(true) {
+                return None;
+            }
             let view = projectile.view()?;
-            let source = entities
-                .with_entity(world, owner, |owner| {
+            let source = match projectile.projectile_owner() {
+                Some(owner) => entities.with_entity(world, owner, |owner| {
                     abilities::enemy(world, mob, owner).then(|| {
                         visible(world, mob, owner)
                             .then(|| mobs.uuid(owner))
                             .flatten()
                     })
-                })
-                .flatten()?;
-            Some((source, view.position, view.motion))
+                }).flatten()?,
+                None => None,
+            };
+            Some((mobs.uuid(projectile)?, source, view.position, view.motion))
         })
     else {
         return;
     };
     let speed = flight::length_squared(velocity).sqrt();
-    if speed < 0.01 {
+    if !speed.is_finite() || speed < 0.01 {
         return;
     }
     let now = tick_count();
     let direction = velocity.map(|v| -v / speed);
+    let Some(view) = mob.view() else { return };
+    let arrival = mob.body().map_or(2.0, |body| ((body.max[0] - body.min[0]) * 0.75).max(2.0));
     memory(mob.id(), |m| {
+        m.projectile_ids.retain(|(_, seen)| now.saturating_sub(*seen) <= 80);
+        if m.projectile_ids.iter().any(|(id, _)| *id == uuid) {
+            return;
+        }
+        if m.projectile_ids.len() == 32 {
+            m.projectile_ids.remove(0);
+        }
+        m.projectile_ids.push((uuid, now));
         let mut confidence = 0.65_f64;
         let mut bearing = direction;
-        if let Some((last, seen, previous, old_confidence)) = m.stego_projectile {
-            if last == direct && now.saturating_sub(seen) < 60 {
-                return;
-            }
+        if let Some((seen, previous, old_confidence)) = m.projectile_evidence {
             if now.saturating_sub(seen) < 60
                 && (0..3).map(|i| previous[i] * direction[i]).sum::<f64>() > 0.85
             {
@@ -212,17 +232,53 @@ pub fn remember_stego_projectile(world: World<'_>, mob: Entity<'_>) {
                 confidence = (old_confidence + 0.1).min(0.85);
             }
         }
-        m.stego_projectile = Some((direct, now, bearing, confidence));
-        let origin = std::array::from_fn(|i| position[i] + 12.0 * bearing[i]);
+        m.projectile_evidence = Some((now, bearing, confidence));
+        let origin = std::array::from_fn(|i| position[i] + range * bearing[i]);
+        let ttl = (((distance(view.position, origin) - arrival).max(0.0) * 8.0).ceil() + 100.0)
+            .clamp(160.0, 400.0) as u64;
+        if let Some((old_source, old_origin, seen)) = m.projectile_observation
+            && let Some(track) = m.track.as_mut()
+            && track.expires > now && track.at == old_origin && track.source == old_source
+            && projectile_coalesces(old_source, old_origin, seen, source, origin, now)
+        {
+            track.expires = now + ttl;
+            return;
+        }
+        m.projectile_observation = Some((source, origin, now));
         m.track = Some(Track {
             source,
             at: origin,
-            expires: now + 240,
+            expires: now + ttl,
             confidence,
             hostile: true,
             assess_until: now,
         });
     });
+}
+
+fn projectile_coalesces(old_source: Option<[u8; 16]>, old_origin: [f64; 3], seen: u64,
+    source: Option<[u8; 16]>, origin: [f64; 3], now: u64) -> bool {
+    let age = now.saturating_sub(seen);
+    if old_source != source {
+        return false;
+    }
+    if source.is_some() {
+        age <= 60
+    } else {
+        age <= 10 && distance(old_origin, origin) <= 4.0
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn incoming_projectile_coalescing_matches_java_windows() {
+    let source = Some([1; 16]);
+    assert!(projectile_coalesces(source, [0.0; 3], 10, source, [20.0; 3], 70));
+    assert!(!projectile_coalesces(source, [0.0; 3], 10, source, [20.0; 3], 71));
+    assert!(projectile_coalesces(None, [0.0; 3], 10, None, [4.0, 0.0, 0.0], 20));
+    assert!(!projectile_coalesces(None, [0.0; 3], 10, None, [4.1, 0.0, 0.0], 20));
+    assert!(!projectile_coalesces(None, [0.0; 3], 10, None, [0.0; 3], 21));
+    assert!(!projectile_coalesces(source, [0.0; 3], 10, None, [0.0; 3], 11));
 }
 
 fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {

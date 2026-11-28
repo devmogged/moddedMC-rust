@@ -68,8 +68,8 @@ fn with_combat<T>(mob: Entity<'_>, f: impl FnOnce(&mut Combat) -> T) -> T {
 }
 
 pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -> bool {
-    if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:stegonaut") {
-        crate::senses::remember_stego_projectile(world, mob);
+    if let Some(kind) = MOBS.get().and_then(|mobs| mobs.kind(mob)) {
+        crate::senses::remember_incoming_projectile(world, mob, kind);
     }
     // Forge's LivingHurtEvent awards this before damage is applied, for every dragon species.
     if crate::eggs::is_juvenile(mob)

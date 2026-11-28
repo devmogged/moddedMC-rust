@@ -181,6 +181,7 @@ impl Mod for SaintsDragons {
         entities.require_extension(EntitiesExtension::GlobalLookup)?;
         entities.require_extension(EntitiesExtension::IncomingDamage)?;
         entities.require_extension(EntitiesExtension::CollisionBox)?;
+        entities.require_extension(EntitiesExtension::ProjectileIdentity)?;
         if cfg!(feature = "original-assets") {
             entities.require_extension(EntitiesExtension::ScoreboardTags)?;
         }

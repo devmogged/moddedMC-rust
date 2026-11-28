@@ -692,6 +692,11 @@ pub unsafe extern "C" fn projectile_owner(raw: abi::EntityRef) -> i32 {
         .map_or(-1, |owner| owner.get_entity().entity_id)
 }
 
+pub unsafe extern "C" fn is_projectile(raw: abi::EntityRef) -> bool {
+    // SAFETY: the entity is borrowed for this call.
+    unsafe { entity(raw) }.is_some_and(|base| base.get_projectile_owner().is_some())
+}
+
 pub unsafe extern "C" fn is_attackable(raw: abi::EntityRef) -> bool {
     // SAFETY: the entity is borrowed for this call.
     unsafe { entity(raw) }.is_some_and(|base| {
