@@ -63,6 +63,7 @@ mod taming;
 mod venom_arrow;
 mod vfx;
 mod visuals;
+mod wiki_reminder;
 mod wild;
 mod worldroot;
 
@@ -227,6 +228,7 @@ impl Mod for SaintsDragons {
         interaction.require_extension(InteractionExtension::BrewedPotion)?;
         codex::require()?;
         allies::require()?;
+        wiki_reminder::require()?;
         crucible::require()?;
         ivy::require()?;
         nucleus::require()?;
@@ -295,6 +297,7 @@ impl Mod for SaintsDragons {
         })?;
         codex::register(defaults, registry)?;
         allies::register(registry)?;
+        wiki_reminder::register(registry)?;
         ivy::register(defaults, registry)?;
         interaction.on_player_placed(registry, nucleus::placed)?;
         interaction.on_brewed_potion(registry, advancements::brewed_potion)?;
@@ -547,6 +550,7 @@ fn can_be_affected(
 }
 
 fn tick(world: content::World<'_>, time: u64, events: &[content::ContentEvent]) {
+    wiki_reminder::tick(world);
     taming::cargo::tick_reopen(world);
     flight_route::tick(world, moddedmc_api::tick_count());
     vfx::tick(world);
