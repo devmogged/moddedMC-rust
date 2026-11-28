@@ -56,6 +56,12 @@ await 5 The game is running normally
 # impact/dash textures, Cindervane volleys, Volitans orb/spines, and toggle
 # Nulljaw cloak while mounted, dismount, and observe the visible model return.
 # Check projectile orientation, animation, cleanup and absence of paper sprites.
+# Raevyx: observe five scrolling beam layers with faded seams from the side;
+# control a mounted Raevyx in first person and check the narrower near-clipped ribbon.
+# Observe Atroxiia quake/precise strike, Ignivorus roar/Skyfall, Raevyx roar/storm/dive,
+# Stegonaut slam, Varasuchus phase shift and Volitans roar/slam from near and far.
+# Check camera shake stops after the ability, changes with distance and disappears
+# with screen effect scale zero. Reconnect and change dimensions to check stale-state cleanup.
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop
