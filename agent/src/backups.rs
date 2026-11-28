@@ -290,45 +290,148 @@ fn relative_path(path: &str) -> Option<PathBuf> {
 /// Puts the folder back as the manifest has it: rewrites changed files and removes files the
 /// snapshot didn't have (outside the skipped ones).
 fn restore(dir: &Path, manifest: &Manifest) -> std::io::Result<()> {
-    let bad = |what: String| std::io::Error::new(std::io::ErrorKind::InvalidData, what);
-    let mut keep = HashSet::new();
-    for entry in &manifest.files {
-        let relative =
-            relative_path(&entry.path).ok_or_else(|| bad(format!("bad path {}", entry.path)))?;
-        let target = dir.join(&relative);
-        keep.insert(relative);
-        if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        let partial = target.with_file_name(format!(
-            ".{}.partial",
-            target
-                .file_name()
-                .map(|n| n.to_string_lossy())
-                .unwrap_or_default()
+    restore_from(dir, manifest, blob_path)
+}
+
+fn restore_from(
+    dir: &Path,
+    manifest: &Manifest,
+    blob: impl Fn(&str) -> PathBuf,
+) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind};
+    let bad = |what: String| Error::new(ErrorKind::InvalidData, what);
+    // Keep both trees on the same filesystem as the live files. walk() ignores this directory.
+    let scratch = loop {
+        let path = dir.join(format!(
+            ".restore-{}-{}",
+            std::process::id(),
+            TEMP_ID.fetch_add(1, Ordering::Relaxed)
         ));
-        let mut out = std::io::BufWriter::new(std::fs::File::create(&partial)?);
-        for hash in &entry.chunks {
-            if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
-                return Err(bad(format!("bad chunk id {hash}")));
-            }
-            let mut compressed = Vec::new();
-            std::fs::File::open(blob_path(hash))?.read_to_end(&mut compressed)?;
-            let data = zstd::bulk::decompress(&compressed, MAX_CHUNK)?;
-            if hex(&Sha256::digest(&data)) != *hash {
-                return Err(bad(format!("chunk {hash} is damaged")));
-            }
-            out.write_all(&data)?;
+        match std::fs::create_dir(&path) {
+            Ok(()) => break path,
+            Err(err) if err.kind() == ErrorKind::AlreadyExists => continue,
+            Err(err) => return Err(err),
         }
-        out.into_inner().map_err(|e| e.into_error())?.sync_all()?;
-        std::fs::rename(&partial, &target)?;
-    }
-    for relative in walk(dir)? {
-        if !keep.contains(&relative) {
-            std::fs::remove_file(dir.join(relative))?;
+    };
+    let staged = scratch.join("staged");
+    let previous = scratch.join("previous");
+    let mut preserve = false;
+    let result = (|| {
+        let mut files = Vec::new();
+        for entry in &manifest.files {
+            let relative = relative_path(&entry.path)
+                .filter(|p| !p.as_os_str().is_empty() && !p.ancestors().any(skipped))
+                .ok_or_else(|| bad(format!("bad path {}", entry.path)))?;
+            let target = staged.join(&relative);
+            if let Some(parent) = target.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            let mut out = std::io::BufWriter::new(
+                std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&target)?,
+            );
+            let mut size = 0;
+            for hash in &entry.chunks {
+                if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return Err(bad(format!("bad chunk id {hash}")));
+                }
+                let mut compressed = Vec::new();
+                std::fs::File::open(blob(hash))?.read_to_end(&mut compressed)?;
+                let data = zstd::bulk::decompress(&compressed, MAX_CHUNK)?;
+                if hex(&Sha256::digest(&data)) != *hash {
+                    return Err(bad(format!("chunk {hash} is damaged")));
+                }
+                out.write_all(&data)?;
+                size += data.len() as u64;
+            }
+            if size != entry.size {
+                return Err(bad(format!("wrong size for {}", entry.path)));
+            }
+            out.into_inner().map_err(|e| e.into_error())?.sync_all()?;
+            files.push(relative);
         }
+
+        let originals = walk(dir)?;
+        let mut moved = Vec::new();
+        let mut installed = Vec::new();
+        let mut created_dirs = Vec::new();
+        let commit = (|| {
+            // Save every live file, including those absent from the snapshot.
+            for relative in &originals {
+                let old = previous.join(relative);
+                if let Some(parent) = old.parent() {
+                    std::fs::create_dir_all(parent)?;
+                }
+                std::fs::rename(dir.join(relative), &old)?;
+                moved.push(relative);
+            }
+            for relative in &files {
+                let target = dir.join(relative);
+                let mut parent = dir.to_path_buf();
+                for component in relative
+                    .components()
+                    .take(relative.components().count() - 1)
+                {
+                    parent.push(component);
+                    match std::fs::symlink_metadata(&parent) {
+                        Ok(meta) if meta.file_type().is_dir() => {}
+                        Ok(_) => return Err(bad(format!("not a directory: {}", parent.display()))),
+                        Err(err) if err.kind() == ErrorKind::NotFound => {
+                            std::fs::create_dir(&parent)?;
+                            created_dirs.push(parent.clone());
+                        }
+                        Err(err) => return Err(err),
+                    }
+                }
+                match std::fs::symlink_metadata(&target) {
+                    Ok(_) => {
+                        return Err(bad(format!("restore target exists: {}", target.display())));
+                    }
+                    Err(err) if err.kind() == ErrorKind::NotFound => {}
+                    Err(err) => return Err(err),
+                }
+                std::fs::rename(staged.join(relative), &target)?;
+                installed.push(target);
+            }
+            Ok(())
+        })();
+        if let Err(err) = commit {
+            let mut rollback_error = None;
+            for target in installed.into_iter().rev() {
+                if let Err(err) = std::fs::remove_file(target) {
+                    rollback_error = Some(err);
+                }
+            }
+            for parent in created_dirs.into_iter().rev() {
+                if let Err(err) = std::fs::remove_dir(parent) {
+                    rollback_error = Some(err);
+                }
+            }
+            for relative in moved.into_iter().rev() {
+                if let Err(err) = std::fs::rename(previous.join(relative), dir.join(relative)) {
+                    rollback_error = Some(err);
+                }
+            }
+            if let Some(rollback_error) = rollback_error {
+                preserve = true;
+                return Err(Error::other(format!(
+                    "restore failed: {err}; rollback failed: {rollback_error}; original files retained in {}",
+                    previous.display()
+                )));
+            }
+            return Err(err);
+        }
+        Ok(())
+    })();
+    if !preserve && let Err(err) = std::fs::remove_dir_all(&scratch) {
+        warn!(
+            "could not remove restore staging folder {}: {err}",
+            scratch.display()
+        );
     }
-    Ok(())
+    result
 }
 
 fn read_manifest(server: &str, id: &str) -> Option<Manifest> {
@@ -723,6 +826,86 @@ mod tests {
             data
         );
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn empty_entry(path: &str) -> FileEntry {
+        FileEntry {
+            path: path.into(),
+            size: 0,
+            chunks: Vec::new(),
+        }
+    }
+
+    fn manifest(files: Vec<FileEntry>) -> Manifest {
+        Manifest {
+            created: 0,
+            files,
+            bytes: 0,
+            stored: 0,
+            scheduled: false,
+        }
+    }
+
+    #[test]
+    fn missing_later_chunk_leaves_live_files_unchanged() {
+        let dir = test_dir();
+        std::fs::write(dir.join("first"), b"original").unwrap();
+        std::fs::write(dir.join("obsolete"), b"keep on failure").unwrap();
+        let manifest = manifest(vec![
+            empty_entry("first"),
+            FileEntry {
+                path: "second".into(),
+                size: 1,
+                chunks: vec!["a".repeat(64)],
+            },
+        ]);
+        assert!(restore_from(&dir, &manifest, |hash| dir.join(hash)).is_err());
+        assert_eq!(std::fs::read(dir.join("first")).unwrap(), b"original");
+        assert_eq!(
+            std::fs::read(dir.join("obsolete")).unwrap(),
+            b"keep on failure"
+        );
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn restore_commit_failure_rolls_back_replacements_and_removals() {
+        let dir = test_dir();
+        std::fs::write(dir.join("first"), b"original").unwrap();
+        std::fs::write(dir.join("obsolete"), b"keep on failure").unwrap();
+        std::fs::create_dir(dir.join("blocked")).unwrap();
+        let manifest = manifest(vec![
+            empty_entry("first"),
+            empty_entry("new/file"),
+            empty_entry("blocked"),
+        ]);
+        assert!(restore_from(&dir, &manifest, |_| unreachable!()).is_err());
+        assert_eq!(std::fs::read(dir.join("first")).unwrap(), b"original");
+        assert_eq!(
+            std::fs::read(dir.join("obsolete")).unwrap(),
+            b"keep on failure"
+        );
+        assert!(!dir.join("new").exists());
+        assert!(dir.join("blocked").is_dir());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 3);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn successful_restore_replaces_and_removes_only_snapshot_files() {
+        let dir = test_dir();
+        std::fs::write(dir.join("first"), b"original").unwrap();
+        std::fs::write(dir.join("obsolete"), b"remove").unwrap();
+        std::fs::write(dir.join(".ignored"), b"keep").unwrap();
+        let manifest = manifest(vec![empty_entry("first"), empty_entry("new/file")]);
+        restore_from(&dir, &manifest, |_| unreachable!()).unwrap();
+        assert!(std::fs::read(dir.join("first")).unwrap().is_empty());
+        assert!(dir.join("new/file").is_file());
+        assert!(!dir.join("obsolete").exists());
+        assert_eq!(std::fs::read(dir.join(".ignored")).unwrap(), b"keep");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 3);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
