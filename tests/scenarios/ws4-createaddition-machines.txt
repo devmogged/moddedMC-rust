@@ -1,0 +1,70 @@
+# Crafts & Additions actual FE, kinetic stress, rolling and persistence.
+mods target\mods\create.mmc target\mods\createaddition.mmc
+start
+expect registered content block createaddition:electric_motor
+expect registered content block createaddition:rolling_mill
+botstart tester
+wait 3
+cmd op tester
+cmd gamemode creative tester
+cmd tp tester 1025.5 101 1023.5
+wait 3
+cmd fill 1020 99 1018 1033 99 1033 minecraft:stone
+cmd fill 1020 100 1018 1033 108 1033 minecraft:air
+cmd setblock 1024 100 1025 createaddition:creative_energy
+cmd setblock 1025 100 1025 createaddition:electric_motor[facing=east,powered=false]
+cmd setblock 1026 100 1025 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1027 100 1025 createaddition:rolling_mill[facing=east]
+wait 2
+cmd createaddition_energy 1025 100 1025
+expect active=true set_rpm=32 rpm=32 stress=256 capacity=2048 overstressed=false
+cmd createaddition_energy 1025 100 1025 -256
+wait 1
+cmd createaddition_energy 1025 100 1025
+expect active=true set_rpm=-256 rpm=-256 stress=2048 capacity=16384 overstressed=false
+cmd setblock 1028 100 1025 createaddition:alternator[facing=east]
+wait 1
+cmd createaddition_energy 1025 100 1025
+expect active=true set_rpm=-256 rpm=0 stress=18432 capacity=16384 overstressed=true
+cmd setblock 1028 100 1025 minecraft:air
+wait 1
+cmd createaddition_energy 1025 100 1025
+expect active=true set_rpm=-256 rpm=-256 stress=2048 capacity=16384 overstressed=false
+cmd setblock 1025 100 1024 minecraft:redstone_block
+wait 1
+cmd createaddition_energy 1025 100 1025
+expect active=false set_rpm=-256 rpm=0
+cmd summon minecraft:item 1027.5 102 1025.5 {Item:{id:"minecraft:copper_ingot",count:2},PickupDelay:32767s}
+wait 2
+cmd data get block 1027 100 1025 InputInventory
+cmd setblock 1025 100 1024 minecraft:air
+wait 4
+cmd data get block 1027 100 1025 OutputInventory
+expect createaddition:copper_rod
+cmd setblock 1025 100 1029 create:creative_motor[facing=east]
+cmd setblock 1026 100 1029 createaddition:alternator[facing=east]
+wait 1
+cmd kinetics 1025 100 1029 256
+wait 3
+cmd createaddition_energy 1026 100 1029
+expect energy=5000 active=false set_rpm=32 rpm=256
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+wait 3
+cmd createaddition_energy 1025 100 1025
+expect active=true set_rpm=-256 rpm=-256 stress=2048 capacity=16384 overstressed=false
+cmd data get block 1027 100 1025 OutputInventory
+expect createaddition:copper_rod
+cmd createaddition_energy 1026 100 1029
+expect energy=5000 active=false set_rpm=32 rpm=256
+cmd setblock 1024 100 1025 minecraft:air
+wait 3
+cmd createaddition_energy 1025 100 1025
+expect energy=0 active=false set_rpm=-256 rpm=0
+reject (?i)panicked|trapped|failed to register|dependencies missing
+bot quit
+stop

@@ -1,12 +1,11 @@
-//! Passive content from CAItems and CABlocks in Create Crafts & Additions 1.7.2.
-//! Energy, tool and machine behaviors are deliberately not registered here.
+//! Content from CAItems and CABlocks in Create Crafts & Additions 1.7.2.
 
-use std::sync::OnceLock;
+use std::{collections::HashMap, sync::OnceLock};
 
 use moddedmc_api::{
-    InterfaceUnavailable, Mod, RegistrationError, Registry,
+    Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
     content::{self, Block, Content, State},
-    items::{self, Item, Items},
+    items::{self, Item, ItemDefaults, Items},
 };
 
 const ITEMS: [(&str, &str, &str, &str); 16] = [
@@ -111,13 +110,17 @@ const ITEMS: [(&str, &str, &str, &str); 16] = [
 
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static ITEM_API: OnceLock<Items> = OnceLock::new();
+static DEFAULTS: OnceLock<ItemDefaults> = OnceLock::new();
 
 pub struct CreateAddition;
 
 impl Mod for CreateAddition {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
-        let _ = CONTENT.set(content::require()?);
+        let content = content::require()?;
+        crate::machines::require(content)?;
+        let _ = CONTENT.set(content);
         let _ = ITEM_API.set(items::require()?);
+        let _ = DEFAULTS.set(items::require_defaults()?);
         Ok(())
     }
 
@@ -133,6 +136,44 @@ impl Mod for CreateAddition {
                     carrier,
                     model,
                 },
+            )?;
+        }
+        // CAItems gives these otherwise ordinary materials a 16-item stack limit.
+        let defaults = DEFAULTS.get().ok_or(RegistrationError::InvalidDefinition)?;
+        use fastnbt::Value;
+        let data = fastnbt::to_bytes(&HashMap::from([
+            ("id", Value::String("minecraft:paper".into())),
+            (
+                "components",
+                Value::Compound(HashMap::from([(
+                    "minecraft:max_stack_size".into(),
+                    Value::Int(16),
+                )])),
+            ),
+        ]))
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+        for (id, name, model) in [
+            (
+                crate::capacitor::ID,
+                "Capacitor",
+                "createaddition:item/capacitor",
+            ),
+            ("createaddition:straw", "Straw", "createaddition:item/straw"),
+            (
+                "createaddition:biomass",
+                "Biomass",
+                "createaddition:item/biomass",
+            ),
+        ] {
+            defaults.add_item(
+                registry,
+                &Item {
+                    id,
+                    display_name: name,
+                    carrier: "minecraft:paper",
+                    model,
+                },
+                &data,
             )?;
         }
 
@@ -159,7 +200,12 @@ impl Mod for CreateAddition {
                     }],
                 },
                 None,
-            )
+            )?;
+        crate::machines::register(registry)
+    }
+
+    fn command(&self, _: u64, command: Command<'_>) -> i32 {
+        crate::machines::command(command)
     }
 }
 

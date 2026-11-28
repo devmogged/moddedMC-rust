@@ -1,0 +1,841 @@
+//! 1.7.2 modular accumulator: stationary controller topology and FE storage.
+//! Source: ModularAccumulatorBlockEntity and CAConnectivityHandler.
+//! Formation and splitting require every affected member to be loaded. Missing
+//! chunks never imply missing parts. Multi-entity CAS rollback is best-effort;
+//! the host does not expose a durable multi-chunk transaction.
+
+use crate::energy_storage::EnergyStore;
+use fastnbt::{IntArray, Value};
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    content::{self, Block, BlockUpdate, Content, ContentEvent, EntitySnapshot, State, World},
+    saved_data::{self, Key, SavedData},
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
+    sync::{Mutex, OnceLock, PoisonError},
+};
+
+const ID: &str = "createaddition:modular_accumulator";
+const CAPACITY: i32 = 2_000_000;
+const MAX_IO: i32 = 5_000;
+const MAX_WIDTH: u8 = 3;
+const MAX_HEIGHT: u8 = 5;
+type Tag = HashMap<String, Value>;
+static CONTENT: OnceLock<Content> = OnceLock::new();
+static STATES: OnceLock<HashSet<u32>> = OnceLock::new();
+static DATA: OnceLock<SavedData> = OnceLock::new();
+static KEY: OnceLock<Key> = OnceLock::new();
+static WORLDS: Mutex<Option<HashMap<usize, Runtime>>> = Mutex::new(None);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+struct Accumulator {
+    width: u8,
+    height: u8,
+    energy: i32,
+}
+impl Accumulator {
+    fn single(energy: i32) -> Self {
+        Self {
+            width: 1,
+            height: 1,
+            energy,
+        }
+    }
+    fn volume(self) -> usize {
+        usize::from(self.width).pow(2) * usize::from(self.height)
+    }
+    fn capacity(self) -> i32 {
+        self.volume() as i32 * CAPACITY
+    }
+    fn valid(self) -> bool {
+        (1..=MAX_WIDTH).contains(&self.width)
+            && (1..=MAX_HEIGHT).contains(&self.height)
+            && self.energy >= 0
+    }
+    fn from_tag(tag: &Tag) -> Option<Self> {
+        if tag.contains_key("Controller") {
+            return None;
+        }
+        let number = |key: &str, default| match tag.get(key) {
+            None => Some(default),
+            Some(Value::Int(n)) => Some(*n),
+            _ => None,
+        };
+        let energy = match tag.get("EnergyContent") {
+            None => 0,
+            Some(Value::Compound(energy)) => match energy.get("energy") {
+                None => 0,
+                Some(Value::Int(n)) => *n,
+                _ => return None,
+            },
+            _ => return None,
+        };
+        let result = Self {
+            width: u8::try_from(number("Size", 1)?).ok()?,
+            height: u8::try_from(number("Height", 1)?).ok()?,
+            energy,
+        };
+        result.valid().then_some(result)
+    }
+    fn write(self, tag: &mut Tag) {
+        tag.remove("Controller");
+        tag.remove("Uninitialized");
+        tag.insert("Size".into(), Value::Int(i32::from(self.width)));
+        tag.insert("Height".into(), Value::Int(i32::from(self.height)));
+        tag.insert("EnergyCapacity".into(), Value::Int(self.capacity()));
+        let mut content = match tag.remove("EnergyContent") {
+            Some(Value::Compound(data)) => data,
+            _ => Tag::new(),
+        };
+        content.insert("energy".into(), Value::Int(self.energy));
+        tag.insert("EnergyContent".into(), Value::Compound(content));
+    }
+    fn transfer(&mut self, amount: i32, receive: bool, simulate: bool) -> i32 {
+        let mut store = EnergyStore {
+            capacity: self.capacity(),
+            max_receive: MAX_IO,
+            max_extract: MAX_IO,
+            energy: self.energy,
+        };
+        let n = if receive {
+            store.receive(amount, simulate)
+        } else {
+            store.extract(amount, simulate)
+        };
+        self.energy = store.energy;
+        n
+    }
+}
+
+fn offset(p: Pos, x: i32, y: i32, z: i32) -> Pos {
+    Pos {
+        x: p.x + x,
+        y: p.y + y,
+        z: p.z + z,
+    }
+}
+fn xyz(p: Pos) -> [i32; 3] {
+    [p.x, p.y, p.z]
+}
+fn pos([x, y, z]: [i32; 3]) -> Pos {
+    Pos { x, y, z }
+}
+fn part_order(p: Pos) -> (i32, i32, i32) {
+    (p.y, p.x, p.z)
+}
+fn parts(origin: Pos, width: u8, height: u8) -> impl Iterator<Item = Pos> {
+    let w = i32::from(width);
+    (0..i32::from(height))
+        .flat_map(move |y| (0..w).flat_map(move |x| (0..w).map(move |z| offset(origin, x, y, z))))
+}
+fn contains(origin: Pos, a: Accumulator, p: Pos) -> bool {
+    (origin.x..origin.x + i32::from(a.width)).contains(&p.x)
+        && (origin.z..origin.z + i32::from(a.width)).contains(&p.z)
+        && (origin.y..origin.y + i32::from(a.height)).contains(&p.y)
+}
+fn controller_from_tag(tag: &Tag, here: Pos) -> Option<Pos> {
+    match tag.get("Controller") {
+        None => Some(here),
+        Some(Value::IntArray(a)) => {
+            let &[x, y, z] = a.as_ref() else { return None };
+            Some(Pos { x, y, z })
+        }
+        _ => None,
+    }
+}
+fn member_tag(tag: &mut Tag, controller: Pos) {
+    for key in [
+        "Size",
+        "Height",
+        "EnergyContent",
+        "EnergyCapacity",
+        "Uninitialized",
+    ] {
+        tag.remove(key);
+    }
+    tag.insert(
+        "Controller".into(),
+        Value::IntArray(IntArray::new(xyz(controller).to_vec())),
+    );
+}
+fn state(top: bool, bottom: bool) -> Option<u32> {
+    CONTENT
+        .get()?
+        .state(&format!("{ID}[bottom={bottom},top={top}]"))
+}
+fn states() -> &'static HashSet<u32> {
+    STATES.get_or_init(|| {
+        [true, false]
+            .into_iter()
+            .flat_map(|top| {
+                [true, false]
+                    .into_iter()
+                    .filter_map(move |bottom| state(top, bottom))
+            })
+            .collect()
+    })
+}
+pub(crate) fn is_accumulator(world: World<'_>, p: Pos) -> bool {
+    let mut s = [content::UNLOADED_STATE];
+    world.read(&[p], &mut s) && states().contains(&s[0])
+}
+fn snapshot(world: World<'_>, p: Pos) -> Option<(EntitySnapshot, Tag)> {
+    let s = world.entity_snapshot(p)?;
+    if !states().contains(&s.state) {
+        return None;
+    }
+    let tag = fastnbt::from_bytes(&s.nbt).ok()?;
+    Some((s, tag))
+}
+fn controller(world: World<'_>, p: Pos) -> Option<Pos> {
+    controller_from_tag(&snapshot(world, p)?.1, p)
+}
+fn load(world: World<'_>, p: Pos) -> Option<Accumulator> {
+    Accumulator::from_tag(&snapshot(world, p)?.1)
+}
+fn canonical(world: World<'_>, p: Pos) -> Option<(Pos, EntitySnapshot, Tag, Accumulator)> {
+    let owner = controller(world, p)?;
+    let (s, tag) = snapshot(world, owner)?;
+    let a = Accumulator::from_tag(&tag)?;
+    contains(owner, a, p).then_some((owner, s, tag, a))
+}
+
+pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
+    api.require_extension(content::WorldExtension::ContentEntityTransaction)?;
+    api.require_extension(content::WorldExtension::Dimension)?;
+    let _ = CONTENT.set(api);
+    let _ = DATA.set(saved_data::require()?);
+    Ok(())
+}
+pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let c = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
+    let rows = [
+        (true, true, "single"),
+        (true, false, "top"),
+        (false, true, "bottom"),
+        (false, false, "middle"),
+    ];
+    let props: Vec<_> = rows
+        .iter()
+        .map(|(top, bottom, _)| format!("bottom={bottom},top={top}"))
+        .collect();
+    let models: Vec<_> = rows
+        .iter()
+        .map(|(_, _, part)| format!("createaddition:block/modular_accumulator/block_{part}"))
+        .collect();
+    let states: Vec<_> = props
+        .iter()
+        .zip(&models)
+        .map(|(properties, model)| State {
+            properties,
+            physical: "minecraft:copper_block",
+            model,
+            rotating_model: "",
+            x: 0,
+            y: 0,
+            orientation: [0., 0., 0., 1.],
+            shape: &[],
+        })
+        .collect();
+    c.add_block(
+        registry,
+        &Block {
+            id: ID,
+            display_name: "Modular Accumulator",
+            entity: ID,
+            item_model: "createaddition:item/modular_accumulator",
+            states: &states,
+        },
+        None,
+    )?;
+    let key = DATA
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .register(registry, "accumulator_splits")?;
+    KEY.set(key).map_err(|_| RegistrationError::DuplicateId)
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+struct Split {
+    origin: [i32; 3],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    removed: Option<Accumulator>,
+}
+#[derive(Default)]
+struct Runtime {
+    splits: HashMap<Pos, Option<Accumulator>>,
+    loaded: HashSet<Pos>,
+    dirty: bool,
+    healthy: bool,
+}
+type Saved = BTreeMap<String, Vec<Split>>;
+fn read_saved(world: World<'_>) -> Option<Saved> {
+    match DATA.get()?.read(&world, *KEY.get()?) {
+        Some(bytes) => fastnbt::from_bytes(&bytes).ok(),
+        None => Some(BTreeMap::new()),
+    }
+}
+impl Runtime {
+    fn open(world: World<'_>) -> Self {
+        let mut result = Self::default();
+        let Some(dim) = world.dimension_id() else {
+            return result;
+        };
+        let Some(all) = read_saved(world) else {
+            moddedmc_api::error("createaddition invalid accumulator split data");
+            return result;
+        };
+        if let Some(records) = all.get(dim) {
+            for r in records {
+                if r.removed.is_some_and(|a| !a.valid()) {
+                    return result;
+                }
+                result.splits.insert(pos(r.origin), r.removed);
+            }
+        }
+        result.healthy = true;
+        result
+    }
+    fn save(&mut self, world: World<'_>) {
+        if !self.dirty || !self.healthy {
+            return;
+        }
+        let Some(dim) = world.dimension_id() else {
+            return;
+        };
+        let Some(mut all) = read_saved(world) else {
+            return;
+        };
+        let mut records: Vec<_> = self
+            .splits
+            .iter()
+            .map(|(&origin, &removed)| Split {
+                origin: xyz(origin),
+                removed,
+            })
+            .collect();
+        records.sort_by_key(|r| r.origin);
+        all.insert(dim.into(), records);
+        if let Ok(bytes) = fastnbt::to_bytes(&all)
+            && DATA
+                .get()
+                .unwrap()
+                .write(&world, *KEY.get().unwrap(), &bytes)
+        {
+            self.dirty = false;
+        }
+    }
+}
+fn with_runtime<T>(world: World<'_>, f: impl FnOnce(&mut Runtime) -> T) -> T {
+    let mut map = WORLDS.lock().unwrap_or_else(PoisonError::into_inner);
+    f(map
+        .get_or_insert_with(HashMap::new)
+        .entry(world.id())
+        .or_insert_with(|| Runtime::open(world)))
+}
+fn blocked(world: World<'_>, owner: Pos) -> bool {
+    with_runtime(world, |r| !r.healthy || r.splits.contains_key(&owner))
+}
+pub fn replaced(world: World<'_>, event: &ContentEvent) {
+    if event.reason == content::MOVED_STATE_CHANGED
+        || !states().contains(&event.previous)
+        || states().contains(&event.state)
+    {
+        return;
+    }
+    let Some((_, tag)) = snapshot(world, event.position) else {
+        return;
+    };
+    let Some(owner) = controller_from_tag(&tag, event.position) else {
+        return;
+    };
+    let removed = if owner == event.position {
+        let Some(a) = Accumulator::from_tag(&tag) else {
+            return;
+        };
+        if a.volume() == 1 {
+            return;
+        }
+        Some(a)
+    } else {
+        None
+    };
+    with_runtime(world, |r| {
+        let entry = r.splits.entry(owner).or_default();
+        if removed.is_some() {
+            *entry = removed
+        }
+        r.dirty = true;
+        r.save(world);
+    });
+}
+
+/// Each affected entity is preflighted and compare-written. Preserve unrelated
+/// NBT; rollback only our exact writes if a later member changes underneath us.
+fn update_groups(world: World<'_>, groups: &[(Pos, Accumulator)]) -> bool {
+    struct Change {
+        p: Pos,
+        old: EntitySnapshot,
+        new: Vec<u8>,
+        state: u32,
+    }
+    let mut changes = Vec::new();
+    let mut seen = HashSet::new();
+    for &(owner, a) in groups {
+        if !a.valid() {
+            return false;
+        }
+        for p in parts(owner, a.width, a.height) {
+            if !seen.insert(p) {
+                return false;
+            }
+            let Some((old, mut tag)) = snapshot(world, p) else {
+                return false;
+            };
+            if p == owner {
+                a.write(&mut tag)
+            } else {
+                member_tag(&mut tag, owner)
+            }
+            tag.insert(
+                "LastKnownPos".into(),
+                Value::IntArray(IntArray::new(xyz(p).to_vec())),
+            );
+            let Some(state) = state(p.y == owner.y + i32::from(a.height) - 1, p.y == owner.y)
+            else {
+                return false;
+            };
+            let Ok(new) = fastnbt::to_bytes(&tag) else {
+                return false;
+            };
+            changes.push(Change { p, old, new, state });
+        }
+    }
+    let written = changes
+        .iter()
+        .take_while(|c| world.compare_entity(c.p, &c.old, &c.new))
+        .count();
+    if written == changes.len() {
+        let updates: Vec<_> = changes
+            .iter()
+            .filter(|c| c.old.state != c.state)
+            .map(|c| BlockUpdate {
+                position: c.p,
+                state: c.state,
+                flags: content::UPDATE_CLIENTS,
+            })
+            .collect();
+        if updates.is_empty() || world.write(&updates) == updates.len() {
+            return true;
+        }
+    }
+    for c in changes[..written].iter().rev() {
+        if let Some(current) = world.entity_snapshot(c.p)
+            && current.incarnation == c.old.incarnation
+            && current.nbt == c.new
+            && world.compare_entity(c.p, &current, &c.old.nbt)
+        {
+            if current.state != c.old.state {
+                world.write(&[BlockUpdate {
+                    position: c.p,
+                    state: c.old.state,
+                    flags: content::UPDATE_CLIENTS,
+                }]);
+            }
+        } else {
+            moddedmc_api::error("createaddition accumulator rollback failed")
+        }
+    }
+    false
+}
+fn live_members(world: World<'_>, owner: Pos, a: Accumulator) -> Option<Vec<Pos>> {
+    let positions: Vec<_> = parts(owner, a.width, a.height).collect();
+    let mut block_states = vec![content::UNLOADED_STATE; positions.len()];
+    if !world.read(&positions, &mut block_states) || block_states.contains(&content::UNLOADED_STATE)
+    {
+        return None;
+    }
+    let mut members = Vec::new();
+    for (p, s) in positions.into_iter().zip(block_states) {
+        if states().contains(&s) && controller(world, p)? == owner {
+            members.push(p)
+        }
+    }
+    Some(members)
+}
+/// Source split iteration is y,x,z, excluding the controller until last.
+/// Any energy exceeding the surviving blocks' capacity is lost with removal.
+fn distribute(energy: i32, owner: Pos, survivors: &[Pos]) -> Vec<(Pos, Accumulator)> {
+    let mut remaining = energy.max(0);
+    let mut ordered = survivors.to_vec();
+    ordered.sort_by_key(|&p| (p == owner, part_order(p)));
+    ordered
+        .into_iter()
+        .map(|p| {
+            let stored = remaining.min(CAPACITY);
+            remaining -= stored;
+            (p, Accumulator::single(stored))
+        })
+        .collect()
+}
+fn split(world: World<'_>, owner: Pos, removed: Option<Accumulator>) -> Option<Vec<Pos>> {
+    let a = match removed {
+        Some(a) => a,
+        None => {
+            let mut s = [content::UNLOADED_STATE];
+            if !world.read(&[owner], &mut s) || s[0] == content::UNLOADED_STATE {
+                return None;
+            }
+            if !states().contains(&s[0]) {
+                return Some(vec![]);
+            }
+            load(world, owner)?
+        }
+    };
+    let mut members = live_members(world, owner, a)?;
+    if removed.is_some() {
+        members.retain(|&p| p != owner)
+    }
+    let groups = distribute(a.energy, owner, &members);
+    (groups.is_empty() || update_groups(world, &groups)).then_some(members)
+}
+
+#[derive(Debug)]
+struct Shape {
+    width: u8,
+    height: u8,
+    owners: Vec<Pos>,
+}
+impl Shape {
+    fn volume(&self) -> usize {
+        usize::from(self.width).pow(2) * usize::from(self.height)
+    }
+}
+struct Search<'a> {
+    world: World<'a>,
+    splits: &'a HashMap<Pos, Option<Accumulator>>,
+    owners: HashMap<Pos, Option<Pos>>,
+    accumulators: HashMap<Pos, Option<Accumulator>>,
+}
+impl<'a> Search<'a> {
+    fn new(world: World<'a>, splits: &'a HashMap<Pos, Option<Accumulator>>) -> Self {
+        Self {
+            world,
+            splits,
+            owners: HashMap::new(),
+            accumulators: HashMap::new(),
+        }
+    }
+    fn owner(&mut self, p: Pos) -> Option<Pos> {
+        *self
+            .owners
+            .entry(p)
+            .or_insert_with(|| controller(self.world, p))
+    }
+    fn acc(&mut self, p: Pos) -> Option<Accumulator> {
+        if self.splits.contains_key(&p) {
+            return None;
+        }
+        *self
+            .accumulators
+            .entry(p)
+            .or_insert_with(|| load(self.world, p))
+    }
+    fn shape(&mut self, origin: Pos, width: u8) -> Shape {
+        let mut result = Shape {
+            width,
+            height: 0,
+            owners: Vec::new(),
+        };
+        let w = i32::from(width);
+        let mut seen = HashSet::new();
+        for y in 0..MAX_HEIGHT {
+            let mut layer = Vec::new();
+            for p in parts(offset(origin, 0, i32::from(y), 0), width, 1) {
+                let Some(owner) = self.owner(p) else {
+                    return result;
+                };
+                let Some(a) = self.acc(owner) else {
+                    return result;
+                };
+                let ow = i32::from(a.width);
+                if !contains(owner, a, p)
+                    || owner.x < origin.x
+                    || owner.z < origin.z
+                    || owner.x + ow > origin.x + w
+                    || owner.z + ow > origin.z + w
+                    || (owner != origin && a.width == width && a.height == MAX_HEIGHT)
+                {
+                    return result;
+                }
+                if seen.insert(owner) {
+                    layer.push(owner)
+                }
+            }
+            result.owners.extend(layer);
+            result.height += 1;
+        }
+        result
+    }
+    fn best(&mut self, origin: Pos) -> Option<Shape> {
+        if self.owner(origin)? != origin {
+            return None;
+        }
+        let a = self.acc(origin)?;
+        (1..=MAX_WIDTH)
+            .map(|w| self.shape(origin, w))
+            .max_by_key(Shape::volume)
+            .filter(|s| s.volume() > a.volume() || (s.volume() == a.volume() && s.width > a.width))
+    }
+}
+/// Repartition affected groups without duplicating a controller's shared FE.
+/// Split only as needed, reserve capacity for unselected survivors, and
+/// conserve FE for normal formation (no removal).
+fn merge(world: World<'_>, origin: Pos, shape: &Shape) -> Option<Vec<(Pos, Accumulator)>> {
+    let selected: HashSet<_> = parts(origin, shape.width, shape.height).collect();
+    let mut joined = Accumulator {
+        width: shape.width,
+        height: shape.height,
+        energy: 0,
+    };
+    let mut groups = Vec::new();
+    let mut covered = HashSet::new();
+    for &owner in &shape.owners {
+        let a = load(world, owner)?;
+        let members = live_members(world, owner, a)?;
+        if members.len() != a.volume() {
+            return None;
+        }
+        let mut remaining = Vec::new();
+        for p in members {
+            if selected.contains(&p) {
+                if !covered.insert(p) {
+                    return None;
+                }
+            } else {
+                remaining.push(p)
+            }
+        }
+        let capacity_left = remaining.len() as i32 * CAPACITY;
+        let take = (a.energy - capacity_left)
+            .max(0)
+            .min((a.volume() - remaining.len()) as i32 * CAPACITY);
+        let residual = a.energy - take;
+        if residual > capacity_left {
+            return None;
+        }
+        joined.energy = joined.energy.checked_add(take)?;
+        groups.extend(distribute(residual, owner, &remaining));
+    }
+    if covered != selected || joined.energy > joined.capacity() {
+        return None;
+    }
+    groups.push((origin, joined));
+    Some(groups)
+}
+fn form(world: World<'_>, splits: &HashMap<Pos, Option<Accumulator>>, seeds: Vec<Pos>) {
+    let mut search = Search::new(world, splits);
+    let mut candidates = Vec::new();
+    let mut scored = HashSet::new();
+    for seed in seeds {
+        let mut queue = VecDeque::from([seed]);
+        let mut visited = HashSet::new();
+        while let Some(p) = queue.pop_front() {
+            if !visited.insert(p) || search.owner(p).is_none() {
+                continue;
+            }
+            if scored.insert(p)
+                && let Some(s) = search.best(p)
+            {
+                candidates.push((p, s.volume()))
+            }
+            for next in [
+                offset(p, -1, 0, 0),
+                offset(p, 0, -1, 0),
+                offset(p, 0, 0, -1),
+            ] {
+                if seed.x - next.x < i32::from(MAX_WIDTH) && seed.z - next.z < i32::from(MAX_WIDTH)
+                {
+                    queue.push_back(next)
+                }
+            }
+        }
+    }
+    candidates.sort_by_key(|&(p, v)| (std::cmp::Reverse(v), part_order(p)));
+    for (origin, _) in candidates {
+        if let Some(shape) = search.best(origin)
+            && let Some(groups) = merge(world, origin, &shape)
+            && update_groups(world, &groups)
+        {
+            search.owners.clear();
+            search.accumulators.clear();
+        }
+    }
+}
+
+pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    let loaded = with_runtime(world, |r| {
+        if !r.healthy {
+            return Vec::new();
+        }
+        let mut seeds = Vec::new();
+        for event in events {
+            if event.reason == content::UNLOADED {
+                r.loaded.remove(&event.position);
+                continue;
+            }
+            if !matches!(
+                event.reason,
+                content::STATE_CHANGED | content::LOADED | content::MOVED_STATE_CHANGED
+            ) {
+                continue;
+            }
+            if !states().contains(&event.previous) && !states().contains(&event.state) {
+                continue;
+            }
+            if is_accumulator(world, event.position) {
+                r.loaded.insert(event.position);
+                if event.reason == content::LOADED || !states().contains(&event.previous) {
+                    seeds.push(event.position)
+                }
+            } else {
+                r.loaded.remove(&event.position);
+            }
+        }
+        if r.dirty || !seeds.is_empty() || time.is_multiple_of(20) {
+            let mut owners: Vec<_> = r.splits.keys().copied().collect();
+            owners.sort_by_key(|&p| part_order(p));
+            for owner in owners {
+                if let Some(parts) = split(world, owner, r.splits[&owner]) {
+                    r.splits.remove(&owner);
+                    r.dirty = true;
+                    seeds.extend(parts);
+                }
+            }
+        }
+        r.save(world);
+        form(world, &r.splits, seeds);
+        let mut positions: Vec<_> = r.loaded.iter().copied().collect();
+        positions.sort_by_key(|&p| part_order(p));
+        positions
+    });
+    // Source actively sends only from the top and bottom of each column.
+    // Release the topology mutex before entering other machine handlers.
+    for p in loaded {
+        let Some((owner, _, _, a)) = canonical(world, p) else {
+            continue;
+        };
+        if blocked(world, owner) {
+            continue;
+        }
+        for (side, edge) in [
+            (-1, p.y == owner.y),
+            (1, p.y == owner.y + i32::from(a.height) - 1),
+        ] {
+            if !edge {
+                continue;
+            }
+            let other = offset(p, 0, side, 0);
+            if is_accumulator(world, other) {
+                continue;
+            }
+            let demand = crate::machines::connector_receive(world, other, MAX_IO, true);
+            if demand > 0 {
+                let n = transfer(world, p, demand, false, false);
+                if n > 0 {
+                    crate::machines::connector_receive(world, other, n, false);
+                }
+            }
+        }
+    }
+}
+pub(crate) fn transfer(
+    world: World<'_>,
+    p: Pos,
+    amount: i32,
+    receive: bool,
+    simulate: bool,
+) -> i32 {
+    let Some((owner, s, mut tag, mut a)) = canonical(world, p) else {
+        return 0;
+    };
+    if blocked(world, owner) {
+        return 0;
+    }
+    let n = a.transfer(amount, receive, simulate);
+    if n == 0 || simulate {
+        return n;
+    }
+    a.write(&mut tag);
+    if fastnbt::to_bytes(&tag).is_ok_and(|new| world.compare_entity(owner, &s, &new)) {
+        n
+    } else {
+        0
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn capacity_and_transfer_are_per_controller_not_per_member() {
+        let mut a = Accumulator {
+            width: 3,
+            height: 5,
+            energy: 0,
+        };
+        assert_eq!(a.capacity(), 90_000_000);
+        assert_eq!(a.transfer(9999, true, true), 5000);
+        assert_eq!(a.energy, 0);
+        assert_eq!(a.transfer(9999, true, false), 5000);
+        assert_eq!(a.transfer(6000, false, false), 5000);
+        assert_eq!(a.energy, 0);
+    }
+    #[test]
+    fn source_controller_and_member_tags_keep_unrelated_data() {
+        let mut tag = Tag::from([("sentinel".into(), Value::Long(123))]);
+        let a = Accumulator {
+            width: 2,
+            height: 3,
+            energy: 5_000_123,
+        };
+        a.write(&mut tag);
+        assert_eq!(Accumulator::from_tag(&tag), Some(a));
+        assert_eq!(tag.get("EnergyCapacity"), Some(&Value::Int(24_000_000)));
+        assert_eq!(tag.get("sentinel"), Some(&Value::Long(123)));
+        let owner = pos([-9, 71, 22]);
+        let member = offset(owner, 1, 0, 0);
+        member_tag(&mut tag, owner);
+        assert_eq!(controller_from_tag(&tag, member), Some(owner));
+        assert_eq!(Accumulator::from_tag(&tag), None);
+        assert!(!tag.contains_key("EnergyContent"));
+        assert_eq!(tag.get("sentinel"), Some(&Value::Long(123)));
+    }
+    #[test]
+    fn split_keeps_survivor_capacity_and_never_duplicates_controller_fe() {
+        let owner = pos([0, 64, 0]);
+        let members: Vec<_> = parts(owner, 2, 2)
+            .filter(|&p| p != offset(owner, 1, 1, 1))
+            .collect();
+        let singles = distribute(9_500_001, owner, &members);
+        assert_eq!(
+            singles.iter().map(|(_, a)| a.energy).sum::<i32>(),
+            9_500_001
+        );
+        assert_eq!(singles.last().unwrap().0, owner);
+        assert!(
+            singles
+                .iter()
+                .all(|(_, a)| a.energy <= CAPACITY && a.volume() == 1)
+        );
+        let no_owner: Vec<_> = members.into_iter().filter(|&p| p != owner).collect();
+        assert_eq!(
+            distribute(16_000_000, owner, &no_owner)
+                .iter()
+                .map(|(_, a)| a.energy)
+                .sum::<i32>(),
+            12_000_000
+        );
+    }
+}

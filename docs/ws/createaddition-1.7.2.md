@@ -1,0 +1,110 @@
+# Crafts & Additions 1.7.2 acceptance inventory
+
+Target: independently loaded native `createaddition.mmc`; issue #67.
+Published NeoForge 1.21.1 binary: Modrinth version `hsjVajlP`, 2026-10-01;
+SHA-512 `f3a3ddb5600189da818fc71ea659d17f0d1097c5ad664433eed400b3ecc67d0f9305b348e5b7c5fd872d7a6e51330c7158b3181e77192c576c205a74dd0298ff`.
+Source: [1.7.2 changelog revision 1c81fab](https://github.com/mrh0/createaddition/tree/1c81fab);
+`gradle.properties` declares 1.7.2. Source and jar are local references only.
+
+## Active registry entries
+
+| Group | IDs within `createaddition:` |
+|---|---|
+| Kinetic and electrical machines | electric_motor, electric_pump, servo_motor, alternator, rolling_mill, creative_energy |
+| Network blocks | connector, small_light_connector, large_connector, redstone_relay, modular_accumulator, portable_energy_interface, digital_adapter |
+| Other machines | tesla_coil, liquid_blaze_burner |
+| Other blocks | chocolate_cake, honey_cake, barbed_wire, biomass_pellet_block, electrum_block |
+| Materials | diamond_grit, biomass, biomass_pellet, electrum_ingot, electrum_nugget, electrum_sheet, zinc_sheet, copper_wire, iron_wire, gold_wire, electrum_wire, copper_rod, iron_rod, gold_rod, electrum_rod, brass_rod, cake_base, cake_base_baked, straw |
+| Functional items | capacitor, diamond_grit_sandpaper, electrum_amulet, spool, copper_spool, gold_spool, electrum_spool, festive_spool |
+| Fluids and containers | seed_oil, bioethanol, their flowing variants and buckets |
+| Effect and damage types | shocking; barbed_wire, tesla_coil |
+
+The 15 machine/network entries have registered block entities; the remaining
+five registered blocks do not. All 20 active block IDs, 27 independent item
+IDs and two bucket item IDs must be accounted for. Legacy `accumulator`,
+`connector_old` and `copper_wire_casing` blockstate assets remain in the jar but
+are not active block registrations in CABlocks. The active accumulator is
+`modular_accumulator`. Do not revive legacy IDs based on assets alone.
+
+## Data payload
+
+The published binary contains 154 recipe JSON files, 62 tags and 20 loot tables.
+Recipe serializer counts:
+
+| Serializer | Files |
+|---|---:|
+| createaddition:charging | 53 |
+| createaddition:liquid_burning | 14 |
+| createaddition:rolling | 16 |
+| create:compacting / crushing / filling / item_application | 3 / 6 / 3 / 3 |
+| create:mechanical_crafting / mixing / pressing | 4 / 19 / 2 |
+| minecraft:crafting_shaped / crafting_shapeless / smoking | 15 / 11 / 1 |
+| immersiveengineering:mineral_mix / jeed:effect_provider / mekanism:enriching / mekanism:metallurgic_infusing | 1 / 1 / 1 / 1 |
+
+Optional-mod recipes require their matching compatibility conditions.
+Custom serializers need executable behavior; packaging JSON is not gameplay
+acceptance. Preserve original recipe conditions and tag semantics.
+
+## Common configuration defaults (Java CommonConfig)
+
+| Category | Defaults |
+|---|---|
+| General | fe_at_max_rpm=480, max_stress=16384, audio_enabled=true |
+| Electric motor | motor_rpm_range=256, motor_min_consumption=8, motor_max_input=5000, motor_capacity=5000 |
+| Electric pump | pump_rpm_range=256, pump_fe_at_max_rpm=120, pump_max_input=5000, pump_capacity=5000 |
+| Alternator | generator_max_output=5000, generator_capacity=5000, generator_efficiency=0.75 |
+| Rolling mill | rolling_mill_processing_duration=120, rolling_mill_stress=8 |
+| Wires | connector_network_internal_buffer=80000, small_connector_max_input=1000, small_connector_max_output=1000, small_connector_wire_length=16, small_light_connector_consumption=1, large_connector_max_input=5000, large_connector_max_output=5000, large_connector_wire_length=32, connector_ignore_face_check=true, connector_allow_passive_io=true |
+| Accumulator | accumulator_max_input=5000, accumulator_max_output=5000, accumulator_capacity=2000000, accumulator_max_height=5, accumulator_max_width=3 |
+| Portable energy interface | pei_max_input=5000, pei_max_output=5000 |
+| Tesla coil | tesla_coil_max_input=10000, tesla_coil_charge_rate=5000, tesla_coil_recipe_charge_rate=2000, tesla_coil_capacity=40000, tesla_coil_hurt_energy_required=1000, tesla_coil_hurt_range=3, tesla_coil_hurt_mob=3, tesla_coil_effect_time_mob=20, tesla_coil_hurt_player=2, tesla_coil_effect_time_player=20, tesla_coil_fire_cooldown=20 |
+| Liquid blaze burner | liquid_blaze_burner_max_liquid_capacity=1000, liquid_blaze_burner_max_heat_capacity=10000 |
+| Misc | diamond_grit_sandpaper_uses=1024, barbed_wire_damage=2, amulet_effect_enabled=true, electrum_amulet_charge_rate=2, capacitor_capacity=5000, capacitor_charge_rate=500 |
+| Compatibility | docking_connector_capacity=80000 |
+
+Fluid defaults: seed oil viscosity 2000, density 1400; bioethanol viscosity
+2500, density 1600. Both have level decrease 2, tick rate 15, slope find
+distance 6, explosion resistance 100, one bucket per item stack.
+
+## Acceptance checklist
+
+- [x] Native kinetic service with cross-DLL world scenario and restart (PR #73).
+- [ ] Electric motor, alternator and creative energy source: directional
+  placement, signed speed, stress, redstone, energy transfer, saved state.
+- [ ] Electric pump and servo motor, including controlled rotation and fluids.
+- [ ] Rolling mill inventory, automation, all rolling recipes and restart.
+- [ ] Connector variants, spools, wire placement/removal, network
+  split/merge, capacity and per-side FE transfer, relay redstone, rendering.
+- [ ] Modular accumulator multiblock and portable energy interface,
+  persistence, contraption movement, input/output conservation.
+- [ ] Tesla coil, charging recipes, capacitor and amulet, shocking effect.
+- [ ] Liquid burner, fuel recipes, heat and fluid storage, both fluid types.
+- [ ] Cakes, barbed wire, sandpaper, biomass fuel, digital adapter and integrations.
+- [ ] All registered content and required data files; original Java oracle,
+  native scenarios, 400-state budget, and full-pack coexistence.
+
+## Gameplay checkpoint (in progress)
+
+The kinetic service is merged. Native stationary motor/alternator/creative source,
+rolling mill, wire graph and connector/spool/relay callbacks, modular accumulator,
+capacitor metadata and stationary Tesla discharge have been implemented. There
+are 248 registered stable block states (1 electrum, 19 electrical, 4 rolling,
+208 wire, 4 accumulator, 12 Tesla). Transient wire rotation is not represented
+as a Cartesian block-state multiplier; contraption transforms remain unresolved.
+
+Verification: 38 Additions unit tests passed; fmt check, strict Clippy and native
+DLL build passed through the two-slot gate. Dev package metadata declares Create.
+The machine, wire and accumulator fresh/restart scenarios are not live-verified:
+the combined package previously exhausted stock-client carriers before world
+startup. See issue #67 comment 7242282509. Do not conflate that with runtime ID
+capacity #72. No Java oracle or real client rendering was performed.
+
+Unresolved shared boundaries: generic sided FE, fluid and contraption operations,
+Create held-belt processing, custom status effects and mob equipment inspection.
+Tesla currently discharges with source energy/timing and player chainmail checks,
+but mob armour immunity, shocking effect, exact emitted light, charging and sound
+are not complete. No substitute charging via ground items is implemented.
+Accumulator multiblock transfer rollback is guarded but not durable atomicity;
+source multi-placement, comparator and CT remain outstanding. Wire presentation,
+passive interoperability, unloaded-disk verifier and motion remain outstanding.
+Full release acceptance remains unchecked above.
