@@ -1,5 +1,5 @@
 # New Age lamp-post block registration, vertical cap and player horizontal placement.
-mods target\mods\create-new-age.mmc
+mods target\mods\create.mmc target\mods\create-new-age.mmc
 start
 expect registered content block create_new_age:lamp_post \(64 states\)
 botstart tester
@@ -20,13 +20,13 @@ expect Test passed
 cmd execute if block 2390 101 2390 create_new_age:lamp_post
 wait 0.5
 expect Test passed
-# Generated single-mod pack: native_1 and native_2, bottom and top cap.
-bot expect block 2390 100 2390 minecraft:note_block[instrument=harp,note=14,powered=true]
+# Exact semantic states, independent of stock-client carrier allocation.
+cmd new_age_state 2390 100 2390
 wait 0.5
-expect ^\[bot\] expect block ok
-bot expect block 2390 101 2390 minecraft:note_block[instrument=harp,note=15,powered=true]
+expect new_age_state 2390 100 2390 create_new_age:lamp_post\[(?=.*bottom=true)(?=.*top=false)(?=.*north=false)(?=.*south=false)(?=.*west=false)(?=.*east=false).*\]
+cmd new_age_state 2390 101 2390
 wait 0.5
-expect ^\[bot\] expect block ok
+expect new_age_state 2390 101 2390 create_new_age:lamp_post\[(?=.*bottom=false)(?=.*top=true)(?=.*north=false)(?=.*south=false)(?=.*west=false)(?=.*east=false).*\]
 cmd item replace entity tester hotbar.0 with create_new_age:lamp_post 1
 wait 0.5
 bot hotbar 0
@@ -36,12 +36,12 @@ cmd execute if block 2391 100 2390 create_new_age:lamp_post
 wait 0.5
 expect Test passed
 # native_32 (east arm) and native_18 (west arm, top cap).
-bot expect block 2390 100 2390 minecraft:note_block[instrument=basedrum,note=5,powered=true]
+cmd new_age_state 2390 100 2390
 wait 0.5
-expect ^\[bot\] expect block ok
-bot expect block 2391 100 2390 minecraft:note_block[instrument=harp,note=23,powered=true]
+expect new_age_state 2390 100 2390 create_new_age:lamp_post\[(?=.*bottom=false)(?=.*top=false)(?=.*north=false)(?=.*south=false)(?=.*west=false)(?=.*east=true).*\]
+cmd new_age_state 2391 100 2390
 wait 0.5
-expect ^\[bot\] expect block ok
+expect new_age_state 2391 100 2390 create_new_age:lamp_post\[(?=.*bottom=false)(?=.*top=true)(?=.*north=false)(?=.*south=false)(?=.*west=true)(?=.*east=false).*\]
 cmd save-all flush
 stop
 start
@@ -51,21 +51,21 @@ expect \[bot\] joined as tester
 cmd execute if block 2391 100 2390 create_new_age:lamp_post
 wait 0.5
 expect Test passed
-bot expect block 2390 100 2390 minecraft:note_block[instrument=basedrum,note=5,powered=true]
+cmd new_age_state 2390 100 2390
 wait 0.5
-expect ^\[bot\] expect block ok
-bot expect block 2391 100 2390 minecraft:note_block[instrument=harp,note=23,powered=true]
+expect new_age_state 2390 100 2390 create_new_age:lamp_post\[(?=.*bottom=false)(?=.*top=false)(?=.*north=false)(?=.*south=false)(?=.*west=false)(?=.*east=true).*\]
+cmd new_age_state 2391 100 2390
 wait 0.5
-expect ^\[bot\] expect block ok
+expect new_age_state 2391 100 2390 create_new_age:lamp_post\[(?=.*bottom=false)(?=.*top=true)(?=.*north=false)(?=.*south=false)(?=.*west=true)(?=.*east=false).*\]
 cmd setblock 2390 101 2390 minecraft:air
 wait 1
-bot expect block 2390 100 2390 minecraft:note_block[instrument=basedrum,note=6,powered=true]
+cmd new_age_state 2390 100 2390
 wait 0.5
-expect ^\[bot\] expect block ok
+expect new_age_state 2390 100 2390 create_new_age:lamp_post\[(?=.*bottom=false)(?=.*top=true)(?=.*north=false)(?=.*south=false)(?=.*west=false)(?=.*east=true).*\]
 cmd setblock 2391 100 2390 minecraft:air
 wait 1
-bot expect block 2390 100 2390 minecraft:note_block[instrument=harp,note=12,powered=true]
+cmd new_age_state 2390 100 2390
 wait 0.5
-expect ^\[bot\] expect block ok
+expect new_age_state 2390 100 2390 create_new_age:lamp_post\[(?=.*bottom=true)(?=.*top=true)(?=.*north=false)(?=.*south=false)(?=.*west=false)(?=.*east=false).*\]
 reject (?i)panicked|trapped|ERROR
 stop

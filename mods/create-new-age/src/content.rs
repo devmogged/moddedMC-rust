@@ -3,12 +3,13 @@
 use std::sync::OnceLock;
 
 use moddedmc_api::{
-    InterfaceUnavailable, Mod, RegistrationError, Registry,
-    content::{self, Block, Content, State},
+    Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
+    commands::{self, Argument, Commands, Node},
+    content::{self, Block, BlockMaterial, Content, State},
     items::{self, Item, Items},
 };
 
-const ITEMS: [(&str, &str, &str, &str); 10] = [
+const ITEMS: [(&str, &str, &str, &str); 14] = [
     (
         "create_new_age:overcharged_gold",
         "Overcharged Gold",
@@ -69,6 +70,30 @@ const ITEMS: [(&str, &str, &str, &str); 10] = [
         "minecraft:paper",
         "create_new_age:item/copper_circuit",
     ),
+    (
+        "create_new_age:incomplete_fuel",
+        "Incomplete Nuclear Fuel",
+        "minecraft:iron_ingot",
+        "create_new_age:item/incomplete_fuel",
+    ),
+    (
+        "create_new_age:incomplete_reactor_casing",
+        "Incomplete Reactor Casing",
+        "minecraft:iron_ingot",
+        "create_new_age:item/incomplete_reactor_casing",
+    ),
+    (
+        "create_new_age:incomplete_wire",
+        "Incomplete Wire",
+        "minecraft:string",
+        "create_new_age:item/incomplete_wire",
+    ),
+    (
+        "create_new_age:incomplete_enchanted_golden_apple",
+        "Incomplete Enchanted Golden Apple",
+        "minecraft:golden_apple",
+        "create_new_age:item/incomplete_enchanted_golden_apple",
+    ),
 ];
 
 const MAGNETS: [(&str, &str, f32, &str, &str); 5] = [
@@ -109,6 +134,8 @@ const MAGNETS: [(&str, &str, f32, &str, &str); 5] = [
     ),
 ];
 
+static COMMANDS: OnceLock<Commands> = OnceLock::new();
+static KINETICS: OnceLock<moddedmc_api::services::create_kinetics::Kinetics> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
 
 static ITEMS_API: OnceLock<Items> = OnceLock::new();
@@ -117,9 +144,16 @@ pub struct CreateNewAge;
 
 impl Mod for CreateNewAge {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        crate::config::load();
         let _ = ITEMS_API.set(items::require()?);
         let _ = CONTENT.set(content::require()?);
+        let _ = COMMANDS.set(commands::require()?);
+        let _ = KINETICS.set(moddedmc_api::services::create_kinetics::require()?);
         crate::wiring::require()?;
+        crate::machines::require()?;
+        crate::motors::require()?;
+        crate::thermal::require()?;
+        crate::energising::require()?;
         Ok(())
     }
 
@@ -128,7 +162,8 @@ impl Mod for CreateNewAge {
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?;
         for &(id, display_name, carrier, model) in &ITEMS {
-            // These are all source Item::new; 64-stack default, no use behavior.
+            // Plain and intermediate assembly items use vanilla stack carriers.
+            // Assembly progress is managed by Create's sequenced-assembly processing.
             items.add_item(
                 registry,
                 &Item {
@@ -164,8 +199,117 @@ impl Mod for CreateNewAge {
                 None,
             )?;
         }
+        for (name, display_name, physical, hardness) in [
+            (
+                "reactor_casing",
+                "Reactor Casing",
+                "minecraft:iron_block",
+                6.0,
+            ),
+            ("reactor_glass", "Reactor Glass", "minecraft:glass", 6.0),
+            ("thorium_ore", "Thorium Ore", "minecraft:iron_ore", 3.5),
+        ] {
+            let id = format!("create_new_age:{name}");
+            let model = format!("create_new_age:block/{name}");
+            let item_model = format!("create_new_age:item/{name}");
+            content.add_block(
+                registry,
+                &Block {
+                    id: &id,
+                    display_name,
+                    entity: "",
+                    item_model: &item_model,
+                    states: &[State {
+                        properties: "",
+                        physical,
+                        model: &model,
+                        rotating_model: "",
+                        x: 0,
+                        y: 0,
+                        orientation: [0., 0., 0., 1.],
+                        shape: &[],
+                    }],
+                },
+                None,
+            )?;
+            content.set_block_material(
+                registry,
+                &id,
+                &BlockMaterial {
+                    template: physical,
+                    hardness: Some(hardness),
+                    map_color: None,
+                },
+            )?;
+        }
         crate::wiring::register(*items, *content, registry)?;
-        Ok(())
+        COMMANDS
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .add(
+                registry,
+                "new_age_state",
+                "Inspect the real New Age block state and kinetic reading",
+                2,
+                &[
+                    Node {
+                        parent: None,
+                        name: "x",
+                        argument: Argument::Integer {
+                            min: -30000000,
+                            max: 30000000,
+                        },
+                        tag: None,
+                    },
+                    Node {
+                        parent: Some(0),
+                        name: "y",
+                        argument: Argument::Integer {
+                            min: -2048,
+                            max: 2047,
+                        },
+                        tag: None,
+                    },
+                    Node {
+                        parent: Some(1),
+                        name: "z",
+                        argument: Argument::Integer {
+                            min: -30000000,
+                            max: 30000000,
+                        },
+                        tag: Some(0),
+                    },
+                ],
+            )
+    }
+
+    fn command(&self, _: u64, command: Command<'_>) -> i32 {
+        let (Some(commands), Some(content), Some(kinetics)) =
+            (COMMANDS.get(), CONTENT.get(), KINETICS.get())
+        else {
+            return 0;
+        };
+        let (Some(x), Some(y), Some(z), Some(world)) = (
+            commands.integer(&command, "x"),
+            commands.integer(&command, "y"),
+            commands.integer(&command, "z"),
+            content.command_world(&command),
+        ) else {
+            return 0;
+        };
+        let pos = Pos { x, y, z };
+        let mut states = [content::UNLOADED_STATE];
+        if !world.read(&[pos], &mut states) {
+            return 0;
+        }
+        let Some(state) = content.describe_state(states[0]) else {
+            return 0;
+        };
+        command.reply(&format!("new_age_state {x} {y} {z} {state}"));
+        if let Some(r) = kinetics.read(world, pos) {
+            command.reply(&format!("new_age_kinetics {x} {y} {z} rpm={} theoretical={} stress={} capacity={} overstressed={} faces={}", r.rpm, r.theoretical_rpm, r.stress, r.capacity, r.overstressed, kinetics.shaft_faces(world,pos)));
+        }
+        1
     }
 }
 
@@ -186,9 +330,11 @@ mod tests {
                     | "minecraft:iron_ingot"
                     | "minecraft:diamond"
                     | "minecraft:paper"
+                    | "minecraft:string"
+                    | "minecraft:golden_apple"
             ));
         }
-        assert_eq!(names.len(), 10);
+        assert_eq!(names.len(), 14);
     }
 
     #[test]

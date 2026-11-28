@@ -1,0 +1,45 @@
+# Create: New Age 1.2.0+mc1.21.1 release server defaults.
+# Native mod loads this file once at startup.
+suToEnergy = 0.029296875
+maxCoils = 8
+conductivityMultiplier = 1.0
+maxPathfindingDepth = 24
+energiserSpeedMultiplier = 1.0
+overheatingMultiplier = 1.0
+passiveHeatSourceMultiplier = 1.0
+passivePipeHeatLoss = 1.0
+boilerRequiredHeatMultiplier = 1.0
+solarPanelHeatMultiplier = 1.0
+maxWireLength = 16
+streetLightCapacity = 10000
+streetLightLevelExtraction = 1
+
+[Motors]
+motorSuMultiplier = 1.0
+basicMotorCapacity = 16000
+advancedMotorCapacity = 64000
+reinforcedMotorCapacity = 128000
+basicMotorSpeed = 128.0
+advancedMotorSpeed = 256.0
+reinforcedMotorSpeed = 256.0
+basicMotorStress = 512.0
+advancedMotorStress = 2048.0
+reinforcedMotorStress = 8192.0
+
+["Motor Extensions"]
+basicMotorExtensionMultiplier = 2.0
+advancedMotorExtensionMultiplier = 8.0
+basicMotorExtensionExtraCapacity = 64000
+advancedMotorExtensionExtraCapacity = 256000
+basicMotorExtensionScrollStep = 1
+advancedMotorExtensionScrollStep = 8
+
+[Reactor]
+maxRodsInDirection = 32
+radiationDamageExplosionScale = 2.0
+radiationDamageExplosionFire = true
+reactorOverheatExplosionMultiplier = 0.9
+geigerCounterSounds = true
+nauseaInducingRadiation = true
+ReactorRodHeat = 30.0
+ReactorRodHeatLoss = 25.0

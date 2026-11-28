@@ -1,13 +1,18 @@
 //! Create: New Age 1.2.0+mc1.21.1 (NeoForge).
-//! Passive items, magnets, electrical connectors and wire blocks are registered.
-//! Generator-coil and energy transport still need world integration.
+//! Native electrical and thermal mechanics; see README and issue #68 for verification gaps.
 
+pub mod config;
 mod content;
 pub mod electrical_network;
+mod energising;
 pub mod energy_storage;
 pub mod generator_coil;
 mod lamp_post;
+mod machines;
+mod motors;
 pub mod street_light;
+mod thermal;
+pub mod thermal_model;
 pub mod topology;
 pub mod wiring;
 
