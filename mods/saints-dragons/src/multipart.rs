@@ -287,7 +287,13 @@ struct Key {
 
 impl Key {
     fn pre(&self, time: f64) -> Option<Vec3> {
-        channel_vector(self.value.get("pre").unwrap_or(&self.value), time)
+        channel_vector(
+            self.value
+                .get("pre")
+                .or_else(|| self.value.get("post"))
+                .unwrap_or(&self.value),
+            time,
+        )
     }
     fn post(&self, time: f64) -> Option<Vec3> {
         channel_vector(
@@ -367,11 +373,13 @@ struct Channel {
 struct Clip {
     length: f64,
     looping: bool,
+    hold: bool,
     channels: Vec<Channel>,
 }
 
 struct Rig {
     bones: Vec<Bone>,
+    indices: HashMap<String, usize>,
     regions: Vec<(f32, Vec<usize>)>,
     clips: HashMap<String, Clip>,
 }
@@ -466,25 +474,29 @@ impl Rig {
                 Clip {
                     length,
                     looping: clip["loop"].as_bool().unwrap_or(false),
+                    hold: clip["loop"].as_str() == Some("hold_on_last_frame"),
                     channels,
                 },
             );
         }
         Some(Self {
             bones,
+            indices,
             regions,
             clips,
         })
     }
 
-    fn bounds(&self, name: &str, time: f64, view: EntityView) -> Option<Vec<MultipartRegion>> {
-        let clip = self.clips.get(name).or_else(|| self.clips.get("idle"))?;
+    // CollisionRig.animate: a controller replaces only its authored channels.
+    fn animate(&self, pose: &mut [[Vec3; 3]], name: &str, time: f64) -> Option<()> {
+        let Some(clip) = self.clips.get(name) else {
+            return Some(());
+        };
         let time = if clip.length > 0.0 && clip.looping {
             time % clip.length
         } else {
             time.min(clip.length)
         };
-        let mut pose: Vec<_> = self.bones.iter().map(|b| [b.rotation, ZERO, ONE]).collect();
         for channel in &clip.channels {
             let value = channel.track.sample(time)?;
             pose[channel.bone][channel.component] = if channel.component == 0 {
@@ -493,7 +505,38 @@ impl Rig {
                 value
             };
         }
-        let root = Transform::rotate(1, 180.0 - f64::from(view.yaw));
+        Some(())
+    }
+
+    fn bounds(
+        &self,
+        base: (&str, f64),
+        action: Option<(&str, f64)>,
+        hurt: Option<f64>,
+        view: EntityView,
+        steering: &Steering,
+        mounted: bool,
+        wet: bool,
+    ) -> Option<Vec<MultipartRegion>> {
+        let mut pose: Vec<_> = self.bones.iter().map(|b| [b.rotation, ZERO, ONE]).collect();
+        self.animate(&mut pose, base.0, base.1)?;
+        if let Some((clip, time)) = action {
+            if self
+                .clips
+                .get(clip)
+                .is_some_and(|c| c.looping || c.hold || time <= c.length)
+            {
+                self.animate(&mut pose, clip, time)?;
+            }
+        }
+        if let Some(time) = hurt {
+            self.animate(&mut pose, "hurt", time)?;
+        }
+        if !action.is_some_and(|(name, _)| name.starts_with("skyfall")) && base.0 != "investigating"
+        {
+            self.steer(&mut pose, view, steering, mounted, wet, base.0);
+        }
+        let root = Transform::rotate(1, 180.0 - f64::from(view.body_yaw));
         let mut transforms: Vec<Transform> = Vec::with_capacity(self.bones.len());
         for (i, bone) in self.bones.iter().enumerate() {
             let parent = bone.parent.map_or(root, |p| transforms[p]);
@@ -525,18 +568,130 @@ impl Rig {
             })
             .collect()
     }
+
+    fn steer(
+        &self,
+        pose: &mut [[Vec3; 3]],
+        view: EntityView,
+        state: &Steering,
+        mounted: bool,
+        wet: bool,
+        base: &str,
+    ) {
+        let mut rotate = |name: &str, axis: usize, degrees: f64, initial: bool| {
+            if let Some(&i) = self.indices.get(name) {
+                let from = if initial {
+                    self.bones[i].rotation[axis]
+                } else {
+                    pose[i][0][axis]
+                };
+                pose[i][0][axis] = from + degrees * if axis < 2 { -1.0 } else { 1.0 };
+            }
+        };
+        let flying = !view.on_ground && !wet;
+        let neck = [
+            "neck1Controller",
+            "neck2Controller",
+            "neck3Controller",
+            "neck4Controller",
+            "headController",
+        ];
+        if !mounted && !wet && !matches!(base, "sit" | "sleep" | "stunned") {
+            let pitch = -f64::from(view.pitch) * if flying { 0.5 } else { 1.0 };
+            let yaw = -wrap(f64::from(view.head_yaw - view.body_yaw)) + state.deviation * 2.0;
+            for (i, name) in neck.iter().enumerate() {
+                let weight = 0.30 + i as f64 * 0.01;
+                rotate(name, 0, pitch * weight, false);
+                rotate(name, 1, yaw * weight, false);
+            }
+        }
+        rotate("root", 1, -state.deviation, true);
+        let turn = if flying {
+            0.0
+        } else {
+            -state.yaw_velocity.clamp(-25.0, 25.0)
+        };
+        for (i, name) in neck.iter().enumerate() {
+            rotate(name, 1, turn * (0.40 + i as f64 * 0.01), false);
+        }
+        if flying {
+            rotate("middlebody", 1, state.tail * 0.15, false);
+            rotate("hip", 1, state.tail * 1.5, false);
+        }
+        for (name, weight) in ["tail1", "tail2", "tail3", "tail4"]
+            .into_iter()
+            .zip([0.5, 0.75, 1.0, 1.25])
+        {
+            rotate(name, 1, state.tail * weight, false);
+        }
+    }
+}
+
+fn wrap(degrees: f64) -> f64 {
+    (degrees + 180.0).rem_euclid(360.0) - 180.0
+}
+
+#[derive(Default)]
+struct Steering {
+    yaw: f64,
+    yaw_velocity: f64,
+    deviation: f64,
+    tail: f64,
+}
+
+impl Steering {
+    // DragonEntity.tickRotationAnimationState, at partial tick 1.
+    fn tick(&mut self, view: EntityView, mounted: bool) {
+        let yaw = f64::from(view.body_yaw);
+        self.yaw_velocity += (wrap(yaw - self.yaw) * 2.0 - self.yaw_velocity) * 0.25;
+        self.yaw = yaw;
+        self.tail += (self.yaw_velocity.clamp(-30.0, 30.0) - self.tail) * 0.15;
+        let target = if mounted {
+            0.0
+        } else {
+            wrap(f64::from(view.head_yaw - view.body_yaw)) * 0.25
+        };
+        self.deviation += wrap(target - self.deviation) * 0.25;
+    }
+}
+
+struct ControllerState {
+    base: (&'static str, u64),
+    action: Option<(&'static str, u64)>,
+    hurt: Option<u64>,
+    steering: Steering,
+    seen: u64,
+}
+
+fn animation_name(clip: &'static str) -> &'static str {
+    match clip {
+        "takeoff" | "rider_takeoff" => "take_off",
+        "sit_down" => "down",
+        "sit_up" => "up",
+        "fire_breath_stop" => "fire_breath_end",
+        "stomp_left" => "ignivorus_stomp_left",
+        "stomp_right" => "ignivorus_stomp_right",
+        "leap" => "ignivorus_leap",
+        "leap_impact" => "ignivorus_impact",
+        "ignivorus_flex" => "flex",
+        "ignivorus_hurt" => "hurt",
+        "fireball_level1_shoot" => "fireball_level1_shoots",
+        "fireball_level2_shoot" => "fireball_level2_shoots",
+        "fireball_level3_shoot" => "fireball_level3_shoots",
+        _ => clip,
+    }
 }
 
 #[derive(Default)]
 struct State {
     generation: u64,
     rig: Option<Rig>,
-    clips: HashMap<(usize, i32), (&'static str, u64, u64)>,
+    clips: HashMap<(usize, i32), ControllerState>,
 }
 
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| Mutex::new(State::default()));
 
-pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static str) {
+pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static str, hurt: bool) {
     let Some(mobs) = crate::MOBS.get() else {
         return;
     };
@@ -559,22 +714,58 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
     }
     let now = crate::visuals::display_tick(world);
     let id = world.id();
+    let mounted = !mobs.passengers(mob).is_empty();
+    let wet = matches!(
+        world
+            .fluid_id(crate::flight::cell(view.position))
+            .as_deref(),
+        Some("minecraft:water" | "minecraft:flowing_water")
+    );
+    let (base, action) = crate::combat_ignivorus::collision_clips(mob, view, wet, clip);
     state
         .clips
-        .retain(|(w, _), (_, _, seen)| *w != id || now.saturating_sub(*seen) < 100);
-    let entry = state
-        .clips
+        .retain(|(w, _), entry| *w != id || now.saturating_sub(entry.seen) < 100);
+    let action = action.map(animation_name);
+    let State { clips, rig, .. } = &mut *state;
+    let entry = clips
         .entry((id, mob.id()))
-        .or_insert((clip, now, now));
-    if entry.0 != clip || now < entry.2 {
-        *entry = (clip, now, now);
+        .or_insert_with(|| ControllerState {
+            base: (base, now),
+            action: None,
+            hurt: None,
+            seen: now,
+            steering: Steering {
+                yaw: f64::from(view.body_yaw),
+                ..Steering::default()
+            },
+        });
+    if entry.base.0 != base || now < entry.seen {
+        entry.base = (base, now);
     }
-    entry.2 = now;
-    let time = now.saturating_sub(entry.1) as f64 / 20.0;
-    let bounds = state
-        .rig
-        .as_ref()
-        .and_then(|rig| rig.bounds(clip, time, view));
+    if entry.action.map(|(name, _)| name) != action || now < entry.seen {
+        entry.action = action.map(|name| (name, now));
+    }
+    if hurt {
+        entry.hurt.get_or_insert(now);
+    } else {
+        entry.hurt = None;
+    }
+    if now != entry.seen {
+        entry.steering.tick(view, mounted);
+    }
+    entry.seen = now;
+    let age = |start| now.saturating_sub(start) as f64 / 20.0;
+    let bounds = rig.as_ref().and_then(|rig| {
+        rig.bounds(
+            (entry.base.0, age(entry.base.1)),
+            entry.action.map(|(name, start)| (name, age(start))),
+            entry.hurt.map(age),
+            view,
+            &entry.steering,
+            mounted,
+            wet,
+        )
+    });
     drop(state);
     if !mobs.set_multipart_regions(mob, bounds.as_deref().unwrap_or(&[])) {
         mobs.set_multipart_regions(mob, &[]);
@@ -603,5 +794,42 @@ mod tests {
         let t = Transform::bone([1.0, 0.0, 0.0], [0.0, 0.0, 90.0], ZERO, ONE);
         let p = t.point([2.0, 0.0, 0.0]);
         assert!((p[0] - 1.0).abs() < 1e-10 && (p[1] - 1.0).abs() < 1e-10);
+    }
+
+    #[test]
+    fn action_preserves_unkeyed_movement_channels() {
+        let geo = serde_json::json!({"minecraft:geometry": [{"bones": []}]});
+        // A tiny synthetic rig isolates the override operation without release assets.
+        let mut rig = Rig {
+            bones: vec![Bone {
+                parent: None,
+                pivot: ZERO,
+                rotation: [5.0, 0.0, 0.0],
+                corners: vec![],
+            }],
+            indices: HashMap::new(),
+            regions: vec![],
+            clips: HashMap::new(),
+        };
+        assert!(Rig::parse(&geo, &serde_json::json!({"animations": {}})).is_none());
+        for (name, component, value) in [("base", 1, [1, 2, 3]), ("action", 0, [10, 20, 30])] {
+            rig.clips.insert(
+                name.into(),
+                Clip {
+                    length: 1.0,
+                    looping: false,
+                    hold: false,
+                    channels: vec![Channel {
+                        bone: 0,
+                        component,
+                        track: Track::parse(&serde_json::json!(value)).unwrap(),
+                    }],
+                },
+            );
+        }
+        let mut pose = [[rig.bones[0].rotation, ZERO, ONE]];
+        rig.animate(&mut pose, "base", 0.5).unwrap();
+        rig.animate(&mut pose, "action", 0.5).unwrap();
+        assert_eq!(pose[0], [[15.0, 20.0, 30.0], [1.0, 2.0, 3.0], ONE]);
     }
 }

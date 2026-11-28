@@ -449,6 +449,59 @@ pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
         _ => a.clip(),
     })
 }
+
+/// IgnivorusCollisionState.selectBase, independent of the current action.
+pub(crate) fn collision_clips(
+    mob: Entity<'_>,
+    view: EntityView,
+    wet: bool,
+    selected: &'static str,
+) -> (&'static str, Option<&'static str>) {
+    let s = State::load(mob);
+    let action = clip(mob);
+    let speed = view.motion[0].hypot(view.motion[2]);
+    let moving = speed > 0.035;
+    let running = s.accelerate || speed > 0.32;
+    let base = if matches!(
+        selected,
+        "sleep" | "sit" | "stunned" | "investigating" | "die"
+    ) {
+        selected
+    } else if s.attack == Some(Attack::Leap) {
+        "ignivorus_leap"
+    } else if !view.on_ground && !wet {
+        if speed > 1.6 && view.motion[1] >= -0.15 {
+            "sprint_flap"
+        } else if view.motion[1] > 0.1 {
+            "flap"
+        } else if speed < 0.13 {
+            "fly_idle"
+        } else {
+            "glide"
+        }
+    } else if wet {
+        "swim"
+    } else if s.bulldoze {
+        if moving {
+            "bulldozing"
+        } else {
+            "bulldozer_idle"
+        }
+    } else {
+        match (s.phase_two, moving, running) {
+            (true, true, true) => "phase2_run",
+            (true, true, false) => "phase2_walk",
+            (true, false, _) => "phase2_idle",
+            (false, true, true) => "run",
+            (false, true, false) => "walk",
+            _ => "idle",
+        }
+    };
+    (
+        base,
+        action.filter(|_| !matches!(base, "stunned" | "die" | "ignivorus_leap")),
+    )
+}
 pub fn immune(mob: Entity<'_>, damage_type: &str) -> bool {
     matches!(
         damage_type,
