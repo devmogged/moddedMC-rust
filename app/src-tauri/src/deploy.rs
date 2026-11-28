@@ -2,6 +2,7 @@
 //! the device's agent once, then point the server at it.
 
 use std::{
+    fs,
     io::Write,
     path::{Path, PathBuf},
     time::Duration,
@@ -52,6 +53,25 @@ pub fn build_inspect(path: String) -> Result<Build, String> {
     read_build(&PathBuf::from(path))
 }
 
+/// Reject links before reading or descending into an archive entry.
+fn archive_metadata(path: &Path) -> Result<fs::Metadata, String> {
+    let metadata = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
+    let linked = metadata.file_type().is_symlink();
+    #[cfg(windows)]
+    let linked = {
+        use std::os::windows::fs::MetadataExt;
+        // FILE_ATTRIBUTE_REPARSE_POINT also covers junctions.
+        linked || metadata.file_attributes() & 0x400 != 0
+    };
+    if linked {
+        return Err(format!(
+            "Build contains a link or reparse point: {}",
+            path.display()
+        ));
+    }
+    Ok(metadata)
+}
+
 fn zip_dir(dir: &Path) -> Result<Vec<u8>, String> {
     let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let options = zip::write::SimpleFileOptions::default()
@@ -59,6 +79,9 @@ fn zip_dir(dir: &Path) -> Result<Vec<u8>, String> {
         .large_file(true);
     let mut stack = vec![dir.to_path_buf()];
     while let Some(current) = stack.pop() {
+        if !archive_metadata(&current)?.is_dir() {
+            return Err(format!("Not a build directory: {}", current.display()));
+        }
         let entries = std::fs::read_dir(&current).map_err(|e| e.to_string())?;
         for entry in entries {
             let entry = entry.map_err(|e| e.to_string())?;
@@ -67,9 +90,13 @@ fn zip_dir(dir: &Path) -> Result<Vec<u8>, String> {
             if name.to_string_lossy().starts_with('.') {
                 continue;
             }
-            if path.is_dir() {
+            let metadata = archive_metadata(&path)?;
+            if metadata.is_dir() {
                 stack.push(path);
                 continue;
+            }
+            if !metadata.is_file() {
+                return Err(format!("Not a regular build file: {}", path.display()));
             }
             let relative = path
                 .strip_prefix(dir)
@@ -178,4 +205,71 @@ pub async fn put_mod(
         return Err(response.text().await.unwrap_or_default());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Read;
+
+    #[test]
+    fn archives_regular_nested_files_and_skips_hidden_entries() {
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir(root.path().join("mods")).unwrap();
+        fs::write(root.path().join("mods/example.mmc"), b"mod").unwrap();
+        fs::write(root.path().join(".build-key"), b"hidden").unwrap();
+        let bytes = zip_dir(root.path()).unwrap();
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+        assert_eq!(archive.len(), 1);
+        let mut contents = Vec::new();
+        archive
+            .by_name("mods/example.mmc")
+            .unwrap()
+            .read_to_end(&mut contents)
+            .unwrap();
+        assert_eq!(contents, b"mod");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_file_and_directory_links() {
+        use std::os::unix::fs::symlink;
+
+        let root = tempfile::tempdir().unwrap();
+        let build = root.path().join("build");
+        fs::create_dir(&build).unwrap();
+        let outside = root.path().join("outside");
+        fs::write(&outside, b"outside").unwrap();
+        let link = build.join("link");
+        symlink(&outside, &link).unwrap();
+        assert!(zip_dir(&build).unwrap_err().contains("link"));
+        fs::remove_file(&link).unwrap();
+        symlink(root.path(), &link).unwrap();
+        assert!(zip_dir(&build).unwrap_err().contains("link"));
+        assert!(zip_dir(&link).unwrap_err().contains("link"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn rejects_directory_junctions() {
+        let root = tempfile::tempdir().unwrap();
+        let build = root.path().join("build");
+        let outside = root.path().join("outside");
+        fs::create_dir(&build).unwrap();
+        fs::create_dir(&outside).unwrap();
+        fs::write(outside.join("private.txt"), b"outside").unwrap();
+        let junction = build.join("junction");
+        let status = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&junction)
+            .arg(&outside)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let result = zip_dir(&build);
+        let root_result = zip_dir(&junction);
+        fs::remove_dir(&junction).unwrap();
+        assert!(result.unwrap_err().contains("reparse point"));
+        assert!(root_result.unwrap_err().contains("reparse point"));
+    }
 }
