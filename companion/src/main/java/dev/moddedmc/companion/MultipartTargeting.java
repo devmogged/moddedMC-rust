@@ -91,7 +91,7 @@ public final class MultipartTargeting {
         }
         if (target == null) return false;
         if (!PlayerActions.attackMultipart(client, target)) return false;
-        player.swing(InteractionHand.MAIN_HAND);
+        player.swing(InteractionHand.MAIN_HAND, player.getMainHandItem().getAttackAnimation(), false);
         return true;
     }
 }
