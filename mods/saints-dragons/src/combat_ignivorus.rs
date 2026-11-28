@@ -109,6 +109,8 @@ struct State {
     accelerate: bool,
     skyfall_offset: i32,
     skyfall_air: bool,
+    breath_visual_direction: Option<[f64; 3]>,
+    breath_visual_tick: i64,
 }
 #[derive(Serialize, Deserialize)]
 struct BulldozeHit {
@@ -162,7 +164,7 @@ fn rider_aim(world: World<'_>, s: &State) -> Option<[f64; 3]> {
     })?
 }
 pub(crate) fn collision_breath_aim(
-    world: World<'_>,
+    _world: World<'_>,
     mob: Entity<'_>,
     view: EntityView,
 ) -> Option<[f64; 3]> {
@@ -170,11 +172,14 @@ pub(crate) fn collision_breath_aim(
     if s.attack != Some(Attack::Breath) || s.age < 9 {
         return None;
     }
-    let origin = add(
-        add(view.position, [0.0, 3.0, 0.0]),
-        scale(forward(view.yaw), 3.0),
-    );
-    breath_direction(world, mob, &s, origin)
+    // Use the direction of the actual shot segment, as Java's synced start/end
+    // pose does, rather than tracking the target again from the collision rig.
+    Some(if now().saturating_sub(s.breath_visual_tick) <= 1 {
+        s.breath_visual_direction
+            .unwrap_or_else(|| look_direction(view.head_yaw, view.pitch))
+    } else {
+        look_direction(view.head_yaw, view.pitch)
+    })
 }
 
 fn breath_direction(
@@ -913,6 +918,8 @@ fn tick_attack(
             }
             let origin = add(add(at, [0.0, 3.0, 0.0]), scale(f, 3.0));
             let direction = breath_direction(world, mob, s, origin);
+            s.breath_visual_direction = None;
+            s.breath_visual_tick = now();
             if let Some(dir) = direction {
                 let mut end = origin;
                 for step in 1..=96 {
@@ -947,6 +954,9 @@ fn tick_attack(
                 }
                 if age % 5 == 0 {
                     crate::vfx::breath(world, origin, end, crate::vfx::Element::Fire, 1.0);
+                }
+                if length(sub(end, origin)) > 1.0e-4 {
+                    s.breath_visual_direction = Some(unit(sub(end, origin)));
                 }
             }
         }
