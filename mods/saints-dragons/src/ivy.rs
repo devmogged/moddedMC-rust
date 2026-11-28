@@ -2051,7 +2051,6 @@ struct Fight {
     dodge_ready: u64,
     dodging: bool,
     committed_pillager: Option<i32>,
-    friendly_pending: Option<i32>,
     commit_ready: u64,
     dash_read: DashRead,
     move_: Option<Move>,
@@ -2591,15 +2590,19 @@ fn clear_friendly_reaction(world: World<'_>, ivy: Entity<'_>, attacker: i32) {
     if ai.target(ivy) == Some(attacker) {
         ai.set_target(world, ivy, None);
     }
-    let invalid = ai.target(ivy).is_none_or(|id| target_position(world, ivy, id).is_none());
+    let invalid = ai.target(ivy).is_none_or(|id| {
+        ENTITIES.get().and_then(|entities| {
+            entities.with_entity(world, id, |target| enemy(world, ivy, target))
+        }) != Some(true)
+    });
     let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
-    let state = states.entry(ivy.id()).or_default();
-    state.friendly_pending = None;
-    if invalid && state.stance {
+    if invalid && let Some(state) = states.get_mut(&ivy.id()) && state.stance {
         state.move_ = None;
         state.retreat = None;
         state.stance = false;
         state.target = None;
+        state.start = 0;
+        state.entering_until = 0;
         state.ready = 0;
         state.hook_ready = 0;
         state.combo_ready = 0;
@@ -2607,9 +2610,12 @@ fn clear_friendly_reaction(world: World<'_>, ivy: Entity<'_>, attacker: i32) {
         state.dodge_ready = 0;
         state.projectile_ready = 0;
         state.projectile_punish_until = 0;
+        state.retreat_ready = 0;
+        state.commit_ready = 0;
         state.committed_pillager = None;
         state.dodging = false;
         state.dash_read = DashRead::default();
+        state.sword_damage = None;
     }
 }
 
@@ -2686,10 +2692,6 @@ fn reactive_hurt(world: World<'_>, ivy: Entity<'_>, amount: f32) -> bool {
             return false;
         }
         if attacker.as_player().is_some() || friendly(world, ivy, attacker) {
-            if !enemy(world, ivy, attacker) {
-                FIGHTS.lock().unwrap_or_else(PoisonError::into_inner)
-                    .entry(ivy.id()).or_default().friendly_pending = Some(causing);
-            }
             return false;
         }
         let now = moddedmc_api::tick_count();
@@ -2773,6 +2775,29 @@ fn start_reactive_dodge(world: World<'_>, ivy: Entity<'_>, at: [f64; 3], now: u6
     state.dodge_ready = now + if counter { 26 } else { 20 };
 }
 
+fn friendly_hit(world: World<'_>, ivy: Entity<'_>, attacker: Entity<'_>) -> bool {
+    if attacker.as_player().is_some() {
+        !enemy(world, ivy, attacker)
+    } else {
+        attacker.view().is_some_and(|view| view.kind & moddedmc_api::entities::ENTITY_LIVING != 0)
+            && friendly(world, ivy, attacker)
+    }
+}
+
+/// Java clears a friendly reaction even when super.hurt returns false.
+pub fn damage_rejected(world: World<'_>, ivy: Entity<'_>, _kind: &str, _amount: f32) {
+    if downed_state(ivy).downed {
+        return;
+    }
+    let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) else { return };
+    let Some((causing, _)) = ai.damage_source() else { return };
+    entities.with_entity(world, causing, |attacker| {
+        if friendly_hit(world, ivy, attacker) {
+            clear_friendly_reaction(world, ivy, causing);
+        }
+    });
+}
+
 /// IvyTheDragonMerchant.hurt: owner chatter precedes friendly clearing; hostile
 /// retaliation runs only once native damage has succeeded.
 pub fn damage_accepted(world: World<'_>, ivy: Entity<'_>) {
@@ -2783,9 +2808,7 @@ pub fn damage_accepted(world: World<'_>, ivy: Entity<'_>) {
         if attacker.as_player().is_some() && alive && taming::is_owner(ivy, attacker) {
             chatter_speak(world, ivy, "owner_hurt", Some(attacker), 90, 120);
         }
-        if (attacker.as_player().is_some() && !enemy(world, ivy, attacker))
-            || friendly(world, ivy, attacker)
-        {
+        if friendly_hit(world, ivy, attacker) {
             clear_friendly_reaction(world, ivy, causing);
             return;
         }
@@ -2869,13 +2892,6 @@ pub fn target_tick(world: World<'_>, ivy: Entity<'_>) {
     let (Some(ai), Some(mobs), Some(entities)) = (MOB_AI.get(), MOBS.get(), ENTITIES.get()) else {
         return;
     };
-    // Java also clears a friendly reaction after a rejected native hit. The
-    // accepted callback already handled successes; finish any rejected one here.
-    let pending = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner)
-        .entry(ivy.id()).or_default().friendly_pending.take();
-    if let Some(attacker) = pending {
-        clear_friendly_reaction(world, ivy, attacker);
-    }
     let own_hurt = mobs.last_hurt_by_mob(ivy);
     let (owner_hurt, owner_attack) = taming::owner(ivy)
         .and_then(|owner| mobs.by_uuid(world, &owner))

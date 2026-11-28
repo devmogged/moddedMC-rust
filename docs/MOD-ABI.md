@@ -662,6 +662,11 @@ observer after an accepted native living hit, including absorbed hits, with
 the pre-mitigation amount, health loss, absorbed amount and scoped damage
 source. Require `EntitiesExtension::DamageAccepted`.
 
+`on_damage_rejected` at offset 528 registers a non-vetoing per-mob observer
+when native living damage returns false, including immunity, cancellation and
+hit cooldown. The callback receives the original amount and scoped source;
+it runs before the damage call returns. Require `EntitiesExtension::DamageRejected`.
+
 A mod may register one legacy menu kind and one managed menu kind together.
 Their callbacks are independent. The v1 action registration attaches to the
 most recently registered kind; register each action immediately after its kind.

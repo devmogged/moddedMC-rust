@@ -25,6 +25,18 @@ await 5 Target is invulnerable to the given damage type
 cmd kill @e[tag=blocked_attacker]
 cmd damage @e[tag=ivy_final,limit=1] 1 minecraft:player_attack by tester
 await 5 Applied 1 damage
+# Friendly hits rejected by immunity still reach Ivy's post-hit reaction.
+cmd summon minecraft:iron_golem 1030.5 224 1026.5 {NoAI:1b,Tags:["friendly_attacker"]}
+cmd data merge entity @e[tag=ivy_final,limit=1] {Invulnerable:1b}
+cmd damage @e[tag=ivy_final,limit=1] 1 minecraft:mob_attack by @e[tag=friendly_attacker,limit=1]
+await 5 Target is invulnerable to the given damage type
+cmd data merge entity @e[tag=ivy_final,limit=1] {Invulnerable:0b}
+wait 1
+cmd damage @e[tag=ivy_final,limit=1] 2 minecraft:mob_attack by @e[tag=friendly_attacker,limit=1]
+cmd damage @e[tag=ivy_final,limit=1] 1 minecraft:mob_attack by @e[tag=friendly_attacker,limit=1]
+await 5 Applied 2 damage
+await 5 Target is invulnerable to the given damage type
+cmd kill @e[tag=friendly_attacker]
 # Native ammunition must remain embedded in a wall rather than disappear.
 cmd fill 1034 224 1024 1034 227 1029 minecraft:stone
 cmd summon minecraft:arrow 1030.5 225.5 1025.5 {Motion:[1.0d,0.0d,0.0d],item:{id:"saintsdragons:arrow_of_venom",count:1},Tags:["ivy_wall_arrow"]}

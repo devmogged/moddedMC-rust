@@ -22,7 +22,8 @@ use pumpkin_core::{
         BoxFuture, Cancellable, EventHandler,
         api::events::{
             entity::{
-                entity_damage::EntityDamageEvent, entity_damage_accepted::EntityDamageAcceptedEvent,
+                entity_damage::EntityDamageEvent,
+                entity_damage_accepted::{EntityDamageAcceptedEvent, EntityDamageRejectedEvent},
                 entity_damage_final::EntityDamageFinalEvent,
                 entity_death::EntityDeathEvent, entity_regain_health::EntityRegainHealthEvent,
             },
@@ -186,6 +187,7 @@ pub struct TypeAi {
     hurt: Option<abi::HurtCallback>,
     hurt_final: Option<abi::HurtFinalCallback>,
     damage_accepted: Option<abi::DamageAcceptedFn>,
+    damage_rejected: Option<abi::DamageRejectedFn>,
     heal: Option<abi::HealCallback>,
     use_mob: Option<abi::UseMobFn>,
     death: Option<abi::MobDeathFn>,
@@ -259,6 +261,18 @@ unsafe extern "C" fn on_hurt_final(reg: Reg, kind: Str, callback: abi::HurtFinal
         return code::DUPLICATE_ID;
     }
     ai.hurt_final = Some(callback);
+    code::OK
+}
+
+pub unsafe extern "C" fn on_damage_rejected(reg: Reg, kind: Str, callback: abi::DamageRejectedFn) -> i32 {
+    // SAFETY: registration and kind are borrowed for the call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if ai.damage_rejected.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.damage_rejected = Some(callback);
     code::OK
 }
 
@@ -431,6 +445,7 @@ pub fn register(staged: BTreeMap<String, TypeAi>) {
         entry.hurt = entry.hurt.or(ai.hurt);
         entry.hurt_final = entry.hurt_final.or(ai.hurt_final);
         entry.damage_accepted = entry.damage_accepted.or(ai.damage_accepted);
+        entry.damage_rejected = entry.damage_rejected.or(ai.damage_rejected);
         entry.heal = entry.heal.or(ai.heal);
         entry.use_mob = entry.use_mob.or(ai.use_mob);
         entry.death = entry.death.or(ai.death);
@@ -584,6 +599,34 @@ impl EventHandler<EntityDamageAcceptedEvent> for DamageAcceptedHandler {
                 callback(
                     ptr::from_ref(world.as_ref()).cast(), ptr::from_ref(&base).cast(),
                     Str::new(name.as_bytes()), event.hit.damage, event.health_damage, event.absorbed_damage,
+                )
+            });
+        })
+    }
+}
+
+/// Dispatch rejected hits synchronously, even when immunity prevented the pre-hit callback.
+pub struct DamageRejectedHandler;
+
+impl EventHandler<EntityDamageRejectedEvent> for DamageRejectedHandler {
+    fn handle_blocking<'a>(
+        &'a self, server: &'a Arc<Server>, event: &'a mut EntityDamageRejectedEvent,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if types().values().all(|ai| ai.damage_rejected.is_none()) {
+                return;
+            }
+            let Some((world, entity)) = find(server, event.hit.entity_id) else { return };
+            let Some(callback) = mobs::registered_kind(entity.as_ref())
+                .and_then(|kind| types().get(kind).and_then(|ai| ai.damage_rejected))
+            else { return };
+            let name = damage_type_name(server, &event.hit.damage_type);
+            let base: &dyn EntityBase = entity.as_ref();
+            // SAFETY: world, entity and name outlive this synchronous callback.
+            with_damage_source(&event.hit, || unsafe {
+                callback(
+                    ptr::from_ref(world.as_ref()).cast(), ptr::from_ref(&base).cast(),
+                    Str::new(name.as_bytes()), event.hit.damage,
                 )
             });
         })
