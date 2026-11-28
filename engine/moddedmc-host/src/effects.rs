@@ -841,7 +841,7 @@ unsafe extern "C" fn active_effects(raw: abi::EntityRef, out: abi::Sink) -> bool
                 out.ctx,
                 category,
                 Str::new(effect.minecraft_name.as_bytes()),
-            )
+            );
         };
     }
     true

@@ -197,7 +197,7 @@ unsafe extern "C" fn damage(stack: Str, amount: i32, out: Sink) -> bool {
     let Some(mut stack) = read_stack(stack) else {
         return false;
     };
-    stack.damage_item(amount);
+    let _ = stack.damage_item(amount);
     if stack.is_empty() {
         return true;
     }
