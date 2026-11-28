@@ -49,11 +49,19 @@ try {
     $env:MODDEDMC_MOD_ID = $id
     Push-Location $root
     try {
-        cargo build --release -p fabric-host
+        $libraries = @(cargo build --release -p fabric-host --message-format=json-render-diagnostics | ForEach-Object {
+            $message = ConvertFrom-Json -InputObject $_
+            if ($message.reason -eq 'compiler-artifact' -and
+                $message.target.name -eq 'fabric_host' -and
+                $message.target.crate_types -contains 'cdylib') {
+                $message.filenames | Where-Object { [IO.Path]::GetFileName($_) -eq 'fabric_host.dll' }
+            }
+        })
         if ($LASTEXITCODE) { throw "cargo failed ($LASTEXITCODE)" }
+        if ($libraries.Count -ne 1) { throw "Cargo did not report exactly one fabric-host DLL" }
     } finally { Pop-Location }
     if (-not $OutFile) { $OutFile = Join-Path $OutDir "$id.dll" }
     New-Item -ItemType Directory -Force (Split-Path $OutFile) | Out-Null
-    Copy-Item (Join-Path $root 'target\release\fabric_host.dll') $OutFile -Force
+    Copy-Item -LiteralPath $libraries[0] -Destination $OutFile -Force
     Write-Host "built $OutFile ($((Get-Item $OutFile).Length) bytes)"
 } finally { $lock.Dispose() }
