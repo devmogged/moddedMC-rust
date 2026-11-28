@@ -243,13 +243,14 @@ pub(crate) fn place(args: &Placement<'_>) -> Option<u32> {
     let look = crate::nearest_looking_direction(args.yaw, 0.);
     s.facing = look ^ 1;
     if s.block == LINK {
-        s.face = match args.face {
+        let outward = args.face ^ 1;
+        s.face = match outward {
             0 => 1,
             1 => 0,
             _ => 2,
         };
         if s.face == 2 {
-            s.facing = args.face;
+            s.facing = outward;
         } else if s.face == 1 {
             s.facing ^= 1;
         }
@@ -328,12 +329,20 @@ pub(crate) fn has_link(world: World<'_>, pos: Pos) -> bool {
 }
 
 type StockSample = Vec<(Value, i32)>;
+type MonitorCache = HashMap<(usize, Frequency), std::sync::Arc<StockSample>>;
+static MONITOR_SUMMARIES: LazyLock<Mutex<MonitorCache>> = LazyLock::new(Mutex::default);
+
+fn invalidate_summaries(world: World<'_>) {
+    MONITOR_SUMMARIES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .retain(|(id, _), _| *id != world.id());
+}
 struct Observation {
-    target: Pos,
-    incarnation: u64,
     items: StockSample,
 }
-type Observations = HashMap<(usize, Pos), Observation>;
+type InventoryIdentity = (Pos, Option<Pos>);
+type Observations = HashMap<(usize, InventoryIdentity), Observation>;
 static OBSERVATIONS: LazyLock<Mutex<Observations>> = LazyLock::new(Mutex::default);
 
 fn accumulate(totals: &mut StockSample, item: &Value, amount: i32) {
@@ -348,8 +357,7 @@ fn accumulate(totals: &mut StockSample, item: &Value, amount: i32) {
 }
 
 pub(crate) fn sample_packager(world: World<'_>, pos: Pos) -> Option<StockSample> {
-    let target = packager::stock_target(world, pos)?;
-    let incarnation = world.entity_snapshot(pos)?.incarnation;
+    let identity = packager::stock_identity(world, pos)?;
     let mut items = Vec::new();
     for item in packager::stock_items(world, pos)? {
         accumulate(&mut items, &item, count(&item));
@@ -358,22 +366,38 @@ pub(crate) fn sample_packager(world: World<'_>, pos: Pos) -> Option<StockSample>
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .insert(
-            (world.id(), pos),
+            (world.id(), identity),
             Observation {
-                target,
-                incarnation,
                 items: items.clone(),
             },
         );
-    if let Some(old) = old.filter(|o| o.target == target && o.incarnation == incarnation) {
+    if old.as_ref().is_none_or(|o| o.items != items) {
+        invalidate_summaries(world);
+    }
+    if let Some(old) = old.filter(|o| o.items != items) {
+        // Every adjacent packager sees the same underlying inventory. Credit
+        // each distinct global network once, and each local restocker once.
+        let mut packagers = HashSet::new();
+        for half in std::iter::once(identity.0).chain(identity.1) {
+            for d in 0..6 {
+                let p = shift(half, d);
+                if packager::is_packager(read(world, p))
+                    && packager::stock_identity(world, p) == Some(identity)
+                {
+                    packagers.insert(p);
+                }
+            }
+        }
         let mut frequencies = HashSet::new();
-        for d in 0..6 {
-            if let Some((_, s, fields)) = snapshot(world, shift(pos, d))
-                && s.block == LINK
-                && s.outward() == d
-                && let Some(freq) = frequency(&fields)
-            {
-                frequencies.insert(freq);
+        for &p in &packagers {
+            for d in 0..6 {
+                if let Some((_, s, fields)) = snapshot(world, shift(p, d))
+                    && s.block == LINK
+                    && s.outward() == d
+                    && let Some(freq) = frequency(&fields)
+                {
+                    frequencies.insert(freq);
+                }
             }
         }
         for (item, amount) in &items {
@@ -387,7 +411,9 @@ pub(crate) fn sample_packager(world: World<'_>, pos: Pos) -> Option<StockSample>
                 for &freq in &frequencies {
                     network::arrived(world, freq, item, arrived);
                 }
-                crate::logistics_factory::arrived(world, pos, item, arrived);
+                for &p in &packagers {
+                    crate::logistics_factory::arrived(world, p, item, arrived);
+                }
             }
         }
     }
@@ -432,7 +458,7 @@ pub(crate) fn sources(world: World<'_>, freq: Frequency) -> Vec<Pos> {
     candidates
         .into_iter()
         .filter_map(|(_, pos)| {
-            let target = packager::stock_target(world, pos)?;
+            let target = packager::stock_identity(world, pos)?;
             targets.insert(target).then_some(pos)
         })
         .collect()
@@ -451,6 +477,25 @@ pub(crate) fn summary(world: World<'_>, freq: Frequency) -> Vec<(Value, i32)> {
         )
     });
     totals
+}
+/// Factory panels share an accurate summary within a tick; stock requests
+/// still plan against the live inventory, and observed mutations invalidate it.
+pub(crate) fn monitor_summary(world: World<'_>, freq: Frequency) -> std::sync::Arc<StockSample> {
+    let key = (world.id(), freq);
+    if let Some(value) = MONITOR_SUMMARIES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&key)
+        .cloned()
+    {
+        return value;
+    }
+    let value = std::sync::Arc::new(summary(world, freq));
+    MONITOR_SUMMARIES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(key, value.clone());
+    value
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Entry {
@@ -521,14 +566,15 @@ fn bool_field(fields: &Compound, key: &str) -> bool {
     matches!(fields.get(key), Some(Value::Byte(1)))
 }
 pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    invalidate_summaries(world);
     if !events.is_empty() {
         OBSERVATIONS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .retain(|&(id, pos), observation| {
+            .retain(|&(id, (pos, other)), _| {
                 id != world.id()
                     || !events.iter().any(|e| {
-                        (e.position == pos || e.position == observation.target)
+                        (e.position == pos || Some(e.position) == other)
                             && (e.reason == content::UNLOADED
                                 || e.reason == content::STATE_CHANGED && e.previous != e.state)
                     })

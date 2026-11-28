@@ -532,6 +532,70 @@ pub(crate) fn stock_target(world: World<'_>, pos: Pos) -> Option<Pos> {
     (!s.repack && target(world, pos, s).is_some()).then(|| shift(pos, s.facing ^ 1))
 }
 
+/// Both halves of a vanilla double chest expose the same 54 slots, in
+/// RIGHT/LEFT order, through the host container interface.
+pub(crate) fn stock_identity(world: World<'_>, pos: Pos) -> Option<(Pos, Option<Pos>)> {
+    let actual = stock_target(world, pos)?;
+    let content = CONTENT.get()?;
+    let descriptor = content.describe_state(read(world, actual))?;
+    let Some((block, properties)) = descriptor.split_once('[') else {
+        return Some((actual, None));
+    };
+    if !matches!(block, "minecraft:chest" | "minecraft:trapped_chest") {
+        return Some((actual, None));
+    }
+    let property = |name: &str| {
+        properties
+            .trim_end_matches(']')
+            .split(',')
+            .filter_map(|s| s.split_once('='))
+            .find_map(|(k, v)| (k == name).then_some(v))
+    };
+    let kind = property("type")?;
+    if !matches!(kind, "left" | "right") {
+        return Some((actual, None));
+    }
+    let facing = property("facing")?;
+    let clockwise = match facing {
+        "north" => 5,
+        "east" => 3,
+        "south" => 4,
+        "west" => 2,
+        _ => return None,
+    };
+    let other = shift(
+        actual,
+        if kind == "left" {
+            clockwise
+        } else {
+            clockwise ^ 1
+        },
+    );
+    let opposite = if kind == "left" { "right" } else { "left" };
+    let paired = content.describe_state(read(world, other)).is_some_and(|d| {
+        d.split_once('[').is_some_and(|(b, props)| {
+            b == block
+                && props
+                    .trim_end_matches(']')
+                    .split(',')
+                    .any(|p| p == format!("type={opposite}"))
+                && props
+                    .trim_end_matches(']')
+                    .split(',')
+                    .any(|p| p == format!("facing={facing}"))
+        })
+    });
+    if paired && CONTAINERS.get()?.at(world, actual, NO_FACE)?.slots()? == 54 {
+        Some(if kind == "right" {
+            (actual, Some(other))
+        } else {
+            (other, Some(actual))
+        })
+    } else {
+        Some((actual, None))
+    }
+}
+
 pub(crate) fn stock_items(world: World<'_>, pos: Pos) -> Option<Vec<Value>> {
     let s = state(read(world, pos))?;
     if s.repack {
@@ -550,6 +614,7 @@ pub(crate) fn stock_items(world: World<'_>, pos: Pos) -> Option<Vec<Value>> {
 struct StockPlan {
     pos: Pos,
     target: Pos,
+    identity: (Pos, Option<Pos>),
     debits: Vec<Debit>,
     boxes: Vec<Vec<Value>>,
     expected: EntitySnapshot,
@@ -684,7 +749,10 @@ fn plan_stock(
         let Some(target_pos) = stock_target(world, pos) else {
             continue;
         };
-        if !seen.insert(target_pos) {
+        let Some(identity) = stock_identity(world, pos) else {
+            continue;
+        };
+        if !seen.insert(identity) {
             continue;
         }
         let Some(s) = state(read(world, pos)) else {
@@ -720,6 +788,7 @@ fn plan_stock(
         plans.push(StockPlan {
             pos,
             target: target_pos,
+            identity,
             debits,
             boxes,
             after: before.clone(),
@@ -794,7 +863,7 @@ pub(crate) fn request_groups(world: World<'_>, groups: Vec<(Vec<Pos>, StockReque
             return false;
         };
         for plan in group {
-            if !targets.insert(plan.target) {
+            if !targets.insert(plan.identity) {
                 return false;
             }
             plans.push(plan);
@@ -821,7 +890,9 @@ fn commit_stock(world: World<'_>, plans: &[StockPlan]) -> bool {
         {
             return false;
         }
-        if stock_target(world, plan.pos) != Some(plan.target) {
+        if stock_target(world, plan.pos) != Some(plan.target)
+            || stock_identity(world, plan.pos) != Some(plan.identity)
+        {
             return false;
         }
         let Some(bytes) = stock_replacement(&plan.expected, &plan.after) else {
@@ -856,7 +927,9 @@ fn commit_stock(world: World<'_>, plans: &[StockPlan]) -> bool {
         }
     };
     for plan in plans {
-        if stock_target(world, plan.pos) != Some(plan.target) {
+        if stock_target(world, plan.pos) != Some(plan.target)
+            || stock_identity(world, plan.pos) != Some(plan.identity)
+        {
             rollback(taken);
             return false;
         }

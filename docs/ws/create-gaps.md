@@ -112,8 +112,8 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   tuning and placing a ticker, keeper gating, exact multi-item packaging, and
   requester configuration surviving restart. Remaining work: released UI and
   keeper interaction parity, network
-  ownership/locking validation, cross-dimensional links, shared inventory identity (e.g.
-  double chests), comparator success output and shop integration. Cross-container
+  ownership/locking validation, cross-dimensional links, generic shared inventory identity,
+  comparator success output and shop integration. Cross-container
   rollback is not crash-atomic.
 - Factory/network slice: 48 additional states (398/1,200 logistics states).
   Save-global membership, ownership, locking and promise records; multi-network
@@ -136,6 +136,15 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   cleanup, other mounting orientations, redstone support, crafting UI, dynamic models
   and exact promise accounting across aliased inventories/unloads remain pending.
   Global table and stock observation performance need improvement; no crash-atomic claim.
+- Stock identity/cache slice: canonical vanilla double-chest identity for summaries,
+  request allocation, restock exclusion and observation; save-global decoded network
+  cache and per-tick factory stock summary sharing. Fresh/restart alias scenario:
+  a strict order of 25 from 20 diamonds is rejected without debit; order of 15
+  produces one 15-item package and leaves five after restart. Factory, restock,
+  stock editor and stock scenarios also passed. Package SHA-256
+  `CA290591F5ABBE78BE977ADA3F8A46044BEAC2342AB884EE0F80900A11102E36`.
+  Other shared inventories, exact arrival events, local multi-gauge promises and
+  cross-dimensional container access still require work.
 
 - Crafting, stonecutting and block loot follow the missing IDs above. The palette pass includes
   recipes whose ingredients, tags and results resolve today. Optional cross-mod inputs still

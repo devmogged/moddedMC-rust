@@ -9,14 +9,19 @@ use moddedmc_api::{
     saved_data::{self, Key, SavedData},
 };
 use serde::{Deserialize, Serialize};
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex, OnceLock, PoisonError},
+};
 
 pub(crate) type Frequency = [i32; 4];
 static TABLE: OnceLock<SavedData> = OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
 static MOBS: OnceLock<Mobs> = OnceLock::new();
 // The host key is shared across dimensions. Serialize read/modify/write operations.
-static ACCESS: Mutex<()> = Mutex::new(());
+// World IDs are callback-independent; cache each dimension separately and
+// invalidate other dimension snapshots on a successful save-global write.
+static ACCESS: LazyLock<Mutex<HashMap<usize, Data>>> = LazyLock::new(Mutex::default);
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let _ = TABLE.set(saved_data::require()?);
@@ -88,6 +93,23 @@ pub(crate) struct Promises {
 }
 
 impl Promises {
+    fn unexpired(&self, item: &Value, now: i64, expiry: i64) -> (i32, bool) {
+        let mut total = 0i32;
+        let mut expired = false;
+        for p in &self.list {
+            if !same_item(&p.promised_stack.item_stack, item, true) {
+                continue;
+            }
+            let age =
+                i64::from(p.ticks_existed).saturating_add(now.saturating_sub(p.issued_at).max(0));
+            if expiry >= 0 && age >= expiry {
+                expired = true;
+            } else {
+                total = total.saturating_add(p.promised_stack.count.max(0));
+            }
+        }
+        (total, expired)
+    }
     pub(crate) fn expire(&mut self, item: &Value, now: i64, expiry: i64) -> i32 {
         let mut total = 0i32;
         self.list.retain(|p| {
@@ -208,17 +230,37 @@ impl Data {
     }
 }
 
-fn access<T>(world: World<'_>, f: impl FnOnce(&mut Data) -> T) -> Option<T> {
-    let _guard = ACCESS.lock().unwrap_or_else(PoisonError::into_inner);
-    let (table, key) = (*TABLE.get()?, *KEY.get()?);
-    let mut data: Data = match table.read(&world, key) {
-        Some(bytes) => fastnbt::from_bytes(&bytes).ok()?,
-        None => Data::default(),
+fn cached<'a>(world: World<'_>, cache: &'a mut HashMap<usize, Data>) -> Option<&'a Data> {
+    let entry = match cache.entry(world.id()) {
+        std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
+        std::collections::hash_map::Entry::Vacant(entry) => {
+            let data = match TABLE.get()?.read(&world, *KEY.get()?) {
+                Some(bytes) => fastnbt::from_bytes(&bytes).ok()?,
+                None => Data::default(),
+            };
+            entry.insert(data)
+        }
     };
-    let previous = data.clone();
+    Some(entry)
+}
+fn inspect<T>(world: World<'_>, f: impl FnOnce(&Data) -> T) -> Option<T> {
+    let mut cache = ACCESS.lock().unwrap_or_else(PoisonError::into_inner);
+    Some(f(cached(world, &mut cache)?))
+}
+fn access<T>(world: World<'_>, f: impl FnOnce(&mut Data) -> T) -> Option<T> {
+    let mut cache = ACCESS.lock().unwrap_or_else(PoisonError::into_inner);
+    let previous = cached(world, &mut cache)?;
+    let mut data = previous.clone();
     let result = f(&mut data);
-    if data != previous && !table.write(&world, key, &fastnbt::to_bytes(&data).ok()?) {
-        return None;
+    if &data != previous {
+        if !TABLE
+            .get()?
+            .write(&world, *KEY.get()?, &fastnbt::to_bytes(&data).ok()?)
+        {
+            return None;
+        }
+        cache.clear();
+        cache.insert(world.id(), data);
     }
     Some(result)
 }
@@ -247,7 +289,7 @@ pub(crate) fn reconcile(
 /// Locking is permission-only: the release allows existing automation to run.
 pub(crate) fn may_interact(world: World<'_>, freq: Frequency, player: Entity<'_>) -> bool {
     let player = player_uuid(player);
-    access(world, |d| {
+    inspect(world, |d| {
         d.find(freq)
             .is_none_or(|n| !n.locked || n.administrate(player))
     })
@@ -256,7 +298,7 @@ pub(crate) fn may_interact(world: World<'_>, freq: Frequency, player: Entity<'_>
 
 pub(crate) fn lock_state(world: World<'_>, freq: Frequency, player: Entity<'_>) -> Option<bool> {
     let player = player_uuid(player);
-    access(world, |d| {
+    inspect(world, |d| {
         d.find(freq)
             .filter(|n| n.administrate(player))
             .map(|n| n.locked)
@@ -284,7 +326,7 @@ pub(crate) fn unavailable_links(
     loaded: &[Pos],
 ) -> Option<usize> {
     let dim = world.dimension_id()?;
-    access(world, |d| {
+    inspect(world, |d| {
         d.find(freq).map_or(0, |n| {
             n.links
                 .iter()
@@ -304,6 +346,13 @@ pub(crate) fn promised(
     expiry: i64,
 ) -> Option<i32> {
     let now = world.game_time()?;
+    let (amount, expired) = inspect(world, |d| {
+        d.find(freq)
+            .map_or((0, false), |n| n.promises.unexpired(item, now, expiry))
+    })?;
+    if !expired {
+        return Some(amount);
+    }
     access(world, |d| {
         d.find_mut(freq)
             .map_or(0, |n| n.promises.expire(item, now, expiry))
@@ -311,7 +360,7 @@ pub(crate) fn promised(
 }
 
 pub(crate) fn exists(world: World<'_>, freq: Frequency) -> bool {
-    access(world, |d| d.find(freq).is_some()).unwrap_or(false)
+    inspect(world, |d| d.find(freq).is_some()).unwrap_or(false)
 }
 
 pub(crate) fn promise(world: World<'_>, freq: Frequency, item: &Value, count: i32) -> bool {
@@ -333,6 +382,18 @@ pub(crate) fn promise(world: World<'_>, freq: Frequency, item: &Value, count: i3
 
 pub(crate) fn arrived(world: World<'_>, freq: Frequency, item: &Value, amount: i32) {
     if amount <= 0 {
+        return;
+    }
+    if !inspect(world, |d| {
+        d.find(freq).is_some_and(|n| {
+            n.promises
+                .list
+                .iter()
+                .any(|p| same_item(&p.promised_stack.item_stack, item, true))
+        })
+    })
+    .unwrap_or(false)
+    {
         return;
     }
     let _ = access(world, |d| {
@@ -379,6 +440,8 @@ mod tests {
             });
         }
         p.arrive(&item, 3);
+        assert_eq!(p.unexpired(&item, 199, 100), (1, false));
+        assert_eq!(p.unexpired(&item, 200, 100), (0, true));
         assert_eq!(p.expire(&item, 199, 100), 1);
         assert_eq!(p.expire(&item, 200, 100), 0);
         assert_eq!(p.expire(&other, 1000, -1), 4);

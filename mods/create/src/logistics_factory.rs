@@ -700,7 +700,7 @@ fn monitor(world: World<'_>, pos: Pos, panel: &mut Compound, restock: Option<Pos
             i32::from(items.is_none()),
         )
     } else {
-        let level = quantity(&stock::summary(world, freq), &item);
+        let level = quantity(&stock::monitor_summary(world, freq), &item);
         let Some(promised) = network::promised(world, freq, &item, expiry(panel)) else {
             return;
         };
@@ -734,12 +734,12 @@ fn monitor(world: World<'_>, pos: Pos, panel: &mut Compound, restock: Option<Pos
         return;
     }
     if let Some(p) = restock {
-        let Some(target) = packager::stock_target(world, p) else {
+        let Some(target) = packager::stock_identity(world, p) else {
             return;
         };
         let sources: Vec<_> = stock::sources(world, freq)
             .into_iter()
-            .filter(|&s| packager::stock_target(world, s) != Some(target))
+            .filter(|&s| packager::stock_identity(world, s) != Some(target))
             .collect();
         let available = sources
             .iter()
