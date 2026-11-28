@@ -21,7 +21,10 @@ $api = Join-Path $cache "fabric-api-$FabricApi.jar"
 if (-not (Test-Path $api)) {
     Invoke-WebRequest -UseBasicParsing "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/$FabricApi/fabric-api-$FabricApi.jar" -OutFile $api
 }
-$RunDir = Join-Path $root $RunDir
+$RunDir = [IO.Path]::GetFullPath((Join-Path $root $RunDir))
+# The run folder is emptied first, so it must stay inside run\.
+$runRoot = [IO.Path]::GetFullPath((Join-Path $root 'run')).TrimEnd('\') + '\'
+if (-not $RunDir.StartsWith($runRoot, [StringComparison]::OrdinalIgnoreCase)) { throw "RunDir must be a folder under $runRoot" }
 if (Test-Path $RunDir) { Get-ChildItem $RunDir | Remove-Item -Recurse -Force }
 New-Item -ItemType Directory -Force (Join-Path $RunDir 'mods') | Out-Null
 Copy-Item $launcher (Join-Path $RunDir 'fabric-server-launch.jar')
