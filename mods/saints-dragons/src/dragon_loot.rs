@@ -20,26 +20,59 @@ const DEFAULTS: &str = "saintsdragons:dragon_chest_loot/defaults.json";
 fn id(value: &Value) -> Option<String> {
     let value = value.as_str()?;
     let (namespace, path) = value.split_once(':').unwrap_or(("minecraft", value));
-    (!namespace.is_empty() && !path.is_empty()).then(|| format!("{namespace}:{path}"))
+    let namespace = if namespace.is_empty() {
+        "minecraft"
+    } else {
+        namespace
+    };
+    let valid =
+        |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'_' | b'-' | b'.');
+    (!path.is_empty()
+        && namespace.bytes().all(valid)
+        && path.bytes().all(|c| valid(c) || c == b'/'))
+    .then(|| format!("{namespace}:{path}"))
+}
+
+fn known_item(item: &str) -> bool {
+    let Some(stacks) = crate::STACKS.get() else {
+        return false;
+    };
+    let stack = fastnbt::Value::Compound(
+        [
+            ("id".to_owned(), fastnbt::Value::String(item.to_owned())),
+            ("count".to_owned(), fastnbt::Value::Int(1)),
+        ]
+        .into(),
+    );
+    fastnbt::to_bytes(&stack)
+        .ok()
+        .is_some_and(|bytes| stacks.info(&bytes).is_some())
+}
+
+fn number(value: &Value) -> Option<f64> {
+    value.as_f64().or_else(|| value.as_str()?.parse().ok())
 }
 
 fn entry(value: &Value) -> Option<Entry> {
     let table = id(value.get("loot_table")?)?;
     let item = id(value.get("item")?)?;
     let count = match value.get("count") {
-        Some(value) => value.as_i64()?.clamp(1, 4096) as u32,
+        Some(value) => (number(value)? as i32).max(1) as u32,
         None => 1,
     };
     let chance = match value.get("chance") {
-        Some(value) => value.as_f64()?.clamp(0.0, 1.0),
+        Some(value) => number(value)?.clamp(0.0, 1.0),
         None => 1.0,
     };
-    let config = value.get("dragon_id").and_then(id).zip(
-        value
-            .get("config_key")
-            .and_then(Value::as_str)
-            .map(str::to_owned),
-    );
+    let dragon = match value.get("dragon_id") {
+        Some(value) => Some(id(value)?),
+        None => None,
+    };
+    let key = match value.get("config_key") {
+        Some(value) => Some(value.as_str()?.to_owned()),
+        None => None,
+    };
+    let config = dragon.zip(key);
     Some(Entry {
         table,
         item,
@@ -49,11 +82,18 @@ fn entry(value: &Value) -> Option<Entry> {
     })
 }
 
-fn merge(sources: Vec<(String, Value)>) -> BTreeMap<String, Vec<Entry>> {
+fn merge(
+    sources: Vec<(String, Value)>,
+    item_exists: impl Fn(&str) -> bool,
+) -> BTreeMap<String, Vec<Entry>> {
     let replace = sources.iter().any(|(_, root)| {
         root.get("replace")
             .and_then(Value::as_bool)
-            .unwrap_or(false)
+            .unwrap_or_else(|| {
+                root.get("replace")
+                    .and_then(Value::as_str)
+                    .is_some_and(|v| v.eq_ignore_ascii_case("true"))
+            })
     });
     let mut result = BTreeMap::<String, Vec<Entry>>::new();
     for (name, root) in sources {
@@ -65,8 +105,17 @@ fn merge(sources: Vec<(String, Value)>) -> BTreeMap<String, Vec<Entry>> {
             .and_then(Value::as_array)
             .and_then(|entries| entries.iter().map(entry).collect::<Option<Vec<_>>>())
         else {
+            #[cfg(not(test))]
+            moddedmc_api::warn(&format!("Saint's Dragons: invalid chest loot file {name}"));
             continue;
         };
+        if entries.iter().any(|entry| !item_exists(&entry.item)) {
+            #[cfg(not(test))]
+            moddedmc_api::warn(&format!(
+                "Saint's Dragons: unknown item in chest loot file {name}"
+            ));
+            continue;
+        }
         for entry in entries {
             result.entry(entry.table.clone()).or_default().push(entry);
         }
@@ -99,7 +148,7 @@ pub fn pools(table: &str) -> Vec<LootPool> {
                     Some((id, root))
                 })
                 .collect();
-            *cache = (generation, merge(sources));
+            *cache = (generation, merge(sources, known_item));
         }
         cache.1.get(table).cloned().unwrap_or_default()
     };
@@ -131,19 +180,22 @@ mod tests {
                 }),
             )
         };
-        let pools = merge(vec![
-            source(DEFAULTS, "minecraft:cod", false),
-            source(
-                "other:dragon_chest_loot/extra.json",
-                "minecraft:salmon",
-                true,
-            ),
-            source(
-                "saintsdragons:dragon_chest_loot/seal.json",
-                "minecraft:stone",
-                false,
-            ),
-        ]);
+        let pools = merge(
+            vec![
+                source(DEFAULTS, "minecraft:cod", false),
+                source(
+                    "other:dragon_chest_loot/extra.json",
+                    "minecraft:salmon",
+                    true,
+                ),
+                source(
+                    "saintsdragons:dragon_chest_loot/seal.json",
+                    "minecraft:stone",
+                    false,
+                ),
+            ],
+            |_| true,
+        );
         assert_eq!(
             pools["minecraft:test"]
                 .iter()
@@ -151,5 +203,27 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["minecraft:salmon", "minecraft:stone"]
         );
+    }
+
+    #[test]
+    fn invalid_item_or_identifier_rejects_whole_source() {
+        let source = |name: &str, item: &str| {
+            (
+                name.to_owned(),
+                serde_json::json!({"entries":[
+                    {"loot_table":"minecraft:test", "item":"minecraft:cod"},
+                    {"loot_table":"minecraft:test", "item":item}
+                ]}),
+            )
+        };
+        let pools = merge(
+            vec![
+                source("bad_id", "minecraft:BAD"),
+                source("unknown", "minecraft:missing"),
+                source("valid", "minecraft:salmon"),
+            ],
+            |item| item != "minecraft:missing",
+        );
+        assert_eq!(pools["minecraft:test"].len(), 2);
     }
 }

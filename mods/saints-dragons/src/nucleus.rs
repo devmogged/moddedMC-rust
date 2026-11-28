@@ -28,6 +28,18 @@ pub const CONTROLLER: &str = "saintsdragons:draconian_controller";
 pub const CONTROLLER_NAME: &str = "Draconian Controller";
 const ENCOUNTER: &str = "saintsdragons:nucleus_encounter";
 const WAVE_SIZES: [u8; 3] = [6, 9, 12];
+fn wave_size(wave: u8) -> Option<u8> {
+    let fallback = *WAVE_SIZES.get(usize::from(wave.checked_sub(1)?))?;
+    Some(
+        crate::dragon_config::extra(
+            "draconian_swarm",
+            &format!("wave_{wave}_count"),
+            f64::from(fallback),
+        )
+        .round()
+        .clamp(1.0, 50.0) as u8,
+    )
+}
 const BAR: &str = "saintsdragons:swarm_wave";
 const MUSIC: &str = "saintsdragons:swarm_battle_loop";
 const SPAWN_OFFSETS: [[i32; 3]; 8] = [
@@ -283,10 +295,7 @@ fn nearby_players(world: World<'_>, pos: Pos) -> Vec<i32> {
 }
 
 fn wave_progress(data: &Encounter) -> f32 {
-    let size = WAVE_SIZES
-        .get(usize::from(data.wave.saturating_sub(1)))
-        .copied()
-        .unwrap_or(1);
+    let size = wave_size(data.wave).unwrap_or(1);
     f32::from(
         u8::try_from(data.members.len())
             .unwrap_or(u8::MAX)
@@ -382,7 +391,7 @@ pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             }
         } else if data.delay > 0 {
             data.delay -= 1;
-        } else if let Some(&wave_size) = WAVE_SIZES.get(usize::from(data.wave - 1)) {
+        } else if let Some(wave_size) = wave_size(data.wave) {
             if data.spawned < wave_size {
                 if let Some(uuid) = spawn(world, pos, data.spawned, data.owner.is_some()) {
                     if data.wave == 1 && data.spawned == 0 {

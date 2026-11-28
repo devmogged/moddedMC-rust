@@ -150,11 +150,12 @@ impl Member {
     }
 
     fn speed(self) -> f64 {
-        match self {
-            Self::Latcher => 0.8,
-            Self::Winged => 1.0,
-            Self::Whettled => 0.9,
-        }
+        let (key, fallback) = match self {
+            Self::Latcher => ("latcher_chase_speed", 0.8),
+            Self::Winged => ("winged_chase_speed", 1.0),
+            Self::Whettled => ("whettled_chase_speed", 0.9),
+        };
+        crate::dragon_config::extra("draconian_swarm", key, fallback).max(0.0)
     }
 
     /// LatcherBiteGoal, WingedPullAttackGoal and WhettledClawAttackGoal.

@@ -887,6 +887,9 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let volitans_clip = (name == "volitans")
         .then(|| crate::combat_volitans::ambient(world, mob))
         .flatten();
+    if swarm::damage(name).is_some() {
+        crate::dragon_config::apply(mob, name, &species.attributes());
+    }
     if crate::hunger::DRAGONS.contains(&name) {
         crate::dragon_config::apply(mob, name, &species.attributes());
         if crate::breed::breeds(name) {
