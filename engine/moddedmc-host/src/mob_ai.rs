@@ -424,8 +424,8 @@ pub fn register(staged: BTreeMap<String, TypeAi>) {
 }
 
 pub struct HealHandler;
-impl EventHandler<EntityRegainHealthEvent> for HealHandler {
-    fn handle_blocking<'a>(
+impl EventRwHandler<EntityRegainHealthEvent> for HealHandler {
+    fn handle<'a>(
         &'a self,
         server: &'a Arc<Server>,
         event: &'a mut EntityRegainHealthEvent,
