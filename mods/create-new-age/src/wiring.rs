@@ -48,7 +48,6 @@ const LIGHT_SHAPE: [ShapeBox; 5] = [
         max: [11, 2, 11],
     },
 ];
-const MAX_LENGTH: i32 = 16;
 const DIRECTIONS: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const ROTATIONS: [(i16, i16); 6] = [(180, 0), (0, 0), (90, 0), (90, 180), (90, 270), (90, 90)];
 const SHAPES: [[ShapeBox; 1]; 6] = [
@@ -150,7 +149,12 @@ fn sync_network(world: World<'_>, position: Pos, links: Option<Links>) {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .entry(world.id())
-        .or_insert_with(|| crate::topology::Topology::new(24, 1.0))
+        .or_insert_with(|| {
+            crate::topology::Topology::new(
+                crate::config::get().depth,
+                crate::config::get().conductivity,
+            )
+        })
         .sync(position, links);
 }
 
@@ -327,6 +331,8 @@ pub fn register(
     crate::lamp_post::register(content, registry, placement)?;
     crate::machines::register(content, registry, placement)?;
     crate::motors::register(content, registry, placement)?;
+    crate::thermal::register(content, registry, placement)?;
+    crate::energising::register(content, registry, placement)?;
     let interaction = INTERACTION
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
@@ -348,6 +354,12 @@ fn placement(context: Placement<'_>) -> Option<u32> {
     }
     if crate::motors::is_block(content, context.state) {
         return crate::motors::place(content, context);
+    }
+    if crate::energising::is_block(content, context.state) {
+        return crate::energising::place(content, context);
+    }
+    if crate::thermal::is_block(content, context.state) {
+        return crate::thermal::place(content, context);
     }
     if !is_connector(context.state) {
         return wire_block_placement(context);
@@ -426,10 +438,10 @@ fn receive_light(world: World<'_>, pos: Pos, amount: i64) -> i64 {
         return 0;
     };
     let stored = match tag.get("energy") {
-        Some(Value::Long(n)) => (*n).clamp(0, crate::street_light::CAPACITY),
+        Some(Value::Long(n)) => (*n).clamp(0, crate::config::get().light_capacity),
         _ => 0,
     };
-    let accepted = amount.clamp(0, crate::street_light::CAPACITY - stored);
+    let accepted = amount.clamp(0, crate::config::get().light_capacity - stored);
     if accepted == 0 {
         return 0;
     }
@@ -459,6 +471,9 @@ pub fn accept_energy(world: World<'_>, pos: Pos, amount: i64) -> i64 {
     if crate::motors::is_motor(content, state[0]) {
         return crate::motors::receive(content, world, pos, amount);
     }
+    if crate::energising::is_block(content, state[0]) {
+        return crate::energising::receive(content, world, pos, amount);
+    }
     if selector(state[0]).is_none() {
         return 0;
     }
@@ -469,8 +484,13 @@ pub fn accept_energy(world: World<'_>, pos: Pos, amount: i64) -> i64 {
             amount,
             |p| receiver(content, world, p).is_some(),
             |p, n| match receiver(content, world, p) {
-                Some((target, true)) => receive_light(world, target, n),
-                Some((target, false)) => crate::motors::receive(content, world, target, n),
+                Some((target, Receiver::Light)) => receive_light(world, target, n),
+                Some((target, Receiver::Motor)) => {
+                    crate::motors::receive(content, world, target, n)
+                }
+                Some((target, Receiver::Energiser)) => {
+                    crate::energising::receive(content, world, target, n)
+                }
                 None => 0,
             },
         )
@@ -479,26 +499,40 @@ pub fn accept_energy(world: World<'_>, pos: Pos, amount: i64) -> i64 {
 
 pub fn has_energy_storage(state: u32) -> bool {
     is_connector(state)
-        || CONTENT
-            .get()
-            .is_some_and(|&c| crate::motors::is_motor(c, state))
+        || CONTENT.get().is_some_and(|&c| {
+            crate::motors::is_motor(c, state) || crate::energising::is_block(c, state)
+        })
 }
 
-fn receiver(content: Content, world: World<'_>, node: Pos) -> Option<(Pos, bool)> {
+enum Receiver {
+    Light,
+    Motor,
+    Energiser,
+}
+
+fn receiver(content: Content, world: World<'_>, node: Pos) -> Option<(Pos, Receiver)> {
     let mut state = [content::UNLOADED_STATE];
     if !world.read(&[node], &mut state) {
         return None;
     }
     if light_selector(state[0]).is_some() {
-        return Some((node, true));
+        return Some((node, Receiver::Light));
     }
     let selector = selector(state[0])?;
     let face = DIRECTIONS
         .iter()
         .position(|face| selector.contains(&format!("facing={face}")))? as u8;
     let target = crate::machines::relative(node, face ^ 1);
-    (world.read(&[target], &mut state) && crate::motors::is_motor(content, state[0]))
-        .then_some((target, false))
+    if !world.read(&[target], &mut state) {
+        return None;
+    }
+    if crate::motors::is_motor(content, state[0]) {
+        Some((target, Receiver::Motor))
+    } else if crate::energising::is_block(content, state[0]) {
+        Some((target, Receiver::Energiser))
+    } else {
+        None
+    }
 }
 
 /// A pull connector can extract from its supporting brush only.
@@ -719,8 +753,11 @@ fn use_wire(context: &mut UseOnBlock<'_>) -> UseResult {
         context.action_bar("Cannot connect a wire to itself");
         return UseResult::Fail;
     }
-    if !within_length(first, pos, MAX_LENGTH) {
-        context.action_bar("Wire is too far (maximum 16 blocks)");
+    if !within_length(first, pos, crate::config::get().wire_length) {
+        context.action_bar(&format!(
+            "Wire is too far (maximum {} blocks)",
+            crate::config::get().wire_length
+        ));
         return UseResult::Fail;
     }
     let Ok(mut clicked_tag) = fastnbt::from_bytes::<Tag>(&clicked.nbt) else {
@@ -894,6 +931,9 @@ fn wrench(context: &mut UseBlock<'_>) -> BlockUseResult {
 }
 
 fn replaced(world: World<'_>, event: &ContentEvent) {
+    if let Some(content) = CONTENT.get().copied() {
+        crate::thermal::replaced(content, world, event);
+    }
     if !is_connector(event.previous)
         || connector_kind(event.previous) == connector_kind(event.state)
         || event.reason == content::MOVED_STATE_CHANGED
@@ -984,7 +1024,10 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     // A chunk unload removes its nodes from the active electrical graph.
     // Saved positions remain untouched, so a later load can restore the edge.
     for event in events {
-        if is_connector(event.previous) && !is_connector(event.state) {
+        if (event.reason == content::UNLOADED
+            && (is_connector(event.previous) || is_connector(event.state)))
+            || (is_connector(event.previous) && !is_connector(event.state))
+        {
             sync_network(world, event.position, None);
             continue;
         }
@@ -1028,7 +1071,9 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         network.tick();
     }
     if let Some(content) = CONTENT.get().copied() {
+        crate::thermal::tick(content, world, time, events);
         crate::motors::tick(content, world, events);
+        crate::energising::tick(content, world, events);
         crate::machines::tick(content, world, time, events);
     }
     tick_lights(world, time, events);

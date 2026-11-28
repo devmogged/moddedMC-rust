@@ -30,12 +30,6 @@ const NAMES: [&str; 5] = [
     "Basic Motor Extension",
     "Advanced Motor Extension",
 ];
-const CAPACITIES: [i64; 3] = [16000, 64000, 128000];
-const STRESS: [f32; 3] = [512., 2048., 8192.];
-const MAX_SPEED: [i32; 3] = [128, 256, 256];
-const EXTRA: [i64; 2] = [64000, 256000];
-const MAX_MULTIPLIER: [f32; 2] = [2., 8.];
-const SU_TO_ENERGY: f64 = 0.029296875;
 static KINETICS: OnceLock<Kinetics> = OnceLock::new();
 static WORLDS: LazyLock<Mutex<HashMap<usize, HashMap<Pos, Motor>>>> = LazyLock::new(Mutex::default);
 
@@ -72,15 +66,16 @@ impl Kind {
 }
 
 fn kind(content: Content, state: u32) -> Option<Kind> {
-    let desc = content.describe_state(state)?;
-    let (id, prop) = desc
-        .strip_prefix("create_new_age:")?
-        .split_once("[facing=")?;
-    let tier = IDS.iter().position(|v| *v == id)?;
-    let face = FACES
-        .iter()
-        .position(|v| *v == prop.strip_suffix(']').unwrap_or(""))? as u8;
-    Some(Kind { tier, face })
+    static STATES: OnceLock<HashMap<u32, Kind>> = OnceLock::new();
+    STATES
+        .get_or_init(|| {
+            (0..IDS.len())
+                .flat_map(|tier| (0..6).map(move |face| Kind { tier, face }))
+                .filter_map(|kind| content.state(&kind.selector()).map(|state| (state, kind)))
+                .collect()
+        })
+        .get(&state)
+        .copied()
 }
 
 pub fn is_block(content: Content, state: u32) -> bool {
@@ -244,8 +239,19 @@ fn extension(content: Content, world: World<'_>, pos: Pos, motor: Kind) -> (f32,
     let tier = ext.tier - 3;
     let multiplier = fastnbt::from_bytes::<Tag>(&snapshot.nbt)
         .ok()
-        .map_or(1., |tag| number(&tag, "stressMultiplier", 1.));
-    (multiplier.clamp(0., MAX_MULTIPLIER[tier]), EXTRA[tier])
+        .map_or(1., |tag| extension_multiplier(tier, &tag));
+    (multiplier, crate::config::get().extension_capacity[tier])
+}
+
+// The saved ScrollValue is the behavior's integer percent, not an RPM.
+fn extension_multiplier(tier: usize, tag: &Tag) -> f32 {
+    let old = number(tag, "stressMultiplier", 1.);
+    let value = number(tag, "ScrollValue", old * 100.) as i32;
+    value.clamp(
+        1,
+        (crate::config::get().extension_multiplier[tier] * 100.) as i32,
+    ) as f32
+        / 100.
 }
 
 #[derive(Debug, PartialEq)]
@@ -257,14 +263,18 @@ struct Output {
 }
 
 fn step(tier: usize, energy: i64, rpm: i32, multiplier: f32, extra: i64, enabled: bool) -> Output {
-    let total = STRESS[tier] * multiplier;
-    let needed = (f64::from(total) * SU_TO_ENERGY).ceil() as i64;
-    let stored = energy.clamp(0, CAPACITIES[tier] + extra);
+    let total = f64::from(crate::config::get().motor_stress[tier] * multiplier)
+        * crate::config::get().motor_su;
+    let needed = (total * crate::config::get().su_to_energy).ceil() as i64;
+    let stored = energy.clamp(0, crate::config::get().motor_capacity[tier] + extra);
     let used = if enabled { stored.min(needed) } else { 0 };
     let (speed, stress) = if used > 0 {
         (
-            rpm.clamp(-MAX_SPEED[tier], MAX_SPEED[tier]) as f32,
-            (f64::from(total) * f64::from(used as f32 / needed as f32)).ceil() as f32,
+            rpm.clamp(
+                -crate::config::get().motor_speed[tier],
+                crate::config::get().motor_speed[tier],
+            ) as f32,
+            (total * f64::from(used as f32 / needed as f32)).ceil() as f32,
         )
     } else {
         (0., 0.)
@@ -288,7 +298,7 @@ pub fn receive(content: Content, world: World<'_>, pos: Pos, amount: i64) -> i64
         return 0;
     };
     let (_, extra) = extension(content, world, pos, motor);
-    let cap = CAPACITIES[motor.tier] + extra;
+    let cap = crate::config::get().motor_capacity[motor.tier] + extra;
     let stored = energy(&tag).clamp(0, cap);
     let accepted = amount.clamp(0, cap - stored);
     if accepted == 0 {
@@ -422,7 +432,10 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
         tag.insert("eUse".into(), Value::Float(output.used as f32));
         tag.insert(
             "ScrollValue".into(),
-            Value::Int(requested.clamp(-MAX_SPEED[motor.kind.tier], MAX_SPEED[motor.kind.tier])),
+            Value::Int(requested.clamp(
+                -crate::config::get().motor_speed[motor.kind.tier],
+                crate::config::get().motor_speed[motor.kind.tier],
+            )),
         );
         if original != tag
             && !fastnbt::to_bytes(&tag).is_ok_and(|nbt| world.compare_entity(pos, &snapshot, &nbt))
@@ -441,13 +454,22 @@ mod tests {
     use super::*;
     #[test]
     fn tier_defaults_partial_power_and_redstone() {
+        assert_eq!(extension_multiplier(0, &Tag::new()), 1.);
+        assert_eq!(
+            extension_multiplier(0, &Tag::from([("ScrollValue".into(), Value::Int(250))])),
+            2.
+        );
+        assert_eq!(
+            extension_multiplier(1, &Tag::from([("ScrollValue".into(), Value::Int(375))])),
+            3.75
+        );
         for (tier, need) in [15, 60, 240].into_iter().enumerate() {
             assert_eq!(
                 step(tier, 1000, -16, 1., 0, true),
                 Output {
                     energy: 1000 - need,
                     speed: -16.,
-                    stress: STRESS[tier],
+                    stress: crate::config::get().motor_stress[tier],
                     used: need
                 }
             );

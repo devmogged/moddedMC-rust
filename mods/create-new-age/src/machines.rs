@@ -17,8 +17,6 @@ use crate::generator_coil::{Axis, GeneratorCoil, magnet_offsets, stress_with_mag
 pub const COIL: &str = "create_new_age:generator_coil";
 pub const BRUSH: &str = "create_new_age:carbon_brushes";
 const BASE_STRESS: f32 = 24.0;
-const SU_TO_ENERGY: f64 = 0.029296875;
-const MAX_COILS: usize = 8;
 const AXES: [&str; 3] = ["x", "y", "z"];
 pub(crate) const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const OFFSETS: [[i32; 3]; 6] = [
@@ -91,23 +89,25 @@ pub(crate) fn relative(pos: Pos, face: u8) -> Pos {
 }
 
 fn kind(content: Content, state: u32) -> Option<Kind> {
-    let desc = content.describe_state(state)?;
-    if let Some(axis) = desc
-        .strip_prefix("create_new_age:generator_coil[axis=")
-        .and_then(|s| s.strip_suffix(']'))
-    {
-        return AXES
-            .iter()
-            .position(|v| *v == axis)
-            .map(|a| Kind::Coil(a as u8));
-    }
-    let face = desc
-        .strip_prefix("create_new_age:carbon_brushes[facing=")?
-        .strip_suffix(']')?;
-    FACES
-        .iter()
-        .position(|v| *v == face)
-        .map(|f| Kind::Brush(f as u8))
+    static STATES: OnceLock<HashMap<u32, Kind>> = OnceLock::new();
+    STATES
+        .get_or_init(|| {
+            AXES.iter()
+                .enumerate()
+                .filter_map(|(i, axis)| {
+                    content
+                        .state(&format!("{COIL}[axis={axis}]"))
+                        .map(|s| (s, Kind::Coil(i as u8)))
+                })
+                .chain(FACES.iter().enumerate().filter_map(|(i, face)| {
+                    content
+                        .state(&format!("{BRUSH}[facing={face}]"))
+                        .map(|s| (s, Kind::Brush(i as u8)))
+                }))
+                .collect()
+        })
+        .get(&state)
+        .copied()
 }
 
 pub fn is_machine(content: Content, state: u32) -> bool {
@@ -451,9 +451,12 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
                     }
                 }
                 let rpm = kinetics.read(world, pos).map_or(0., |r| r.rpm);
-                machine
-                    .coil
-                    .tick(BASE_STRESS, machine.stress, rpm, SU_TO_ENERGY);
+                machine.coil.tick(
+                    BASE_STRESS,
+                    machine.stress,
+                    rpm,
+                    crate::config::get().su_to_energy,
+                );
             }
             Kind::Brush(face) => brushes.push((pos, face)),
         }
@@ -468,7 +471,7 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
         let capacity = i64::from(brush.last_output).max(0) * 20;
         let mut stored = brush.brush_energy.min(capacity);
         let mut output = 0_i32;
-        let mut left = MAX_COILS;
+        let mut left = crate::config::get().max_coils;
         for direction in [face, face ^ 1] {
             let mut next = pos;
             while left > 0 {

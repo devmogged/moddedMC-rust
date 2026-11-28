@@ -13,7 +13,8 @@ pub struct StreetLight {
 
 impl StreetLight {
     pub fn new(stored: i64, requested: u8) -> Self {
-        let mut storage = SimpleNetworkEnergyStorage::new(CAPACITY).unwrap();
+        let mut storage =
+            SimpleNetworkEnergyStorage::new(crate::config::get().light_capacity).unwrap();
         storage.set_stored_energy(stored);
         storage.set_supports_extraction(false);
         Self {
@@ -26,9 +27,10 @@ impl StreetLight {
     /// The Java implementation extracts before comparing against the last
     /// synced energy. Its returned light level changes only on that branch.
     pub fn tick(&mut self, game_time: u64) -> Option<u8> {
-        let extracted = self
-            .storage
-            .internal_extract(i64::from(self.requested) * EXTRACTION, false);
+        let extracted = self.storage.internal_extract(
+            i64::from(self.requested) * crate::config::get().light_extraction,
+            false,
+        );
         if self.previous_energy == self.storage.stored {
             return None;
         }
