@@ -55,6 +55,72 @@ use crate::{
     mobs, native,
 };
 
+pub unsafe extern "C" fn drop_damage_loot(raw: EntityRef, table: Str, damage_type: Str) -> bool {
+    use pumpkin_core::world::loot::{LootContextParameters, generate_loot_from_handle};
+    use pumpkin_data::attributes::Attributes;
+    use std::sync::atomic::Ordering::Relaxed;
+
+    if table.len == 0 || table.len > 256 || damage_type.len == 0 || damage_type.len > 256 {
+        return false;
+    }
+    // SAFETY: the entity and strings are borrowed from the synchronous damage callback.
+    let (Some(target), Ok(key), Ok(name)) = (
+        unsafe { entity(raw) },
+        std::str::from_utf8(unsafe { table.bytes() }),
+        std::str::from_utf8(unsafe { damage_type.bytes() }),
+    ) else {
+        return false;
+    };
+    let Some((causing, direct)) = DAMAGE_SOURCE.get() else {
+        return false;
+    };
+    let world = target.get_entity().world.load();
+    let (Some(server), Some(table)) = (world.server.upgrade(), world.get_loot_table(key)) else {
+        return false;
+    };
+    let Some(damage_type) = server.datapack_manager.get_damage_type(name).or_else(|| {
+        DamageType::from_name(name.strip_prefix("minecraft:").unwrap_or(name))
+    }) else {
+        return false;
+    };
+    let killer = world.get_entity_by_id(causing);
+    let source = world.get_entity_by_id(direct);
+    let last_attacker = target.get_living_entity().and_then(|living| living.get_last_hurt_by_mob());
+    let player = killer.as_deref().and_then(|e| e.get_player())
+        .or_else(|| last_attacker.as_deref().and_then(|e| e.get_player()));
+    let native = target.get_entity();
+    let params = LootContextParameters {
+        world: Some(&world),
+        killed_by_player: Some(player.is_some()),
+        luck: player.map_or(0.0, |p| p.living_entity.get_attribute_value(&Attributes::LUCK) as f32),
+        this_entity: Some(target),
+        killer_entity: killer.as_deref(),
+        direct_killer_entity: source.as_deref(),
+        position: Some(native.pos.load()),
+        world_time: world.level_info.load().day_time as u64,
+        damage_type: Some(damage_type),
+        is_raining: Some(world.is_raining()),
+        is_thundering: Some(world.is_thundering()),
+        is_on_fire: Some(native.fire_ticks.load(Relaxed) > 0),
+        direct_attacker_weapon: source.as_deref().and_then(|e| {
+            e.get_living_entity().map(|living| living.held_item(e))
+        }),
+        ..Default::default()
+    };
+    let seed = target.get_mob()
+        .map(|mob| mob.get_mob_entity().death_loot_table_seed.load(Relaxed))
+        .filter(|seed| *seed != 0)
+        .unwrap_or_else(|| pumpkin_util::random::get_seed() as i64);
+    let mut dropped = false;
+    for stack in generate_loot_from_handle(&table, seed, &params) {
+        if !stack.is_empty() {
+            world.drop_stack(&native.block_pos.load(), stack);
+            dropped = true;
+        }
+    }
+    dropped
+}
+
 pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     size: size_of::<abi::MobAiV1>(),
     add_goal,

@@ -661,6 +661,11 @@ observer after an accepted native living hit, including absorbed hits, with
 the pre-mitigation amount, health loss, absorbed amount and scoped damage
 source. Require `EntitiesExtension::DamageAccepted`.
 
+`drop_damage_loot` at offset 528 rolls a native entity loot table using the
+current scoped damage source, victim, position, damage type and attacker luck.
+Returns true only if a nonempty stack was dropped. Require
+`EntitiesExtension::DamageLoot`.
+
 A mod may register one legacy menu kind and one managed menu kind together.
 Their callbacks are independent. The v1 action registration attaches to the
 most recently registered kind; register each action immediately after its kind.

@@ -183,6 +183,7 @@ impl Mod for SaintsDragons {
         entities.require_extension(EntitiesExtension::CollisionBox)?;
         entities.require_extension(EntitiesExtension::ProjectileIdentity)?;
         entities.require_extension(EntitiesExtension::DamageAccepted)?;
+        entities.require_extension(EntitiesExtension::DamageLoot)?;
         if cfg!(feature = "original-assets") {
             entities.require_extension(EntitiesExtension::ScoreboardTags)?;
         }

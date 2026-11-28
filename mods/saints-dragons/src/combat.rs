@@ -9,7 +9,7 @@ use std::{
 
 use moddedmc_api::{
     content::World,
-    entities::{ENTITY_ALIVE, Entity, EntityChange, SET_BODY_YAW, SET_YAW},
+    entities::{ENTITY_ALIVE, ENTITY_LIVING, Entity, EntityChange, SET_BODY_YAW, SET_YAW},
     mob_ai::goal_phase,
 };
 
@@ -188,7 +188,7 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
 pub fn damage_accepted(
     world: World<'_>,
     mob: Entity<'_>,
-    _damage_type: &str,
+    damage_type: &str,
     amount: f32,
     _health: f32,
     _absorbed: f32,
@@ -208,7 +208,46 @@ pub fn damage_accepted(
     if amount > 0.0 && mob.flags() & ENTITY_ALIVE != 0 {
         crate::audio::hurt(world, mob, kind);
     }
+    if amount > 0.0 {
+        species_hit_loot(world, mob, kind, damage_type);
+    }
     crate::hunger::hit(world, mob);
+}
+
+static HIT_LOOT_COOLDOWN: Mutex<Option<HashMap<(usize, i32), u64>>> = Mutex::new(None);
+
+fn species_hit_loot(world: World<'_>, mob: Entity<'_>, kind: &str, damage_type: &str) {
+    let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) else {
+        return;
+    };
+    let Some((causing, direct)) = ai.damage_source() else {
+        return;
+    };
+    let table = match kind {
+        "saintsdragons:ignivorus" if causing >= 0 => {
+            "saintsdragons:gameplay/dragon_drops/ignivorus_hit"
+        }
+        "saintsdragons:volitans" if
+            entities.with_entity(world, causing, |e| e.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)) == Some(true)
+            || entities.with_entity(world, direct, |e| e.is_projectile() == Some(true)) == Some(true) => {
+            "saintsdragons:gameplay/dragon_drops/volitans_hit"
+        }
+        _ => return,
+    };
+    let now = moddedmc_api::tick_count();
+    let key = (world.id(), mob.id());
+    {
+        let mut guard = HIT_LOOT_COOLDOWN.lock().unwrap_or_else(PoisonError::into_inner);
+        let cooldowns = guard.get_or_insert_with(HashMap::new);
+        cooldowns.retain(|_, until| *until > now);
+        if cooldowns.contains_key(&key) {
+            return;
+        }
+    }
+    if mob.drop_damage_loot(table, damage_type) == Some(true) {
+        HIT_LOOT_COOLDOWN.lock().unwrap_or_else(PoisonError::into_inner)
+            .get_or_insert_with(HashMap::new).insert(key, now.saturating_add(30));
+    }
 }
 
 pub fn hurt_final(

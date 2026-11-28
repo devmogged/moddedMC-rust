@@ -59,6 +59,7 @@ pub enum EntitiesExtension {
     CollisionBox,
     ProjectileIdentity,
     DamageAccepted,
+    DamageLoot,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -339,6 +340,10 @@ impl Entities {
             EntitiesExtension::DamageAccepted => (
                 std::mem::offset_of!(abi::EntitiesV1, on_damage_accepted),
                 "moddedmc:entities.on_damage_accepted",
+            ),
+            EntitiesExtension::DamageLoot => (
+                std::mem::offset_of!(abi::EntitiesV1, drop_damage_loot),
+                "moddedmc:entities.drop_damage_loot",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -965,6 +970,18 @@ impl<'a> Entity<'a> {
         let api = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, is_projectile))?;
         // SAFETY: the field is size checked and the handle is borrowed.
         Some(unsafe { ((&raw const (*api).is_projectile).read())(self.raw) })
+    }
+
+    /// Roll a native entity loot table in the current damage context and drop its results.
+    /// Returns true only when at least one nonempty stack was dropped.
+    pub fn drop_damage_loot(self, table: &str, damage_type: &str) -> Option<bool> {
+        let api = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, drop_damage_loot))?;
+        // SAFETY: field size checked; entity and strings are borrowed during this call.
+        Some(unsafe {
+            ((&raw const (*api).drop_damage_loot).read())(
+                self.raw, abi::Str::new(table.as_bytes()), abi::Str::new(damage_type.as_bytes()),
+            )
+        })
     }
 
     /// Whether the entity is an attackable living target, or None on an older host.
