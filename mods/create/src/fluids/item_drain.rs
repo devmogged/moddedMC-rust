@@ -72,6 +72,11 @@ pub(crate) fn bucket_fluid(item: &str) -> Option<&'static str> {
 }
 
 pub(crate) fn emptying(item: &Value) -> Option<(FluidStack, Value)> {
+    if let Some(result) =
+        crate::processing_recipes::current().and_then(|book| book.empty_item(item))
+    {
+        return Some(result);
+    }
     let id = item_id(item)?;
     let (fluid, amount, container) = match bucket_fluid(id) {
         Some("minecraft:empty") => return None,

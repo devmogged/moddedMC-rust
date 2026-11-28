@@ -104,7 +104,6 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
         ("crushed_raw_tin", "Crushed Raw Tin"),
         ("crushed_raw_uranium", "Crushed Raw Uranium"),
         ("crushed_raw_zinc", "Crushed Raw Zinc"),
-        ("experience_nugget", "Nugget of Experience"),
         ("powdered_obsidian", "Powdered Obsidian"),
         ("zinc_nugget", "Zinc Nugget"),
         ("dough", "Dough"),

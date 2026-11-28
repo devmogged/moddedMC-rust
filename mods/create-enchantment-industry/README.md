@@ -16,6 +16,28 @@ Verification: `cargo test -p create-enchantment-industry` (1/1), `cargo fmt --pa
 
 `src/experience.rs` ports the **released Fabric 2.5.4 bytecode**, rather than silently using 2.5.4b's later NeoForge implementation. `ExperienceHelper.getExperienceForNextLevel` and `getExperienceForTotalLevel` retain the published i32 XP thresholds and overflow semantics (the newer source uses long arithmetic and clamps). `getExperienceForPlayer` uses Java's positive-infinity-tie rounding. `ExperienceHelper.getExperienceFromFluid`, `getFluidFromExperience` and `CEIFluidUnits` implement the original 81 raw Fabric fluid units per mB, exact multiplications and overflow checking. Six targeted arithmetic tests cover thresholds, high-level overflow, rounding, and unit conversion. They do not grant XP, repair items or transfer live fluid.
 
+## Experience processing milestone
+
+The native Create item drain accepts experience bottles, returning an empty
+glass bottle and transferring 10 mB of experience per bottle. The basin and
+mechanical press compact the released cake-base recipe; a spout consumes
+1,000 mB of experience to fill the cake, and a powered saw cuts it into four
+slices. Both `cei-experience-bottle.txt` and `cei-cake-processing.txt` passed
+on the shared native server, including restart persistence and the 999 mB
+insufficient-fluid case. The cake scenario seeds the spout through block
+data; this does not establish live collection or world-fluid registration.
+
+Ordinary and super experience nuggets and storage blocks are registered,
+with crafting conversions and a native item-use callback that emits three
+XP per nugget. Sneaking selects one nugget instead of the entire stack.
+The host owns orb subdivision and motion; exact release trajectories and
+live nugget pickup still require acceptance testing.
+
 ## Missing
 
-This is **not** an enchantment-processing port. Blaze enchanters, printer, mechanical grindstone, XP fluid, enchanting templates, super-experience items and other contents still depend on source-matched processing, item components, Create services, fluid handlers and host callbacks. Their recipes are not shipped as dead data. Full original Fabric 2.5.4 oracle parity, 26.3 adaptation and stock-client visual checks remain outstanding. This addon must not be presented as complete.
+This is **not** a complete enchantment-processing port. Blaze enchanters,
+printer, mechanical grindstone, world XP fluid, live experience hatch and
+lantern, enchanting templates and other contents still depend on
+source-matched processing, item components, Create services, fluid handlers
+and host callbacks. Full original Fabric 2.5.4 oracle parity and stock-client
+visual checks remain outstanding.

@@ -1,0 +1,69 @@
+# Packager: redstone packaging, retained metadata and restart, manual delivery.
+mods target\mods\create.mmc
+start
+expect-all registered content block create:packager \(24 states\) && registered content block create:repackager \(12 states\)
+cmd difficulty peaceful
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3050.5 105 3054.5
+wait 3
+cmd fill 3046 97 3046 3056 110 3060 minecraft:air
+cmd fill 3046 97 3046 3056 99 3060 minecraft:stone
+cmd tp tester 3050.5 100 3054.5
+cmd setblock 3050 100 3050 minecraft:chest
+cmd item replace block 3050 100 3050 container.0 with minecraft:stone 37
+cmd item replace block 3050 100 3050 container.1 with minecraft:diamond 12
+cmd setblock 3050 100 3051 create:packager[facing=south,powered=false]
+cmd setblock 3051 100 3051 minecraft:redstone_block
+wait 4
+cmd data get block 3050 100 3051 HeldBox.id
+cmd data get block 3050 100 3050 Items
+wait 0.5
+expect-all block data: "create:(cardboard_package_|rare_) && block data: \[\]
+cmd setblock 3051 100 3051 minecraft:air
+cmd save-all
+wait 2
+stop
+start
+wait 3
+botstart tester
+wait 3
+cmd tp tester 3050.5 100 3054.5
+cmd data get block 3050 100 3051 HeldBox.id
+wait 0.5
+expect block data: "create:(cardboard_package_|rare_)
+cmd gamemode survival tester
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:air
+bot hotbar 0
+cmd tp tester 3050.5 100 3052.5 180 0
+wait 0.5
+bot use 3050 100 3051 south main 0.5 0.5 1
+wait 1
+cmd data get block 3050 100 3051 HeldBox
+cmd data get entity tester Inventory
+wait 0.5
+expect-all Found no elements matching HeldBox && create:(cardboard_package_|rare_)
+cmd setblock 3052 100 3050 minecraft:chest
+cmd setblock 3052 100 3051 create:packager[facing=south,powered=false]
+cmd tp tester 3052.5 100 3052.5 180 0
+wait 0.5
+bot use 3052 100 3051 south main 0.5 0.5 1
+wait 3
+cmd data get block 3052 100 3050 Items
+wait 0.5
+expect-all id: "minecraft:stone" && count: 37 && id: "minecraft:diamond" && count: 12
+cmd save-all
+wait 1
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3050.5 100 3054.5
+wait 2
+cmd data get block 3052 100 3050 Items
+wait 0.5
+expect-all id: "minecraft:stone" && count: 37 && id: "minecraft:diamond" && count: 12
+stop

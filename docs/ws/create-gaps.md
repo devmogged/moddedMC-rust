@@ -58,6 +58,102 @@ have their own block item. The release's data and original asset JAR remain the 
 
 ## Recipe gaps by serializer
 
+### Logistics inventory (issue #70, Create 6.0.10)
+
+Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTypes` and
+`content/logistics`:
+
+- Blocks and block entities: Packager, Re-Packager, Frogport, Chain Conveyor, Stock Link
+  (`packager_link` block entity), Stock Ticker, Factory Gauge (`factory_panel` block
+  entity), Redstone Requester; 16 dyed Postboxes (shared `package_postbox` entity);
+  16 dyed and Andesite, Brass and Copper Table Cloths (shared `table_cloth` entity).
+- Standalone items: four standard cardboard package styles (12x12, 10x12, 10x8, 12x10),
+  ten rare styles (Creeper, Darcy, Evan, Jinx, Kryppers, Simi, Starlotte, Thunder, Up,
+  Vector), Package Filter and Shopping List. Each block also has its corresponding item.
+- Entity: `create:package` (physical package).
+- First implementation slice: 36 Packager/Re-Packager block states, package payloads,
+  address matching, redstone packaging, manual intake and pickup, fragmented order
+  reassembly and persisted output queue. Unit-verified; fresh server and restart
+  scenario evidence pending. Separate container and custom-entity writes are not
+  crash-atomic (see issue #50). Package throwing, entity physics, managed address
+  screens, automation extraction, port/chain transport, stock requests, gauges,
+  table cloths and shopping workflows still need implementation and validation.
+- Port inventory slice: 257 additional states (one Frogport and 16 states
+  per dyed Postbox), 18 package slots, full-stack NBT with sparse slot indices,
+  address-aware automation insertion and Frogport extraction, managed inventory
+  and separate guarded address editor. Frogports export matching packages to the
+  inventory below, retaining the exact payload when blocked and retrying on the
+  lazy tick. Fresh/restart scenarios cover packaging, manual pickup/unpacking,
+  port insertion, payload persistence and blocked export recovery. A shared SDK
+  extraction callback now registers all package ports alongside the Item Vault
+  without changing the ABI. The standalone text protocol rejects wildcard input,
+  and the managed inventory protocol lacks integrated text fields. Target
+  connections, adjacent outbound pulling, animations and train mail delivery
+  remain pending. Total logistics state allocation: 293 of 1,200.
+- Chain Conveyor gameplay slice: one additional state (294/1,200 total).
+  Reciprocal links consume chains according to distance and propagate real signed
+  RPM and stress through Create's existing kinetic graph. Persisted looping and
+  travelling packages retain their complete stack components; route advertisements
+  use release priority and expiry. The fresh/restart chain scenario verifies
+  two conveyors at 64 RPM, a two-chain debit, a selected Frogport target,
+  delivery of 17 diamonds in an addressed package, and link cleanup on break.
+  Still missing: straight-chain target selection, full animation and anticipation,
+  rendered chains/packages, riding, disconnect interaction, adjacent source
+  pulling and physical package entities. No crash-atomic claim is made.
+- Stock gameplay slice: 56 additional states (350/1,200 total), persisted
+  network frequencies, tuned block items, linked Packager suppression of
+  redstone packaging, live stock summaries and priority-based source allocation.
+  The redstone requester consumes exact inventory quantities and writes addressed
+  order fragments, with no debit on a strict shortage. The fresh/restart scenario
+  requests 25 diamonds from two sources (12 + 13), tests power-15 link exclusion,
+  and retains both fragments and the remaining five diamonds after restart.
+  The guarded Stock Ticker cart and Redstone Requester editor support multiple
+  item quantities and destination configuration. The player scenario verifies
+  tuning and placing a ticker, keeper gating, exact multi-item packaging, and
+  requester configuration surviving restart. Remaining work: released UI and
+  keeper interaction parity, network
+  ownership/locking validation, cross-dimensional links, generic shared inventory identity,
+  comparator success output and shop integration. Cross-container
+  rollback is not crash-atomic.
+- Factory/network slice: 48 additional states (398/1,200 logistics states).
+  Save-global membership, ownership, locking and promise records; multi-network
+  ingredient planning and complete block-entity snapshot CAS on package publication.
+  The fresh/restart factory scenario verifies a shortage leaves both sources untouched,
+  a successful request consumes two iron and three gold, and the persisted diamond
+  promise clears on arrival. The stock scenario also passes on Pumpkin 5e706851.
+  Verified artifact SHA-256 `1D225F6CC22A75FCBEDBB5F217B1F5D4ED93AE38FC857445524ABC10784B56F3`;
+  225 unit tests and strict Clippy. Factory setup in this scenario uses command
+  NBT, not player placement.
+- Factory panel lifecycle and restocking: survival tuning/placement into individual
+  slots, reciprocal ingredient links, sneak-wrench removal and loaded-peer cleanup.
+  The editor scenario consumes three tuned items, retains both connection ends on
+  restart and returns exactly two gauge items while removing two panels. The restock
+  scenario requests seven diamonds into a destination with three, preserves the
+  local promise across restart, and clears it on actual package delivery; removing
+  the destination chest retains restocker mode and marks it waiting. Verified package
+  SHA-256 `1B285FFDE548BC5B39152472A949E3CA7FBD73C407EB3012CE43FFE755A0FA9F`.
+  225 unit tests and strict Clippy. Normal block-break multi-panel drops, unloaded-peer
+  cleanup, other mounting orientations, crafting UI, dynamic models
+  and exact promise accounting across aliased inventories/unloads remain pending.
+  Global table and stock observation performance need improvement; no crash-atomic claim.
+- Stock identity/cache slice: canonical vanilla double-chest identity for summaries,
+  request allocation, restock exclusion and observation; save-global decoded network
+  cache and per-tick factory stock summary sharing. Fresh/restart alias scenario:
+  a strict order of 25 from 20 diamonds is rejected without debit; order of 15
+  produces one 15-item package and leaves five after restart. Factory, restock,
+  stock editor and stock scenarios also passed. Package SHA-256
+  `CA290591F5ABBE78BE977ADA3F8A46044BEAC2342AB884EE0F80900A11102E36`.
+  Other shared inventories, exact arrival events, local multi-gauge promises and
+  cross-dimensional container access still require work.
+- Factory redstone support: reciprocal gauge/link connections, satisfied-gauge
+  transmit power and receiver-driven pause, with persistent connections. The
+  survival-placement scenario verifies signal 15 and receiver pause, restart,
+  stock removal returning both signals to zero, and loaded-peer cleanup on break.
+  The factory editor scenario also passes on the rebased package (SHA-256
+  `0AA84635177E4351277377CB12C22444C632477C756366D9EA3153664833805E`).
+  Real-client rendering, unloaded-peer cleanup and other mounting orientations
+  still need verification.
+
 - Crafting, stonecutting and block loot follow the missing IDs above. The palette pass includes
   recipes whose ingredients, tags and results resolve today. Optional cross-mod inputs still
   depend on the appropriate registrations and conditions.

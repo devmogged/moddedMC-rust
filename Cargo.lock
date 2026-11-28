@@ -253,6 +253,7 @@ version = "0.1.0"
 name = "create-enchantment-industry"
 version = "0.1.0"
 dependencies = [
+ "fastnbt",
  "moddedmc-api",
 ]
 
