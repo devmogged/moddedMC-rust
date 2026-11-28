@@ -251,6 +251,14 @@ mod tests {
         );
         click.text = "evil/path".into();
         assert!(resolve(&session, &click).is_none());
+        let mut session = session;
+        session.free_text_actions.insert("example:add".into());
+        click.text = "龙 / Ivy".into();
+        assert_eq!(resolve(&session, &click).as_deref(), Some("example:add/龙 / Ivy"));
+        click.text = "a\n".into();
+        assert!(resolve(&session, &click).is_none());
+        click.text = "a".repeat(129);
+        assert!(resolve(&session, &click).is_none());
         click.action = "example:refresh".into();
         assert!(resolve(&session, &click).is_none());
         click.text.clear();

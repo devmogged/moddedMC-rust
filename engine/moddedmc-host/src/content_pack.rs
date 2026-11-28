@@ -626,7 +626,7 @@ impl Pack {
         for namespace in crate::player_actions::namespaces() {
             for locale in ["en_us", "zh_cn"] {
                 let path = format!("assets/{namespace}/lang/{locale}.json");
-                if let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file)) {
+                if let Some(bytes) = self.read_asset(&namespace, &path) {
                     self.files.insert(path, bytes);
                 }
             }
