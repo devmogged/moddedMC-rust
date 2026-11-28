@@ -191,3 +191,9 @@ Use Java 26.3 with the matching Fabric companion, the Saints Dragons server mod 
 - With the companion, open an Andesite Door. Aim at the part of its outline that extends into the neighboring cell and expect the crosshair to select the original door. Hold a solid block between the camera and the door and expect the nearer hit to win.
 - Make an opposing-hinge pair of Andesite Doors on an upward Mechanical Bearing. Glue the lower halves, start the bearing slowly, and use either half. Expect all four halves to open. Restart while it turns and expect the same open state. Stop the bearing and expect both doors to return with their open state and original hinges.
 - Stand at the edge of an open Train Door and walk into its neighboring cell. Expect the extended collision to follow the door. The animated panels and station control checks will follow those implementations. [Issue #66](https://github.com/devmogged/moddedMC-rust/issues/66)
+
+## Create: New Age wiring and street lights
+
+- With the companion and exact 1.2.0 release assets, place an Electrical Connector facing all six directions and each wire-storage block along all three axes. Verify the original models, collision and item appearances. A wrench must switch inert/pull mode without losing a wire.
+- Connect two connectors, then a Street Light. Verify the released sagging wire geometry, held-wire preview and sounds against NeoForge. These visual and selected-inventory auto-unbind behaviors remain pending; saved connection data alone does not implement the renderer.
+- With energy present, compare street-light levels 1, 5, 10 and 15 and the original brightness model ranges. Verify the wrench scroll-value control when its client integration is implemented. [Issue #68](https://github.com/devmogged/moddedMC-rust/issues/68)
