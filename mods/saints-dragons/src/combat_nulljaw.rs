@@ -278,27 +278,10 @@ fn teleport_distance(mut clear: impl FnMut(f64) -> bool) -> Option<f64> {
 }
 
 /// Nulljaw.createMountedCollisionShell, using released dimensions and actual block shapes.
-fn clear_shell(world: World<'_>, at: Point) -> bool {
+fn clear_shell(mob: Entity<'_>, at: Point) -> bool {
     let min = flight::add(at, [-0.5999, -1.6499, -0.5999]);
     let max = flight::add(at, [0.5999, 1.1499, 0.5999]);
-    let a = flight::cell(min);
-    let b = flight::cell(max);
-    (a.x..=b.x).all(|x| {
-        (a.y..=b.y).all(|y| {
-            (a.z..=b.z).all(|z| {
-                let cell = [f64::from(x), f64::from(y), f64::from(z)];
-                world
-                    .collision_shape(moddedmc_api::Pos { x, y, z })
-                    .is_some_and(|boxes| {
-                        boxes.iter().all(|shape| {
-                            (0..3).any(|i| {
-                                cell[i] + shape.max[i] <= min[i] || cell[i] + shape.min[i] >= max[i]
-                            })
-                        })
-                    })
-            })
-        })
-    })
+    mob.collision_box_clear(at, min, max) == Some(true)
 }
 
 /// NulljawForwardTeleportAbility: instant action with a 40-tick cooldown on success.
@@ -316,14 +299,16 @@ fn forward_teleport(world: World<'_>, mob: Entity<'_>, player: Entity<'_>) {
         return;
     };
     let look = direction(rider.yaw, rider.pitch);
-    // shortcut: world border and exact entity collision predicates are not exposed.
     let Some(distance) =
-        teleport_distance(|d| clear_shell(world, flight::add(view.position, scale(look, d))))
+        teleport_distance(|d| clear_shell(mob, flight::add(view.position, scale(look, d))))
     else {
         return;
     };
     let delta = scale(look, distance);
     let destination = flight::add(view.position, delta);
+    if !clear_shell(mob, destination) {
+        return;
+    }
     let [x, y, z] = flight::add(rider.position, delta);
     if !p.teleport(dimension, x, y, z, None) {
         return;

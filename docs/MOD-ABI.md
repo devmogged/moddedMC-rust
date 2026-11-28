@@ -638,6 +638,10 @@ The entities table appends `set_incoming_damage` at offset 496. Require
 mob hurt callback. Negative and non-finite amounts or calls outside that
 callback are rejected. Nested damage callbacks have independent scopes.
 
+`collision_box_clear` follows at offset 504. Require
+`EntitiesExtension::CollisionBox` for a native collision and border check on
+an absolute bounding box, rejecting unloaded anchor chunks.
+
 A mod may register one legacy menu kind and one managed menu kind together.
 Their callbacks are independent. The v1 action registration attaches to the
 most recently registered kind; register each action immediately after its kind.

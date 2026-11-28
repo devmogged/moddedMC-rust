@@ -3321,6 +3321,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     eye_height: entity_eye_height,
     with_entity_uuid: crate::entities::with_entity_uuid,
     set_incoming_damage: crate::mob_ai::set_incoming_damage,
+    collision_box_clear: crate::entities::collision_box_clear,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {

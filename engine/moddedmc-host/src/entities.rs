@@ -829,6 +829,32 @@ pub unsafe extern "C" fn can_move_by(raw: abi::EntityRef, delta: abi::Vec3) -> b
             .collision_shape_contains(&bounds)
 }
 
+pub unsafe extern "C" fn collision_box_clear(
+    raw: abi::EntityRef,
+    anchor: abi::Vec3,
+    min: abi::Vec3,
+    max: abi::Vec3,
+) -> bool {
+    // SAFETY: entity is borrowed for this call.
+    let (Some(base), Some(anchor), Some(min), Some(max)) =
+        (unsafe { entity(raw) }, finite(anchor), finite(min), finite(max))
+    else {
+        return false;
+    };
+    if min.x >= max.x || min.y >= max.y || min.z >= max.z {
+        return false;
+    }
+    let world = base.get_entity().world.load();
+    if !world.level.is_chunk_loaded(&BlockPos::floored_v(anchor).chunk_position()) {
+        return false;
+    }
+    let bounds = BoundingBox::new(min, max);
+    let inside_border = world.worldborder.lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .collision_shape_contains(&bounds);
+    inside_border && world.no_collision(base, bounds)
+}
+
 pub unsafe extern "C" fn player_item_cooldown(raw: abi::EntityRef, item: Str, ticks: u32) -> bool {
     // SAFETY: entity and item are borrowed for this call.
     let (Some(player), Ok(ticks)) = (
