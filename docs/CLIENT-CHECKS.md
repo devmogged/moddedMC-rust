@@ -227,3 +227,9 @@ Pending until the combined server can start: compare released models/orientation
 ## Standalone Fabric companion (`8b75fdad`)
 
 - Create a clean Minecraft Java 26.3 profile with Fabric Loader 0.20.1 and the packaged companion as its only mod. Start the profile and expect it to reach the main menu. Join a server running Create, accept the server pack, and open Creative inventory. Expect a Server Mods tab populated with the server's registered items. [Issue #53](https://github.com/devmogged/moddedMC-rust/issues/53)
+
+## Create windmill display interpolation (benchmark `6b6df2ab`)
+
+- Join with the Java 26.3 companion. Build a 25 by 40 sheet of slime blocks on an upward Windmill Bearing, replace eight slime blocks with white wool, and start it. Watch a far corner through a full turn at 1 RPM. Expect steady movement through the 360-degree crossing, with the blocks staying aligned.
+- Walk into tracking range while the windmill turns, then reconnect. Expect the visible blocks to settle into the same rotation without a recurring jump. Stand on the outer edge and expect the windmill to carry you without slipping through it.
+- Reverse it with the wrench, stop it, and start it again. Expect an immediate change of direction and the displays to clear when the blocks return. Restart the server while it turns and expect the rotation to resume in the saved direction. [Windmill fixture](../tests/bench/p1-create-windmill-1000.txt)

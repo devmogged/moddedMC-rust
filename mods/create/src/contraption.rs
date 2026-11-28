@@ -1020,6 +1020,37 @@ pub fn detach_moved_belts(world: World<'_>, remove: &[BlockUpdate], kinetics: &m
 }
 
 #[derive(Clone, Debug, Default)]
+struct WindmillDisplayTiming {
+    step: f32,
+    remaining: i32,
+    radius: Option<f32>,
+}
+
+impl WindmillDisplayTiming {
+    fn next(&mut self, step: f32, radius: f32) -> Option<i32> {
+        const MAX_INTERVAL: f32 = 4.0;
+        const MAX_ANGLE: f32 = 1.2;
+        const MAX_LEAD: f32 = 0.5;
+
+        if self.step != step || step == 0.0 {
+            self.step = step;
+            self.remaining = 0;
+            return Some(1);
+        }
+        if self.remaining > 0 {
+            self.remaining -= 1;
+            return None;
+        }
+        // Bound both the interpolation arc and how far ahead a new viewer can spawn.
+        let angle_ticks = MAX_ANGLE / step.abs();
+        let distance_ticks = 1.0 + MAX_LEAD / (radius * step.to_radians().abs());
+        let interval = angle_ticks.min(distance_ticks).clamp(1.0, MAX_INTERVAL) as i32;
+        self.remaining = interval - 1;
+        Some(interval)
+    }
+}
+
+#[derive(Clone, Debug, Default)]
 pub struct ContraptionDisplays {
     blocks: Vec<i32>,
     clickable: HashSet<usize>,
@@ -1027,6 +1058,7 @@ pub struct ContraptionDisplays {
     shaped: Option<HashMap<usize, ShapedBlockDisplay>>,
     belts: Option<Vec<(Chain, BeltInventory)>>,
     saw_blades: Option<Vec<(usize, saw::SawBlock, ModelDisplay)>>,
+    windmill_timing: Option<WindmillDisplayTiming>,
 }
 
 #[derive(Clone, Debug)]
@@ -1150,6 +1182,7 @@ impl ContraptionDisplays {
     pub fn clear(&mut self, world: World<'_>) {
         self.clickable.clear();
         self.frame = None;
+        self.windmill_timing = None;
         if let Some(displays) = BLOCK_DISPLAYS.get() {
             for id in self.blocks.drain(..).filter(|&id| id != 0) {
                 displays.remove(world, id);
@@ -1179,7 +1212,50 @@ impl ContraptionDisplays {
         transform: StructureTransform,
         translation: [f32; 3],
     ) {
-        self.render(world, blocks, transform, translation, false);
+        self.render(world, blocks, transform, translation, false, 1);
+    }
+
+    pub(crate) fn show_windmill(
+        &mut self,
+        world: World<'_>,
+        blocks: &Blocks,
+        mut transform: StructureTransform,
+        step: f32,
+    ) {
+        if self.blocks.is_empty() {
+            self.show(world, blocks, transform, [0.0; 3]);
+            return;
+        }
+        let timing = self.windmill_timing.get_or_insert_with(|| {
+            let axis = usize::from(transform.axis);
+            let can_interpolate = blocks.breakers.is_empty()
+                && self.clickable.is_empty()
+                && self.shaped.as_ref().is_none_or(HashMap::is_empty)
+                && self.belts.as_ref().is_none_or(Vec::is_empty);
+            let radius = can_interpolate.then(|| {
+                let u = (axis + 1) % 3;
+                let v = (axis + 2) % 3;
+                blocks.block_list.iter().fold(0.0_f32, |r, block| {
+                    let pos = block.local_pos();
+                    let x = pos[u].unsigned_abs() as f32 + 0.5;
+                    let y = pos[v].unsigned_abs() as f32 + 0.5;
+                    r.max(x.hypot(y))
+                })
+            });
+            WindmillDisplayTiming {
+                radius,
+                ..WindmillDisplayTiming::default()
+            }
+        });
+        let Some(radius) = timing.radius else {
+            self.show(world, blocks, transform, [0.0; 3]);
+            return;
+        };
+        let Some(interval) = timing.next(step, radius) else {
+            return;
+        };
+        transform.angle = (transform.angle + step * (interval - 1) as f32) % 360.0;
+        self.render(world, blocks, transform, [0.0; 3], false, interval);
     }
 
     pub(crate) fn show_moving(
@@ -1189,7 +1265,7 @@ impl ContraptionDisplays {
         transform: StructureTransform,
         translation: [f32; 3],
     ) {
-        self.render(world, blocks, transform, translation, true);
+        self.render(world, blocks, transform, translation, true, 1);
     }
 
     fn render(
@@ -1199,6 +1275,7 @@ impl ContraptionDisplays {
         transform: StructureTransform,
         translation: [f32; 3],
         moving: bool,
+        interpolation: i32,
     ) {
         let Some(displays) = BLOCK_DISPLAYS.get() else {
             return;
@@ -1234,6 +1311,7 @@ impl ContraptionDisplays {
                 continue;
             }
             let mut shown = transform.block_display(block.local_pos());
+            shown.transform_interpolation = interpolation;
             if moving {
                 for (position, shift) in shown.position.iter_mut().zip(translation) {
                     *position += f64::from(shift);
@@ -1698,6 +1776,22 @@ mod tests {
 
     fn p(x: i32, y: i32, z: i32) -> Pos {
         Pos { x, y, z }
+    }
+
+    #[test]
+    fn windmill_batches_steady_rotation_and_corrects_immediately_when_it_changes() {
+        let mut timing = WindmillDisplayTiming::default();
+        assert_eq!(timing.next(0.3, 24.0), Some(1));
+        assert_eq!(timing.next(0.3, 24.0), Some(4));
+        for _ in 0..3 {
+            assert_eq!(timing.next(0.3, 24.0), None);
+        }
+        assert_eq!(timing.next(0.3, 24.0), Some(4));
+        assert_eq!(timing.next(-0.3, 24.0), Some(1));
+        assert_eq!(timing.next(-0.3, 24.0), Some(4));
+        assert_eq!(timing.next(0.0, 24.0), Some(1));
+        assert_eq!(timing.next(0.3, 100.0), Some(1));
+        assert_eq!(timing.next(0.3, 100.0), Some(1));
     }
 
     #[test]

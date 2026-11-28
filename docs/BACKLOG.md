@@ -88,6 +88,7 @@ The bot counts TCP payload bytes including Minecraft packet framing.
 | Workload | p50 MSPT | p95 MSPT | p99 MSPT | RSS (MiB) | CPU | Bytes per bot in 60 s |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1,000 windmill blocks at 1 RPM | 4.124 | 8.381 | 16.245 | 421.6 | 0.15% | 44,821,615 |
+| 1,000 windmill blocks at 1 RPM with interpolation | 3.571 | 7.248 | 13.980 | 421.6 | 0.15% | 11,499,835 |
 | 304 factory blocks at 32 RPM, eight belts carrying items | 3.023 | 5.882 | 11.376 | 422.1 | 0.12% | 3,583,256 |
 | Ten scheduled carriages on a four-curve loop | 3.834 | 5.630 | 10.340 | 405.2 | 0.31% | 726,931 |
 
@@ -119,6 +120,21 @@ interpolation can send fewer updates for a fixed-axis windmill, with a small cho
 between endpoints and a brief lead for players who start tracking it mid-rotation. A
 companion renderer could send the block palette once and then send one pose per
 contraption, with client work for rendering and the join and unload lifecycle.
+
+At 1 RPM the windmill sends up to four ticks of rotation in each display update. The
+server still advances collision every tick and sends a correction on speed changes or
+stalls. The interval shrinks for faster or wider windmills to keep the predicted
+endpoint within half a block of the current position. Windmills with interactive parts
+and separate item displays keep their per-tick updates.
+
+The interpolated run used the same release server and bot binaries with the updated
+Create archive from `94a3f6a9` plus the interpolation change. That base adds stationary
+Create content since the first sample. The rig uses none of those blocks. Both runs
+tracked 1,000 displays. The bot received 74% fewer bytes per minute, with the same
+measured RSS and CPU. The sample does not establish a CPU or tick-time improvement.
+See the [client checklist](CLIENT-CHECKS.md#create-windmill-display-interpolation-benchmark-6b6df2ab)
+for visual checks. The updated archive SHA-256 was
+`9ceecd9c581d0708cdd845c8f43a931681f7a220f1ba712e21b1dd27b017866a`.
 
 A cross-version Java baseline remains open. The 26.3 bot cannot join the NeoForge
 1.21.1 Create 6.0.10 reference server with the same workload and viewer.
