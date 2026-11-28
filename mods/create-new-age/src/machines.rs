@@ -1,0 +1,546 @@
+//! Live generator coils and carbon brushes through Create's public kinetic ABI.
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex, OnceLock, PoisonError},
+};
+
+use fastnbt::Value;
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    content::{self, Block, BlockMaterial, Content, ContentEvent, Place, Placement, State, World},
+    services::create_kinetics::{self, Drive, Kinetics},
+    tags::{self, Tags},
+};
+
+use crate::generator_coil::{Axis, GeneratorCoil, magnet_offsets, stress_with_magnets};
+
+pub const COIL: &str = "create_new_age:generator_coil";
+pub const BRUSH: &str = "create_new_age:carbon_brushes";
+const BASE_STRESS: f32 = 24.0;
+const SU_TO_ENERGY: f64 = 0.029296875;
+const MAX_COILS: usize = 8;
+const AXES: [&str; 3] = ["x", "y", "z"];
+pub(crate) const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
+const OFFSETS: [[i32; 3]; 6] = [
+    [0, -1, 0],
+    [0, 1, 0],
+    [0, 0, -1],
+    [0, 0, 1],
+    [-1, 0, 0],
+    [1, 0, 0],
+];
+const ROTATIONS: [(i16, i16); 6] = [(180, 0), (0, 0), (90, 0), (90, 180), (90, 270), (90, 90)];
+const HALF: f32 = std::f32::consts::FRAC_1_SQRT_2;
+static KINETICS: OnceLock<Kinetics> = OnceLock::new();
+static TAGS: OnceLock<Tags> = OnceLock::new();
+static WORLDS: LazyLock<Mutex<HashMap<usize, HashMap<Pos, Machine>>>> =
+    LazyLock::new(Mutex::default);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Kind {
+    Coil(u8),
+    Brush(u8),
+}
+
+impl Kind {
+    fn axis(self) -> u8 {
+        match self {
+            Self::Coil(axis) => axis,
+            Self::Brush(face) => face_axis(face),
+        }
+    }
+    fn drive(self, stress: f32) -> Drive {
+        Drive::consumer(self.axis(), shaft_mask(self.axis()), stress)
+    }
+}
+
+pub(crate) fn face_axis(face: u8) -> u8 {
+    match face {
+        0 | 1 => 1,
+        2 | 3 => 2,
+        _ => 0,
+    }
+}
+
+fn shaft_mask(axis: u8) -> u8 {
+    match axis {
+        0 => 0b110000,
+        1 => 0b000011,
+        _ => 0b001100,
+    }
+}
+
+fn orientation(axis: u8) -> [f32; 4] {
+    match axis {
+        0 => [0., 0., -HALF, HALF],
+        2 => [HALF, 0., 0., HALF],
+        _ => [0., 0., 0., 1.],
+    }
+}
+
+fn offset(pos: Pos, [x, y, z]: [i32; 3]) -> Pos {
+    Pos {
+        x: pos.x + x,
+        y: pos.y + y,
+        z: pos.z + z,
+    }
+}
+
+pub(crate) fn relative(pos: Pos, face: u8) -> Pos {
+    offset(pos, OFFSETS[usize::from(face)])
+}
+
+fn kind(content: Content, state: u32) -> Option<Kind> {
+    let desc = content.describe_state(state)?;
+    if let Some(axis) = desc
+        .strip_prefix("create_new_age:generator_coil[axis=")
+        .and_then(|s| s.strip_suffix(']'))
+    {
+        return AXES
+            .iter()
+            .position(|v| *v == axis)
+            .map(|a| Kind::Coil(a as u8));
+    }
+    let face = desc
+        .strip_prefix("create_new_age:carbon_brushes[facing=")?
+        .strip_suffix(']')?;
+    FACES
+        .iter()
+        .position(|v| *v == face)
+        .map(|f| Kind::Brush(f as u8))
+}
+
+pub fn is_machine(content: Content, state: u32) -> bool {
+    kind(content, state).is_some()
+}
+
+pub fn require() -> Result<(), InterfaceUnavailable> {
+    let _ = KINETICS.set(create_kinetics::require()?);
+    let _ = TAGS.set(tags::require()?);
+    Ok(())
+}
+
+pub fn register(
+    content: Content,
+    registry: &mut Registry<'_>,
+    placement: Place,
+) -> Result<(), RegistrationError> {
+    let states = [1, 0, 2].map(|axis| {
+        let (properties, x, y) = match axis {
+            0 => ("axis=x", 90, 90),
+            2 => ("axis=z", 90, 180),
+            _ => ("axis=y", 0, 0),
+        };
+        State {
+            properties,
+            physical: "minecraft:iron_block",
+            model: "",
+            rotating_model: "create_new_age:block/generator_coil/native",
+            x,
+            y,
+            orientation: orientation(axis),
+            shape: &[],
+        }
+    });
+    content.add_block(
+        registry,
+        &Block {
+            id: COIL,
+            display_name: "Generator Coil",
+            entity: COIL,
+            item_model: "create_new_age:item/generator_coil_native",
+            states: &states,
+        },
+        Some(placement),
+    )?;
+    content.set_block_material(
+        registry,
+        COIL,
+        &BlockMaterial {
+            template: "minecraft:iron_block",
+            hardness: Some(2.),
+            map_color: None,
+        },
+    )?;
+    let props = FACES.map(|face| format!("facing={face}"));
+    let brush_states: Vec<_> = props
+        .iter()
+        .enumerate()
+        .map(|(i, properties)| {
+            let (x, y) = ROTATIONS[i];
+            State {
+                properties,
+                physical: "minecraft:iron_block",
+                model: "create_new_age:block/carbon_brushes/base",
+                rotating_model: "create_new_age:block/carbon_brushes/native_rotor",
+                x,
+                y,
+                orientation: orientation(face_axis(i as u8)),
+                shape: &[],
+            }
+        })
+        .collect();
+    content.add_block(
+        registry,
+        &Block {
+            id: BRUSH,
+            display_name: "Carbon Brushes",
+            entity: BRUSH,
+            item_model: "create_new_age:item/carbon_brushes",
+            states: &brush_states,
+        },
+        Some(placement),
+    )?;
+    content.set_block_material(
+        registry,
+        BRUSH,
+        &BlockMaterial {
+            template: "minecraft:iron_block",
+            hardness: Some(2.5),
+            map_color: None,
+        },
+    )
+}
+
+pub(crate) fn preferred(context: &Placement<'_>, kinetics: Kinetics) -> Option<u8> {
+    let mut found = None;
+    for face in 0..6 {
+        let neighbor = relative(context.position, face);
+        if kinetics.shaft_faces(context.world, neighbor) & (1 << (face ^ 1)) == 0 {
+            continue;
+        }
+        if found.is_some_and(|f| face_axis(f) != face_axis(face)) {
+            return None;
+        }
+        found = Some(face);
+    }
+    found
+}
+
+pub(crate) fn look_face(yaw: f32, pitch: f32) -> u8 {
+    let (yaw, pitch) = (yaw.to_radians(), pitch.to_radians());
+    let (x, y, z) = (
+        -yaw.sin() * pitch.cos(),
+        -pitch.sin(),
+        yaw.cos() * pitch.cos(),
+    );
+    if x.abs() > z.abs() && x.abs() > y.abs() {
+        if x > 0. { 5 } else { 4 }
+    } else if z.abs() > y.abs() {
+        if z > 0. { 3 } else { 2 }
+    } else if y > 0. {
+        1
+    } else {
+        0
+    }
+}
+
+pub fn place(content: Content, context: Placement<'_>) -> Option<u32> {
+    let preferred = preferred(&context, *KINETICS.get()?);
+    let look = look_face(context.yaw, context.pitch);
+    match kind(content, context.state)? {
+        Kind::Coil(_) => {
+            let axis = match (preferred, context.sneak) {
+                (Some(face), false) => face_axis(face),
+                (Some(_), true) => face_axis(context.face),
+                _ => face_axis(look),
+            };
+            content.state(&format!("{COIL}[axis={}]", AXES[usize::from(axis)]))
+        }
+        Kind::Brush(_) => {
+            let face = if context.sneak {
+                look
+            } else {
+                preferred.unwrap_or(look) ^ 1
+            };
+            content.state(&format!("{BRUSH}[facing={}]", FACES[usize::from(face)]))
+        }
+    }
+}
+
+fn strength(tags: Tags, id: &str) -> f32 {
+    if !tags.contains("block", "create_new_age:magnet", id) {
+        return 0.;
+    }
+    match id {
+        "create_new_age:magnetite_block" => 1.,
+        "create_new_age:redstone_magnet" => 2.,
+        "create_new_age:layered_magnet" => 4.,
+        "create_new_age:fluxuated_magnetite" => 8.,
+        "create_new_age:netherite_magnet" => 24.,
+        _ => tags
+            .memberships("block", id)
+            .unwrap_or_default()
+            .iter()
+            .find_map(|tag| {
+                tag.strip_prefix("create_new_age:magnet/force_")?
+                    .parse::<i32>()
+                    .ok()
+            })
+            .unwrap_or_default() as f32,
+    }
+}
+
+fn coil_stress(content: Content, world: World<'_>, pos: Pos, axis: u8) -> f32 {
+    let axis = match axis {
+        0 => Axis::X,
+        1 => Axis::Y,
+        _ => Axis::Z,
+    };
+    let positions = magnet_offsets(axis).map(|delta| offset(pos, delta));
+    let mut states = [content::UNLOADED_STATE; 12];
+    world.read(&positions, &mut states);
+    let tags = *TAGS.get().expect("tags required");
+    let strengths = states.map(|state| {
+        content.describe_state(state).map_or(0., |s| {
+            let id = s.split_once('[').map_or(s.as_str(), |(id, _)| id);
+            strength(tags, id)
+        })
+    });
+    stress_with_magnets(BASE_STRESS, strengths)
+}
+
+type Tag = HashMap<String, Value>;
+
+struct Machine {
+    kind: Kind,
+    incarnation: u64,
+    registered: bool,
+    restore: bool,
+    stress: f32,
+    next_scan: u64,
+    coil: GeneratorCoil,
+    last_output: i32,
+    brush_energy: i64,
+}
+
+impl Machine {
+    fn new(kind: Kind, incarnation: u64, tag: &Tag, restore: bool, stress: f32, time: u64) -> Self {
+        Self {
+            kind,
+            incarnation,
+            registered: false,
+            restore,
+            stress,
+            next_scan: time + 20,
+            coil: GeneratorCoil::default(),
+            last_output: match tag.get("lastOutput") {
+                Some(Value::Int(v)) => *v,
+                _ => 0,
+            },
+            brush_energy: 0,
+        }
+    }
+}
+
+fn reconcile(
+    content: Content,
+    kinetics: Kinetics,
+    world: World<'_>,
+    time: u64,
+    machines: &mut HashMap<Pos, Machine>,
+    event: &ContentEvent,
+) {
+    if !matches!(
+        event.reason,
+        content::STATE_CHANGED | content::MOVED_STATE_CHANGED | content::LOADED | content::UNLOADED
+    ) {
+        return;
+    }
+    if !machines.contains_key(&event.position) && !is_machine(content, event.state) {
+        return;
+    }
+    let pos = event.position;
+    if event.reason == content::UNLOADED {
+        if machines.remove(&pos).is_some() {
+            kinetics.unload(world, pos);
+        }
+        return;
+    }
+    let Some(snapshot) = world.entity_snapshot(pos) else {
+        if machines.remove(&pos).is_some() {
+            kinetics.remove(world, pos);
+        }
+        return;
+    };
+    let Some(kind) = kind(content, snapshot.state) else {
+        if machines.remove(&pos).is_some() {
+            kinetics.remove(world, pos);
+        }
+        return;
+    };
+    if let Some(current) = machines.get_mut(&pos) {
+        if current.incarnation == snapshot.incarnation
+            && current.kind.axis() == kind.axis()
+            && matches!(current.kind, Kind::Coil(_)) == matches!(kind, Kind::Coil(_))
+        {
+            current.kind = kind;
+            return;
+        }
+        kinetics.remove(world, pos);
+    }
+    let tag = fastnbt::from_bytes::<Tag>(&snapshot.nbt).unwrap_or_default();
+    let stress = match kind {
+        Kind::Coil(axis) => coil_stress(content, world, pos, axis),
+        Kind::Brush(_) => 0.,
+    };
+    machines.insert(
+        pos,
+        Machine::new(
+            kind,
+            snapshot.incarnation,
+            &tag,
+            event.reason == content::LOADED,
+            stress,
+            time,
+        ),
+    );
+}
+
+fn save_output(world: World<'_>, pos: Pos, incarnation: u64, output: i32) {
+    let Some(snapshot) = world
+        .entity_snapshot(pos)
+        .filter(|s| s.incarnation == incarnation)
+    else {
+        return;
+    };
+    let Ok(mut tag) = fastnbt::from_bytes::<Tag>(&snapshot.nbt) else {
+        return;
+    };
+    if tag.get("lastOutput") == Some(&Value::Int(output)) {
+        return;
+    }
+    tag.insert("lastOutput".into(), Value::Int(output));
+    if let Ok(bytes) = fastnbt::to_bytes(&tag) {
+        world.compare_entity(pos, &snapshot, &bytes);
+    }
+}
+
+pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEvent]) {
+    let Some(&kinetics) = KINETICS.get() else {
+        return;
+    };
+    let mut worlds = WORLDS.lock().unwrap_or_else(PoisonError::into_inner);
+    let machines = worlds.entry(world.id()).or_default();
+    for event in events {
+        reconcile(content, kinetics, world, time, machines, event);
+    }
+    let mut brushes = Vec::new();
+    for (&pos, machine) in machines.iter_mut() {
+        if !machine.registered {
+            machine.registered = kinetics.register(
+                world,
+                pos,
+                machine.kind.drive(machine.stress),
+                machine.restore,
+            );
+            if !machine.registered {
+                continue;
+            }
+            machine.restore = false;
+        }
+        match machine.kind {
+            Kind::Coil(axis) => {
+                if time >= machine.next_scan {
+                    machine.next_scan = time + 20;
+                    let stress = coil_stress(content, world, pos, axis);
+                    if stress != machine.stress
+                        && kinetics.update(world, pos, machine.kind.drive(stress))
+                    {
+                        machine.stress = stress;
+                    }
+                }
+                let rpm = kinetics.read(world, pos).map_or(0., |r| r.rpm);
+                machine
+                    .coil
+                    .tick(BASE_STRESS, machine.stress, rpm, SU_TO_ENERGY);
+            }
+            Kind::Brush(face) => brushes.push((pos, face)),
+        }
+    }
+    // Stable ordering makes multiple brushes claiming one coil deterministic;
+    // the generated buffer itself is taken exactly once.
+    brushes.sort_unstable_by_key(|(p, _)| (p.x, p.y, p.z));
+    for (pos, face) in brushes {
+        let Some(brush) = machines.get(&pos) else {
+            continue;
+        };
+        let capacity = i64::from(brush.last_output).max(0) * 20;
+        let mut stored = brush.brush_energy.min(capacity);
+        let mut output = 0_i32;
+        let mut left = MAX_COILS;
+        for direction in [face, face ^ 1] {
+            let mut next = pos;
+            while left > 0 {
+                next = relative(next, direction);
+                let Some(coil) = machines
+                    .get_mut(&next)
+                    .filter(|m| m.kind == Kind::Coil(face_axis(direction)) && m.registered)
+                else {
+                    break;
+                };
+                let generated = coil.coil.take_generated_energy();
+                output = output.wrapping_add(generated);
+                stored = (stored + i64::from(generated.max(0))).min(capacity);
+                left -= 1;
+            }
+        }
+        // ESL EnergyHelper.insertToSurrounding enumerates storage capabilities
+        // in Direction.values order. The original offered amount is divided
+        // by the remaining receiver count, not by the remaining stored amount.
+        let positions = OFFSETS.map(|delta| offset(pos, delta));
+        let mut states = [content::UNLOADED_STATE; 6];
+        world.read(&positions, &mut states);
+        let receivers: Vec<_> = positions
+            .into_iter()
+            .zip(states)
+            .filter(|(_, state)| {
+                crate::wiring::has_energy_storage(*state)
+                    || matches!(kind(content, *state), Some(Kind::Brush(_)))
+            })
+            .map(|(pos, _)| pos)
+            .collect();
+        let original = stored;
+        for (index, &receiver) in receivers.iter().enumerate() {
+            let offered = (original / (receivers.len() - index) as i64).min(stored);
+            if offered > 0 {
+                stored -= crate::wiring::accept_energy(world, receiver, offered);
+            }
+        }
+        let brush = machines.get_mut(&pos).expect("brush still loaded");
+        brush.brush_energy = stored;
+        brush.last_output = output;
+        save_output(world, pos, brush.incarnation, output);
+    }
+    // NetworkTicker pulls from extraction-capable supporting blocks after
+    // normal generation/push. Reuse the same per-tick wire budgets.
+    for (&pos, brush) in machines.iter_mut() {
+        if !matches!(brush.kind, Kind::Brush(_)) || !brush.registered {
+            continue;
+        }
+        for (direction, facing) in FACES.into_iter().enumerate() {
+            if brush.brush_energy <= 0 {
+                break;
+            }
+            let connector = relative(pos, direction as u8);
+            if crate::wiring::pulls_from(world, connector, facing) {
+                brush.brush_energy -=
+                    crate::wiring::accept_energy(world, connector, brush.brush_energy);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn shafts_and_source_look_directions() {
+        for face in 0..6 {
+            assert_ne!(shaft_mask(face_axis(face)) & (1 << face), 0);
+        }
+        assert_eq!(look_face(0., 0.), 3);
+        assert_eq!(look_face(90., 0.), 4);
+        assert_eq!(look_face(0., 90.), 0);
+    }
+}

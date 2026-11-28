@@ -16,6 +16,7 @@ struct Node {
 
 pub struct Topology {
     nodes: HashMap<Pos, Node>,
+    positions: HashMap<u32, Pos>,
     edges: HashMap<(u32, u32), WireType>,
     graph: ElectricalNetwork,
     next_id: u32,
@@ -27,6 +28,7 @@ impl Topology {
     pub fn new(depth: u32, multiplier: f64) -> Self {
         Self {
             nodes: HashMap::new(),
+            positions: HashMap::new(),
             edges: HashMap::new(),
             graph: ElectricalNetwork::new(depth),
             next_id: 0,
@@ -67,6 +69,7 @@ impl Topology {
         if let Some(links) = links {
             affected.extend(links.keys().copied());
             self.nodes.insert(pos, Node { id, links });
+            self.positions.insert(id, pos);
         }
         for other in affected {
             if other == pos {
@@ -95,6 +98,7 @@ impl Topology {
             }
         }
         if !self.nodes.contains_key(&pos) {
+            self.positions.remove(&id);
             self.free_ids.push(id);
         }
     }
@@ -122,6 +126,32 @@ impl Topology {
             consumers[index].1 = capacity;
         }
         inserted
+    }
+
+    pub fn distribute_committed(
+        &mut self,
+        source: Pos,
+        requested: i64,
+        mut eligible: impl FnMut(Pos) -> bool,
+        mut accept: impl FnMut(Pos, i64) -> i64,
+    ) -> i64 {
+        let Some(source) = self.nodes.get(&source).map(|n| n.id) else {
+            return 0;
+        };
+        let mut consumers: Vec<_> = self
+            .graph
+            .component(source)
+            .into_iter()
+            .filter(|id| self.positions.get(id).is_some_and(|&p| eligible(p)))
+            .collect();
+        consumers.sort_unstable_by_key(|id| {
+            let p = self.positions[id];
+            (p.x, p.y, p.z)
+        });
+        self.graph
+            .distribute_with(source, requested, &consumers, |id, n| {
+                accept(self.positions[&id], n)
+            })
     }
 }
 

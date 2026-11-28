@@ -325,6 +325,8 @@ pub fn register(
         )?;
     }
     crate::lamp_post::register(content, registry, placement)?;
+    crate::machines::register(content, registry, placement)?;
+    crate::motors::register(content, registry, placement)?;
     let interaction = INTERACTION
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
@@ -340,6 +342,12 @@ fn placement(context: Placement<'_>) -> Option<u32> {
     let content = *CONTENT.get()?;
     if crate::lamp_post::is_post(content, context.state) {
         return crate::lamp_post::place(content, context);
+    }
+    if crate::machines::is_machine(content, context.state) {
+        return crate::machines::place(content, context);
+    }
+    if crate::motors::is_block(content, context.state) {
+        return crate::motors::place(content, context);
     }
     if !is_connector(context.state) {
         return wire_block_placement(context);
@@ -405,6 +413,100 @@ fn connector_kind(state: u32) -> Option<&'static str> {
     } else {
         None
     }
+}
+
+fn receive_light(world: World<'_>, pos: Pos, amount: i64) -> i64 {
+    let Some(snapshot) = world
+        .entity_snapshot(pos)
+        .filter(|s| light_selector(s.state).is_some())
+    else {
+        return 0;
+    };
+    let Ok(mut tag) = fastnbt::from_bytes::<Tag>(&snapshot.nbt) else {
+        return 0;
+    };
+    let stored = match tag.get("energy") {
+        Some(Value::Long(n)) => (*n).clamp(0, crate::street_light::CAPACITY),
+        _ => 0,
+    };
+    let accepted = amount.clamp(0, crate::street_light::CAPACITY - stored);
+    if accepted == 0 {
+        return 0;
+    }
+    tag.insert("energy".into(), Value::Long(stored + accepted));
+    if fastnbt::to_bytes(&tag).is_ok_and(|bytes| world.compare_entity(pos, &snapshot, &bytes)) {
+        accepted
+    } else {
+        0
+    }
+}
+
+/// Actual receiver writes, never merely a simulated capacity.
+pub fn accept_energy(world: World<'_>, pos: Pos, amount: i64) -> i64 {
+    if amount <= 0 {
+        return 0;
+    }
+    let mut state = [content::UNLOADED_STATE];
+    if !world.read(&[pos], &mut state) {
+        return 0;
+    }
+    if light_selector(state[0]).is_some() {
+        return receive_light(world, pos, amount);
+    }
+    let Some(content) = CONTENT.get().copied() else {
+        return 0;
+    };
+    if crate::motors::is_motor(content, state[0]) {
+        return crate::motors::receive(content, world, pos, amount);
+    }
+    if selector(state[0]).is_none() {
+        return 0;
+    }
+    let mut networks = NETWORKS.lock().unwrap_or_else(PoisonError::into_inner);
+    networks.get_mut(&world.id()).map_or(0, |network| {
+        network.distribute_committed(
+            pos,
+            amount,
+            |p| receiver(content, world, p).is_some(),
+            |p, n| match receiver(content, world, p) {
+                Some((target, true)) => receive_light(world, target, n),
+                Some((target, false)) => crate::motors::receive(content, world, target, n),
+                None => 0,
+            },
+        )
+    })
+}
+
+pub fn has_energy_storage(state: u32) -> bool {
+    is_connector(state)
+        || CONTENT
+            .get()
+            .is_some_and(|&c| crate::motors::is_motor(c, state))
+}
+
+fn receiver(content: Content, world: World<'_>, node: Pos) -> Option<(Pos, bool)> {
+    let mut state = [content::UNLOADED_STATE];
+    if !world.read(&[node], &mut state) {
+        return None;
+    }
+    if light_selector(state[0]).is_some() {
+        return Some((node, true));
+    }
+    let selector = selector(state[0])?;
+    let face = DIRECTIONS
+        .iter()
+        .position(|face| selector.contains(&format!("facing={face}")))? as u8;
+    let target = crate::machines::relative(node, face ^ 1);
+    (world.read(&[target], &mut state) && crate::motors::is_motor(content, state[0]))
+        .then_some((target, false))
+}
+
+/// A pull connector can extract from its supporting brush only.
+pub fn pulls_from(world: World<'_>, pos: Pos, facing: &str) -> bool {
+    let mut state = [content::UNLOADED_STATE];
+    world.read(&[pos], &mut state)
+        && selector(state[0])
+            .is_some_and(|s| s.contains("mode=pull") && s.contains(&format!("facing={facing}")))
 }
 
 fn tick_lights(world: World<'_>, time: u64, events: &[ContentEvent]) {
@@ -726,8 +828,9 @@ fn wrench(context: &mut UseBlock<'_>) -> BlockUseResult {
         return BlockUseResult::Pass;
     };
     let post = crate::lamp_post::is_post(content, context.state);
+    let motor = crate::motors::is_motor(content, context.state);
     let state = selector(context.state);
-    if !post && state.is_none() {
+    if !post && !motor && state.is_none() {
         return BlockUseResult::Pass;
     }
     let Some(stack) = context.stack.read() else {
@@ -755,6 +858,16 @@ fn wrench(context: &mut UseBlock<'_>) -> BlockUseResult {
             BlockUseResult::Success
         } else {
             BlockUseResult::Pass
+        };
+    }
+    if motor {
+        if context.sneaking {
+            return BlockUseResult::Pass;
+        }
+        return if crate::motors::wrench(content, context.world, context.position) {
+            BlockUseResult::Success
+        } else {
+            BlockUseResult::Fail
         };
     }
     let Some(state) = state else {
@@ -913,6 +1026,10 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         .get_mut(&world.id())
     {
         network.tick();
+    }
+    if let Some(content) = CONTENT.get().copied() {
+        crate::motors::tick(content, world, events);
+        crate::machines::tick(content, world, time, events);
     }
     tick_lights(world, time, events);
 }

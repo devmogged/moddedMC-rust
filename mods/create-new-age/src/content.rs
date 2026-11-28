@@ -120,6 +120,8 @@ impl Mod for CreateNewAge {
         let _ = ITEMS_API.set(items::require()?);
         let _ = CONTENT.set(content::require()?);
         crate::wiring::require()?;
+        crate::machines::require()?;
+        crate::motors::require()?;
         Ok(())
     }
 

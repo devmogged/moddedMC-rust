@@ -161,7 +161,21 @@ impl ElectricalNetwork {
         requested: i64,
         receiver_acceptance: i64,
     ) -> i64 {
-        if requested <= 0 || receiver_acceptance <= 0 {
+        self.insert_with(from, to, requested, |offered| {
+            offered.min(receiver_acceptance)
+        })
+    }
+
+    /// Commit to the recipient before charging the path. A failed or partial
+    /// world transaction must not consume the unaccepted bandwidth.
+    pub fn insert_with(
+        &mut self,
+        from: Connector,
+        to: Connector,
+        requested: i64,
+        accept: impl FnOnce(i64) -> i64,
+    ) -> i64 {
+        if requested <= 0 {
             return 0;
         }
         let Some(path) = self.shortest(from, to) else {
@@ -177,7 +191,8 @@ impl ElectricalNetwork {
         if budget <= 0 {
             return 0;
         }
-        let transferred = requested.min(receiver_acceptance).min(budget);
+        let offered = requested.min(budget);
+        let transferred = accept(offered).clamp(0, offered);
         for edge in path.windows(2) {
             if let Some(available) = self.available(edge[0], edge[1])
                 && let Some(link) = self.links.get_mut(&pair(edge[0], edge[1]))
@@ -223,11 +238,53 @@ impl ElectricalNetwork {
         }
         inserted
     }
+
+    pub fn distribute_with(
+        &mut self,
+        source: Connector,
+        requested: i64,
+        consumers: &[Connector],
+        mut accept: impl FnMut(Connector, i64) -> i64,
+    ) -> i64 {
+        if requested <= 0 || consumers.is_empty() {
+            return 0;
+        }
+        let count = consumers.len() as i64;
+        let share = requested / count + i64::from(requested % count != 0);
+        let mut inserted = 0;
+        while inserted < requested {
+            let before = inserted;
+            for &recipient in consumers {
+                if recipient == source {
+                    continue;
+                }
+                let amount = share.min(requested - inserted);
+                inserted += self.insert_with(source, recipient, amount, |n| accept(recipient, n));
+                if inserted == requested {
+                    break;
+                }
+            }
+            if inserted == before {
+                break;
+            }
+        }
+        inserted
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_commit_preserves_bandwidth() {
+        let mut network = ElectricalNetwork::new(24);
+        network.add_connection(1, 2, 10);
+        network.tick();
+        assert_eq!(network.insert_with(1, 2, 10, |_| 0), 0);
+        assert_eq!(network.insert_with(1, 2, 10, |n| n.min(4)), 4);
+        assert_eq!(network.insert(1, 2, 10, 10), 6);
+    }
 
     #[test]
     fn shortest_saturated_route_does_not_fall_back_to_longer_route() {
