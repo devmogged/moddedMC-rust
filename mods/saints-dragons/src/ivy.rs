@@ -2418,17 +2418,17 @@ fn chatter_tick(world: World<'_>, ivy: Entity<'_>) {
             if let Some(effects) = EFFECTS.get() {
                 effects.entity_chatter(world, ivy.id(), "", "", "", 0);
             }
-        } else if now.is_multiple_of(10) {
-            if let Some(effects) = EFFECTS.get() {
-                effects.entity_chatter(
-                    world,
-                    ivy.id(),
-                    &chatter.key,
-                    &chatter.name,
-                    "saintsdragons:ivy_voice_blip",
-                    (chatter.until - now) as u32,
-                );
-            }
+        } else if now.is_multiple_of(10)
+            && let Some(effects) = EFFECTS.get()
+        {
+            effects.entity_chatter(
+                world,
+                ivy.id(),
+                &chatter.key,
+                &chatter.name,
+                "saintsdragons:ivy_voice_blip",
+                (chatter.until - now) as u32,
+            );
         }
     }
     let mut pool = None;
@@ -3528,6 +3528,13 @@ mod tests {
 
     #[test]
     fn milk_recovery_keeps_container_remainder() {
+        let stack = |id: &str, count: i32| {
+            fastnbt::to_bytes(&Compound::from([
+                ("id".into(), Value::String(id.into())),
+                ("count".into(), Value::Int(count)),
+            ]))
+            .unwrap()
+        };
         let mut slots = vec![None; INVENTORY_SIZE];
         slots[4] = Some(stack("minecraft:milk_bucket", 1));
         slots[9] = Some(stack("minecraft:milk_bucket", 2));

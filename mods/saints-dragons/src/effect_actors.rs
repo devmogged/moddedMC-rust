@@ -37,7 +37,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 
 fn uuid() -> [u8; 16] {
     let mut bytes = [0; 16];
-    for chunk in bytes.chunks_exact_mut(8) {
+    for chunk in bytes.as_chunks_mut::<8>().0 {
         chunk.copy_from_slice(&RandomState::new().build_hasher().finish().to_le_bytes());
     }
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
@@ -250,7 +250,7 @@ impl Fireball {
                 if !self.eligible(world, target, owner) || crate::abilities::fire_immune(target) {
                     return;
                 }
-                let hurt = |source| {
+                let hurt = |source: moddedmc_api::entities::Entity<'_>| {
                     mobs.hurt_from(target, direct, source, "minecraft:player_explosion", 20.0)
                 };
                 if owner

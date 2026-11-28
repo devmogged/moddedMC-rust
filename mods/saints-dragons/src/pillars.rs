@@ -382,16 +382,15 @@ impl Pillar {
         if (warmup..=lifetime).contains(&age) {
             self.impact(world);
         }
-        if age == lifetime {
-            if let Some(id) = DISPLAYS
+        if age == lifetime
+            && let Some(id) = DISPLAYS
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .get(&uuid)
                 .copied()
-            {
-                let (model, clip, _) = self.kind.rig(true);
-                vfx::pillar_clip(world, id, model, clip);
-            }
+        {
+            let (model, clip, _) = self.kind.rig(true);
+            vfx::pillar_clip(world, id, model, clip);
         }
         // Supplement the model with the release's sparse amethyst particles
         // and an approximation of the magma impact emitter.

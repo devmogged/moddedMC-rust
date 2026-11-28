@@ -237,19 +237,18 @@ fn toggle_cloak(world: World<'_>, mob: Entity<'_>, player: Entity<'_>) {
     } else if let Some(uuid) = MOBS.get().and_then(|m| m.uuid(player))
         && let Ok(nbt) = fastnbt::to_bytes(&Cloak::new(uuid))
         && mob.set_data(CLOAK_DATA, &nbt)
+        && let Some(effects) = EFFECTS.get()
     {
-        if let Some(effects) = EFFECTS.get() {
-            effects.add_effect_with_flags(mob, INVISIBILITY, CLOAK_DURATION, 0, false, false, true);
-            effects.add_effect_with_flags(
-                player,
-                INVISIBILITY,
-                CLOAK_DURATION,
-                0,
-                false,
-                false,
-                true,
-            );
-        }
+        effects.add_effect_with_flags(mob, INVISIBILITY, CLOAK_DURATION, 0, false, false, true);
+        effects.add_effect_with_flags(
+            player,
+            INVISIBILITY,
+            CLOAK_DURATION,
+            0,
+            false,
+            false,
+            true,
+        );
     }
 }
 
