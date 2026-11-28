@@ -411,7 +411,10 @@ fn update_transmitted(
     if state.receiver {
         return;
     }
-    let power = input_power(world, pos, state);
+    let Some(panel_power) = crate::logistics_factory::support_power(world, pos) else {
+        return;
+    };
+    let power = input_power(world, pos, state).max(panel_power);
     if state.powered != (power > 0) {
         write(
             world,
@@ -424,7 +427,12 @@ fn update_transmitted(
             content::UPDATE_CLIENTS,
         );
     }
-    transmit(world, links, pos, power);
+    if links
+        .get(&pos)
+        .is_some_and(|link| link.data.transmit != power)
+    {
+        transmit(world, links, pos, power);
+    }
 }
 
 /// `RedstoneLinkBlockEntity.transmit`.
@@ -527,6 +535,9 @@ pub(crate) fn tick(world: World<'_>, states: &StateIds, links: &mut HashMap<Pos,
         let Some(&state) = states.links.get(&read(world, pos)) else {
             continue;
         };
+        if !state.receiver && crate::logistics_factory::support_tracked(world, pos) {
+            update_transmitted(world, states, links, pos, state);
+        }
         let Some(link) = links.get_mut(&pos) else {
             continue;
         };
@@ -562,8 +573,16 @@ pub(crate) fn tick(world: World<'_>, states: &StateIds, links: &mut HashMap<Pos,
         }
         link.data.last_known_position = pos_as_long(pos);
         if link.dirty
+            && let Some(before) = world.entity_snapshot(pos)
+            && let Ok(mut fields) = fastnbt::from_bytes::<filtering::Compound>(&before.nbt)
             && let Ok(bytes) = fastnbt::to_bytes(&link.data)
-            && world.set_entity(pos, &bytes)
+            && let Ok(update) = fastnbt::from_bytes::<filtering::Compound>(&bytes)
+            && {
+                fields.extend(update);
+                true
+            }
+            && let Ok(bytes) = fastnbt::to_bytes(&fields)
+            && world.compare_entity(pos, &before, &bytes)
         {
             link.dirty = false;
         }

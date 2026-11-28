@@ -348,6 +348,104 @@ struct Connection {
     amount: i32,
     arrow_bending: i32,
 }
+type SupportIndex = HashMap<(usize, Pos), Vec<PanelPosition>>;
+static SUPPORTS: LazyLock<Mutex<SupportIndex>> = LazyLock::new(Mutex::default);
+
+fn link_state(world: World<'_>, pos: Pos) -> Option<crate::redstone_link::LinkState> {
+    crate::states()?.links.get(&read(world, pos)).copied()
+}
+fn index_support(world: World<'_>, pos: Pos, panels: Vec<PanelPosition>) {
+    SUPPORTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert((world.id(), pos), panels);
+}
+fn support_panels(world: World<'_>, pos: Pos) -> Option<Vec<PanelPosition>> {
+    let fields = fastnbt::from_bytes::<Compound>(&world.entity(pos)?).ok()?;
+    list(&fields, "LinkedGauges")
+}
+pub(crate) fn support_tracked(world: World<'_>, pos: Pos) -> bool {
+    SUPPORTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .contains_key(&(world.id(), pos))
+}
+/// A missing chunk preserves the previously transmitted value, as in
+/// FactoryPanelSupportBehaviour.shouldBePoweredTristate.
+pub(crate) fn support_power(world: World<'_>, pos: Pos) -> Option<i32> {
+    let panels = SUPPORTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&(world.id(), pos))
+        .cloned()
+        .unwrap_or_default();
+    for panel in panels {
+        let Some((p, slot)) = panel.location() else {
+            continue;
+        };
+        if read(world, p) == content::UNLOADED_STATE {
+            return None;
+        }
+        if let Some((_, _, fields)) = snapshot(world, p)
+            && let Some(fields) = slot_fields(&fields, slot)
+            && boolean(&fields, "Satisfied")
+            && integer(&fields, "FilterAmount", 0) != 0
+        {
+            return Some(15);
+        }
+    }
+    Some(0)
+}
+fn update_support(world: World<'_>, pos: Pos, panel: &PanelPosition, add: bool) -> bool {
+    let Some(before) = world.entity_snapshot(pos) else {
+        return false;
+    };
+    if link_state(world, pos).is_none() {
+        return false;
+    }
+    let Ok(mut fields) = fastnbt::from_bytes::<Compound>(&before.nbt) else {
+        return false;
+    };
+    let Some(mut panels) = list::<PanelPosition>(&fields, "LinkedGauges") else {
+        return false;
+    };
+    if add {
+        if !panels.contains(panel) {
+            panels.push(panel.clone());
+        }
+    } else {
+        panels.retain(|p| p != panel);
+    }
+    if !put_list(&mut fields, "LinkedGauges", &panels) || !save(world, pos, &before, &fields) {
+        return false;
+    }
+    index_support(world, pos, panels);
+    true
+}
+fn check_redstone(world: World<'_>, panel: &mut Compound) {
+    let Some(links) = list::<Connection>(panel, "TargetedByLinks") else {
+        return;
+    };
+    let mut powered = false;
+    for connection in links {
+        let Some((p, _)) = connection.position.location() else {
+            return;
+        };
+        let Some(state) = link_state(world, p) else {
+            return;
+        };
+        if !support_tracked(world, p)
+            && let Some(panels) = support_panels(world, p)
+        {
+            index_support(world, p, panels);
+        }
+        powered |= state.receiver && state.powered;
+    }
+    if powered != boolean(panel, "RedstonePowered") {
+        flag(panel, "RedstonePowered", powered);
+        number(panel, "Timer", 1);
+    }
+}
 fn list<T: serde::de::DeserializeOwned>(fields: &Compound, key: &str) -> Option<Vec<T>> {
     let Some(value) = fields.get(key) else {
         return Some(Vec::new());
@@ -464,6 +562,11 @@ fn update_backlink(
     save(world, pos, &before, &fields)
 }
 fn disconnect_panel(world: World<'_>, position: &PanelPosition, panel: &Compound) {
+    for link in list::<Connection>(panel, "TargetedByLinks").unwrap_or_default() {
+        if let Some((pos, _)) = link.position.location() {
+            let _ = update_support(world, pos, position, false);
+        }
+    }
     for link in list::<Connection>(panel, "TargetedBy").unwrap_or_default() {
         let _ = update_backlink(world, &link.position, position, false);
     }
@@ -532,6 +635,33 @@ pub(crate) fn player_will_destroy(ctx: &moddedmc_api::interaction::PlayerWillDes
 }
 
 pub(crate) fn replaced(world: World<'_>, event: &ContentEvent) {
+    if event.reason == content::STATE_CHANGED
+        && crate::states().is_some_and(|s| {
+            s.links.contains_key(&event.previous) && !s.links.contains_key(&event.state)
+        })
+    {
+        for target in support_panels(world, event.position).unwrap_or_default() {
+            if let Some((p, slot)) = target.location()
+                && let Some((before, _, mut fields)) = snapshot(world, p)
+                && let Some(mut panel) = slot_fields(&fields, slot)
+                && let Some(mut links) = list::<Connection>(&panel, "TargetedByLinks")
+            {
+                links.retain(|c| {
+                    c.position
+                        .location()
+                        .is_none_or(|(p, _)| p != event.position)
+                });
+                if put_list(&mut panel, "TargetedByLinks", &links) {
+                    put(&mut fields, slot, panel);
+                    let _ = save(world, p, &before, &fields);
+                }
+            }
+        }
+        SUPPORTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&(world.id(), event.position));
+    }
     if event.reason != content::STATE_CHANGED
         || state(event.previous).is_none()
         || state(event.state).is_some()
@@ -824,6 +954,20 @@ pub(crate) fn arrived(world: World<'_>, packager: Pos, item: &Value, n: i32) {
     }
 }
 pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
+    for e in events {
+        if e.reason == content::UNLOADED {
+            SUPPORTS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&(world.id(), e.position));
+        } else if link_state(world, e.position).is_some()
+            && !support_tracked(world, e.position)
+            && let Some(panels) = support_panels(world, e.position)
+            && !panels.is_empty()
+        {
+            index_support(world, e.position, panels);
+        }
+    }
     let positions = {
         let mut loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
         let positions = loaded.entry(world.id()).or_default();
@@ -877,6 +1021,7 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
             let Some(mut panel) = slot_fields(&fields, slot) else {
                 continue;
             };
+            check_redstone(world, &mut panel);
             monitor(world, pos, &mut panel, restock, now);
             put(&mut fields, slot, panel);
         }
@@ -942,6 +1087,19 @@ fn show(player: &Player<'_>, mut session: Session, panel: &Compound, address: bo
         buttons.push(button("Output -1".into(), "output/-1"));
         buttons.push(button("Edit destination".into(), "address"));
         buttons.push(button("Connect ingredient gauge".into(), "connect"));
+        buttons.push(button("Connect redstone link".into(), "connect"));
+        for (i, c) in list::<Connection>(panel, "TargetedByLinks")
+            .unwrap_or_default()
+            .iter()
+            .enumerate()
+        {
+            if let Some((p, _)) = c.position.location() {
+                buttons.push(button(
+                    format!("Disconnect redstone link {}, {}, {}", p.x, p.y, p.z),
+                    &format!("remove_link/{i}"),
+                ));
+            }
+        }
         for (i, c) in list::<Connection>(panel, "TargetedBy")
             .unwrap_or_default()
             .iter()
@@ -1042,10 +1200,11 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .insert(player.name().into(), session);
-            player.action_bar("Click the ingredient gauge");
+            player.action_bar("Click the ingredient gauge or redstone link");
             return;
         }
         let mut disconnected = None;
+        let mut disconnected_link = None;
         match op {
             "noop" => {}
             "unit" => {
@@ -1105,10 +1264,33 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                 }
                 let _ = put_list(&mut panel, "TargetedBy", &connections);
             }
+            _ if op.starts_with("remove_link/") => {
+                let Some(i) = op[12..].parse::<usize>().ok() else {
+                    return;
+                };
+                let Some(mut links) = list::<Connection>(&panel, "TargetedByLinks") else {
+                    return;
+                };
+                if i >= links.len() {
+                    return;
+                }
+                disconnected_link = links.remove(i).position.location().map(|(p, _)| p);
+                if !put_list(&mut panel, "TargetedByLinks", &links) {
+                    return;
+                }
+            }
             _ => return,
         }
         put(&mut fields, session.slot, panel.clone());
         if save(world, session.pos, &before, &fields) {
+            if let Some(link) = disconnected_link {
+                let _ = update_support(
+                    world,
+                    link,
+                    &PanelPosition::new(session.pos, session.slot),
+                    false,
+                );
+            }
             if let Some(source) = disconnected {
                 let _ = update_backlink(
                     world,
@@ -1122,6 +1304,56 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
     });
 }
 pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
+    if let Some(link) = link_state(ctx.world, ctx.position) {
+        let entity = ctx.player?;
+        let player = entity.as_player()?;
+        let target = CONNECTIONS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(player.name())?;
+        if let Some(s) = state(read(ctx.world, target.pos))
+            && s.outward() == link.facing
+            && near(target.pos, ctx.position)
+            && match s.outward() {
+                0 | 1 => target.pos.y == ctx.position.y,
+                2 | 3 => target.pos.z == ctx.position.z,
+                _ => target.pos.x == ctx.position.x,
+            }
+            && let Some((before, mut fields, mut panel)) = session_valid(ctx.world, entity, &target)
+            && let Some(mut links) = list::<Connection>(&panel, "TargetedByLinks")
+            && links.len() < 64
+            && !links.iter().any(|c| {
+                c.position
+                    .location()
+                    .is_some_and(|(p, _)| p == ctx.position)
+            })
+        {
+            let dest = PanelPosition::new(target.pos, target.slot);
+            links.push(Connection {
+                position: PanelPosition::new(ctx.position, 0),
+                amount: 1,
+                arrow_bending: -1,
+            });
+            if put_list(&mut panel, "TargetedByLinks", &links) {
+                put(&mut fields, target.slot, panel);
+                if save(ctx.world, target.pos, &before, &fields) {
+                    if update_support(ctx.world, ctx.position, &dest, true) {
+                        ctx.action_bar("Redstone link connected");
+                    } else if let Ok(nbt) = fastnbt::to_bytes(&fields) {
+                        let published = EntitySnapshot {
+                            state: before.state,
+                            incarnation: before.incarnation,
+                            nbt,
+                        };
+                        let _ = ctx
+                            .world
+                            .compare_entity(target.pos, &published, &before.nbt);
+                    }
+                }
+            }
+        }
+        return Some(BlockUseResult::Success);
+    }
     let (before, s, mut fields) = snapshot(ctx.world, ctx.position)?;
     let entity = ctx.player?;
     if !entity.may_build() {
