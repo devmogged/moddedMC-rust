@@ -875,6 +875,15 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(species) = SPECIES.iter().find(|species| species.name == name) else {
         return false;
     };
+    if matches!(name, "volitans" | "varasuchus")
+        && crate::combat::air::water(world, view.position)
+    {
+        mob.set_air_supply(300);
+    } else if name == "raevyx" && !crate::combat::air::water(world, view.position) {
+        if let Some(air) = mob.air_supply().filter(|&air| air < 3600) {
+            mob.set_air_supply(air.saturating_add(50).min(3600));
+        }
+    }
     crate::family::spawn_pending(world, mob, name);
     if name == "mossback" {
         crate::mossback::ambient(world, mob, view);

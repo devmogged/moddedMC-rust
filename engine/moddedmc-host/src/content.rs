@@ -3468,6 +3468,10 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     with_entity_uuid: crate::entities::with_entity_uuid,
     set_incoming_damage: crate::mob_ai::set_incoming_damage,
     collision_box_clear: crate::entities::collision_box_clear,
+    set_pitch: crate::entities::set_pitch,
+    air_supply: crate::entities::air_supply,
+    set_air_supply: crate::entities::set_air_supply,
+    navigation_state: crate::entities::navigation_state,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {

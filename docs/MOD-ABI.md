@@ -653,6 +653,14 @@ callback are rejected. Nested damage callbacks have independent scopes.
 `EntitiesExtension::CollisionBox` for a native collision and border check on
 an absolute bounding box, rejecting unloaded anchor chunks.
 
+`set_pitch`, `air_supply`, `set_air_supply` and `navigation_state` follow at
+offsets 512, 520, 528 and 536. Require `EntitiesExtension::NativeMotion`.
+Pitch is finite degrees (mob only), clamped to [-90, 90]. Air is a living
+entity's signed supply (players use their native 0–300 breath counter).
+Navigation returns a `NavigationState` with the native done, path_found,
+can_reach, stuck and idle booleans; an asynchronous request may be non-idle
+before a path exists. Invalid handles or unsupported entity types return false.
+
 A mod may register one legacy menu kind and one managed menu kind together.
 Their callbacks are independent. The v1 action registration attaches to the
 most recently registered kind; register each action immediately after its kind.

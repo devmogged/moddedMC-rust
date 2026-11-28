@@ -201,6 +201,7 @@ fn steer(
     let pitch_step = (turn * 0.45).max(1.0);
     let pitch = old_pitch + (target_pitch - old_pitch).clamp(-pitch_step, pitch_step);
     c.pitch = Some(pitch);
+    mob.set_pitch(pitch as f32);
     let aligned = speed * (0.18 + ((yaw_delta.to_radians().cos() + 1.0) * 0.5) * 0.82);
     let (sin_yaw, cos_yaw) = yaw.to_radians().sin_cos();
     let (sin_pitch, cos_pitch) = pitch.to_radians().sin_cos();
@@ -416,6 +417,12 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         goal_phase::TICK => {
+            if key == ESCAPE && water {
+                let max_air = if name == "raevyx" { 3600 } else { 300 };
+                if let Some(air) = mob.air_supply().filter(|&air| air < max_air) {
+                    mob.set_air_supply(air.saturating_add(20).min(max_air));
+                }
+            }
             let mut c = take(mob);
             if let Some((_, _, land)) = c.exit {
                 shore_exit(world, mob, v, &mut c, land);

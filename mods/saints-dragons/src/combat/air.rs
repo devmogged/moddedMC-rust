@@ -110,6 +110,13 @@ pub(crate) fn steer(
     let heading = horizontal(offset(aim, view.position), forward(view.body_yaw));
     let yaw = (-heading[0]).atan2(heading[2]).to_degrees() as f32;
     let yaw = view.body_yaw + super::wrap(yaw - view.body_yaw).clamp(-turn, turn);
+    let direction = offset(aim, view.position);
+    let pitch = -direction[1].atan2(direction[0].hypot(direction[2])).to_degrees() as f32;
+    let pitch_delta = super::wrap(pitch - view.pitch);
+    if pitch_delta.abs() >= 3.5 {
+        let step = if dive(view, dest) { 7.0 } else { 2.5 };
+        mob.set_pitch(view.pitch + pitch_delta.clamp(-step, step));
+    }
     mob.reset_fall_distance();
     mob.change(&EntityChange {
         mask: SET_MOTION | SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,

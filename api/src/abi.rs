@@ -513,7 +513,11 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, with_entity_uuid), 488);
         assert_eq!(offset_of!(EntitiesV1, set_incoming_damage), 496);
         assert_eq!(offset_of!(EntitiesV1, collision_box_clear), 504);
-        assert_eq!(size_of::<EntitiesV1>(), 512);
+        assert_eq!(offset_of!(EntitiesV1, set_pitch), 512);
+        assert_eq!(offset_of!(EntitiesV1, air_supply), 520);
+        assert_eq!(offset_of!(EntitiesV1, set_air_supply), 528);
+        assert_eq!(offset_of!(EntitiesV1, navigation_state), 536);
+        assert_eq!(size_of::<EntitiesV1>(), 544);
         assert_eq!(offset_of!(PlayerFallState, movement), 8);
         assert_eq!(size_of::<PlayerFallState>(), 32);
         assert_eq!(offset_of!(InteractionV1, on_vanilla_use_on_block), 104);
@@ -1264,6 +1268,24 @@ pub struct EntitiesV1 {
     /// Test a proposed absolute collision box and require its anchor chunk loaded.
     pub collision_box_clear:
         unsafe extern "C" fn(entity: EntityRef, anchor: Vec3, min: Vec3, max: Vec3) -> bool,
+    /// Set a mob's pitch in degrees, clamped to [-90, 90].
+    pub set_pitch: unsafe extern "C" fn(EntityRef, f32) -> bool,
+    /// Read the signed air supply of a living entity into out.
+    pub air_supply: unsafe extern "C" fn(EntityRef, *mut i32) -> bool,
+    /// Set a living entity's signed air supply.
+    pub set_air_supply: unsafe extern "C" fn(EntityRef, i32) -> bool,
+    /// Snapshot the mob's native path navigation state.
+    pub navigation_state: unsafe extern "C" fn(EntityRef, *mut NavigationState) -> bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct NavigationState {
+    pub done: bool,
+    pub path_found: bool,
+    pub can_reach: bool,
+    pub stuck: bool,
+    pub idle: bool,
 }
 
 /// Saved stack NBT, and the damage-type registry key or "despawn".
