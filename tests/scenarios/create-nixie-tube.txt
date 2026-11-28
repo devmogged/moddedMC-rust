@@ -1,0 +1,89 @@
+# Nixie tubes read analogue input, distribute named text and retain it when dyed.
+mods target\mods\create.mmc
+start
+expect registered content block create:blue_nixie_tube \(32 states\)
+expect registered content block create:nixie_tube \(32 states\)
+cmd difficulty peaceful
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3002.5 104 3005.5
+wait 3
+cmd fill 2995 97 2995 3009 109 3011 minecraft:air
+cmd fill 2995 98 2995 3009 99 3011 minecraft:stone
+cmd setblock 3000 100 3004 create:nixie_tube[facing=south]
+cmd setblock 3000 100 3005 create:nixie_tube[facing=south]
+cmd setblock 3001 100 3004 minecraft:redstone_block
+wait 1
+cmd data get block 3000 100 3004 RedstoneStrength
+wait 0.5
+expect block data: 15$
+cmd data get block 3000 100 3005 RedstoneStrength
+wait 0.5
+expect block data: 0$
+cmd tp tester 3002.5 100 3005.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:name_tag[minecraft:custom_name="ABCD"]
+wait 0.5
+bot hotbar 0
+bot use 3000 100 3004 up main 0.5 0.75 0.5
+wait 0.5
+cmd data get block 3000 100 3004 CustomTextIndex
+wait 0.5
+expect block data: 0$
+cmd data get block 3000 100 3005 CustomTextIndex
+wait 0.5
+expect block data: 1$
+cmd data get block 3000 100 3005 CustomText
+wait 0.5
+expect block data:.*ABCD
+cmd clear tester minecraft:name_tag 0
+wait 0.5
+expect Found 1 matching item
+cmd item replace entity tester hotbar.0 with minecraft:blue_dye
+wait 0.5
+bot use 3000 100 3004 up main 0.5 0.75 0.5
+wait 0.5
+cmd execute if block 3000 100 3004 create:blue_nixie_tube
+wait 0.5
+expect Test passed
+cmd execute if block 3000 100 3005 create:blue_nixie_tube
+wait 0.5
+expect Test passed
+cmd data get block 3000 100 3005 CustomTextIndex
+wait 0.5
+expect block data: 1$
+cmd clear tester minecraft:blue_dye 0
+wait 0.5
+expect Found 1 matching item
+stop
+start
+botstart tester
+wait 4
+expect \[bot\] joined as tester
+cmd data get block 3000 100 3005 CustomText
+wait 0.5
+expect block data:.*ABCD
+cmd data get block 3000 100 3005 CustomTextIndex
+wait 0.5
+expect block data: 1$
+cmd item replace entity tester hotbar.0 with minecraft:air
+wait 0.5
+bot hotbar 0
+bot use 3000 100 3004 up main 0.5 0.75 0.5
+wait 1
+cmd data get block 3000 100 3004 RedstoneStrength
+wait 0.5
+expect block data: 15$
+cmd setblock 3001 100 3004 minecraft:air
+wait 1
+cmd data get block 3000 100 3004 RedstoneStrength
+wait 0.5
+expect block data: 0$
+cmd data get block 3000 100 3005 CustomText
+wait 0.5
+expect block data:.*ABCD
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop
