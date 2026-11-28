@@ -25,34 +25,49 @@ pub(super) struct Course {
     next_breath: u64,
     egress: Option<(u64, f::Point)>,
     side: f64,
-}
-
-pub(super) fn can_takeoff(
-    world: World<'_>,
-    mob: Entity<'_>,
-    view: EntityView,
-    v: EntityView,
-    center: f::Point,
-) -> bool {
-    !v.on_ground
-        && !f::water(world, v.position)
-        && !f::water(world, view.position)
-        && v.position[1] - view.position[1] > 4.5
-        && clear_line(world, aim(mob, view), center)
-        && f::prefers_air(
-            false,
-            true,
-            f::length(offset(v.position, view.position)),
-            false,
-        )
-        && f::fit(world, mob, view, add(view.position, [0.0, 4.0, 0.0])).is_some()
+    tactic: f::TacticalFlight,
 }
 
 impl Course {
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn plan(
+        &mut self,
+        world: World<'_>,
+        mob: Entity<'_>,
+        view: EntityView,
+        id: i32,
+        v: EntityView,
+        center: f::Point,
+        prey: bool,
+        locked: bool,
+    ) -> f::Tactic {
+        let s = saved(mob);
+        let time = now(world);
+        let ranged =
+            time >= s.major && time >= s.ready[Attack::Breath as usize] && energy(&s, time) >= 0.25;
+        self.tactic.plan(
+            world,
+            mob,
+            view,
+            id,
+            v,
+            clear_line(world, aim(mob, view), center),
+            locked,
+            ranged,
+            prey,
+            false,
+            f::FlightProfile::VOLITANS,
+        )
+    }
+
     pub(super) fn reset(&mut self, mob: Entity<'_>) {
         if self.target.is_some() {
             f::stop(mob);
-            *self = Self::default();
+            let tactic = std::mem::take(&mut self.tactic);
+            *self = Self {
+                tactic,
+                ..Self::default()
+            };
         }
     }
 
@@ -80,15 +95,18 @@ impl Course {
             return;
         };
         if self.target != Some(id) {
+            let tactic = std::mem::take(&mut self.tactic);
             *self = Self {
+                tactic,
                 target: Some(id),
                 side: if crate::ai::random(2) == 0 { -1.0 } else { 1.0 },
                 ..Self::default()
             };
         }
         let visible = clear_line(world, aim(mob, view), center);
+        let anchor = f::movement_view(world, id, v);
         if visible {
-            self.last_seen = Some(v.position);
+            self.last_seen = Some(anchor.position);
         }
         if view.on_ground {
             f::steer(
@@ -102,22 +120,30 @@ impl Course {
             );
             return;
         }
-        let feet = self.last_seen.unwrap_or(view.position);
+        let mut feet = self.last_seen.unwrap_or(view.position);
+        let surface = visible && super::water::anchor(world, id).is_some_and(|a| a.wet);
+        if surface {
+            feet[1] = f::surface_height(world, feet).unwrap_or(view.position[1] - 10.0);
+        }
         let radial = f::horizontal(offset(view.position, feet), f::forward(view.body_yaw));
         let distance = f::length(offset(view.position, feet));
-        let ground = v.on_ground || f::water(world, feet);
-        let velocity = if visible { v.motion } else { [0.0; 3] };
+        let ground = !self.tactic.target_air() || surface;
+        let velocity = if visible { anchor.motion } else { [0.0; 3] };
         let mut predicted = f::predict(feet, velocity, 3.0, 6.0);
         if ground {
             predicted[1] += 8.0;
         }
-        let lane = add(
+        let lane = if surface {
+            f::surface_lane(world, mob, view, feet, 24.0, 10.0, self.side).unwrap_or(view.position)
+        } else {
             add(
-                predicted,
-                f::scale(radial, 18.0 + expectation.spacing() * 0.5),
-            ),
-            f::scale(f::side(radial), self.side * 4.0),
-        );
+                add(
+                    predicted,
+                    f::scale(radial, 18.0 + expectation.spacing() * 0.5),
+                ),
+                f::scale(f::side(radial), self.side * 4.0),
+            )
+        };
         let steer = |dest, speed| {
             f::steer(
                 world,
@@ -233,6 +259,10 @@ impl Course {
             if let Some(a) = attack {
                 start(world, mob, rt, a, id, Medium::Air, view);
             }
+        }
+        if surface {
+            steer(lane, 0.7);
+            return;
         }
         let dive = f::dive(view, feet);
         let mut dest = f::predict(feet, velocity, 4.0, 12.0);

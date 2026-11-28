@@ -285,12 +285,17 @@ fn sight(world: World<'_>, mob: Entity<'_>, a: EntityBody, b: EntityBody) -> boo
         .raycast(eye(a), eye(b), Some(mob.id()))
         .is_some_and(|(block, _)| block.is_none())
 }
-fn clear_lane(world: World<'_>, mut body: EntityBody, direction: [f64; 3], gap: f64) -> bool {
+fn clear_lane(mob: Entity<'_>, mut body: EntityBody, direction: [f64; 3], gap: f64) -> bool {
     body.min = inflate(body.min, [0.05, 0.02, 0.05]);
     body.max = inflate(body.max, [-0.05, -0.02, -0.05]);
     let distance = (gap - 0.35).clamp(0.0, 8.0);
-    (1..distance.ceil() as i32)
-        .all(|step| crate::flight::clear_body(world, body, direction.map(|v| v * f64::from(step))))
+    (1..distance.ceil() as i32).all(|step| {
+        let shift = direction.map(|v| v * f64::from(step));
+        let min = inflate(body.min, shift);
+        let max = inflate(body.max, shift);
+        let at = std::array::from_fn(|i| (min[i] + max[i]) * 0.5);
+        mob.collision_box_clear(at, min, max) == Some(true)
+    })
 }
 fn locate(
     world: World<'_>,
@@ -1064,10 +1069,15 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             }
             ai.look_at(mob, at.position);
             let yaw = turn(mob, view, delta, if swimming { 8.0 } else { 12.0 });
-            if crate::swim_route::chase(world, mob, view, at.position, 0.30) {
-            } else if g > 6.0 || !visible {
+            let (anchor, anchor_width) =
+                crate::swim_route::ground_anchor(world, id, at.position, width(target_body));
+            let movement_gap = (crate::flight::length_squared(sub(anchor, view.position)).sqrt()
+                - (width(body) + anchor_width) * 0.5)
+                .max(0.0);
+            if crate::swim_route::chase(world, mob, view, anchor, 0.30) {
+            } else if movement_gap > 6.0 || !visible {
                 if t % 5 == 0 || !ai.navigating(mob) {
-                    ai.walk_to(mob, at.position, 1.45);
+                    ai.walk_to(mob, anchor, 1.45);
                 }
             } else {
                 ai.stop(mob);
@@ -1098,8 +1108,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 frozen,
             };
             if !swimming && visible && (4.0..=8.0).contains(&g) {
-                // shortcut: clear_body treats any occupied collision cell as solid.
-                snapshot.clear_lane = clear_lane(world, body, dir, g);
+                snapshot.clear_lane = clear_lane(mob, body, dir, g);
             }
             let combo = s.combo_action(uuid, t, visible, view.on_ground, &snapshot);
             let attack = if let Some(action) = combo {

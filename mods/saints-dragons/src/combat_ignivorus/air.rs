@@ -3,6 +3,7 @@ use super::{Attack, State, add, forward, learning, length, now, scale, sub, unit
 use crate::{
     ENTITIES, MOB_AI, MOBS,
     ai::random,
+    combat::air as shared,
     flight::{cell, clear_body},
     flight_route,
 };
@@ -47,8 +48,7 @@ struct Flight {
     run: Option<Point>,
     blocked: bool,
     next_course: i64,
-    airborne_since: Option<i64>,
-    grounded_since: Option<i64>,
+    tactic: shared::TacticalFlight,
     target_air: bool,
     flying: bool,
     last_visible: Option<Point>,
@@ -62,7 +62,9 @@ pub(super) fn reset(mob: Entity<'_>) {
         .unwrap_or_else(PoisonError::into_inner)
         .as_mut()
     {
-        all.remove(&mob.id());
+        if all.remove(&mob.id()).is_some_and(|f| f.flying) {
+            shared::stop(mob);
+        }
     }
 }
 
@@ -124,28 +126,9 @@ impl Flight {
     fn reached(&self, at: Point) -> bool {
         self.route.is_some_and(|r| length(sub(r, at)) <= 4.0)
     }
-    fn observe(&mut self, world: World<'_>, view: EntityView, target: EntityView, visible: bool) {
-        if !visible {
-            return;
-        }
-        self.last_visible = Some(target.position);
-        let supported = target.on_ground
-            || world
-                .fluid_id(cell(target.position))
-                .is_some_and(|id| id.ends_with("water"));
-        let separated = !supported
-            && (target.position[1] - view.position[1] > 4.5
-                || high_above_floor(world, target.position));
-        if separated {
-            let start = *self.airborne_since.get_or_insert(now());
-            self.grounded_since = None;
-            self.target_air |= now() - start >= 8;
-        } else {
-            self.airborne_since = None;
-            let start = *self.grounded_since.get_or_insert(now());
-            if now() - start >= 30 {
-                self.target_air = false;
-            }
+    fn observe(&mut self, target: EntityView, visible: bool) {
+        if visible {
+            self.last_visible = Some(target.position);
         }
     }
     fn fit(
@@ -168,7 +151,7 @@ impl Flight {
         }
         for dy in [0, 1, -1, 2, -2, 3, -3] {
             let dest = add(at, [0.0, f64::from(dy), 0.0]);
-            if clear_body(world, body, sub(dest, view.position)) {
+            if flight_route::box_clear(world, mob, body, view.position, sub(dest, view.position)) {
                 return Some(dest);
             }
         }
@@ -177,6 +160,9 @@ impl Flight {
     fn steer(&mut self, world: World<'_>, mob: Entity<'_>, view: EntityView, aim: Option<Point>) {
         if let Some(ai) = MOB_AI.get() {
             ai.stop(mob);
+        }
+        if let Some(mobs) = MOBS.get() {
+            mobs.set_no_gravity(mob, true);
         }
         let Some(body) = mob.body() else { return };
         let Some(destination) = self.route else {
@@ -187,19 +173,32 @@ impl Flight {
             });
             return;
         };
+        let exhausted = flight_route::exhausted(mob.id(), destination);
         let waypoint = flight_route::waypoint(world, mob, view.position, destination, false);
+        let exhausted = exhausted || flight_route::exhausted(mob.id(), destination);
         let delta = sub(waypoint, view.position);
         let speed = self.route_speed * SPEED;
-        let desired = scale(unit(delta), length(delta).min(speed));
-        // The host does not expose Java's flight request arrival/controller state.
-        let motion = if clear_body(world, body, desired) {
-            self.blocked = false;
-            desired
-        } else {
-            self.blocked = true;
-            flight_route::blocked(mob.id());
-            [0.0; 3]
-        };
+        let desired = crate::combat::air::flight_velocity(
+            view.motion,
+            delta,
+            speed,
+            length(sub(waypoint, destination)) < 0.1
+                && !matches!(self.phase, Phase::BitePass | Phase::Egress),
+            matches!(self.phase, Phase::BitePass | Phase::Egress),
+            view.on_ground,
+            !view.on_ground && delta[1] < -7.0,
+        );
+        let motion =
+            if !exhausted && flight_route::motion_clear(world, mob, body, view.position, desired) {
+                self.blocked = false;
+                desired
+            } else {
+                self.blocked = true;
+                if !exhausted {
+                    flight_route::blocked(mob.id());
+                }
+                [0.0; 3]
+            };
         let wanted = aim.map_or(delta, |p| sub(p, view.position));
         let current = forward(view.body_yaw);
         let heading = turned(current, horizontal(wanted, current), 6.0);
@@ -218,6 +217,7 @@ impl Flight {
             head_yaw: yaw,
             ..Default::default()
         });
+        crate::combat::air::update_pitch(mob, view, motion, !view.on_ground && delta[1] < -7.0);
     }
     fn egress(&mut self, world: World<'_>, mob: Entity<'_>, view: EntityView, feet: Point) {
         self.phase(Phase::Egress);
@@ -271,7 +271,26 @@ pub(super) fn tick(
         };
     }
     flight.touched = now();
-    flight.observe(world, view, tv, visible);
+    let anchor = shared::movement_view(world, target, tv);
+    let surface =
+        visible && crate::combat_volitans::water::anchor(world, target).is_some_and(|a| a.wet);
+    flight.observe(anchor, visible);
+    let ranged = s.ready[Attack::Breath.index()] <= now() && s.breath_used <= 144.0
+        || s.ready[Attack::Fireball.index()] <= now();
+    let tactic = flight.tactic.plan(
+        world,
+        mob,
+        view,
+        target,
+        tv,
+        visible,
+        s.attack.is_some(),
+        ranged,
+        false,
+        surface,
+        shared::FlightProfile::ignivorus(s.phase_two),
+    );
+    flight.target_air = flight.tactic.target_air();
     let result = tick_flight(
         world,
         mob,
@@ -279,10 +298,18 @@ pub(super) fn tick(
         s,
         &mut flight,
         feet,
-        tv.motion,
+        if surface {
+            let mut point = anchor.position;
+            point[1] = shared::surface_height(world, point).unwrap_or(view.position[1] - 14.0);
+            point
+        } else {
+            anchor.position
+        },
+        anchor.motion,
         width,
         visible,
         expectation,
+        tactic,
     );
     FLIGHTS
         .lock()
@@ -300,15 +327,20 @@ fn tick_flight(
     s: &mut State,
     f: &mut Flight,
     feet: Point,
+    movement_anchor: Point,
     target_motion: Point,
     width: f64,
     visible: bool,
     expectation: learning::Expectation,
+    tactic: shared::Tactic,
 ) -> Tick {
     if wet(world, mob)
         || s.attack
             .is_some_and(|a| !matches!(a, Attack::Breath | Attack::Fireball | Attack::Bite))
     {
+        if f.flying {
+            shared::stop(mob);
+        }
         f.flying = false;
         return Tick::Ground;
     }
@@ -344,14 +376,25 @@ fn tick_flight(
         );
         return Tick::Moved;
     }
-    if view.on_ground && !f.target_air && f.flying && s.attack.is_none() {
+    if tactic == shared::Tactic::Land && !view.on_ground && s.attack.is_none() {
+        shared::land(world, mob, view, movement_anchor, 0.45);
+        f.flying = true;
+        f.route = None;
+        return Tick::Moved;
+    }
+    if view.on_ground && tactic != shared::Tactic::Air && f.flying && s.attack.is_none() {
+        shared::stop(mob);
         f.flying = false;
         f.route = None;
         f.phase(Phase::Chase);
         return Tick::Ground;
     }
     if view.on_ground && !f.flying {
-        if !f.target_air || !visible || s.attack.is_some() {
+        if tactic != shared::Tactic::Air
+            || !visible
+            || s.attack.is_some()
+            || !crate::combat::air::takeoff_clear(world, mob, view)
+        {
             return Tick::Ground;
         }
         let Some(dest) = [
@@ -359,7 +402,7 @@ fn tick_flight(
                 add(
                     view.position,
                     scale(
-                        horizontal(sub(feet, view.position), forward(view.yaw)),
+                        horizontal(sub(movement_anchor, view.position), forward(view.yaw)),
                         16.0,
                     ),
                 ),
@@ -368,7 +411,7 @@ fn tick_flight(
             add(view.position, [0.0, 10.0, 0.0]),
         ]
         .into_iter()
-        .find(|p| clear_body(world, body, sub(*p, view.position))) else {
+        .find(|p| flight_route::box_clear(world, mob, body, view.position, sub(*p, view.position))) else {
             return Tick::Ground;
         };
         f.flying = true;
@@ -381,14 +424,17 @@ fn tick_flight(
     }
     f.flying = true;
     let focus = if visible {
-        feet
+        movement_anchor
     } else {
         f.last_visible.unwrap_or(view.position)
     };
     let target_air = f.target_air;
     let predicted = |ticks| {
-        let center =
-            learning::predict(mob, ticks, 12.0).unwrap_or(add(focus, scale(target_motion, ticks)));
+        let center = if movement_anchor != feet {
+            shared::predict(focus, target_motion, ticks, 12.0)
+        } else {
+            learning::predict(mob, ticks, 12.0).unwrap_or(add(focus, scale(target_motion, ticks)))
+        };
         [
             center[0],
             if target_air {
@@ -502,7 +548,7 @@ fn tick_flight(
             }
             _ => unreachable!(),
         }
-        f.steer(world, mob, view, visible.then_some(focus));
+        f.steer(world, mob, view, visible.then_some(feet));
         return if s.attack.is_some() {
             Tick::AdvanceAttack
         } else {
@@ -530,6 +576,17 @@ fn tick_flight(
             }
             if start.is_none() {
                 if visible
+                    && crate::combat_volitans::water::anchor(world, f.target).is_some_and(|a| a.wet)
+                {
+                    if f.route.is_none() || f.reached(view.position) || now() >= f.next_approach {
+                        f.next_approach = now() + 20;
+                        f.issue(
+                            shared::surface_lane(world, mob, view, focus, 32.0, 14.0, f.side),
+                            0.7 / SPEED,
+                        );
+                    }
+                    start = opening(f);
+                } else if visible
                     && favor
                     && gap < 10.0 + expectation.spacing()
                     && now() >= f.next_approach
@@ -624,7 +681,7 @@ fn tick_flight(
             _ => {}
         }
     }
-    f.steer(world, mob, view, visible.then_some(focus));
+    f.steer(world, mob, view, visible.then_some(feet));
     Tick::Moved
 }
 

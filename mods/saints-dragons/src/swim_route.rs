@@ -26,6 +26,7 @@ pub const SWIM_IDLE: u64 = 641;
 
 #[derive(Default)]
 struct Course {
+    entry: crate::combat_volitans::water::Entry,
     touched: u64,
     velocity: Option<Point>,
     pitch: Option<f64>,
@@ -103,16 +104,23 @@ fn ring_column(index: usize) -> Option<(i32, i32)> {
         }
         let horizontal = (2 * (2 * r + 1)) as usize;
         if i < horizontal {
-            return Some((-r + (i / 2) as i32, if i.is_multiple_of(2) { -r } else { r }));
+            return Some((
+                -r + (i / 2) as i32,
+                if i.is_multiple_of(2) { -r } else { r },
+            ));
         }
         i -= horizontal;
-        return Some((if i.is_multiple_of(2) { -r } else { r }, -r + 1 + (i / 2) as i32));
+        return Some((
+            if i.is_multiple_of(2) { -r } else { r },
+            -r + 1 + (i / 2) as i32,
+        ));
     }
     None
 }
 
 fn shore_column(
     world: World<'_>,
+    mob: Entity<'_>,
     body: EntityBody,
     at: Point,
     origin: Pos,
@@ -142,10 +150,12 @@ fn shore_column(
                     let mut land_point =
                         add(center(land), [-x as f64 * inset, 0.0, -z as f64 * inset]);
                     land_point[1] -= 0.5;
-                    if wet(world, water_point)
-                        && clear_body(world, body, offset(water_point, at))
-                        && clear_body(world, body, offset(land_point, at))
-                    {
+                    let fits = |point| {
+                        let shift = offset(point, at);
+                        mob.collision_box_clear(point, add(body.min, shift), add(body.max, shift))
+                            .unwrap_or_else(|| clear_body(world, body, shift))
+                    };
+                    if wet(world, water_point) && fits(water_point) && fits(land_point) {
                         return Some((water_point, land_point));
                     }
                 }
@@ -168,7 +178,7 @@ fn find_shore(world: World<'_>, mob: Entity<'_>, v: EntityView, c: &mut Course, 
             break;
         };
         c.column += 1;
-        if let Some(shore) = shore_column(world, body, v.position, base, dx, dz) {
+        if let Some(shore) = shore_column(world, mob, body, v.position, base, dx, dz) {
             c.shore = Some(shore);
             break;
         }
@@ -213,7 +223,7 @@ fn steer(
     let old = c.velocity.unwrap_or(v.motion);
     let step =
         std::array::from_fn(|i| old[i] + (desired[i] - old[i]) * if i == 1 { 0.22 } else { 0.28 });
-    let step = if clear_body(world, body, step) && wet(world, add(v.position, step)) {
+    let step = if mob.can_move_by(step) && wet(world, add(v.position, step)) {
         step
     } else {
         if yaw_delta.abs() < 45.0 {
@@ -318,12 +328,46 @@ fn shore_exit(
 /// Called by the species' combat movement, so attacks retain their own movement locks.
 /// Returns true while swimming or completing the dry-ground handoff.
 pub fn chase(world: World<'_>, mob: Entity<'_>, v: EntityView, target: Point, speed: f64) -> bool {
+    chase_inner(world, mob, v, target, speed, None)
+}
+
+/// MoveToGroundWalkTargetBehaviour: Varasuchus and Volitans are the released
+/// SemiAquaticDragon implementations; other ground species cannot seek a water entry.
+pub fn chase_varasuchus(
+    world: World<'_>,
+    mob: Entity<'_>,
+    v: EntityView,
+    target: Point,
+    id: i32,
+    visible: bool,
+    speed: f64,
+) -> bool {
+    chase_inner(world, mob, v, target, speed, Some((id, visible)))
+}
+
+/// DragonTargetingHelper.movementStopDistance: a player's outermost mount
+/// determines the walking destination and adds any increase in collision radius.
+pub fn ground_anchor(world: World<'_>, id: i32, target: Point, target_width: f64) -> (Point, f64) {
+    crate::combat_volitans::water::anchor(world, id).map_or((target, target_width), |a| {
+        (a.position, target_width.max(a.width))
+    })
+}
+
+fn chase_inner(
+    world: World<'_>,
+    mob: Entity<'_>,
+    v: EntityView,
+    target: Point,
+    speed: f64,
+    entry: Option<(i32, bool)>,
+) -> bool {
     let mut c = take(mob);
     let handled = if let Some((_, _, land)) = c.exit {
         shore_exit(world, mob, v, &mut c, land)
     } else if !wet(world, v.position) {
-        false
+        entry.is_some_and(|(id, visible)| c.entry.tick(world, mob, v, id, visible, tick_count()))
     } else {
+        c.entry = Default::default();
         let speed = speed
             * if length_squared(offset(target, v.position)) > 225.0 {
                 1.5

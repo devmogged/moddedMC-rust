@@ -142,6 +142,59 @@ fn block_collision(pos: Pos, b: Bounds, movement: Point, shapes: Option<&[Collis
     }
 }
 
+/// Native box clearance, with the block-only fallback for an older host.
+pub(crate) fn box_clear(
+    world: World<'_>,
+    mob: Entity<'_>,
+    body: moddedmc_api::entities::EntityBody,
+    at: Point,
+    movement: Point,
+) -> bool {
+    mob.collision_box_clear(
+        add(at, movement),
+        add(body.min, movement),
+        add(body.max, movement),
+    )
+    .unwrap_or_else(|| crate::flight::clear_body(world, body, movement))
+}
+
+/// Exact swept block-shape clearance plus native entity and border checks
+/// along the immediate flight corridor. The route search remains block-only.
+pub(crate) fn motion_clear(
+    world: World<'_>,
+    mob: Entity<'_>,
+    body: moddedmc_api::entities::EntityBody,
+    at: Point,
+    movement: Point,
+) -> bool {
+    let bounds = Bounds {
+        min: body.min.map(|v| v + 1.0e-4),
+        max: body.max.map(|v| v - 1.0e-4),
+    };
+    let blocks_clear = sweep(bounds, movement, |pos, b, movement| {
+        Ok(block_collision(
+            pos,
+            b,
+            movement,
+            world.collision_shape(pos).as_deref(),
+        ))
+    })
+    .unwrap_or(false);
+    if !blocks_clear {
+        return false;
+    }
+    let steps = (length_squared(movement).sqrt().ceil() as usize).max(1);
+    (1..=steps).all(|i| {
+        let shift = movement.map(|v| v * i as f64 / steps as f64);
+        mob.collision_box_clear(
+            add(at, shift),
+            add(bounds.min, shift),
+            add(bounds.max, shift),
+        )
+        .unwrap_or(true)
+    })
+}
+
 #[derive(Clone, Copy)]
 struct Open {
     key: Key,
@@ -496,6 +549,19 @@ pub fn forget(id: i32) {
 /// local collision guard. A missing or exhausted partial route never authorizes motion.
 pub fn waypoint(world: World<'_>, mob: Entity<'_>, at: Point, target: Point, swarm: bool) -> Point {
     route_waypoint(world, mob, at, target, swarm, false)
+}
+
+/// A completed partial route that has exhausted its waypoints is not a successful
+/// arrival. Pending searches are deliberately not considered failed.
+pub(crate) fn exhausted(id: i32, target: Point) -> bool {
+    let planner = PLANNER.lock().unwrap_or_else(PoisonError::into_inner);
+    planner.requests.get(&id).is_some_and(|r| {
+        distance(r.target, target) <= 4.0
+            && r.search.is_none()
+            && r.route
+                .as_ref()
+                .is_some_and(|p| !p.reached && p.points.is_empty())
+    })
 }
 
 /// Water routes use the same bounded search queue, but never cross a dry route cell.

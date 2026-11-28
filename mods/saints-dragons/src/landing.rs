@@ -1,5 +1,5 @@
 //! DragonLandingSites and FlightLandingMotion, shared by autonomous and pack flight.
-use crate::flight::{add, cell, clear_body, length_squared, offset};
+use crate::flight::{add, cell, length_squared, offset};
 use moddedmc_api::{
     Pos,
     abi::heightmap,
@@ -36,13 +36,16 @@ pub fn forget(id: i32) {
 
 fn valid(
     world: World<'_>,
+    mob: Entity<'_>,
     body: EntityBody,
     at: Point,
     site: Point,
     water_allowed: bool,
 ) -> Option<bool> {
     let translation = offset(site, at);
-    if !(0..=3).all(|y| clear_body(world, body, add(translation, [0.0, y as f64, 0.0]))) {
+    if !(0..=3).all(|y| {
+        crate::flight_route::box_clear(world, mob, body, at, add(translation, [0.0, y as f64, 0.0]))
+    }) {
         return None;
     }
     let min = cell(add(body.min, add(translation, [0.05, -0.05, 0.05])));
@@ -83,6 +86,7 @@ fn valid(
 
 fn site(
     world: World<'_>,
+    mob: Entity<'_>,
     body: EntityBody,
     at: Point,
     anchor: Point,
@@ -109,7 +113,7 @@ fn site(
             continue;
         }
         let point = [col.x as f64 + 0.5, height as f64, col.z as f64 + 0.5];
-        return valid(world, body, at, point, water).map(|is_water| (point, is_water));
+        return valid(world, mob, body, at, point, water).map(|is_water| (point, is_water));
     }
     None
 }
@@ -130,7 +134,7 @@ fn sample(index: usize) -> Option<(f64, f64)> {
 }
 
 /// Search a few loaded columns per tick. Ordinary landing prefers dry support.
-fn choose(
+pub(crate) fn choose(
     world: World<'_>,
     mob: Entity<'_>,
     v: EntityView,
@@ -157,7 +161,7 @@ fn choose(
     }
     s.touched = now;
     if let Some(point) = s.selected {
-        if !now.is_multiple_of(20) || valid(world, body, v.position, point, water).is_some() {
+        if !now.is_multiple_of(20) || valid(world, mob, body, v.position, point, water).is_some() {
             return Some(point);
         }
         *s = Search {
@@ -176,7 +180,7 @@ fn choose(
             return s.selected;
         };
         s.sample += 1;
-        if let Some((point, is_water)) = site(world, body, v.position, anchor, x, z, water) {
+        if let Some((point, is_water)) = site(world, mob, body, v.position, anchor, x, z, water) {
             let delta = offset(point, anchor);
             let score = (delta[0].hypot(delta[2]) - separation).abs() * 2.0
                 + length_squared(offset(point, v.position)).sqrt() * 0.1;
@@ -230,7 +234,15 @@ pub fn motion(
     let delta = offset(point, v.position);
     if (-TOUCHDOWN_HEIGHT..=0.1).contains(&delta[1]) && delta[0].hypot(delta[2]) <= 1.0 {
         mob.reset_fall_distance();
-        return touchdown_velocity(v.motion, delta, speed);
+        let velocity = touchdown_velocity(v.motion, delta, speed);
+        // Check the descent to the support plane, allowing the final contact with
+        // the floor itself so the native physics can establish on_ground.
+        let checked = [velocity[0], velocity[1].max(delta[1].min(0.0)), velocity[2]];
+        return if crate::flight_route::motion_clear(world, mob, body, v.position, checked) {
+            velocity
+        } else {
+            [0.0; 3]
+        };
     }
     let approach = add(point, [0.0, TOUCHDOWN_HEIGHT, 0.0]);
     let waypoint = crate::flight_route::waypoint(world, mob, v.position, approach, false);
@@ -241,7 +253,7 @@ pub fn motion(
         d[1].clamp(-0.42, 0.45),
         d[2] / norm * speed,
     ];
-    if clear_body(world, body, step) {
+    if crate::flight_route::motion_clear(world, mob, body, v.position, step) {
         step
     } else {
         crate::flight_route::blocked(mob.id());

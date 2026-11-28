@@ -19,6 +19,7 @@ pub(super) struct Course {
     next_chase: u64,
     was_busy: bool,
     last_seen: Option<air::Point>,
+    grounded_since: Option<u64>,
 }
 
 impl Course {
@@ -41,21 +42,30 @@ impl Course {
         abilities: &mut Abilities,
     ) -> bool {
         let wet = air::water(world, view.position);
-        let target_air = ENTITIES
+        let target_view = ENTITIES
             .get()
-            .and_then(|e| {
-                e.with_entity(world, id, |t| {
-                    t.view()
-                        .is_some_and(|v| !v.on_ground && !air::water(world, v.position))
-                })
-            })
-            .unwrap_or(false);
+            .and_then(|e| e.with_entity(world, id, |t| t.view()))
+            .flatten();
+        let anchor = target_view.map(|v| air::movement_view(world, id, v));
+        let mut feet = anchor.map_or(feet, |a| a.position);
+        let velocity = anchor.map_or(velocity, |a| a.motion);
+        let surface =
+            visible && crate::combat_volitans::water::anchor(world, id).is_some_and(|a| a.wet);
+        let surface_height = if surface {
+            air::surface_height(world, feet)
+        } else {
+            None
+        };
+        if surface {
+            feet[1] = surface_height.unwrap_or(view.position[1] - 6.0);
+        }
+        let target_air = target_view.is_some_and(|v| air::target_airborne(world, id, v, 2.0));
         let takeoff = view.on_ground
-            && target_air
+            && (surface || anchor.is_some_and(|v| air::target_high(world, view, v)))
             && visible
-            && feet[1] - view.position[1] > 4.5
-            && air::prefers_air(false, true, gap, false)
-            && air::fit(world, mob, view, add(view.position, [0.0, 4.0, 0.0])).is_some();
+            && !abilities.busy()
+            && air::takeoff_clear(world, mob, view)
+            && air::prefers_air(false, true, gap, false);
         if wet || (view.on_ground && !takeoff) {
             if self.active() {
                 air::stop(mob);
@@ -88,6 +98,20 @@ impl Course {
             self.was_busy = false;
             self.next_chase = now + 8;
         }
+        if visible && !target_air && !surface && !takeoff {
+            let since = *self.grounded_since.get_or_insert(now);
+            if now.saturating_sub(since) >= 30 {
+                let separation = mob
+                    .body()
+                    .map_or(5.0, |b| ((b.max[0] - b.min[0]) * 0.5 + 3.0).max(5.0));
+                if crate::landing::choose(world, mob, view, feet, separation).is_some() {
+                    air::land(world, mob, view, feet, 0.45);
+                    return true;
+                }
+            }
+        } else {
+            self.grounded_since = None;
+        }
         if takeoff {
             air::steer(
                 world,
@@ -109,7 +133,6 @@ impl Course {
             air::forward(view.yaw),
             air::horizontal(delta, air::forward(view.yaw)),
         );
-        let surface = air::water(world, feet);
         let bomb = surface && now >= self.next_bomb;
         if bomb {
             self.next_bomb = now + 100;
@@ -140,7 +163,12 @@ impl Course {
                 return true;
             }
         }
-        let (dest, speed) = if visible && gap <= 5.75 {
+        let (dest, speed) = if surface {
+            (
+                air::surface_lane(world, mob, view, feet, 12.0, 6.0, 1.0).unwrap_or(view.position),
+                0.7,
+            )
+        } else if visible && gap <= 5.75 {
             (air::melee(view, feet), 1.2 * 0.60)
         } else if visible && air::dive(view, feet) {
             (
