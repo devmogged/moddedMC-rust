@@ -295,6 +295,8 @@ wait 0.5
 expect following entity data: \[I;
 # The original entity is loaded in the source dimension. Recall it into a cleared
 # destination room, then verify it is absent from the source and recall it back.
+# distance=0.. scopes the absence checks to the current dimension without
+# imposing a maximum distance. Match the count-less absence reply specifically.
 cmd execute in minecraft:the_nether run forceload add 512 512
 wait 3
 cmd execute in minecraft:the_nether run fill 512 110 512 519 110 519 minecraft:quartz_block
@@ -305,12 +307,12 @@ cmd execute in minecraft:the_nether run tp tester 515.5 111 515.5
 wait 3
 bot use-item main
 await-cmd 10 Test passed && execute in minecraft:the_nether if entity @e[tag=ivy_probe,x=515.5,y=111,z=515.5,distance=..3]
-await-cmd 10 Test passed && execute in minecraft:overworld unless entity @e[tag=ivy_probe]
+await-cmd 10 Test passed$ && execute in minecraft:overworld unless entity @e[tag=ivy_probe,distance=0..]
 cmd execute in minecraft:overworld run tp tester 1035.5 224 1035.5
 wait 3
 bot use-item main
 await-cmd 10 Test passed && execute in minecraft:overworld if entity @e[tag=ivy_probe,x=1035.5,y=224,z=1035.5,distance=..3]
-await-cmd 10 Test passed && execute in minecraft:the_nether unless entity @e[tag=ivy_probe]
+await-cmd 10 Test passed$ && execute in minecraft:the_nether unless entity @e[tag=ivy_probe,distance=0..]
 bot quit
 botstart visitor
 wait 3
