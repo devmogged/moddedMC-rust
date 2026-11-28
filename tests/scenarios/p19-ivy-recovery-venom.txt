@@ -380,6 +380,8 @@ wait 0.5
 bot expect slot 9 minecraft:milk_bucket 1
 wait 0.5
 expect expect inventory ok slot 9 milk_bucket 1
+bot expect slot 10 saintsdragons:arrow_of_venom 2
+await 5 expect inventory ok slot 10 .*arrow_of_venom 2
 bot inventory-close
 cmd data merge entity @e[tag=ivy_probe,limit=1] {NoAI:0b,Health:30f}
 # Milk removes harmful effects, not beneficial effects.
@@ -401,6 +403,7 @@ expect expect inventory ok slot 36 name_tag 1
 cmd execute unless entity @e[tag=ivy_probe,name=NotIvy]
 await 5 ^Test passed
 # A distant hostile pressure target triggers the venom throw at tick 6/14.
+cmd tp @e[tag=ivy_probe,limit=1] 1027.5 224 1026.5
 cmd summon minecraft:pillager 1035.5 224 1026.5 {NoAI:1b,Tags:["ivy_venom_target"]}
 cmd attribute @e[tag=ivy_venom_target,limit=1] minecraft:max_health base set 40
 cmd data merge entity @e[tag=ivy_venom_target,limit=1] {Health:40f}

@@ -411,7 +411,7 @@ unsafe fn spawn_projectile_inner(
     // SAFETY: the projectile kind is borrowed for this call.
     let name = unsafe { kind.str() };
     let name = name.strip_prefix("minecraft:").unwrap_or(name);
-    if controlled && !matches!(name, "fireball" | "snowball") {
+    if controlled && !matches!(name, "fireball" | "snowball" | "arrow") {
         return -1;
     }
     if !matches!(

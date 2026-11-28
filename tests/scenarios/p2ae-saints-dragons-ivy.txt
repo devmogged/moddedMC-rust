@@ -257,13 +257,8 @@ expect \[bot\] dialog: .*Ivy the Merchant
 bot click saintsdragons:ivy/56/0
 wait 0.5
 expect \[bot\] dialog: .*Ivy the Merchant
-wait 1
-cmd data get entity tester Inventory[{id:"saintsdragons:ivy_octopus_plushie"}].id
-wait 0.5
-expect following entity data: "saintsdragons:ivy_octopus_plushie"
-cmd data get entity tester Inventory[{id:"saintsdragons:ivy_octopus_plushie"}].components."minecraft:custom_data".BoundIvyUUID
-wait 0.5
-expect following entity data: \[I;
+await-cmd 5 following entity data: "saintsdragons:ivy_octopus_plushie" && data get entity tester Inventory[{id:"saintsdragons:ivy_octopus_plushie"}].id
+await-cmd 5 following entity data: \[I; && data get entity tester Inventory[{id:"saintsdragons:ivy_octopus_plushie"}].components."minecraft:custom_data".BoundIvyUUID
 bot quit
 stop
 start
