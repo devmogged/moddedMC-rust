@@ -142,10 +142,14 @@ pub fn register(
 }
 
 fn adjacent(content: Content, world: World<'_>, pos: Pos) -> [Option<u8>; 6] {
+    adjacent_states(world, pos).map(|s| mask(content, s))
+}
+
+fn adjacent_states(world: World<'_>, pos: Pos) -> [u32; 6] {
     let positions = std::array::from_fn::<_, 6, _>(|i| neighbor(pos, i));
     let mut states = [content::UNLOADED_STATE; 6];
     world.read(&positions, &mut states);
-    states.map(|s| mask(content, s))
+    states
 }
 
 fn compute(neighbors: [Option<u8>; 6], placed_face: Option<u8>) -> u8 {
@@ -179,23 +183,74 @@ pub fn place(content: Content, context: Placement<'_>) -> Option<u32> {
         content,
         compute(
             adjacent(content, context.world, context.position),
-            Some(context.face),
+            // Pumpkin's placement_target supplies the face toward the
+            // clicked support, opposite to Java's clicked-face convention.
+            Some(context.face ^ 1),
         ),
     )
+}
+
+// Vanilla notifies the old neighbor synchronously after placement. The host
+// queues notifications instead; propagate the newly placed arm before running
+// any reciprocal recomputation, which could otherwise erase the initial arm.
+pub fn placed(content: Content, world: World<'_>, event: &ContentEvent) {
+    if event.reason != content::STATE_CHANGED || is_post(content, event.previous) {
+        return;
+    }
+    let Some(placed_mask) = mask(content, event.state) else {
+        return;
+    };
+    let mut actual = [content::UNLOADED_STATE];
+    if !world.read(&[event.position], &mut actual) || actual[0] != event.state {
+        return;
+    }
+    for (i, s) in adjacent_states(world, event.position)
+        .into_iter()
+        .enumerate()
+        .skip(2)
+    {
+        if placed_mask & (1 << i) == 0 {
+            continue;
+        }
+        let Some(peer) = mask(content, s) else {
+            continue;
+        };
+        let Some(next) = state(content, peer | (1 << (i ^ 1))) else {
+            continue;
+        };
+        if next != s {
+            world.write(&[BlockUpdate {
+                position: neighbor(event.position, i),
+                state: next,
+                flags: content::UPDATE_ALL,
+            }]);
+        }
+    }
 }
 
 pub fn update(content: Content, world: World<'_>, event: &ContentEvent) {
     if !matches!(event.reason, content::NEIGHBOR_CHANGED | content::LOADED) {
         return;
     }
-    let mut current = [content::UNLOADED_STATE];
-    if !world.read(&[event.position], &mut current) || !is_post(content, current[0]) {
+    if !is_post(content, event.state) {
         return;
     }
-    let Some(next) = state(
-        content,
-        compute(adjacent(content, world, event.position), None),
-    ) else {
+    let mut current = [content::UNLOADED_STATE];
+    if !world.read(&[event.position], &mut current) {
+        return;
+    }
+    let Some(previous) = mask(content, current[0]) else {
+        return;
+    };
+    let adjacent = adjacent_states(world, event.position);
+    let mut next_mask = compute(adjacent.map(|s| mask(content, s)), None);
+    // An unloaded neighbor is unknown, not air. Preserve that saved arm/cap.
+    for (i, s) in adjacent.into_iter().enumerate() {
+        if s == content::UNLOADED_STATE {
+            next_mask = (next_mask & !(1 << i)) | (previous & (1 << i));
+        }
+    }
+    let Some(next) = state(content, next_mask) else {
         return;
     };
     if next != current[0] {
@@ -214,17 +269,33 @@ pub fn wrench(content: Content, world: World<'_>, pos: Pos, current: u32, face: 
     let Some(m) = mask(content, current) else {
         return false;
     };
-    if adjacent(content, world, pos)[usize::from(face)].is_none() {
+    let Some(peer) = adjacent(content, world, pos)[usize::from(face)] else {
         return false;
-    }
+    };
     let Some(next) = state(content, m ^ (1 << face)) else {
         return false;
     };
-    world.write(&[BlockUpdate {
-        position: pos,
-        state: next,
-        flags: content::UPDATE_ALL,
-    }]) == 1
+    let reciprocal = 1 << (face ^ 1);
+    let peer_mask = if m & (1 << face) == 0 {
+        peer | reciprocal
+    } else {
+        peer & !reciprocal
+    };
+    let Some(peer_next) = state(content, peer_mask) else {
+        return false;
+    };
+    world.write(&[
+        BlockUpdate {
+            position: pos,
+            state: next,
+            flags: content::UPDATE_ALL,
+        },
+        BlockUpdate {
+            position: neighbor(pos, usize::from(face)),
+            state: peer_next,
+            flags: content::UPDATE_ALL,
+        },
+    ]) == 2
 }
 
 #[cfg(test)]

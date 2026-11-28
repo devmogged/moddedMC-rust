@@ -18,12 +18,12 @@ wait 0.5
 expect Test passed
 # Single-mod resource pack maps the unlit and lit_15 models to these
 # exact stock wire states (custom properties aren't accepted by /execute).
-bot expect block 2380 100 2382 minecraft:note_block[instrument=harp,note=12,powered=true]
+bot expect block 2380 100 2382 minecraft:note_block[instrument=basedrum,note=21,powered=true]
 wait 0.5
 expect ^\[bot\] expect block ok
 cmd data merge block 2380 100 2382 {energy:10000L,ScrollValue:15}
 wait 1
-bot expect block 2380 100 2382 minecraft:note_block[instrument=harp,note=15,powered=true]
+bot expect block 2380 100 2382 minecraft:note_block[instrument=basedrum,note=24,powered=true]
 wait 0.5
 expect ^\[bot\] expect block ok
 cmd save-all flush
@@ -32,12 +32,12 @@ start
 botstart tester
 wait 3
 expect \[bot\] joined as tester
-bot expect block 2380 100 2382 minecraft:note_block[instrument=harp,note=15,powered=true]
+bot expect block 2380 100 2382 minecraft:note_block[instrument=basedrum,note=24,powered=true]
 wait 0.5
 expect ^\[bot\] expect block ok
 cmd data merge block 2380 100 2382 {energy:25L,ScrollValue:15}
 wait 1
-bot expect block 2380 100 2382 minecraft:note_block[instrument=harp,note=12,powered=true]
+bot expect block 2380 100 2382 minecraft:note_block[instrument=basedrum,note=21,powered=true]
 wait 0.5
 expect ^\[bot\] expect block ok
 cmd data get block 2380 100 2382 energy

@@ -20,6 +20,13 @@ expect Test passed
 cmd execute if block 2390 101 2390 create_new_age:lamp_post
 wait 0.5
 expect Test passed
+# Generated single-mod pack: native_1 and native_2, bottom and top cap.
+bot expect block 2390 100 2390 minecraft:note_block[instrument=harp,note=14,powered=true]
+wait 0.5
+expect ^\[bot\] expect block ok
+bot expect block 2390 101 2390 minecraft:note_block[instrument=harp,note=15,powered=true]
+wait 0.5
+expect ^\[bot\] expect block ok
 cmd item replace entity tester hotbar.0 with create_new_age:lamp_post 1
 wait 0.5
 bot hotbar 0
@@ -28,6 +35,13 @@ wait 1
 cmd execute if block 2391 100 2390 create_new_age:lamp_post
 wait 0.5
 expect Test passed
+# native_32 (east arm) and native_18 (west arm, top cap).
+bot expect block 2390 100 2390 minecraft:note_block[instrument=basedrum,note=5,powered=true]
+wait 0.5
+expect ^\[bot\] expect block ok
+bot expect block 2391 100 2390 minecraft:note_block[instrument=harp,note=23,powered=true]
+wait 0.5
+expect ^\[bot\] expect block ok
 cmd save-all flush
 stop
 start
@@ -37,9 +51,21 @@ expect \[bot\] joined as tester
 cmd execute if block 2391 100 2390 create_new_age:lamp_post
 wait 0.5
 expect Test passed
+bot expect block 2390 100 2390 minecraft:note_block[instrument=basedrum,note=5,powered=true]
+wait 0.5
+expect ^\[bot\] expect block ok
+bot expect block 2391 100 2390 minecraft:note_block[instrument=harp,note=23,powered=true]
+wait 0.5
+expect ^\[bot\] expect block ok
 cmd setblock 2390 101 2390 minecraft:air
 wait 1
+bot expect block 2390 100 2390 minecraft:note_block[instrument=basedrum,note=6,powered=true]
+wait 0.5
+expect ^\[bot\] expect block ok
 cmd setblock 2391 100 2390 minecraft:air
 wait 1
+bot expect block 2390 100 2390 minecraft:note_block[instrument=harp,note=12,powered=true]
+wait 0.5
+expect ^\[bot\] expect block ok
 reject (?i)panicked|trapped|ERROR
 stop

@@ -807,6 +807,9 @@ fn replaced(world: World<'_>, event: &ContentEvent) {
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     if let Some(content) = CONTENT.get().copied() {
         for event in events {
+            crate::lamp_post::placed(content, world, event);
+        }
+        for event in events {
             crate::lamp_post::update(content, world, event);
         }
     }
