@@ -1,3 +1,4 @@
+# -Seed 1795361487271673647
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 start
 botstart tester
@@ -21,8 +22,7 @@ cmd tp @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cinderv
 cmd item replace entity tester weapon.offhand with saintsdragons:creative_dragon_tame_meal
 wait 0.5
 bot use-entity ravager 1025.5 100 1025.5 off
-wait 0.5
-expect Dragon tamed\.
+await 15 Dragon tamed\.
 cmd item replace entity tester weapon.offhand with minecraft:air
 cmd item replace entity tester weapon.mainhand with minecraft:saddle
 cmd gamemode survival tester
@@ -32,21 +32,22 @@ wait 0.5
 bot use-entity ravager 1025.5 100 1025.5 main
 wait 0.75
 bot expect riding ravager
-wait 0.5
-expect \[bot\] expect riding ok ravager
+await 15 \[bot\] expect riding ok ravager
 # A target starts in the slash acquisition area, and the reported bone is
 # deliberately on the opposite side from the neutral grab anchor.
 cmd data merge entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] {NoAI:0b,OnGround:1b}
-cmd summon minecraft:husk 1023.9 100 1030.75 {PersistenceRequired:1b,attributes:[{id:"minecraft:movement_speed",base:0.0d}]}
+bot look 0 0
+await 15 \[bot\] did: look 0 0
+cmd summon minecraft:husk 1023.9 100 1030.75 {Tags:["slash_grab_probe"],PersistenceRequired:1b,attributes:[{id:"minecraft:movement_speed",base:0.0d}]}
+await 15 Summoned new Husk
 bot action saintsdragons:toggle_melee pressed
-wait 0.2
+await 15 \[bot\] did: action saintsdragons:toggle_melee pressed
 bot action moddedmc:mounted_attack pressed
 bot rig-bone automountBoneRight 1030.5 102 1028.5 60
-wait 1.4
+# Poll throughout the grab window; the target is released after tick 26.
+await-cmd 15 Test passed && execute positioned 1030.5 102 1028.5 if entity @e[tag=slash_grab_probe,distance=..2.5]
 cmd cindervane find 1025 100 1025
 await 15 attack=slash-grab
-cmd data get entity @e[type=minecraft:husk,limit=1] Pos
-await-cmd 15 Test passed && execute positioned 1030.5 102 1028.5 if entity @e[type=minecraft:husk,distance=..2.5]
 # The ordinary mount remains attached throughout the grab.
 bot expect riding ravager
 await 15 \[bot\] expect riding ok ravager
