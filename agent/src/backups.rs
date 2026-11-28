@@ -7,7 +7,10 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashSet},
     io::{Read, Write},
     path::{Component, Path, PathBuf},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -43,6 +46,9 @@ const MAX_KEEP: u32 = 1000;
 /// Taking and restoring snapshots read and add blobs; garbage collection removes the ones no
 /// manifest names yet, so it must not run while a snapshot is half written.
 static STORE: RwLock<()> = RwLock::const_new(());
+static TEMP_ID: AtomicU64 = AtomicU64::new(0);
+/// Serializes the final existence check and rename, not compression or writing.
+static PUBLISH: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// Servers with a backup or restore in progress.
 static BUSY: std::sync::Mutex<BTreeSet<String>> = std::sync::Mutex::new(BTreeSet::new());
 
@@ -190,6 +196,10 @@ fn walk(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
 /// Writes a blob unless the store has it; returns the compressed bytes written.
 fn store_chunk(hash: &str, data: &[u8]) -> std::io::Result<u64> {
     let path = blob_path(hash);
+    store_chunk_at(&path, data)
+}
+
+fn store_chunk_at(path: &Path, data: &[u8]) -> std::io::Result<u64> {
     if path.exists() {
         return Ok(0);
     }
@@ -197,10 +207,38 @@ fn store_chunk(hash: &str, data: &[u8]) -> std::io::Result<u64> {
         std::fs::create_dir_all(parent)?;
     }
     let compressed = zstd::bulk::compress(data, ZSTD_LEVEL)?;
-    let partial = path.with_extension("partial");
-    std::fs::write(&partial, &compressed)?;
-    std::fs::rename(&partial, &path)?;
-    Ok(compressed.len() as u64)
+    let (partial, mut file) = loop {
+        let partial = path.with_extension(format!(
+            "{}-{}.partial",
+            std::process::id(),
+            TEMP_ID.fetch_add(1, Ordering::Relaxed)
+        ));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&partial)
+        {
+            Ok(file) => break (partial, file),
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(err) => return Err(err),
+        }
+    };
+    let written = file.write_all(&compressed);
+    drop(file);
+    let result = written.and_then(|()| {
+        let _publish = PUBLISH
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if path.try_exists()? {
+            return Ok(0);
+        }
+        std::fs::rename(&partial, path)?;
+        Ok(compressed.len() as u64)
+    });
+    if partial.exists() {
+        std::fs::remove_file(&partial)?;
+    }
+    result
 }
 
 fn now() -> u64 {
@@ -644,5 +682,47 @@ pub async fn run_schedules(app: Arc<App>) {
                 Err(err) => warn!("{name}: retention: {err}"),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_dir() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "agent-backups-{}-{}",
+            std::process::id(),
+            TEMP_ID.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn concurrent_chunk_writers_publish_once() {
+        let dir = test_dir();
+        let path = dir.join("chunk.zst");
+        let data = vec![42; MAX_CHUNK];
+        let barrier = std::sync::Barrier::new(8);
+        let written: u64 = std::thread::scope(|scope| {
+            let writers: Vec<_> = (0..8)
+                .map(|_| {
+                    scope.spawn(|| {
+                        barrier.wait();
+                        store_chunk_at(&path, &data).unwrap()
+                    })
+                })
+                .collect();
+            writers.into_iter().map(|w| w.join().unwrap()).sum()
+        });
+        let compressed = std::fs::read(&path).unwrap();
+        assert_eq!(written, compressed.len() as u64);
+        assert_eq!(
+            zstd::bulk::decompress(&compressed, MAX_CHUNK).unwrap(),
+            data
+        );
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }
