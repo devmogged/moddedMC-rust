@@ -1,4 +1,6 @@
 //! Cindervane retaliation, attack selection and navigation.
+pub(crate) mod air;
+mod cinder_air;
 
 use std::{
     collections::HashMap,
@@ -54,6 +56,7 @@ struct Combat {
     slash_mode: bool,
     flex_until: u64,
     flex_cooldown: u64,
+    air: cinder_air::Course,
 }
 
 // shortcut: per-mob entries stay until the server stops, like ai.rs's.
@@ -322,6 +325,10 @@ pub fn ground_combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         goal_phase::STOP => {
+            let flying = with_combat(mob, |c| std::mem::take(&mut c.air).active());
+            if flying {
+                air::stop(mob);
+            }
             let mut attacks = with_combat(mob, |c| std::mem::take(&mut c.abilities));
             if !attacks.rider_attack() {
                 attacks.cancel(world, mob);
@@ -356,6 +363,9 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
             c.abilities = attacks;
         });
         ai.stop(mob);
+        if with_combat(mob, |c| c.air.active()) {
+            air::hold(mob);
+        }
         return;
     }
     with_combat(mob, |c| c.abilities = attacks);
@@ -389,6 +399,29 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
     let visible = world
         .raycast(origin, center, Some(mob.id()))
         .is_some_and(|(block, _)| block.is_none());
+    if let Some(view) = mob.view() {
+        let mut course = with_combat(mob, |c| std::mem::take(&mut c.air));
+        let mut abilities = with_combat(mob, |c| std::mem::take(&mut c.abilities));
+        let handled = course.tick(
+            world,
+            mob,
+            view,
+            target,
+            at,
+            center,
+            motion,
+            gap,
+            visible,
+            &mut abilities,
+        );
+        with_combat(mob, |c| {
+            c.air = course;
+            c.abilities = abilities;
+        });
+        if handled {
+            return;
+        }
+    }
     let target_speed = motion[0].hypot(motion[2]);
     let horizontal = dx.hypot(dz);
     let away_speed = if horizontal > 1e-3 {

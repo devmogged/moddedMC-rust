@@ -227,6 +227,101 @@ impl Abilities {
         true
     }
 
+    pub(crate) fn air_fire(&mut self, now: u64, gap: f64, visible: bool, wet: bool) -> bool {
+        if self.rider_fire.is_some() {
+            return false;
+        }
+        if self.fire_active() {
+            let age = 160 - self.fire_until.saturating_sub(now).min(160);
+            if wet || (!self.busy() && age >= 60 && (gap > 11.0 || !visible)) {
+                self.fire_until = 0;
+            }
+            return false;
+        }
+        if wet || gap > 3.5 || self.busy() || now < self.cadence || now < self.fire_cooldown {
+            return false;
+        }
+        self.fire_until = now + 160;
+        self.fire_cooldown = now + 240;
+        self.cadence = now + 10;
+        true
+    }
+
+    pub(crate) fn air_attack(
+        &mut self,
+        now: u64,
+        target: i32,
+        gap: f64,
+        facing: bool,
+        prey: bool,
+        bomb: bool,
+    ) -> bool {
+        if self.busy() || now < self.cadence || !facing {
+            return false;
+        }
+        let choices = if bomb {
+            [(Attack::MagmaVolley, 100.0), (Attack::Bite, 0.0)]
+        } else {
+            [
+                (
+                    Attack::DoubleBite,
+                    if !prey && gap <= 5.25 {
+                        92.0 + (5.25 - gap) * 6.0
+                    } else {
+                        0.0
+                    },
+                ),
+                (
+                    Attack::Bite,
+                    if gap <= 5.75 {
+                        58.0 + (5.75 - gap) * 3.0
+                    } else {
+                        0.0
+                    },
+                ),
+            ]
+        };
+        let Some((kind, index, _)) = choices
+            .into_iter()
+            .filter_map(|(kind, score)| {
+                let index = ATTACKS.iter().position(|&a| a == kind)?;
+                if score <= 0.0 || now < self.cooldown[index] {
+                    return None;
+                }
+                let penalty = if self.last == Some(kind) {
+                    26.0
+                } else if self.previous == Some(kind) {
+                    10.0
+                } else {
+                    0.0
+                };
+                Some((
+                    kind,
+                    index,
+                    score - penalty + (crate::ai::random(10000) as f64 / 10000.0 - 0.5) * 4.0,
+                ))
+            })
+            .max_by(|a, b| a.2.total_cmp(&b.2))
+        else {
+            return false;
+        };
+        let (_, cadence, cooldown) = kind.timers();
+        self.running = Some(Running {
+            kind,
+            target,
+            strike_target: None,
+            start: now,
+            held: false,
+            rider: None,
+            first_hits: Vec::new(),
+        });
+        self.cadence = now + cadence;
+        self.cooldown[index] = now + cooldown;
+        self.previous = self.last;
+        self.last = Some(kind);
+        true
+    }
+
     pub fn cancel(&mut self, world: World<'_>, mob: Entity<'_>) {
         if let Some(action) = self.running.take()
             && action.held

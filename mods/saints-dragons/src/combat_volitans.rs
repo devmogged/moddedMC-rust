@@ -27,6 +27,7 @@ use std::{
 pub const TARGET: u64 = 130;
 pub const COMBAT: u64 = 131;
 const KEY: &str = "saintsdragons:volitans_combat";
+mod air;
 mod water;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,6 +159,7 @@ struct Runtime {
     opener_used: bool,
     water: water::Course,
     water_entry: water::Entry,
+    air: air::Course,
     reactive_ready: u64,
     rider: RiderRuntime,
 }
@@ -683,7 +685,7 @@ fn start(
         Attack::Breath => (57 + crate::ai::random(41), 16, 20, 20, "breath_start", 2.0),
         Attack::Orb => (
             26 + crate::ai::random(8) + if m == Medium::Air { 2 } else { 0 },
-            16,
+            if m == Medium::Air { 14 } else { 16 },
             if m == Medium::Air { 120 } else { 110 },
             90,
             "poison_ball_ready",
@@ -691,7 +693,7 @@ fn start(
         ),
         Attack::Roar => (
             if m == Medium::Ground { 64 } else { 33 },
-            24,
+            if m == Medium::Air { 12 } else { 24 },
             if m == Medium::Air { 140 } else { 200 },
             120,
             if m == Medium::Ground {
@@ -856,6 +858,8 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     || with_runtime(mob, |s| s.action.is_some() || s.rider.dash.is_some()))
         }
         goal_phase::STOP => {
+            let mut course = with_runtime(mob, |s| std::mem::take(&mut s.air));
+            course.reset(mob);
             with_runtime(mob, |s| s.water = water::Course::default());
             with_runtime(mob, |s| s.water_entry = water::Entry::default());
             if let Some(action) = with_runtime(mob, |s| s.action.take()) {
@@ -892,7 +896,7 @@ fn tick_combat(
     let Some(ai) = MOB_AI.get() else {
         return;
     };
-    let m = medium(world, view);
+    let mut m = medium(world, view);
     if rt.rider.dash.is_some() && rt.action.is_none() {
         ai.stop(mob);
         return;
@@ -908,6 +912,14 @@ fn tick_combat(
     }
     if !exiting && m != Medium::Water {
         rt.water = water::Course::default();
+    }
+    if !exiting
+        && m == Medium::Ground
+        && rt.action.is_none()
+        && target
+            .is_some_and(|(_, (v, _, center, _))| air::can_takeoff(world, mob, view, v, center))
+    {
+        m = Medium::Air;
     }
     let observation = target
         .and_then(|(id, _)| {
@@ -929,8 +941,17 @@ fn tick_combat(
             rt.opener_used = false;
         }
         ai.look_at(mob, center);
-        face(mob, v.position, view);
+        if m != Medium::Air {
+            face(mob, v.position, view);
+        }
     }
+    if m == Medium::Air && !exiting {
+        let mut course = std::mem::take(&mut rt.air);
+        course.tick(world, mob, rt, view, target, gap, expectation);
+        rt.air = course;
+        return;
+    }
+    rt.air.reset(mob);
     if let Some(mut action) = rt.action.take() {
         if m == Medium::Water && action.kind.melee() {
             rt.water.hold_melee();
