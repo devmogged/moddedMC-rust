@@ -584,7 +584,7 @@ impl Rig {
         steering: &Steering,
         mounted: bool,
         wet: bool,
-    ) -> Option<Vec<MultipartRegion>> {
+    ) -> Option<(Vec<MultipartRegion>, Option<Vec3>)> {
         let mut pose: Vec<_> = self.bones.iter().map(|b| [b.rotation, ZERO, ONE]).collect();
         self.animate(&mut pose, base.0, base.1)?;
         let mut skyfall = false;
@@ -609,7 +609,12 @@ impl Rig {
                 bone.pivot, pose[i][0], pose[i][1], pose[i][2],
             )));
         }
-        self.regions
+        let mouth = self
+            .indices
+            .get("fireBone")
+            .map(|&i| transforms[i].point(self.bones[i].pivot));
+        let regions = self
+            .regions
             .iter()
             .map(|(damage, bones)| {
                 let mut min = [f64::INFINITY; 3];
@@ -631,7 +636,8 @@ impl Rig {
                         damage_multiplier: *damage,
                     })
             })
-            .collect()
+            .collect::<Option<Vec<_>>>()?;
+        Some((regions, mouth))
     }
 
     fn steer(
@@ -1220,6 +1226,7 @@ struct ControllerState {
     bulldoze: bool,
     grounded: bool,
     steering: Steering,
+    mouth: Option<Vec3>,
     seen: u64,
 }
 
@@ -1320,6 +1327,18 @@ struct State {
 
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| Mutex::new(State::default()));
 
+/// Last evaluated collision pose's mouth, relative to the current entity position.
+pub(crate) fn fire_origin(world: World<'_>, mob: Entity<'_>) -> Option<Vec3> {
+    let view = mob.view()?;
+    let state = STATE.lock().unwrap_or_else(PoisonError::into_inner);
+    let entry = state.clips.get(&(world.id(), mob.id()))?;
+    if crate::visuals::display_tick(world).saturating_sub(entry.seen) > 2 {
+        return None;
+    }
+    let mouth = entry.mouth?;
+    Some(std::array::from_fn(|i| view.position[i] + mouth[i]))
+}
+
 // RideableFlyingDragon.getAltitudeAboveCollisionTerrain: inspect the footprint,
 // not the heightmap column (which may contain a roof above the dragon).
 fn near_landing_terrain(world: World<'_>, mob: Entity<'_>, view: EntityView) -> bool {
@@ -1419,6 +1438,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
             controllers: std::array::from_fn(|_| Trigger::default()),
             bulldoze,
             grounded: view.on_ground,
+            mouth: None,
             seen: now,
             steering: Steering {
                 yaw: f64::from(view.body_yaw),
@@ -1497,7 +1517,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
     }
     entry.seen = now;
     let age = |start| now.saturating_sub(start) as f64 / 20.0;
-    let bounds = rig.as_ref().and_then(|rig| {
+    let evaluated = rig.as_ref().and_then(|rig| {
         rig.bounds(
             (entry.base.0, age(entry.base.1)),
             std::array::from_fn(|i| entry.controllers[i].sample(now, rig)),
@@ -1507,6 +1527,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
             wet,
         )
     });
+    entry.mouth = evaluated.as_ref().and_then(|(_, mouth)| *mouth);
+    let bounds = evaluated.map(|(bounds, _)| bounds);
     drop(state);
     if !mobs.set_multipart_regions(mob, bounds.as_deref().unwrap_or(&[])) {
         mobs.set_multipart_regions(mob, &[]);

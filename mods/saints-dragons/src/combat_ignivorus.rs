@@ -189,8 +189,54 @@ fn breath_direction(
     s: &State,
     origin: [f64; 3],
 ) -> Option<[f64; 3]> {
-    rider_aim(world, s)
-        .or_else(|| learning::predict(mob, 1.0, 2.0).map(|target| unit(sub(target, origin))))
+    let desired = rider_aim(world, s)
+        .or_else(|| learning::predict(mob, 1.0, 2.0).map(|target| unit(sub(target, origin))))?;
+    let view = mob.view()?;
+    let horizontal = desired[0].hypot(desired[2]);
+    let yaw = if horizontal < 0.0001 {
+        view.head_yaw
+    } else {
+        (-desired[0]).atan2(desired[2]).to_degrees() as f32
+    };
+    let pitch = (-desired[1]).atan2(horizontal).to_degrees() as f32;
+    let yaw_delta = (yaw - view.head_yaw + 180.0).rem_euclid(360.0) - 180.0;
+    Some(look_direction(
+        view.head_yaw + yaw_delta.clamp(-70.0, 70.0),
+        view.pitch + (pitch - view.pitch).clamp(-90.0, 90.0),
+    ))
+}
+
+fn fire_origin(world: World<'_>, mob: Entity<'_>, s: &State, at: [f64; 3], yaw: f32) -> [f64; 3] {
+    if let Some(origin) = crate::multipart::fire_origin(world, mob) {
+        return origin;
+    }
+    let view = mob.view();
+    let yaw = f64::from(view.map_or(yaw, |v| v.head_yaw)).to_radians();
+    let pitch = if view.is_some_and(|v| !v.on_ground) {
+        s.rider
+            .and_then(|id| {
+                ENTITIES
+                    .get()?
+                    .with_entity(world, id, |r| r.view().map(|v| v.pitch))?
+            })
+            .map(|p| p.clamp(-20.0, 20.0))
+    } else {
+        None
+    }
+    .unwrap_or_else(|| view.map_or(0.0, |v| v.pitch));
+    let (sp, cp) = f64::from(pitch).to_radians().sin_cos();
+    let (sy, cy) = yaw.sin_cos();
+    let (right, up, forward) = (-0.06603 / 16.0, 59.45 / 16.0, 245.05 / 16.0);
+    let pitched_up = up * cp - forward * sp;
+    let pitched_forward = up * sp + forward * cp;
+    add(
+        at,
+        [
+            right * cy - pitched_forward * sy,
+            pitched_up,
+            right * sy + pitched_forward * cy,
+        ],
+    )
 }
 fn target_at(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<([f64; 3], f64)> {
     ENTITIES.get()?.with_entity(world, id, |e| {
@@ -946,7 +992,7 @@ fn tick_attack(
             if age == 9 && s.rider.is_none() {
                 learning::release(mob);
             }
-            let origin = add(add(at, [0.0, 3.0, 0.0]), scale(f, 3.0));
+            let origin = fire_origin(world, mob, s, at, yaw);
             let direction = breath_direction(world, mob, s, origin);
             s.breath_visual_direction = None;
             s.breath_visual_tick = now();
@@ -978,7 +1024,7 @@ fn tick_attack(
             crate::pillars::magma_wave(world, mob, at, f, ((age - 10) / 6) as u32);
         }
         Attack::Fireball if age == s.charge + 15 => {
-            let origin = add(add(at, [0.0, 3.0, 0.0]), scale(f, 4.0));
+            let origin = fire_origin(world, mob, s, at, yaw);
             let direction = rider_aim(world, s).or_else(|| {
                 let target = learning::predict(mob, 0.0, 12.0)?;
                 let ticks = length(sub(target, origin)) / 5.0;
