@@ -157,7 +157,7 @@ pub fn debug_snapshot(id: i32) -> serde_json::Value {
         "track": m.track.map(|t| serde_json::json!({"position":t.at,"confidence":t.confidence,"hostile":t.hostile})),
         "attention": m.attention.map(|a| a.at),
         "disturbance": m.disturbance,
-        "projectile": m.stego_projectile.map(|(_,_,p,_)| p),
+        "projectile": m.projectile_observation.map(|(_, p, _)| p),
         "intercept": m.intercept.map(|(p,_)| p),
     })
 }
