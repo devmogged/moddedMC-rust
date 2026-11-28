@@ -61,6 +61,9 @@ pub(crate) struct Diode {
 }
 
 impl Diode {
+    pub(crate) fn inverted(self) -> bool {
+        self.inverted
+    }
     fn all(kind: Kind) -> impl Iterator<Item = Self> {
         (2..6).flat_map(move |facing| {
             (0..8).map(move |bits| Self {

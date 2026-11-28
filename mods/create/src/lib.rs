@@ -45,6 +45,7 @@ mod belt_movement;
 mod belt_tunnel;
 mod blaze_burner;
 mod brass_diodes;
+mod clipboard;
 mod brass_tunnel;
 mod chain_drive;
 mod chassis;
@@ -379,6 +380,7 @@ impl Mod for Create {
         item_vault::register(*content, registry)?;
         item_hatch::register(*content, registry)?;
         creative_crate::register(*content, registry)?;
+        clipboard::register(*content, registry)?;
         placard::register(*content, registry)?;
         nixie_tube::register(*content, registry)?;
         logistics_packager::register(*content, registry)?;
@@ -1062,6 +1064,7 @@ struct StateIds {
     hatches: HashMap<u32, item_hatch::Hatch>,
     placards: HashMap<u32, placard::Placard>,
     nixies: HashMap<u32, nixie_tube::Nixie>,
+    clipboards: HashMap<u32, clipboard::Clipboard>,
     crusher_controllers: HashMap<u32, (u8, bool)>,
     by_id: HashMap<u32, KnownState>,
     by_selector: HashMap<String, u32>,
@@ -1236,6 +1239,7 @@ fn states() -> Option<&'static StateIds> {
         logistics_chain::add_states(content, &mut ids);
         logistics_stock::add_states(content, &mut ids);
         logistics_factory::add_states(content, &mut ids);
+        clipboard::add_states(content, &mut ids);
         ids.add(content, fluids::item_drain::ID, "", None);
         chute::add_states(content, &mut ids);
         funnel::add_states(content, &mut ids);
@@ -1375,6 +1379,9 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
     }
     if let Some(&nixie) = states.nixies.get(&args.state) {
         return nixie_tube::place(args, nixie);
+    }
+    if states.clipboards.contains_key(&args.state) {
+        return clipboard::place(args, states);
     }
     if let Some(&diode) = states.brass_diodes.get(&args.state) {
         return brass_diodes::place(&args, diode);
@@ -2122,6 +2129,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             }
             kinetics.creative_crates.event(world, states, event);
             kinetics.nixies.event(states, event);
+            kinetics.clipboards.event(states, event);
             if states.switches.contains_key(&event.state)
                 || states.switches.contains_key(&event.previous)
             {
@@ -2378,6 +2386,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         item_hatch::tick(world, states, &mut kinetics.hatches);
         kinetics.creative_crates.tick(world, states, time);
         kinetics.nixies.tick(world, states);
+        kinetics.clipboards.tick(world, states);
         funnel::pull_from_depots(world, kinetics);
         depot::tick(world, kinetics);
         fan::tick(world, kinetics);
@@ -2430,6 +2439,10 @@ fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
     logistics_chain::player_placed(world, player, pos, state);
     logistics_stock::player_placed(world, player, pos, state);
     logistics_factory::player_placed(world, player, pos);
+    if states().is_some_and(|states| states.clipboards.contains_key(&state)) {
+        clipboard::player_placed(world, player, pos);
+        return;
+    }
     if states().is_some_and(|states| matches!(states.kind(state), Some(Kind::Arm(_)))) {
         arm::player_placed(world, player, pos);
     } else {
@@ -2452,6 +2465,9 @@ fn content_replaced(world: World<'_>, event: &ContentEvent) {
 fn player_will_destroy(context: &moddedmc_api::interaction::PlayerWillDestroy<'_>) {
     logistics_factory::player_will_destroy(context);
     logistics_chain::player_will_destroy(context);
+    if let Some(states) = states() {
+        clipboard::player_will_destroy(context, states);
+    }
     piston::player_will_destroy(context);
     large_water_wheel::player_will_destroy(context);
 }
@@ -2525,6 +2541,7 @@ fn extract_item(take: item_input::Take<'_>) -> Option<Vec<u8>> {
 
 fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
     match context.item {
+        clipboard::ID => clipboard::use_item(context),
         list_filter::ID => list_filter::use_item(context),
         attribute_filter::ID => attribute_filter::use_item(context),
         experience_materials::NUGGET => experience_materials::use_item(context),
@@ -2541,6 +2558,9 @@ fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
 fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
     if let Some(result) = logistics_factory::use_item_on(context) {
         return result;
+    }
+    if context.item == clipboard::ID {
+        return states().map_or(UseResult::Fail, |states| clipboard::use_on_block(context, states));
     }
     if context.item == arm::ID {
         return states().map_or(UseResult::Fail, |states| arm::select(context, states));
@@ -2651,6 +2671,12 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         return result;
     }
     if let Some(states) = states() {
+        if let Some(result) = clipboard::copy_from(context, states) {
+            return result;
+        }
+        if let Some(&state) = states.clipboards.get(&context.state) {
+            return clipboard::use_block(context, state);
+        }
         if let Some(result) = metal_ladder::use_block(context, states) {
             return result;
         }
