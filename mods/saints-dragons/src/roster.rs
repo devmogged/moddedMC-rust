@@ -303,6 +303,9 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
         mobs.on_death(registry, &kind, taming::death)?;
+        if matches!(species.name, "cindervane" | "raevyx") {
+            mobs.on_spawned(registry, &kind, crate::family::spawned)?;
+        }
         if species.name == crate::ivy::SPECIES {
             mobs.on_merchant_close(registry, &kind, crate::ivy::merchant_close)?;
         }
@@ -854,6 +857,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(species) = SPECIES.iter().find(|species| species.name == name) else {
         return false;
     };
+    crate::family::spawn_pending(world, mob, name);
     if name == "mossback" {
         crate::mossback::ambient(world, mob, view);
         return false;

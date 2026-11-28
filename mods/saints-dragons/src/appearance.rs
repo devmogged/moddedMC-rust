@@ -121,6 +121,14 @@ impl Appearance {
         appearance.save(mob);
     }
 
+    pub(crate) fn force_female(mob: Entity<'_>) {
+        let mut appearance = Self::load(mob);
+        appearance.female = true;
+        if appearance.save(mob) {
+            visuals::invalidate_appearance(mob.id());
+        }
+    }
+
     pub fn mature_with_variant(mob: Entity<'_>, variant: u8) -> bool {
         let mut appearance = Self::load(mob);
         appearance.variant = variant;

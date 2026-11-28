@@ -470,6 +470,31 @@ fn hatch(
     false
 }
 
+pub(crate) fn init_family_baby(mob: Entity<'_>, name: &str, female: bool) -> bool {
+    let (Some(species), Some(health)) = (
+        SPECIES.iter().find(|species| species.name == name),
+        MOB_HEALTH.get(),
+    ) else {
+        return false;
+    };
+    if !attributes(mob, species, true)
+        || !health.set(mob, species.juvenile.0)
+        || !save_growth(
+            mob,
+            &Growth {
+                remaining: GROW_TICKS,
+                piebald_on_maturity: false,
+                void_kissed_on_maturity: false,
+                stunted: false,
+            },
+        )
+    {
+        return false;
+    }
+    Appearance::set_female(female, mob);
+    true
+}
+
 fn init_hatchling(world: World<'_>, mob: Entity<'_>, species: &Species, egg: &Egg) -> bool {
     let (Some(health), Some(mobs)) = (MOB_HEALTH.get(), MOBS.get()) else {
         return false;

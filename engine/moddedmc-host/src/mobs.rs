@@ -83,6 +83,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     on_projectile_impact: crate::entities::on_projectile_impact,
     step_effect_projectile: crate::entities::step_effect_projectile,
     power_beam_wires: crate::beam_wires::power,
+    on_spawned,
 };
 
 unsafe extern "C" fn active_raid(raw_world: WorldRef, raw_mob: EntityRef) -> bool {
@@ -568,6 +569,7 @@ pub struct Registration {
     structure_init: Option<abi::StructureMobInitFn>,
     effect_veto: Option<abi::EffectCallback>,
     spawns: Vec<NaturalSpawn>,
+    spawned: Option<abi::MobSpawnedFn>,
     geometry: Option<Geometry>,
 }
 
@@ -754,6 +756,7 @@ unsafe extern "C" fn add_mob(reg: Reg, def: *const abi::MobDefinition) -> i32 {
         structure_init: None,
         effect_veto: None,
         spawns: Vec::new(),
+        spawned: None,
         geometry: None,
     });
     code::OK
@@ -878,7 +881,50 @@ pub fn install_natural_spawns() -> bool {
         entries: spawn_entries,
         check: spawn_check,
         create: |world, spawn, position| create(spawn.id, world, position),
+        spawned: successful_spawn,
     })
+}
+
+unsafe extern "C" fn on_spawned(reg: Reg, kind: Str, callback: abi::MobSpawnedFn) -> i32 {
+    // SAFETY: staging and the identifier are borrowed for registration.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    if mob.spawned.is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    mob.spawned = Some(callback);
+    code::OK
+}
+
+fn successful_spawn(
+    world: &Arc<World>,
+    spawn: &'static EmbedderSpawn,
+    mob: &dyn EntityBase,
+    reason: EntitySpawnReason,
+    group: u64,
+    claimed: bool,
+) -> bool {
+    let callback = types().get(spawn.id).and_then(|entry| entry.spawned);
+    let Some(callback) = callback else {
+        return false;
+    };
+    let reason = match reason {
+        EntitySpawnReason::Natural => abi::natural_spawn_reason::NATURAL,
+        EntitySpawnReason::ChunkGeneration => abi::natural_spawn_reason::CHUNK_GENERATION,
+        _ => return false,
+    };
+    // SAFETY: the world and entity reference live throughout the synchronous callback.
+    unsafe {
+        callback(
+            ptr::from_ref::<World>(world).cast(),
+            ptr::from_ref(&mob).cast(),
+            reason,
+            group,
+            claimed,
+        )
+    }
 }
 
 /// Each biome and category's mod entries, built on first use after registration.
