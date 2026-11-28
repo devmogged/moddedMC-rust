@@ -1,4 +1,5 @@
 //! Raevyx combat from 0.9.88: ground and air attacks, chain lightning and rider dive impact.
+mod air;
 pub(crate) mod learning;
 use moddedmc_api::{
     content::World,
@@ -699,6 +700,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => can_fight(mob) && target.is_some(),
         goal_phase::STOP => {
+            air::reset(mob);
             let mut state = State::load(mob);
             if state.rider.is_none() {
                 if state.active == Some(Attack::Beam) {
@@ -744,6 +746,19 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let to = observation.map_or(target.position, |o| o.center);
             let visible = clear_line(world, mob, from, to);
             let expected = learning::observe(mob, observation.filter(|_| visible), aerial);
+            let beam_ok = visible
+                && MOBS
+                    .get()
+                    .and_then(|m| {
+                        ENTITIES
+                            .get()?
+                            .with_entity(world, id, |t| m.health(t))
+                            .flatten()
+                    })
+                    .is_some_and(|(hp, max)| hp > max * 0.25);
+            let air_control = air::tick(
+                world, mob, view, id, target, to, visible, beam_ok, expected, &state,
+            );
             if let Some(attack) = state.active {
                 if attack == Attack::Beam && state.target != id {
                     clear_beam_retreat(mob, &mut state);
@@ -757,104 +772,73 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 state.save(mob);
                 return false;
             }
-            let beam_ok = visible
-                && MOBS
-                    .get()
-                    .and_then(|m| {
-                        ENTITIES
-                            .get()?
-                            .with_entity(world, id, |t| m.health(t))
-                            .flatten()
-                    })
-                    .is_some_and(|(hp, max)| hp > max * 0.25);
-            if state.decision <= 0 {
-                state.decision = 10;
-                if visible
-                    && let Some(attack) =
-                        choose_learned(&state, gap, aerial, beam_ok, random(100), expected)
-                {
-                    state.start(attack, id, dir);
-                    if attack == Attack::Beam {
-                        learning::begin(mob, view.position, aerial);
-                        state.beam_aerial = aerial;
-                        state.direction = aim(view);
-                    }
-                    if attack == Attack::Roar {
-                        state.roar_targets = nearby(world, mob, view.position, 24.0)
-                            .into_iter()
-                            .filter(|(candidate, _, _)| {
-                                *candidate == id
-                                    || ENTITIES.get().is_some_and(|e| {
-                                        e.with_entity(world, *candidate, |t| {
-                                            ai.target(t) == Some(mob.id())
-                                        })
-                                        .unwrap_or(false)
-                                    })
-                            })
-                            .map(|(id, _, _)| id)
-                            .take(6)
-                            .collect();
-                        if !state.roar_targets.contains(&id) {
-                            state.roar_targets.push(id);
-                        }
-                        state.roar_cursor = 0;
-                        state.roar_next = 6;
-                    }
-                    sound(
-                        world,
-                        mob,
-                        match attack {
-                            Attack::Bite => "bite",
-                            Attack::Gore => "horngore",
-                            Attack::Rend => "ground_rend",
-                            Attack::Beam => "lightning_beam_start",
-                            Attack::Roar => "roar",
-                            Attack::Dash => "dash",
-                        },
-                        1.3,
-                    );
-                    ai.stop(mob);
-                    turn(mob, dir, None);
-                    state.save(mob);
-                    return false;
+            let choice = match air_control {
+                air::Control::Flying(choice) => choice,
+                air::Control::Ground if state.decision <= 0 && visible => {
+                    state.decision = 10;
+                    choose_learned(&state, gap, false, beam_ok, random(100), expected)
                 }
+                air::Control::Ground => None,
+            };
+            if let Some(attack) = choice {
+                state.start(attack, id, dir);
+                if attack == Attack::Beam {
+                    let flight = matches!(air_control, air::Control::Flying(_));
+                    learning::begin(mob, view.position, flight);
+                    state.beam_aerial = flight;
+                    state.direction = if flight {
+                        unit(flight::offset(to, from))
+                    } else {
+                        aim(view)
+                    };
+                }
+                if attack == Attack::Roar {
+                    state.roar_targets = nearby(world, mob, view.position, 24.0)
+                        .into_iter()
+                        .filter(|(candidate, _, _)| {
+                            *candidate == id
+                                || ENTITIES.get().is_some_and(|e| {
+                                    e.with_entity(world, *candidate, |t| {
+                                        ai.target(t) == Some(mob.id())
+                                    })
+                                    .unwrap_or(false)
+                                })
+                        })
+                        .map(|(id, _, _)| id)
+                        .take(6)
+                        .collect();
+                    if !state.roar_targets.contains(&id) {
+                        state.roar_targets.push(id);
+                    }
+                    state.roar_cursor = 0;
+                    state.roar_next = 6;
+                }
+                sound(
+                    world,
+                    mob,
+                    match attack {
+                        Attack::Bite => "bite",
+                        Attack::Gore => "horngore",
+                        Attack::Rend => "ground_rend",
+                        Attack::Beam => "lightning_beam_start",
+                        Attack::Roar => "roar",
+                        Attack::Dash => "dash",
+                    },
+                    1.3,
+                );
+                ai.stop(mob);
+                if matches!(air_control, air::Control::Ground) {
+                    turn(mob, dir, None);
+                }
+                state.save(mob);
+                return false;
             }
             ai.look_at(mob, to);
-            if aerial {
-                // RaevyxAirCombatBehaviour.selectBeamPosition: keep the released
-                // 28-block radial spacing while a ranged attack is available.
-                let motion = if beam_ok && state.ready(Attack::Beam) && state.energy >= 0.6 {
-                    let predicted = learning::predict(mob, 3.0, 6.0).unwrap_or(to);
-                    let radial = unit([delta[0], 0.0, delta[2]]);
-                    let side = expected.air_side();
-                    let spacing = expected.air_spacing();
-                    let at = [
-                        predicted[0] - radial[0] * spacing + radial[2] * side,
-                        if target.on_ground {
-                            target.position[1] + 10.0
-                        } else {
-                            predicted[1]
-                        },
-                        predicted[2] - radial[2] * spacing - radial[0] * side,
-                    ];
-                    let d = flight::offset(at, view.position);
-                    unit(d).map(|x| x * 0.55f64.min(distance(at, view.position)))
-                } else {
-                    unit(delta).map(|x| x * 0.55)
-                };
-                // shortcut: local swept body checks until full tactical flight
-                // phases consume the asynchronous route planner.
-                let motion = if mob
-                    .body()
-                    .is_some_and(|b| flight::clear_body(world, b, motion))
-                {
-                    motion
-                } else {
-                    [0.0; 3]
-                };
-                turn(mob, dir, Some(motion));
-                mob.reset_fall_distance();
-            } else if gap > 4.5 || !visible {
+            if matches!(air_control, air::Control::Flying(_)) {
+                state.save(mob);
+                return false;
+            }
+            if gap > 4.5 || !visible {
                 if !ai.navigating(mob) || moddedmc_api::tick_count().is_multiple_of(5) {
                     ai.walk_to(mob, target.position, 1.45);
                 }

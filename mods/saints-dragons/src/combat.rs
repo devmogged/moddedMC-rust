@@ -375,7 +375,18 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
     if let Some(view) = mob.view() {
         let mut course = with_combat(mob, |c| std::mem::take(&mut c.air));
         let mut abilities = with_combat(mob, |c| std::mem::take(&mut c.abilities));
-        let handled = course.tick(world, mob, view, target, at, center, motion, gap, visible, &mut abilities);
+        let handled = course.tick(
+            world,
+            mob,
+            view,
+            target,
+            at,
+            center,
+            motion,
+            gap,
+            visible,
+            &mut abilities,
+        );
         with_combat(mob, |c| {
             c.air = course;
             c.abilities = abilities;
