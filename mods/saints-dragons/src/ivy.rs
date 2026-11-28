@@ -2251,19 +2251,23 @@ fn tick_venom(world: World<'_>, ivy: Entity<'_>) {
                 });
                 match hit {
                     Some((ProjectileStep::Entity(_), Some((target, multiplier)))) => {
-                            entities.with_entity(world, target, |target| {
-                                // A friendly collision discards the arrow without damage or poison.
-                                if enemy(world, ivy, target) {
-                                    let damage =
-                                        (flight::length_squared(shot.velocity).sqrt() * 2.0).ceil()
-                                            as f32;
-                                    if mobs.hurt_from(target, arrow, ivy, "minecraft:arrow", damage * multiplier)
-                                        == Some(true)
-                                    {
-                                        crate::venom_arrow::apply_venom(target);
-                                    }
+                        entities.with_entity(world, target, |target| {
+                            // A friendly collision discards the arrow without damage or poison.
+                            if enemy(world, ivy, target) {
+                                let damage = (flight::length_squared(shot.velocity).sqrt() * 2.0)
+                                    .ceil() as f32;
+                                if mobs.hurt_from(
+                                    target,
+                                    arrow,
+                                    ivy,
+                                    "minecraft:arrow",
+                                    damage * multiplier,
+                                ) == Some(true)
+                                {
+                                    crate::venom_arrow::apply_venom(target);
                                 }
-                            });
+                            }
+                        });
                     }
                     Some((ProjectileStep::Miss(position), _)) if shot.age < 200 => {
                         shot.age += 1;

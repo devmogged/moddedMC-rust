@@ -691,7 +691,10 @@ impl Rig {
                 ("outerphalanges", [2.5, -12.5, 0.0]),
             ] {
                 for (axis, angle) in angles.into_iter().enumerate() {
-                    let actual = angle * state.dive * if axis < 2 { -1.0 } else { 1.0 };
+                    let actual = angle
+                        * state.dive
+                        * state.glide_weight(base)
+                        * if axis < 2 { -1.0 } else { 1.0 };
                     rotate(&format!("left{name}"), axis, actual, false);
                     rotate(
                         &format!("right{name}"),
@@ -796,6 +799,9 @@ struct Steering {
     rider_pitch: f64,
     vertical_pitch: bool,
     dive: f64,
+    flap_weight: f64,
+    sprint_weight: f64,
+    idle_weight: f64,
     position: Vec3,
     breath_aim: Option<Vec3>,
     breath_blend: f64,
@@ -813,6 +819,7 @@ impl Steering {
         landing: bool,
         reset_pitch: bool,
         collided: bool,
+        base: &str,
     ) {
         let yaw = f64::from(view.body_yaw);
         self.yaw_velocity += (wrap(yaw - self.yaw) * 2.0 - self.yaw_velocity) * 0.25;
@@ -832,16 +839,18 @@ impl Steering {
         };
         self.position = view.position;
         let flying = !view.on_ground && !wet;
-        if flying {
+        if flying && collided {
+            self.bank_yaw *= 0.45;
+            self.bank *= 0.45;
+        } else if flying {
             self.bank_yaw = self.bank_yaw * 0.7 + wrap(flight_yaw - self.flight_yaw) * 0.3;
             self.bank += ((self.bank_yaw * 5.5).clamp(-90.0, 90.0) - self.bank) * 0.32;
-            if collided {
-                self.bank_yaw *= 0.45;
-                self.bank *= 0.45;
-            }
         } else {
             self.bank = 0.0;
             self.bank_yaw = 0.0;
+        }
+        if self.bank.abs() < 0.01 {
+            self.bank = 0.0;
         }
         self.flight_yaw = flight_yaw;
         let mut pitch = 0.0;
@@ -918,6 +927,24 @@ impl Steering {
         if self.dive < 0.001 {
             self.dive = 0.0;
         }
+        if flying {
+            // The current Rust flight mode approximates Java's synchronized effort.
+            // Retain the outgoing forward blend underneath idle, as DragonFlightBlend does.
+            let active = matches!(base, "glide" | "flap" | "sprint_flap" | "fly_idle");
+            let diving = self.dive >= 0.10;
+            let idle = active && !diving && base == "fly_idle";
+            if !idle {
+                let flap = active && !diving && base == "flap";
+                let sprint = active && !diving && base == "sprint_flap";
+                self.flap_weight += (f64::from(u8::from(flap)) - self.flap_weight) * 0.30;
+                self.sprint_weight += (f64::from(u8::from(sprint)) - self.sprint_weight) * 0.30;
+            }
+            self.idle_weight += (f64::from(u8::from(idle)) - self.idle_weight) * 0.11;
+        } else {
+            self.flap_weight = 0.0;
+            self.sprint_weight = 0.0;
+            self.idle_weight = 0.0;
+        }
         if let Some(aim) = aim.and_then(normalized) {
             self.breath_aim = Some(self.breath_aim.map_or(aim, |previous| {
                 let (axis, angle) = correction(previous, aim);
@@ -934,6 +961,14 @@ impl Steering {
 
     fn breath_weight(&self) -> f64 {
         self.breath_blend * self.breath_blend * (3.0 - 2.0 * self.breath_blend)
+    }
+
+    fn glide_weight(&self, base: &str) -> f64 {
+        if matches!(base, "glide" | "flap" | "sprint_flap" | "fly_idle") {
+            (1.0 - self.flap_weight - self.sprint_weight).clamp(0.0, 1.0) * (1.0 - self.idle_weight)
+        } else {
+            1.0
+        }
     }
 }
 
@@ -1178,6 +1213,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
             crate::flight::landing(mob.id()) == Some(true),
             locked || matches!(base, "stunned" | "sit" | "die"),
             mobs.movement_collided(mob).unwrap_or(false),
+            base,
         );
     }
     entry.seen = now;
