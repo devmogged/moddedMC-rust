@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertCircle, Check, Copy, Play, RotateCw, Square } from "lucide-react";
+import { AlertCircle, ArrowUpCircle, Check, Copy, Play, RotateCw, Square } from "lucide-react";
 import { api, minecraftAddress, type Device, type ServerInfo } from "~/api";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -116,6 +116,25 @@ export function ServerView({
               Open settings
             </Button>
           )}
+        </div>
+      )}
+      {server.update_pending && running && !startError && (
+        <div
+          role="status"
+          className="flex items-center gap-2 border-b bg-info/8 px-6 py-2 text-info-foreground text-sm"
+        >
+          <ArrowUpCircle className="size-4 shrink-0" />
+          <span className="flex-1">
+            A server update is installed. Restart to use it; players online will be disconnected.
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!!busy || transitioning}
+            onClick={() => act("restart")}
+          >
+            <RotateCw className={cn(busy === "restart" && "animate-spin")} /> Restart now
+          </Button>
         </div>
       )}
       <nav className="flex gap-1 border-b px-4">

@@ -42,6 +42,8 @@ export interface ServerInfo {
   program: string | null;
   /** Where an external server lives. */
   folder: string | null;
+  /** Running an older server program than the one installed; a restart picks up the update. */
+  update_pending?: boolean;
 }
 
 export interface Health {
@@ -200,7 +202,6 @@ export const api = {
     mock
       ? Promise.resolve(mock.mockListen(handler))
       : listen<{ id: number; line: string | null }>("console", (e) => handler(e.payload)),
-
 
   mods: () => call<ModEntry[]>("mods_index"),
   installMod: (device: string, server: string, id: string) =>
