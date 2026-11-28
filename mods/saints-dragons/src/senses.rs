@@ -502,6 +502,14 @@ pub(crate) fn visible(_world: World<'_>, mob: Entity<'_>, target: Entity<'_>) ->
     visual_contact(mob, target).is_some()
 }
 
+fn occluded(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
+    eye(mob).zip(eye(target)).is_some_and(|(from, to)| {
+        world
+            .raycast(from, to, Some(mob.id()))
+            .is_none_or(|(block, _)| block.is_some())
+    })
+}
+
 pub(crate) fn recognizes(mob: Entity<'_>, target: Entity<'_>) -> bool {
     visual_contact(mob, target).is_some_and(|c| c.recognized)
 }
@@ -1054,7 +1062,9 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             memory(mob.id(), |m| {
                 m.track.is_some_and(|t| t.hostile && t.source == Some(uuid))
             })
-        }) {
+        }) && entities.with_entity(world, id, |target| occluded(world, mob, target)) == Some(true)
+        {
+            // Java keeps a target that is merely outside the view cone; only a blocked line of sight hands over to the search.
             ai_api.set_target(world, mob, None);
         }
     }
