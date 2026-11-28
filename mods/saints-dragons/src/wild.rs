@@ -196,7 +196,16 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
             click.stack.shrink(1);
         }
         crate::audio::eat(click.world, mob, item);
-        let tamed = roll(100.0) && taming::tame(click.world, mob, mobs.uuid(player)?);
+        let chance = crate::dragon_config::food_chance(
+            kind,
+            if item == taming::HEARTY_MEAL {
+                "hearty"
+            } else {
+                "base"
+            },
+            100.0,
+        );
+        let tamed = roll(chance) && taming::tame(click.world, mob, mobs.uuid(player)?);
         taming::feed_particles(click.world, mob, tamed);
         if tamed {
             mobs.message(player, "Stegonaut has been tamed!", true);
@@ -289,8 +298,11 @@ fn finish(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let (Some(mobs), Some(ai)) = (MOBS.get(), MOB_AI.get()) else {
         return;
     };
-    if roll(RODEO_CHANCE)
-        && let Some(owner) = mobs.uuid(rider)
+    if roll(crate::dragon_config::extra(
+        "varasuchus",
+        "taming_chance",
+        RODEO_CHANCE,
+    )) && let Some(owner) = mobs.uuid(rider)
         && taming::tame(world, mob, owner)
     {
         // `setOrderedToSit(false)` and `setCommand(0)`: the new owner keeps riding.

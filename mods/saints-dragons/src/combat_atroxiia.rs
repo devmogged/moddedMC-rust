@@ -1453,7 +1453,12 @@ fn execute(world: World<'_>, mob: Entity<'_>, a: Attack, t: i64, target: Option<
             vertical: 6.0,
             angle: 180.0,
             damage: 13.0,
-            push: 1.65,
+            push: crate::dragon_config::ability_number(
+                "atroxiia",
+                "devastating_sweep",
+                "knockback",
+                1.65,
+            ),
             lift: 0.32,
             stun: 0,
         },
@@ -1463,9 +1468,19 @@ fn execute(world: World<'_>, mob: Entity<'_>, a: Attack, t: i64, target: Option<
             vertical: 10.5,
             angle: 100.0,
             damage: 9.0,
-            push: 0.75,
+            push: crate::dragon_config::ability_number(
+                "atroxiia",
+                "precise_strike",
+                "knockback",
+                0.75,
+            ),
             lift: 0.16,
-            stun: (148 - t) as i32,
+            stun: ((108 - t) as i32).saturating_add(crate::dragon_config::ability_number(
+                "atroxiia",
+                "precise_strike",
+                "stun_duration_ticks",
+                40.0,
+            ) as i32),
         },
         (Attack::Gungnir, 17) => Hit {
             range: 20.0,
@@ -1483,9 +1498,23 @@ fn execute(world: World<'_>, mob: Entity<'_>, a: Attack, t: i64, target: Option<
             vertical: 6.0,
             angle: 180.0,
             damage: 25.0,
-            push: if t == 18 { 0.75 } else { 1.8 },
+            push: if t == 18 {
+                crate::dragon_config::ability_number("atroxiia", "helheim_quake", "knockback", 0.75)
+            } else {
+                crate::dragon_config::ability_number(
+                    "atroxiia",
+                    "helheim_quake",
+                    "secondary_knockback",
+                    1.8,
+                )
+            },
             lift: if t == 18 { 0.2 } else { 0.5 },
-            stun: 100,
+            stun: crate::dragon_config::ability_number(
+                "atroxiia",
+                "helheim_quake",
+                "stun_duration_ticks",
+                100.0,
+            ) as i32,
         },
         (Attack::Bite, 9) => {
             if let (Some(id), Some(ai), Some(v), Some(b)) =

@@ -93,6 +93,18 @@ pub fn extra(species: &str, key: &str, fallback: f64) -> f64 {
     })
 }
 
+pub fn food_chance(species: &str, food: &str, fallback: f64) -> f64 {
+    extra(species, &format!("taming_chance_{food}"), fallback).clamp(0.0, 100.0)
+}
+
+pub fn ability_number(species: &str, ability: &str, key: &str, fallback: f64) -> f64 {
+    with_profile(species, |root| {
+        finite(root.and_then(|r| r.get("abilities")?.get(ability)?.get(key)))
+            .filter(|v| *v >= 0.0)
+            .unwrap_or(fallback)
+    })
+}
+
 pub fn damage(species: &str, ability: &str, fallback: f32) -> f32 {
     with_profile(species, |root| {
         finite(root.and_then(|r| r.get("abilities")?.get(ability)?.get("damage")))

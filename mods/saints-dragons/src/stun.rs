@@ -173,7 +173,12 @@ fn wild(mob: Entity<'_>) -> Option<(&'static Profile, f32, f32)> {
 }
 
 fn threshold(profile: &Profile, max: f32) -> f32 {
-    profile.stun_health.clamp(0.0, max)
+    (crate::dragon_config::extra(
+        profile.kind,
+        "taming_stun_health",
+        f64::from(profile.stun_health),
+    ) as f32)
+        .clamp(0.0, max)
 }
 
 pub fn forget(id: i32) {
@@ -333,13 +338,22 @@ pub fn taming_chance(kind: &str, item: &str) -> Option<(f64, u64)> {
 
 fn chance(profile: &Profile, item: &str) -> f64 {
     if item == taming::HEARTY_MEAL {
-        return profile.hearty;
+        return crate::dragon_config::food_chance(profile.kind, "hearty", profile.hearty);
     }
     profile
         .chances
         .iter()
         .find(|(food, _)| *food == item)
-        .map_or(profile.base, |(_, chance)| *chance)
+        .map_or_else(
+            || crate::dragon_config::food_chance(profile.kind, "base", profile.base),
+            |(food, chance)| {
+                crate::dragon_config::food_chance(
+                    profile.kind,
+                    food.trim_start_matches("minecraft:"),
+                    *chance,
+                )
+            },
+        )
 }
 
 /// The interaction handlers' food branch for the stun species. None leaves the click to the
