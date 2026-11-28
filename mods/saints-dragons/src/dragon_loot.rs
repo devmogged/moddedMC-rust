@@ -17,7 +17,7 @@ struct Entry {
 static CACHE: Mutex<(u64, BTreeMap<String, Vec<Entry>>)> = Mutex::new((0, BTreeMap::new()));
 const DEFAULTS: &str = "saintsdragons:dragon_chest_loot/defaults.json";
 
-fn id(value: &Value) -> Option<String> {
+pub(crate) fn id(value: &Value) -> Option<String> {
     let value = value.as_str()?;
     let (namespace, path) = value.split_once(':').unwrap_or(("minecraft", value));
     let namespace = if namespace.is_empty() {
@@ -33,7 +33,7 @@ fn id(value: &Value) -> Option<String> {
     .then(|| format!("{namespace}:{path}"))
 }
 
-fn known_item(item: &str) -> bool {
+pub(crate) fn known_item(item: &str) -> bool {
     let Some(stacks) = crate::STACKS.get() else {
         return false;
     };
