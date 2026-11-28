@@ -878,10 +878,16 @@ fn show(
     let body_lines: Vec<&Text> = match &node.text {
         Some(NodeText::One(line)) => vec![line],
         Some(NodeText::Many(lines)) => lines.iter().collect(),
-        None if !node.texts.is_empty() => vec![&node.texts[crate::ai::random(node.texts.len() as u64) as usize]],
+        None if !node.texts.is_empty() => {
+            vec![&node.texts[crate::ai::random(node.texts.len() as u64) as usize]]
+        }
         None => Vec::new(),
     };
-    let body = body_lines.iter().map(|line| text(line, lang, name)).collect::<Vec<_>>().join("\n");
+    let body = body_lines
+        .iter()
+        .map(|line| text(line, lang, name))
+        .collect::<Vec<_>>()
+        .join("\n");
     let name_input = node.kind == "name_input";
     if cfg!(feature = "original-assets") {
         let mut state = serde_json::json!({
@@ -960,6 +966,7 @@ pub fn use_on_mob(click: &UseMob<'_>) -> UseResult {
     let mut downed = downed_state(ivy);
     if downed.active() {
         if downed.downed
+            && !downed.hit_pending
             && taming::is_owner(ivy, viewer)
             && viewer.view().zip(ivy.view()).is_some_and(|(a, b)| {
                 flight::length_squared(flight::offset(a.position, b.position)) <= 9.0
@@ -1031,8 +1038,7 @@ pub fn click(player: &Player<'_>, action: &str) -> bool {
         None => None,
         Some(suffix) => match suffix.strip_prefix("name/") {
             Some(value)
-                if value.encode_utf16().count() <= 128
-                    && !value.chars().any(char::is_control) =>
+                if value.encode_utf16().count() <= 128 && !value.chars().any(char::is_control) =>
             {
                 Some(value)
             }
@@ -1145,6 +1151,7 @@ const DOWNED: &str = "saintsdragons:ivy_downed";
 #[serde(default, rename_all = "PascalCase")]
 struct DownedState {
     downed: bool,
+    hit_pending: bool,
     downed_bleed_ticks: i32,
     downed_finish_hits: i32,
     downed_revive_progress: i32,
@@ -1156,6 +1163,18 @@ struct DownedState {
 impl DownedState {
     fn active(&self) -> bool {
         self.downed || self.arise > 0
+    }
+
+    /// The final damage callback runs before the host writes the new health.
+    /// Do not mistake the old health for a heal in a concurrent mob tick.
+    fn acknowledge_hit(&mut self, health: f32) -> bool {
+        if self.hit_pending {
+            if health > 1.0 {
+                return false;
+            }
+            self.hit_pending = false;
+        }
+        true
     }
 
     fn interact(&mut self) {
@@ -1214,6 +1233,9 @@ fn revive(ivy: Entity<'_>, state: &mut DownedState) {
 /// IvyTheDragonMerchant.hurtDowned.
 pub fn heal(_world: World<'_>, ivy: Entity<'_>, amount: f32) -> bool {
     let mut state = downed_state(ivy);
+    if state.hit_pending {
+        return false;
+    }
     if state.downed && amount > 0.0 {
         revive(ivy, &mut state);
         if !state.downed {
@@ -1261,6 +1283,9 @@ pub fn hurt(world: World<'_>, ivy: Entity<'_>, damage_type: &str, amount: f32) -
         )
     {
         return true;
+    }
+    if state.hit_pending {
+        return false;
     }
     let mob_attacker =
         MOB_AI
@@ -1667,6 +1692,7 @@ pub fn hurt_final(
         ivy,
         &DownedState {
             downed: true,
+            hit_pending: true,
             downed_bleed_ticks: 1800,
             ..DownedState::default()
         },
@@ -1687,6 +1713,15 @@ pub fn hurt_final(
 /// IvyTheDragonMerchant.tickDownedState, including the stock-client animation and revive timer.
 pub fn downed_tick(world: World<'_>, ivy: Entity<'_>) {
     let mut state = downed_state(ivy);
+    if state.hit_pending {
+        let Some((health, _)) = MOBS.get().and_then(|mobs| mobs.health(ivy)) else {
+            return;
+        };
+        if !state.acknowledge_hit(health) {
+            return;
+        }
+        save_downed(ivy, &state);
+    }
     if state.totem_pending {
         // Apply absorption after the host has deducted the lethal hit's old absorption.
         state.totem_pending = false;
@@ -3530,6 +3565,22 @@ mod tests {
         assert_eq!(resume.due, Some(14));
         resume.close([1; 16], Some("overworld"), 12);
         assert_eq!(resume.due, Some(14));
+    }
+
+    #[test]
+    fn downed_waits_for_final_hit_to_commit() {
+        let mut state = DownedState {
+            downed: true,
+            hit_pending: true,
+            downed_bleed_ticks: 1800,
+            ..DownedState::default()
+        };
+        assert!(!state.acknowledge_hit(20.0));
+        assert!(state.hit_pending);
+        assert!(state.acknowledge_hit(1.0));
+        assert!(!state.hit_pending);
+        assert!(state.downed);
+        assert!(state.acknowledge_hit(6.0));
     }
 
     #[test]
