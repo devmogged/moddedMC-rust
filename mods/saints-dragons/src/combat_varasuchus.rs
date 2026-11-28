@@ -946,7 +946,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if found.is_none()
         && let Some((id, stamp)) = ai.last_hurt_by(mob)
         && s.last_hurt != Some(stamp)
-        && (!defending_roost || world.game_time().is_some_and(|now| (0..600).contains(&now.saturating_sub(stamp))))
+        && (!defending_roost || (stamp > 0 && mob.age().is_some_and(|now| (0..600).contains(&now.saturating_sub(stamp)))))
     {
         state(mob, |s| s.last_hurt = Some(stamp));
         if found.is_none() {
