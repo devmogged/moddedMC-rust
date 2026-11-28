@@ -561,6 +561,21 @@ pub unsafe extern "C" fn step_controlled_projectile(
     filter: abi::ProjectileFilter,
     out: *mut abi::Vec3,
 ) -> i32 {
+    // SAFETY: the original ABI borrows the same inputs and does not request hit details.
+    unsafe {
+        step_controlled_projectile_hit(raw, velocity, context, filter, out, std::ptr::null_mut(), std::ptr::null_mut())
+    }
+}
+
+pub unsafe extern "C" fn step_controlled_projectile_hit(
+    raw: abi::EntityRef,
+    velocity: abi::Vec3,
+    context: *const c_void,
+    filter: abi::ProjectileFilter,
+    out: *mut abi::Vec3,
+    target: *mut i32,
+    part_multiplier: *mut f32,
+) -> i32 {
     use pumpkin_core::entity::projectile::{ProjectileHit, trace_projectile};
     use pumpkin_world::clip::ClipBlock;
     // SAFETY: projectile and output are borrowed for the call.
@@ -597,7 +612,18 @@ pub unsafe extern "C" fn step_controlled_projectile(
     match hit {
         None => 0,
         Some(ProjectileHit::Block { .. }) => 1,
-        Some(ProjectileHit::Entity { .. }) => 2,
+        Some(ProjectileHit::Entity { entity, multiplier, .. }) => {
+            // SAFETY: optional outputs are supplied by the caller for this call.
+            unsafe {
+                if !target.is_null() {
+                    target.write(entity.get_entity().entity_id);
+                }
+                if !part_multiplier.is_null() {
+                    part_multiplier.write(multiplier);
+                }
+            }
+            2
+        }
     }
 }
 

@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 mod air;
+mod breath;
 
 pub const TARGETING: u64 = 110;
 pub const COMBAT: u64 = 111;
@@ -109,6 +110,8 @@ struct State {
     accelerate: bool,
     skyfall_offset: i32,
     skyfall_air: bool,
+    breath_visual_direction: Option<[f64; 3]>,
+    breath_visual_tick: i64,
 }
 #[derive(Serialize, Deserialize)]
 struct BulldozeHit {
@@ -160,6 +163,80 @@ fn rider_aim(world: World<'_>, s: &State) -> Option<[f64; 3]> {
     ENTITIES.get()?.with_entity(world, s.rider?, |rider| {
         rider.view().map(|v| look_direction(v.yaw, v.pitch))
     })?
+}
+pub(crate) fn collision_breath_aim(
+    _world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+) -> Option<[f64; 3]> {
+    let s = State::load(mob);
+    if s.attack != Some(Attack::Breath) || s.age < 9 {
+        return None;
+    }
+    // Use the direction of the actual shot segment, as Java's synced start/end
+    // pose does, rather than tracking the target again from the collision rig.
+    Some(if now().saturating_sub(s.breath_visual_tick) <= 1 {
+        s.breath_visual_direction
+            .unwrap_or_else(|| look_direction(view.head_yaw, view.pitch))
+    } else {
+        look_direction(view.head_yaw, view.pitch)
+    })
+}
+
+fn breath_direction(
+    world: World<'_>,
+    mob: Entity<'_>,
+    s: &State,
+    origin: [f64; 3],
+) -> Option<[f64; 3]> {
+    let desired = rider_aim(world, s)
+        .or_else(|| learning::predict(mob, 1.0, 2.0).map(|target| unit(sub(target, origin))))?;
+    let view = mob.view()?;
+    let horizontal = desired[0].hypot(desired[2]);
+    let yaw = if horizontal < 0.0001 {
+        view.head_yaw
+    } else {
+        (-desired[0]).atan2(desired[2]).to_degrees() as f32
+    };
+    let pitch = (-desired[1]).atan2(horizontal).to_degrees() as f32;
+    let yaw_delta = (yaw - view.head_yaw + 180.0).rem_euclid(360.0) - 180.0;
+    Some(look_direction(
+        view.head_yaw + yaw_delta.clamp(-70.0, 70.0),
+        view.pitch + (pitch - view.pitch).clamp(-90.0, 90.0),
+    ))
+}
+
+fn fire_origin(world: World<'_>, mob: Entity<'_>, s: &State, at: [f64; 3], yaw: f32) -> [f64; 3] {
+    if let Some(origin) = crate::multipart::fire_origin(world, mob) {
+        return origin;
+    }
+    let view = mob.view();
+    let yaw = f64::from(view.map_or(yaw, |v| v.head_yaw)).to_radians();
+    let pitch = if view.is_some_and(|v| !v.on_ground) {
+        s.rider
+            .and_then(|id| {
+                ENTITIES
+                    .get()?
+                    .with_entity(world, id, |r| r.view().map(|v| v.pitch))?
+            })
+            .map(|p| p.clamp(-20.0, 20.0))
+    } else {
+        None
+    }
+    .unwrap_or_else(|| view.map_or(0.0, |v| v.pitch));
+    let (sp, cp) = f64::from(pitch).to_radians().sin_cos();
+    let (sy, cy) = yaw.sin_cos();
+    let (right, up, forward) = (-0.06603 / 16.0, 59.45 / 16.0, 245.05 / 16.0);
+    let pitched_up = up * cp - forward * sp;
+    let pitched_forward = up * sp + forward * cp;
+    add(
+        at,
+        [
+            right * cy - pitched_forward * sy,
+            pitched_up,
+            right * sy + pitched_forward * cy,
+        ],
+    )
 }
 fn target_at(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<([f64; 3], f64)> {
     ENTITIES.get()?.with_entity(world, id, |e| {
@@ -496,6 +573,126 @@ pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
         Attack::Stomp if !s.right => "stomp_left",
         _ => a.clip(),
     })
+}
+
+/// IgnivorusCollisionState.selectBase, independent of the current action.
+pub(crate) fn collision_clips(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    wet: bool,
+    selected: &'static str,
+    rider_moving: Option<(bool, bool)>,
+) -> (&'static str, Option<&'static str>, bool) {
+    let s = State::load(mob);
+    // Collision triggers follow the ability section, not the companion's single
+    // display clip. AI chooses its intended charge duration at attack start.
+    let action = if s.attack == Some(Attack::Fireball) {
+        let releasing = s.releasing || (s.rider.is_none() && s.age >= s.charge);
+        let charge = if releasing {
+            s.charge
+        } else {
+            s.age.min(s.charge)
+        };
+        if releasing {
+            Some(match charge_multiplier(charge) {
+                2.0 => "fireball_level3_shoot",
+                1.5 => "fireball_level2_shoot",
+                _ => "fireball_level1_shoot",
+            })
+        } else if charge < 3 {
+            None
+        } else {
+            Some(match charge_multiplier(charge) {
+                2.0 => "fireball_level3_charge",
+                1.5 => "fireball_level2_charge",
+                _ => "fireball_level1_charge",
+            })
+        }
+    } else if s.attack == Some(Attack::Leap) {
+        (s.age >= 30).then_some("leap_impact")
+    } else {
+        clip(mob)
+    };
+    let action = action.map(|clip| {
+        if !s.phase_two && view.on_ground {
+            match clip {
+                "fireball_level1_charge" => "fireball_level1_charge_ground",
+                "fireball_level2_charge" => "fireball_level2_charge_ground",
+                "fireball_level3_charge" => "fireball_level3_charge_ground",
+                "fireball_level1_shoot" => "fireball_level1_shoots_ground",
+                "fireball_level2_shoot" => "fireball_level2_shoots_ground",
+                "fireball_level3_shoot" => "fireball_level3_shoots_ground",
+                _ => clip,
+            }
+        } else {
+            clip
+        }
+    });
+    let speed = view.motion[0].hypot(view.motion[2]);
+    let (moving, running) = rider_moving.unwrap_or((speed > 0.035, s.accelerate || speed > 0.32));
+    let base = if crate::stun::goal(goal_phase::CAN_START, world, mob) {
+        "stunned"
+    } else if s.attack == Some(Attack::Skyfall) && view.on_ground {
+        "idle"
+    } else if crate::roost::sleep_clip(mob.id()) == Some("sleep") {
+        "sleep"
+    } else if taming::order_name(mob) == "stay" && view.on_ground {
+        "sit"
+    } else if matches!(
+        selected,
+        "sleep" | "sit" | "stunned" | "investigating" | "die"
+    ) {
+        selected
+    } else if s.attack == Some(Attack::Leap) {
+        "ignivorus_leap"
+    } else if matches!(selected, "takeoff" | "rider_takeoff" | "phase2_takeoff") {
+        if s.phase_two {
+            "phase2_takeoff"
+        } else {
+            "take_off"
+        }
+    } else if !view.on_ground && !wet {
+        if speed > 1.6 && view.motion[1] >= -0.15 {
+            "sprint_flap"
+        } else if view.motion[1] > 0.1 {
+            "flap"
+        } else if speed < 0.13 {
+            "fly_idle"
+        } else {
+            "glide"
+        }
+    } else if wet {
+        "swim"
+    } else if s.bulldoze {
+        if moving {
+            "bulldozing"
+        } else {
+            "bulldozer_idle"
+        }
+    } else {
+        match (s.phase_two, moving, running) {
+            (true, true, true) => "phase2_run",
+            (true, true, false) => "phase2_walk",
+            (true, false, _) => "phase2_idle",
+            (false, true, true) => "run",
+            (false, true, false) => "walk",
+            _ => "idle",
+        }
+    };
+    (
+        base,
+        action
+            .or_else(|| {
+                matches!(
+                    selected,
+                    "sit_down" | "sit_up" | "takeoff" | "rider_takeoff"
+                )
+                .then_some(selected)
+            })
+            .filter(|_| !matches!(base, "stunned" | "die")),
+        s.phase_two,
+    )
 }
 pub fn immune(mob: Entity<'_>, damage_type: &str) -> bool {
     matches!(
@@ -838,16 +1035,18 @@ fn tick_attack(
                 ));
             }
         }
-        // shortcut: sampled breath ray rather than expanding swept sections; upgrade with a shared projectile/terrain interface.
         Attack::Breath if age >= 9 => {
             if age == 9 && s.rider.is_none() {
                 learning::release(mob);
             }
-            let origin = add(add(at, [0.0, 3.0, 0.0]), scale(f, 3.0));
-            let direction = rider_aim(world, s).or_else(|| {
-                learning::predict(mob, 1.0, 2.0).map(|target| unit(sub(target, origin)))
-            });
+            let origin = fire_origin(world, mob, s, at, yaw);
+            let direction = breath_direction(world, mob, s, origin);
+            s.breath_visual_direction = None;
+            s.breath_visual_tick = now();
             if let Some(dir) = direction {
+                breath::emit(world, mob, origin, dir, learning::token(mob), age >= 129);
+                // Particle fallback for the stock client; collision is advanced
+                // independently by the traveling sections in ambient().
                 let mut end = origin;
                 for step in 1..=96 {
                     let p = add(origin, scale(dir, f64::from(step)));
@@ -861,34 +1060,18 @@ fn tick_attack(
                     if age % 5 == 0 {
                         particles(world, p, 0.5, "minecraft:flame");
                     }
-                    if age % 10 == 0 {
-                        area(
-                            world,
-                            mob,
-                            p,
-                            (0.6 + 0.3 * f64::from(step)).min(8.0),
-                            (0.6 + 0.3 * f64::from(step)).min(8.0),
-                            ranged(
-                                crate::dragon_config::damage("ignivorus", "fire_breath", 80.0)
-                                    * 0.5,
-                                60,
-                                0.0,
-                                0.0,
-                            ),
-                            &mut seen,
-                        );
-                    }
                 }
                 if age % 5 == 0 {
                     crate::vfx::breath(world, origin, end, crate::vfx::Element::Fire, 1.0);
                 }
+                s.breath_visual_direction = Some(unit(dir));
             }
         }
         Attack::Roar if matches!(age, 10 | 16 | 22) && !(s.rider.is_some() && s.skyfall_air) => {
             crate::pillars::magma_wave(world, mob, at, f, ((age - 10) / 6) as u32);
         }
         Attack::Fireball if age == s.charge + 15 => {
-            let origin = add(add(at, [0.0, 3.0, 0.0]), scale(f, 4.0));
+            let origin = fire_origin(world, mob, s, at, yaw);
             let direction = rider_aim(world, s).or_else(|| {
                 let target = learning::predict(mob, 0.0, 12.0)?;
                 let ticks = length(sub(target, origin)) / 5.0;
@@ -1587,6 +1770,7 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) {
     if tick_rider(world, mob, &mut s) {
         s.save(mob);
     }
+    breath::tick(world, mob);
 }
 
 #[cfg(test)]

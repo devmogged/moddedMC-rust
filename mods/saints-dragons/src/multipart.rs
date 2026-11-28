@@ -130,6 +130,74 @@ impl Transform {
     fn point(self, p: Vec3) -> Vec3 {
         std::array::from_fn(|i| self.0[i][3] + (0..3).map(|j| self.0[i][j] * p[j]).sum::<f64>())
     }
+
+    fn rotation(rotation: Vec3) -> Self {
+        Self::rotate(2, rotation[2])
+            .then(Self::rotate(1, -rotation[1]))
+            .then(Self::rotate(0, -rotation[0]))
+    }
+
+    fn inverse_rotation(self) -> Self {
+        Self(std::array::from_fn(|i| {
+            std::array::from_fn(|j| if j == 3 { 0.0 } else { self.0[j][i] })
+        }))
+    }
+
+    fn authored_angles(self) -> Vec3 {
+        let m = self.0;
+        let y = (-m[2][0]).clamp(-1.0, 1.0).asin();
+        let (x, z) = if y.cos().abs() > 1e-8 {
+            (m[2][1].atan2(m[2][2]), m[1][0].atan2(m[0][0]))
+        } else {
+            (0.0, (-m[0][1]).atan2(m[1][1]))
+        };
+        [-x.to_degrees(), -y.to_degrees(), z.to_degrees()]
+    }
+
+    fn axis_angle(axis: Vec3, degrees: f64) -> Self {
+        let (s, c) = degrees.to_radians().sin_cos();
+        Self(std::array::from_fn(|i| {
+            std::array::from_fn(|j| {
+                if j == 3 {
+                    return 0.0;
+                }
+                let skew = if i == j {
+                    0.0
+                } else if (i + 1) % 3 == j {
+                    -axis[(i + 2) % 3]
+                } else {
+                    axis[(j + 2) % 3]
+                };
+                (if i == j { c } else { 0.0 }) + axis[i] * axis[j] * (1.0 - c) + skew * s
+            })
+        }))
+    }
+}
+
+fn dot(a: Vec3, b: Vec3) -> f64 {
+    (0..3).map(|i| a[i] * b[i]).sum()
+}
+
+fn normalized(v: Vec3) -> Option<Vec3> {
+    let n = dot(v, v).sqrt();
+    (n.is_finite() && n > 1e-8).then(|| v.map(|x| x / n))
+}
+
+fn cross(a: Vec3, b: Vec3) -> Vec3 {
+    std::array::from_fn(|i| a[(i + 1) % 3] * b[(i + 2) % 3] - a[(i + 2) % 3] * b[(i + 1) % 3])
+}
+
+fn correction(from: Vec3, to: Vec3) -> (Vec3, f64) {
+    let angle = dot(from, to).clamp(-1.0, 1.0).acos().to_degrees();
+    let axis = normalized(cross(from, to)).unwrap_or_else(|| {
+        let other = if from[0].abs() < 0.9 {
+            [1.0, 0.0, 0.0]
+        } else {
+            [0.0, 1.0, 0.0]
+        };
+        normalized(cross(from, other)).unwrap_or([0.0, 0.0, 1.0])
+    });
+    (axis, angle)
 }
 
 struct Bone {
@@ -287,7 +355,13 @@ struct Key {
 
 impl Key {
     fn pre(&self, time: f64) -> Option<Vec3> {
-        channel_vector(self.value.get("pre").unwrap_or(&self.value), time)
+        channel_vector(
+            self.value
+                .get("pre")
+                .or_else(|| self.value.get("post"))
+                .unwrap_or(&self.value),
+            time,
+        )
     }
     fn post(&self, time: f64) -> Option<Vec3> {
         channel_vector(
@@ -367,11 +441,13 @@ struct Channel {
 struct Clip {
     length: f64,
     looping: bool,
+    hold: bool,
     channels: Vec<Channel>,
 }
 
 struct Rig {
     bones: Vec<Bone>,
+    indices: HashMap<String, usize>,
     regions: Vec<(f32, Vec<usize>)>,
     clips: HashMap<String, Clip>,
 }
@@ -466,25 +542,29 @@ impl Rig {
                 Clip {
                     length,
                     looping: clip["loop"].as_bool().unwrap_or(false),
+                    hold: clip["loop"].as_str() == Some("hold_on_last_frame"),
                     channels,
                 },
             );
         }
         Some(Self {
             bones,
+            indices,
             regions,
             clips,
         })
     }
 
-    fn bounds(&self, name: &str, time: f64, view: EntityView) -> Option<Vec<MultipartRegion>> {
-        let clip = self.clips.get(name).or_else(|| self.clips.get("idle"))?;
+    // CollisionRig.animate: a controller replaces only its authored channels.
+    fn animate(&self, pose: &mut [[Vec3; 3]], name: &str, time: f64) -> Option<()> {
+        let Some(clip) = self.clips.get(name) else {
+            return Some(());
+        };
         let time = if clip.length > 0.0 && clip.looping {
             time % clip.length
         } else {
             time.min(clip.length)
         };
-        let mut pose: Vec<_> = self.bones.iter().map(|b| [b.rotation, ZERO, ONE]).collect();
         for channel in &clip.channels {
             let value = channel.track.sample(time)?;
             pose[channel.bone][channel.component] = if channel.component == 0 {
@@ -493,7 +573,35 @@ impl Rig {
                 value
             };
         }
-        let root = Transform::rotate(1, 180.0 - f64::from(view.yaw));
+        Some(())
+    }
+
+    fn bounds(
+        &self,
+        base: (&str, f64),
+        triggers: [Option<(&str, f64)>; 5],
+        view: EntityView,
+        steering: &Steering,
+        mounted: bool,
+        wet: bool,
+    ) -> Option<(Vec<MultipartRegion>, Option<Vec3>)> {
+        let mut pose: Vec<_> = self.bones.iter().map(|b| [b.rotation, ZERO, ONE]).collect();
+        self.animate(&mut pose, base.0, base.1)?;
+        let mut skyfall = false;
+        for (clip, time) in triggers.into_iter().flatten() {
+            if self
+                .clips
+                .get(clip)
+                .is_some_and(|c| c.looping || c.hold || time <= c.length)
+            {
+                self.animate(&mut pose, clip, time)?;
+                skyfall |= clip.starts_with("skyfall");
+            }
+        }
+        if !skyfall && !matches!(base.0, "investigating" | "die") {
+            self.steer(&mut pose, view, steering, mounted, wet, base.0);
+        }
+        let root = Transform::rotate(1, 180.0 - f64::from(view.body_yaw));
         let mut transforms: Vec<Transform> = Vec::with_capacity(self.bones.len());
         for (i, bone) in self.bones.iter().enumerate() {
             let parent = bone.parent.map_or(root, |p| transforms[p]);
@@ -501,7 +609,12 @@ impl Rig {
                 bone.pivot, pose[i][0], pose[i][1], pose[i][2],
             )));
         }
-        self.regions
+        let mouth = self
+            .indices
+            .get("fireBone")
+            .map(|&i| transforms[i].point(self.bones[i].pivot));
+        let regions = self
+            .regions
             .iter()
             .map(|(damage, bones)| {
                 let mut min = [f64::INFINITY; 3];
@@ -523,7 +636,685 @@ impl Rig {
                         damage_multiplier: *damage,
                     })
             })
-            .collect()
+            .collect::<Option<Vec<_>>>()?;
+        Some((regions, mouth))
+    }
+
+    fn steer(
+        &self,
+        pose: &mut [[Vec3; 3]],
+        view: EntityView,
+        state: &Steering,
+        mounted: bool,
+        wet: bool,
+        base: &str,
+    ) {
+        let mut rotate = |name: &str, axis: usize, degrees: f64, initial: bool| {
+            if let Some(&i) = self.indices.get(name) {
+                let from = if initial {
+                    self.bones[i].rotation[axis]
+                } else {
+                    pose[i][0][axis]
+                };
+                pose[i][0][axis] = from + degrees * if axis < 2 { -1.0 } else { 1.0 };
+            }
+        };
+        let flying = !view.on_ground && !wet;
+        let neck = [
+            "neck1Controller",
+            "neck2Controller",
+            "neck3Controller",
+            "neck4Controller",
+            "headController",
+        ];
+        let look_weight = 1.0 - state.breath_weight();
+        if !mounted && !wet && !matches!(base, "sit" | "sleep" | "stunned") {
+            let pitch = -f64::from(view.pitch) * if flying { 0.5 } else { 1.0 };
+            let yaw = -wrap(f64::from(view.head_yaw - view.body_yaw)) + state.deviation * 2.0;
+            for (i, name) in neck.iter().enumerate() {
+                let weight = (0.30 + i as f64 * 0.01) * look_weight;
+                rotate(name, 0, pitch * weight, false);
+                rotate(name, 1, yaw * weight, false);
+            }
+        }
+        rotate("root", 1, -state.deviation, true);
+        rotate("body", 2, -state.bank.clamp(-90.0, 90.0), true);
+        rotate("root", 0, state.flight_pitch.clamp(-90.0, 90.0), true);
+        if flying {
+            rotate(
+                "middlebody",
+                2,
+                (state.bank / 90.0).clamp(-1.0, 1.0) * 45.0,
+                false,
+            );
+            rotate("hip", 2, (state.bank / 90.0).clamp(-1.0, 1.0) * 60.0, false);
+            for (name, angles) in [
+                ("wing", [0.0, -30.0, 8.5]),
+                ("wingjoint", [0.0, 77.5, -7.5]),
+                ("innerphalanges", [-1.833, -60.015, -2.5]),
+                ("phalanges", [0.0, 0.0, 0.0]),
+                ("middlephalanges", [0.0, -12.5, 0.0]),
+                ("outerphalanges", [2.5, -12.5, 0.0]),
+            ] {
+                for (axis, angle) in angles.into_iter().enumerate() {
+                    let actual = angle
+                        * state.dive
+                        * state.glide_weight(base)
+                        * if axis < 2 { -1.0 } else { 1.0 };
+                    rotate(&format!("left{name}"), axis, actual, false);
+                    rotate(
+                        &format!("right{name}"),
+                        axis,
+                        actual * if axis == 0 { 1.0 } else { -1.0 },
+                        false,
+                    );
+                }
+            }
+        }
+        let turn = if flying {
+            0.0
+        } else {
+            -state.yaw_velocity.clamp(-25.0, 25.0)
+        };
+        for (i, name) in neck.iter().enumerate() {
+            let lean = if mounted && flying {
+                -state.bank / 45.0 * 32.0
+            } else {
+                0.0
+            };
+            rotate(
+                name,
+                1,
+                (turn + lean) * (0.40 + i as f64 * 0.01) * look_weight,
+                false,
+            );
+        }
+        if flying {
+            rotate("middlebody", 1, state.tail * 0.15, false);
+            rotate("hip", 1, state.tail * 1.5, false);
+        }
+        for (name, weight) in ["tail1", "tail2", "tail3", "tail4"]
+            .into_iter()
+            .zip([0.5, 0.75, 1.0, 1.25])
+        {
+            rotate(name, 1, state.tail * weight, false);
+        }
+        if let Some(aim) = state.breath_aim {
+            self.breath_pose(pose, view.body_yaw, aim, state.breath_weight());
+        }
+    }
+
+    fn breath_pose(&self, pose: &mut [[Vec3; 3]], yaw: f32, aim: Vec3, weight: f64) {
+        let Some(&head) = self.indices.get("headController") else {
+            return;
+        };
+        if weight <= 0.0 {
+            return;
+        }
+        let root = Transform::rotate(1, 180.0 - f64::from(yaw));
+        let world_rotations = |pose: &[[Vec3; 3]]| {
+            let mut rotations: Vec<Transform> = Vec::with_capacity(self.bones.len());
+            for (i, bone) in self.bones.iter().enumerate() {
+                rotations.push(
+                    bone.parent
+                        .map_or(root, |p| rotations[p])
+                        .then(Transform::rotation(pose[i][0])),
+                );
+            }
+            rotations
+        };
+        let initial = world_rotations(pose);
+        let (axis, angle) = correction(initial[head].point([0.0, 0.0, -1.0]), aim);
+        let angle = angle.min(135.0) * weight;
+        for (name, share) in [
+            ("neck1Controller", 0.25),
+            ("neck2Controller", 0.16),
+            ("neck3Controller", 0.22),
+            ("neck4Controller", 0.26),
+            ("headController", 0.30),
+        ] {
+            let Some(&i) = self.indices.get(name) else {
+                continue;
+            };
+            let rotations = world_rotations(pose);
+            let parent = self.bones[i].parent.map_or(root, |p| rotations[p]);
+            let step = Transform::axis_angle(axis, angle * share / 1.19);
+            pose[i][0] = parent
+                .inverse_rotation()
+                .then(step)
+                .then(rotations[i])
+                .authored_angles();
+        }
+    }
+}
+
+fn wrap(degrees: f64) -> f64 {
+    (degrees + 180.0).rem_euclid(360.0) - 180.0
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum FlightMode {
+    Glide,
+    Flap,
+    Sprint,
+    #[default]
+    Idle,
+}
+
+#[derive(Default)]
+struct FlightEffort {
+    motion: Vec3,
+    effort: f64,
+    mode: FlightMode,
+    pending: FlightMode,
+    pending_ticks: u32,
+    cruise_ticks: u32,
+    flap_ticks: u32,
+}
+
+impl FlightEffort {
+    // DragonFlightEffort, with the IgnivorusStatProfile flight animation constants.
+    fn tick(
+        &mut self,
+        measured: Vec3,
+        cruise: f64,
+        requested: f64,
+        ridden: bool,
+        sprint: bool,
+        holding_dive: bool,
+        diving: bool,
+    ) {
+        let reference = cruise.max(0.1);
+        let previous = dot(self.motion, self.motion).sqrt();
+        self.motion =
+            std::array::from_fn(|i| self.motion[i] + (measured[i] - self.motion[i]) * 0.35);
+        let speed = dot(self.motion, self.motion).sqrt();
+        if diving {
+            self.effort *= 0.8;
+            self.mode = FlightMode::Glide;
+            self.pending = self.mode;
+            self.pending_ticks = 0;
+            self.cruise_ticks = 0;
+            self.flap_ticks = 0;
+            return;
+        }
+        let ratio = speed / reference;
+        let deficit = ((requested - speed) / reference).clamp(0.0, 1.0);
+        let acceleration = ((speed - previous) / (reference * 0.08)).clamp(0.0, 1.0);
+        let denominator = (reference * 0.35).max(speed * 0.65);
+        let climb = (self.motion[1] / denominator).clamp(0.0, 1.0);
+        let descent = (-self.motion[1] / denominator).clamp(0.0, 1.0);
+        let surplus = if requested > 0.0 {
+            ((speed - requested) / (reference * 0.5)).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let support = if holding_dive {
+            ((ratio - 0.45) / 0.55).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let powered_sprint = sprint && requested > 0.0;
+        let mut target: f64 = if requested <= 0.0 {
+            0.0
+        } else if powered_sprint {
+            0.90
+        } else {
+            0.14
+        };
+        target += 0.50 * deficit + 0.70 * climb;
+        if requested > 0.0 {
+            target += 0.25 * acceleration;
+        }
+        target =
+            target.clamp(0.0, 1.0) * (1.0 - 0.95 * descent) * (1.0 - 0.90 * surplus.max(support));
+        if powered_sprint {
+            target = target.max(0.90);
+        }
+        let hovering = if ridden {
+            requested <= 0.0
+        } else {
+            ratio
+                < if self.mode == FlightMode::Idle {
+                    0.20
+                } else {
+                    0.12
+                }
+        };
+        if requested > 0.0
+            && !powered_sprint
+            && !hovering
+            && !holding_dive
+            && descent < 0.15
+            && target < 0.50
+        {
+            if self.cruise_ticks < 100 {
+                self.cruise_ticks += 1;
+            } else {
+                if self.flap_ticks == 0 {
+                    self.flap_ticks = 54 + crate::ai::random(41) as u32;
+                }
+                self.flap_ticks -= 1;
+                if self.flap_ticks == 0 {
+                    self.cruise_ticks = 0;
+                }
+                target = target.max(0.50);
+            }
+        } else {
+            self.cruise_ticks = 0;
+            self.flap_ticks = 0;
+        }
+        if hovering {
+            target = target.max(0.80);
+        }
+        self.effort += (target - self.effort) * 0.20;
+        let next = if hovering {
+            FlightMode::Idle
+        } else if powered_sprint
+            || self.effort
+                >= if self.mode == FlightMode::Sprint {
+                    0.68
+                } else {
+                    0.80
+                }
+        {
+            FlightMode::Sprint
+        } else if self.effort
+            <= if self.mode == FlightMode::Glide {
+                0.22
+            } else {
+                0.18
+            }
+        {
+            FlightMode::Glide
+        } else {
+            FlightMode::Flap
+        };
+        if next == FlightMode::Idle || self.mode == FlightMode::Idle || next == self.mode {
+            self.mode = next;
+            self.pending = next;
+            self.pending_ticks = 0;
+        } else {
+            if self.pending != next {
+                self.pending = next;
+                self.pending_ticks = 0;
+            }
+            self.pending_ticks += 1;
+            if self.pending_ticks >= 15 {
+                self.mode = next;
+                self.pending_ticks = 0;
+            }
+        }
+    }
+
+    fn clip(&self, dive: f64) -> &'static str {
+        if dive >= 0.10 {
+            return "glide";
+        }
+        match self.mode {
+            FlightMode::Glide => "glide",
+            FlightMode::Flap => "flap",
+            FlightMode::Sprint => "sprint_flap",
+            FlightMode::Idle => "fly_idle",
+        }
+    }
+}
+
+#[derive(Default)]
+struct Steering {
+    yaw: f64,
+    yaw_velocity: f64,
+    deviation: f64,
+    tail: f64,
+    flight_yaw: f64,
+    bank_yaw: f64,
+    bank: f64,
+    flight_pitch: f64,
+    rider_pitch: f64,
+    vertical_pitch: bool,
+    dive: f64,
+    flap_weight: f64,
+    sprint_weight: f64,
+    idle_weight: f64,
+    effort: FlightEffort,
+    blend_active: bool,
+    rider_landing_ticks: u8,
+    position: Vec3,
+    breath_aim: Option<Vec3>,
+    breath_blend: f64,
+}
+
+impl Steering {
+    // DragonEntity.tickRotationAnimationState, at partial tick 1.
+    fn tick(
+        &mut self,
+        view: EntityView,
+        mounted: bool,
+        wet: bool,
+        aim: Option<Vec3>,
+        rider: Option<RiderPitch>,
+        landing: bool,
+        reset_pitch: bool,
+        collided: bool,
+        base: &str,
+        flight_speed: f64,
+    ) {
+        let yaw = f64::from(view.body_yaw);
+        self.yaw_velocity += (wrap(yaw - self.yaw) * 2.0 - self.yaw_velocity) * 0.25;
+        self.yaw = yaw;
+        self.tail += (self.yaw_velocity.clamp(-30.0, 30.0) - self.tail) * 0.15;
+        let target = if mounted {
+            0.0
+        } else {
+            wrap(f64::from(view.head_yaw - view.body_yaw)) * 0.25
+        };
+        self.deviation += wrap(target - self.deviation) * 0.25;
+        let flight_yaw = f64::from(view.yaw);
+        let measured: Vec3 = std::array::from_fn(|i| view.position[i] - self.position[i]);
+        let velocity = if mounted { measured } else { view.motion };
+        self.position = view.position;
+        let flying = !view.on_ground && !wet;
+        if flying && mounted {
+            self.rider_landing_ticks = self.rider_landing_ticks.saturating_sub(1);
+            if rider
+                .as_ref()
+                .is_some_and(|r| r.near_terrain && (r.down || r.pitch > 30.0))
+            {
+                self.rider_landing_ticks = 5;
+            }
+        } else {
+            self.rider_landing_ticks = 0;
+        }
+        if flying && collided {
+            self.bank_yaw *= 0.45;
+            self.bank *= 0.45;
+        } else if flying {
+            self.bank_yaw = self.bank_yaw * 0.7 + wrap(flight_yaw - self.flight_yaw) * 0.3;
+            self.bank += ((self.bank_yaw * 5.5).clamp(-90.0, 90.0) - self.bank) * 0.32;
+        } else {
+            self.bank = 0.0;
+            self.bank_yaw = 0.0;
+        }
+        if self.bank.abs() < 0.01 {
+            self.bank = 0.0;
+        }
+        self.flight_yaw = flight_yaw;
+        let mut pitch = 0.0;
+        if flying && dot(view.motion, view.motion) > 0.06 * 0.06 {
+            let vertical = if view.motion[1].abs() < 0.06 {
+                0.0
+            } else {
+                view.motion[1]
+            };
+            pitch = vertical
+                .atan2(view.motion[0].hypot(view.motion[2]).max(0.08))
+                .to_degrees();
+            if pitch.abs() < 4.0 {
+                pitch = 0.0;
+            }
+        }
+        if !flying || reset_pitch {
+            self.flight_pitch = 0.0;
+            self.rider_pitch = 0.0;
+            self.vertical_pitch = false;
+        } else if let Some(rider) = rider.as_ref() {
+            let vertical = rider.up != rider.down;
+            let slow = vertical || self.vertical_pitch;
+            let mut raw = if rider.moving || vertical {
+                rider.pitch
+            } else {
+                0.0
+            };
+            if vertical {
+                let bias: f64 =
+                    if rider.forward { 45.0 } else { 90.0 } * if rider.up { -1.0 } else { 1.0 };
+                raw = if raw.signum() != bias.signum() && raw.abs() >= bias.abs() {
+                    0.0
+                } else {
+                    raw + bias
+                };
+            }
+            if rider.moving || vertical || slow {
+                self.rider_pitch +=
+                    (-raw.clamp(-90.0, 90.0) - self.rider_pitch) * if slow { 0.28 } else { 0.80 };
+            } else {
+                self.rider_pitch = 0.0;
+            }
+            let target = if rider.near_terrain && (rider.down || rider.pitch > 30.0) {
+                -35.0
+            } else {
+                self.rider_pitch
+            };
+            self.flight_pitch += (target - self.flight_pitch) * if slow { 0.24 } else { 0.62 };
+            self.vertical_pitch = vertical
+                || (self.vertical_pitch
+                    && !rider.up
+                    && !rider.down
+                    && (self.flight_pitch - target).abs() > 0.01_f64.to_degrees());
+        } else {
+            self.rider_pitch = 0.0;
+            self.vertical_pitch = false;
+            if landing {
+                pitch = pitch.min(-32.0);
+            }
+            self.flight_pitch += (pitch - self.flight_pitch) * 0.34;
+        }
+        if self.flight_pitch.abs() < 0.001_f64.to_degrees() {
+            self.flight_pitch = 0.0;
+        }
+        let dive = if flying && velocity[1] < 0.0 {
+            normalized(velocity).map_or(0.0, |v| {
+                ((-v[1]).powf(1.5) / 60_f64.to_radians().sin().powf(1.5)).clamp(0.0, 1.0)
+            })
+        } else {
+            0.0
+        };
+        self.dive += (dive - self.dive) * 0.5;
+        if self.dive < 0.001 {
+            self.dive = 0.0;
+        }
+        if flying {
+            let active = !landing
+                && matches!(base, "glide" | "flap" | "sprint_flap" | "fly_idle")
+                && self.rider_landing_ticks == 0;
+            self.blend_active = active;
+            let diving = self.dive >= 0.10;
+            let rider_moving =
+                rider.as_ref().is_some_and(|r| r.moving || r.up || r.down) && !reset_pitch;
+            let sprint =
+                rider.as_ref().is_some_and(|r| r.sprint) || (!mounted && base == "sprint_flap");
+            let cruise = flight_speed * if mounted { 3.95 } else { 2.25 };
+            let requested = if mounted {
+                if rider_moving {
+                    if sprint { flight_speed * 4.75 } else { cruise }
+                } else {
+                    0.0
+                }
+            } else {
+                // Autonomous controller's current commanded motion; the flight worker owns route intent.
+                dot(view.motion, view.motion).sqrt()
+            };
+            if active {
+                let measured = if dot(measured, measured) > (8.0_f64.max(cruise * 8.0)).powi(2) {
+                    ZERO
+                } else {
+                    measured
+                };
+                self.effort
+                    .tick(measured, cruise, requested, mounted, sprint, false, diving);
+            } else {
+                self.effort = FlightEffort::default();
+            }
+            let idle = active
+                && !diving
+                && if mounted {
+                    !rider_moving
+                } else {
+                    self.effort.mode == FlightMode::Idle
+                };
+            if !idle {
+                let effort = if active && !diving {
+                    (self.effort.effort * 100.0).round() / 100.0
+                } else {
+                    0.0
+                };
+                let power = ((effort - 0.18) / (0.50 - 0.18)).clamp(0.0, 1.0);
+                let fast = ((effort - 0.50) / (0.90 - 0.50)).clamp(0.0, 1.0);
+                self.flap_weight += (power * (1.0 - fast) - self.flap_weight) * 0.30;
+                self.sprint_weight += (fast - self.sprint_weight) * 0.30;
+            }
+            self.idle_weight += (f64::from(u8::from(idle)) - self.idle_weight) * 0.11;
+            if self.flap_weight < 0.0001 {
+                self.flap_weight = 0.0;
+            }
+            if self.sprint_weight < 0.0001 {
+                self.sprint_weight = 0.0;
+            }
+            if self.idle_weight < 0.0001 {
+                self.idle_weight = 0.0;
+            }
+            if self.idle_weight > 0.9999 {
+                self.idle_weight = 1.0;
+            }
+        } else {
+            self.effort = FlightEffort::default();
+            self.blend_active = false;
+            self.flap_weight = 0.0;
+            self.sprint_weight = 0.0;
+            self.idle_weight = 0.0;
+        }
+        if let Some(aim) = aim.and_then(normalized) {
+            self.breath_aim = Some(self.breath_aim.map_or(aim, |previous| {
+                let (axis, angle) = correction(previous, aim);
+                Transform::axis_angle(axis, angle * 0.45).point(previous)
+            }));
+            self.breath_blend = (self.breath_blend + 1.0 / 6.0).min(1.0);
+        } else {
+            self.breath_blend = (self.breath_blend - 1.0 / 8.0).max(0.0);
+            if self.breath_blend == 0.0 {
+                self.breath_aim = None;
+            }
+        }
+    }
+
+    fn breath_weight(&self) -> f64 {
+        self.breath_blend * self.breath_blend * (3.0 - 2.0 * self.breath_blend)
+    }
+
+    fn glide_weight(&self, base: &str) -> f64 {
+        if self.blend_active && matches!(base, "glide" | "flap" | "sprint_flap" | "fly_idle") {
+            (1.0 - self.flap_weight - self.sprint_weight).clamp(0.0, 1.0) * (1.0 - self.idle_weight)
+        } else {
+            1.0
+        }
+    }
+}
+
+struct RiderPitch {
+    pitch: f64,
+    moving: bool,
+    forward: bool,
+    up: bool,
+    down: bool,
+    sprint: bool,
+    near_terrain: bool,
+}
+
+struct ControllerState {
+    base: (&'static str, u64),
+    controllers: [Trigger; 5],
+    bulldoze: bool,
+    grounded: bool,
+    steering: Steering,
+    mouth: Option<Vec3>,
+    seen: u64,
+}
+
+// IgnivorusCollisionState.CONTROLLERS order: movement, flight, action,
+// fast action, interaction. Each retains its own trigger clock.
+#[derive(Default)]
+struct Trigger {
+    observed: Option<&'static str>,
+    active: Option<(&'static str, u64)>,
+}
+
+impl Trigger {
+    fn observe(&mut self, clip: Option<&'static str>, now: u64, rig: Option<&Rig>) {
+        let canonical = |s: &'static str| {
+            let s = animation_name(s);
+            s.strip_suffix("_ground").unwrap_or(s)
+        };
+        if self.observed.map(canonical) == clip.map(canonical) {
+            return;
+        }
+        self.observed = clip;
+        if let Some(name) = clip.map(animation_name) {
+            if rig.is_some_and(|r| r.clips.contains_key(name)) {
+                self.active = Some((name, now));
+            }
+        } else if self
+            .active
+            .is_some_and(|(name, _)| name.starts_with("skyfall") || name == "drinking")
+        {
+            self.active = None;
+        }
+    }
+
+    fn sample(&mut self, now: u64, rig: &Rig) -> Option<(&'static str, f64)> {
+        let (name, start) = self.active?;
+        let age = now.saturating_sub(start) as f64 / 20.0;
+        let expired = (name.contains("_charge")
+            && age > 0.15
+            && !self.observed.is_some_and(|s| s.contains("_charge")))
+            || (name == "fire_breathing" && self.observed != Some("fire_breathing"));
+        if !expired
+            && rig
+                .clips
+                .get(name)
+                .is_some_and(|c| c.looping || c.hold || age <= c.length)
+        {
+            Some((name, age))
+        } else {
+            self.active = None;
+            None
+        }
+    }
+}
+
+fn action_controller(name: &str) -> usize {
+    if name.starts_with("fireball_") {
+        3
+    } else if matches!(
+        name,
+        "bite" | "roar" | "fire_breath_start" | "fire_breathing" | "fire_breath_stop"
+    ) {
+        2
+    } else if matches!(
+        name,
+        "takeoff" | "rider_takeoff" | "phase2_takeoff" | "skyfall_air"
+    ) {
+        1
+    } else {
+        0
+    }
+}
+
+fn animation_name(clip: &'static str) -> &'static str {
+    match clip {
+        "takeoff" | "rider_takeoff" => "take_off",
+        "sit_down" => "down",
+        "sit_up" => "up",
+        "fire_breath_stop" => "fire_breath_end",
+        "stomp_left" => "ignivorus_stomp_left",
+        "stomp_right" => "ignivorus_stomp_right",
+        "leap" => "ignivorus_leap",
+        "leap_impact" => "ignivorus_impact",
+        "ignivorus_flex" => "flex",
+        "ignivorus_hurt" => "hurt",
+        "fireball_level1_shoot" => "fireball_level1_shoots",
+        "fireball_level2_shoot" => "fireball_level2_shoots",
+        "fireball_level3_shoot" => "fireball_level3_shoots",
+        _ => clip,
     }
 }
 
@@ -531,12 +1322,52 @@ impl Rig {
 struct State {
     generation: u64,
     rig: Option<Rig>,
-    clips: HashMap<(usize, i32), (&'static str, u64, u64)>,
+    clips: HashMap<(usize, i32), ControllerState>,
 }
 
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| Mutex::new(State::default()));
 
-pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static str) {
+/// Last evaluated collision pose's mouth, relative to the current entity position.
+pub(crate) fn fire_origin(world: World<'_>, mob: Entity<'_>) -> Option<Vec3> {
+    let view = mob.view()?;
+    let state = STATE.lock().unwrap_or_else(PoisonError::into_inner);
+    let entry = state.clips.get(&(world.id(), mob.id()))?;
+    if crate::visuals::display_tick(world).saturating_sub(entry.seen) > 2 {
+        return None;
+    }
+    let mouth = entry.mouth?;
+    Some(std::array::from_fn(|i| view.position[i] + mouth[i]))
+}
+
+// RideableFlyingDragon.getAltitudeAboveCollisionTerrain: inspect the footprint,
+// not the heightmap column (which may contain a roof above the dragon).
+fn near_landing_terrain(world: World<'_>, mob: Entity<'_>, view: EntityView) -> bool {
+    let Some(body) = mob.body() else { return false };
+    let mut altitude = f64::INFINITY;
+    for x in [view.position[0], body.min[0] + 0.25, body.max[0] - 0.25] {
+        for z in [view.position[2], body.min[2] + 0.25, body.max[2] - 0.25] {
+            let start = body.min[1].floor() as i32;
+            for y in (start.saturating_sub(24)..=start).rev() {
+                let pos = crate::flight::cell([x, f64::from(y), z]);
+                if world
+                    .fluid_id(pos)
+                    .is_some_and(|id| id != "minecraft:empty")
+                {
+                    return false;
+                }
+                if let Some(shapes) = world.collision_shape(pos) {
+                    if let Some(top) = shapes.iter().map(|b| b.max[1]).reduce(f64::max) {
+                        altitude = altitude.min(body.min[1] - (f64::from(y) + top));
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    altitude.max(0.0) <= 8.0
+}
+
+pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static str, hurt: bool) {
     let Some(mobs) = crate::MOBS.get() else {
         return;
     };
@@ -559,22 +1390,145 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
     }
     let now = crate::visuals::display_tick(world);
     let id = world.id();
+    let passengers = mobs.passengers(mob);
+    let mounted = !passengers.is_empty();
+    let (locked, up, down, sprint, _) = crate::combat_ignivorus::rider_movement(mob, false);
+    let rider = passengers.first().and_then(|id| {
+        crate::ENTITIES.get()?.with_entity(world, *id, |rider| {
+            let input = rider.body()?.input;
+            let keys = mobs.player_input(rider).unwrap_or_default();
+            let near_terrain = !view.on_ground && near_landing_terrain(world, mob, view);
+            Some(RiderPitch {
+                pitch: f64::from(rider.view()?.pitch),
+                moving: input[0].abs() > 0.01 || input[2].abs() > 0.01,
+                forward: input[2] > 0.01,
+                up: up || keys & moddedmc_api::mobs::PLAYER_INPUT_JUMP != 0,
+                down,
+                sprint: sprint || keys & moddedmc_api::mobs::PLAYER_INPUT_SPRINT != 0,
+                near_terrain,
+            })
+        })?
+    });
+    let wet = matches!(
+        world
+            .fluid_id(crate::flight::cell(view.position))
+            .as_deref(),
+        Some("minecraft:water" | "minecraft:flowing_water")
+    );
+    let (base, action, phase_two) = crate::combat_ignivorus::collision_clips(
+        world,
+        mob,
+        view,
+        wet,
+        clip,
+        rider.as_ref().map(|r| (r.moving, r.sprint)),
+    );
+    let aim = crate::combat_ignivorus::collision_breath_aim(world, mob, view);
     state
         .clips
-        .retain(|(w, _), (_, _, seen)| *w != id || now.saturating_sub(*seen) < 100);
-    let entry = state
-        .clips
+        .retain(|(w, _), entry| *w != id || now.saturating_sub(entry.seen) < 100);
+    let rest = crate::roost::sleep_clip(mob.id());
+    let eating = crate::baby::eating_clip(mob.id());
+    let bulldoze = matches!(base, "bulldozing" | "bulldozer_idle");
+    let State { clips, rig, .. } = &mut *state;
+    let entry = clips
         .entry((id, mob.id()))
-        .or_insert((clip, now, now));
-    if entry.0 != clip || now < entry.2 {
-        *entry = (clip, now, now);
+        .or_insert_with(|| ControllerState {
+            base: (base, now),
+            controllers: std::array::from_fn(|_| Trigger::default()),
+            bulldoze,
+            grounded: view.on_ground,
+            mouth: None,
+            seen: now,
+            steering: Steering {
+                yaw: f64::from(view.body_yaw),
+                flight_yaw: f64::from(view.yaw),
+                position: view.position,
+                ..Steering::default()
+            },
+        });
+    let mut selected = [None; 5];
+    if let Some(action) = action {
+        selected[action_controller(action)] = Some(action);
     }
-    entry.2 = now;
-    let time = now.saturating_sub(entry.1) as f64 / 20.0;
-    let bounds = state
-        .rig
-        .as_ref()
-        .and_then(|rig| rig.bounds(clip, time, view));
+    if let Some(rest) =
+        rest.filter(|s| matches!(*s, "sit_down" | "sit_up" | "fall_asleep" | "wake_up"))
+    {
+        selected[0] = selected[0].or(Some(rest));
+    }
+    if selected[0].is_none() && entry.bulldoze != bulldoze {
+        selected[0] = Some(if bulldoze {
+            "bulldozer_enter"
+        } else {
+            "bulldozer_exit"
+        });
+    }
+    if entry.grounded != view.on_ground && base != "ignivorus_leap" {
+        if view.on_ground {
+            selected[0] = selected[0].or(Some(if phase_two { "phase2_landed" } else { "landed" }));
+        } else if view.motion[1] > 0.08 {
+            selected[1] = selected[1].or(Some(if phase_two {
+                "phase2_takeoff"
+            } else {
+                "takeoff"
+            }));
+        }
+    }
+    if selected[2].is_none()
+        && matches!(
+            entry.controllers[2].observed,
+            Some("fire_breathing" | "fire_breath_start")
+        )
+    {
+        selected[2] = Some("fire_breath_stop");
+    }
+    selected[4] = if hurt { Some("hurt") } else { eating };
+    entry.bulldoze = bulldoze;
+    entry.grounded = view.on_ground;
+    if matches!(base, "stunned" | "die") || now < entry.seen {
+        entry.controllers = std::array::from_fn(|_| Trigger::default());
+    } else {
+        for (controller, clip) in entry.controllers.iter_mut().zip(selected) {
+            controller.observe(clip, now, rig.as_ref());
+        }
+    }
+    if now != entry.seen {
+        entry.steering.tick(
+            view,
+            mounted,
+            wet,
+            aim,
+            rider,
+            crate::flight::landing(mob.id()) == Some(true),
+            locked || matches!(base, "stunned" | "sit" | "die"),
+            mobs.movement_collided(mob).unwrap_or(false),
+            base,
+            mob.attribute_value("minecraft:flying_speed")
+                .unwrap_or(0.35),
+        );
+    }
+    let base = if entry.steering.blend_active {
+        entry.steering.effort.clip(entry.steering.dive)
+    } else {
+        base
+    };
+    if entry.base.0 != base || now < entry.seen {
+        entry.base = (base, now);
+    }
+    entry.seen = now;
+    let age = |start| now.saturating_sub(start) as f64 / 20.0;
+    let evaluated = rig.as_ref().and_then(|rig| {
+        rig.bounds(
+            (entry.base.0, age(entry.base.1)),
+            std::array::from_fn(|i| entry.controllers[i].sample(now, rig)),
+            view,
+            &entry.steering,
+            mounted,
+            wet,
+        )
+    });
+    entry.mouth = evaluated.as_ref().and_then(|(_, mouth)| *mouth);
+    let bounds = evaluated.map(|(bounds, _)| bounds);
     drop(state);
     if !mobs.set_multipart_regions(mob, bounds.as_deref().unwrap_or(&[])) {
         mobs.set_multipart_regions(mob, &[]);
@@ -603,5 +1557,42 @@ mod tests {
         let t = Transform::bone([1.0, 0.0, 0.0], [0.0, 0.0, 90.0], ZERO, ONE);
         let p = t.point([2.0, 0.0, 0.0]);
         assert!((p[0] - 1.0).abs() < 1e-10 && (p[1] - 1.0).abs() < 1e-10);
+    }
+
+    #[test]
+    fn action_preserves_unkeyed_movement_channels() {
+        let geo = serde_json::json!({"minecraft:geometry": [{"bones": []}]});
+        // A tiny synthetic rig isolates the override operation without release assets.
+        let mut rig = Rig {
+            bones: vec![Bone {
+                parent: None,
+                pivot: ZERO,
+                rotation: [5.0, 0.0, 0.0],
+                corners: vec![],
+            }],
+            indices: HashMap::new(),
+            regions: vec![],
+            clips: HashMap::new(),
+        };
+        assert!(Rig::parse(&geo, &serde_json::json!({"animations": {}})).is_none());
+        for (name, component, value) in [("base", 1, [1, 2, 3]), ("action", 0, [10, 20, 30])] {
+            rig.clips.insert(
+                name.into(),
+                Clip {
+                    length: 1.0,
+                    looping: false,
+                    hold: false,
+                    channels: vec![Channel {
+                        bone: 0,
+                        component,
+                        track: Track::parse(&serde_json::json!(value)).unwrap(),
+                    }],
+                },
+            );
+        }
+        let mut pose = [[rig.bones[0].rotation, ZERO, ONE]];
+        rig.animate(&mut pose, "base", 0.5).unwrap();
+        rig.animate(&mut pose, "action", 0.5).unwrap();
+        assert_eq!(pose[0], [[15.0, 20.0, 30.0], [1.0, 2.0, 3.0], ONE]);
     }
 }

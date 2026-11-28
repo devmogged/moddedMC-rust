@@ -85,7 +85,17 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     power_beam_wires: crate::beam_wires::power,
     set_multipart_regions,
     on_spawned,
+    movement_collided,
+    step_controlled_projectile_hit: crate::entities::step_controlled_projectile_hit,
 };
+
+unsafe extern "C" fn movement_collided(raw: EntityRef) -> bool {
+    // SAFETY: the entity is borrowed for this call.
+    let Some(mob) = (unsafe { entity(raw) }) else { return false };
+    let base = mob.get_entity();
+    base.horizontal_collision.load(Ordering::Relaxed)
+        || base.vertical_collision.load(Ordering::Relaxed)
+}
 
 unsafe extern "C" fn set_multipart_regions(raw: EntityRef, regions: *const abi::MultipartRegion, len: usize) -> bool {
     // SAFETY: the entity and region slice are borrowed from the SDK for this call.
@@ -116,6 +126,7 @@ unsafe extern "C" fn set_multipart_regions(raw: EntityRef, regions: *const abi::
     let changed = !old.is_empty() || !bounds.is_empty();
     *old = bounds;
     drop(old);
+    base.world.load().track_multipart_entity(base.entity_id, len != 0);
     if changed {
         crate::player_actions::multipart_regions(mob, regions);
     }

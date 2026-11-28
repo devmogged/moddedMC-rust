@@ -400,7 +400,8 @@ pub fn tick_species(
             world,
             mob,
             view,
-            hurt_clip(mob.id(), display_tick(world)).unwrap_or(clip),
+            clip,
+            hurt_clip(mob.id(), display_tick(world)).is_some(),
         );
     }
     let description = ItemDisplay {
