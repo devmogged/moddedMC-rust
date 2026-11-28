@@ -19,7 +19,8 @@ cmd fill 1008 100 1008 1042 125 1008 minecraft:stone
 cmd fill 1008 100 1042 1042 125 1042 minecraft:stone
 cmd fill 1009 125 1009 1041 125 1041 minecraft:stone
 cmd fill 1009 103 1009 1041 103 1041 minecraft:stone
-cmd time set day
+# Raevyx is nocturnal; daytime sleep would mask the clearance test.
+cmd time set midnight
 cmd weather thunder
 await 10 Set the weather to rain and thunder
 cmd saintsdragons spawn raevyx 1025 100 1025
