@@ -761,6 +761,11 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         goal_phase::TICK => {
             state.seen = now;
+            // Running goals also tick between selector continuation checks.
+            // Dawn must begin waking before the daytime return path clears sleep_since.
+            if !is_night && state.sleep_since.is_some() {
+                state.wake(now, false);
+            }
             if state.waking_since.is_some() {
                 ai.stop(mob);
                 return false;
