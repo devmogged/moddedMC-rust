@@ -1390,7 +1390,7 @@ unsafe extern "C" fn replace_trade_offers(mob: EntityRef, offers: Str) -> bool {
     if reader.position() != bytes.len() as u64 || saved.root_tag.get_list("Recipes").is_none() {
         return false;
     }
-    villager.set_offers_from_nbt(&saved.root_tag);
+    villager.replace_offers_from_nbt(&saved.root_tag);
     true
 }
 
