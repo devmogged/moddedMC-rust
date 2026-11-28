@@ -94,6 +94,11 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
     if species_source_immune(world, mob) {
         return false;
     }
+    if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:stegonaut")
+        && is_fall_damage(damage_type)
+    {
+        let _ = mob.set_incoming_damage(amount * 0.3);
+    }
     // Volitans.hurt only rejects magic while it actually has Poison.
     if damage_type == "minecraft:magic"
         && MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:volitans")
@@ -176,9 +181,6 @@ pub fn hurt_final(
                 amount
             }
         }
-        // Stegonaut.hurt scales all fall-tag damage by 0.3.
-        // shortcut: the final-damage callback cannot change the pre-mitigation amount.
-        Some("saintsdragons:stegonaut") if is_fall_damage(damage_type) => amount * 0.3,
         _ => amount,
     }
 }

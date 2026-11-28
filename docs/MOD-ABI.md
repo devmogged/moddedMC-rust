@@ -633,6 +633,11 @@ destination, then discard the source; a rejected destination leaves the source
 intact. `ItemStacksV1Damage` appends native durability wear, which returns
 an updated saved stack or an empty result when it breaks.
 
+The entities table appends `set_incoming_damage` at offset 496. Require
+`EntitiesExtension::IncomingDamage` for raw damage changes within a synchronous
+mob hurt callback. Negative and non-finite amounts or calls outside that
+callback are rejected. Nested damage callbacks have independent scopes.
+
 A mod may register one legacy menu kind and one managed menu kind together.
 Their callbacks are independent. The v1 action registration attaches to the
 most recently registered kind; register each action immediately after its kind.
