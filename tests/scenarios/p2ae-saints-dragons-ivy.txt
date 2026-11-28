@@ -237,22 +237,32 @@ bot click saintsdragons:ivy/51/0
 wait 0.5
 expect \[bot\] dialog: .*Ivy the Merchant
 # quest_cindervane_complete/recruit_ivy -> recruited_greeting/recruited_greeting
+cmd tp @e[tag=ivy_probe,limit=1] 1027.5 224 1026.5
+wait 0.2
 bot use-entity villager 1027.5 224 1026.5 main
 wait 0.5
 expect \[bot\] dialog: .*Ivy the Merchant
 # recruited_greeting/recruited_greeting -> known_greeting/return_prompt
+cmd tp @e[tag=ivy_probe,limit=1] 1027.5 224 1026.5
+wait 0.2
 bot click saintsdragons:ivy/53/0
 wait 0.5
 expect \[bot\] dialog: .*Ivy the Merchant
 # known_greeting/return_prompt -> known_greeting/plushie_prepared
+cmd tp @e[tag=ivy_probe,limit=1] 1027.5 224 1026.5
+wait 0.2
 bot click saintsdragons:ivy/54/2
 wait 0.5
 expect \[bot\] dialog: .*Ivy the Merchant
 # known_greeting/plushie_prepared -> known_greeting/plushie_important
+cmd tp @e[tag=ivy_probe,limit=1] 1027.5 224 1026.5
+wait 0.2
 bot click saintsdragons:ivy/55/0
 wait 0.5
 expect \[bot\] dialog: .*Ivy the Merchant
 # known_greeting/plushie_important -> known_greeting/plushie_gift
+cmd tp @e[tag=ivy_probe,limit=1] 1027.5 224 1026.5
+wait 0.2
 bot click saintsdragons:ivy/56/0
 wait 0.5
 expect \[bot\] dialog: .*Ivy the Merchant
