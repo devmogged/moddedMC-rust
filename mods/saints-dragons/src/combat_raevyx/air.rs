@@ -691,6 +691,7 @@ fn tick_course(
         } else {
             center
         };
+        let speed = speed * crate::dragon_config::wild_flight_multiplier("raevyx", mob);
         if f::steer(world, mob, view, dest, aim, speed, 12.0) {
             c.blocked = 0;
         } else {

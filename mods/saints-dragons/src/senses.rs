@@ -628,7 +628,7 @@ fn sample_projectiles(world: World<'_>, mob: Entity<'_>, profile: Vision, now: u
 fn aggressive(name: &str, mob: Entity<'_>) -> bool {
     !taming::is_tamed(mob)
         && !crate::eggs::is_juvenile(mob)
-        && matches!(name, "volitans" | "varasuchus")
+        && crate::dragon_config::aggressive_wild(name)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

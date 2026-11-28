@@ -227,6 +227,7 @@ pub enum MobsExtension {
     BeamWires,
     MultipartRegions,
     SuccessfulSpawns,
+    TradeRestock,
     MovementCollision,
     ControlledProjectileHit,
 }
@@ -598,6 +599,10 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, on_spawned),
                 "moddedmc:mobs.successful_spawns",
             ),
+            MobsExtension::TradeRestock => (
+                std::mem::offset_of!(abi::MobsV1, replace_trade_offers),
+                "moddedmc:mobs.trade_restock",
+            ),
             MobsExtension::MovementCollision => (
                 std::mem::offset_of!(abi::MobsV1, movement_collided),
                 "moddedmc:mobs.movement_collision",
@@ -663,6 +668,20 @@ impl Mobs {
             ((&raw const (*self.0.ptr).open_trades).read())(
                 mob.raw(),
                 player.raw(),
+                abi::Str::new(offers),
+            )
+        }
+    }
+
+    /// Replace the saved offers without opening a merchant screen.
+    pub fn replace_trade_offers(self, mob: Entity<'_>, offers: &[u8]) -> bool {
+        if self.require_extension(MobsExtension::TradeRestock).is_err() {
+            return false;
+        }
+        // SAFETY: the appended field is present; the entity and bytes are borrowed.
+        unsafe {
+            ((&raw const (*self.0.ptr).replace_trade_offers).read())(
+                mob.raw(),
                 abi::Str::new(offers),
             )
         }
@@ -909,11 +928,20 @@ impl Mobs {
 
     /// Replace origin-relative world-axis-aligned melee regions. Empty restores vanilla targeting.
     pub fn set_multipart_regions(self, mob: Entity<'_>, regions: &[abi::MultipartRegion]) -> bool {
-        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobsV1, set_multipart_regions)) else {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, set_multipart_regions))
+        else {
             return false;
         };
         // SAFETY: the mob and slice are borrowed for this synchronous call.
-        unsafe { ((&raw const (*api).set_multipart_regions).read())(mob.raw(), regions.as_ptr(), regions.len()) }
+        unsafe {
+            ((&raw const (*api).set_multipart_regions).read())(
+                mob.raw(),
+                regions.as_ptr(),
+                regions.len(),
+            )
+        }
     }
 
     /// Whether the native movement tick collided with a block.

@@ -183,7 +183,12 @@ impl Default for State {
 
 impl State {
     fn damage_multiplier(&self) -> f32 {
-        if self.supercharge > 0 { 2.0 } else { 1.0 }
+        if self.supercharge > 0 {
+            crate::dragon_config::extra("raevyx", "summon_storm_supercharge_damage_multiplier", 2.0)
+                .max(0.0) as f32
+        } else {
+            1.0
+        }
     }
 
     fn load(mob: Entity<'_>) -> Self {
@@ -989,7 +994,10 @@ fn tick_attack(
         }
         Attack::Beam if state.rider.is_some() => {
             if age >= 20 {
-                state.energy = (state.energy - 0.014).max(0.0);
+                state.energy = (state.energy
+                    - crate::dragon_config::extra("raevyx", "beam_drain_per_tick", 0.014).max(0.0)
+                        as f32)
+                    .max(0.0);
                 if state.energy <= 0.0 {
                     state.depleted = true;
                     stop_rider_beam(world, mob, state);
@@ -1129,7 +1137,10 @@ fn tick_attack(
                 return;
             }
             if age >= 20 {
-                state.energy = (state.energy - 0.014).max(0.0);
+                state.energy = (state.energy
+                    - crate::dragon_config::extra("raevyx", "beam_drain_per_tick", 0.014).max(0.0)
+                        as f32)
+                    .max(0.0);
                 if state.energy <= 0.0 {
                     clear_beam_retreat(mob, state);
                     learning::finish(mob, learning::Outcome::Cancelled);
@@ -1916,10 +1927,25 @@ fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'
             health.set_attribute(mob, "minecraft:max_health", f64::from(max) * 2.0);
             health.set(mob, max * 2.0);
         }
-        state.supercharge = state.supercharge.max(STORM_DURATION);
+        state.supercharge = state.supercharge.max(
+            crate::dragon_config::extra(
+                "raevyx",
+                "summon_storm_supercharge_ticks",
+                f64::from(STORM_DURATION),
+            )
+            .max(0.0) as i32,
+        );
     }
     if age == cast {
-        crate::raevyx_weather::summon(world, STORM_DURATION);
+        crate::raevyx_weather::summon(
+            world,
+            crate::dragon_config::extra(
+                "raevyx",
+                "summon_storm_duration_ticks",
+                f64::from(STORM_DURATION),
+            )
+            .max(0.0) as i32,
+        );
         if let Some(effects) = EFFECTS.get() {
             effects.play_entity_sound(
                 world,
@@ -1933,7 +1959,12 @@ fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'
     }
     if age >= cast + 20 {
         state.storm_age = None;
-        state.storm_cooldown = STORM_COOLDOWN;
+        state.storm_cooldown = crate::dragon_config::extra(
+            "raevyx",
+            "summon_storm_cooldown_ticks",
+            f64::from(STORM_COOLDOWN),
+        )
+        .max(0.0) as i32;
     }
     (age < cast).then_some(if state.storm_air {
         "summon_storm_air"
@@ -1959,7 +1990,9 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
     state.decision = (state.decision - 1).max(0);
     state.mobility = (state.mobility + 0.025).min(1.0);
     if state.active != Some(Attack::Beam) {
-        state.energy = (state.energy + 0.0025).min(1.0);
+        state.energy = (state.energy
+            + crate::dragon_config::extra("raevyx", "beam_regen_per_tick", 0.0025).max(0.0) as f32)
+            .min(1.0);
         if state.energy >= 0.999 {
             state.depleted = false;
         }

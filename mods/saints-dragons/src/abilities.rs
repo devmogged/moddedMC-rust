@@ -32,12 +32,12 @@ impl Attack {
         }
     }
 
-    pub const fn timers(self) -> (u64, u64, u64) {
+    pub fn timers(self) -> (u64, u64, u64) {
         match self {
             Self::Bite => (12, 20, 24),
             Self::DoubleBite => (16, 28, 80),
-            Self::SlashGrab => (35, 40, 140),
-            Self::MagmaVolley => (29, 55, 400),
+            Self::SlashGrab => (40, 40, 140),
+            Self::MagmaVolley => (29, 55, magma_cooldown()),
         }
     }
 }
@@ -53,6 +53,11 @@ fn configured_damage(key: &str, fallback: f32) -> f32 {
     crate::dragon_config::damage("cindervane", key, fallback)
 }
 
+fn magma_cooldown() -> u64 {
+    (crate::dragon_config::extra("cindervane", "magma_volley_cooldown_seconds", 20.0).max(0.0)
+        * 20.0) as u64
+}
+
 fn configured_enabled(attack: Attack) -> bool {
     match attack {
         Attack::Bite => crate::dragon_config::enabled("cindervane", "bite"),
@@ -63,6 +68,15 @@ fn configured_enabled(attack: Attack) -> bool {
         }
         Attack::MagmaVolley => crate::dragon_config::enabled("cindervane", "magma_volley"),
     }
+}
+
+fn slash_ticks() -> (u64, u64, u64) {
+    let ticks =
+        |key, fallback| crate::dragon_config::extra("cindervane", key, fallback).round() as u64;
+    let hit = ticks("slash_grab_hit_tick", 16.0).clamp(1, 80);
+    let dismount = ticks("slash_grab_dismount_tick", 26.0).clamp(hit + 1, 100);
+    let mount = ticks("slash_grab_mount_tick", 16.0).clamp(1, dismount - 1);
+    (mount, hit, dismount)
 }
 
 /// CindervaneGroundCombatBehaviour.CombatSnapshot.
@@ -123,6 +137,7 @@ struct Running {
     strike_target: Option<i32>,
     start: u64,
     held: bool,
+    slash_hits: u8,
     rider: Option<i32>,
     first_hits: Vec<i32>,
 }
@@ -229,6 +244,7 @@ impl Abilities {
             strike_target: None,
             start: now,
             held: false,
+            slash_hits: 0,
             rider: None,
             first_hits: Vec::new(),
         });
@@ -250,7 +266,13 @@ impl Abilities {
             }
             return false;
         }
-        if wet || gap > 3.5 || self.busy() || now < self.cadence || now < self.fire_cooldown {
+        if wet
+            || gap > 3.5
+            || self.busy()
+            || now < self.cadence
+            || now < self.fire_cooldown
+            || !crate::dragon_config::enabled("cindervane", "fire_body")
+        {
             return false;
         }
         self.fire_until = now + 160;
@@ -297,7 +319,7 @@ impl Abilities {
             .into_iter()
             .filter_map(|(kind, score)| {
                 let index = ATTACKS.iter().position(|&a| a == kind)?;
-                if score <= 0.0 || now < self.cooldown[index] {
+                if score <= 0.0 || now < self.cooldown[index] || !configured_enabled(kind) {
                     return None;
                 }
                 let penalty = if self.last == Some(kind) {
@@ -324,6 +346,7 @@ impl Abilities {
             strike_target: None,
             start: now,
             held: false,
+            slash_hits: 0,
             rider: None,
             first_hits: Vec::new(),
         });
@@ -334,13 +357,8 @@ impl Abilities {
         true
     }
 
-    pub fn cancel(&mut self, world: World<'_>, mob: Entity<'_>) {
-        if let Some(action) = self.running.take()
-            && action.held
-            && action.rider.is_none()
-        {
-            release(world, mob, action.target, false);
-        }
+    pub fn cancel(&mut self, _world: World<'_>, _mob: Entity<'_>) {
+        self.running = None;
         if self.rider_fire.is_none() {
             self.fire_until = 0;
         }
@@ -360,6 +378,7 @@ impl Abilities {
             strike_target: None,
             start: now,
             held: false,
+            slash_hits: 0,
             rider: Some(rider),
             first_hits: Vec::new(),
         });
@@ -469,6 +488,13 @@ impl Abilities {
             return;
         };
         let age = tick_count().saturating_sub(action.start);
+        if action.kind == Attack::SlashGrab {
+            tick_slash(world, mob, action, age);
+            if age >= 40 {
+                self.running = None;
+            }
+            return;
+        }
         if let Some(rider) = action.rider {
             match (action.kind, age) {
                 (Attack::Bite, 5) => {
@@ -487,33 +513,6 @@ impl Abilities {
                     &mut action.first_hits,
                     age == 11,
                 ),
-                (Attack::SlashGrab, 16) => {
-                    action.target = rider_grab_candidate(world, mob).unwrap_or(-1);
-                    rider_slash(
-                        world,
-                        mob,
-                        action.target,
-                        configured_damage("slash_grab_hit1", 5.0),
-                    );
-                }
-                (Attack::SlashGrab, 26) => {
-                    rider_slash(
-                        world,
-                        mob,
-                        action.target,
-                        configured_damage("slash_grab_hit2", 7.0),
-                    );
-                    if let Some(entities) = ENTITIES.get() {
-                        entities.with_entity(world, action.target, |target| {
-                            target.change(&EntityChange {
-                                mask: SET_MOTION,
-                                motion: [0.0, -0.65, 0.0],
-                                ..EntityChange::default()
-                            });
-                        });
-                    }
-                }
-                (Attack::SlashGrab, 17..=25) => hold_rider_grab(world, mob, action.target),
                 (Attack::MagmaVolley, 3 | 13 | 23) => {
                     self.shots.extend(rider_volley(world, mob, rider));
                     crate::audio::volley(world, mob);
@@ -524,16 +523,6 @@ impl Abilities {
                 self.running = None;
             }
             return;
-        }
-        if action.kind == Attack::SlashGrab && age <= 26 {
-            // The release retains its first living strike candidate throughout startup,
-            // even if it leaves the slash box before either hit.
-            if action
-                .strike_target
-                .is_none_or(|id| !strike_alive(world, mob, id))
-            {
-                action.strike_target = strike_candidate(world, mob);
-            }
         }
         match (action.kind, age) {
             (Attack::Bite, 5) => melee(
@@ -552,52 +541,6 @@ impl Abilities {
                 4.75,
                 age == 11,
             ),
-            (Attack::SlashGrab, 16) => {
-                let grab = rider_grab_candidate(world, mob);
-                action.target = grab.or(action.strike_target).unwrap_or(-1);
-                let damage = configured_damage("slash_grab_hit1", 5.0);
-                action.held =
-                    slash_primary(world, mob, action.target, damage, grab.is_some(), false);
-                slash(world, mob, action.target, damage, false);
-            }
-            (Attack::SlashGrab, 26) => {
-                let excluded = if action.held {
-                    release(world, mob, action.target, true);
-                    action.target
-                } else {
-                    let id = action.strike_target.unwrap_or(-1);
-                    slash_primary(
-                        world,
-                        mob,
-                        id,
-                        configured_damage("slash_grab_hit2", 7.0),
-                        false,
-                        true,
-                    );
-                    id
-                };
-                slash(
-                    world,
-                    mob,
-                    excluded,
-                    configured_damage("slash_grab_hit2", 7.0),
-                    true,
-                );
-                action.held = false;
-            }
-            (Attack::SlashGrab, 17..=25) if action.held => {
-                // Autonomous grabs retain the neutral passenger attachment unless a
-                // controlling owner supplied a fresh locator.
-                if let (Some(mobs), Some(view)) = (MOBS.get(), mob.view()) {
-                    if let Some(position) = grab_bone(mob) {
-                        let [x, y, z] = offset(position, view.position);
-                        let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
-                        mobs.set_seat_offset(mob, 0, [x * cos + z * sin, y, -x * sin + z * cos]);
-                    } else {
-                        taming::configure_seats(mob, crate::CINDERVANE, true);
-                    }
-                }
-            }
             (Attack::MagmaVolley, 3 | 13 | 23) => {
                 let shots = volley(world, mob, action.target);
                 if !shots.is_empty() {
@@ -651,7 +594,7 @@ fn rider_timers(kind: Attack) -> (u64, u64) {
         Attack::Bite => (12, 15),
         Attack::DoubleBite => (20, 20),
         Attack::SlashGrab => (40, 7),
-        Attack::MagmaVolley => (29, 400),
+        Attack::MagmaVolley => (29, magma_cooldown()),
     }
 }
 
@@ -717,6 +660,10 @@ fn rider_grab_candidate(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
         view.position,
         [-sin * 5.25 - cos * 1.6, 1.15, cos * 5.25 - sin * 1.6],
     );
+    let width =
+        crate::dragon_config::extra("cindervane", "slash_grab_max_target_width", 4.3).max(0.1);
+    let height =
+        crate::dragon_config::extra("cindervane", "slash_grab_max_target_height", 4.3).max(0.1);
     entities
         .entities_in(
             world,
@@ -736,8 +683,10 @@ fn rider_grab_candidate(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
                         && !mobs
                             .kind(target)
                             .is_some_and(|k| k.starts_with("saintsdragons:"))
-                        && (0..3).all(|i| body.max[i] - body.min[i] <= 4.3))
-                    .then_some((id, length_squared(offset(at.position, center))))
+                        && body.max[0] - body.min[0] <= width
+                        && body.max[2] - body.min[2] <= width
+                        && body.max[1] - body.min[1] <= height)
+                        .then_some((id, length_squared(offset(at.position, center))))
                 })
                 .flatten()
         })
@@ -785,6 +734,65 @@ fn clamp_grab_bone(origin: [f64; 3], position: [f64; 3]) -> [f64; 3] {
     }
 }
 
+fn tick_slash(world: World<'_>, mob: Entity<'_>, action: &mut Running, age: u64) {
+    let (mount, hit, dismount) = slash_ticks();
+    if action
+        .strike_target
+        .is_none_or(|id| !strike_alive(world, mob, id))
+    {
+        action.strike_target = strike_candidate(world, mob);
+    }
+    if action.held && !strike_alive(world, mob, action.target) {
+        action.held = false;
+    }
+    if (mount..dismount).contains(&age) {
+        if !action.held {
+            if let Some(id) = rider_grab_candidate(world, mob) {
+                action.target = id;
+                action.held = true;
+            }
+        }
+        if action.held {
+            hold_rider_grab(world, mob, action.target);
+        }
+    }
+    let primary = if action.held {
+        action.target
+    } else {
+        action.strike_target.unwrap_or(-1)
+    };
+    if age >= hit && action.slash_hits & 1 == 0 {
+        rider_slash(
+            world,
+            mob,
+            primary,
+            configured_damage("slash_grab_hit1", 5.0),
+        );
+        action.slash_hits |= 1;
+    }
+    if age >= dismount && action.slash_hits & 2 == 0 {
+        rider_slash(
+            world,
+            mob,
+            primary,
+            configured_damage("slash_grab_hit2", 7.0),
+        );
+        if action.held {
+            if let Some(entities) = ENTITIES.get() {
+                entities.with_entity(world, primary, |target| {
+                    target.change(&EntityChange {
+                        mask: SET_MOTION,
+                        motion: [0.0, -0.65, 0.0],
+                        ..EntityChange::default()
+                    });
+                });
+            }
+        }
+        action.held = false;
+        action.slash_hits |= 2;
+    }
+}
+
 fn rider_slash(world: World<'_>, mob: Entity<'_>, primary: i32, damage: f32) {
     if let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) {
         entities.with_entity(world, primary, |target| {
@@ -798,7 +806,7 @@ fn rider_slash(world: World<'_>, mob: Entity<'_>, primary: i32, damage: f32) {
             }
         });
     }
-    slash(world, mob, primary, damage, true);
+    slash(world, mob, primary, damage);
 }
 
 fn rider_volley(world: World<'_>, mob: Entity<'_>, rider: i32) -> Vec<Shot> {
@@ -1007,54 +1015,8 @@ fn strike_candidate(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
         .map(|(id, _)| id)
 }
 
-fn slash_primary(
-    world: World<'_>,
-    mob: Entity<'_>,
-    id: i32,
-    damage: f32,
-    grab: bool,
-    repeat: bool,
-) -> bool {
-    let (Some(ai), Some(entities), Some(mobs)) = (MOB_AI.get(), ENTITIES.get(), MOBS.get()) else {
-        return false;
-    };
-    entities
-        .with_entity(world, id, |target| {
-            if !enemy(world, mob, target) || target.vehicle().is_some() {
-                return false;
-            }
-            if repeat {
-                mobs.reset_hurt_cooldown(target);
-            }
-            let hit = ai.attack(
-                world,
-                mob,
-                id,
-                damage * crate::hunger::melee_multiplier(mob),
-            );
-            if grab
-                && hit
-                && target.flags() & ENTITY_ALIVE != 0
-                && mobs.passengers(mob).is_empty()
-                && mobs.passengers(target).is_empty()
-            {
-                taming::configure_seats(mob, crate::CINDERVANE, true);
-                let mounted = target.start_riding(mob.id(), true);
-                if !mounted {
-                    taming::configure_seats(mob, crate::CINDERVANE, false);
-                }
-                mounted
-            } else {
-                false
-            }
-        })
-        .unwrap_or(false)
-}
-
-fn slash(world: World<'_>, mob: Entity<'_>, primary: i32, damage: f32, repeat: bool) {
-    let (Some(ai), Some(entities), Some(mobs), Some(view)) =
-        (MOB_AI.get(), ENTITIES.get(), MOBS.get(), mob.view())
-    else {
+fn slash(world: World<'_>, mob: Entity<'_>, primary: i32, damage: f32) {
+    let (Some(ai), Some(entities), Some(view)) = (MOB_AI.get(), ENTITIES.get(), mob.view()) else {
         return;
     };
     let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
@@ -1075,9 +1037,6 @@ fn slash(world: World<'_>, mob: Entity<'_>, primary: i32, damage: f32, repeat: b
             if !enemy(world, mob, target) || target.vehicle().is_some() {
                 return;
             }
-            if repeat {
-                mobs.reset_hurt_cooldown(target);
-            }
             ai.attack(
                 world,
                 mob,
@@ -1085,32 +1044,6 @@ fn slash(world: World<'_>, mob: Entity<'_>, primary: i32, damage: f32, repeat: b
                 damage * crate::hunger::melee_multiplier(mob),
             );
         });
-    }
-}
-
-fn release(world: World<'_>, mob: Entity<'_>, id: i32, damage: bool) {
-    let (Some(ai), Some(entities), Some(mobs)) = (MOB_AI.get(), ENTITIES.get(), MOBS.get()) else {
-        return;
-    };
-    entities.with_entity(world, id, |target| {
-        if target.vehicle() == Some(mob.id())
-            && target.stop_riding()
-            && damage
-            && target.vehicle() != Some(mob.id())
-            && !crate::allies::is_ally(world, mob, target)
-        {
-            mobs.reset_hurt_cooldown(target);
-            ai.attack(world, mob, id, configured_damage("slash_grab_hit2", 7.0));
-            target.change(&EntityChange {
-                mask: SET_MOTION,
-                motion: [0.0, -0.65, 0.0],
-                ..EntityChange::default()
-            });
-        }
-    });
-    // positionRider uses the ordinary anchor again once the slash-grab passenger leaves.
-    if mobs.passengers(mob).is_empty() {
-        taming::configure_seats(mob, crate::CINDERVANE, false);
     }
 }
 

@@ -64,6 +64,7 @@ mod taming;
 mod venom_arrow;
 mod vfx;
 mod visuals;
+mod wiki_reminder;
 mod wild;
 mod worldroot;
 
@@ -145,6 +146,7 @@ impl Mod for SaintsDragons {
         content.require_extension(WorldExtension::LightningInteraction)?;
         content.require_extension(WorldExtension::BlockSolid)?;
         content.require_extension(WorldExtension::PlayingJukebox)?;
+        content.require_extension(WorldExtension::MonsterSpawnDark)?;
         content.require_extension(WorldExtension::RawBrightness)?;
         content.require_extension(WorldExtension::DescribeState)?;
         content.require_extension(WorldExtension::GameTime)?;
@@ -223,6 +225,7 @@ impl Mod for SaintsDragons {
         mobs.require_extension(MobsExtension::SuccessfulSpawns)?;
         mobs.require_extension(MobsExtension::MovementCollision)?;
         mobs.require_extension(MobsExtension::ControlledProjectileHit)?;
+        mobs.require_extension(MobsExtension::TradeRestock)?;
         let _ = MOBS.set(mobs);
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;
@@ -240,6 +243,7 @@ impl Mod for SaintsDragons {
         interaction.require_extension(InteractionExtension::BrewedPotion)?;
         codex::require()?;
         allies::require()?;
+        wiki_reminder::require()?;
         crucible::require()?;
         ivy::require()?;
         nucleus::require()?;
@@ -309,6 +313,7 @@ impl Mod for SaintsDragons {
         })?;
         codex::register(defaults, registry)?;
         allies::register(registry)?;
+        wiki_reminder::register(registry)?;
         ivy::register(defaults, registry)?;
         interaction.on_player_placed(registry, nucleus::placed)?;
         interaction.on_brewed_potion(registry, advancements::brewed_potion)?;
@@ -567,6 +572,7 @@ fn can_be_affected(
 
 fn tick(world: content::World<'_>, time: u64, events: &[content::ContentEvent]) {
     debug::tick(world, time);
+    wiki_reminder::tick(world);
     taming::cargo::tick_reopen(world);
     flight_route::tick(world, moddedmc_api::tick_count());
     vfx::tick(world);

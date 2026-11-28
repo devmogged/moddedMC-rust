@@ -85,6 +85,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     power_beam_wires: crate::beam_wires::power,
     set_multipart_regions,
     on_spawned,
+    replace_trade_offers,
     movement_collided,
     step_controlled_projectile_hit: crate::entities::step_controlled_projectile_hit,
 };
@@ -1376,6 +1377,31 @@ unsafe extern "C" fn message(raw: EntityRef, text: Str, action_bar: bool) -> boo
         &pumpkin_util::text::TextComponent::text(text.to_owned()),
         action_bar,
     );
+    true
+}
+
+unsafe extern "C" fn replace_trade_offers(mob: EntityRef, offers: Str) -> bool {
+    use pumpkin_core::entity::passive::villager::VillagerEntity;
+    // SAFETY: the entity and bytes are borrowed for the call.
+    let Some(mob) = (unsafe { entity(mob) }).and_then(EntityBase::get_mob) else {
+        return false;
+    };
+    let Some(villager) = mob.cast_any().downcast_ref::<VillagerEntity>() else {
+        return false;
+    };
+    if offers.len > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    // SAFETY: the host borrows the bytes synchronously.
+    let bytes = unsafe { offers.bytes() };
+    let mut reader = Cursor::new(bytes);
+    let Ok(saved) = Nbt::read(&mut NbtReadHelperJava::new(&mut reader)) else {
+        return false;
+    };
+    if reader.position() != bytes.len() as u64 || saved.root_tag.get_list("Recipes").is_none() {
+        return false;
+    }
+    villager.replace_offers_from_nbt(&saved.root_tag);
     true
 }
 

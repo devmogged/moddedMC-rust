@@ -32,6 +32,18 @@ wait 0.5
 cmd clear tester minecraft:diamond_block 0
 wait 0.5
 expect Found 3 matching item
+cmd clear tester minecraft:emerald_block 0
+wait 0.5
+expect No items were found
+bot quit
+stop
+start
+wait 3
+botstart tester
+wait 3
+cmd attribute @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] minecraft:max_health base get
+wait 0.5
+expect is 321
 cmd datapack disable "file/config-reload"
 wait 3
 cmd attribute @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] minecraft:max_health base get

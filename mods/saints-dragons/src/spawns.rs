@@ -29,7 +29,7 @@ const SPAWNS: &[Spawn<'static>] = &[
         weight: 7,
         min_count: 1,
         max_count: 4,
-        location: SpawnLocation::OnGround,
+        location: SpawnLocation::Unrestricted,
         carrier_rules: false,
     },
     Spawn {
@@ -62,8 +62,7 @@ const SPAWNS: &[Spawn<'static>] = &[
         location: SpawnLocation::OnGround,
         carrier_rules: false,
     },
-    // `Nulljaw.canSpawnHere`: the darkness and difficulty checks are the spider carrier's
-    // monster rules.
+    // `Nulljaw.canSpawnHere`: monster darkness without the spider's additional floor rule.
     Spawn {
         kind: "saintsdragons:nulljaw",
         biomes: "#saintsdragons:has_nulljaw",
@@ -72,7 +71,7 @@ const SPAWNS: &[Spawn<'static>] = &[
         min_count: 4,
         max_count: 4,
         location: SpawnLocation::Unrestricted,
-        carrier_rules: true,
+        carrier_rules: false,
     },
     // Moop uses vanilla's surface water animal rule, shared with cod.
     Spawn {
@@ -168,6 +167,7 @@ fn check(world: World<'_>, spawn: &SpawnCheck<'_>) -> bool {
         "saintsdragons:nulljaw" => {
             let above = up(spawn.position);
             spawn.biome == "minecraft:end_barrens"
+                && world.monster_spawn_dark(spawn.position) == Some(true)
                 && dry(world, spawn.position)
                 && dry(world, above)
                 && open(world, spawn.position)

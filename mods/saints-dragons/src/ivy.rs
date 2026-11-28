@@ -3480,9 +3480,8 @@ pub fn combat_clip(id: i32, moving: bool) -> Option<&'static str> {
     })
 }
 
-/// `IvyTheDragonMerchant.tickRestocking`: refresh at the next trade interaction after a
-/// resource reload or the restock deadline (the host can replace offers only when opening).
-fn open_trades(world: World<'_>, viewer: Entity<'_>, ivy: Entity<'_>) -> bool {
+/// `IvyTheDragonMerchant.tickRestocking`: roll on revision change or the deadline.
+pub fn restock(world: World<'_>, ivy: Entity<'_>) -> bool {
     let Some(mobs) = MOBS.get() else {
         return false;
     };
@@ -3498,14 +3497,13 @@ fn open_trades(world: World<'_>, viewer: Entity<'_>, ivy: Entity<'_>) -> bool {
         state.get("generation") == Some(&Value::Long(generation))
             && matches!(state.get("next_restock"), Some(Value::Long(next)) if *next > now)
     });
-    let offers = if current {
-        Vec::new()
-    } else {
-        crate::ivy_trades::roll().unwrap_or_default()
+    if current {
+        return true;
+    }
+    let Some(offers) = crate::ivy_trades::roll() else {
+        return false;
     };
-    let opened = mobs.open_trades(ivy, viewer, &offers);
-    if opened
-        && !offers.is_empty()
+    if mobs.replace_trade_offers(ivy, &offers)
         && let Ok(flag) = fastnbt::to_bytes(&Value::Compound(
             [
                 ("generation".into(), Value::Long(generation)),
@@ -3517,9 +3515,16 @@ fn open_trades(world: World<'_>, viewer: Entity<'_>, ivy: Entity<'_>) -> bool {
             .into(),
         ))
     {
-        ivy.set_data(TRADES_ROLLED, &flag);
+        return ivy.set_data(TRADES_ROLLED, &flag);
     }
-    opened
+    false
+}
+
+fn open_trades(world: World<'_>, viewer: Entity<'_>, ivy: Entity<'_>) -> bool {
+    restock(world, ivy)
+        && MOBS
+            .get()
+            .is_some_and(|mobs| mobs.open_trades(ivy, viewer, &[]))
 }
 
 fn custom_data(stack: &mut Compound) -> Option<&mut Compound> {

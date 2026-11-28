@@ -38,18 +38,25 @@ fn wild_chance(kind: &str, item: &str) -> Option<(f64, u64)> {
     match kind {
         crate::CINDERVANE => Some((
             match item {
-                _ if hearty => 50.0,
-                "minecraft:chicken" => 33.3333,
-                _ => 25.0,
+                _ if hearty => crate::dragon_config::food_chance(kind, "hearty", 50.0),
+                "minecraft:chicken" => crate::dragon_config::food_chance(kind, "chicken", 33.3333),
+                _ => crate::dragon_config::food_chance(kind, "base", 25.0),
             },
             61,
         )),
-        "saintsdragons:stegonaut" => Some((100.0, 0)),
+        "saintsdragons:stegonaut" => Some((
+            crate::dragon_config::food_chance(kind, if hearty { "hearty" } else { "base" }, 100.0),
+            0,
+        )),
         "saintsdragons:varasuchus" => Some((
             match item {
-                _ if hearty => 33.3334,
-                "minecraft:tropical_fish" => 25.0,
-                _ => 16.6667,
+                _ if hearty => (crate::dragon_config::extra(kind, "taming_chance", 16.6667) * 2.0)
+                    .clamp(0.0, 100.0),
+                "minecraft:tropical_fish" => {
+                    crate::dragon_config::food_chance(kind, "tropical", 25.0)
+                }
+                "minecraft:beef" => crate::dragon_config::food_chance(kind, "beef", 16.6667),
+                _ => crate::dragon_config::extra(kind, "taming_chance", 16.6667).clamp(0.0, 100.0),
             },
             50,
         )),

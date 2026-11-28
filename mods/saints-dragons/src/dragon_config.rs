@@ -93,6 +93,56 @@ pub fn extra(species: &str, key: &str, fallback: f64) -> f64 {
     })
 }
 
+pub fn food_chance(species: &str, food: &str, fallback: f64) -> f64 {
+    extra(species, &format!("taming_chance_{food}"), fallback).clamp(0.0, 100.0)
+}
+
+pub fn wild_flight_multiplier(species: &str, mob: moddedmc_api::entities::Entity<'_>) -> f64 {
+    if crate::taming::is_tamed(mob) {
+        1.0
+    } else {
+        extra(species, "wild_flying_speed_multiplier", 1.0).max(0.0)
+    }
+}
+
+pub fn extra_bool(species: &str, key: &str, fallback: bool) -> bool {
+    with_profile(species, |root| {
+        root.and_then(|r| r.get("extra")?.get(key))
+            .and_then(Value::as_bool)
+            .unwrap_or(fallback)
+    })
+}
+
+pub fn legacy_taming(species: &str) -> bool {
+    extra_bool(species, "legacy_taming", false)
+}
+
+pub fn aggressive_wild(species: &str) -> bool {
+    let species = species.trim_start_matches("saintsdragons:");
+    matches!(
+        species,
+        "cindervane"
+            | "raevyx"
+            | "varasuchus"
+            | "ignivorus"
+            | "stegonaut"
+            | "volitans"
+            | "atroxiia"
+    ) && extra_bool(
+        species,
+        "aggressive_wild",
+        matches!(species, "volitans" | "varasuchus"),
+    )
+}
+
+pub fn ability_number(species: &str, ability: &str, key: &str, fallback: f64) -> f64 {
+    with_profile(species, |root| {
+        finite(root.and_then(|r| r.get("abilities")?.get(ability)?.get(key)))
+            .filter(|v| *v >= 0.0)
+            .unwrap_or(fallback)
+    })
+}
+
 pub fn damage(species: &str, ability: &str, fallback: f32) -> f32 {
     with_profile(species, |root| {
         finite(root.and_then(|r| r.get("abilities")?.get(ability)?.get("damage")))
@@ -110,6 +160,33 @@ pub fn enabled(species: &str, ability: &str) -> bool {
 }
 
 pub fn attribute(species: &str, name: &str, fallback: f64) -> f64 {
+    if matches!(species, "latcher" | "winged" | "whettled") {
+        let value = match name {
+            "minecraft:max_health" | "minecraft:armor" => {
+                let key = name.strip_prefix("minecraft:").unwrap_or(name);
+                let fallback = if species == "latcher" {
+                    number("draconian_swarm", key, fallback)
+                } else {
+                    fallback
+                };
+                extra("draconian_swarm", &format!("{species}_{key}"), fallback)
+            }
+            "minecraft:attack_damage" => {
+                let key = match species {
+                    "latcher" => "latcher_bite",
+                    "winged" => "winged_attack",
+                    _ => "whettled_clawattack",
+                };
+                f64::from(damage("draconian_swarm", key, fallback as f32))
+            }
+            _ => fallback,
+        };
+        return if value >= 0.0 && (name != "minecraft:max_health" || value > 0.0) {
+            value
+        } else {
+            fallback
+        };
+    }
     let key = match name {
         "minecraft:max_health" => "max_health",
         "minecraft:armor" => "armor",
@@ -132,9 +209,16 @@ pub fn attributes(species: &str, attributes: &mut [(&str, f64)]) {
 
 // Apply newly loaded profiles to adults once, without resetting the ordinary combat modifiers.
 static APPLIED: Mutex<BTreeMap<[u8; 16], Vec<f64>>> = Mutex::new(BTreeMap::new());
+const APPLIED_KEY: &str = "saintsdragons:configured_attributes";
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct AppliedProfile {
+    values: Vec<f64>,
+}
 
 pub fn apply(mob: Entity<'_>, species: &str, defaults: &[(&str, f64)]) {
-    if crate::eggs::is_juvenile(mob) || !SPECIES.contains(&species) {
+    let swarm = matches!(species, "latcher" | "winged" | "whettled");
+    if crate::eggs::is_juvenile(mob) || (!SPECIES.contains(&species) && !swarm) {
         return;
     }
     let Some(health) = crate::MOB_HEALTH.get() else {
@@ -149,14 +233,22 @@ pub fn apply(mob: Entity<'_>, species: &str, defaults: &[(&str, f64)]) {
             matches!(
                 *key,
                 "minecraft:max_health" | "minecraft:armor" | "minecraft:flying_speed"
-            )
+            ) || (swarm && *key == "minecraft:attack_damage")
         })
         .map(|(key, fallback)| (*key, attribute(species, key, *fallback), *fallback))
         .collect();
     let values: Vec<_> = selected.iter().map(|(_, value, _)| *value).collect();
     let mut applied = APPLIED.lock().unwrap_or_else(PoisonError::into_inner);
-    let previous = applied.get(&uuid);
+    let saved = if applied.contains_key(&uuid) {
+        None
+    } else {
+        mob.data(APPLIED_KEY)
+            .and_then(|bytes| fastnbt::from_bytes::<AppliedProfile>(&bytes).ok())
+            .map(|profile| profile.values)
+    };
+    let previous = applied.get(&uuid).or(saved.as_ref());
     if previous == Some(&values) {
+        applied.entry(uuid).or_insert(values);
         return;
     }
     let old_health = crate::MOBS.get().and_then(|mobs| mobs.health(mob));
@@ -192,7 +284,12 @@ pub fn apply(mob: Entity<'_>, species: &str, defaults: &[(&str, f64)]) {
             );
         }
     }
-    applied.insert(uuid, values);
+    if let Ok(bytes) = fastnbt::to_bytes(&AppliedProfile {
+        values: values.clone(),
+    }) && mob.set_data(APPLIED_KEY, &bytes)
+    {
+        applied.insert(uuid, values);
+    }
 }
 
 #[cfg(test)]

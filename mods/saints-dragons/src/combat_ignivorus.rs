@@ -414,6 +414,21 @@ fn sound(world: World<'_>, at: [f64; 3], clip: &str) {
         effects.play_sound(world, at, &id, SOUND_NEUTRAL, 1.0, 1.0);
     }
 }
+fn dovahkiin_sound(world: World<'_>, at: [f64; 3], clip: &str) {
+    if cfg!(feature = "original-assets")
+        && crate::dragon_config::extra_bool("ignivorus", "dovahkiin_ignivorus", false)
+        && let Some(effects) = EFFECTS.get()
+    {
+        effects.play_sound(
+            world,
+            at,
+            &format!("saintsdragons:ignivorus_{clip}"),
+            SOUND_NEUTRAL,
+            2.0,
+            1.0,
+        );
+    }
+}
 fn particles(world: World<'_>, at: [f64; 3], radius: f64, kind: &str) {
     if let Some(effects) = EFFECTS.get() {
         effects.particles(world, kind, at, [radius, 0.5, radius], 0.03, 12);
@@ -858,7 +873,15 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 && MOBS
                     .get()
                     .and_then(|m| m.health(mob))
-                    .is_some_and(|(hp, max)| hp <= max * 0.6);
+                    .is_some_and(|(hp, max)| {
+                        hp <= max
+                            * crate::dragon_config::extra(
+                                "ignivorus",
+                                "ultimate_trigger_health_fraction",
+                                0.6,
+                            )
+                            .clamp(0.0, 1.0) as f32
+                    });
             if let Some(attack) = if ultimate {
                 Some(Attack::Skyfall)
             } else {
@@ -930,6 +953,9 @@ fn begin_ai_attack(
         _ => attack.clip(),
     };
     sound(world, view.position, cue);
+    if attack == Attack::Breath {
+        dovahkiin_sound(world, view.position, "yol");
+    }
     if attack == Attack::Roar
         && let Some(effects) = EFFECTS.get()
     {
@@ -1049,6 +1075,9 @@ fn tick_attack(
             }
         }
         Attack::Breath if age >= 9 => {
+            if age == 9 {
+                dovahkiin_sound(world, at, "toor_shul");
+            }
             if age == 9 && s.rider.is_none() {
                 learning::release(mob);
             }
@@ -1235,6 +1264,9 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
         _ => a.clip(),
     };
     sound(world, v.position, cue);
+    if a == Attack::Breath {
+        dovahkiin_sound(world, v.position, "yol");
+    }
     if a == Attack::Roar
         && let Some(effects) = EFFECTS.get()
     {
@@ -1348,15 +1380,18 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
         }
         "saintsdragons:ability_secondary" if pressed => {
             if let Some((hp, max)) = mobs.health(mob) {
+                let penalty_health =
+                    crate::dragon_config::extra("ignivorus", "ultimate_penalty_health", 50.0)
+                        .max(0.0) as f32;
                 if hp < max {
                     mobs.message(
                         rider,
                         "Ignivorus must be at full health to unleash its cataclysm.",
                         true,
                     );
-                } else if begin_rider(world, mob, &mut s, Attack::Skyfall) && hp > 50.0 {
+                } else if begin_rider(world, mob, &mut s, Attack::Skyfall) && hp > penalty_health {
                     if let Some(health) = crate::MOB_HEALTH.get() {
-                        health.set(mob, 50.0);
+                        health.set(mob, penalty_health);
                     }
                     mobs.message(
                         rider,
@@ -1475,7 +1510,11 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
 fn tick_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
     let Some(id) = s.rider else {
         if s.breath_used > 0.0 {
-            s.breath_used = (s.breath_used - 0.6).max(0.0);
+            s.breath_used = (s.breath_used
+                - 240.0
+                    * crate::dragon_config::extra("ignivorus", "fire_breath_regen_per_tick", 0.0025)
+                        .max(0.0) as f32)
+                .max(0.0);
             if s.breath_used <= 192.0 {
                 s.breath_depleted = false;
             }
@@ -1510,7 +1549,11 @@ fn tick_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
         });
     }
     if s.attack != Some(Attack::Breath) || s.age < 9 {
-        s.breath_used = (s.breath_used - 0.6).max(0.0);
+        s.breath_used = (s.breath_used
+            - 240.0
+                * crate::dragon_config::extra("ignivorus", "fire_breath_regen_per_tick", 0.0025)
+                    .max(0.0) as f32)
+            .max(0.0);
         if s.breath_used <= 192.0 {
             s.breath_depleted = false;
         }
@@ -1538,7 +1581,15 @@ fn tick_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
         }
         s.age += 1;
         if a == Attack::Breath && s.age >= 9 {
-            s.breath_used = (s.breath_used + 1.0).min(240.0);
+            s.breath_used = (s.breath_used
+                + 240.0
+                    * crate::dragon_config::extra(
+                        "ignivorus",
+                        "fire_breath_drain_per_tick",
+                        1.0 / 240.0,
+                    )
+                    .max(0.0) as f32)
+                .min(240.0);
             s.breath_depleted = s.breath_used >= 240.0;
         }
         tick_attack(world, mob, s, a, v.position, v.yaw);
