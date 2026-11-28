@@ -87,6 +87,53 @@ struct AudioLoop {
 }
 static AUDIO_LOOPS: LazyLock<Mutex<HashMap<AudioKey, AudioLoop>>> = LazyLock::new(Mutex::default);
 
+struct Shake {
+    entity: i32,
+    radius: f32,
+    amount: f32,
+    held: f32,
+    hold: u32,
+    decay: f32,
+    tick: u64,
+    viewers: HashSet<i32>,
+}
+
+static SHAKES: LazyLock<Mutex<HashMap<(Uuid, Uuid), Shake>>> = LazyLock::new(Mutex::default);
+
+impl Shake {
+    // ScreenShakeComponent: hold expiry clears the amount instead of decaying it.
+    fn advance(&mut self, time: u64) {
+        let elapsed = time.saturating_sub(self.tick);
+        if elapsed == 0 {
+            return;
+        }
+        self.tick = time;
+        if self.hold > 0 {
+            if elapsed >= u64::from(self.hold) {
+                self.hold = 0;
+                self.held = 0.0;
+                self.amount = 0.0;
+            } else {
+                self.hold -= elapsed as u32;
+                self.amount = self.amount.max(self.held);
+            }
+        } else if self.decay > 0.0 {
+            self.amount = (self.amount - self.decay * elapsed as f32).max(0.0);
+        } else {
+            self.amount = 0.0;
+        }
+    }
+
+    fn payload(&self, uuid: Uuid) -> Vec<u8> {
+        serde_json::to_vec(&serde_json::json!({
+            "entity": self.entity, "uuid": uuid.to_string(),
+            "radius": self.radius, "intensity": self.amount, "hold": self.hold,
+            "held": self.held, "decay": self.decay, "snapshot": true,
+        }))
+        .expect("finite screen shake state")
+    }
+}
+
 fn now() -> u64 {
     crate::native::SERVER.get().map_or(0, |s| {
         u64::try_from(s.tick_count.load(std::sync::atomic::Ordering::Relaxed)).unwrap_or(0)
@@ -124,6 +171,56 @@ pub fn tick_display(time: u64) {
         true
     });
     tick_audio_loops(time);
+    tick_shakes(time);
+}
+
+/// Replay the current amount and remaining hold to new trackers only.
+fn tick_shakes(time: u64) {
+    let mut shakes = crate::lock(&SHAKES);
+    if shakes.is_empty() {
+        return;
+    }
+    let Some(server) = crate::native::SERVER.get() else {
+        return;
+    };
+    let worlds = server.worlds.load();
+    shakes.retain(|(world_id, uuid), shake| {
+        shake.advance(time);
+        if shake.amount <= 0.0 {
+            return false;
+        }
+        let Some(world) = worlds.iter().find(|world| world.uuid == *world_id) else {
+            return false;
+        };
+        let Some(entity) = world.get_entity_by_id(shake.entity) else {
+            return false;
+        };
+        if entity.get_entity().entity_uuid != *uuid {
+            return false;
+        }
+        let tracked = world.entity_tracker.get_tracked_entity(shake.entity);
+        let players = world.players.load();
+        let mut current = HashSet::new();
+        for player in players.iter() {
+            let id = player.entity_id();
+            if id != shake.entity
+                && !tracked
+                    .as_ref()
+                    .is_some_and(|t| t.is_seen_by(&player.gameprofile.id))
+            {
+                continue;
+            }
+            current.insert(id);
+            if !shake.viewers.contains(&id) {
+                player.try_send_client_packet(&CCustomPayload::new(
+                    "moddedmc:screen_shake",
+                    &shake.payload(*uuid),
+                ));
+            }
+        }
+        shake.viewers = current;
+        true
+    });
 }
 
 /// Replays an active loop only to new trackers, with the original playback identity
@@ -952,12 +1049,51 @@ unsafe extern "C" fn screen_shake(
         return false;
     }
     let source = source.get_entity();
-    let Ok(payload) = serde_json::to_vec(&serde_json::json!({
-        "entity": source.entity_id, "uuid": source.entity_uuid.to_string(),
-        "radius": radius, "intensity": intensity, "hold": hold, "decay": decay,
-    })) else {
-        return false;
-    };
+    let key = (world.uuid, source.entity_uuid);
+    let time = now();
+    let mut shakes = crate::lock(&SHAKES);
+    let shake = shakes.entry(key).or_insert_with(|| Shake {
+        entity,
+        radius,
+        amount: 0.0,
+        held: 0.0,
+        hold: 0,
+        decay,
+        tick: time,
+        viewers: HashSet::new(),
+    });
+    shake.advance(time);
+    shake.radius = radius;
+    shake.decay = decay;
+    if intensity == 0.0 {
+        shake.amount = 0.0;
+        shake.held = 0.0;
+        shake.hold = 0;
+    } else {
+        shake.amount = shake.amount.max(intensity);
+        if hold > 0 {
+            shake.hold = shake.hold.max(hold);
+            shake.held = shake.held.max(intensity);
+        }
+    }
+    let tracked = world.entity_tracker.get_tracked_entity(entity);
+    shake.viewers = world
+        .players
+        .load()
+        .iter()
+        .filter(|player| {
+            player.entity_id() == entity
+                || tracked
+                    .as_ref()
+                    .is_some_and(|t| t.is_seen_by(&player.gameprofile.id))
+        })
+        .map(|player| player.entity_id())
+        .collect();
+    let payload = shake.payload(source.entity_uuid);
+    if intensity == 0.0 {
+        shakes.remove(&key);
+    }
+    drop(shakes);
     world.send_to_tracking_players_and_self(
         source,
         &CCustomPayload::new("moddedmc:screen_shake", &payload),
@@ -992,6 +1128,29 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shake_snapshot_keeps_remaining_hold_and_clears_on_expiry() {
+        let mut shake = Shake {
+            entity: 1,
+            radius: 20.0,
+            amount: 1.5,
+            held: 0.75,
+            hold: 10,
+            decay: 0.2,
+            tick: 100,
+            viewers: HashSet::new(),
+        };
+        shake.advance(104);
+        assert_eq!(shake.hold, 6);
+        assert_eq!(shake.amount, 1.5);
+        shake.advance(110);
+        assert_eq!(shake.amount, 0.0);
+        assert_eq!(shake.hold, 0);
+        shake.amount = 1.0;
+        shake.advance(112);
+        assert!((shake.amount - 0.6).abs() < 1e-6);
+    }
 
     fn options(kind: u32) -> abi::ParticleOptions {
         abi::ParticleOptions {
