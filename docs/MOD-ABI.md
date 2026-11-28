@@ -910,6 +910,10 @@ at startup when the corresponding group is mandatory.
   `eye_height(EntityRef) -> f64` (byte 480) reads the native pose/scale-dependent
   eye height for any entity (NaN for an invalid reference).
   Both SDK methods return `None` on an older host.
+- `EntitiesExtension::WaterContact` requires `water_contact(EntityRef) -> i32`
+  (byte 520). Bits 0, 1 and 2 report native body water contact, underwater
+  including fluid-surface-aware eye immersion, and body lava contact respectively.
+  Negative denotes an invalid reference; SDK returns an optional tuple.
 - `EntitiesExtension::ItemDestroyed` requires `on_item_destroyed(Reg, ItemDestroyedFn) -> i32`
   (byte 456). Registers a synchronous observer of permanent dropped-stack loss, after
   the engine claims the stack. It receives the borrowed world, complete saved stack NBT

@@ -3507,6 +3507,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     set_incoming_damage: crate::mob_ai::set_incoming_damage,
     collision_box_clear: crate::entities::collision_box_clear,
     perception_state: crate::entities::perception_state,
+    water_contact: entity_water_contact,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
@@ -3594,6 +3595,15 @@ unsafe extern "C" fn entity_view(raw: abi::EntityRef, out: *mut abi::EntityView)
 unsafe extern "C" fn entity_eye_height(raw: abi::EntityRef) -> f64 {
     // SAFETY: the entity is borrowed for the duration of the call.
     unsafe { entity(raw) }.map_or(f64::NAN, |base| base.get_entity().get_eye_height())
+}
+
+unsafe extern "C" fn entity_water_contact(raw: abi::EntityRef) -> i32 {
+    // SAFETY: the entity is borrowed for this synchronous call.
+    let Some(base) = (unsafe { entity(raw) }) else { return -1 };
+    let entity = base.get_entity();
+    i32::from(entity.is_in_water())
+        | (i32::from(entity.is_under_water()) << 1)
+        | (i32::from(entity.touching_lava.load(std::sync::atomic::Ordering::Relaxed)) << 2)
 }
 
 unsafe extern "C" fn entity_type_id(raw: abi::EntityRef) -> Str {

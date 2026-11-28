@@ -114,9 +114,8 @@ fn deep_water(world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(view), Some(body)) = (mob.view(), mob.body()) else {
         return false;
     };
-    mob.eye_height().is_some_and(|eye| {
-        crate::eggs::water_at(world, flight::cell(flight::add(view.position, [0.0, eye, 0.0])))
-    }) && depth_at(world, view.position, body.max[1] - view.position[1])
+    mob.water_contact().is_some_and(|(_, underwater, _)| underwater)
+        && depth_at(world, view.position, body.max[1] - view.position[1])
 }
 
 #[derive(Clone, Copy, Default)]
@@ -194,7 +193,7 @@ pub fn depth_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         && !suppressed(mob.id(), now)
         && mobs.passengers(mob).is_empty()
         && mob.vehicle().is_none()
-        && crate::eggs::water_at(world, flight::cell(view.position))
+        && mob.water_contact().is_some_and(|(wet, _, _)| wet)
         && Pressure::read(mob).is_some_and(|p| {
             p.age >= 600 && p.ready(!night(world), crate::hunger::level(mob), health_ratio(mob))
         })
@@ -332,11 +331,7 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             })
         })
         == Some(true);
-    let fluid = world.fluid_id(flight::cell(view.position));
-    let wet = matches!(
-        fluid.as_deref(),
-        Some("minecraft:water" | "minecraft:flowing_water")
-    );
+    let Some((wet, _, lava)) = mob.water_contact() else { return };
     let current = owner_clip(mob.id());
     let recent_combat = world.game_time().is_some_and(|now| {
         mobs.last_hurt_by_mob(mob)
@@ -352,10 +347,7 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         && (!wet || name == "volitans")
         && (name != "volitans" || (pressure.age >= 600 && (!wet || deep_water(world, mob))))
         && (!matches!(name, "atroxiia" | "stegonaut" | "ignivorus") || is_night)
-        && !matches!(
-            fluid.as_deref(),
-            Some("minecraft:lava" | "minecraft:flowing_lava")
-        )
+        && !lava
         && (current.is_some()
             || view.on_ground
             || (name == "volitans" && wet)

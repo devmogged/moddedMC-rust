@@ -58,6 +58,7 @@ pub enum EntitiesExtension {
     IncomingDamage,
     CollisionBox,
     PerceptionState,
+    WaterContact,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -302,6 +303,10 @@ impl Entities {
             EntitiesExtension::PerceptionState => (
                 std::mem::offset_of!(abi::EntitiesV1, perception_state),
                 "moddedmc:entities.perception_state",
+            ),
+            EntitiesExtension::WaterContact => (
+                std::mem::offset_of!(abi::EntitiesV1, water_contact),
+                "moddedmc:entities.water_contact",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -575,6 +580,14 @@ impl Entity<'_> {
         // SAFETY: the checked prefix contains this function; the entity is borrowed.
         let height = unsafe { ((&raw const (*api).eye_height).read())(self.raw) };
         height.is_finite().then_some(height)
+    }
+
+    /// Native fluid contact: (body in water, underwater including eyes, body in lava).
+    pub fn water_contact(self) -> Option<(bool, bool, bool)> {
+        let api = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, water_contact))?;
+        // SAFETY: the size-checked field borrows this entity for the call.
+        let flags = unsafe { ((&raw const (*api).water_contact).read())(self.raw) };
+        (flags >= 0).then_some((flags & 1 != 0, flags & 2 != 0, flags & 4 != 0))
     }
 
     /// Checks a vanilla scoreboard tag. Returns false on hosts missing this extension.

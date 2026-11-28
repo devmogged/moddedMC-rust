@@ -514,7 +514,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, set_incoming_damage), 496);
         assert_eq!(offset_of!(EntitiesV1, collision_box_clear), 504);
         assert_eq!(offset_of!(EntitiesV1, perception_state), 512);
-        assert_eq!(size_of::<EntitiesV1>(), 520);
+        assert_eq!(offset_of!(EntitiesV1, water_contact), 520);
+        assert_eq!(size_of::<EntitiesV1>(), 528);
         assert_eq!(offset_of!(PlayerFallState, movement), 8);
         assert_eq!(size_of::<PlayerFallState>(), 32);
         assert_eq!(offset_of!(InteractionV1, on_vanilla_use_on_block), 104);
@@ -1271,6 +1272,9 @@ pub struct EntitiesV1 {
         unsafe extern "C" fn(entity: EntityRef, anchor: Vec3, min: Vec3, max: Vec3) -> bool,
     /// Native visibility, projectile classification and previous-tick position.
     pub perception_state: unsafe extern "C" fn(EntityRef, *mut EntityPerceptionState) -> bool,
+    /// Native body water contact (bit 0), underwater including eye immersion (bit 1),
+    /// and body lava contact (bit 2). Negative for an invalid entity.
+    pub water_contact: unsafe extern "C" fn(EntityRef) -> i32,
 }
 
 #[repr(C)]
