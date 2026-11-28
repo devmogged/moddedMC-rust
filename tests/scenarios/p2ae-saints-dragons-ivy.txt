@@ -20,10 +20,10 @@ wait 0.5
 bot use-entity ravager 1025.5 224 1025.5 main
 await 10 Dragon tamed
 cmd item replace entity tester hotbar.0 with saintsdragons:ivy_the_merchant_spawn_egg
+await 10 Replaced a slot on tester with \[Ivy the Merchant Spawn Egg\]
 wait 0.5
 bot use 1027 223 1026 up
-wait 0.5
-cmd data merge entity @e[type=minecraft:villager,limit=1] {NoAI:1b,Tags:["ivy_probe"]}
+await-cmd 10 Modified entity data of Villager && data merge entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"saintsdragons:ivy_oleander"}}},limit=1] {NoAI:1b,Tags:["ivy_probe"]}
 cmd data get entity @e[tag=ivy_probe,limit=1] data.moddedmc.mob
 wait 0.5
 expect following entity data: "saintsdragons:ivy_oleander"
