@@ -125,6 +125,8 @@ foreach ($name in $species) {
     if ($name -in @('cindervane','atroxiia','stegonaut')) {
         $rig.mounted_inventory = $true
     }
+    if ($name -eq 'raevyx') { $rig.report_bone = 'beamBone' }
+    if ($name -eq 'volitans') { $rig.report_bone = 'breathBone' }
     if ($name -eq 'cindervane') {
         # The stock body display is 1.85x and sits 1.15 blocks above the feet.
         $rig.scale = 1.0 / 1.85
