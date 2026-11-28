@@ -59,6 +59,7 @@ public final class Companion implements ClientModInitializer {
         EntityChatter.register();
         CameraImpulse.register();
         ScreenShake.register();
+        PlayerAfterimages.register();
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> clearSession());
         ClientConfigurationConnectionEvents.INIT.register((listener, client) -> clearSession());
         ClientConfigurationConnectionEvents.DISCONNECT.register((listener, client) -> clearSession());

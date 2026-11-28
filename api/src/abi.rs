@@ -1685,6 +1685,14 @@ pub struct EffectsV1 {
         hold: u32,
         decay: f32,
     ) -> bool,
+    /// Player echo trail: profile 0 captures motion, profile 1 uses a fixed segment.
+    pub player_afterimage: unsafe extern "C" fn(
+        world: WorldRef,
+        entity: i32,
+        profile: u8,
+        origin: Vec3,
+        destination: Vec3,
+    ) -> bool,
 }
 
 /// A pending mob effect, before it is stored or applied.
@@ -1720,7 +1728,8 @@ fn effects_v1_layout() {
     assert_eq!(offset_of!(EffectsV1, has_effect), 144);
     assert_eq!(offset_of!(EffectsV1, camera_impulse), 152);
     assert_eq!(offset_of!(EffectsV1, screen_shake), 160);
-    assert_eq!(size_of::<EffectsV1>(), 168);
+    assert_eq!(offset_of!(EffectsV1, player_afterimage), 168);
+    assert_eq!(size_of::<EffectsV1>(), 176);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
     assert_eq!(offset_of!(ParticleOptions, block_state), 20);

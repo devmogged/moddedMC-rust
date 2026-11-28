@@ -172,6 +172,9 @@ fn try_dodge(
     {
         state.dodge_until = now + DODGE_COOLDOWN;
         state.immune_until = now + DODGE_IFRAMES;
+        if let Some(effects) = crate::EFFECTS.get() {
+            effects.player_afterimage(world, player.id(), 0, view.position, view.position);
+        }
         sound(
             world,
             view.position,
@@ -456,6 +459,9 @@ fn sword_action(world: World<'_>, player: Entity<'_>) {
         }
         player.player_reset_attack();
         motion(player, [0.0; 3]);
+        if let Some(effects) = crate::EFFECTS.get() {
+            effects.player_afterimage(world, player.id(), 1, view.position, destination);
+        }
         let mut chained = false;
         for id in targets {
             entities.with_entity(world, id, |target| {

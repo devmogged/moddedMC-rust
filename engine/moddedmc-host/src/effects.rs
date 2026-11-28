@@ -1101,6 +1101,35 @@ unsafe extern "C" fn screen_shake(
     true
 }
 
+unsafe extern "C" fn player_afterimage(
+    raw: WorldRef,
+    entity: i32,
+    profile: u8,
+    origin: abi::Vec3,
+    destination: abi::Vec3,
+) -> bool {
+    // SAFETY: the caller borrows the world handle for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    let Some(source) = world.get_entity_by_id(entity) else {
+        return false;
+    };
+    if profile > 1 || finite(origin).is_none() || finite(destination).is_none() {
+        return false;
+    }
+    let Ok(payload) = serde_json::to_vec(&serde_json::json!({
+        "entity": entity, "profile": profile, "origin": origin.0, "destination": destination.0
+    })) else {
+        return false;
+    };
+    world.send_to_tracking_players_and_self(
+        source.get_entity(),
+        &CCustomPayload::new("moddedmc:player_afterimage", &payload),
+    );
+    true
+}
+
 pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     size: size_of::<abi::EffectsV1>(),
     play_sound,
@@ -1123,6 +1152,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     has_effect: crate::entities::has_effect,
     camera_impulse,
     screen_shake,
+    player_afterimage,
 };
 
 #[cfg(test)]
