@@ -103,10 +103,10 @@ fn ring_column(index: usize) -> Option<(i32, i32)> {
         }
         let horizontal = (2 * (2 * r + 1)) as usize;
         if i < horizontal {
-            return Some((-r + (i / 2) as i32, if i % 2 == 0 { -r } else { r }));
+            return Some((-r + (i / 2) as i32, if i.is_multiple_of(2) { -r } else { r }));
         }
         i -= horizontal;
-        return Some((if i % 2 == 0 { -r } else { r }, -r + 1 + (i / 2) as i32));
+        return Some((if i.is_multiple_of(2) { -r } else { r }, -r + 1 + (i / 2) as i32));
     }
     None
 }

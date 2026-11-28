@@ -157,7 +157,7 @@ fn choose(
     }
     s.touched = now;
     if let Some(point) = s.selected {
-        if now % 20 != 0 || valid(world, body, v.position, point, water).is_some() {
+        if !now.is_multiple_of(20) || valid(world, body, v.position, point, water).is_some() {
             return Some(point);
         }
         *s = Search {

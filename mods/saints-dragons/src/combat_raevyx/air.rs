@@ -116,6 +116,7 @@ impl Course {
             .map_or(y, |dy| y.min(view.position[1] + f64::from(dy) - 2.0));
         [p[0], ceiling, p[2]]
     }
+    #[allow(clippy::too_many_arguments)]
     fn escape(
         &mut self,
         world: World<'_>,

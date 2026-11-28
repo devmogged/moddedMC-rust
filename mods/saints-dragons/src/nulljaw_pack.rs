@@ -137,14 +137,13 @@ fn resolve(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
         if uuid == me.uuid {
             return None;
         }
-        if let Some(id) = MOBS.get()?.by_uuid(world, &uuid) {
-            if ENTITIES
+        if let Some(id) = MOBS.get()?.by_uuid(world, &uuid)
+            && ENTITIES
                 .get()?
                 .with_entity(world, id, |e| member(e).is_some_and(|m| m.can_lead))
                 == Some(true)
-            {
-                return Some(id);
-            }
+        {
+            return Some(id);
         }
     }
     let selected = select(me, &nearby(world, mob));
@@ -227,8 +226,10 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let Some(body) = mob.body() else { return false };
             let uuid = mobs.uuid(mob).unwrap_or_default();
             let hash = uuid
-                .chunks_exact(4)
-                .map(|b| i32::from_be_bytes(b.try_into().unwrap()))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| i32::from_be_bytes(*b))
                 .fold(0, |a, b| a ^ b);
             let slot = hash.rem_euclid(3);
             let lateral = if slot == 0 {

@@ -56,6 +56,7 @@ impl Course {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn tick(
         &mut self,
         world: World<'_>,
