@@ -5,22 +5,30 @@ expect moddedmc: loaded saints-dragons
 botstart tester
 wait 3
 cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+await 10 Game rule spawn_mobs is now set to false
 cmd tp tester 1026.5 101 1026.5
 cmd forceload add 1017 1017 1033 1033
 wait 4
 cmd fill 1017 99 1017 1033 99 1033 minecraft:stone
 cmd fill 1017 100 1017 1033 110 1033 minecraft:air
-cmd fill 1017 100 1017 1017 102 1033 minecraft:stone
-cmd fill 1033 100 1017 1033 102 1033 minecraft:stone
-cmd fill 1017 100 1017 1033 102 1017 minecraft:stone
-cmd fill 1017 100 1033 1033 102 1033 minecraft:stone
+cmd fill 1017 100 1017 1017 111 1033 minecraft:stone
+cmd fill 1033 100 1017 1033 111 1033 minecraft:stone
+cmd fill 1017 100 1017 1033 111 1017 minecraft:stone
+cmd fill 1017 100 1033 1033 111 1033 minecraft:stone
+cmd fill 1017 111 1017 1033 111 1033 minecraft:stone
 cmd fill 1018 100 1018 1018 102 1024 minecraft:stone
 cmd fill 1024 100 1018 1024 102 1024 minecraft:stone
 cmd fill 1019 100 1018 1023 102 1018 minecraft:stone
 cmd fill 1019 100 1024 1023 102 1024 minecraft:stone
 cmd fill 1019 100 1019 1023 102 1023 minecraft:water
-cmd time set midnight
+await 30 Successfully filled|No blocks were filled
+# This roster fixture exercises appearance and persistence, not wild combat.
+# Clear pre-existing ambient mobs and drops from the isolated arena.
+cmd execute positioned 1026.5 100 1026.5 run kill @e[type=!minecraft:player,distance=..48]
 wait 2
+cmd time set midnight
+await 10 Set minecraft:overworld to 18000
 
 cmd saintsdragons spawn cindervane 1027 100 1021
 wait 0.3
@@ -52,16 +60,24 @@ expect saintsdragons:moop: spawned \d+
 cmd saintsdragons spawn mossback 1022 100 1030
 wait 0.3
 expect saintsdragons:mossback: spawned \d+
+cmd execute positioned 1026.5 100 1026.5 as @e[type=!minecraft:player,type=!minecraft:item_display,type=!minecraft:item,distance=..22] run data merge entity @s {Invulnerable:1b}
+wait 1
 wait 3
 bot expect entity item_display near 1026.5 100 1026.5 within 22 count 14
 wait 0.5
 expect \[bot\] expect entity ok item_display.*\(14 visible\)
 
 cmd gamemode survival tester
+cmd tag @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"saintsdragons:mossback"}}},x=1026,y=100,z=1027,distance=..22] add roster_adult_mossback
+await 10 Added tag
 cmd item replace entity tester hotbar.0 with saintsdragons:mossback_spawn_egg
 wait 0.5
 bot use 1026 99 1027 up
 wait 2
+cmd tag @e[type=minecraft:wolf,tag=!roster_adult_mossback,nbt={data:{moddedmc:{mob:"saintsdragons:mossback"}}},x=1026,y=100,z=1027,distance=..5,sort=nearest,limit=1] add roster_egg_mossback
+await 10 Added tag
+cmd data merge entity @e[tag=roster_egg_mossback,limit=1] {Invulnerable:1b}
+await 10 Modified entity data
 bot expect slot 36 minecraft:air 0
 wait 0.5
 expect \[bot\] expect inventory ok slot 36
@@ -75,17 +91,21 @@ start
 botstart tester
 wait 5
 cmd time set midnight
+await 10 Set minecraft:overworld to 18000
 bot expect entity item_display near 1026.5 100 1026.5 within 22 count 15
 wait 0.5
 expect \[bot\] expect entity ok item_display.*\(15 visible\)
 cmd gamemode spectator tester
 cmd kill @e[type=minecraft:item]
 wait 0.5
-cmd damage @e[type=minecraft:wolf,sort=nearest,limit=1] 100 minecraft:generic
+cmd data merge entity @e[tag=roster_egg_mossback,limit=1] {Invulnerable:0b}
+await 10 Modified entity data
+cmd damage @e[tag=roster_egg_mossback,limit=1] 100 minecraft:generic
+await 10 Applied 100 damage
 wait 2
 cmd data get entity @e[type=minecraft:item,sort=nearest,limit=1] Item.id
 wait 0.5
-expect saintsdragons:raw_mossback
+expect Item has the following entity data: "saintsdragons:raw_mossback"
 reject (?i)panic|panicked
 bot quit
 stop
