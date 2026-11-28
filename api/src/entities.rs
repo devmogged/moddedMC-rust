@@ -259,7 +259,7 @@ impl Entities {
         }
     }
 
-    /// Run `f` with the loaded entity `id`; `None` when it isn't there. Needs
+    /// Run `f` with the loaded entity `id`; `None` when it isn't there or this host lacks lookup. Needs
     /// `EntitiesExtension::Movement`.
     pub fn with_entity<F: FnOnce(Entity<'_>) -> T, T>(
         self,
@@ -267,6 +267,18 @@ impl Entities {
         id: i32,
         f: F,
     ) -> Option<T> {
+        self.with_raw_entity(world.raw(), id, f)
+    }
+
+    fn with_raw_entity<F: FnOnce(Entity<'_>) -> T, T>(
+        self,
+        world: abi::WorldRef,
+        id: i32,
+        f: F,
+    ) -> Option<T> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, with_entity))?;
         struct Visit<'f, F, T> {
             f: Option<F>,
             api: InterfacePrefix<abi::EntitiesV1>,
@@ -292,10 +304,10 @@ impl Entities {
             api: self.0,
             out: &mut out,
         };
-        // SAFETY: the extension was required; ctx outlives the call and matches visit's type.
+        // SAFETY: the field is size checked; ctx outlives the call and matches visit's type.
         unsafe {
-            ((&raw const (*self.0.ptr).with_entity).read())(
-                world.raw(),
+            ((&raw const (*api).with_entity).read())(
+                world,
                 id,
                 (&raw mut ctx).cast(),
                 visit::<F, T>,
@@ -313,10 +325,16 @@ impl Entities {
         max: [f64; 3],
         except: i32,
     ) -> Vec<i32> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, entities_in))
+        else {
+            return Vec::new();
+        };
         let mut ids = vec![0; MAX_QUERY];
-        // SAFETY: the extension was required and `ids` has the capacity passed.
+        // SAFETY: the field is size checked and `ids` has the capacity passed.
         let count = unsafe {
-            ((&raw const (*self.0.ptr).entities_in).read())(
+            ((&raw const (*api).entities_in).read())(
                 world.raw(),
                 abi::Vec3(min),
                 abi::Vec3(max),
@@ -332,15 +350,14 @@ impl Entities {
     /// Ids of the world's players, spectators and dead ones included. Needs
     /// `EntitiesExtension::Players`.
     pub fn players(self, world: World<'_>) -> Vec<i32> {
+        let Some(api) = self.0.upto(std::mem::offset_of!(abi::EntitiesV1, players)) else {
+            return Vec::new();
+        };
         let mut ids = vec![0; 64];
         loop {
-            // SAFETY: the extension was required and `ids` has the capacity passed.
+            // SAFETY: the field is size checked and `ids` has the capacity passed.
             let count = unsafe {
-                ((&raw const (*self.0.ptr).players).read())(
-                    world.raw(),
-                    ids.as_mut_ptr(),
-                    ids.len(),
-                )
+                ((&raw const (*api).players).read())(world.raw(), ids.as_mut_ptr(), ids.len())
             };
             if count <= ids.len() {
                 ids.truncate(count);
@@ -360,12 +377,18 @@ impl Entities {
         except: i32,
         exclude: u32,
     ) -> Vec<i32> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, entities_matching))
+        else {
+            return Vec::new();
+        };
         let mut ids = Vec::new();
         let mut page = vec![0; MAX_QUERY];
         loop {
-            // SAFETY: the extension was required and `page` has the capacity passed.
+            // SAFETY: the field is size checked and `page` has the capacity passed.
             let left = unsafe {
-                ((&raw const (*self.0.ptr).entities_matching).read())(
+                ((&raw const (*api).entities_matching).read())(
                     world.raw(),
                     abi::Vec3(min),
                     abi::Vec3(max),
@@ -394,9 +417,12 @@ impl Entities {
         key: &str,
         nbt: &[u8],
     ) -> Option<i32> {
-        // SAFETY: the extension was required and the slices are borrowed for the call.
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, spawn_carrier))?;
+        // SAFETY: the field is size checked and the slices are borrowed for the call.
         let id = unsafe {
-            ((&raw const (*self.0.ptr).spawn_carrier).read())(
+            ((&raw const (*api).spawn_carrier).read())(
                 world.raw(),
                 kind,
                 abi::Vec3(position),
@@ -475,8 +501,11 @@ impl Entity<'_> {
     // The rest need `EntitiesExtension::Movement`.
 
     pub fn id(self) -> i32 {
+        let Some(api) = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, id)) else {
+            return 0;
+        };
         // SAFETY: the entity is live for this callback.
-        unsafe { ((&raw const (*self.api.ptr).id).read())(self.raw) }
+        unsafe { ((&raw const (*api).id).read())(self.raw) }
     }
 
     /// The number of ticks this entity has existed, including item entities.
@@ -490,31 +519,52 @@ impl Entity<'_> {
     /// `ENTITY_ALIVE`, `ENTITY_SNEAKING`, `ENTITY_FLYING`, `ENTITY_HANGING` and
     /// `ENTITY_PUSH_IGNORED` bits.
     pub fn flags(self) -> u32 {
+        let Some(api) = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, flags)) else {
+            return 0;
+        };
         // SAFETY: the entity is live for this callback.
-        unsafe { ((&raw const (*self.api.ptr).flags).read())(self.raw) }
+        unsafe { ((&raw const (*api).flags).read())(self.raw) }
     }
 
     /// Vanilla `Entity.move(MoverType.SELF, delta)`.
     pub fn move_by(self, delta: [f64; 3]) {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, move_by))
+        else {
+            return;
+        };
         // SAFETY: the entity is live for this callback.
-        unsafe { ((&raw const (*self.api.ptr).move_by).read())(self.raw, abi::Vec3(delta)) }
+        unsafe { ((&raw const (*api).move_by).read())(self.raw, abi::Vec3(delta)) }
     }
 
     pub fn set_position(self, position: [f64; 3]) {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, set_position))
+        else {
+            return;
+        };
         // SAFETY: the entity is live for this callback.
-        unsafe { ((&raw const (*self.api.ptr).set_position).read())(self.raw, abi::Vec3(position)) }
+        unsafe { ((&raw const (*api).set_position).read())(self.raw, abi::Vec3(position)) }
     }
 
     pub fn body(self) -> Option<EntityBody> {
+        let api = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, body))?;
         let mut body = EntityBody::default();
         // SAFETY: the entity is live for this callback and the output is a local.
-        unsafe { ((&raw const (*self.api.ptr).body).read())(self.raw, &raw mut body) }
-            .then_some(body)
+        unsafe { ((&raw const (*api).body).read())(self.raw, &raw mut body) }.then_some(body)
     }
 
     pub fn reset_fall_distance(self) {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, reset_fall_distance))
+        else {
+            return;
+        };
         // SAFETY: the entity is live for this callback.
-        unsafe { ((&raw const (*self.api.ptr).reset_fall_distance).read())(self.raw) }
+        unsafe { ((&raw const (*api).reset_fall_distance).read())(self.raw) }
     }
 
     /// Vanilla `LivingEntity.addEffect`.
@@ -526,9 +576,15 @@ impl Entity<'_> {
         ambient: bool,
         visible: bool,
     ) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, add_effect))
+        else {
+            return false;
+        };
         // SAFETY: the entity is live and the id is borrowed for the call.
         unsafe {
-            ((&raw const (*self.api.ptr).add_effect).read())(
+            ((&raw const (*api).add_effect).read())(
                 self.raw,
                 abi::Str::new(effect.as_bytes()),
                 duration,
@@ -541,42 +597,52 @@ impl Entity<'_> {
 
     /// The `minecraft:step_height` base value, `None` when the entity isn't living.
     pub fn step_height(self) -> Option<f64> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, step_height))?;
         // SAFETY: the entity is live for this callback.
-        let value = unsafe { ((&raw const (*self.api.ptr).step_height).read())(self.raw) };
+        let value = unsafe { ((&raw const (*api).step_height).read())(self.raw) };
         (!value.is_nan()).then_some(value)
     }
 
     /// Vanilla `Entity.hasIndirectPassenger`.
     pub fn has_indirect_passenger(self, other: i32) -> bool {
+        let Some(api) = self.api.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            has_indirect_passenger
+        )) else {
+            return false;
+        };
         // SAFETY: the entity is live for this callback.
-        unsafe { ((&raw const (*self.api.ptr).has_indirect_passenger).read())(self.raw, other) }
+        unsafe { ((&raw const (*api).has_indirect_passenger).read())(self.raw, other) }
     }
 
     /// The compound saved on this entity under `key`, as Java named-root NBT. Needs
     /// `EntitiesExtension::Data`.
     pub fn data(self, key: &str) -> Option<Vec<u8>> {
+        let api = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, data))?;
         let mut data = Vec::new();
         let sink = abi::Sink {
             ctx: (&raw mut data).cast(),
             put: crate::content::bytes,
         };
         // SAFETY: the entity is live for the callback and the sink collects synchronously.
-        unsafe {
-            ((&raw const (*self.api.ptr).data).read())(
-                self.raw,
-                abi::Str::new(key.as_bytes()),
-                sink,
-            )
-        }
-        .then_some(data)
+        unsafe { ((&raw const (*api).data).read())(self.raw, abi::Str::new(key.as_bytes()), sink) }
+            .then_some(data)
     }
 
     /// Save a compound under `key`, as Java named-root NBT; empty removes it. Needs
     /// `EntitiesExtension::Data`.
     pub fn set_data(self, key: &str, nbt: &[u8]) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, set_data))
+        else {
+            return false;
+        };
         // SAFETY: the entity is live for the callback and both slices are borrowed for the call.
         unsafe {
-            ((&raw const (*self.api.ptr).set_data).read())(
+            ((&raw const (*api).set_data).read())(
                 self.raw,
                 abi::Str::new(key.as_bytes()),
                 abi::Str::new(nbt),
@@ -587,39 +653,72 @@ impl Entity<'_> {
     /// Vanilla `Player.mayBuild()`: false for other entities and for Adventure and Spectator
     /// players. `EntitiesExtension::MayBuild`.
     pub fn may_build(self) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, may_build))
+        else {
+            return false;
+        };
         // SAFETY: the entity is live for the callback.
-        unsafe { ((&raw const (*self.api.ptr).may_build).read())(self.raw) }
+        unsafe { ((&raw const (*api).may_build).read())(self.raw) }
     }
 
     pub fn set_step_height(self, value: f64) {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, set_step_height))
+        else {
+            return;
+        };
         // SAFETY: the entity is live for this callback.
-        unsafe { ((&raw const (*self.api.ptr).set_step_height).read())(self.raw, value) }
+        unsafe { ((&raw const (*api).set_step_height).read())(self.raw, value) }
     }
 
     // The rest need `EntitiesExtension::Carriers`.
 
     /// Vanilla `Entity.discard()`.
     pub fn discard(self) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, discard))
+        else {
+            return false;
+        };
         // SAFETY: the entity is live for this callback.
-        unsafe { ((&raw const (*self.api.ptr).discard).read())(self.raw) }
+        unsafe { ((&raw const (*api).discard).read())(self.raw) }
     }
 
     /// Vanilla `Entity.startRiding(vehicle, force)`.
     pub fn start_riding(self, vehicle: i32, force: bool) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, start_riding))
+        else {
+            return false;
+        };
         // SAFETY: the entity is live for this callback.
-        unsafe { ((&raw const (*self.api.ptr).start_riding).read())(self.raw, vehicle, force) }
+        unsafe { ((&raw const (*api).start_riding).read())(self.raw, vehicle, force) }
     }
 
     /// Vanilla `Entity.stopRiding()`; false when it wasn't riding.
     pub fn stop_riding(self) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, stop_riding))
+        else {
+            return false;
+        };
         // SAFETY: the entity is live for this callback.
-        unsafe { ((&raw const (*self.api.ptr).stop_riding).read())(self.raw) }
+        unsafe { ((&raw const (*api).stop_riding).read())(self.raw) }
     }
 
     /// The id of the entity this one rides.
     pub fn vehicle(self) -> Option<i32> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, vehicle))?;
         // SAFETY: the entity is live for this callback.
-        let id = unsafe { ((&raw const (*self.api.ptr).vehicle).read())(self.raw) };
+        let id = unsafe { ((&raw const (*api).vehicle).read())(self.raw) };
         (id != 0).then_some(id)
     }
 }
@@ -992,6 +1091,40 @@ impl Entities {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn original_entity_table_rejects_appended_calls() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: abi::ENTITIES_V1_BASE_SIZE,
+        };
+        let entity = Entity {
+            raw: std::ptr::null(),
+            api,
+            scope: PhantomData,
+        };
+        assert_eq!(entity.id(), 0);
+        assert_eq!(entity.flags(), 0);
+        entity.move_by([1.0; 3]);
+        entity.set_position([2.0; 3]);
+        assert!(entity.body().is_none());
+        entity.reset_fall_distance();
+        assert!(!entity.add_effect("minecraft:slowness", 20, 0, false, true));
+        assert_eq!(entity.step_height(), None);
+        assert!(!entity.has_indirect_passenger(1));
+        assert_eq!(entity.data("test"), None);
+        assert!(!entity.set_data("test", &[1]));
+        assert!(!entity.may_build());
+        entity.set_step_height(1.0);
+        assert!(!entity.discard());
+        assert!(!entity.start_riding(1, false));
+        assert!(!entity.stop_riding());
+        assert_eq!(entity.vehicle(), None);
+        assert_eq!(
+            Entities(api).with_raw_entity(std::ptr::null(), 1, |_| 5),
+            None
+        );
+    }
 
     #[test]
     fn inventory_queries_are_unavailable_on_old_hosts() {
