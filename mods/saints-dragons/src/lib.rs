@@ -25,6 +25,7 @@ mod combat_stegonaut;
 mod combat_varasuchus;
 mod combat_volitans;
 mod config;
+mod dragon_config;
 mod consumables;
 mod crucible;
 mod dance;
@@ -285,12 +286,14 @@ impl Mod for SaintsDragons {
         nucleus::register(content, defaults, registry)?;
         eggs::register(content, *ITEMS.get().ok_or(missing)?, registry)?;
         crucible::register(content, registry)?;
+        let mut attributes = CINDERVANE_ATTRIBUTES.to_vec();
+        dragon_config::attributes("cindervane", &mut attributes);
         MOBS.get().ok_or(missing)?.add_mob(
             registry,
             &Mob {
                 id: CINDERVANE,
                 carrier: CINDERVANE_CARRIER,
-                attributes: CINDERVANE_ATTRIBUTES,
+                attributes: &attributes,
             },
         )?;
         let ai = MOB_AI.get().ok_or(missing)?;

@@ -1825,6 +1825,10 @@ pub(crate) fn storm_casting(mob: Entity<'_>) -> bool {
         .is_some_and(|age| age < storm_timing(state.storm_air).1)
 }
 
+pub(crate) fn supercharged(mob: Entity<'_>) -> bool {
+    State::load(mob).supercharge > 0
+}
+
 fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'static str> {
     state.storm_cooldown = (state.storm_cooldown - 1).max(0);
     if state.supercharge > 0 {

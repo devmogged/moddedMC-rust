@@ -363,7 +363,11 @@ fn attributes(mob: Entity<'_>, species: &Species, juvenile: bool) -> bool {
             species.juvenile.2,
         )
     } else {
-        (species.adult.0, species.adult.1, 1.0)
+        (
+            crate::dragon_config::attribute(species.name, "minecraft:max_health", species.adult.0),
+            crate::dragon_config::attribute(species.name, "minecraft:armor", species.adult.1),
+            1.0,
+        )
     };
     growth_attributes(mob, max, armor, scale)
         && species.attack.is_none_or(|attack| {
@@ -784,11 +788,11 @@ fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
     }
     let raevyx = species.name == "raevyx";
     let ticks = if raevyx && world.is_thundering() {
-        9_600
+        crate::dragon_config::extra(species.name, "egg_hatch_time_ticks_thunder", 9_600.0)
     } else {
-        species.ticks
-    };
-    egg.hatch_progress = (egg.hatch_progress + 1.0 / f64::from(ticks)).min(1.0);
+        crate::dragon_config::extra(species.name, "egg_hatch_time_ticks_normal", f64::from(species.ticks))
+    }.max(1.0);
+    egg.hatch_progress = (egg.hatch_progress + 1.0 / ticks).min(1.0);
     if egg.hatch_progress >= 1.0 || (raevyx && nearby_lightning(world, pos)) {
         let by_lightning = egg.hatch_progress < 1.0;
         let hatched = hatch(
