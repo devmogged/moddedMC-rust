@@ -507,7 +507,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         let Some((v, _, center, is_prey)) = target_info(world, mob, id) else {
             continue;
         };
-        if !(wild && v.kind & ENTITY_PLAYER != 0 || hungry && is_prey) {
+        if !(wild && crate::dragon_config::aggressive_wild("volitans") && v.kind & ENTITY_PLAYER != 0 || hungry && is_prey) {
             continue;
         }
         let d = distance(view.position, v.position);

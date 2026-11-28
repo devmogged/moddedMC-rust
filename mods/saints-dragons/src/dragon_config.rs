@@ -97,6 +97,24 @@ pub fn food_chance(species: &str, food: &str, fallback: f64) -> f64 {
     extra(species, &format!("taming_chance_{food}"), fallback).clamp(0.0, 100.0)
 }
 
+pub fn extra_bool(species: &str, key: &str, fallback: bool) -> bool {
+    with_profile(species, |root| {
+        root.and_then(|r| r.get("extra")?.get(key))
+            .and_then(Value::as_bool)
+            .unwrap_or(fallback)
+    })
+}
+
+pub fn legacy_taming(species: &str) -> bool {
+    extra_bool(species, "legacy_taming", false)
+}
+
+pub fn aggressive_wild(species: &str) -> bool {
+    let species = species.trim_start_matches("saintsdragons:");
+    matches!(species, "cindervane" | "raevyx" | "varasuchus" | "ignivorus" | "stegonaut" | "volitans" | "atroxiia")
+        && extra_bool(species, "aggressive_wild", matches!(species, "volitans" | "varasuchus"))
+}
+
 pub fn ability_number(species: &str, ability: &str, key: &str, fallback: f64) -> f64 {
     with_profile(species, |root| {
         finite(root.and_then(|r| r.get("abilities")?.get(ability)?.get(key)))

@@ -246,7 +246,7 @@ pub(crate) fn visible(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> 
 fn aggressive(name: &str, mob: Entity<'_>) -> bool {
     !taming::is_tamed(mob)
         && !crate::eggs::is_juvenile(mob)
-        && matches!(name, "volitans" | "varasuchus")
+        && crate::dragon_config::aggressive_wild(name)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]

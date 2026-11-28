@@ -83,7 +83,7 @@ fn mounted_rider(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
 /// Wild ride counters advance only while the entity is loaded.
 pub fn tick_state(world: World<'_>, mob: Entity<'_>) {
     let mut state = Rodeo::load(mob);
-    if !wild_adult(mob) {
+    if !wild_adult(mob) || crate::dragon_config::legacy_taming(VARASUCHUS) {
         if state.remaining > 0 || state.cooldown > 0 {
             Rodeo::default().save(mob);
         }
@@ -211,6 +211,51 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
             mobs.message(player, "Stegonaut has been tamed!", true);
         }
         return Some(UseResult::Success);
+    }
+    if kind == VARASUCHUS {
+        let legacy = crate::dragon_config::legacy_taming(kind);
+        let (health, max) = mobs.health(mob)?;
+        if TAGS.get()?.contains("item", VARASUCHUS_FOODS, item) && (legacy || health < max) {
+            if !crate::baby::start_eating(mob.id(), if legacy { 40 } else { VARASUCHUS_FEED_COOLDOWN }) {
+                mobs.message(player, "Varasuchus is still eating...", true);
+                return Some(UseResult::Consume);
+            }
+            if !click.creative {
+                click.stack.shrink(1);
+            }
+            crate::audio::eat(click.world, mob, item);
+            let hearty = item == taming::HEARTY_MEAL;
+            let hungry = crate::hunger::feed(mob, hearty);
+            let heal = if hearty { 35.0 } else { 5.0 };
+            mobs.heal(mob, heal);
+            if hearty {
+                mob.add_effect("minecraft:regeneration", 200, 1, false, true);
+            }
+            if legacy {
+                let base = crate::dragon_config::extra(kind, "taming_chance", RODEO_CHANCE);
+                let chance = match item {
+                    taming::HEARTY_MEAL => (base * 2.0).min(100.0),
+                    "minecraft:tropical_fish" => crate::dragon_config::food_chance(kind, "tropical", 25.0),
+                    "minecraft:beef" => crate::dragon_config::food_chance(kind, "beef", RODEO_CHANCE),
+                    _ => base,
+                };
+                let success = roll(chance) && taming::tame(click.world, mob, mobs.uuid(player)?);
+                taming::feed_particles(click.world, mob, success);
+            } else {
+                let message = if health + heal < max {
+                    "Varasuchus is being healed..."
+                } else if hungry {
+                    "Feeding Varasuchus..."
+                } else {
+                    "Varasuchus is fully healed!"
+                };
+                mobs.message(player, message, true);
+            }
+            return Some(UseResult::Success);
+        }
+        if legacy {
+            return None;
+        }
     }
     // `beginUntamedRide`: an empty main hand, not crouching.
     if kind != VARASUCHUS || !item.is_empty() || !click.main_hand || click.sneaking {

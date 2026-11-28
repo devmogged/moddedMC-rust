@@ -168,7 +168,8 @@ fn wild(mob: Entity<'_>) -> Option<(&'static Profile, f32, f32)> {
     let mobs = MOBS.get()?;
     let profile = profile(mobs.kind(mob)?)?;
     let (health, max) = mobs.health(mob)?;
-    (health > 0.0 && !taming::is_tamed(mob) && !crate::eggs::is_juvenile(mob))
+    (health > 0.0 && !taming::is_tamed(mob) && !crate::eggs::is_juvenile(mob)
+        && !crate::dragon_config::legacy_taming(profile.kind))
         .then_some((profile, health, max))
 }
 
@@ -371,8 +372,9 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     let (health, max) = mobs.health(mob)?;
     let now = tick_count();
     let tamed = taming::is_tamed(mob);
+    let legacy = crate::dragon_config::legacy_taming(profile.kind);
     let stun = Stun::load(mob);
-    if !tamed && stun.is_some_and(|stun| !stun.awaiting) {
+    if !tamed && !legacy && stun.is_some_and(|stun| !stun.awaiting) {
         mobs.message(player, &text(profile.dazed, profile.display), true);
         return Some(UseResult::Consume);
     }
@@ -385,7 +387,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         return Some(UseResult::Consume);
     }
     let threshold = threshold(profile, max);
-    if !tamed && stun.is_none() && health > threshold + 1.0 {
+    if !tamed && !legacy && stun.is_none() && health > threshold + 1.0 {
         let message = text(profile.weakened, profile.display).replacen(
             "%s",
             &format!("{}", threshold.round()),
@@ -428,6 +430,26 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
             "%s is being healed..."
         };
         mobs.message(player, &text(message, profile.display), true);
+        return Some(UseResult::Success);
+    }
+    if legacy {
+        clear_stun(mob);
+        let (normal, hearty_heal, beef) = profile.heals;
+        let heal = match item {
+            taming::HEARTY_MEAL => hearty_heal,
+            "minecraft:beef" => beef,
+            _ => normal,
+        };
+        mobs.heal(mob, heal);
+        if hearty {
+            mob.add_effect("minecraft:regeneration", 200, 1, false, true);
+        }
+        let success = random(1_000_000) as f64 / 10_000.0 < chance(profile, item)
+            && taming::tame(click.world, mob, mobs.uuid(player)?);
+        taming::feed_particles(click.world, mob, success);
+        if !success {
+            mobs.message(player, &text(profile.failed, profile.display), true);
+        }
         return Some(UseResult::Success);
     }
     // `enterStun`: the feed ends the hold and starts a short grace period.
