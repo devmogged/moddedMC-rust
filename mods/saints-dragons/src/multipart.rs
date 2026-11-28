@@ -942,7 +942,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
             .as_deref(),
         Some("minecraft:water" | "minecraft:flowing_water")
     );
-    let (base, action) = crate::combat_ignivorus::collision_clips(mob, view, wet, clip);
+    let (base, action) = crate::combat_ignivorus::collision_clips(world, mob, view, wet, clip);
     let aim = crate::combat_ignivorus::collision_breath_aim(world, mob, view);
     state
         .clips

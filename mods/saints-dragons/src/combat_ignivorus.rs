@@ -477,6 +477,7 @@ pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
 
 /// IgnivorusCollisionState.selectBase, independent of the current action.
 pub(crate) fn collision_clips(
+    world: World<'_>,
     mob: Entity<'_>,
     view: EntityView,
     wet: bool,
@@ -487,13 +488,27 @@ pub(crate) fn collision_clips(
     let speed = view.motion[0].hypot(view.motion[2]);
     let moving = speed > 0.035;
     let running = s.accelerate || speed > 0.32;
-    let base = if matches!(
+    let base = if crate::stun::goal(goal_phase::CAN_START, world, mob) {
+        "stunned"
+    } else if s.attack == Some(Attack::Skyfall) && view.on_ground {
+        "idle"
+    } else if crate::roost::sleep_clip(mob.id()) == Some("sleep") {
+        "sleep"
+    } else if taming::order_name(mob) == "stay" && view.on_ground {
+        "sit"
+    } else if matches!(
         selected,
         "sleep" | "sit" | "stunned" | "investigating" | "die"
     ) {
         selected
     } else if s.attack == Some(Attack::Leap) {
         "ignivorus_leap"
+    } else if matches!(selected, "takeoff" | "rider_takeoff" | "phase2_takeoff") {
+        if s.phase_two {
+            "phase2_takeoff"
+        } else {
+            "take_off"
+        }
     } else if !view.on_ground && !wet {
         if speed > 1.6 && view.motion[1] >= -0.15 {
             "sprint_flap"
@@ -524,7 +539,15 @@ pub(crate) fn collision_clips(
     };
     (
         base,
-        action.filter(|_| !matches!(base, "stunned" | "die" | "ignivorus_leap")),
+        action
+            .or_else(|| {
+                matches!(
+                    selected,
+                    "sit_down" | "sit_up" | "takeoff" | "rider_takeoff"
+                )
+                .then_some(selected)
+            })
+            .filter(|_| !matches!(base, "stunned" | "die" | "ignivorus_leap")),
     )
 }
 pub fn immune(mob: Entity<'_>, damage_type: &str) -> bool {

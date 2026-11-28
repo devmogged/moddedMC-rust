@@ -1,0 +1,39 @@
+# Ignivorus collision pose and native projectile smoke test; requires original assets.
+mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+start
+botstart tester
+wait 3
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1025.5 100 1040.5
+cmd forceload add 1000 1000 1060 1060
+await-cmd 60 ^Test passed && execute if loaded 1013 99 1013 if loaded 1037 99 1037
+cmd fill 1010 99 1010 1045 99 1045 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1010 100 1010 1045 120 1045 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd saintsdragons spawn ignivorus 1025 100 1025
+await 10 saintsdragons:ignivorus: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] add multipart_probe
+cmd data merge entity @e[tag=multipart_probe,limit=1] {NoAI:1b}
+await 10 Modified entity data
+cmd tp @e[tag=multipart_probe,limit=1] 1025.5 100 1025.5 0 0
+wait 2
+cmd data get entity @e[tag=multipart_probe,limit=1] Health
+await 10 has the following entity data:
+# Shoot along a forward-facing adult rig, then inspect health. Exact part and multiplier
+# require the companion's hitbox debug overlay and are manual acceptance checks.
+cmd summon minecraft:arrow 1025.5 105 1044.5 {Motion:[0.0d,0.0d,-3.0d],damage:12.0d}
+wait 2
+cmd data get entity @e[tag=multipart_probe,limit=1] Health
+await 10 has the following entity data:
+cmd tp @e[tag=multipart_probe,limit=1] 1025.5 100 1025.5 90 0
+wait 2
+cmd summon minecraft:arrow 1006.5 105 1025.5 {Motion:[3.0d,0.0d,0.0d],damage:12.0d}
+wait 2
+cmd data get entity @e[tag=multipart_probe,limit=1] Health
+await 10 has the following entity data:
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
