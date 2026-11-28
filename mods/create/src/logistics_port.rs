@@ -1,0 +1,966 @@
+//! Persistent 18-slot package port inventories and server-authoritative menus.
+//! The transport target is independent of the inventory. No implicit global routing.
+use crate::{
+    CONTAINERS, CONTENT, DIRECTIONS, STACKS, StateIds,
+    belt_inventory::count,
+    belt_tunnel::{read, shift},
+    logistics_package as package,
+    processing_recipes::item_id,
+};
+use fastnbt::Value;
+use moddedmc_api::{
+    InterfaceUnavailable, Player, Pos, RegistrationError, Registry,
+    content::{
+        self, Block, BlockMaterial, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox,
+        State, World, WorldExtension,
+    },
+    interaction::{BlockUseResult, UseBlock},
+    inventory_menu::{
+        self, Access, Action, Managed, ManagedChange, ManagedSlots, MenuKind, Validity,
+    },
+    item_input::{Offer, Take},
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{Mutex, OnceLock, PoisonError},
+};
+
+pub(crate) const FROG: &str = "create:package_frogport";
+pub(crate) const POSTBOXES: [&str; 16] = [
+    "create:white_postbox",
+    "create:orange_postbox",
+    "create:magenta_postbox",
+    "create:light_blue_postbox",
+    "create:yellow_postbox",
+    "create:lime_postbox",
+    "create:pink_postbox",
+    "create:gray_postbox",
+    "create:light_gray_postbox",
+    "create:cyan_postbox",
+    "create:purple_postbox",
+    "create:blue_postbox",
+    "create:brown_postbox",
+    "create:green_postbox",
+    "create:red_postbox",
+    "create:black_postbox",
+];
+const SLOTS: usize = 18;
+const ACCESS: [Access; SLOTS] = [Access {
+    take: true,
+    insert: true,
+}; SLOTS];
+const FROG_SHAPE: [ShapeBox; 2] = [
+    ShapeBox {
+        min: [0, 0, 0],
+        max: [16, 4, 16],
+    },
+    ShapeBox {
+        min: [2, 2, 2],
+        max: [14, 14, 14],
+    },
+];
+const POST_Z: [ShapeBox; 1] = [ShapeBox {
+    min: [2, 0, 0],
+    max: [14, 14, 16],
+}];
+const POST_X: [ShapeBox; 1] = [ShapeBox {
+    min: [0, 0, 2],
+    max: [16, 14, 14],
+}];
+static MENUS: OnceLock<Managed> = OnceLock::new();
+static KIND: OnceLock<MenuKind> = OnceLock::new();
+static STATES: OnceLock<HashMap<u32, PortState>> = OnceLock::new();
+
+#[derive(Clone, Copy)]
+struct PortState {
+    block: &'static str,
+    facing: u8,
+    open: bool,
+    wet: bool,
+}
+impl PortState {
+    fn properties(self) -> String {
+        if self.block == FROG {
+            String::new()
+        } else {
+            format!(
+                "facing={},open={},waterlogged={}",
+                DIRECTIONS[usize::from(self.facing)],
+                self.open,
+                self.wet
+            )
+        }
+    }
+    fn selector(self) -> String {
+        let props = self.properties();
+        if props.is_empty() {
+            self.block.into()
+        } else {
+            format!("{}[{props}]", self.block)
+        }
+    }
+    fn id(self) -> Option<u32> {
+        CONTENT.get()?.state(&self.selector())
+    }
+    fn model(self) -> String {
+        if self.block == FROG {
+            "create:block/package_frogport/block".into()
+        } else {
+            format!(
+                "create:block/{}_{}",
+                self.block.trim_start_matches("create:"),
+                if self.open { "open" } else { "closed" }
+            )
+        }
+    }
+    // The stock client carrier pool is finite. All ports share an invisible
+    // carrier and use the existing host-managed static model overlay instead.
+    // JSON blockstate Y rotation is clockwise viewed from above.
+    fn orientation(self) -> [f32; 4] {
+        let degrees = [0., 0., 0., -180., -270., -90.][usize::from(self.facing)];
+        let (sin, cos) = (degrees * std::f32::consts::PI / 360.).sin_cos();
+        [0., sin, 0., cos]
+    }
+    fn variants(block: &'static str) -> Vec<Self> {
+        if block == FROG {
+            return vec![Self {
+                block,
+                facing: 2,
+                open: false,
+                wet: false,
+            }];
+        }
+        (2..6)
+            .flat_map(|facing| {
+                [false, true].into_iter().flat_map(move |open| {
+                    [false, true].into_iter().map(move |wet| Self {
+                        block,
+                        facing,
+                        open,
+                        wet,
+                    })
+                })
+            })
+            .collect()
+    }
+}
+fn state(id: u32) -> Option<PortState> {
+    STATES.get()?.get(&id).copied()
+}
+pub(crate) fn blocks() -> impl Iterator<Item = &'static str> {
+    std::iter::once(FROG).chain(POSTBOXES)
+}
+pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
+    content.require_extension(WorldExtension::ContentEntityTransaction)?;
+    let _ = MENUS.set(inventory_menu::require_managed()?);
+    Ok(())
+}
+pub(crate) fn register(
+    content: Content,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    let menus = MENUS.get().ok_or(RegistrationError::InvalidDefinition)?;
+    let _ = KIND.set(menus.register(registry, changed, action, valid, accepts, route)?);
+    for block in blocks() {
+        let variants: Vec<_> = PortState::variants(block)
+            .into_iter()
+            .map(|s| (s, s.properties(), s.model()))
+            .collect();
+        let states: Vec<_> = variants
+            .iter()
+            .map(|(s, props, model)| State {
+                properties: props,
+                physical: if block == FROG {
+                    "minecraft:gold_block"
+                } else {
+                    "minecraft:stripped_spruce_wood"
+                },
+                model: "",
+                rotating_model: model,
+                x: 0,
+                y: 0,
+                orientation: s.orientation(),
+                shape: if block == FROG {
+                    &FROG_SHAPE[..]
+                } else if s.facing < 4 {
+                    &POST_Z[..]
+                } else {
+                    &POST_X[..]
+                },
+            })
+            .collect();
+        let path = block.trim_start_matches("create:");
+        let model = format!("create:item/{path}");
+        content.add_block(
+            registry,
+            &Block {
+                id: block,
+                display_name: if block == FROG { "Frogport" } else { "Postbox" },
+                entity: if block == FROG {
+                    FROG
+                } else {
+                    "create:package_postbox"
+                },
+                item_model: &model,
+                states: &states,
+            },
+            Some(crate::placed_state),
+        )?;
+        content.set_block_material(
+            registry,
+            block,
+            &BlockMaterial {
+                template: if block == FROG {
+                    "minecraft:gold_block"
+                } else {
+                    "minecraft:stripped_spruce_wood"
+                },
+                hardness: None,
+                map_color: None,
+            },
+        )?;
+    }
+    Ok(())
+}
+pub(crate) fn add_states(content: Content, ids: &mut StateIds) {
+    let mut by_id = HashMap::new();
+    for block in blocks() {
+        for s in PortState::variants(block) {
+            ids.add(content, block, &s.properties(), None);
+            if let Some(id) = s.id() {
+                by_id.insert(id, s);
+            }
+        }
+    }
+    let _ = STATES.set(by_id);
+}
+pub(crate) fn place(args: &Placement<'_>) -> Option<u32> {
+    let mut s = state(args.state)?;
+    if s.block != FROG {
+        s.facing = crate::nearest_looking_direction(args.yaw, 0.) ^ 1;
+        s.open = false;
+        s.wet = crate::states()?.wet(read(args.world, args.position));
+    }
+    s.id()
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "PascalCase")]
+struct Inventory {
+    size: i32,
+    items: Vec<Value>,
+}
+impl Default for Inventory {
+    fn default() -> Self {
+        Self {
+            size: SLOTS as i32,
+            items: Vec::new(),
+        }
+    }
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "PascalCase")]
+struct Port {
+    accepts_packages: bool,
+    address_filter: String,
+    inventory: Inventory,
+    failed_last_export: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    target: Option<ChainTarget>,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(super) struct ChainTarget {
+    #[serde(rename = "type")]
+    kind: String,
+    pub(super) relative_pos: fastnbt::IntArray,
+    pub(super) chain_pos: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) connection: Option<fastnbt::IntArray>,
+    pub(super) flipped: bool,
+}
+impl Default for Port {
+    fn default() -> Self {
+        Self {
+            accepts_packages: true,
+            address_filter: String::new(),
+            inventory: Inventory::default(),
+            failed_last_export: false,
+            target: None,
+        }
+    }
+}
+fn valid_box(item: &Value) -> bool {
+    count(item) == 1
+        && item_id(item).is_some_and(package::is_package)
+        && package::contents(item).is_some()
+}
+impl Port {
+    fn slots(&self) -> Option<Vec<Option<Value>>> {
+        if self.inventory.size != SLOTS as i32 {
+            return None;
+        }
+        let mut result = vec![None; SLOTS];
+        for entry in &self.inventory.items {
+            let Value::Compound(mut fields) = entry.clone() else {
+                return None;
+            };
+            let Some(Value::Int(index)) = fields.remove("Slot") else {
+                return None;
+            };
+            let slot = result.get_mut(usize::try_from(index).ok()?)?;
+            let item = Value::Compound(fields);
+            if slot.is_some() || !valid_box(&item) {
+                return None;
+            }
+            *slot = Some(item);
+        }
+        Some(result)
+    }
+    fn update(&mut self, slots: Vec<Option<Value>>) -> bool {
+        if slots.len() != SLOTS || slots.iter().flatten().any(|item| !valid_box(item)) {
+            return false;
+        }
+        let mut items = Vec::new();
+        for (slot, item) in slots.into_iter().enumerate() {
+            if let Some(item) = item {
+                let Value::Compound(mut fields) = item else {
+                    return false;
+                };
+                fields.insert("Slot".into(), Value::Int(slot as i32));
+                items.push(Value::Compound(fields));
+            }
+        }
+        self.inventory = Inventory {
+            size: SLOTS as i32,
+            items,
+        };
+        true
+    }
+    fn bytes(&self) -> Option<Vec<Option<Vec<u8>>>> {
+        self.slots()?
+            .into_iter()
+            .map(|slot| {
+                slot.map_or(Some(None), |item| {
+                    Some(Some(fastnbt::to_bytes(&item).ok()?))
+                })
+            })
+            .collect()
+    }
+    fn inbound(&self, item: &Value) -> bool {
+        self.accepts_packages
+            && valid_box(item)
+            && package::match_address(package::address(item), &self.address_filter)
+    }
+    fn insert(&mut self, item: Value, from_network: bool) -> bool {
+        if !valid_box(&item) || self.inbound(&item) != from_network {
+            return false;
+        }
+        let Some(mut slots) = self.slots() else {
+            return false;
+        };
+        let Some(empty) = slots.iter_mut().find(|slot| slot.is_none()) else {
+            return false;
+        };
+        *empty = Some(item);
+        self.update(slots)
+    }
+
+    // The released automation wrapper exposes only packages addressed to this
+    // receiving port. A send-only port must not expose anything for extraction.
+    fn extract(&mut self, slot: usize, expected: Option<&Value>) -> Option<Value> {
+        let mut slots = self.slots()?;
+        let item = slots.get(slot)?.as_ref()?;
+        if !self.inbound(item) {
+            return None;
+        }
+        let item = item.clone();
+        if let Some(expected) = expected {
+            if &item != expected {
+                return None;
+            }
+            slots[slot] = None;
+            if !self.update(slots) {
+                return None;
+            }
+        }
+        Some(item)
+    }
+}
+fn snapshot(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, Port)> {
+    let before = world.entity_snapshot(pos)?;
+    state(before.state)?;
+    let port: Port = fastnbt::from_bytes(&before.nbt).ok()?;
+    port.slots()?;
+    Some((before, port))
+}
+fn replacement(before: &EntitySnapshot, port: &Port) -> Option<Vec<u8>> {
+    let mut fields: HashMap<String, Value> = fastnbt::from_bytes(&before.nbt).ok()?;
+    let update: HashMap<String, Value> =
+        fastnbt::from_bytes(&fastnbt::to_bytes(port).ok()?).ok()?;
+    fields.extend(update);
+    let bytes = fastnbt::to_bytes(&fields).ok()?;
+    (bytes.len() <= 60_000).then_some(bytes)
+}
+fn mutate(world: World<'_>, pos: Pos, before: &EntitySnapshot, port: &Port) -> bool {
+    let (Some(menus), Some(kind), Some(slots), Some(bytes)) = (
+        MENUS.get(),
+        KIND.get(),
+        port.bytes(),
+        replacement(before, port),
+    ) else {
+        return false;
+    };
+    menus.mutate(world, *kind, before.incarnation, &ACCESS, &slots, || {
+        world.compare_entity(pos, before, &bytes)
+    })
+}
+pub(crate) fn receive_item(offer: &Offer<'_>) -> Option<u32> {
+    state(offer.state)?;
+    let Some((before, mut port)) = snapshot(offer.world, offer.position) else {
+        return Some(0);
+    };
+    let Ok(item) = fastnbt::from_bytes::<Value>(offer.stack) else {
+        return Some(0);
+    };
+    if before.state != offer.state
+        || !port.insert(item, false)
+        || replacement(&before, &port).is_none()
+    {
+        return Some(0);
+    }
+    Some(u32::from(
+        offer.simulate || mutate(offer.world, offer.position, &before, &port),
+    ))
+}
+
+pub(crate) fn extract_item(take: Take<'_>) -> Option<Vec<u8>> {
+    let (before, mut port) = snapshot(take.world, take.position)?;
+    if before.state != take.state {
+        return None;
+    }
+    let expected = match take.expected {
+        Some(bytes) => Some(fastnbt::from_bytes::<Value>(bytes).ok()?),
+        None => None,
+    };
+    let item = port.extract(usize::try_from(take.slot).ok()?, expected.as_ref())?;
+    let bytes = fastnbt::to_bytes(&item).ok()?;
+    if expected.is_some() && !mutate(take.world, take.position, &before, &port) {
+        return None;
+    }
+    Some(bytes)
+}
+
+type LoadedPorts = HashMap<usize, HashSet<Pos>>;
+static LOADED: Mutex<Option<LoadedPorts>> = Mutex::new(None);
+
+/// Frogport's lazy tick exports received packages to the inventory directly
+/// below. Outbound packages are retained for the connected transport target.
+/// The transfer is serial, not a durable transaction across saved chunks.
+fn export_received(world: World<'_>, pos: Pos) {
+    let Some((_, initial)) = snapshot(world, pos) else {
+        return;
+    };
+    let Some(slots) = initial.slots() else {
+        return;
+    };
+    let inbound: Vec<_> = slots
+        .iter()
+        .enumerate()
+        .filter_map(|(slot, item)| {
+            item.as_ref()
+                .filter(|item| initial.inbound(item))
+                .map(|_| slot)
+        })
+        .collect();
+    if inbound.is_empty() && !initial.failed_last_export {
+        return;
+    }
+    let below = shift(pos, 0);
+    let adjacent = state(read(world, below));
+    let container = if adjacent.is_some_and(|s| s.block == FROG) {
+        None
+    } else {
+        CONTAINERS.get().and_then(|api| api.at(world, below, 1))
+    };
+    let mut failed = false;
+    if let Some(container) = container {
+        for slot in inbound {
+            let Some((before, mut port)) = snapshot(world, pos) else {
+                return;
+            };
+            let Some(item) = port.extract(slot, None) else {
+                continue;
+            };
+            let Ok(bytes) = fastnbt::to_bytes(&item) else {
+                failed = true;
+                continue;
+            };
+            if !container
+                .insert_stacked(&bytes, true)
+                .is_some_and(|r| r.is_empty())
+            {
+                failed = true;
+                continue;
+            }
+            if port.extract(slot, Some(&item)).is_none() || !mutate(world, pos, &before, &port) {
+                failed = true;
+                continue;
+            }
+            if container
+                .insert_stacked(&bytes, false)
+                .is_some_and(|r| r.is_empty())
+            {
+                continue;
+            }
+            // A whole unstackable package was rejected after simulation.
+            // Restore against the fresh incarnation, or drop at the source
+            // if the inventory was replaced or filled during the operation.
+            failed = true;
+            let restored = snapshot(world, pos).is_some_and(|(latest, mut current)| {
+                if latest.incarnation != before.incarnation {
+                    return false;
+                }
+                let Some(mut slots) = current.slots() else {
+                    return false;
+                };
+                let Some(empty) = slots.iter_mut().find(|s| s.is_none()) else {
+                    return false;
+                };
+                *empty = Some(item);
+                current.update(slots) && mutate(world, pos, &latest, &current)
+            });
+            if !restored && let Some(stacks) = STACKS.get() {
+                let _ = stacks.spawn(
+                    world,
+                    [
+                        f64::from(pos.x) + 0.5,
+                        f64::from(pos.y) + 0.5,
+                        f64::from(pos.z) + 0.5,
+                    ],
+                    [0.; 3],
+                    &bytes,
+                );
+            }
+        }
+    }
+    if let Some((before, mut port)) = snapshot(world, pos)
+        && port.failed_last_export != failed
+    {
+        port.failed_last_export = failed;
+        let _ = mutate(world, pos, &before, &port);
+    }
+}
+
+pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    let positions = {
+        let mut loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
+        let positions = loaded
+            .get_or_insert_with(HashMap::new)
+            .entry(world.id())
+            .or_default();
+        for event in events {
+            if event.reason == content::UNLOADED
+                || !state(event.state).is_some_and(|s| s.block == FROG)
+            {
+                positions.remove(&event.position);
+            } else {
+                positions.insert(event.position);
+            }
+        }
+        if !time.is_multiple_of(11) {
+            return;
+        }
+        positions.iter().copied().collect::<Vec<_>>()
+    };
+    for pos in positions {
+        if state(read(world, pos)).is_some_and(|s| s.block == FROG) {
+            export_received(world, pos);
+        }
+    }
+}
+fn context(pos: Pos) -> [u8; 12] {
+    let mut result = [0; 12];
+    for (i, v) in [pos.x, pos.y, pos.z].into_iter().enumerate() {
+        result[i * 4..i * 4 + 4].copy_from_slice(&v.to_le_bytes());
+    }
+    result
+}
+fn decode_pos(bytes: &[u8]) -> Option<Pos> {
+    if bytes.len() != 12 {
+        return None;
+    }
+    Some(Pos {
+        x: i32::from_le_bytes(bytes[0..4].try_into().ok()?),
+        y: i32::from_le_bytes(bytes[4..8].try_into().ok()?),
+        z: i32::from_le_bytes(bytes[8..12].try_into().ok()?),
+    })
+}
+fn reachable(player: &Player<'_>, pos: Pos) -> bool {
+    let p = player.position();
+    (p.x - f64::from(pos.x) - 0.5).powi(2)
+        + (p.y - f64::from(pos.y) - 0.5).powi(2)
+        + (p.z - f64::from(pos.z) - 0.5).powi(2)
+        <= 64.
+}
+fn valid(v: Validity<'_>) -> bool {
+    decode_pos(v.context).is_some_and(|pos| {
+        reachable(&v.player, pos)
+            && v.world.dimension_id() == Some(v.player.dimension())
+            && snapshot(v.world, pos).is_some_and(|(before, _)| before.incarnation == v.inventory)
+    })
+}
+fn accepts(ctx: &[u8], slot: u8, bytes: &[u8]) -> bool {
+    decode_pos(ctx).is_some()
+        && usize::from(slot) < SLOTS
+        && fastnbt::from_bytes::<Value>(bytes)
+            .ok()
+            .is_some_and(|item| valid_box(&item))
+}
+fn route(ctx: &[u8], bytes: &[u8]) -> u64 {
+    if accepts(ctx, 0, bytes) {
+        (1u64 << SLOTS) - 1
+    } else {
+        0
+    }
+}
+fn action(_action: Action<'_>) {}
+fn changed(mut event: ManagedChange<'_>) {
+    let Some(pos) = decode_pos(event.context) else {
+        return;
+    };
+    let world = event.change.world;
+    let Some((before, mut port)) = snapshot(world, pos) else {
+        return;
+    };
+    if before.incarnation != event.change.inventory || event.change.overflow().len() != 0 {
+        return;
+    }
+    let Some(slots) = event
+        .change
+        .slots()
+        .map(|s| {
+            s.map_or(Some(None), |bytes| {
+                Some(Some(fastnbt::from_bytes::<Value>(bytes).ok()?))
+            })
+        })
+        .collect::<Option<Vec<_>>>()
+    else {
+        return;
+    };
+    if !port.update(slots) {
+        return;
+    }
+    let Some(bytes) = replacement(&before, &port) else {
+        return;
+    };
+    event.commit_external(|| world.compare_entity(pos, &before, &bytes));
+}
+pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
+    let s = state(ctx.state)?;
+    if ctx.main_hand && ctx.sneaking && ctx.stack.count() == 0 {
+        if let Some(entity) = ctx.player
+            && entity.may_build()
+            && let Some(player) = entity.as_player()
+        {
+            crate::logistics_config::open_port(&player, ctx.world, ctx.position);
+            return Some(BlockUseResult::Success);
+        }
+        return Some(BlockUseResult::Fail);
+    }
+    if ctx.sneaking || !ctx.main_hand {
+        return None;
+    }
+    let (Some(player), Some(menus), Some(kind), Some((before, port))) = (
+        ctx.player.and_then(|entity| entity.as_player()),
+        MENUS.get(),
+        KIND.get(),
+        snapshot(ctx.world, ctx.position),
+    ) else {
+        return Some(BlockUseResult::Fail);
+    };
+    let world = ctx.world;
+    let pos = ctx.position;
+    let opened = menus.open(
+        &player,
+        *kind,
+        before.incarnation,
+        if s.block == FROG {
+            "Frogport"
+        } else {
+            "Postbox"
+        },
+        ManagedSlots {
+            world,
+            access: &ACCESS,
+            controls: &[],
+            context: &context(pos),
+        },
+        || {
+            let (latest, current) = snapshot(world, pos)?;
+            if latest.incarnation != before.incarnation || current != port {
+                return None;
+            }
+            current.bytes()
+        },
+    );
+    Some(if opened {
+        BlockUseResult::Success
+    } else {
+        BlockUseResult::Fail
+    })
+}
+pub(crate) fn configuration(world: World<'_>, pos: Pos) -> Option<(u64, String, bool)> {
+    let (before, port) = snapshot(world, pos)?;
+    Some((
+        before.incarnation,
+        port.address_filter,
+        port.accepts_packages,
+    ))
+}
+
+pub(super) fn attach_chain(
+    world: World<'_>,
+    pos: Pos,
+    conveyor: Pos,
+    angle: f32,
+    flipped: bool,
+) -> bool {
+    let Some((before, mut port)) = snapshot(world, pos) else {
+        return false;
+    };
+    if !state(before.state).is_some_and(|s| s.block == FROG) {
+        return false;
+    }
+    let relative = crate::logistics_chain::difference(pos, conveyor);
+    if relative.iter().any(|v| v.abs() > 7) || relative.iter().map(|v| v * v).sum::<i32>() > 49 {
+        return false;
+    }
+    port.target = Some(ChainTarget {
+        kind: "create:chain_conveyor".into(),
+        relative_pos: fastnbt::IntArray::new(relative.to_vec()),
+        chain_pos: angle,
+        connection: None,
+        flipped,
+    });
+    mutate(world, pos, &before, &port)
+}
+
+pub(super) fn chain_ports(world: World<'_>) -> Vec<(Pos, ChainTarget, Option<String>)> {
+    let positions = {
+        let loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
+        loaded
+            .as_ref()
+            .and_then(|m| m.get(&world.id()))
+            .map(|p| p.iter().copied().collect::<Vec<_>>())
+            .unwrap_or_default()
+    };
+    positions
+        .into_iter()
+        .filter_map(|pos| {
+            let (_, port) = snapshot(world, pos)?;
+            let target = port.target?;
+            if target.kind != "create:chain_conveyor" || !target.chain_pos.is_finite() {
+                return None;
+            }
+            let filter = port.accepts_packages.then_some(port.address_filter);
+            Some((pos, target, filter))
+        })
+        .collect()
+}
+
+pub(super) fn receive_from_chain(world: World<'_>, pos: Pos, item: &Value) -> bool {
+    let Some((before, mut port)) = snapshot(world, pos) else {
+        return false;
+    };
+    if port.failed_last_export || !port.insert(item.clone(), true) {
+        return false;
+    }
+    mutate(world, pos, &before, &port)
+}
+
+pub(super) fn take_outbound(world: World<'_>, pos: Pos) -> Option<Value> {
+    let (before, mut port) = snapshot(world, pos)?;
+    let mut slots = port.slots()?;
+    let slot = slots
+        .iter_mut()
+        .find(|s| s.as_ref().is_some_and(|item| !port.inbound(item)))?;
+    let item = slot.take()?;
+    if !port.update(slots) || !mutate(world, pos, &before, &port) {
+        return None;
+    }
+    Some(item)
+}
+
+pub(crate) fn configure(
+    player: &Player<'_>,
+    world: World<'_>,
+    pos: Pos,
+    incarnation: u64,
+    old: (&str, bool),
+    new: (&str, bool),
+) -> bool {
+    if !reachable(player, pos) {
+        return false;
+    }
+    let Some((before, mut port)) = snapshot(world, pos) else {
+        return false;
+    };
+    if before.incarnation != incarnation
+        || port.address_filter != old.0
+        || port.accepts_packages != old.1
+    {
+        return false;
+    }
+    port.address_filter = new.0.into();
+    port.accepts_packages = new.1;
+    mutate(world, pos, &before, &port)
+}
+pub(crate) fn replaced(world: World<'_>, event: &ContentEvent) {
+    if event.reason != content::STATE_CHANGED
+        || state(event.previous).is_none()
+        || state(event.state).is_some()
+    {
+        return;
+    }
+    let Some(data) = world
+        .entity(event.position)
+        .and_then(|bytes| fastnbt::from_bytes::<Port>(&bytes).ok())
+    else {
+        return;
+    };
+    let Some(stacks) = STACKS.get() else {
+        return;
+    };
+    let Some(slots) = data.slots() else {
+        return;
+    };
+    let pos = event.position;
+    for item in slots.into_iter().flatten() {
+        if let Ok(bytes) = fastnbt::to_bytes(&item) {
+            let _ = stacks.spawn(
+                world,
+                [
+                    f64::from(pos.x) + 0.5,
+                    f64::from(pos.y) + 0.5,
+                    f64::from(pos.z) + 0.5,
+                ],
+                [0.; 3],
+                &bytes,
+            );
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn box_item(address: &str) -> Value {
+        package::make_package(
+            &[fastnbt::nbt!({"id":"minecraft:diamond","count":1i32})],
+            address,
+        )
+        .unwrap()
+    }
+    #[test]
+    fn all_release_states() {
+        assert_eq!(
+            blocks()
+                .map(|id| PortState::variants(id).len())
+                .sum::<usize>(),
+            257
+        );
+        for id in POSTBOXES {
+            let states = PortState::variants(id);
+            assert_eq!(states.len(), 16);
+            let selectors = states
+                .iter()
+                .map(|s| s.selector())
+                .collect::<std::collections::HashSet<_>>();
+            assert_eq!(selectors.len(), 16);
+            assert!(selectors.contains(&format!("{id}[facing=north,open=false,waterlogged=true]")));
+            assert!(selectors.contains(&format!("{id}[facing=east,open=true,waterlogged=false]")));
+        }
+    }
+    #[test]
+    fn automation_direction_capacity_and_roundtrip() {
+        let mut port = Port {
+            address_filter: "A*".into(),
+            ..Port::default()
+        };
+        let inbound = box_item("A1");
+        let outbound = box_item("B1");
+        assert!(!port.insert(inbound.clone(), false));
+        assert!(!port.insert(outbound.clone(), true));
+        assert!(port.insert(inbound, true));
+        for _ in 1..SLOTS {
+            assert!(port.insert(outbound.clone(), false));
+        }
+        assert!(!port.insert(outbound, false));
+        let saved = fastnbt::to_bytes(&port).unwrap();
+        assert_eq!(fastnbt::from_bytes::<Port>(&saved).unwrap(), port);
+        assert!(port.slots().unwrap().iter().all(Option::is_some));
+    }
+
+    #[test]
+    fn send_only_accepts_outgoing_even_when_address_matches() {
+        let mut port = Port {
+            address_filter: "A*".into(),
+            accepts_packages: false,
+            ..Port::default()
+        };
+        let item = box_item("A1");
+        assert!(!port.insert(item.clone(), true));
+        assert!(port.insert(item, false));
+    }
+
+    #[test]
+    fn corrupt_inventory_is_rejected_without_discarding_items() {
+        let mut port = Port {
+            address_filter: "A*".into(),
+            ..Port::default()
+        };
+        assert!(port.insert(box_item("A1"), true));
+        port.inventory.items.push(port.inventory.items[0].clone());
+        assert!(port.slots().is_none());
+        assert!(port.bytes().is_none());
+        assert_eq!(port.inventory.items.len(), 2);
+    }
+
+    #[test]
+    fn inventory_nbt_keeps_slot_and_complete_stack_components() {
+        let mut port = Port::default();
+        let item = box_item("Destination");
+        assert!(port.insert(item.clone(), false));
+        let bytes = fastnbt::to_bytes(&port).unwrap();
+        let saved: Value = fastnbt::from_bytes(&bytes).unwrap();
+        let fields = crate::filtering::compound(&saved).unwrap();
+        let inventory = crate::filtering::compound(&fields["Inventory"]).unwrap();
+        assert_eq!(inventory["Size"], Value::Int(18));
+        let Value::List(items) = &inventory["Items"] else {
+            panic!("missing Items");
+        };
+        let mut fields = crate::filtering::compound(&items[0]).unwrap().clone();
+        assert_eq!(fields.remove("Slot"), Some(Value::Int(0)));
+        assert_eq!(Value::Compound(fields), item);
+    }
+
+    #[test]
+    fn extraction_requires_address_and_exact_preimage() {
+        let mut port = Port {
+            address_filter: "A*".into(),
+            ..Port::default()
+        };
+        let inbound = box_item("A1");
+        let outbound = box_item("B1");
+        assert!(port.insert(inbound.clone(), true));
+        assert!(port.insert(outbound.clone(), false));
+        let before = port.clone();
+        assert_eq!(port.extract(0, None), Some(inbound.clone()));
+        assert_eq!(port, before);
+        assert!(port.extract(1, None).is_none());
+        assert!(port.extract(0, Some(&outbound)).is_none());
+        assert_eq!(port, before);
+        assert_eq!(port.extract(0, Some(&inbound)), Some(inbound));
+        assert!(port.extract(0, None).is_none());
+        assert_eq!(port.slots().unwrap()[1], Some(outbound));
+    }
+}

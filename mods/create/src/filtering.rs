@@ -64,7 +64,10 @@ pub(crate) fn same_item(sample: &Value, stack: &Value, exact: bool) -> bool {
 }
 
 fn is_filter_item(id: &str) -> bool {
-    matches!(id, list_filter::ID | attribute_filter::ID)
+    matches!(
+        id,
+        list_filter::ID | attribute_filter::ID | crate::logistics_package::FILTER
+    )
 }
 
 pub(crate) fn matches_sample(sample: &Value, stack: &Value, exact: bool, depth: u8) -> bool {
@@ -74,6 +77,12 @@ pub(crate) fn matches_sample(sample: &Value, stack: &Value, exact: bool, depth: 
     let matched = match item_id(sample) {
         Some(list_filter::ID) => list_filter::matches(sample, stack, depth - 1),
         Some(attribute_filter::ID) => attribute_filter::matches(sample, stack),
+        Some(crate::logistics_package::FILTER) => Some(crate::logistics_package::matches_filter(
+            sample, stack, exact,
+        )),
+        Some(id) if crate::logistics_package::is_package(id) && !exact => {
+            Some(item_id(stack).is_some_and(crate::logistics_package::is_package))
+        }
         _ => None,
     };
     matched.unwrap_or_else(|| same_item(sample, stack, exact))
@@ -93,7 +102,7 @@ fn matches_fluid_sample(
             matches_fluid_sample(entry, fluid, respect, remaining - 1)
         })
         .unwrap_or(false),
-        Some(attribute_filter::ID) => false,
+        Some(attribute_filter::ID | crate::logistics_package::FILTER) => false,
         _ => crate::fluids::item_drain::emptying(sample).is_some_and(|(sample, _)| {
             if exact {
                 sample.same_fluid_same_components(fluid)

@@ -110,6 +110,7 @@ pub enum Kind {
     Gearbox(u8),
     SpeedController(u8),
     ChainDrive(Drive),
+    ChainConveyor,
     /// Axis and `powered`.
     Clutch(u8, bool),
     Gearshift(u8, bool),
@@ -289,7 +290,11 @@ impl Kind {
             | Self::Drill(facing)
             | Self::Clockwork(facing) => face_axis(facing),
             Self::Elevator(facing) => crate::elevator::shaft_axis(facing),
-            Self::Turntable | Self::Millstone | Self::Mixer | Self::Arm(_) => 1,
+            Self::Turntable
+            | Self::Millstone
+            | Self::Mixer
+            | Self::Arm(_)
+            | Self::ChainConveyor => 1,
             Self::Piston(block) => block.shaft_axis(),
             Self::GantryShaft(shaft) => face_axis(shaft.facing),
             Self::GantryCarriage(carriage) => carriage.axis(),
@@ -366,6 +371,7 @@ impl Kind {
             | Self::Elevator(_) => 4.0,
             Self::Press(_) | Self::Wheel(_) => 8.0,
             Self::Fan(_) | Self::Crafter(_) | Self::Arm(_) => 2.0,
+            Self::ChainConveyor => 1.0,
             _ => 0.0,
         }
     }
@@ -508,6 +514,7 @@ pub struct Be {
     /// The generator's input, such as a motor's scroll value or a wheel's flow score.
     pub generated: i32,
     pub(crate) chain_signal: u8,
+    pub(crate) conveyor: Option<Box<crate::logistics_chain::Conveyor>>,
     chain_signal_ticks: u8,
     flicker_tally: i32,
     update_speed: bool,
@@ -570,6 +577,7 @@ impl Be {
                 DEFAULT_SPEED
             },
             chain_signal: 0,
+            conveyor: matches!(kind, Kind::ChainConveyor).then(Box::default),
             chain_signal_ticks: 0,
             flicker_tally: 0,
             update_speed: true,
@@ -1327,6 +1335,16 @@ impl Kinetics {
         };
         let (state_from, state_to) = (from_be.kind, to_be.kind);
         let diff = diff(from, to);
+        if state_from == Kind::ChainConveyor
+            && state_to == Kind::ChainConveyor
+            && from_be.conveyor.as_ref().is_some_and(|c| c.connected(diff))
+            && to_be
+                .conveyor
+                .as_ref()
+                .is_some_and(|c| c.connected(diff.map(|v| -v)))
+        {
+            return 1.0;
+        }
         let direction = nearest(diff);
         let direction_axis = usize::from(face_axis(direction));
         let aligned_axes = (0..3).all(|axis| axis == direction_axis || diff[axis] == 0);
@@ -1472,6 +1490,12 @@ impl Kinetics {
             return Vec::new();
         };
         Self::potential_neighbours(be.kind, pos)
+            .chain(
+                be.conveyor
+                    .iter()
+                    .flat_map(|c| c.connections())
+                    .map(|step| offset(pos, step)),
+            )
             .filter(|&neighbour| {
                 self.bes.contains_key(&neighbour)
                     && (self.is_connected(pos, neighbour) || self.is_connected(neighbour, pos))
@@ -1608,7 +1632,13 @@ impl Kinetics {
         if removed.speed == 0.0 {
             return;
         }
-        for neighbour in Self::potential_neighbours(removed.kind, pos) {
+        for neighbour in Self::potential_neighbours(removed.kind, pos).chain(
+            removed
+                .conveyor
+                .iter()
+                .flat_map(|c| c.connections())
+                .map(|step| offset(pos, step)),
+        ) {
             if self
                 .bes
                 .get(&neighbour)
@@ -1617,6 +1647,35 @@ impl Kinetics {
                 self.propagate_missing_source(level, neighbour);
             }
         }
+    }
+
+    pub(crate) fn connect_conveyors(&mut self, level: &mut dyn Level, a: Pos, b: Pos) -> bool {
+        let step = diff(a, b);
+        let back = step.map(|v| -v);
+        if !self
+            .bes
+            .get(&a)
+            .and_then(|be| be.conveyor.as_ref())
+            .is_some_and(|c| c.can_connect(step))
+            || !self
+                .bes
+                .get(&b)
+                .and_then(|be| be.conveyor.as_ref())
+                .is_some_and(|c| c.can_connect(back))
+        {
+            return false;
+        }
+        for (pos, direction) in [(a, step), (b, back)] {
+            self.detach_kinetics(level, pos);
+            if let Some(be) = self.bes.get_mut(&pos) {
+                if let Some(c) = &mut be.conveyor {
+                    c.connect(direction);
+                }
+                be.dirty = true;
+                be.update_speed = true;
+            }
+        }
+        true
     }
 
     /// `propagateMissingSource`.
@@ -2214,6 +2273,34 @@ mod tests {
         fn speed(&self, at: Pos) -> f32 {
             self.kinetics.get(at).map_or(f32::NAN, Be::get_speed)
         }
+    }
+
+    #[test]
+    fn distant_chain_conveyors_share_real_motor_speed_and_stress() {
+        let mut rig = Rig::new();
+        let (a, b, motor, shaft) = (pos(0, 0, 0), pos(6, 0, 0), pos(0, -1, 0), pos(6, 1, 0));
+        rig.motor(motor, 32, UP);
+        rig.place(&[
+            (a, Kind::ChainConveyor),
+            (b, Kind::ChainConveyor),
+            (shaft, Kind::Shaft(Y)),
+        ]);
+        rig.ticks(3);
+        assert_eq!(rig.speed(a), 32.0);
+        assert_eq!(rig.speed(b), 0.0);
+        assert!(rig.kinetics.connect_conveyors(&mut rig.level, a, b));
+        rig.ticks(5);
+        assert_eq!(rig.speed(b), 32.0);
+        assert_eq!(rig.speed(shaft), 32.0);
+        assert_eq!(
+            rig.kinetics.get(b).unwrap().network,
+            rig.kinetics.get(a).unwrap().network
+        );
+        assert!(!rig.kinetics.connect_conveyors(&mut rig.level, a, b));
+        rig.kinetics.remove(&mut rig.level, a);
+        rig.ticks(5);
+        assert_eq!(rig.speed(b), 0.0);
+        assert_eq!(rig.speed(shaft), 0.0);
     }
 
     #[test]

@@ -85,6 +85,17 @@ impl ItemInput {
         slots: u32,
         take: Extract,
     ) -> Result<(), RegistrationError> {
+        self.register_outputs(registry, [(block, slots)], take)
+    }
+
+    /// Register a shared extraction callback for several block types. Each
+    /// block keeps its own slot count; the callback dispatches on Take::state.
+    pub fn register_outputs<'a>(
+        self,
+        registry: &mut Registry<'_>,
+        blocks: impl IntoIterator<Item = (&'a str, u32)>,
+        take: Extract,
+    ) -> Result<(), RegistrationError> {
         let api = self
             .0
             .upto(std::mem::offset_of!(abi::ItemInputV1, add_output))
@@ -92,15 +103,18 @@ impl ItemInput {
         EXTRACT
             .set(take)
             .map_err(|_| RegistrationError::DuplicateId)?;
-        // SAFETY: the extension and registration are live.
-        RegistrationError::from_code(unsafe {
-            ((*api).add_output)(
-                registry.reg,
-                abi::Str::new(block.as_bytes()),
-                slots,
-                extract_item,
-            )
-        })
+        for (block, slots) in blocks {
+            // SAFETY: the extension, registration and block string are live.
+            RegistrationError::from_code(unsafe {
+                ((*api).add_output)(
+                    registry.reg,
+                    abi::Str::new(block.as_bytes()),
+                    slots,
+                    extract_item,
+                )
+            })?;
+        }
+        Ok(())
     }
 }
 
