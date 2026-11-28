@@ -8,7 +8,7 @@ import moddedmc.rt.Host;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Relative;
 
-/** shortcut: a view over a host handle valid for one command only; mods that keep players need stable handles. */
+/** shortcut: a view over a host handle valid for one command only; expired handles never resolve to another player. */
 public class ServerPlayer {
     private final int handle;
 

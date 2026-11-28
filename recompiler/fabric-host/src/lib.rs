@@ -1,14 +1,17 @@
 //! A moddedMC mod (stable ABI) around one Fabric mod that `TeaVM` compiled to C
 //! (recompiler/README.md). The Java side (recompiler/fabric-shim) calls the `mmc_*` functions
 //! below through `@Import`; we call its `@Export`s. Strings cross as UTF-8 (pointer, length).
-//! Player handle 0 is "whoever ran the command"; handle n > 0 is the n-th player of the call.
+//! Player handle 0 is the console; positive handles identify a player for one call only.
 //!
 //! `TeaVM`'s runtime is single-threaded, so every entry into Java holds [`JAVA`]. The `mmc_*`
 //! callbacks run on the same thread inside that call and read its context from [`CALL`].
 
 use std::{
     cell::RefCell,
-    sync::{Mutex, OnceLock, PoisonError},
+    sync::{
+        Mutex, OnceLock, PoisonError,
+        atomic::{AtomicI32, Ordering},
+    },
 };
 
 use moddedmc_api::{Command, Mod, Player, RegistrationError, Registry};
@@ -34,6 +37,8 @@ const unsafe fn mmc_run_command(_: i32, _: *const u8, _: i32) -> i32 {
 static JAVA: Mutex<()> = Mutex::new(());
 /// Fabric's `config/`: the parent of this mod's own data folder.
 static CONFIG_DIR: OnceLock<String> = OnceLock::new();
+/// Never reuse a handle, even after the command that created it has ended.
+static NEXT_PLAYER_HANDLE: AtomicI32 = AtomicI32::new(1);
 
 /// What the `mmc_*` callbacks may touch during one call into Java. Everything in it is valid
 /// only while that call runs; [`enter`] clears it afterwards.
@@ -41,7 +46,7 @@ static CONFIG_DIR: OnceLock<String> = OnceLock::new();
 struct Call {
     registry: Option<*mut Registry<'static>>,
     command: Option<*const Command<'static>>,
-    players: Vec<Player<'static>>,
+    player: Option<(i32, Player<'static>)>,
 }
 
 thread_local! {
@@ -65,9 +70,19 @@ unsafe fn read(ptr: *const u8, len: i32) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
+fn next_player_handle(next: &AtomicI32) -> Option<i32> {
+    next.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+        .ok()
+}
+
+fn resolve_player<T>(entry: Option<(i32, T)>, handle: i32) -> Option<T> {
+    entry
+        .filter(|(current, _)| *current == handle)
+        .map(|(_, player)| player)
+}
+
 fn player(handle: i32) -> Option<Player<'static>> {
-    let index = usize::try_from(handle).ok()?.checked_sub(1)?;
-    CALL.with_borrow(|call| call.players.get(index).copied())
+    CALL.with_borrow(|call| resolve_player(call.player, handle))
 }
 
 #[unsafe(no_mangle)]
@@ -203,16 +218,24 @@ impl Mod for FabricMod {
     }
 
     fn command(&self, _tag: u64, command: Command<'_>) -> i32 {
-        let handle = i32::from(command.player.is_some());
+        let handle = if command.player.is_some() {
+            let Some(handle) = next_player_handle(&NEXT_PLAYER_HANDLE) else {
+                command.reply("Fabric player handles exhausted; restart the server.");
+                return 0;
+            };
+            handle
+        } else {
+            0
+        };
         let call = Call {
             registry: None,
             command: Some(std::ptr::from_ref(&command).cast()),
             // SAFETY: lifetime erasure only; `enter` clears `CALL` before `command` is dropped.
-            players: command
-                .player
-                .map(|p| unsafe { std::mem::transmute::<Player<'_>, Player<'static>>(p) })
-                .into_iter()
-                .collect(),
+            player: command.player.map(|p| {
+                (handle, unsafe {
+                    std::mem::transmute::<Player<'_>, Player<'static>>(p)
+                })
+            }),
         };
         let input = command.input;
         let len = i32::try_from(input.len()).unwrap_or(0);
@@ -224,3 +247,28 @@ impl Mod for FabricMod {
 }
 
 moddedmc_api::export_mod!(FabricMod, id = env!("MODDEDMC_MOD_ID"));
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cached_player_handle_cannot_resolve_a_later_sender() {
+        let next = AtomicI32::new(1);
+        let alice = next_player_handle(&next).unwrap();
+        let bob = next_player_handle(&next).unwrap();
+        assert_eq!(resolve_player(Some((alice, "Alice")), alice), Some("Alice"));
+        assert_eq!(resolve_player(Some((bob, "Bob")), alice), None);
+        assert_eq!(resolve_player(Some((bob, "Bob")), bob), Some("Bob"));
+        assert_eq!(resolve_player(Some((bob, "Bob")), 0), None);
+        assert_eq!(resolve_player::<&str>(None, alice), None);
+    }
+
+    #[test]
+    fn player_handle_exhaustion_does_not_wrap_or_reuse_handles() {
+        let next = AtomicI32::new(i32::MAX - 1);
+        assert_eq!(next_player_handle(&next), Some(i32::MAX - 1));
+        assert_eq!(next_player_handle(&next), None);
+        assert_eq!(next_player_handle(&next), None);
+    }
+}
