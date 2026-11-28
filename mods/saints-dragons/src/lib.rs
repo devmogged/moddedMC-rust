@@ -37,6 +37,7 @@ mod hitboxes;
 mod hunger;
 mod hunt;
 mod ivy;
+mod ivy_chatter;
 mod ivy_trades;
 mod moop;
 mod mossback;
