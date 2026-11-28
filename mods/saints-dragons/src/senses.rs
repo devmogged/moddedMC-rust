@@ -25,6 +25,14 @@ struct Track {
     assess_until: u64,
 }
 
+#[derive(Clone, Copy)]
+struct Attention {
+    source: Option<[u8; 16]>,
+    at: [f64; 3],
+    expires: u64,
+    score: f64,
+}
+
 #[derive(Default)]
 struct Memory {
     cursor: u64,
@@ -38,7 +46,9 @@ struct Memory {
     owner_attack: Option<([u8; 16], i64, i32)>,
     rescue: Option<[u8; 16]>,
     intercept: Option<([f64; 3], u64)>,
-    familiarity: HashMap<[u8; 16], (u64, u8)>,
+    familiarity: HashMap<[u8; 16], (u64, u8, u64)>,
+    anonymous_attention: HashMap<Sound, u64>,
+    attention: Option<Attention>,
 }
 
 impl Memory {
@@ -50,25 +60,26 @@ impl Memory {
         threatening: bool,
     ) -> f64 {
         self.familiarity
-            .retain(|_, (seen, _)| now.saturating_sub(*seen) < 2400);
+            .retain(|_, (seen, _, _)| now.saturating_sub(*seen) < 2400);
         let Some(uuid) = source else { return 1.0 };
         if !self.familiarity.contains_key(&uuid)
             && self.familiarity.len() >= 24
             && let Some(old) = self
                 .familiarity
                 .iter()
-                .min_by_key(|(_, (seen, _))| *seen)
+                .min_by_key(|(_, (seen, _, _))| *seen)
                 .map(|(id, _)| *id)
         {
             self.familiarity.remove(&old);
         }
-        let (seen, count) = self.familiarity.entry(uuid).or_insert((now, 0));
+        let (seen, count, next) = self.familiarity.entry(uuid).or_insert((now, 0, 0));
         if now.saturating_sub(*seen) >= 600 {
             *count = count.saturating_sub(3);
         }
         *seen = now;
         if threatening {
             *count = 0;
+            *next = 0;
         } else if passive {
             *count = count.saturating_add(1).min(12);
         }
@@ -81,6 +92,56 @@ impl Memory {
             3 => 0.35,
             _ => 0.12,
         }
+    }
+
+    fn remember_attention(
+        &mut self,
+        sound: Sound,
+        source: Option<[u8; 16]>,
+        at: [f64; 3],
+        confidence: f64,
+        threatening: bool,
+        now: u64,
+    ) {
+        let (minimum, duration, priority) = sound.attention_profile();
+        let passive = sound.passive() && !threatening;
+        if passive {
+            if let Some(uuid) = source {
+                if let Some((_, count, next)) = self.familiarity.get_mut(&uuid) {
+                    if now < *next {
+                        return;
+                    }
+                    *next = now
+                        + match *count {
+                            0..=1 => 100,
+                            2 => 200,
+                            _ => 600,
+                        };
+                }
+            } else {
+                let next = self.anonymous_attention.entry(sound).or_default();
+                if now < *next {
+                    return;
+                }
+                *next = now + 80;
+            }
+        }
+        if confidence < minimum {
+            return;
+        }
+        let score = priority + confidence * 0.35 + if threatening { 0.25 } else { 0.0 };
+        if let Some(old) = self.attention.filter(|a| now < a.expires) {
+            let same = source.is_some() && source == old.source;
+            if (same && sound.passive()) || (!same && score < old.score + 0.12) {
+                return;
+            }
+        }
+        self.attention = Some(Attention {
+            source,
+            at,
+            expires: now + duration,
+            score,
+        });
     }
 }
 
@@ -125,7 +186,7 @@ fn aggressive(name: &str, mob: Entity<'_>) -> bool {
         && matches!(name, "volitans" | "varasuchus")
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Sound {
     Explosion,
     Combat,
@@ -136,9 +197,29 @@ enum Sound {
     Block,
     Teleport,
     Splash,
+    Scent,
 }
 
 impl Sound {
+    fn passive(self) -> bool {
+        matches!(self, Self::Step | Self::Splash | Self::Impact | Self::Scent)
+    }
+
+    fn attention_profile(self) -> (f64, u64, f64) {
+        match self {
+            Self::Scent => (0.20, 18, 0.25),
+            Self::Step => (0.18, 10, 0.20),
+            Self::Splash => (0.15, 14, 0.30),
+            Self::Impact => (0.12, 16, 0.40),
+            Self::Block => (0.08, 20, 0.50),
+            Self::Teleport => (0.08, 24, 0.65),
+            Self::Projectile => (0.08, 28, 0.85),
+            Self::Combat => (0.08, 32, 0.80),
+            Self::Roar => (0.08, 34, 0.75),
+            Self::Explosion => (0.08, 40, 1.00),
+        }
+    }
+
     fn read(kind: &str) -> Option<(Self, f64, bool)> {
         Some(match kind.trim_start_matches("minecraft:") {
             "explode" | "lightning_strike" => (Self::Explosion, 1.0, true),
@@ -426,6 +507,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             let hostile = source.is_some_and(|(id, _)| ai_api.target(mob) == Some(id))
                 || (player && aggressive(name, mob));
             memory(mob.id(), |m| {
+                m.remember_attention(sound, source_uuid, at, c, threatening, now);
                 if let Some(track) = m
                     .track
                     .as_mut()
@@ -510,6 +592,16 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     }
     if ai_api.target(mob).is_none()
         && free(mob)
+        && let Some(at) = memory(mob.id(), |m| {
+            m.attention
+                .filter(|a| now < a.expires && m.track.is_none())
+                .map(|a| a.at)
+        })
+    {
+        ai_api.look_at(mob, at);
+    }
+    if ai_api.target(mob).is_none()
+        && free(mob)
         && now.is_multiple_of(10)
         && matches!(
             name,
@@ -580,7 +672,14 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                     (d <= horizontal
                         && (prey || (player && aggressive(name, mob)))
                         && abilities::enemy(world, mob, e)
-                        && !visible(world, mob, e))
+                        && !visible(world, mob, e)
+                        && mobs.uuid(e).is_some_and(|uuid| {
+                            memory(mob.id(), |m| {
+                                m.familiarity
+                                    .get(&uuid)
+                                    .is_none_or(|(_, _, next)| now >= *next)
+                            })
+                        }))
                     .then(|| (mobs.uuid(e), v.position, d, player))
                     .and_then(|(uuid, at, d, hostile)| Some((uuid?, at, d, hostile)))
                 })
@@ -592,11 +691,15 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         let assess_until = now + 24 + ai::random(13);
         memory(mob.id(), |m| {
             m.scent_next = assess_until + 240 + ai::random(161);
+            let at = uncertain(at, 1.5 + fraction * 4.5);
+            let confidence = 0.85 - fraction * 0.5;
+            m.familiarity(Some(uuid), now, true, false);
+            m.remember_attention(Sound::Scent, Some(uuid), at, confidence, false, now);
             m.track = Some(Track {
                 source: Some(uuid),
-                at: uncertain(at, 1.5 + fraction * 4.5),
+                at,
                 expires: assess_until + 240,
-                confidence: 0.85 - fraction * 0.5,
+                confidence,
                 hostile,
                 assess_until,
             });
@@ -873,6 +976,26 @@ mod tests {
         assert_eq!(m.familiarity(id, 4, true, false), 0.12);
         assert_eq!(m.familiarity(id, 5, true, true), 1.0);
         assert_eq!(m.familiarity(id, 2405, true, false), 1.0);
+    }
+    #[test]
+    fn attention_obeys_passive_cooldown_and_priority() {
+        let mut m = Memory::default();
+        let first = Some([1; 16]);
+        let second = Some([2; 16]);
+        m.familiarity(first, 10, true, false);
+        m.remember_attention(Sound::Step, first, [1.0; 3], 0.3, false, 10);
+        assert_eq!(m.attention.unwrap().expires, 20);
+        m.familiarity(first, 30, true, false);
+        m.remember_attention(Sound::Step, first, [2.0; 3], 0.3, false, 30);
+        assert_eq!(m.attention.unwrap().expires, 20);
+        m.remember_attention(Sound::Explosion, second, [3.0; 3], 0.9, true, 31);
+        m.remember_attention(Sound::Block, first, [4.0; 3], 1.0, false, 32);
+        assert_eq!(m.attention.unwrap().at, [3.0; 3]);
+        assert_eq!(m.attention.unwrap().expires, 71);
+        m.familiarity(first, 110, true, false);
+        m.remember_attention(Sound::Step, first, [5.0; 3], 0.3, false, 110);
+        assert_eq!(m.attention.unwrap().expires, 120);
+        assert_eq!(m.familiarity.get(&first.unwrap()).unwrap().2, 710);
     }
     #[test]
     fn hearing_attenuates_with_distance_and_cover() {
