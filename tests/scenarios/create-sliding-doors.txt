@@ -95,10 +95,21 @@ await 10 \[bot\] joined as tester
 wait 2
 cmd execute if block 1026 105 1027 create:andesite_door[open=true,powered=true,visible=false] if block 1027 106 1027 create:andesite_door[open=true,powered=true,visible=false] if block 1027 105 1026 create:train_door[open=true,powered=true] if block 1027 104 1026 minecraft:air
 await 5 Test passed
+# The closed block model returns after seven world ticks at full travel.
+cmd tick freeze
+await 5 (?i)frozen
 cmd setblock 1025 105 1027 minecraft:air
 await 5 Changed the block
-cmd execute if block 1026 105 1027 create:andesite_door[open=false,powered=false,visible=true] if block 1027 106 1027 create:andesite_door[open=false,powered=false,visible=true]
+cmd execute if block 1026 105 1027 create:andesite_door[open=false,powered=false,visible=false] if block 1027 106 1027 create:andesite_door[open=false,powered=false,visible=false]
 await 5 Test passed
+cmd tick step 6
+wait 0.6
+cmd execute if block 1026 105 1027 create:andesite_door[open=false,visible=false] if block 1027 106 1027 create:andesite_door[open=false,visible=false]
+await 5 Test passed
+cmd tick step 1
+await-cmd 5 Test passed && execute if block 1026 105 1027 create:andesite_door[open=false,powered=false,visible=true] if block 1027 106 1027 create:andesite_door[open=false,powered=false,visible=true]
+cmd tick unfreeze
+await 5 (?i)unfrozen|running normally
 cmd item replace entity tester hotbar.0 with create:wrench
 wait 0.3
 bot input sneak

@@ -365,21 +365,93 @@ pub fn is_pathfindable(state: BlockStateId, computation: PathComputationType) ->
 }
 
 fn write(world: &Arc<World>, pos: BlockPos, block: &Block, props: Properties) {
-    let closing = properties(block, world.get_block_state_id(&pos))
-        .is_some_and(|(previous, _)| previous.open && !props.open);
-    world.set_block_state(
+    let before = world.get_block_state_id(&pos);
+    let Some((_, visible)) = properties(block, before) else {
+        return;
+    };
+    world.set_block_state_if(
         &pos,
-        state_id(block, props, !props.open),
+        state_id(block, props, !props.open && visible),
         BlockFlags::NOTIFY_LISTENERS,
+        |current| current == before,
     );
-    // shortcut: the closed model returns immediately, until the sliding motion is rendered.
-    if closing {
-        let lower = if props.half == DoubleBlockHalf::Lower {
-            pos
+}
+
+const FULL_PROGRESS: u8 = 20;
+const PROGRESS_PER_TICK: u8 = 3;
+
+pub struct Motion {
+    progress: u8,
+    pub(crate) open: bool,
+}
+
+impl Motion {
+    /// Advances the release's 0.15 linear chaser in integer twentieths.
+    pub(crate) fn tick(&mut self) -> bool {
+        if self.open {
+            self.progress = self
+                .progress
+                .saturating_add(PROGRESS_PER_TICK)
+                .min(FULL_PROGRESS);
+            self.progress == FULL_PROGRESS
         } else {
-            pos.down()
-        };
-        play_sound(world, lower, false, 0.5, 1.0);
+            self.progress = self.progress.saturating_sub(PROGRESS_PER_TICK);
+            self.progress == 0
+        }
+    }
+}
+
+pub fn track_motion(
+    motions: &mut std::collections::HashMap<BlockPos, Motion>,
+    pos: BlockPos,
+    old: BlockStateId,
+    state: BlockStateId,
+    block: &Block,
+) {
+    let Some((now, visible)) = properties(block, state) else {
+        motions.remove(&pos);
+        return;
+    };
+    if now.half == DoubleBlockHalf::Upper {
+        return;
+    }
+    if !now.open && visible {
+        motions.remove(&pos);
+        return;
+    }
+    let previous = properties(block, old).map(|(previous, _)| previous.open);
+    if previous.is_none() && now.open {
+        return;
+    }
+    if previous == Some(now.open) {
+        return;
+    }
+    let motion = motions.entry(pos).or_insert(Motion {
+        progress: if previous == Some(true) {
+            FULL_PROGRESS
+        } else {
+            0
+        },
+        open: now.open,
+    });
+    motion.open = now.open;
+}
+
+pub fn finish_close(world: &Arc<World>, pos: BlockPos, state: BlockStateId) {
+    let block = state.to_block();
+    let Some((props, false)) = properties(block, state).filter(|(props, _)| !props.open) else {
+        return;
+    };
+    if world
+        .set_block_state_if(
+            &pos,
+            state_id(block, props, true),
+            BlockFlags::NOTIFY_ALL,
+            |current| current == state,
+        )
+        .is_some()
+    {
+        play_sound(world, pos, false, 0.5, 1.0);
     }
 }
 
@@ -413,4 +485,36 @@ fn play_sound(world: &World, pos: BlockPos, open: bool, volume: f32, pitch: f32)
         volume,
         pitch,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Motion;
+
+    #[test]
+    fn reversing_an_opening_door_uses_the_progress_it_reached() {
+        let mut motion = Motion {
+            progress: 0,
+            open: true,
+        };
+        for _ in 0..3 {
+            assert!(!motion.tick());
+        }
+        motion.open = false;
+        assert!(!motion.tick());
+        assert!(!motion.tick());
+        assert!(motion.tick());
+    }
+
+    #[test]
+    fn a_fully_open_door_takes_seven_ticks_to_close() {
+        let mut motion = Motion {
+            progress: 20,
+            open: false,
+        };
+        for _ in 0..6 {
+            assert!(!motion.tick());
+        }
+        assert!(motion.tick());
+    }
 }
