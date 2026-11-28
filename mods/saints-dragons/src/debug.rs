@@ -45,6 +45,31 @@ fn vision_profile(kind: &str) -> [f64; 6] {
     }
 }
 
+fn toggle(world: World<'_>, player: Entity<'_>, uuid: [u8;16], dragon: [u8;16], dimension: &'static str) {
+    let mut selected = SELECTED.lock().unwrap_or_else(PoisonError::into_inner);
+    if selected.get(&uuid).is_some_and(|s| s.dragon == dragon) {
+        selected.remove(&uuid);
+        drop(selected);
+        send(world, player.id(), json!({"type":"clear"}));
+    } else {
+        selected.insert(uuid, Selection { dragon, dimension, layers: 15 });
+    }
+}
+
+pub fn stick(click: &moddedmc_api::interaction::UseMob<'_>, item: &str) -> bool {
+    if item != "minecraft:debug_stick" || !click.creative { return false; }
+    let (Some(player), Some(mob), Some(mobs), Some(effects)) =
+        (click.player, click.mob, MOBS.get(), EFFECTS.get()) else { return false };
+    if !effects.debug_allowed(player)
+        || !mobs.kind(mob).and_then(|kind| kind.strip_prefix("saintsdragons:")).is_some_and(|kind| hunger::DRAGONS.contains(&kind)) {
+        return false;
+    }
+    let (Some(uuid), Some(dragon), Some(dimension)) =
+        (mobs.uuid(player), mobs.uuid(mob), click.world.dimension_id()) else { return false };
+    toggle(click.world, player, uuid, dragon, dimension);
+    true
+}
+
 pub fn command(tag: u64, command: &Command<'_>) -> Option<i32> {
     if tag != SELECT && tag != OFF && !(LAYER..LAYER+10).contains(&tag) { return None; }
     let result = command.player.as_ref().and_then(|player| player.with_entity_context(|world, entity| {
@@ -55,7 +80,7 @@ pub fn command(tag: u64, command: &Command<'_>) -> Option<i32> {
             send(world, entity.id(), json!({"type":"clear"}));
             return Some(1);
         }
-        if mobs.game_mode(entity) != Some(1) { return None; }
+        if !EFFECTS.get()?.debug_allowed(entity) { return None; }
         if tag == SELECT {
             let dimension = world.dimension_id()?;
             let mut dragon = None;
@@ -65,13 +90,7 @@ pub fn command(tag: u64, command: &Command<'_>) -> Option<i32> {
                 }
             });
             let dragon = dragon?;
-            let mut selected = SELECTED.lock().unwrap_or_else(PoisonError::into_inner);
-            if selected.get(&uuid).is_some_and(|s| s.dragon == dragon) {
-                selected.remove(&uuid);
-                send(world, entity.id(), json!({"type":"clear"}));
-            } else {
-                selected.insert(uuid, Selection { dragon, dimension, layers: 15 });
-            }
+            toggle(world, entity, uuid, dragon, dimension);
         } else {
             let layer = (tag - LAYER)/2;
             let mask = if layer == 4 { 15 } else { 1 << layer };
@@ -89,13 +108,15 @@ pub fn tick(world: World<'_>, time: u64) {
     if time % 4 != 0 { return; }
     let (Some(entities),Some(mobs),Some(ai)) = (ENTITIES.get(),MOBS.get(),MOB_AI.get()) else { return };
     if SELECTED.lock().unwrap_or_else(PoisonError::into_inner).is_empty() { return; }
+    let mut present = std::collections::HashSet::new();
     for id in entities.players(world) {
         entities.with_entity(world,id,|player| {
             let Some(uuid) = mobs.uuid(player) else { return };
+            present.insert(uuid);
             let selection = SELECTED.lock().unwrap_or_else(PoisonError::into_inner).get(&uuid).copied();
             let Some(selection) = selection else { return };
             let mut valid = false;
-            if world.dimension_id() == Some(selection.dimension) && mobs.game_mode(player) == Some(1)
+            if world.dimension_id() == Some(selection.dimension) && EFFECTS.get().is_some_and(|effects| effects.debug_allowed(player))
                 && let Some(dragon) = mobs.by_uuid(world,&selection.dragon) {
                 entities.with_entity(world,dragon,|mob| {
                     if mob.flags() & ENTITY_ALIVE == 0 { return; }
@@ -115,7 +136,12 @@ pub fn tick(world: World<'_>, time: u64) {
                     let yaw = f64::from(v.head_yaw).to_radians();
                     let pitch = f64::from(v.pitch).to_radians();
                     let forward = [-yaw.sin()*pitch.cos(), -pitch.sin(), yaw.cos()*pitch.cos()];
-                    let route = flight_route::debug_snapshot(dragon);
+                    let mut route = flight_route::debug_snapshot(dragon);
+                    if route.is_null() || (!flight::active(dragon) && ai.navigating(mob) && route.get("mode").and_then(Value::as_str) != Some("swim")) {
+                        if let Some(ground) = EFFECTS.get().and_then(|effects| effects.debug_ground_path(mob)).and_then(|bytes| serde_json::from_slice(&bytes).ok()) {
+                            route = ground;
+                        }
+                    }
                     let memory = senses::debug_snapshot(dragon);
                     let kind = mobs.kind(mob).unwrap_or("");
                     let profile = vision_profile(kind);
@@ -141,6 +167,10 @@ pub fn tick(world: World<'_>, time: u64) {
                 send(world,id,json!({"type":"clear"}));
             }
         });
+    }
+    if let Some(dimension) = world.dimension_id() {
+        SELECTED.lock().unwrap_or_else(PoisonError::into_inner)
+            .retain(|uuid, selection| selection.dimension != dimension || present.contains(uuid));
     }
 }
 

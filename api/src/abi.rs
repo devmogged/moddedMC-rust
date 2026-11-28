@@ -1687,6 +1687,10 @@ pub struct EffectsV1 {
     ) -> bool,
     /// Send a bounded diagnostic overlay payload to one player.
     pub debug_overlay: unsafe extern "C" fn(WorldRef, i32, Str) -> bool,
+    /// True for a player who can use game-master blocks (creative, operator level 2+).
+    pub debug_allowed: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Read the current native navigation path as a bounded JSON snapshot.
+    pub debug_ground_path: unsafe extern "C" fn(EntityRef, Sink) -> bool,
 }
 
 /// A pending mob effect, before it is stored or applied.
@@ -1723,7 +1727,9 @@ fn effects_v1_layout() {
     assert_eq!(offset_of!(EffectsV1, camera_impulse), 152);
     assert_eq!(offset_of!(EffectsV1, screen_shake), 160);
     assert_eq!(offset_of!(EffectsV1, debug_overlay), 168);
-    assert_eq!(size_of::<EffectsV1>(), 176);
+    assert_eq!(offset_of!(EffectsV1, debug_allowed), 176);
+    assert_eq!(offset_of!(EffectsV1, debug_ground_path), 184);
+    assert_eq!(size_of::<EffectsV1>(), 192);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
     assert_eq!(offset_of!(ParticleOptions, block_state), 20);

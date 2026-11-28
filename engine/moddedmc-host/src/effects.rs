@@ -976,6 +976,37 @@ unsafe extern "C" fn debug_overlay(raw: WorldRef, player: i32, payload: Str) -> 
     true
 }
 
+unsafe extern "C" fn debug_allowed(raw: abi::EntityRef) -> bool {
+    // SAFETY: entity is borrowed for this call.
+    unsafe { crate::content::entity(raw) }
+        .and_then(EntityBase::get_player)
+        .is_some_and(Player::can_use_game_master_blocks)
+}
+
+unsafe extern "C" fn debug_ground_path(raw: abi::EntityRef, out: abi::Sink) -> bool {
+    // SAFETY: entity and sink are borrowed for this call.
+    let Some(mob) = (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_mob) else {
+        return false;
+    };
+    let nav = mob.get_mob_entity().navigator.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(path) = nav.get_path() else { return false };
+    let target = path.get_target().0;
+    let points: Vec<_> = path.get_remaining_nodes().iter().take(512).map(|node| {
+        let p = node.pos.0;
+        [f64::from(p.x) + 0.5, f64::from(p.y), f64::from(p.z) + 0.5]
+    }).collect();
+    let snapshot = serde_json::json!({
+        "mode": "ground", "route": points, "target": [target.x, target.y, target.z],
+        "reached": path.can_reach(), "index": path.get_next_node_index(),
+        "total": path.get_node_count(), "stuck": nav.is_stuck()
+    });
+    drop(nav);
+    let Ok(bytes) = serde_json::to_vec(&snapshot) else { return false };
+    // SAFETY: the sink copies the borrowed bytes synchronously.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
 pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     size: size_of::<abi::EffectsV1>(),
     play_sound,
@@ -999,6 +1030,8 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     camera_impulse,
     screen_shake,
     debug_overlay,
+    debug_allowed,
+    debug_ground_path,
 };
 
 #[cfg(test)]

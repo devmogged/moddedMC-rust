@@ -69,6 +69,26 @@ impl Effects {
         unsafe { ((&raw const (*api).debug_overlay).read())(world.raw(), player, abi::Str::new(payload)) }
     }
 
+    pub fn debug_allowed(self, player: Entity<'_>) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, debug_allowed)) else {
+            return false;
+        };
+        // SAFETY: checked prefix; player is borrowed for this call.
+        unsafe { ((&raw const (*api).debug_allowed).read())(player.raw()) }
+    }
+
+    pub fn debug_ground_path(self, mob: Entity<'_>) -> Option<Vec<u8>> {
+        unsafe extern "C" fn copy(ctx: *mut std::ffi::c_void, _: u64, value: abi::Str) {
+            // SAFETY: the sink context and bytes live for the call.
+            unsafe { (&mut *ctx.cast::<Vec<u8>>()).extend_from_slice(value.bytes()) };
+        }
+        let api = self.0.upto(offset_of!(abi::EffectsV1, debug_ground_path))?;
+        let mut bytes = Vec::new();
+        let sink = abi::Sink { ctx: (&raw mut bytes).cast(), put: copy };
+        // SAFETY: checked prefix; the mob and sink are borrowed for this call.
+        unsafe { ((&raw const (*api).debug_ground_path).read())(mob.raw(), sink) }.then_some(bytes)
+    }
+
     pub fn require_active_effects(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(offset_of!(abi::EffectsV1, entity_chatter))
