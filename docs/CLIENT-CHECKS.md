@@ -171,6 +171,27 @@ Use Java 26.3 with the matching Fabric companion, the Saints Dragons server mod 
 - Sneak-click a link with an empty hand and expect the mode to toggle. Hold a Linked Controller and expect a click on a slot not to set the frequency.
 - Break the block a link hangs on and expect the link to drop as an item. Rejoin after a restart and expect the frequency items, mode and output to look the same.
 
+## Create Analog Lever ([issue #71](https://github.com/devmogged/moddedMC-rust/issues/71))
+
+- Place an Analog Lever on a floor, wall and ceiling. Expect the released base orientation and a lever handle that reflects the output strength. Click fifteen times and expect strength 15; sneak-click to return to zero. The redstone output should update fifteen ticks after the last change, and the clicked lever should retain its value across restart.
+- Connect wire and a lamp through its supporting block. Expect the wire's analog level and the lamp's strong-power response to match Create. Remove the support and expect one lever item to drop. The dynamic handle and click particles need client verification; indicator tint, ambient particles and goggles text remain missing.
+
+## Create brass diodes ([issue #71](https://github.com/devmogged/moddedMC-rust/issues/71))
+
+- Place each pulse diode with its input facing a redstone source. Expect the Pulse Repeater to produce a short pulse after its delay, the Pulse Extender to hold output after input falls, and the Pulse Timer to pulse periodically until input inhibits it. Right-click to invert output. Check directional models and restart persistence. The scroll-value controls and clipboard integration remain missing.
+
+## Create storage and bells ([issue #71](https://github.com/devmogged/moddedMC-rust/issues/71))
+
+- Place three Item Vaults along the same axis. Expect their casing to join and end faces to match the release. Fill through a hopper at one end and extract through another at the opposite end. Break the middle member and expect the remaining inventories to stay with their physical members. Check the larger 2x2 and 3x3 vaults separately; the current host output slot limit is 256.
+- Put an Item Hatch on a chest, configure its filter using an iron ingot and use its opening with a matching stack. Expect the filter icon and opening animation to face the player, a partial deposit to leave the remainder in hand, and the filter to survive restart. Sneaking bulk deposit is still missing.
+- Place a Creative Crate and click the center of its top with a damaged item. Expect the released crate geometry, the sample icon facing up and the held sample retained. Extract several copies with a chute into a chest, insert unrelated items through a hopper and restart. Expect the exact sample and unlimited supply to persist; clear it with an empty hand. Direct hopper extraction and mounted storage remain pending.
+- Place a Placard on a floor, wall and ceiling. Insert one damaged item, then probe with an exact match and a different damage value. Expect only the exact match to pulse redstone without consuming the probe. Check displayed item orientation and removal on break; left-click retrieval is still missing.
+- Place a Desk Bell on each supported face, ring it by hand and expect a twenty-tick redstone pulse, sound and motion. Place a Peculiar Bell and a Haunted Bell on floor, wall and ceiling mounts; strike across the released axis, trigger with redstone, and check the swinging bell and sound. Strike the Haunted Bell twice in quick succession and expect its recharge to prevent the second ring. Place soul fire below a Peculiar Bell and check that it converts without changing its attachment. Check haunted bell effects and animations against the original client; mounted behavior remains open.
+
+## Create Nixie Tubes ([issue #71](https://github.com/devmogged/moddedMC-rust/issues/71))
+
+- Place two Nixie Tubes in a row and power one. Use a named tag to write text across both, recolor with dye, and restart. Clear one with an empty hand and vary its redstone input. Expect release body models and mounting geometry; the stock glyph renderer and dynamic text are still missing and require client-side verification when available.
+
 ## Create sneak-wrench pickup ([issue #65](https://github.com/devmogged/moddedMC-rust/issues/65))
 
 - In Survival, sneak-use a wrench on a Shaft, Gearbox, Mechanical Press, Redstone Link, White Sail and Fluid Pipe. Expect each block to vanish with the wrench removal sound and its item to go into your inventory, with no item entity on the ground. Repeat in Creative and expect the block removed and no item given. Sneak-use the wrench on stone and expect nothing to happen.
@@ -190,6 +211,7 @@ Use Java 26.3 with the matching Fabric companion, the Saints Dragons server mod 
 
 - With the companion, open an Andesite Door. Aim at the part of its outline that extends into the neighboring cell and expect the crosshair to select the original door. Hold a solid block between the camera and the door and expect the nearer hit to win.
 - Make an opposing-hinge pair of Andesite Doors on an upward Mechanical Bearing. Glue the lower halves, start the bearing slowly, and use either half. Expect all four halves to open. Restart while it turns and expect the same open state. Stop the bearing and expect both doors to return with their open state and original hinges.
+- Mount a closed Andesite Door on an east-facing Mechanical Bearing, rotate it through a quarter turn, and stop the bearing. Expect both halves to break and one door item to drop. Save and rejoin before collecting it. Expect the one drop to remain and the halves to stay gone.
 - Stand at the edge of an open Train Door and walk into its neighboring cell. Expect the extended collision to follow the door. The animated panels and station control checks will follow those implementations. [Issue #66](https://github.com/devmogged/moddedMC-rust/issues/66)
 
 ## Create: New Age wiring and street lights
@@ -202,3 +224,17 @@ Use Java 26.3 with the matching Fabric companion, the Saints Dragons server mod 
 ## Create: New Age machine and thermal draft (issue #68)
 
 Pending until the combined server can start: compare released models/orientations and collision for coils, brushes, each motor and extension, energisers, pipes, heater, Stirling engine, reactor rod/vent/fuel acceptor, casing/glass, ores and corium. Check powered rotation sign, magnet-dependent generation, wire delivery, motor redstone and extension scroll controls, energiser head animation and actual held-stack conversion, heat transport and boiler use. Check reactor active lighting, fuel insertion/extraction, shielded/unshielded radiation, active break/explosion and corium falling/solidification. Compare solar in partial shade/day/night/weather and all 384 pump states after implementation. The coil model is currently an approximation; client visuals and omitted behaviors are not verified by unit tests.
+
+## Standalone Fabric companion (`8b75fdad`)
+
+- Create a clean Minecraft Java 26.3 profile with Fabric Loader 0.20.1 and the packaged companion as its only mod. Start the profile and expect it to reach the main menu. Join a server running Create, accept the server pack, and open Creative inventory. Expect a Server Mods tab populated with the server's registered items. [Issue #53](https://github.com/devmogged/moddedMC-rust/issues/53)
+
+## Create windmill display interpolation (benchmark `6b6df2ab`)
+
+- Join with the Java 26.3 companion. Build a 25 by 40 sheet of slime blocks on an upward Windmill Bearing, replace eight slime blocks with white wool, and start it. Watch a far corner through a full turn at 1 RPM. Expect steady movement through the 360-degree crossing, with the blocks staying aligned.
+- Walk into tracking range while the windmill turns, then reconnect. Expect the visible blocks to settle into the same rotation without a recurring jump. Stand on the outer edge and expect the windmill to carry you without slipping through it.
+- Reverse it with the wrench, stop it, and start it again. Expect an immediate change of direction and the displays to clear when the blocks return. Restart the server while it turns and expect the rotation to resume in the saved direction. [Windmill fixture](../tests/bench/p1-create-windmill-1000.txt)
+
+## Create Crafts & Additions 1.7.2 (issue #67)
+
+Pending real-client acceptance with the companion and exact release assets: compare motor and alternator shaft direction, scroll control and powered animations; rolling mill item insertion/output and moving rollers; all connector orientations, relay modes, wire sag/preview and survival spool refunds; accumulator seams, capacity and comparator; electric pump placement, waterlogging and rotating partials; Tesla light, discharge and charging. Repeat after restart and on moving contraptions where supported. The diagnostic server scenarios validate stationary gameplay only; they do not verify rendering. Full production startup remains blocked by stock-client carrier exhaustion.

@@ -1,0 +1,648 @@
+//! Create's Peculiar and Haunted Bells: mounts, redstone edges and timed ringing.
+use std::{collections::HashMap, sync::OnceLock};
+
+use moddedmc_api::{
+    Pos, RegistrationError, Registry,
+    content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State, World},
+    effects::SOUND_BLOCKS,
+    interaction::{BlockUseResult, UseBlock},
+    stacks::ItemDisplay,
+};
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    CONTENT, DIRECTIONS, EFFECTS, StateIds,
+    belt_tunnel::{read, shift},
+    directed_detector::{clockwise, orientation},
+    display_model::ModelDisplay,
+    kinetics::face_axis,
+    steam_engine::{compose, spin},
+};
+
+const RING_DURATION: u8 = 74;
+const RECHARGE: u8 = 65;
+const EFFECT_TICKS: u8 = 20;
+const DISTANCE: u8 = 10;
+const LAYER_TICKS: u8 = 6;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Kind {
+    Peculiar,
+    Haunted,
+}
+impl Kind {
+    const ALL: [Self; 2] = [Self::Peculiar, Self::Haunted];
+    fn id(self) -> &'static str {
+        match self {
+            Self::Peculiar => "create:peculiar_bell",
+            Self::Haunted => "create:haunted_bell",
+        }
+    }
+    fn name(self) -> &'static str {
+        match self {
+            Self::Peculiar => "Peculiar Bell",
+            Self::Haunted => "Haunted Bell",
+        }
+    }
+    fn part(self) -> &'static str {
+        match self {
+            Self::Peculiar => "create:moddedmc/parts/peculiar_bell/bell",
+            Self::Haunted => "create:moddedmc/parts/haunted_bell/bell",
+        }
+    }
+    fn sound(self) -> (&'static str, f32, f32) {
+        match self {
+            Self::Peculiar => ("create:peculiar_bell_use", 2.0, 0.94),
+            Self::Haunted => ("create:haunted_bell_use", 4.0, 1.0),
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Mount {
+    Floor,
+    Ceiling,
+    SingleWall,
+    DoubleWall,
+}
+impl Mount {
+    const ALL: [Self; 4] = [
+        Self::Floor,
+        Self::Ceiling,
+        Self::SingleWall,
+        Self::DoubleWall,
+    ];
+    fn name(self) -> &'static str {
+        match self {
+            Self::Floor => "floor",
+            Self::Ceiling => "ceiling",
+            Self::SingleWall => "single_wall",
+            Self::DoubleWall => "double_wall",
+        }
+    }
+    fn wall(self) -> bool {
+        matches!(self, Self::SingleWall | Self::DoubleWall)
+    }
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct Bell {
+    kind: Kind,
+    mount: Mount,
+    facing: u8,
+    powered: bool,
+}
+impl Bell {
+    fn all(kind: Kind) -> impl Iterator<Item = Self> {
+        Mount::ALL.into_iter().flat_map(move |mount| {
+            (2..6).flat_map(move |facing| {
+                [false, true].map(move |powered| Self {
+                    kind,
+                    mount,
+                    facing,
+                    powered,
+                })
+            })
+        })
+    }
+    fn props(self) -> String {
+        format!(
+            "attachment={},facing={},powered={}",
+            self.mount.name(),
+            DIRECTIONS[self.facing as usize],
+            self.powered
+        )
+    }
+    fn id(self, c: Content) -> Option<u32> {
+        c.state(&format!("{}[{}]", self.kind.id(), self.props()))
+    }
+    fn yaw(self) -> i16 {
+        match self.facing {
+            2 => 0,
+            3 => 180,
+            4 => 270,
+            _ => 90,
+        }
+    }
+    fn shape(self) -> [ShapeBox; 2] {
+        // Release shapes are authored facing south, unlike the model's north default.
+        let (min, max) = match self.mount {
+            Mount::Floor => ([0, 0, 5], [16, 11, 11]),
+            Mount::Ceiling => ([0, 5, 5], [16, 16, 11]),
+            Mount::SingleWall => ([5, 5, 8], [11, 11, 16]),
+            Mount::DoubleWall => ([5, 5, 0], [11, 11, 16]),
+        };
+        let (min, max) = match self.facing {
+            3 => (min, max),
+            2 => (
+                [16 - max[0], min[1], 16 - max[2]],
+                [16 - min[0], max[1], 16 - min[2]],
+            ),
+            4 => ([16 - max[2], min[1], min[0]], [16 - min[2], max[1], max[0]]),
+            _ => ([min[2], min[1], 16 - max[0]], [max[2], max[1], 16 - min[0]]),
+        };
+        [
+            ShapeBox { min, max },
+            ShapeBox {
+                min: [3, 1, 3],
+                max: [13, 13, 13],
+            },
+        ]
+    }
+    fn can_ring(self, side: u8, height: f32) -> bool {
+        (2..6).contains(&side)
+            && height <= 0.8124
+            && ((face_axis(side) == face_axis(self.facing)) != self.mount.wall())
+    }
+    fn support(world: World<'_>, pos: Pos, side: u8) -> bool {
+        world.face_sturdy(shift(pos, side), side ^ 1)
+    }
+    fn viable(self, world: World<'_>, pos: Pos) -> Option<Self> {
+        match self.mount {
+            Mount::Floor => Self::support(world, pos, 0).then_some(self),
+            Mount::Ceiling => Self::support(world, pos, 1).then_some(self),
+            Mount::SingleWall | Mount::DoubleWall => {
+                let first = Self::support(world, pos, self.facing);
+                let other = Self::support(world, pos, self.facing ^ 1);
+                match (first, other) {
+                    (true, true) => Some(Self {
+                        mount: Mount::DoubleWall,
+                        ..self
+                    }),
+                    (true, false) => Some(Self {
+                        mount: Mount::SingleWall,
+                        ..self
+                    }),
+                    (false, true) => Some(Self {
+                        mount: Mount::SingleWall,
+                        facing: self.facing ^ 1,
+                        ..self
+                    }),
+                    _ => None,
+                }
+            }
+        }
+    }
+}
+fn converted(kind: Kind, world: World<'_>, pos: Pos) -> Kind {
+    if kind == Kind::Peculiar
+        && CONTENT
+            .get()
+            .and_then(|c| c.describe_state(read(world, shift(pos, 0))))
+            .is_some_and(|id| {
+                matches!(
+                    id.split('[').next(),
+                    Some("minecraft:soul_fire" | "minecraft:soul_campfire")
+                )
+            })
+    {
+        Kind::Haunted
+    } else {
+        kind
+    }
+}
+pub(crate) fn register(c: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    for kind in Kind::ALL {
+        let rows: Vec<_> = Bell::all(kind)
+            .map(|s| {
+                (
+                    s,
+                    s.props(),
+                    format!("minecraft:bell[{}]", s.props()),
+                    format!(
+                        "{}_{}",
+                        kind.id().replace("create:", "create:block/"),
+                        s.mount.name()
+                    ),
+                    s.shape(),
+                )
+            })
+            .collect();
+        let states: Vec<_> = rows
+            .iter()
+            .map(|(s, properties, physical, model, shape)| State {
+                properties,
+                physical,
+                model: "",
+                rotating_model: model,
+                x: 0,
+                y: 0,
+                orientation: orientation(0, s.yaw()),
+                shape,
+            })
+            .collect();
+        c.add_block(
+            registry,
+            &Block {
+                id: kind.id(),
+                display_name: kind.name(),
+                entity: kind.id(),
+                item_model: &kind.id().replace("create:", "create:item/"),
+                states: &states,
+            },
+            Some(crate::placed_state),
+        )?;
+    }
+    Ok(())
+}
+pub(crate) fn add_states(c: Content, states: &mut StateIds) {
+    for kind in Kind::ALL {
+        for s in Bell::all(kind) {
+            states.add(c, kind.id(), &s.props(), None);
+            if let Some(id) = s.id(c) {
+                states.large_bells.insert(id, s);
+            }
+        }
+    }
+}
+pub(crate) fn place(args: Placement<'_>, s: Bell) -> Option<u32> {
+    let pos = args.position;
+    let world = args.world;
+    let horizontal = crate::nearest_looking_direction(args.yaw, 0.0);
+    let kind = converted(s.kind, world, pos);
+    let facing = if args.face < 2 { horizontal } else { args.face };
+    let mount = match args.face {
+        0 => Mount::Floor,
+        1 => Mount::Ceiling,
+        2..=5 => Mount::SingleWall,
+        _ => return None,
+    };
+    let base = Bell {
+        kind,
+        mount,
+        facing,
+        powered: false,
+    };
+    let placed = base
+        .viable(world, pos)
+        .or_else(|| {
+            Bell {
+                mount: Mount::Floor,
+                facing: horizontal,
+                ..base
+            }
+            .viable(world, pos)
+        })
+        .or_else(|| {
+            Bell {
+                mount: Mount::Ceiling,
+                facing: horizontal,
+                ..base
+            }
+            .viable(world, pos)
+        })?;
+    placed.id(*CONTENT.get()?)
+}
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct Data {
+    #[serde(rename = "EffectTicks")]
+    effect: u8,
+    #[serde(rename = "moddedmc:RingTicks")]
+    age: u8,
+    #[serde(
+        rename = "moddedmc:RingingDirection",
+        skip_serializing_if = "Option::is_none"
+    )]
+    direction: Option<u8>,
+}
+impl Data {
+    fn load(world: World<'_>, pos: Pos) -> Self {
+        let mut d = world
+            .entity(pos)
+            .and_then(|b| fastnbt::from_bytes::<Self>(&b).ok())
+            .unwrap_or_default();
+        d.effect = d.effect.min(EFFECT_TICKS);
+        d.direction = d
+            .direction
+            .filter(|s| (2..6).contains(s) && d.age < RING_DURATION);
+        d
+    }
+    fn save(self, world: World<'_>, pos: Pos) -> bool {
+        fastnbt::to_bytes(&self).is_ok_and(|b| world.set_entity(pos, &b))
+    }
+    fn start(&mut self, kind: Kind, side: u8) -> bool {
+        if kind == Kind::Haunted && self.direction.is_some() && self.age < RECHARGE {
+            return false;
+        }
+        self.direction = Some(side);
+        self.age = 0;
+        if kind == Kind::Haunted {
+            self.effect = EFFECT_TICKS;
+        }
+        true
+    }
+    fn tick(&mut self) {
+        if self.direction.is_some() {
+            self.age = self.age.saturating_add(1);
+            if self.age >= RING_DURATION {
+                self.direction = None;
+                self.age = 0;
+            }
+        }
+        self.effect = self.effect.saturating_sub(1);
+    }
+}
+#[derive(Default)]
+struct Runtime {
+    data: Data,
+    display: ModelDisplay,
+    dirty: bool,
+}
+#[derive(Clone, Copy)]
+struct Pulse {
+    center: Pos,
+    remaining: u8,
+    distance: u8,
+}
+#[derive(Default)]
+pub(crate) struct Active {
+    bells: HashMap<Pos, Runtime>,
+    pulses: Vec<Pulse>,
+}
+
+fn sound(world: World<'_>, pos: Pos, name: &str, volume: f32, pitch: f32) {
+    if let Some(e) = EFFECTS.get() {
+        e.play_sound(
+            world,
+            [pos.x, pos.y, pos.z].map(|n| f64::from(n) + 0.5),
+            name,
+            SOUND_BLOCKS,
+            volume,
+            pitch,
+        );
+    }
+}
+fn ring(world: World<'_>, pos: Pos, s: Bell, side: u8, active: &mut Active) -> bool {
+    let runtime = active.bells.entry(pos).or_insert_with(|| Runtime {
+        data: Data::load(world, pos),
+        ..Runtime::default()
+    });
+    let mut next = runtime.data;
+    if !next.start(s.kind, side) || !next.save(world, pos) {
+        return false;
+    }
+    runtime.data = next;
+    runtime.dirty = true;
+    let (name, vol, pitch) = s.kind.sound();
+    sound(world, pos, name, vol, pitch);
+    if s.kind == Kind::Haunted {
+        active.pulses.push(Pulse {
+            center: pos,
+            remaining: DISTANCE * LAYER_TICKS,
+            distance: DISTANCE,
+        });
+    }
+    true
+}
+pub(crate) fn use_block(context: &UseBlock<'_>, s: Bell, active: &mut Active) -> BlockUseResult {
+    if !context.main_hand || !s.can_ring(context.face, context.hit[1]) {
+        return BlockUseResult::Pass;
+    }
+    if ring(context.world, context.position, s, context.face, active) {
+        BlockUseResult::Success
+    } else {
+        BlockUseResult::Fail
+    }
+}
+fn write(world: World<'_>, pos: Pos, s: Bell) -> bool {
+    CONTENT.get().and_then(|&c| s.id(c)).is_some_and(|state| {
+        world.write(&[BlockUpdate {
+            position: pos,
+            state,
+            flags: content::UPDATE_ALL,
+        }]) == 1
+    })
+}
+pub(crate) fn event(
+    world: World<'_>,
+    states: &StateIds,
+    active: &mut Active,
+    event: &ContentEvent,
+) {
+    let pos = event.position;
+    let Some(&s) = states
+        .large_bells
+        .get(&read(world, pos))
+        .filter(|_| event.reason != content::UNLOADED)
+    else {
+        if let Some(mut old) = active.bells.remove(&pos) {
+            old.display.clear(world);
+        }
+        return;
+    };
+    let runtime = active.bells.entry(pos).or_insert_with(|| Runtime {
+        data: Data::load(world, pos),
+        dirty: true,
+        ..Runtime::default()
+    });
+    runtime.dirty = true;
+    if event.reason == content::NEIGHBOR_CHANGED {
+        let kind = converted(s.kind, world, pos);
+        let Some(mut next) = s.viable(world, pos) else {
+            // Do not destroy a bell just because its supporting chunk is unloaded.
+            if (0..6).any(|side| read(world, shift(pos, side)) == content::UNLOADED_STATE) {
+                return;
+            }
+            world.destroy(pos, true);
+            return;
+        };
+        next.kind = kind;
+        next.powered = world.has_neighbor_signal(pos);
+        if next != s {
+            if !write(world, pos, next) {
+                return;
+            }
+            if kind != s.kind {
+                sound(world, pos, "create:haunted_bell_convert", 1.0, 1.0);
+                if let Some(e) = EFFECTS.get() {
+                    e.particles(
+                        world,
+                        "minecraft:soul_fire_flame",
+                        [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5),
+                        [0.2; 3],
+                        0.1,
+                        20,
+                    );
+                }
+                runtime.data.effect = EFFECT_TICKS;
+                runtime.data.save(world, pos);
+            }
+            if next.powered && !s.powered {
+                let direction = if next.mount.wall() {
+                    clockwise(next.facing, 1)
+                } else {
+                    next.facing
+                };
+                ring(world, pos, next, direction, active);
+            }
+        }
+    }
+}
+fn swing(age: u8) -> f32 {
+    let t = f32::from(age) / 1.5;
+    1.2 * (t / std::f32::consts::PI).sin() / (2.5 + t / 3.0)
+}
+fn transform(pos: Pos, s: Bell, d: Data) -> ItemDisplay {
+    let yaw = f32::from((s.yaw() + 180 + if s.mount.wall() { 90 } else { 0 }) % 360);
+    let base = spin(1, yaw.to_radians());
+    let rotation = d.direction.map_or(base, |dir| {
+        let axis = clockwise(dir, 1) ^ 1;
+        let sign = if axis.is_multiple_of(2) { -1.0 } else { 1.0 };
+        compose(
+            spin(usize::from(face_axis(axis)), swing(d.age) * sign),
+            base,
+        )
+    });
+    ItemDisplay {
+        position: [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5),
+        rotation,
+        scale: 1.0,
+        context: 0,
+        interpolation: 1,
+    }
+}
+fn layers() -> &'static Vec<Vec<[i32; 3]>> {
+    static LAYERS: OnceLock<Vec<Vec<[i32; 3]>>> = OnceLock::new();
+    LAYERS.get_or_init(|| {
+        let mut layers = vec![vec![]; usize::from(DISTANCE)];
+        let radius = i32::from(DISTANCE);
+        for x in -radius..=radius {
+            for y in -radius..=radius {
+                for z in -radius..=radius {
+                    let dist = f64::from(x * x + y * y + z * z).sqrt().round().max(1.0) as usize;
+                    if dist <= layers.len() {
+                        layers[dist - 1].push([x, y, z]);
+                    }
+                }
+            }
+        }
+        layers
+    })
+}
+fn pulse_tick(world: World<'_>, pulse: &mut Pulse) -> bool {
+    pulse.remaining = pulse.remaining.saturating_sub(1);
+    if pulse.remaining.is_multiple_of(LAYER_TICKS) {
+        let index = usize::from(pulse.distance - 1 - pulse.remaining / LAYER_TICKS);
+        if let Some(layer) = layers().get(index) {
+            for &[x, y, z] in layer {
+                let p = Pos {
+                    x: pulse.center.x + x,
+                    y: pulse.center.y + y,
+                    z: pulse.center.z + z,
+                };
+                // Vanilla-client soul particles approximate the original client-only
+                // custom SoulParticle; test block light rather than sky brightness.
+                if world.raw_brightness(p, 15) == Some(0)
+                    && world.face_sturdy(shift(p, 0), 1)
+                    && world
+                        .collision_shape(p)
+                        .is_some_and(|boxes| boxes.is_empty())
+                    && let Some(e) = EFFECTS.get()
+                {
+                    e.particles(
+                        world,
+                        "minecraft:soul",
+                        [p.x, p.y, p.z].map(|v| f64::from(v) + 0.5),
+                        [0.0; 3],
+                        0.0,
+                        1,
+                    );
+                }
+            }
+        }
+    }
+    pulse.remaining > 0
+}
+pub(crate) fn tick(world: World<'_>, states: &StateIds, active: &mut Active, time: u64) {
+    active.pulses.retain_mut(|pulse| pulse_tick(world, pulse));
+    active.bells.retain(|&pos, runtime| {
+        let Some(&s) = states.large_bells.get(&read(world, pos)) else {
+            runtime.display.clear(world);
+            return false;
+        };
+        let previous = runtime.data;
+        if runtime.data.direction.is_some() || runtime.data.effect > 0 {
+            runtime.data.tick();
+            if !runtime.data.save(world, pos) {
+                runtime.data = previous;
+            }
+            runtime.dirty = true;
+        }
+        if runtime.data.effect > 0
+            && time.is_multiple_of(4)
+            && let Some(e) = EFFECTS.get()
+        {
+            e.particles(
+                world,
+                "minecraft:soul",
+                [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5),
+                [0.3, 0.0, 0.3],
+                0.04,
+                1,
+            );
+        }
+        if runtime.dirty || time.is_multiple_of(40) {
+            runtime
+                .display
+                .show(world, s.kind.part(), &transform(pos, s, runtime.data));
+            runtime.dirty = false;
+        }
+        true
+    });
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn states_and_strike_axes() {
+        for kind in Kind::ALL {
+            assert_eq!(
+                Bell::all(kind)
+                    .map(Bell::props)
+                    .collect::<std::collections::HashSet<_>>()
+                    .len(),
+                32
+            );
+            for bell in Bell::all(kind) {
+                assert!(!bell.can_ring(1, 0.5));
+                assert!(!bell.can_ring(bell.facing, 0.82));
+                assert_eq!(bell.can_ring(bell.facing, 0.5), !bell.mount.wall());
+                assert_eq!(
+                    bell.can_ring(clockwise(bell.facing, 1), 0.5),
+                    bell.mount.wall()
+                );
+            }
+        }
+    }
+    #[test]
+    fn haunted_recharge_and_peculiar_retrigger() {
+        let mut d = Data::default();
+        assert!(d.start(Kind::Haunted, 2));
+        for _ in 0..64 {
+            d.tick();
+        }
+        assert!(!d.start(Kind::Haunted, 3));
+        d.tick();
+        assert!(d.start(Kind::Haunted, 3));
+        assert_eq!(d.effect, 20);
+        for _ in 0..74 {
+            d.tick();
+        }
+        assert!(d.direction.is_none());
+        assert!(d.start(Kind::Peculiar, 2));
+        assert!(d.start(Kind::Peculiar, 4));
+        assert_eq!(d.direction, Some(4));
+    }
+    #[test]
+    fn pulse_shells_are_unique_and_bounded() {
+        let mut seen = std::collections::HashSet::new();
+        for (idx, layer) in layers().iter().enumerate() {
+            for &[x, y, z] in layer {
+                assert!(seen.insert([x, y, z]));
+                assert_eq!(
+                    f64::from(x * x + y * y + z * z).sqrt().round().max(1.0) as usize,
+                    idx + 1
+                );
+            }
+        }
+    }
+}

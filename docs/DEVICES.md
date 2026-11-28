@@ -57,6 +57,8 @@ The agent listens on loopback and on its tailnet address only, never on `0.0.0.0
 
 Stats come from the server itself: pack servers started with `MODDEDMC_STATS=1` write `stats.json` every two seconds (`engine/moddedmc-host/src/live_stats.rs`). The agent never polls with game commands.
 
+The server list also reports `update_pending`: true for a running managed server when the executable it would start next differs from its launch file (size or modification time). Installing a new runtime swaps a freshly written executable into place; the agent checks only file metadata when polling and clears the flag after restarting. Stopped or external servers and older agent responses default to false.
+
 ## Install
 
 The app installs the agent:
@@ -65,3 +67,7 @@ The app installs the agent:
 - Over SSH (`app/src-tauri/src/install.rs`, offered when Add device can't reach an agent): it reads `uname -sm`, copies the agent built for that target (`aarch64-unknown-linux-gnu` on the Pi; from `MODDEDMC_AGENT_DIR/<triple>/` or the checkout's `target/<triple>/release/`), writes `agent.toml` with the owner set to the app user's Tailscale login unless one exists, runs `loginctl enable-linger` so it runs without a login session, and enables the `moddedmc-agent` systemd user service. Linux only. The script was run under WSL with systemd stubbed; it hasn't run against a real Pi yet.
 
 Nothing else is installed on the device. Pack builds are made on the laptop and pushed.
+
+After a local runtime update, the app restarts the replaced agent if none of its managed servers are active. At launch it also compares the running agent's version with the installed release and restarts an older idle agent. If managed servers are starting, running or stopping, or the app cannot confirm their state, it leaves the agent running and retries at the next launch.
+
+Local runtime updates skip programs whose SHA-256 already matches. If the installed program matches a patch base in the release manifest, the app downloads the zstd patch and verifies the reconstructed program before swapping it in. If the patch is unavailable or fails, it downloads the full gzip copy, then the plain executable if necessary. Older releases without patch or gzip metadata still install.

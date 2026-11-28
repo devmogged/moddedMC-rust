@@ -1,9 +1,12 @@
 name: Release
 
-# One tag (vX.Y.Z) publishes everything the desktop app installs and updates from:
+# One tag (vX.Y.Z) publishes the desktop app, server files and client companion:
 #   - the app installer, signed for the updater, and latest.json (tauri-action),
 #   - this PC's server files: moddedmc-server and moddedmc-agent, listed with checksums in
 #     runtime.json (app/src-tauri/src/runtime.rs reads it from releases/latest).
+#   - moddedmc-companion.jar for Fabric players.
+# Tags with a dash are pre-releases; releases/latest ignores them, so installed apps
+# never update to a pre-release.
 # The engine build downloads Mojang's server.jar from Mojang itself (pumpkin-data/build.rs), the
 # same way upstream Pumpkin builds; the jar is never stored or re-shared.
 on:
@@ -45,6 +48,14 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: app/package-lock.json
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Build the companion
+        working-directory: companion
+        run: .\gradlew.bat build
 
       - name: Use the tag as the app version
         shell: pwsh
@@ -53,6 +64,9 @@ jobs:
           $conf = Get-Content app/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
           $conf.version = $version
           $conf | ConvertTo-Json -Depth 20 | Set-Content -Encoding utf8 app/src-tauri/tauri.conf.json
+          # The app restarts an older running agent by comparing its reported version with the tag.
+          $agent = (Get-Content agent/Cargo.toml -Raw) -replace '(?m)^version = ".*"', "version = `"$version`""
+          Set-Content -NoNewline -Encoding utf8NoBOM agent/Cargo.toml $agent
 
       - name: Build the server
         working-directory: engine
@@ -77,22 +91,46 @@ jobs:
           releaseName: moddedMC ${{ env.TAG }}
           releaseBody: Run the moddedMC setup .exe below. The app downloads the server files on first launch and keeps everything up to date.
           releaseDraft: false
+          prerelease: ${{ contains(env.TAG, '-') }}
           uploadUpdaterJson: true
 
-      - name: Publish the server files
+      - name: Publish the server files and companion
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force out | Out-Null
           Copy-Item engine/target/release/pack-dev.exe out/moddedmc-server-windows-x86_64.exe
           Copy-Item target/release/moddedmc-agent.exe out/moddedmc-agent-windows-x86_64.exe
+          $jars = @(Get-ChildItem companion/build/libs -File -Filter 'moddedmc-companion-*.jar' |
+            Where-Object { $_.Name -notmatch '-(sources|dev|javadoc)\.jar$' })
+          if ($jars.Count -ne 1) { throw 'Expected exactly one production companion JAR' }
+          Copy-Item -LiteralPath $jars[0].FullName -Destination out/moddedmc-companion.jar
           $base = "https://github.com/${{ github.repository }}/releases/download/$env:TAG"
+          # Patch from the newest stable release: that's what installed apps have (they never take pre-releases).
+          $previous = gh release list --limit 100 --json tagName,isDraft,isPrerelease |
+            ConvertFrom-Json | Where-Object { !$_.isDraft -and !$_.isPrerelease -and $_.tagName -like 'v*' -and $_.tagName -ne $env:TAG } |
+            Select-Object -First 1
+          if ($LASTEXITCODE -ne 0) { throw 'Could not list previous releases' }
+          $oldManifest = $null
+          if ($previous) {
+            New-Item -ItemType Directory -Force previous-runtime | Out-Null
+            gh release download $previous.tagName --dir previous-runtime --pattern runtime.json --pattern 'moddedmc-*-windows-x86_64.exe'
+            if ($LASTEXITCODE -eq 0) {
+              $oldManifest = Get-Content previous-runtime/runtime.json -Raw | ConvertFrom-Json
+              if (!(Get-Command zstd -ErrorAction SilentlyContinue)) {
+                choco install zstandard -y --no-progress
+                if ($LASTEXITCODE -ne 0) { throw 'Could not install zstd' }
+              }
+            } else {
+              Write-Warning 'Previous release has no runtime files; publishing full downloads only.'
+            }
+          }
           $files = foreach ($role in 'server', 'agent') {
             $path = "out/moddedmc-$role-windows-x86_64.exe"
             # The app downloads the .gz; the plain .exe stays for apps from v0.1.0, which don't read gz_url.
             $in = [IO.File]::OpenRead($path)
             $gz = [IO.Compression.GZipStream]::new([IO.File]::Create("$path.gz"), [IO.Compression.CompressionLevel]::SmallestSize)
             $in.CopyTo($gz); $gz.Dispose(); $in.Dispose()
-            [ordered]@{
+            $file = [ordered]@{
               role    = $role
               target  = 'windows-x86_64'
               url     = "$base/moddedmc-$role-windows-x86_64.exe"
@@ -101,7 +139,22 @@ jobs:
               gz_url  = "$base/moddedmc-$role-windows-x86_64.exe.gz"
               gz_size = (Get-Item "$path.gz").Length
             }
+            $old = $oldManifest.files | Where-Object { $_.role -eq $role -and $_.target -eq $file.target } |
+              Select-Object -First 1
+            $oldPath = "previous-runtime/moddedmc-$role-windows-x86_64.exe"
+            if ($old -and (Test-Path $oldPath) -and (Get-FileHash $oldPath -Algorithm SHA256).Hash.ToLower() -eq $old.sha256) {
+              $patch = "$path.$($old.sha256.Substring(0, 12)).zst"
+              zstd "--patch-from=$oldPath" $path -19 --long=31 -o $patch
+              if ($LASTEXITCODE -ne 0) { throw "Could not make $role patch" }
+              $file.patches = @(@{
+                from_sha256 = $old.sha256
+                url = "$base/$(Split-Path $patch -Leaf)"
+                size = (Get-Item $patch).Length
+              })
+            }
+            $file
           }
           [ordered]@{ version = $env:TAG; files = @($files) } | ConvertTo-Json -Depth 5 |
             Set-Content -Encoding utf8NoBOM out/runtime.json
-          gh release upload $env:TAG out/moddedmc-server-windows-x86_64.exe out/moddedmc-agent-windows-x86_64.exe out/moddedmc-server-windows-x86_64.exe.gz out/moddedmc-agent-windows-x86_64.exe.gz out/runtime.json --clobber
+          $assets = @(Get-ChildItem out -File | Select-Object -ExpandProperty FullName)
+          gh release upload $env:TAG @assets --clobber

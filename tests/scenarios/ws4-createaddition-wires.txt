@@ -1,0 +1,84 @@
+# Actual player placement and survival spool accounting; no debug link mutation.
+# Requires the full Create + Additions package and sufficient visual carriers.
+mods target\mods\create.mmc target\mods\createaddition.mmc
+start
+expect registered content block createaddition:connector
+botstart tester
+wait 3
+cmd op tester
+cmd gamemode creative tester
+cmd tp tester 1026.5 101 1023.5
+wait 3
+cmd fill 1020 99 1018 1033 99 1033 minecraft:stone
+cmd fill 1020 100 1018 1033 108 1033 minecraft:air
+cmd setblock 1024 100 1025 createaddition:creative_energy
+cmd setblock 1029 100 1025 createaddition:electric_motor[facing=east,powered=false]
+cmd item replace entity tester weapon.mainhand with createaddition:connector
+wait 0.5
+bot use 1024 100 1025 east
+wait 0.5
+bot use 1029 100 1025 west
+wait 0.5
+cmd execute if block 1025 100 1025 createaddition:connector
+wait 0.5
+expect Test passed
+cmd execute if block 1028 100 1025 createaddition:connector
+wait 0.5
+expect Test passed
+cmd clear tester
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with createaddition:copper_spool 2
+wait 0.5
+bot use 1025 100 1025
+wait 0.5
+bot use 1028 100 1025
+wait 1
+cmd clear tester createaddition:copper_spool 0
+wait 0.5
+expect Found 1 matching
+cmd clear tester createaddition:spool 0
+wait 0.5
+expect Found 1 matching
+await-cmd 8 ^createaddition wire facing=west,mode=pull,.*nodes=1 healthy=true.*adjacent_mode=1 && createaddition_wire 1025 100 1025
+await-cmd 8 ^createaddition wire facing=east,mode=push,.*nodes=1 healthy=true.*adjacent_mode=2 && createaddition_wire 1028 100 1025
+await-cmd 8 active=true set_rpm=32 rpm=32 && createaddition_energy 1029 100 1025
+# Duplicate connection must not consume the remaining copper spool.
+bot use 1025 100 1025
+wait 0.5
+bot use 1028 100 1025
+wait 0.5
+cmd clear tester createaddition:copper_spool 0
+wait 0.5
+expect Found 1 matching
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1026.5 101 1023.5
+wait 3
+await-cmd 8 active=true set_rpm=32 rpm=32 && createaddition_energy 1029 100 1025
+cmd clear tester createaddition:spool 0
+wait 0.5
+expect Found 1 matching
+cmd clear tester
+cmd item replace entity tester weapon.mainhand with createaddition:spool
+wait 0.5
+bot use 1025 100 1025
+wait 0.5
+bot use 1028 100 1025
+wait 5
+cmd clear tester createaddition:copper_spool 0
+wait 0.5
+expect Found 1 matching
+cmd data get block 1025 100 1025 nodes
+wait 0.5
+expect \[\]
+cmd data get block 1028 100 1025 nodes
+wait 0.5
+expect \[\]
+await-cmd 8 energy=0 active=false set_rpm=32 rpm=0 && createaddition_energy 1029 100 1025
+reject (?i)panicked|trapped|wire endpoint rollback failed|failed to register|dependencies missing
+bot quit
+stop

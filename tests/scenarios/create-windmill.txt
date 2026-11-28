@@ -6,7 +6,7 @@ botstart tester
 wait 3
 expect \[bot\] joined as tester
 cmd tp tester 2311.5 100 2312.5 0 0
-wait 2
+await-cmd 30 ^Test passed && execute if loaded 2306 98 2306 if loaded 2316 98 2316
 cmd fill 2306 98 2306 2316 98 2316 minecraft:stone
 cmd fill 2306 99 2306 2316 105 2316 minecraft:air
 cmd setblock 2310 100 2310 create:windmill_bearing[facing=up]

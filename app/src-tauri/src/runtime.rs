@@ -49,6 +49,15 @@ pub struct RuntimeFile {
     pub gz_url: Option<String>,
     #[serde(default)]
     pub gz_size: Option<u64>,
+    #[serde(default)]
+    pub patches: Vec<Patch>,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct Patch {
+    pub from_sha256: String,
+    pub url: String,
+    pub size: u64,
 }
 
 #[derive(Serialize)]
@@ -270,7 +279,7 @@ pub async fn runtime_status(app: AppHandle) -> Result<Status, String> {
 }
 
 /// Download this PC's server and agent from the latest release, verify them and put them in
-/// place. A running copy keeps running; the new one is used from its next start.
+/// place. Restart an idle agent after publication; running servers keep their current binaries.
 #[tauri::command]
 pub async fn runtime_install(app: AppHandle) -> Result<String, String> {
     let _guard = try_install_lock()?;
@@ -288,8 +297,16 @@ pub async fn runtime_install(app: AppHandle) -> Result<String, String> {
             .find(|f| f.role == role && f.target == target())
             .ok_or_else(|| format!("This release has no {role} for {}.", target()))?;
         let dest = exe(&dir, role);
-        if sha256_of(&dest).await.as_deref() != Some(&*file.sha256.to_ascii_lowercase()) {
-            download(&app, file, &staging.file(&dest)).await?;
+        let installed_hash = sha256_of(&dest).await;
+        if installed_hash.as_deref() != Some(&*file.sha256.to_ascii_lowercase()) {
+            download_update(
+                &app,
+                file,
+                &dest,
+                installed_hash.as_deref(),
+                &staging.file(&dest),
+            )
+            .await?;
             dests.push(dest);
         }
     }
@@ -298,7 +315,13 @@ pub async fn runtime_install(app: AppHandle) -> Result<String, String> {
         .await
         .map_err(|e| e.to_string())?;
     dests.push(version);
+    let agent_replaced = dests.contains(&exe(&dir, "agent"));
     staging.publish(&dests)?;
+    if agent_replaced && agent_up().await {
+        ensure_agent_locked(&app, &dir, true)
+            .await
+            .map_err(|e| format!("Server files installed, but the agent could not restart: {e}"))?;
+    }
     Ok(manifest.version)
 }
 
@@ -344,15 +367,154 @@ impl Unpack {
     }
 }
 
-async fn download(app: &AppHandle, file: &RuntimeFile, dest: &Path) -> Result<(), String> {
-    let (url, total, mut unpack) = match (&file.gz_url, file.gz_size) {
-        (Some(url), Some(size)) => (
-            url,
-            size,
-            Unpack::Gzip(Box::new(flate2::write::GzDecoder::new(Vec::new()))),
-        ),
-        _ => (&file.url, file.size, Unpack::Plain),
-    };
+async fn download_update(
+    app: &AppHandle,
+    file: &RuntimeFile,
+    base: &Path,
+    installed_hash: Option<&str>,
+    dest: &Path,
+) -> Result<(), String> {
+    if let Some(patch) = file
+        .patches
+        .iter()
+        .find(|p| installed_hash.is_some_and(|hash| hash.eq_ignore_ascii_case(&p.from_sha256)))
+    {
+        if download_patch(app, file, patch, base, dest).await.is_ok() {
+            return Ok(());
+        }
+        // A rejected patch may have written a partial staged executable.
+        remove_partial(dest).await?;
+    }
+    if let (Some(url), Some(size)) = (&file.gz_url, file.gz_size) {
+        let unpack = Unpack::Gzip(Box::new(flate2::write::GzDecoder::new(Vec::new())));
+        if download(app, file, dest, url, size, unpack).await.is_ok() {
+            return Ok(());
+        }
+        remove_partial(dest).await?;
+    }
+    download(app, file, dest, &file.url, file.size, Unpack::Plain).await
+}
+
+async fn remove_partial(path: &Path) -> Result<(), String> {
+    match tokio::fs::remove_file(path).await {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+async fn download_patch(
+    app: &AppHandle,
+    file: &RuntimeFile,
+    patch: &Patch,
+    base: &Path,
+    dest: &Path,
+) -> Result<(), String> {
+    let packed = dest.with_extension("zst");
+    let mut response = crate::agent::http()
+        .get(&patch.url)
+        .timeout(Duration::from_secs(30 * 60))
+        .send()
+        .await
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(|e| e.to_string())?;
+    let mut out = tokio::fs::File::create_new(&packed)
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut received = 0u64;
+    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
+        received += chunk.len() as u64;
+        if received > patch.size {
+            return Err("Patch is larger than expected.".into());
+        }
+        out.write_all(&chunk).await.map_err(|e| e.to_string())?;
+        let _ = app.emit(
+            "runtime-progress",
+            Progress {
+                role: file.role.clone(),
+                received,
+                total: patch.size,
+            },
+        );
+    }
+    out.flush().await.map_err(|e| e.to_string())?;
+    drop(out);
+    if received != patch.size {
+        return Err("Patch size does not match.".into());
+    }
+    let (file, patch, base, dest) = (
+        file.clone(),
+        patch.clone(),
+        base.to_owned(),
+        dest.to_owned(),
+    );
+    tokio::task::spawn_blocking(move || {
+        let base = std::fs::read(base)?;
+        let input = std::io::BufReader::new(std::fs::File::open(packed)?);
+        let mut out = std::fs::File::options()
+            .write(true)
+            .create_new(true)
+            .open(dest)?;
+        apply_patch(
+            &base,
+            input,
+            &mut out,
+            &patch.from_sha256,
+            &file.sha256,
+            file.size,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
+}
+
+/// Decode a zstd patch against the exact installed program, checking the result before publication.
+fn apply_patch(
+    base: &[u8],
+    input: impl std::io::BufRead,
+    mut out: impl std::io::Write,
+    from_sha256: &str,
+    sha256: &str,
+    size: u64,
+) -> std::io::Result<()> {
+    use std::io::{Error, Read};
+    if !hex(&Sha256::digest(base)).eq_ignore_ascii_case(from_sha256) {
+        return Err(Error::other("Patch base checksum does not match"));
+    }
+    let mut decoder = zstd::stream::read::Decoder::with_ref_prefix(input, base)?;
+    decoder.window_log_max(31)?;
+    let mut hash = Sha256::new();
+    let mut written = 0u64;
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = decoder.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        written += n as u64;
+        if written > size {
+            return Err(Error::other("Patched program is larger than expected"));
+        }
+        hash.update(&buf[..n]);
+        out.write_all(&buf[..n])?;
+    }
+    if written != size || !hex(&hash.finalize()).eq_ignore_ascii_case(sha256) {
+        return Err(Error::other(
+            "Patched program checksum or size does not match",
+        ));
+    }
+    out.flush()
+}
+
+async fn download(
+    app: &AppHandle,
+    file: &RuntimeFile,
+    dest: &Path,
+    url: &str,
+    total: u64,
+    mut unpack: Unpack,
+) -> Result<(), String> {
     let mut response = crate::agent::http()
         .get(url)
         .timeout(Duration::from_secs(30 * 60))
@@ -426,19 +588,94 @@ async fn agent_up() -> bool {
         .is_ok_and(|r| r.is_ok())
 }
 
-/// Start this PC's agent if it isn't running. It keeps running after the app closes, so servers
-/// stay up; its log goes to `runtime/agent.log`.
+#[derive(Deserialize)]
+struct RunningAgent {
+    agent_version: String,
+}
+
+#[derive(Deserialize)]
+struct AgentServer {
+    state: String,
+    external: bool,
+}
+
+fn release_version(version: &str) -> Option<(u64, u64, u64)> {
+    let mut parts = version.trim().trim_start_matches('v').split('.');
+    let version = (
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+    );
+    parts.next().is_none().then_some(version)
+}
+
+fn older_agent(running: &str, installed: &str) -> bool {
+    release_version(running)
+        .zip(release_version(installed))
+        .is_some_and(|(running, installed)| running < installed)
+}
+
+fn should_restart(running: &str, installed: &str, replaced: bool, servers: &[AgentServer]) -> bool {
+    (replaced || older_agent(running, installed))
+        && servers
+            .iter()
+            .all(|s| s.external || matches!(s.state.as_str(), "stopped" | "crashed"))
+}
+
+async fn agent_json<T: serde::de::DeserializeOwned>(path: &str) -> Option<T> {
+    crate::agent::http()
+        .get(format!("http://{AGENT_ADDR}{path}"))
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?
+        .json()
+        .await
+        .ok()
+}
+
+/// Start this PC's agent, or replace an idle older copy. Its log goes to `runtime/agent.log`.
 #[tauri::command]
 pub async fn agent_ensure(app: AppHandle) -> Result<(), String> {
-    if agent_up().await {
-        return Ok(());
-    }
     let _guard = RUNTIME_LOCK.lock().await;
-    if agent_up().await {
-        return Ok(());
-    }
     let dir = dir(&app)?;
-    let agent = exe(&dir, "agent");
+    ensure_agent_locked(&app, &dir, false).await
+}
+
+async fn ensure_agent_locked(app: &AppHandle, dir: &Path, replaced: bool) -> Result<(), String> {
+    if agent_up().await {
+        let Some(installed) = installed(dir).await else {
+            return Ok(());
+        };
+        let Some(running) = agent_json::<RunningAgent>("/v1/device").await else {
+            return Ok(());
+        };
+        if !replaced && !older_agent(&running.agent_version, &installed) {
+            return Ok(());
+        }
+        // Shutdown stops every managed server. Leave the old agent alone if any are active
+        // or we cannot confirm their state; the next launch can retry.
+        let Some(servers) = agent_json::<Vec<AgentServer>>("/v1/servers").await else {
+            return Ok(());
+        };
+        if !should_restart(&running.agent_version, &installed, replaced, &servers) {
+            return Ok(());
+        }
+        // shortcut: the v0.1.0 API has separate list and shutdown calls; an atomic
+        // idle-only shutdown would also protect against a concurrent remote start.
+        agent_shutdown().await;
+        for _ in 0..40 {
+            if !agent_up().await {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+        if agent_up().await {
+            return Err("The previous agent did not stop.".into());
+        }
+    }
+    let agent = exe(dir, "agent");
     if !agent.is_file() {
         return Err("The server files aren't installed yet.".into());
     }
@@ -446,7 +683,7 @@ pub async fn agent_ensure(app: AppHandle) -> Result<(), String> {
     let err = log.try_clone().map_err(|e| e.to_string())?;
     let mut command = std::process::Command::new(&agent);
     command
-        .current_dir(&dir)
+        .current_dir(dir)
         .stdin(std::process::Stdio::null())
         .stdout(log)
         .stderr(err);
@@ -488,6 +725,31 @@ pub async fn agent_shutdown() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restart_only_when_replaced_or_older_and_idle() {
+        let server = |state: &str, external| AgentServer {
+            state: state.into(),
+            external,
+        };
+        assert!(should_restart("0.1.0", "v0.1.1", false, &[]));
+        assert!(!should_restart("0.1.1", "v0.1.1", false, &[]));
+        assert!(!should_restart("0.2.0", "v0.1.1", false, &[]));
+        assert!(should_restart("0.1.9", "v0.1.10", false, &[]));
+        assert!(!should_restart("0.1.0", "dev", false, &[]));
+        assert!(should_restart("0.1.1", "v0.1.1", true, &[]));
+        for state in ["running", "starting", "stopping", "unknown"] {
+            let servers = [server(state, false)];
+            assert!(!should_restart("0.1.0", "v0.1.1", false, &servers));
+            assert!(!should_restart("0.1.0", "v0.1.1", true, &servers));
+        }
+        let idle = [
+            server("stopped", false),
+            server("crashed", false),
+            server("running", true),
+        ];
+        assert!(should_restart("0.1.0", "v0.1.1", false, &idle));
+    }
 
     #[tokio::test]
     async fn concurrent_install_is_rejected_until_guard_is_released() {
@@ -589,5 +851,77 @@ mod tests {
             sha256_of(&path).await.unwrap(),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
+    }
+
+    #[test]
+    fn patch_reconstructs_program_and_rejects_wrong_base_or_output() {
+        let base: Vec<u8> = (0..100_000u32).flat_map(u32::to_le_bytes).collect();
+        let mut new = base.clone();
+        new[1000..1004].copy_from_slice(b"edit");
+        let mut encoder =
+            zstd::stream::write::Encoder::with_ref_prefix(Vec::new(), 19, &base).unwrap();
+        encoder.window_log(20).unwrap();
+        encoder.long_distance_matching(true).unwrap();
+        encoder
+            .set_pledged_src_size(Some(new.len() as u64))
+            .unwrap();
+        encoder.write_all(&new).unwrap();
+        let patch = encoder.finish().unwrap();
+        assert!(patch.len() < new.len() / 10);
+        let from = hex(&Sha256::digest(&base));
+        let to = hex(&Sha256::digest(&new));
+        let mut out = Vec::new();
+        apply_patch(
+            &base,
+            patch.as_slice(),
+            &mut out,
+            &from,
+            &to,
+            new.len() as u64,
+        )
+        .unwrap();
+        assert_eq!(out, new);
+        let mut wrong = base.clone();
+        wrong[0] ^= 1;
+        assert!(
+            apply_patch(
+                &wrong,
+                patch.as_slice(),
+                Vec::new(),
+                &from,
+                &to,
+                new.len() as u64
+            )
+            .is_err()
+        );
+        assert!(
+            apply_patch(
+                &base,
+                patch.as_slice(),
+                Vec::new(),
+                &from,
+                &to,
+                new.len() as u64 - 1
+            )
+            .is_err()
+        );
+        assert!(
+            apply_patch(
+                &base,
+                patch.as_slice(),
+                Vec::new(),
+                &from,
+                &from,
+                new.len() as u64
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn old_manifest_has_no_patches() {
+        let file: RuntimeFile = serde_json::from_str(r#"{"role":"agent","target":"windows-x86_64","url":"https://example.com/agent.exe","sha256":"abc","size":3}"#).unwrap();
+        assert!(file.patches.is_empty());
+        assert!(file.gz_url.is_none());
     }
 }

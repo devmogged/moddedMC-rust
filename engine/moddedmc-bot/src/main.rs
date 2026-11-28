@@ -8,6 +8,7 @@
 //!   use-display <x> <y> <z> [block state]  use a block display via the companion channel
 //!   action <id> <pressed|held|released>  send a companion semantic action
 //!   rig-bone <name> <x> <y> <z> [count]  report a mounted rig's world-space bone
+//!   bytes                 report cumulative TCP payload bytes with `MODDEDMC_BOT_BENCH` set
 //!   quit
 //! Usage: moddedmc-bot <host:port> <name>
 
@@ -24,7 +25,7 @@ mod movement;
 mod terrain;
 mod vehicles;
 
-use std::sync::Arc;
+use std::sync::{Arc, atomic::Ordering::Relaxed};
 
 use pumpkin_data::{
     BlockDirection,
@@ -78,6 +79,7 @@ async fn main() -> Result<(), String> {
     };
     let bot = bot::HeadlessBot::connect_and_join(addr, name).await?;
     println!("[bot] joined as {name} at {:?}", bot.player.position);
+    let bytes_received = bot.bytes_received;
     let writer: Writer = Arc::new(Mutex::new(bot.writer));
     let player = Arc::new(Mutex::new(bot.player));
     let actions = Arc::new(Mutex::new(bot.actions));
@@ -109,6 +111,13 @@ async fn main() -> Result<(), String> {
         let line = line.trim();
         let (verb, rest) = line.split_once(' ').unwrap_or((line, ""));
         let result = match verb {
+            "bytes" => bytes_received.as_ref().map_or_else(
+                || Err("enable MODDEDMC_BOT_BENCH to read the byte count".into()),
+                |bytes| {
+                    println!("[bot] bytes received: {}", bytes.load(Relaxed));
+                    Ok(())
+                },
+            ),
             "cmd" => send(&writer, &SChatCommand { command: rest }).await,
             "action" => companion_action(&writer, rest).await,
             "rig-bone" => {

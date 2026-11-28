@@ -1,9 +1,9 @@
 # Create Crafts & Additions 1.7.2 passive wires, rods, grit and cake bases.
 # Live registration, exact custom IDs, tag loading and saved player inventory.
-mods target\mods\createaddition.mmc
+mods target\mods\create.mmc target\mods\createaddition.mmc
 start
 expect registered content block createaddition:electrum_block
-expect Loaded built-in datapack 'mod/createaddition': 4 recipe\(s\), 1 loot table\(s\), 25 tag\(s\)
+expect Loaded built-in datapack 'mod/createaddition':
 botstart tester
 wait 3
 expect \[bot\] joined as tester

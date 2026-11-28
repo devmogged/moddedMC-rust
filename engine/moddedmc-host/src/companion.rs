@@ -9,7 +9,7 @@ const ASSETS: u32 = 1;
 const PLAYER_ACTIONS: u32 = 2;
 const BLOCK_DISPLAY_USE: u32 = 4;
 
-const REQUIRED: &str = "This server requires the moddedMC companion mod for Fabric 26.3. Get it from https://github.com/devmogged/moddedMC-rust (companion/), or ask the server owner for the JAR.";
+const REQUIRED: &str = "This server requires the moddedMC companion mod for Fabric 26.3. Download: https://github.com/devmogged/moddedMC-rust/releases/latest/download/moddedmc-companion.jar";
 
 pub fn attach(server: &Server, has_mods: bool) {
     let _ = server

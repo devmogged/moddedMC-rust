@@ -1,6 +1,6 @@
 # Create Crafts & Additions 1.7.2: real crafting-table interactions.
 # Ingredients, output counts and custom item identity; player inventory after restart.
-mods target\mods\createaddition.mmc
+mods target\mods\create.mmc target\mods\createaddition.mmc
 start
 botstart tester
 wait 3

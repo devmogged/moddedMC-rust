@@ -322,21 +322,23 @@ impl MechanicalBearing {
         self.minute_displays.clear(world);
     }
 
-    fn show(&mut self, world: World<'_>, axis: u8) {
+    fn show(&mut self, world: World<'_>, axis: u8, windmill_step: Option<f32>) {
         let Some(contraption) = &self.data.contraption else {
             return;
         };
         if let Some(anchor) = contraption.anchor() {
-            self.displays.show(
-                world,
-                &contraption.blocks,
-                StructureTransform {
-                    anchor,
-                    axis,
-                    angle: self.data.angle,
-                },
-                [0.0; 3],
-            );
+            let transform = StructureTransform {
+                anchor,
+                axis,
+                angle: self.data.angle,
+            };
+            if let Some(step) = windmill_step {
+                self.displays
+                    .show_windmill(world, &contraption.blocks, transform, step);
+            } else {
+                self.displays
+                    .show(world, &contraption.blocks, transform, [0.0; 3]);
+            }
         }
     }
 
@@ -465,7 +467,8 @@ impl MechanicalBearing {
                 speed
             };
             let before = self.data.angle;
-            let angle = (before + speed * 360.0 / 60.0 / 20.0) % 360.0;
+            let step = speed * 360.0 / 60.0 / 20.0;
+            let angle = (before + step) % 360.0;
             self.data.angle = angle;
             if let Some(contraption) = &mut self.data.contraption
                 && let Some(anchor) = contraption.anchor()
@@ -486,7 +489,9 @@ impl MechanicalBearing {
                     self.data.angle,
                 );
             }
-            self.show(world, axis);
+            let windmill_step =
+                windmill.then_some(if self.data.angle == before { 0.0 } else { step });
+            self.show(world, axis, windmill_step);
             dirty |= speed != 0.0;
         }
         dirty

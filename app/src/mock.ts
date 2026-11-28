@@ -16,6 +16,7 @@ const state: Partial<Record<string, ServerInfo["state"]>> = {
 };
 
 if (scenario === "starting") state.survival = "starting";
+if (scenario === "update") state.survival = "running";
 const log = [
   "[00:00:01] INFO Pumpkin 0.1.0 for Minecraft 26.3",
   "[00:00:01] INFO Loading 64 drop-in mods",
@@ -54,6 +55,7 @@ function sampleServers(device: string): ServerInfo[] {
         external: false,
         program: null,
         folder: null,
+        update_pending: scenario === "update" && state.survival === "running",
       },
       {
         name: "boss-rush",

@@ -1,0 +1,43 @@
+# Sliding doors drop one item when a horizontal bearing sets them down sideways.
+# scripts/scenario.ps1 -Scenario tests/scenarios/create-tilted-sliding-door.txt -Seed 20261126
+mods target/mods/create.mmc
+start
+botstart tester
+await 10 \[bot\] joined as tester
+cmd tp tester 2352.5 180 2356.5
+await 10 \[bot\] teleported to .*2352\.5.*2356\.5
+await-cmd 30 ^Test passed && execute if loaded 2346 179 2346 if loaded 2357 179 2357
+cmd fill 2346 180 2346 2357 186 2357 minecraft:air
+cmd fill 2346 179 2346 2357 179 2357 minecraft:stone
+await 5 Successfully filled 144 block
+cmd setblock 2349 180 2350 create:creative_motor[facing=east]
+await-cmd 8 at 2349 180 2350 Speed=16 && kinetics 2349 180 2350
+cmd kinetics 2349 180 2350 0
+await 5 at 2349 180 2350 Speed=0
+cmd setblock 2350 180 2350 create:mechanical_bearing[facing=east]
+cmd setblock 2351 180 2350 create:andesite_door[facing=north,half=lower,hinge=left,open=false,powered=false]
+cmd setblock 2351 181 2350 create:andesite_door[facing=north,half=upper,hinge=left,open=false,powered=false]
+await-cmd 8 Test passed && execute if block 2351 180 2350 create:andesite_door[half=lower] if block 2351 181 2350 create:andesite_door[half=upper]
+
+cmd kinetics 2349 180 2350 5
+await-cmd 8 has the following block data: 1b$ && data get block 2350 180 2350 Bearing.Running
+await-cmd 12 has the following block data: -?[6-9][0-9](\.[0-9]+)?f$ && data get block 2350 180 2350 Bearing.Angle
+cmd kinetics 2349 180 2350 0
+await 5 at 2349 180 2350 Speed=0
+await-cmd 8 Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2351.5,y=180.5,z=2350.5,distance=..3,nbt={Item:{id:"create:andesite_door"}}]
+cmd data get entity @e[type=minecraft:item,x=2351.5,y=180.5,z=2350.5,distance=..3,nbt={Item:{id:"create:andesite_door"}},limit=1] Item.count
+await 5 has the following entity data: 1$
+cmd execute if block 2351 180 2350 minecraft:air if block 2351 180 2349 minecraft:air if block 2351 180 2351 minecraft:air if block 2351 181 2350 minecraft:air
+await 5 Test passed
+cmd save-all flush
+await 10 Saved the game
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 20 Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2351.5,y=180.5,z=2350.5,distance=..3,nbt={Item:{id:"create:andesite_door",count:1}}]
+cmd execute if block 2351 180 2350 minecraft:air if block 2351 180 2349 minecraft:air if block 2351 180 2351 minecraft:air if block 2351 181 2350 minecraft:air
+await 5 Test passed
+reject (?i)panicked|trapped|could not save|\[bot\] error
+stop

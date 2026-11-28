@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
     process::Stdio,
     sync::Arc,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 use axum::{
@@ -70,7 +70,7 @@ pub struct ServerFile {
     pub port: Option<u16>,
 }
 
-#[derive(Serialize, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum ServerState {
     Stopped,
@@ -82,10 +82,38 @@ pub enum ServerState {
 
 struct Running {
     pid: u32,
+    program: Option<ProgramStamp>,
     stdin: ChildStdin,
     started: Instant,
     kill: mpsc::Sender<oneshot::Sender<io::Result<()>>>,
     exit: watch::Receiver<Option<Result<(), String>>>,
+}
+
+/// Runtime installs write a fresh file before renaming it into place. Compare its
+/// metadata so polling never reads the server binary.
+// shortcut: a replacement that preserves size and mtime is invisible; use file identity or a
+// cached digest if runtime installation starts preserving timestamps.
+#[derive(PartialEq, Eq)]
+struct ProgramStamp {
+    size: u64,
+    modified: SystemTime,
+}
+
+impl ProgramStamp {
+    fn from_metadata(metadata: std::fs::Metadata) -> Option<Self> {
+        Some(Self {
+            size: metadata.len(),
+            modified: metadata.modified().ok()?,
+        })
+    }
+
+    async fn update_pending(&self, path: &Path) -> bool {
+        tokio::fs::metadata(path)
+            .await
+            .ok()
+            .and_then(Self::from_metadata)
+            .is_some_and(|next| next != *self)
+    }
 }
 
 struct Managed {
@@ -127,7 +155,7 @@ pub struct Servers {
     java_ports: Arc<Mutex<HashMap<u16, String>>>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 pub struct ServerInfo {
     pub name: String,
     state: ServerState,
@@ -138,6 +166,9 @@ pub struct ServerInfo {
     exit_code: Option<i32>,
     start_error: Option<String>,
     health: Option<Health>,
+    /// A newer server executable is installed and will be used on restart.
+    #[serde(default)]
+    update_pending: bool,
     /// Running on this machine, but not started by the agent: shown, not controlled.
     external: bool,
     /// The external server's program (`java`, `pack-buja`).
@@ -293,6 +324,10 @@ async fn read_server_file(dir: &Path) -> Option<ServerFile> {
         .await
         .ok()?;
     serde_json::from_str(&text).ok()
+}
+
+fn server_exe(dir: &Path, file: &ServerFile) -> PathBuf {
+    dir.join(&file.exe)
 }
 
 /// Prepare a complete deployment before changing the live mods or config. Keep displaced
@@ -621,6 +656,17 @@ impl Servers {
             } else {
                 None
             };
+            let update_pending = match &managed.running {
+                Some(running) if managed.state == ServerState::Running => match &running.program {
+                    Some(program) => {
+                        program
+                            .update_pending(&server_exe(&entry.path(), &file))
+                            .await
+                    }
+                    None => false,
+                },
+                _ => false,
+            };
             out.push(ServerInfo {
                 name,
                 state: managed.state,
@@ -634,6 +680,7 @@ impl Servers {
                 exit_code: managed.exit_code,
                 start_error: managed.start_error.clone(),
                 health,
+                update_pending,
                 external: false,
                 program: None,
                 folder: None,
@@ -673,6 +720,7 @@ impl Servers {
                 exit_code: None,
                 start_error: None,
                 health: None,
+                update_pending: false,
                 external: true,
                 program: Some(found.program),
                 folder: found.dir.map(|d| d.display().to_string()),
@@ -689,6 +737,7 @@ impl Servers {
                 exit_code: None,
                 start_error: None,
                 health: None,
+                update_pending: false,
                 external: true,
                 program: found.program,
                 folder: Some(found.dir.display().to_string()),
@@ -731,11 +780,10 @@ impl Servers {
         }
         // Health from the last run would look live until it goes stale.
         let _ = tokio::fs::remove_file(dir.join("stats.json")).await;
-        let exe = if file.exe.is_absolute() {
-            file.exe.clone()
-        } else {
-            dir.join(&file.exe)
-        };
+        let exe = server_exe(&dir, &file);
+        let program = std::fs::metadata(&exe)
+            .ok()
+            .and_then(ProgramStamp::from_metadata);
         let mut child: Child = crate::command(&exe)
             .args(&file.args)
             .current_dir(&dir)
@@ -769,6 +817,7 @@ impl Servers {
         guard.exit_code = None;
         guard.running = Some(Running {
             pid,
+            program,
             stdin,
             started: Instant::now(),
             kill,
@@ -1251,6 +1300,42 @@ async fn console_session(mut socket: WebSocket, managed: Arc<Mutex<Managed>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn program_update_pending_after_rename_swap() {
+        use std::fs;
+        let dir = std::env::temp_dir().join(format!("agent-program-stamp-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("server");
+        let staged = dir.join("staged");
+        let old = dir.join("old");
+        fs::write(&exe, b"old").unwrap();
+        let launched = ProgramStamp::from_metadata(fs::metadata(&exe).unwrap()).unwrap();
+        assert!(!launched.update_pending(&exe).await);
+
+        // An install can replace a program with another of exactly the same size.
+        fs::write(&staged, b"new").unwrap();
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&staged)
+            .unwrap()
+            .set_modified(launched.modified + Duration::from_secs(10))
+            .unwrap();
+        fs::rename(&exe, &old).unwrap();
+        assert!(!launched.update_pending(&exe).await);
+        fs::rename(&staged, &exe).unwrap();
+        assert!(launched.update_pending(&exe).await);
+        let restarted = ProgramStamp::from_metadata(fs::metadata(&exe).unwrap()).unwrap();
+        assert!(!restarted.update_pending(&exe).await);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn server_info_defaults_update_pending_for_older_agents() {
+        let info: ServerInfo =
+            serde_json::from_str(r#"{"name":"test","state":"running","external":false}"#).unwrap();
+        assert!(!info.update_pending);
+    }
 
     #[tokio::test]
     async fn forced_stop_waits_for_exit_and_propagates_kill_failure() {
