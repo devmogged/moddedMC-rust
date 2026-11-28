@@ -153,7 +153,81 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     signal,
     update_neighbors,
     compare_state,
+    lightning_interact,
+    block_solid,
 };
+
+unsafe extern "C" fn block_solid(raw: WorldRef, pos: Pos) -> i32 {
+    // SAFETY: the world handle is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return -1;
+    };
+    world
+        .get_block_state_id_if_loaded(&block_pos(pos))
+        .map_or(-1, |id| i32::from(BlockState::from_id(id).is_solid()))
+}
+
+unsafe extern "C" fn lightning_interact(
+    raw: WorldRef,
+    positions: *const Pos,
+    count: usize,
+) -> usize {
+    use pumpkin_core::block::blocks::{
+        redstone::{buttons::ButtonBlock, lever::LeverBlock, lightning_rod::LightningRodBlock},
+        weathering_copper::get_first,
+    };
+    use pumpkin_data::{
+        block_properties::{LeverLikeProperties, LightningRodLikeProperties},
+        block_transformer::{get_unwaxed, get_waxed},
+        tag::Taggable,
+        world::WorldEvent,
+    };
+    // SAFETY: the caller borrows a world and a slice of positions for the call.
+    let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
+        return 0;
+    };
+    if positions.is_null() || count > 8192 {
+        return 0;
+    }
+    // SAFETY: the validated count and borrowed non-null slice are supplied by the SDK.
+    let positions = unsafe { std::slice::from_raw_parts(positions, count) };
+    let mut changed = 0;
+    for &pos in positions {
+        let pos = block_pos(pos);
+        let Some(mut state) = world.get_block_state_id_if_loaded(&pos) else {
+            continue;
+        };
+        let mut block = Block::from_state_id(state);
+        let unwaxed = get_unwaxed(block.id);
+        let copper = unwaxed.map_or(block, |id| id.to_block());
+        let mut touched = false;
+        if let Some(first) = get_first(copper).filter(|first| *first != copper) {
+            let cleaned = if unwaxed.is_some() {
+                get_waxed(first.id).map_or(first, |id| id.to_block())
+            } else {
+                first
+            };
+            state = cleaned.with_properties_of(block, state);
+            world.set_block_state(&pos, state, BlockFlags::NOTIFY_ALL);
+            world.sync_world_event(WorldEvent::ParticlesScrape, pos, 0);
+            block = cleaned;
+            touched = true;
+        }
+        if block.has_tag(&pumpkin_data::tag::Block::MINECRAFT_BUTTONS) {
+            touched |= ButtonBlock::press(&world, &pos);
+        } else if block == &Block::LEVER && !LeverLikeProperties::from_state_id(state).powered {
+            LeverBlock::pull(&world, &pos);
+            touched = true;
+        } else if block.has_tag(&pumpkin_data::tag::Block::MINECRAFT_LIGHTNING_RODS)
+            && !LightningRodLikeProperties::from_state_id(state).powered
+        {
+            LightningRodBlock::trigger(&world, &pos);
+            touched = true;
+        }
+        changed += usize::from(touched);
+    }
+    changed
+}
 
 unsafe extern "C" fn compare_state(raw: WorldRef, pos: Pos, expected: u32, next: u32) -> bool {
     // SAFETY: the callback borrows the world for this call.

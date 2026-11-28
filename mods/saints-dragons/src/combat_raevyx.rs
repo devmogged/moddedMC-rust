@@ -1361,6 +1361,7 @@ fn beam_wires(world: World<'_>, mob: Entity<'_>, start: [f64; 3], end: [f64; 3],
             }
         }
     }
+    world.lightning_interact(&hits);
     mobs.power_beam_wires(world, mob, &hits);
 }
 

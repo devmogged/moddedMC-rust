@@ -213,14 +213,13 @@ pub(crate) fn ignivorus_impact(world: World<'_>, position: [f64; 3], scale: f32)
             }
             for dy in (-radius..=radius).rev() {
                 let pos = offset(center, dx, dy, dz);
-                // shortcut: top-face sturdy is a conservative substitute for BlockState.isSolid.
                 if block(world, pos).is_some_and(is_air)
-                    && world.face_sturdy(offset(pos, 0, -1, 0), 1)
+                    && world.block_solid(offset(pos, 0, -1, 0)) == Some(true)
                     && world.can_survive(pos, fire) == Some(true)
                 {
                     let chance = 1.0 - f64::from(dist_sq).sqrt() / f64::from(radius + 1) * 0.5;
                     if unit_random() < chance {
-                        ignite(world, pos, true);
+                        ignite(world, pos, false);
                     }
                     break;
                 }
