@@ -182,6 +182,11 @@ impl Mod for SaintsDragons {
         entities.require_extension(EntitiesExtension::IncomingDamage)?;
         entities.require_extension(EntitiesExtension::CollisionBox)?;
         entities.require_extension(EntitiesExtension::NativeMotion)?;
+        entities.require_extension(EntitiesExtension::ProjectileIdentity)?;
+        entities.require_extension(EntitiesExtension::DamageAccepted)?;
+        entities.require_extension(EntitiesExtension::DamageLoot)?;
+        entities.require_extension(EntitiesExtension::PreviousPosition)?;
+        entities.require_extension(EntitiesExtension::DamageObserved)?;
         if cfg!(feature = "original-assets") {
             entities.require_extension(EntitiesExtension::ScoreboardTags)?;
         }
@@ -331,6 +336,8 @@ impl Mod for SaintsDragons {
         ai.on_goal(ai::HANDLER)?;
         ai.replace_goals(registry, CINDERVANE)?;
         ai.on_hurt(registry, CINDERVANE, combat::hurt)?;
+        ENTITIES.get().ok_or(missing)?.on_damage_accepted(registry, CINDERVANE, combat::damage_accepted)?;
+        ENTITIES.get().ok_or(missing)?.on_damage_observed(registry, CINDERVANE, combat::damage_observed)?;
         MOBS.get()
             .ok_or(missing)?
             .on_death(registry, CINDERVANE, taming::death)?;

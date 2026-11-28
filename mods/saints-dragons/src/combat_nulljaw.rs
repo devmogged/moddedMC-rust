@@ -476,6 +476,25 @@ fn retaliate(world: World<'_>, mob: Entity<'_>, attacker: i32, at: Point) {
     }
 }
 
+/// Nulljaw.hurt alerts the pack synchronously after an accepted living attacker hit.
+pub fn damage_accepted(world: World<'_>, mob: Entity<'_>) {
+    let (Some(ai), Some(entities), Some(view)) = (MOB_AI.get(), ENTITIES.get(), mob.view()) else {
+        return;
+    };
+    let Some((attacker, _)) = ai.damage_source() else {
+        return;
+    };
+    if attacker < 0 || entities.with_entity(world, attacker, |e| {
+        e.view().is_some_and(|v| v.kind & moddedmc_api::entities::ENTITY_LIVING != 0)
+    }) != Some(true) {
+        return;
+    }
+    if let Some((_, timestamp)) = ai.last_hurt_by(mob) {
+        brain(mob.id(), |b| b.last_hurt = Some(timestamp));
+    }
+    retaliate(world, mob, attacker, view.position);
+}
+
 /// NulljawTargetingBehaviour: assigned targets, retaliation and visible shulkers.
 pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase != goal_phase::TICK {

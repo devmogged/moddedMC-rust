@@ -58,6 +58,11 @@ pub enum EntitiesExtension {
     IncomingDamage,
     CollisionBox,
     NativeMotion,
+    ProjectileIdentity,
+    DamageAccepted,
+    DamageLoot,
+    PreviousPosition,
+    DamageObserved,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -90,6 +95,35 @@ static TABLE: OnceLock<InterfacePrefix<abi::EntitiesV1>> = OnceLock::new();
 static INSIDE: OnceLock<Inside> = OnceLock::new();
 type ItemDestroyed = fn(World<'_>, &[u8], &str);
 static ITEM_DESTROYED: OnceLock<ItemDestroyed> = OnceLock::new();
+type DamageAccepted = fn(World<'_>, Entity<'_>, &str, f32, f32, f32);
+static DAMAGE_ACCEPTED: OnceLock<DamageAccepted> = OnceLock::new();
+type DamageObserved = fn(World<'_>, Entity<'_>, &str, f32);
+static DAMAGE_OBSERVED: OnceLock<DamageObserved> = OnceLock::new();
+
+unsafe extern "C" fn damage_observed(world: abi::WorldRef, entity: abi::EntityRef, kind: abi::Str, amount: f32) {
+    guard("damage observed", (), || {
+        if let (Some(world), Some(entity), Some(callback)) =
+            (World::borrowed(world), Entity::borrowed(entity), DAMAGE_OBSERVED.get())
+        {
+            // SAFETY: the host borrows the kind for this callback.
+            callback(world, entity, unsafe { kind.str() }, amount);
+        }
+    });
+}
+
+unsafe extern "C" fn damage_accepted(
+    world: abi::WorldRef, entity: abi::EntityRef, kind: abi::Str,
+    amount: f32, health: f32, absorbed: f32,
+) {
+    guard("damage accepted", (), || {
+        if let (Some(world), Some(entity), Some(callback)) =
+            (World::borrowed(world), Entity::borrowed(entity), DAMAGE_ACCEPTED.get())
+        {
+            // SAFETY: the host borrows the kind for this callback.
+            callback(world, entity, unsafe { kind.str() }, amount, health, absorbed);
+        }
+    });
+}
 
 unsafe extern "C" fn item_destroyed(world: abi::WorldRef, stack: abi::Str, cause: abi::Str) {
     guard("item destroyed", (), || {
@@ -131,6 +165,38 @@ unsafe extern "C" fn inside(world: abi::WorldRef, pos: Pos, state: u32, entity: 
 }
 
 impl Entities {
+    pub fn on_damage_observed(
+        self, reg: &mut Registry<'_>, kind: &str, callback: DamageObserved,
+    ) -> Result<(), RegistrationError> {
+        let api = self.0.upto(std::mem::offset_of!(abi::EntitiesV1, on_damage_observed))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let first = DAMAGE_OBSERVED.get_or_init(|| callback);
+        if !std::ptr::fn_addr_eq(*first, callback) {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: registration and kind are borrowed, table prefix checked.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_damage_observed).read())(
+                reg.reg, abi::Str::new(kind.as_bytes()), damage_observed)
+        })
+    }
+
+    pub fn on_damage_accepted(
+        self, reg: &mut Registry<'_>, kind: &str, callback: DamageAccepted,
+    ) -> Result<(), RegistrationError> {
+        let api = self.0.upto(std::mem::offset_of!(abi::EntitiesV1, on_damage_accepted))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let first = DAMAGE_ACCEPTED.get_or_init(|| callback);
+        if !std::ptr::fn_addr_eq(*first, callback) {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: registration and kind are borrowed, table prefix checked.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_damage_accepted).read())(
+                reg.reg, abi::Str::new(kind.as_bytes()), damage_accepted)
+        })
+    }
+
     pub fn on_item_destroyed(
         self,
         reg: &mut Registry<'_>,
@@ -302,6 +368,26 @@ impl Entities {
             EntitiesExtension::NativeMotion => (
                 std::mem::offset_of!(abi::EntitiesV1, navigation_state),
                 "moddedmc:entities.navigation_state",
+            ),
+            EntitiesExtension::ProjectileIdentity => (
+                std::mem::offset_of!(abi::EntitiesV1, is_projectile),
+                "moddedmc:entities.is_projectile",
+            ),
+            EntitiesExtension::DamageAccepted => (
+                std::mem::offset_of!(abi::EntitiesV1, on_damage_accepted),
+                "moddedmc:entities.on_damage_accepted",
+            ),
+            EntitiesExtension::DamageLoot => (
+                std::mem::offset_of!(abi::EntitiesV1, drop_damage_loot),
+                "moddedmc:entities.drop_damage_loot",
+            ),
+            EntitiesExtension::PreviousPosition => (
+                std::mem::offset_of!(abi::EntitiesV1, previous_position),
+                "moddedmc:entities.previous_position",
+            ),
+            EntitiesExtension::DamageObserved => (
+                std::mem::offset_of!(abi::EntitiesV1, on_damage_observed),
+                "moddedmc:entities.on_damage_observed",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -953,6 +1039,34 @@ impl<'a> Entity<'a> {
         (id >= 0).then_some(id)
     }
 
+    /// Whether this is a native projectile, including ownerless projectiles.
+    pub fn is_projectile(self) -> Option<bool> {
+        let api = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, is_projectile))?;
+        // SAFETY: the field is size checked and the handle is borrowed.
+        Some(unsafe { ((&raw const (*api).is_projectile).read())(self.raw) })
+    }
+
+    /// Roll a native entity loot table in the current damage context and drop its results.
+    /// Returns true only when at least one nonempty stack was dropped.
+    pub fn drop_damage_loot(self, table: &str, damage_type: &str) -> Option<bool> {
+        let api = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, drop_damage_loot))?;
+        // SAFETY: field size checked; entity and strings are borrowed during this call.
+        Some(unsafe {
+            ((&raw const (*api).drop_damage_loot).read())(
+                self.raw, abi::Str::new(table.as_bytes()), abi::Str::new(damage_type.as_bytes()),
+            )
+        })
+    }
+
+    /// Native position recorded at the start of the entity's last movement tick.
+    pub fn previous_position(self) -> Option<[f64; 3]> {
+        let api = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, previous_position))?;
+        let mut position = abi::Vec3::default();
+        // SAFETY: the field is size checked, entity borrowed, and output local.
+        unsafe { ((&raw const (*api).previous_position).read())(self.raw, &raw mut position) }
+            .then_some(position.0)
+    }
+
     /// Whether the entity is an attackable living target, or None on an older host.
     pub fn is_attackable(self) -> Option<bool> {
         let api = self
@@ -1272,6 +1386,7 @@ mod tests {
         assert_eq!(entity.ticks_frozen(), None);
         assert_eq!(entity.set_ticks_frozen(20), None);
         assert_eq!(entity.projectile_owner(), None);
+        assert_eq!(entity.is_projectile(), None);
         assert!(
             Entities(api)
                 .require_extension(EntitiesExtension::Projectiles)

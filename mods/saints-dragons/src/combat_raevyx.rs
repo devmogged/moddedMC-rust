@@ -101,6 +101,7 @@ struct State {
     dive_rider: Option<i32>,
     dive_sample_tick: u64,
     dive_sample_position: Option<[f64; 3]>,
+    dive_ring_cooldown: u8,
     storm_age: Option<i32>,
     storm_air: bool,
     storm_cooldown: i32,
@@ -156,6 +157,7 @@ impl Default for State {
             dive_rider: None,
             dive_sample_tick: 0,
             dive_sample_position: None,
+            dive_ring_cooldown: 0,
             storm_age: None,
             storm_air: false,
             storm_cooldown: 0,
@@ -1001,7 +1003,7 @@ fn tick_attack(
                 state.finish(!view.on_ground);
                 return;
             };
-            let from = beam_fallback(view.position, state.direction);
+            let from = beam_fallback(view);
             let aerial = !view.on_ground;
             let horizontal_gap = (target.position[0] - view.position[0])
                 .hypot(target.position[2] - view.position[2])
@@ -1482,16 +1484,16 @@ fn clipped_beam(world: World<'_>, mob: Entity<'_>, from: [f64; 3], dir: [f64; 3]
     endpoint(lo)
 }
 
-/// Raevyx.computeBeamStartFallback, with the combat aim as head rotation.
-fn beam_fallback(position: [f64; 3], dir: [f64; 3]) -> [f64; 3] {
-    let yaw = (-dir[0]).atan2(dir[2]);
-    let pitch = (-dir[1]).clamp(-1.0, 1.0).asin();
+/// Raevyx.computeBeamStartFallback: the actual current head rotation, not target aim.
+fn beam_fallback(view: EntityView) -> [f64; 3] {
+    let yaw = f64::from(view.head_yaw).to_radians();
+    let pitch = f64::from(view.pitch).to_radians();
     let (sin, cos) = pitch.sin_cos();
     let (u, f, r) = (47.26875 / 16.0, 98.75 / 16.0, -0.5 / 16.0);
     let up = u * cos - f * sin;
     let forward = u * sin + f * cos;
     flight::add(
-        position,
+        view.position,
         [
             r * yaw.cos() - forward * yaw.sin(),
             up,
@@ -1505,7 +1507,7 @@ fn rider_beam(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &State
         return;
     };
     let dir = state.direction;
-    let fallback = beam_fallback(view.position, dir);
+    let fallback = beam_fallback(view);
     let from = taming::owner(mob)
         .and_then(|owner| MOBS.get()?.rig_bone_position(mob, "beamBone", Some(&owner)))
         .filter(|point| distance(*point, fallback) <= 3.0)
@@ -1911,8 +1913,7 @@ fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'
     })
 }
 
-/// Tick energy and cooldowns even outside the combat goal. Rider diving is inferred from
-/// the stock client's downward movement; custom dive input is not exposed by the host.
+/// Tick energy and cooldowns even outside the combat goal.
 pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'static str> {
     let mut state = State::load(mob);
     let storm_clip = tick_storm(world, mob, &mut state);
@@ -2013,6 +2014,16 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
         .filter(|_| state.dive_sample_tick.checked_add(1) == Some(now))
         .map(|p| flight::offset(view.position, p));
     state.dive_sample_tick = now;
+    let diving = rider.is_some_and(|id| {
+        ENTITIES.get().is_some_and(|entities| {
+            entities.with_entity(world, id, |player| {
+                player.body().is_some_and(|b| b.input[2] > 0.01)
+                    && player.view().is_some_and(|v| v.pitch > 30.0)
+            }) == Some(true)
+        })
+    }) && state.flex_ticks == 0
+        && state.active != Some(Attack::Rend)
+        && storm_clip.is_none();
     let continuous = rider.is_some()
         && state.dive_rider == rider
         && movement.is_some()
@@ -2026,14 +2037,23 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
         state.dive_ticks = 0;
         state.dive_drop = 0.0;
         state.dive_peak = 0.0;
+        state.dive_ring_cooldown = 0;
     } else if continuous
         && !view.on_ground
-        && view.motion[1] < -0.25
+        && diving
         && let Some(delta) = movement.filter(|d| d[1] < 0.0)
     {
         state.dive_ticks += 1;
         state.dive_drop -= delta[1];
         state.dive_peak = state.dive_peak.max(flight::length_squared(delta).sqrt());
+        if state.dive_ticks >= 8 && state.dive_drop >= 12.0 && state.dive_peak >= 1.45 {
+            if state.dive_ring_cooldown == 0 {
+                crate::particles::dive_sonic_ring(world, mob, view, unit(delta));
+                state.dive_ring_cooldown = 3;
+            } else {
+                state.dive_ring_cooldown -= 1;
+            }
+        }
     } else {
         if rider.is_some()
             && state.dive_rider == rider
@@ -2046,6 +2066,7 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
         state.dive_ticks = 0;
         state.dive_drop = 0.0;
         state.dive_peak = 0.0;
+        state.dive_ring_cooldown = 0;
     }
     state.dive_rider = rider;
     let clip = storm_clip

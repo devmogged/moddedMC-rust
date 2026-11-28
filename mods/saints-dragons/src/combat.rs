@@ -9,7 +9,7 @@ use std::{
 
 use moddedmc_api::{
     content::World,
-    entities::{ENTITY_ALIVE, Entity, EntityChange, SET_BODY_YAW, SET_YAW},
+    entities::{ENTITY_ALIVE, ENTITY_LIVING, Entity, EntityChange, SET_BODY_YAW, SET_YAW},
     mob_ai::goal_phase,
 };
 
@@ -68,9 +68,10 @@ fn with_combat<T>(mob: Entity<'_>, f: impl FnOnce(&mut Combat) -> T) -> T {
 }
 
 pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -> bool {
-    if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:stegonaut") {
-        crate::senses::remember_stego_projectile(world, mob);
-    }
+    let kind = MOBS.get().and_then(|mobs| mobs.kind(mob));
+    let rider_hit = kind.is_some_and(is_dragon)
+        && current_rider_damage(world, mob)
+        && !damage_tag(damage_type, "minecraft:bypasses_invulnerability");
     // Forge's LivingHurtEvent awards this before damage is applied, for every dragon species.
     if crate::eggs::is_juvenile(mob)
         && let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get())
@@ -86,28 +87,38 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
     if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some(crate::mossback::KIND) {
         return crate::mossback::hurt(world, mob, damage_type, amount);
     }
-    // Ignivorus.hurt interrupts sleep before the taming hold intercepts damage.
-    if amount > 0.0
-        && MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:ignivorus")
-        && !IMMUNE.contains(&damage_type)
-    {
-        crate::roost::wake(mob, true, 600);
-    }
-    if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:raevyx")
-        && crate::combat_raevyx::immune(mob, damage_type)
-    {
+    if kind == Some("saintsdragons:raevyx") && crate::combat_raevyx::immune(mob, damage_type) {
         return false;
     }
-    if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:ignivorus")
-        && crate::combat_ignivorus::immune(mob, damage_type)
-    {
-        if let Some(mobs) = MOBS.get() {
+    if kind == Some("saintsdragons:ignivorus") && crate::combat_ignivorus::immune(mob, damage_type) {
+        if IMMUNE.contains(&damage_type) && let Some(mobs) = MOBS.get() {
             mobs.set_on_fire(mob, 0);
         }
         return false;
     }
     if species_source_immune(world, mob) {
         return false;
+    }
+    if kind == Some(crate::wild::VARASUCHUS) {
+        // Varasuchus.hurt intercepts before the native cooldown, armor and knockback.
+        if crate::combat_varasuchus::parry(world, mob) {
+            return false;
+        }
+        if damage_type == "minecraft:drown" || damage_tag(damage_type, "minecraft:is_drowning") {
+            let _ = mob.set_incoming_damage(amount * 0.5);
+        }
+    }
+    if crate::roost::sleep_clip(mob.id()).is_some() {
+        match kind {
+            Some("saintsdragons:ignivorus" | "saintsdragons:raevyx") => {
+                crate::roost::wake(mob, true, 200);
+            }
+            Some(crate::wild::VARASUCHUS) => crate::roost::wake(mob, false, 200),
+            Some(crate::CINDERVANE) if !IMMUNE.contains(&damage_type) => {
+                crate::roost::wake(mob, false, 200);
+            }
+            _ => {}
+        }
     }
     if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:stegonaut")
         && is_fall_damage(damage_type)
@@ -148,6 +159,10 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
     let Some(kind) = MOBS.get().and_then(|mobs| mobs.kind(mob)) else {
         return true;
     };
+    // DragonEntity.hurt rejects damage from a current rider or their projectile.
+    if rider_hit {
+        return false;
+    }
     if kind == crate::ivy::KIND && !crate::ivy::hurt(world, mob, damage_type, amount) {
         return false;
     }
@@ -163,16 +178,83 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
     {
         mobs.set_on_fire(mob, 0);
     }
-    if !immune && amount > 0.0 {
-        if kind == crate::wild::VARASUCHUS {
-            crate::roost::wake(mob, false, 200);
-        }
+    !immune
+}
+
+/// Projectile evidence precedes native invulnerability and cooldown checks.
+pub fn damage_observed(world: World<'_>, mob: Entity<'_>, damage_type: &str, _amount: f32) {
+    if let Some(kind) = MOBS.get().and_then(|mobs| mobs.kind(mob))
+        && is_dragon(kind)
+        && (!current_rider_damage(world, mob) || damage_tag(damage_type, "minecraft:bypasses_invulnerability"))
+    {
+        crate::senses::remember_incoming_projectile(world, mob, kind);
+    }
+}
+
+/// DragonEntity.hurt runs these reactions only after the native hit succeeds.
+pub fn damage_accepted(
+    world: World<'_>,
+    mob: Entity<'_>,
+    damage_type: &str,
+    amount: f32,
+    _health: f32,
+    _absorbed: f32,
+) {
+    let Some(kind) = MOBS.get().and_then(|mobs| mobs.kind(mob)) else {
+        return;
+    };
+    if kind == crate::mossback::KIND {
+        return;
+    }
+    if is_dragon(kind) {
+        crate::roost::wake(mob, false, 600);
+    }
+    if kind == "saintsdragons:nulljaw" {
+        crate::combat_nulljaw::damage_accepted(world, mob);
+    }
+    if amount > 0.0 && mob.flags() & ENTITY_ALIVE != 0 {
         crate::audio::hurt(world, mob, kind);
     }
-    if !immune {
-        crate::hunger::hit(world, mob);
+    if amount > 0.0 {
+        species_hit_loot(world, mob, kind, damage_type);
     }
-    !immune
+    crate::hunger::hit(world, mob);
+}
+
+static HIT_LOOT_COOLDOWN: Mutex<Option<HashMap<(usize, i32), u64>>> = Mutex::new(None);
+
+fn species_hit_loot(world: World<'_>, mob: Entity<'_>, kind: &str, damage_type: &str) {
+    let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) else {
+        return;
+    };
+    let Some((causing, direct)) = ai.damage_source() else {
+        return;
+    };
+    let table = match kind {
+        "saintsdragons:ignivorus" if causing >= 0 => {
+            "saintsdragons:gameplay/dragon_drops/ignivorus_hit"
+        }
+        "saintsdragons:volitans" if
+            entities.with_entity(world, causing, |e| e.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)) == Some(true)
+            || entities.with_entity(world, direct, |e| e.is_projectile() == Some(true)) == Some(true) => {
+            "saintsdragons:gameplay/dragon_drops/volitans_hit"
+        }
+        _ => return,
+    };
+    let now = moddedmc_api::tick_count();
+    let key = (world.id(), mob.id());
+    {
+        let mut guard = HIT_LOOT_COOLDOWN.lock().unwrap_or_else(PoisonError::into_inner);
+        let cooldowns = guard.get_or_insert_with(HashMap::new);
+        cooldowns.retain(|_, until| *until > now);
+        if cooldowns.contains_key(&key) {
+            return;
+        }
+    }
+    if mob.drop_damage_loot(table, damage_type) == Some(true) {
+        HIT_LOOT_COOLDOWN.lock().unwrap_or_else(PoisonError::into_inner)
+            .get_or_insert_with(HashMap::new).insert(key, now.saturating_add(30));
+    }
 }
 
 pub fn hurt_final(
@@ -187,15 +269,6 @@ pub fn hurt_final(
         Some(crate::ivy::KIND) => {
             crate::ivy::hurt_final(world, mob, damage_type, amount, lethal, absorption)
         }
-        Some(crate::wild::VARASUCHUS) => {
-            if crate::combat_varasuchus::parry(world, mob) {
-                0.0
-            } else if damage_type == "minecraft:drown" {
-                amount * 0.5
-            } else {
-                amount
-            }
-        }
         _ => amount,
     }
 }
@@ -205,6 +278,43 @@ fn is_fall_damage(damage_type: &str) -> bool {
         || crate::TAGS.get().is_some_and(|tags| {
             tags.contains("minecraft:damage_type", "minecraft:is_fall", damage_type)
         })
+}
+
+fn damage_tag(damage_type: &str, tag: &str) -> bool {
+    crate::TAGS.get().is_some_and(|tags| tags.contains("minecraft:damage_type", tag, damage_type))
+        || (tag == "minecraft:bypasses_invulnerability"
+            && matches!(damage_type, "minecraft:out_of_world" | "minecraft:generic_kill"))
+}
+
+fn is_dragon(kind: &str) -> bool {
+    matches!(kind, "saintsdragons:cindervane" | "saintsdragons:atroxiia" |
+        "saintsdragons:ignivorus" | "saintsdragons:raevyx" | "saintsdragons:volitans" |
+        "saintsdragons:stegonaut" | "saintsdragons:varasuchus" | "saintsdragons:nulljaw")
+}
+
+fn current_rider_damage(world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Some(ai), Some(entities), Some(mobs)) = (MOB_AI.get(), ENTITIES.get(), MOBS.get()) else {
+        return false;
+    };
+    let Some((causing, direct)) = ai.damage_source() else {
+        return false;
+    };
+    let passengers = mobs.passengers(mob);
+    if passengers.is_empty() {
+        return false;
+    }
+    let rider = |id| {
+        id >= 0
+            && (passengers.first() == Some(&id)
+                || entities.with_entity(world, id, |e| {
+                    e.view().is_some_and(|v| v.kind & moddedmc_api::entities::ENTITY_PLAYER != 0)
+                        && e.vehicle() == Some(mob.id())
+                }) == Some(true))
+    };
+    rider(causing)
+        || (direct >= 0 && entities.with_entity(world, direct, |e| {
+            e.is_projectile() == Some(true) && e.projectile_owner().is_some_and(rider)
+        }) == Some(true))
 }
 
 /// Nulljaw.hurt, Volitans.hurt and Stegonaut.isWildStegonautDamageAllowed.

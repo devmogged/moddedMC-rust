@@ -517,7 +517,12 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, air_supply), 520);
         assert_eq!(offset_of!(EntitiesV1, set_air_supply), 528);
         assert_eq!(offset_of!(EntitiesV1, navigation_state), 536);
-        assert_eq!(size_of::<EntitiesV1>(), 544);
+        assert_eq!(offset_of!(EntitiesV1, is_projectile), 544);
+        assert_eq!(offset_of!(EntitiesV1, on_damage_accepted), 552);
+        assert_eq!(offset_of!(EntitiesV1, drop_damage_loot), 560);
+        assert_eq!(offset_of!(EntitiesV1, previous_position), 568);
+        assert_eq!(offset_of!(EntitiesV1, on_damage_observed), 576);
+        assert_eq!(size_of::<EntitiesV1>(), 584);
         assert_eq!(offset_of!(PlayerFallState, movement), 8);
         assert_eq!(size_of::<PlayerFallState>(), 32);
         assert_eq!(offset_of!(InteractionV1, on_vanilla_use_on_block), 104);
@@ -1276,6 +1281,16 @@ pub struct EntitiesV1 {
     pub set_air_supply: unsafe extern "C" fn(EntityRef, i32) -> bool,
     /// Snapshot the mob's native path navigation state.
     pub navigation_state: unsafe extern "C" fn(EntityRef, *mut NavigationState) -> bool,
+    /// Identify native projectiles even when they have no loaded owner.
+    pub is_projectile: unsafe extern "C" fn(entity: EntityRef) -> bool,
+    /// Register an observer for accepted living hits after native damage is applied.
+    pub on_damage_accepted:
+        unsafe extern "C" fn(reg: Reg, kind: Str, callback: DamageAcceptedFn) -> i32,
+    pub drop_damage_loot:
+        unsafe extern "C" fn(entity: EntityRef, table: Str, damage_type: Str) -> bool,
+    pub previous_position: unsafe extern "C" fn(entity: EntityRef, out: *mut Vec3) -> bool,
+    pub on_damage_observed:
+        unsafe extern "C" fn(reg: Reg, kind: Str, callback: DamageObservedFn) -> i32,
 }
 
 #[repr(C)]
@@ -1287,6 +1302,10 @@ pub struct NavigationState {
     pub stuck: bool,
     pub idle: bool,
 }
+
+/// Original hit amount after pre-hit overrides, health loss and absorbed damage.
+pub type DamageAcceptedFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32, f32, f32);
+pub type DamageObservedFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
 
 /// Saved stack NBT, and the damage-type registry key or "despawn".
 pub type ItemDestroyedFn = unsafe extern "C" fn(WorldRef, Str, Str);

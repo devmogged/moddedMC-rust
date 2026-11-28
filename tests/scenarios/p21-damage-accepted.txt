@@ -1,0 +1,24 @@
+# Rejected cooldown hits must not apply a second happiness penalty.
+mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+start
+botstart tester
+wait 3
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1025.5 100 1027.5
+cmd forceload add 1025 1025
+wait 3
+cmd fill 1013 99 1013 1037 99 1037 minecraft:stone
+cmd fill 1013 100 1013 1037 110 1037 minecraft:air
+cmd saintsdragons spawn varasuchus 1025 100 1025
+await 30 saintsdragons:varasuchus: spawned
+cmd data merge entity @e[nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] {NoAI:1b,Health:200f,Tags:["damage_timing_probe"]}
+cmd data modify entity @e[tag=damage_timing_probe,limit=1] data.moddedmc.state set value [B;1b,0b,0b,1b,2b,3b,4b,5b,6b,7b,8b,9b,10b,11b,12b,13b,14b,15b,16b,0b,0b,100b,0b,0b]
+cmd damage @e[tag=damage_timing_probe,limit=1] 10 minecraft:drown
+cmd damage @e[tag=damage_timing_probe,limit=1] 10 minecraft:drown
+await-cmd 5 following entity data: 195(?:\.0)?f && data get entity @e[tag=damage_timing_probe,limit=1] Health
+await-cmd 5 following entity data: 98b && data get entity @e[tag=damage_timing_probe,limit=1] data.moddedmc.state[21]
+reject (?i)panic|panicked
+bot quit
+stop

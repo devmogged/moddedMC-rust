@@ -661,6 +661,26 @@ Navigation returns a `NavigationState` with the native done, path_found,
 can_reach, stuck and idle booleans; an asynchronous request may be non-idle
 before a path exists. Invalid handles or unsupported entity types return false.
 
+`is_projectile` at offset 544 identifies a native projectile independently
+of its owner. Require `EntitiesExtension::ProjectileIdentity`.
+
+`on_damage_accepted` at offset 552 registers a non-vetoing per-mob
+observer after an accepted native living hit, including absorbed hits, with
+the pre-mitigation amount, health loss, absorbed amount and scoped damage
+source. Require `EntitiesExtension::DamageAccepted`.
+
+`drop_damage_loot` at offset 560 rolls a native entity loot table using the
+current scoped damage source, victim, position, damage type and attacker luck.
+Returns true only if a nonempty stack was dropped. Require
+`EntitiesExtension::DamageLoot`.
+
+`previous_position` at offset 568 reads the native last movement-tick
+position. Require `EntitiesExtension::PreviousPosition`.
+
+`on_damage_observed` at offset 576 registers a read-only attempted-hit
+observer before the native invulnerability and hurt-cooldown checks, with
+the original source scope. Require `EntitiesExtension::DamageObserved`.
+
 A mod may register one legacy menu kind and one managed menu kind together.
 Their callbacks are independent. The v1 action registration attaches to the
 most recently registered kind; register each action immediately after its kind.

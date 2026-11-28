@@ -35,6 +35,34 @@ fn unit_random() -> f64 {
     crate::ai::random(1_000_000) as f64 / 1_000_000.0
 }
 
+/// Stock-client representation of the released oriented 16-tick SonicRingData cue.
+pub fn dive_sonic_ring(world: World<'_>, mob: Entity<'_>, view: EntityView, direction: [f64; 3]) {
+    let (Some(effects), Some(body)) = (EFFECTS.get(), mob.body()) else {
+        return;
+    };
+    let width = body.max[0] - body.min[0];
+    let height = body.max[1] - body.min[1];
+    let origin = flight::add(
+        [view.position[0], view.position[1] + height * 0.52, view.position[2]],
+        direction.map(|d| d * (width * 0.6).max(1.6)),
+    );
+    let yaw = direction[0].atan2(direction[2]);
+    let pitch = (-direction[1]).asin();
+    let (sy, cy) = yaw.sin_cos();
+    let (sp, cp) = pitch.sin_cos();
+    let radius = (5.0 + unit_random() * 1.1) * 0.5;
+    for i in 0..24 {
+        let angle = std::f64::consts::TAU * f64::from(i) / 24.0;
+        let (s, c) = angle.sin_cos();
+        let offset = [
+            radius * (c * cy + s * sy * sp),
+            radius * s * cp,
+            radius * (-c * sy + s * cy * sp),
+        ];
+        effects.particles(world, "minecraft:cloud", flight::add(origin, offset), [0.0; 3], 0.0, 1);
+    }
+}
+
 /// RideableFlyingDragon.tickNearGroundFlightDust. The host has no custom dust
 /// texture or forced per-viewer delivery; cloud is a stock-client substitute.
 pub fn flight_dust(world: World<'_>, mob: Entity<'_>, view: EntityView) {
