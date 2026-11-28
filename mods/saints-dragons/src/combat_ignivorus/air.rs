@@ -62,7 +62,9 @@ pub(super) fn reset(mob: Entity<'_>) {
         .unwrap_or_else(PoisonError::into_inner)
         .as_mut()
     {
-        all.remove(&mob.id());
+        if all.remove(&mob.id()).is_some_and(|f| f.flying) {
+            shared::stop(mob);
+        }
     }
 }
 
@@ -158,6 +160,9 @@ impl Flight {
     fn steer(&mut self, world: World<'_>, mob: Entity<'_>, view: EntityView, aim: Option<Point>) {
         if let Some(ai) = MOB_AI.get() {
             ai.stop(mob);
+        }
+        if let Some(mobs) = MOBS.get() {
+            mobs.set_no_gravity(mob, true);
         }
         let Some(body) = mob.body() else { return };
         let Some(destination) = self.route else {
@@ -310,6 +315,9 @@ fn tick_flight(
         || s.attack
             .is_some_and(|a| !matches!(a, Attack::Breath | Attack::Fireball | Attack::Bite))
     {
+        if f.flying {
+            shared::stop(mob);
+        }
         f.flying = false;
         return Tick::Ground;
     }

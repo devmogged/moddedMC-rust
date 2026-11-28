@@ -19,6 +19,7 @@ pub(super) struct Course {
     next_chase: u64,
     was_busy: bool,
     last_seen: Option<air::Point>,
+    grounded_since: Option<u64>,
 }
 
 impl Course {
@@ -41,18 +42,13 @@ impl Course {
         abilities: &mut Abilities,
     ) -> bool {
         let wet = air::water(world, view.position);
-        let target_air = ENTITIES
+        let target_view = ENTITIES
             .get()
-            .and_then(|e| {
-                e.with_entity(world, id, |t| {
-                    t.view().is_some_and(|v| {
-                        air::target_airborne(world, v, 2.0) && air::target_high(world, view, v)
-                    })
-                })
-            })
-            .unwrap_or(false);
+            .and_then(|e| e.with_entity(world, id, |t| t.view()))
+            .flatten();
+        let target_air = target_view.is_some_and(|v| air::target_airborne(world, v, 2.0));
         let takeoff = view.on_ground
-            && target_air
+            && target_view.is_some_and(|v| air::target_high(world, view, v))
             && visible
             && !abilities.busy()
             && air::takeoff_clear(world, mob, view)
@@ -88,6 +84,20 @@ impl Course {
         if self.was_busy {
             self.was_busy = false;
             self.next_chase = now + 8;
+        }
+        if visible && !target_air && !air::water(world, feet) && !takeoff {
+            let since = *self.grounded_since.get_or_insert(now);
+            if now.saturating_sub(since) >= 30 {
+                let separation = mob
+                    .body()
+                    .map_or(5.0, |b| ((b.max[0] - b.min[0]) * 0.5 + 3.0).max(5.0));
+                if crate::landing::choose(world, mob, view, feet, separation).is_some() {
+                    air::land(world, mob, view, feet, 0.45);
+                    return true;
+                }
+            }
+        } else {
+            self.grounded_since = None;
         }
         if takeoff {
             air::steer(

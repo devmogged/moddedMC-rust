@@ -547,6 +547,20 @@ pub(crate) fn steer(
     speed: f64,
     turn: f32,
 ) -> bool {
+    steer_request(world, mob, view, dest, aim, speed, turn, true)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn steer_request(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    dest: Point,
+    aim: Point,
+    speed: f64,
+    turn: f32,
+    brake: bool,
+) -> bool {
     if let Some(ai) = MOB_AI.get() {
         ai.stop(mob);
     }
@@ -560,7 +574,7 @@ pub(crate) fn steer(
         view.motion,
         d,
         speed,
-        length(offset(waypoint, dest)) < 0.1,
+        brake && length(offset(waypoint, dest)) < 0.1,
         view.on_ground,
         !view.on_ground && d[1] < -7.0,
     );

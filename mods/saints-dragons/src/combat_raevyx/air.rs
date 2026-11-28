@@ -850,7 +850,11 @@ fn tick_course(
         } else {
             center
         };
-        if f::steer(world, mob, view, dest, aim, speed, 12.0) {
+        let brake = !matches!(
+            c.phase,
+            Phase::MeleeCommit | Phase::MeleeStrike | Phase::RoarPass | Phase::Breakaway
+        );
+        if f::steer_request(world, mob, view, dest, aim, speed, 12.0, brake) {
             c.blocked = 0;
         } else {
             c.blocked = c.blocked.saturating_add(1);
