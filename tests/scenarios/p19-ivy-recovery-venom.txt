@@ -380,8 +380,8 @@ wait 0.5
 bot expect slot 9 minecraft:milk_bucket 1
 wait 0.5
 expect expect inventory ok slot 9 milk_bucket 1
-bot expect slot 10 saintsdragons:arrow_of_venom 2
-await 5 expect inventory ok slot 10 .*arrow_of_venom 2
+bot expect slot 10 minecraft:arrow 2
+await 5 expect inventory ok slot 10 .*arrow 2
 bot inventory-close
 cmd data merge entity @e[tag=ivy_probe,limit=1] {NoAI:0b,Health:30f}
 # Milk removes harmful effects, not beneficial effects.
