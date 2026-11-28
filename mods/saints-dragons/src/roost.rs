@@ -25,6 +25,8 @@ struct Pressure {
     value: f32,
     age: i64,
     delay: i64,
+    #[serde(rename = "SleepCommandSnapshot", default, skip_serializing_if = "Option::is_none")]
+    command_snapshot: Option<i32>,
 }
 
 impl Pressure {
@@ -36,6 +38,7 @@ impl Pressure {
                 crate::ai::random(20_000) as f32 / 1000.0
             },
             age: 0,
+            command_snapshot: None,
             delay: if preferred {
                 60 + crate::ai::random(21) as i64
             } else {
@@ -263,13 +266,15 @@ struct OwnerSleep {
     waking: Option<u64>,
     seen: u64,
     exhaustion: bool,
+    command_snapshot: Option<i32>,
+    loop_lead: u64,
 }
 
 fn owner_durations(name: &str) -> Option<(u64, u64, u64, u64)> {
     Some(match name {
         "cindervane" => (33, 33, 33, 17),
         "raevyx" => (29, 50, 53, 20),
-        "ignivorus" => (38, 38, 38, 38),
+        "ignivorus" => (38, 38, 38, 0),
         "varasuchus" => (22, 42, 129, 22),
         "volitans" => (51, 51, 43, 26),
         "stegonaut" => (38, 38, 38, 38),
@@ -286,7 +291,7 @@ fn owner_clip(id: i32) -> Option<&'static str> {
         if now.saturating_sub(waking) < state.wake { "wake_up" } else { "sit_up" }
     } else if now.saturating_sub(state.since) < state.sit_down {
         "sit_down"
-    } else if now.saturating_sub(state.since) < state.sit_down + state.fall {
+    } else if now.saturating_sub(state.since) < state.sit_down + state.fall - state.loop_lead {
         "fall_asleep"
     } else {
         "sleep"
@@ -363,17 +368,25 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     let mut lock = OWNER_SLEEP.lock().unwrap_or_else(PoisonError::into_inner);
     let all = lock.get_or_insert_default();
     if can_sleep && wants_sleep && !all.contains_key(&mob.id()) {
+        let seated = wet || taming::order_name(mob) == "stay";
+        let snapshot = taming::sleep_lock_command(mob, name);
+        pressure.command_snapshot = snapshot;
+        if let Ok(nbt) = fastnbt::to_bytes(&pressure) {
+            mob.set_data(PRESSURE_DATA, &nbt);
+        }
         all.insert(
             mob.id(),
             OwnerSleep {
                 since: now,
-                sit_down: if wet || taming::order_name(mob) == "stay" { 0 } else { sit_down },
+                sit_down: if seated { 0 } else { sit_down },
                 fall,
                 wake,
-                sit_up: if wet || taming::order_name(mob) == "stay" { 0 } else { sit_up },
+                sit_up: if seated { 0 } else { sit_up },
                 waking: None,
                 seen: now,
                 exhaustion: !preferred && pressure.value >= CRITICAL_PRESSURE,
+                command_snapshot: snapshot,
+                loop_lead: if name == "varasuchus" { 3 } else { 0 },
             },
         );
     }
@@ -391,7 +404,11 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             .waking
             .is_some_and(|since| now.saturating_sub(since) >= state.wake + state.sit_up)
         {
+            if let Some(snapshot) = state.command_snapshot {
+                taming::sleep_unlock_command(mob, name, snapshot);
+            }
             all.remove(&mob.id());
+            pressure.command_snapshot = None;
             pressure.delay = 40 + crate::ai::random(21) as i64;
             if let Ok(nbt) = fastnbt::to_bytes(&pressure) {
                 mob.set_data(PRESSURE_DATA, &nbt);
@@ -458,8 +475,11 @@ struct Profile {
     territory: f64,
     return_radius: f64,
     sleep_radius: f64,
+    sit_down: u64,
     fall_asleep: u64,
     wake_up: u64,
+    sit_up: u64,
+    loop_lead: u64,
 }
 
 impl Profile {
@@ -469,15 +489,21 @@ impl Profile {
                 territory: 64.0,
                 return_radius: 48.0,
                 sleep_radius: 6.0,
+                sit_down: 38,
                 fall_asleep: 38,
                 wake_up: 38,
+                sit_up: 0,
+                loop_lead: 0,
             },
             "saintsdragons:varasuchus" => Self {
                 territory: 48.0,
                 return_radius: 32.0,
                 sleep_radius: 3.0,
+                sit_down: 22,
                 fall_asleep: 42,
                 wake_up: 129,
+                sit_up: 22,
+                loop_lead: 3,
             },
             _ => return None,
         })
@@ -509,12 +535,17 @@ impl Return {
     }
 
     fn clip(&self, now: u64) -> Option<&'static str> {
-        if self.waking_since.is_some() {
-            return Some("wake_up");
+        if let Some(since) = self.waking_since {
+            return Some(if now.saturating_sub(since) < self.profile.wake_up {
+                "wake_up"
+            } else {
+                "sit_up"
+            });
         }
         let elapsed = now.saturating_sub(self.sleep_since?);
         match elapsed {
-            _ if elapsed < self.profile.fall_asleep => Some("fall_asleep"),
+            _ if elapsed < self.profile.sit_down => Some("sit_down"),
+            _ if elapsed < self.profile.sit_down + self.profile.fall_asleep - self.profile.loop_lead => Some("fall_asleep"),
             _ => Some("sleep"),
         }
     }
@@ -568,6 +599,12 @@ pub fn wake(mob: Entity<'_>, immediate: bool, suppression: u64) {
         if let Some(all) = lock.as_mut() {
             if immediate {
                 all.remove(&mob.id());
+                if let Some(mut pressure) = Pressure::read(mob) {
+                    pressure.command_snapshot = None;
+                    if let Ok(nbt) = fastnbt::to_bytes(&pressure) {
+                        mob.set_data(PRESSURE_DATA, &nbt);
+                    }
+                }
             } else if let Some(state) = all.get_mut(&mob.id()) {
                 state.waking.get_or_insert(now);
             }
@@ -737,7 +774,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 }
             }
             if let Some(wake) = state.waking_since {
-                if now.saturating_sub(wake) < state.profile.wake_up {
+                if now.saturating_sub(wake) < state.profile.wake_up + state.profile.sit_up {
                     return true;
                 }
                 state.waking_since = None;
@@ -831,8 +868,11 @@ mod tests {
                 territory: 48.0,
                 return_radius: 32.0,
                 sleep_radius: 3.0,
+                sit_down: 22,
                 fall_asleep: 42,
                 wake_up: 129,
+                sit_up: 22,
+                loop_lead: 3,
             },
             seen: 0,
             next_path: 0,
@@ -842,14 +882,18 @@ mod tests {
         };
         assert_eq!(state.clip(159), None);
         state.sleep_since = Some(160);
-        assert_eq!(state.clip(160), Some("fall_asleep"));
+        assert_eq!(state.clip(160), Some("sit_down"));
+        assert_eq!(state.clip(181), Some("sit_down"));
+        assert_eq!(state.clip(182), Some("fall_asleep"));
         assert_eq!(state.clip(201), Some("fall_asleep"));
-        assert_eq!(state.clip(202), Some("sleep"));
+        assert_eq!(state.clip(220), Some("fall_asleep"));
+        assert_eq!(state.clip(221), Some("sleep"));
         state.wake(300, false);
         assert_eq!(state.clip(300), Some("wake_up"));
         state.wake(350, false);
         assert_eq!(state.waking_since, Some(300));
         assert_eq!(state.clip(428), Some("wake_up"));
+        assert_eq!(state.clip(429), Some("sit_up"));
         state.wake(429, true);
         assert_eq!(state.clip(429), None);
     }
@@ -860,6 +904,7 @@ mod tests {
             value: 65.0,
             age: 0,
             delay: 0,
+            command_snapshot: None,
         };
         assert!(p.ready(true, 100, 1.0));
         assert!(!p.ready(false, 100, 1.0));
