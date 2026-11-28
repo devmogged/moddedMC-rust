@@ -786,6 +786,174 @@ fn wrap(degrees: f64) -> f64 {
     (degrees + 180.0).rem_euclid(360.0) - 180.0
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum FlightMode {
+    Glide,
+    Flap,
+    Sprint,
+    #[default]
+    Idle,
+}
+
+#[derive(Default)]
+struct FlightEffort {
+    motion: Vec3,
+    effort: f64,
+    mode: FlightMode,
+    pending: FlightMode,
+    pending_ticks: u32,
+    cruise_ticks: u32,
+    flap_ticks: u32,
+}
+
+impl FlightEffort {
+    // DragonFlightEffort, with the IgnivorusStatProfile flight animation constants.
+    fn tick(
+        &mut self,
+        measured: Vec3,
+        cruise: f64,
+        requested: f64,
+        ridden: bool,
+        sprint: bool,
+        holding_dive: bool,
+        diving: bool,
+    ) {
+        let reference = cruise.max(0.1);
+        let previous = dot(self.motion, self.motion).sqrt();
+        self.motion =
+            std::array::from_fn(|i| self.motion[i] + (measured[i] - self.motion[i]) * 0.35);
+        let speed = dot(self.motion, self.motion).sqrt();
+        if diving {
+            self.effort *= 0.8;
+            self.mode = FlightMode::Glide;
+            self.pending = self.mode;
+            self.pending_ticks = 0;
+            self.cruise_ticks = 0;
+            self.flap_ticks = 0;
+            return;
+        }
+        let ratio = speed / reference;
+        let deficit = ((requested - speed) / reference).clamp(0.0, 1.0);
+        let acceleration = ((speed - previous) / (reference * 0.08)).clamp(0.0, 1.0);
+        let denominator = (reference * 0.35).max(speed * 0.65);
+        let climb = (self.motion[1] / denominator).clamp(0.0, 1.0);
+        let descent = (-self.motion[1] / denominator).clamp(0.0, 1.0);
+        let surplus = if requested > 0.0 {
+            ((speed - requested) / (reference * 0.5)).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let support = if holding_dive {
+            ((ratio - 0.45) / 0.55).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let powered_sprint = sprint && requested > 0.0;
+        let mut target: f64 = if requested <= 0.0 {
+            0.0
+        } else if powered_sprint {
+            0.90
+        } else {
+            0.14
+        };
+        target += 0.50 * deficit + 0.70 * climb;
+        if requested > 0.0 {
+            target += 0.25 * acceleration;
+        }
+        target =
+            target.clamp(0.0, 1.0) * (1.0 - 0.95 * descent) * (1.0 - 0.90 * surplus.max(support));
+        if powered_sprint {
+            target = target.max(0.90);
+        }
+        let hovering = if ridden {
+            requested <= 0.0
+        } else {
+            ratio
+                < if self.mode == FlightMode::Idle {
+                    0.20
+                } else {
+                    0.12
+                }
+        };
+        if requested > 0.0
+            && !powered_sprint
+            && !hovering
+            && !holding_dive
+            && descent < 0.15
+            && target < 0.50
+        {
+            if self.cruise_ticks < 100 {
+                self.cruise_ticks += 1;
+            } else {
+                if self.flap_ticks == 0 {
+                    self.flap_ticks = 54 + crate::ai::random(41) as u32;
+                }
+                self.flap_ticks -= 1;
+                if self.flap_ticks == 0 {
+                    self.cruise_ticks = 0;
+                }
+                target = target.max(0.50);
+            }
+        } else {
+            self.cruise_ticks = 0;
+            self.flap_ticks = 0;
+        }
+        if hovering {
+            target = target.max(0.80);
+        }
+        self.effort += (target - self.effort) * 0.20;
+        let next = if hovering {
+            FlightMode::Idle
+        } else if powered_sprint
+            || self.effort
+                >= if self.mode == FlightMode::Sprint {
+                    0.68
+                } else {
+                    0.80
+                }
+        {
+            FlightMode::Sprint
+        } else if self.effort
+            <= if self.mode == FlightMode::Glide {
+                0.22
+            } else {
+                0.18
+            }
+        {
+            FlightMode::Glide
+        } else {
+            FlightMode::Flap
+        };
+        if next == FlightMode::Idle || self.mode == FlightMode::Idle || next == self.mode {
+            self.mode = next;
+            self.pending = next;
+            self.pending_ticks = 0;
+        } else {
+            if self.pending != next {
+                self.pending = next;
+                self.pending_ticks = 0;
+            }
+            self.pending_ticks += 1;
+            if self.pending_ticks >= 15 {
+                self.mode = next;
+                self.pending_ticks = 0;
+            }
+        }
+    }
+
+    fn clip(&self, dive: f64) -> &'static str {
+        if dive >= 0.10 {
+            return "glide";
+        }
+        match self.mode {
+            FlightMode::Glide => "glide",
+            FlightMode::Flap => "flap",
+            FlightMode::Sprint => "sprint_flap",
+            FlightMode::Idle => "fly_idle",
+        }
+    }
+}
+
 #[derive(Default)]
 struct Steering {
     yaw: f64,
@@ -802,6 +970,8 @@ struct Steering {
     flap_weight: f64,
     sprint_weight: f64,
     idle_weight: f64,
+    effort: FlightEffort,
+    blend_active: bool,
     position: Vec3,
     breath_aim: Option<Vec3>,
     breath_blend: f64,
@@ -832,11 +1002,8 @@ impl Steering {
         };
         self.deviation += wrap(target - self.deviation) * 0.25;
         let flight_yaw = f64::from(view.yaw);
-        let velocity = if mounted {
-            std::array::from_fn(|i| view.position[i] - self.position[i])
-        } else {
-            view.motion
-        };
+        let measured: Vec3 = std::array::from_fn(|i| view.position[i] - self.position[i]);
+        let velocity = if mounted { measured } else { view.motion };
         self.position = view.position;
         let flying = !view.on_ground && !wet;
         if flying && collided {
@@ -871,7 +1038,7 @@ impl Steering {
             self.flight_pitch = 0.0;
             self.rider_pitch = 0.0;
             self.vertical_pitch = false;
-        } else if let Some(rider) = rider {
+        } else if let Some(rider) = rider.as_ref() {
             let vertical = rider.up != rider.down;
             let slow = vertical || self.vertical_pitch;
             let mut raw = if rider.moving || vertical {
@@ -928,19 +1095,73 @@ impl Steering {
             self.dive = 0.0;
         }
         if flying {
-            // The current Rust flight mode approximates Java's synchronized effort.
-            // Retain the outgoing forward blend underneath idle, as DragonFlightBlend does.
-            let active = matches!(base, "glide" | "flap" | "sprint_flap" | "fly_idle");
+            let active = !landing
+                && matches!(base, "glide" | "flap" | "sprint_flap" | "fly_idle")
+                && !rider
+                    .as_ref()
+                    .is_some_and(|r| r.near_terrain && (r.down || r.pitch > 30.0));
+            self.blend_active = active;
             let diving = self.dive >= 0.10;
-            let idle = active && !diving && base == "fly_idle";
+            let rider_moving =
+                rider.as_ref().is_some_and(|r| r.moving || r.up || r.down) && !reset_pitch;
+            let sprint =
+                rider.as_ref().is_some_and(|r| r.sprint) || (!mounted && base == "sprint_flap");
+            let cruise = if mounted { 0.35 * 3.95 } else { 0.35 * 2.25 };
+            let requested = if mounted {
+                if rider_moving {
+                    if sprint { 0.35 * 4.75 } else { cruise }
+                } else {
+                    0.0
+                }
+            } else {
+                // Autonomous controller's current commanded motion; the flight worker owns route intent.
+                dot(view.motion, view.motion).sqrt()
+            };
+            if active {
+                let measured = if dot(measured, measured) > (8.0_f64.max(cruise * 8.0)).powi(2) {
+                    ZERO
+                } else {
+                    measured
+                };
+                self.effort
+                    .tick(measured, cruise, requested, mounted, sprint, false, diving);
+            } else {
+                self.effort = FlightEffort::default();
+            }
+            let idle = active
+                && !diving
+                && if mounted {
+                    !rider_moving
+                } else {
+                    self.effort.mode == FlightMode::Idle
+                };
             if !idle {
-                let flap = active && !diving && base == "flap";
-                let sprint = active && !diving && base == "sprint_flap";
-                self.flap_weight += (f64::from(u8::from(flap)) - self.flap_weight) * 0.30;
-                self.sprint_weight += (f64::from(u8::from(sprint)) - self.sprint_weight) * 0.30;
+                let effort = if active && !diving {
+                    (self.effort.effort * 100.0).round() / 100.0
+                } else {
+                    0.0
+                };
+                let power = ((effort - 0.18) / (0.50 - 0.18)).clamp(0.0, 1.0);
+                let fast = ((effort - 0.50) / (0.90 - 0.50)).clamp(0.0, 1.0);
+                self.flap_weight += (power * (1.0 - fast) - self.flap_weight) * 0.30;
+                self.sprint_weight += (fast - self.sprint_weight) * 0.30;
             }
             self.idle_weight += (f64::from(u8::from(idle)) - self.idle_weight) * 0.11;
+            if self.flap_weight < 0.0001 {
+                self.flap_weight = 0.0;
+            }
+            if self.sprint_weight < 0.0001 {
+                self.sprint_weight = 0.0;
+            }
+            if self.idle_weight < 0.0001 {
+                self.idle_weight = 0.0;
+            }
+            if self.idle_weight > 0.9999 {
+                self.idle_weight = 1.0;
+            }
         } else {
+            self.effort = FlightEffort::default();
+            self.blend_active = false;
             self.flap_weight = 0.0;
             self.sprint_weight = 0.0;
             self.idle_weight = 0.0;
@@ -964,7 +1185,7 @@ impl Steering {
     }
 
     fn glide_weight(&self, base: &str) -> f64 {
-        if matches!(base, "glide" | "flap" | "sprint_flap" | "fly_idle") {
+        if self.blend_active && matches!(base, "glide" | "flap" | "sprint_flap" | "fly_idle") {
             (1.0 - self.flap_weight - self.sprint_weight).clamp(0.0, 1.0) * (1.0 - self.idle_weight)
         } else {
             1.0
@@ -978,6 +1199,7 @@ struct RiderPitch {
     forward: bool,
     up: bool,
     down: bool,
+    sprint: bool,
     near_terrain: bool,
 }
 
@@ -1103,10 +1325,11 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
     let id = world.id();
     let passengers = mobs.passengers(mob);
     let mounted = !passengers.is_empty();
-    let (locked, up, down, _, _) = crate::combat_ignivorus::rider_movement(mob, false);
+    let (locked, up, down, sprint, _) = crate::combat_ignivorus::rider_movement(mob, false);
     let rider = passengers.first().and_then(|id| {
         crate::ENTITIES.get()?.with_entity(world, *id, |rider| {
             let input = rider.body()?.input;
+            let keys = mobs.player_input(rider).unwrap_or_default();
             let pos = crate::flight::cell(view.position);
             let near_terrain = world
                 .surface_height(pos.x, pos.z, moddedmc_api::abi::heightmap::MOTION_BLOCKING)
@@ -1115,8 +1338,9 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
                 pitch: f64::from(rider.view()?.pitch),
                 moving: input[0].abs() > 0.01 || input[2].abs() > 0.01,
                 forward: input[2] > 0.01,
-                up,
+                up: up || keys & moddedmc_api::mobs::PLAYER_INPUT_JUMP != 0,
                 down,
+                sprint: sprint || keys & moddedmc_api::mobs::PLAYER_INPUT_SPRINT != 0,
                 near_terrain,
             })
         })?
@@ -1151,9 +1375,6 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
                 ..Steering::default()
             },
         });
-    if entry.base.0 != base || now < entry.seen {
-        entry.base = (base, now);
-    }
     let mut selected = [None; 5];
     if let Some(action) = action {
         selected[action_controller(action)] = Some(action);
@@ -1215,6 +1436,14 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
             mobs.movement_collided(mob).unwrap_or(false),
             base,
         );
+    }
+    let base = if entry.steering.blend_active {
+        entry.steering.effort.clip(entry.steering.dive)
+    } else {
+        base
+    };
+    if entry.base.0 != base || now < entry.seen {
+        entry.base = (base, now);
     }
     entry.seen = now;
     let age = |start| now.saturating_sub(start) as f64 / 20.0;
