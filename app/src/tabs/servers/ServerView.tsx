@@ -3,7 +3,7 @@ import { AlertCircle, ArrowUpCircle, Check, Copy, Link, Play, RotateCw, Square }
 import { api, minecraftAddress, type Device, type ServerInfo } from "~/api";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { errorText, usePoll } from "~/lib/hooks";
+import { errorText, sharedState, usePoll } from "~/lib/hooks";
 import { toast } from "~/lib/toast";
 import { cn } from "~/lib/utils";
 import { BackupsPanel } from "./BackupsPanel";
@@ -223,6 +223,9 @@ function CompanionChip() {
   );
 }
 
+// Setup outlives the server view, and sign-in or sign-out affects the whole device: one per device.
+const playitSetups = sharedState<Record<string, { server: string; step: string }>>({});
+
 /**
  * Gets this server a playit.gg address: signs in to playit if needed (the user approves moddedMC
  * in their browser), makes a tunnel to the server's port, and starts playit.
@@ -238,7 +241,11 @@ function PlayitButton({
   state: "signed-out" | "reconnect" | "no-tunnel" | "stopped";
   onDone: () => void;
 }) {
-  const [step, setStep] = useState<string | null>(null);
+  const setup = playitSetups.use()[device.id];
+  const setStep = (step: string | null) => {
+    const { [device.id]: _, ...others } = playitSetups.get();
+    playitSetups.set(step === null ? others : { ...others, [device.id]: { server: server.name, step } });
+  };
 
   const signIn = async () => {
     const { url } = await api.playitClaim(device.id);
@@ -256,6 +263,8 @@ function PlayitButton({
   };
 
   const go = async () => {
+    if (playitSetups.get()[device.id]) return;
+    setStep("Starting");
     try {
       if (state === "reconnect") await api.playitSignOut(device.id);
       if (state === "signed-out" || state === "reconnect") await signIn();
@@ -288,8 +297,8 @@ function PlayitButton({
   };
 
   return (
-    <Button size="xs" variant="outline" disabled={!!step} onClick={go}>
-      {step ??
+    <Button size="xs" variant="outline" disabled={!!setup} onClick={go}>
+      {(setup && (setup.server === server.name ? setup.step : `Setting up playit for ${setup.server}`)) ??
         (state === "reconnect"
           ? "Reconnect playit"
           : state === "stopped"

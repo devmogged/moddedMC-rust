@@ -8,7 +8,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "~/
 import { Input } from "~/components/ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { Skeleton } from "~/components/ui/skeleton";
-import { errorText, formatBytes, usePoll } from "~/lib/hooks";
+import { errorText, formatBytes, sharedState, usePoll } from "~/lib/hooks";
 import { toast } from "~/lib/toast";
 import { cn } from "~/lib/utils";
 import { addModFiles } from "./servers/ModsPanel";
@@ -220,19 +220,16 @@ export function ModsTab() {
   );
 }
 
+// A build outlives the tab: returning shows it still running, with its output.
+const builds = sharedState<{ building: string | null; log: { path: string; lines: string[] } | null }>({
+  building: null,
+  log: null,
+});
+let buildOutput: Promise<unknown> | null = null;
+
 function PacksSection() {
   const packs = usePoll(api.packs, 30_000, []);
-  const [log, setLog] = useState<{ path: string; lines: string[] } | null>(null);
-  const [building, setBuilding] = useState<string | null>(null);
-
-  useEffect(() => {
-    const off = api.onPackBuild((e) =>
-      setLog((l) => (l && l.path === e.path ? { ...l, lines: [...l.lines.slice(-300), e.line] } : l)),
-    );
-    return () => {
-      off.then((f) => f());
-    };
-  }, []);
+  const { log, building } = builds.use();
 
   const add = async () => {
     const path = await api.pickPackFile();
@@ -246,8 +243,14 @@ function PacksSection() {
   };
 
   const build = async (pack: Pack, target: string) => {
-    setBuilding(`${pack.path}/${target}`);
-    setLog({ path: pack.path, lines: [] });
+    if (builds.get().building) return;
+    buildOutput ??= api.onPackBuild((e) => {
+      const { log } = builds.get();
+      if (log?.path === e.path) {
+        builds.set({ ...builds.get(), log: { ...log, lines: [...log.lines.slice(-300), e.line] } });
+      }
+    });
+    builds.set({ building: `${pack.path}/${target}`, log: { path: pack.path, lines: [] } });
     try {
       const out = await api.buildPack(pack.path, target);
       toast(`Built ${pack.name} for ${target}: ${out}`);
@@ -255,7 +258,7 @@ function PacksSection() {
     } catch (err) {
       toast(errorText(err), "error");
     } finally {
-      setBuilding(null);
+      builds.set({ ...builds.get(), building: null });
     }
   };
 
