@@ -23,7 +23,7 @@ pub struct Build {
 }
 
 /// Reads a build folder: `pack.lock`, `.build-key` and the pack server must be there.
-fn read_build(dir: &Path) -> Result<Build, String> {
+pub(crate) fn read_build(dir: &Path) -> Result<Build, String> {
     let not_a_build = || format!("{} isn't a pack build folder.", dir.display());
     let lock = std::fs::read_to_string(dir.join("pack.lock")).map_err(|_| not_a_build())?;
     let lock: toml::Table = lock.parse().map_err(|_| not_a_build())?;
@@ -39,6 +39,14 @@ fn read_build(dir: &Path) -> Result<Build, String> {
     let key: String = key.trim().chars().take(12).collect();
     if key.len() < 12 || !key.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err(not_a_build());
+    }
+    // The server binary has an .exe suffix only in Windows builds.
+    let server = format!("pack-{id}");
+    if ![server.clone(), format!("{server}.exe")]
+        .iter()
+        .any(|name| dir.join(name).is_file())
+    {
+        return Err(format!("{} has no {server} server binary.", dir.display()));
     }
     Ok(Build {
         id: format!("{id}-{key}"),
@@ -194,8 +202,14 @@ pub async fn put_mod(
         return Err("bad server or file name".into());
     }
     let (endpoint, name) = agent::endpoint(store, tunnels, device).await?;
+    // Each segment is percent-encoded once, so a literal "%20" in a file name stays literal.
+    let mut url = reqwest::Url::parse(&format!("http://{endpoint}/")).map_err(|e| e.to_string())?;
+    url.path_segments_mut()
+        .map_err(|()| "bad device endpoint".to_string())?
+        .pop_if_empty()
+        .extend(["v1", "servers", server, "mods", file]);
     let response = agent::http()
-        .put(format!("http://{endpoint}/v1/servers/{server}/mods/{file}"))
+        .put(url)
         .timeout(Duration::from_secs(120))
         .body(bytes)
         .send()
@@ -211,6 +225,20 @@ pub async fn put_mod(
 mod tests {
     use super::*;
     use std::io::Read;
+
+    #[test]
+    fn a_build_needs_its_server_binary() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("pack.lock"),
+            "[pack]\nid = \"example\"\nversion = \"1\"\n",
+        )
+        .unwrap();
+        fs::write(dir.path().join(".build-key"), "0123456789abcdef").unwrap();
+        assert!(read_build(dir.path()).is_err_and(|e| e.contains("pack-example")));
+        fs::write(dir.path().join("pack-example"), b"elf").unwrap();
+        assert_eq!(read_build(dir.path()).unwrap().id, "example-0123456789ab");
+    }
 
     #[test]
     fn archives_regular_nested_files_and_skips_hidden_entries() {

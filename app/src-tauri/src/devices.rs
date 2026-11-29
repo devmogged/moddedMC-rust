@@ -38,12 +38,21 @@ impl From<&Device> for SshTarget {
     }
 }
 
+/// `host:port`, with an IPv6 literal in brackets so the port stays separate.
+fn host_port(host: &str, port: u16) -> String {
+    if host.parse::<std::net::Ipv6Addr>().is_ok() {
+        format!("[{host}]:{port}")
+    } else {
+        format!("{host}:{port}")
+    }
+}
+
 impl Tunnels {
     /// The `host:port` that reaches this device's agent from here.
     pub async fn endpoint(&self, device: &Device) -> Result<String, String> {
         match device.route {
             Route::Local => Ok(format!("127.0.0.1:{}", device.port)),
-            Route::Tailscale => Ok(format!("{}:{}", device.host, device.port)),
+            Route::Tailscale => Ok(host_port(&device.host, device.port)),
             Route::Ssh => self
                 .ssh(device)
                 .await
@@ -191,5 +200,18 @@ mod tests {
         device.host = "user@first".into();
         device.port += 1;
         assert!(target != SshTarget::from(&device));
+    }
+
+    #[test]
+    fn ipv6_hosts_are_bracketed() {
+        assert_eq!(
+            host_port("fd7a:115c:a1e0::1", 25599),
+            "[fd7a:115c:a1e0::1]:25599"
+        );
+        assert_eq!(host_port("100.64.0.1", 25599), "100.64.0.1:25599");
+        assert_eq!(
+            host_port("pi.tail-net.ts.net", 25599),
+            "pi.tail-net.ts.net:25599"
+        );
     }
 }

@@ -104,7 +104,7 @@ fn read_pack(path: &str) -> Pack {
         for (name, triple) in targets {
             let dir = out.as_ref().map(|o| o.join(name));
             let built = dir
-                .filter(|d| d.join("pack.lock").exists() && d.join(".build-key").exists())
+                .filter(|d| crate::deploy::read_build(d).is_ok())
                 .map(|d| d.to_string_lossy().into_owned());
             pack.targets.push(PackTarget {
                 name: name.clone(),
