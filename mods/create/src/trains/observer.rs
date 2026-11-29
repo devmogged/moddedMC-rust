@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     belt_inventory::TransportedItemStack,
+    display_model::ModelDisplay,
     filtering::{self, Filter},
 };
 
@@ -219,6 +220,7 @@ struct LoadedObserver {
     binding: Binding,
     point: TrackObserver,
     preview: Option<TransportedItemStack>,
+    overlay: ModelDisplay,
 }
 
 impl TrackObserver {
@@ -232,6 +234,39 @@ impl TrackObserver {
 }
 
 impl LoadedObserver {
+    fn show_overlay(&mut self, world: World<'_>) {
+        let target = &self.binding.target;
+        let direction = if target.front { -1.0 } else { 1.0 };
+        let axis = self.binding.axis();
+        let diff = axis.scale(direction);
+        let yaw = diff.x.atan2(diff.z);
+        let pitch = -diff.y.atan2(diff.x.hypot(diff.z));
+        let (sy, cy) = (yaw * 0.5).sin_cos();
+        let (sx, cx) = (pitch * 0.5).sin_cos();
+        let rotation = [cy * sx, sy * cx, -sy * sx, cy * cx].map(|axis| axis as f32);
+        let mut position = target.target.map(|axis| f64::from(axis) + 0.5);
+        if axis.y != 0.0 {
+            let (sin, cos) = pitch.sin_cos();
+            let local_y = 7.0 / 16.0;
+            let local_z = direction * 2.5 / 16.0;
+            let z = local_y * sin + local_z * cos;
+            position[0] += z * yaw.sin();
+            position[1] += local_y * cos - local_z * sin;
+            position[2] += z * yaw.cos();
+        }
+        self.overlay.show(
+            world,
+            "create:moddedmc/parts/track/observer_overlay",
+            &ItemDisplay {
+                position,
+                rotation,
+                scale: 1.0,
+                context: 0,
+                interpolation: 0,
+            },
+        );
+    }
+
     fn show_preview(&mut self, world: World<'_>, pos: Pos) {
         let sample = self.point.cargo_filter();
         let half = std::f32::consts::FRAC_1_SQRT_2;
@@ -253,7 +288,8 @@ impl LoadedObserver {
         );
     }
 
-    fn clear_preview(&mut self, world: World<'_>) {
+    fn clear_displays(&mut self, world: World<'_>) {
+        self.overlay.clear(world);
         if let Some(display) = self.preview.take() {
             crate::belt_inventory::remove_display(world, &display);
         }
@@ -287,7 +323,7 @@ impl ObserverRuntime {
             let position = event.position;
             if event.reason == content::UNLOADED {
                 if let Some(mut observer) = self.loaded.remove(&position) {
-                    observer.clear_preview(world);
+                    observer.clear_displays(world);
                     self.revision = None;
                 }
                 continue;
@@ -305,7 +341,7 @@ impl ObserverRuntime {
                     if event.reason == content::STATE_CHANGED {
                         observer.point.cargo_filter().drop_item(world, position);
                     }
-                    observer.clear_preview(world);
+                    observer.clear_displays(world);
                     self.revision = None;
                 }
                 continue;
@@ -326,6 +362,7 @@ impl ObserverRuntime {
                 binding,
                 point,
                 preview: None,
+                overlay: ModelDisplay::default(),
             })
         });
         if let Some(mut loaded) = loaded {
@@ -386,12 +423,14 @@ impl ObserverRuntime {
         }
         if self.revision != Some(revision) {
             self.edge_points.clear();
-            for (&position, observer) in &self.loaded {
+            for (&position, observer) in &mut self.loaded {
                 let Some((edge, distance)) =
                     targeting::locate(network, &observer.binding.target, observer.binding.axis())
                 else {
+                    observer.overlay.clear(world);
                     continue;
                 };
+                observer.show_overlay(world);
                 for (from, to, distance) in [
                     (&edge.from, &edge.to, distance),
                     (&edge.to, &edge.from, edge.length() - distance),

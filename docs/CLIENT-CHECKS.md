@@ -304,9 +304,9 @@ Pending until the combined server can start: compare released models/orientation
 
 ## Create Train Observer
 
-- Use a Train Observer item on a straight track and place it on a neighboring solid block. Park a train across the selected point. Expect the block to change to its powered model and light an adjacent Redstone Lamp.
+- Use a Train Observer item on a straight track and place it on a neighboring solid block. Expect the track marker to sit on the selected rail. Repeat on a slope and check that it follows the grade. Park a train across the selected point and expect the observer to change to its powered model and light an adjacent Redstone Lamp.
 - Carry iron ingots in a mounted chest. Put a Gold Ingot on the top filter slot and expect the lamp to go out. Replace the sample with an Iron Ingot and expect the lamp to light. Restart with the train docked and expect the sample and signal to return.
-- Drive clear of the selected rail. Expect the lamp to go out after a short pulse tail. Break the observer and check that its filter preview disappears. [Scenario](../tests/scenarios/create-train-observer.txt)
+- Drive clear of the selected rail. Expect the lamp to go out after a short pulse tail. Break the observer and expect the rail marker and filter preview to disappear. [Scenario](../tests/scenarios/create-train-observer.txt)
 
 ## Create Crafts & Additions 1.7.2 (issue #67)
 

@@ -18,6 +18,7 @@
   "arm/claw_base": "create:block/mechanical_arm/claw_base",
   "arm/upper_claw_grip": "create:block/mechanical_arm/upper_claw_grip",
   "arm/lower_claw_grip": "create:block/mechanical_arm/lower_claw_grip",
+  "track/observer_overlay": "create:block/track_overlay/observer",
   "bogey/small": "create:block/track/bogey/bogey_frame",
   "bogey/large": "create:block/track/bogey/bogey_drive",
   "deployer/pole": "create:block/deployer/pole",
