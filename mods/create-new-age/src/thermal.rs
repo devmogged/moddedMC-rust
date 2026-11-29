@@ -902,6 +902,14 @@ struct Loaded {
 }
 type WorldHeat = BTreeMap<(i32, i32, i32), Loaded>;
 static WORLDS: LazyLock<Mutex<HashMap<usize, WorldHeat>>> = LazyLock::new(Mutex::default);
+// Release HeatPipeBlock.getTicker captures massPipe, then increments modulo 20.
+// Share the allocation across worlds, rather than hashing block coordinates.
+static PIPE_PHASE: Mutex<u8> = Mutex::new(0);
+fn next_pipe_phase(counter: &mut u8) -> u8 {
+    let phase = *counter;
+    *counter = (phase + 1) % 20;
+    phase
+}
 fn key(pos: Pos) -> (i32, i32, i32) {
     (pos.x, pos.y, pos.z)
 }
@@ -1076,8 +1084,11 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
         if loaded.remove(&k).is_some_and(|l| l.drive.is_some()) {
             kinetics.remove(world, pos);
         }
-        let phase = ((i64::from(pos.x) * 31 + i64::from(pos.y) * 17 + i64::from(pos.z))
-            .rem_euclid(20)) as u8;
+        let phase = if matches!(me.kind, Kind::Pipe(_)) {
+            next_pipe_phase(&mut PIPE_PHASE.lock().unwrap_or_else(PoisonError::into_inner))
+        } else {
+            0
+        };
         loaded.insert(
             k,
             Loaded {
@@ -1132,6 +1143,14 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn released_pipe_phase_cycles_in_allocation_order() {
+        let mut counter = 0;
+        for index in 0..65 {
+            assert_eq!(next_pipe_phase(&mut counter), index % 20);
+        }
+        assert_eq!(counter, 5);
+    }
     #[test]
     fn release_thresholds_and_loss() {
         assert_eq!(heater_step(500.), (100., 3));
