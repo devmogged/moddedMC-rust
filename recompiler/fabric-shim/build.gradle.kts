@@ -10,15 +10,26 @@ repositories {
 
 val modJar = file(providers.gradleProperty("modJar").get())
 val entrypointsDir = layout.buildDirectory.dir("generated/entrypoints")
+val modIdFile = layout.buildDirectory.file("mod-id.txt")
 
 // TeaVM has no reflection, so the fabric.mod.json "main" entrypoints become plain constructor calls.
 val generateEntrypoints = tasks.register("generateEntrypoints") {
     inputs.file(modJar)
     outputs.dir(entrypointsDir)
+    outputs.file(modIdFile)
     doLast {
         val json = zipTree(modJar).matching { include("fabric.mod.json") }.singleFile.readText()
         val meta = groovy.json.JsonSlurper().parseText(json) as Map<*, *>
-        val main = ((meta["entrypoints"] as? Map<*, *>)?.get("main") as? List<*>).orEmpty()
+        // The id names output files, so it must match Fabric Loader's own id syntax.
+        val id = (meta["id"] as? String).orEmpty()
+        require(Regex("[a-z][a-z0-9_-]{1,63}").matches(id)) { "invalid mod id $id" }
+        val entrypoints = meta["entrypoints"] as? Map<*, *>
+        // Only "main" initializers run; anything that needs more would load with behavior missing.
+        require(meta["environment"] in listOf<Any?>(null, "*", "server")) { "$id is not a server mod" }
+        require((entrypoints?.get("server") as? List<*>).isNullOrEmpty()) { "$id: server entrypoints are unsupported" }
+        require((meta["mixins"] as? List<*>).isNullOrEmpty()) { "$id: mixins are unsupported" }
+        require((meta["jars"] as? List<*>).isNullOrEmpty()) { "$id: nested jars are unsupported" }
+        val main = (entrypoints?.get("main") as? List<*>).orEmpty()
         val calls = main.joinToString("\n") { entry ->
             val target = (if (entry is Map<*, *>) entry["value"] else entry) as String
             // shortcut: only class entrypoints; "Class::field" and adapters come when a mod in the corpus needs them.
@@ -28,7 +39,7 @@ val generateEntrypoints = tasks.register("generateEntrypoints") {
         val out = entrypointsDir.get().file("moddedmc/rt/Entrypoints.java").asFile
         out.parentFile.mkdirs()
         out.writeText("package moddedmc.rt;\n\nfinal class Entrypoints {\n    static void init() {\n$calls\n    }\n}\n")
-        file(layout.buildDirectory.file("mod-id.txt")).writeText(meta["id"] as String)
+        modIdFile.get().asFile.writeText(id)
     }
 }
 sourceSets.main { java.srcDir(entrypointsDir) }

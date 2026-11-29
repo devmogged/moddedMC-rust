@@ -38,6 +38,8 @@ try {
         if ($LASTEXITCODE) { throw "TeaVM failed ($LASTEXITCODE)" }
     } finally { Pop-Location }
     $id = (Get-Content (Join-Path $shim 'build\mod-id.txt') -Raw).Trim()
+    # The id names the object and DLL, so it must stay one plain file name.
+    if ($id -cnotmatch '^[a-z][a-z0-9_-]{1,63}$') { throw "invalid mod id '$id'" }
 
     # fabric-host owns the entry point and calls teavm_main once, so TeaVM's main is renamed.
     $obj = Join-Path $shim "build\$id.o"
@@ -62,6 +64,14 @@ try {
     } finally { Pop-Location }
     if (-not $OutFile) { $OutFile = Join-Path $OutDir "$id.dll" }
     New-Item -ItemType Directory -Force (Split-Path $OutFile) | Out-Null
-    Copy-Item -LiteralPath $libraries[0] -Destination $OutFile -Force
+    # The server treats any file at the cache path as a finished conversion, so it appears whole.
+    $OutFile = [IO.Path]::GetFullPath($OutFile)
+    $partial = "$OutFile.$PID.partial"
+    Copy-Item -LiteralPath $libraries[0] -Destination $partial -Force
+    if (Test-Path -LiteralPath $OutFile) {
+        [IO.File]::Replace($partial, $OutFile, [NullString]::Value)
+    } else {
+        [IO.File]::Move($partial, $OutFile)
+    }
     Write-Host "built $OutFile ($((Get-Item $OutFile).Length) bytes)"
 } finally { $lock.Dispose() }
