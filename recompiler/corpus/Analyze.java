@@ -1,10 +1,13 @@
 // Corpus report for the recompiler: which API each mod needs and how much of it we provide.
 //   java Analyze.java <top500.tsv> <jar dir> <out dir> <provided jar|dir>...
 // "Provided" = the fabric-shim classes, Brigadier, and TeaVM's class library (its
-// org/teavm/classlib/.../TFoo classes stand for java/.../Foo). A reference is covered when its
-// owner or one of the owner's provided supertypes declares the member.
+// org/teavm/classlib/.../TFoo classes stand for java/.../Foo): the converter's whole classpath
+// besides the mod jar. A reference is covered when JVM resolution finds an accessible member:
+// constructors on their own class, other members on the owner or its supertypes. References
+// through the mod's own classes resolve through their supertypes too.
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.classfile.AccessFlags;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
 import java.lang.classfile.FieldModel;
@@ -13,6 +16,7 @@ import java.lang.classfile.constantpool.ClassEntry;
 import java.lang.classfile.constantpool.MemberRefEntry;
 import java.lang.classfile.constantpool.PoolEntry;
 import java.lang.classfile.constantpool.Utf8Entry;
+import java.lang.reflect.AccessFlag;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -42,10 +46,12 @@ public class Analyze {
 
     static final class Mod {
         String rank, slug, file;
-        final Set<String> own = new HashSet<>();
+        final Map<String, Info> own = new HashMap<>();
         final Set<Ref> refs = new HashSet<>();
         int classes, mixinClasses, nestedJars;
         boolean mixinConfig, serverEntrypoint, mainEntrypoint, clientEntrypoint;
+        /** What build.gradle.kts generateEntrypoints rejects or cannot run: see loaderSupported. */
+        boolean nonServerEnvironment, unsupportedEntrypoint;
         final Map<String, Set<String>> missing = new TreeMap<>(); // category -> missing keys
         final Map<String, Integer> external = new TreeMap<>(); // category -> distinct refs
         String error;
@@ -117,12 +123,17 @@ public class Analyze {
         if (name == null) {
             return; // a TeaVM helper class that stands for nothing in the JDK
         }
+        // A mod lives in its own packages, so it can only link to public and protected members.
         Set<String> members = new HashSet<>();
         for (MethodModel m : cm.methods()) {
-            members.add(m.methodName().stringValue() + mapDescriptor(m.methodType().stringValue()));
+            if (linkable(m.flags())) {
+                members.add(m.methodName().stringValue() + mapDescriptor(m.methodType().stringValue()));
+            }
         }
         for (FieldModel f : cm.fields()) {
-            members.add(f.fieldName().stringValue() + ":" + mapDescriptor(f.fieldType().stringValue()));
+            if (linkable(f.flags())) {
+                members.add(f.fieldName().stringValue() + ":" + mapDescriptor(f.fieldType().stringValue()));
+            }
         }
         String superName = cm.superclass().map(c -> fromTeaVm(c.asInternalName())).orElse(null);
         List<String> interfaces = cm.interfaces().stream().map(c -> fromTeaVm(c.asInternalName())).toList();
@@ -130,6 +141,10 @@ public class Analyze {
             a.members().addAll(b.members());
             return a;
         });
+    }
+
+    static boolean linkable(AccessFlags flags) {
+        return flags.has(AccessFlag.PUBLIC) || flags.has(AccessFlag.PROTECTED);
     }
 
     /** org/teavm/classlib/java/util/THashMap -> java/util/HashMap; other names unchanged. */
@@ -161,6 +176,11 @@ public class Analyze {
         }
         if (ref.member().isEmpty()) {
             return provided.containsKey(ref.owner());
+        }
+        if (ref.member().startsWith("<init>(")) {
+            // Constructors are not inherited.
+            Info info = provided.get(ref.owner());
+            return info != null && info.members().contains(ref.member());
         }
         List<String> queue = new ArrayList<>(List.of(ref.owner()));
         Set<String> seen = new HashSet<>();
@@ -199,6 +219,12 @@ public class Analyze {
                     mod.mainEntrypoint = eps.contains("\"main\"");
                     mod.serverEntrypoint = eps.contains("\"server\"");
                     mod.clientEntrypoint = eps.contains("\"client\"");
+                    Matcher main = Pattern.compile("\"main\"\\s*:\\s*\\[(.*?)\\]", Pattern.DOTALL).matcher(eps);
+                    String mains = main.find() ? main.group(1) : "";
+                    // The converter calls each main class's constructor; method references and language adapters never run.
+                    mod.unsupportedEntrypoint = mains.contains("::") || mains.contains("\"adapter\"");
+                    Matcher env = Pattern.compile("\"environment\"\\s*:\\s*\"([^\"]*)\"").matcher(json);
+                    mod.nonServerEnvironment = env.find() && !List.of("*", "server").contains(env.group(1));
                 }
             }
         }
@@ -207,7 +233,12 @@ public class Analyze {
     static void readClass(Mod mod, byte[] bytes) {
         ClassModel cm = ClassFile.of().parse(bytes);
         mod.classes++;
-        mod.own.add(cm.thisClass().asInternalName());
+        Set<String> members = new HashSet<>();
+        cm.methods().forEach(m -> members.add(m.methodName().stringValue() + m.methodType().stringValue()));
+        cm.fields().forEach(f -> members.add(f.fieldName().stringValue() + ":" + f.fieldType().stringValue()));
+        mod.own.put(cm.thisClass().asInternalName(), new Info(
+                cm.superclass().map(ClassEntry::asInternalName).orElse(null),
+                cm.interfaces().stream().map(ClassEntry::asInternalName).toList(), members));
         boolean mixin = false;
         for (PoolEntry entry : cm.constantPool()) {
             if (entry instanceof MemberRefEntry ref) {
@@ -255,20 +286,64 @@ public class Analyze {
 
     static void classify(Mod mod) {
         for (Ref ref : mod.refs) {
-            if (mod.own.contains(ref.owner())) {
-                continue;
+            List<String> owners = List.of(ref.owner());
+            if (mod.own.containsKey(ref.owner())) {
+                if (ref.member().isEmpty()) {
+                    continue;
+                }
+                owners = inheritedFrom(mod, ref);
+                if (owners.isEmpty()) {
+                    continue; // declared by the mod itself
+                }
             }
-            String cat = category(ref.owner());
+            Ref first = new Ref(owners.getFirst(), ref.member());
+            String cat = category(first.owner());
             mod.external.merge(cat, 1, Integer::sum);
-            // Libraries are compiled from their real jars, not shimmed; other mods are dependencies.
-            if (!cat.equals("lib") && !cat.equals("other") && !covered(ref)) {
-                mod.missing.computeIfAbsent(cat, k -> new java.util.TreeSet<>()).add(ref.key());
+            // Other mods are dependencies; libraries must come from the converter's classpath like the rest.
+            if (!cat.equals("other") && owners.stream().noneMatch(o -> covered(new Ref(o, ref.member())))) {
+                mod.missing.computeIfAbsent(cat, k -> new java.util.TreeSet<>()).add(first.key());
             }
         }
     }
 
+    /**
+     * The non-mod supertypes a member reference through a mod class can resolve to, superclass
+     * first, or none when one of the mod's classes declares it. Constructors are never inherited.
+     */
+    static List<String> inheritedFrom(Mod mod, Ref ref) {
+        if (ref.member().startsWith("<init>(")) {
+            return List.of();
+        }
+        List<String> external = new ArrayList<>();
+        List<String> queue = new ArrayList<>(List.of(ref.owner()));
+        Set<String> seen = new HashSet<>();
+        while (!queue.isEmpty()) {
+            String owner = queue.removeFirst();
+            if (owner == null || !seen.add(owner)) {
+                continue;
+            }
+            Info info = mod.own.get(owner);
+            if (info == null) {
+                external.add(owner);
+                continue;
+            }
+            if (info.members().contains(ref.member())) {
+                return List.of();
+            }
+            queue.add(info.superName());
+            queue.addAll(info.interfaces());
+        }
+        return external;
+    }
+
     static int missing(Mod mod, String cat) {
         return mod.missing.getOrDefault(cat, Set.of()).size();
+    }
+
+    /** Whether build.gradle.kts would convert the mod and run its initializers. */
+    static boolean loaderSupported(Mod mod) {
+        return mod.mainEntrypoint && !mod.serverEntrypoint && !mod.unsupportedEntrypoint
+                && !mod.nonServerEnvironment && mod.nestedJars == 0;
     }
 
     static boolean shimTarget(Mod mod) {
@@ -279,13 +354,14 @@ public class Analyze {
 
     static void writeTsv(List<Mod> mods, Path path) throws IOException {
         List<String> rows = new ArrayList<>();
-        rows.add("rank\tslug\tclasses\tnested_jars\tmixin_classes\tentrypoints\tmissing_minecraft\tmissing_fabric"
-                + "\tmissing_jdk\tmissing_mixin\tlib_refs\tother_mod_refs\terror");
+        rows.add("rank\tslug\tclasses\tnested_jars\tmixin_classes\tentrypoints\tloader_supported\tmissing_minecraft"
+                + "\tmissing_fabric\tmissing_jdk\tmissing_mixin\tmissing_lib\tlib_refs\tother_mod_refs\terror");
         for (Mod m : mods) {
             String eps = (m.mainEntrypoint ? "main " : "") + (m.serverEntrypoint ? "server " : "") + (m.clientEntrypoint ? "client" : "");
             rows.add(String.join("\t", m.rank, m.slug, "" + m.classes, "" + m.nestedJars, "" + m.mixinClasses,
-                    eps.trim(), "" + missing(m, "minecraft"), "" + missing(m, "fabric"), "" + missing(m, "jdk"),
-                    "" + missing(m, "mixin"), "" + m.external.getOrDefault("lib", 0),
+                    eps.trim(), "" + loaderSupported(m), "" + missing(m, "minecraft"), "" + missing(m, "fabric"),
+                    "" + missing(m, "jdk"), "" + missing(m, "mixin"), "" + missing(m, "lib"),
+                    "" + m.external.getOrDefault("lib", 0),
                     "" + m.external.getOrDefault("other", 0), m.error == null ? "" : m.error));
         }
         Files.write(path, rows, StandardCharsets.UTF_8);
@@ -299,9 +375,10 @@ public class Analyze {
         long mixinMods = ok.stream().filter(m -> m.mixinClasses > 0 || m.mixinConfig).count();
         long dependent = ok.stream().filter(m -> m.mixinClasses == 0 && !m.mixinConfig && m.external.getOrDefault("other", 0) > 0).count();
         long clientOnly = ok.stream().filter(m -> m.clientEntrypoint && !m.mainEntrypoint && !m.serverEntrypoint).count();
-        long ready = targets.stream().filter(m -> m.missing.isEmpty()).count();
+        List<Mod> loadable = targets.stream().filter(Analyze::loaderSupported).toList();
+        long ready = loadable.stream().filter(m -> m.missing.isEmpty()).count();
 
-        // How many target mods reference each missing member (minecraft, fabric, jdk, mixin).
+        // How many target mods reference each missing member (minecraft, fabric, jdk, mixin, lib).
         Map<String, Integer> demand = new HashMap<>();
         for (Mod m : targets) {
             m.missing.values().forEach(keys -> keys.forEach(k -> demand.merge(k, 1, Integer::sum)));
@@ -314,8 +391,9 @@ public class Analyze {
         for (int i = 0; i < ranked.size(); i++) {
             order.put(ranked.get(i).getKey(), i + 1);
         }
+        // Implementing members never unlocks a mod the converter cannot load.
         List<Integer> unlockAt = new ArrayList<>();
-        for (Mod m : targets) {
+        for (Mod m : loadable) {
             int need = 0;
             for (Set<String> keys : m.missing.values()) {
                 for (String k : keys) {
@@ -338,11 +416,13 @@ public class Analyze {
         md.append("| use Mixin (need bytecode patching of Minecraft, not a shim) | ").append(mixinMods).append(" |\n");
         md.append("| no Mixin, but call into another mod | ").append(dependent).append(" |\n");
         md.append("| no Mixin, self-contained: the shim's target | ").append(targets.size()).append(" |\n");
+        md.append("| ... of which need loader features the converter lacks (entrypoints other than main classes, nested jars, a non-server environment) | ")
+                .append(targets.size() - loadable.size()).append(" |\n");
         md.append("| ... of which fully covered today | ").append(ready).append(" |\n");
         md.append("| client entrypoint only | ").append(clientOnly).append(" |\n\n");
 
         md.append("## Coverage curve (shim targets)\n\n");
-        md.append("Members (Minecraft, Fabric, JDK-in-TeaVM, Mixin runtime) still missing, implemented in demand order.\n\n");
+        md.append("Members (Minecraft, Fabric, JDK-in-TeaVM, Mixin runtime, libraries) still missing, implemented in demand order.\n\n");
         md.append("| implement this many members | mods fully covered |\n|---|---|\n");
         for (int n : new int[] {0, 25, 50, 100, 250, 500, 1000, 2500, 5000}) {
             if (n > ranked.size() && n != 0) {
@@ -351,7 +431,8 @@ public class Analyze {
             long count = unlockAt.stream().filter(u -> u <= n).count();
             md.append("| ").append(n).append(" | ").append(count).append(" (").append(pct(count, targets.size())).append(") |\n");
         }
-        md.append("| ").append(ranked.size()).append(" (all) | ").append(targets.size()).append(" |\n\n");
+        md.append("| ").append(ranked.size()).append(" (all) | ").append(loadable.size()).append(" (")
+                .append(pct(loadable.size(), targets.size())).append(") |\n\n");
 
         md.append("## Most-needed missing members (top 60, by number of shim-target mods)\n\n");
         md.append("| mods | member |\n|---|---|\n");
