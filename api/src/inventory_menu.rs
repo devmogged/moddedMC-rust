@@ -205,8 +205,9 @@ impl Cursor {
     /// Call after each open; a reopened view starts with none.
     pub fn accept(self, player: &Player<'_>, kind: MenuKind, inventory: u64, slots: u64) -> bool {
         // SAFETY: the checked table and borrowed player are live for this call.
-        self.table()
-            .is_some_and(|api| unsafe { ((*api).accept_cursor)(player.raw, kind.0, inventory, slots) })
+        self.table().is_some_and(|api| unsafe {
+            ((*api).accept_cursor)(player.raw, kind.0, inventory, slots)
+        })
     }
 
     /// The saved cursor stack, empty bytes for an empty cursor, or None without an open view.
