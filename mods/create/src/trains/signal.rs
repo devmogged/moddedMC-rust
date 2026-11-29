@@ -141,7 +141,7 @@ fn same_track(a: &Selection, b: &Selection) -> bool {
 
 pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>, content: Content) -> UseResult {
     match targeting::use_target(context, content, |world, selection| {
-        !station::claimed(world, selection)
+        !station::claimed(world, selection) && !super::observer::claimed(world, content, selection)
     }) {
         TargetUse::Handled(result) => result,
         TargetUse::Place(selection, clicked) => {
@@ -170,7 +170,7 @@ fn place(
     ) else {
         return UseResult::Fail;
     };
-    if station::claimed(world, &selection) {
+    if station::claimed(world, &selection) || super::observer::claimed(world, content, &selection) {
         return UseResult::Fail;
     }
     let Some((shape, _)) = state_at(world, pos(selection.target))

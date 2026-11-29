@@ -2,7 +2,7 @@
 
 use std::{
     collections::{HashMap, HashSet},
-    sync::OnceLock,
+    sync::{Mutex, OnceLock, PoisonError},
 };
 
 use fastnbt::{IntArray, Value};
@@ -10,6 +10,7 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, BlockMaterial, Content, ContentEvent, State, World},
     interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
+    saved_data::{Key, SavedData},
     stacks::ItemDisplay,
 };
 use serde::{Deserialize, Serialize};
@@ -26,17 +27,24 @@ use super::{
     math::Vec3,
     runtime,
     save::RailwayData,
-    targeting::{self, Selection, TargetUse, pos, state_at},
+    signal, station,
+    targeting::{self, Selection, TargetUse, coords, pos, state_at},
 };
 
 pub(crate) const ID: &str = "create:track_observer";
 const PROPERTIES: [&str; 2] = ["powered=false", "powered=true"];
 static STATES: OnceLock<[Option<u32>; 2]> = OnceLock::new();
+static SAVE: OnceLock<(SavedData, Key)> = OnceLock::new();
+static CLAIM_WRITE: Mutex<()> = Mutex::new(());
 
 pub(super) fn register(
     content: Content,
     registry: &mut Registry<'_>,
+    saved: SavedData,
 ) -> Result<(), RegistrationError> {
+    let key = saved.register(registry, "create_train_observers")?;
+    SAVE.set((saved, key))
+        .map_err(|_| RegistrationError::DuplicateId)?;
     content.add_block(
         registry,
         &Block {
@@ -102,11 +110,102 @@ impl Binding {
     }
 }
 
+#[derive(Deserialize, Serialize)]
+struct Claim {
+    position: [i32; 3],
+    track: Selection,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+struct Claims {
+    entries: Vec<Claim>,
+}
+
+fn claims(world: World<'_>) -> Option<Claims> {
+    let &(save, key) = SAVE.get()?;
+    match save.read(&world, key) {
+        Some(bytes) => fastnbt::from_bytes(&bytes).ok(),
+        None => Some(Claims::default()),
+    }
+}
+
+fn write_claims(world: World<'_>, claims: &Claims) -> bool {
+    let (Some(&(save, key)), Ok(bytes)) = (SAVE.get(), fastnbt::to_bytes(claims)) else {
+        return false;
+    };
+    save.write(&world, key, &bytes)
+}
+
+fn same_track(left: &Selection, right: &Selection) -> bool {
+    left.dimension == right.dimension && left.target == right.target
+}
+
+pub(super) fn claimed(world: World<'_>, content: Content, target: &Selection) -> bool {
+    claims(world).is_none_or(|claims| {
+        claims.entries.iter().any(|claim| {
+            same_track(&claim.track, target)
+                && state_at(world, pos(claim.position))
+                    .is_none_or(|state| powered(content, state).is_some())
+        })
+    })
+}
+
+fn record_claim(world: World<'_>, content: Content, position: Pos, target: &Selection) -> bool {
+    let _guard = CLAIM_WRITE.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(mut claims) = claims(world) else {
+        return false;
+    };
+    let position = coords(position);
+    for claim in &claims.entries {
+        if same_track(&claim.track, target) {
+            if claim.position == position {
+                return true;
+            }
+            if state_at(world, pos(claim.position))
+                .is_none_or(|state| powered(content, state).is_some())
+            {
+                return false;
+            }
+        }
+    }
+    claims.entries.retain(|claim| {
+        !(same_track(&claim.track, target)
+            || (claim.track.dimension == target.dimension && claim.position == position))
+    });
+    claims.entries.push(Claim {
+        position,
+        track: target.clone(),
+    });
+    write_claims(world, &claims)
+}
+
+fn forget_claims(world: World<'_>, removed: &HashSet<[i32; 3]>) {
+    let _guard = CLAIM_WRITE.lock().unwrap_or_else(PoisonError::into_inner);
+    let (Some(dimension), Some(mut claims)) = (world.dimension_id(), claims(world)) else {
+        return;
+    };
+    let count = claims.entries.len();
+    claims
+        .entries
+        .retain(|claim| claim.track.dimension != dimension || !removed.contains(&claim.position));
+    if claims.entries.len() != count && !write_claims(world, &claims) {
+        moddedmc_api::warn("Could not update Train Observer rail attachments");
+    }
+}
+
 pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>, content: Content) -> UseResult {
-    match targeting::use_target(context, content, |_, _| true) {
+    let available = |world: World<'_>, target: &Selection| {
+        !station::claimed(world, target)
+            && !signal::claimed(world, target)
+            && !claimed(world, content, target)
+    };
+    match targeting::use_target(context, content, available) {
         TargetUse::Handled(result) => result,
-        TargetUse::Place(target, clicked) => {
+        TargetUse::Place(target, clicked) => crate::with_world(context.world, |_| {
             let world = context.world;
+            if !available(world, &target) {
+                return UseResult::Fail;
+            }
             let Some((position, previous, offsets)) =
                 targeting::placement(context, content, &target, clicked)
             else {
@@ -125,9 +224,9 @@ pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>, content: Content) -> Us
                 axis: [axis.x as i8, axis.y as i8, axis.z as i8],
             };
             targeting::place_block(context, &target, (position, previous, offsets), off, || {
-                bind(world, position, &binding)
+                bind(world, position, &binding) && record_claim(world, content, position, &target)
             })
-        }
+        }),
     }
 }
 
@@ -306,7 +405,7 @@ pub(crate) fn use_block(context: &mut UseBlock<'_>, content: Content) -> Option<
         return None;
     }
     Some(crate::with_world(context.world, |kinetics| {
-        kinetics.train_runtime.use_observer_filter(context)
+        kinetics.train_runtime.use_observer_filter(context, content)
     }))
 }
 
@@ -319,6 +418,7 @@ pub(super) struct ObserverRuntime {
 
 impl ObserverRuntime {
     pub(super) fn sync(&mut self, world: World<'_>, content: Content, events: &[ContentEvent]) {
+        let mut removed = HashSet::new();
         for event in events {
             let position = event.position;
             if event.reason == content::UNLOADED {
@@ -336,7 +436,8 @@ impl ObserverRuntime {
             {
                 continue;
             }
-            if !state_at(world, position).is_some_and(|state| powered(content, state).is_some()) {
+            if state_at(world, position).is_some_and(|state| powered(content, state).is_none()) {
+                removed.insert(coords(position));
                 if let Some(mut observer) = self.loaded.remove(&position) {
                     if event.reason == content::STATE_CHANGED {
                         observer.point.cargo_filter().drop_item(world, position);
@@ -347,12 +448,15 @@ impl ObserverRuntime {
                 continue;
             }
             if !self.loaded.contains_key(&position) {
-                self.load(world, position);
+                self.load(world, content, position);
             }
+        }
+        if !removed.is_empty() {
+            forget_claims(world, &removed);
         }
     }
 
-    fn load(&mut self, world: World<'_>, position: Pos) -> bool {
+    fn load(&mut self, world: World<'_>, content: Content, position: Pos) -> bool {
         let loaded = world.entity_snapshot(position).and_then(|snapshot| {
             let fields = fastnbt::from_bytes::<HashMap<String, Value>>(&snapshot.nbt).ok()?;
             let binding = fastnbt::from_value(fields.get(BINDING)?).ok()?;
@@ -365,7 +469,9 @@ impl ObserverRuntime {
                 overlay: ModelDisplay::default(),
             })
         });
-        if let Some(mut loaded) = loaded {
+        if let Some(mut loaded) = loaded
+            && record_claim(world, content, position, &loaded.binding.target)
+        {
             loaded.show_preview(world, position);
             self.loaded.insert(position, loaded);
             self.revision = None;
@@ -375,10 +481,14 @@ impl ObserverRuntime {
         }
     }
 
-    pub(super) fn use_filter(&mut self, context: &mut UseBlock<'_>) -> BlockUseResult {
+    pub(super) fn use_filter(
+        &mut self,
+        context: &mut UseBlock<'_>,
+        content: Content,
+    ) -> BlockUseResult {
         let position = context.position;
         let world = context.world;
-        if !self.loaded.contains_key(&position) && !self.load(world, position) {
+        if !self.loaded.contains_key(&position) && !self.load(world, content, position) {
             return BlockUseResult::Pass;
         }
         let Some(observer) = self.loaded.get_mut(&position) else {
