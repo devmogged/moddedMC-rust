@@ -1512,18 +1512,10 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             if let Some(item) = held {
                 let exporter = role == Role::Exporter;
                 if item.id == port_policy::REGULATOR_ITEM && !ctx.sneaking {
-                    let regulator = match ctx.stack.data() {
-                        Some(data) if !data.is_empty() => {
-                            match port_policy::Regulator::from_item_data(&data) {
-                                Some(regulator) => regulator,
-                                None => return BlockUseResult::Fail,
-                            }
-                        }
-                        _ => port_policy::Regulator::blank(),
-                    };
                     if transfer::update(ctx.world, ctx.position, exporter, |port| {
-                        port.install_regulator(regulator)
+                        port.install_item(&item)
                     }) {
+                        regulator_ui::invalidate(player.name());
                         if !ctx.creative {
                             ctx.stack.shrink(1);
                         }
@@ -1549,11 +1541,8 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                 } else if item.id == "refinedstorage:stack_upgrade"
                     || item.id == "refinedstorage:speed_upgrade"
                 {
-                    let Some(upgrade) = transfer::Upgrade::from_item(&item.id) else {
-                        return BlockUseResult::Fail;
-                    };
                     let changed = transfer::update(ctx.world, ctx.position, exporter, |port| {
-                        port.install(upgrade)
+                        port.install_item(&item)
                     });
                     if changed && !ctx.creative {
                         ctx.stack.shrink(1);
@@ -1751,7 +1740,12 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
     };
     if !matches!(
         role,
-        Role::Drive | Role::Storage | Role::Autocrafter | Role::Crafter
+        Role::Drive
+            | Role::Storage
+            | Role::Autocrafter
+            | Role::Crafter
+            | Role::Importer
+            | Role::Exporter
     ) || !current_block(api, ctx.world, ctx.position, role)
     {
         return;
@@ -1759,6 +1753,41 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
     let Ok(_guard) = OPERATIONS.lock() else {
         return;
     };
+    if matches!(role, Role::Importer | Role::Exporter) {
+        let exporter = role == Role::Exporter;
+        let Some(port) = transfer::load(ctx.world, ctx.position, exporter) else {
+            return;
+        };
+        for _ in 0..port.upgrades.len() + port.regulators.len() {
+            let delivered =
+                transfer::eject_upgrade(ctx.world, ctx.position, exporter, 0, |bytes| {
+                    api.stacks
+                        .spawn(
+                            ctx.world,
+                            [
+                                f64::from(ctx.position.x) + 0.5,
+                                f64::from(ctx.position.y) + 0.7,
+                                f64::from(ctx.position.z) + 0.5,
+                            ],
+                            [0., 0.05, 0.],
+                            bytes,
+                        )
+                        .is_some()
+                        || ctx.player.is_some_and(|player| {
+                            EARLY
+                                .get()
+                                .is_some_and(|early| early.interaction.give(player, bytes))
+                        })
+                });
+            if !delivered {
+                moddedmc_api::error(
+                    "refinedstorage: port break delivery incomplete; host break cannot be vetoed",
+                );
+                break;
+            }
+        }
+        return;
+    }
     if role == Role::Crafter {
         let Some((patterns, upgrades)) = crafter::update(ctx.world, ctx.position, |state| {
             let patterns = std::mem::replace(&mut state.patterns, vec![None; 9]);
@@ -2612,39 +2641,17 @@ fn action(ctx: Action<'_>) {
             let exporter = session.role == Role::Exporter;
             if (PORT_EJECT..PORT_EJECT + 4).contains(&ctx.tag) {
                 let index = (ctx.tag - PORT_EJECT) as usize;
-                let Some(before) = transfer::load(ctx.world, session.site, exporter) else {
-                    return;
-                };
-                let mut after = before.clone();
-                let Some(bytes) = after.eject_item(index) else {
-                    return;
-                };
-                if !transfer::update(ctx.world, session.site, exporter, |port| {
-                    *port = after;
-                    true
-                }) {
-                    return;
-                }
                 let pos = ctx.player.position();
-                if api
-                    .stacks
-                    .spawn(
-                        ctx.world,
-                        [pos.x, pos.y + 0.4, pos.z],
-                        [0., 0.07, 0.],
-                        &bytes,
-                    )
-                    .is_none()
-                {
-                    if !transfer::update(ctx.world, session.site, exporter, |port| {
-                        *port = before;
-                        true
-                    }) {
-                        moddedmc_api::error(
-                            "refinedstorage: failed to restore undelivered port upgrade",
-                        );
-                    }
-                }
+                transfer::eject_upgrade(ctx.world, session.site, exporter, index, |bytes| {
+                    api.stacks
+                        .spawn(
+                            ctx.world,
+                            [pos.x, pos.y + 0.4, pos.z],
+                            [0., 0.07, 0.],
+                            bytes,
+                        )
+                        .is_some()
+                });
                 let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
                 return;
             }

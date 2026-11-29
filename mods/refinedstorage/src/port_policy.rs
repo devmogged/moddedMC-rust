@@ -14,6 +14,9 @@ pub struct Port {
     pub rate: u32,
     pub upgrades: Vec<Upgrade>,
     pub regulators: Vec<Regulator>,
+    // Exact paid item stacks; None denotes a migrated prototype entry.
+    upgrade_items: Vec<Option<Stack>>,
+    regulator_items: Vec<Option<Stack>>,
 }
 
 /// A configured regulator matches the complete resource identity, not just its item ID.
@@ -24,6 +27,40 @@ pub struct Regulator {
 }
 
 impl Regulator {
+    pub fn from_stack(stack: &Stack) -> Option<Self> {
+        if stack.id != REGULATOR_ITEM {
+            return None;
+        }
+        let Some(components) = stack.key.get("components") else {
+            return Some(Self::blank());
+        };
+        let Value::Compound(components) = components else {
+            return None;
+        };
+        let Some(custom) = components.get("minecraft:custom_data") else {
+            return Some(Self::blank());
+        };
+        let Value::Compound(custom) = custom else {
+            return None;
+        };
+        match custom.get("moddedmc:data") {
+            None => Some(Self::blank()),
+            Some(Value::ByteArray(data)) => {
+                let bytes: Vec<u8> = data.iter().map(|b| *b as u8).collect();
+                Self::from_item_data(&bytes)
+            }
+            _ => None,
+        }
+    }
+
+    fn same_configuration(&self, other: &Self) -> bool {
+        self.desired == other.desired
+            && match (&self.resource, &other.resource) {
+                (Some(a), Some(b)) => a.same_item(b),
+                (None, None) => true,
+                _ => false,
+            }
+    }
     pub fn new(resource: &Stack, desired: u64) -> Option<Self> {
         let resource = Stack::parse(&resource.with_count(1)?)?;
         let regulator = Self {
@@ -157,6 +194,8 @@ impl Port {
             rate: 1,
             upgrades: Vec::new(),
             regulators: Vec::new(),
+            upgrade_items: Vec::new(),
+            regulator_items: Vec::new(),
         }
     }
     pub fn install(&mut self, upgrade: Upgrade) -> bool {
@@ -166,6 +205,7 @@ impl Port {
             return false;
         }
         self.upgrades.push(upgrade);
+        self.upgrade_items.push(None);
         self.rate = Self::quota(&self.upgrades);
         true
     }
@@ -174,6 +214,29 @@ impl Port {
             return false;
         }
         self.regulators.push(regulator);
+        self.regulator_items.push(None);
+        true
+    }
+    pub fn install_item(&mut self, item: &Stack) -> bool {
+        let Some(exact) = item.with_count(1).and_then(|raw| Stack::parse(&raw)) else {
+            return false;
+        };
+        if let Some(upgrade) = Upgrade::from_item(&item.id) {
+            if !self.install(upgrade) {
+                return false;
+            }
+            *self.upgrade_items.last_mut().expect("installed upgrade") = Some(exact);
+        } else if let Some(regulator) = Regulator::from_stack(&exact) {
+            if !self.install_regulator(regulator) {
+                return false;
+            }
+            *self
+                .regulator_items
+                .last_mut()
+                .expect("installed regulator") = Some(exact);
+        } else {
+            return false;
+        }
         true
     }
     pub fn remove_upgrade(&mut self, index: usize) -> Option<Upgrade> {
@@ -181,22 +244,32 @@ impl Port {
             return None;
         }
         let upgrade = self.upgrades.remove(index);
+        self.upgrade_items.remove(index);
         self.rate = Self::quota(&self.upgrades);
         Some(upgrade)
     }
     pub fn eject_item(&mut self, index: usize) -> Option<Vec<u8>> {
         if let Some(upgrade) = self.upgrades.get(index).copied() {
-            let item = fastnbt::to_bytes(&Compound::from([
-                ("id".into(), Value::String(upgrade.id().into())),
-                ("count".into(), Value::Int(1)),
-            ]))
-            .ok()?;
+            let item = if let Some(saved) = self.upgrade_items.get(index)?.as_ref() {
+                saved.raw.clone()
+            } else {
+                fastnbt::to_bytes(&Compound::from([
+                    ("id".into(), Value::String(upgrade.id().into())),
+                    ("count".into(), Value::Int(1)),
+                ]))
+                .ok()?
+            };
             self.remove_upgrade(index)?;
             return Some(item);
         }
         let index = index.checked_sub(self.upgrades.len())?;
-        let item = self.regulators.get(index)?.item_stack()?;
+        let regulator = self.regulators.get(index)?;
+        let item = match self.regulator_items.get(index)?.as_ref() {
+            Some(saved) => saved.raw.clone(),
+            None => regulator.item_stack()?,
+        };
         self.regulators.remove(index);
+        self.regulator_items.remove(index);
         Some(item)
     }
     pub fn desired_amount(&self, item: &Stack) -> Option<u64> {
@@ -310,6 +383,11 @@ impl Port {
         if regulators.iter().any(|r| r.item_data().is_none()) {
             return None;
         }
+        let upgrade_items = decode_items(saved.get("upgrade_items"), upgrades.len())?;
+        let regulator_items = decode_items(saved.get("regulator_items"), regulators.len())?;
+        if !valid_items(&upgrades, &regulators, &upgrade_items, &regulator_items) {
+            return None;
+        }
         let mut filters = Vec::with_capacity(items.len());
         for entry in items {
             let Value::Compound(raw) = entry else {
@@ -328,6 +406,8 @@ impl Port {
             rate: expected_rate,
             upgrades,
             regulators,
+            upgrade_items,
+            regulator_items,
         })
     }
     pub fn encode(&self, root: &mut Compound) -> Option<()> {
@@ -335,6 +415,12 @@ impl Port {
             || self.rate != Self::quota(&self.upgrades)
             || self.upgrades.len() + self.regulators.len() > 4
             || self.regulators.iter().any(|r| r.item_data().is_none())
+            || !valid_items(
+                &self.upgrades,
+                &self.regulators,
+                &self.upgrade_items,
+                &self.regulator_items,
+            )
         {
             return None;
         }
@@ -363,6 +449,11 @@ impl Port {
                     ),
                 ),
                 ("filters".into(), Value::List(filters)),
+                ("upgrade_items".into(), encode_items(&self.upgrade_items)?),
+                (
+                    "regulator_items".into(),
+                    encode_items(&self.regulator_items)?,
+                ),
                 (
                     "regulators".into(),
                     Value::List(
@@ -378,9 +469,122 @@ impl Port {
     }
 }
 
+fn decode_items(value: Option<&Value>, count: usize) -> Option<Vec<Option<Stack>>> {
+    let Some(value) = value else {
+        return Some(vec![None; count]);
+    };
+    let Value::List(items) = value else {
+        return None;
+    };
+    if items.len() != count {
+        return None;
+    }
+    items
+        .iter()
+        .map(|entry| {
+            let Value::Compound(fields) = entry else {
+                return None;
+            };
+            if fields.is_empty() {
+                return Some(None);
+            }
+            let stack = Stack::parse(&fastnbt::to_bytes(fields).ok()?)?;
+            (stack.count == 1).then_some(Some(stack))
+        })
+        .collect()
+}
+
+fn encode_items(items: &[Option<Stack>]) -> Option<Value> {
+    Some(Value::List(
+        items
+            .iter()
+            .map(|entry| {
+                let fields = match entry {
+                    Some(stack) => fastnbt::from_bytes::<Compound>(&stack.raw).ok()?,
+                    None => Compound::new(),
+                };
+                Some(Value::Compound(fields))
+            })
+            .collect::<Option<Vec<_>>>()?,
+    ))
+}
+
+fn valid_items(
+    upgrades: &[Upgrade],
+    regulators: &[Regulator],
+    upgrade_items: &[Option<Stack>],
+    regulator_items: &[Option<Stack>],
+) -> bool {
+    upgrades.len() == upgrade_items.len()
+        && regulators.len() == regulator_items.len()
+        && upgrades.iter().zip(upgrade_items).all(|(upgrade, saved)| {
+            saved
+                .as_ref()
+                .is_none_or(|stack| stack.count == 1 && stack.id == upgrade.id())
+        })
+        && regulators
+            .iter()
+            .zip(regulator_items)
+            .all(|(regulator, saved)| {
+                saved.as_ref().is_none_or(|stack| {
+                    stack.count == 1
+                        && Regulator::from_stack(stack)
+                            .is_some_and(|stored| regulator.same_configuration(&stored))
+                })
+            })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn paid_upgrade_stacks_survive_reload_and_complete_break_drain() {
+        let speed = Stack::parse(&fastnbt::to_bytes(&Compound::from([
+            ("id".into(), Value::String(Upgrade::Speed.id().into())),
+            ("count".into(), Value::Int(3)),
+            ("components".into(), Value::Compound(Compound::from([
+                ("minecraft:custom_data".into(), Value::Compound(Compound::from([("example".into(), Value::Int(42))]))),
+            ]))),
+        ])).unwrap()).unwrap();
+        let resource = Stack::parse(&fastnbt::to_bytes(&Compound::from([
+            ("id".into(), Value::String("minecraft:diamond".into())),
+            ("count".into(), Value::Int(1)),
+        ])).unwrap()).unwrap();
+        let regulator = Regulator::new(&resource, 129).unwrap();
+        let mut raw: Compound = fastnbt::from_bytes(&regulator.item_stack().unwrap()).unwrap();
+        let Value::Compound(components) = raw.get_mut("components").unwrap() else { panic!() };
+        let Value::Compound(custom) = components.get_mut("minecraft:custom_data").unwrap() else { panic!() };
+        custom.insert("example".into(), Value::String("retain".into()));
+        let exact_regulator = Stack::parse(&fastnbt::to_bytes(&raw).unwrap()).unwrap();
+        let mut port = Port::defaults(true);
+        assert!(port.install_item(&speed));
+        assert!(port.install_item(&exact_regulator));
+        assert!(port.install(Upgrade::Stack)); // legacy entry without an original stack
+        assert!(port.install_item(&speed));
+        assert!(!port.install_item(&speed));
+        assert_eq!(port.desired_amount(&resource), Some(129));
+        let mut root = Compound::new();
+        port.encode(&mut root).unwrap();
+        let mut restored = Port::decode(&root, true).unwrap();
+        let mut recovered = Vec::new();
+        while let Some(bytes) = restored.eject_item(0) {
+            recovered.push(Stack::parse(&bytes).unwrap());
+        }
+        assert_eq!(recovered.len(), 4);
+        assert!(recovered.iter().all(|stack| stack.count == 1));
+        assert_eq!(recovered.iter().filter(|stack| stack.same_item(&speed)).count(), 2);
+        assert_eq!(recovered.iter().filter(|stack| stack.same_item(&exact_regulator)).count(), 1);
+        assert_eq!(recovered.iter().filter(|stack| stack.id == Upgrade::Stack.id()).count(), 1);
+        assert_eq!(restored.rate, 1);
+        assert_eq!(restored.interval(), 9);
+        assert_eq!(restored.desired_amount(&resource), None);
+        // A saved item disagreeing with the actual upgrade type must fail closed.
+        let Some(Value::Compound(policy)) = root.get_mut(POLICY) else { panic!() };
+        let Some(Value::List(items)) = policy.get_mut("upgrade_items") else { panic!() };
+        let Value::Compound(first) = &mut items[0] else { panic!() };
+        first.insert("id".into(), Value::String(Upgrade::Stack.id().into()));
+        assert!(Port::decode(&root, true).is_none());
+    }
     #[test]
     fn regulator_item_and_ejection_preserve_configuration() {
         let raw = fastnbt::to_bytes(&Compound::from([

@@ -1,0 +1,41 @@
+# Paid upgrades retain their components through restart and survival mining.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1024.5 101 1023.5
+wait 2
+cmd fill 1021 100 1021 1032 105 1031 minecraft:air
+cmd fill 1021 99 1021 1032 99 1031 minecraft:stone
+cmd setblock 1025 100 1025 refinedstorage:importer[facing=south]
+cmd item replace entity tester hotbar.0 with refinedstorage:speed_upgrade[minecraft:custom_data={w8_marker:42}] 2
+bot hotbar 0
+bot use 1025 100 1025
+wait 1
+bot use 1025 100 1025
+wait 1
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1024.5 101 1023.5
+wait 2
+cmd item replace entity tester hotbar.0 with minecraft:iron_pickaxe 1
+bot hotbar 0
+bot dig start 1025 100 1025 north
+wait 2
+bot dig finish
+wait 1
+cmd execute if block 1025 100 1025 minecraft:air
+wait 0.5
+expect Test passed
+cmd execute positioned 1025.5 100.5 1025.5 if entity @e[type=minecraft:item,distance=..1.5,nbt={Item:{id:"refinedstorage:speed_upgrade",components:{"minecraft:custom_data":{w8_marker:42}}}}]
+wait 0.5
+expect Test passed
+reject (?i)panicked|failed to restore|port break delivery incomplete|\[bot\] error:
+bot quit
+stop

@@ -13,7 +13,9 @@ use std::collections::HashMap;
 type Compound = HashMap<String, Value>;
 #[cfg(test)]
 use crate::port_policy::POLICY;
-pub use crate::port_policy::{Port, Upgrade};
+pub use crate::port_policy::Port;
+#[cfg(test)]
+use crate::port_policy::Upgrade;
 const EXTERNAL_POLICY: &str = "refinedstorage_external";
 
 #[derive(Clone, Debug)]
@@ -192,6 +194,52 @@ pub fn update(
         return false;
     };
     world.compare_entity(pos, &snapshot, &encoded)
+}
+
+/// Eject a single upgrade, retaining the exact original snapshot for an
+/// in-process rollback. Never overwrite an unrelated replacement entity.
+/// A host durable delivery transaction is still required for crash safety.
+pub fn eject_upgrade(
+    world: World<'_>,
+    pos: Pos,
+    exporter: bool,
+    index: usize,
+    deliver: impl FnOnce(&[u8]) -> bool,
+) -> bool {
+    let Some(before) = world.entity_snapshot(pos) else {
+        return false;
+    };
+    let Ok(mut fields) = fastnbt::from_bytes::<Compound>(&before.nbt) else {
+        return false;
+    };
+    let Some(mut port) = Port::decode(&fields, exporter) else {
+        return false;
+    };
+    let Some(item) = port.eject_item(index) else {
+        return false;
+    };
+    if port.encode(&mut fields).is_none() {
+        return false;
+    }
+    let Ok(encoded) = fastnbt::to_bytes(&fields) else {
+        return false;
+    };
+    if !world.compare_entity(pos, &before, &encoded) {
+        return false;
+    }
+    if deliver(&item) {
+        return true;
+    }
+    let restored = world.entity_snapshot(pos).is_some_and(|after| {
+        after.state == before.state
+            && after.incarnation == before.incarnation
+            && fastnbt::from_bytes::<Compound>(&after.nbt).is_ok_and(|current| current == fields)
+            && world.compare_entity(pos, &after, &before.nbt)
+    });
+    if !restored {
+        moddedmc_api::error("refinedstorage: failed to restore undelivered port upgrade");
+    }
+    false
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -486,10 +534,10 @@ mod tests {
         let target = Endpoint { pos: p(2), face: 4 };
         let mut port = Port::defaults(false);
         assert!(port.install(Upgrade::Stack));
-        port.regulators.push(Regulator {
+        assert!(port.install_regulator(Regulator {
             resource: Some(Stack::parse(&item("minecraft:diamond", 1)).unwrap()),
             desired: 10,
-        });
+        }));
         let mut root = Compound::new();
         port.encode(&mut root).unwrap();
         let port = Port::decode(&root, false).unwrap();
