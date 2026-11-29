@@ -3125,6 +3125,13 @@ pub struct InventoryMenuV1Managed {
     pub mutate: unsafe extern "C" fn(*const InventoryMenuMutation) -> bool,
     /// As open_managed, with one maximum stack count per container slot (0 = vanilla).
     pub open_limited: unsafe extern "C" fn(*const InventoryMenuManagedOpen, *const u8) -> bool,
+    /// Lets the listed control slots (one bit per slot) fire on a left click while the
+    /// cursor holds a stack, for the player's open view of this inventory.
+    pub accept_cursor: unsafe extern "C" fn(PlayerRef, u64, u64, u64) -> bool,
+    /// Writes the cursor stack of the player's open view to key 0; nothing when empty.
+    pub cursor: unsafe extern "C" fn(PlayerRef, u64, u64, Sink) -> bool,
+    /// Replaces the cursor only while it still equals `expected`. Empty bytes are an empty stack.
+    pub replace_cursor: unsafe extern "C" fn(PlayerRef, u64, u64, Str, Str) -> bool,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -3138,7 +3145,10 @@ fn inventory_menu_v1_managed_layout() {
     assert_eq!(offset_of!(InventoryMenuV1Managed, open_managed), 64);
     assert_eq!(offset_of!(InventoryMenuV1Managed, mutate), 72);
     assert_eq!(offset_of!(InventoryMenuV1Managed, open_limited), 80);
-    assert_eq!(size_of::<InventoryMenuV1Managed>(), 88);
+    assert_eq!(offset_of!(InventoryMenuV1Managed, accept_cursor), 88);
+    assert_eq!(offset_of!(InventoryMenuV1Managed, cursor), 96);
+    assert_eq!(offset_of!(InventoryMenuV1Managed, replace_cursor), 104);
+    assert_eq!(size_of::<InventoryMenuV1Managed>(), 112);
     assert_eq!(
         offset_of!(InventoryMenuManagedChange, context),
         size_of::<InventoryMenuChange>()
