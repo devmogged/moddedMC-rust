@@ -3,7 +3,7 @@
 # the carrier retains stock darkness, monster caps and normal detonation.
 mods target\mods\legendary-monsters.mmc
 start
-expect moddedmc: natural spawn legendary_monsters:bomber
+expect moddedmc: registered mob legendary_monsters:bomber
 botstart tester
 wait 2
 cmd gamemode creative tester
@@ -17,15 +17,13 @@ cmd fill 1032 100 1000 1063 109 1095 minecraft:air
 cmd fill 1064 100 1000 1095 109 1095 minecraft:air
 cmd fill 1000 99 1000 1095 99 1095 minecraft:sandstone
 cmd fillbiome 1000 98 1000 1095 113 1095 minecraft:desert
+cmd gamerule minecraft:advance_time false
 cmd time set midnight
 cmd weather clear
 cmd gamerule minecraft:spawn_mobs true
 # The optional radius argument distinguishes true native Bomber kinds from
 # vanilla Creepers, even though both appear as Creepers in an unmodded client.
-wait 40
-wait 40
-cmd legendary bomber find 1048 100 1048 64
-await 5 Bomber found [1-9][0-9]*:
+await-cmd 120 Bomber found [1-9][0-9]*: && legendary bomber find 1048 100 1048 64
 cmd gamerule minecraft:spawn_mobs false
 bot quit
 stop

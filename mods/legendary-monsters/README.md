@@ -516,15 +516,7 @@ Both source-matched descriptors are staged under
 `resources/data/legendary_monsters/neoforge/biome_modifier/` and verified
 against the **exact** release JAR with SHA-256
 `5a659453d7f439f36a1cdf0cb74eb29cfa98d2b6c693424157e2b67ecb16e136`.
-The generic Pumpkin weighted natural-spawn integration is now implemented by
-the prime worker and awaiting build/runtime verification. This mod supplies
-its original registered Chorusling predicate through the data-driven
-`moddedmc/spawn_placement/chorusling.json` descriptor: End Stone underfoot,
-two air blocks, and height strictly greater than the world's bottom plus five.
-Bomber relies on the Creeper carrier's vanilla spawn placement/darkness checks.
-Natural spawning must still be verified with actual survival spawns, darkness,
-biome weights, caps and restarts before it is claimed playable. Ambusher and
-Spiky Bug remain structure-only mobs.
+The native SDK registers all four biome entries and the Chorusling placement predicate in `wilds.rs`. Source JSON is retained for auditing, not as a second spawn pool. Bomber uses the carrier monster spawn rules; Chorusling checks End Stone, two air blocks, world minimum height plus five, and hostile darkness. W9 runtime verification observed two natural Bombers surviving restart and no new Bombers in plains; one natural Chorusling survived restart and none spawned after replacing End Stone with stone. The initial Chorusling fixture had an obsolete startup log assertion, corrected for the next run. Ambusher and Spiky Bug remain structure-only mobs.
 
 The native `legendary bomber find x y z` and `legendary chorusling find x y z`
 diagnostics accept an optional `radius` (1 to 128 blocks) for testing natural

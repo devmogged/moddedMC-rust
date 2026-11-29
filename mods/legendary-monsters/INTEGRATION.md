@@ -36,14 +36,7 @@ similarly named unused candidate methods, `canSpawnInTheDesert` and
 Do not apply those dead methods to vanilla spawn rules. The exact compact
 fixture is at `tools/fixtures/natural_spawns_2_2_4.json`.
 
-The prime's generic natural-spawn host now reads `neoforge:add_spawns`, merges
-weighted native mobs with Pumpkin biome pools, and retains vanilla darkness,
-mob caps and despawn behavior; its integration still needs a fresh compile and
-live test. This mod supplies `moddedmc/spawn_placement/chorusling.json` with
-source End Stone floor, 2-block clear-air requirement and minimum build-height
-offset five. Bomber has no additional JSON predicate: the source registers
-vanilla `checkMonsterSpawnRules`. The structure-only Ambusher and Spiky Bug
-must never enter ambient biome pools.
+The native SDK registers the four biome entries explicitly in `wilds.rs`; the retained source JSON is audit metadata. The host supports weighted native spawn pools. Chorusling uses world height bounds, End Stone, two air blocks and hostile darkness; Bomber retains carrier monster rules. Runtime Bomber v2 passed positive spawning, restart and plains exclusion. Chorusling v1 passed gameplay checks and restart, with only an obsolete startup log assertion failing. Structure-only Ambusher and Spiky Bug never enter these pools.
 
 ## Native capabilities implemented now
 

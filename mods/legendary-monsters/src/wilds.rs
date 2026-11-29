@@ -4,8 +4,8 @@
 //! vanilla explosion, flint-and-steel ignition, powered lightning explosions and
 //! naturally saved fuse. Chorusling owns its longer melee wind-up and cooldown
 //! in a separate, versioned per-mob state so restarts cannot grant free hits.
-//! The NeoForge spawn biome modifiers live in this mod's data pack. Applying
-//! them to Pumpkin's natural spawner is a generic host responsibility.
+//! The original NeoForge biome modifiers are retained as source data. Native
+//! spawn pool entries and placement predicates are registered below.
 
 use std::collections::HashMap;
 
@@ -17,10 +17,10 @@ use moddedmc_api::{
     entities::{ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity, EntityChange, SET_MOTION},
     items::{Item, ItemDefaults},
     mob_ai::{Goal, goal_control, goal_phase},
-    mobs::Mob,
+    mobs::{Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
 };
 
-use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS};
+use crate::{CONTENT, EFFECTS, ENTITIES, MOB_AI, MOBS, WORLDGEN};
 
 pub const BOMBER: &str = "legendary_monsters:bomber";
 pub const CHORUSLING: &str = "legendary_monsters:chorusling";
@@ -748,7 +748,7 @@ fn bomber_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     // BomberEntity.doHurtTarget deliberately returns true
                     // without dealing melee damage. The Creeper carrier keeps
                     // the native swell/explosion goal; this supplies source
-                    // speed-1 pursuit and its 4–10 tick path refresh.
+                    // speed-1 pursuit and its 4â€“10 tick path refresh.
                     ai.walk_to(mob, target, 1.0);
                     state.repath = repath_delay(mob_seed(mob), moddedmc_api::tick_count());
                 } else {
@@ -833,6 +833,116 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
+const SPAWNS: &[Spawn<'static>] = &[
+    Spawn {
+        kind: BOMBER,
+        biomes: "minecraft:desert",
+        category: SpawnCategory::Monster,
+        weight: 75,
+        min_count: 1,
+        max_count: 4,
+        location: SpawnLocation::OnGround,
+        carrier_rules: true,
+    },
+    Spawn {
+        kind: CHORUSLING,
+        biomes: "minecraft:end_highlands",
+        category: SpawnCategory::Monster,
+        weight: 3,
+        min_count: 1,
+        max_count: 1,
+        location: SpawnLocation::OnGround,
+        carrier_rules: false,
+    },
+    Spawn {
+        kind: CHORUSLING,
+        biomes: "minecraft:end_midlands",
+        category: SpawnCategory::Monster,
+        weight: 3,
+        min_count: 1,
+        max_count: 1,
+        location: SpawnLocation::OnGround,
+        carrier_rules: false,
+    },
+    Spawn {
+        kind: CHORUSLING,
+        biomes: "minecraft:small_end_islands",
+        category: SpawnCategory::Monster,
+        weight: 3,
+        min_count: 1,
+        max_count: 1,
+        location: SpawnLocation::OnGround,
+        carrier_rules: false,
+    },
+];
+
+fn chorus_placement(y: i32, bottom: i32, floor: bool, feet: bool, head: bool) -> bool {
+    y > bottom.saturating_add(5) && floor && feet && head
+}
+
+fn spawn_check(world: World<'_>, spawn: &SpawnCheck<'_>) -> bool {
+    if spawn.kind == BOMBER {
+        return spawn.biome == "minecraft:desert";
+    }
+    if spawn.kind != CHORUSLING
+        || !SPAWNS
+            .iter()
+            .any(|entry| entry.kind == CHORUSLING && entry.biomes == spawn.biome)
+    {
+        return false;
+    }
+    let Some((bottom, _)) = WORLDGEN
+        .get()
+        .and_then(|lookup| lookup.height_bounds(world))
+    else {
+        return false;
+    };
+    let Some(content) = CONTENT.get() else {
+        return false;
+    };
+    let p = spawn.position;
+    let (Some(below), Some(above)) = (p.y.checked_sub(1), p.y.checked_add(1)) else {
+        return false;
+    };
+    let mut states = [0; 3];
+    if !world.read(
+        &[Pos { y: below, ..p }, p, Pos { y: above, ..p }],
+        &mut states,
+    ) {
+        return false;
+    }
+    let air = |state| {
+        ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"]
+            .iter()
+            .any(|name| content.state(name) == Some(state))
+    };
+    chorus_placement(
+        p.y,
+        bottom,
+        content.state("minecraft:end_stone") == Some(states[0]),
+        air(states[1]),
+        air(states[2]),
+    ) && world.monster_spawn_dark(p) == Some(true)
+}
+
+#[test]
+fn natural_spawn_source_contract() {
+    assert_eq!(SPAWNS.len(), 4);
+    assert_eq!(
+        (SPAWNS[0].weight, SPAWNS[0].min_count, SPAWNS[0].max_count),
+        (75, 1, 4)
+    );
+    assert!(
+        SPAWNS[1..]
+            .iter()
+            .all(|s| (s.weight, s.min_count, s.max_count) == (3, 1, 1))
+    );
+    assert!(!chorus_placement(-59, -64, true, true, true));
+    assert!(chorus_placement(-58, -64, true, true, true));
+    assert!(!chorus_placement(100, 0, false, true, true));
+    assert!(!chorus_placement(100, 0, true, false, true));
+    assert!(!chorus_placement(100, 0, true, true, false));
+}
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = RegistrationError::InvalidDefinition;
     let mobs = MOBS.get().ok_or(missing)?;
@@ -868,6 +978,9 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
             ],
         },
     )?;
+    for spawn in SPAWNS {
+        mobs.add_spawn(registry, spawn, spawn_check)?;
+    }
     let ai = MOB_AI.get().ok_or(missing)?;
     // Retain Creeper's stock swelling, ignition and explosion goals for
     // Bomber. These are exactly the vanilla mechanics the Java mod copies.

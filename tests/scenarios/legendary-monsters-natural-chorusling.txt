@@ -5,7 +5,7 @@
 # treating an empty sample as a deterministic behavioral failure.
 mods target\mods\legendary-monsters.mmc
 start
-expect moddedmc: natural spawn legendary_monsters:chorusling
+expect moddedmc: registered mob legendary_monsters:chorusling
 botstart tester
 wait 2
 cmd gamerule minecraft:spawn_mobs false

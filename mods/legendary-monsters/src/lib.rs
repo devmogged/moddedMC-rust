@@ -31,6 +31,7 @@ use moddedmc_api::{
 static ITEMS: OnceLock<Items> = OnceLock::new();
 static DEFAULTS: OnceLock<ItemDefaults> = OnceLock::new();
 static CONTENT: OnceLock<moddedmc_api::content::Content> = OnceLock::new();
+static WORLDGEN: OnceLock<moddedmc_api::worldgen_lookup::WorldgenLookup> = OnceLock::new();
 static PHYSICS: OnceLock<moddedmc_api::block_physics::BlockPhysics> = OnceLock::new();
 static MOBS: OnceLock<moddedmc_api::mobs::Mobs> = OnceLock::new();
 static MOB_AI: OnceLock<moddedmc_api::mob_ai::MobAi> = OnceLock::new();
@@ -175,10 +176,13 @@ impl Mod for LegendaryMonsters {
         content.require_extension(moddedmc_api::content::WorldExtension::Dimension)?;
         content.require_extension(moddedmc_api::content::WorldExtension::CollisionShape)?;
         content.require_extension(moddedmc_api::content::WorldExtension::FluidId)?;
+        content.require_extension(moddedmc_api::content::WorldExtension::MonsterSpawnDark)?;
+        let _ = WORLDGEN.set(moddedmc_api::worldgen_lookup::require()?);
         let _ = CONTENT.set(content);
         let _ = PHYSICS.set(moddedmc_api::block_physics::require()?);
         let mobs = moddedmc_api::mobs::require()?;
         mobs.require_extension(moddedmc_api::mobs::MobsExtension::Taming)?;
+        mobs.require_extension(moddedmc_api::mobs::MobsExtension::NaturalSpawns)?;
         let _ = MOBS.set(mobs);
         let ai = moddedmc_api::mob_ai::require()?;
         ai.require_extension(moddedmc_api::mob_ai::MobAiExtension::Combat)?;
