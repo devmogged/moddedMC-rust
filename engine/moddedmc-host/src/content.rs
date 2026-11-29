@@ -2274,7 +2274,7 @@ impl BlockBehaviour for Behaviour {
             return LadderBlock.get_state_for_neighbor_update(args);
         }
         if block.scaffolding {
-            return crate::content_scaffolding::neighbor_update(args);
+            return crate::content_scaffolding::neighbor_update(&args);
         }
         if block.sliding_door {
             return content_doors::neighbor_shape(&args);
@@ -2300,7 +2300,7 @@ impl BlockBehaviour for Behaviour {
         }
         let Some(callback) = block.placement else {
             if block.scaffolding {
-                return crate::content_scaffolding::on_place(args);
+                return crate::content_scaffolding::on_place(&args);
             }
             if block.trapdoor {
                 return crate::content_trapdoors::on_place(&args);

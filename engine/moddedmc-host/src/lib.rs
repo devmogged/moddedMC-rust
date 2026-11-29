@@ -1003,7 +1003,7 @@ fn state_version_matches(world: &World, pos: &BlockPos, def: &EntityType) -> boo
     ok
 }
 
-fn version_matches(saved: Option<&NbtTag>, expected: u32) -> bool {
+const fn version_matches(saved: Option<&NbtTag>, expected: u32) -> bool {
     matches!(saved, Some(NbtTag::Int(v)) if v.cast_unsigned() == expected)
 }
 

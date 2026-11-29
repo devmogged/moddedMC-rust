@@ -623,7 +623,7 @@ mod tests {
     fn bone_wire_and_range() {
         let mut packet = vec![1, 6, 0, 0, 0, 42, 4];
         packet.extend_from_slice(b"hand");
-        for coordinate in [1.0_f64, 2.0, 3.0] {
+        for coordinate in [1.0f64, 2.0, 3.0] {
             packet.extend_from_slice(&coordinate.to_be_bytes());
         }
         assert_eq!(parse_bone(&packet), Some((42, "hand", [1.0, 2.0, 3.0])));

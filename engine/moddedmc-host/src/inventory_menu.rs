@@ -168,81 +168,6 @@ pub fn register(owner: &'static str, registration: Registration) {
     }
 }
 
-#[cfg(test)]
-mod registration_tests {
-    use super::*;
-
-    unsafe extern "C" fn legacy(_: *const abi::InventoryMenuChange) {}
-    unsafe extern "C" fn managed(_: *const abi::InventoryMenuManagedChange) {}
-    unsafe extern "C" fn legacy_action(_: *const abi::InventoryMenuAction) {}
-    unsafe extern "C" fn managed_action(_: *const abi::InventoryMenuAction) {}
-
-    #[test]
-    fn legacy_and_managed_menus_have_distinct_registrations() {
-        let registry = crate::Registry::default();
-        let mut staging = crate::Staging {
-            registry: &registry,
-            mod_idx: 0,
-            entity_types: Vec::new(),
-            blocks: Vec::new(),
-            commands: Vec::new(),
-            command_trees: Vec::new(),
-            on_stopping: None,
-            content: Vec::new(),
-            content_items: Vec::new(),
-            content_hooks: Default::default(),
-            mobs: Vec::new(),
-            mob_ai: Default::default(),
-            saved_keys: Vec::new(),
-            player_death: None,
-            brewed_potion: None,
-            projectile_impact: None,
-            inventory_menu: Registration::default(),
-            native_actor: None,
-            services: Vec::new(),
-            player_actions: Vec::new(),
-            equipment: Vec::new(),
-            item_destroyed: None,
-            disabled_structure_sets: Vec::new(),
-            loot_pools: None,
-        };
-        let reg = (&raw mut staging).cast();
-        let mut legacy_id = 0;
-        let mut managed_id = 0;
-        // SAFETY: reg points to the live staging record and outputs are writable.
-        unsafe {
-            assert_eq!(stage_action(reg, legacy_action), code::INVALID_DEFINITION);
-            assert_eq!(stage_kind(reg, legacy, &raw mut legacy_id), code::OK);
-            assert_eq!(stage_action(reg, legacy_action), code::OK);
-            assert_eq!(stage_managed(reg, managed, &raw mut managed_id), code::OK);
-            assert_eq!(stage_action(reg, managed_action), code::OK);
-            assert_eq!(
-                stage_kind(reg, legacy, &raw mut legacy_id),
-                code::DUPLICATE_ID
-            );
-            assert_eq!(
-                stage_managed(reg, managed, &raw mut managed_id),
-                code::DUPLICATE_ID
-            );
-        }
-        assert_ne!(legacy_id, managed_id);
-        register("test:mixed_menu", staging.inventory_menu);
-        let mut kinds = lock(&KINDS);
-        let legacy_kind = kinds.remove(&legacy_id).unwrap();
-        let managed_kind = kinds.remove(&managed_id).unwrap();
-        assert!(legacy_kind.callback.is_some() && legacy_kind.managed.is_none());
-        assert!(managed_kind.callback.is_none() && managed_kind.managed.is_some());
-        assert!(std::ptr::fn_addr_eq(
-            legacy_kind.action.unwrap(),
-            legacy_action as abi::InventoryMenuActionCallback
-        ));
-        assert!(std::ptr::fn_addr_eq(
-            managed_kind.action.unwrap(),
-            managed_action as abi::InventoryMenuActionCallback
-        ));
-    }
-}
-
 const fn decode_access(access: u8) -> Option<SlotAccess> {
     if access & !(abi::MENU_TAKE | abi::MENU_INSERT) != 0 {
         return None;
@@ -291,10 +216,12 @@ unsafe extern "C" fn open_validated(
     let Some(request) = (unsafe { request.as_ref() }) else {
         return false;
     };
+    // SAFETY: as above.
     let context = unsafe { context.bytes() }.to_vec();
     open_menu(request, Some(world), &[], Some((context, callback)))
 }
 
+#[expect(clippy::too_many_lines, reason = "one checked open transaction")]
 fn open_menu(
     request: &abi::InventoryMenuOpen,
     expected_world: Option<abi::WorldRef>,
@@ -589,4 +516,77 @@ fn persist(
     // SAFETY: the world, trial stacks and transaction live through this synchronous callback.
     invoke_callback(|| unsafe { callback(&raw const change) });
     transaction.committed
+}
+
+#[cfg(test)]
+mod registration_tests {
+    use super::*;
+
+    unsafe extern "C" fn legacy(_: *const abi::InventoryMenuChange) {}
+    unsafe extern "C" fn managed(_: *const abi::InventoryMenuManagedChange) {}
+    unsafe extern "C" fn legacy_action(_: *const abi::InventoryMenuAction) {}
+    unsafe extern "C" fn managed_action(_: *const abi::InventoryMenuAction) {}
+
+    #[test]
+    fn legacy_and_managed_menus_have_distinct_registrations() {
+        let registry = crate::Registry::default();
+        let mut staging = crate::Staging {
+            registry: &registry,
+            mod_idx: 0,
+            entity_types: Vec::new(),
+            blocks: Vec::new(),
+            commands: Vec::new(),
+            command_trees: Vec::new(),
+            on_stopping: None,
+            content: Vec::new(),
+            content_items: Vec::new(),
+            content_hooks: crate::content::Hooks::default(),
+            mobs: Vec::new(),
+            mob_ai: std::collections::BTreeMap::default(),
+            saved_keys: Vec::new(),
+            player_death: None,
+            brewed_potion: None,
+            projectile_impact: None,
+            inventory_menu: Registration::default(),
+            native_actor: None,
+            services: Vec::new(),
+            player_actions: Vec::new(),
+            equipment: Vec::new(),
+            item_destroyed: None,
+            disabled_structure_sets: Vec::new(),
+            loot_pools: None,
+        };
+        let reg = (&raw mut staging).cast();
+        let mut legacy_id = 0;
+        let mut managed_id = 0;
+        // SAFETY: reg points to the live staging record and outputs are writable.
+        unsafe {
+            assert_eq!(stage_action(reg, legacy_action), code::INVALID_DEFINITION);
+            assert_eq!(stage_kind(reg, legacy, &raw mut legacy_id), code::OK);
+            assert_eq!(stage_action(reg, legacy_action), code::OK);
+            assert_eq!(stage_managed(reg, managed, &raw mut managed_id), code::OK);
+            assert_eq!(stage_action(reg, managed_action), code::OK);
+            assert_eq!(
+                stage_kind(reg, legacy, &raw mut legacy_id),
+                code::DUPLICATE_ID
+            );
+            assert_eq!(
+                stage_managed(reg, managed, &raw mut managed_id),
+                code::DUPLICATE_ID
+            );
+        };
+        assert_ne!(legacy_id, managed_id);
+        register("test:mixed_menu", staging.inventory_menu);
+        let mut kinds = lock(&KINDS);
+        let acts = |action: Option<abi::InventoryMenuActionCallback>,
+                    expected: abi::InventoryMenuActionCallback| {
+            action.is_some_and(|action| std::ptr::fn_addr_eq(action, expected))
+        };
+        assert!(kinds.remove(&legacy_id).is_some_and(|kind| {
+            kind.callback.is_some() && kind.managed.is_none() && acts(kind.action, legacy_action)
+        }));
+        assert!(kinds.remove(&managed_id).is_some_and(|kind| {
+            kind.callback.is_none() && kind.managed.is_some() && acts(kind.action, managed_action)
+        }));
+    }
 }
