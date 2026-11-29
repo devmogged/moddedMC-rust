@@ -208,6 +208,7 @@ impl Mod for SaintsDragons {
         }
         let health = mobs::require_health()?;
         health.require_attributes()?;
+        health.require_death_animation()?;
         let _ = MOB_HEALTH.set(health);
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;

@@ -29,6 +29,7 @@ use pumpkin_data::{
 };
 use pumpkin_nbt::{Nbt, compound::NbtCompound, deserializer::NbtReadHelperJava, tag::NbtTag};
 use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
+use pumpkin_util::text::TextComponent;
 use uuid::Uuid;
 
 use crate::{
@@ -568,7 +569,24 @@ pub static MOB_HEALTH: abi::MobHealthV1 = abi::MobHealthV1 {
     size: size_of::<abi::MobHealthV1>(),
     set_health,
     set_attribute_base,
+    set_death_animation_ticks,
 };
+
+unsafe extern "C" fn set_death_animation_ticks(raw: EntityRef, ticks: u8) -> bool {
+    // SAFETY: the entity is borrowed for the call.
+    let Some(living) = (unsafe { entity(raw) })
+        .filter(|base| registered_kind(*base).is_some())
+        .and_then(EntityBase::get_living_entity)
+    else {
+        return false;
+    };
+    // The death event runs after health reaches zero, before on_death marks dead.
+    if ticks == 0 || living.health.load() > 0.0 {
+        return false;
+    }
+    living.death_animation_ticks.store(ticks, Ordering::Relaxed);
+    true
+}
 
 unsafe extern "C" fn set_health(raw: EntityRef, health: f32) -> bool {
     // SAFETY: the entity is borrowed for the call.
@@ -617,6 +635,17 @@ unsafe extern "C" fn set_attribute_base(raw: EntityRef, attribute: Str, value: f
 
 const NAMESPACE: &str = "moddedmc";
 const TYPE_KEY: &str = "mob";
+
+/// A mod mob's identity, rather than the type of its protocol carrier.
+#[allow(deprecated)]
+pub fn death_name(base: &dyn EntityBase) -> Option<TextComponent> {
+    let kind = registered_kind(base)?;
+    if let Some(name) = base.get_entity().custom_name.load().as_ref().clone() {
+        return Some(name);
+    }
+    let (namespace, path) = kind.split_once(':')?;
+    Some(TextComponent::translate(format!("entity.{namespace}.{path}"), []))
+}
 const STATE_KEY: &str = "state";
 
 pub struct Registration {
