@@ -8,6 +8,7 @@ mod crafter;
 mod disk;
 mod manager;
 mod network;
+mod port_policy;
 mod processing;
 mod stack;
 mod transfer;
@@ -647,10 +648,11 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: b
                 },
             ]);
             format!(
-                "{} - {} / {} items per pulse",
+                "{} - {} / {} items per {} ticks",
                 definition.label,
                 if policy.allowlist { "Allow" } else { "Deny" },
-                policy.rate
+                policy.rate,
+                policy.interval()
             )
         }
         Role::External => {
@@ -2798,7 +2800,7 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
                 *next = now.saturating_add(if definition.role == Role::Crafter {
                     1
                 } else {
-                    10
+                    policy.as_ref().map_or(10, |p| p.interval())
                 });
                 true
             }

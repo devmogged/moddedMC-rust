@@ -28,7 +28,7 @@ bot inventory-click 48 left
 wait 0.5
 bot inventory-close
 cmd item replace block 1025 100 1027 container.0 with minecraft:diamond 12
-wait 5
+wait 8
 cmd data get block 1028 100 1025 Items[0].count
 wait 0.5
 expect 12
@@ -42,7 +42,7 @@ bot inventory-click 50 left
 wait 0.5
 bot inventory-close
 cmd item replace block 1025 100 1027 container.0 with minecraft:emerald 8
-wait 4
+wait 8
 cmd data get block 1026 100 1027 Items[0].count
 wait 0.5
 expect 8
@@ -52,7 +52,7 @@ reject minecraft:emerald
 # Power restores priority one immediately.
 cmd setblock 1027 101 1025 minecraft:redstone_block
 cmd item replace block 1025 100 1027 container.0 with minecraft:gold_ingot 4
-wait 4
+wait 8
 cmd data get block 1028 100 1025 Items
 wait 0.5
 expect minecraft:gold_ingot
@@ -69,7 +69,7 @@ cmd tp tester 1025.5 101 1023.5
 wait 2
 cmd setblock 1027 101 1025 minecraft:air
 cmd item replace block 1025 100 1027 container.0 with minecraft:lapis_lazuli 4
-wait 4
+wait 8
 cmd data get block 1026 100 1027 Items
 wait 0.5
 expect minecraft:lapis_lazuli

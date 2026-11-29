@@ -128,7 +128,7 @@ every partial destination acceptance. The host returns the real moved count;
 a rejected transfer leaves both slots alone. The source-facing inventory
 cannot be its own destination. Import filters default to a deny-list and
 exporters to an empty allow-list. Each port saves up to nine ghost filters,
-redstone requirement, and up to four consumed speed/stack upgrades.
+redstone requirement, and up to four consumed speed/stack upgrades. Item transfers use one item per operation (64 with a stack upgrade); speed upgrades reduce the interval from nine ticks by two each. Valid prototype saves migrate their old quota to the released value. Regulator upgrades remain unsupported.
 The network's automation tick index reconstructs from loaded block events
 after a clean restart.
 
