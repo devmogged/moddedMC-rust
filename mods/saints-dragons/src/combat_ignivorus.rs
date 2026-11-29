@@ -1016,7 +1016,22 @@ fn tick_attack(
                     let min = std::array::from_fn(|i| origin[i].min(end[i]) - range);
                     let max = std::array::from_fn(|i| origin[i].max(end[i]) + range);
                     crate::debug::ability_box(world, mob, min, max, 0xFF6A22);
+                    // The release visits targets nearest the attack origin first,
+                    // measuring to the closest point of each target's bounding box.
+                    let mut targets = Vec::new();
                     for id in entities.entities_in(world, min, max, mob.id()) {
+                        if let Some(Some(distance)) = entities.with_entity(world, id, |e| {
+                            let b = e.body()?;
+                            Some((0..3).map(|i| {
+                                let d = (b.min[i] - origin[i]).max(origin[i] - b.max[i]).max(0.0);
+                                d * d
+                            }).sum::<f64>())
+                        }) {
+                            targets.push((id, distance));
+                        }
+                    }
+                    targets.sort_by(|a, b| a.1.total_cmp(&b.1));
+                    for (id, _) in targets {
                         if strike_with_direction(world, mob, id, at, hit, Some(direction)) {
                             seen.insert(id);
                         }

@@ -35,7 +35,7 @@ fn unit_random() -> f64 {
     crate::ai::random(1_000_000) as f64 / 1_000_000.0
 }
 
-/// Stock-client representation of the released oriented 16-tick SonicRingData cue.
+/// The released oriented 16-tick SonicRingData cue.
 pub fn dive_sonic_ring(world: World<'_>, mob: Entity<'_>, view: EntityView, direction: [f64; 3]) {
     let (Some(effects), Some(body)) = (EFFECTS.get(), mob.body()) else {
         return;
@@ -48,9 +48,14 @@ pub fn dive_sonic_ring(world: World<'_>, mob: Entity<'_>, view: EntityView, dire
     );
     let yaw = direction[0].atan2(direction[2]);
     let pitch = (-direction[1]).asin();
+    let scale = 5.0 + unit_random() * 1.1;
+    if crate::vfx::sonic_ring(world, origin, yaw, pitch, scale) {
+        return;
+    }
+    // Stock particle fallback when display allocation fails.
     let (sy, cy) = yaw.sin_cos();
     let (sp, cp) = pitch.sin_cos();
-    let radius = (5.0 + unit_random() * 1.1) * 0.5;
+    let radius = scale * 0.5;
     for i in 0..24 {
         let angle = std::f64::consts::TAU * f64::from(i) / 24.0;
         let (s, c) = angle.sin_cos();

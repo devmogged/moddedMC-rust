@@ -225,6 +225,12 @@ in blocks (0–32), float `alpha`, optional float RGB tint `r`, `g`, `b`
 in [0,1], and integer `repeats` (1–64). Textures are distributed through
 the registered item's model dependencies. The server owns the display lease.
 
+An item display can supply `moddedmc:oriented_ring` with a full texture identifier
+(including `.png`), float `yaw` and `pitch` in radians, positive float `scale`
+(at most 32), and integer `lifetime` (1–200 client ticks). It renders a
+double-sided oriented quad with the SonicRing expansion/retraction and smooth
+alpha curves. The server owns the display lease, as for ribbons.
+
 For a GeckoLib body rig, numeric `moddedmc:rig_hidden` in custom data
 suppresses the body geometry while retaining animated rider-seat sampling.
 Optional rig definition `equipment_layers` lists up to two texture identifiers

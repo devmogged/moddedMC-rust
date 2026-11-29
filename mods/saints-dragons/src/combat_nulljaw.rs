@@ -327,6 +327,27 @@ fn forward_teleport(world: World<'_>, mob: Entity<'_>, player: Entity<'_>) {
     mob.set_position(destination);
     brain(mob.id(), |b| b.teleport_ready = now + TELEPORT_COOLDOWN);
     if let Some(effects) = EFFECTS.get() {
+        // MessageMountedTeleport draws 128 portal particles along the actual traversed path.
+        // The host broadcasts the same cue until the dedicated tracking packet is available.
+        let (width, height) = mob.body().map_or((WIDTH, 1.15), |body| {
+            (body.max[0] - body.min[0], body.max[1] - body.min[1])
+        });
+        for i in 0..128 {
+            let progress = f64::from(i) / 127.0;
+            let random = || crate::ai::random(1 << 24) as f64 / (1 << 24) as f64;
+            let at = flight::add(
+                flight::add(view.position, scale(delta, progress)),
+                [(random() - 0.5) * width * 2.0, random() * height, (random() - 0.5) * width * 2.0],
+            );
+            effects.particles(
+                world,
+                "minecraft:portal",
+                at,
+                [(random() - 0.5) * 0.2, (random() - 0.5) * 0.2, (random() - 0.5) * 0.2],
+                1.0,
+                0,
+            );
+        }
         for at in [view.position, destination] {
             effects.play_sound(
                 world,

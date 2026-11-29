@@ -363,6 +363,10 @@ fn moving_duration(sound: &str) -> Option<u32> {
         ("raevyx", "lightning_beam_stop") => 50,
         ("volitans", "breath_start") => 20,
         ("volitans", "breath_end") => 50,
+        ("volitans", "enter_burrow") => 60,
+        ("volitans", "burrow_exit") => 100,
+        ("volitans", "poison_ball_ready") => 25,
+        ("volitans", "poison_ball_shoot") => 52,
         _ => return None,
     })
 }
@@ -647,6 +651,10 @@ mod tests {
             Some(66)
         );
         assert_eq!(moving_duration("saintsdragons:atroxiia_eat"), Some(60));
+        assert_eq!(moving_duration("saintsdragons:volitans_enter_burrow"), Some(60));
+        assert_eq!(moving_duration("saintsdragons:volitans_burrow_exit"), Some(100));
+        assert_eq!(moving_duration("saintsdragons:volitans_poison_ball_ready"), Some(25));
+        assert_eq!(moving_duration("saintsdragons:volitans_poison_ball_shoot"), Some(52));
         assert_eq!(moving_duration("saintsdragons:unknown"), None);
     }
     #[test]

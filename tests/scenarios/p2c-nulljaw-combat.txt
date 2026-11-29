@@ -77,6 +77,8 @@ expect \[bot\] expect riding ok none
 # the effect on the controlling player with /effect clear; it returns on the next tick.
 # R teleports mount and rider up to 16 blocks along the rider's look vector,
 # stops before a wall, refuses a blocked first block, and has a two-second cooldown.
+# On successful teleport, the entire traversed path shows portal particles, and
+# teleport sounds play at both endpoints. Verify the mount and rider stay together.
 # Press the normal attack key while mounted to start a bite;
 # after five ticks a body-facing sweep deals eight
 # base damage scaled by hunger, with a 17-tick track and 12-tick cooldown.

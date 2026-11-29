@@ -30,6 +30,8 @@ public final class ArcFrames {
         var data = state.itemStack().get(DataComponents.CUSTOM_DATA);
         if (data == null) return null;
         var tag = data.copyTag();
+        var ring = tag.getCompound("moddedmc:oriented_ring").orElse(null);
+        if (ring != null) return ringFrame(display, delta, ring);
         var ribbon = tag.getCompound("moddedmc:ribbon").orElse(null);
         if (ribbon != null) return textureFrame(display, delta, ribbon);
         var arc = tag.getCompound("moddedmc:arc").orElse(null);
@@ -54,6 +56,40 @@ public final class ArcFrames {
                     for (int i = 0; i < layers.size(); i++) {
                         renderLayer(matrix, vertices, start, end, layers.get(i),
                                 scale * window.pulse, seed + (i == 2 ? 63 : i * 31L), window);
+                    }
+                });
+    }
+
+    /** A double-sided oriented ring, with the released SonicRingParticle size and alpha curves. */
+    private static RigFrame ringFrame(ItemDisplay display, float delta, CompoundTag ring) {
+        String path = ring.getStringOr("texture", "");
+        Identifier texture = Identifier.tryParse(path);
+        float yaw = ring.getFloatOr("yaw", Float.NaN), pitch = ring.getFloatOr("pitch", Float.NaN);
+        float scale = ring.getFloatOr("scale", 0);
+        int lifetime = ring.getIntOr("lifetime", 0);
+        if (texture == null || !texture.getPath().startsWith("textures/") || path.length() > 256
+                || !Float.isFinite(yaw) || !Float.isFinite(pitch) || !Float.isFinite(scale)
+                || scale <= 0 || scale > 32 || lifetime < 1 || lifetime > 200) return HIDDEN;
+        float progress = Math.clamp((display.tickCount + delta) / lifetime, 0, 1);
+        float size = scale * Math.max(0, 1 - progress - (float)Math.pow(2000, -progress));
+        float alpha = 0.95f * (1 - progress * progress * (3 - 2 * progress));
+        if (size <= 0 || alpha <= 0) return HIDDEN;
+        var rotation = new org.joml.Quaternionf().rotationY(yaw).rotateX(pitch);
+        var points = new org.joml.Vector3f[] {
+                new org.joml.Vector3f(-1, -1, 0), new org.joml.Vector3f(-1, 1, 0),
+                new org.joml.Vector3f(1, 1, 0), new org.joml.Vector3f(1, -1, 0)
+        };
+        for (var point : points) rotation.transform(point).mul(size);
+        float[] u = {1, 1, 0, 0}, v = {1, 0, 0, 1};
+        return (pose, collector, camera) -> collector.submitCustomGeometry(pose,
+                RenderTypes.entityTranslucentEmissive(texture), (matrix, vertices) -> {
+                    for (int i = 0; i < 8; i++) {
+                        int index = i < 4 ? i : 7 - i;
+                        var p = points[index];
+                        vertices.addVertex(matrix, p.x(), p.y(), p.z())
+                                .setColor(1f, 1f, 1f, alpha).setUv(u[index], v[index])
+                                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0)
+                                .setNormal(matrix, 0, 0, i < 4 ? 1 : -1);
                     }
                 });
     }

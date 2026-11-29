@@ -60,6 +60,8 @@ await 5 The game is running normally
 # control a mounted Raevyx in first person and check the narrower near-clipped ribbon.
 # Watch a wild or another player's Raevyx move its head during the beam: the visual
 # origin should follow beamBone, without shifting the authoritative hit endpoint.
+# During a mounted Raevyx dive, check the textured sonic ring remains oriented
+# perpendicular to the dive, expands and fades over 16 ticks, and disappears.
 # Mount and change perspectives during a banking animation: the view should start
 # at the animated seat's eye, then clip against nearby walls in third person.
 # Observe Atroxiia quake/precise strike, Ignivorus roar/Skyfall, Raevyx roar/storm/dive,
