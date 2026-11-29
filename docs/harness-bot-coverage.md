@@ -1,5 +1,15 @@
 # Headless player coverage
 
+Run reports are written to the ignored `run/` directory, so this page records results but does not link them. To check one, build the harness and run the fixture named in its row (see [HARNESS.md](HARNESS.md#running-it)):
+
+```powershell
+cargo build --manifest-path engine/Cargo.toml --target-dir engine/target --profile pack -p moddedmc-harness -p moddedmc-bot -p pack-dev
+engine/target/pack/moddedmc-harness.exe run tests/harness/bot-gravity.txt --reference vanilla:<26.3 server jar> --subject engine/target/pack/pack-dev.exe
+engine/target/pack/moddedmc-harness.exe self-test --reference vanilla:<26.3 server jar>
+```
+
+Use `run-all tests/harness` for the suite summary. The report path is printed as `evidence:` at the end of each run.
+
 The bot joins the Java 26.3 play connection. Scenario actions send player packets. Console probes and snapshots check the server result. Local `expect pos` and `expect vel` check the bot's own state, independently of server coordinates.
 
 ## Movement verification
@@ -8,37 +18,37 @@ The 26.3 movement constants and order were checked against the decompiled `Livin
 
 | Check | Result |
 | --- | --- |
-| [Gravity fixture](../tests/harness/bot-gravity.txt), vanilla vs vanilla | Zero differences. The bot matched the four-tick airborne trajectory, landed at y=151 and reported the same position to the server. [JSON](../run/harness-movement/vanilla-final/scenario-EbqjMM/report.json) |
-| Gravity fixture, vanilla vs pack-dev | The same assertions passed with zero differences. [JSON](../run/harness-movement/pack-final/scenario-q9IRxL/report.json) |
+| [Gravity fixture](../tests/harness/bot-gravity.txt), vanilla vs vanilla | Zero differences. The bot matched the four-tick airborne trajectory, landed at y=151 and reported the same position to the server. |
+| Gravity fixture, vanilla vs pack-dev | The same assertions passed with zero differences. |
 | Live pack-dev with Create 6.0.10 | The 16 RPM belt carried the bot from z=2011.5 to z=2012.295267690645 at the 1.5-second check. x=2050.5 and y=101 held. The realtime check allows scheduling tolerance because the server and client clocks run independently. |
 | One frozen Create server tick and one client tick | After two client ticks to settle on the belt, the server step delivered z velocity 0.033327229445156537. One client tick moved the bot from z=2011.5 to z=2011.5333272294451 at x=2050.5 and y=101. The difference from 16/480 is within the motion packet's quantization. |
-| [Controls fixture](../tests/harness/bot-controls.txt) | Sprint acceleration, sneaking at an edge, jumping and Creative flight passed with zero differences on vanilla and pack-dev. [Vanilla self-test](../run/harness-controls/vanilla-final/scenario-60Ic8h/report.json), [pack comparison](../run/harness-controls/pack-final/scenario-F7RwGc/report.json) |
+| [Controls fixture](../tests/harness/bot-controls.txt) | Sprint acceleration, sneaking at an edge, jumping and Creative flight passed with zero differences on vanilla and pack-dev. |
 | Sneak on a live Create belt | The bot advanced 0.119 blocks as its existing motion decayed. Its horizontal velocity reached zero while sneak was held. Releasing sneak let the belt carry it another 0.513 blocks in one second. |
 | Pack-profile unit tests | Check that another entity's motion leaves the player unchanged, explosion knockback adds to existing motion, and the client lands and steps up a slab. The supporting-block tests check ice friction while overhanging the edge and gravity compensation on a slime bounce. |
 
-[The inventory fixture](../tests/harness/bot-inventory.txt) passed with zero differences against pack-dev. It checks half-stack pickup, cursor clearing, hotbar swaps and selection, main- and offhand placement, throwing an item, and item pickup. [JSON](../run/harness-inventory/verified/scenario-TxruIZ/report.json)
+[The inventory fixture](../tests/harness/bot-inventory.txt) passed with zero differences against pack-dev. It checks half-stack pickup, cursor clearing, hotbar swaps and selection, main- and offhand placement, throwing an item, and item pickup.
 
-An earlier version also used `execute if items entity`. Vanilla returned counts of 2 and 3 for the selected stone and picked-up sticks. Pack-dev rejected both command predicates. The bot saw the same stacks on each connection. The fixture now verifies the selected stack by placing a block and the picked-up stack directly from the client's inventory packets. [Command differences](../run/harness-inventory/pack-3/scenario-QzLtMv/report.json)
+An earlier version also used `execute if items entity`. Vanilla returned counts of 2 and 3 for the selected stone and picked-up sticks. Pack-dev rejected both command predicates. The bot saw the same stacks on each connection. The fixture now verifies the selected stack by placing a block and the picked-up stack directly from the client's inventory packets. Command differences
 
-[The held-actions fixture](../tests/harness/bot-mining.txt) passed with zero differences. It verified that aborting a Survival stone dig leaves the block intact, finishing after 23 ticks breaks it, and releasing a drawn bow uses one arrow. [JSON](../run/harness-mining/pack/scenario-Drz9SN/report.json)
+[The held-actions fixture](../tests/harness/bot-mining.txt) passed with zero differences. It verified that aborting a Survival stone dig leaves the block intact, finishing after 23 ticks breaks it, and releasing a drawn bow uses one arrow.
 
-[The riding fixture](../tests/harness/bot-riding.txt) passed with zero differences. The bot right-clicked an oak boat, saw itself in the passenger list, then dismounted with sneak. [JSON](../run/harness-riding/final/scenario-e6BjYB/report.json)
+[The riding fixture](../tests/harness/bot-riding.txt) passed with zero differences. The bot right-clicked an oak boat, saw itself in the passenger list, then dismounted with sneak.
 
-The [steering fixture](../tests/harness/bot-steering.txt) checks the server-accepted positions of a boat under forward input, a saddled horse after a movement-speed update, and a saddled pig steering with a carrot on a stick. The bot starts local simulation only in the controlling seat and uses the server's equipment and attribute updates. It sends the vehicle's position, rotation and ground flag each tick. The travel constants come from 26.3's `AbstractBoat.floatBoat` and `controlBoat`, `AbstractHorse.getRiddenInput`, `Pig.getRiddenSpeed`, and `LivingEntity.getFrictionInfluencedSpeed`. [Pack comparison](../run/harness-steering/final/scenario-6cioL2/report.json)
+The [steering fixture](../tests/harness/bot-steering.txt) checks the server-accepted positions of a boat under forward input, a saddled horse after a movement-speed update, and a saddled pig steering with a carrot on a stick. The bot starts local simulation only in the controlling seat and uses the server's equipment and attribute updates. It sends the vehicle's position, rotation and ground flag each tick. The travel constants come from 26.3's `AbstractBoat.floatBoat` and `controlBoat`, `AbstractHorse.getRiddenInput`, `Pig.getRiddenSpeed`, and `LivingEntity.getFrictionInfluencedSpeed`. Pack comparison
 
-[Initial horse attribute sync](../tests/harness/horse-attributes-on-track.txt) is a separate parity check. The original steering run put the horse at z=3.3604628040030105 on vanilla and z=3.4680206144349657 on pack-dev. Both servers saved a movement-speed base of 0.2. The vanilla packet capture included the horse's 0.2 speed when tracking began. The pack-dev capture contained the spawn and no attribute update for that horse. The steering fixture uses an explicit speed update after tracking, which the server sends to the client. The initial sync fixture keeps the original assertion. [Vanilla self-test](../run/harness-steering/attribute-vanilla/scenario-ke7sjF/report.json), [pack comparison](../run/harness-steering/attribute-pack/scenario-IsyfbH/report.json)
+[Initial horse attribute sync](../tests/harness/horse-attributes-on-track.txt) is a separate parity check. The original steering run put the horse at z=3.3604628040030105 on vanilla and z=3.4680206144349657 on pack-dev. Both servers saved a movement-speed base of 0.2. The vanilla packet capture included the horse's 0.2 speed when tracking began. The pack-dev capture contained the spawn and no attribute update for that horse. The steering fixture uses an explicit speed update after tracking, which the server sends to the client. The initial sync fixture keeps the original assertion.
 
-The [client view fixture](../tests/harness/bot-client-view.txt) passed against pack-dev. It observes an oak log's initial axis, receives an axis change, and checks an item display's spawn, movement and removal from the bot's tracked entities. [JSON](../run/harness-client-view/final/scenario-Eod7lt/report.json)
+The [client view fixture](../tests/harness/bot-client-view.txt) passed against pack-dev. It observes an oak log's initial axis, receives an axis change, and checks an item display's spawn, movement and removal from the bot's tracked entities.
 
-The [positioned selector fixture](../tests/harness/positioned-selector.txt) compared explicit selector coordinates, a positioned `if entity` at an armor stand, and a positioned `unless entity` away from it. All three matched vanilla on the current pack-dev build. The reported distance-filter issue did not reproduce in this setup. [JSON](../run/harness-client-view/selector-final/scenario-gywXZO/report.json)
+The [positioned selector fixture](../tests/harness/positioned-selector.txt) compared explicit selector coordinates, a positioned `if entity` at an armor stand, and a positioned `unless entity` away from it. All three matched vanilla on the current pack-dev build. The reported distance-filter issue did not reproduce in this setup.
 
-[The fluid fixture](../tests/harness/bot-fluid.txt) passed against pack-dev with zero differences. It checks rise from held jump in deep water and lava, sprint-swimming by pitch, and an eastward current computed from adjacent water levels. The constants and update order come from 26.3's `EntityFluidInteraction`, `FlowingFluid`, `LivingEntity.travelInFluid` and `Player.travel`. [JSON](../run/harness-fluid/final/scenario-N1cN1M/report.json)
+[The fluid fixture](../tests/harness/bot-fluid.txt) passed against pack-dev with zero differences. It checks rise from held jump in deep water and lava, sprint-swimming by pitch, and an eastward current computed from adjacent water levels. The constants and update order come from 26.3's `EntityFluidInteraction`, `FlowingFluid`, `LivingEntity.travelInFluid` and `Player.travel`.
 
-[The entity collision fixture](../tests/harness/bot-entity-collisions.txt) matched vanilla and pack-dev. It checks the side of a boat with headroom below the vanilla step height, the side of a closed shulker, and the impulse from an overlapping player. Collision boxes now use position updates, pose, and the shulker's peek and attachment metadata. Position tracking follows the 26.3 relative delta and absolute path codecs. The physics uses packet endpoints. Remote interpolation, team collision rules, and displacement by a growing shulker lid still need coverage. [JSON](../run/harness-entity-collisions/low-ceiling/scenario-NhuzKW/report.json)
+[The entity collision fixture](../tests/harness/bot-entity-collisions.txt) matched vanilla and pack-dev. It checks the side of a boat with headroom below the vanilla step height, the side of a closed shulker, and the impulse from an overlapping player. Collision boxes now use position updates, pose, and the shulker's peek and attachment metadata. Position tracking follows the 26.3 relative delta and absolute path codecs. The physics uses packet endpoints. Remote interpolation, team collision rules, and displacement by a growing shulker lid still need coverage.
 
-The [Windows suite report](../run/harness-bot-regression/windows.json) recorded 89 expected engine differences across the existing scenarios. It also caught a half-block origin error during the supporting-block change. The corrected build passed [the ledge and controls fixture](../run/harness-dry-final/bot-controls/scenario-vQLgwb/report.json), [gravity](../run/harness-dry-final/bot-gravity/scenario-A3wx51/report.json), [mining](../run/harness-dry-final/bot-mining/scenario-8pJ5fm/report.json), and the single-tick Create belt check.
+The Windows suite report recorded 89 expected engine differences across the existing scenarios. It also caught a half-block origin error during the supporting-block change. The corrected build passed the ledge and controls fixture, gravity, mining, and the single-tick Create belt check.
 
-Both Windows and native Linux passed pack-profile Clippy and all 15 bot and harness unit tests. Ubuntu 24.04 under WSL2 ran the five new fixtures with vanilla 26.3 on both sides and produced zero differences. The pack-dev comparison used Windows. [Linux report](../run/harness-bot-linux/vanilla.json)
+Both Windows and native Linux passed pack-profile Clippy and all 15 bot and harness unit tests. Ubuntu 24.04 under WSL2 ran the five new fixtures with vanilla 26.3 on both sides and produced zero differences. The pack-dev comparison used Windows.
 
 To reproduce the single-tick check, use the P1c belt setup through its 16 RPM assertion in a scratch scenario. Append these steps before the test tears down the belt.
 
