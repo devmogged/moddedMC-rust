@@ -1,9 +1,10 @@
 //! Released item port upgrade policy, independent of host transfer execution.
 use crate::stack::Stack;
-use fastnbt::Value;
+use fastnbt::{ByteArray, Value};
 use std::collections::HashMap;
 type Compound = HashMap<String, Value>;
 pub(crate) const POLICY: &str = "refinedstorage_port";
+pub const REGULATOR_ITEM: &str = "refinedstorage:regulator_upgrade";
 
 #[derive(Clone, Debug)]
 pub struct Port {
@@ -18,38 +19,98 @@ pub struct Port {
 /// A configured regulator matches the complete resource identity, not just its item ID.
 #[derive(Clone, Debug)]
 pub struct Regulator {
-    pub resource: Stack,
+    pub resource: Option<Stack>,
     pub desired: u64,
 }
 
 impl Regulator {
+    pub fn new(resource: &Stack, desired: u64) -> Option<Self> {
+        let resource = Stack::parse(&resource.with_count(1)?)?;
+        let regulator = Self {
+            resource: Some(resource),
+            desired,
+        };
+        regulator.item_data()?;
+        Some(regulator)
+    }
+    pub fn blank() -> Self {
+        Self {
+            resource: None,
+            desired: 1,
+        }
+    }
+
+    pub fn item_data(&self) -> Option<Vec<u8>> {
+        let Value::Compound(fields) = self.encode()? else {
+            return None;
+        };
+        let data = fastnbt::to_bytes(&fields).ok()?;
+        (data.len() <= moddedmc_api::interaction::MAX_STACK_DATA).then_some(data)
+    }
+
+    pub fn from_item_data(data: &[u8]) -> Option<Self> {
+        if data.len() > moddedmc_api::interaction::MAX_STACK_DATA {
+            return None;
+        }
+        Self::decode(&Value::Compound(fastnbt::from_bytes(data).ok()?))
+    }
+
+    pub fn item_stack(&self) -> Option<Vec<u8>> {
+        fastnbt::to_bytes(&Compound::from([
+            ("id".into(), Value::String(REGULATOR_ITEM.into())),
+            ("count".into(), Value::Int(1)),
+            (
+                "components".into(),
+                Value::Compound(Compound::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(Compound::from([(
+                        "moddedmc:data".into(),
+                        Value::ByteArray(ByteArray::new(
+                            self.item_data()?.into_iter().map(|b| b as i8).collect(),
+                        )),
+                    )])),
+                )])),
+            ),
+        ]))
+        .ok()
+    }
     fn decode(value: &Value) -> Option<Self> {
         let Value::Compound(fields) = value else {
             return None;
         };
-        let Value::Compound(raw) = fields.get("resource")? else {
-            return None;
+        let resource = match fields.get("resource") {
+            None => None,
+            Some(Value::Compound(raw)) => {
+                let stack = Stack::parse(&fastnbt::to_bytes(raw).ok()?)?;
+                if stack.count != 1 {
+                    return None;
+                }
+                Some(stack)
+            }
+            _ => return None,
         };
         let Value::Long(amount) = fields.get("desired")? else {
             return None;
         };
-        let resource = Stack::parse(&fastnbt::to_bytes(raw).ok()?)?;
         let desired = u64::try_from(*amount).ok()?;
-        (resource.count == 1 && desired > 0).then_some(Self { resource, desired })
+        Some(Self { resource, desired })
     }
 
     fn encode(&self) -> Option<Value> {
-        if self.resource.count != 1 || self.desired == 0 {
-            return None;
+        let mut fields = Compound::from([(
+            "desired".into(),
+            Value::Long(i64::try_from(self.desired).ok()?),
+        )]);
+        if let Some(resource) = &self.resource {
+            if resource.count != 1 {
+                return None;
+            }
+            fields.insert(
+                "resource".into(),
+                Value::Compound(fastnbt::from_bytes::<Compound>(&resource.raw).ok()?),
+            );
         }
-        let resource = fastnbt::from_bytes::<Compound>(&self.resource.raw).ok()?;
-        Some(Value::Compound(Compound::from([
-            ("resource".into(), Value::Compound(resource)),
-            (
-                "desired".into(),
-                Value::Long(i64::try_from(self.desired).ok()?),
-            ),
-        ])))
+        Some(Value::Compound(fields))
     }
 }
 
@@ -108,10 +169,45 @@ impl Port {
         self.rate = Self::quota(&self.upgrades);
         true
     }
+    pub fn install_regulator(&mut self, regulator: Regulator) -> bool {
+        if self.upgrades.len() + self.regulators.len() >= 4 || regulator.item_data().is_none() {
+            return false;
+        }
+        self.regulators.push(regulator);
+        true
+    }
+    pub fn remove_upgrade(&mut self, index: usize) -> Option<Upgrade> {
+        if index >= self.upgrades.len() {
+            return None;
+        }
+        let upgrade = self.upgrades.remove(index);
+        self.rate = Self::quota(&self.upgrades);
+        Some(upgrade)
+    }
+    pub fn eject_item(&mut self, index: usize) -> Option<Vec<u8>> {
+        if let Some(upgrade) = self.upgrades.get(index).copied() {
+            let item = fastnbt::to_bytes(&Compound::from([
+                ("id".into(), Value::String(upgrade.id().into())),
+                ("count".into(), Value::Int(1)),
+            ]))
+            .ok()?;
+            self.remove_upgrade(index)?;
+            return Some(item);
+        }
+        let index = index.checked_sub(self.upgrades.len())?;
+        let item = self.regulators.get(index)?.item_stack()?;
+        self.regulators.remove(index);
+        Some(item)
+    }
     pub fn desired_amount(&self, item: &Stack) -> Option<u64> {
         self.regulators
             .iter()
-            .find(|r| r.desired > 0 && r.resource.same_item(item))
+            .find(|r| {
+                r.desired > 0
+                    && r.resource
+                        .as_ref()
+                        .is_some_and(|resource| resource.same_item(item))
+            })
             .map(|r| r.desired)
     }
     pub fn regulated_quota(&self, item: &Stack, current: u64, exporter: bool) -> u32 {
@@ -211,6 +307,9 @@ impl Port {
                 .collect::<Option<Vec<_>>>()?,
             _ => return None,
         };
+        if regulators.iter().any(|r| r.item_data().is_none()) {
+            return None;
+        }
         let mut filters = Vec::with_capacity(items.len());
         for entry in items {
             let Value::Compound(raw) = entry else {
@@ -235,6 +334,7 @@ impl Port {
         if self.filters.len() > 9
             || self.rate != Self::quota(&self.upgrades)
             || self.upgrades.len() + self.regulators.len() > 4
+            || self.regulators.iter().any(|r| r.item_data().is_none())
         {
             return None;
         }
@@ -281,6 +381,55 @@ impl Port {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn regulator_item_and_ejection_preserve_configuration() {
+        let raw = fastnbt::to_bytes(&Compound::from([
+            ("id".into(), Value::String("minecraft:diamond_sword".into())),
+            ("count".into(), Value::Int(1)),
+            (
+                "components".into(),
+                Value::Compound(Compound::from([("minecraft:damage".into(), Value::Int(7))])),
+            ),
+        ]))
+        .unwrap();
+        let resource = Stack::parse(&raw).unwrap();
+        let mut port = Port::defaults(false);
+        assert!(port.install(Upgrade::Stack));
+        assert!(port.install_regulator(Regulator::new(&resource, 4096).unwrap()));
+        assert!(port.install_regulator(Regulator::blank()));
+        assert!(port.install(Upgrade::Speed));
+        assert!(!port.install_regulator(Regulator::blank()));
+        let mut root = Compound::new();
+        port.encode(&mut root).unwrap();
+        let mut port = Port::decode(&root, false).unwrap();
+        let ejected = Stack::parse(&port.eject_item(2).unwrap()).unwrap();
+        assert_eq!(ejected.id, REGULATOR_ITEM);
+        let Value::Compound(components) = ejected.key.get("components").unwrap() else {
+            panic!()
+        };
+        let Value::Compound(custom) = components.get("minecraft:custom_data").unwrap() else {
+            panic!()
+        };
+        let Value::ByteArray(data) = custom.get("moddedmc:data").unwrap() else {
+            panic!()
+        };
+        let data: Vec<u8> = data.iter().map(|b| *b as u8).collect();
+        let restored = Regulator::from_item_data(&data).unwrap();
+        assert_eq!(restored.desired, 4096);
+        assert!(restored.resource.unwrap().same_item(&resource));
+        assert_eq!(port.desired_amount(&resource), None);
+        assert_eq!(port.rate, 64);
+        assert_eq!(port.interval(), 7);
+        assert!(port.eject_item(0).is_some());
+        assert_eq!(port.rate, 1);
+        assert!(port.eject_item(99).is_none());
+        assert!(
+            Regulator::from_item_data(&Regulator::blank().item_data().unwrap())
+                .unwrap()
+                .resource
+                .is_none()
+        );
+    }
     #[test]
     fn released_quota_and_intervals_round_trip() {
         for count in 0..=4 {

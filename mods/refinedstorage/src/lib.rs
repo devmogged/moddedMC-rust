@@ -10,6 +10,7 @@ mod manager;
 mod network;
 mod port_policy;
 mod processing;
+mod regulator_ui;
 mod stack;
 mod transfer;
 mod transfer_live;
@@ -48,6 +49,7 @@ const CRAFT_RECIPE: u64 = 503;
 const PORT_TOGGLE: u64 = 504;
 const PORT_POWER: u64 = 505;
 const PORT_CLEAR: u64 = 506;
+const PORT_EJECT: u64 = 510;
 const CYCLE_RECIPE: u64 = 507;
 const EXTERNAL_ALLOW: u64 = 600;
 const EXTERNAL_INSERT: u64 = 601;
@@ -144,6 +146,8 @@ impl Mod for RefinedStorage {
         interaction.require_extension(InteractionExtension::PlayerWillDestroy)?;
         interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
         entities::require()?.require_extension(EntitiesExtension::Player)?;
+        entities::require()?.require_extension(EntitiesExtension::PlayerInventory)?;
+        interaction::require_player_stack_data()?;
         let _ = EARLY.set(Early {
             content,
             containers: containers::require()?,
@@ -276,6 +280,11 @@ impl Mod for RefinedStorage {
                 "refinedstorage:stack_upgrade",
                 "Stack Upgrade",
                 "minecraft:hopper",
+            ),
+            (
+                port_policy::REGULATOR_ITEM,
+                "Regulator Upgrade",
+                "minecraft:comparator",
             ),
             ("refinedstorage:pattern", "Pattern", "minecraft:paper"),
             (
@@ -622,6 +631,25 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: b
                     slot: index as u8,
                     tag: REMOVE_FILTER + index as u64,
                 });
+            }
+            for (index, upgrade) in policy.upgrades.iter().enumerate() {
+                slots[18 + index] = indicator(upgrade.id());
+                controls.push(Control {
+                    slot: (18 + index) as u8,
+                    tag: PORT_EJECT + index as u64,
+                });
+            }
+            for (index, regulator) in policy.regulators.iter().enumerate() {
+                let slot = policy.upgrades.len() + index;
+                slots[18 + slot] = regulator.item_stack();
+                controls.push(Control {
+                    slot: (18 + slot) as u8,
+                    tag: PORT_EJECT + slot as u64,
+                });
+                slots[27 + slot] = regulator
+                    .resource
+                    .as_ref()
+                    .and_then(|r| r.with_count(regulator.desired.clamp(1, 64) as u32));
             }
             slots[45] = indicator(if policy.allowlist {
                 "minecraft:lime_dye"
@@ -1118,6 +1146,8 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: b
         if let Ok(mut sessions) = SESSIONS.lock() {
             sessions.remove(&id);
         }
+    } else {
+        regulator_ui::invalidate(player.name());
     }
     opened
 }
@@ -1481,7 +1511,27 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         Role::Importer | Role::Exporter => {
             if let Some(item) = held {
                 let exporter = role == Role::Exporter;
-                if ctx.sneaking {
+                if item.id == port_policy::REGULATOR_ITEM && !ctx.sneaking {
+                    let regulator = match ctx.stack.data() {
+                        Some(data) if !data.is_empty() => {
+                            match port_policy::Regulator::from_item_data(&data) {
+                                Some(regulator) => regulator,
+                                None => return BlockUseResult::Fail,
+                            }
+                        }
+                        _ => port_policy::Regulator::blank(),
+                    };
+                    if transfer::update(ctx.world, ctx.position, exporter, |port| {
+                        port.install_regulator(regulator)
+                    }) {
+                        if !ctx.creative {
+                            ctx.stack.shrink(1);
+                        }
+                        ctx.action_bar("Regulator installed");
+                    } else {
+                        ctx.action_bar("Upgrade slots full or configuration invalid");
+                    }
+                } else if ctx.sneaking {
                     let result = transfer::update(ctx.world, ctx.position, exporter, |port| {
                         let Some(index) =
                             port.filters.iter().position(|entry| entry.same_item(&item))
@@ -1648,6 +1698,20 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
 }
 
 fn use_wireless(ctx: &mut UseItem<'_>) -> UseResult {
+    if ctx.item == port_policy::REGULATOR_ITEM {
+        let Some(api) = RUNTIME.get().copied() else {
+            return UseResult::Fail;
+        };
+        let Ok(_guard) = OPERATIONS.lock() else {
+            return UseResult::Fail;
+        };
+        if let Some(player) = ctx.player.and_then(|entity| entity.as_player()) {
+            if let Ok(mut sessions) = SESSIONS.lock() {
+                sessions.retain(|_, session| session.owner != player.name());
+            }
+        }
+        return regulator_ui::use_item(ctx, api.menus, api.kind);
+    }
     if ctx.item != "refinedstorage:wireless_grid" {
         return UseResult::Pass;
     }
@@ -1917,6 +1981,15 @@ fn action(ctx: Action<'_>) {
     let Some(api) = RUNTIME.get().copied() else {
         return;
     };
+    if regulator_ui::owns(ctx.inventory) {
+        let Ok(_guard) = OPERATIONS.lock() else {
+            return;
+        };
+        if let Ok(stacks) = interaction::require_player_stack_data() {
+            regulator_ui::action(&ctx, api.menus, api.kind, stacks);
+        }
+        return;
+    }
     let Some(session) = SESSIONS
         .lock()
         .ok()
@@ -2537,6 +2610,44 @@ fn action(ctx: Action<'_>) {
         }
         Role::Importer | Role::Exporter => {
             let exporter = session.role == Role::Exporter;
+            if (PORT_EJECT..PORT_EJECT + 4).contains(&ctx.tag) {
+                let index = (ctx.tag - PORT_EJECT) as usize;
+                let Some(before) = transfer::load(ctx.world, session.site, exporter) else {
+                    return;
+                };
+                let mut after = before.clone();
+                let Some(bytes) = after.eject_item(index) else {
+                    return;
+                };
+                if !transfer::update(ctx.world, session.site, exporter, |port| {
+                    *port = after;
+                    true
+                }) {
+                    return;
+                }
+                let pos = ctx.player.position();
+                if api
+                    .stacks
+                    .spawn(
+                        ctx.world,
+                        [pos.x, pos.y + 0.4, pos.z],
+                        [0., 0.07, 0.],
+                        &bytes,
+                    )
+                    .is_none()
+                {
+                    if !transfer::update(ctx.world, session.site, exporter, |port| {
+                        *port = before;
+                        true
+                    }) {
+                        moddedmc_api::error(
+                            "refinedstorage: failed to restore undelivered port upgrade",
+                        );
+                    }
+                }
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
+                return;
+            }
             let changed = match ctx.tag {
                 PORT_TOGGLE => transfer::update(ctx.world, session.site, exporter, |port| {
                     port.allowlist = !port.allowlist;

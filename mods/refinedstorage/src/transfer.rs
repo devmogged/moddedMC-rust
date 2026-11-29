@@ -487,7 +487,7 @@ mod tests {
         let mut port = Port::defaults(false);
         assert!(port.install(Upgrade::Stack));
         port.regulators.push(Regulator {
-            resource: Stack::parse(&item("minecraft:diamond", 1)).unwrap(),
+            resource: Some(Stack::parse(&item("minecraft:diamond", 1)).unwrap()),
             desired: 10,
         });
         let mut root = Compound::new();
@@ -539,11 +539,19 @@ mod tests {
             0
         );
         assert_eq!(
-            count_resource(&mut io, target, &export.regulators[0].resource),
+            count_resource(
+                &mut io,
+                target,
+                export.regulators[0].resource.as_ref().unwrap()
+            ),
             Some(10)
         );
         assert_eq!(
-            count_resource(&mut io, source, &export.regulators[0].resource),
+            count_resource(
+                &mut io,
+                source,
+                export.regulators[0].resource.as_ref().unwrap()
+            ),
             Some(5)
         );
     }
