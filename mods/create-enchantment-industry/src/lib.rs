@@ -1,4 +1,5 @@
 mod content;
+mod disenchant;
 mod drain_processing;
 pub mod experience;
 pub mod experience_hatch;

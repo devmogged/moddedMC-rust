@@ -1,4 +1,4 @@
-//! The four built-in material-to-experience grinding recipes in Fabric 2.5.4.
+//! Fabric 2.5.4 material and single-item enchantment grinding.
 use std::{
     collections::HashMap,
     sync::{LazyLock, Mutex, OnceLock, PoisonError},
@@ -14,17 +14,21 @@ use moddedmc_api::{
 
 type Compound = HashMap<String, Value>;
 const INPUT: &str = "CEIGrindingInput";
+const OUTPUT: &str = "CEIGrindingOutput";
+const TIMER: &str = "CEIGrindingTime";
 const XP: &str = "create_enchantment_industry:experience";
 // The published config declares 1000 as its default and 5000 as its minimum.
 // shortcut: use the declared default until the Fabric config correction is oracle-tested.
 const CAPACITY: u32 = 1000;
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
+static CONTENT: OnceLock<Content> = OnceLock::new();
 type Drops = HashMap<usize, Vec<(Pos, Vec<u8>)>>;
 static DROPS: LazyLock<Mutex<Drops>> = LazyLock::new(Mutex::default);
 
 pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_replaced()?;
     let _ = STACKS.set(stacks::require()?);
+    let _ = CONTENT.set(content);
     Ok(())
 }
 
@@ -94,9 +98,10 @@ pub fn retrieve(ctx: &mut moddedmc_api::interaction::UseBlock<'_>, pos: Pos) -> 
     let Some((old, mut data)) = load(ctx.world, pos) else {
         return false;
     };
-    let Some(Value::Compound(item)) = data.remove(INPUT) else {
+    let Some(Value::Compound(item)) = data.remove(INPUT).or_else(|| data.remove(OUTPUT)) else {
         return false;
     };
+    data.remove(TIMER);
     let Ok(bytes) = fastnbt::to_bytes(&item) else {
         return false;
     };
@@ -135,7 +140,11 @@ fn landed(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>) {
     let Ok(mut item) = fastnbt::from_bytes::<Compound>(&bytes) else {
         return;
     };
-    let Some(yield_mb) = material(&item) else {
+    let mut one = item.clone();
+    one.insert("count".into(), Value::Int(1));
+    let Some(yield_mb) =
+        material(&one).or_else(|| crate::disenchant::single(&one).map(|r| r.admission))
+    else {
         return;
     };
     let Some(info) = stacks.info(&bytes) else {
@@ -148,6 +157,7 @@ fn landed(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>) {
         return;
     };
     if data.contains_key(INPUT)
+        || data.contains_key(OUTPUT)
         || !xp_amount(&data).is_some_and(|amount| {
             amount
                 .checked_add(yield_mb)
@@ -166,6 +176,7 @@ fn landed(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>) {
         bytes
     };
     item.insert("count".into(), Value::Int(1));
+    data.remove(TIMER);
     data.insert(INPUT.into(), Value::Compound(item));
     if save(world, pos, &snapshot, &data) && !stacks.set_entity_stack(entity, &remainder) {
         // The input is still in the world. Undo our reservation if it remains ours.
@@ -191,14 +202,52 @@ pub fn relative_speed(drain: f32, wheel: f32) -> f32 {
 
 // All four material recipes omit processingTime, so the release's <5 threshold
 // is reached on the first powered tick. There are no item outputs.
-pub fn tick(world: World<'_>, pos: Pos, snapshot: &EntitySnapshot, speed: f32) {
+pub fn tick(world: World<'_>, pos: Pos, snapshot: &EntitySnapshot, speed: f32, drain_rpm: f32) {
     if speed <= 0. {
         return;
     }
     let Ok(mut data) = fastnbt::from_bytes::<Compound>(&snapshot.nbt) else {
         return;
     };
-    let Some(yield_mb) = data.get(INPUT).and_then(compound).and_then(material) else {
+    let step = (speed / 24.).clamp(1., 128.);
+    if data.contains_key(OUTPUT) {
+        if advance(&mut data, step, 20.) > 0. {
+            save(world, pos, snapshot, &data);
+        } else {
+            eject(world, pos, snapshot, data, drain_rpm);
+        }
+        return;
+    }
+    let Some(input) = data.get(INPUT).and_then(compound) else {
+        return;
+    };
+    let Some(yield_mb) = material(input) else {
+        let Some(result) = crate::disenchant::single(input) else {
+            return;
+        };
+        if advance(&mut data, step, 50.) >= 5. {
+            save(world, pos, snapshot, &data);
+            return;
+        }
+        // Reserve the release's full minimum-cost sum, not just a random roll.
+        // Recheck before committing because another pipe may have filled the tank.
+        let Some(amount) = xp_amount(&data) else {
+            return;
+        };
+        if amount
+            .checked_add(result.admission)
+            .is_none_or(|n| n > CAPACITY)
+        {
+            return;
+        }
+        let points = crate::disenchant::roll(result.bound);
+        if points > 0 {
+            set_xp(&mut data, amount + points);
+        }
+        data.remove(INPUT);
+        data.insert(OUTPUT.into(), Value::Compound(result.item));
+        data.insert(TIMER.into(), Value::Float(20.));
+        save(world, pos, snapshot, &data);
         return;
     };
     let Some(amount) = xp_amount(&data).and_then(|v| v.checked_add(yield_mb)) else {
@@ -209,7 +258,79 @@ pub fn tick(world: World<'_>, pos: Pos, snapshot: &EntitySnapshot, speed: f32) {
     }
     set_xp(&mut data, amount);
     data.remove(INPUT);
+    data.remove(TIMER);
     save(world, pos, snapshot, &data);
+}
+
+fn advance(data: &mut Compound, step: f32, initial: f32) -> f32 {
+    let remaining = match data.get(TIMER) {
+        Some(Value::Float(t)) if t.is_finite() => (t - step).max(0.),
+        _ => initial,
+    };
+    data.insert(TIMER.into(), Value::Float(remaining));
+    remaining
+}
+
+fn output_direction(kind: usize, rpm: f32) -> [i32; 2] {
+    // Fabric getOutputSide: invert speed on north/west, then clockwise for positive.
+    let facing = match kind {
+        3 => [0, -1],
+        4 => [0, 1],
+        5 => [-1, 0],
+        6 => [1, 0],
+        _ => return [0, 0],
+    };
+    let sign = if matches!(kind, 3 | 5) { -rpm } else { rpm };
+    if sign > 0. {
+        [-facing[1], facing[0]]
+    } else {
+        [facing[1], -facing[0]]
+    }
+}
+
+fn eject(world: World<'_>, pos: Pos, old: &EntitySnapshot, mut data: Compound, rpm: f32) {
+    let Some(kind) = crate::grindstone_machine::drain_kind(old.state) else {
+        return;
+    };
+    let [dx, dz] = output_direction(kind, rpm);
+    let target = Pos {
+        x: pos.x + dx,
+        z: pos.z + dz,
+        ..pos
+    };
+    let Some(air) = CONTENT.get().and_then(|c| c.state("minecraft:air")) else {
+        return;
+    };
+    let mut state = [content::UNLOADED_STATE];
+    // shortcut: free-air ejection only; keep output if adjacent transport or
+    // obstruction is present until the direct belt/funnel transfer hook lands.
+    if !world.read(&[target], &mut state) || state[0] != air {
+        return;
+    }
+    let Some(Value::Compound(item)) = data.remove(OUTPUT) else {
+        return;
+    };
+    let Ok(bytes) = fastnbt::to_bytes(&item) else {
+        return;
+    };
+    let Some(stacks) = STACKS.get() else { return };
+    data.remove(TIMER);
+    if !save(world, pos, old, &data) {
+        return;
+    }
+    let position = [
+        f64::from(pos.x) + 0.5 + f64::from(dx) * 0.5,
+        f64::from(pos.y) + 1.,
+        f64::from(pos.z) + 0.5 + f64::from(dz) * 0.5,
+    ];
+    let motion = [f64::from(dx) * 0.0625, 0.125, f64::from(dz) * 0.0625];
+    if stacks.spawn(world, position, motion, &bytes).is_none()
+        && let Some((current, current_data)) = load(world, pos)
+        && current.incarnation == old.incarnation
+        && current_data == data
+    {
+        world.compare_entity(pos, &current, &old.nbt);
+    }
 }
 
 fn replaced(world: World<'_>, event: &ContentEvent) {
@@ -230,6 +351,7 @@ fn replaced(world: World<'_>, event: &ContentEvent) {
     };
     let Some(bytes) = data
         .get(INPUT)
+        .or_else(|| data.get(OUTPUT))
         .and_then(compound)
         .and_then(|stack| fastnbt::to_bytes(stack).ok())
     else {
@@ -275,6 +397,16 @@ mod tests {
         assert_eq!(relative_speed(-64., 32.), 32.);
         assert_eq!(relative_speed(64., 32.), 0.);
         assert_eq!(relative_speed(0., -32.), 0.);
+    }
+    #[test]
+    fn timed_processing_and_output_direction() {
+        let mut data = Compound::new();
+        assert_eq!(advance(&mut data, 2., 50.), 50.);
+        assert_eq!(advance(&mut data, 2., 50.), 48.);
+        assert_eq!(output_direction(3, 64.), [-1, 0]);
+        assert_eq!(output_direction(3, -64.), [1, 0]);
+        assert_eq!(output_direction(5, 64.), [0, 1]);
+        assert_eq!(output_direction(6, 64.), [0, 1]);
     }
     #[test]
     fn tank_round_trip_and_foreign_fluid() {
