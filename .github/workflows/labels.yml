@@ -32,7 +32,7 @@ jobs:
               ["area:engine", "c5def5", "Pumpkin patch (patches/, engine/pumpkin)."],
               ["area:mods", "c5def5", "Rust mods (mods/)."],
               ["area:recompiler", "c5def5", "Fabric JAR converter (recompiler/)."],
-              ["area:host-app", "c5def5", "The moddedmc host app and tunnels (host/)."],
+              ["area:host-app", "c5def5", "The desktop app, agent, pack builder and launcher (app/, agent/, packer/, host/)."],
               ["area:tests", "c5def5", "Scenarios, benchmarks, the test bot (tests/, engine/moddedmc-bot)."],
               ["area:docs", "c5def5", "Documentation."],
               ["area:ci", "c5def5", "GitHub workflows and repository automation."],
