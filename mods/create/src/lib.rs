@@ -107,6 +107,7 @@ mod processing_recipes;
 mod pulley;
 mod sail;
 mod sandpaper;
+mod addon_polishing;
 mod saw;
 mod saw_processing;
 mod seat;
@@ -298,6 +299,7 @@ impl Mod for Create {
         let content = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
         addon_kinetics::publish(registry)?;
         sandpaper::publish(registry)?;
+        addon_polishing::publish(registry)?;
         addon_pumps::publish(registry)?;
         ITEMS
             .get()
