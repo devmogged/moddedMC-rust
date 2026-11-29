@@ -7,6 +7,10 @@
 # Hold G through a drop of at least seven blocks: check the nine-block-radius crater,
 # center depth five below the impact block, protected blocks remain, and Tactical Nuke.
 # Repeat on untouched terrain with mob griefing disabled; blocks remain intact.
+# Verify the native explosion reaches beyond the imprint, and bedrock/obsidian resist it.
+# Place an enemy and an ally within 17.5 blocks; only the enemy takes the configured blast.
+# The mounted player gains Resistance V, and nearby allies gain Resistance V and Fire Resistance.
+# Verify crash sound, orange splatter/fire and two aligned ground layers on the companion.
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 start
 expect-all registered mob saintsdragons:cindervane && registered player action saintsdragons:ability_secondary && registered player action saintsdragons:ability_tertiary

@@ -1784,6 +1784,18 @@ pub struct EffectsV1 {
         origin: Vec3,
         destination: Vec3,
     ) -> bool,
+    /// Source-attributed explosion with zero resistance except immune block types
+    /// (identified by default state IDs), and damage immunity for listed entities.
+    pub custom_explosion: unsafe extern "C" fn(
+        source: EntityRef,
+        position: Vec3,
+        power: f32,
+        destroy: bool,
+        immune_states: *const u32,
+        immune_count: usize,
+        protected: *const i32,
+        protected_count: usize,
+    ) -> bool,
 }
 
 pub type ArrowTickFn = unsafe extern "C" fn(WorldRef, EntityRef, bool);
@@ -1830,7 +1842,8 @@ fn effects_v1_layout() {
     assert_eq!(offset_of!(EffectsV1, experience_orb_value), 208);
     assert_eq!(offset_of!(EffectsV1, arrow_lifecycle), 216);
     assert_eq!(offset_of!(EffectsV1, player_afterimage), 224);
-    assert_eq!(size_of::<EffectsV1>(), 232);
+    assert_eq!(offset_of!(EffectsV1, custom_explosion), 232);
+    assert_eq!(size_of::<EffectsV1>(), 240);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
     assert_eq!(offset_of!(ParticleOptions, block_state), 20);

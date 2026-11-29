@@ -331,13 +331,23 @@ pub fn remember_incoming_projectile(world: World<'_>, mob: Entity<'_>, _kind: &s
 }
 
 /// None means an allied/invalid projectile; Some(None) means no recognized owner.
-fn projectile_source(world: World<'_>, mob: Entity<'_>, projectile: Entity<'_>) -> Option<Option<[u8; 16]>> {
+fn projectile_source(
+    world: World<'_>,
+    mob: Entity<'_>,
+    projectile: Entity<'_>,
+) -> Option<Option<[u8; 16]>> {
     let (entities, mobs) = (ENTITIES.get()?, MOBS.get()?);
-    let Some(owner) = projectile.projectile_owner() else { return Some(None); };
-    entities.with_entity(world, owner, |e| {
-        if !abilities::enemy(world, mob, e) { return None; }
-        Some(recognizes(mob, e).then(|| mobs.uuid(e)).flatten())
-    }).flatten()
+    let Some(owner) = projectile.projectile_owner() else {
+        return Some(None);
+    };
+    entities
+        .with_entity(world, owner, |e| {
+            if !abilities::enemy(world, mob, e) {
+                return None;
+            }
+            Some(recognizes(mob, e).then(|| mobs.uuid(e)).flatten())
+        })
+        .unwrap_or(Some(None))
 }
 
 fn previous_projectile_position(position: [f64; 3], motion: [f64; 3], state: moddedmc_api::abi::EntityPerceptionState) -> [f64; 3] {

@@ -30,6 +30,10 @@ public final class ArcFrames {
         var data = state.itemStack().get(DataComponents.CUSTOM_DATA);
         if (data == null) return null;
         var tag = data.copyTag();
+        var decal = tag.getCompound("moddedmc:decal").orElse(null);
+        if (decal != null) return decalFrame(display, delta, decal);
+        var impact = tag.getCompound("moddedmc:impact").orElse(null);
+        if (impact != null) return impactFrame(display, delta, impact);
         var ribbon = tag.getCompound("moddedmc:ribbon").orElse(null);
         if (ribbon != null) return textureFrame(display, delta, ribbon);
         var arc = tag.getCompound("moddedmc:arc").orElse(null);
@@ -56,6 +60,65 @@ public final class ArcFrames {
                                 scale * window.pulse, seed + (i == 2 ? 63 : i * 31L), window);
                     }
                 });
+    }
+
+    /** Ground-fixed decal with the release's five-tick growth and final fade. */
+    private static RigFrame decalFrame(ItemDisplay display, float delta, CompoundTag decal) {
+        float radius = decal.getFloatOr("radius", 0), yaw = decal.getFloatOr("yaw", 0);
+        int lifetime = decal.getIntOr("lifetime", 0);
+        float age = display.tickCount + delta;
+        Identifier texture = Identifier.tryParse(decal.getStringOr("texture", ""));
+        if (texture == null || !texture.getPath().startsWith("textures/") ||
+                !Float.isFinite(radius) || radius <= 0 || radius > 100 || !Float.isFinite(yaw) ||
+                lifetime < 1 || lifetime > 72000 || age >= lifetime) return HIDDEN;
+        float size = radius * (0.72f + 0.28f * clamp(age / 5));
+        float alpha = clamp((1 - age / lifetime) / 0.18f);
+        double angle = Math.toRadians(-yaw);
+        Vec3 right = new Vec3(Math.cos(angle), 0, Math.sin(angle)).scale(size);
+        Vec3 forward = new Vec3(-Math.sin(angle), 0, Math.cos(angle)).scale(size);
+        TextureLayer layer = new TextureLayer(texture, size, alpha, 1, 1, 1, 1, false, 0, 0, 0);
+        return (pose, collector, camera) -> collector.submitCustomGeometry(pose,
+                RenderTypes.entityTranslucentEmissive(texture), (matrix, vertices) -> {
+                    Vec3 center = new Vec3(0, 0.005, 0);
+                    texturedVertex(matrix, vertices, center.subtract(right).subtract(forward), 1, 1, layer);
+                    texturedVertex(matrix, vertices, center.subtract(right).add(forward), 1, 0, layer);
+                    texturedVertex(matrix, vertices, center.add(right).add(forward), 0, 0, layer);
+                    texturedVertex(matrix, vertices, center.add(right).subtract(forward), 0, 1, layer);
+                });
+    }
+
+    /** Animated ground and camera-facing impact sprites. */
+    private static RigFrame impactFrame(ItemDisplay display, float delta, CompoundTag data) {
+        int frames = data.getIntOr("frames", 0);
+        float ticks = data.getFloatOr("ticks_per_frame", 0), size = data.getFloatOr("size", 0);
+        if (frames < 1 || frames > 64 || !Float.isFinite(ticks) || ticks < 0.25f || ticks > 8 ||
+                !Float.isFinite(size) || size <= 0 || size > 100) return HIDDEN;
+        int lifetime = (int)Math.ceil(frames * ticks);
+        float age = display.tickCount + delta;
+        if (age >= lifetime) return HIDDEN;
+        String prefix = data.getStringOr("texture", "");
+        if (prefix.isEmpty() || prefix.length() > 256) return HIDDEN;
+        Identifier texture = Identifier.tryParse(prefix + Math.clamp((int)(age / ticks), 0, frames - 1) + ".png");
+        if (texture == null || !texture.getPath().startsWith("textures/")) return HIDDEN;
+        float progress = clamp(age / lifetime);
+        float fade = clamp((progress - 0.6f) / 0.4f);
+        float radius = size * (0.75f + 0.5f * progress);
+        boolean flat = data.getIntOr("flat", 0) != 0, orange = data.getIntOr("orange", 0) != 0;
+        TextureLayer layer = new TextureLayer(texture, radius, 1 - fade * fade * (3 - 2 * fade),
+                1, 1, orange ? 0.48f : 1, orange ? 0.08f : 1, false, 0, 0, 0);
+        return (pose, collector, camera) -> {
+            var r = new org.joml.Vector3f(1, 0, 0);
+            var u = new org.joml.Vector3f(0, flat ? 0 : 1, flat ? 1 : 0);
+            if (!flat) { r.rotate(camera.orientation); u.rotate(camera.orientation); }
+            Vec3 right = new Vec3(r.x(), r.y(), r.z()).scale(radius);
+            Vec3 up = new Vec3(u.x(), u.y(), u.z()).scale(radius);
+            collector.submitCustomGeometry(pose, RenderTypes.entityTranslucentEmissive(texture), (matrix, vertices) -> {
+                texturedVertex(matrix, vertices, right.scale(-1).subtract(up), 0, flat ? 0 : 1, layer);
+                texturedVertex(matrix, vertices, right.scale(-1).add(up), 0, flat ? 1 : 0, layer);
+                texturedVertex(matrix, vertices, right.add(up), 1, flat ? 1 : 0, layer);
+                texturedVertex(matrix, vertices, right.subtract(up), 1, flat ? 0 : 1, layer);
+            });
+        };
     }
 
     /** Bounded, pack-defined animated texture layers along a segment. */

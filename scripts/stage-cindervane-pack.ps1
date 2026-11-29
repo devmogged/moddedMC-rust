@@ -74,6 +74,18 @@ if ($AllDragons) {
         @{ path = 'shared/rings/impact_ring/impact_ring'; frames = 4 },
         @{ path = 'shared/lightning/slash_line/slash_line'; frames = 14 },
         @{ path = 'shared/explosions/fire_ground_impact/fire_ground_impact'; frames = 6 },
+        @{ path = 'shared/ground/ground_crack_fissure'; frames = 1 },
+        @{ path = 'shared/explosions/fire_explosion/fire_explosion'; frames = 7 },
+        @{ path = 'shared/explosions/smaller_fire_explosion/smaller_fire_explosion'; frames = 5 },
+        @{ path = 'shared/explosions/splatter_orange/splatter_orange'; frames = 10 },
+        @{ path = 'shared/rings/circle_thinning/circle_thinning'; frames = 12 },
+        @{ path = 'shared/explosions/toon_explosion/toon_explosion'; frames = 8 },
+        @{ path = 'shared/explosions/violet_smoke_bomb/violet_smoke_bomb'; frames = 10 },
+        @{ path = 'shared/rings/violet_impact/violet_impact'; frames = 10 },
+        @{ path = 'shared/stars/violet_swirl_glitter'; frames = 17 },
+        @{ path = 'shared/explosions/violet_splatter_large/violet_splatter_large'; frames = 10 },
+        @{ path = 'shared/explosions/violet_splatter_small/violet_splatter_small'; frames = 10 },
+        @{ path = 'shared/explosions/violet_toon_explosion/violet_toon_explosion'; frames = 8 },
         @{ path = 'volitans/poison/poison_explosion/poison_explosion'; frames = 17 }
     )) {
         for ($i = 0; $i -lt $series.frames; $i++) {
