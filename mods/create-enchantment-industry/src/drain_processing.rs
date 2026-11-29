@@ -53,6 +53,11 @@ fn material(stack: &Compound) -> Option<u32> {
     crate::grinding::material_yield(id)
 }
 
+fn polishing(stack: &Compound) -> Option<Compound> {
+    let input = fastnbt::to_bytes(stack).ok()?;
+    fastnbt::from_bytes(&crate::hand_polishing::recipe_result(&input)?).ok()
+}
+
 fn xp_amount(data: &Compound) -> Option<u32> {
     let Some(tanks) = data.get("Tanks") else {
         return Some(0);
@@ -142,9 +147,13 @@ fn landed(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>) {
     };
     let mut one = item.clone();
     one.insert("count".into(), Value::Int(1));
-    let Some(yield_mb) =
-        material(&one).or_else(|| crate::disenchant::single(&one).map(|r| r.admission))
-    else {
+    let yield_mb = if let Some(amount) = material(&one) {
+        Some(amount)
+    } else if polishing(&one).is_some() {
+        None
+    } else if let Some(result) = crate::disenchant::single(&one) {
+        Some(result.admission)
+    } else {
         return;
     };
     let Some(info) = stacks.info(&bytes) else {
@@ -158,10 +167,12 @@ fn landed(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>) {
     };
     if data.contains_key(INPUT)
         || data.contains_key(OUTPUT)
-        || !xp_amount(&data).is_some_and(|amount| {
-            amount
-                .checked_add(yield_mb)
-                .is_some_and(|total| total <= CAPACITY)
+        || yield_mb.is_some_and(|yield_mb| {
+            !xp_amount(&data).is_some_and(|amount| {
+                amount
+                    .checked_add(yield_mb)
+                    .is_some_and(|total| total <= CAPACITY)
+            })
         })
     {
         return;
@@ -222,6 +233,15 @@ pub fn tick(world: World<'_>, pos: Pos, snapshot: &EntitySnapshot, speed: f32, d
         return;
     };
     let Some(yield_mb) = material(input) else {
+        if let Some(output) = polishing(input) {
+            if advance(&mut data, step, 50.) < 5. {
+                data.remove(INPUT);
+                data.insert(OUTPUT.into(), Value::Compound(output));
+                data.insert(TIMER.into(), Value::Float(20.));
+            }
+            save(world, pos, snapshot, &data);
+            return;
+        }
         let Some(result) = crate::disenchant::single(input) else {
             return;
         };

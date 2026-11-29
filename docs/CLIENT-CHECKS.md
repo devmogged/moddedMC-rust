@@ -334,3 +334,5 @@ client checks and full-package acceptance remain pending.
 ## Chunky 1.5.66 (#160)
 
 - Pending manual Java 26.3 client check: as an operator, select a center, radius and circle shape, start a task and check the chat progress, pause, restart the server, continue and cancel. Repeat in a datapack-defined dimension, and check that a non-operator cannot administer tasks. Chunky has no custom client assets. The native console scenario verifies dimension generation, a placed-feature marker, saved-prefix resume and both cancellation paths; it does not verify client chat or permission behavior.
+
+- CEI automated drain polishing: bot verified full XP tank, counter-rotation, saved input/output across two restarts and exactly one free-air output. Real-client processing animation, sound, item rendering and advancement still require checking.
