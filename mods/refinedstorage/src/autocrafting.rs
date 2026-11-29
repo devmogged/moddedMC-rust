@@ -3,6 +3,7 @@
 
 use crate::{
     craft::Pattern,
+    processing::ProcessingPattern,
     stack::Stack,
     task::{
         External, Ingredient, Layout, List, Progress, SinkResult, Task, TaskPattern, TaskState,
@@ -18,6 +19,7 @@ const VERSION: i32 = 2;
 const MAX_PATTERNS: usize = 9;
 const MAX_TASKS: usize = 32;
 const MAX_ENTRIES: usize = 1024;
+const PROCESSING: &str = "processing";
 
 #[derive(Clone, Debug)]
 pub struct RecipePattern {
@@ -166,13 +168,86 @@ impl RecipePattern {
     }
 }
 
+/// A pattern installed in an Autocrafter.
+#[derive(Clone, Debug)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "at most nine per Autocrafter, moved rarely"
+)]
+pub enum Installed {
+    Crafting(RecipePattern),
+    Processing(ProcessingPattern),
+}
+
+impl Installed {
+    pub fn from_item_data(data: &[u8]) -> Option<Self> {
+        RecipePattern::from_item_data(data)
+            .map(Self::Crafting)
+            .or_else(|| ProcessingPattern::from_item_data(data).map(Self::Processing))
+    }
+    /// The output shown and requested for this pattern: a processing
+    /// pattern's first output.
+    pub fn result(&self) -> Option<&Stack> {
+        match self {
+            Self::Crafting(pattern) => Some(&pattern.result),
+            Self::Processing(pattern) => pattern.outputs.iter().flatten().next(),
+        }
+    }
+    pub fn item_stack(&self) -> Option<Vec<u8>> {
+        match self {
+            Self::Crafting(pattern) => pattern.item_stack(),
+            Self::Processing(pattern) => pattern.item_stack(),
+        }
+    }
+    pub fn same(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Crafting(a), Self::Crafting(b)) => a.same_recipe(b),
+            (Self::Processing(a), Self::Processing(b)) => a.same_pattern(b),
+            _ => false,
+        }
+    }
+    fn fields(&self) -> Option<Compound> {
+        match self {
+            Self::Crafting(pattern) => pattern.fields(),
+            Self::Processing(pattern) => Some(Compound::from([(
+                PROCESSING.into(),
+                Value::ByteArray(ByteArray::new(
+                    pattern
+                        .item_data()?
+                        .iter()
+                        .map(|&byte| byte as i8)
+                        .collect(),
+                )),
+            )])),
+        }
+    }
+    fn decode(fields: &Compound) -> Option<Self> {
+        match fields.get(PROCESSING) {
+            Some(Value::ByteArray(data)) => ProcessingPattern::from_item_data(
+                &data.iter().map(|&byte| byte as u8).collect::<Vec<_>>(),
+            )
+            .map(Self::Processing),
+            Some(_) => None,
+            None => RecipePattern::decode(fields).map(Self::Crafting),
+        }
+    }
+}
+
 /// An item resource: equal by id and components, never by count.
 #[derive(Clone, Debug)]
 pub struct Item(pub Stack);
 
 impl PartialEq for Item {
+    /// Saved stacks may omit an empty `components`, so it does not count.
     fn eq(&self, other: &Self) -> bool {
-        self.0.same_item(&other.0)
+        let identity = |stack: &Stack| {
+            let mut key = stack.key.clone();
+            if matches!(key.get("components"), Some(Value::Compound(parts)) if parts.is_empty()) {
+                key.remove("components");
+            }
+            key
+        };
+        self.0.same_item(&other.0) || identity(&self.0) == identity(&other.0)
     }
 }
 
@@ -194,7 +269,7 @@ impl Item {
 /// like the source's `tasks` tag.
 #[derive(Clone, Debug, Default)]
 pub struct Autocrafter {
-    pub patterns: Vec<RecipePattern>,
+    pub patterns: Vec<Installed>,
     pub tasks: Vec<Task<Item>>,
     pub needs_signal: bool,
 }
@@ -203,18 +278,18 @@ impl Autocrafter {
     pub fn enabled(&self, powered: bool) -> bool {
         !self.needs_signal || powered
     }
-    pub fn install(&mut self, recipe: RecipePattern) -> bool {
+    pub fn install(&mut self, pattern: Installed) -> bool {
         if self.patterns.len() >= MAX_PATTERNS
-            || self.patterns.iter().any(|saved| saved.same_recipe(&recipe))
+            || self.patterns.iter().any(|saved| saved.same(&pattern))
         {
             return false;
         }
-        self.patterns.push(recipe);
+        self.patterns.push(pattern);
         true
     }
     /// Running tasks keep their own copy of each layout, so a pattern can
     /// always be taken out.
-    pub fn eject(&mut self, index: usize) -> Option<RecipePattern> {
+    pub fn eject(&mut self, index: usize) -> Option<Installed> {
         (index < self.patterns.len()).then(|| self.patterns.remove(index))
     }
     pub fn add_task(&mut self, task: Task<Item>) -> bool {
@@ -227,7 +302,7 @@ impl Autocrafter {
     pub fn tasks_for(&self, resource: &Stack) -> usize {
         self.tasks
             .iter()
-            .filter(|task| task.resource.0.same_item(resource))
+            .filter(|task| task.resource == Item(resource.clone()))
             .count()
     }
     /// Cancels the newest task for a resource; it returns its internal storage.
@@ -236,7 +311,7 @@ impl Autocrafter {
             .tasks
             .iter_mut()
             .rev()
-            .find(|task| !task.cancelled && task.resource.0.same_item(resource))
+            .find(|task| !task.cancelled && task.resource == Item(resource.clone()))
         else {
             return false;
         };
@@ -269,7 +344,7 @@ impl Autocrafter {
                     let Some(Value::Compound(pattern)) = fields.get("pattern") else {
                         return None;
                     };
-                    patterns.push(RecipePattern::decode(pattern)?);
+                    patterns.push(Installed::Crafting(RecipePattern::decode(pattern)?));
                 }
                 (patterns, Vec::new())
             }
@@ -279,7 +354,7 @@ impl Autocrafter {
                     let Value::Compound(pattern) = entry else {
                         return None;
                     };
-                    patterns.push(RecipePattern::decode(pattern)?);
+                    patterns.push(Installed::decode(pattern)?);
                 }
                 let Some(Value::List(saved_tasks)) = saved.get("tasks") else {
                     return None;
@@ -380,7 +455,8 @@ fn decode_list(fields: &Compound, key: &str) -> Option<List<Item>> {
         .iter()
         .map(|entry| {
             let entry = compound(entry)?;
-            let amount = get_long(entry, "amount").filter(|amount| *amount > 0)?;
+            // Spent ingredient choices stay at zero, as in the source map.
+            let amount = get_long(entry, "amount")?;
             Some((Item::decode(entry.get("item")?)?, amount))
         })
         .collect::<Option<Vec<_>>>()
@@ -724,12 +800,64 @@ mod tests {
                 &self.0
             }
         }
-        let repository = One(layout);
+        let repository = One(layout.clone());
+        // Two ingredient choices: after one iteration the diamonds are spent
+        // and stay saved at zero, which must still load after a restart.
+        let emerald = Item(item("minecraft:emerald"));
+        let mut either = layout;
+        either.ingredients[0].inputs.push(emerald.clone());
+        let mut stored: List<Item> = [(diamond.clone(), 9), (emerald.clone(), 9)]
+            .into_iter()
+            .collect();
+        let choices = One(either);
+        let plan = crate::task::calculate_plan(&choices, &stored, &block, 2).unwrap();
+        let mut task = Task::new(&choices, plan);
+        struct Shelf<'a>(&'a mut List<Item>);
+        impl crate::task::Storage<Item> for Shelf<'_> {
+            fn extract(&mut self, resource: &Item, amount: u64) -> u64 {
+                let taken = self.0.get(resource).min(amount);
+                self.0.remove(resource, taken);
+                taken
+            }
+            fn insert(&mut self, resource: &Item, amount: u64) -> u64 {
+                self.0.add(resource, amount);
+                amount
+            }
+        }
+        struct None_;
+        impl crate::task::Sinks<Item> for None_ {
+            fn count(&mut self, _: &Layout<Item>) -> usize {
+                0
+            }
+            fn insert(
+                &mut self,
+                _: &Layout<Item>,
+                _: usize,
+                _: &[(Item, u64)],
+                _: bool,
+            ) -> SinkResult {
+                SinkResult::Skipped
+            }
+            fn id(&mut self, _: &Layout<Item>, _: usize) -> u64 {
+                0
+            }
+            fn received(&mut self, _: &Layout<Item>, _: u64) {}
+        }
+        task.step(&mut Shelf(&mut stored), &mut None_, &mut |_| 1);
+        task.step(&mut Shelf(&mut stored), &mut None_, &mut |_| 1);
+        let mut spent = Autocrafter::default();
+        assert!(spent.add_task(task));
+        let mut saved = Compound::new();
+        spent.encode(&mut saved).unwrap();
+        let mut resumed = Autocrafter::decode(&saved).unwrap();
+        resumed.tasks[0].step(&mut Shelf(&mut stored), &mut None_, &mut |_| 1);
+        assert_eq!(resumed.tasks[0].state, TaskState::Completed);
+        assert_eq!(stored.get(&block), 2);
         let stored: List<Item> = [(diamond, 18)].into_iter().collect();
         let plan = crate::task::calculate_plan(&repository, &stored, &block, 2).unwrap();
         let mut state = Autocrafter::default();
-        assert!(state.install(pattern.clone()));
-        assert!(!state.install(pattern.clone()));
+        assert!(state.install(Installed::Crafting(pattern.clone())));
+        assert!(!state.install(Installed::Crafting(pattern.clone())));
         assert!(state.add_task(Task::new(&repository, plan)));
         let mut nbt = Compound::from([("foreign".into(), Value::Int(77))]);
         state.encode(&mut nbt).unwrap();
@@ -738,7 +866,12 @@ mod tests {
         assert_eq!(roundtrip.get("foreign"), Some(&Value::Int(77)));
         assert_eq!(restored.tasks, state.tasks);
         assert_eq!(restored.tasks_for(&block.0), 1);
-        assert!(restored.eject(0).unwrap().same_recipe(&pattern));
+        assert!(
+            restored
+                .eject(0)
+                .unwrap()
+                .same(&Installed::Crafting(pattern))
+        );
         assert!(restored.cancel_newest(&block.0));
         assert!(!restored.cancel_newest(&block.0));
         assert_eq!(restored.tasks[0].state, TaskState::ReturningInternalStorage);
@@ -760,7 +893,7 @@ mod tests {
             ])),
         )]);
         let state = Autocrafter::decode(&old).unwrap();
-        assert!(state.patterns[0].same_recipe(&pattern));
+        assert!(state.patterns[0].same(&Installed::Crafting(pattern)));
         assert!(state.tasks.is_empty());
     }
     #[test]

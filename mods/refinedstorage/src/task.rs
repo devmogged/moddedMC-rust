@@ -665,13 +665,6 @@ impl<K: Clone + PartialEq> TaskPattern<K> {
         true
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "external pattern outputs are intercepted once processing patterns run"
-        )
-    )]
     /// `ExternalTaskPattern.trySatisfy`.
     fn satisfy(&mut self, resource: &K, amount: u64) -> u64 {
         let per_iteration = self.layout.output_per_iteration(resource);
@@ -857,13 +850,6 @@ impl<K: Clone + PartialEq> Task<K> {
         any
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "external pattern outputs are intercepted once processing patterns run"
-        )
-    )]
     /// `TaskImpl.beforeInsert`: claim outputs for non-root external patterns
     /// into internal storage before they reach the network.
     pub fn before_insert(&mut self, resource: &K, amount: u64) -> u64 {
@@ -881,13 +867,6 @@ impl<K: Clone + PartialEq> Task<K> {
         intercepted
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "external pattern outputs are intercepted once processing patterns run"
-        )
-    )]
     /// `TaskImpl.afterInsert`: count root outputs that reached the network.
     pub fn after_insert(&mut self, resource: &K, amount: u64) -> u64 {
         let mut reserved = 0;
@@ -899,39 +878,6 @@ impl<K: Clone + PartialEq> Task<K> {
         }
         reserved
     }
-}
-
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "external pattern outputs are intercepted once processing patterns run"
-    )
-)]
-/// `RootStorageImpl.insert` with tasks as listeners: interception first, then
-/// the real insert, then reservation of what was inserted.
-pub fn insert<K: Clone + PartialEq>(
-    tasks: &mut [&mut Task<K>],
-    storage: &mut dyn FnMut(&K, u64) -> u64,
-    resource: &K,
-    amount: u64,
-) -> u64 {
-    let mut intercepted = 0;
-    for task in tasks.iter_mut() {
-        intercepted += task.before_insert(resource, amount - intercepted);
-        if intercepted == amount {
-            return intercepted;
-        }
-    }
-    let inserted = storage(resource, amount - intercepted);
-    let mut available = inserted;
-    for task in tasks.iter_mut() {
-        if available == 0 {
-            break;
-        }
-        available -= task.after_insert(resource, available);
-    }
-    inserted + intercepted
 }
 
 #[cfg(test)]
@@ -1072,13 +1018,9 @@ mod tests {
         assert_eq!(furnace.inside.get(&"ore"), 2);
         assert!(!task.step(&mut network, &mut furnace, &mut one));
         // Root outputs reach storage and are only reserved by the task.
-        let mut tasks = [&mut task];
-        let mut store = |resource: &&'static str, amount| {
-            network.stored.add(resource, amount);
-            amount
-        };
-        assert_eq!(insert(&mut tasks, &mut store, &"ingot", 3), 3);
-        assert_eq!(network.stored.get(&"ingot"), 3);
+        assert_eq!(task.before_insert(&"ingot", 3), 0);
+        network.stored.add(&"ingot", 3);
+        assert_eq!(task.after_insert(&"ingot", 3), 2);
         assert!(task.step(&mut network, &mut furnace, &mut one));
         assert_eq!(furnace.received, 1);
         assert_eq!(task.state, TaskState::Completed);
@@ -1103,13 +1045,8 @@ mod tests {
         task.step(&mut network, &mut furnace, &mut one);
         task.step(&mut network, &mut furnace, &mut one);
         task.step(&mut network, &mut furnace, &mut one);
-        let mut tasks = [&mut task];
-        let mut store = |resource: &&'static str, amount| {
-            network.stored.add(resource, amount);
-            amount
-        };
-        assert_eq!(insert(&mut tasks, &mut store, &"ingot", 2), 2);
-        assert_eq!(network.stored.get(&"ingot"), 0);
+        assert_eq!(task.before_insert(&"ingot", 2), 2);
+        assert_eq!(task.internal.get(&"ingot"), 2);
         for _ in 0..3 {
             task.step(&mut network, &mut furnace, &mut one);
         }
