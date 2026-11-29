@@ -15,8 +15,7 @@ carriers and models; no original texture binaries are distributed.
 **Target:** the newest release, [v3.2.1](https://github.com/refinedmods/refinedstorage2/tree/v3.2.1).
 Most behaviour below still follows v2.0.9 and is being moved to v3.2.1. The
 earlier v1.12.4 Crafter and Crafter Manager from the old BUJA jar set have been
-removed; the Pattern Grid processing editor still writes the v1.12.4
-PatternItem encoding until the v3.2.1 pattern format replaces it.
+removed.
 
 ## Implemented gameplay
 
@@ -90,20 +89,27 @@ tasks are lost with it.
 
 The Pattern Grid also has a processing editor with nine input and nine
 output ghost slots; clicking with a held stack copies it with its count.
-It writes the v1.12.4 `Version`, `Processing`, `Exact` and
-`Input_0..8` / `Output_0..8` fields into the pattern item and rejects
-unknown fields, fluid slots and allowed-tag data. A full 9×9 pattern does
-not fit the 1,024-byte item data limit.
+It writes the v3.2.1 `ProcessingPatternState` shape: nine `ingredients`,
+each an `input` with its `allowedAlternativeIds`, and nine `outputs`, and
+rejects unknown fields such as fluids. Patterns written in the v1.12.4
+named-slot encoding still load, without the old `Exact` flag. A 9×9 pattern
+of plain items fits the 1,024-byte item data limit; one whose items carry
+many components may not.
+
+The name tag cycles through the filled inputs. The selected input glints and
+its item tags replace the catalogue, each shown by a member other than the
+input; clicking a tag allows or disallows it, as `AlternativesScreen` does.
+Changing an input forgets its alternatives. An ingredient then accepts the
+input first and every member of its allowed tags after it, as
+`calculateInputsIncludingAlternatives` orders them.
 
 An Autocrafter runs processing patterns as v3.2.1 external task patterns. Its
 sink is the container it faces: each iteration's inputs go in through the face
 touching the Autocrafter, round robin over every Autocrafter holding the same
 pattern. Outputs count when they enter the network through an Importer or
-from a player using a Grid. A
-child pattern's outputs are taken out of the source straight into the task,
+from a player using a Grid. A child pattern's outputs are taken out of the source straight into the task,
 as the source's `beforeInsert` does, and a root pattern's outputs are counted
-once they reach storage. Inputs and outputs are exact items, so the 1.12.4
-`Exact` flag no longer widens anything.
+once they reach storage.
 
 **Importers and exporters** transfer between real vanilla containers and
 connected External Storage faces. Their automation uses the new host
@@ -135,11 +141,9 @@ transmitter connection and player range at click time, including after restart.
 
 ## Current boundaries
 
-Processing patterns still use the 1.12.4 item encoding rather than the v3.2.1
-ingredient list with allowed alternatives. The host has no
-multi-stack container transaction, so an iteration is simulated one stack at a
-time. Lock modes are missing. Fluid input / output handlers and AllowedTags are
-unsupported and are rejected fail-closed. Tasks are requested from the Autocrafter, one
+The host has no multi-stack container transaction, so an iteration is simulated one stack at a
+time. Lock modes are missing. Fluid ingredients and outputs are unsupported
+and rejected fail-closed. Tasks are requested from the Autocrafter, one
 craft per click, instead of the source's Grid request screen with an amount
 and preview; there is no Autocrafting Monitor or speed upgrades yet.
 The Crafting Grid matrix holds ghost copies, whereas the source Crafting Grid
@@ -202,13 +206,13 @@ Autocrafter tests cover encoded Pattern identity, saved tasks, duplicate
 rejection, real recipe matching and ambiguous conflict prevention. Engine
 tests cover recursive plans, cycle detection, external iterations sent to a
 sink and intercepted child outputs. Processing-pattern
-tests cover component identity, unsupported fluids/allowed tags and editor
-persistence.
-All sixteen `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
+tests cover the v3.2.1 and v1.12.4 encodings, unsupported fields and editor
+persistence of alternatives.
+All seventeen `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
 `pack` profile server (2026-11-30): disk grid, crafting grid restart and
 datapack reload, atomic external transfer, drive break, wireless grid,
 storage block, external priority, autocrafter restart, recursive
-autocrafting, processing autocrafting, disk upgrade, pattern conflict,
+autocrafting, processing autocrafting, processing alternatives, disk upgrade, pattern conflict,
 Polymorph selection, shaped pattern gaps and multiplayer stale grid. They
 use fixed waits, so run them on the `pack` build, not a debug server:
 

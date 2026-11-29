@@ -39,12 +39,28 @@ impl Stack {
             return None;
         }
         key.remove("count");
+        // Ghost and menu stacks carry an empty `components` that saved and
+        // container stacks omit; both are the same item.
+        if matches!(key.get("components"), Some(Value::Compound(parts)) if parts.is_empty()) {
+            key.remove("components");
+        }
         Some(Self {
             raw: raw.to_vec(),
             id,
             count,
             key,
         })
+    }
+
+    /// One of a plain item with default components, as a tag member resolves to.
+    pub fn of(id: &str) -> Option<Self> {
+        Self::parse(
+            &fastnbt::to_bytes(&Compound::from([
+                ("id".to_owned(), Value::String(id.into())),
+                ("count".to_owned(), Value::Int(1)),
+            ]))
+            .ok()?,
+        )
     }
 
     /// Rewrite only the count. Preserve components and every unknown vanilla/modded key.
