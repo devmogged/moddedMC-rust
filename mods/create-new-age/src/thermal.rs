@@ -479,12 +479,12 @@ fn corium_tick(world: World<'_>, pos: Pos, state: u32) {
         let mut tag = peer.tag.clone();
         tag.insert(
             "heat".into(),
-            Value::Float(peer.heat() + rng.random::<f32>() * if molten { 3000. } else { 100. }),
+            Value::Float(peer.heat() + crate::thermal_model::corium_heat(molten, rng.random())),
         );
         peer.save(world, &tag);
     }
-    if molten
-        && rng.random::<f32>() < 0.05
+    if crate::thermal_model::corium_change(molten, || rng.random(), || None)
+        == crate::thermal_model::CoriumChange::Solidify
         && let Some(solid) = content.state(SOLID_CORIUM)
     {
         world.write(&[content::BlockUpdate {
