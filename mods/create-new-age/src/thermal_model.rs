@@ -178,6 +178,12 @@ impl PumpState {
     pub fn shape_mask(self) -> u8 {
         self.connections | (1 << self.facing)
     }
+
+    /// The released outline/collision geometry is the same union of boxes
+    /// as the pipe, with an unconditional arm on the output face.
+    pub fn shape(self) -> Vec<moddedmc_api::content::ShapeBox> {
+        crate::thermal::pipe_shape(self.shape_mask())
+    }
 }
 #[cfg(test)]
 mod tests {
@@ -202,6 +208,27 @@ mod tests {
                 2 + 3 * state.connections.count_ones() as usize
             );
             assert_eq!(state.shape_mask(), state.connections | (1 << state.facing));
+            let shape = state.shape();
+            assert_eq!(shape.len(), 1 + state.shape_mask().count_ones() as usize);
+            assert_eq!(shape[0].min, [4, 4, 4]);
+            assert_eq!(shape[0].max, [12, 12, 12]);
+            for (face, axis, high) in [
+                (0, 1, false),
+                (1, 1, true),
+                (2, 2, false),
+                (3, 2, true),
+                (4, 0, false),
+                (5, 0, true),
+            ] {
+                assert_eq!(
+                    shape.iter().any(|b| if high {
+                        b.max[axis] == 16
+                    } else {
+                        b.min[axis] == 0
+                    }),
+                    state.shape_mask() & (1 << face) != 0
+                );
+            }
             for face in 0..6 {
                 assert_eq!(state.accepts(face), face != state.facing ^ 1);
             }
