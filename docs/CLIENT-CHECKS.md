@@ -323,6 +323,11 @@ Pending until the combined server can start: compare released models/orientation
 - Place a pipe beside the closed side of a bracketed pipe and expect the pair to stay disconnected. Wrench the bracket off and expect the two pipes to connect.
 - Mount a bracketed shaft on a Mechanical Bearing. Expect the bracket to move with the assembly and return after restart. Stop the bearing after a quarter turn and expect the restored bracket on the turned shaft, with one visible model. [Scenario](../tests/scenarios/create-brackets.txt)
 
+## Create Fluid Pipe wrench and casing
+
+- Use a Wrench on the end of a straight Fluid Pipe and expect it to stay copper. Use the Wrench on the side and expect a glass pipe along the same axis. Wrench it again and expect the original pipe. Repeat underwater and expect the pipe to stay waterlogged through both conversions.
+- Wrench an elbow off-center on its top face and expect the glass pipe to follow the axis nearest the hit. Apply a Copper Casing to regular and glass pipes while pumping water between tanks. Expect the new casing appearance, the held casing to remain in the hotbar, and the water to reach the receiving tank. Restart and wrench the casing off. Expect the connections and the tank contents to hold. [Scenario](../tests/scenarios/create-pipe-wrench.txt)
+
 ## Create Train Observer
 
 - Use a Train Observer item on a straight track and place it on a neighboring solid block. Expect the track marker to sit on the selected rail. Repeat on a slope and check that it follows the grade. Park a train across the selected point and expect the observer to change to its powered model and light an adjacent Redstone Lamp.
