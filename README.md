@@ -53,8 +53,8 @@ scripts\scenario.ps1 -Scenario tests\scenarios\m1-counter.txt -RunDir run\m1 -Fr
 The desktop app (devices, servers, console, Join list) lives in `app/`, and each hosting machine runs `agent/` ([docs/DEVICES.md](docs/DEVICES.md)):
 
 ```powershell
-cargo build -p moddedmc-agent --release; target
-eleasemoddedmc-agent.exe
+cargo build -p moddedmc-agent --release
+target\release\moddedmc-agent.exe
 cd app; npm install; npm run tauri dev   # npm run dev previews the UI in a browser with sample data
 ```
 

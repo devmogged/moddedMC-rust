@@ -19,7 +19,7 @@ abi:
       - any-glob-to-any-file: recompiler/**
 "area:host-app":
   - changed-files:
-      - any-glob-to-any-file: host/**
+      - any-glob-to-any-file: [host/**, app/**, agent/**, packer/**]
 "area:tests":
   - changed-files:
       - any-glob-to-any-file: [tests/**, engine/moddedmc-bot/**, scripts/scenario.ps1, scripts/boot-measure.ps1]
