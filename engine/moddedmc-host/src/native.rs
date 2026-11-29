@@ -368,38 +368,6 @@ unsafe fn validate_mod_api(api: *const ModApi) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[repr(C)]
-    struct Header {
-        abi_version: u32,
-        size: usize,
-    }
-
-    #[test]
-    fn callback_table_header_is_checked_before_full_table_access() {
-        for (version, size, accepted) in [
-            (ABI_VERSION, size_of::<Header>(), false),
-            (ABI_VERSION, size_of::<ModApi>() - 1, false),
-            (ABI_VERSION + 1, size_of::<ModApi>(), false),
-            (ABI_VERSION, size_of::<ModApi>(), true),
-            (ABI_VERSION, size_of::<ModApi>() + 8, true),
-        ] {
-            let header = Header {
-                abi_version: version,
-                size,
-            };
-            // SAFETY: only the readable header is accessed by the validator.
-            let result = unsafe { validate_mod_api((&raw const header).cast()) };
-            assert_eq!(result.is_ok(), accepted, "version {version}, size {size}");
-        }
-        // SAFETY: the validator accepts null as an input and rejects it without reading it.
-        assert!(unsafe { validate_mod_api(std::ptr::null()) }.is_err());
-    }
-}
-
 // ---------------------------------------------------------------- host functions
 
 /// The host table handed to one mod.
@@ -826,5 +794,37 @@ impl Native {
     pub fn menu_click(self, player: &Arc<Player>, action: &str) {
         // SAFETY: see above; the player is kept alive by the caller.
         unsafe { (self.api.menu_click)(self.api.instance, player_ref(player), Str::from(action)) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[repr(C)]
+    struct Header {
+        abi_version: u32,
+        size: usize,
+    }
+
+    #[test]
+    fn callback_table_header_is_checked_before_full_table_access() {
+        for (version, size, accepted) in [
+            (ABI_VERSION, size_of::<Header>(), false),
+            (ABI_VERSION, size_of::<ModApi>() - 1, false),
+            (ABI_VERSION + 1, size_of::<ModApi>(), false),
+            (ABI_VERSION, size_of::<ModApi>(), true),
+            (ABI_VERSION, size_of::<ModApi>() + 8, true),
+        ] {
+            let header = Header {
+                abi_version: version,
+                size,
+            };
+            // SAFETY: only the readable header is accessed by the validator.
+            let result = unsafe { validate_mod_api((&raw const header).cast()) };
+            assert_eq!(result.is_ok(), accepted, "version {version}, size {size}");
+        }
+        // SAFETY: the validator accepts null as an input and rejects it without reading it.
+        assert!(unsafe { validate_mod_api(std::ptr::null()) }.is_err());
     }
 }

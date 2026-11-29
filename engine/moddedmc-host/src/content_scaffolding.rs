@@ -49,17 +49,17 @@ pub fn allocate(
     )
 }
 
-pub fn on_place(args: OnPlaceArgs<'_>) -> BlockStateId {
+pub fn on_place(args: &OnPlaceArgs<'_>) -> BlockStateId {
     let distance = ScaffoldingBlock::get_distance(args.world, args.position);
     let props = ScaffoldingLikeProperties {
         distance,
         waterlogged: args.replacing.water_source(),
         bottom: distance > 0 && args.world.get_block(&args.position.down()) != args.block,
     };
-    state_id(args.block, &props)
+    state_id(args.block, props)
 }
 
-pub fn neighbor_update(args: GetStateForNeighborUpdateArgs<'_>) -> BlockStateId {
+pub fn neighbor_update(args: &GetStateForNeighborUpdateArgs<'_>) -> BlockStateId {
     let Some(raw) = args.block.properties(args.state_id) else {
         return args.state_id;
     };
@@ -77,9 +77,9 @@ pub fn neighbor_update(args: GetStateForNeighborUpdateArgs<'_>) -> BlockStateId 
     }
     let (below, state) = args.world.get_block_and_state(&args.position.down());
     props.bottom = below != args.block && !state.is_side_solid(BlockDirection::Up);
-    state_id(args.block, &props)
+    state_id(args.block, props)
 }
 
-fn state_id(block: &Block, props: &ScaffoldingLikeProperties) -> BlockStateId {
+fn state_id(block: &Block, props: ScaffoldingLikeProperties) -> BlockStateId {
     block.from_properties(&props.to_props()).to_state_id(block)
 }

@@ -719,7 +719,12 @@ impl Pack {
                 else {
                     return false;
                 };
-                if prefix.is_empty() && !(name.starts_with("textures/") && name.ends_with(".png")) {
+                #[expect(
+                    clippy::case_sensitive_file_extension_comparisons,
+                    reason = "resource paths are lowercase"
+                )]
+                let png = name.ends_with(".png");
+                if prefix.is_empty() && !(name.starts_with("textures/") && png) {
                     return false;
                 }
                 let key = format!("assets/{source}/{prefix}{name}{suffix}");
@@ -1213,10 +1218,10 @@ impl Pack {
         let mut carriers = BTreeMap::new();
         let mut models = HashMap::new();
         for block in blocks {
-            if !block
+            if block
                 .states
                 .first()
-                .is_some_and(|state| state.scaffolding.is_some())
+                .is_none_or(|state| state.scaffolding.is_none())
             {
                 continue;
             }

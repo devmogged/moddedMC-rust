@@ -147,14 +147,14 @@ unsafe extern "C" fn enumerate_recipes(
     ) else {
         return 0;
     };
-    emit_choices(&input, server.recipe_manager.as_ref(), limit, out)
+    emit_choices(&input, server.recipe_manager.as_ref(), limit, &out)
 }
 
 fn emit_choices(
     input: &CraftingInventory,
     provider: &dyn RecipeProvider,
     limit: u16,
-    out: Sink,
+    out: &Sink,
 ) -> u16 {
     let mut emitted: u16 = 0;
     let mut truncated = false;
@@ -178,8 +178,10 @@ fn emit_choices(
         // SAFETY: `put` is synchronous and borrows all arguments for this call.
         unsafe { (out.put)(out.ctx, base, Str::new(&data)) };
         if let Some(id) = &id {
+            // SAFETY: as above.
             unsafe { (out.put)(out.ctx, base + 1, Str::from(id.as_str())) };
         }
+        // SAFETY: as above.
         unsafe { (out.put)(out.ctx, base + 2, Str::from(serializer)) };
         emitted += 1;
         true
@@ -197,10 +199,9 @@ fn open_crafting_grid(player: &pumpkin_core::entity::player::Player) -> Option<C
     let (width, height, grid) =
         if let Some(table) = screen.as_any().downcast_ref::<CraftingTableScreenHandler>() {
             (3, 3, table.crafting_grid())
-        } else if let Some(inventory) = screen.as_any().downcast_ref::<PlayerScreenHandler>() {
-            (2, 2, inventory.crafting_grid())
         } else {
-            return None;
+            let inventory = screen.as_any().downcast_ref::<PlayerScreenHandler>()?;
+            (2, 2, inventory.crafting_grid())
         };
     if grid.len() != width * height {
         return None;
@@ -227,7 +228,7 @@ unsafe extern "C" fn current_choices(player: PlayerRef, limit: u16, out: Sink) -
     let Some(server) = world.server.upgrade() else {
         return 0;
     };
-    emit_choices(&input, server.recipe_manager.as_ref(), limit, out) | 0x4000
+    emit_choices(&input, server.recipe_manager.as_ref(), limit, &out) | 0x4000
 }
 
 unsafe extern "C" fn select_recipe(player: PlayerRef, index: u16) -> bool {
@@ -240,15 +241,13 @@ unsafe extern "C" fn select_recipe(player: PlayerRef, index: u16) -> bool {
     };
     let screen = crate::lock(&player.current_screen_handler).clone();
     let mut screen = crate::lock(&screen);
-    let changed = if let Some(table) = screen
-        .as_any_mut()
-        .downcast_mut::<CraftingTableScreenHandler>()
-    {
-        table.select_crafting_recipe(usize::from(index))
-    } else if let Some(inventory) = screen.as_any_mut().downcast_mut::<PlayerScreenHandler>() {
-        inventory.select_crafting_recipe(usize::from(index))
+    let menu = screen.as_any_mut();
+    let changed = if menu.is::<CraftingTableScreenHandler>() {
+        menu.downcast_mut::<CraftingTableScreenHandler>()
+            .is_some_and(|table| table.select_crafting_recipe(usize::from(index)))
     } else {
-        false
+        menu.downcast_mut::<PlayerScreenHandler>()
+            .is_some_and(|inventory| inventory.select_crafting_recipe(usize::from(index)))
     };
     if changed {
         // Send the result produced by the exact selected recipe, without
@@ -271,6 +270,7 @@ unsafe extern "C" fn current_machine_choices(player: PlayerRef, limit: u16, out:
     if !(1..=abi::MAX_CRAFTING_CHOICES).contains(&limit) {
         return 0;
     }
+    // SAFETY: the handle is live for this callback.
     let Some(player) = (unsafe { crate::native::player(player) }) else {
         return 0;
     };
@@ -288,13 +288,15 @@ unsafe extern "C" fn current_machine_choices(player: PlayerRef, limit: u16, out:
     for (slot, ingredient) in crafter.ingredient_snapshot().iter().enumerate() {
         inventory.set_stack(slot, ingredient.clone());
     }
-    emit_choices(&inventory, server.recipe_manager.as_ref(), limit, out) | 0x4000
+    emit_choices(&inventory, server.recipe_manager.as_ref(), limit, &out) | 0x4000
 }
 
+#[expect(clippy::too_many_lines, reason = "one validated transaction")]
 unsafe extern "C" fn select_machine_recipe(player: PlayerRef, index: u16) -> bool {
     if index >= abi::MAX_CRAFTING_CHOICES {
         return false;
     }
+    // SAFETY: the handle is live for this callback.
     let Some(player) = (unsafe { crate::native::player(player) }) else {
         return false;
     };
@@ -321,9 +323,9 @@ unsafe extern "C" fn select_machine_recipe(player: PlayerRef, index: u16) -> boo
         );
         return false;
     };
-    if !std::ptr::eq(
-        live_machine.as_any() as *const dyn std::any::Any as *const (),
-        crafter as *const CrafterBlockEntity as *const (),
+    if !std::ptr::addr_eq(
+        std::ptr::from_ref(live_machine.as_any()),
+        std::ptr::from_ref(crafter),
     ) {
         tracing::warn!(
             "polymorph machine selection rejected: stale block entity at {machine_position:?}"
@@ -353,9 +355,9 @@ unsafe extern "C" fn select_machine_recipe(player: PlayerRef, index: u16) -> boo
         tracing::warn!("polymorph machine selection rejected: entity removed during selection");
         return false;
     };
-    if !std::ptr::eq(
-        still_live.as_any() as *const dyn std::any::Any as *const (),
-        crafter as *const CrafterBlockEntity as *const (),
+    if !std::ptr::addr_eq(
+        std::ptr::from_ref(still_live.as_any()),
+        std::ptr::from_ref(crafter),
     ) {
         tracing::warn!("polymorph machine selection rejected: entity replaced during selection");
         return false;
