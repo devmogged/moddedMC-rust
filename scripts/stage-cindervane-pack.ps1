@@ -67,6 +67,8 @@ if ($AllDragons) {
         @{ path = 'raevyx/beam/lightning_beam_aura'; frames = 1 },
         @{ path = 'raevyx/beam/lightning_beam_swirl'; frames = 1 },
         @{ path = 'raevyx/beam/lightning_beam_second_swirl'; frames = 1 },
+        @{ path = 'shared/stars/star'; frames = 1 },
+        @{ path = 'shared/lightning/lightning_zap/lightning_zap'; frames = 16 },
         @{ path = 'shared/fire/fire/fire'; frames = 17 },
         @{ path = 'volitans/poison/volitans_poison/volitans_poison'; frames = 5 },
         @{ path = 'volitans/water/volitans_water/volitans_water'; frames = 5 },

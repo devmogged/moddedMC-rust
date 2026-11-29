@@ -62,7 +62,8 @@ abstract class CameraImpulseMixin {
     @Inject(method = "alignWithEntity", at = @At("TAIL"))
     private void moddedmc$dragonOffsets(float partial, CallbackInfo ci) {
         var frame = moddedmc$cameraFrame;
-        if (frame.height() != 0 || frame.lateral() != 0) move(0, frame.height(), frame.lateral());
+        if (frame.forward() != 0 || frame.height() != 0 || frame.lateral() != 0)
+            move(frame.forward(), frame.height(), frame.lateral());
         if (frame.pitch() != 0 || frame.wobbleYaw() != 0 || frame.wobblePitch() != 0) {
             setRotation(yRot() + frame.wobbleYaw(), Mth.clamp(xRot() + frame.pitch() + frame.wobblePitch(), -90, 90));
         }

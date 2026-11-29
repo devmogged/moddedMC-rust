@@ -238,6 +238,14 @@ public final class ArcFrames {
                             }
                         });
             }
+            if (source != null && layers.getFirst().texture().getPath().equals("textures/particle/raevyx/beam/lightning_beam.png")) {
+                var cameraUp = new org.joml.Vector3f(0, 1, 0).rotate(camera.orientation);
+                var uuid = source.getUUID();
+                BeamDetails.render(pose, collector, beamStart, end, primary, secondary, right,
+                        new Vec3(cameraUp.x(), cameraUp.y(), cameraUp.z()), source.tickCount + delta,
+                        uuid.getMostSignificantBits() ^ uuid.getLeastSignificantBits(),
+                        layers.getFirst().g(), layers.getFirst().b(), firstPerson);
+            }
         };
     }
 
