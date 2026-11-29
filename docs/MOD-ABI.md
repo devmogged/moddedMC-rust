@@ -73,6 +73,8 @@ The companion's standalone pack screens also use `Player::show_menu` and
 `Mod::menu_click` without changing their ABI. The reserved
 `moddedmc:pack_screen` marker and its JSON tooltip are documented in
 [Companion standalone screens](COMPANION.md#standalone-pack-screens-version-2).
+The optional screen `close_action` is dispatched through the same callback on
+a token-validated dismissal; no new ABI fields are required.
 Treat all callbacks as untrusted input and validate ownership and live state.
 
 Rules:

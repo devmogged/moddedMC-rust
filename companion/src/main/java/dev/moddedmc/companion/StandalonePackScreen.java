@@ -121,6 +121,10 @@ final class StandalonePackScreen extends Screen {
     }
 
     @Override public boolean isPauseScreen() { return false; }
+    @Override public void onClose() {
+        PackScreens.close(token);
+        super.onClose();
+    }
     @Override public void tick() {
         animationTicks++;
         inputVisibility();

@@ -1,6 +1,7 @@
 # The companion submits a custom dialogue name through a nonce-bound action.
 # Real client: check italic/bold nested dialogue arguments while text reveals and
 # after wrapping, in English and another language included in the resource pack.
+# Escape should immediately release Ivy; also exercise Escape during a pending reply.
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 start
 wait 1
@@ -24,10 +25,21 @@ bot screen-enable
 wait 0.5
 bot use-entity villager 1027.5 224 1026.5 main
 await 15 \[bot\] screen: (?=.*saintsdragons:ivy_dialogue)(?=.*saintsdragons:ivy/1/0)(?=.*"speaker_id":\s*[0-9]+)
+bot screen-close
+await 15 \[bot\] did: screen-close
+# Neither the consumed screen token nor the old vanilla action may advance Ivy.
 bot screen-click choice_0
+bot click saintsdragons:ivy/1/0
+wait 1
+reject \[bot\] screen:
+cmd tp tester 1026.5 224 1027.5 0 0
+await 15 \[bot\] teleported to Vector3 \{ x: 1026\.5, y: 224\.0, z: 1027\.5
+bot use-entity villager 1027.5 224 1026.5 main
 await 15 \[bot\] screen: .*saintsdragons:ivy/2/0
 bot screen-click choice_0
 await 15 \[bot\] screen: .*saintsdragons:ivy/3/0
+bot screen-click choice_0
+await 15 \[bot\] screen: .*saintsdragons:ivy/4/0
 bot screen-click choice_0
 await 15 \[bot\] screen: .*Tell her your name
 bot screen-click choice_0
