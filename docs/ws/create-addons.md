@@ -109,6 +109,16 @@ through restart and breakage on use 1024. Full-pack startup failed before world
 initialization; deployer runtime, biomass block fuel and exact barbed-wire
 movement slowdown remain unverified or incomplete.
 
+W1 servo follow-up: all 48 release states bring the total to 337/400. The
+incarnation-aware bearing service (#157) connects the electrical controller to
+Create's actual moving-block ownership, including angle changes and placement.
+The reduced-registration servo scenario passed redstone assembly/placement,
+empty-hand assembly, persisted ownership over a graceful restart and manual
+disassembly after correcting the host's air-stack interaction dispatch. The
+diagnostic retains the real Create bearing implementation but omits unrelated
+registrations; full-package acceptance, crash recovery, scroll settings and
+client rendering are still pending.
+
 ### M2 preparation: New Age generator coil (logic only)
 
 - Source: New Age `1.2.0+mc1.21.1` NeoForge release, public 1.21.1 source `GeneratorCoilBlockEntity`, `RelativeBlockPos` and `ServerConfig` at `57f66eb`. The generator `tick()` bytecode was cross-checked using `javap -c -p` directly on the released jar, including the float multiplication before applying the double `suToEnergy` conversion.

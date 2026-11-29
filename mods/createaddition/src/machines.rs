@@ -991,14 +991,20 @@ pub(crate) fn use_servo(
     if args.sneaking || !args.player.is_some_and(|p| p.may_build()) {
         return BlockUseResult::Fail;
     }
-    let wrench = args
-        .stack
-        .read()
+    // Vanilla treats an air item as empty even if its raw count is nonzero
+    // (for example, `/item replace ... with minecraft:air`). The host's
+    // stack count exposes the raw count; defer empty item use to its normal
+    // empty-hand callback instead of rejecting a valid manual assembly.
+    let held = args.stack.read();
+    if args.with_item && held.is_none() {
+        return BlockUseResult::TryEmptyHand;
+    }
+    let wrench = held
         .and_then(|raw| fastnbt::from_bytes::<HashMap<String, Value>>(&raw).ok())
         .is_some_and(
             |data| matches!(data.get("id"), Some(Value::String(id)) if id == "create:wrench"),
         );
-    if !wrench && args.stack.count() != 0 {
+    if !wrench && args.with_item {
         return BlockUseResult::Pass;
     }
     let Some(bearings) = BEARINGS.get() else {

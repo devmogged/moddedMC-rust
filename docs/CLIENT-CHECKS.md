@@ -312,6 +312,17 @@ barbed wire horizontal/vertical and wet/dry placement, contact damage and
 movement multipliers. Handheld sandpaper restart was verified only with the
 reduced-registration diagnostic; the remaining checks are pending.
 
+Servo: place it facing each axis, use a wrench to rotate its facing and roll,
+and compare the four side settings and the rear RPM control to the release.
+Power it with FE and apply unequal redstone strengths to opposite limit faces;
+expect the difference to set a signed angle and the body to place at the
+selected limit or on return according to movement mode. Assemble a nonaxial
+body empty-handed, restart while assembled, and disassemble it empty-handed.
+Check the body and disc move together, including negative facings, and compare
+sound, animations and collisions. Redstone-driven axial assembly/placement and
+manual assembly/restart/placement passed on the reduced-registration diagnostic;
+client checks and full-package acceptance remain pending.
+
 ## Create Enchantment Industry 2.5.4 (issue #69; pending)
 
 - With the exact release assets loaded, place a mechanical grindstone on each axis. Apply a second grindstone to an empty Create Item Drain from each horizontal direction. Expect the released drain model facing opposite the player, one grindstone consumed in survival, and the shaft connection only on its facing side. Power it, restart, and check the model and orientation again. Break the drain with a pickaxe and check that it drops the grindstone and Item Drain. The bot verifies conversion, consumption and kinetic persistence; rendering, loot and processing interactions need further checks.

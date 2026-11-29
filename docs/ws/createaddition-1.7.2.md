@@ -140,3 +140,20 @@ and breakage on use 1024 (run/additions-sandpaper-diagnostic-v1/scenario.log).
 This is not deployer runtime or full-pack acceptance. Biomass storage fuel
 (57600 ticks), exact barbed-wire stuck movement, and real-client visuals remain
 outstanding.
+
+Servo checkpoint: 48 released states bring the total to 337/400. The additive
+external bearing service (#157) is merged. The provider uses Create's actual
+contraption scan, ownership, displays and placement rather than a simulated
+angle-only controller. On the branch rebased onto b4f7c7f6, Create 269/269 and
+Additions 49/49 tests and strict Clippy passed; Additions checks were repeated
+after correcting empty-hand use with an air stack of nonzero raw count.
+Diagnostic v4 failed manual assembly and restart assertions; v5 passed all
+checks with the corrected Additions DLL and the prior reduced Create bearing
+package (run/additions-servo-diagnostic-v5/scenario.log; port 25610, seed
+20261126, shared engine tree f94ab9d9845e). SHA-256: Additions
+573c09cb18e7ab6268c8d0bdfadca22816c4d7380d348ec0b8ef710dea2a9671,
+diagnostic Create 52fcf0b4b9343171f355777c5562da5d64516dc2ae7bc4c0931b4d1905691c4f.
+The bot verified actual moved-block removal, graceful restart ownership and
+restoration; the redstone fixture used an axial body. This does not prove
+full-package coexistence, negative-angle nonaxial rotation, client settings
+and visuals, or cross-chunk crash atomicity.
