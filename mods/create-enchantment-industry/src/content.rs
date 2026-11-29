@@ -68,6 +68,9 @@ impl Mod for EnchantmentIndustry {
             .require_extension(moddedmc_api::entities::EntitiesExtension::Movement)?;
         moddedmc_api::entities::require()?
             .require_extension(moddedmc_api::entities::EntitiesExtension::Damage)?;
+        moddedmc_api::entities::require()?
+            .require_extension(moddedmc_api::entities::EntitiesExtension::PlayerFlight)?;
+        crate::hand_polishing::require()?;
         let _ = ITEMS_API.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
         let content = content::require()?;

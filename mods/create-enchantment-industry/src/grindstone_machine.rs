@@ -157,7 +157,7 @@ fn retrieval_damage(rpm: f32, creative: bool) -> Option<f32> {
 }
 
 pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
-    if !axis(ctx.state).is_some_and(|kind| kind < 3) || ctx.stack.count() != 0 {
+    if !axis(ctx.state).is_some_and(|kind| kind < 3) {
         return BlockUseResult::Pass;
     }
     let Some(player) = ctx.player else {
@@ -166,6 +166,12 @@ pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(node) = KINETICS.get().and_then(|k| k.read(ctx.world, ctx.position)) else {
         return BlockUseResult::Pass;
     };
+    if ctx.stack.count() != 0 {
+        if ctx.sneaking || !node.rpm.is_finite() || node.rpm.abs() < 30. {
+            return BlockUseResult::Pass;
+        }
+        return crate::hand_polishing::polish(ctx);
+    }
     let below = Pos {
         y: ctx.position.y - 1,
         ..ctx.position

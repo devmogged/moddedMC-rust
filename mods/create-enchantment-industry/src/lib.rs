@@ -5,5 +5,6 @@ pub mod experience_hatch;
 mod experience_materials;
 pub mod grinding;
 mod grindstone_machine;
+mod hand_polishing;
 
 moddedmc_api::export_mod!(content::EnchantmentIndustry);
