@@ -312,3 +312,7 @@ reduced-registration diagnostic; the remaining checks are pending.
 
 - With the exact release assets loaded, place a mechanical grindstone on each axis. Apply a second grindstone to an empty Create Item Drain from each horizontal direction. Expect the released drain model facing opposite the player, one grindstone consumed in survival, and the shaft connection only on its facing side. Power it, restart, and check the model and orientation again. Break the drain with a pickaxe and check that it drops the grindstone and Item Drain. The bot verifies conversion, consumption and kinetic persistence; rendering, loot and processing interactions need further checks.
 - Assemble aligned, independently powered counter-rotating grindstones and drop the four XP materials into the gap. Check visible item handling, fluid level/animation, sound and effects; stop or reverse one shaft, restart, and check stored input. Bot verifies exact material yields, rotation gating, restart and input recovery; rendering and fluid output remain pending.
+
+## Chunky 1.5.66 (#160)
+
+- Pending manual Java 26.3 client check: as an operator, select a center, radius and circle shape, start a task and check the chat progress, pause, restart the server, continue and cancel. Repeat in a datapack-defined dimension, and check that a non-operator cannot administer tasks. Chunky has no custom client assets. The native console scenario verifies dimension generation, a placed-feature marker, saved-prefix resume and both cancellation paths; it does not verify client chat or permission behavior.
