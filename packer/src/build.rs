@@ -5,7 +5,7 @@ use std::{
     fs,
     io::Write as _,
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
     time::Instant,
 };
 
@@ -146,7 +146,7 @@ pub fn build(options: &Options) -> Result<(), String> {
         for m in &mods {
             match &m.kind {
                 Kind::DropIn { package, lib } => {
-                    let library = build_drop_in(&repo, &host, &platform, package, lib)?;
+                    let library = build_drop_in(&m.path, &host, &platform, package, lib)?;
                     write_mmc(
                         &repo,
                         &mods_dir.join(format!("{}.mmc", m.id)),
@@ -302,26 +302,41 @@ fn target_dir(root: &Path, host: &str, platform: &Platform, profile: &str) -> Pa
     }
 }
 
+/// Builds the crate at `dir` itself, not a same-named package of the builder's workspace, and
+/// takes the library from the path Cargo reports, wherever its target directory is.
 fn build_drop_in(
-    repo: &Path,
+    dir: &Path,
     host: &str,
     platform: &Platform,
     package: &str,
     lib: &str,
 ) -> Result<PathBuf, String> {
-    let mut command = cargo(repo, host, platform);
-    command.args(["--release", "-p", package]);
-    run(command, package)?;
-    let library = target_dir(repo, host, platform, "release")
-        .join(format!("{}{lib}.{}", platform.lib_prefix, platform.lib_ext));
-    if library.exists() {
-        Ok(library)
-    } else {
-        Err(format!(
-            "{package} built, but {} is missing",
-            library.display()
-        ))
+    let mut command = cargo(dir, host, platform);
+    command
+        .args([
+            "--release",
+            "--message-format=json-render-diagnostics",
+            "--manifest-path",
+        ])
+        .arg(dir.join("Cargo.toml"))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit());
+    let output = command
+        .output()
+        .map_err(|e| format!("can't run cargo for {package}: {e}"))?;
+    if !output.status.success() {
+        return Err(format!("building {package} failed ({})", output.status));
     }
+    let file = format!("{}{lib}.{}", platform.lib_prefix, platform.lib_ext);
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter(|message| message["reason"] == "compiler-artifact")
+        .filter_map(|message| message["filenames"].as_array().cloned())
+        .flatten()
+        .filter_map(|name| name.as_str().map(PathBuf::from))
+        .find(|path| path.file_name().is_some_and(|name| name == file.as_str()))
+        .ok_or_else(|| format!("{package} built, but Cargo reported no {file}"))
 }
 
 /// Folders under a mod crate's `resources/` that ship in its `.mmc` under the same name.
