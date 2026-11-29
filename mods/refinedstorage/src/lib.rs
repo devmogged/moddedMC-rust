@@ -8,6 +8,8 @@ mod disk;
 mod network;
 mod processing;
 mod stack;
+#[cfg_attr(not(test), expect(dead_code, reason = "wired to the network next"))]
+mod task;
 mod transfer;
 mod upgrade;
 mod wireless;
