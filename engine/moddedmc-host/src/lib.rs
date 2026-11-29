@@ -244,6 +244,7 @@ pub fn attach(server: &Arc<Server>) {
     player_actions::attach(server);
     let _ = pumpkin_core::entity::item::install_item_destroyed_hook(entities::item_destroyed);
     let _ = pumpkin_core::entity::living::install_armor_wear_hook(mob_ai::armor_wear);
+    let _ = pumpkin_core::entity::combat::install_death_name_hook(mobs::death_name);
     pack_screen::attach(server);
     let pm = &server.plugin_manager;
     pm.register_blocking::<ServerTickStartEvent, _>(

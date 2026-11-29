@@ -2585,6 +2585,8 @@ pub struct MobHealthV1 {
     pub set_health: unsafe extern "C" fn(entity: EntityRef, health: f32) -> bool,
     pub set_attribute_base:
         unsafe extern "C" fn(entity: EntityRef, attribute: Str, value: f64) -> bool,
+    /// Set the removal delay for a dying registered mob (vanilla default: 20 ticks).
+    pub set_death_animation_ticks: unsafe extern "C" fn(entity: EntityRef, ticks: u8) -> bool,
 }
 
 /// Vanilla `Input` bits, as the client sends them.
@@ -2600,6 +2602,14 @@ pub const PLAYER_INPUT_SPRINT: i32 = 64;
 mod mobs_layout {
     use super::*;
     use std::mem::offset_of;
+
+    #[test]
+    fn mob_health_v1() {
+        assert_eq!(offset_of!(MobHealthV1, set_health), 8);
+        assert_eq!(offset_of!(MobHealthV1, set_attribute_base), 16);
+        assert_eq!(offset_of!(MobHealthV1, set_death_animation_ticks), 24);
+        assert_eq!(std::mem::size_of::<MobHealthV1>(), 32);
+    }
 
     #[test]
     fn mobs_v1() {
