@@ -647,7 +647,7 @@ impl Content {
 }
 
 /// A sink that appends what the host writes to `out`.
-fn sink(out: &mut Vec<u8>) -> abi::Sink {
+pub(crate) fn sink(out: &mut Vec<u8>) -> abi::Sink {
     abi::Sink {
         ctx: (&raw mut *out).cast(),
         put: bytes,

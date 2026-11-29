@@ -666,6 +666,18 @@ same request as `open_managed` plus one borrowed byte per container slot:
 zero keeps the native stack limit, otherwise the smaller of the native
 limit and the supplied maximum applies to all native slot operations.
 
+The table then appends `accept_cursor` (88), `cursor` (96) and
+`replace_cursor` (104), for 112 bytes. `inventory_menu::require_cursor()`
+checks them. They act on the player's open view of a registered kind and
+inventory, and fail without one or from inside a change callback.
+`Cursor::accept` takes a bit mask of control slots that also fire on a left
+click while the cursor holds a stack; call it after each open, because a new
+view starts with none. In the action handler, `Cursor::get` returns the held
+stack as saved bytes (empty for an empty cursor) and `Cursor::replace`
+swaps it only while it still equals the expected bytes. Reopening a view
+from a native menu keeps the held stack on the new view instead of
+returning it to the inventory, since mods refresh a view by reopening it.
+
 The entities table appends `with_entity_uuid` at offset 488. Require
 `EntitiesExtension::GlobalLookup` to visit a loaded entity by UUID in any
 dimension, with its actual world. The mob storage table appends `transfer`:

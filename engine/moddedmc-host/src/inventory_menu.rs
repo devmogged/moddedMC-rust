@@ -81,6 +81,9 @@ pub static INVENTORY_MENU: abi::InventoryMenuV1Managed = abi::InventoryMenuV1Man
     open_managed: managed::open,
     mutate: managed::mutate,
     open_limited: managed::open_limited,
+    accept_cursor,
+    cursor,
+    replace_cursor,
 };
 
 unsafe extern "C" fn stage_kind(
@@ -340,8 +343,19 @@ fn open_menu(
     }
     // SAFETY: the title bytes are borrowed from the caller through this call.
     let title = TextComponent::text(unsafe { request.title.str() }.to_owned());
+    carry_cursor(player, &mut menu);
     player.open_handled_screen_direct(Arc::new(Mutex::new(menu)), &title);
     true
+}
+
+/// Mods refresh a view by reopening it, where source mods update it in place, so the held
+/// stack moves to the new view instead of dropping back into the inventory on close.
+fn carry_cursor(player: &Player, menu: &mut NativeMenu) {
+    let handler = lock(&player.current_screen_handler).clone();
+    let mut handler = lock(&handler);
+    if let Some(previous) = handler.as_any_mut().downcast_mut::<NativeMenu>() {
+        menu.set_cursor(previous.take_cursor());
+    }
 }
 
 fn initialize_inventory(request: &abi::InventoryMenuOpen) -> Option<MenuInventory> {
@@ -428,6 +442,29 @@ unsafe extern "C" fn restore_matching(
     if !(1..=54).contains(&count) || targets.is_null() {
         return false;
     }
+    // SAFETY: the caller borrows the non-null array of validated length through this call.
+    let targets: Vec<_> = unsafe { std::slice::from_raw_parts(targets, count) }
+        .iter()
+        .map(|target| {
+            (
+                usize::from(target.menu_slot),
+                (target.player_slot != abi::MENU_ANY_SLOT)
+                    .then_some(usize::from(target.player_slot)),
+            )
+        })
+        .collect();
+    with_open_view(player, kind, inventory, |menu| {
+        menu.restore_matching(player, &targets)
+    })
+}
+
+/// Runs `call` on the player's open screen when it is a view of this registered inventory.
+fn with_open_view(
+    player: &Player,
+    kind: u64,
+    inventory: u64,
+    call: impl FnOnce(&mut NativeMenu) -> bool,
+) -> bool {
     let id = (player.world().uuid, kind, inventory);
     let Some(view) = lock(&INVENTORIES).get(&id).and_then(Weak::upgrade) else {
         return false;
@@ -440,21 +477,89 @@ unsafe extern "C" fn restore_matching(
     };
     let handler = lock(&player.current_screen_handler).clone();
     let mut handler = lock(&handler);
-    let Some(menu) = handler.as_any_mut().downcast_mut::<NativeMenu>() else {
+    handler
+        .as_any_mut()
+        .downcast_mut::<NativeMenu>()
+        .is_some_and(|menu| menu.is_view_of(&inventory) && call(menu))
+}
+
+fn open_player<'a>(player: abi::PlayerRef) -> Option<&'a Player> {
+    if IN_CALLBACK.get() {
+        return None;
+    }
+    // SAFETY: the caller borrows the player for this call.
+    unsafe { player.0.cast::<Player>().as_ref() }
+}
+
+unsafe extern "C" fn accept_cursor(
+    player: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    slots: u64,
+) -> bool {
+    open_player(player).is_some_and(|player| {
+        with_open_view(player, kind, inventory, |menu| {
+            menu.accept_cursor_clicks(slots)
+        })
+    })
+}
+
+unsafe extern "C" fn cursor(
+    player: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    out: abi::Sink,
+) -> bool {
+    let Some(player) = open_player(player) else {
         return false;
     };
-    // SAFETY: the caller borrows the non-null array of validated length through this call.
-    let targets: Vec<_> = unsafe { std::slice::from_raw_parts(targets, count) }
-        .iter()
-        .map(|target| {
-            (
-                usize::from(target.menu_slot),
-                (target.player_slot != abi::MENU_ANY_SLOT)
-                    .then_some(usize::from(target.player_slot)),
-            )
-        })
-        .collect();
-    menu.is_view_of(&inventory) && menu.restore_matching(player, &targets)
+    let mut stack = None;
+    if !with_open_view(player, kind, inventory, |menu| {
+        stack = Some(menu.cursor_stack());
+        true
+    }) {
+        return false;
+    }
+    let Some(stack) = stack.filter(|stack| !stack.is_empty()) else {
+        return true;
+    };
+    let Some(nbt) = stack.to_nbt() else {
+        return false;
+    };
+    let bytes = Nbt::from(nbt).write_canonical();
+    if bytes.len() > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    // SAFETY: the sink copies the borrowed bytes before returning.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
+fn stack_or_empty(stack: Str) -> Option<ItemStack> {
+    if stack.len == 0 {
+        Some(ItemStack::EMPTY.clone())
+    } else {
+        stacks::read_stack(stack)
+    }
+}
+
+unsafe extern "C" fn replace_cursor(
+    player: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    expected: Str,
+    replacement: Str,
+) -> bool {
+    let (Some(player), Some(expected), Some(replacement)) = (
+        open_player(player),
+        stack_or_empty(expected),
+        stack_or_empty(replacement),
+    ) else {
+        return false;
+    };
+    with_open_view(player, kind, inventory, |menu| {
+        menu.replace_cursor(&expected, replacement)
+    })
 }
 
 fn encode(stacks: &[ItemStack]) -> Option<Vec<Option<bytes::Bytes>>> {
