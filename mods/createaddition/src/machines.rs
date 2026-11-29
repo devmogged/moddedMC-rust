@@ -974,6 +974,87 @@ fn attach(world: World<'_>, machines: &mut Machines, pos: Pos, kind: Kind, resto
     machines.by_pos.insert(pos, machine);
 }
 
+/// Shared block-use dispatcher for the servo. Running structures retain their
+/// original rotation axis until successfully placed.
+pub(crate) fn use_servo(
+    args: &mut moddedmc_api::interaction::UseBlock<'_>,
+) -> moddedmc_api::interaction::BlockUseResult {
+    use moddedmc_api::interaction::BlockUseResult;
+    let Some(&Kind::Servo {
+        facing,
+        powered,
+        roll,
+    }) = states().get(&args.state)
+    else {
+        return BlockUseResult::Pass;
+    };
+    if args.sneaking || !args.player.is_some_and(|p| p.may_build()) {
+        return BlockUseResult::Fail;
+    }
+    let wrench = args
+        .stack
+        .read()
+        .and_then(|raw| fastnbt::from_bytes::<HashMap<String, Value>>(&raw).ok())
+        .is_some_and(
+            |data| matches!(data.get("id"), Some(Value::String(id)) if id == "create:wrench"),
+        );
+    if !wrench && args.stack.count() != 0 {
+        return BlockUseResult::Pass;
+    }
+    let Some(bearings) = BEARINGS.get() else {
+        return BlockUseResult::Fail;
+    };
+    with_world(args.world, |machines| {
+        let Some(machine) = machines.by_pos.get_mut(&args.position) else {
+            return BlockUseResult::Fail;
+        };
+        if !args
+            .world
+            .entity_snapshot(args.position)
+            .is_some_and(|s| s.incarnation == machine.incarnation)
+        {
+            return BlockUseResult::Fail;
+        }
+        let angle = bearings.read(args.world, args.position);
+        if wrench {
+            if angle.is_some() || machine.servo.running {
+                return BlockUseResult::Fail;
+            }
+            let (facing, roll) = crate::servo::wrench_orientation(facing, roll, args.face);
+            let next = Kind::Servo {
+                facing,
+                powered,
+                roll,
+            };
+            let Some(state) = CONTENT.get().and_then(|c| c.state(&next.selector())) else {
+                return BlockUseResult::Fail;
+            };
+            if args.world.write(&[BlockUpdate {
+                position: args.position,
+                state,
+                flags: content::UPDATE_ALL,
+            }]) != 1
+            {
+                return BlockUseResult::Fail;
+            }
+            machine.kind = next;
+            machine.servo.last_signal = None;
+        } else if let Some(angle) = angle {
+            if !bearings.disassemble(args.world, args.position, angle) {
+                return BlockUseResult::Fail;
+            }
+            machine.servo.running = false;
+            machine.servo.angle = 0.0;
+        } else if bearings.assemble(args.world, args.position, facing) {
+            machine.servo.assembled();
+        } else {
+            return BlockUseResult::Fail;
+        }
+        machine.dirty = true;
+        flush(args.world, args.position, machine);
+        BlockUseResult::Success
+    })
+}
 fn detach(world: World<'_>, pos: Pos, kind: Kind, incarnation: u64, unload: bool) {
     if matches!(kind, Kind::Servo { .. }) {
         if let Some(bearings) = BEARINGS.get() {
@@ -1117,7 +1198,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                     let bearings = BEARINGS.get().unwrap();
                     if let Some(angle) = bearings.read(world, pos) {
                         machine.servo.running = true;
-                        machine.servo.angle = angle;
+                        machine.servo.angle = crate::servo::native_angle(facing, angle);
                     } else {
                         machine.servo.running = false;
                     }
@@ -1135,10 +1216,19 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                         let previous = machine.servo.angle;
                         machine.servo.step();
                         machine.servo.angle = bearings
-                            .rotate(world, pos, machine.servo.angle)
+                            .rotate(
+                                world,
+                                pos,
+                                crate::servo::native_angle(facing, machine.servo.angle),
+                            )
+                            .map(|angle| crate::servo::native_angle(facing, angle))
                             .unwrap_or(previous);
                         if let Some(angle) = machine.servo.placement_angle()
-                            && bearings.disassemble(world, pos, angle)
+                            && bearings.disassemble(
+                                world,
+                                pos,
+                                crate::servo::native_angle(facing, angle),
+                            )
                         {
                             machine.servo.running = false;
                             machine.servo.angle = 0.0;

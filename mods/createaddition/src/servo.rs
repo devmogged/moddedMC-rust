@@ -9,25 +9,38 @@ use crate::{electricity::motor_consumption, energy_storage::EnergyStore};
 pub fn top_face(facing: u8, roll: u8) -> u8 {
     let mut top = if facing < 2 { 5 } else { 1 };
     for _ in 0..roll % 4 {
-        top = match (facing / 2, top) {
-            (0, 5) => 3,
-            (0, 3) => 4,
-            (0, 4) => 2,
-            (0, 2) => 5,
-            (1, 1) => 4,
-            (1, 4) => 0,
-            (1, 0) => 5,
-            (1, 5) => 1,
-            (2, 1) => 2,
-            (2, 2) => 0,
-            (2, 0) => 3,
-            (2, 3) => 1,
-            _ => unreachable!("invalid servo orientation"),
-        };
+        top = clockwise(top, facing);
     }
     top
 }
 
+/// Vanilla clockwise rotation around the axis of the clicked face.
+fn clockwise(direction: u8, axis_face: u8) -> u8 {
+    const ROTATIONS: [[u8; 6]; 3] = [
+        [0, 1, 5, 4, 2, 3], // Y
+        [4, 5, 2, 3, 1, 0], // Z
+        [3, 2, 0, 1, 4, 5], // X
+    ];
+    ROTATIONS[usize::from(axis_face / 2)][usize::from(direction)]
+}
+
+/// Rotate the facing and top together, as ServoMotorBlock does.
+pub fn wrench_orientation(facing: u8, roll: u8, clicked: u8) -> (u8, u8) {
+    let next = clockwise(facing, clicked);
+    let top = clockwise(top_face(facing, roll), clicked);
+    let roll = (0..4).find(|&r| top_face(next, r) == top).unwrap_or(0);
+    (next, roll)
+}
+
+/// Servo angles are relative to the front; native bearings use positive axes.
+/// This transformation is its own inverse.
+pub fn native_angle(facing: u8, angle: f32) -> f32 {
+    if facing.is_multiple_of(2) {
+        -angle
+    } else {
+        angle
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Servo {
     pub active: bool,
@@ -187,6 +200,41 @@ impl Servo {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn signed_front_angles_round_trip() {
+        for facing in 0..6 {
+            let native = native_angle(facing, 45.0);
+            assert_eq!(native, if facing % 2 == 0 { -45.0 } else { 45.0 });
+            assert_eq!(native_angle(facing, native), 45.0);
+        }
+    }
+    #[test]
+    fn release_clockwise_axes_and_rigid_orientation() {
+        assert_eq!(
+            (0..4).map(|r| top_face(2, r)).collect::<Vec<_>>(),
+            [1, 5, 0, 4]
+        );
+        assert_eq!(
+            (0..4).map(|r| top_face(4, r)).collect::<Vec<_>>(),
+            [1, 2, 0, 3]
+        );
+        assert_eq!(
+            (0..4).map(|r| top_face(1, r)).collect::<Vec<_>>(),
+            [5, 3, 4, 2]
+        );
+        for facing in 0..6 {
+            for roll in 0..4 {
+                for clicked in 0..6 {
+                    let mut orientation = (facing, roll);
+                    for _ in 0..4 {
+                        orientation = wrench_orientation(orientation.0, orientation.1, clicked);
+                    }
+                    assert_eq!(orientation, (facing, roll));
+                }
+            }
+        }
+    }
 
     #[test]
     fn all_rolls_select_four_perpendicular_faces() {
