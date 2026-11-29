@@ -136,7 +136,8 @@ pub async fn get(State(app): State<Arc<App>>, UrlPath(name): UrlPath<String>) ->
     if let Some(response) = bad_name(&name) {
         return response;
     }
-    match app.servers.backlog(&name).await {
+    // Only the running process can have a task; a previous run's lines would show a stale one.
+    match app.servers.run_backlog(&name).await {
         Some(lines) => Json(parse(&lines)).into_response(),
         None => error(StatusCode::NOT_FOUND, format!("no server named {name}")),
     }
