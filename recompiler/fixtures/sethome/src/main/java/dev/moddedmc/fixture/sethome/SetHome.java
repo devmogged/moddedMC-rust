@@ -4,7 +4,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -29,6 +31,7 @@ public class SetHome implements ModInitializer {
 	final Map<String, Home> homes = new HashMap<>();
 	final Map<String, Integer> lastUse = new HashMap<>();
 	Path file;
+	boolean readOnly;
 
 	@Override
 	public void onInitialize() {
@@ -45,7 +48,10 @@ public class SetHome implements ModInitializer {
 		String dimension = player.level().dimension().identifier().toString();
 		homes.put(player.getGameProfile().name(), new Home(dimension,
 				player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot()));
-		save();
+		if (!save()) {
+			player.sendSystemMessage(Component.literal("Could not save your home."));
+			return 0;
+		}
 		player.sendSystemMessage(Component.literal("Home set."));
 		return 1;
 	}
@@ -82,23 +88,35 @@ public class SetHome implements ModInitializer {
 	}
 
 	void load() {
+		if (!Files.exists(file)) {
+			return;
+		}
+		List<String> lines;
 		try {
-			if (!Files.exists(file)) {
-				return;
-			}
-			for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
-				String[] p = line.split(" ");
+			lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+		} catch (IOException e) {
+			// Saving now would replace homes we never read.
+			readOnly = true;
+			System.err.println("sethome: could not read " + file + "; homes will not be saved: " + e);
+			return;
+		}
+		for (String line : lines) {
+			String[] p = line.split(" ");
+			try {
 				if (p.length == 7) {
 					homes.put(p[0], new Home(p[1], Double.parseDouble(p[2]), Double.parseDouble(p[3]),
 							Double.parseDouble(p[4]), Float.parseFloat(p[5]), Float.parseFloat(p[6])));
 				}
+			} catch (NumberFormatException e) {
+				System.err.println("sethome: skipping malformed home in " + file + ": " + line);
 			}
-		} catch (IOException | NumberFormatException e) {
-			System.err.println("sethome: could not read " + file + ": " + e);
 		}
 	}
 
-	void save() {
+	boolean save() {
+		if (readOnly) {
+			return false;
+		}
 		StringBuilder out = new StringBuilder();
 		for (Map.Entry<String, Home> e : homes.entrySet()) {
 			Home h = e.getValue();
@@ -106,11 +124,16 @@ public class SetHome implements ModInitializer {
 					.append(h.y()).append(' ').append(h.z()).append(' ').append(h.yaw()).append(' ')
 					.append(h.pitch()).append('\n');
 		}
+		// Write beside the file, then swap it in, so a failed write leaves the old homes intact.
+		Path partial = file.resolveSibling(file.getFileName() + ".partial");
 		try {
 			Files.createDirectories(file.getParent());
-			Files.writeString(file, out.toString(), StandardCharsets.UTF_8);
+			Files.writeString(partial, out.toString(), StandardCharsets.UTF_8);
+			Files.move(partial, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+			return true;
 		} catch (IOException e) {
 			System.err.println("sethome: could not save " + file + ": " + e);
+			return false;
 		}
 	}
 }

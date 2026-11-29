@@ -13,6 +13,10 @@ expect \[bot\] chat: .*No home set\.
 bot cmd sethome
 wait 1
 expect \[bot\] chat: .*Home set\.
+# The second save replaces an existing homes file.
+bot cmd sethome
+wait 1
+expect \[bot\] chat: .*Home set\.
 cmd tp tester 200 120 200
 wait 2
 expect \[bot\] teleported to .*200\.5|\[bot\] teleported to .*200\.0|\[bot\] teleported to .*x: 200
