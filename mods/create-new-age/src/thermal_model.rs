@@ -84,9 +84,71 @@ pub fn pump_transfer(heat: f32, receiver: Option<(f32, f32)>) -> (f32, f32) {
         moved,
     )
 }
+
+/// All 384 released states, independently of the current host carrier limit.
+/// Face indices follow Down, Up, North, South, West, East.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PumpState {
+    facing: u8,
+    connections: u8,
+}
+
+impl PumpState {
+    pub fn new(facing: u8, connections: u8) -> Option<Self> {
+        (facing < 6 && connections < 64).then_some(Self {
+            facing,
+            connections,
+        })
+    }
+
+    pub fn placed(clicked_face: u8, secondary_use: bool, connections: u8) -> Option<Self> {
+        Self::new(
+            if secondary_use {
+                clicked_face
+            } else {
+                clicked_face ^ 1
+            },
+            connections,
+        )
+    }
+
+    pub fn index(self) -> usize {
+        usize::from(self.facing) * 64 + usize::from(self.connections)
+    }
+
+    pub fn from_index(index: usize) -> Option<Self> {
+        if index >= 384 {
+            return None;
+        }
+        Self::new((index / 64) as u8, (index % 64) as u8)
+    }
+
+    pub fn accepts(self, from: u8) -> bool {
+        from < 6 && from != (self.facing ^ 1)
+    }
+
+    pub fn shape_mask(self) -> u8 {
+        self.connections | (1 << self.facing)
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pump_state_space_is_complete() {
+        for index in 0..384 {
+            let state = PumpState::from_index(index).unwrap();
+            assert_eq!(state.index(), index);
+            assert_eq!(state.shape_mask(), state.connections | (1 << state.facing));
+            for face in 0..6 {
+                assert_eq!(state.accepts(face), face != state.facing ^ 1);
+            }
+        }
+        assert_eq!(PumpState::from_index(384), None);
+        assert_eq!(PumpState::placed(0, false, 0), PumpState::new(1, 0));
+        assert_eq!(PumpState::placed(0, true, 0), PumpState::new(0, 0));
+        assert_eq!(PumpState::placed(6, false, 0), None);
+    }
     #[test]
     fn active_rod_meltdown_respects_explosion_configuration() {
         let mut settings = crate::config::DEFAULT;
