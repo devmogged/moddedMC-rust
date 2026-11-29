@@ -25,6 +25,7 @@ const MOTOR: &str = "createaddition:electric_motor";
 const ALTERNATOR: &str = "createaddition:alternator";
 const CREATIVE: &str = "createaddition:creative_energy";
 const PUMP: &str = "createaddition:electric_pump";
+const SERVO: &str = "createaddition:servo_motor";
 const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const OFFSETS: [[i32; 3]; 6] = [
     [0, -1, 0],
@@ -51,6 +52,11 @@ enum Kind {
         powered: bool,
         wet: bool,
     },
+    Servo {
+        facing: u8,
+        powered: bool,
+        roll: u8,
+    },
     Alternator {
         facing: u8,
     },
@@ -63,6 +69,7 @@ impl Kind {
             (self, other),
             (Self::Motor { .. }, Self::Motor { .. })
                 | (Self::Pump { .. }, Self::Pump { .. })
+                | (Self::Servo { .. }, Self::Servo { .. })
                 | (Self::Alternator { .. }, Self::Alternator { .. })
                 | (Self::Creative, Self::Creative)
         )
@@ -85,6 +92,14 @@ impl Kind {
             Self::Alternator { facing } => {
                 format!("{ALTERNATOR}[facing={}]", FACES[usize::from(facing)])
             }
+            Self::Servo {
+                facing,
+                powered,
+                roll,
+            } => format!(
+                "{SERVO}[facing={},powered={powered},roll={roll}]",
+                FACES[usize::from(facing)]
+            ),
             Self::Creative => CREATIVE.to_owned(),
         }
     }
@@ -107,7 +122,7 @@ impl Kind {
             Self::Alternator { facing } => {
                 Some(Drive::consumer(axis(facing), 3 << (facing & !1), stress))
             }
-            Self::Creative | Self::Pump { .. } => None,
+            Self::Creative | Self::Pump { .. } | Self::Servo { .. } => None,
         }
     }
 }
@@ -139,12 +154,13 @@ struct Machine {
     dirty: bool,
     registered: bool,
     restore_pending: bool,
+    servo: crate::servo::Servo,
 }
 
 impl Machine {
     fn new(kind: Kind, incarnation: u64) -> Self {
         let energy = match kind {
-            Kind::Motor { .. } | Kind::Pump { .. } => {
+            Kind::Motor { .. } | Kind::Pump { .. } | Kind::Servo { .. } => {
                 EnergyStore::new(ENERGY_CAPACITY, MAX_TRANSFER, 0)
             }
             Kind::Alternator { .. } => EnergyStore::new(ENERGY_CAPACITY, 0, MAX_TRANSFER),
@@ -159,6 +175,7 @@ impl Machine {
             dirty: true,
             registered: false,
             restore_pending: false,
+            servo: crate::servo::Servo::default(),
         }
     }
 
@@ -185,11 +202,19 @@ impl Machine {
                 "active"
             };
             machine.active = matches!(data.get(key), Some(Value::Byte(value)) if *value != 0);
+            if matches!(kind, Kind::Servo { .. }) {
+                machine.servo = crate::servo::Servo::load(&data);
+                machine.active = machine.servo.active;
+                machine.rpm = machine.servo.rpm;
+            }
         }
         machine
     }
 
     fn save_fields(self, data: &mut HashMap<String, Value>) {
+        if matches!(self.kind, Kind::Servo { .. }) {
+            self.servo.save(data);
+        }
         if !matches!(self.kind, Kind::Creative) {
             data.insert("energy".into(), Value::Int(self.energy.energy));
         }
@@ -367,6 +392,7 @@ static CONTENT: OnceLock<Content> = OnceLock::new();
 static COMMANDS: OnceLock<Commands> = OnceLock::new();
 static KINETICS: OnceLock<Kinetics> = OnceLock::new();
 static PUMPS: OnceLock<Pumps> = OnceLock::new();
+static BEARINGS: OnceLock<moddedmc_api::services::create_bearings::Bearings> = OnceLock::new();
 static STATES: OnceLock<HashMap<u32, Kind>> = OnceLock::new();
 static WORLDS: Mutex<Option<HashMap<usize, Machines>>> = Mutex::new(None);
 
@@ -376,6 +402,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = CONTENT.set(api);
     let _ = KINETICS.set(create_kinetics::require()?);
     let _ = PUMPS.set(create_fluid_pumps::require()?);
+    let _ = BEARINGS.set(moddedmc_api::services::create_bearings::require()?);
     let _ = COMMANDS.set(commands::require()?);
     crate::rolling_runtime::require(api)?;
     crate::wire_runtime::require(api)?;
@@ -393,6 +420,14 @@ fn states() -> &'static HashMap<u32, Kind> {
             for powered in [false, true] {
                 let kind = Kind::Motor { facing, powered };
                 result.insert(content.state(&kind.selector()).expect("motor state"), kind);
+                for roll in 0..4 {
+                    let kind = Kind::Servo {
+                        facing,
+                        powered,
+                        roll,
+                    };
+                    result.insert(content.state(&kind.selector()).expect("servo state"), kind);
+                }
                 for wet in [false, true] {
                     let kind = Kind::Pump {
                         facing,
@@ -498,6 +533,11 @@ fn placement(args: Placement<'_>) -> Option<u32> {
             powered: false,
         },
         Kind::Alternator { .. } => Kind::Alternator { facing },
+        Kind::Servo { .. } => Kind::Servo {
+            facing,
+            powered: false,
+            roll: 0,
+        },
         Kind::Creative | Kind::Pump { .. } => unreachable!(),
     };
     CONTENT.get()?.state(&state.selector())
@@ -524,6 +564,103 @@ fn shape_box(min: [i16; 3], max: [i16; 3], facing: u8) -> ShapeBox {
         (lo[a], hi[a]) = (16 - hi[a], 16 - lo[a]);
     }
     ShapeBox { min: lo, max: hi }
+}
+
+fn register_servo(content: &Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    // Released servo_motor.json, facing order down/up/north/south/west/east.
+    let rotations = [
+        [
+            (270, 270, false),
+            (270, 0, false),
+            (270, 90, false),
+            (270, 180, false),
+        ],
+        [
+            (90, 90, false),
+            (90, 180, false),
+            (90, 270, false),
+            (90, 0, false),
+        ],
+        [
+            (0, 180, false),
+            (0, 180, true),
+            (180, 0, false),
+            (180, 0, true),
+        ],
+        [
+            (0, 0, false),
+            (180, 180, true),
+            (180, 180, false),
+            (0, 0, true),
+        ],
+        [
+            (0, 90, false),
+            (0, 90, true),
+            (180, 270, false),
+            (180, 270, true),
+        ],
+        [
+            (0, 270, false),
+            (180, 90, true),
+            (180, 90, false),
+            (0, 270, true),
+        ],
+    ];
+    let mut rows = Vec::with_capacity(48);
+    for facing in 0..6 {
+        for powered in [false, true] {
+            for roll in 0..4 {
+                let selector = Kind::Servo {
+                    facing,
+                    powered,
+                    roll,
+                }
+                .selector();
+                let props = selector
+                    .split_once('[')
+                    .unwrap()
+                    .1
+                    .trim_end_matches(']')
+                    .to_owned();
+                let (x, y, rolled) = rotations[usize::from(facing)][usize::from(roll)];
+                rows.push((
+                    props,
+                    x,
+                    y,
+                    rolled,
+                    [shape_box([0, 0, 0], [16, 12, 16], facing)],
+                ));
+            }
+        }
+    }
+    let states: Vec<_> = rows
+        .iter()
+        .map(|(props, x, y, rolled, shape)| State {
+            properties: props,
+            physical: "minecraft:gold_block",
+            model: if *rolled {
+                "createaddition:block/servo_motor/block_rolled"
+            } else {
+                "createaddition:block/servo_motor/block"
+            },
+            rotating_model: "",
+            x: *x,
+            y: *y,
+            orientation: [0.0, 0.0, 0.0, 1.0],
+            shape,
+        })
+        .collect();
+    content.add_block(
+        registry,
+        &Block {
+            id: SERVO,
+            display_name: "Servo Motor",
+            entity: SERVO,
+            item_model: "createaddition:item/servo_motor",
+            states: &states,
+        },
+        Some(placement),
+    )
 }
 
 fn register_pump(content: &Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -730,6 +867,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         Some(placement),
     )?;
     register_pump(content, registry)?;
+    register_servo(content, registry)?;
     crate::rolling_runtime::register(registry, placement)?;
     crate::wire_runtime::register(registry, placement)?;
     crate::accumulator::register(registry)?;
@@ -824,7 +962,7 @@ fn attach(world: World<'_>, machines: &mut Machines, pos: Pos, kind: Kind, resto
             }
             return;
         }
-        detach(world, pos, existing.kind, false);
+        detach(world, pos, existing.kind, existing.incarnation, false);
     }
     let mut machine = if restore {
         Machine::restore(kind, snapshot.incarnation, &snapshot.nbt)
@@ -836,8 +974,99 @@ fn attach(world: World<'_>, machines: &mut Machines, pos: Pos, kind: Kind, resto
     machines.by_pos.insert(pos, machine);
 }
 
-fn detach(world: World<'_>, pos: Pos, kind: Kind, unload: bool) {
-    if matches!(kind, Kind::Pump { .. }) {
+/// Shared block-use dispatcher for the servo. Running structures retain their
+/// original rotation axis until successfully placed.
+pub(crate) fn use_servo(
+    args: &mut moddedmc_api::interaction::UseBlock<'_>,
+) -> moddedmc_api::interaction::BlockUseResult {
+    use moddedmc_api::interaction::BlockUseResult;
+    let Some(&Kind::Servo {
+        facing,
+        powered,
+        roll,
+    }) = states().get(&args.state)
+    else {
+        return BlockUseResult::Pass;
+    };
+    if args.sneaking || !args.player.is_some_and(|p| p.may_build()) {
+        return BlockUseResult::Fail;
+    }
+    // Vanilla treats an air item as empty even if its raw count is nonzero
+    // (for example, `/item replace ... with minecraft:air`). The host's
+    // stack count exposes the raw count; defer empty item use to its normal
+    // empty-hand callback instead of rejecting a valid manual assembly.
+    let held = args.stack.read();
+    if args.with_item && held.is_none() {
+        return BlockUseResult::TryEmptyHand;
+    }
+    let wrench = held
+        .and_then(|raw| fastnbt::from_bytes::<HashMap<String, Value>>(&raw).ok())
+        .is_some_and(
+            |data| matches!(data.get("id"), Some(Value::String(id)) if id == "create:wrench"),
+        );
+    if !wrench && args.with_item {
+        return BlockUseResult::Pass;
+    }
+    let Some(bearings) = BEARINGS.get() else {
+        return BlockUseResult::Fail;
+    };
+    with_world(args.world, |machines| {
+        let Some(machine) = machines.by_pos.get_mut(&args.position) else {
+            return BlockUseResult::Fail;
+        };
+        if !args
+            .world
+            .entity_snapshot(args.position)
+            .is_some_and(|s| s.incarnation == machine.incarnation)
+        {
+            return BlockUseResult::Fail;
+        }
+        let angle = bearings.read(args.world, args.position);
+        if wrench {
+            if angle.is_some() || machine.servo.running {
+                return BlockUseResult::Fail;
+            }
+            let (facing, roll) = crate::servo::wrench_orientation(facing, roll, args.face);
+            let next = Kind::Servo {
+                facing,
+                powered,
+                roll,
+            };
+            let Some(state) = CONTENT.get().and_then(|c| c.state(&next.selector())) else {
+                return BlockUseResult::Fail;
+            };
+            if args.world.write(&[BlockUpdate {
+                position: args.position,
+                state,
+                flags: content::UPDATE_ALL,
+            }]) != 1
+            {
+                return BlockUseResult::Fail;
+            }
+            machine.kind = next;
+            machine.servo.last_signal = None;
+        } else if let Some(angle) = angle {
+            if !bearings.disassemble(args.world, args.position, angle) {
+                return BlockUseResult::Fail;
+            }
+            machine.servo.running = false;
+            machine.servo.angle = 0.0;
+        } else if bearings.assemble(args.world, args.position, facing) {
+            machine.servo.assembled();
+        } else {
+            return BlockUseResult::Fail;
+        }
+        machine.dirty = true;
+        flush(args.world, args.position, machine);
+        BlockUseResult::Success
+    })
+}
+fn detach(world: World<'_>, pos: Pos, kind: Kind, incarnation: u64, unload: bool) {
+    if matches!(kind, Kind::Servo { .. }) {
+        if let Some(bearings) = BEARINGS.get() {
+            bearings.detach(world, pos, incarnation, unload);
+        }
+    } else if matches!(kind, Kind::Pump { .. }) {
         if let Some(pumps) = PUMPS.get() {
             pumps.remove(world, pos);
         }
@@ -859,7 +1088,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             match event.reason {
                 content::UNLOADED => {
                     if let Some(machine) = machines.by_pos.remove(&pos) {
-                        detach(world, pos, machine.kind, true);
+                        detach(world, pos, machine.kind, machine.incarnation, true);
                     }
                 }
                 content::STATE_CHANGED | content::MOVED_STATE_CHANGED | content::LOADED => {
@@ -870,7 +1099,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                     if let Some(&kind) = states.get(&actual[0]) {
                         attach(world, machines, pos, kind, event.reason == content::LOADED);
                     } else if let Some(machine) = machines.by_pos.remove(&pos) {
-                        detach(world, pos, machine.kind, false);
+                        detach(world, pos, machine.kind, machine.incarnation, false);
                     }
                 }
                 _ => {}
@@ -947,6 +1176,73 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                         machines.output(world, pos, offset(pos, face));
                     }
                 }
+                Kind::Servo {
+                    facing,
+                    powered,
+                    roll,
+                } => {
+                    let signal = world.has_neighbor_signal(pos);
+                    if signal != powered {
+                        let next = Kind::Servo {
+                            facing,
+                            powered: signal,
+                            roll,
+                        };
+                        if let Some(state) = CONTENT.get().and_then(|c| c.state(&next.selector()))
+                            && world.write(&[BlockUpdate {
+                                position: pos,
+                                state,
+                                flags: content::UPDATE_CLIENTS,
+                            }]) == 1
+                        {
+                            machine.kind = next;
+                        }
+                    }
+                    let before = machine.servo;
+                    let energy = machine.energy.energy;
+                    let top = crate::servo::top_face(facing, roll);
+                    let bearings = BEARINGS.get().unwrap();
+                    if let Some(angle) = bearings.read(world, pos) {
+                        machine.servo.running = true;
+                        machine.servo.angle = crate::servo::native_angle(facing, angle);
+                    } else {
+                        machine.servo.running = false;
+                    }
+                    machine
+                        .servo
+                        .energy_tick(&mut machine.energy, FE_AT_MAX_RPM, 8);
+                    let assemble = machine.servo.signal_tick(
+                        world.signal(offset(pos, top), top),
+                        world.signal(offset(pos, top ^ 1), top ^ 1),
+                    );
+                    if assemble && bearings.assemble(world, pos, facing) {
+                        machine.servo.assembled();
+                    }
+                    if machine.servo.running {
+                        let previous = machine.servo.angle;
+                        machine.servo.step();
+                        machine.servo.angle = bearings
+                            .rotate(
+                                world,
+                                pos,
+                                crate::servo::native_angle(facing, machine.servo.angle),
+                            )
+                            .map(|angle| crate::servo::native_angle(facing, angle))
+                            .unwrap_or(previous);
+                        if let Some(angle) = machine.servo.placement_angle()
+                            && bearings.disassemble(
+                                world,
+                                pos,
+                                crate::servo::native_angle(facing, angle),
+                            )
+                        {
+                            machine.servo.running = false;
+                            machine.servo.angle = 0.0;
+                        }
+                    }
+                    machine.active = machine.servo.active;
+                    machine.dirty |= before != machine.servo || energy != machine.energy.energy;
+                }
                 Kind::Creative => {
                     for face in 0..6 {
                         machines.output(world, pos, offset(pos, face));
@@ -982,7 +1278,7 @@ pub(crate) fn connector_mode(world: World<'_>, pos: Pos) -> u8 {
     }
     match states().get(&ids[0]) {
         Some(Kind::Creative | Kind::Alternator { .. }) => 1,
-        Some(Kind::Motor { .. } | Kind::Pump { .. }) => 2,
+        Some(Kind::Motor { .. } | Kind::Pump { .. } | Kind::Servo { .. }) => 2,
         _ => 0,
     }
 }
@@ -1061,7 +1357,10 @@ pub fn command(tag: u64, command: Command<'_>) -> i32 {
         };
         let kinetics = KINETICS.get().unwrap();
         if let Some(rpm) = api.integer(&command, "rpm") {
-            if !matches!(machine.kind, Kind::Motor { .. } | Kind::Pump { .. }) {
+            if !matches!(
+                machine.kind,
+                Kind::Motor { .. } | Kind::Pump { .. } | Kind::Servo { .. }
+            ) {
                 command.reply("Only an electric motor or pump accepts RPM");
                 return 0;
             }
@@ -1070,6 +1369,9 @@ pub fn command(tag: u64, command: Command<'_>) -> i32 {
                 return 0;
             }
             machine.rpm = rpm;
+            if matches!(machine.kind, Kind::Servo { .. }) {
+                machine.servo.rpm = rpm;
+            }
             machine.dirty = true;
             machine.update_kinetics(world, pos, *kinetics);
             flush(world, pos, machine);

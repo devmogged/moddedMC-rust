@@ -29,6 +29,7 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
+mod addon_bearings;
 mod addon_kinetics;
 mod addon_pumps;
 mod analog_lever;
@@ -220,6 +221,7 @@ impl Mod for Create {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         let content = content::require()?;
         addon_kinetics::require()?;
+        addon_bearings::require()?;
         addon_pumps::require()?;
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
         content.require_extension(WorldExtension::ContentEntityReplacement)?;
@@ -299,6 +301,7 @@ impl Mod for Create {
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let content = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
         addon_kinetics::publish(registry)?;
+        addon_bearings::publish(registry)?;
         sandpaper::publish(registry)?;
         addon_polishing::publish(registry)?;
         addon_pumps::publish(registry)?;

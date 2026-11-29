@@ -114,6 +114,17 @@ pub struct BearingData {
     clockwork: Option<ClockworkData>,
 }
 
+impl BearingData {
+    pub(crate) fn valid_external_body(&self) -> bool {
+        self.running
+            && self.angle.is_finite()
+            && self.clockwork.is_none()
+            && self
+                .contraption
+                .as_ref()
+                .is_some_and(|body| body.anchor().is_some())
+    }
+}
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default, rename_all = "PascalCase")]
 struct ClockworkData {
@@ -177,6 +188,81 @@ fn clockwork_angle(angle: f32, target: f32, speed: f32) -> f32 {
 }
 
 impl MechanicalBearing {
+    /// Advance an externally controlled bearing using the same collision and
+    /// moving-block machinery as the native kinetic bearing.
+    pub(crate) fn controlled_rotate(
+        &mut self,
+        world: World<'_>,
+        facing: u8,
+        angle: f32,
+    ) -> Option<f32> {
+        let axis = face_axis(facing);
+        let before = self.data.angle;
+        let contraption = self.data.contraption.as_mut()?;
+        let anchor = contraption.anchor()?;
+        self.displays.apply_clicks(world, &mut contraption.blocks);
+        self.data.angle = if contraption.blocks.tick_breakers(
+            world,
+            collider::Frame::rotating(anchor, axis, before),
+            collider::Frame::rotating(anchor, axis, angle),
+        ) {
+            before
+        } else {
+            angle
+        };
+        collider::collide_rotating(
+            world,
+            &mut contraption.blocks,
+            anchor,
+            axis,
+            before,
+            self.data.angle,
+        );
+        self.show(world, axis, None);
+        Some(self.data.angle)
+    }
+
+    pub(crate) fn controlled_assemble(
+        &mut self,
+        world: World<'_>,
+        checks: &BlockMovementChecks,
+        pos: Pos,
+        facing: u8,
+        kinetics: &mut Kinetics,
+    ) -> bool {
+        !self.data.running
+            && self.assemble(world, checks, pos, facing, Kind::Bearing(facing), kinetics)
+    }
+
+    pub(crate) fn controlled_disassemble(
+        &mut self,
+        world: World<'_>,
+        checks: &BlockMovementChecks,
+        facing: u8,
+        angle: f32,
+    ) -> bool {
+        self.disassemble_at(world, checks, face_axis(facing), angle)
+    }
+
+    pub(crate) fn controlled_angle(&self) -> Option<f32> {
+        self.data.valid_external_body().then_some(self.data.angle)
+    }
+
+    pub(crate) fn controlled_remove(
+        &mut self,
+        world: World<'_>,
+        checks: &BlockMovementChecks,
+        pos: Pos,
+        facing: u8,
+    ) {
+        if self.data.running && !self.disassemble(world, checks, face_axis(facing)) {
+            self.clear_displays(world);
+            if let Some(body) = self.data.contraption.take() {
+                body.blocks.drop_contents(world, pos, |item| item);
+            }
+            self.data = BearingData::default();
+        }
+    }
     pub fn get_generated_speed(&self) -> i32 {
         self.data.contraption.as_ref().map_or(0, |contraption| {
             let speed = (contraption.sails / WINDMILL_SAILS_PER_RPM).clamp(1, 16);
@@ -264,6 +350,16 @@ impl MechanicalBearing {
         blocks: &BlockMovementChecks,
         axis: u8,
     ) -> bool {
+        self.disassemble_at(world, blocks, axis, self.data.angle)
+    }
+
+    fn disassemble_at(
+        &mut self,
+        world: World<'_>,
+        blocks: &BlockMovementChecks,
+        axis: u8,
+        angle: f32,
+    ) -> bool {
         let Some(contraption) = &self.data.contraption else {
             return false;
         };
@@ -276,7 +372,7 @@ impl MechanicalBearing {
             angle: if self.data.clockwork.is_some() {
                 0.0
             } else {
-                self.data.angle
+                angle
             },
         };
         let previous = collider::Frame::rotating(anchor, axis, self.data.angle);
