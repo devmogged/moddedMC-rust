@@ -162,8 +162,10 @@ mod tests {
         };
         let mut rolls = [0.1, 0.9].into_iter();
         assert_eq!(recipe.required_energy(8), 8000);
-        assert_eq!(recipe.roll_stack(8, || rolls.next().unwrap()).unwrap(),
-            vec![serde_json::json!({"id":"minecraft:iron_ingot","count":16})]);
+        assert_eq!(
+            recipe.roll_stack(8, || rolls.next().unwrap()).unwrap(),
+            vec![serde_json::json!({"id":"minecraft:iron_ingot","count":16})]
+        );
         assert!(rolls.next().is_none());
         assert!(recipe.roll_stack(8, || 0.9).unwrap().is_empty());
     }
