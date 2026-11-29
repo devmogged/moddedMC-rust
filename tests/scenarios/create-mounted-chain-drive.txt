@@ -1,0 +1,54 @@
+# -Seed 20261126
+# A bearing rotates a glued three-block chain, reversing its caps and moving its gearshift off power.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 10 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2711.5 281 2712.5 180 0
+await-cmd 20 ^Test passed && execute if loaded 2707 279 2706 if loaded 2715 284 2714
+cmd fill 2707 280 2706 2715 284 2714 minecraft:air
+cmd fill 2707 280 2706 2715 280 2714 minecraft:stone
+cmd setblock 2710 279 2710 create:creative_motor[facing=up]
+await-cmd 6 Speed=16 && kinetics 2710 279 2710
+cmd kinetics 2710 279 2710 0
+cmd setblock 2710 280 2710 create:mechanical_bearing[facing=up]
+cmd setblock 2710 281 2710 create:encased_chain_drive[axis=z]
+cmd setblock 2711 281 2710 create:encased_chain_drive[axis=z]
+cmd setblock 2712 281 2710 create:adjustable_chain_gearshift[axis=z]
+cmd setblock 2713 281 2710 minecraft:redstone_block
+await-cmd 6 encased_chain_drive\[axis=z,axis_along_first=true,part=start\] at 2710 281 2710 && kinetics 2710 281 2710
+await-cmd 6 encased_chain_drive\[axis=z,axis_along_first=true,part=middle\] at 2711 281 2710 && kinetics 2711 281 2710
+await-cmd 6 adjustable_chain_gearshift\[axis=z,axis_along_first=true,part=end,powered=true\] at 2712 281 2710 && kinetics 2712 281 2710
+cmd item replace entity tester weapon.mainhand with create:super_glue
+await 6 Replaced a slot on tester with \[Super Glue\]
+bot use 2710 281 2710 south
+wait 0.4
+bot use 2712 281 2710 south
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2711.5,y=281,z=2710.5,distance=..0.25]
+cmd kinetics 2710 279 2710 1
+await-cmd 8 ^Test passed$ && execute if block 2710 281 2710 minecraft:air if block 2711 281 2710 minecraft:air if block 2712 281 2710 minecraft:air if block 2713 281 2710 minecraft:redstone_block
+await-cmd 6 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:block_display,x=2710.5,y=281.5,z=2710.5,distance=..3]
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 8 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:block_display,x=2710.5,y=281.5,z=2710.5,distance=..3]
+cmd kinetics 2710 279 2710 15
+await-cmd 8 block data: [5-8][0-9](?:\.[0-9]+)?f$ && data get block 2710 280 2710 Bearing.Angle
+cmd kinetics 2710 279 2710 0
+await-cmd 8 encased_chain_drive\[axis=x,axis_along_first=false,part=end\] at 2710 281 2710 && kinetics 2710 281 2710
+await-cmd 6 encased_chain_drive\[axis=x,axis_along_first=false,part=middle\] at 2710 281 2709 && kinetics 2710 281 2709
+await-cmd 6 adjustable_chain_gearshift\[axis=x,axis_along_first=false,part=start,powered=false\] at 2710 281 2708 && kinetics 2710 281 2708
+cmd setblock 2711 281 2708 create:creative_motor[facing=west]
+cmd setblock 2709 281 2710 create:shaft[axis=x,waterlogged=false]
+await-cmd 6 2709 281 2710 Speed=-16 && kinetics 2709 281 2710
+cmd setblock 2710 282 2708 minecraft:redstone_block
+await-cmd 6 2709 281 2710 Speed=-32 && kinetics 2709 281 2710
+cmd setblock 2710 282 2708 minecraft:air
+await-cmd 6 2709 281 2710 Speed=-16 && kinetics 2709 281 2710
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

@@ -20,6 +20,10 @@ use crate::{
 const DRIVE: &str = "create:encased_chain_drive";
 const GEARSHIFT: &str = "create:adjustable_chain_gearshift";
 
+pub(crate) fn is_chain_drive(name: &str) -> bool {
+    matches!(name, DRIVE | GEARSHIFT)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Part {
     None,
@@ -215,7 +219,7 @@ pub(crate) fn transform(
     entry: &PaletteEntry,
     rotation: StructureTransform,
 ) -> Option<PaletteEntry> {
-    if !matches!(entry.name.as_str(), DRIVE | GEARSHIFT) {
+    if !is_chain_drive(&entry.name) {
         return None;
     }
     const POSITIVE_FACES: [u8; 3] = [5, 1, 3];

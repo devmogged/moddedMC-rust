@@ -29,6 +29,9 @@ source water behind and take on water at the destination. The restored line pass
 tank-to-tank transfer. Regular and encased pipes still use simplified block models. Their
 multipart geometry and neighbor-dependent fittings need rendering work.
 
+Encased Chain Drives and Adjustable Chain Gearshifts also move on contraptions. A quarter
+turn can reverse the end caps. A landed Gearshift reads power at its new position.
+
 The 56 walls add 18,144 complete block states. A fresh Create-only world reaches runtime state 60,805, leaving 4,730 IDs in the current 16-bit range. In two matched 4,096-wall placement runs, the wall overlays used 417–423 MiB server RSS and sent 1.124–1.126 MB of captured payload per bot. The stock walls used 387–395 MiB and sent 42–50 KB. The stock-client frame and seam checks are in [CLIENT-CHECKS.md](../CLIENT-CHECKS.md).
 
 The 18 pane families add 576 states, bringing the Create-only runtime maximum to 61,381.
@@ -183,3 +186,5 @@ Chain casing mining hardness is tracked in [issue #21](https://github.com/devmog
 Andesite Tunnel flap animation and Brass Tunnel textures are tracked in [issue #25](https://github.com/devmogged/moddedMC-rust/issues/25)
 and [issue #26](https://github.com/devmogged/moddedMC-rust/issues/26).
 Stationary Drill cracks and hit sounds are tracked in [issue #27](https://github.com/devmogged/moddedMC-rust/issues/27).
+`setblock` rejects both values of the Glass Fluid Pipe's Create-only `alt` property.
+Ordinary placement and block predicates work. [Issue #233](https://github.com/devmogged/moddedMC-rust/issues/233)

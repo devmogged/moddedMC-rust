@@ -73,6 +73,7 @@ impl BlockMovementChecks {
             "minecraft:slime_block",
             "minecraft:honey_block",
             "minecraft:iron_block",
+            "minecraft:redstone_block",
         ]
         .into_iter()
         .map(|name| (name, BlockMovement::Movable(PaletteEntry::parse(name))));
@@ -188,6 +189,7 @@ impl BlockMovementChecks {
             || sliding_door::is_door(&entry.name)
             || entry.is_mounted_chest()
             || crate::encased_cogwheel::is_encased_cogwheel(&entry.name)
+            || crate::chain_drive::is_chain_drive(&entry.name)
             || matches!(
                 entry.name.as_str(),
                 BELT | sticker::ID
