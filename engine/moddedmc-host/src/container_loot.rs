@@ -129,7 +129,7 @@ unsafe extern "C" fn generate(
         let Some(nbt) = stack.to_nbt() else {
             return false;
         };
-        let bytes = Nbt::from(nbt).write();
+        let bytes = Nbt::from(nbt).write_canonical();
         if bytes.len() > abi::MAX_STACK_BYTES {
             return false;
         }

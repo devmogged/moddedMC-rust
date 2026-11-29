@@ -348,7 +348,7 @@ fn encode(values: &HashMap<String, Vec<u8>>) -> Vec<u8> {
             NbtTag::ByteArray(bytes.iter().map(|&b| b as i8).collect::<Vec<_>>().into()),
         );
     }
-    Nbt::from(compound).write().to_vec()
+    Nbt::from(compound).write_canonical().to_vec()
 }
 
 fn persist(path: &Path, values: &HashMap<String, Vec<u8>>) -> std::io::Result<()> {
