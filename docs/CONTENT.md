@@ -40,6 +40,8 @@ The current Java connections all use the same vanilla view. The host reserves po
 
 Content slabs use the six combinations of `type` and `waterlogged` from one vanilla physical slab template. They inherit vanilla placement and water tick scheduling. The stock view first reuses waxed copper slab states and models already assigned to dry full cubes. When those slab slots are full, the matching petrified oak slab state provides collision and shows an item display of the released model. Vanilla waxed copper and petrified oak slabs sent through occupied slots keep their original shape and texture through the matching unwaxed copper or oak slab. The slab display uses a one-block culling box and sends its model in the initial tracking metadata.
 
+Mods can list transient item display parts in `assets/<namespace>/moddedmc/display_parts.json`. Each key becomes `<namespace>:moddedmc/parts/<key>`. A string refers to a block or item model that the host adds to the pack. An object with a `model` field supplies a complete Java item definition. Its references can use vanilla assets or files included elsewhere in the resource pack.
+
 The [companion handshake](COMPANION.md) is required when mods are loaded and currently negotiates hashed asset delivery. It loads the same resource definitions from its cache while these vanilla-view mappings remain in use.
 
 Pack generation copies the referenced model and texture dependencies from local jars. The generated ZIP is required when real content is present and takes the Java pack offer. The stock outline follows the carrier. Server-side collision and outline queries use the registered shapes.

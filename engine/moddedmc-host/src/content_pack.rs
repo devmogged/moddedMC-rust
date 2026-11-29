@@ -832,17 +832,23 @@ impl Pack {
         let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file)) else {
             return Ok(());
         };
-        let Ok(parts) = serde_json::from_slice::<BTreeMap<String, String>>(&bytes) else {
+        let Ok(parts) = serde_json::from_slice::<BTreeMap<String, Value>>(&bytes) else {
             tracing::warn!("moddedmc: invalid display parts in {path}");
             return Ok(());
         };
-        for (name, model) in parts {
+        for (name, part) in parts {
             let id = format!("{namespace}:moddedmc/parts/{name}");
-            if valid_model(&id) && !model.is_empty() && valid_model(&model) {
-                self.item(
-                    &format!("assets/{namespace}/items/moddedmc/parts/{name}.json"),
-                    &model,
-                )?;
+            if !valid_model(&id) {
+                continue;
+            }
+            let item_path = format!("assets/{namespace}/items/moddedmc/parts/{name}.json");
+            if let Some(model) = part
+                .as_str()
+                .filter(|model| !model.is_empty() && valid_model(model))
+            {
+                self.item(&item_path, model)?;
+            } else if part.get("model").is_some_and(Value::is_object) {
+                self.json(&item_path, &part)?;
             }
         }
         Ok(())

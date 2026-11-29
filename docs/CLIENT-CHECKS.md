@@ -318,8 +318,9 @@ Pending until the combined server can start: compare released models/orientation
 
 ## Create mounted double chests
 
-- Put different items in the two halves of a double chest, glue one half to a train and assemble. Drive to another station, restart, then disassemble. Open the restored double chest and expect a 54-slot inventory with both items in their original halves.
+- The cargo changes landed in `8d41d8c1`. Put different items in the two halves of a double chest, glue one half to a train and assemble. Drive to another station, restart, then disassemble. Open the restored double chest and expect a 54-slot inventory with both items in their original halves.
 - Use a Train Observer to watch the destination track. Filter for the item from the half without glue and expect the Observer to power while the train sits over its watched rail. [Train scenario](../tests/scenarios/create-train-double-chest.txt)
+- Watch a regular and a trapped double chest while the train travels or the bearing turns. Expect both halves to stay joined and the latch to face outward. Expect the moving model to disappear when the chest is placed back in the world.
 - Rotate a double chest horizontally with a bearing and expect it to land as a double chest facing the new direction. Tip a trapped double chest so one half lands above the other and expect two single chests with their original contents. [Bearing scenario](../tests/scenarios/create-bearing-double-chest.txt)
 
 ## Create Crafts & Additions 1.7.2 (issue #67)

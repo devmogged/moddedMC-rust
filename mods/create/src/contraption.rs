@@ -1195,11 +1195,15 @@ impl MountedDoor {
 struct ShapedBlockDisplay {
     model: String,
     item: Vec<u8>,
+    rotation: [f32; 4],
     display: ModelDisplay,
 }
 
 impl ShapedBlockDisplay {
     fn new(entry: &PaletteEntry) -> Option<Self> {
+        if entry.is_mounted_chest() {
+            return Self::chest(entry);
+        }
         let path = entry.name.strip_prefix("create:")?;
         if decor::is_display_pane(path) || decor::uses_bar_display(path) {
             let kind = if path.ends_with("_bars") {
@@ -1222,6 +1226,7 @@ impl ShapedBlockDisplay {
             return Some(Self {
                 model,
                 item: fastnbt::to_bytes(&stack).ok()?,
+                rotation: [0.0, 0.0, 0.0, 1.0],
                 display: ModelDisplay::default(),
             });
         }
@@ -1245,6 +1250,32 @@ impl ShapedBlockDisplay {
         Some(Self {
             model,
             item: fastnbt::to_bytes(&stack).ok()?,
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            display: ModelDisplay::default(),
+        })
+    }
+
+    fn chest(entry: &PaletteEntry) -> Option<Self> {
+        let material = entry.name.strip_prefix("minecraft:")?;
+        let half = entry.properties.get("type")?;
+        let angle: f32 = match entry.properties.get("facing")?.as_str() {
+            "north" => 180.0,
+            "west" => -90.0,
+            "east" => 90.0,
+            _ => 0.0,
+        };
+        let (sin, cos) = (angle.to_radians() / 2.0).sin_cos();
+        let model = format!("create:moddedmc/parts/{material}/{half}");
+        let item = fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": "minecraft:paper",
+            "count": 1i32,
+            "components": {"minecraft:item_model": &model},
+        }))
+        .ok()?;
+        Some(Self {
+            model,
+            item,
+            rotation: [0.0, sin, 0.0, cos],
             display: ModelDisplay::default(),
         })
     }
@@ -1593,7 +1624,7 @@ impl ContraptionDisplays {
             if let Some(part) = shaped.get_mut(&i) {
                 let shown = ItemDisplay {
                     position: block.local_pos().map(|coord| f64::from(coord) + 0.5),
-                    rotation: [0.0, 0.0, 0.0, 1.0],
+                    rotation: part.rotation,
                     scale: 1.0,
                     context: 0,
                     interpolation: 1,
