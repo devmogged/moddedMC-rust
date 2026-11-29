@@ -2,7 +2,7 @@
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State, World},
-    interaction::{UseOnBlock, UseResult},
+    interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
     services::create_kinetics::{self, Drive, Kinetics},
 };
 use std::{
@@ -152,6 +152,33 @@ fn place(ctx: Placement<'_>) -> Option<u32> {
     c.state(&format!("{ID}[{}]", AXES[a]))
 }
 
+fn retrieval_damage(rpm: f32, creative: bool) -> Option<f32> {
+    (!creative && rpm.is_finite() && rpm.abs() >= 32.).then_some(rpm.abs() / 32.)
+}
+
+pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
+    if !axis(ctx.state).is_some_and(|kind| kind < 3) || ctx.stack.count() != 0 {
+        return BlockUseResult::Pass;
+    }
+    let Some(player) = ctx.player else {
+        return BlockUseResult::Pass;
+    };
+    let Some(node) = KINETICS.get().and_then(|k| k.read(ctx.world, ctx.position)) else {
+        return BlockUseResult::Pass;
+    };
+    let below = Pos {
+        y: ctx.position.y - 1,
+        ..ctx.position
+    };
+    if !crate::drain_processing::retrieve(ctx, below) {
+        return BlockUseResult::Pass;
+    }
+    if let Some(damage) = retrieval_damage(node.rpm, ctx.creative) {
+        player.hurt("create_enchantment_industry:grind", damage);
+    }
+    BlockUseResult::Success
+}
+
 pub fn use_on_block(ctx: &mut UseOnBlock<'_>) -> UseResult {
     if ctx.item != ID || ctx.stack.count() == 0 {
         return UseResult::Pass;
@@ -283,6 +310,13 @@ fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn retrieval_damage_threshold() {
+        assert_eq!(retrieval_damage(31.9, false), None);
+        assert_eq!(retrieval_damage(-32., false), Some(1.));
+        assert_eq!(retrieval_damage(64., false), Some(2.));
+        assert_eq!(retrieval_damage(64., true), None);
+    }
     #[test]
     fn released_shaft_geometry() {
         for a in 0..3 {
