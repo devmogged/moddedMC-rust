@@ -190,7 +190,9 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
 pub fn damage_observed(world: World<'_>, mob: Entity<'_>, damage_type: &str, _amount: f32) {
     if let Some(kind) = MOBS.get().and_then(|mobs| mobs.kind(mob))
         && is_dragon(kind)
-        && (!current_rider_damage(world, mob) || damage_tag(damage_type, "minecraft:bypasses_invulnerability"))
+        && mob.flags() & ENTITY_ALIVE != 0
+        && (!current_rider_damage(world, mob)
+            || damage_tag(damage_type, "minecraft:bypasses_invulnerability"))
     {
         crate::senses::remember_incoming_projectile(world, mob, kind);
     }

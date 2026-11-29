@@ -2766,7 +2766,7 @@ fn reactive_hurt(world: World<'_>, ivy: Entity<'_>, amount: f32) -> bool {
             ))
         };
         if recovering {
-            return false;
+            return blocked;
         }
         if !blocked && (amount <= 0.0 || !ready) {
             return false;

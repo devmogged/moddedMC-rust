@@ -196,6 +196,44 @@ impl Effects {
         unsafe { ((&raw const (*api).experience_orb_value).read())(orb.raw()) }
     }
 
+    pub fn require_custom_explosion(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, custom_explosion))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.custom_explosion",
+                version: 1,
+            })
+    }
+
+    /// Detonate a native explosion using custom resistance and damage exclusions.
+    pub fn custom_explosion(
+        self,
+        source: Entity<'_>,
+        position: [f64; 3],
+        power: f32,
+        destroy: bool,
+        immune_states: &[u32],
+        protected: &[i32],
+    ) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, custom_explosion)) else {
+            return false;
+        };
+        // SAFETY: the checked interface and borrowed entity/slices live through the call.
+        unsafe {
+            ((&raw const (*api).custom_explosion).read())(
+                source.raw(),
+                abi::Vec3(position),
+                power,
+                destroy,
+                immune_states.as_ptr(),
+                immune_states.len(),
+                protected.as_ptr(),
+                protected.len(),
+            )
+        }
+    }
+
     pub fn require_active_effects(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(offset_of!(abi::EffectsV1, entity_chatter))

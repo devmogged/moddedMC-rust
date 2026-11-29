@@ -14,9 +14,13 @@ use pumpkin_core::{
         api::events::entity::entity_potion_effect::EntityPotionEffectEvent,
     },
     server::Server,
+    world::{
+        World,
+        explosion::{BlockInteraction, Explosion, ExplosionDamageCalculator},
+    },
 };
 use pumpkin_data::{
-    BlockStateId,
+    Block, BlockStateId,
     data_component_impl::{IdOr, SoundEvent},
     effect::StatusEffect,
     item::Item,
@@ -33,7 +37,11 @@ use pumpkin_protocol::{
         BosseventAction, CBossEvent, CCustomPayload, CEntitySoundEffect, CParticle,
     },
 };
-use pumpkin_util::{math::vector3::Vector3, random::get_seed, text::TextComponent};
+use pumpkin_util::{
+    math::{position::BlockPos, vector3::Vector3},
+    random::get_seed,
+    text::TextComponent,
+};
 use uuid::Uuid;
 
 use crate::content::world;
@@ -1222,6 +1230,104 @@ unsafe extern "C" fn experience_orb_value(raw: abi::EntityRef) -> u32 {
         .map_or(0, ExperienceOrbEntity::pickup_value)
 }
 
+struct CustomExplosion {
+    immune: HashSet<u32>,
+    protected: HashSet<i32>,
+}
+
+impl ExplosionDamageCalculator for CustomExplosion {
+    fn get_block_explosion_resistance(
+        &self,
+        _: &Explosion,
+        _: &World,
+        _: &BlockPos,
+        block: &Block,
+        _: &pumpkin_data::fluid::FluidState,
+    ) -> Option<f32> {
+        Some(
+            if self
+                .immune
+                .contains(&u32::from(block.default_state.id.as_u16()))
+            {
+                f32::MAX
+            } else {
+                0.0
+            },
+        )
+    }
+
+    fn should_block_explode(
+        &self,
+        _: &Explosion,
+        _: &World,
+        _: &BlockPos,
+        block: &Block,
+        _: f32,
+    ) -> bool {
+        !self
+            .immune
+            .contains(&u32::from(block.default_state.id.as_u16()))
+    }
+
+    fn should_damage_entity(&self, _: &Explosion, entity: &dyn EntityBase) -> bool {
+        !self.protected.contains(&entity.get_entity().entity_id)
+    }
+}
+
+unsafe extern "C" fn custom_explosion(
+    source: abi::EntityRef,
+    position: abi::Vec3,
+    power: f32,
+    destroy: bool,
+    immune_states: *const u32,
+    immune_count: usize,
+    protected: *const i32,
+    protected_count: usize,
+) -> bool {
+    if !power.is_finite()
+        || power <= 0.0
+        || power > 64.0
+        || !position.0.iter().all(|v| v.is_finite())
+        || immune_count > 4096
+        || protected_count > 65536
+        || immune_states.is_null()
+        || protected.is_null()
+    {
+        return false;
+    }
+    // SAFETY: caller supplies a borrowed entity and valid slices for this call.
+    let Some(source) = (unsafe { crate::content::entity(source) }) else {
+        return false;
+    };
+    let calculator = CustomExplosion {
+        // SAFETY: the caller guarantees the validated, borrowed slice for this call.
+        immune: unsafe { std::slice::from_raw_parts(immune_states, immune_count) }
+            .iter()
+            .copied()
+            .collect(),
+        // SAFETY: the caller guarantees the validated, borrowed slice for this call.
+        protected: unsafe { std::slice::from_raw_parts(protected, protected_count) }
+            .iter()
+            .copied()
+            .collect(),
+    };
+    let world = source.get_entity().world.load_full();
+    let [x, y, z] = position.0;
+    let explosion = Explosion::new(
+        power,
+        Vector3::new(x, y, z),
+        if destroy {
+            BlockInteraction::Destroy
+        } else {
+            BlockInteraction::Keep
+        },
+    )
+    .with_source(source)
+    .with_damage_calculator(Arc::new(calculator));
+    world.run_explosion(&explosion);
+    true
+}
+
 pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     size: size_of::<abi::EffectsV1>(),
     play_sound,
@@ -1252,6 +1358,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     experience_orb_value,
     arrow_lifecycle: crate::content::bind_arrow_lifecycle,
     player_afterimage,
+    custom_explosion,
 };
 
 #[cfg(test)]

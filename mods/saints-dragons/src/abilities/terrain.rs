@@ -5,9 +5,50 @@ use moddedmc_api::{
     content::{BlockUpdate, UNLOADED_STATE, UPDATE_ALL, UPDATE_KNOWN_SHAPE, World},
 };
 
-use crate::{CONTENT, MOBS, ai::random, flight::cell};
+use crate::{
+    CONTENT, EFFECTS, ENTITIES, MOBS,
+    ai::random,
+    flight::{add, cell},
+};
+use moddedmc_api::entities::{ENTITY_LIVING, Entity};
 
 const IMPRINT_RADIUS: i32 = 9;
+
+pub(super) fn crash_explosion(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
+    let (Some(content), Some(effects), Some(entities)) =
+        (CONTENT.get(), EFFECTS.get(), ENTITIES.get())
+    else {
+        return;
+    };
+    let immune: Vec<_> = ["minecraft:bedrock", "minecraft:obsidian"]
+        .into_iter()
+        .filter_map(|name| content.state(name))
+        .collect();
+    let protected: Vec<_> = entities
+        .entities_in(
+            world,
+            add(position, [-19.0; 3]),
+            add(position, [19.0; 3]),
+            mob.id(),
+        )
+        .into_iter()
+        .filter(|id| {
+            entities
+                .with_entity(world, *id, |target| {
+                    target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
+                })
+                .unwrap_or(false)
+        })
+        .collect();
+    effects.custom_explosion(
+        mob,
+        add(position, [0.0, 0.2, 0.0]),
+        15.0,
+        griefing(world),
+        &immune,
+        &protected,
+    );
+}
 
 fn griefing(world: World<'_>) -> bool {
     crate::config::gameplay("dragonGriefingEnabled")

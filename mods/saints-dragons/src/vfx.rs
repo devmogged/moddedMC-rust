@@ -264,6 +264,288 @@ fn ribbon(
     }
 }
 
+/// World-fixed fissure particle, independent of the saved damage actor.
+pub fn fissure_decal(world: World<'_>, at: [f64; 3], yaw: f32, radius: f32, duration: u32) {
+    let (Some(displays), Some(dimension)) = (DISPLAYS.get(), world.dimension_id()) else {
+        return;
+    };
+    let data = stack(
+        ARC,
+        HashMap::from([(
+            "moddedmc:decal".to_owned(),
+            Value::Compound(HashMap::from([
+                (
+                    "texture".to_owned(),
+                    Value::String(
+                        "saintsdragons:textures/particle/shared/ground/ground_crack_fissure.png"
+                            .to_owned(),
+                    ),
+                ),
+                ("yaw".to_owned(), Value::Float(yaw)),
+                ("radius".to_owned(), Value::Float(radius)),
+                ("lifetime".to_owned(), Value::Int(duration as i32)),
+            ])),
+        )]),
+    );
+    if let Some(id) = displays.spawn_item(world, &data, &display(at, 0.0)) {
+        ARCS.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(dimension)
+            .or_default()
+            .push((id, display_tick(world) + u64::from(duration)));
+    }
+}
+
+/// Released CindervaneFireImpactParticle parameters (half-size, frames, ticks/frame).
+fn impact_layer(
+    world: World<'_>,
+    at: [f64; 3],
+    texture: &str,
+    size: f32,
+    frames: i32,
+    ticks_per_frame: f32,
+    style: (bool, bool),
+) {
+    let (flat, orange) = style;
+    let (Some(displays), Some(dimension)) = (DISPLAYS.get(), world.dimension_id()) else {
+        return;
+    };
+    let duration = (frames as f32 * ticks_per_frame).ceil() as i32;
+    let data = stack(
+        ARC,
+        HashMap::from([(
+            "moddedmc:impact".to_owned(),
+            Value::Compound(HashMap::from([
+                (
+                    "texture".to_owned(),
+                    Value::String(format!("saintsdragons:textures/particle/{texture}")),
+                ),
+                ("size".to_owned(), Value::Float(size)),
+                ("frames".to_owned(), Value::Int(frames)),
+                ("ticks_per_frame".to_owned(), Value::Float(ticks_per_frame)),
+                ("flat".to_owned(), Value::Byte(i8::from(flat))),
+                ("orange".to_owned(), Value::Byte(i8::from(orange))),
+            ])),
+        )]),
+    );
+    if let Some(id) = displays.spawn_item(world, &data, &display(at, 0.0)) {
+        ARCS.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(dimension)
+            .or_default()
+            .push((id, display_tick(world) + duration as u64));
+    }
+}
+
+const FIRE_EXPLOSION: &str = "shared/explosions/fire_explosion/fire_explosion";
+const SMALL_EXPLOSION: &str = "shared/explosions/smaller_fire_explosion/smaller_fire_explosion";
+const GROUND_IMPACT: &str = "shared/explosions/fire_ground_impact/fire_ground_impact";
+const CIRCLE: &str = "shared/rings/circle_thinning/circle_thinning";
+
+fn above(at: [f64; 3], height: f64) -> [f64; 3] {
+    [at[0], at[1] + height, at[2]]
+}
+
+fn impact_ground(
+    world: World<'_>,
+    at: [f64; 3],
+    top: f64,
+    depth: f64,
+    except: i32,
+) -> Option<[f64; 3]> {
+    // The public raycast returns the hit block, so its upper face is the anchor.
+    let (block, _) = world.raycast(above(at, top), above(at, -depth), Some(except))?;
+    let block = block?;
+    Some([at[0], f64::from(block.y) + 1.0, at[2]])
+}
+
+pub fn cindervane_crash(world: World<'_>, at: [f64; 3], source: i32) {
+    impact_layer(
+        world,
+        above(at, 3.1),
+        "shared/explosions/splatter_orange/splatter_orange",
+        10.0,
+        10,
+        1.0,
+        (false, false),
+    );
+    impact_layer(
+        world,
+        above(at, 3.0),
+        FIRE_EXPLOSION,
+        9.0,
+        7,
+        1.5,
+        (false, false),
+    );
+    if let Some(ground) = impact_ground(world, at, 1.0, 16.0, source) {
+        impact_layer(
+            world,
+            above(ground, 0.04),
+            GROUND_IMPACT,
+            12.0,
+            6,
+            2.0,
+            (true, false),
+        );
+        impact_layer(
+            world,
+            above(ground, 0.07),
+            CIRCLE,
+            13.0,
+            12,
+            0.75,
+            (true, true),
+        );
+    }
+    if let Some(effects) = crate::EFFECTS.get() {
+        effects.particles(
+            world,
+            "minecraft:flame",
+            above(at, 0.8),
+            [1.5, 0.4, 1.5],
+            0.0,
+            64,
+        );
+    }
+}
+
+pub fn ignivorus_impact(world: World<'_>, at: [f64; 3], scale: f32, source: i32) {
+    if scale >= 8.0 {
+        if let Some(ground) = impact_ground(world, at, 0.5, 12.0, source) {
+            for (texture, size, frames, ticks, flat, height) in [
+                (
+                    "shared/explosions/violet_smoke_bomb/violet_smoke_bomb",
+                    12.0,
+                    10,
+                    1.0,
+                    true,
+                    0.04,
+                ),
+                (
+                    "shared/rings/violet_impact/violet_impact",
+                    14.0,
+                    10,
+                    1.0,
+                    true,
+                    0.07,
+                ),
+                (
+                    "shared/stars/violet_swirl_glitter",
+                    15.0,
+                    17,
+                    0.75,
+                    true,
+                    0.10,
+                ),
+                (
+                    "shared/explosions/violet_splatter_large/violet_splatter_large",
+                    12.0,
+                    10,
+                    1.0,
+                    false,
+                    3.0,
+                ),
+                (
+                    "shared/explosions/violet_splatter_small/violet_splatter_small",
+                    7.0,
+                    10,
+                    1.0,
+                    false,
+                    1.5,
+                ),
+                (
+                    "shared/explosions/violet_toon_explosion/violet_toon_explosion",
+                    10.0,
+                    8,
+                    1.0,
+                    false,
+                    4.0,
+                ),
+            ] {
+                impact_layer(
+                    world,
+                    above(ground, height),
+                    texture,
+                    size,
+                    frames,
+                    ticks,
+                    (flat, false),
+                );
+            }
+        }
+        return;
+    }
+    let second = scale > 4.01;
+    let multiplier = if second { 2.25 } else { 1.5 };
+    impact_layer(
+        world,
+        above(at, if second { 2.7 } else { 1.8 }),
+        FIRE_EXPLOSION,
+        4.375 * multiplier,
+        7,
+        1.0,
+        (false, false),
+    );
+    impact_layer(
+        world,
+        above(at, if second { 1.35 } else { 0.9 }),
+        SMALL_EXPLOSION,
+        2.75 * multiplier,
+        5,
+        1.0,
+        (false, false),
+    );
+    if second {
+        impact_layer(
+            world,
+            above(at, 2.0),
+            "shared/explosions/toon_explosion/toon_explosion",
+            10.0,
+            8,
+            1.0,
+            (false, false),
+        );
+    }
+    if let Some(ground) = impact_ground(world, at, 0.5, if second { 12.0 } else { 6.0 }, source) {
+        impact_layer(
+            world,
+            above(ground, 0.04),
+            GROUND_IMPACT,
+            6.75 * multiplier,
+            6,
+            2.0,
+            (true, false),
+        );
+        if second {
+            impact_layer(
+                world,
+                above(ground, 0.07),
+                CIRCLE,
+                13.0 * 1.2,
+                12,
+                0.75,
+                (true, true),
+            );
+        }
+    }
+    if let Some(effects) = crate::EFFECTS.get() {
+        let (height, spread, count) = if second {
+            (0.9, [0.3, 0.18, 0.3], 72)
+        } else {
+            (0.6, [0.18, 0.12, 0.18], 48)
+        };
+        effects.particles(
+            world,
+            "minecraft:flame",
+            above(at, height),
+            spread,
+            0.0,
+            count,
+        );
+    }
+}
+
 /// RaevyxBeamLightningRenderer's five scrolling release layers.
 pub fn beam(world: World<'_>, mob: Entity<'_>, from: [f64; 3], to: [f64; 3]) {
     let color = if crate::appearance::Appearance::load(mob)
