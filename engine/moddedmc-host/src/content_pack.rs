@@ -653,6 +653,7 @@ impl Pack {
             self.sounds(namespace);
             self.display_parts(namespace)?;
             self.screen_layouts(namespace)?;
+            self.armor_assets(namespace)?;
             let path = format!("assets/{namespace}/moddedmc/creative.json");
             let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file))
             else {
@@ -676,6 +677,64 @@ impl Pack {
         if let Some(catalog) = catalog {
             self.files.insert(CREATIVE_CATALOG.to_owned(), catalog);
         }
+        Ok(())
+    }
+
+    /// Worn armor definitions are keyed by set and reference the pack's released models/textures.
+    fn armor_assets(&mut self, namespace: &str) -> io::Result<()> {
+        let path = format!("assets/{namespace}/moddedmc/armor.json");
+        let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file)) else {
+            return Ok(());
+        };
+        let Ok(mut sets) = serde_json::from_slice::<BTreeMap<String, Value>>(&bytes) else {
+            tracing::warn!("moddedmc: invalid armor catalog {path}");
+            return Ok(());
+        };
+        sets.retain(|_, definition| {
+            let Some(textures) = definition.get("textures").and_then(Value::as_array) else {
+                return false;
+            };
+            if textures.is_empty() {
+                return false;
+            }
+            let mut resources: Vec<_> = textures.iter().map(|id| (id, "", "")).collect();
+            for key in ["inner_texture", "glow"] {
+                if let Some(id) = definition.get(key) {
+                    resources.push((id, "", ""));
+                }
+            }
+            if let Some(geometry) = definition.get("geometry") {
+                let Some(animations) = definition.get("animations") else {
+                    return false;
+                };
+                resources.push((geometry, "geckolib/models/", ".geo.json"));
+                resources.push((animations, "geckolib/animations/", ".animation.json"));
+            }
+            let mut assets = Vec::new();
+            for (id, prefix, suffix) in resources {
+                let Some((source, name)) = id
+                    .as_str()
+                    .filter(|id| valid_model(id))
+                    .and_then(|id| id.split_once(':'))
+                else {
+                    return false;
+                };
+                if prefix.is_empty() && !(name.starts_with("textures/") && name.ends_with(".png")) {
+                    return false;
+                }
+                let key = format!("assets/{source}/{prefix}{name}{suffix}");
+                if !self.files.contains_key(&key) {
+                    let Some(data) = self.read_asset(source, &key) else {
+                        tracing::warn!("moddedmc: missing armor asset {key}");
+                        return false;
+                    };
+                    assets.push((key, data));
+                }
+            }
+            self.files.extend(assets);
+            true
+        });
+        self.files.insert(path, serde_json::to_vec(&sets)?);
         Ok(())
     }
 

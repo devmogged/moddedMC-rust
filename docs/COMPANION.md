@@ -172,6 +172,29 @@ An optional `report_bone` names an animated bone whose world position is sent by
 
 An `.mmc` can supply the descriptor and its referenced files under `assets/`. The host finds rigs for registered standalone item model IDs and adds the descriptor and its geometry, animations and texture to the generated server resource pack. This uses the same pack acceptance and hashed asset cache as stock models.
 
+### Worn armor
+
+A pack may supply `assets/<namespace>/moddedmc/armor.json`, an object keyed by armor set.
+Each set lists exactly four `items` (the item-model IDs sent on the wire, in head,
+chest, legs and feet order) and one or more full resource IDs in `textures`.
+For a standard humanoid model, optional `inner_texture` selects the leggings
+texture and `frame_ms` sets the outer texture's frame interval (default 150).
+For a GeckoLib model, `geometry` and `animations` refer to the same resource
+paths as display rigs. The companion attaches the armor segments to the
+vanilla humanoid model's current pose and renders only the equipped slot.
+The default head bone is `armorHead`; `head_bone` can override it.
+An optional `glow` is a separate emissive texture. `glide` and `flap` identify
+animation clips, `flap_sound` identifies the entity-bound boost sound used to
+trigger the flap on its wearer, and `dive` maps bone names to rotation
+deltas in degrees. Flight animations require the complete set and fall-flying.
+The host collects these referenced resources into the generated pack. Missing
+geometry or GeckoLib leaves the vanilla armor layer intact.
+
+Saint's Dragons 0.9.88 supplies GeckoLib geometry for Dragonlord and Blood
+Tempest; Draconian uses the vanilla humanoid model with four released outer
+texture frames and a static inner texture. Nulljaw's cloak is a dragon ability,
+not a wearable set. No armor glowmask is present in that release.
+
 To exercise the renderer, enable the [test resource pack](../companion/src/test/resources/rig-pack) on a 26.3 Fabric client with the companion and GeckoLib. Run the following in a world with commands enabled.
 
 ```mcfunction
