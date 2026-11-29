@@ -9,6 +9,7 @@ pub mod electricity;
 pub mod energy_storage;
 mod machines;
 pub mod rolling_mill;
+pub mod servo;
 mod rolling_runtime;
 mod tesla;
 pub mod wire_graph;
