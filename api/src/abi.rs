@@ -453,6 +453,8 @@ mod layout {
         assert_eq!(offset_of!(ItemsV1, size), 0);
         assert_eq!(offset_of!(ItemsV1, add_item), 8);
         assert_eq!(offset_of!(ContentItemDefinition, carrier), 32);
+        assert_eq!(ITEM_STACKS_V1_BASE_SIZE, 40);
+        assert_eq!(CRAFTING_V1_BASE_SIZE, 24);
         assert_eq!(
             offset_of!(ItemStacksV1Fuel, fuel),
             size_of::<ItemStacksV1>()
@@ -1883,6 +1885,9 @@ pub struct ItemStacksV1 {
     pub component: unsafe extern "C" fn(stack: Str, component: Str, out: Sink) -> bool,
 }
 
+/// Size of the item stack table before `component` was appended.
+pub const ITEM_STACKS_V1_BASE_SIZE: usize = std::mem::offset_of!(ItemStacksV1, component);
+
 #[repr(C)]
 pub struct ItemStacksV1Fuel {
     pub base: ItemStacksV1,
@@ -2005,6 +2010,9 @@ pub struct CraftingV1 {
     /// Invalid/stale grids and spectator menus fail closed.
     pub select_machine_recipe: unsafe extern "C" fn(player: PlayerRef, index: u16) -> bool,
 }
+
+/// Size of the crafting table before `enumerate_recipes` was appended.
+pub const CRAFTING_V1_BASE_SIZE: usize = std::mem::offset_of!(CraftingV1, enumerate_recipes);
 
 pub const RESOURCES: &str = "moddedmc:resources";
 
