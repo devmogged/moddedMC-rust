@@ -1,0 +1,30 @@
+# 1.5.4 Quick Charge III: 2 stages at 7 ticks = 14 ticks, not 30.
+# Infinity permits a survival reload without a cartridge; neither case
+# invents projectile firing before the prime's shared projectile API exists.
+mods target\mods\musketmod.mmc
+start
+expect registered content item musketmod:musket
+botstart marksman
+wait 3
+cmd gamemode survival marksman
+cmd item replace entity marksman hotbar.0 with musketmod:pistol[minecraft:enchantments={"minecraft:quick_charge":3}]
+cmd item replace entity marksman weapon.offhand with musketmod:cartridge 2
+bot hotbar 0
+bot use-item main
+wait 1.05
+cmd clear marksman musketmod:cartridge 0
+await 3 Found 1 matching item
+cmd data get entity marksman Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+await 3 following entity data: \[B; 1B\]
+cmd item replace entity marksman hotbar.1 with musketmod:musket[minecraft:enchantments={"minecraft:infinity":1}]
+cmd item replace entity marksman weapon.offhand with minecraft:air
+bot hotbar 1
+bot use-item main
+wait 2.2
+cmd data get entity marksman Inventory[{Slot:1b}].components."minecraft:custom_data"."moddedmc:data"
+await 3 following entity data: \[B; 1B\]
+cmd clear marksman musketmod:cartridge 0
+await 3 No items were found
+reject (?i)panic|panicked|\[bot\] error:
+bot quit
+stop

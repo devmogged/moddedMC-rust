@@ -916,6 +916,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "musketmod"
+version = "0.1.0"
+dependencies = [
+ "fastnbt",
+ "moddedmc-api",
+]
+
+[[package]]
 name = "nix"
 version = "0.32.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
