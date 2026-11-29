@@ -98,10 +98,15 @@ pub(crate) fn convert(
     let world = context.world;
     let pos = context.position;
     let current = crate::belt_tunnel::read(world, pos);
-    let properties = properties().into_iter().find(|p| {
-        p.contains("has_book=false")
-            && content.state(&format!("minecraft:lectern[{p}]")) == Some(current)
-    })?;
+    let description = content.describe_state(current)?;
+    let (block, properties) = description.split_once('[')?;
+    if block != "minecraft:lectern" && block != "lectern" {
+        return None;
+    }
+    let properties = properties.strip_suffix(']')?;
+    if !properties.split(',').any(|p| p == "has_book=false") {
+        return None;
+    }
     let next = content.state(&format!(
         "{ID}[{}]",
         properties.replace("has_book=false", "has_book=true")

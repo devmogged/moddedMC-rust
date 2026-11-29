@@ -602,7 +602,14 @@ fn reachable(player: &Player<'_>, pos: Pos) -> bool {
         + (p.z - f64::from(pos.z) - 0.5).powi(2)
         <= 64.
 }
+pub(crate) fn managed_menu() -> Option<(Managed, MenuKind)> {
+    Some((*MENUS.get()?, *KIND.get()?))
+}
+
 fn valid(v: Validity<'_>) -> bool {
+    if crate::toolbox::menu_context(v.context) {
+        return crate::toolbox::menu_valid(v);
+    }
     decode_pos(v.context).is_some_and(|pos| {
         reachable(&v.player, pos)
             && v.world.dimension_id() == Some(v.player.dimension())
@@ -610,6 +617,9 @@ fn valid(v: Validity<'_>) -> bool {
     })
 }
 fn accepts(ctx: &[u8], slot: u8, bytes: &[u8]) -> bool {
+    if crate::toolbox::menu_context(ctx) {
+        return crate::toolbox::menu_accepts(ctx, slot, bytes);
+    }
     decode_pos(ctx).is_some()
         && usize::from(slot) < SLOTS
         && fastnbt::from_bytes::<Value>(bytes)
@@ -617,6 +627,9 @@ fn accepts(ctx: &[u8], slot: u8, bytes: &[u8]) -> bool {
             .is_some_and(|item| valid_box(&item))
 }
 fn route(ctx: &[u8], bytes: &[u8]) -> u64 {
+    if crate::toolbox::menu_context(ctx) {
+        return 0;
+    }
     if accepts(ctx, 0, bytes) {
         (1u64 << SLOTS) - 1
     } else {
@@ -625,6 +638,9 @@ fn route(ctx: &[u8], bytes: &[u8]) -> u64 {
 }
 fn action(_action: Action<'_>) {}
 fn changed(mut event: ManagedChange<'_>) {
+    if crate::toolbox::menu_context(event.context) {
+        return crate::toolbox::menu_changed(event);
+    }
     let Some(pos) = decode_pos(event.context) else {
         return;
     };

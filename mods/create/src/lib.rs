@@ -77,6 +77,7 @@ mod placard;
 mod redstone_link;
 mod linked_controller;
 mod lectern_controller;
+mod toolbox;
 // WS-2 Create fluids
 pub mod fluids;
 mod gantry;
@@ -388,6 +389,7 @@ impl Mod for Create {
         item_vault::register(*content, registry)?;
         item_hatch::register(*content, registry)?;
         creative_crate::register(*content, registry)?;
+        toolbox::register(*content, registry)?;
         clipboard::register(*content, registry)?;
         placard::register(*content, registry)?;
         nixie_tube::register(*content, registry)?;
@@ -408,6 +410,7 @@ impl Mod for Create {
         ]
         .into_iter()
         .chain(logistics_port::blocks())
+        .chain(toolbox::blocks())
         .collect();
         ITEM_INPUT
             .get()
@@ -419,7 +422,8 @@ impl Mod for Create {
             .register_outputs(
                 registry,
                 std::iter::once((item_vault::ID, item_vault::HOST_OUTPUT_SLOTS))
-                    .chain(logistics_port::blocks().map(|block| (block, 18))),
+                    .chain(logistics_port::blocks().map(|block| (block, 18)))
+                    .chain(toolbox::blocks().map(|block| (block, toolbox::SLOTS as u32))),
                 extract_item,
             )?;
         depot::register(*content, registry)?;
@@ -1245,6 +1249,7 @@ fn states() -> Option<&'static StateIds> {
         item_vault::add_states(content, &mut ids);
         item_hatch::add_states(content, &mut ids);
         creative_crate::add_states(content, &mut ids);
+        toolbox::add_states(content, &mut ids);
         placard::add_states(content, &mut ids);
         nixie_tube::add_states(content, &mut ids);
         logistics_packager::add_states(content, &mut ids);
@@ -1365,6 +1370,9 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
         return Some(state);
     }
     if let Some(state) = logistics_factory::place(&args) {
+        return Some(state);
+    }
+    if let Some(state) = toolbox::place(&args) {
         return Some(state);
     }
     if states.links.contains_key(&args.state) {
@@ -2531,6 +2539,9 @@ fn validate_kinetic_placement(context: &UseOnBlock<'_>) -> UseResult {
 }
 
 fn receive_item(offer: item_input::Offer<'_>) -> u32 {
+    if toolbox::is_toolbox(offer.state) {
+        return toolbox::receive(offer);
+    }
     if let Some(accepted) = logistics_port::receive_item(&offer) {
         return accepted;
     }
@@ -2549,6 +2560,9 @@ fn receive_item(offer: item_input::Offer<'_>) -> u32 {
 }
 
 fn extract_item(take: item_input::Take<'_>) -> Option<Vec<u8>> {
+    if toolbox::is_toolbox(take.state) {
+        return toolbox::extract(take);
+    }
     if states().is_some_and(|states| states.vaults.contains_key(&take.state)) {
         item_vault::extract(take)
     } else {
@@ -2574,6 +2588,9 @@ fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
 }
 
 fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
+    if let Some(result) = lectern_controller::convert(context) {
+        return result;
+    }
     if context.item == linked_controller::ID
         && let Some(result) = linked_controller::bind(context)
     {
@@ -2676,6 +2693,9 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 
 /// `useItemOn` for the mod's blocks.
 fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
+    if let Some(result) = toolbox::use_block(context) {
+        return result;
+    }
     if let Some(result) = lectern_controller::use_block(context) {
         return result;
     }

@@ -1,0 +1,37 @@
+# Lectern conversion, retained stack, mounted inputs and restart.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3002.5 105 3005.5
+wait 3
+cmd fill 2994 97 2994 3008 110 3016 minecraft:air
+cmd fill 2994 97 2994 3008 99 3016 minecraft:stone
+cmd tp tester 3002.5 100 3005.5
+cmd setblock 3002 100 3006 minecraft:lectern[facing=north,has_book=false,powered=false]
+cmd item replace entity tester hotbar.0 with create:linked_controller
+bot hotbar 0
+wait 0.5
+bot use 3002 100 3006 north
+wait 0.5
+cmd execute if block 3002 100 3006 create:lectern_controller[facing=north,has_book=true,powered=false]
+wait 0.5
+expect Test passed
+cmd data get block 3002 100 3006 Controller.id
+wait 0.5
+expect block data: "create:linked_controller"
+stop
+start
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd execute if block 3002 100 3006 create:lectern_controller[facing=north,has_book=true,powered=false]
+wait 0.5
+expect Test passed
+cmd data get block 3002 100 3006 Controller.id
+wait 0.5
+expect block data: "create:linked_controller"
+stop

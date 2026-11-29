@@ -137,7 +137,7 @@ fn action(world: World<'_>, player: Entity<'_>, id: &str, phase: u8) {
         return;
     };
     let [x, y, z] = view.position.map(|n| n.floor() as i32);
-    let pos = Pos { x, y, z };
+    let pos = mounted.unwrap_or(Pos { x, y, z });
     let configuration = configuration(&stack);
     let key = (
         Frequency::of(&configuration.samples[slot * 2]),
