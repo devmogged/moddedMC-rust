@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::{agent, devices::Tunnels, store::Store};
@@ -20,6 +20,12 @@ pub struct Build {
     pack: String,
     version: String,
     path: String,
+}
+
+/// One entry of the agent's `/v1/builds`.
+#[derive(Deserialize)]
+struct Uploaded {
+    id: String,
 }
 
 /// Reads a build folder: `pack.lock`, `.build-key` and the pack server must be there.
@@ -139,18 +145,32 @@ pub async fn deploy(
     let (endpoint, name) = agent::endpoint(&store, &tunnels, &device).await?;
     let unreachable = |_| format!("Can't reach {name}. Is the agent running there?");
 
-    let zipped = tauri::async_runtime::spawn_blocking(move || zip_dir(&dir))
-        .await
-        .map_err(|e| e.to_string())??;
-    let response = agent::http()
-        .post(format!("http://{endpoint}/v1/builds/{}", build.id))
-        .timeout(Duration::from_secs(600))
-        .body(zipped)
+    // The id hashes the pack's lock and target, so a listed id is this exact build.
+    let uploaded = match agent::http()
+        .get(format!("http://{endpoint}/v1/builds"))
         .send()
         .await
-        .map_err(unreachable)?;
-    if !response.status().is_success() {
-        return Err(response.text().await.unwrap_or_default());
+    {
+        Ok(response) if response.status().is_success() => response
+            .json::<Vec<Uploaded>>()
+            .await
+            .is_ok_and(|builds| builds.iter().any(|uploaded| uploaded.id == build.id)),
+        _ => false,
+    };
+    if !uploaded {
+        let zipped = tauri::async_runtime::spawn_blocking(move || zip_dir(&dir))
+            .await
+            .map_err(|e| e.to_string())??;
+        let response = agent::http()
+            .post(format!("http://{endpoint}/v1/builds/{}", build.id))
+            .timeout(Duration::from_secs(600))
+            .body(zipped)
+            .send()
+            .await
+            .map_err(unreachable)?;
+        if !response.status().is_success() {
+            return Err(response.text().await.unwrap_or_default());
+        }
     }
 
     let response = agent::http()

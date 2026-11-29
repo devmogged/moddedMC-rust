@@ -2,8 +2,10 @@
 //! Building runs `moddedmc-pack` there (docs/PACKS.md) and streams its output as events.
 
 use std::{
+    collections::BTreeSet,
     path::{Path, PathBuf},
     process::Stdio,
+    sync::{Mutex, PoisonError},
 };
 
 use serde::Serialize;
@@ -149,10 +151,38 @@ struct BuildLine {
     line: String,
 }
 
+/// Pack builds in progress, by pack and target: two builds into one folder would mix their output.
+static BUILDING: Mutex<BTreeSet<(String, String)>> = Mutex::new(BTreeSet::new());
+
+/// Holds a pack and target in [`BUILDING`] until dropped.
+struct Building((String, String));
+
+impl Building {
+    fn claim(path: &str, target: &str) -> Option<Self> {
+        let key = (path.to_owned(), target.to_owned());
+        BUILDING
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(key.clone())
+            .then_some(Self(key))
+    }
+}
+
+impl Drop for Building {
+    fn drop(&mut self) {
+        BUILDING
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&self.0);
+    }
+}
+
 /// Runs the builder for one target. Output lines arrive as `pack-build` events; the result is
 /// the build folder.
 #[tauri::command]
 pub async fn pack_build(app: AppHandle, path: String, target: String) -> Result<String, String> {
+    let _building =
+        Building::claim(&path, &target).ok_or("This pack is already building for that target.")?;
     let repo = checkout(Path::new(&path)).ok_or("This pack isn't in a moddedMC-rust checkout.")?;
     let mut command = Command::new("cargo");
     command
