@@ -8,6 +8,8 @@ param(
     [string]$Chunky = '1.5.66',
     [string]$ChunkyUrl = 'https://cdn.modrinth.com/data/fALzjamp/versions/86FKD9qx/Chunky-Fabric-1.5.66.jar',
     [string]$JavaHeap = '4G',
+    # Per run, boot included; a stalled run is stopped and fails.
+    [int]$TimeoutSeconds = 1800,
     [switch]$SkipJava
 )
 $ErrorActionPreference = 'Stop'
@@ -38,7 +40,7 @@ enabled = false
 [telemetry]
 enabled = false
 "@)
-    $result = node $driver $rust 'Started server' 'Task finished' $commands -- $pack
+    $result = node $driver $rust 'Started server' 'Task finished' $commands $TimeoutSeconds -- $pack
     if ($LASTEXITCODE -ne 0) { throw "Rust benchmark failed; see $rust\bench.log" }
     Write-Output "rust radius=$Radius run=${i}: $result"
     # Generated worlds are hundreds of MB per run; a failed run is kept above for its log.
@@ -61,7 +63,7 @@ for ($i = 1; $i -le $Runs; $i++) {
     Add-Content (Join-Path $java 'server.properties') "level-seed=$Seed`nserver-port=25592"
     Push-Location $java
     $heap = "-Xmx$JavaHeap"
-    $result = node $driver . 'Done \(' 'Task finished' $commands -- $javaExe $heap -jar fabric-server-launch.jar nogui
+    $result = node $driver . 'Done \(' 'Task finished' $commands $TimeoutSeconds -- $javaExe $heap -jar fabric-server-launch.jar nogui
     Pop-Location
     if ($LASTEXITCODE -ne 0) { throw "Java benchmark failed; see $java\bench.log" }
     Write-Output "java radius=$Radius run=${i}: $result"

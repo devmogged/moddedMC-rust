@@ -5,11 +5,13 @@ param(
     [Parameter(Mandatory)] [string]$RunDir,
     [string[]]$Mods = @(),
     [int]$IdleSeconds = 60,
-    [string[]]$Commands = @()
+    [string[]]$Commands = @(),
+    # The server scripts\engine.ps1 build produces.
+    [string]$Exe = 'engine\target\pack\pack-dev.exe'
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$exe = Join-Path $root 'engine\target\release\pumpkin.exe'
+$exe = if ([IO.Path]::IsPathRooted($Exe)) { $Exe } else { Join-Path $root $Exe }
 $RunDir = Join-Path $root $RunDir
 New-Item -ItemType Directory -Force (Join-Path $RunDir 'mods') | Out-Null
 foreach ($m in $Mods) { Copy-Item (Join-Path $root $m) (Join-Path $RunDir 'mods') -Force }
