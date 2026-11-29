@@ -4,6 +4,7 @@ use crate::machines::{FACES, face_axis, look_face, preferred, relative};
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
+    block_physics::{self, BlockPhysics},
     content::{
         self, Block, BlockMaterial, Content, ContentEvent, EntitySnapshot, Place, Placement,
         ShapeBox, State, World,
@@ -29,6 +30,7 @@ const MAX_FUEL: i32 = 345600;
 static AUTOMATION: OnceLock<ItemInput> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
+static PHYSICS: OnceLock<BlockPhysics> = OnceLock::new();
 const PIPE: &str = "create_new_age:heat_pipe";
 const HEATER: &str = "create_new_age:heater";
 const STIRLING: &str = "create_new_age:stirling_engine";
@@ -129,6 +131,7 @@ pub fn is_block(content: Content, state: u32) -> bool {
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = KINETICS.set(create_kinetics::require()?);
+    let _ = PHYSICS.set(block_physics::require()?);
     let _ = TAGS.set(tags::require()?);
     let automation = item_input::require()?;
     automation.require_output()?;
@@ -294,6 +297,7 @@ pub fn register(
             },
         )?;
     }
+    let physics = PHYSICS.get().ok_or(RegistrationError::InvalidDefinition)?;
     for (id, name, hardness) in [(CORIUM, "Corium", 70.), (SOLID_CORIUM, "Solid Corium", 50.)] {
         let name_id = id.split_once(':').unwrap().1;
         let model = format!("create_new_age:block/{name_id}");
@@ -323,10 +327,13 @@ pub fn register(
             id,
             &BlockMaterial {
                 template: "minecraft:iron_block",
-                hardness: Some(hardness),
+                hardness: None,
                 map_color: None,
             },
         )?;
+        // The released Registrate properties use strength(value), which
+        // sets both destroy time and resistance, and require a correct tool.
+        physics.set(registry, id, hardness, hardness, true, "minecraft:stone")?;
     }
     content.on_random_tick(registry, &[CORIUM, SOLID_CORIUM], corium_tick)?;
     let automation = AUTOMATION
