@@ -1,0 +1,335 @@
+//! Musket Mod 1.5.4 item catalog and reload-state port.
+//!
+//! Upstream: ewewukek/mc-musketmod, tag 1.21.1-1.5.4, commit
+//! 3b2c268798491182d4da6fdad6a772542d5cfaa4 (MIT). No upstream assets are bundled.
+//! Uses the native controlled-projectile ABI for player firing.
+
+pub mod ballistics;
+mod equipment;
+pub mod hit_logic;
+mod loot;
+mod projectiles;
+pub mod reload;
+
+use std::sync::OnceLock;
+
+use fastnbt::Value;
+use moddedmc_api::{
+    InterfaceUnavailable, Mod, RegistrationError, Registry,
+    container_loot::{self, ContainerLoot},
+    interaction::{self, Interaction, InteractionExtension, ItemUse, ItemUsePhase, ItemUseResult},
+    items::{self, Item, ItemDefaults, Items},
+};
+
+static ITEMS: OnceLock<Items> = OnceLock::new();
+static DEFAULTS: OnceLock<ItemDefaults> = OnceLock::new();
+static INTERACTION: OnceLock<Interaction> = OnceLock::new();
+static LOOT: OnceLock<ContainerLoot> = OnceLock::new();
+
+const GUNS: &[(&str, &str, u16, u16, bool)] = &[
+    ("musket", "Musket", 250, 16, true),
+    ("musket_with_bayonet", "Musket with Bayonet", 250, 16, true),
+    ("musket_with_scope", "Scoped Musket", 150, 16, true),
+    ("blunderbuss", "Blunderbuss", 200, 21, true),
+    ("pistol", "Flintlock Pistol", 200, 12, false),
+];
+
+const CARTRIDGE: &str = "musketmod:cartridge";
+const LOADED: u8 = 1;
+// Upstream defaults to three 0.5-second stages.
+#[cfg(test)]
+const RELOAD_TICKS: u16 = 30;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ReloadState {
+    Empty,
+    Loaded,
+    Corrupt,
+}
+
+fn reload_state(bytes: Option<&[u8]>) -> ReloadState {
+    match bytes {
+        None | Some([]) => ReloadState::Empty,
+        Some([LOADED]) => ReloadState::Loaded,
+        Some(_) => ReloadState::Corrupt,
+    }
+}
+
+struct MusketMod;
+
+impl Mod for MusketMod {
+    fn start(&self) -> Result<(), InterfaceUnavailable> {
+        let _ = ITEMS.set(items::require()?);
+        let _ = DEFAULTS.set(items::require_defaults()?);
+        let interaction = interaction::require()?;
+        interaction.require_extension(InteractionExtension::ItemUse)?;
+        interaction.require_extension(InteractionExtension::BlockUse)?;
+        let _ = INTERACTION.set(interaction);
+        projectiles::start()?;
+        let loot = container_loot::require()?;
+        loot.require_pools()?;
+        let _ = LOOT.set(loot);
+        Ok(())
+    }
+
+    fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        let items = *ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
+        let defaults = *DEFAULTS.get().ok_or(RegistrationError::InvalidDefinition)?;
+        for (path, name, durability, _, _) in GUNS {
+            let id = format!("musketmod:{path}");
+            equipment::register_gun(
+                defaults,
+                registry,
+                &id,
+                name,
+                *durability,
+                *path == "musket_with_bayonet",
+            )?;
+            INTERACTION
+                .get()
+                .ok_or(RegistrationError::InvalidDefinition)?
+                .item_use_animation(registry, &id, 30)?;
+        }
+        items.add_item(
+            registry,
+            &Item {
+                id: CARTRIDGE,
+                display_name: "Paper Cartridge",
+                carrier: "minecraft:paper",
+                model: "minecraft:item/paper",
+            },
+        )?;
+        items.add_item(
+            registry,
+            &Item {
+                id: "musketmod:musket_upgrade_smithing_template",
+                display_name: "Musket Upgrade Smithing Template",
+                carrier: "minecraft:netherite_upgrade_smithing_template",
+                model: "minecraft:item/netherite_upgrade_smithing_template",
+            },
+        )?;
+        INTERACTION
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .on_item_use(registry, use_item)?;
+        projectiles::register(registry)?;
+        LOOT.get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .register_pools(registry, loot::pools)?;
+        Ok(())
+    }
+}
+
+fn use_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
+    let Some((_, _, _, _, two_handed)) = gun(ctx.item) else {
+        return ItemUseResult::Pass;
+    };
+    let Some(player) = ctx.player else {
+        return ItemUseResult::Handled;
+    };
+    if !projectiles::can_use(player, ctx.creative) {
+        return ItemUseResult::Handled;
+    }
+    if *two_handed && !ctx.main_hand {
+        ctx.action_bar("This firearm requires the main hand.");
+        return ItemUseResult::Handled;
+    }
+    // The source allows two pistols, but refuses an offhand pistol paired
+    // with any two-handed firearm in the main hand.
+    let other_id = ctx.other_hand.read().and_then(|bytes| {
+        fastnbt::from_bytes::<Value>(&bytes)
+            .ok()
+            .and_then(|root| stack_id(&root))
+    });
+    if !ctx.main_hand
+        && other_id
+            .as_deref()
+            .and_then(gun)
+            .is_some_and(|entry| entry.4)
+    {
+        ctx.action_bar("The main-hand firearm needs both hands.");
+        return ItemUseResult::Handled;
+    }
+    let state = reload_state(ctx.stack.data().as_deref());
+    if state == ReloadState::Corrupt {
+        ctx.action_bar("Firearm state is invalid; refusing to overwrite its saved data.");
+        return ItemUseResult::Handled;
+    }
+    let loaded = state == ReloadState::Loaded;
+    // Only a one-handed gun permits the offhand pistol to take priority.
+    if ctx.main_hand
+        && !loaded
+        && !*two_handed
+        && other_id.as_deref() == Some("musketmod:pistol")
+        && reload_state(ctx.other_hand.data().as_deref()) == ReloadState::Loaded
+    {
+        if matches!(ctx.phase, ItemUsePhase::Start) {
+            let nbt = ctx
+                .other_hand
+                .read()
+                .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok());
+            let power = nbt
+                .as_ref()
+                .map_or(0, |v| reload::enchantment_level(v, "minecraft:power"));
+            let flame = nbt
+                .as_ref()
+                .is_some_and(|v| reload::enchantment_level(v, "minecraft:flame") > 0);
+            projectiles::fire(
+                ctx.world,
+                player,
+                &mut ctx.other_hand,
+                ballistics::profile("pistol").unwrap(),
+                power,
+                flame,
+                ctx.creative,
+            );
+        }
+        return ItemUseResult::Handled;
+    }
+    let item_nbt = ctx
+        .stack
+        .read()
+        .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok());
+    let infinity = item_nbt
+        .as_ref()
+        .is_some_and(|nbt| reload::enchantment_level(nbt, "minecraft:infinity") > 0);
+    let quick_charge = item_nbt.as_ref().map_or(0, |nbt| {
+        reload::enchantment_level(nbt, "minecraft:quick_charge")
+    });
+    let ammo = ctx.creative || infinity || other_id.as_deref() == Some(CARTRIDGE);
+    match ctx.phase {
+        ItemUsePhase::Start => {
+            if loaded {
+                let power = item_nbt
+                    .as_ref()
+                    .map_or(0, |v| reload::enchantment_level(v, "minecraft:power"));
+                let flame = item_nbt
+                    .as_ref()
+                    .is_some_and(|v| reload::enchantment_level(v, "minecraft:flame") > 0);
+                if let Some(profile) = ballistics::profile(ctx.item) {
+                    projectiles::fire(
+                        ctx.world,
+                        player,
+                        &mut ctx.stack,
+                        profile,
+                        power,
+                        flame,
+                        ctx.creative,
+                    );
+                }
+                return ItemUseResult::Handled;
+            }
+            if !ammo {
+                ctx.action_bar("Place a paper cartridge in your offhand to reload.");
+                return ItemUseResult::Handled;
+            }
+            projectiles::reload_sound(ctx.world, player, false);
+            ItemUseResult::Start(reload::Timing::for_quick_charge(quick_charge).total_ticks())
+        }
+        ItemUsePhase::Finish => {
+            // Treat duplicate completion and stale hand context as no-ops.
+            if loaded {
+                return ItemUseResult::Handled;
+            }
+            if !ammo {
+                ctx.action_bar("Reload cancelled: the cartridge is no longer in your offhand.");
+                return ItemUseResult::Handled;
+            }
+            if !ctx.stack.set_data(&[LOADED]) {
+                ctx.action_bar("Reload failed; the firearm state could not be saved.");
+            } else {
+                if !ctx.creative && !infinity {
+                    ctx.other_hand.shrink(1);
+                }
+                projectiles::reload_sound(ctx.world, player, true);
+                ctx.action_bar("Loaded");
+            }
+            ItemUseResult::Handled
+        }
+        ItemUsePhase::Release => ItemUseResult::Handled,
+    }
+}
+
+fn gun(id: &str) -> Option<&'static (&'static str, &'static str, u16, u16, bool)> {
+    let path = id.strip_prefix("musketmod:")?;
+    GUNS.iter().find(|entry| entry.0 == path)
+}
+
+fn stack_id(value: &Value) -> Option<String> {
+    let Value::Compound(root) = value else {
+        return None;
+    };
+    match root.get("id")? {
+        Value::String(id) => Some(id.clone()),
+        _ => None,
+    }
+}
+
+moddedmc_api::export_mod!(MusketMod);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    #[test]
+    fn recognizes_only_cartridge_item_stacks() {
+        let value = Value::Compound(HashMap::from([(
+            "id".into(),
+            Value::String(CARTRIDGE.into()),
+        )]));
+        assert_eq!(stack_id(&value).as_deref(), Some(CARTRIDGE));
+        let wrong = Value::Compound(HashMap::from([(
+            "id".into(),
+            Value::String("minecraft:arrow".into()),
+        )]));
+        assert_eq!(stack_id(&wrong).as_deref(), Some("minecraft:arrow"));
+        assert_eq!(stack_id(&Value::String("bad".into())), None);
+    }
+
+    #[test]
+    fn weapon_catalog_preserves_upstream_durability_and_damage() {
+        assert_eq!(
+            GUNS.iter().find(|v| v.0 == "musket").map(|v| (v.2, v.3)),
+            Some((250, 16))
+        );
+        assert_eq!(
+            GUNS.iter()
+                .find(|v| v.0 == "blunderbuss")
+                .map(|v| (v.2, v.3)),
+            Some((200, 21))
+        );
+        assert_eq!(
+            GUNS.iter()
+                .find(|v| v.0 == "pistol")
+                .map(|v| (v.2, v.3, v.4)),
+            Some((200, 12, false))
+        );
+    }
+
+    #[test]
+    fn mainhand_restrictions_and_weapon_lookup() {
+        assert_eq!(gun("musketmod:musket").map(|gun| gun.4), Some(true));
+        assert_eq!(gun("musketmod:pistol").map(|gun| gun.4), Some(false));
+        assert!(gun("minecraft:crossbow").is_none());
+        assert!(gun("musketmod:cartridge").is_none());
+    }
+
+    #[test]
+    fn default_duration_agrees_with_source_three_stages() {
+        assert_eq!(
+            reload::Timing::for_quick_charge(0).total_ticks(),
+            RELOAD_TICKS
+        );
+    }
+
+    #[test]
+    fn corrupt_saved_gun_bytes_never_become_empty_or_spend_cartridges() {
+        assert_eq!(reload_state(None), ReloadState::Empty);
+        assert_eq!(reload_state(Some(&[])), ReloadState::Empty);
+        assert_eq!(reload_state(Some(&[1])), ReloadState::Loaded);
+        for bad in [&[0u8][..], &[1, 1], &[2], &[255]] {
+            assert_eq!(reload_state(Some(bad)), ReloadState::Corrupt);
+        }
+    }
+}

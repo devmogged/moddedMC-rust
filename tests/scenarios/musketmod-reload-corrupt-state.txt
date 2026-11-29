@@ -1,0 +1,26 @@
+# Malformed saved `moddedmc:data` must never be interpreted as an unloaded
+# gun or overwritten. This protects player data after crashes/foreign edits.
+mods target\mods\musketmod.mmc
+start
+botstart guardian
+wait 3
+cmd gamemode survival guardian
+cmd item replace entity guardian hotbar.0 with musketmod:musket[minecraft:custom_data={"moddedmc:data":[B;2b]}]
+cmd item replace entity guardian weapon.offhand with musketmod:cartridge 3
+bot hotbar 0
+bot use-item main
+wait 2.2
+cmd clear guardian musketmod:cartridge 0
+await 3 Found 3 matching item
+cmd data get entity guardian Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+await 3 following entity data: \[B; 2B\]
+cmd item replace entity guardian hotbar.0 with musketmod:pistol[minecraft:custom_data={"moddedmc:data":[B;1b,1b]}]
+bot use-item main
+wait 2.2
+cmd clear guardian musketmod:cartridge 0
+await 3 Found 3 matching item
+cmd data get entity guardian Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+await 3 following entity data: \[B; 1B, 1B\]
+reject (?i)panic|panicked|\[bot\] error:
+bot quit
+stop
