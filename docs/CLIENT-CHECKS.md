@@ -305,10 +305,16 @@ Pending until the combined server can start: compare released models/orientation
 ## Create Train Observer
 
 - Use a Train Observer item on a straight track and place it on a neighboring solid block. Expect the track marker to sit on the selected rail. Repeat on a slope and check that it follows the grade. Park a train across the selected point and expect the observer to change to its powered model and light an adjacent Redstone Lamp.
-- Aim at the middle of a curve with an Observer and right-click, then place it nearby. Expect its marker to follow the selected position and direction on the curve. Put a solid block between your eyes and the rails and expect it to block selection. Restart and drive through the curve. Expect the observer to power only as the train passes. [Curve scenario](../tests/scenarios/create-train-observer-curve.txt)
+- On `571656ff` or later, aim at the middle of a curve with an Observer and right-click, then place it nearby. Expect its marker to follow the selected position and direction on the curve. Put a solid block between your eyes and the rails and expect it to block selection. Restart and drive through the curve. Expect the observer to power only as the train passes. [Curve scenario](../tests/scenarios/create-train-observer-curve.txt)
 - Try to bind a second Observer, Train Station or Train Signal to the same point. Expect the selection to be refused. Restart and repeat. Break the original observer, then expect the Train Signal to attach at that point.
 - Carry iron ingots in a mounted chest. Put a Gold Ingot on the top filter slot and expect the lamp to go out. Replace the sample with an Iron Ingot and expect the lamp to light. Restart with the train docked and expect the sample and signal to return.
 - Drive clear of the selected rail. Expect the lamp to go out after a short pulse tail. Break the observer and expect the rail marker and filter preview to disappear. [Scenario](../tests/scenarios/create-train-observer.txt)
+
+## Create mounted Fluid Tanks
+
+- Fill a two-block-tall Fluid Tank with one Water Bucket, glue one tank block to a train and assemble. Expect both blocks to leave the platform and the tank shell to travel with the train.
+- Park on the watched rail. Select a Potion of Healing on the Observer and expect its lamp to go dark. Select a Water Bottle and expect the lamp to light. Restart with the train docked, then disassemble at that station. Expect the tank to stay connected and give back exactly one bucket of water.
+- Rotate a 2?2 tank a quarter-turn on an upward Mechanical Bearing and stop it. Expect its windows to face the new outer corners and the capacity and fluid amount to stay the same. Tip a two-block column sideways on a horizontal bearing and expect two separate tanks with the same combined fluid amount. [Bearing scenario](../tests/scenarios/create-bearing-mounted-tank.txt)
 
 ## Create Crafts & Additions 1.7.2 (issue #67)
 

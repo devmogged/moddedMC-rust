@@ -728,7 +728,8 @@ fn matches_cargo(observer: &TrackObserver, train: &Train) -> bool {
     }
     let filter = observer.cargo_filter();
     train.carriages.iter().any(|carriage| {
-        carriage.blocks.block_list.iter().any(|block| {
+        let blocks = &carriage.blocks;
+        blocks.block_list.iter().any(|block| {
             block
                 .nbt
                 .as_ref()
@@ -739,7 +740,8 @@ fn matches_cargo(observer: &TrackObserver, train: &Train) -> bool {
                             && filter.matches(item)
                     }))
                 })
-        })
+        }) || crate::fluids::mounted_tank::first_fluid(blocks)
+            .is_some_and(|fluid| filter.matches_fluid(&fluid))
     })
 }
 
