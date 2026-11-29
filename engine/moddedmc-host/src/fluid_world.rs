@@ -90,7 +90,7 @@ unsafe extern "C" fn inspect(
         flags |= abi::FLUID_REPLACEABLE;
     }
     if block.has_property("waterlogged")
-        || pumpkin_data::content::state(id.as_u16())
+        || pumpkin_data::content::state(id.as_u32())
             .is_some_and(|entry| entry.properties.contains_key("waterlogged"))
     {
         flags |= abi::FLUID_HAS_WATERLOGGED;
@@ -122,7 +122,7 @@ unsafe extern "C" fn inspect(
     // SAFETY: the caller supplies a live, aligned output pointer.
     unsafe {
         result.write(abi::FluidCell {
-            state: u32::from(id.as_u16()),
+            state: id.as_u32(),
             flags,
         });
     };

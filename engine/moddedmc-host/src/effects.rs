@@ -824,7 +824,7 @@ fn particle_payload(particle: Particle, options: abi::ParticleOptions) -> Option
                 .ok()?;
         }
         (Particle::Block | Particle::FallingDust, abi::PARTICLE_BLOCK) => {
-            let state = BlockStateId::from_runtime_id(u16::try_from(options.block_state).ok()?)?;
+            let state = BlockStateId::from_runtime_id(options.block_state)?;
             VarInt(i32::from(state.vanilla_view().as_u16()))
                 .encode(&mut data)
                 .ok()?;

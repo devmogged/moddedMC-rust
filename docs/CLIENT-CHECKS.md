@@ -2,6 +2,15 @@
 
 Run these checks with the official client and the server resource pack.
 
+## Full-width runtime block states (issue #72)
+
+- On a disposable test world, reserve runtime state ID 425,981 in `world/moddedmc/registry.dat` before first startup (`{"blocks":{},"states":{"test:removed{}":425981},"items":{}}`). Load Create and accept the resource pack. Verify that newly registered state IDs are above 425,981, but every chunk palette and block-update packet still uses valid Java 26.3 vanilla carrier IDs. Never seed an existing production world.
+- Place Cut Andesite Walls next to vanilla walls, slabs and panes. Check all connections, matching models, waterlogging, collision and drops. Leave and re-enter tracking range, then restart the server. The same custom state and model must return, with no vanilla carrier blocks visibly replacing it.
+- Repeat with a running Draconic Crucible in a separate Saints Dragons world. Confirm that its inputs, active recipe, display and resulting items survive restart. Test an independent Create kinetic add-on for stress, rotation and axis changes across restart.
+- Open an unmodified existing vanilla world and an existing native-mod world without reseeding. Check that old blocks and properties are unchanged and that newly placed blocks persist normally.
+
+Automated stock-protocol checks have passed for a live Create wall world (runtime IDs 425,982–454,040), a Saints Dragons Crucible world (425,982–426,029) and a separate native kinetic add-on (425,982–454,045), including restart, as described in [STATE-IDS.md](STATE-IDS.md). The packet regression checks carrier projection explicitly. These bot and codec checks are not a visual inspection with the official client; the manual appearance and frame-timing checks above remain distinct. Combined Create/New Age startup is also constrained by the independent finite vanilla model-carrier allocator, not the runtime ID width.
+
 ## Create logistics (issue #70; pending)
 
 - Place Packagers facing a chest from each of the six directions and power them.
