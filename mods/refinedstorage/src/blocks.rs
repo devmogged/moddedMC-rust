@@ -166,10 +166,20 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
         content.set_block_material(
             registry,
             def.id,
-            &BlockMaterial {
-                template: "minecraft:barrel",
-                hardness: Some(1.5),
-                map_color: None,
+            // Source BlockProperties: cable(0.35, glass sound) and stone(2.0, stone sound),
+            // neither requiring a tool for drops.
+            &if def.role == Role::Cable {
+                BlockMaterial {
+                    template: "minecraft:glass",
+                    hardness: Some(0.35),
+                    map_color: None,
+                }
+            } else {
+                BlockMaterial {
+                    template: "minecraft:infested_stone",
+                    hardness: Some(2.0),
+                    map_color: None,
+                }
             },
         )?;
     }

@@ -8,14 +8,22 @@ botstart tester
 wait 3
 cmd gamemode survival tester
 cmd tp tester 1025.5 101 1023.5
+await Teleported tester
 wait 2
 cmd fill 1021 100 1021 1033 105 1031 minecraft:air
+await (Successfully filled|No blocks were filled)
 cmd fill 1021 99 1021 1033 99 1031 minecraft:stone
+await (Successfully filled|No blocks were filled)
 cmd setblock 1025 100 1025 refinedstorage:controller
+await (Changed the block at 1025, 100, 1025|Could not set the block)
 cmd setblock 1026 100 1025 refinedstorage:cable
+await (Changed the block at 1026, 100, 1025|Could not set the block)
 cmd setblock 1026 100 1026 refinedstorage:pattern_grid
+await (Changed the block at 1026, 100, 1026|Could not set the block)
 cmd setblock 1025 100 1026 refinedstorage:crafter[facing=east]
+await (Changed the block at 1025, 100, 1026|Could not set the block)
 cmd setblock 1027 100 1025 refinedstorage:crafter_manager
+await (Changed the block at 1027, 100, 1025|Could not set the block)
 wait 1
 # Switch Pattern Grid from crafting-recipe mode to processing-pattern mode.
 bot use 1026 100 1026
@@ -25,6 +33,7 @@ wait 0.5
 bot inventory-close
 # Assign four iron ingots to input slot zero.
 cmd item replace entity tester hotbar.0 with minecraft:iron_ingot 4
+await Replaced a slot on tester
 bot hotbar 0
 bot input sneak
 wait 0.2
@@ -34,12 +43,14 @@ expect Processing Pattern ingredient/output recorded
 bot input none
 # Change the editor to output-side and assign two iron blocks.
 cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
 bot use 1026 100 1026
 wait 0.5
 bot inventory-click 50 left
 wait 0.5
 bot inventory-close
 cmd item replace entity tester hotbar.0 with minecraft:iron_block 2
+await Replaced a slot on tester
 bot input sneak
 wait 0.2
 bot use 1026 100 1026
@@ -48,6 +59,7 @@ expect Processing Pattern ingredient/output recorded
 bot input none
 # Encode source Version/Processing/Exact and Input_0/Output_0 into the Pattern.
 cmd item replace entity tester hotbar.0 with refinedstorage:pattern 1
+await Replaced a slot on tester
 bot use 1026 100 1026
 wait 0.5
 expect Refined Storage processing Pattern encoded
@@ -56,12 +68,14 @@ bot use 1025 100 1026
 wait 0.5
 expect Crafter Pattern installed
 cmd item replace entity tester hotbar.0 with refinedstorage:speed_upgrade 1
+await Replaced a slot on tester
 bot use 1025 100 1026
 wait 0.5
 expect Crafter speed upgraded
 # Encode a second source crafting PatternItem (Processing=false, Exact=true).
 # Unlike a processing pattern, a crafting pattern must resolve to a real live recipe.
 cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
 bot use 1026 100 1026
 wait 0.5
 bot inventory-click 46 left
@@ -72,36 +86,42 @@ bot inventory-click 50 left
 wait 0.5
 bot inventory-close
 cmd item replace entity tester hotbar.0 with minecraft:stick 1
+await Replaced a slot on tester
 bot input sneak
 wait 0.2
 bot use 1026 100 1026
 wait 0.5
 bot input none
 cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
 bot use 1026 100 1026
 wait 0.5
 bot inventory-click 1 left
 wait 0.5
 bot inventory-close
 cmd item replace entity tester hotbar.0 with minecraft:coal 1
+await Replaced a slot on tester
 bot input sneak
 wait 0.2
 bot use 1026 100 1026
 wait 0.5
 bot input none
 cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
 bot use 1026 100 1026
 wait 0.5
 bot inventory-click 50 left
 wait 0.5
 bot inventory-close
 cmd item replace entity tester hotbar.0 with minecraft:torch 4
+await Replaced a slot on tester
 bot input sneak
 wait 0.2
 bot use 1026 100 1026
 wait 0.5
 bot input none
 cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
 bot use 1026 100 1026
 wait 0.5
 bot inventory-click 51 left
@@ -110,6 +130,7 @@ bot inventory-click 49 left
 wait 0.5
 bot inventory-close
 cmd item replace entity tester hotbar.0 with refinedstorage:pattern 1
+await Replaced a slot on tester
 bot use 1026 100 1026
 wait 0.5
 expect Refined Storage crafting Pattern encoded
@@ -117,6 +138,7 @@ bot use 1025 100 1026
 wait 0.5
 expect Crafter Pattern installed
 cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
 bot use 1025 100 1026
 wait 0.5
 bot expect slot 0 minecraft:iron_block 2
@@ -145,6 +167,7 @@ botstart tester
 wait 3
 cmd gamemode survival tester
 cmd tp tester 1025.5 101 1023.5
+await Teleported tester
 wait 2
 bot use 1025 100 1026
 wait 0.5

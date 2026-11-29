@@ -8,15 +8,24 @@ botstart tester
 wait 3
 cmd gamemode survival tester
 cmd tp tester 1025.5 101 1023.5
+await Teleported tester
 wait 2
 cmd fill 1020 100 1020 1033 105 1031 minecraft:air
+await (Successfully filled|No blocks were filled)
 cmd fill 1020 99 1020 1033 99 1031 minecraft:stone
+await (Successfully filled|No blocks were filled)
 cmd setblock 1025 100 1025 refinedstorage:controller
+await (Changed the block at 1025, 100, 1025|Could not set the block)
 cmd setblock 1026 100 1025 refinedstorage:cable
+await (Changed the block at 1026, 100, 1025|Could not set the block)
 cmd setblock 1027 100 1025 refinedstorage:external_storage[facing=east]
+await (Changed the block at 1027, 100, 1025|Could not set the block)
 cmd setblock 1028 100 1025 minecraft:barrel
+await (Changed the block at 1028, 100, 1025|Could not set the block)
 cmd setblock 1025 100 1026 refinedstorage:importer[facing=south]
+await (Changed the block at 1025, 100, 1026|Could not set the block)
 cmd setblock 1025 100 1027 minecraft:barrel
+await (Changed the block at 1025, 100, 1027|Could not set the block)
 cmd item replace block 1025 100 1027 container.0 with minecraft:diamond 12
 wait 5
 cmd data get block 1025 100 1027 Items
@@ -26,13 +35,17 @@ cmd data get block 1028 100 1025 Items[0].count
 wait 0.5
 expect 12
 cmd setblock 1025 100 1024 refinedstorage:exporter[facing=north]
+await (Changed the block at 1025, 100, 1024|Could not set the block)
 cmd setblock 1025 100 1023 minecraft:barrel
+await (Changed the block at 1025, 100, 1023|Could not set the block)
 cmd item replace entity tester hotbar.0 with minecraft:diamond 1
+await Replaced a slot on tester
 bot hotbar 0
 bot use 1025 100 1024
 wait 1
 expect Filter ghost item configured
 cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
 bot use 1025 100 1024
 wait 1
 # Now redstone-only, no movement until actual neighboring power arrives.
@@ -44,6 +57,7 @@ cmd data get block 1025 100 1023 Items
 wait 0.5
 expect \[\]
 cmd setblock 1025 101 1024 minecraft:redstone_block
+await (Changed the block at 1025, 101, 1024|Could not set the block)
 wait 5
 cmd data get block 1025 100 1023 Items[0].count
 wait 0.5
@@ -58,6 +72,7 @@ botstart tester
 wait 3
 cmd gamemode survival tester
 cmd tp tester 1025.5 101 1023.5
+await Teleported tester
 wait 2
 cmd data get block 1025 100 1023 Items[0].count
 wait 0.5

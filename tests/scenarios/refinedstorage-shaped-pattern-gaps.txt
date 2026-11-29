@@ -9,29 +9,42 @@ botstart tester
 wait 3
 cmd gamemode survival tester
 cmd tp tester 1025.5 101 1023.5
+await Teleported tester
 wait 2
 cmd fill 1021 100 1021 1033 105 1031 minecraft:air
+await (Successfully filled|No blocks were filled)
 cmd fill 1021 99 1021 1033 99 1031 minecraft:stone
+await (Successfully filled|No blocks were filled)
 cmd setblock 1025 100 1025 refinedstorage:controller
+await (Changed the block at 1025, 100, 1025|Could not set the block)
 cmd setblock 1026 100 1025 refinedstorage:cable
+await (Changed the block at 1026, 100, 1025|Could not set the block)
 cmd setblock 1027 100 1025 refinedstorage:disk_drive
+await (Changed the block at 1027, 100, 1025|Could not set the block)
 cmd setblock 1025 100 1024 refinedstorage:grid
+await (Changed the block at 1025, 100, 1024|Could not set the block)
 cmd setblock 1026 100 1026 refinedstorage:pattern_grid
+await (Changed the block at 1026, 100, 1026|Could not set the block)
 cmd setblock 1025 100 1026 refinedstorage:autocrafter
+await (Changed the block at 1025, 100, 1026|Could not set the block)
 cmd item replace entity tester hotbar.0 with refinedstorage:1k_storage_disk 1
+await Replaced a slot on tester
 bot hotbar 0
 bot use 1027 100 1025
 wait 0.5
 cmd item replace entity tester hotbar.0 with minecraft:oak_planks 3
+await Replaced a slot on tester
 bot use 1025 100 1024
 wait 0.5
 expect Stored 3 items
 cmd item replace entity tester hotbar.0 with minecraft:stick 2
+await Replaced a slot on tester
 bot use 1025 100 1024
 wait 0.5
 expect Stored 2 items
 # Enter the actual 3x3 shaped recipe with empty slots 3,5,6,8.
 cmd item replace entity tester hotbar.0 with minecraft:oak_planks 1
+await Replaced a slot on tester
 bot input sneak
 wait 0.5
 bot use 1026 100 1026
@@ -41,21 +54,26 @@ wait 0.2
 bot use 1026 100 1026
 wait 0.2
 cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
 bot use 1026 100 1026
 wait 0.5
 expect Crafting grid skipped one empty ghost cell
 cmd item replace entity tester hotbar.0 with minecraft:stick 1
+await Replaced a slot on tester
 bot use 1026 100 1026
 wait 0.2
 cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
 bot use 1026 100 1026
 wait 0.2
 bot use 1026 100 1026
 wait 0.2
 cmd item replace entity tester hotbar.0 with minecraft:stick 1
+await Replaced a slot on tester
 bot use 1026 100 1026
 wait 0.2
 cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
 bot use 1026 100 1026
 wait 0.2
 bot input none
@@ -64,6 +82,7 @@ wait 0.5
 bot expect slot 49 minecraft:wooden_pickaxe 1
 bot inventory-close
 cmd item replace entity tester hotbar.0 with refinedstorage:pattern 1
+await Replaced a slot on tester
 bot use 1026 100 1026
 wait 0.5
 expect Pattern encoded with actual recipe identity and output
@@ -71,6 +90,7 @@ bot use 1025 100 1026
 wait 0.5
 expect Autocrafter Pattern installed
 cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
 bot use 1025 100 1026
 wait 0.5
 bot expect slot 0 minecraft:wooden_pickaxe 1

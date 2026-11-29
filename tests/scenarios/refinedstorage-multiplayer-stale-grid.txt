@@ -10,25 +10,36 @@ wait 3
 cmd gamemode survival alice
 cmd gamemode survival bob
 cmd tp alice 1022.5 101 1026.5
+await Teleported alice
 cmd tp bob 1030.5 101 1026.5
+await Teleported bob
 wait 2
 cmd fill 1021 100 1021 1033 105 1031 minecraft:air
+await (Successfully filled|No blocks were filled)
 cmd fill 1021 99 1021 1033 99 1031 minecraft:stone
+await (Successfully filled|No blocks were filled)
 cmd setblock 1025 100 1026 refinedstorage:controller
+await (Changed the block at 1025, 100, 1026|Could not set the block)
 cmd setblock 1026 100 1026 refinedstorage:grid
+await (Changed the block at 1026, 100, 1026|Could not set the block)
 cmd setblock 1025 100 1025 refinedstorage:cable
+await (Changed the block at 1025, 100, 1025|Could not set the block)
 cmd setblock 1026 100 1025 refinedstorage:disk_drive
+await (Changed the block at 1026, 100, 1025|Could not set the block)
 botselect alice
 cmd item replace entity alice hotbar.0 with refinedstorage:1k_storage_disk 1
+await Replaced a slot on alice
 bot hotbar 0
 bot use 1026 100 1025
 wait 0.5
 expect Storage disk installed
 cmd item replace entity alice hotbar.0 with minecraft:diamond 16
+await Replaced a slot on alice
 bot use 1026 100 1026
 wait 0.5
 expect Stored 16 items
 cmd item replace entity alice hotbar.0 with minecraft:air
+await Replaced a slot on alice
 bot use 1026 100 1026
 wait 0.5
 bot expect slot 0 minecraft:diamond 16
@@ -62,6 +73,7 @@ botstart alice
 wait 3
 cmd gamemode survival alice
 cmd tp alice 1022.5 101 1026.5
+await Teleported alice
 wait 2
 bot use 1026 100 1026
 wait 0.5

@@ -8,19 +8,28 @@ botstart tester
 wait 3
 cmd gamemode survival tester
 cmd tp tester 1025.5 101 1023.5
+await Teleported tester
 wait 2
 cmd fill 1021 100 1021 1033 105 1031 minecraft:air
+await (Successfully filled|No blocks were filled)
 cmd fill 1021 99 1021 1033 99 1031 minecraft:stone
+await (Successfully filled|No blocks were filled)
 cmd setblock 1025 100 1025 refinedstorage:controller
+await (Changed the block at 1025, 100, 1025|Could not set the block)
 cmd setblock 1026 100 1025 refinedstorage:cable
+await (Changed the block at 1026, 100, 1025|Could not set the block)
 cmd setblock 1027 100 1025 refinedstorage:1k_storage_block
+await (Changed the block at 1027, 100, 1025|Could not set the block)
 cmd setblock 1026 100 1026 refinedstorage:grid
+await (Changed the block at 1026, 100, 1026|Could not set the block)
 cmd item replace entity tester hotbar.0 with minecraft:emerald 11
+await Replaced a slot on tester
 bot hotbar 0
 bot use 1026 100 1026
 wait 0.5
 expect Stored 11 items in network storage
 cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
 bot use 1026 100 1026
 wait 1
 bot expect slot 0 minecraft:emerald 11
@@ -35,15 +44,17 @@ botstart tester
 wait 3
 cmd gamemode survival tester
 cmd tp tester 1024.5 101 1023.5
+await Teleported tester
 wait 2
 bot use 1026 100 1026
 wait 0.5
 bot expect slot 0 minecraft:emerald 11
 bot inventory-close
 cmd item replace entity tester hotbar.0 with minecraft:iron_pickaxe 1
+await Replaced a slot on tester
 bot hotbar 0
 bot dig start 1027 100 1025 north
-wait 2
+wait 4
 bot dig finish
 wait 1
 cmd execute positioned 1027.5 100.5 1025.5 if entity @e[type=minecraft:item,distance=..1.5,nbt={Item:{id:"refinedstorage:1k_storage_disk"}}]
