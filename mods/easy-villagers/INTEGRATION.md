@@ -1,0 +1,133 @@
+# Easy Villagers integration — Wave 1
+
+Worker owns `mods/easy-villagers/**`, including scenarios. Prime owns the
+root workspace manifest, shared API, host, Pumpkin, build and publication.
+Target is Easy Villagers **1.1.49+26.3** with unmodified Java 26.3 clients.
+
+## Source changes and evidence
+
+- All **eight** pinned block registrations now cover Auto Trader, Trader,
+  Breeder, Incubator, Converter, Farmer, Iron Farm and Inventory Viewer.
+  Seven shaped recipes follow the pinned source's ingredients; Inventory Viewer
+  is present only as a creative/command-obtainable block upstream.
+  Common `c:glass_panes/colorless`, `c:ingots/iron`, `c:dusts/redstone`
+  and `c:ingots/netherite` tag fallbacks are bundled to resolve recipes on
+  stock clients even when no other mod populates these tags.
+- `lib.rs` multiplexes one of each ABI callback (block use, ticking,
+  replacement and item-input offers) across all station kinds, avoiding the
+  callback registration collision that separate modules would create.
+- `utility.rs` persists all station inventory, captured villager snapshots,
+  owner, crop, selected offer and timers inside the block entity; reads are
+  validated and transfers require compare-and-replace of exact incarnation
+  plus previous bytes. Hopper simulation performs no writes.
+- `trading.rs` now supports both source Auto Trader pricing (caps demand at
+  base) and manual Trader pricing (full displayed demand) with the same
+  transactional trade engine. Both recalculate source universal reputation
+  from all positive weighted gossip types; manual trades add two vanilla
+  `trading` gossip points for the acting player's UUID. Existing offers advance
+  vanilla demand before uses reset on restock, and successful trades advance
+  career level at vanilla XP thresholds. New offers are not synthesized when
+  the level changes because profession trade tables are not exposed to mods.
+  A novice Trader can adopt a workstation's mapped profession before or
+  after installation, while experienced villagers preserve career data.
+  Restock deadlines use pinned defaults of 1,200–3,600 ticks and persist
+  across restart. Breeder newborns use the station's biome type through the
+  optional worldgen lookup when available; unavailable lookup falls back to
+  the parent type.
+- `lib.rs` now checks both sides of the live riding graph before capture:
+  `Entity::vehicle()` rejects a villager that is itself mounted and
+  `Mobs::passengers()` rejects a villager carrying any direct passengers.
+  This is mandatory because the shared MobStorage serializer strips the
+  `Passengers` field. Release also checks the UUID against loaded entities
+  before calling the host's own duplicate-aware restore. UUIDs are converted
+  from the saved int-array using big-endian words, matching the mobs API bytes.
+- `utility.rs` rejects a second capsule with a UUID already resident or queued
+  in either item bank of the same station; newborn UUIDs are checked against
+  all resident/queued villager identities before the food/output transaction.
+  Persisted stack counts are validated against `minecraft:max_stack_size`.
+- `trading.rs` rejects villager capsules as merchant inputs or results and
+  rejects malformed/non-stackable-overflow output items before any trade
+  mutates the staged inventory or villager NBT.
+- Inventory Viewer reads eight vanilla villager inventory slots and four
+  serialized armor slots, opens a safe read-only stock chest UI, accepts item
+  deposits into the villager's NBT, and controls per-slot retrieval with a
+  held clock (selection) or hopper (non-consuming extraction). Armor fitting
+  honors the equipment type and removal rejects Curse of Binding.
+- The recovered implementation was checked against the 1.1.49+26.3 source
+  and its stale test call and Clippy warnings fixed. The current host had no
+  vanilla-villager interaction or storage support; the Wave 1 branch adds
+  that explicit support, including sleeping/mounted capture rejection,
+  without changing ABI offsets. Seed-only farmer growth now matches the
+  source. Runtime and packaging remain coordinator gates.
+
+## Exclusive gates
+
+1. Run the Wave 1 locked crate checks and the locked host check according
+   to the shared brief. Only the coordinator runs packaging and live scenarios.
+2. Under the pack gate run
+   `scripts/pack-mod.ps1 -Crate easy-villagers`, inspect the package's
+   `mod.json`, DLL, item model and seven crafting recipes.
+3. Under the runtime gate run each `tests/scenarios/easy-villagers-*.txt` in a
+   **fresh separate run directory with a dedicated port**, e.g.:
+  `scripts/scenario.ps1 -Scenario tests/scenarios/easy-villagers-utility-trader-survival.txt -RunDir run/easy-villagers-trader -Fresh -Port 25671 -Keep`.
+   Include previous `capture-release`, `auto-trader*` and new incubator,
+   converter/iron, trader, Inventory Viewer, breeder/farmer, multiplayer-crash
+   scenarios. Start with the fastest
+   capture/release and single-station cases before long timed mechanics.
+4. Inspect the actual logs and live output/UUID conservation. Fix source or
+   fixture assumptions on a failed run; do not confuse console tests with a
+   graphical Minecraft Java client's actual visual GUI.
+
+## Fixture ordering and readiness
+
+Every remote 1020–1033 scenario now force-loads the complete test region
+**before** `fill`, `setblock`, `summon` or teleport. Villager capture
+scenarios wait for the spawned villager to become queryable by `data get
+entity` before sending an entity-interaction packet. Restart segments
+re-establish force-load before any block probes. This prevents false failures
+from unloaded regions or entity readiness races. The `utility-multiplayer-crash`
+fixture saves both deposits first, forcibly kills its server, then checks the
+persisted contents and their one-shot withdrawal after restart.
+
+## Generic host gaps for prime
+
+- **Entity capture journal:** Saving the villager into the player inventory,
+  discarding its live entity and flushing the independently saved player/chunk
+  are not one durable operation. A crash at the transfer boundary can still
+  duplicate or lose a villager, even if current in-memory UUID tombstones and
+  blocking CAS checks pass. Add a host entity+item transfer journal.
+- **Passengers and mounts:** the mod rejects villagers that carry passengers
+  or ride another entity before calling `MobStorage::save`, and capsule decode
+  rejects any payload containing `Passengers`. The generic serializer still
+  strips that field, so never remove the mod-side relationship check. A
+  world-wide persistent UUID ledger (including unloaded chunks) and durable
+  cross-dimensional capture policy remain host-level work.
+- **Output hopper operations:** `moddedmc:item_input` handles item arrival
+  and simulation. The source's output-only resource handlers need a generic
+  `item_output` read/extract transaction interface.
+- **Merchant UI:** A custom merchant menu and fresh offer generation after
+  level-up need generic host capabilities. Demand pricing, positive universal
+  reputation, manual-player trading gossip, career-level XP thresholds and
+  timed restock of existing offers are now handled by the mod.
+  Current Trader provides a stock-client clock/empty-hand trading workflow;
+  its output and merchant XP persist transactionally. The Auto Trader is
+  already functional with source-specific price behavior. Hero-of-the-Village
+  player-effect discounts and the source config switch for universal reputation
+  remain unavailable through the current player/config API.
+- **Editable Inventory Viewer menu:** Existing `inventory_menu` opens an
+  ordinary stock chest screen, but transaction commits use world saved-data
+  keys rather than direct block-entity CAS records. A generic menu-to-BE
+  atomic commit and live validity context are needed for actual click/drag
+  edits. Current Viewer exposes read-only inspection plus controlled in-world
+  deposit/withdraw, while preserving the villager's native inventory and armor.
+- **Datapack loot/harvest:** Farmer supports wheat, beetroot, carrot and
+  potato crop cycles; Iron Farm simulates vanilla golem loot. To be
+  data-pack-faithful, host APIs must expose crop tags, block loot and
+  golem loot-table evaluation before outputs are committed.
+- **Game UX:** Source displays animated models and dedicated menu screens.
+  Stock clients see barrel models plus action-bar feedback and use native
+  right-clicks to deposit/extract. No embedded original textures are shipped.
+
+Do not report exact Java-mod parity or runtime verification until the new
+source passes targeted Cargo and the corresponding survival scenarios. Avoid
+other agents' build/runtime processes and working-tree changes.

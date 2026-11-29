@@ -412,10 +412,12 @@ unsafe extern "C" fn on_heal(reg: Reg, kind: Str, callback: abi::HealCallback) -
 }
 
 pub unsafe extern "C" fn on_use_mob(reg: Reg, kind: Str, callback: abi::UseMobFn) -> i32 {
-    // SAFETY: registration is live for the call.
-    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+    // SAFETY: registration and kind are borrowed for the call.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    if kind != "minecraft:villager" && !mobs::known(&staging.mobs, kind) {
         return code::INVALID_DEFINITION;
-    };
+    }
+    let ai = staging.mob_ai.entry(kind.to_owned()).or_default();
     if ai.use_mob.replace(callback).is_some() {
         return code::DUPLICATE_ID;
     }
@@ -478,7 +480,7 @@ impl EventRwHandler<PlayerInteractEntityEvent> for UseMobHandler {
             if event.cancelled() || !matches!(event.action, ActionType::InteractAt) {
                 return;
             }
-            let Some(callback) = mobs::registered_kind(event.target.as_ref())
+            let Some(callback) = mobs::storage_kind(event.target.as_ref())
                 .and_then(|kind| types().get(kind).and_then(|ai| ai.use_mob))
             else {
                 return;

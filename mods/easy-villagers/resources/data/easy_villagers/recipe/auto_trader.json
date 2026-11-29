@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "GGG",
+    "GRG",
+    "INI"
+  ],
+  "key": {
+    "G": "#c:glass_panes/colorless",
+    "R": "#c:dusts/redstone",
+    "I": "#c:ingots/iron",
+    "N": "#c:ingots/netherite"
+  },
+  "result": {
+    "id": "easy_villagers:auto_trader"
+  }
+}

@@ -254,7 +254,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | | `add_exhaustion(player, amount)` | Add food exhaustion through the vanilla player method, which skips invulnerable players and fires the exhaustion event. Require `InteractionExtension::Exhaustion`. |
 | | `on_use_item(reg, callback)` | Immediate use of this mod?s content item from either hand, after the timed callback if it passes. Supplies the held stack and packet yaw and pitch. Require `InteractionExtension::ImmediateItemUse`. |
 | | `on_player_placed(reg, callback)` | Observe a successful player placement of this mod?s content block. Require `InteractionExtension::PlayerPlaced`. |
-| | `on_use_mob(reg, kind, callback)` | Appended. Require `InteractionExtension::MobUse`. Stage one right-click callback per registered mod mob type. It receives the world, player, mob, held stack, hand, sneaking and creative state. `PASS` lets the carrier handle the click. |
+| | `on_use_mob(reg, kind, callback)` | Appended. Require `InteractionExtension::MobUse`. Stage one right-click callback per registered mod mob type or the vanilla `minecraft:villager` type. It receives the world, player, mob, held stack, hand, sneaking and creative state. `PASS` lets the carrier handle the click. |
 | | `stack_count`, `stack_shrink` | Read or shrink the held stack. |
 | | `stack_data`, `set_stack_data` | Read or replace up to 1 KiB of mod bytes stored on the stack (`custom_data` key `moddedmc:data`). Empty removes them. |
 | | `cooldown(player, item, ticks)` | Vanilla `ItemCooldowns.addCooldown`. |
@@ -427,9 +427,10 @@ spawn placement questions: whether the loaded biome is a biome id or `#tag`
 
 ## Mob storage (`moddedmc:mob_storage` v1)
 
-`save(entity, out)` writes a live registered mob's named-root NBT with its
-UUID and mod data, excluding passengers. It never removes the entity.
-`restore(world, kind, nbt, at)` restores that registered carrier and UUID at an
+`save(entity, out)` writes a live registered mob's or vanilla villager's named-root NBT with its
+UUID and mod data, excluding passengers. Vanilla villagers that are sleeping,
+riding, or carrying passengers are rejected. It never removes the entity.
+`restore(world, kind, nbt, at)` restores that registered carrier or vanilla villager and UUID at an
 unoccupied, loaded position and clears movement and fall distance. A live
 duplicate UUID, invalid data, or rejected spawn returns -1. The SDK exposes
 the calls through `mobs::require_storage()`. The saved data is limited to 64 KiB.

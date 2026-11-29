@@ -1,0 +1,394 @@
+//! Easy Villagers, native stock-client edition: capture/release, persistent
+//! utility stations, manual trading and automated trading.
+//!
+//! The dedicated vanilla-villager interaction and mob-storage host hooks are
+//! mandatory. Capture only uses an empty main hand, so it never silently drops
+//! a full villager capsule when the player's inventory is full.
+
+pub mod capsule;
+pub mod station;
+pub mod trading;
+pub mod utility;
+
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex, OnceLock},
+    time::{Duration, Instant},
+};
+
+use fastnbt::Value;
+use moddedmc_api::{
+    InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
+    content::{self, Content, WorldExtension},
+    entities::{self, ENTITY_ALIVE, EntitiesExtension},
+    interaction::{self, Interaction, InteractionExtension, UseMob, UseOnBlock, UseResult},
+    inventory_menu::{self, Menus},
+    item_input::{self, ItemInput},
+    items::{self, Item, ItemDefaults},
+    mobs::{self, MobStorage, Mobs, MobsExtension},
+    stacks::{self, ItemStacks},
+    worldgen_lookup::{self, WorldgenLookup},
+};
+
+const VILLAGER: &str = capsule::VILLAGER;
+const ITEM: &str = capsule::ITEM;
+
+struct Runtime {
+    interaction: Interaction,
+    defaults: ItemDefaults,
+    content: Content,
+    storage: MobStorage,
+    input: ItemInput,
+    stacks: Option<ItemStacks>,
+    mobs: Option<Mobs>,
+    menus: Menus,
+    worldgen: Option<WorldgenLookup>,
+}
+
+static RUNTIME: OnceLock<Runtime> = OnceLock::new();
+/// Serialize live-villager capture across concurrent player callbacks. A
+/// short-lived UUID claim rejects a callback that borrowed the same entity
+/// before the first discard, then expires to keep memory bounded.
+const CAPTURE_CLAIM_TTL: Duration = Duration::from_secs(30);
+static CAPTURED: LazyLock<Mutex<HashMap<[i32; 4], Instant>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn prune_capture_claims(claims: &mut HashMap<[i32; 4], Instant>, now: Instant) {
+    claims.retain(|_, captured_at| now.saturating_duration_since(*captured_at) < CAPTURE_CLAIM_TTL);
+}
+
+/// MobStorage deliberately strips the Passengers NBT field. A villager must
+/// therefore be a root entity with no direct passengers before its snapshot
+/// is allowed to enter an item or machine. `vehicle` separately detects a
+/// villager that is itself riding another entity.
+fn safe_capture_relationships(vehicle: Option<i32>, passengers: &[i32]) -> bool {
+    vehicle.is_none() && passengers.is_empty()
+}
+
+/// NBT UUID int arrays and the mobs API's UUID bytes use the same big-endian
+/// four-word representation.
+fn uuid_bytes(identity: [i32; 4]) -> [u8; 16] {
+    let mut bytes = [0; 16];
+    for (chunk, word) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(identity) {
+        chunk.copy_from_slice(&word.to_be_bytes());
+    }
+    bytes
+}
+
+struct EasyVillagers;
+
+impl Mod for EasyVillagers {
+    fn start(&self) -> Result<(), InterfaceUnavailable> {
+        let content = content::require()?;
+        content.require_extension(WorldExtension::CollisionShape)?;
+        content.require_extension(WorldExtension::Dimension)?;
+        content.require_extension(WorldExtension::ContentEntityTransaction)?;
+        content.require_extension(WorldExtension::BlockEntities)?;
+        content.require_extension(WorldExtension::GameTime)?;
+        content.require_block_material()?;
+        content.require_replaced()?;
+        let interaction = interaction::require()?;
+        interaction.require_extension(InteractionExtension::BlockUse)?;
+        interaction.require_extension(InteractionExtension::MobUse)?;
+        interaction.require_extension(InteractionExtension::PlayerPlaced)?;
+        let entities = entities::require()?;
+        entities.require_extension(EntitiesExtension::Carriers)?;
+        entities.require_extension(EntitiesExtension::Movement)?;
+        entities.require_extension(EntitiesExtension::Player)?;
+        let mobs = mobs::require()?;
+        mobs.require_extension(MobsExtension::Taming)?;
+        let runtime = Runtime {
+            interaction,
+            defaults: items::require_defaults()?,
+            content,
+            storage: mobs::require_storage()?,
+            input: item_input::require()?,
+            stacks: Some(stacks::require()?),
+            mobs: Some(mobs),
+            menus: inventory_menu::require()?,
+            worldgen: worldgen_lookup::require().ok(),
+        };
+        let _ = RUNTIME.set(runtime);
+        Ok(())
+    }
+
+    fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        let runtime = RUNTIME.get().ok_or(RegistrationError::InvalidDefinition)?;
+        // This carrier can render on a stock client without redistributing
+        // Easy Villagers' copyrighted item textures or requiring a client mod.
+        let defaults = fastnbt::to_bytes(&HashMap::<String, Value>::from([
+            ("id".into(), Value::String("minecraft:paper".into())),
+            ("count".into(), Value::Int(1)),
+            (
+                "components".into(),
+                Value::Compound(HashMap::from([(
+                    "minecraft:max_stack_size".into(),
+                    Value::Int(1),
+                )])),
+            ),
+        ]))
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+        runtime.defaults.add_item(
+            registry,
+            &Item {
+                id: ITEM,
+                display_name: "Villager",
+                carrier: "minecraft:paper",
+                model: "easy_villagers:item/villager",
+            },
+            &defaults,
+        )?;
+        runtime
+            .interaction
+            .on_use_mob(registry, VILLAGER, pick_up)?;
+        runtime.interaction.on_use_on_block(registry, release)?;
+        station::register(runtime.content, registry)?;
+        utility::register(runtime.content, registry)?;
+        utility::register_viewer_menu(runtime.menus, registry)?;
+        runtime.interaction.on_use_block(registry, used_station)?;
+        runtime
+            .interaction
+            .on_player_placed(registry, utility::placed)?;
+        runtime.content.on_tick(registry, tick_stations)?;
+        runtime.content.on_replaced(registry, replaced_station)?;
+        runtime.input.register(
+            registry,
+            &[
+                station::BLOCK,
+                utility::BLOCKS[0],
+                utility::BLOCKS[1],
+                utility::BLOCKS[2],
+                utility::BLOCKS[3],
+                utility::BLOCKS[4],
+                utility::BLOCKS[5],
+                utility::BLOCKS[6],
+            ],
+            receive_station,
+        )?;
+        Ok(())
+    }
+}
+
+fn used_station(ctx: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {
+    if RUNTIME
+        .get()
+        .is_some_and(|runtime| runtime.content.state(station::BLOCK) == Some(ctx.state))
+    {
+        station::used(ctx)
+    } else {
+        utility::used(ctx)
+    }
+}
+
+fn tick_stations(world: content::World<'_>, tick: u64, events: &[content::ContentEvent]) {
+    station::on_tick(world, tick, events);
+    utility::on_tick(world, tick, events);
+}
+
+fn replaced_station(world: content::World<'_>, event: &content::ContentEvent) {
+    station::replaced(world, event);
+    utility::replaced(world, event);
+}
+
+fn receive_station(offer: item_input::Offer<'_>) -> u32 {
+    if RUNTIME
+        .get()
+        .is_some_and(|runtime| runtime.content.state(station::BLOCK) == Some(offer.state))
+    {
+        station::receive(offer)
+    } else {
+        utility::receive(offer)
+    }
+}
+
+fn pick_up(ctx: &mut UseMob<'_>) -> UseResult {
+    if !ctx.sneaking || !ctx.main_hand {
+        return UseResult::Pass;
+    }
+    // The original allows adding the item to inventory if the hand is held.
+    // We currently require an empty hand to avoid overflow and uncertain
+    // hand/inventory rollback during cross-entity transfers.
+    if ctx.stack.count() != 0 {
+        return UseResult::Pass;
+    }
+    let Ok(mut captured) = CAPTURED.lock() else {
+        return UseResult::Fail;
+    };
+    let Some(runtime) = RUNTIME.get() else {
+        return UseResult::Fail;
+    };
+    let Some(mob) = ctx.mob else {
+        return UseResult::Fail;
+    };
+    if !matches!(mob.type_id(), "villager" | VILLAGER) || mob.flags() & ENTITY_ALIVE == 0 {
+        return UseResult::Pass;
+    }
+    let Some(mobs) = runtime.mobs else {
+        return UseResult::Fail;
+    };
+    let passengers = mobs.passengers(mob);
+    if !safe_capture_relationships(mob.vehicle(), &passengers) {
+        // The generic snapshot intentionally excludes passenger NBT. Reject
+        // before saving or writing the held item; never silently split a
+        // mounted entity tree into a villager-only capsule.
+        return UseResult::Fail;
+    }
+    let Some(saved) = runtime.storage.save(mob) else {
+        return UseResult::Fail;
+    };
+    let Ok(identity) = capsule::validate_mob(&saved) else {
+        return UseResult::Fail;
+    };
+    let now = Instant::now();
+    prune_capture_claims(&mut captured, now);
+    if captured.contains_key(&identity) {
+        return UseResult::Fail;
+    }
+    let Ok(item) = capsule::encode_item(&saved) else {
+        return UseResult::Fail;
+    };
+    // Save first, validate the prospective stack and write to the borrowed
+    // held slot; if discard rejects the mob the item is immediately reverted.
+    // The engine's UUID-aware restore rejects duplicate villagers, and an
+    // atomic durable entity/inventory transaction is still an upstream need.
+    if !ctx.stack.write(&item) {
+        return UseResult::Fail;
+    }
+    if !mob.discard() {
+        let restored = ctx.stack.write(&[]);
+        if !restored {
+            moddedmc_api::error("easy_villagers: capture rollback failed");
+        }
+        return UseResult::Fail;
+    }
+    captured.insert(identity, now);
+    ctx.cooldown(ITEM, 5);
+    UseResult::Success
+}
+
+fn face_offset(face: u8) -> Option<[i32; 3]> {
+    match face {
+        0 => Some([0, -1, 0]),
+        1 => Some([0, 1, 0]),
+        2 => Some([0, 0, -1]),
+        3 => Some([0, 0, 1]),
+        4 => Some([-1, 0, 0]),
+        5 => Some([1, 0, 0]),
+        _ => None,
+    }
+}
+
+fn target_position(ctx: &UseOnBlock<'_>) -> Option<[f64; 3]> {
+    let mut pos: Pos = ctx.position;
+    if !ctx.world.collision_shape(pos)?.is_empty() {
+        let delta = face_offset(ctx.face)?;
+        pos.x = pos.x.checked_add(delta[0])?;
+        pos.y = pos.y.checked_add(delta[1])?;
+        pos.z = pos.z.checked_add(delta[2])?;
+    }
+    Some([
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y),
+        f64::from(pos.z) + 0.5,
+    ])
+}
+
+fn release(ctx: &mut UseOnBlock<'_>) -> UseResult {
+    if ctx.item != ITEM {
+        return UseResult::Pass;
+    }
+    let Ok(mut captured) = CAPTURED.lock() else {
+        return UseResult::Fail;
+    };
+    let Some(runtime) = RUNTIME.get() else {
+        return UseResult::Fail;
+    };
+    let Some(saved_item) = ctx.stack.read() else {
+        ctx.action_bar("Cannot read villager item");
+        return UseResult::Fail;
+    };
+    let Ok(mob) = capsule::decode_item(&saved_item) else {
+        ctx.action_bar("Villager item data is damaged");
+        return UseResult::Fail;
+    };
+    let Ok(identity) = capsule::validate_mob(&mob) else {
+        return UseResult::Fail;
+    };
+    if runtime
+        .mobs
+        .is_some_and(|mobs| mobs.by_uuid(ctx.world, &uuid_bytes(identity)).is_some())
+    {
+        ctx.action_bar("A villager with this UUID is already loaded");
+        return UseResult::Fail;
+    }
+    let Some(at) = target_position(ctx) else {
+        return UseResult::Fail;
+    };
+    // Reject unloaded areas, occupied spaces and a duplicate live UUID
+    // without touching the capsule or world; the vanilla mob loader does all
+    // actual entity initialization including profession, offers, XP and age.
+    if runtime
+        .storage
+        .restore(ctx.world, VILLAGER, &mob, at)
+        .is_none()
+    {
+        ctx.action_bar("Cannot release villager at this position");
+        return UseResult::Fail;
+    }
+    ctx.stack.shrink(1);
+    captured.remove(&identity);
+    ctx.cooldown(5);
+    UseResult::Consume
+}
+
+moddedmc_api::export_mod!(EasyVillagers);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn capture_rejects_a_rider_or_any_direct_passenger() {
+        assert!(safe_capture_relationships(None, &[]));
+        assert!(!safe_capture_relationships(Some(17), &[]));
+        assert!(!safe_capture_relationships(None, &[23]));
+        assert!(!safe_capture_relationships(Some(17), &[23, 29]));
+    }
+
+    #[test]
+    fn nbt_uuid_words_match_the_mob_api_big_endian_byte_order() {
+        assert_eq!(
+            uuid_bytes([0x0102_0304, -1, i32::MIN, i32::MAX]),
+            [
+                1, 2, 3, 4, 255, 255, 255, 255, 128, 0, 0, 0, 127, 255, 255, 255,
+            ]
+        );
+    }
+
+    #[test]
+    fn capture_claims_block_same_tick_duplicates_but_expire_without_leaking() {
+        let now = Instant::now();
+        let stale = [1, 2, 3, 4];
+        let current = [5, 6, 7, 8];
+        let mut claims = HashMap::from([
+            (stale, now - CAPTURE_CLAIM_TTL - Duration::from_secs(1)),
+            (current, now),
+        ]);
+        prune_capture_claims(&mut claims, now);
+        assert!(!claims.contains_key(&stale));
+        assert!(claims.contains_key(&current));
+        claims.insert(stale, now);
+        assert!(claims.contains_key(&stale));
+    }
+
+    #[test]
+    fn placement_faces_and_adjacency_are_vanilla_order() {
+        assert_eq!(face_offset(0), Some([0, -1, 0]));
+        assert_eq!(face_offset(1), Some([0, 1, 0]));
+        assert_eq!(face_offset(2), Some([0, 0, -1]));
+        assert_eq!(face_offset(3), Some([0, 0, 1]));
+        assert_eq!(face_offset(4), Some([-1, 0, 0]));
+        assert_eq!(face_offset(5), Some([1, 0, 0]));
+        assert_eq!(face_offset(6), None);
+    }
+}

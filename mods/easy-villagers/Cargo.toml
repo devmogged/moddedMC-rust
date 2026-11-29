@@ -1,0 +1,14 @@
+[package]
+name = "easy-villagers"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+description = "Independent native port of Easy Villagers 1.1.49+26.3 (NeoForge, Minecraft Java 26.3); no original art redistributed"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+moddedmc-api.workspace = true
+fastnbt = "2.6.3"
+serde = { version = "1", features = ["derive"] }
