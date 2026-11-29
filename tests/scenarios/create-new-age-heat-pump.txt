@@ -1,0 +1,48 @@
+# Exact heat pump directional transfer and restart. Requires the full 384-state registration.
+mods target\mods\create.mmc target\mods\create-new-age.mmc
+start
+expect registered content block create_new_age:heat_pump \(384 states\)
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2500.5 102 2500.5
+wait 3
+cmd fill 2498 99 2498 2508 99 2508 minecraft:stone
+cmd fill 2498 100 2498 2508 105 2508 minecraft:air
+cmd setblock 2500 100 2500 create_new_age:heat_pump[facing=east]
+wait 1
+cmd data merge block 2500 100 2500 {heat:30.0f}
+wait 2
+cmd data get block 2500 100 2500 heat
+wait 0.5
+expect block data: 30(?:\.0)?f$
+cmd setblock 2501 100 2500 create_new_age:heat_pump[facing=west]
+wait 2
+cmd data get block 2500 100 2500 heat
+wait 0.5
+expect block data: 30(?:\.0)?f$
+cmd setblock 2501 100 2500 create_new_age:heat_pump[facing=east]
+wait 2
+cmd data get block 2500 100 2500 heat
+wait 0.5
+expect block data: 0(?:\.0)?f$
+cmd data get block 2501 100 2500 heat
+wait 0.5
+expect block data: 30(?:\.0)?f$
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 2500.5 102 2500.5
+wait 3
+cmd data get block 2501 100 2500 heat
+wait 0.5
+expect block data: 30(?:\.0)?f$
+cmd new_age_state 2501 100 2500
+wait 0.5
+expect new_age_state 2501 100 2500 create_new_age:heat_pump\[(?=.*facing=east).*\]
+reject (?i)panicked|trapped|failed to register
+bot quit
+stop
