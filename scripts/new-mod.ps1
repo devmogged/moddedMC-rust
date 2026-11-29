@@ -5,7 +5,8 @@
 #       scripts\scenario.ps1 -Scenario tests\scenarios\ember.txt -RunDir run\ember -Fresh
 param(
     [Parameter(Mandatory)] [ValidatePattern('^[a-z][a-z0-9_]*$')] [string] $Id,
-    [string] $Name
+    # One line: it goes into a doc comment and a TOML string.
+    [ValidatePattern('^[^\x00-\x1f\x7f]*\z')] [string] $Name
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -18,7 +19,8 @@ if ($type -notmatch '^[A-Za-z]') { $type = "Mod$type" }
 function Write-File([string] $relative, [string] $text) {
     $path = Join-Path $dir $relative.Replace('{{id}}', $Id)
     New-Item -ItemType Directory -Force (Split-Path $path -Parent) | Out-Null
-    $text = $text.Replace('{{id}}', $Id).Replace('{{name}}', $Name).Replace('{{type}}', $type)
+    $tomlName = $Name.Replace('\', '\\').Replace('"', '\"')
+    $text = $text.Replace('{{id}}', $Id).Replace('{{toml-name}}', $tomlName).Replace('{{name}}', $Name).Replace('{{type}}', $type)
     [IO.File]::WriteAllText($path, $text.Replace("`r`n", "`n"))
 }
 
@@ -28,7 +30,7 @@ name = "{{id}}"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "{{name}}"
+description = "{{toml-name}}"
 
 [lib]
 crate-type = ["cdylib"]
