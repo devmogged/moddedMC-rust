@@ -11,9 +11,10 @@ verify it, and land it in that job's own PR. Never merge the snapshot as a whole
 
 ~~0. **Companion build (#60).** `gradlew test` failed to resolve the floating Loom marker; pinned to 1.19.6, with the companion build and all 13 tests passing.~~
 ~~1. **Shared host APIs.** Container transfer (#226) and the player-stack XP debit (#227).~~
-2. **Refined Storage.** ~~Compass (#228).~~ Rebase draft PR #49, make it compile and pass its
-   scenarios, and land it. #49 is a prototype: finish the parity gaps its README lists before
-   closing #46.
+2. **Refined Storage.** ~~Compass (#228).~~ ~~Stage 1 (#232): ghost-slot clicks, 1.12.4 Crafter removed, v3.2.1 recipes.~~
+   Next stages, newest release v3.2.1: mod-defined recipe types (disk upgrades), processing patterns
+   run by the Autocrafter in the v3.2.1 pattern format, real-item Crafting Grid, then the README gaps
+   (energy, fluids, recursive autocrafting, constructor/destructor, security) before closing #46.
 3. **Finish the merged ports.** Lootr, Legendary Monsters and Polymorph have unlanded
    changes in the snapshot. ~~Chunky (#160).~~ One mod per PR.
 4. **Block-state budget.** With Create loaded, only 4,730 of the 65,536 runtime block-state IDs

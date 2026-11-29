@@ -399,3 +399,5 @@ remain pending.
 ## Carrier overflow (issue #170; pending)
 
 - Load Create and New Age together and place late-registered New Age blocks (carbon brushes, generator coil, energiser, magnets) in every facing. Expect the right model, rotation and selection box, and the block hidden by no stray jukebox or dispenser model. Push one with a contraption and check it still renders while moving.
+
+- Refined Storage ghost slots (#232): open a Pattern Grid, pick up oak planks, and click a 3x3 cell. Expect the cell to show one plank and the planks to stay on the cursor through the menu refresh, with no flicker of the stack returning to the inventory. Click the cell empty-handed and expect it to clear. Repeat in the processing editor (counts copy with the stack). The bot verifies the saved ghosts and cursor contents; client-side prediction and rendering need a real client.
