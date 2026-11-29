@@ -33,6 +33,11 @@ struct Platform {
 }
 
 impl Platform {
+    /// The library entry a `.mmc` carries for this platform, as the host looks it up.
+    fn mmc_entry(&self) -> String {
+        format!("{}-{}.{}", self.os, self.arch, self.lib_ext)
+    }
+
     fn new(triple: &str) -> Result<Self, String> {
         let arch = triple.split('-').next().unwrap_or_default().to_string();
         let (os, lib_prefix, lib_ext, exe_ext) = if triple.contains("windows") {
@@ -151,6 +156,20 @@ pub fn build(options: &Options) -> Result<(), String> {
                     )?;
                 }
                 Kind::Prebuilt => {
+                    // The server can't load a mod without a library for its platform.
+                    let entry = platform.mmc_entry();
+                    let has_library = fs::File::open(&m.path)
+                        .ok()
+                        .and_then(|file| zip::ZipArchive::new(file).ok())
+                        .is_some_and(|mut zip| zip.by_name(&entry).is_ok());
+                    if !has_library {
+                        return Err(format!(
+                            "{}: {} has no {entry} for target {}",
+                            m.id,
+                            m.path.display(),
+                            platform.triple
+                        ));
+                    }
                     fs::copy(&m.path, mods_dir.join(format!("{}.mmc", m.id)))
                         .map_err(|e| format!("{}: can't copy {}: {e}", m.id, m.path.display()))?;
                 }
@@ -331,7 +350,7 @@ fn write_mmc(
     let options = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated);
     let library_bytes = fs::read(library).map_err(|e| e.to_string())?;
-    let entry = format!("{}-{}.{}", platform.os, platform.arch, platform.lib_ext);
+    let entry = platform.mmc_entry();
     let mut resources = Vec::new();
     for folder in RESOURCE_FOLDERS {
         let dir = m.path.join("resources").join(folder);
