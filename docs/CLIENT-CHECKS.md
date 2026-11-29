@@ -302,6 +302,11 @@ Pending until the combined server can start: compare released models/orientation
 - Close an open door by hand without changing the station setting. Expect it to stay closed across restart. Drive away and stop at another station set to All. Expect the doors to open on arrival.
 - Use an Elevator Contact to set its floor to None. Call the elevator to that floor and expect its doors to stay closed. Call it to a floor set to All with a stock door next to the doorway. Expect both the mounted door and the landing door to open when the elevator arrives. Restart and check that both floor settings persist. [Issue #66](https://github.com/devmogged/moddedMC-rust/issues/66)
 
+## Create Rotation Speed Controller bracket
+
+- Mount a horizontal Large Cogwheel on a Rotation Speed Controller on the X axis. Repeat on Z. Expect one stationary brass bracket in the cogwheel's block, aligned with the controller, while the shaft and cogwheel turn. Restart and expect the bracket to return in both orientations.
+- Remove the cogwheel and expect its bracket to disappear. Put a vertical Large Cogwheel above the controller and expect no bracket. Break the controller under a horizontal cogwheel and expect its bracket to disappear. [Scenario](../tests/scenarios/create-speed-controller.txt) [Issue #20](https://github.com/devmogged/moddedMC-rust/issues/20)
+
 ## Create Train Observer
 
 - Use a Train Observer item on a straight track and place it on a neighboring solid block. Expect the track marker to sit on the selected rail. Repeat on a slope and check that it follows the grade. Park a train across the selected point and expect the observer to change to its powered model and light an adjacent Redstone Lamp.

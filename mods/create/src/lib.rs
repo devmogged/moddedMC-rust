@@ -2192,6 +2192,14 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             }
             let pos = event.position;
             let (before, after) = (states.kind(event.previous), states.kind(event.state));
+            speed_controller::bracket_event(
+                world,
+                states,
+                &mut kinetics.speed_controller_brackets,
+                event,
+                before,
+                after,
+            );
             if (event.reason == content::UNLOADED || !matches!(after, Some(Kind::Saw(_))))
                 && let Some(mut display) = kinetics.saw_blades.remove(&pos)
             {

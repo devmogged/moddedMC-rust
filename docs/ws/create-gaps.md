@@ -172,7 +172,7 @@ stress flicker and detailed item-display offsets sit behind the survival paths a
 
 Sail dyes are tracked in [issue #14](https://github.com/devmogged/moddedMC-rust/issues/14).
 Linked Crafter casing textures are tracked in [issue #15](https://github.com/devmogged/moddedMC-rust/issues/15).
-The Rotation Speed Controller cog bracket is tracked in [issue #20](https://github.com/devmogged/moddedMC-rust/issues/20).
+The Rotation Speed Controller's stationary cog bracket follows both controller axes and reloads with the cogwheel. Its real-client check is pending. [Issue #20](https://github.com/devmogged/moddedMC-rust/issues/20)
 Chain casing mining hardness is tracked in [issue #21](https://github.com/devmogged/moddedMC-rust/issues/21).
 Andesite Tunnel flap animation and Brass Tunnel textures are tracked in [issue #25](https://github.com/devmogged/moddedMC-rust/issues/25)
 and [issue #26](https://github.com/devmogged/moddedMC-rust/issues/26).
