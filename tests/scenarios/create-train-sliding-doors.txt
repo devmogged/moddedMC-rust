@@ -1,0 +1,110 @@
+# Animate a door on a docked train and restore it after restart.
+mods target/mods/create.mmc
+start
+expect registered content block create:track_station
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd tp tester 2451.5 102 2447.5 90 35
+wait 6
+cmd fill 2434 100 2445 2459 108 2455 minecraft:air
+cmd fill 2434 99 2445 2459 99 2455 minecraft:stone
+cmd item replace entity tester weapon.mainhand with create:track 32
+cmd tp tester 2454.5 101 2447.5 90 35
+wait 1
+bot use 2456 99 2449 up
+wait 0.5
+cmd tp tester 2437.5 101 2447.5 90 35
+wait 1
+bot use 2436 99 2449 up
+wait 0.5
+bot use 2436 100 2449
+wait 0.5
+cmd tp tester 2454.5 101 2447.5 90 35
+wait 1
+bot use 2456 100 2449
+wait 1
+cmd railway 2448 100 2449
+wait 0.5
+expect Create railway: Graphs=1 Nodes=3 DirectedEdges=4
+
+cmd item replace entity tester weapon.mainhand with create:track_station
+cmd tp tester 2451.5 101 2447.5 90 35
+wait 0.75
+bot use 2449 100 2449
+wait 0.5
+bot use 2451 99 2450
+wait 0.5
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+bot use 2451 100 2450
+wait 0.5
+cmd station 2451 100 2450
+wait 0.5
+expect Track Station targets 2449 100 2449 Connected .* Assembling$
+cmd item replace entity tester weapon.mainhand with create:railway_casing
+wait 0.5
+bot use 2450 100 2449
+wait 0.5
+cmd setblock 2450 102 2449 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 2451 101 2449 minecraft:stone
+cmd setblock 2451 102 2449 create:andesite_door[facing=north,half=lower,hinge=left,open=false,powered=false]
+cmd setblock 2451 103 2449 create:andesite_door[facing=north,half=upper,hinge=left,open=false,powered=false]
+cmd item replace entity tester weapon.mainhand with create:super_glue
+wait 0.5
+bot use 2450 101 2449 south
+wait 0.5
+bot use 2450 102 2449 south
+wait 0.5
+bot use 2450 101 2449 south
+wait 0.5
+bot use 2451 101 2449 south
+wait 0.5
+cmd execute if entity @e[type=minecraft:marker,x=2450.5,y=101,z=2449.5,distance=..0.25]
+wait 0.5
+expect Test passed
+cmd execute if block 2451 102 2449 create:andesite_door[open=false] if entity @e[type=minecraft:marker,x=2451,y=101,z=2449.5,distance=..0.25]
+await 5 Test passed
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot input sneak
+wait 0.5
+bot use 2451 100 2450
+await-cmd 10 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+bot input none
+cmd tp tester 2451.5 100 2452.5 180 -15
+await 5 \[bot\] teleported to .*2451\.5.*2452\.5
+bot expect entity minecraft:block_display near 2450.5 101.5 2449.5 within 0.125 state minecraft:waxed_copper_door[half=lower,open=false] count 1
+await 5 \[bot\] expect entity ok minecraft:block_display
+bot use-display 2450.5 101.5 2449.5 minecraft:waxed_copper_door[half=lower,open=false]
+await 5 \[bot\] sound: block.iron_door.open
+wait 0.5
+bot expect entity minecraft:item_display near 2451.5 103 2449.5 within 1.3 count 2
+await 5 \[bot\] expect entity ok minecraft:item_display .*\(2 visible\)
+cmd save-all flush
+await 10 Saved the game
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+wait 2
+bot expect entity minecraft:block_display near 2450.5 101.5 2449.5 within 0.125 state minecraft:waxed_copper_door[open=true] count 2
+await 5 \[bot\] expect entity ok minecraft:block_display .*\(2 visible\)
+bot expect entity minecraft:item_display near 2451.5 103 2449.5 within 1.3 count 2
+await 5 \[bot\] expect entity ok minecraft:item_display .*\(2 visible\)
+cmd tp tester 2451.1 100 2452.5 180 -15
+await 5 \[bot\] teleported to .*2451\.1.*2452\.5
+bot use-display 2450.5 101.5 2449.5 minecraft:waxed_copper_door[half=lower,open=true]
+await 2 \[bot\] sound: block.iron_door.close
+bot expect entity minecraft:item_display near 2451.5 103 2449.5 within 1.3 count 0
+await 5 \[bot\] expect entity ok minecraft:item_display .*\(0 visible\)
+cmd tp tester 2451.5 101 2452.5 180 35
+await 5 \[bot\] teleported to .*2451\.5.*2452\.5
+bot input sneak
+wait 0.5
+bot use 2451 100 2450
+await-cmd 5 Test passed && execute if block 2451 102 2449 create:andesite_door[half=lower,open=false] if block 2451 103 2449 create:andesite_door[half=upper,open=false]
+reject (?i)panicked|trapped|could not save|\[bot\] error
+stop

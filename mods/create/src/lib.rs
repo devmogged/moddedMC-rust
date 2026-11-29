@@ -111,6 +111,7 @@ mod saw_processing;
 mod seat;
 mod shaft_casing;
 mod sliding_door;
+mod sliding_door_visual;
 mod speed_controller;
 mod steam_engine;
 mod steam_whistle;
@@ -1070,6 +1071,7 @@ struct StateIds {
     placards: HashMap<u32, placard::Placard>,
     nixies: HashMap<u32, nixie_tube::Nixie>,
     clipboards: HashMap<u32, clipboard::Clipboard>,
+    sliding_doors: HashMap<u32, sliding_door_visual::StationaryState>,
     crusher_controllers: HashMap<u32, (u8, bool)>,
     by_id: HashMap<u32, KnownState>,
     by_selector: HashMap<String, u32>,
@@ -1245,6 +1247,7 @@ fn states() -> Option<&'static StateIds> {
         logistics_stock::add_states(content, &mut ids);
         logistics_factory::add_states(content, &mut ids);
         clipboard::add_states(content, &mut ids);
+        sliding_door::add_states(content, &mut ids);
         ids.add(content, fluids::item_drain::ID, "", None);
         chute::add_states(content, &mut ids);
         funnel::add_states(content, &mut ids);
@@ -2135,6 +2138,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             kinetics.creative_crates.event(world, states, event);
             kinetics.nixies.event(states, event);
             kinetics.clipboards.event(states, event);
+            kinetics.sliding_doors.event(world, states, event);
             if states.switches.contains_key(&event.state)
                 || states.switches.contains_key(&event.previous)
             {
@@ -2392,6 +2396,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         kinetics.creative_crates.tick(world, states, time);
         kinetics.nixies.tick(world, states);
         kinetics.clipboards.tick(world, states);
+        kinetics.sliding_doors.tick(world, time);
         funnel::pull_from_depots(world, kinetics);
         depot::tick(world, kinetics);
         fan::tick(world, kinetics);

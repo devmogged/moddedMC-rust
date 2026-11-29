@@ -28,7 +28,9 @@ use crate::{
     glue::{self, GlueBox, GlueScan},
     harvester,
     kinetics::{FACES, Kind, Kinetics, Part, face_axis, offset, packed, positive},
-    plough, saw, seat, sliding_door, states, sticker, train_trapdoor,
+    plough, saw, seat, sliding_door,
+    sliding_door_visual::{DoorPose, DoorVisual},
+    states, sticker, train_trapdoor,
     trains::{bogey, controls},
 };
 
@@ -1069,6 +1071,55 @@ pub struct ContraptionDisplays {
     belts: Option<Vec<(Chain, BeltInventory)>>,
     saw_blades: Option<Vec<(usize, saw::SawBlock, ModelDisplay)>>,
     windmill_timing: Option<WindmillDisplayTiming>,
+    door_panels: Option<Vec<MountedDoor>>,
+}
+
+#[derive(Clone, Debug)]
+struct MountedDoor {
+    halves: [usize; 2],
+    pos: Pos,
+    pose: DoorPose,
+    panels: DoorVisual,
+    showing: bool,
+}
+
+impl MountedDoor {
+    fn collect(blocks: &Blocks) -> Vec<Self> {
+        blocks
+            .block_list
+            .iter()
+            .enumerate()
+            .filter_map(|(lower, block)| {
+                let entry = blocks.palette.get(block.palette_index())?;
+                if entry.properties.get("half")? != "lower" {
+                    return None;
+                }
+                let pose = DoorPose::from_entry(entry)?;
+                let [x, y, z] = block.local_pos();
+                let pos = Pos { x, y, z };
+                let upper = blocks.block_list.iter().position(|other| {
+                    other.local_pos() == [x, y + 1, z]
+                        && blocks
+                            .palette
+                            .get(other.palette_index())
+                            .is_some_and(|upper| {
+                                upper.name == entry.name
+                                    && upper
+                                        .properties
+                                        .get("half")
+                                        .is_some_and(|half| half == "upper")
+                            })
+                })?;
+                Some(Self {
+                    halves: [lower, upper],
+                    pos,
+                    pose,
+                    panels: DoorVisual::new(sliding_door::is_open(entry)?),
+                    showing: false,
+                })
+            })
+            .collect()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -1146,7 +1197,15 @@ impl ContraptionDisplays {
                 }
                 if let Some((updates, open)) = blocks.toggle_sliding_door(index) {
                     for (part, state) in updates {
-                        displays.set_state(world, self.blocks[part], state);
+                        if open
+                            || self
+                                .door_panels
+                                .iter()
+                                .flatten()
+                                .all(|door| !door.halves.contains(&part))
+                        {
+                            displays.set_state(world, self.blocks[part], state);
+                        }
                     }
                     if open && let Some(effects) = EFFECTS.get() {
                         effects.play_sound(
@@ -1193,6 +1252,11 @@ impl ContraptionDisplays {
         self.clickable.clear();
         self.frame = None;
         self.windmill_timing = None;
+        if let Some(doors) = self.door_panels.take() {
+            for mut door in doors {
+                door.panels.clear(world);
+            }
+        }
         if let Some(displays) = BLOCK_DISPLAYS.get() {
             for id in self.blocks.drain(..).filter(|&id| id != 0) {
                 displays.remove(world, id);
@@ -1278,6 +1342,74 @@ impl ContraptionDisplays {
         self.render(world, blocks, transform, translation, true, 1);
     }
 
+    pub(crate) fn animate_docked_doors(
+        &mut self,
+        world: World<'_>,
+        blocks: &Blocks,
+        transform: StructureTransform,
+        translation: [f32; 3],
+    ) {
+        if self
+            .door_panels
+            .as_ref()
+            .is_some_and(|doors| !doors.is_empty())
+        {
+            self.show_door_panels(world, blocks, transform, translation, false);
+        }
+    }
+
+    fn show_door_panels(
+        &mut self,
+        world: World<'_>,
+        blocks: &Blocks,
+        transform: StructureTransform,
+        translation: [f32; 3],
+        redraw: bool,
+    ) {
+        let Some(displays) = BLOCK_DISPLAYS.get() else {
+            return;
+        };
+        let door_panels = self
+            .door_panels
+            .get_or_insert_with(|| MountedDoor::collect(blocks));
+        for door in door_panels {
+            let lower = door.halves[0];
+            let entry = &blocks.palette[blocks.block_list[lower].palette_index()];
+            let open = sliding_door::is_open(entry).unwrap_or(false);
+            if !redraw && !door.panels.needs_tick(open) && door.showing == open {
+                continue;
+            }
+            if open || door.panels.needs_tick(false) {
+                door.panels.advance(open);
+                door.panels.show(world, door.pose, door.pos, |shown| {
+                    transform.item_display(shown, translation)
+                });
+                door.showing = true;
+            } else if std::mem::take(&mut door.showing) {
+                door.panels.clear(world);
+                for half in door.halves {
+                    let entry = &blocks.palette[blocks.block_list[half].palette_index()];
+                    if let Some(state) = sliding_door::display_state(entry) {
+                        displays.set_state(world, self.blocks[half], state);
+                    }
+                }
+                if let Some(effects) = EFFECTS.get() {
+                    let local = [door.pos.x, door.pos.y, door.pos.z].map(|n| f64::from(n) + 0.5);
+                    let frame = Frame::rotating(transform.anchor, transform.axis, transform.angle)
+                        .with_offset(translation.map(f64::from));
+                    effects.play_sound(
+                        world,
+                        frame.to_world(local),
+                        "minecraft:block.iron_door.close",
+                        SOUND_BLOCKS,
+                        0.125,
+                        1.0,
+                    );
+                }
+            }
+        }
+    }
+
     fn render(
         &mut self,
         world: World<'_>,
@@ -1351,6 +1483,8 @@ impl ContraptionDisplays {
                 }
             }
         }
+
+        self.show_door_panels(world, blocks, transform, translation, true);
         if !self.clickable.is_empty() {
             self.frame = Some(
                 Frame::rotating(transform.anchor, transform.axis, transform.angle)

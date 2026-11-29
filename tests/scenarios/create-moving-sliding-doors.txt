@@ -54,6 +54,9 @@ await 10 \[bot\] joined as tester
 wait 2
 bot expect entity minecraft:block_display near 2301 102 2300.5 within 1.25 state minecraft:waxed_copper_door[open=true] count 4
 await 5 \[bot\] expect entity ok minecraft:block_display
+bot expect entity minecraft:item_display near 2301 102 2300.5 within 2 count 4
+await 5 \[bot\] expect entity ok minecraft:item_display .*\(4 visible\)
+await-cmd 65 has the following block data: -?(?:[0-2]?[0-9]|3[4-5][0-9])(?:\.[0-9]+)?f$ && data get block 2300 100 2300 Bearing.Angle
 cmd kinetics 2300 99 2300 0
 await 5 create:creative_motor.*Speed=0
 await-cmd 5 Test passed && execute if block 2300 101 2300 create:andesite_door[half=lower,hinge=left,open=true,visible=false] if block 2300 102 2300 create:andesite_door[half=upper,open=true] if block 2301 101 2300 create:andesite_door[half=lower,hinge=right,open=true] if block 2301 102 2300 create:andesite_door[half=upper,open=true]

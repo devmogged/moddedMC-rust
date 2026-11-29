@@ -542,6 +542,12 @@ impl CarriageDisplays {
         self.blocks.apply_clicks(world, &mut carriage.blocks)
     }
 
+    pub(super) fn animate_docked_doors(&mut self, world: World<'_>, carriage: &Carriage) {
+        let (frame, translation) = carriage.transform();
+        self.blocks
+            .animate_docked_doors(world, &carriage.blocks, frame, translation);
+    }
+
     pub(super) fn show(&mut self, world: World<'_>, carriage: &Carriage) {
         let (frame, translation) = carriage.transform();
         self.blocks

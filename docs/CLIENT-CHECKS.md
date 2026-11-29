@@ -260,7 +260,14 @@ Clipboard checklist (pending real-client execution): copy an inverted diode with
 - With the companion, open an Andesite Door. Aim at the part of its outline that extends into the neighboring cell and expect the crosshair to select the original door. Hold a solid block between the camera and the door and expect the nearer hit to win.
 - Make an opposing-hinge pair of Andesite Doors on an upward Mechanical Bearing. Glue the lower halves, start the bearing slowly, and use either half. Expect all four halves to open. Restart while it turns and expect the same open state. Stop the bearing and expect both doors to return with their open state and original hinges.
 - Mount a closed Andesite Door on an east-facing Mechanical Bearing, rotate it through a quarter turn, and stop the bearing. Expect both halves to break and one door item to drop. Save and rejoin before collecting it. Expect the one drop to remain and the halves to stay gone.
-- Stand at the edge of an open Train Door and walk into its neighboring cell. Expect the extended collision to follow the door. The animated panels and station control checks will follow those implementations. [Issue #66](https://github.com/devmogged/moddedMC-rust/issues/66)
+- Stand at the edge of an open Train Door and walk into its neighboring cell. Expect the extended collision to follow the door. Station control checks will follow that implementation. [Issue #66](https://github.com/devmogged/moddedMC-rust/issues/66)
+
+## Create sliding and folding door panels
+
+- Place all five doors with both hinge directions and check them from both sides. Expect Andesite and Copper to fold in two hinged panels, and Brass, Framed Glass and Train to slide toward their hinges. Watch a door close, then reopen it during travel. Expect the panels to reverse from their current position and the closed block model to appear when the doors settle.
+- Power opposite-hinge pairs at either height. Expect both doors to move together with no gap between the upper and lower sections. Open the doors, leave tracking range and return after a restart. Expect one set of visible panels per doorway without a second static model.
+- Assemble a train with an Andesite Door. Open and close it while docked. Expect the travel to take about as long as a stationary door, with one closing sound. Restart while it is open and expect the panels to return at the open position.
+- Open a folding pair on a slowly rotating Mechanical Bearing. Expect the panels to move with the bearing, including while closing. Restart while the doors are open, stop the bearing upright, and expect the open panel positions to survive disassembly. [Issue #66](https://github.com/devmogged/moddedMC-rust/issues/66)
 
 ## Create: New Age wiring and street lights
 

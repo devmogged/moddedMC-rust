@@ -371,6 +371,10 @@ impl TrainRuntime {
                         display.clear(world);
                     }
                 }
+            } else if let Some(shown) = self.shown.get_mut(&train.id) {
+                for (carriage, display) in train.carriages.iter().zip(shown) {
+                    display.animate_docked_doors(world, carriage);
+                }
             }
             if moving
                 && let Some(driver) = self.drivers.get(&train.id)

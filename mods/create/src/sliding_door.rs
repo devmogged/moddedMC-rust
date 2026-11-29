@@ -6,7 +6,13 @@ use moddedmc_api::{
     content::{Block, BlockMaterial, CollisionBox, Content, ShapeBox, State},
 };
 
-use crate::{collider::Collider, contraption::PaletteEntry, kinetics::offset};
+use crate::{
+    StateIds,
+    collider::Collider,
+    contraption::PaletteEntry,
+    kinetics::offset,
+    sliding_door_visual::{DoorPose, StationaryState},
+};
 
 struct Family {
     path: &'static str,
@@ -53,6 +59,76 @@ const DOORS: [Family; 5] = [
         folds: false,
     },
 ];
+
+#[derive(Clone, Copy)]
+struct Variant {
+    direction: usize,
+    right: bool,
+    upper: bool,
+    open: bool,
+    powered: bool,
+    visible: bool,
+}
+
+impl Variant {
+    fn at(index: usize) -> Self {
+        Self {
+            direction: index / 32,
+            right: index & 16 != 0,
+            upper: index & 8 != 0,
+            open: index & 4 != 0,
+            powered: index & 2 != 0,
+            visible: index & 1 == 0,
+        }
+    }
+
+    fn physical(self) -> String {
+        let facing = ["north", "east", "south", "west"][self.direction];
+        let half = if self.upper { "upper" } else { "lower" };
+        let hinge = if self.right { "right" } else { "left" };
+        format!(
+            "facing={facing},half={half},hinge={hinge},open={},powered={}",
+            self.open, self.powered
+        )
+    }
+
+    fn properties(self, physical: &str) -> String {
+        format!("{physical},visible={}", self.visible)
+    }
+
+    fn special_model(self) -> bool {
+        self.open || !self.visible
+    }
+}
+
+pub(crate) fn visual_model(id: &str) -> Option<(&'static str, bool)> {
+    let family = family(id)?;
+    Some((family.path, family.folds))
+}
+
+pub(crate) fn add_states(content: Content, states: &mut StateIds) {
+    for family in &DOORS {
+        let block = format!("create:{}", family.path);
+        for state in (0..128).map(Variant::at).filter(|state| !state.upper) {
+            let props = state.properties(&state.physical());
+            if let Some(id) = content.state(&format!("{block}[{props}]")) {
+                states.sliding_doors.insert(
+                    id,
+                    StationaryState {
+                        pose: DoorPose::new(
+                            family.path,
+                            family.folds,
+                            state.direction,
+                            state.right,
+                        ),
+                        open: state.open,
+                        special_model: state.special_model(),
+                    },
+                );
+            }
+        }
+    }
+}
 
 fn family(id: &str) -> Option<&'static Family> {
     let path = id.strip_prefix("create:")?;
@@ -176,29 +252,20 @@ pub fn register(
         let path = family.path;
         let id = format!("create:{path}");
         let variants = std::array::from_fn::<_, 128, _>(|index| {
-            let direction = index / 32;
-            let facing = ["north", "east", "south", "west"][direction];
-            let right = index & 16 != 0;
-            let upper = index & 8 != 0;
-            let open = index & 4 != 0;
-            let powered = index & 2 != 0;
-            let visible = index & 1 == 0;
-            let half = if upper { "upper" } else { "lower" };
-            let hinge = if right { "right" } else { "left" };
-            let model_half = if upper { "top" } else { "bottom" };
-            let rotation = ((direction as i16 + 3) * 90
-                + if open || !visible {
-                    if right { 270 } else { 90 }
-                } else {
-                    0
-                })
-                % 360;
-            let physical =
-                format!("facing={facing},half={half},hinge={hinge},open={open},powered={powered}");
-            let props = format!("{physical},visible={visible}");
+            let state = Variant::at(index);
+            let physical = state.physical();
+            let props = state.properties(&physical);
             let physical = format!("minecraft:iron_door[{physical}]");
-            let model = format!("create:block/{path}/block_{model_half}");
-            let shape = (open || !visible).then(|| opened_shape(direction, right, family.folds));
+            let model_half = if state.upper { "top" } else { "bottom" };
+            let model = if state.special_model() {
+                "moddedmc:block/empty".to_owned()
+            } else {
+                format!("create:block/{path}/block_{model_half}")
+            };
+            let rotation = ((state.direction as i16 + 3) * 90) % 360;
+            let shape = state
+                .special_model()
+                .then(|| opened_shape(state.direction, state.right, family.folds));
             (props, physical, model, rotation, shape)
         });
         let states = variants
