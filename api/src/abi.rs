@@ -533,6 +533,7 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, action_bar), 136);
         assert_eq!(offset_of!(InteractionV1, on_use_mob), 144);
         assert_eq!(offset_of!(InteractionV1, on_brewed_potion), 200);
+        assert_eq!(offset_of!(InteractionV1, on_pre_use_on_block), 208);
         assert_eq!(size_of::<ShapeBox>(), 12);
 
         assert_eq!(offset_of!(CommandNode, name), 0);
@@ -1509,6 +1510,9 @@ pub struct InteractionV1 {
         unsafe extern "C" fn(stack: StackRef, data: Str, dimension: Str, pos: Pos) -> bool,
     /// Observe the stack a player takes from a brewing stand bottle slot.
     pub on_brewed_potion: unsafe extern "C" fn(reg: Reg, callback: BrewedPotionFn) -> i32,
+    /// One callback per mod for its content items, before the clicked block's interaction.
+    /// PASS leaves normal block and item dispatch intact.
+    pub on_pre_use_on_block: unsafe extern "C" fn(reg: Reg, callback: UseOnBlockFn) -> i32,
 }
 
 /// The item identifier and saved stack NBT are borrowed for the callback.

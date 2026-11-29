@@ -127,6 +127,7 @@ pub type Use = fn(&mut UseOnBlock<'_>) -> UseResult;
 static TABLE: OnceLock<InterfacePrefix<abi::InteractionV1>> = OnceLock::new();
 static USE: OnceLock<Use> = OnceLock::new();
 static VANILLA_USE: OnceLock<Use> = OnceLock::new();
+static PRE_USE: OnceLock<Use> = OnceLock::new();
 
 pub fn require() -> Result<Interaction, InterfaceUnavailable> {
     // SAFETY: this is the published table type for moddedmc:interaction v1; appended fields are
@@ -162,6 +163,7 @@ pub enum InteractionExtension {
     Exhaustion,
     HeldTracker,
     BrewedPotion,
+    PreBlockUse,
 }
 
 /// Vanilla Item.use, with the held stack and the look reported by this action.
@@ -797,6 +799,10 @@ impl Interaction {
                 std::mem::offset_of!(abi::InteractionV1, on_brewed_potion),
                 "moddedmc:interaction.brewed_potion",
             ),
+            InteractionExtension::PreBlockUse => (
+                std::mem::offset_of!(abi::InteractionV1, on_pre_use_on_block),
+                "moddedmc:interaction.pre_block_use",
+            ),
             InteractionExtension::ImmediateItemUse => (
                 std::mem::offset_of!(abi::InteractionV1, on_use_item),
                 "moddedmc:interaction.use_item",
@@ -990,6 +996,24 @@ impl Interaction {
         })
     }
 
+    /// Intercept a content item's click before the block handles it.
+    /// PASS proceeds through the ordinary block and item dispatch. A handled result ends it.
+    pub fn on_pre_use_on_block(
+        self,
+        reg: &mut Registry<'_>,
+        callback: Use,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::PreBlockUse)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        if PRE_USE.set(callback).is_err() {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: the extension was required, registration is live and the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_pre_use_on_block).read())(reg.reg, pre_use_on_block)
+        })
+    }
+
     /// Intercept vanilla `Item.useOn`. Needs `InteractionExtension::VanillaItemUse`.
     pub fn on_vanilla_use_on_block(
         self,
@@ -1029,6 +1053,16 @@ unsafe extern "C" fn vanilla_use_on_block(
 ) -> i32 {
     // SAFETY: this trampoline forwards unmodified values from the host.
     unsafe { dispatch_use(VANILLA_USE.get(), world, player, stack, context) }
+}
+
+unsafe extern "C" fn pre_use_on_block(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    context: *const abi::UseOnBlock,
+) -> i32 {
+    // SAFETY: this trampoline forwards unmodified values from the host.
+    unsafe { dispatch_use(PRE_USE.get(), world, player, stack, context) }
 }
 
 unsafe fn dispatch_use(
@@ -1203,5 +1237,22 @@ mod tests {
             Err(RegistrationError::InvalidDefinition)
         );
         assert!(VANILLA_USE.get().is_none());
+    }
+
+    #[test]
+    fn previous_interaction_table_rejects_pre_block_registration() {
+        let interaction = Interaction(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::InteractionV1, on_pre_use_on_block),
+        });
+        let mut reg = Registry {
+            reg: std::ptr::null_mut(),
+            _call: PhantomData,
+        };
+        assert_eq!(
+            interaction.on_pre_use_on_block(&mut reg, |_| UseResult::Pass),
+            Err(RegistrationError::InvalidDefinition)
+        );
+        assert!(PRE_USE.get().is_none());
     }
 }
