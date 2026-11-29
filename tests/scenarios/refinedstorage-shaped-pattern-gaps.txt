@@ -1,6 +1,6 @@
 # A true shaped recipe with holes: three oak planks across the first row and
-# two sticks in the middle column. Ghost-cell selection and empty-hand skip
-# preserve blanks; Pattern encoding and queued crafting yield the *real*
+# two sticks in the middle column. Clicking held stacks onto ghost cells
+# leaves blanks; Pattern encoding and queued crafting yield the *real*
 # wooden pickaxe without consuming any item outside the digital inventory.
 mods target\mods\refinedstorage.mmc
 start
@@ -42,45 +42,42 @@ await Replaced a slot on tester
 bot use 1025 100 1024
 wait 0.5
 expect Stored 2 items
-# Enter the actual 3x3 shaped recipe with empty slots 3,5,6,8.
+# Enter the actual 3x3 shaped recipe with empty slots 3,5,6,8 by clicking held
+# stacks onto the ghost matrix (menu slots 36-44); hotbar slots start at 81.
 cmd item replace entity tester hotbar.0 with minecraft:oak_planks 1
 await Replaced a slot on tester
-bot input sneak
-wait 0.5
-bot use 1026 100 1026
-wait 0.2
-bot use 1026 100 1026
-wait 0.2
-bot use 1026 100 1026
-wait 0.2
-cmd item replace entity tester hotbar.0 with minecraft:air
+cmd item replace entity tester hotbar.1 with minecraft:stick 1
 await Replaced a slot on tester
 bot use 1026 100 1026
 wait 0.5
-expect Crafting grid skipped one empty ghost cell
-cmd item replace entity tester hotbar.0 with minecraft:stick 1
-await Replaced a slot on tester
-bot use 1026 100 1026
-wait 0.2
-cmd item replace entity tester hotbar.0 with minecraft:air
-await Replaced a slot on tester
-bot use 1026 100 1026
-wait 0.2
-bot use 1026 100 1026
-wait 0.2
-cmd item replace entity tester hotbar.0 with minecraft:stick 1
-await Replaced a slot on tester
-bot use 1026 100 1026
-wait 0.2
-cmd item replace entity tester hotbar.0 with minecraft:air
-await Replaced a slot on tester
-bot use 1026 100 1026
-wait 0.2
-bot input none
-bot use 1026 100 1026
+bot inventory-click 81 left
+wait 0.3
+bot inventory-click 36 left
+wait 0.3
+bot expect cursor minecraft:oak_planks 1
+bot inventory-click 37 left
+wait 0.3
+bot inventory-click 38 left
+wait 0.3
+bot inventory-click 81 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 40 left
+wait 0.3
+bot inventory-click 43 left
+wait 0.3
+bot inventory-click 82 left
 wait 0.5
+bot expect slot 36 minecraft:oak_planks 1
+bot expect slot 39 minecraft:air 0
+bot expect slot 43 minecraft:stick 1
+bot expect slot 81 minecraft:oak_planks 1
+bot expect slot 82 minecraft:stick 1
 bot expect slot 49 minecraft:wooden_pickaxe 1
 bot inventory-close
+cmd item replace entity tester hotbar.1 with minecraft:air
+await Replaced a slot on tester
 cmd item replace entity tester hotbar.0 with refinedstorage:pattern 1
 await Replaced a slot on tester
 bot use 1026 100 1026

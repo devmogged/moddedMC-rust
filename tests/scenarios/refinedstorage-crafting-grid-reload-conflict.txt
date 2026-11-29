@@ -42,14 +42,22 @@ await Replaced a slot on tester
 bot use 1026 100 1026
 wait 0.5
 expect Stored 1 items
-cmd item replace entity tester hotbar.0 with minecraft:stone 1
+cmd item replace entity tester hotbar.1 with minecraft:stone 1
 await Replaced a slot on tester
-bot input sneak
-wait 0.5
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
 bot use 1026 100 1026
 wait 0.5
-expect Crafting ghost ingredient recorded
-bot input none
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 36 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot expect slot 36 minecraft:stone 1
+bot inventory-close
+cmd item replace entity tester hotbar.1 with minecraft:air
+await Replaced a slot on tester
 cmd item replace entity tester hotbar.0 with minecraft:air
 await Replaced a slot on tester
 bot use 1026 100 1026
@@ -63,7 +71,7 @@ wait 0.5
 bot expect slot 49 minecraft:emerald 1
 cmd datapack disable "file/conflicts"
 wait 2
-expect Disabled datapack 'conflicts'
+expect Disabling data pack \[file/conflicts\]
 # The selected recipe disappeared. Resolve the live vanilla recipe, consume
 # one stone exactly once and store the vanilla button in the digital disk.
 bot inventory-click 49 left

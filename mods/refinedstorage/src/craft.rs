@@ -92,38 +92,21 @@ impl RecipeSelection {
 }
 
 impl Pattern {
-    pub fn add(&mut self, item: &Stack) -> bool {
-        if self.cursor >= self.slots.len() {
-            return false;
-        }
-        let Some(raw) = item.with_count(1) else {
+    /// Source ghost-slot click: a held stack writes a one-item copy, an empty hand clears.
+    pub fn set(&mut self, index: usize, item: Option<&Stack>) -> bool {
+        let ghost = match item {
+            None => None,
+            Some(item) => match item.with_count(1).and_then(|raw| Stack::parse(&raw)) {
+                Some(ghost) => Some(ghost),
+                None => return false,
+            },
+        };
+        let Some(cell) = self.slots.get_mut(index) else {
             return false;
         };
-        let Some(ghost) = Stack::parse(&raw) else {
-            return false;
-        };
-        self.slots[self.cursor] = Some(ghost);
+        *cell = ghost;
         self.selection = None;
-        self.cursor += 1;
-        true
-    }
-    /// Select any crafting cell in the stock menu. The next sneak-held use
-    /// writes that exact cell, so shaped recipes can have holes and offsets.
-    pub fn select(&mut self, index: usize) -> bool {
-        if index >= self.slots.len() {
-            return false;
-        }
-        self.cursor = index;
-        true
-    }
-    /// Empty-hand sneak-use advances past an intentionally blank cell.
-    pub fn skip(&mut self) -> bool {
-        if self.cursor >= self.slots.len() {
-            return false;
-        }
-        self.slots[self.cursor] = None;
-        self.selection = None;
-        self.cursor += 1;
+        self.cursor = index + 1;
         true
     }
     pub fn clear(&mut self) {
@@ -312,10 +295,10 @@ mod tests {
     fn nine_ghost_ingredients_round_trip_and_clear() {
         let mut pattern = Pattern::default();
         let diamond = item("minecraft:diamond");
-        for _ in 0..9 {
-            assert!(pattern.add(&diamond));
+        for index in 0..9 {
+            assert!(pattern.set(index, Some(&diamond)));
         }
-        assert!(!pattern.add(&diamond));
+        assert!(!pattern.set(9, Some(&diamond)));
         assert_eq!(pattern.grid().len(), 9);
         let mut nbt = Compound::from([("foreign".into(), Value::Byte(7))]);
         pattern.encode(&mut nbt).unwrap();
@@ -333,25 +316,15 @@ mod tests {
         let plank = item("minecraft:oak_planks");
         let stick = item("minecraft:stick");
         let mut pattern = Pattern::default();
-        for _ in 0..3 {
-            assert!(pattern.add(&plank));
+        for index in 0..3 {
+            assert!(pattern.set(index, Some(&plank)));
         }
-        assert!(pattern.skip());
-        assert!(pattern.add(&stick));
-        assert!(pattern.skip());
-        assert!(pattern.skip());
-        assert!(pattern.add(&stick));
-        assert!(pattern.skip());
-        assert_eq!(pattern.cursor, 9);
-        assert_eq!(pattern.slots[0].as_ref().unwrap().id, plank.id);
-        assert_eq!(pattern.slots[4].as_ref().unwrap().id, stick.id);
-        assert!(pattern.slots[3].is_none());
-        assert!(pattern.slots[5].is_none());
+        assert!(pattern.set(4, Some(&stick)));
+        assert!(pattern.set(7, Some(&stick)));
+        assert!(pattern.set(8, Some(&plank)));
+        assert!(pattern.set(8, None));
         assert!(pattern.slots[8].is_none());
-        assert!(!pattern.skip());
-        assert!(pattern.select(8));
-        assert!(pattern.add(&plank));
-        assert!(!pattern.select(9));
+        assert!(pattern.set(8, Some(&plank)));
         let mut nbt = Compound::new();
         pattern.encode(&mut nbt).unwrap();
         let persisted: Compound = fastnbt::from_bytes(&fastnbt::to_bytes(&nbt).unwrap()).unwrap();
@@ -365,9 +338,8 @@ mod tests {
     fn effective_remainders_are_resolved_per_cell_and_keep_components_and_counts() {
         let bucket = item("minecraft:milk_bucket");
         let mut pattern = Pattern::default();
-        assert!(pattern.add(&bucket));
-        assert!(pattern.select(4));
-        assert!(pattern.add(&bucket));
+        assert!(pattern.set(0, Some(&bucket)));
+        assert!(pattern.set(4, Some(&bucket)));
 
         let outputs = pattern
             .remainders(|ingredient| {

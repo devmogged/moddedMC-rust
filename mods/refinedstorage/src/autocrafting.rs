@@ -386,8 +386,8 @@ mod tests {
     }
     fn recipe() -> RecipePattern {
         let mut grid = Pattern::default();
-        for _ in 0..9 {
-            assert!(grid.add(&item("minecraft:diamond")));
+        for index in 0..9 {
+            assert!(grid.set(index, Some(&item("minecraft:diamond"))));
         }
         RecipePattern::from_live(
             grid,

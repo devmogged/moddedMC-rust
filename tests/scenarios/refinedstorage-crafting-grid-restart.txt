@@ -34,29 +34,46 @@ bot use 1026 100 1026
 wait 1
 expect Stored 9 items
 # Nine actual held-item sneak clicks configure the ghost pattern only.
-cmd item replace entity tester hotbar.0 with minecraft:diamond 1
+cmd item replace entity tester hotbar.1 with minecraft:diamond 1
 await Replaced a slot on tester
-bot input sneak
-wait 0.5
-bot use 1026 100 1026
-wait 0.2
-bot use 1026 100 1026
-wait 0.2
-bot use 1026 100 1026
-wait 0.2
-bot use 1026 100 1026
-wait 0.2
-bot use 1026 100 1026
-wait 0.2
-bot use 1026 100 1026
-wait 0.2
-bot use 1026 100 1026
-wait 0.2
-bot use 1026 100 1026
-wait 0.2
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
 bot use 1026 100 1026
 wait 0.5
-bot input none
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 36 left
+wait 0.3
+bot inventory-click 37 left
+wait 0.3
+bot inventory-click 38 left
+wait 0.3
+bot inventory-click 39 left
+wait 0.3
+bot inventory-click 40 left
+wait 0.3
+bot inventory-click 41 left
+wait 0.3
+bot inventory-click 42 left
+wait 0.3
+bot inventory-click 43 left
+wait 0.3
+bot inventory-click 44 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot expect slot 36 minecraft:diamond 1
+bot expect slot 37 minecraft:diamond 1
+bot expect slot 38 minecraft:diamond 1
+bot expect slot 39 minecraft:diamond 1
+bot expect slot 40 minecraft:diamond 1
+bot expect slot 41 minecraft:diamond 1
+bot expect slot 42 minecraft:diamond 1
+bot expect slot 43 minecraft:diamond 1
+bot expect slot 44 minecraft:diamond 1
+bot inventory-close
+cmd item replace entity tester hotbar.1 with minecraft:air
+await Replaced a slot on tester
 cmd item replace entity tester hotbar.0 with minecraft:air
 await Replaced a slot on tester
 bot use 1026 100 1026
@@ -85,7 +102,7 @@ bot expect slot 0 minecraft:diamond_block 1
 bot expect slot 49 minecraft:diamond_block 1
 bot inventory-click 49 left
 wait 1
-expect No single disk can atomically craft this recipe
+expect No single disk or Storage Block can atomically craft this recipe
 reject (?i)panicked|\[bot\] error:
 bot inventory-close
 bot quit

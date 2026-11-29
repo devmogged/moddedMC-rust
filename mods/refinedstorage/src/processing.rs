@@ -250,9 +250,6 @@ impl CraftingPatternItem {
 pub struct Editor {
     pub enabled: bool,
     pub pattern: ProcessingPattern,
-    pub input_cursor: usize,
-    pub output_cursor: usize,
-    pub editing_outputs: bool,
     pub processing: bool,
 }
 
@@ -261,9 +258,6 @@ impl Default for Editor {
         Self {
             enabled: false,
             pattern: ProcessingPattern::default(),
-            input_cursor: 0,
-            output_cursor: 0,
-            editing_outputs: false,
             processing: true,
         }
     }
@@ -277,40 +271,25 @@ impl Editor {
             CraftingPatternItem(self.pattern.clone()).item_data()
         }
     }
-    pub fn select_input(&mut self, index: usize) -> bool {
-        if index >= SLOTS {
-            return false;
-        }
-        self.input_cursor = index;
-        true
-    }
-    pub fn select_output(&mut self, index: usize) -> bool {
-        if index >= SLOTS {
-            return false;
-        }
-        self.output_cursor = index;
-        true
-    }
-    pub fn assign(&mut self, item: &Stack) -> bool {
-        if item.id == "refinedstorage:pattern" || item.count == 0 {
-            return false;
-        }
-        let Some(raw) = item.with_count(item.count) else {
-            return false;
+    /// Source ghost-slot click: a held stack is copied with its count, an empty hand clears.
+    pub fn set(&mut self, output: bool, index: usize, item: Option<&Stack>) -> bool {
+        let item = match item {
+            None => None,
+            Some(item) if item.id == "refinedstorage:pattern" || item.count == 0 => return false,
+            Some(item) => match item.with_count(item.count).and_then(|raw| Stack::parse(&raw)) {
+                Some(item) => Some(item),
+                None => return false,
+            },
         };
-        let Some(item) = Stack::parse(&raw) else {
-            return false;
-        };
-        if self.output_cursor >= SLOTS || self.input_cursor >= SLOTS {
-            return false;
-        }
-        // Source Pattern Grid configures the input and output matrices separately.
-        // The selected side is stored in `editing_outputs` by the UI state below.
-        if self.editing_outputs {
-            self.pattern.outputs[self.output_cursor] = Some(item);
+        let slots = if output {
+            &mut self.pattern.outputs
         } else {
-            self.pattern.inputs[self.input_cursor] = Some(item);
-        }
+            &mut self.pattern.inputs
+        };
+        let Some(cell) = slots.get_mut(index) else {
+            return false;
+        };
+        *cell = item;
         true
     }
     pub fn clear_inputs(&mut self) {
@@ -324,12 +303,6 @@ impl Editor {
     }
     pub fn toggle_processing(&mut self) {
         self.processing = !self.processing;
-    }
-    pub fn toggle_side(&mut self) {
-        self.editing_outputs = !self.editing_outputs;
-    }
-    pub fn editing_outputs(&self) -> bool {
-        self.editing_outputs
     }
     fn encode_slots(slots: &[Option<Stack>; SLOTS]) -> Option<Value> {
         Some(Value::List(
@@ -367,9 +340,6 @@ impl Editor {
         slots.try_into().ok()
     }
     pub fn encode(&self, root: &mut Compound) -> Option<()> {
-        if self.input_cursor >= SLOTS || self.output_cursor >= SLOTS {
-            return None;
-        }
         root.insert(
             EDITOR_KEY.into(),
             Value::Compound(Compound::from([
@@ -377,12 +347,6 @@ impl Editor {
                 ("enabled".into(), Value::Byte(i8::from(self.enabled))),
                 ("exact".into(), Value::Byte(i8::from(self.pattern.exact))),
                 ("processing".into(), Value::Byte(i8::from(self.processing))),
-                (
-                    "editingOutputs".into(),
-                    Value::Byte(i8::from(self.editing_outputs)),
-                ),
-                ("inputCursor".into(), Value::Int(self.input_cursor as i32)),
-                ("outputCursor".into(), Value::Int(self.output_cursor as i32)),
                 ("inputs".into(), Self::encode_slots(&self.pattern.inputs)?),
                 ("outputs".into(), Self::encode_slots(&self.pattern.outputs)?),
             ])),
@@ -403,10 +367,6 @@ impl Editor {
             Some(Value::Byte(value)) => Some(*value != 0),
             _ => None,
         };
-        let cursor = |key| match saved.get(key) {
-            Some(Value::Int(value)) => usize::try_from(*value).ok().filter(|index| *index < SLOTS),
-            _ => None,
-        };
         Some(Self {
             enabled: flag("enabled")?,
             pattern: ProcessingPattern {
@@ -415,9 +375,6 @@ impl Editor {
                 exact: flag("exact")?,
             },
             processing: flag("processing")?,
-            input_cursor: cursor("inputCursor")?,
-            output_cursor: cursor("outputCursor")?,
-            editing_outputs: flag("editingOutputs")?,
         })
     }
 }
@@ -541,11 +498,8 @@ mod tests {
     fn pattern_grid_editor_persists_selected_input_output_and_exact_mode() {
         let mut editor = Editor::default();
         editor.enabled = true;
-        editor.select_input(2);
-        assert!(editor.assign(&item("minecraft:iron_ingot", 4, 0)));
-        editor.toggle_side();
-        editor.select_output(5);
-        assert!(editor.assign(&item("minecraft:iron_block", 2, 0)));
+        assert!(editor.set(false, 2, Some(&item("minecraft:iron_ingot", 4, 0))));
+        assert!(editor.set(true, 5, Some(&item("minecraft:iron_block", 2, 0))));
         editor.toggle_exact();
         let mut root = Compound::from([("foreign".into(), Value::Int(55))]);
         editor.encode(&mut root).unwrap();
@@ -555,9 +509,6 @@ mod tests {
         assert!(restored.enabled);
         assert!(restored.processing);
         assert!(restored.pattern.exact);
-        assert_eq!(restored.input_cursor, 2);
-        assert_eq!(restored.output_cursor, 5);
-        assert!(restored.editing_outputs());
         assert_eq!(restored.pattern.inputs[2].as_ref().unwrap().count, 4);
         assert_eq!(restored.pattern.outputs[5].as_ref().unwrap().count, 2);
         let crafting_item =

@@ -23,7 +23,7 @@ use moddedmc_api::{
         self, BlockUseResult, Interaction, InteractionExtension, PlayerWillDestroy, UseBlock,
         UseItem, UseResult,
     },
-    inventory_menu::{self, Access, Action, ActionSlots, Actions, Control, MenuKind},
+    inventory_menu::{self, Access, Action, ActionSlots, Actions, Control, Cursor, MenuKind},
     items::{self, Item, Items},
     stacks::{self, ItemStacks},
 };
@@ -69,7 +69,6 @@ const PROCESSING_CLEAR_INPUTS: u64 = 1340;
 const PROCESSING_CLEAR_OUTPUTS: u64 = 1341;
 const PROCESSING_TOGGLE_MODE: u64 = 1342;
 const PROCESSING_TOGGLE_EXACT: u64 = 1343;
-const PROCESSING_TOGGLE_SIDE: u64 = 1344;
 const PROCESSING_TOGGLE_PROCESSING: u64 = 1345;
 const CRAFTER_MANAGER_SIZE: u64 = 1400;
 const CRAFTER_MANAGER_SEARCH: u64 = 1401;
@@ -85,6 +84,7 @@ struct Runtime {
     transfers: Transfers,
     crafting: Crafting,
     menus: Actions,
+    cursor: Cursor,
     stacks: ItemStacks,
     kind: MenuKind,
 }
@@ -108,6 +108,7 @@ struct Early {
     crafting: Crafting,
     interaction: Interaction,
     menus: Actions,
+    cursor: Cursor,
     stacks: ItemStacks,
     items: Items,
 }
@@ -149,6 +150,7 @@ impl Mod for RefinedStorage {
             crafting: crafting::require()?,
             interaction,
             menus: inventory_menu::require_actions()?,
+            cursor: inventory_menu::require_cursor()?,
             stacks: stacks::require()?,
             items: items::require()?,
         });
@@ -316,6 +318,7 @@ impl Mod for RefinedStorage {
                 transfers: early.transfers,
                 crafting: early.crafting,
                 menus: early.menus,
+                cursor: early.cursor,
                 stacks: early.stacks,
                 kind,
             })
@@ -965,11 +968,6 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: b
                 } else {
                     "minecraft:book"
                 });
-                slots[50] = indicator(if editor.editing_outputs() {
-                    "minecraft:chest"
-                } else {
-                    "minecraft:hopper"
-                });
                 slots[51] = indicator(if editor.processing {
                     "minecraft:blast_furnace"
                 } else {
@@ -993,16 +991,12 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: b
                         tag: PROCESSING_TOGGLE_EXACT,
                     },
                     Control {
-                        slot: 50,
-                        tag: PROCESSING_TOGGLE_SIDE,
-                    },
-                    Control {
                         slot: 51,
                         tag: PROCESSING_TOGGLE_PROCESSING,
                     },
                 ]);
                 format!(
-                    "{} Pattern - {} input / {} output / {}",
+                    "{} Pattern - {} input / {} output",
                     if editor.processing {
                         "Processing"
                     } else {
@@ -1010,11 +1004,6 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: b
                     },
                     editor.pattern.inputs.iter().flatten().count(),
                     editor.pattern.outputs.iter().flatten().count(),
-                    if editor.editing_outputs() {
-                        "Editing outputs"
-                    } else {
-                        "Editing inputs"
-                    },
                 )
             } else if matches!(role, Role::CraftingGrid | Role::PatternGrid) {
                 let Some(pattern) = craft::load(world, site) else {
@@ -1115,8 +1104,29 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: b
         if let Ok(mut sessions) = SESSIONS.lock() {
             sessions.remove(&id);
         }
+        return false;
     }
-    opened
+    // Source ghost slots copy a held stack on click; the stock menu only fires on an empty cursor.
+    let ghost_slots = controls
+        .iter()
+        .filter(|control| {
+            (PATTERN_SELECT..PATTERN_SELECT + 9).contains(&control.tag)
+                || (PROCESSING_INPUT_SELECT..PROCESSING_OUTPUT_SELECT + 9).contains(&control.tag)
+        })
+        .fold(0u64, |mask, control| mask | 1 << control.slot);
+    if ghost_slots != 0 && !api.cursor.accept(player, api.kind, id, ghost_slots) {
+        moddedmc_api::error("refinedstorage: grid ghost slots could not accept cursor clicks");
+    }
+    true
+}
+
+/// The held stack for a ghost-slot click: None without an open view, Some(None) when empty-handed.
+fn cursor_ghost(api: &Runtime, ctx: &Action<'_>) -> Option<Option<Stack>> {
+    let raw = api.cursor.get(&ctx.player, api.kind, ctx.inventory)?;
+    if raw.is_empty() {
+        return Some(None);
+    }
+    Stack::parse(&raw).map(Some)
 }
 
 fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
@@ -1270,32 +1280,6 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     }
                     return BlockUseResult::Success;
                 }
-                if matches!(role, Role::CraftingGrid | Role::PatternGrid) && ctx.sneaking {
-                    if role == Role::PatternGrid
-                        && processing::load_editor(ctx.world, ctx.position)
-                            .is_some_and(|editor| editor.enabled)
-                    {
-                        let assigned =
-                            processing::update_editor(ctx.world, ctx.position, |editor| {
-                                editor.assign(&item).then_some(())
-                            })
-                            .is_some();
-                        ctx.action_bar(if assigned {
-                            "Processing Pattern ingredient/output recorded"
-                        } else {
-                            "Processing Pattern slot unavailable"
-                        });
-                        return BlockUseResult::Success;
-                    }
-                    let updated =
-                        craft::update(ctx.world, ctx.position, |pattern| pattern.add(&item));
-                    ctx.action_bar(if updated {
-                        "Crafting ghost ingredient recorded"
-                    } else {
-                        "Crafting grid full or unavailable; clear its pattern menu"
-                    });
-                    return BlockUseResult::Success;
-                }
                 if role == Role::PatternGrid {
                     return BlockUseResult::TryEmptyHand;
                 }
@@ -1342,31 +1326,6 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             }
             if ctx.with_item {
                 return BlockUseResult::TryEmptyHand;
-            }
-            if matches!(role, Role::CraftingGrid | Role::PatternGrid) && ctx.sneaking {
-                if role == Role::PatternGrid
-                    && processing::load_editor(ctx.world, ctx.position)
-                        .is_some_and(|editor| editor.enabled)
-                {
-                    let changed = processing::update_editor(ctx.world, ctx.position, |editor| {
-                        editor.toggle_side();
-                        Some(())
-                    })
-                    .is_some();
-                    ctx.action_bar(if changed {
-                        "Processing Pattern input/output side toggled"
-                    } else {
-                        "Processing Pattern editor unavailable"
-                    });
-                    return BlockUseResult::Success;
-                }
-                let updated = craft::update(ctx.world, ctx.position, |pattern| pattern.skip());
-                ctx.action_bar(if updated {
-                    "Crafting grid skipped one empty ghost cell"
-                } else {
-                    "Crafting grid already at final cell"
-                });
-                return BlockUseResult::Success;
             }
             if !show(&player, ctx.world, ctx.position, 0, false) {
                 ctx.action_bar("Grid unavailable: exactly one controller is required");
@@ -2016,13 +1975,6 @@ fn action(ctx: Action<'_>) {
                         })
                         .is_some()
                     }
-                    PROCESSING_TOGGLE_SIDE => {
-                        processing::update_editor(ctx.world, session.site, |editor| {
-                            editor.toggle_side();
-                            Some(())
-                        })
-                        .is_some()
-                    }
                     PROCESSING_TOGGLE_PROCESSING => {
                         processing::update_editor(ctx.world, session.site, |editor| {
                             editor.toggle_processing();
@@ -2044,25 +1996,22 @@ fn action(ctx: Action<'_>) {
                         })
                         .is_some()
                     }
-                    tag if (PROCESSING_INPUT_SELECT..PROCESSING_INPUT_SELECT + 9)
+                    tag if (PROCESSING_INPUT_SELECT..PROCESSING_OUTPUT_SELECT + 9)
                         .contains(&tag) =>
                     {
-                        processing::update_editor(ctx.world, session.site, |editor| {
-                            editor
-                                .select_input((tag - PROCESSING_INPUT_SELECT) as usize)
-                                .then_some(())
+                        let output = tag >= PROCESSING_OUTPUT_SELECT;
+                        let index = (tag
+                            - if output {
+                                PROCESSING_OUTPUT_SELECT
+                            } else {
+                                PROCESSING_INPUT_SELECT
+                            }) as usize;
+                        cursor_ghost(&api, &ctx).is_some_and(|held| {
+                            processing::update_editor(ctx.world, session.site, |editor| {
+                                editor.set(output, index, held.as_ref()).then_some(())
+                            })
+                            .is_some()
                         })
-                        .is_some()
-                    }
-                    tag if (PROCESSING_OUTPUT_SELECT..PROCESSING_OUTPUT_SELECT + 9)
-                        .contains(&tag) =>
-                    {
-                        processing::update_editor(ctx.world, session.site, |editor| {
-                            editor
-                                .select_output((tag - PROCESSING_OUTPUT_SELECT) as usize)
-                                .then_some(())
-                        })
-                        .is_some()
                     }
                     _ => false,
                 };
@@ -2080,11 +2029,12 @@ fn action(ctx: Action<'_>) {
             if matches!(session.role, Role::CraftingGrid | Role::PatternGrid)
                 && (PATTERN_SELECT..PATTERN_SELECT + 9).contains(&ctx.tag)
             {
-                if craft::update(ctx.world, session.site, |pattern| {
-                    pattern.select((ctx.tag - PATTERN_SELECT) as usize)
+                let index = (ctx.tag - PATTERN_SELECT) as usize;
+                if cursor_ghost(&api, &ctx).is_some_and(|held| {
+                    craft::update(ctx.world, session.site, |pattern| {
+                        pattern.set(index, held.as_ref())
+                    })
                 }) {
-                    ctx.player
-                        .action_bar("Selected crafting cell; sneak-use a held item to assign it");
                     let _ = show(
                         &ctx.player,
                         ctx.world,
