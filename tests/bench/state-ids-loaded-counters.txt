@@ -1,0 +1,19 @@
+# Controlled M1 replay: identical world snapshot containing 10,000 persisted counters.
+mods target/mods/counter.mmc
+start
+botstart bench
+await 10 \[bot\] joined as bench
+cmd tp bench 1074.5 120 1074.5
+wait 30
+cmd moddedmc dump demo:counter 2
+await 10 moddedmc dump: 10000 live demo:counter
+cmd tick query
+wait 5
+cmd tick query
+wait 5
+cmd tick query
+measure 20
+cmd moddedmc dump demo:counter 2
+await 5 moddedmc dump: 10000 live demo:counter
+bot quit
+stop

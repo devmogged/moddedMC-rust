@@ -62,9 +62,8 @@ fn display(display: *const abi::BlockDisplay) -> Option<(Vector3<f64>, abi::Bloc
 }
 
 fn state(state: u32) -> Option<i32> {
-    let id = u16::try_from(state).ok()?;
-    BlockStateId::from_runtime_id(id)?;
-    Some(i32::from(id))
+    let id = BlockStateId::from_runtime_id(state)?;
+    Some(id.as_u32() as i32)
 }
 
 /// Vanilla starts a new transformation blend when `interpolation_start_delta_ticks` is set

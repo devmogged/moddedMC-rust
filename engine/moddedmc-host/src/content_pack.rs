@@ -106,7 +106,7 @@ pub fn configure(
     config: &mut JavaResourcePackConfig,
     blocks: &[BlockAssets],
     items: &[ItemAssets],
-) -> io::Result<HashMap<u16, OverlayModel>> {
+) -> io::Result<HashMap<u32, OverlayModel>> {
     if blocks.is_empty() && items.is_empty() {
         return Ok(HashMap::new());
     }
@@ -188,7 +188,7 @@ pub fn hex(bytes: &[u8]) -> String {
 fn build_pack(
     blocks: &[BlockAssets],
     items: &[ItemAssets],
-) -> io::Result<(Pack, HashMap<u16, OverlayModel>)> {
+) -> io::Result<(Pack, HashMap<u32, OverlayModel>)> {
     let mut pack = Pack::default();
     pack.json(
         "pack.mcmeta",
@@ -267,7 +267,7 @@ fn build_pack(
                     assets.orientation
                 };
                 display_models.insert(
-                    state.id.as_u16(),
+                    state.id.as_u32(),
                     OverlayModel {
                         id: model_id,
                         orientation,
@@ -299,14 +299,14 @@ fn overlay_item_path(pack: &mut Pack, namespace: &str, path: &str, index: usize)
 }
 
 fn extend_pane_overlays(
-    display_models: &mut HashMap<u16, OverlayModel>,
+    display_models: &mut HashMap<u32, OverlayModel>,
     block: &Block,
     ids: &[String; 16],
 ) {
     display_models.extend(block.states.iter().map(|state| {
         let mask = usize::from(content_panes::side_mask(state.id.vanilla_view()));
         (
-            state.id.as_u16(),
+            state.id.as_u32(),
             OverlayModel {
                 id: ids[mask].clone(),
                 orientation: [0.0, 0.0, 0.0, 1.0],
@@ -318,14 +318,14 @@ fn extend_pane_overlays(
 }
 
 fn extend_wall_overlays(
-    models: &mut HashMap<u16, OverlayModel>,
+    models: &mut HashMap<u32, OverlayModel>,
     block: &Block,
     assets: &[StateAssets],
     id: &str,
 ) {
     models.extend(block.states.iter().zip(assets).map(|(state, assets)| {
         (
-            state.id.as_u16(),
+            state.id.as_u32(),
             OverlayModel {
                 id: id.to_owned(),
                 orientation: [0.0, 0.0, 0.0, 1.0],
@@ -1064,7 +1064,7 @@ impl Pack {
                 continue;
             }
             for state in block.states {
-                if let Some(entry) = pumpkin_data::content::state(state.id.as_u16()) {
+                if let Some(entry) = pumpkin_data::content::state(state.id.as_u32()) {
                     shapes.entry(entry.carrier.as_u16()).or_insert_with(|| {
                         entry
                             .shape
@@ -1108,7 +1108,7 @@ impl Pack {
             .filter_map(|assets| Block::from_name(&assets.id))
         {
             for state in block.states {
-                let Some(entry) = pumpkin_data::content::state(state.id.as_u16()) else {
+                let Some(entry) = pumpkin_data::content::state(state.id.as_u32()) else {
                     continue;
                 };
                 let carrier = entry.carrier.vanilla_view().to_block();

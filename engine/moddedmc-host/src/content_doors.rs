@@ -118,7 +118,7 @@ pub fn stock_model(block: &Block, state: BlockStateId) -> Option<(String, u16)> 
 }
 
 fn properties(block: &Block, state: BlockStateId) -> Option<(Properties, bool)> {
-    let entry = content::state(state.as_u16()).filter(|entry| entry.block == block)?;
+    let entry = content::state(state.as_u32()).filter(|entry| entry.block == block)?;
     let raw = block.properties(state)?.to_props();
     Some((
         Properties::from_props(&raw, &Block::IRON_DOOR),

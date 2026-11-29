@@ -1,0 +1,20 @@
+# M1 counter workload with explicit placement acknowledgement rather than assuming 20 seconds.
+mods target/mods/counter.mmc
+start
+botstart bench
+wait 3
+cmd tp bench 1074.5 120 1074.5
+wait 30
+cmd moddedmc place demo:counter 10000 1024 100 1024
+await 90 placed 10000/10000 demo:counter
+wait 20
+cmd tick query
+wait 5
+cmd tick query
+wait 5
+cmd tick query
+measure 20
+cmd moddedmc dump demo:counter 2
+await 5 moddedmc dump: 10000 live demo:counter
+bot quit
+stop

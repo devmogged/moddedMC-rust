@@ -18,7 +18,7 @@ Blocks and block states, items, block entities, entity types, menus (container G
 
 ## Engine work this needs (devmogged/Pumpkin)
 
-- A dynamic block-state registry after the generated vanilla one, with state ids above vanilla's maximum. Today `BlockStateId` is a `u16` and vanilla 26.3 uses 35,723 states, which leaves about 29,800 for mods. That's enough for the first packs, but a big pack will need `u32`. Registration happens at startup before any world loads. Definitions are leaked to `'static` and frozen, so `&'static Block` and `&'static BlockState` keep working everywhere: an id below the vanilla count reads the generated array, and anything above it reads the frozen modded table.
+- A dynamic block-state registry after the generated vanilla one, with state ids above vanilla's maximum. `BlockStateId` uses a `u32` runtime ID, while generated vanilla indices and client wire carriers remain narrow. See [runtime state capacity](STATE-IDS.md) for the survey, compatibility rules and validation evidence. Registration happens at startup before any world loads. Definitions are leaked to `'static` and frozen, so `&'static Block` and `&'static BlockState` keep working everywhere: an id below the vanilla count reads the generated array, and anything above it reads the frozen modded table.
 - Per-connection id translation on every outgoing packet that carries block states, items or entity types (chunks, block updates, inventories, entity spawns and metadata), plus incoming translation for item use and clicks.
 - Resource pack generation and delivery, with hashes, for the vanilla view.
 - A companion handshake (custom payload channel) that switches a connection to the companion view.
