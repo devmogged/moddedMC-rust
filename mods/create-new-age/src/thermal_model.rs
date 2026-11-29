@@ -66,6 +66,38 @@ pub fn solar_generation(heat: f32, sky: u8, dark: u8, advanced: bool, multiplier
         - (f64::from(heat) - 20. * f64::from(strength) * multiplier).max(0.))
     .max(0.) as f32
 }
+
+/// Source plate accepts heat from every direction except DOWN (the direction
+/// from the accessing block to the plate). Its top is therefore isolated.
+pub fn solar_accepts(from: u8) -> bool {
+    (1..6).contains(&from)
+}
+
+/// Tick after the surrounding heat entities have been averaged. The overheat
+/// decision precedes generation, not the resulting temperature. A caller must
+/// replace the overheated plate with lava rather than commit its heat fields.
+#[derive(Debug, PartialEq)]
+pub struct SolarStep {
+    pub heat: f32,
+    pub last: f32,
+    pub overheated: bool,
+}
+
+pub fn solar_step(
+    averaged: f32,
+    sky: u8,
+    dark: u8,
+    advanced: bool,
+    multiplier: f64,
+    overheating: f64,
+) -> SolarStep {
+    let last = solar_generation(averaged, sky, dark, advanced, multiplier);
+    SolarStep {
+        heat: averaged + last,
+        last,
+        overheated: overheating > 0. && f64::from(averaged) > 10000. * overheating,
+    }
+}
 /// Pump output after its destination's directional acceptance has been checked.
 /// Returns (remaining pump heat, delivered heat). Source does not clamp a
 /// negative destination headroom: an overheated destination can return heat.
@@ -211,5 +243,35 @@ mod tests {
         assert_eq!(pump_transfer(30., Some((10005., 10000.))), (31., -5.));
         assert_eq!(pump_transfer(30., None), (30., 0.));
         assert_eq!(pump_transfer(30., Some((0., 10000.))), (0., 30.));
+    }
+
+    #[test]
+    fn solar_direction_and_tick_order() {
+        assert!(!solar_accepts(0));
+        assert!((1..6).all(solar_accepts));
+        assert!(!solar_accepts(6));
+        assert_eq!(
+            solar_step(100., 15, 0, false, 1., 1.),
+            SolarStep {
+                heat: 120.,
+                last: 20.,
+                overheated: false
+            }
+        );
+        assert_eq!(
+            solar_step(100., 15, 11, true, 1., 1.),
+            SolarStep {
+                heat: 100.,
+                last: 0.,
+                overheated: false
+            }
+        );
+        assert!(!solar_step(10000., 15, 0, true, 1., 1.).overheated);
+        assert!(solar_step(10001., 15, 0, true, 1., 1.).overheated);
+        assert!(!solar_step(10001., 15, 0, true, 1., 0.).overheated);
+        // A large configured generation rate can cross the threshold this tick;
+        // source checks the averaged temperature before adding generation.
+        let step = solar_step(9999., 15, 0, true, 1000., 1.);
+        assert!(step.heat > 10000. && !step.overheated);
     }
 }
