@@ -1,0 +1,1057 @@
+//! Clean-room server-side siege state and ballistic simulation.
+//!
+//! Reference: Siege Weapons 0.2.5, Modrinth version `wtETPu9o` (ARR).
+//! No upstream implementation or assets are included in this crate.
+
+use serde::{Deserialize, Serialize};
+
+pub const STATE_VERSION: u32 = 1;
+pub const CATAPULT_HEALTH: f32 = 600.0;
+pub const BALLISTA_HEALTH: f32 = 200.0;
+pub const BALLISTA_DRAW_TICKS: u16 = 100;
+pub const BALLISTA_SPEED: f64 = 3.5;
+pub const CATAPULT_MIN_SPEED: f64 = 1.5;
+pub const CATAPULT_MAX_SPEED: f64 = 3.5;
+pub const CATAPULT_CLUSTER_COUNT: usize = 12;
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CartKind {
+    Transport,
+    SmallHorse,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct Cart {
+    pub version: u32,
+    pub kind: CartKind,
+    pub owner: [u8; 16],
+    pub health: f32,
+    pub speed: f32,
+    pub yaw: f32,
+    pub steering: f32,
+    pub horse_attached: bool,
+    pub revision: u64,
+}
+
+impl Cart {
+    pub fn new(kind: CartKind, owner: [u8; 16], yaw: f32) -> Option<Self> {
+        let cart = Self {
+            version: STATE_VERSION,
+            kind,
+            owner,
+            health: match kind {
+                CartKind::Transport => 200.0,
+                CartKind::SmallHorse => 250.0,
+            },
+            speed: 0.0,
+            yaw: yaw.rem_euclid(360.0),
+            steering: 0.0,
+            horse_attached: false,
+            revision: 0,
+        };
+        (owner != [0; 16] && yaw.is_finite()).then_some(cart)
+    }
+
+    pub fn validate(&self) -> bool {
+        self.version == STATE_VERSION
+            && self.owner != [0; 16]
+            && self.health.is_finite()
+            && (0.0..=self.max_health()).contains(&self.health)
+            && self.speed.is_finite()
+            && self.speed.abs() <= self.max_speed()
+            && self.yaw.is_finite()
+            && (0.0..360.0).contains(&self.yaw)
+            && self.steering.is_finite()
+            && (-30.0..=30.0).contains(&self.steering)
+            && (self.kind == CartKind::SmallHorse || !self.horse_attached)
+    }
+
+    pub const fn max_health(&self) -> f32 {
+        match self.kind {
+            CartKind::Transport => 200.0,
+            CartKind::SmallHorse => 250.0,
+        }
+    }
+
+    pub fn max_speed(&self) -> f32 {
+        match self.kind {
+            CartKind::Transport => 15.0 / 69.0,
+            CartKind::SmallHorse => 22.0 / 69.0,
+        }
+    }
+
+    pub fn set_horse_attached(&mut self, attached: bool) -> bool {
+        if self.kind != CartKind::SmallHorse || self.horse_attached == attached {
+            return false;
+        }
+        self.horse_attached = attached;
+        if !attached {
+            self.speed = 0.0;
+            self.steering = 0.0;
+        }
+        self.revision = self.revision.saturating_add(1);
+        true
+    }
+
+    /// Mirrors AbstractVehicleEntity's acceleration, roll resistance and turn rate.
+    /// SmallHorseCartEntity applies its own slower steering return and horse gate.
+    pub fn tick(&mut self, flags: i32, has_driver: bool) -> [f64; 3] {
+        if !self.validate() || self.health <= 0.0 {
+            return [0.0; 3];
+        }
+        let forward = flags & crate::PLAYER_INPUT_FORWARD != 0;
+        let backward = flags & crate::PLAYER_INPUT_BACKWARD != 0;
+        let left = flags & crate::PLAYER_INPUT_LEFT != 0;
+        let right = flags & crate::PLAYER_INPUT_RIGHT != 0;
+        let old = (self.speed, self.yaw, self.steering);
+        match self.kind {
+            CartKind::Transport => {
+                self.speed = approach_zero(self.speed, 0.005);
+                if has_driver {
+                    if forward {
+                        self.speed = (self.speed + 0.01).min(self.max_speed());
+                    }
+                    if backward {
+                        self.speed = (self.speed - 0.01).max(-self.max_speed());
+                    }
+                    self.steering = match (left, right) {
+                        (true, false) => -1.0,
+                        (false, true) => 1.0,
+                        _ => 0.0,
+                    };
+                    self.yaw = (self.yaw + self.steering * 0.25).rem_euclid(360.0);
+                } else {
+                    self.steering = 0.0;
+                }
+            }
+            CartKind::SmallHorse => {
+                if !has_driver || !self.horse_attached {
+                    self.speed = approach_zero(self.speed, 0.002);
+                    self.steering = approach_zero(self.steering, 3.0);
+                } else {
+                    if forward {
+                        self.speed = (self.speed + 0.008).min(self.max_speed());
+                    }
+                    if backward {
+                        self.speed = (self.speed - 0.006).max(0.0);
+                    }
+                    self.steering = if left {
+                        (self.steering - 4.0).max(-30.0)
+                    } else if right {
+                        (self.steering + 4.0).min(30.0)
+                    } else {
+                        approach_zero(self.steering, 3.0)
+                    };
+                    self.yaw = (self.yaw + self.steering * 0.1).rem_euclid(360.0);
+                }
+            }
+        }
+        if old != (self.speed, self.yaw, self.steering) {
+            self.revision = self.revision.saturating_add(1);
+        }
+        let radians = f64::from(self.yaw).to_radians();
+        let distance = f64::from(self.speed);
+        [-radians.sin() * distance, 0.0, radians.cos() * distance]
+    }
+
+    pub fn damage(&mut self, amount: f32) -> bool {
+        if !amount.is_finite() || amount <= 0.0 || self.health <= 0.0 {
+            return false;
+        }
+        self.health = (self.health - amount).max(0.0);
+        self.revision = self.revision.saturating_add(1);
+        self.health == 0.0
+    }
+}
+
+fn approach_zero(value: f32, step: f32) -> f32 {
+    if value > 0.0 {
+        (value - step).max(0.0)
+    } else {
+        (value + step).min(0.0)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WeaponKind {
+    Catapult,
+    Ballista,
+}
+
+impl WeaponKind {
+    pub const fn max_health(self) -> f32 {
+        match self {
+            Self::Catapult => CATAPULT_HEALTH,
+            Self::Ballista => BALLISTA_HEALTH,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ammunition {
+    Cobble,
+    Cluster,
+    FirePot,
+    ExplosivePot,
+    BallistaBolt,
+}
+
+impl Ammunition {
+    pub const fn valid_for(self, weapon: WeaponKind) -> bool {
+        match weapon {
+            WeaponKind::Catapult => !matches!(self, Self::BallistaBolt),
+            WeaponKind::Ballista => matches!(self, Self::BallistaBolt),
+        }
+    }
+
+    pub const fn damage(self) -> f32 {
+        match self {
+            Self::Cobble => 65.0,
+            Self::Cluster => 25.0,
+            Self::FirePot => 15.0,
+            Self::ExplosivePot => 10.0,
+            Self::BallistaBolt => 20.0,
+        }
+    }
+
+    pub const fn blast_power(self) -> f32 {
+        match self {
+            Self::Cobble => 2.5,
+            Self::FirePot => 1.5,
+            Self::ExplosivePot => 3.5,
+            _ => 0.0,
+        }
+    }
+
+    pub const fn fire_radius(self) -> u8 {
+        if matches!(self, Self::FirePot) { 2 } else { 0 }
+    }
+
+    pub const fn pellets(self) -> usize {
+        if matches!(self, Self::Cluster) {
+            CATAPULT_CLUSTER_COUNT
+        } else {
+            1
+        }
+    }
+
+    pub const fn accuracy(self) -> f64 {
+        match self {
+            Self::Cluster => 7.0,
+            Self::FirePot | Self::ExplosivePot => 1.0,
+            Self::Cobble | Self::BallistaBolt => 0.0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CatapultPhase {
+    Shot,
+    Loading,
+    Loaded,
+    ProjectileLoaded,
+    Shooting,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BallistaPhase {
+    Unloaded,
+    Loaded,
+    ProjectileLoaded,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(tag = "weapon", rename_all = "snake_case")]
+pub enum Weapon {
+    Catapult {
+        phase: CatapultPhase,
+        angle: f32,
+        range: f32,
+        ammunition: Option<Ammunition>,
+        loading_ticks: u16,
+    },
+    Ballista {
+        phase: BallistaPhase,
+        ammunition: Option<Ammunition>,
+        loading_ticks: u16,
+    },
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct Machine {
+    pub version: u32,
+    #[serde(default)]
+    pub revision: u64,
+    pub owner: [u8; 16],
+    pub health: f32,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub weapon: Weapon,
+    pub cooldown: u16,
+    #[serde(default)]
+    pub triggering: bool,
+    #[serde(default)]
+    pub unmanned_ticks: u8,
+    #[serde(default)]
+    pub last_operator: Option<[u8; 16]>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shot {
+    pub ammunition: Ammunition,
+    pub origin: [f64; 3],
+    pub velocity: [f64; 3],
+    pub owner: [u8; 16],
+    pub team_owner: [u8; 16],
+    pub pellet_index: u8,
+    pub pellet_count: u8,
+}
+
+impl Machine {
+    pub fn new(kind: WeaponKind, owner: [u8; 16], yaw: f32) -> Option<Self> {
+        if owner == [0; 16] || !yaw.is_finite() {
+            return None;
+        }
+        let weapon = match kind {
+            WeaponKind::Catapult => Weapon::Catapult {
+                phase: CatapultPhase::Shot,
+                angle: -0.65,
+                range: 100.0,
+                ammunition: None,
+                loading_ticks: 0,
+            },
+            WeaponKind::Ballista => Weapon::Ballista {
+                phase: BallistaPhase::Unloaded,
+                ammunition: None,
+                loading_ticks: 0,
+            },
+        };
+        Some(Self {
+            version: STATE_VERSION,
+            revision: 0,
+            owner,
+            health: kind.max_health(),
+            yaw: yaw.rem_euclid(360.0),
+            pitch: 0.0,
+            weapon,
+            cooldown: 0,
+            triggering: false,
+            unmanned_ticks: 0,
+            last_operator: None,
+        })
+    }
+
+    pub fn kind(&self) -> WeaponKind {
+        match &self.weapon {
+            Weapon::Catapult { .. } => WeaponKind::Catapult,
+            Weapon::Ballista { .. } => WeaponKind::Ballista,
+        }
+    }
+
+    pub fn validate(&self) -> bool {
+        if self.version != STATE_VERSION
+            || self.owner == [0; 16]
+            || !self.health.is_finite()
+            || !(0.0..=self.kind().max_health()).contains(&self.health)
+            || !self.yaw.is_finite()
+            || !(0.0..360.0).contains(&self.yaw)
+            || !self.pitch.is_finite()
+            || !(-40.0..=40.0).contains(&self.pitch)
+            || self.unmanned_ticks > 20
+            || self
+                .last_operator
+                .is_some_and(|operator| operator == [0; 16])
+        {
+            return false;
+        }
+        match &self.weapon {
+            Weapon::Catapult {
+                angle,
+                range,
+                ammunition,
+                ..
+            } => {
+                angle.is_finite()
+                    && (-0.65..=0.65).contains(angle)
+                    && range.is_finite()
+                    && (0.0..=100.0).contains(range)
+                    && ammunition.is_none_or(|ammo| ammo.valid_for(WeaponKind::Catapult))
+            }
+            Weapon::Ballista { ammunition, .. } => {
+                ammunition.is_none_or(|ammo| ammo.valid_for(WeaponKind::Ballista))
+            }
+        }
+    }
+
+    pub fn encode(&self) -> Option<Vec<u8>> {
+        self.validate()
+            .then(|| serde_json::to_vec(self).ok())
+            .flatten()
+    }
+
+    pub fn decode(bytes: &[u8]) -> Option<Self> {
+        if bytes.is_empty() || bytes.len() > 4096 {
+            return None;
+        }
+        let state: Self = serde_json::from_slice(bytes).ok()?;
+        state.validate().then_some(state)
+    }
+
+    pub fn load_ammunition(&mut self, ammunition: Ammunition) -> bool {
+        if !self.validate() || !ammunition.valid_for(self.kind()) || self.health <= 0.0 {
+            return false;
+        }
+        match &mut self.weapon {
+            Weapon::Catapult {
+                phase,
+                ammunition: slot,
+                ..
+            } if *phase == CatapultPhase::Loaded && slot.is_none() => {
+                *slot = Some(ammunition);
+                *phase = CatapultPhase::ProjectileLoaded;
+                self.revision = self.revision.saturating_add(1);
+                true
+            }
+            Weapon::Ballista {
+                phase,
+                ammunition: slot,
+                ..
+            } if *phase == BallistaPhase::Loaded && slot.is_none() => {
+                *slot = Some(ammunition);
+                *phase = BallistaPhase::ProjectileLoaded;
+                self.revision = self.revision.saturating_add(1);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Advances one authoritative server tick. The returned shots are emitted
+    /// only after the machine state reaches its firing transition.
+    pub fn tick(&mut self, trigger: bool, origin: [f64; 3], shooter: [u8; 16]) -> Vec<Shot> {
+        self.tick_with_input(Some(trigger), origin, shooter)
+    }
+
+    /// Keep the source vehicle's trigger latched for 20 ticks after its driver leaves.
+    pub fn tick_with_input(
+        &mut self,
+        trigger: Option<bool>,
+        origin: [f64; 3],
+        shooter: [u8; 16],
+    ) -> Vec<Shot> {
+        if !self.validate() || self.health <= 0.0 || !origin.iter().all(|v| v.is_finite()) {
+            return Vec::new();
+        }
+        if let Some(trigger) = trigger {
+            self.triggering = trigger;
+            self.unmanned_ticks = 0;
+            if shooter != [0; 16] {
+                self.last_operator = Some(shooter);
+            }
+        } else {
+            self.unmanned_ticks = self.unmanned_ticks.saturating_add(1).min(20);
+            if self.unmanned_ticks >= 20 {
+                self.triggering = false;
+            }
+        }
+        let trigger = self.triggering;
+        let shooter = if shooter != [0; 16] {
+            shooter
+        } else {
+            self.last_operator.unwrap_or(self.owner)
+        };
+        self.cooldown = self.cooldown.saturating_sub(1);
+        if self.cooldown > 0 {
+            return Vec::new();
+        }
+        match &mut self.weapon {
+            Weapon::Catapult {
+                phase,
+                angle,
+                range,
+                ammunition,
+                loading_ticks,
+            } => {
+                if *phase == CatapultPhase::Shot && trigger {
+                    *phase = CatapultPhase::Loading;
+                    *loading_ticks = loading_ticks.saturating_add(1);
+                    *angle = (*angle - 0.005).max(-0.65);
+                    self.revision = self.revision.saturating_add(1);
+                    if *angle <= -0.65 {
+                        *phase = CatapultPhase::Loaded;
+                        *loading_ticks = 0;
+                        self.revision = self.revision.saturating_add(1);
+                    }
+                } else if *phase == CatapultPhase::Loading {
+                    if trigger {
+                        *loading_ticks = loading_ticks.saturating_add(1);
+                        *angle = (*angle - 0.005).max(-0.65);
+                        self.revision = self.revision.saturating_add(1);
+                        if *angle <= -0.65 {
+                            *phase = CatapultPhase::Loaded;
+                            *loading_ticks = 0;
+                            self.revision = self.revision.saturating_add(1);
+                        }
+                    } else {
+                        *phase = CatapultPhase::Shot;
+                    }
+                } else if trigger && *phase == CatapultPhase::ProjectileLoaded {
+                    *phase = CatapultPhase::Shooting;
+                    self.revision = self.revision.saturating_add(1);
+                } else if *phase == CatapultPhase::Shooting {
+                    *angle = (*angle + 0.3 + 0.01 * *range).min(0.65);
+                    if *angle >= 0.65 {
+                        let ammo = ammunition.take();
+                        *phase = CatapultPhase::Shot;
+                        *loading_ticks = 0;
+                        self.revision = self.revision.saturating_add(1);
+                        self.cooldown = 30;
+                        return ammo.map_or_else(Vec::new, |ammo| {
+                            make_shots(
+                                ammo,
+                                shooter,
+                                self.owner,
+                                origin,
+                                self.yaw,
+                                self.pitch,
+                                CATAPULT_MIN_SPEED + 2.0 * f64::from(*range) * 0.01,
+                                0.875,
+                            )
+                        });
+                    }
+                }
+            }
+            Weapon::Ballista {
+                phase,
+                ammunition,
+                loading_ticks,
+            } => {
+                if trigger && *phase == BallistaPhase::Unloaded {
+                    *loading_ticks = loading_ticks.saturating_add(1);
+                    if *loading_ticks >= BALLISTA_DRAW_TICKS {
+                        *loading_ticks = 0;
+                        *phase = BallistaPhase::Loaded;
+                        self.revision = self.revision.saturating_add(1);
+                    }
+                } else if trigger && *phase == BallistaPhase::ProjectileLoaded {
+                    if let Some(ammo) = ammunition.take() {
+                        *phase = BallistaPhase::Unloaded;
+                        self.revision = self.revision.saturating_add(1);
+                        self.cooldown = 10;
+                        return make_shots(
+                            ammo,
+                            shooter,
+                            self.owner,
+                            origin,
+                            self.yaw,
+                            self.pitch,
+                            BALLISTA_SPEED,
+                            0.0,
+                        );
+                    }
+                }
+            }
+        }
+        Vec::new()
+    }
+
+    pub fn set_aim(&mut self, yaw: f32, pitch: f32) -> bool {
+        if !yaw.is_finite() || !pitch.is_finite() || !(-40.0..=40.0).contains(&pitch) {
+            return false;
+        }
+        self.yaw = yaw.rem_euclid(360.0);
+        self.pitch = pitch;
+        true
+    }
+
+    pub fn set_range(&mut self, range: f32) -> bool {
+        let Weapon::Catapult { range: current, .. } = &mut self.weapon else {
+            return false;
+        };
+        if !range.is_finite() {
+            return false;
+        }
+        *current = range.clamp(0.0, 100.0);
+        self.revision = self.revision.saturating_add(1);
+        true
+    }
+
+    pub fn adjust_range(&mut self, delta: f32) -> bool {
+        let Weapon::Catapult { range, .. } = &mut self.weapon else {
+            return false;
+        };
+        if !delta.is_finite() {
+            return false;
+        }
+        *range = (*range + delta).clamp(0.0, 100.0);
+        self.revision = self.revision.saturating_add(1);
+        true
+    }
+
+    pub fn damage(&mut self, amount: f32) -> bool {
+        if !amount.is_finite() || amount <= 0.0 || self.health <= 0.0 {
+            return false;
+        }
+        self.health = (self.health - amount).max(0.0);
+        self.revision = self.revision.saturating_add(1);
+        self.health == 0.0
+    }
+
+    /// Apply the amount produced by the upstream iron-nugget/plank repair
+    /// interaction. The caller owns item consumption and the 0..4 random bonus.
+    pub fn repair(&mut self, amount: u32) -> u32 {
+        if self.health <= 0.0 || !self.validate() {
+            return 0;
+        }
+        let missing = (self.kind().max_health() - self.health).max(0.0);
+        let repaired = amount.min(missing.ceil() as u32);
+        self.health = (self.health + repaired as f32).min(self.kind().max_health());
+        if repaired > 0 {
+            self.revision = self.revision.saturating_add(1);
+        }
+        repaired
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct Projectile {
+    pub version: u32,
+    pub ammunition: Ammunition,
+    pub owner: [u8; 16],
+    #[serde(default)]
+    pub team_owner: Option<[u8; 16]>,
+    pub position: [f64; 3],
+    pub velocity: [f64; 3],
+    pub age: u16,
+    pub damage: f32,
+    pub blast_power: f32,
+    pub fire_radius: u8,
+    pub hit_count: u8,
+    #[serde(default)]
+    pub hit_entities: Vec<[u8; 16]>,
+}
+
+impl Projectile {
+    pub fn new(shot: Shot) -> Option<Self> {
+        let projectile = Self {
+            version: STATE_VERSION,
+            ammunition: shot.ammunition,
+            owner: shot.owner,
+            team_owner: Some(shot.team_owner),
+            position: shot.origin,
+            velocity: shot.velocity,
+            age: 0,
+            damage: shot.ammunition.damage(),
+            blast_power: shot.ammunition.blast_power(),
+            fire_radius: shot.ammunition.fire_radius(),
+            hit_count: 0,
+            hit_entities: Vec::new(),
+        };
+        projectile.validate().then_some(projectile)
+    }
+
+    pub fn validate(&self) -> bool {
+        self.version == STATE_VERSION
+            && self.owner != [0; 16]
+            && self.team_owner.is_none_or(|owner| owner != [0; 16])
+            && self.position.iter().all(|v| v.is_finite())
+            && self
+                .velocity
+                .iter()
+                .all(|v| v.is_finite() && v.abs() <= 8.0)
+            && self.damage.is_finite()
+            && self.damage >= 0.0
+            && self.blast_power.is_finite()
+            && (0.0..=4.0).contains(&self.blast_power)
+            && self.age <= 3200
+            && self.hit_count <= 64
+            && self.hit_entities.len() <= 64
+    }
+
+    pub fn encode(&self) -> Option<Vec<u8>> {
+        self.validate()
+            .then(|| serde_json::to_vec(self).ok())
+            .flatten()
+    }
+
+    pub fn decode(bytes: &[u8]) -> Option<Self> {
+        if bytes.is_empty() || bytes.len() > 2048 {
+            return None;
+        }
+        let state: Self = serde_json::from_slice(bytes).ok()?;
+        state.validate().then_some(state)
+    }
+
+    /// Integrate one tick. Returns false once the vanilla lifetime or water
+    /// lifetime has expired; the caller performs collision checks along the
+    /// segment from the old to new position before committing the new state.
+    pub fn advance(&mut self, in_water: bool) -> bool {
+        if !self.validate() {
+            return false;
+        }
+        self.age = self.age.saturating_add(1);
+        for axis in 0..3 {
+            self.position[axis] += self.velocity[axis];
+        }
+        let ballista_arrow = self.ammunition == Ammunition::BallistaBolt;
+        let drag = if ballista_arrow && in_water {
+            0.6
+        } else {
+            0.99
+        };
+        for component in &mut self.velocity {
+            *component *= drag;
+        }
+        if ballista_arrow {
+            self.velocity[1] -= 0.05;
+        } else {
+            self.velocity[1] -= 0.06;
+            if in_water {
+                self.velocity[1] += 0.05;
+            }
+        }
+        self.age
+            <= if in_water && !ballista_arrow {
+                400
+            } else {
+                3200
+            }
+            && self.position.iter().all(|v| v.is_finite())
+            && self.velocity.iter().all(|v| v.is_finite())
+    }
+
+    pub fn damage_for_next_hit(&mut self) -> f32 {
+        let damage = self.damage;
+        self.damage *= 0.5;
+        self.blast_power *= 0.5;
+        self.hit_count = self.hit_count.saturating_add(1);
+        damage
+    }
+
+    pub fn mark_hit(&mut self, uuid: [u8; 16]) -> bool {
+        if uuid == [0; 16] || self.hit_entities.len() >= 64 || self.hit_entities.contains(&uuid) {
+            return false;
+        }
+        self.hit_entities.push(uuid);
+        true
+    }
+
+    /// The firing operator and placed-weapon owner are protected as the local crew.
+    /// The scoreboard's friendly-fire setting is not exposed by the current mod ABI.
+    pub fn is_friendly(&self, uuid: [u8; 16]) -> bool {
+        uuid == self.owner || self.team_owner == Some(uuid)
+    }
+}
+
+fn make_shots(
+    ammunition: Ammunition,
+    owner: [u8; 16],
+    team_owner: [u8; 16],
+    origin: [f64; 3],
+    yaw: f32,
+    pitch: f32,
+    speed: f64,
+    vertical_offset: f64,
+) -> Vec<Shot> {
+    let yaw = f64::from(yaw).to_radians();
+    let pitch = f64::from(pitch).to_radians();
+    let horizontal = pitch.cos() * speed;
+    let mut base = [
+        -yaw.sin() * horizontal,
+        -pitch.sin() * speed + vertical_offset,
+        yaw.cos() * horizontal,
+    ];
+    let magnitude = (base[0] * base[0] + base[1] * base[1] + base[2] * base[2]).sqrt();
+    if magnitude > f64::EPSILON {
+        for component in &mut base {
+            *component *= speed / magnitude;
+        }
+    }
+    let count = ammunition.pellets();
+    (0..count)
+        .map(|index| {
+            let mut velocity = base;
+            let deviation = ammunition.accuracy() * 0.0075;
+            if deviation > 0.0 {
+                for component in &mut velocity {
+                    *component += gaussian() * deviation;
+                }
+                let magnitude = (velocity[0] * velocity[0]
+                    + velocity[1] * velocity[1]
+                    + velocity[2] * velocity[2])
+                    .sqrt();
+                if magnitude > f64::EPSILON {
+                    for component in &mut velocity {
+                        *component *= speed / magnitude;
+                    }
+                }
+            }
+            Shot {
+                ammunition,
+                origin,
+                velocity,
+                owner,
+                team_owner,
+                pellet_index: index as u8,
+                pellet_count: count as u8,
+            }
+        })
+        .collect()
+}
+
+fn gaussian() -> f64 {
+    let first = rand::random_range(f64::MIN_POSITIVE..1.0);
+    let second = rand::random_range(0.0..std::f64::consts::TAU);
+    (-2.0 * first.ln()).sqrt() * second.cos()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const OWNER: [u8; 16] = [7; 16];
+
+    #[test]
+    fn upstream_weapon_defaults_and_damage_profiles_are_preserved() {
+        let catapult = Machine::new(WeaponKind::Catapult, OWNER, 90.0).unwrap();
+        let ballista = Machine::new(WeaponKind::Ballista, OWNER, 90.0).unwrap();
+        assert_eq!(catapult.health, 600.0);
+        assert_eq!(ballista.health, 200.0);
+        assert_eq!(Ammunition::Cobble.damage(), 65.0);
+        assert_eq!(Ammunition::Cluster.pellets(), 12);
+        assert_eq!(Ammunition::Cluster.damage(), 25.0);
+        assert_eq!(Ammunition::FirePot.blast_power(), 1.5);
+        assert_eq!(Ammunition::FirePot.fire_radius(), 2);
+        assert_eq!(Ammunition::ExplosivePot.blast_power(), 3.5);
+        assert_eq!(Ammunition::BallistaBolt.damage(), 20.0);
+    }
+
+    #[test]
+    fn catapult_progression_requires_loaded_ammo_and_emits_twelve_cluster_shots() {
+        let mut machine = Machine::new(WeaponKind::Catapult, OWNER, 0.0).unwrap();
+        let operator = [8; 16];
+        assert!(machine.tick(true, [0.0, 3.75, 0.0], operator).is_empty());
+        assert!(machine.load_ammunition(Ammunition::Cluster));
+        assert!(machine.tick(true, [0.0, 3.75, 0.0], operator).is_empty());
+        let shots = machine.tick(true, [0.0, 3.75, 0.0], operator);
+        assert_eq!(shots.len(), 12);
+        assert!(shots.iter().all(|shot| shot.owner == operator));
+        assert_ne!(shots[0].owner, machine.owner);
+        assert!(shots.iter().all(|shot| shot.pellet_count == 12));
+        assert!(
+            shots
+                .iter()
+                .all(|shot| shot.velocity.iter().all(|v| v.is_finite()))
+        );
+    }
+
+    #[test]
+    fn ballista_requires_full_draw_then_bolt_and_obeys_pitch_yaw() {
+        let mut machine = Machine::new(WeaponKind::Ballista, OWNER, 90.0).unwrap();
+        assert!(machine.load_ammunition(Ammunition::BallistaBolt) == false);
+        for _ in 0..(BALLISTA_DRAW_TICKS - 1) {
+            assert!(machine.tick(true, [0.0; 3], OWNER).is_empty());
+        }
+        assert!(machine.load_ammunition(Ammunition::BallistaBolt) == false);
+        assert!(machine.tick(true, [0.0; 3], OWNER).is_empty());
+        assert!(machine.load_ammunition(Ammunition::BallistaBolt));
+        assert!(machine.set_aim(90.0, -20.0));
+        let shots = machine.tick(true, [0.0, 1.3, 0.0], OWNER);
+        assert_eq!(shots.len(), 1);
+        assert!(shots[0].velocity[0] < 0.0);
+        assert!(shots[0].velocity[1] > 0.0);
+        assert!(
+            (shots[0].velocity.iter().map(|v| v * v).sum::<f64>().sqrt() - BALLISTA_SPEED).abs()
+                < 1e-9
+        );
+    }
+
+    #[test]
+    fn trigger_stays_latched_for_twenty_unmanned_ticks_and_keeps_last_operator() {
+        let mut machine = Machine::new(WeaponKind::Ballista, OWNER, 0.0).unwrap();
+        let operator = [5; 16];
+        machine.tick_with_input(Some(true), [0.0; 3], operator);
+        for _ in 0..19 {
+            machine.tick_with_input(None, [0.0; 3], [0; 16]);
+        }
+        assert!(machine.triggering);
+        assert_eq!(machine.unmanned_ticks, 19);
+        machine.tick_with_input(None, [0.0; 3], [0; 16]);
+        assert!(!machine.triggering);
+        assert_eq!(machine.last_operator, Some(operator));
+        assert!(machine.validate());
+    }
+
+    #[test]
+    fn catapult_draw_pauses_when_trigger_releases_and_resumes_on_repress() {
+        let mut machine = Machine::new(WeaponKind::Catapult, OWNER, 0.0).unwrap();
+        machine.tick(true, [0.0; 3], OWNER);
+        assert!(machine.load_ammunition(Ammunition::Cobble));
+        machine.tick(true, [0.0; 3], OWNER);
+        let shots = machine.tick(true, [0.0; 3], OWNER);
+        assert_eq!(shots.len(), 1);
+        for _ in 0..30 {
+            machine.tick(false, [0.0; 3], OWNER);
+        }
+        machine.tick(true, [0.0; 3], OWNER);
+        let Weapon::Catapult {
+            angle: drawing_angle,
+            ..
+        } = machine.weapon
+        else {
+            panic!("expected catapult state");
+        };
+        machine.tick(false, [0.0; 3], OWNER);
+        let Weapon::Catapult {
+            angle: paused_angle,
+            ..
+        } = machine.weapon
+        else {
+            panic!("expected catapult state");
+        };
+        assert_eq!(paused_angle, drawing_angle);
+        machine.tick(true, [0.0; 3], OWNER);
+        let Weapon::Catapult {
+            angle: resumed_angle,
+            ..
+        } = machine.weapon
+        else {
+            panic!("expected catapult state");
+        };
+        assert!(resumed_angle < paused_angle);
+    }
+
+    #[test]
+    fn projectile_flight_drag_gravity_piercing_and_restart_state_are_bounded() {
+        let shot = Shot {
+            ammunition: Ammunition::Cobble,
+            origin: [1.0, 5.0, -2.0],
+            velocity: [1.0, 2.0, 0.0],
+            owner: OWNER,
+            team_owner: [6; 16],
+            pellet_index: 0,
+            pellet_count: 1,
+        };
+        let mut projectile = Projectile::new(shot).unwrap();
+        assert!(projectile.is_friendly(OWNER));
+        assert!(projectile.is_friendly([6; 16]));
+        assert!(!projectile.is_friendly([4; 16]));
+        let bytes = projectile.encode().unwrap();
+        projectile = Projectile::decode(&bytes).unwrap();
+        assert!(projectile.advance(false));
+        assert_eq!(projectile.position, [2.0, 7.0, -2.0]);
+        assert!((projectile.velocity[0] - 0.99).abs() < 1e-9);
+        assert!((projectile.velocity[1] - 1.92).abs() < 1e-9);
+        assert_eq!(projectile.damage_for_next_hit(), 65.0);
+        assert_eq!(projectile.damage_for_next_hit(), 32.5);
+        assert_eq!(projectile.hit_count, 2);
+    }
+
+    #[test]
+    fn water_physics_distinguish_catapult_shots_from_ballista_arrows() {
+        let catapult = Shot {
+            ammunition: Ammunition::Cobble,
+            origin: [0.0; 3],
+            velocity: [0.0, 0.0, 1.0],
+            owner: OWNER,
+            team_owner: OWNER,
+            pellet_index: 0,
+            pellet_count: 1,
+        };
+        let arrow = Shot {
+            ammunition: Ammunition::BallistaBolt,
+            ..catapult
+        };
+        let mut catapult = Projectile::new(catapult).unwrap();
+        let mut arrow = Projectile::new(arrow).unwrap();
+        assert!(catapult.advance(true));
+        assert!(arrow.advance(true));
+        assert!((catapult.velocity[1] + 0.01).abs() < 1e-9);
+        assert!((catapult.velocity[2] - 0.99).abs() < 1e-9);
+        assert!((arrow.velocity[2] - 0.6).abs() < 1e-9);
+        assert!((arrow.velocity[1] + 0.05).abs() < 1e-9);
+    }
+
+    #[test]
+    fn machine_damage_repair_and_corrupt_persistence_fail_closed() {
+        let mut machine = Machine::new(WeaponKind::Catapult, OWNER, 0.0).unwrap();
+        assert!(!machine.damage(f32::NAN));
+        assert!(!machine.damage(-1.0));
+        assert!(!machine.damage(50.0));
+        assert_eq!(machine.repair(30), 30);
+        assert_eq!(machine.health, 580.0);
+        assert!(machine.damage(600.0));
+        assert_eq!(machine.repair(30), 0);
+        let mut machine = Machine::new(WeaponKind::Ballista, OWNER, 0.0).unwrap();
+        assert!(!machine.damage(50.0));
+        assert_eq!(machine.repair(12), 12);
+        assert_eq!(machine.health, 162.0);
+        assert!(Machine::decode(&[0xff]).is_none());
+        assert!(Machine::new(WeaponKind::Ballista, [0; 16], 0.0).is_none());
+    }
+
+    #[test]
+    fn transport_cart_matches_source_health_speed_and_vehicle_controls() {
+        let mut cart = Cart::new(CartKind::Transport, OWNER, 0.0).unwrap();
+        assert_eq!(cart.health, 200.0);
+        assert!((cart.max_speed() - 15.0 / 69.0).abs() < 1e-6);
+        for _ in 0..45 {
+            cart.tick(crate::PLAYER_INPUT_FORWARD, true);
+        }
+        assert!((cart.speed - cart.max_speed()).abs() < 1e-6);
+        let yaw = cart.yaw;
+        cart.tick(crate::PLAYER_INPUT_RIGHT, true);
+        assert!(cart.yaw > yaw);
+        for _ in 0..80 {
+            cart.tick(0, false);
+        }
+        assert!(cart.speed.abs() < 1e-6);
+    }
+
+    #[test]
+    fn small_horse_cart_requires_horse_and_matches_steering_limits() {
+        let mut cart = Cart::new(CartKind::SmallHorse, OWNER, 0.0).unwrap();
+        assert_eq!(cart.health, 250.0);
+        assert!((cart.max_speed() - 22.0 / 69.0).abs() < 1e-6);
+        for _ in 0..40 {
+            cart.tick(crate::PLAYER_INPUT_FORWARD, true);
+        }
+        assert_eq!(cart.speed, 0.0);
+        assert!(cart.set_horse_attached(true));
+        for _ in 0..40 {
+            cart.tick(crate::PLAYER_INPUT_FORWARD | crate::PLAYER_INPUT_LEFT, true);
+        }
+        assert!((cart.speed - cart.max_speed()).abs() < 1e-6);
+        assert_eq!(cart.steering, -30.0);
+        assert!(!cart.set_horse_attached(true));
+        assert!(cart.set_horse_attached(false));
+        assert_eq!(cart.speed, 0.0);
+        assert!(cart.validate());
+    }
+
+    #[test]
+    fn cart_actor_state_survives_save_and_restore() {
+        let mut cart = Cart::new(CartKind::SmallHorse, OWNER, 45.0).unwrap();
+        assert!(cart.set_horse_attached(true));
+        for _ in 0..12 {
+            cart.tick(
+                crate::PLAYER_INPUT_FORWARD | crate::PLAYER_INPUT_RIGHT,
+                true,
+            );
+        }
+        let bytes = serde_json::to_vec(&cart).unwrap();
+        let restored: Cart = serde_json::from_slice(&bytes).unwrap();
+        assert!(restored.validate());
+        assert_eq!(restored.kind, CartKind::SmallHorse);
+        assert_eq!(restored.owner, OWNER);
+        assert!(restored.horse_attached);
+        assert_eq!(restored.speed, cart.speed);
+        assert_eq!(restored.yaw, cart.yaw);
+        assert_eq!(restored.steering, cart.steering);
+    }
+}
