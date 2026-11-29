@@ -464,7 +464,7 @@ fn encode(stacks: &[ItemStack]) -> Option<Vec<Option<bytes::Bytes>>> {
             if stack.is_empty() {
                 Some(None)
             } else {
-                let bytes = Nbt::from(stack.to_nbt()?).write();
+                let bytes = Nbt::from(stack.to_nbt()?).write_canonical();
                 (bytes.len() <= abi::MAX_STACK_BYTES).then_some(Some(bytes))
             }
         })

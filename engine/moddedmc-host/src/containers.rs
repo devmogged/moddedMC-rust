@@ -526,7 +526,7 @@ pub static TRANSFER: abi::ContainerTransferV1 = abi::ContainerTransferV1 {
 /// Sends a stack to the sink as saved NBT; an empty stack sends nothing.
 fn put(stack: &ItemStack, out: &Sink) {
     if let Some(saved) = stack.to_nbt() {
-        let bytes = Nbt::from(saved).write();
+        let bytes = Nbt::from(saved).write_canonical();
         // SAFETY: the bytes are live until the synchronous sink returns.
         unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     }

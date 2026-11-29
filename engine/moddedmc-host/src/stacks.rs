@@ -67,7 +67,7 @@ pub unsafe extern "C" fn entity_stack(raw: EntityRef, out: Sink) -> bool {
     else {
         return false;
     };
-    let bytes = Nbt::from(saved).write();
+    let bytes = Nbt::from(saved).write_canonical();
     // SAFETY: the bytes are live until the synchronous sink returns.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true
@@ -157,7 +157,7 @@ pub unsafe extern "C" fn component(stack: Str, component: Str, out: Sink) -> boo
     if !matches!(tag, NbtTag::End) {
         root.put("value", tag);
     }
-    let bytes = Nbt::from(root).write();
+    let bytes = Nbt::from(root).write_canonical();
     // SAFETY: bytes are valid until the synchronous sink returns.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true
@@ -171,7 +171,7 @@ unsafe extern "C" fn fuel(stack: Str, remainder: Sink) -> u32 {
         return 0;
     };
     if let Some(saved) = stack.crafting_remainder().and_then(|stack| stack.to_nbt()) {
-        let data = Nbt::from(saved).write();
+        let data = Nbt::from(saved).write_canonical();
         // SAFETY: the crafting remainder is borrowed until the synchronous sink returns.
         unsafe { (remainder.put)(remainder.ctx, 0, Str::new(&data)) };
     }
@@ -204,7 +204,7 @@ unsafe extern "C" fn damage(stack: Str, amount: i32, out: Sink) -> bool {
     let Some(nbt) = stack.to_nbt() else {
         return false;
     };
-    let bytes = Nbt::from(nbt).write();
+    let bytes = Nbt::from(nbt).write_canonical();
     // SAFETY: output bytes are borrowed for this synchronous call.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true
@@ -342,7 +342,7 @@ mod tests {
         let mut stack = NbtCompound::new();
         stack.put_string("id", item.to_owned());
         stack.put_int("count", 1);
-        let stack = Nbt::from(stack).write();
+        let stack = Nbt::from(stack).write_canonical();
         let mut out = Vec::new();
         let sink = Sink {
             ctx: (&raw mut out).cast(),

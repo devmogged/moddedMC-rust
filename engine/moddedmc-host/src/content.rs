@@ -2029,7 +2029,7 @@ fn propose_container_conversion(
     let Some(runtime) = RUNTIME.get() else {
         return Proposal::Pass;
     };
-    let bytes = Nbt::from(source.clone()).write();
+    let bytes = Nbt::from(source.clone()).write_canonical();
     if bytes.len() > abi::MAX_BLOCK_ENTITY_BYTES {
         return Proposal::Pass;
     }
@@ -2171,7 +2171,7 @@ impl BlockBehaviour for Behaviour {
         ) else {
             return 0;
         };
-        let bytes = Nbt::from(saved).write();
+        let bytes = Nbt::from(saved).write_canonical();
         if bytes.len() > abi::MAX_STACK_BYTES {
             return 0;
         }
@@ -2204,7 +2204,7 @@ impl BlockBehaviour for Behaviour {
             return None;
         }
         let expected = match args.expected {
-            Some(stack) => Nbt::from(stack.to_nbt()?).write(),
+            Some(stack) => Nbt::from(stack.to_nbt()?).write_canonical(),
             None => bytes::Bytes::new(),
         };
         if expected.len() > abi::MAX_STACK_BYTES {
@@ -2908,7 +2908,7 @@ unsafe extern "C" fn read_entity(raw: WorldRef, pos: Pos, out: Sink) -> bool {
     let Some(nbt) = world.get_block_entity_nbt(&pos) else {
         return false;
     };
-    let bytes = Nbt::from(nbt).write();
+    let bytes = Nbt::from(nbt).write_canonical();
     // SAFETY: bytes are valid until the synchronous sink returns.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true
@@ -2944,7 +2944,7 @@ unsafe extern "C" fn content_entity_snapshot(
     let Some((current, identity, nbt)) = world.content_entity_snapshot(&block_pos(pos)) else {
         return false;
     };
-    let bytes = Nbt::from(nbt).write();
+    let bytes = Nbt::from(nbt).write_canonical();
     if bytes.len() > abi::MAX_BLOCK_ENTITY_BYTES {
         return false;
     }
@@ -3068,7 +3068,7 @@ unsafe extern "C" fn read_block_entity(raw: WorldRef, pos: Pos, out: Sink) -> bo
     let Some(nbt) = world.get_block_entity_nbt(&pos) else {
         return false;
     };
-    let bytes = Nbt::from(nbt).write();
+    let bytes = Nbt::from(nbt).write_canonical();
     // SAFETY: bytes are valid until the synchronous sink returns.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true
@@ -3179,7 +3179,7 @@ fn collect_block_drops(
     let drops = pumpkin_core::block::collect_loot(world, Block::from_state_id(id), &pos, &params);
     for (index, stack) in (0u64..).zip(drops) {
         if let Some(saved) = stack.to_nbt() {
-            let bytes = Nbt::from(saved).write();
+            let bytes = Nbt::from(saved).write_canonical();
             // SAFETY: bytes are valid until the synchronous sink returns.
             unsafe { (out.put)(out.ctx, index, Str::new(&bytes)) };
         }
