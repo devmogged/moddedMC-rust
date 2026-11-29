@@ -63,6 +63,9 @@ pub struct EnchantmentIndustry;
 
 impl Mod for EnchantmentIndustry {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        // ItemUse borrows the player through the SDK's per-mod entity table.
+        moddedmc_api::entities::require()?
+            .require_extension(moddedmc_api::entities::EntitiesExtension::Movement)?;
         let _ = ITEMS_API.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
         let content = content::require()?;
