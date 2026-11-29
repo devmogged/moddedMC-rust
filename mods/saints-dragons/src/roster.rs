@@ -641,6 +641,15 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 registry,
                 &Goal {
                     kind: &kind,
+                    key: crate::ivy::TALK,
+                    priority: 0,
+                    controls: goal_control::MOVE | goal_control::LOOK,
+                },
+            )?;
+            ai.add_goal(
+                registry,
+                &Goal {
+                    kind: &kind,
                     key: crate::ivy::COMBAT,
                     priority: 1,
                     controls: goal_control::MOVE | goal_control::LOOK,
