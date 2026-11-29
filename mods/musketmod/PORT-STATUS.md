@@ -6,12 +6,13 @@ Implemented in code:
 - Seven items, five gun durability values, bayonet attributes, nine source recipes, enchantment and gameplay data.
 - Timed reload using source Quick Charge durations (30/27/24/14 ticks), offhand cartridge debit, Infinity/creative exemptions, persistent loaded state, fluid restrictions and pistol hand arbitration.
 - Owned native controlled projectiles: view-direction dispersion, per-tick gravity/drag, water attenuation, swept collisions, tagged headshots, nine-pellet blunderbuss, Power/Flame, one wear per shot and smoke/sound feedback. Partial spawn failures discard their carriers before returning.
+- Confirmed block collisions apply upstream tagged no-drop destruction or resource drops using the existing collider raycast and block destruction interface. TNT priming is still unavailable.
 - Additive vanilla chest loot registration with source template and pistol probabilities. Two outpost ammo rolls use fixed three cartridges instead of uniform 1–5, preserving the expected count but not the distribution.
 
 Remaining parity:
 - No elapsed use progress callbacks or full-inventory atomic cartridge debit: partial reloads cancel rather than preserving source stages.
 - Player damage and allied damage are conservatively suppressed because the existing damage ABI does not check PvP/friendly-fire permissions. Mob damage is implemented; server runtime validation is pending.
-- Exact water entry, previous-frame hitbox fallback, deferred combined pellet damage, bullet break/ignite block effects, mob equipment/AI, dispenser cartridges, scoped zoom, source audio and client model predicates remain incomplete.
+- Exact water entry, previous-frame hitbox fallback, deferred combined pellet damage, TNT priming, mob equipment/AI, dispenser cartridges, scoped zoom, source audio and client model predicates remain incomplete.
 - Live projectile state is process-local, not restart-persistent. Firing and ammo mutation are not a durable cross-world transaction. The host owns the controlled carrier lifecycle.
 - Source configuration overrides and full enchantment/loot parity remain incomplete.
 

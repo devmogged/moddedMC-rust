@@ -104,7 +104,7 @@ impl Vec3 {
     }
 }
 
-fn random_unit(seed: &mut u64) -> f64 {
+pub(crate) fn random_unit(seed: &mut u64) -> f64 {
     // SplitMix64 is deterministic, fast, and has no shared RNG state between
     // players or shots. No RNG draws occur on a refused attempt to spawn.
     *seed = seed.wrapping_add(0x9e3779b97f4a7c15);

@@ -14,7 +14,10 @@ use moddedmc_api::{
     tags::{self, Tags},
 };
 
-use crate::ballistics::{self, Flight, Profile, Vec3};
+use crate::{
+    ballistics::{self, Flight, Profile, Segment, Vec3},
+    hit_logic::{self, BlockEffect},
+};
 
 struct Host {
     content: Content,
@@ -35,11 +38,18 @@ struct Bullet {
     owner: i32,
     flight: Flight,
     flame: bool,
+    impact_roll: f64,
 }
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
     let content = content::require()?;
-    for extension in [WorldExtension::Dimension, WorldExtension::FluidId] {
+    for extension in [
+        WorldExtension::Dimension,
+        WorldExtension::FluidId,
+        WorldExtension::Raycast,
+        WorldExtension::DescribeState,
+        WorldExtension::Destroy,
+    ] {
         content.require_extension(extension)?;
     }
     let entities = entities::require()?;
@@ -141,6 +151,7 @@ pub fn fire(
             owner: player.id(),
             flight,
             flame,
+            impact_roll: ballistics::random_unit(&mut seed),
         });
     }
     let saved = stack.read();
@@ -251,6 +262,7 @@ fn step(host: &Host, world: World<'_>, b: &mut Bullet, carrier: Entity<'_>) -> b
         ProjectileStep::Block(position) => {
             host.effects
                 .particles(world, "minecraft:smoke", position, [0.05; 3], 0.02, 3);
+            impact_block(host, world, b, segment, position);
             false
         }
         ProjectileStep::Entity(_) => {
@@ -301,6 +313,49 @@ fn step(host: &Host, world: World<'_>, b: &mut Bullet, carrier: Entity<'_>) -> b
             }
             false
         }
+    }
+}
+
+fn impact_block(host: &Host, world: World<'_>, bullet: &Bullet, segment: Segment, hit: [f64; 3]) {
+    // The controlled step reports a hit point, not a block coordinate. Clip
+    // again only on a confirmed block hit, stopping at the same surface
+    // (with a small tolerance for a hit exactly on a voxel boundary).
+    let movement = segment.to.plus(segment.from.scale(-1.0));
+    let Some(direction) = movement.normalized() else {
+        return;
+    };
+    let end = Vec3(hit).plus(direction.scale(1e-6));
+    let Some((Some(pos), _)) = world.raycast(segment.from.0, end.0, Some(bullet.id)) else {
+        return;
+    };
+    let mut state = [moddedmc_api::content::UNLOADED_STATE];
+    if !world.read(&[pos], &mut state) {
+        return;
+    }
+    let Some(selector) = host.content.describe_state(state[0]) else {
+        return;
+    };
+    let id = selector.split('[').next().unwrap_or(&selector);
+    let mut impact = bullet.flight;
+    impact.velocity = movement;
+    match hit_logic::block_effect(
+        id == "minecraft:tnt",
+        host.tags
+            .contains("block", "musketmod:destroyed_by_bullets", id),
+        host.tags
+            .contains("block", "musketmod:dropped_by_bullets", id),
+        impact.energy_fraction(),
+        impact.pellets,
+        bullet.impact_roll,
+    ) {
+        BlockEffect::Destroy => {
+            world.destroy(pos, false);
+        }
+        BlockEffect::DropResources => {
+            world.destroy(pos, true);
+        }
+        // shortcut: the host has no native TNT priming operation.
+        BlockEffect::IgniteTnt | BlockEffect::None => {}
     }
 }
 
