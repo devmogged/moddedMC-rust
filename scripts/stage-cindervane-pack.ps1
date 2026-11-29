@@ -72,6 +72,7 @@ if ($AllDragons) {
         @{ path = 'volitans/water/volitans_water/volitans_water'; frames = 5 },
         @{ path = 'shared/ice/ice_burst/ice_burst'; frames = 14 },
         @{ path = 'shared/rings/impact_ring/impact_ring'; frames = 4 },
+        @{ path = 'shared/rings/sonic_ring'; frames = 1 },
         @{ path = 'shared/lightning/slash_line/slash_line'; frames = 14 },
         @{ path = 'shared/explosions/fire_ground_impact/fire_ground_impact'; frames = 6 },
         @{ path = 'shared/ground/ground_crack_fissure'; frames = 1 },

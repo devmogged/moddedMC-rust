@@ -183,6 +183,35 @@ fn arc_stack(delta: [f64; 3], blood: bool, lifetime: i32, seed: i32, scale: f32)
 type Active = HashMap<&'static str, Vec<(i32, u64)>>;
 static ARCS: LazyLock<Mutex<Active>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
+/// SonicRingData: a stationary, oriented textured quad with a 16-tick life.
+pub fn sonic_ring(world: World<'_>, origin: [f64; 3], yaw: f64, pitch: f64, scale: f64) -> bool {
+    let (Some(displays), Some(dimension)) = (DISPLAYS.get(), world.dimension_id()) else {
+        return false;
+    };
+    let item = stack(
+        ARC,
+        HashMap::from([(
+            "moddedmc:oriented_ring".to_owned(),
+            Value::Compound(HashMap::from([
+                ("texture".to_owned(), Value::String("saintsdragons:textures/particle/shared/rings/sonic_ring.png".to_owned())),
+                ("yaw".to_owned(), Value::Float(yaw as f32)),
+                ("pitch".to_owned(), Value::Float(pitch as f32)),
+                ("scale".to_owned(), Value::Float(scale as f32)),
+                ("lifetime".to_owned(), Value::Int(16)),
+            ])),
+        )]),
+    );
+    let Some(id) = displays.spawn_item(world, &item, &display(origin, 0.0)) else {
+        return false;
+    };
+    ARCS.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .entry(dimension)
+        .or_default()
+        .push((id, display_tick(world) + 16));
+    true
+}
+
 #[derive(Clone, Copy)]
 struct Ribbon {
     texture: &'static str,
