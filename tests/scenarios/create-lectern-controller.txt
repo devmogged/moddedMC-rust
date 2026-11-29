@@ -44,6 +44,16 @@ bot use 3002 100 3006 north
 bot input none
 await-cmd 5 following block data: 22$ && data get block 3002 100 3006 Controller.components."minecraft:custom_data".Marker
 await-cmd 5 following entity data: 11$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+# Operate a receiver through the lectern without holding a controller.
+cmd setblock 3000 100 3008 create:redstone_link[facing=up,powered=false,receiver=true]
+bot hotbar 1
+wait 0.5
+bot use 3002 100 3006 north
+wait 0.5
+bot action create:controller_forward pressed
+await-cmd 1 Test passed && execute if block 3000 100 3008 create:redstone_link[powered=true,receiver=true]
+bot action create:controller_forward released
+await-cmd 2 Test passed && execute if block 3000 100 3008 create:redstone_link[powered=false,receiver=true]
 stop
 start
 botstart tester
@@ -57,5 +67,17 @@ wait 0.5
 expect block data: "create:linked_controller"
 await-cmd 5 following block data: 22$ && data get block 3002 100 3006 Controller.components."minecraft:custom_data".Marker
 await-cmd 5 following entity data: 11$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+bot hotbar 1
+wait 0.5
+bot use 3002 100 3006 north
+wait 0.5
+bot action create:controller_forward pressed
+await-cmd 1 Test passed && execute if block 3000 100 3008 create:redstone_link[powered=true,receiver=true]
+cmd tp tester 3002.5 100 3012.5
+wait 2
+await-cmd 2 Test passed && execute if block 3000 100 3008 create:redstone_link[powered=false,receiver=true]
+bot action create:controller_forward pressed
+wait 0.5
+await-cmd 1 Test passed && execute if block 3000 100 3008 create:redstone_link[powered=false,receiver=true]
 reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
 stop
