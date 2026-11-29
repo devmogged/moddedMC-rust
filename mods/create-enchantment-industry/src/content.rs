@@ -71,6 +71,9 @@ impl Mod for EnchantmentIndustry {
         moddedmc_api::entities::require()?
             .require_extension(moddedmc_api::entities::EntitiesExtension::PlayerFlight)?;
         crate::hand_polishing::require()?;
+        moddedmc_api::entities::require()?
+            .require_extension(moddedmc_api::entities::EntitiesExtension::PlayerInventory)?;
+        crate::disenchant::require()?;
         let _ = ITEMS_API.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
         let content = content::require()?;

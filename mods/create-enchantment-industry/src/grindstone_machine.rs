@@ -170,7 +170,10 @@ pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         if ctx.sneaking || !node.rpm.is_finite() || node.rpm.abs() < 30. {
             return BlockUseResult::Pass;
         }
-        return crate::hand_polishing::polish(ctx);
+        return match crate::hand_polishing::polish(ctx) {
+            BlockUseResult::Pass => crate::disenchant::hand(ctx),
+            result => result,
+        };
     }
     let below = Pos {
         y: ctx.position.y - 1,
@@ -306,7 +309,7 @@ fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
                     (kinetics.read(world, pos), kinetics.read(world, above))
             {
                 let speed = crate::drain_processing::relative_speed(drain.rpm, wheel.rpm);
-                crate::drain_processing::tick(world, pos, &snapshot, speed);
+                crate::drain_processing::tick(world, pos, &snapshot, speed, drain.rpm);
             }
         }
         true
