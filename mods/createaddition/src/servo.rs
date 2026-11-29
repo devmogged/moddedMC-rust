@@ -3,6 +3,31 @@
 
 use crate::{electricity::motor_consumption, energy_storage::EnergyStore};
 
+/// Face numbering follows the host: down, up, north, south, west, east.
+/// Java Direction.getClockWise(Axis) uses the positive axis, regardless
+/// of the sign of the servo's facing.
+pub fn top_face(facing: u8, roll: u8) -> u8 {
+    let mut top = if facing < 2 { 5 } else { 1 };
+    for _ in 0..roll % 4 {
+        top = match (facing / 2, top) {
+            (0, 5) => 3,
+            (0, 3) => 4,
+            (0, 4) => 2,
+            (0, 2) => 5,
+            (1, 1) => 4,
+            (1, 4) => 0,
+            (1, 0) => 5,
+            (1, 5) => 1,
+            (2, 1) => 2,
+            (2, 2) => 0,
+            (2, 0) => 3,
+            (2, 3) => 1,
+            _ => unreachable!("invalid servo orientation"),
+        };
+    }
+    top
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Servo {
     pub active: bool,
@@ -162,6 +187,20 @@ impl Servo {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn all_rolls_select_four_perpendicular_faces() {
+        for facing in 0..6 {
+            let tops: std::collections::HashSet<_> =
+                (0..4).map(|roll| top_face(facing, roll)).collect();
+            assert_eq!(tops.len(), 4);
+            assert!(!tops.contains(&facing));
+            assert!(!tops.contains(&(facing ^ 1)));
+            for roll in 0..4 {
+                assert_eq!(top_face(facing, roll + 2), top_face(facing, roll) ^ 1);
+            }
+        }
+    }
 
     #[test]
     fn saved_control_fields_survive_restart_without_overwriting_other_tags() {
