@@ -61,6 +61,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     player_sneaking,
     stack_set_lodestone,
     on_brewed_potion,
+    on_pre_use_on_block: crate::content::on_pre_use_on_block,
 };
 
 static BREWED_POTION_CALLBACKS: Mutex<Vec<abi::BrewedPotionFn>> = Mutex::new(Vec::new());
@@ -453,6 +454,25 @@ impl ItemBehaviour for ItemUse {
         true
     }
 
+    fn pre_use_on_block(
+        &self,
+        item: &mut ItemStack,
+        player: &Player,
+        location: BlockPos,
+        face: BlockDirection,
+        cursor_pos: Vector3<f32>,
+    ) -> BlockActionResult {
+        let callback = crate::content::pre_use_on_block_callback(item.item.id);
+        dispatch_use_on_block(
+            item,
+            player,
+            location,
+            face,
+            cursor_pos,
+            callback.into_iter(),
+        )
+    }
+
     fn use_on_block(
         &self,
         item: &mut ItemStack,
@@ -463,46 +483,8 @@ impl ItemBehaviour for ItemUse {
         _block: &Block,
         _server: &Server,
     ) -> BlockActionResult {
-        let mut callbacks = use_on_block_callbacks(item.item.id).peekable();
-        if callbacks.peek().is_none() {
-            return BlockActionResult::Pass;
-        }
-        let world = player.world();
-        let id = item.item.registry_key;
-        let context = abi::UseOnBlock {
-            item: Str::new(id.as_bytes()),
-            position: abi::Pos {
-                x: location.0.x,
-                y: location.0.y,
-                z: location.0.z,
-            },
-            face: face.to_index(),
-            hit: [cursor_pos.x, cursor_pos.y, cursor_pos.z],
-            sneaking: player
-                .get_entity()
-                .sneaking
-                .load(std::sync::atomic::Ordering::Relaxed),
-            creative: player.is_creative(),
-        };
-        let entity: &dyn EntityBase = player;
-        for callback in callbacks {
-            // SAFETY: the world, player, stack and context outlive this synchronous callback.
-            let result = unsafe {
-                callback(
-                    ptr::from_ref(world.as_ref()).cast(),
-                    ptr::from_ref(&entity).cast(),
-                    ptr::from_mut(item).cast(),
-                    &raw const context,
-                )
-            };
-            match result {
-                abi::USE_SUCCESS => return BlockActionResult::Success,
-                abi::USE_CONSUME => return BlockActionResult::Consume,
-                abi::USE_FAIL => return BlockActionResult::Fail,
-                _ => {}
-            }
-        }
-        BlockActionResult::Pass
+        let callbacks = use_on_block_callbacks(item.item.id);
+        dispatch_use_on_block(item, player, location, face, cursor_pos, callbacks)
     }
 
     fn modify_melee_damage(
@@ -529,6 +511,56 @@ impl ItemBehaviour for ItemUse {
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
+}
+
+fn dispatch_use_on_block(
+    item: &mut ItemStack,
+    player: &Player,
+    location: BlockPos,
+    face: BlockDirection,
+    cursor_pos: Vector3<f32>,
+    callbacks: impl Iterator<Item = abi::UseOnBlockFn>,
+) -> BlockActionResult {
+    let mut callbacks = callbacks.peekable();
+    if callbacks.peek().is_none() {
+        return BlockActionResult::Pass;
+    }
+    let world = player.world();
+    let id = item.item.registry_key;
+    let context = abi::UseOnBlock {
+        item: Str::new(id.as_bytes()),
+        position: abi::Pos {
+            x: location.0.x,
+            y: location.0.y,
+            z: location.0.z,
+        },
+        face: face.to_index(),
+        hit: [cursor_pos.x, cursor_pos.y, cursor_pos.z],
+        sneaking: player
+            .get_entity()
+            .sneaking
+            .load(std::sync::atomic::Ordering::Relaxed),
+        creative: player.is_creative(),
+    };
+    let entity: &dyn EntityBase = player;
+    for callback in callbacks {
+        // SAFETY: the world, player, stack and context outlive this synchronous callback.
+        let result = unsafe {
+            callback(
+                ptr::from_ref(world.as_ref()).cast(),
+                ptr::from_ref(&entity).cast(),
+                ptr::from_mut(item).cast(),
+                &raw const context,
+            )
+        };
+        match result {
+            abi::USE_SUCCESS => return BlockActionResult::Success,
+            abi::USE_CONSUME => return BlockActionResult::Consume,
+            abi::USE_FAIL => return BlockActionResult::Fail,
+            _ => {}
+        }
+    }
+    BlockActionResult::Pass
 }
 
 fn content_melee_damage(item: &Item, target: &dyn EntityBase, damage: f32) -> f32 {

@@ -589,6 +589,7 @@ struct Runtime {
     replaced: BTreeMap<usize, abi::ContentReplaced>,
     entity_inside: BTreeMap<usize, abi::EntityInside>,
     use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
+    pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     item_use: BTreeMap<usize, abi::ItemUseFn>,
     vanilla_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     use_item: BTreeMap<usize, abi::UseItemFn>,
@@ -609,6 +610,7 @@ pub struct Hooks {
     pub replaced: Option<abi::ContentReplaced>,
     pub entity_inside: Option<abi::EntityInside>,
     pub use_on_block: Option<abi::UseOnBlockFn>,
+    pub pre_use_on_block: Option<abi::UseOnBlockFn>,
     pub item_use: Option<abi::ItemUseFn>,
     pub vanilla_use_on_block: Option<abi::UseOnBlockFn>,
     pub use_item: Option<abi::UseItemFn>,
@@ -628,6 +630,7 @@ struct Pending {
     replaced: BTreeMap<usize, abi::ContentReplaced>,
     entity_inside: BTreeMap<usize, abi::EntityInside>,
     use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
+    pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     item_use: BTreeMap<usize, abi::ItemUseFn>,
     vanilla_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     use_item: BTreeMap<usize, abi::UseItemFn>,
@@ -645,6 +648,7 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
     replaced: BTreeMap::new(),
     entity_inside: BTreeMap::new(),
     use_on_block: BTreeMap::new(),
+    pre_use_on_block: BTreeMap::new(),
     item_use: BTreeMap::new(),
     vanilla_use_on_block: BTreeMap::new(),
     use_item: BTreeMap::new(),
@@ -1456,6 +1460,9 @@ pub fn register(
     if let Some(callback) = hooks.use_on_block {
         pending.use_on_block.insert(owner, callback);
     }
+    if let Some(callback) = hooks.pre_use_on_block {
+        pending.pre_use_on_block.insert(owner, callback);
+    }
     if let Some(callback) = hooks.item_use {
         pending.item_use.insert(owner, callback);
     }
@@ -1835,6 +1842,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         replaced,
         entity_inside,
         use_on_block,
+        pre_use_on_block,
         item_use,
         vanilla_use_on_block,
         use_item,
@@ -1881,6 +1889,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         replaced,
         entity_inside,
         use_on_block,
+        pre_use_on_block,
         item_use,
         vanilla_use_on_block,
         use_item,
@@ -3955,6 +3964,29 @@ pub fn use_on_block_callbacks(item: u16) -> impl Iterator<Item = abi::UseOnBlock
         .into_iter()
         .flat_map(|runtime| runtime.vanilla_use_on_block.values());
     owner.into_iter().chain(vanilla).copied()
+}
+
+pub fn pre_use_on_block_callback(item: u16) -> Option<abi::UseOnBlockFn> {
+    let runtime = RUNTIME.get()?;
+    runtime
+        .pre_use_on_block
+        .get(runtime.item_owners.get(&item)?)
+        .copied()
+}
+
+pub unsafe extern "C" fn on_pre_use_on_block(reg: Reg, callback: abi::UseOnBlockFn) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration is live for the call.
+    let slot = &mut unsafe { native::staging(reg) }
+        .content_hooks
+        .pre_use_on_block;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
 }
 
 pub unsafe extern "C" fn on_use_on_block(reg: Reg, callback: abi::UseOnBlockFn) -> i32 {
