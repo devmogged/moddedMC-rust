@@ -1,0 +1,59 @@
+# Fabric 2.5.4: counter-rotating aligned grindstones melt single XP materials.
+mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+start
+botstart tester
+wait 4
+cmd tp tester 1025.5 101 1022.5
+wait 4
+cmd fill 1020 99 1020 1030 99 1030 minecraft:stone
+cmd fill 1020 100 1020 1030 106 1030 minecraft:air
+cmd setblock 1025 100 1025 create_enchantment_industry:grindstone_drain[facing=north]
+cmd summon minecraft:item 1025.5 101.5 1025.5 {Item:{id:"create:experience_nugget",count:1},PickupDelay:32767s}
+await-cmd 10 block data: "create:experience_nugget" && data get block 1025 100 1025 CEIGrindingInput.id
+cmd setblock 1025 101 1025 create_enchantment_industry:mechanical_grindstone[axis=z]
+bot quit
+stop
+start
+botstart tester
+wait 4
+cmd tp tester 1025.5 101 1022.5
+wait 3
+cmd data get block 1025 100 1025 CEIGrindingInput.id
+await 5 block data: "create:experience_nugget"
+cmd setblock 1025 100 1024 create:creative_motor[facing=south]
+cmd setblock 1025 101 1024 create:creative_motor[facing=south]
+wait 1
+cmd kinetics 1025 100 1024 64
+cmd kinetics 1025 101 1024 64
+wait 2
+cmd data get block 1025 100 1025 CEIGrindingInput.id
+await 5 block data: "create:experience_nugget"
+cmd kinetics 1025 101 1024 -64
+await-cmd 10 block data: 3$ && data get block 1025 100 1025 Tanks[0].TankContent.Fluid.amount
+cmd summon minecraft:item 1025.5 100.85 1025.5 {Item:{id:"create:experience_block",count:1},PickupDelay:32767s}
+await-cmd 10 block data: 30$ && data get block 1025 100 1025 Tanks[0].TankContent.Fluid.amount
+cmd summon minecraft:item 1025.5 100.85 1025.5 {Item:{id:"create_enchantment_industry:super_experience_nugget",count:1},PickupDelay:32767s}
+await-cmd 10 block data: 33$ && data get block 1025 100 1025 Tanks[0].TankContent.Fluid.amount
+cmd summon minecraft:item 1025.5 100.85 1025.5 {Item:{id:"create_enchantment_industry:super_experience_block",count:1},PickupDelay:32767s}
+await-cmd 10 block data: 60$ && data get block 1025 100 1025 Tanks[0].TankContent.Fluid.amount
+bot quit
+stop
+start
+botstart tester
+wait 4
+cmd tp tester 1025.5 101 1022.5
+wait 3
+cmd data get block 1025 100 1025 Tanks[0].TankContent.Fluid.amount
+await 5 block data: 60$
+cmd data get block 1025 100 1025 CEIGrindingInput
+await 5 Found no elements matching CEIGrindingInput
+cmd summon minecraft:item 1025.5 100.85 1025.5 {Item:{id:"create:experience_nugget",count:2},PickupDelay:32767s}
+await-cmd 10 block data: 66$ && data get block 1025 100 1025 Tanks[0].TankContent.Fluid.amount
+cmd setblock 1028 100 1025 create_enchantment_industry:grindstone_drain[facing=north]
+cmd summon minecraft:item 1028.5 101.5 1025.5 {Item:{id:"create_enchantment_industry:super_experience_nugget",count:1},PickupDelay:32767s}
+await-cmd 10 block data: "create_enchantment_industry:super_experience_nugget" && data get block 1028 100 1025 CEIGrindingInput.id
+cmd setblock 1028 100 1025 minecraft:air
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,x=1028.5,y=100.5,z=1025.5,distance=..2,nbt={Item:{id:"create_enchantment_industry:super_experience_nugget",count:1}}]
+reject (?i)panicked|trapped|failed to register|dependencies missing
+bot quit
+stop

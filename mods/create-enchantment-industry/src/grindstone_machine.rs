@@ -38,10 +38,15 @@ fn axis(state: u32) -> Option<usize> {
         })
 }
 
+pub(crate) fn drain_kind(state: u32) -> Option<usize> {
+    axis(state).filter(|&kind| kind >= 3)
+}
+
 pub fn require(c: Content) -> Result<(), InterfaceUnavailable> {
     c.require_extension(content::WorldExtension::ContentEntityTransaction)?;
     let _ = CONTENT.set(c);
     let _ = KINETICS.set(create_kinetics::require()?);
+    crate::drain_processing::require(c)?;
     Ok(())
 }
 
@@ -124,6 +129,7 @@ pub fn register(c: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationEr
         },
         Some(place),
     )?;
+    crate::drain_processing::register(c, reg)?;
     c.on_tick(reg, tick)
 }
 
@@ -192,6 +198,7 @@ static WORLDS: LazyLock<Mutex<HashMap<usize, HashMap<Pos, Loaded>>>> =
     LazyLock::new(Mutex::default);
 
 fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
+    crate::drain_processing::flush_drops(world);
     let Some(&kinetics) = KINETICS.get() else {
         return;
     };
@@ -244,15 +251,30 @@ fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
         }
     }
     loaded.retain(|&pos, l| {
-        if !world
+        let Some(snapshot) = world
             .entity_snapshot(pos)
-            .is_some_and(|s| s.incarnation == l.incarnation && axis(s.state) == Some(l.axis))
-        {
+            .filter(|s| s.incarnation == l.incarnation && axis(s.state) == Some(l.axis))
+        else {
             kinetics.remove(world, pos);
             return false;
-        }
+        };
         if !l.registered {
             l.registered = kinetics.register(world, pos, drive(l.axis), l.restore);
+        }
+        if l.registered && l.axis >= 3 {
+            let above = Pos {
+                y: pos.y + 1,
+                ..pos
+            };
+            let mut state = [content::UNLOADED_STATE];
+            if world.read(&[above], &mut state)
+                && axis(state[0]) == Some(usize::from(drive(l.axis).axis))
+                && let (Some(drain), Some(wheel)) =
+                    (kinetics.read(world, pos), kinetics.read(world, above))
+            {
+                let speed = crate::drain_processing::relative_speed(drain.rpm, wheel.rpm);
+                crate::drain_processing::tick(world, pos, &snapshot, speed);
+            }
         }
         true
     });
