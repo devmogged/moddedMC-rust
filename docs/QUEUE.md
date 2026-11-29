@@ -16,8 +16,8 @@ verify it, and land it in that job's own PR. Never merge the snapshot as a whole
 2. **Compass and Refined Storage.** Rebase draft PRs #45 and #49 once job 1 is on `main`, make
    them compile and pass their scenarios, and land them. #49 is a prototype: finish the parity
    gaps its README lists before closing #46.
-3. **Finish the merged ports.** Lootr, Legendary Monsters, Polymorph and Chunky have unlanded
-   changes in the snapshot. One mod per PR.
+3. **Finish the merged ports.** Lootr, Legendary Monsters and Polymorph have unlanded
+   changes in the snapshot. ~~Chunky (#160).~~ One mod per PR.
 4. **Block-state budget.** With Create loaded, only 4,730 of the 65,536 runtime block-state IDs
    are free (docs/ws/create-gaps.md), and the big ports still need thousands. Measure what each
    remaining BUJA port needs and write `docs/STATE-IDS.md` with the options and their costs.
