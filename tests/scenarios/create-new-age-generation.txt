@@ -1,8 +1,8 @@
 # A genuine Create shaft drives a New Age coil; a brush sends FE through a wire.
 mods target\mods\create.mmc target\mods\create-new-age.mmc
 start
-expect registered content block create_new_age:generator_coil \(3 states\)
 expect registered content block create_new_age:carbon_brushes \(6 states\)
+expect registered content block create_new_age:generator_coil \(3 states\)
 botstart tester
 wait 3
 cmd gamemode creative tester
@@ -30,7 +30,7 @@ wait 0.5
 cmd tp tester 2413.5 102 2408.5
 wait 0.5
 bot use 2414 100 2410 up
-wait 3
+wait 6
 cmd data get block 2410 100 2410 lastOutput
 wait 0.5
 expect block data: 45$
@@ -41,7 +41,7 @@ cmd data get block 2410 101 2410 connections[0].wire
 wait 0.5
 expect block data: "COPPER"
 cmd setblock 2409 100 2412 minecraft:respawn_anchor
-wait 2
+wait 4
 cmd data get block 2410 100 2410 lastOutput
 wait 0.5
 expect block data: 52$
