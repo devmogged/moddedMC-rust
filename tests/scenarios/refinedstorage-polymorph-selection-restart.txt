@@ -80,7 +80,7 @@ expect Pattern encoded with actual recipe identity and output
 bot use 1025 100 1026
 wait 0.5
 expect Autocrafter Pattern installed
-# Require a redstone signal, then queue one craft before restarting.
+# Require a redstone signal, then request one craft before restarting.
 bot use 1025 100 1026
 wait 0.5
 bot inventory-click 53 left
@@ -91,7 +91,7 @@ wait 0.5
 bot expect slot 0 minecraft:emerald 1
 bot inventory-click 0 left
 wait 0.5
-expect Autocrafter recipe queued
+expect Autocrafting task started
 bot inventory-close
 bot quit
 stop

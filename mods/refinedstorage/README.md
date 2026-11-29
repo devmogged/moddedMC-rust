@@ -71,13 +71,20 @@ The Pattern Grid records nine ghost ingredients the same way, lets the player ch
 conflicting live recipes, and encodes the chosen recipe ID, serializer, exact
 output components/count and grid into one `refinedstorage:pattern` item's
 1,024-byte mod data. An Autocrafter holds up to nine installed Pattern
-items and persists independent queues of at most 1,024 requested crafts per Pattern.
-The host's live recipe enumeration is checked again on every craft, including
-after datapack changes. Successful queued work consumes ingredients and
-stores real recipe output/remainders in one Drive or Storage Block CAS. If
-storage is unavailable, it leaves the job queued with all items untouched.
-The Autocrafter also returns idle Pattern items on explicit menu ejection or
-survival break.
+items. Its patterns count only while their live recipe still matches, so
+datapack changes take effect at the next request.
+
+Autocrafting follows the v3.2.1 engine (`refinedstorage-autocrafting-api`).
+Clicking a pattern in the Autocrafter requests one craft of its result: the
+calculator plans the whole tree up front, crafting missing ingredients from
+the network's other patterns, and refuses the request when resources are
+missing. The task belongs to the Autocrafter providing the root pattern and
+is saved with it. Each tick it extracts its initial resources, runs one
+iteration per pattern from its internal storage, and returns outputs,
+remainders and leftovers to the network's Drives and Storage Blocks. The red
+dye cancels the newest task for that pattern, which returns its internal
+storage. Like the source, breaking an Autocrafter drops its patterns, and its
+tasks are lost with it.
 
 ### Processing pattern editor
 
@@ -88,13 +95,6 @@ It writes the v1.12.4 `Version`, `Processing`, `Exact` and
 unknown fields, fluid slots and allowed-tag data. Nothing consumes these
 patterns yet: the Autocrafter only runs crafting patterns, and a full 9×9
 pattern does not fit the 1,024-byte item data limit.
-
-An Autocrafter saves an in-flight flag *before* starting a storage mutation,
-so a job interrupted by an uncertain process crash cannot silently replay
-and duplicate outputs. Its stock menu exposes a manual abort for these
-uncertain jobs. This is a fail-closed recovery mechanism: the cancellation
-forfeits any unfinished queued work, and the host still needs a durable
-cross-entity journal to finish such jobs automatically and exactly once.
 
 **Importers and exporters** transfer between real vanilla containers and
 connected External Storage faces. Their automation uses the new host
@@ -126,10 +126,12 @@ transmitter connection and player range at click time, including after restart.
 
 ## Current boundaries
 
-Processing patterns are encoded but not executed. Fluid input / output
-handlers and AllowedTags are unsupported and are rejected fail-closed. The
-host still needs an atomic transaction spanning digital disk debit, target
-machine insertion, and task checkpoints before processing jobs can safely run.
+Processing patterns are encoded but not executed yet; the engine's external
+task patterns are ported and wait for Autocrafter sinks and output
+interception. Fluid input / output handlers and AllowedTags are unsupported
+and are rejected fail-closed. Tasks are requested from the Autocrafter, one
+craft per click, instead of the source's Grid request screen with an amount
+and preview; there is no Autocrafting Monitor or speed upgrades yet.
 The Crafting Grid matrix holds ghost copies, whereas the source Crafting Grid
 holds real items that it refills from the network. Pattern Grid modes other
 than crafting and processing (stonecutter, smithing table) and the crafting
@@ -138,7 +140,7 @@ fuzzy mode are missing, as is the Grid sort control.
 Source Refined Storage 2.x is a much larger system. In particular, the native
 port does not yet implement FE controller energy, fluid disks,
 full 3×3 native graphics and advanced filter variants,
-wireless item energy usage, recursive autocrafting dependency graphs and CPU scheduling, security
+wireless item energy usage, security
 manager, interdimensional network bridges, disk interfaces, constructor/
 destructor operations, fuzzy ore normalization or multi-disk transactions.
 Physical External Storage currently exposes the outside inventory to the
@@ -186,15 +188,17 @@ and component-preserving persistence, content transfer on disk ejection and
 upgrade, atomic crafting refusal when inventory is missing/full, malformed
 saved NBT, 3×3 ghost patterns, empty allow-list behavior and exact-preimage
 host-transfer behavior.
-Autocrafter tests cover encoded Pattern identity, queued restart state,
-duplicate rejection, real recipe matching, ambiguous conflict prevention,
-and fail-closed uncertainty after a crash checkpoint. Processing-pattern
+Autocrafter tests cover encoded Pattern identity, saved tasks, duplicate
+rejection, real recipe matching and ambiguous conflict prevention. Engine
+tests cover recursive plans, cycle detection, external iterations sent to a
+sink and intercepted child outputs. Processing-pattern
 tests cover component identity, unsupported fluids/allowed tags and editor
 persistence.
-All thirteen `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
+All fifteen `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
 `pack` profile server (2026-11-30): disk grid, crafting grid restart and
 datapack reload, atomic external transfer, drive break, wireless grid,
-storage block, external priority, autocrafter restart, pattern conflict,
+storage block, external priority, autocrafter restart, recursive
+autocrafting, disk upgrade, pattern conflict,
 Polymorph selection, shaped pattern gaps and multiplayer stale grid. They
 use fixed waits, so run them on the `pack` build, not a debug server:
 

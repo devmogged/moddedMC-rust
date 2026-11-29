@@ -1,6 +1,6 @@
 # A true shaped recipe with holes: three oak planks across the first row and
 # two sticks in the middle column. Clicking held stacks onto ghost cells
-# leaves blanks; Pattern encoding and queued crafting yield the *real*
+# leaves blanks; Pattern encoding and an autocrafting task yield the *real*
 # wooden pickaxe without consuming any item outside the digital inventory.
 mods target\mods\refinedstorage.mmc
 start
@@ -93,7 +93,7 @@ wait 0.5
 bot expect slot 0 minecraft:wooden_pickaxe 1
 bot inventory-click 0 left
 wait 0.5
-expect Autocrafter recipe queued
+expect Autocrafting task started
 bot inventory-close
 wait 3
 bot use 1025 100 1024
