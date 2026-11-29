@@ -77,7 +77,7 @@ use pumpkin_core::{
             },
             player::player_interact_entity_event::PlayerInteractEntityEvent,
         },
-        block::{block_break::BlockBreakEvent, block_place::BlockPlaceEvent},
+        block::block_break::BlockBreakEvent,
         dialog::dialog_click_action::DialogClickActionEvent,
         player::player_interact_event::PlayerInteractEvent,
         server::{server_command::ServerCommandEvent, server_tick_start::ServerTickStartEvent},
@@ -187,16 +187,11 @@ struct WorldIndex {
     by_type: HashMap<usize, Phases>,
 }
 
-/// (world, pos, block, player)
-type PendingPlace = (Weak<World>, BlockPos, usize, Option<Arc<Player>>);
-
 #[derive(Default)]
 struct Host {
     mods: Mutex<Vec<ContentMod>>,
     commands: Mutex<Vec<PendingCommands>>,
     registry: RwLock<Registry>,
-    /// Placed custom blocks whose block entity appears later this tick.
-    pending_places: Mutex<Vec<PendingPlace>>,
     index: Mutex<Vec<WorldIndex>>,
     /// Console requests waiting for the next tick.
     console: Mutex<Vec<console::Request>>,
@@ -253,6 +248,7 @@ pub fn attach(server: &Arc<Server>) {
     let _ = pumpkin_core::entity::item::install_item_destroyed_hook(entities::item_destroyed);
     let _ = pumpkin_core::entity::living::install_armor_wear_hook(mob_ai::armor_wear);
     let _ = pumpkin_core::entity::install_death_name_hook(mobs::death_name);
+    let _ = pumpkin_core::block::registry::install_block_placed_hook(block_placed);
     pack_screen::attach(server);
     let pm = &server.plugin_manager;
     pm.register_blocking::<ServerTickStartEvent, _>(
@@ -265,7 +261,6 @@ pub fn attach(server: &Arc<Server>) {
         EventPriority::Normal,
         None,
     );
-    pm.register_blocking::<BlockPlaceEvent, _>(Arc::new(PlaceHandler), EventPriority::Normal, None);
     pm.register_blocking::<BlockBreakEvent, _>(Arc::new(BreakHandler), EventPriority::Normal, None);
     pm.register_blocking::<PlayerInteractEvent, _>(
         Arc::new(UseHandler),
@@ -518,7 +513,6 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
             if event.tick <= 1 {
                 register_legacy_mods(server);
             }
-            apply_pending_places();
             console::run_queued(server);
             if event.tick % DISCOVERY_INTERVAL == 0 {
                 let started = Instant::now();
@@ -711,18 +705,6 @@ fn install_commands(server: &Server) {
 }
 
 pub use content::open_world;
-
-fn apply_pending_places() {
-    let pending = std::mem::take(&mut *lock(&HOST.pending_places));
-    for (world, pos, block_idx, player) in pending {
-        let Some(world) = world.upgrade() else {
-            continue;
-        };
-        if adopt_placed(&world, pos, block_idx) {
-            notify_placed(&world, pos, block_idx, player.as_ref());
-        }
-    }
-}
 
 /// Tags a freshly placed stand-in with its custom block identity and indexes it.
 fn adopt_placed(world: &Arc<World>, pos: BlockPos, block_idx: usize) -> bool {
@@ -1027,43 +1009,34 @@ fn version_matches(saved: Option<&NbtTag>, expected: u32) -> bool {
 
 // ---------------------------------------------------------------- block events
 
-struct PlaceHandler;
-
-impl EventRwHandler<BlockPlaceEvent> for PlaceHandler {
-    fn handle<'a>(
-        &'a self,
-        _server: &'a Arc<Server>,
-        event: &'a mut BlockPlaceEvent,
-    ) -> BoxFuture<'a, ()> {
-        Box::pin(async move {
-            if event.cancelled() {
-                return;
-            }
-            let inventory = event.player.inventory();
-            let Some(id) = [inventory.held_item(), inventory.off_hand_item()]
-                .iter()
-                .find(|stack| is_block_item(stack, event.block_placed))
-                .and_then(
-                    |stack| match stack.get_custom_data(NAMESPACE, ITEM_BLOCK_KEY)? {
-                        NbtTag::String(id) => Some(String::from(id)),
-                        _ => None,
-                    },
-                )
-            else {
-                return;
-            };
-            let registry = read(&HOST.registry);
-            let Some(block_idx) = registry.block(&id) else {
-                tracing::warn!("moddedmc: placed item for unknown block {id}; placed as vanilla");
-                return;
-            };
-            if registry.blocks[block_idx].stand_in.id != event.block_placed.id {
-                return;
-            }
-            let world = Arc::downgrade(&event.player.world());
-            let player = Some(event.player.clone());
-            lock(&HOST.pending_places).push((world, event.block_position, block_idx, player));
-        })
+/// Gives a stand-in placed from a custom block item its identity in the same placement, so a
+/// later replacement at the position can't inherit it.
+fn block_placed(
+    world: &Arc<World>,
+    player: &Arc<Player>,
+    stack: &ItemStack,
+    pos: BlockPos,
+    block: &'static Block,
+) {
+    if !is_block_item(stack, block) {
+        return;
+    }
+    let Some(NbtTag::String(id)) = stack.get_custom_data(NAMESPACE, ITEM_BLOCK_KEY) else {
+        return;
+    };
+    let block_idx = {
+        let registry = read(&HOST.registry);
+        let Some(block_idx) = registry.block(&id) else {
+            tracing::warn!("moddedmc: placed item for unknown block {id}; placed as vanilla");
+            return;
+        };
+        if registry.blocks[block_idx].stand_in.id != block.id {
+            return;
+        }
+        block_idx
+    };
+    if adopt_placed(world, pos, block_idx) {
+        notify_placed(world, pos, block_idx, Some(player));
     }
 }
 
