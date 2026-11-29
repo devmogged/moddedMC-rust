@@ -502,6 +502,16 @@ pub(crate) fn visible(_world: World<'_>, mob: Entity<'_>, target: Entity<'_>) ->
     visual_contact(mob, target).is_some()
 }
 
+/// Idle looking must not overwrite a perception-driven look target.
+pub(crate) fn has_attention(id: i32) -> bool {
+    let now = tick_count();
+    memory(id, |m| {
+        m.attention.is_some_and(|a| now < a.expires)
+            || m.track.is_some_and(|t| now < t.assess_until)
+            || m.contacts.values().any(|c| c.clear && !c.recognized && c.awareness >= 0.2)
+    })
+}
+
 fn occluded(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
     eye(mob).zip(eye(target)).is_some_and(|(from, to)| {
         world
@@ -1398,6 +1408,7 @@ fn rescue_eligible(mob: Entity<'_>) -> bool {
         && mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER == 0
         && crate::combat::active_attack(mob).is_none()
         && MOB_AI.get().is_some_and(|ai| ai.target(mob).is_none())
+        && mob.view().is_some_and(|v| !v.on_ground || mob.can_move_by([0.0, 1.0, 0.0]))
 }
 
 fn dangerous_fall(world: World<'_>, player: Entity<'_>) -> bool {
@@ -1479,8 +1490,7 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             };
             let d = distance(view.position, p.position);
             if phase == goal_phase::CAN_START {
-                if !rescue_eligible(mob) || d > 256.0 || !dangerous_fall(world, player)
-                    || (view.on_ground && !mob.can_move_by([0.0, 1.0, 0.0])) {
+                if !rescue_eligible(mob) || d > 256.0 || !dangerous_fall(world, player) {
                     return false;
                 }
                 let better = entities
@@ -1506,8 +1516,8 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                                 e.view().is_some_and(|v| {
                                     let gap = distance(v.position, p.position).powi(2);
                                     let own = d.powi(2);
-                                    gap + 0.0001 < own
-                                        || ((gap - own).abs() <= 0.0001 && e.id() < mob.id())
+                                    gap <= 256.0 * 256.0 && (gap + 0.0001 < own
+                                        || ((gap - own).abs() <= 0.0001 && e.id() < mob.id()))
                                 })
                             })
                             .unwrap_or(false)
@@ -1515,9 +1525,14 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 return !better;
             }
             if phase == goal_phase::CONTINUE {
-                return state.falling
+                return player.flags() & ENTITY_ALIVE != 0
+                    && !p.on_ground
+                    && player.vehicle().is_none()
+                    && !player.water_contact().is_some_and(|(wet, _, _)| wet)
+                    && player.player_fall_flying() != Some(true)
+                    && !matches!(mobs.game_mode(player), Some(1 | 3))
                     && d <= 256.0
-                    && rescue_eligible(mob)
+                    && taming::order_name(mob) == "wander"
                     && memory(mob.id(), |m| m.rescue == Some(owner));
             }
             if phase == goal_phase::START {
@@ -1529,7 +1544,7 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 ai.stop(mob);
                 flight::forget(mob.id());
                 mobs.set_no_gravity(mob, true);
-            } else if phase == goal_phase::TICK && state.falling {
+            } else if phase == goal_phase::TICK {
                 let (Some(body), Some(rider)) = (mob.body(), player.body()) else {
                     return false;
                 };

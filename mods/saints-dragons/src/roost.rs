@@ -582,6 +582,21 @@ pub(crate) fn suspends_wandering(world: World<'_>, mob: Entity<'_>) -> bool {
     })
 }
 
+pub(crate) fn allows_wander_target(world: World<'_>, mob: Entity<'_>, target: [f64; 3]) -> bool {
+    if world.dimension_id() != Some("minecraft:overworld") || taming::is_tamed(mob) {
+        return true;
+    }
+    let Some((roost, profile)) = mob.data(DATA)
+        .and_then(|nbt| fastnbt::from_bytes::<Roost>(&nbt).ok())
+        .zip(Profile::for_mob(mob)) else { return true };
+    let radius = if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:ignivorus") {
+        56.0
+    } else {
+        profile.territory
+    };
+    horizontal_distance(target, roost.home) <= radius
+}
+
 pub fn set_home(mob: Entity<'_>, position: [f64; 3]) {
     Roost {
         home: block(position),

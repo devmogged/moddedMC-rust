@@ -421,6 +421,27 @@ pub fn escape_supported(name: &str) -> bool {
     )
 }
 
+/// Java's escape fallback searches for a surface-biased point in a distant
+/// water column, rather than remaining indefinitely at the local surface.
+fn escape_roam_target(world: World<'_>, mob: Entity<'_>, position: Point) -> Option<Point> {
+    let body = mob.body()?;
+    for _ in 0..28 {
+        let angle = crate::ai::random(360) as f64 * std::f64::consts::PI / 180.0;
+        let distance = 12.0 + crate::ai::random(24) as f64;
+        let x = (position[0] + angle.cos() * distance).floor() + 0.5;
+        let z = (position[2] + angle.sin() * distance).floor() + 0.5;
+        for dy in (-8..=32).rev() {
+            let target = [x, position[1].floor() + f64::from(dy) + 0.5, z];
+            if wet(world, target)
+                && crate::flight_route::box_clear(world, mob, body, position, offset(target, position))
+            {
+                return Some(target);
+            }
+        }
+    }
+    None
+}
+
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(mobs), Some(ai), Some(v)) = (MOBS.get(), MOB_AI.get(), mob.view()) else {
         return false;
@@ -431,7 +452,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     else {
         return false;
     };
-    let water = wet(world, v.position);
+    let water = mob.water_contact().map_or_else(|| wet(world, v.position), |(water, _, _)| water);
     let eligible = mobs.passengers(mob).is_empty()
         && crate::taming::order_name(mob) != "stay"
         && !crate::flight::active(mob.id());
@@ -483,7 +504,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             if let Some((_, _, land)) = c.exit {
                 shore_exit(world, mob, v, &mut c, land);
             } else if key == ESCAPE {
-                let origin = owner.filter(|&p| !wet(world, p)).unwrap_or(v.position);
+                let origin = owner
+                    .filter(|&p| crate::taming::order_name(mob) == "follow" && !wet(world, p))
+                    .unwrap_or(v.position);
                 find_shore(world, mob, v, &mut c, cell(origin));
                 let speed = if name == "varasuchus" { 0.30 } else { 0.12 };
                 if let Some((water, land)) = c.shore {
@@ -497,15 +520,26 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                         swim(world, mob, v, &mut c, water, speed, 8.0);
                     }
                 } else {
-                    let mut surface = v.position;
-                    for _ in 0..32 {
-                        let next = add(surface, [0.0, 1.0, 0.0]);
-                        if !wet(world, next) {
-                            break;
-                        }
-                        surface = next;
+                    let now = tick_count();
+                    if c.started == 0 || now.saturating_sub(c.started) > 60
+                        || c.roam.is_some_and(|p| length_squared(offset(p, v.position)) < 16.0)
+                    {
+                        c.started = now;
+                        c.roam = escape_roam_target(world, mob, v.position);
                     }
-                    swim(world, mob, v, &mut c, surface, speed, 8.0);
+                    if let Some(target) = c.roam {
+                        swim(world, mob, v, &mut c, target, speed, 8.0);
+                    } else {
+                        let mut surface = v.position;
+                        for _ in 0..32 {
+                            let next = add(surface, [0.0, 1.0, 0.0]);
+                            if !wet(world, next) {
+                                break;
+                            }
+                            surface = next;
+                        }
+                        swim(world, mob, v, &mut c, surface, speed, 8.0);
+                    }
                 }
             } else {
                 let follow = owner
