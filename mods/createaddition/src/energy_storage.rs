@@ -65,18 +65,19 @@ impl EnergyStore {
 
     /// `InternalEnergyStorage.internalConsumeEnergy` ignores transfer caps
     /// and returns the FE actually consumed. Used by electric motors.
+    /// Negative amounts and overflow, which wrap in Java, move nothing or saturate here.
     pub fn consume_internal(&mut self, amount: i32) -> i32 {
         let before = self.energy;
-        self.energy = self.energy.wrapping_sub(amount).max(0);
-        before.wrapping_sub(self.energy)
+        self.energy = self.energy.saturating_sub(amount.max(0)).max(0);
+        before - self.energy
     }
 
     /// `InternalEnergyStorage.internalProduceEnergy` ignores transfer caps,
     /// bounded by internal capacity. Used by the alternator.
     pub fn produce_internal(&mut self, amount: i32) -> i32 {
         let before = self.energy;
-        self.energy = self.energy.wrapping_add(amount).min(self.capacity);
-        self.energy.wrapping_sub(before)
+        self.energy = self.energy.saturating_add(amount.max(0)).min(self.capacity);
+        self.energy.saturating_sub(before)
     }
 
     /// `InternalEnergyStorage.write` adds `energy` to the block's NBT.
@@ -91,8 +92,8 @@ impl EnergyStore {
     /// Read `energy` from the Java named-root compound.
     pub fn read_energy_nbt(&mut self, bytes: &[u8]) -> Result<(), fastnbt::error::Error> {
         let saved: SavedEnergy = fastnbt::from_bytes(bytes)?;
-        // Java setEnergy does not clamp when restoring NBT.
-        self.energy = saved.energy;
+        // Java setEnergy does not clamp to capacity when restoring NBT; negative energy is invalid.
+        self.energy = saved.energy.max(0);
         Ok(())
     }
 }
@@ -151,5 +152,18 @@ mod tests {
         let raw = fastnbt::to_bytes(&SavedEnergy { energy: 7000 }).expect("NBT");
         restored.read_energy_nbt(&raw).expect("read energy");
         assert_eq!(restored.energy, 7000);
+    }
+
+    #[test]
+    fn internal_transfers_stay_within_bounds() {
+        let mut alternator = EnergyStore::new(5000, 5000, 5000);
+        assert_eq!(alternator.produce_internal(-1), 0);
+        assert_eq!(alternator.energy, 0);
+        alternator.produce_internal(10);
+        assert_eq!(alternator.produce_internal(i32::MAX), 4990);
+        assert_eq!(alternator.energy, 5000);
+        assert_eq!(alternator.consume_internal(i32::MIN), 0);
+        assert_eq!(alternator.consume_internal(i32::MAX), 5000);
+        assert_eq!(alternator.energy, 0);
     }
 }
