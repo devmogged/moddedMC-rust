@@ -67,6 +67,7 @@ mod display_model;
 mod door_control;
 mod drill;
 mod elevator;
+mod encased_cogwheel;
 mod experience_materials;
 mod fan;
 mod filtering;
@@ -354,6 +355,7 @@ impl Mod for Create {
         large_water_wheel::register(*content, registry)?;
         hand_crank::register(*content, registry)?;
         speed_controller::register(*content, registry)?;
+        encased_cogwheel::register(*content, registry)?;
         chain_drive::register(*content, registry)?;
         register_casings(content, registry)?;
         zinc::register(*content, registry)?;
@@ -1273,6 +1275,7 @@ fn states() -> Option<&'static StateIds> {
         large_water_wheel::add_states(content, &mut ids);
         hand_crank::add_states(content, &mut ids);
         speed_controller::add_states(content, &mut ids);
+        encased_cogwheel::add_states(content, &mut ids);
         chain_drive::add_states(content, &mut ids);
         deployer::add_states(content, &mut ids);
         basin::add_states(content, &mut ids);
@@ -1663,8 +1666,8 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
             let against = states.kind(ids[usize::from(args.face ^ 1)]);
             let axis = if args.sneak {
                 clicked_axis
-            } else if let Some(Kind::Small(axis)) = against {
-                axis
+            } else if let Some(cog) = against.filter(|kind| kind.small_cog()) {
+                cog.axis()
             } else {
                 preferred.unwrap_or(clicked_axis)
             };
@@ -1673,6 +1676,9 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
                 placed.block,
                 AXES[usize::from(axis)]
             )
+        }
+        Some(Kind::EncasedCogwheel(cog)) => {
+            return encased_cogwheel::placed(cog, states, &ids, args.face, pillar_axis);
         }
         Some(Kind::Wheel(_)) => {
             for face in 0..6u8 {
@@ -2197,6 +2203,9 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             }
             let pos = event.position;
             let (before, after) = (states.kind(event.previous), states.kind(event.state));
+            kinetics
+                .encased_cogwheel_visuals
+                .event(world, pos, before, after);
             speed_controller::bracket_event(
                 world,
                 states,
@@ -2326,6 +2335,11 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                     {
                         kinetics.reconfigure_chain(&mut level, pos, drive);
                     }
+                    (Some(before), Some(after @ Kind::EncasedCogwheel(_)))
+                        if before.same_block(after) && !before.equivalent(after) =>
+                    {
+                        kinetics.reconfigure(&mut level, pos, after);
+                    }
                     (Some(before), Some(after)) if before.equivalent(after) => {
                         kinetics.set_kind(pos, after);
                     }
@@ -2371,6 +2385,9 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             gantry::refresh_lines(world, &mut level, kinetics);
         }
         kinetics.tick(&mut level);
+        let mut encased_cogwheel_visuals = std::mem::take(&mut kinetics.encased_cogwheel_visuals);
+        encased_cogwheel_visuals.tick(world, time, kinetics);
+        kinetics.encased_cogwheel_visuals = encased_cogwheel_visuals;
         logistics_chain::tick(world, kinetics);
         water_wheel::tick(world, time, events, states, kinetics, &mut level);
         if let Some(&content) = CONTENT.get() {
@@ -2629,6 +2646,11 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
         return result;
     }
     if let Some(result) = fluids::runtime::use_on_pipe(context) {
+        return result;
+    }
+    if let Some(states) = states()
+        && let Some(result) = encased_cogwheel::use_on_block(context, states)
+    {
         return result;
     }
     if context.item == linked_controller::ID

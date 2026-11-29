@@ -69,7 +69,7 @@ pub(crate) fn add_states(content: Content, states: &mut StateIds) {
 
 pub(crate) fn placed(states: &StateIds, above: u32, preferred: u8) -> Option<u32> {
     let axis = match states.kind(above) {
-        Some(Kind::Large(axis)) if axis != 1 => axis ^ 2,
+        Some(cog) if cog.large_cog() && cog.axis() != 1 => cog.axis() ^ 2,
         _ => preferred,
     };
     states.lookup(&format!("{ID}[axis={}]", AXES[usize::from(axis)]))
@@ -142,8 +142,9 @@ pub(crate) fn bracket_event(
 
 /// RotationPropagator.isLargeCogToSpeedController.
 pub(crate) fn is_pair(wheel_pos: Pos, wheel: Kind, pos: Pos, controller: Kind) -> bool {
-    matches!((wheel, controller), (Kind::Large(wheel), Kind::SpeedController(axis))
-        if wheel != 1 && wheel != axis)
+    wheel.large_cog()
+        && wheel.axis() != 1
+        && matches!(controller, Kind::SpeedController(axis) if wheel.axis() != axis)
         && wheel_pos.x == pos.x
         && wheel_pos.y - 1 == pos.y
         && wheel_pos.z == pos.z
@@ -204,12 +205,7 @@ pub(crate) fn use_block(
         let mut ids = [0; 7];
         if !context.world.read(&positions, &mut ids)
             || !states.replaceable.contains(&ids[6])
-            || (0..6_u8).any(|face| {
-                let side_axis = face_axis(face);
-                side_axis != axis ^ 2
-                    && matches!(states.kind(ids[usize::from(face)]),
-                        Some(Kind::Small(cog_axis) | Kind::Large(cog_axis)) if side_axis != cog_axis)
-            })
+            || !crate::encased_cogwheel::valid_position(states, &ids, true, axis ^ 2)
         {
             // Consume the click so ordinary placement cannot put the cog beside the controller.
             return BlockUseResult::Consume;

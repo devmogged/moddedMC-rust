@@ -328,6 +328,12 @@ Pending until the combined server can start: compare released models/orientation
 - Use a Wrench on the end of a straight Fluid Pipe and expect it to stay copper. Use the Wrench on the side and expect a glass pipe along the same axis. Wrench it again and expect the original pipe. Repeat underwater and expect the pipe to stay waterlogged through both conversions.
 - Wrench an elbow off-center on its top face and expect the glass pipe to follow the axis nearest the hit. Apply a Copper Casing to regular and glass pipes while pumping water between tanks. Expect the new casing appearance, the held casing to remain in the hotbar, and the water to reach the receiving tank. Restart and wrench the casing off. Expect the connections and the tank contents to hold. [Scenario](../tests/scenarios/create-pipe-wrench.txt)
 
+## Create Encased Cogwheels
+
+- Apply Andesite and Brass Casings to both sizes of cogwheel. Expect the casing plates to sit still while the gear and exposed shaft ends spin. Wrench an exposed end closed and expect that shaft to disappear and stop driving its neighbor while an adjacent meshed cog keeps turning.
+- Wrench a side to rotate the axis. Expect the exposed ends to follow the turn. Sneak-wrench to uncover the original cogwheel. Break a separate encased cogwheel and expect its matching uncased gear as the drop.
+- Put a brass encased large cogwheel with one visible shaft on a bearing. Expect the gear and shaft to travel with the casing and return after restart. Stop the bearing after a quarter turn and expect the shaft to emerge from the corresponding end. [Scenario](../tests/scenarios/create-encased-cogwheel.txt)
+
 ## Create Train Observer
 
 - Use a Train Observer item on a straight track and place it on a neighboring solid block. Expect the track marker to sit on the selected rail. Repeat on a slope and check that it follows the grade. Park a train across the selected point and expect the observer to change to its powered model and light an adjacent Redstone Lamp.

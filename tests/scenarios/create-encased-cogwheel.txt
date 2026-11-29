@@ -1,0 +1,83 @@
+# -Seed 20261126
+# The casing preserves remote mesh, but only the open axle ends transfer power.
+mods target\mods\create.mmc
+start
+expect-all registered content block create:andesite_encased_cogwheel \(12 states\) && registered content block create:brass_encased_cogwheel \(12 states\) && registered content block create:andesite_encased_large_cogwheel \(12 states\) && registered content block create:brass_encased_large_cogwheel \(12 states\)
+cmd difficulty peaceful
+botstart tester
+await 10 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2671.5 280 2668.5 0 0
+await-cmd 30 ^Test passed && execute if loaded 2668 279 2667 if loaded 2678 287 2675
+cmd fill 2668 280 2667 2678 285 2675 minecraft:air
+cmd fill 2668 279 2667 2678 279 2675 minecraft:stone
+cmd setblock 2670 280 2671 create:creative_motor[facing=east]
+cmd setblock 2671 280 2671 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 2672 280 2671 create:shaft[axis=x,waterlogged=false]
+cmd setblock 2671 280 2672 create:cogwheel[axis=x,waterlogged=false]
+await-cmd 10 2672 280 2671 Speed=16 && kinetics 2672 280 2671
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with create:andesite_casing
+await 8 Replaced a slot on tester with \[Andesite Casing\]
+bot use 2671 280 2671 up
+await-cmd 7 andesite_encased_cogwheel\[axis=x,bottom_shaft=true,top_shaft=true\].*Speed=16 && kinetics 2671 280 2671
+await-cmd 6 Found 1 matching item && clear tester create:andesite_casing 0
+await-cmd 6 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=2671.5,y=280.5,z=2671.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/encased_cogwheel/shaft"}}}]
+cmd item replace entity tester weapon.mainhand with create:wrench
+await 6 Replaced a slot on tester with \[Wrench\]
+bot use 2671 280 2671 east
+await-cmd 6 andesite_encased_cogwheel\[axis=x,bottom_shaft=true,top_shaft=false\].*Speed=16 && kinetics 2671 280 2671
+await-cmd 6 2672 280 2671 Speed=0 && kinetics 2672 280 2671
+await-cmd 6 2671 280 2672 Speed=-16 && kinetics 2671 280 2672
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2671.5,y=280.5,z=2671.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/encased_cogwheel/shaft"}}}]
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 8 andesite_encased_cogwheel\[axis=x,bottom_shaft=true,top_shaft=false\].*Speed=16 && kinetics 2671 280 2671
+await-cmd 6 2672 280 2671 Speed=0 && kinetics 2672 280 2671
+await-cmd 6 2671 280 2672 Speed=-16 && kinetics 2671 280 2672
+bot use 2671 280 2671 north
+await-cmd 6 andesite_encased_cogwheel\[axis=y,bottom_shaft=false,top_shaft=true\].*Speed=0 && kinetics 2671 280 2671
+bot input sneak
+wait 0.35
+bot use 2671 280 2671 up
+await-cmd 6 create:cogwheel\[axis=y,waterlogged=false\].*Speed=0 && kinetics 2671 280 2671
+bot input none
+
+# A brass large cog takes its one visible shaft with it and swaps ends when the bearing turns it.
+cmd tp tester 2674.5 280 2668.5 0 0
+await 6 \[bot\] teleported to Vector3 \{ x: 2674\.5, y: 280\.0, z: 2668\.5 \}
+cmd setblock 2674 279 2670 create:creative_motor[facing=up]
+await-cmd 6 Speed=16 && kinetics 2674 279 2670
+cmd kinetics 2674 279 2670 0
+cmd setblock 2674 280 2670 create:mechanical_bearing[facing=up]
+cmd setblock 2674 281 2670 create:large_cogwheel[axis=x,waterlogged=false]
+cmd item replace entity tester weapon.mainhand with create:brass_casing
+await 6 Replaced a slot on tester with \[Brass Casing\]
+bot use 2674 281 2670 up
+await-cmd 6 brass_encased_large_cogwheel\[axis=x,bottom_shaft=false,top_shaft=false\] && kinetics 2674 281 2670
+cmd item replace entity tester weapon.mainhand with create:wrench
+await 6 Replaced a slot on tester with \[Wrench\]
+bot use 2674 281 2670 east
+await-cmd 6 brass_encased_large_cogwheel\[axis=x,bottom_shaft=false,top_shaft=true\] && kinetics 2674 281 2670
+cmd kinetics 2674 279 2670 1
+await-cmd 8 ^Test passed && execute if block 2674 281 2670 minecraft:air if entity @e[type=minecraft:item_display,x=2674.5,y=281.5,z=2670.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/encased_cogwheel/large"}}}]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2674.5,y=281.5,z=2670.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/encased_cogwheel/shaft"}}}]
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2674.5,y=281.5,z=2670.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/encased_cogwheel/shaft"}}}]
+cmd kinetics 2674 279 2670 15
+await-cmd 8 block data: [5-8][0-9](?:\.[0-9]+)?f$ && data get block 2674 280 2670 Bearing.Angle
+cmd kinetics 2674 279 2670 0
+await-cmd 8 brass_encased_large_cogwheel\[axis=z,bottom_shaft=true,top_shaft=false\].*Speed=0 && kinetics 2674 281 2670
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2674.5,y=281.5,z=2670.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/encased_cogwheel/shaft"}}}]
+cmd setblock 2674 281 2670 minecraft:air destroy
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2674.5,y=281.5,z=2670.5,distance=..2,nbt={Item:{id:"create:large_cogwheel",count:1}}]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

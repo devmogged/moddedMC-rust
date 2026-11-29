@@ -184,6 +184,7 @@ impl BlockMovementChecks {
             || train_trapdoor::is_trapdoor(&entry.name)
             || sliding_door::is_door(&entry.name)
             || entry.is_mounted_chest()
+            || crate::encased_cogwheel::is_encased_cogwheel(&entry.name)
             || matches!(
                 entry.name.as_str(),
                 BELT | sticker::ID
@@ -1120,6 +1121,13 @@ pub struct ContraptionDisplays {
     belts: Option<Vec<(Chain, BeltInventory)>>,
     saw_blades: Option<Vec<(usize, saw::SawBlock, ModelDisplay)>>,
     brackets: Option<Vec<([i32; 3], crate::bracket::Attachment, ModelDisplay)>>,
+    encased_cogwheels: Option<
+        Vec<(
+            [i32; 3],
+            crate::encased_cogwheel::Cogwheel,
+            crate::encased_cogwheel::Parts,
+        )>,
+    >,
     windmill_timing: Option<WindmillDisplayTiming>,
     door_panels: Option<Vec<MountedDoor>>,
 }
@@ -1469,6 +1477,11 @@ impl ContraptionDisplays {
                 display.clear(world);
             }
         }
+        if let Some(cogs) = self.encased_cogwheels.take() {
+            for (_, _, mut parts) in cogs {
+                parts.clear(world);
+            }
+        }
         if let Some(belts) = self.belts.take() {
             for (_, inventory) in belts {
                 belt_inventory::remove_displays(world, &inventory);
@@ -1694,6 +1707,37 @@ impl ContraptionDisplays {
         });
         for (local, bracket, display) in brackets {
             crate::bracket::render_moved(world, *local, *bracket, display, transform, translation);
+        }
+        let cogs = self.encased_cogwheels.get_or_insert_with(|| {
+            blocks
+                .block_list
+                .iter()
+                .filter_map(|block| {
+                    let cog = crate::encased_cogwheel::from_palette(
+                        blocks.palette.get(block.palette_index())?,
+                    )?;
+                    Some((
+                        block.local_pos(),
+                        cog,
+                        crate::encased_cogwheel::Parts::default(),
+                    ))
+                })
+                .collect()
+        });
+        for (local, cog, parts) in cogs {
+            parts.show(
+                world,
+                *cog,
+                ItemDisplay {
+                    position: local.map(|coord| f64::from(coord) + 0.5),
+                    rotation: [0.0, 0.0, 0.0, 1.0],
+                    scale: 1.0,
+                    context: 0,
+                    interpolation: 1,
+                },
+                0.0,
+                |shown| transform.item_display(shown, translation),
+            );
         }
         if !self.clickable.is_empty() {
             self.frame = Some(
@@ -2062,6 +2106,9 @@ impl StructureTransform {
         }
         if let Some(chain) = crate::chain_drive::transform(entry, self) {
             return chain;
+        }
+        if let Some(cog) = crate::encased_cogwheel::transform(entry, self) {
+            return cog;
         }
         if matches!(
             entry.name.as_str(),

@@ -101,6 +101,7 @@ pub enum Kind {
     PoweredShaft(u8),
     Small(u8),
     Large(u8),
+    EncasedCogwheel(crate::encased_cogwheel::Cogwheel),
     /// Facing.
     Motor(u8),
     WaterWheel(u8),
@@ -258,6 +259,7 @@ impl Kind {
     pub const fn axis(self) -> u8 {
         match self {
             Self::Addon { axis, .. } => axis,
+            Self::EncasedCogwheel(cog) => cog.axis,
             Self::Shaft(axis)
             | Self::PoweredShaft(axis)
             | Self::Small(axis)
@@ -312,6 +314,7 @@ impl Kind {
     pub const fn has_shaft_towards(self, face: u8) -> bool {
         match self {
             Self::Addon { shaft_faces, .. } => shaft_faces & (1 << face) != 0,
+            Self::EncasedCogwheel(cog) => cog.has_shaft(face),
             Self::Motor(facing) => facing == face,
             Self::Pump(_) | Self::Mixer | Self::Crafter(_) | Self::Arm(_) => false,
             Self::HosePulley(facing) => crate::fluids::hose_pulley::shaft_side(facing) == face,
@@ -329,7 +332,7 @@ impl Kind {
         }
     }
 
-    const fn small_cog(self) -> bool {
+    pub(crate) const fn small_cog(self) -> bool {
         matches!(
             self,
             Self::Small(_)
@@ -338,11 +341,11 @@ impl Kind {
                 | Self::Mixer
                 | Self::Crafter(_)
                 | Self::Arm(_)
-        )
+        ) || matches!(self, Self::EncasedCogwheel(cog) if !cog.large())
     }
 
-    const fn large_cog(self) -> bool {
-        matches!(self, Self::Large(_))
+    pub(crate) const fn large_cog(self) -> bool {
+        matches!(self, Self::Large(_)) || matches!(self, Self::EncasedCogwheel(cog) if cog.large())
     }
 
     /// `DirectionalShaftHalvesBlockEntity`: the blocks whose axis modifier depends on the source.
@@ -419,6 +422,7 @@ impl Kind {
             (Self::ChainDrive(a), Self::ChainDrive(b)) => {
                 a.powered.is_some() == b.powered.is_some()
             }
+            (Self::EncasedCogwheel(a), Self::EncasedCogwheel(b)) => a.family == b.family,
             _ => std::mem::discriminant(&self) == std::mem::discriminant(&other),
         }
     }
@@ -427,6 +431,7 @@ impl Kind {
     pub fn equivalent(self, other: Self) -> bool {
         let same_part = match (self, other) {
             (Self::Belt(a), Self::Belt(b)) => a.part == b.part,
+            (Self::EncasedCogwheel(a), Self::EncasedCogwheel(b)) => a == b,
             (Self::Fan(a), Self::Fan(b))
             | (Self::Bearing(a), Self::Bearing(b))
             | (Self::Windmill(a), Self::Windmill(b))
@@ -448,6 +453,7 @@ impl Kind {
     const fn propagates_diagonally(self) -> bool {
         match self {
             Self::Small(_) | Self::Millstone => true,
+            Self::EncasedCogwheel(cog) => !cog.large(),
             Self::Belt(belt) => belt.slope.diagonal(),
             _ => false,
         }
@@ -802,6 +808,7 @@ pub struct Kinetics {
     pub(crate) saw_blades: HashMap<Pos, crate::display_model::ModelDisplay>,
     pub(crate) speed_controller_brackets: HashMap<Pos, (u8, crate::display_model::ModelDisplay)>,
     pub(crate) brackets: crate::bracket::Active,
+    pub(crate) encased_cogwheel_visuals: crate::encased_cogwheel::Visuals,
     pub(crate) pending_arm_points: HashMap<(i32, Pos), Vec<crate::arm::Selection>>,
     pub(crate) placed_arm_points: Vec<(Pos, Vec<crate::arm::Selection>)>,
     pub dropped_bearings: Vec<(Pos, u8, Box<crate::bearing::MechanicalBearing>)>,
@@ -1134,13 +1141,21 @@ impl Kinetics {
             return;
         };
         if !previous.same_topology(drive) {
-            self.detach_kinetics(level, pos);
-            self.remove_source(pos);
-            if let Some(be) = self.bes.get_mut(&pos) {
-                be.update_speed = true;
-            }
+            self.reconfigure(level, pos, Kind::ChainDrive(drive));
+        } else {
+            self.set_kind(pos, Kind::ChainDrive(drive));
         }
-        self.set_kind(pos, Kind::ChainDrive(drive));
+    }
+
+    /// KineticBlockEntity.switchToBlockState when a block changes its connections.
+    pub(crate) fn reconfigure(&mut self, level: &mut dyn Level, pos: Pos, kind: Kind) {
+        self.detach_kinetics(level, pos);
+        self.remove_source(pos);
+        if let Some(be) = self.bes.get_mut(&pos) {
+            be.kind = kind;
+            be.update_speed = true;
+            be.dirty = true;
+        }
     }
 
     /// ChainGearshiftBlockEntity.analogSignalChanged.
