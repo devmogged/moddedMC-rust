@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"misc","key":{"a":{"item":"create:andesite_alloy"},"s":{"item":"create:shaft"}},"pattern":["aaa","asa","aaa"],"result":{"id":"create_enchantment_industry:mechanical_grindstone","count":1},"show_notification":true}

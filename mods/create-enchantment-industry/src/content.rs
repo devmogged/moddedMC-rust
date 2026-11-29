@@ -70,6 +70,7 @@ impl Mod for EnchantmentIndustry {
         let _ = DEFAULTS.set(items::require_defaults()?);
         let content = content::require()?;
         content.require_block_material()?;
+        crate::grindstone_machine::require(content)?;
         let _ = CONTENT.set(content);
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::ItemUse)?;
@@ -108,6 +109,10 @@ impl Mod for EnchantmentIndustry {
             )?;
         }
         crate::experience_materials::register(
+            *CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?,
+            registry,
+        )?;
+        crate::grindstone_machine::register(
             *CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?,
             registry,
         )?;
