@@ -8,7 +8,7 @@ mod disk;
 mod network;
 mod processing;
 mod stack;
-#[cfg_attr(not(test), expect(dead_code, reason = "wired to the network next"))]
+
 mod task;
 mod transfer;
 mod upgrade;
@@ -57,7 +57,6 @@ const EXTERNAL_POWER: u64 = 605;
 const EXTERNAL_CLEAR: u64 = 606;
 const AUTO_QUEUE: u64 = 900;
 const AUTO_EJECT: u64 = 920;
-const AUTO_ABORT: u64 = 940;
 const AUTO_POWER: u64 = 950;
 const PATTERN_SELECT: u64 = 960;
 const AUTO_DEQUEUE: u64 = 980;
@@ -675,7 +674,6 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: b
             let Some(state) = autocrafting::load(world, site) else {
                 return false;
             };
-            let mut stalled = 0usize;
             slots[53] = indicator(if state.needs_signal {
                 "minecraft:redstone_torch"
             } else {
@@ -685,46 +683,34 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: b
                 slot: 53,
                 tag: AUTO_POWER,
             });
-            for (index, job) in state.jobs.iter().enumerate() {
-                slots[index] = job.pattern.result.with_count(job.pattern.result.count);
-                slots[18 + index] = indicator(if job.inflight {
-                    "minecraft:redstone_torch"
-                } else if job.pending > 0 {
+            for (index, pattern) in state.patterns.iter().enumerate() {
+                let tasks = state.tasks_for(&pattern.result);
+                slots[index] = pattern.result.with_count(pattern.result.count);
+                slots[18 + index] = indicator(if tasks > 0 {
                     "minecraft:clock"
                 } else {
                     "minecraft:barrier"
                 });
-                if job.inflight {
-                    stalled += 1;
-                    slots[36 + index] = indicator("minecraft:barrier");
+                controls.push(Control {
+                    slot: index as u8,
+                    tag: AUTO_QUEUE + index as u64,
+                });
+                controls.push(Control {
+                    slot: (18 + index) as u8,
+                    tag: AUTO_EJECT + index as u64,
+                });
+                if tasks > 0 {
+                    slots[27 + index] = indicator("minecraft:red_dye");
                     controls.push(Control {
-                        slot: (36 + index) as u8,
-                        tag: AUTO_ABORT + index as u64,
-                    });
-                } else {
-                    controls.push(Control {
-                        slot: index as u8,
-                        tag: AUTO_QUEUE + index as u64,
-                    });
-                    if job.pending > 0 {
-                        slots[27 + index] = indicator("minecraft:red_dye");
-                        controls.push(Control {
-                            slot: (27 + index) as u8,
-                            tag: AUTO_DEQUEUE + index as u64,
-                        });
-                    }
-                }
-                if job.pending == 0 {
-                    controls.push(Control {
-                        slot: (18 + index) as u8,
-                        tag: AUTO_EJECT + index as u64,
+                        slot: (27 + index) as u8,
+                        tag: AUTO_DEQUEUE + index as u64,
                     });
                 }
             }
             format!(
-                "Autocrafter - {} patterns / {} uncertain / {}",
-                state.jobs.len(),
-                stalled,
+                "Autocrafter - {} patterns / {} tasks / {}",
+                state.patterns.len(),
+                state.tasks.len(),
                 if state.needs_signal {
                     "Powered"
                 } else {
@@ -1392,16 +1378,17 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
         return;
     };
     if role == Role::Autocrafter {
-        let Some(jobs) = autocrafting::update(ctx.world, ctx.position, |state| {
-            if state.jobs.is_empty() {
+        // Like the source, breaking drops the patterns; its tasks go with it.
+        let Some(patterns) = autocrafting::update(ctx.world, ctx.position, |state| {
+            if state.patterns.is_empty() {
                 return None;
             }
-            Some(std::mem::take(&mut state.jobs))
+            Some(std::mem::take(&mut state.patterns))
         }) else {
             return;
         };
-        for job in jobs {
-            let Some(bytes) = job.pattern.item_stack() else {
+        for pattern in patterns {
+            let Some(bytes) = pattern.item_stack() else {
                 moddedmc_api::error(
                     "refinedstorage: could not encode Pattern during Autocrafter break",
                 );
@@ -1425,16 +1412,7 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
                 // original saved state for any external recovery system even
                 // though this callback cannot veto the break.
                 if autocrafting::update(ctx.world, ctx.position, |state| {
-                    if state.jobs.len() >= 9
-                        || state
-                            .jobs
-                            .iter()
-                            .any(|saved| saved.pattern.same_recipe(&job.pattern))
-                    {
-                        return None;
-                    }
-                    state.jobs.push(job);
-                    Some(())
+                    state.install(pattern).then_some(())
                 })
                 .is_none()
                 {
@@ -1928,34 +1906,28 @@ fn action(ctx: Action<'_>) {
                 }
             } else if (AUTO_QUEUE..AUTO_QUEUE + 9).contains(&ctx.tag) {
                 let index = (ctx.tag - AUTO_QUEUE) as usize;
-                let queued = autocrafting::update(ctx.world, session.site, |state| {
-                    state.queue(index).then_some(())
-                })
-                .is_some();
-                if queued {
-                    ctx.player.action_bar("Autocrafter recipe queued");
-                    let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
-                } else {
-                    ctx.player
-                        .action_bar("Autocrafter job queue full or unavailable");
+                match request_autocraft(api, ctx.world, session.site, index) {
+                    Ok(()) => {
+                        ctx.player.action_bar("Autocrafting task started");
+                        let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
+                    }
+                    Err(reason) => ctx.player.action_bar(reason),
                 }
             } else if (AUTO_DEQUEUE..AUTO_DEQUEUE + 9).contains(&ctx.tag) {
                 let index = (ctx.tag - AUTO_DEQUEUE) as usize;
                 if autocrafting::update(ctx.world, session.site, |state| {
-                    state.dequeue(index).then_some(())
+                    let result = state.patterns.get(index)?.result.clone();
+                    state.cancel_newest(&result).then_some(())
                 })
                 .is_some()
                 {
-                    ctx.player
-                        .action_bar("One unstarted Autocrafter request cancelled");
+                    ctx.player.action_bar("Autocrafting task cancelled");
                     let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
                 }
             } else if (AUTO_EJECT..AUTO_EJECT + 9).contains(&ctx.tag) {
                 let index = (ctx.tag - AUTO_EJECT) as usize;
                 let Some(pattern) = autocrafting::load(ctx.world, session.site)
-                    .and_then(|state| state.jobs.get(index).cloned())
-                    .filter(|job| job.pending == 0)
-                    .map(|job| job.pattern)
+                    .and_then(|state| state.patterns.get(index).cloned())
                 else {
                     return;
                 };
@@ -1965,8 +1937,7 @@ fn action(ctx: Action<'_>) {
                     return;
                 };
                 let removed = autocrafting::update(ctx.world, session.site, |state| {
-                    let saved = state.jobs.get(index)?;
-                    if saved.pending > 0 || !saved.pattern.same_recipe(&pattern) {
+                    if !state.patterns.get(index)?.same_recipe(&pattern) {
                         return None;
                     }
                     state.eject(index)
@@ -1984,20 +1955,7 @@ fn action(ctx: Action<'_>) {
                     .is_none()
                 {
                     if autocrafting::update(ctx.world, session.site, |state| {
-                        if state.jobs.len() >= 9
-                            || state.jobs.iter().any(|job| job.pattern.same_recipe(&taken))
-                        {
-                            return None;
-                        }
-                        state.jobs.insert(
-                            index.min(state.jobs.len()),
-                            autocrafting::Job {
-                                pattern: taken,
-                                pending: 0,
-                                inflight: false,
-                            },
-                        );
-                        Some(())
+                        state.install(taken).then_some(())
                     })
                     .is_none()
                     {
@@ -2009,18 +1967,6 @@ fn action(ctx: Action<'_>) {
                 }
                 ctx.player.action_bar("Installed Pattern returned");
                 let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
-            } else if (AUTO_ABORT..AUTO_ABORT + 9).contains(&ctx.tag) {
-                let index = (ctx.tag - AUTO_ABORT) as usize;
-                if autocrafting::update(ctx.world, session.site, |state| {
-                    state.cancel_uncertain(index).then_some(())
-                })
-                .is_some()
-                {
-                    ctx.player.action_bar(
-                        "Uncertain Autocrafter job cancelled; previous output is preserved",
-                    );
-                    let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
-                }
             }
         }
         Role::Importer | Role::Exporter => {
@@ -2120,88 +2066,245 @@ fn action(ctx: Action<'_>) {
 /// marked in-flight and saved *before* any storage change. This prevents an
 /// uncertain crash from automatically replaying an already-produced result.
 /// It is a conservative stop, not a cross-block crash-durable transaction.
+/// The network's digital storage (drives, then Storage Blocks) as the root
+/// storage autocrafting tasks extract from and insert into.
+struct Digital<'a> {
+    api: Runtime,
+    world: World<'a>,
+    net: &'a Network,
+}
+
+impl Digital<'_> {
+    fn change(&self, item: &Stack, amount: u64, insert: bool) -> u64 {
+        let mut done = 0u64;
+        for &drive in &self.net.drives {
+            while done < amount {
+                let want = u32::try_from(amount - done).unwrap_or(u32::MAX);
+                let moved = disk::update(self.world, drive, |storage| {
+                    let moved = if insert {
+                        storage.insert(item, want)
+                    } else {
+                        storage.withdraw(item, want)
+                    };
+                    (moved > 0).then_some(moved)
+                });
+                let Some(moved) = moved else { break };
+                done += u64::from(moved);
+            }
+        }
+        for &block in &self.net.storage_blocks {
+            let Some(tier) = storage_block_tier(self.api, self.world, block) else {
+                continue;
+            };
+            while done < amount {
+                let want = u32::try_from(amount - done).unwrap_or(u32::MAX);
+                let moved = disk::update_block(self.world, block, tier, |cell| {
+                    let moved = if insert {
+                        cell.insert(item, want)
+                    } else {
+                        cell.withdraw(item, want)
+                    };
+                    (moved > 0).then_some(moved)
+                });
+                let Some(moved) = moved else { break };
+                done += u64::from(moved);
+            }
+        }
+        done
+    }
+    fn stored(&self) -> Option<task::List<autocrafting::Item>> {
+        let mut list = task::List::default();
+        for &drive in &self.net.drives {
+            for record in disk::load(self.world, drive)?.records() {
+                list.add(&autocrafting::Item(record.sample.clone()), record.count);
+            }
+        }
+        for &block in &self.net.storage_blocks {
+            let tier = storage_block_tier(self.api, self.world, block)?;
+            for record in &disk::load_block(self.world, block, tier)?.items {
+                list.add(&autocrafting::Item(record.sample.clone()), record.count);
+            }
+        }
+        Some(list)
+    }
+}
+
+impl task::Storage<autocrafting::Item> for Digital<'_> {
+    fn extract(&mut self, resource: &autocrafting::Item, amount: u64) -> u64 {
+        self.change(&resource.0, amount, false)
+    }
+    fn insert(&mut self, resource: &autocrafting::Item, amount: u64) -> u64 {
+        self.change(&resource.0, amount, true)
+    }
+}
+
+/// Crafting patterns have no external sinks.
+struct NoSinks;
+
+impl task::Sinks<autocrafting::Item> for NoSinks {
+    fn count(&mut self, _: &task::Layout<autocrafting::Item>) -> usize {
+        0
+    }
+    fn insert(
+        &mut self,
+        _: &task::Layout<autocrafting::Item>,
+        _: usize,
+        _: &[(autocrafting::Item, u64)],
+        _: bool,
+    ) -> task::SinkResult {
+        task::SinkResult::Skipped
+    }
+    fn id(&mut self, _: &task::Layout<autocrafting::Item>, _: usize) -> u64 {
+        0
+    }
+    fn received(&mut self, _: &task::Layout<autocrafting::Item>, _: u64) {}
+}
+
+/// The network's `PatternRepository`: every Autocrafter's patterns whose
+/// recipe still matches, with the Autocrafter that provides each.
+struct Patterns {
+    layouts: Vec<task::Layout<autocrafting::Item>>,
+    providers: Vec<Pos>,
+}
+
+impl task::Repository<autocrafting::Item> for Patterns {
+    fn by_output(&self, resource: &autocrafting::Item) -> Vec<usize> {
+        (0..self.layouts.len())
+            .filter(|&index| {
+                self.layouts[index]
+                    .outputs
+                    .iter()
+                    .any(|(output, _)| output == resource)
+            })
+            .collect()
+    }
+    fn layout(&self, pattern: usize) -> &task::Layout<autocrafting::Item> {
+        &self.layouts[pattern]
+    }
+}
+
+fn crafting_layout(
+    api: Runtime,
+    world: World<'_>,
+    pattern: &autocrafting::RecipePattern,
+) -> Option<task::Layout<autocrafting::Item>> {
+    if !unique_recipe(api.crafting, world, pattern) {
+        return None;
+    }
+    let byproducts = pattern
+        .grid
+        .remainders(|ingredient| api.crafting.remainder(ingredient))?;
+    let list = |stacks: &mut dyn Iterator<Item = &Stack>| {
+        stacks
+            .map(|stack| (autocrafting::Item(stack.clone()), u64::from(stack.count)))
+            .collect::<task::List<_>>()
+            .entries()
+            .to_vec()
+    };
+    Some(task::Layout {
+        ingredients: pattern
+            .grid
+            .slots
+            .iter()
+            .flatten()
+            .map(|slot| task::Ingredient {
+                amount: 1,
+                inputs: vec![autocrafting::Item(slot.clone())],
+            })
+            .collect(),
+        outputs: list(&mut std::iter::once(&pattern.result)),
+        byproducts: list(&mut byproducts.iter()),
+        external: false,
+    })
+}
+
+fn patterns(api: Runtime, world: World<'_>, net: &Network) -> Patterns {
+    let mut providers: Vec<Pos> = net
+        .nodes
+        .iter()
+        .filter(|(_, node)| node.role == Role::Autocrafter)
+        .map(|(&pos, _)| pos)
+        .collect();
+    providers.sort_by_key(|pos| (pos.x, pos.y, pos.z));
+    let mut repository = Patterns {
+        layouts: Vec::new(),
+        providers: Vec::new(),
+    };
+    for site in providers {
+        let Some(state) = autocrafting::load(world, site) else {
+            continue;
+        };
+        for pattern in &state.patterns {
+            if let Some(layout) = crafting_layout(api, world, pattern) {
+                repository.layouts.push(layout);
+                repository.providers.push(site);
+            }
+        }
+    }
+    repository
+}
+
+/// Requests one craft of an installed pattern's result as a v3.2.1 task,
+/// owned by the Autocrafter that provides the chosen root pattern.
+fn request_autocraft(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    index: usize,
+) -> Result<(), &'static str> {
+    let unavailable = "Autocrafter unavailable";
+    let pattern = autocrafting::load(world, site)
+        .and_then(|state| state.patterns.get(index).cloned())
+        .ok_or(unavailable)?;
+    let net = graph(api, world, site).map_err(|_| unavailable)?;
+    let repository = patterns(api, world, &net);
+    let stored = Digital {
+        api,
+        world,
+        net: &net,
+    }
+    .stored()
+    .ok_or(unavailable)?;
+    let resource = autocrafting::Item(pattern.result.clone());
+    let plan = task::calculate_plan(
+        &repository,
+        &stored,
+        &resource,
+        u64::from(pattern.result.count),
+    )
+    .ok_or("Missing resources for this craft")?;
+    let provider = repository.providers[plan.root_pattern];
+    let created = task::Task::new(&repository, plan);
+    autocrafting::update(world, provider, |state| {
+        state.add_task(created).then_some(())
+    })
+    .ok_or("Autocrafter task list is full")
+}
+
+/// `PatternProviderNetworkNode.doWork`: step this Autocrafter's tasks once.
 fn run_autocrafter(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
     let Some(state) = autocrafting::load(world, site) else {
         return;
     };
-    if !state.enabled(world.has_neighbor_signal(site)) {
+    if state.tasks.is_empty() || !state.enabled(world.has_neighbor_signal(site)) {
         return;
     }
-    for (index, job) in state.jobs.iter().enumerate() {
-        if job.pending == 0 || job.inflight || !unique_recipe(api.crafting, world, &job.pattern) {
-            continue;
-        }
-        let Some(recipe) = selected_matching_recipe(api.crafting, world, &job.pattern.grid) else {
-            continue;
-        };
-        if !job.pattern.matches(&recipe) {
-            continue;
-        }
-        let Some(remainders) = job
-            .pattern
-            .grid
-            .remainders(|ingredient| api.crafting.remainder(ingredient))
-        else {
-            continue;
-        };
-        if autocrafting::update(world, site, |saved| {
-            saved.begin(index, &job.pattern).then_some(())
+    let mut storage = Digital { api, world, net };
+    let mut tasks = state.tasks;
+    let mut changed = false;
+    for task in &mut tasks {
+        changed |= task.step(&mut storage, &mut NoSinks, &mut |_| 1);
+    }
+    let before = tasks.len();
+    tasks.retain(|task| task.state != task::TaskState::Completed);
+    if (changed || tasks.len() != before)
+        && autocrafting::update(world, site, |saved| {
+            saved.tasks = tasks;
+            Some(())
         })
         .is_none()
-        {
-            continue;
-        }
-        let mut committed = false;
-        for &drive in &net.drives {
-            if disk::update(world, drive, |storage| {
-                storage
-                    .craft(&job.pattern.grid.slots, &job.pattern.result, &remainders)
-                    .then_some(())
-            })
-            .is_some()
-            {
-                committed = true;
-                break;
-            }
-        }
-        if !committed {
-            for &block in &net.storage_blocks {
-                let Some(tier) = storage_block_tier(api, world, block) else {
-                    continue;
-                };
-                if disk::update_block(world, block, tier, |cell| {
-                    cell.craft(&job.pattern.grid.slots, &job.pattern.result, &remainders)
-                        .then_some(())
-                })
-                .is_some()
-                {
-                    committed = true;
-                    break;
-                }
-            }
-        }
-        if committed {
-            if autocrafting::update(world, site, |saved| {
-                saved.finish(index, &job.pattern).then_some(())
-            })
-            .is_none()
-            {
-                moddedmc_api::error(
-                    "refinedstorage: recipe stored, but Autocrafter completion checkpoint failed; job left uncertain",
-                );
-            }
-        } else if autocrafting::update(world, site, |saved| {
-            saved
-                .abandon_without_mutation(index, &job.pattern)
-                .then_some(())
-        })
-        .is_none()
-        {
-            moddedmc_api::error(
-                "refinedstorage: no recipe committed, but Autocrafter in-flight flag could not be cleared",
-            );
-        }
-        return;
+    {
+        moddedmc_api::error("refinedstorage: Autocrafter task progress could not be saved");
     }
 }
 
@@ -2286,7 +2389,11 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
             if now < *next {
                 false
             } else {
-                *next = now.saturating_add(10);
+                *next = now.saturating_add(if definition.role == Role::Autocrafter {
+                    1
+                } else {
+                    10
+                });
                 true
             }
         };

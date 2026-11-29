@@ -11,10 +11,11 @@ verify it, and land it in that job's own PR. Never merge the snapshot as a whole
 
 ~~0. **Companion build (#60).** `gradlew test` failed to resolve the floating Loom marker; pinned to 1.19.6, with the companion build and all 13 tests passing.~~
 ~~1. **Shared host APIs.** Container transfer (#226) and the player-stack XP debit (#227).~~
-2. **Refined Storage.** ~~Compass (#228).~~ ~~Stage 1 (#232): ghost-slot clicks, 1.12.4 Crafter removed, v3.2.1 recipes.~~ ~~Stage 2: disk and Storage Block upgrade recipes.~~
-   Next stages, newest release v3.2.1: processing patterns
-   run by the Autocrafter in the v3.2.1 pattern format, real-item Crafting Grid, then the README gaps
-   (energy, fluids, recursive autocrafting, constructor/destructor, security) before closing #46.
+2. **Refined Storage.** ~~Compass (#228).~~ ~~Stage 1 (#232): ghost-slot clicks, 1.12.4 Crafter removed, v3.2.1 recipes.~~ ~~Stage 2 (#234): disk and Storage Block upgrade recipes.~~ ~~Stage 3a: v3.2.1 autocrafting engine, recursive crafting tasks.~~
+   Next stages, newest release v3.2.1: processing patterns in the v3.2.1 format run as external
+   tasks (Autocrafter sinks, output interception on network inserts), Grid request screen and
+   Autocrafting Monitor, real-item Crafting Grid, then the README gaps (energy, fluids,
+   constructor/destructor, security) before closing #46.
 3. **Finish the merged ports.** Lootr, Legendary Monsters and Polymorph have unlanded
    changes in the snapshot. ~~Chunky (#160).~~ One mod per PR.
 4. **Block-state budget.** With Create loaded, only 4,730 of the 65,536 runtime block-state IDs

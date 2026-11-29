@@ -1,7 +1,6 @@
-# Source v2.0.9 Pattern Grid encodes a real 3x3 recipe into a Pattern item;
-# Autocrafter accepts the encoded item and only crafts queued jobs. Ingredients
-# and output stay inside one disk block entity CAS. Clean restarts preserve the
-# installed Pattern and do not generate additional items without another job.
+# A Pattern Grid encodes a real 3x3 recipe into a Pattern item. Requesting it
+# in the Autocrafter calculates a v3.2.1 task up front, saves it with the
+# Autocrafter across a restart, and runs it only while the Autocrafter is enabled.
 mods target\mods\refinedstorage.mmc
 start
 expect moddedmc: loaded refinedstorage
@@ -99,20 +98,13 @@ bot use 1025 100 1026
 wait 0.5
 bot inventory-click 0 left
 wait 0.5
-expect Autocrafter recipe queued
+expect Autocrafting task started
 bot inventory-close
+# An unpowered Autocrafter does not step its task, so nothing is extracted yet.
 wait 3
 bot use 1025 100 1024
 wait 0.5
 bot expect slot 0 minecraft:diamond 9
-bot inventory-close
-# Real neighbor power releases the queued job.
-cmd setblock 1025 101 1026 minecraft:redstone_block
-await (Changed the block at 1025, 101, 1026|Could not set the block)
-wait 3
-bot use 1025 100 1024
-wait 0.5
-bot expect slot 0 minecraft:diamond_block 1
 bot inventory-close
 cmd data get block 1025 100 1026
 wait 0.5
@@ -126,8 +118,10 @@ cmd gamemode survival tester
 cmd tp tester 1025.5 101 1023.5
 await Teleported tester
 wait 2
-cmd setblock 1025 101 1026 minecraft:air
+# The saved task resumes once real neighbor power enables the Autocrafter.
+cmd setblock 1025 101 1026 minecraft:redstone_block
 await (Changed the block at 1025, 101, 1026|Could not set the block)
+wait 3
 bot use 1025 100 1024
 wait 0.5
 bot expect slot 0 minecraft:diamond_block 1
@@ -137,21 +131,13 @@ wait 0.5
 bot expect slot 0 minecraft:diamond_block 1
 bot inventory-click 0 left
 wait 0.5
-expect Autocrafter recipe queued
+expect Missing resources for this craft
 bot inventory-close
-# No extra diamonds remain, and the power requirement survived restart.
-wait 4
+wait 3
 bot use 1025 100 1024
 wait 0.5
 bot expect slot 0 minecraft:diamond_block 1
 bot inventory-close
-cmd setblock 1025 101 1026 minecraft:redstone_block
-await (Changed the block at 1025, 101, 1026|Could not set the block)
-wait 4
-bot use 1025 100 1024
-wait 0.5
-bot expect slot 0 minecraft:diamond_block 1
-bot inventory-close
-reject (?i)panicked|recipe stored, but Autocrafter completion checkpoint failed|\[bot\] error:
+reject (?i)panicked|Autocrafter task progress could not be saved|\[bot\] error:
 bot quit
 stop

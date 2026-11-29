@@ -665,6 +665,13 @@ impl<K: Clone + PartialEq> TaskPattern<K> {
         true
     }
 
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "external pattern outputs are intercepted once processing patterns run"
+        )
+    )]
     /// `ExternalTaskPattern.trySatisfy`.
     fn satisfy(&mut self, resource: &K, amount: u64) -> u64 {
         let per_iteration = self.layout.output_per_iteration(resource);
@@ -850,6 +857,13 @@ impl<K: Clone + PartialEq> Task<K> {
         any
     }
 
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "external pattern outputs are intercepted once processing patterns run"
+        )
+    )]
     /// `TaskImpl.beforeInsert`: claim outputs for non-root external patterns
     /// into internal storage before they reach the network.
     pub fn before_insert(&mut self, resource: &K, amount: u64) -> u64 {
@@ -867,6 +881,13 @@ impl<K: Clone + PartialEq> Task<K> {
         intercepted
     }
 
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "external pattern outputs are intercepted once processing patterns run"
+        )
+    )]
     /// `TaskImpl.afterInsert`: count root outputs that reached the network.
     pub fn after_insert(&mut self, resource: &K, amount: u64) -> u64 {
         let mut reserved = 0;
@@ -880,6 +901,13 @@ impl<K: Clone + PartialEq> Task<K> {
     }
 }
 
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "external pattern outputs are intercepted once processing patterns run"
+    )
+)]
 /// `RootStorageImpl.insert` with tasks as listeners: interception first, then
 /// the real insert, then reservation of what was inserted.
 pub fn insert<K: Clone + PartialEq>(

@@ -1,18 +1,23 @@
-//! Source v2.0.9's Pattern Grid and Autocrafter use actual recipe identities,
-//! not synthetic outputs. This initial native subset stores nine installed
-//! crafting patterns and a bounded queue per pattern in one block-entity CAS.
-//! Executing a job consumes inputs and inserts the real recipe result through
-//! one digital storage CAS. It never impersonates arbitrary external machines.
+//! The Autocrafter: nine crafting patterns resolved against their live recipe,
+//! and the v3.2.1 autocrafting tasks whose root pattern it provides.
 
-use crate::{craft::Pattern, stack::Stack};
+use crate::{
+    craft::Pattern,
+    stack::Stack,
+    task::{
+        External, Ingredient, Layout, List, Progress, SinkResult, Task, TaskPattern, TaskState,
+    },
+};
 use fastnbt::{ByteArray, Value};
 use moddedmc_api::{Pos, content::World, crafting::RecipeMatch};
 use std::collections::HashMap;
 
 type Compound = HashMap<String, Value>;
 const KEY: &str = "refinedstorage_autocrafting";
-const MAX_JOBS: usize = 9;
-const MAX_PENDING: u32 = 1024;
+const VERSION: i32 = 2;
+const MAX_PATTERNS: usize = 9;
+const MAX_TASKS: usize = 32;
+const MAX_ENTRIES: usize = 1024;
 
 #[derive(Clone, Debug)]
 pub struct RecipePattern {
@@ -161,106 +166,82 @@ impl RecipePattern {
     }
 }
 
+/// An item resource: equal by id and components, never by count.
 #[derive(Clone, Debug)]
-pub struct Job {
-    pub pattern: RecipePattern,
-    pub pending: u32,
-    /// Saved before touching storage. An uncertain crash never replays a job
-    /// automatically and risks creating the same output twice.
-    pub inflight: bool,
+pub struct Item(pub Stack);
+
+impl PartialEq for Item {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.same_item(&other.0)
+    }
 }
+
+impl Item {
+    fn encode(&self) -> Value {
+        Value::Compound(self.0.key.clone())
+    }
+    fn decode(value: &Value) -> Option<Self> {
+        let Value::Compound(key) = value else {
+            return None;
+        };
+        let mut nbt = key.clone();
+        nbt.insert("count".into(), Value::Int(1));
+        Stack::parse(&fastnbt::to_bytes(&nbt).ok()?).map(Self)
+    }
+}
+
+/// The Autocrafter's installed patterns and the tasks it owns, saved with it
+/// like the source's `tasks` tag.
 #[derive(Clone, Debug, Default)]
 pub struct Autocrafter {
-    pub jobs: Vec<Job>,
+    pub patterns: Vec<RecipePattern>,
+    pub tasks: Vec<Task<Item>>,
     pub needs_signal: bool,
 }
+
 impl Autocrafter {
     pub fn enabled(&self, powered: bool) -> bool {
         !self.needs_signal || powered
     }
     pub fn install(&mut self, recipe: RecipePattern) -> bool {
-        if self.jobs.len() >= MAX_JOBS
-            || self.jobs.iter().any(|job| job.pattern.same_recipe(&recipe))
+        if self.patterns.len() >= MAX_PATTERNS
+            || self.patterns.iter().any(|saved| saved.same_recipe(&recipe))
         {
             return false;
         }
-        self.jobs.push(Job {
-            pattern: recipe,
-            pending: 0,
-            inflight: false,
-        });
+        self.patterns.push(recipe);
         true
     }
-    pub fn queue(&mut self, index: usize) -> bool {
-        let Some(job) = self.jobs.get_mut(index) else {
-            return false;
-        };
-        if job.pending >= MAX_PENDING {
-            return false;
-        }
-        job.pending += 1;
-        true
-    }
-    pub fn dequeue(&mut self, index: usize) -> bool {
-        let Some(job) = self.jobs.get_mut(index) else {
-            return false;
-        };
-        if job.pending == 0 || job.inflight {
-            return false;
-        }
-        job.pending -= 1;
-        true
-    }
-    pub fn begin(&mut self, index: usize, expected: &RecipePattern) -> bool {
-        let Some(job) = self.jobs.get_mut(index) else {
-            return false;
-        };
-        if job.pending == 0 || job.inflight || !job.pattern.same_recipe(expected) {
-            return false;
-        }
-        job.inflight = true;
-        true
-    }
-    pub fn finish(&mut self, index: usize, expected: &RecipePattern) -> bool {
-        let Some(job) = self.jobs.get_mut(index) else {
-            return false;
-        };
-        if job.pending == 0 || !job.inflight || !job.pattern.same_recipe(expected) {
-            return false;
-        }
-        job.pending -= 1;
-        job.inflight = false;
-        true
-    }
-    /// Only for cases where no storage change was committed.
-    pub fn abandon_without_mutation(&mut self, index: usize, expected: &RecipePattern) -> bool {
-        let Some(job) = self.jobs.get_mut(index) else {
-            return false;
-        };
-        if !job.inflight || !job.pattern.same_recipe(expected) {
-            return false;
-        }
-        job.inflight = false;
-        true
-    }
-    /// Explicit user cancellation forfeits uncertain queued work, preserving
-    /// any output already produced without repeating its consumption.
-    pub fn cancel_uncertain(&mut self, index: usize) -> bool {
-        let Some(job) = self.jobs.get_mut(index) else {
-            return false;
-        };
-        if !job.inflight {
-            return false;
-        }
-        job.pending = 0;
-        job.inflight = false;
-        true
-    }
+    /// Running tasks keep their own copy of each layout, so a pattern can
+    /// always be taken out.
     pub fn eject(&mut self, index: usize) -> Option<RecipePattern> {
-        if self.jobs.get(index)?.pending > 0 {
-            return None;
+        (index < self.patterns.len()).then(|| self.patterns.remove(index))
+    }
+    pub fn add_task(&mut self, task: Task<Item>) -> bool {
+        if self.tasks.len() >= MAX_TASKS {
+            return false;
         }
-        Some(self.jobs.remove(index).pattern)
+        self.tasks.push(task);
+        true
+    }
+    pub fn tasks_for(&self, resource: &Stack) -> usize {
+        self.tasks
+            .iter()
+            .filter(|task| task.resource.0.same_item(resource))
+            .count()
+    }
+    /// Cancels the newest task for a resource; it returns its internal storage.
+    pub fn cancel_newest(&mut self, resource: &Stack) -> bool {
+        let Some(task) = self
+            .tasks
+            .iter_mut()
+            .rev()
+            .find(|task| !task.cancelled && task.resource.0.same_item(resource))
+        else {
+            return false;
+        };
+        task.cancel();
+        true
     }
     pub fn decode(root: &Compound) -> Option<Self> {
         let Some(saved) = root.get(KEY) else {
@@ -269,87 +250,374 @@ impl Autocrafter {
         let Value::Compound(saved) = saved else {
             return None;
         };
-        let (Some(Value::Int(1)), Some(Value::List(entries))) =
-            (saved.get("version"), saved.get("jobs"))
-        else {
-            return None;
-        };
-        if entries.len() > MAX_JOBS {
-            return None;
-        }
-        let mut jobs = Vec::with_capacity(entries.len());
-        for entry in entries {
-            let Value::Compound(fields) = entry else {
-                return None;
-            };
-            let (Some(Value::Int(pending)), Some(Value::Compound(pattern))) =
-                (fields.get("pending"), fields.get("pattern"))
-            else {
-                return None;
-            };
-            let pending = u32::try_from(*pending).ok()?;
-            if pending > MAX_PENDING {
-                return None;
-            }
-            let pattern = RecipePattern::decode(pattern)?;
-            if jobs
-                .iter()
-                .any(|job: &Job| job.pattern.same_recipe(&pattern))
-            {
-                return None;
-            }
-            let inflight = match fields.get("inflight") {
-                None => false,
-                Some(Value::Byte(flag)) => *flag != 0,
-                _ => return None,
-            };
-            if inflight && pending == 0 {
-                return None;
-            }
-            jobs.push(Job {
-                pending,
-                pattern,
-                inflight,
-            });
-        }
         let needs_signal = match saved.get("needsSignal") {
             None => false,
             Some(Value::Byte(enabled)) => *enabled != 0,
             _ => return None,
         };
-        Some(Self { jobs, needs_signal })
-    }
-    pub fn encode(&self, root: &mut Compound) -> Option<()> {
-        if self.jobs.len() > MAX_JOBS {
+        let (patterns, tasks) = match (saved.get("version"), saved.get("patterns")) {
+            // Version 1 queued plain repeat counts; those requests are not tasks.
+            (Some(Value::Int(1)), _) => {
+                let Some(Value::List(jobs)) = saved.get("jobs") else {
+                    return None;
+                };
+                let mut patterns = Vec::with_capacity(jobs.len());
+                for job in jobs {
+                    let Value::Compound(fields) = job else {
+                        return None;
+                    };
+                    let Some(Value::Compound(pattern)) = fields.get("pattern") else {
+                        return None;
+                    };
+                    patterns.push(RecipePattern::decode(pattern)?);
+                }
+                (patterns, Vec::new())
+            }
+            (Some(Value::Int(VERSION)), Some(Value::List(entries))) => {
+                let mut patterns = Vec::with_capacity(entries.len());
+                for entry in entries {
+                    let Value::Compound(pattern) = entry else {
+                        return None;
+                    };
+                    patterns.push(RecipePattern::decode(pattern)?);
+                }
+                let Some(Value::List(saved_tasks)) = saved.get("tasks") else {
+                    return None;
+                };
+                if saved_tasks.len() > MAX_TASKS {
+                    return None;
+                }
+                let tasks = saved_tasks
+                    .iter()
+                    .map(decode_task)
+                    .collect::<Option<Vec<_>>>()?;
+                (patterns, tasks)
+            }
+            _ => return None,
+        };
+        let mut state = Self {
+            patterns: Vec::new(),
+            tasks,
+            needs_signal,
+        };
+        if patterns.len() > MAX_PATTERNS || !patterns.into_iter().all(|p| state.install(p)) {
             return None;
         }
-        let mut entries = Vec::with_capacity(self.jobs.len());
-        for job in &self.jobs {
-            if job.pending > MAX_PENDING {
-                return None;
-            }
-            entries.push(Value::Compound(Compound::from([
-                (
-                    "pending".into(),
-                    Value::Int(i32::try_from(job.pending).ok()?),
-                ),
-                ("inflight".into(), Value::Byte(i8::from(job.inflight))),
-                ("pattern".into(), Value::Compound(job.pattern.fields()?)),
-            ])));
+        Some(state)
+    }
+    pub fn encode(&self, root: &mut Compound) -> Option<()> {
+        if self.patterns.len() > MAX_PATTERNS || self.tasks.len() > MAX_TASKS {
+            return None;
         }
+        let patterns = self
+            .patterns
+            .iter()
+            .map(|pattern| pattern.fields().map(Value::Compound))
+            .collect::<Option<Vec<_>>>()?;
+        let tasks = self
+            .tasks
+            .iter()
+            .map(encode_task)
+            .collect::<Option<Vec<_>>>()?;
         root.insert(
             KEY.into(),
             Value::Compound(Compound::from([
-                ("version".into(), Value::Int(1)),
+                ("version".into(), Value::Int(VERSION)),
                 (
                     "needsSignal".into(),
                     Value::Byte(i8::from(self.needs_signal)),
                 ),
-                ("jobs".into(), Value::List(entries)),
+                ("patterns".into(), Value::List(patterns)),
+                ("tasks".into(), Value::List(tasks)),
             ])),
         );
         Some(())
     }
+}
+
+fn long(value: u64) -> Option<Value> {
+    i64::try_from(value).ok().map(Value::Long)
+}
+fn get_long(fields: &Compound, key: &str) -> Option<u64> {
+    match fields.get(key)? {
+        Value::Long(value) => u64::try_from(*value).ok(),
+        _ => None,
+    }
+}
+fn get_flag(fields: &Compound, key: &str) -> Option<bool> {
+    match fields.get(key)? {
+        Value::Byte(flag) => Some(*flag != 0),
+        _ => None,
+    }
+}
+fn compound(value: &Value) -> Option<&Compound> {
+    match value {
+        Value::Compound(fields) => Some(fields),
+        _ => None,
+    }
+}
+fn entries<'a>(fields: &'a Compound, key: &str) -> Option<&'a [Value]> {
+    match fields.get(key)? {
+        Value::List(values) if values.len() <= MAX_ENTRIES => Some(values),
+        _ => None,
+    }
+}
+
+fn encode_list(list: &List<Item>) -> Option<Value> {
+    list.entries()
+        .iter()
+        .map(|(item, amount)| {
+            Some(Value::Compound(Compound::from([
+                ("item".into(), item.encode()),
+                ("amount".into(), long(*amount)?),
+            ])))
+        })
+        .collect::<Option<Vec<_>>>()
+        .map(Value::List)
+}
+fn decode_list(fields: &Compound, key: &str) -> Option<List<Item>> {
+    entries(fields, key)?
+        .iter()
+        .map(|entry| {
+            let entry = compound(entry)?;
+            let amount = get_long(entry, "amount").filter(|amount| *amount > 0)?;
+            Some((Item::decode(entry.get("item")?)?, amount))
+        })
+        .collect::<Option<Vec<_>>>()
+        .map(|pairs| pairs.into_iter().collect())
+}
+
+fn encode_layout(layout: &Layout<Item>) -> Option<Value> {
+    let ingredients = layout
+        .ingredients
+        .iter()
+        .map(|ingredient| {
+            Some(Value::Compound(Compound::from([
+                ("amount".into(), long(ingredient.amount)?),
+                (
+                    "inputs".into(),
+                    Value::List(ingredient.inputs.iter().map(Item::encode).collect()),
+                ),
+            ])))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let outputs: List<Item> = layout.outputs.iter().cloned().collect();
+    let byproducts: List<Item> = layout.byproducts.iter().cloned().collect();
+    Some(Value::Compound(Compound::from([
+        ("ingredients".into(), Value::List(ingredients)),
+        ("outputs".into(), encode_list(&outputs)?),
+        ("byproducts".into(), encode_list(&byproducts)?),
+        ("external".into(), Value::Byte(i8::from(layout.external))),
+    ])))
+}
+fn decode_layout(fields: &Compound) -> Option<Layout<Item>> {
+    let ingredients = entries(fields, "ingredients")?
+        .iter()
+        .map(|entry| {
+            let entry = compound(entry)?;
+            let inputs = entries(entry, "inputs")?
+                .iter()
+                .map(Item::decode)
+                .collect::<Option<Vec<_>>>()?;
+            Some(Ingredient {
+                amount: get_long(entry, "amount").filter(|amount| *amount > 0)?,
+                inputs: (!inputs.is_empty()).then_some(inputs)?,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let outputs = decode_list(fields, "outputs")?.entries().to_vec();
+    if ingredients.is_empty() || outputs.is_empty() {
+        return None;
+    }
+    Some(Layout {
+        ingredients,
+        outputs,
+        byproducts: decode_list(fields, "byproducts")?.entries().to_vec(),
+        external: get_flag(fields, "external")?,
+    })
+}
+
+fn encode_task(task: &Task<Item>) -> Option<Value> {
+    let patterns = task
+        .patterns
+        .iter()
+        .map(|pattern| {
+            let ingredients = pattern
+                .ingredients
+                .iter()
+                .map(|(index, used)| {
+                    Some(Value::Compound(Compound::from([
+                        ("index".into(), Value::Int(i32::try_from(*index).ok()?)),
+                        ("resources".into(), encode_list(used)?),
+                    ])))
+                })
+                .collect::<Option<Vec<_>>>()?;
+            let progress = match &pattern.progress {
+                Progress::Internal {
+                    original,
+                    remaining,
+                } => Compound::from([
+                    ("original".into(), long(*original)?),
+                    ("remaining".into(), long(*remaining)?),
+                ]),
+                Progress::External(state) => Compound::from([
+                    ("expected".into(), encode_list(&state.expected_outputs)?),
+                    ("original".into(), long(state.original_iterations)?),
+                    ("toSend".into(), long(state.iterations_to_send)?),
+                    ("received".into(), long(state.iterations_received)?),
+                    (
+                        "interceptedAnything".into(),
+                        Value::Byte(i8::from(state.intercepted_anything)),
+                    ),
+                    (
+                        "interceptedIteration".into(),
+                        Value::Byte(i8::from(state.intercepted_iteration)),
+                    ),
+                    (
+                        "lastSinkResult".into(),
+                        Value::Byte(state.last_sink_result.map_or(-1, sink_result_id)),
+                    ),
+                    (
+                        "pendingSinks".into(),
+                        Value::List(
+                            state
+                                .pending_sinks
+                                .iter()
+                                .map(|&sink| long(sink))
+                                .collect::<Option<Vec<_>>>()?,
+                        ),
+                    ),
+                    (
+                        "sinkIndex".into(),
+                        Value::Int(i32::try_from(state.sink_index).ok()?),
+                    ),
+                ]),
+            };
+            Some(Value::Compound(Compound::from([
+                ("layout".into(), encode_layout(&pattern.layout)?),
+                ("root".into(), Value::Byte(i8::from(pattern.root))),
+                ("ingredients".into(), Value::List(ingredients)),
+                ("progress".into(), Value::Compound(progress)),
+            ])))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(Value::Compound(Compound::from([
+        ("resource".into(), task.resource.encode()),
+        ("amount".into(), long(task.amount)?),
+        ("patterns".into(), Value::List(patterns)),
+        ("initial".into(), encode_list(&task.initial_requirements)?),
+        ("internal".into(), encode_list(&task.internal)?),
+        ("state".into(), Value::Byte(task_state_id(task.state))),
+        ("cancelled".into(), Value::Byte(i8::from(task.cancelled))),
+    ])))
+}
+
+fn decode_task(value: &Value) -> Option<Task<Item>> {
+    let fields = compound(value)?;
+    let patterns = entries(fields, "patterns")?
+        .iter()
+        .map(|entry| {
+            let entry = compound(entry)?;
+            let layout = decode_layout(compound(entry.get("layout")?)?)?;
+            let mut ingredients = std::collections::BTreeMap::new();
+            for used in entries(entry, "ingredients")? {
+                let used = compound(used)?;
+                let Value::Int(index) = used.get("index")? else {
+                    return None;
+                };
+                let index = usize::try_from(*index)
+                    .ok()
+                    .filter(|index| *index < layout.ingredients.len())?;
+                ingredients.insert(index, decode_list(used, "resources")?);
+            }
+            let progress = compound(entry.get("progress")?)?;
+            let progress = if layout.external {
+                let Value::Byte(last) = progress.get("lastSinkResult")? else {
+                    return None;
+                };
+                let Value::Int(sink_index) = progress.get("sinkIndex")? else {
+                    return None;
+                };
+                Progress::External(External {
+                    expected_outputs: decode_list(progress, "expected")?,
+                    original_iterations: get_long(progress, "original")?,
+                    iterations_to_send: get_long(progress, "toSend")?,
+                    iterations_received: get_long(progress, "received")?,
+                    intercepted_anything: get_flag(progress, "interceptedAnything")?,
+                    intercepted_iteration: get_flag(progress, "interceptedIteration")?,
+                    last_sink_result: match *last {
+                        -1 => None,
+                        id => Some(sink_result(id)?),
+                    },
+                    pending_sinks: entries(progress, "pendingSinks")?
+                        .iter()
+                        .map(|sink| match sink {
+                            Value::Long(sink) => u64::try_from(*sink).ok(),
+                            _ => None,
+                        })
+                        .collect::<Option<Vec<_>>>()?,
+                    sink_index: usize::try_from(*sink_index).ok()?,
+                })
+            } else {
+                Progress::Internal {
+                    original: get_long(progress, "original")?,
+                    remaining: get_long(progress, "remaining")?,
+                }
+            };
+            Some(TaskPattern {
+                layout,
+                root: get_flag(entry, "root")?,
+                ingredients,
+                progress,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let Value::Byte(state) = fields.get("state")? else {
+        return None;
+    };
+    Some(Task {
+        resource: Item::decode(fields.get("resource")?)?,
+        amount: get_long(fields, "amount")?,
+        patterns,
+        initial_requirements: decode_list(fields, "initial")?,
+        internal: decode_list(fields, "internal")?,
+        state: task_state(*state)?,
+        cancelled: get_flag(fields, "cancelled")?,
+    })
+}
+
+const TASK_STATES: [TaskState; 5] = [
+    TaskState::Ready,
+    TaskState::ExtractingInitialResources,
+    TaskState::Running,
+    TaskState::ReturningInternalStorage,
+    TaskState::Completed,
+];
+fn task_state_id(state: TaskState) -> i8 {
+    TASK_STATES
+        .iter()
+        .position(|saved| *saved == state)
+        .and_then(|index| i8::try_from(index).ok())
+        .unwrap_or(0)
+}
+fn task_state(id: i8) -> Option<TaskState> {
+    TASK_STATES.get(usize::try_from(id).ok()?).copied()
+}
+const SINK_RESULTS: [SinkResult; 4] = [
+    SinkResult::Accepted,
+    SinkResult::Rejected,
+    SinkResult::Skipped,
+    SinkResult::Locked,
+];
+fn sink_result_id(result: SinkResult) -> i8 {
+    SINK_RESULTS
+        .iter()
+        .position(|saved| *saved == result)
+        .and_then(|index| i8::try_from(index).ok())
+        .unwrap_or(0)
+}
+fn sink_result(id: i8) -> Option<SinkResult> {
+    SINK_RESULTS.get(usize::try_from(id).ok()?).copied()
 }
 
 pub fn load(world: World<'_>, site: Pos) -> Option<Autocrafter> {
@@ -434,66 +702,66 @@ mod tests {
         assert!(RecipePattern::from_item_data(b"corrupt").is_none());
     }
     #[test]
-    fn queued_jobs_survive_restart_but_duplicates_and_busy_eject_fail() {
-        let mut state = Autocrafter::default();
+    fn tasks_survive_restart_and_patterns_eject_while_running() {
         let pattern = recipe();
+        let diamond = Item(item("minecraft:diamond"));
+        let block = Item(item("minecraft:diamond_block"));
+        let layout = Layout {
+            ingredients: vec![Ingredient {
+                amount: 9,
+                inputs: vec![diamond.clone()],
+            }],
+            outputs: vec![(block.clone(), 1)],
+            byproducts: Vec::new(),
+            external: false,
+        };
+        struct One(Layout<Item>);
+        impl crate::task::Repository<Item> for One {
+            fn by_output(&self, _: &Item) -> Vec<usize> {
+                vec![0]
+            }
+            fn layout(&self, _: usize) -> &Layout<Item> {
+                &self.0
+            }
+        }
+        let repository = One(layout);
+        let stored: List<Item> = [(diamond, 18)].into_iter().collect();
+        let plan = crate::task::calculate_plan(&repository, &stored, &block, 2).unwrap();
+        let mut state = Autocrafter::default();
         assert!(state.install(pattern.clone()));
         assert!(!state.install(pattern.clone()));
-        assert!(state.queue(0));
-        assert!(state.queue(0));
-        assert!(state.eject(0).is_none());
+        assert!(state.add_task(Task::new(&repository, plan)));
         let mut nbt = Compound::from([("foreign".into(), Value::Int(77))]);
         state.encode(&mut nbt).unwrap();
         let roundtrip: Compound = fastnbt::from_bytes(&fastnbt::to_bytes(&nbt).unwrap()).unwrap();
         let mut restored = Autocrafter::decode(&roundtrip).unwrap();
         assert_eq!(roundtrip.get("foreign"), Some(&Value::Int(77)));
-        assert_eq!(restored.jobs[0].pending, 2);
-        assert!(restored.dequeue(0));
-        assert!(restored.queue(0));
-        assert!(restored.begin(0, &pattern));
-        assert!(!restored.begin(0, &pattern));
-        assert!(restored.finish(0, &pattern));
-        assert!(restored.begin(0, &pattern));
-        assert!(restored.finish(0, &pattern));
-        assert!(!restored.finish(0, &pattern));
+        assert_eq!(restored.tasks, state.tasks);
+        assert_eq!(restored.tasks_for(&block.0), 1);
         assert!(restored.eject(0).unwrap().same_recipe(&pattern));
+        assert!(restored.cancel_newest(&block.0));
+        assert!(!restored.cancel_newest(&block.0));
+        assert_eq!(restored.tasks[0].state, TaskState::ReturningInternalStorage);
     }
     #[test]
-    fn invalid_queue_or_recipe_data_are_rejected() {
-        let mut state = Autocrafter::default();
-        assert!(state.install(recipe()));
-        let mut nbt = Compound::new();
-        state.encode(&mut nbt).unwrap();
-        let Some(Value::Compound(saved)) = nbt.get_mut(KEY) else {
-            unreachable!()
-        };
-        let Some(Value::List(jobs)) = saved.get_mut("jobs") else {
-            unreachable!()
-        };
-        let Some(Value::Compound(job)) = jobs.first_mut() else {
-            unreachable!()
-        };
-        job.insert("pending".into(), Value::Int(-1));
-        assert!(Autocrafter::decode(&nbt).is_none());
-    }
-
-    #[test]
-    fn uncertain_crash_job_survives_restart_and_cannot_automatically_replay() {
+    fn version_one_keeps_patterns_and_drops_repeat_counts() {
         let pattern = recipe();
-        let mut state = Autocrafter::default();
-        assert!(state.install(pattern.clone()));
-        assert!(state.queue(0));
-        assert!(state.begin(0, &pattern));
-        let mut nbt = Compound::new();
-        state.encode(&mut nbt).unwrap();
-        let roundtrip: Compound = fastnbt::from_bytes(&fastnbt::to_bytes(&nbt).unwrap()).unwrap();
-        let mut restored = Autocrafter::decode(&roundtrip).unwrap();
-        assert!(restored.jobs[0].inflight);
-        assert_eq!(restored.jobs[0].pending, 1);
-        assert!(!restored.begin(0, &pattern));
-        assert!(restored.cancel_uncertain(0));
-        assert!(!restored.jobs[0].inflight);
-        assert_eq!(restored.jobs[0].pending, 0);
+        let old = Compound::from([(
+            KEY.into(),
+            Value::Compound(Compound::from([
+                ("version".into(), Value::Int(1)),
+                (
+                    "jobs".into(),
+                    Value::List(vec![Value::Compound(Compound::from([
+                        ("pending".into(), Value::Int(3)),
+                        ("pattern".into(), Value::Compound(pattern.fields().unwrap())),
+                    ]))]),
+                ),
+            ])),
+        )]);
+        let state = Autocrafter::decode(&old).unwrap();
+        assert!(state.patterns[0].same_recipe(&pattern));
+        assert!(state.tasks.is_empty());
     }
     #[test]
     fn autocrafter_redstone_enablement_survives_restart_and_is_opt_in() {
