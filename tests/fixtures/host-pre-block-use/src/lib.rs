@@ -4,8 +4,8 @@ use std::sync::OnceLock;
 
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
-    content::{self, BlockUpdate, Content, UPDATE_ALL},
-    interaction::{self, InteractionExtension, UseOnBlock, UseResult},
+    content::{self, Block, BlockUpdate, Content, State, UPDATE_ALL},
+    interaction::{self, BlockUseResult, InteractionExtension, UseOnBlock, UseResult},
     items::{self, Item},
 };
 
@@ -17,11 +17,32 @@ impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         let _ = CONTENT.set(content::require()?);
         interaction::require()?.require_extension(InteractionExtension::PreBlockUse)?;
+        interaction::require()?.require_extension(InteractionExtension::BlockUse)?;
         items::require()?;
         Ok(())
     }
 
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        CONTENT.get().unwrap().add_block(
+            reg,
+            &Block {
+                id: "host_fixture:lectern",
+                display_name: "Test lectern",
+                entity: "",
+                item_model: "",
+                states: &[State {
+                    properties: "",
+                    physical: "minecraft:lectern[facing=north,has_book=false,powered=false]",
+                    model: "minecraft:block/lectern",
+                    rotating_model: "",
+                    x: 0,
+                    y: 0,
+                    orientation: [0.0, 0.0, 0.0, 1.0],
+                    shape: &[],
+                }],
+            },
+            None,
+        )?;
         items::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .add_item(
@@ -36,6 +57,10 @@ impl Mod for Fixture {
         let interaction =
             interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;
         interaction.on_pre_use_on_block(reg, before_block)?;
+        interaction.on_use_block(reg, |_| {
+            moddedmc_api::info("custom lectern block-use");
+            BlockUseResult::Consume
+        })?;
         interaction.on_use_on_block(reg, after_block)
     }
 }
@@ -50,6 +75,7 @@ fn before_block(use_on: &mut UseOnBlock<'_>) -> UseResult {
     }
     if content.state("minecraft:lectern[facing=north,has_book=false,powered=false]")
         == Some(state[0])
+        || (use_on.sneaking && content.state("host_fixture:lectern") == Some(state[0]))
     {
         let Some(marker) = content.state("minecraft:gold_block") else {
             return UseResult::Fail;

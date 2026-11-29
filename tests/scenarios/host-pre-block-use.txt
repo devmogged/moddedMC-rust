@@ -13,7 +13,7 @@ cmd fill 2998 99 3002 3006 99 3009 minecraft:stone
 cmd tp tester 3002.5 100 3005.5
 cmd setblock 3002 100 3006 minecraft:lectern[facing=north,has_book=false,powered=false]
 cmd setblock 3003 100 3006 minecraft:lectern[facing=north,has_book=false,powered=false]
-cmd setblock 3001 100 3006 minecraft:lectern[facing=north,has_book=false,powered=false]
+cmd setblock 3001 100 3006 host_fixture:lectern
 cmd setblock 3004 100 3006 minecraft:stone
 cmd setblock 3000 100 3006 minecraft:diamond_block
 cmd item replace entity tester hotbar.0 with minecraft:writable_book
@@ -29,7 +29,7 @@ wait 0.5
 bot use 3002 100 3006 north
 await pre-use handled x=3002 sneak=false remaining=2
 wait 0.5
-reject pre-use handled|late-use
+reject pre-use handled|late-use|custom lectern block-use
 cmd execute if block 3002 100 3006 minecraft:gold_block
 await Test passed
 bot use 3003 100 3006 north
@@ -45,7 +45,7 @@ wait 0.5
 bot use 3001 100 3006 north
 await pre-use handled x=3001 sneak=true remaining=1
 wait 0.5
-reject pre-use handled|late-use
+reject pre-use handled|late-use|custom lectern block-use
 bot input none
 cmd execute if block 3001 100 3006 minecraft:gold_block
 await Test passed
