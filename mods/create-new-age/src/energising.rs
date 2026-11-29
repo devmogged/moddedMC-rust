@@ -187,12 +187,21 @@ fn progress(
     budget: i64,
     cap: i64,
     held: bool,
+    capacitor_mode: bool,
 ) -> (i64, i64, i64) {
     if needed <= 0 {
         return (stored, charged, needed);
     }
     if !held {
-        return (stored.saturating_add(charged).clamp(0, cap), 0, 0);
+        // In capacitor mode, charged describes energy already inside the
+        // transported item, not a reservation owned by this block.
+        let refund = if capacitor_mode { 0 } else { charged };
+        return (stored.saturating_add(refund).clamp(0, cap), 0, 0);
+    }
+    // The release's tick skips extraction in capacitor mode: only the held
+    // item callback may move energy into that item's storage.
+    if capacitor_mode {
+        return (stored, charged, needed);
     }
     let used = stored
         .max(0)
@@ -293,6 +302,7 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
             rate(l.kind.tier, rpm, crate::config::get().energiser_speed),
             CAPS[l.kind.tier],
             !expired,
+            matches!(tag.get("capacitorMode"), Some(Value::Byte(v)) if *v != 0),
         );
         for (key, v) in [("Energy", stored), ("charged", charged), ("needed", needed)] {
             tag.insert(key.into(), Value::Long(v));
@@ -327,8 +337,29 @@ mod tests {
         assert_eq!(rate(2, -64., 1.), 384);
         assert_eq!(rate(1, 9., 1.), 0);
         assert_eq!(rate(0, 20., 0.3), 2);
-        assert_eq!(progress(100, 950, 1000, 64, 10000, true), (50, 1000, 1000));
-        assert_eq!(progress(100, 950, 1000, 64, 10000, false), (1050, 0, 0));
-        assert_eq!(progress(9900, 950, 1000, 64, 10000, false), (10000, 0, 0));
+        assert_eq!(
+            progress(100, 950, 1000, 64, 10000, true, false),
+            (50, 1000, 1000)
+        );
+        assert_eq!(
+            progress(100, 950, 1000, 64, 10000, false, false),
+            (1050, 0, 0)
+        );
+        assert_eq!(
+            progress(9900, 950, 1000, 64, 10000, false, false),
+            (10000, 0, 0)
+        );
+    }
+
+    #[test]
+    fn capacitor_progress_belongs_to_the_transported_item() {
+        assert_eq!(
+            progress(100, 950, 1000, 64, 10000, true, true),
+            (100, 950, 1000)
+        );
+        assert_eq!(
+            progress(100, 950, 1000, 64, 10000, false, true),
+            (100, 0, 0)
+        );
     }
 }
