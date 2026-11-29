@@ -159,8 +159,13 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let mut flights = FLIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
     let state = flights.get_or_insert_default().entry(mob.id()).or_default();
     let released = state.active.as_ref().is_some_and(|flight| flight.released);
-    if !released && mobs.kind(mob) == Some("saintsdragons:raevyx") {
-        return raevyx::goal(phase, world, mob, view, state, now);
+    if !released
+        && let Some(species) = mobs
+            .kind(mob)
+            .and_then(|kind| kind.strip_prefix("saintsdragons:"))
+        && matches!(species, "raevyx" | "cindervane" | "ignivorus" | "volitans")
+    {
+        return raevyx::goal(phase, world, mob, view, state, now, species);
     }
     match phase {
         goal_phase::CAN_START if released => true,

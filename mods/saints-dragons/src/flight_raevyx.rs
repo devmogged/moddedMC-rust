@@ -1,19 +1,12 @@
-//! RaevyxAutonomousFlightBehaviour and DragonFlightSpace (0.9.88).
+//! AutonomousFlightBehaviour, species profiles and DragonFlightSpace (0.9.88).
 use super::{Flight, FlightState, cell, length_squared, offset};
 use crate::{MOB_AI, MOBS, ai::random, taming};
 use moddedmc_api::{
     Pos,
     content::World,
-    entities::{
-        Entity, EntityBody, EntityChange, EntityView, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION,
-        SET_YAW,
-    },
+    entities::{Entity, EntityBody, EntityChange, EntityView, SET_MOTION},
     mob_ai::goal_phase,
 };
-
-const CRUISE_SPEED: f64 = 2.6;
-const TARGET_AGE: u64 = 300;
-const REACHED_SQ: f64 = 64.0;
 
 #[derive(Clone, Copy)]
 struct Profile {
@@ -22,26 +15,130 @@ struct Profile {
     takeoff: u64,
     keep: u64,
     max_height: f64,
+    reached_sq: f64,
+    target_age: u64,
+    range: (f64, f64),
+    base_speed: f64,
+    cruise_speed: f64,
+    dive_speed: f64,
 }
 
 /// DragonFlightBehaviorProfile.raevyx, with the separate rain height from the behaviour.
-fn profile(thunder: bool, rain: bool) -> Profile {
-    if thunder {
-        Profile {
-            landing_cooldown: 0,
-            decision: 2,
-            takeoff: 4,
-            keep: 3000,
-            max_height: 90.0,
-        }
-    } else {
-        Profile {
-            landing_cooldown: 100,
-            decision: 25,
-            takeoff: 80,
-            keep: 200,
-            max_height: if rain { 70.0 } else { 50.0 },
-        }
+fn profile(species: &str, thunder: bool, rain: bool) -> Profile {
+    let (
+        landing_cooldown,
+        decision,
+        takeoff,
+        keep,
+        max_height,
+        reached_sq,
+        target_age,
+        range,
+        base_speed,
+        cruise_speed,
+        dive_speed,
+    ) = match species {
+        "cindervane" => (
+            if thunder {
+                0
+            } else if rain {
+                10
+            } else {
+                40
+            },
+            if thunder {
+                2
+            } else if rain {
+                5
+            } else {
+                8
+            },
+            if thunder {
+                200
+            } else if rain {
+                100
+            } else {
+                40
+            },
+            if thunder {
+                200
+            } else if rain {
+                400
+            } else {
+                3600
+            },
+            if thunder {
+                20.0
+            } else if rain {
+                30.0
+            } else {
+                80.0
+            },
+            100.0,
+            300,
+            (80.0, 120.0),
+            0.6,
+            1.25,
+            2.2,
+        ),
+        "ignivorus" => (
+            600,
+            20,
+            180,
+            300,
+            60.0,
+            25.0,
+            400,
+            (16.0, 48.0),
+            0.35,
+            2.25,
+            2.25 * 1.6,
+        ),
+        "volitans" => (
+            600,
+            18,
+            140,
+            400,
+            34.0,
+            64.0,
+            240,
+            (32.0, 48.0),
+            0.38,
+            1.65,
+            1.65 * 1.6,
+        ),
+        _ => (
+            if thunder { 0 } else { 100 },
+            if thunder { 2 } else { 25 },
+            if thunder { 4 } else { 80 },
+            if thunder { 3000 } else { 200 },
+            if thunder {
+                90.0
+            } else if rain {
+                70.0
+            } else {
+                50.0
+            },
+            64.0,
+            300,
+            (50.0, 80.0),
+            0.5,
+            2.6,
+            2.6 * 1.6,
+        ),
+    };
+    Profile {
+        landing_cooldown,
+        decision,
+        takeoff,
+        keep,
+        max_height,
+        reached_sq,
+        target_age,
+        range,
+        base_speed,
+        cruise_speed,
+        dive_speed,
     }
 }
 
@@ -174,7 +271,7 @@ fn cruise_target(
         let range = if nearby {
             6.0 + random_unit() * 18.0
         } else {
-            50.0 + random_unit() * 80.0
+            p.range.0 + random_unit() * p.range.1
         };
         let turn = if nearby || wider { 360.0 } else { 180.0 };
         let angle = (f64::from(view.yaw) + (random_unit() - 0.5) * turn).to_radians();
@@ -250,103 +347,19 @@ fn danger(world: World<'_>, at: [f64; 3]) -> bool {
             .is_some_and(|(min, _)| pos.y < min + 20)
 }
 
-fn steer(
-    world: World<'_>,
-    mob: Entity<'_>,
-    view: EntityView,
-    target: [f64; 3],
-    speed: f64,
-    route: bool,
-) -> bool {
-    let Some(body) = mob.body() else { return false };
-    let destination = target;
-    let target = if route {
-        crate::flight_route::waypoint(world, mob, view.position, destination, false)
-    } else {
-        destination
-    };
-    let delta = offset(target, view.position);
-    let length = length_squared(delta).sqrt();
-    let speed = speed * crate::dragon_config::wild_flight_multiplier("raevyx", mob);
-    let motion = delta.map(|v| v * speed / length.max(speed).max(f64::EPSILON));
-    if !clear(world, body, [0.0; 3], motion) {
-        if route {
-            crate::flight_route::blocked(mob.id());
-        }
-        return false;
+fn land(world: World<'_>, mob: Entity<'_>, view: EntityView, anchor: [f64; 3]) {
+    if let Some(mobs) = MOBS.get() {
+        mobs.set_no_gravity(mob, true);
     }
-    if !route {
-        crate::flight_route::forget(mob.id());
-    }
-    let yaw = if delta[0].hypot(delta[2]) > 0.1 {
-        (-delta[0]).atan2(delta[2]).to_degrees() as f32
-    } else {
-        view.yaw
-    };
+    let motion = crate::landing::motion(world, mob, view, anchor, 0.0, 0.7);
     mob.reset_fall_distance();
+    crate::combat::air::update_pitch(mob, view, motion, false);
     mob.change(&EntityChange {
-        mask: SET_MOTION | SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
+        mask: SET_MOTION,
         motion,
-        yaw,
-        body_yaw: yaw,
-        head_yaw: yaw,
         ..Default::default()
-    })
+    });
 }
-
-/// Try to descend on dry ground below the dragon; otherwise return to its takeoff site.
-/// shortcut: the async landing approach and recovery controller are not exposed.
-fn land(world: World<'_>, mob: Entity<'_>, view: EntityView, home: [f64; 3]) {
-    let at = view.position;
-    let pos = cell(at);
-    for i in 1..=96 {
-        let p = Pos {
-            y: pos.y - i,
-            ..pos
-        };
-        if world.fluid_id(p).as_deref() != Some("minecraft:empty") {
-            break;
-        }
-        let Some(shape) = world.collision_shape(p) else {
-            break;
-        };
-        if !shape.is_empty() {
-            let surface = f64::from(p.y) + 1.0;
-            if world.face_sturdy(p, 1) {
-                // FlightLandingMotion enforces a downward velocity at touchdown.
-                // Steering to the exact current position cancels the collision.
-                if (at[1] - surface).abs() < 1e-6 {
-                    crate::flight_route::forget(mob.id());
-                    mob.change(&EntityChange {
-                        mask: SET_MOTION,
-                        motion: [0.0, (view.motion[1] * 0.4 - 0.096).clamp(-0.65, -0.08), 0.0],
-                        ..Default::default()
-                    });
-                    return;
-                }
-                if steer(world, mob, view, [at[0], surface, at[2]], 0.42, false) {
-                    return;
-                }
-            }
-            break;
-        }
-    }
-    let horizontal = (home[0] - at[0]).hypot(home[2] - at[2]);
-    let target = [
-        home[0],
-        if horizontal < 1.0 { home[1] } else { at[1] },
-        home[2],
-    ];
-    if !steer(world, mob, view, target, 0.7, horizontal >= 1.0) {
-        // Stop drifting into an obstacle while a safe descent is sought again.
-        mob.change(&EntityChange {
-            mask: SET_MOTION,
-            motion: [0.0; 3],
-            ..Default::default()
-        });
-    }
-}
-
 pub(super) fn goal(
     phase: u32,
     world: World<'_>,
@@ -354,6 +367,7 @@ pub(super) fn goal(
     view: EntityView,
     state: &mut FlightState,
     now: u64,
+    species: &str,
 ) -> bool {
     let (Some(ai), Some(mobs)) = (MOB_AI.get(), MOBS.get()) else {
         return false;
@@ -361,21 +375,35 @@ pub(super) fn goal(
     let Some(weather) = world.weather_state() else {
         return false;
     };
-    let p = profile(weather.thundering && weather.raining, weather.raining);
+    let p = profile(
+        species,
+        weather.thundering && weather.raining,
+        weather.raining,
+    );
     let free =
         mobs.passengers(mob).is_empty() && mob.vehicle().is_none() && ai.target(mob).is_none();
     let protecting = crate::family::protecting(mob.id());
+    let storm = species == "raevyx" && crate::combat_raevyx::storm_casting(mob);
+    let night = world
+        .day_time()
+        .is_some_and(|time| (13000..23000).contains(&time.ticks.rem_euclid(24000)));
+    let restricted = (species == "cindervane"
+        && (night || (view.on_ground && crate::cindervane_wild::assigned_follower(mob))))
+        || (species == "ignivorus" && crate::roost::suspends_wandering(world, mob));
+    let wet = world.fluid_id(cell(view.position)).as_deref() != Some("minecraft:empty");
     match phase {
         goal_phase::CAN_START => {
-            if protecting && free && !view.on_ground && !crate::combat_raevyx::storm_casting(mob) {
+            if protecting && free && !view.on_ground && !storm {
                 state.pending = None;
                 return true;
             }
             if !free
+                || restricted
+                || wet
                 || protecting
                 || taming::is_tamed(mob)
                 || crate::eggs::is_juvenile(mob)
-                || crate::combat_raevyx::storm_casting(mob)
+                || storm
                 || (view.on_ground && now.saturating_sub(state.last_landing) < p.landing_cooldown)
                 || now < state.retry
             {
@@ -388,7 +416,7 @@ pub(super) fn goal(
                     random(p.takeoff) == 0
                         && mob
                             .body()
-                            .is_some_and(|body| clear(world, body, [0.0; 3], [0.0, 3.0, 0.0]))
+                            .is_some_and(|body| clear(world, body, [0.0; 3], [0.0, 10.0, 0.0]))
                 } else {
                     random(p.keep) != 0
                 };
@@ -415,15 +443,27 @@ pub(super) fn goal(
             let Some(flight) = state.active.as_mut() else {
                 return false;
             };
-            if !free || crate::combat_raevyx::storm_casting(mob) {
+            if !free || storm {
                 return false;
             }
-            flight.landing |= protecting || taming::is_tamed(mob)
+            let landing = protecting
+                || restricted
+                || wet
+                || taming::is_tamed(mob)
                 || (!view.on_ground && random(p.keep) == 0 && !danger(world, view.position));
+            if landing && !flight.landing {
+                flight.home = view.position;
+                flight.landing = true;
+                crate::flight_route::forget(mob.id());
+            }
             !flight.landing || !view.on_ground
         }
         goal_phase::STOP => {
             crate::flight_route::forget(mob.id());
+            crate::landing::forget(mob.id());
+            if mobs.passengers(mob).is_empty() {
+                mobs.set_no_gravity(mob, false);
+            }
             state.active = None;
             state.pending = None;
             if view.on_ground {
@@ -445,33 +485,34 @@ pub(super) fn goal(
                 return false;
             };
             let distance = length_squared(offset(cruise.target, view.position));
-            let retarget = distance < REACHED_SQ && !view.on_ground
-                || now.saturating_sub(cruise.since) > TARGET_AGE;
+            let retarget = distance < p.reached_sq && !view.on_ground
+                || now.saturating_sub(cruise.since) > p.target_age
+                || crate::flight_route::exhausted(mob.id(), cruise.target);
             if retarget {
                 flight.cruise = cruise_target(world, mob, view, p, now, false);
             }
-            let moved = flight.cruise.is_some_and(|cruise| {
-                let speed = if cruise.dive {
-                    CRUISE_SPEED * 1.6
-                } else {
-                    CRUISE_SPEED
-                };
-                steer(world, mob, view, cruise.target, speed, true)
-            });
-            if !moved {
-                mob.change(&EntityChange {
-                    mask: SET_MOTION,
-                    motion: [0.0; 3],
-                    ..Default::default()
-                });
-                // Keep an airborne destination while its planner searches for a detour.
-                if view.on_ground || flight.cruise.is_none() {
-                    crate::flight_route::forget(mob.id());
-                    flight.cruise = cruise_target(world, mob, view, p, now, true);
-                    if flight.cruise.is_none() {
-                        flight.landing = true;
-                    }
-                }
+            if let Some(cruise) = flight.cruise {
+                let speed = crate::combat::air::flight_speed(mob, species, p.base_speed)
+                    * if cruise.dive {
+                        p.dive_speed
+                    } else {
+                        p.cruise_speed
+                    };
+                crate::combat::air::steer_flight(
+                    world,
+                    mob,
+                    view,
+                    cruise.target,
+                    None,
+                    speed,
+                    12.0,
+                    !cruise.dive,
+                    cruise.dive,
+                );
+            } else {
+                flight.home = view.position;
+                flight.landing = true;
+                crate::flight_route::forget(mob.id());
             }
             false
         }
@@ -485,9 +526,9 @@ mod tests {
 
     #[test]
     fn weather_profile_matches_release() {
-        let clear = profile(false, false);
-        let rain = profile(false, true);
-        let thunder = profile(true, true);
+        let clear = profile("raevyx", false, false);
+        let rain = profile("raevyx", false, true);
+        let thunder = profile("raevyx", true, true);
         assert_eq!(
             (
                 clear.landing_cooldown,

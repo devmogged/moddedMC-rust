@@ -9,7 +9,7 @@ use crate::{
 };
 use moddedmc_api::{
     content::World,
-    entities::{Entity, EntityChange, EntityView, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_YAW},
+    entities::{Entity, EntityChange, EntityView, SET_MOTION},
 };
 use std::{
     collections::HashMap,
@@ -164,7 +164,6 @@ impl Flight {
         if let Some(mobs) = MOBS.get() {
             mobs.set_no_gravity(mob, true);
         }
-        let Some(body) = mob.body() else { return };
         let Some(destination) = self.route else {
             mob.change(&EntityChange {
                 mask: SET_MOTION,
@@ -173,51 +172,17 @@ impl Flight {
             });
             return;
         };
-        let exhausted = flight_route::exhausted(mob.id(), destination);
-        let waypoint = flight_route::waypoint(world, mob, view.position, destination, false);
-        let exhausted = exhausted || flight_route::exhausted(mob.id(), destination);
-        let delta = sub(waypoint, view.position);
-        let speed = self.route_speed * SPEED;
-        let desired = crate::combat::air::flight_velocity(
-            view.motion,
-            delta,
-            speed,
-            length(sub(waypoint, destination)) < 0.1
-                && !matches!(self.phase, Phase::BitePass | Phase::Egress),
-            matches!(self.phase, Phase::BitePass | Phase::Egress),
-            view.on_ground,
-            !view.on_ground && delta[1] < -7.0,
+        self.blocked = !shared::steer_flight(
+            world,
+            mob,
+            view,
+            destination,
+            aim,
+            self.route_speed * shared::flight_speed(mob, "ignivorus", SPEED),
+            6.0,
+            !matches!(self.phase, Phase::BitePass | Phase::Egress),
+            false,
         );
-        let motion =
-            if !exhausted && flight_route::motion_clear(world, mob, body, view.position, desired) {
-                self.blocked = false;
-                desired
-            } else {
-                self.blocked = true;
-                if !exhausted {
-                    flight_route::blocked(mob.id());
-                }
-                [0.0; 3]
-            };
-        let wanted = aim.map_or(delta, |p| sub(p, view.position));
-        let current = forward(view.body_yaw);
-        let heading = turned(current, horizontal(wanted, current), 6.0);
-        let yaw = (-heading[0]).atan2(heading[2]).to_degrees() as f32;
-        let pitch = -wanted[1].atan2(wanted[0].hypot(wanted[2])).to_degrees() as f32;
-        let change = (pitch - view.pitch + 180.0).rem_euclid(360.0) - 180.0;
-        if change.abs() >= 3.5 {
-            mob.set_pitch(view.pitch + change.clamp(-2.5, 2.5));
-        }
-        mob.reset_fall_distance();
-        mob.change(&EntityChange {
-            mask: SET_MOTION | SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
-            motion,
-            yaw,
-            body_yaw: yaw,
-            head_yaw: yaw,
-            ..Default::default()
-        });
-        crate::combat::air::update_pitch(mob, view, motion, !view.on_ground && delta[1] < -7.0);
     }
     fn egress(&mut self, world: World<'_>, mob: Entity<'_>, view: EntityView, feet: Point) {
         self.phase(Phase::Egress);
