@@ -17,19 +17,27 @@ static ARROW_LIFECYCLE: OnceLock<(ArrowTickHandler, ArrowImpactHandler)> = OnceL
 
 unsafe extern "C" fn arrow_tick(world: abi::WorldRef, arrow: abi::EntityRef, impacted: bool) {
     guard("arrow tick", (), || {
-        if let (Some((tick, _)), Some(world), Some(arrow)) =
-            (ARROW_LIFECYCLE.get(), World::borrowed(world), Entity::borrowed(arrow))
-        {
+        if let (Some((tick, _)), Some(world), Some(arrow)) = (
+            ARROW_LIFECYCLE.get(),
+            World::borrowed(world),
+            Entity::borrowed(arrow),
+        ) {
             tick(world, arrow, impacted);
         }
     });
 }
 
-unsafe extern "C" fn arrow_impact(world: abi::WorldRef, arrow: abi::EntityRef, target: abi::EntityRef) -> bool {
+unsafe extern "C" fn arrow_impact(
+    world: abi::WorldRef,
+    arrow: abi::EntityRef,
+    target: abi::EntityRef,
+) -> bool {
     guard("arrow impact", false, || {
-        if let (Some((_, impact)), Some(world), Some(arrow)) =
-            (ARROW_LIFECYCLE.get(), World::borrowed(world), Entity::borrowed(arrow))
-        {
+        if let (Some((_, impact)), Some(world), Some(arrow)) = (
+            ARROW_LIFECYCLE.get(),
+            World::borrowed(world),
+            Entity::borrowed(arrow),
+        ) {
             return impact(world, arrow, Entity::borrowed(target));
         }
         false
@@ -65,15 +73,29 @@ pub struct Effects(InterfacePrefix<abi::EffectsV1>);
 
 impl Effects {
     pub fn require_arrow_lifecycle(self) -> Result<(), InterfaceUnavailable> {
-        self.0.upto(offset_of!(abi::EffectsV1, arrow_lifecycle))
+        self.0
+            .upto(offset_of!(abi::EffectsV1, arrow_lifecycle))
             .map(|_| ())
-            .ok_or(InterfaceUnavailable { name: abi::EFFECTS, version: 1 })
+            .ok_or(InterfaceUnavailable {
+                name: abi::EFFECTS,
+                version: 1,
+            })
     }
 
-    pub fn arrow_lifecycle(self, reg: &mut Registry<'_>, item: &str, tick: ArrowTickHandler, impact: ArrowImpactHandler) -> Result<(), RegistrationError> {
-        let api = self.0.upto(offset_of!(abi::EffectsV1, arrow_lifecycle))
+    pub fn arrow_lifecycle(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        tick: ArrowTickHandler,
+        impact: ArrowImpactHandler,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, arrow_lifecycle))
             .ok_or(RegistrationError::InvalidDefinition)?;
-        ARROW_LIFECYCLE.set((tick, impact)).map_err(|_| RegistrationError::DuplicateId)?;
+        ARROW_LIFECYCLE
+            .set((tick, impact))
+            .map_err(|_| RegistrationError::DuplicateId)?;
         // SAFETY: registration and item id are borrowed, and the prefix was checked.
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).arrow_lifecycle).read())(reg.reg, s(item), arrow_tick, arrow_impact)
@@ -109,7 +131,9 @@ impl Effects {
             return false;
         };
         // SAFETY: checked prefix, borrowed world and bytes.
-        unsafe { ((&raw const (*api).debug_overlay).read())(world.raw(), player, abi::Str::new(payload)) }
+        unsafe {
+            ((&raw const (*api).debug_overlay).read())(world.raw(), player, abi::Str::new(payload))
+        }
     }
 
     pub fn debug_allowed(self, player: Entity<'_>) -> bool {
@@ -127,7 +151,10 @@ impl Effects {
         }
         let api = self.0.upto(offset_of!(abi::EffectsV1, debug_ground_path))?;
         let mut bytes = Vec::new();
-        let sink = abi::Sink { ctx: (&raw mut bytes).cast(), put: copy };
+        let sink = abi::Sink {
+            ctx: (&raw mut bytes).cast(),
+            put: copy,
+        };
         // SAFETY: checked prefix; the mob and sink are borrowed for this call.
         unsafe { ((&raw const (*api).debug_ground_path).read())(mob.raw(), sink) }.then_some(bytes)
     }
@@ -139,19 +166,32 @@ impl Effects {
         }
         let api = self.0.upto(offset_of!(abi::EffectsV1, debug_goals))?;
         let mut bytes = Vec::new();
-        let sink = abi::Sink { ctx: (&raw mut bytes).cast(), put: copy };
+        let sink = abi::Sink {
+            ctx: (&raw mut bytes).cast(),
+            put: copy,
+        };
         // SAFETY: checked prefix; the mob and sink are borrowed for this call.
         unsafe { ((&raw const (*api).debug_goals).read())(mob.raw(), sink) }.then_some(bytes)
     }
 
     pub fn mob_experience_reward(self, mob: Entity<'_>) -> u32 {
-        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, mob_experience_reward)) else { return 0 };
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, mob_experience_reward))
+        else {
+            return 0;
+        };
         // SAFETY: checked prefix; the entity is borrowed for this call.
         unsafe { ((&raw const (*api).mob_experience_reward).read())(mob.raw()) }
     }
 
     pub fn experience_orb_value(self, orb: Entity<'_>) -> u32 {
-        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, experience_orb_value)) else { return 0 };
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, experience_orb_value))
+        else {
+            return 0;
+        };
         // SAFETY: checked prefix; the entity is borrowed for this call.
         unsafe { ((&raw const (*api).experience_orb_value).read())(orb.raw()) }
     }

@@ -844,9 +844,14 @@ impl World<'_> {
 
     /// Queries the loaded block-entity index and native jukebox playback state.
     pub fn playing_jukebox_nearby(self, center: Pos, radius: i32) -> Option<bool> {
-        let api = self.api.upto(std::mem::offset_of!(abi::BlockWorldV1, playing_jukebox_nearby))?;
+        let api = self.api.upto(std::mem::offset_of!(
+            abi::BlockWorldV1,
+            playing_jukebox_nearby
+        ))?;
         // SAFETY: the size check covers the callback, which borrows the world for this call.
-        Some(unsafe { ((&raw const (*api).playing_jukebox_nearby).read())(self.raw, center, radius) })
+        Some(unsafe {
+            ((&raw const (*api).playing_jukebox_nearby).read())(self.raw, center, radius)
+        })
     }
 
     /// Open or close a loaded door, including its other half, sound and game event.

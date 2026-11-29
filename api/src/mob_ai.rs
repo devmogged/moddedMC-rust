@@ -63,11 +63,18 @@ static HEAL: OnceLock<HealHandler> = OnceLock::new();
 type ArmorWearHandler = fn(World<'_>, Entity<'_>, &str, f32);
 static ARMOR_WEAR: OnceLock<ArmorWearHandler> = OnceLock::new();
 
-unsafe extern "C" fn armor_wear(world: abi::WorldRef, mob: abi::EntityRef, kind: abi::Str, amount: f32) {
+unsafe extern "C" fn armor_wear(
+    world: abi::WorldRef,
+    mob: abi::EntityRef,
+    kind: abi::Str,
+    amount: f32,
+) {
     guard("armor wear", (), || {
-        if let (Some(handler), Some(world), Some(mob)) =
-            (ARMOR_WEAR.get(), World::borrowed(world), Entity::borrowed(mob))
-        {
+        if let (Some(handler), Some(world), Some(mob)) = (
+            ARMOR_WEAR.get(),
+            World::borrowed(world),
+            Entity::borrowed(mob),
+        ) {
             // SAFETY: the host borrows the damage type for this call.
             handler(world, mob, unsafe { kind.str() }, amount);
         }
@@ -220,7 +227,10 @@ impl MobAi {
         kind: &str,
         handler: ArmorWearHandler,
     ) -> Result<(), RegistrationError> {
-        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobAiV1, on_armor_wear)) else {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, on_armor_wear))
+        else {
             return Err(RegistrationError::InvalidDefinition);
         };
         if !std::ptr::fn_addr_eq(*ARMOR_WEAR.get_or_init(|| handler), handler) {

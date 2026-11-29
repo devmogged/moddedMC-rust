@@ -4,8 +4,8 @@
 
 use std::sync::OnceLock;
 mod blocks;
-mod equipment;
 mod encounters;
+mod equipment;
 
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,

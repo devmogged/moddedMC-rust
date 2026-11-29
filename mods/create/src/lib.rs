@@ -46,11 +46,11 @@ mod belt_movement;
 mod belt_tunnel;
 mod blaze_burner;
 mod brass_diodes;
-mod clipboard;
 mod brass_tunnel;
 mod chain_drive;
 mod chassis;
 mod chute;
+mod clipboard;
 mod collider;
 mod content_observer;
 mod contraption;
@@ -73,12 +73,13 @@ mod funnel;
 mod item_hatch;
 mod item_vault;
 mod large_bells;
+mod linked_controller;
 mod nixie_tube;
 mod placard;
 mod redstone_link;
-mod linked_controller;
 mod toolbox;
 // WS-2 Create fluids
+mod addon_polishing;
 pub mod fluids;
 mod gantry;
 mod glue;
@@ -109,7 +110,6 @@ mod processing_recipes;
 mod pulley;
 mod sail;
 mod sandpaper;
-mod addon_polishing;
 mod saw;
 mod saw_processing;
 mod seat;
@@ -2598,7 +2598,9 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
         return result;
     }
     if context.item == clipboard::ID {
-        return states().map_or(UseResult::Fail, |states| clipboard::use_on_block(context, states));
+        return states().map_or(UseResult::Fail, |states| {
+            clipboard::use_on_block(context, states)
+        });
     }
     if context.item == arm::ID {
         return states().map_or(UseResult::Fail, |states| arm::select(context, states));
