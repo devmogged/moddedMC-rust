@@ -186,7 +186,9 @@ fn occupied(stations: &Stations, selection: &Selection) -> bool {
 
 pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>, content: Content) -> UseResult {
     match use_target(context, content, |world, selection| {
-        !claimed(world, selection) && !signal::claimed(world, selection)
+        !claimed(world, selection)
+            && !signal::claimed(world, selection)
+            && !super::observer::claimed(world, content, selection)
     }) {
         TargetUse::Handled(result) => result,
         TargetUse::Place(selection, clicked) => {
@@ -215,7 +217,10 @@ fn place(
     let Some(placed) = placement(context, content, &selection, clicked) else {
         return UseResult::Fail;
     };
-    if occupied(&stations, &selection) || signal::claimed(world, &selection) {
+    if occupied(&stations, &selection)
+        || signal::claimed(world, &selection)
+        || super::observer::claimed(world, content, &selection)
+    {
         return UseResult::Fail;
     }
     let position = placed.0;
@@ -547,6 +552,7 @@ impl Station {
             dimension: self.dimension.clone(),
             target: self.target,
             front: self.front,
+            curve: None,
         }
     }
 }

@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::{env, fs, thread};
 
-// shortcut: assumes Pumpkin's default Java port, read networking.java.address once users change it.
-const PORT: u16 = 25565;
+// Pumpkin's Java port when pumpkin.toml leaves networking.java.address out.
+const DEFAULT_PORT: u16 = 25565;
 // Written only into a folder without a config; Pumpkin fills in every other default on start.
 const NEW_CONFIG: &str = "# Written by moddedmc. Telemetry is off unless you turn it on.\n[telemetry]\nenabled = false\n";
 
@@ -49,20 +49,26 @@ fn run(args: Vec<String>) -> Result<(), String> {
             server.display()
         ));
     }
+    // The server starts in --dir, so resolve the path that was just checked before that.
+    let server = std::path::absolute(&server).map_err(|e| format!("{}: {e}", server.display()))?;
 
     fs::create_dir_all(dir.join("mods")).map_err(|e| format!("{}: {e}", dir.display()))?;
     let config = dir.join("pumpkin.toml");
     if !config.exists() {
         fs::write(&config, NEW_CONFIG).map_err(|e| format!("{}: {e}", config.display()))?;
     }
+    let port = fs::read_to_string(&config)
+        .map_err(|e| e.to_string())
+        .and_then(|text| java_port(&text))
+        .map_err(|e| format!("{}: {e}", config.display()))?;
 
     // Start the tunnel first so a bad setup fails before the world loads.
     let mut agent = match tunnel.as_str() {
         "none" => None,
-        "playit" => Some(start_playit(&dir)?),
+        "playit" => Some(start_playit(&dir, port)?),
         "tailscale" => {
             println!(
-                "[moddedmc] players on your tailnet join {}:{PORT}",
+                "[moddedmc] players on your tailnet join {}:{port}",
                 tailscale_ip()?
             );
             None
@@ -70,16 +76,20 @@ fn run(args: Vec<String>) -> Result<(), String> {
         other => return Err(format!("unknown tunnel '{other}'")),
     };
 
-    let mut pumpkin = Command::new(&server)
+    let status = Command::new(&server)
         .current_dir(&dir)
         .stdin(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("starting {}: {e}", server.display()))?;
-    let mut console = pumpkin.stdin.take().expect("piped stdin");
-    // Raw bytes, so any input encoding passes through. Ctrl+C reaches Pumpkin and playit
-    // directly (same console).
-    thread::spawn(move || io::copy(&mut io::stdin(), &mut console));
-    let status = pumpkin.wait().map_err(|e| e.to_string());
+        .map_err(|e| format!("starting {}: {e}", server.display()))
+        .and_then(|mut pumpkin| {
+            if let Some(mut console) = pumpkin.stdin.take() {
+                // Raw bytes, so any input encoding passes through. Ctrl+C reaches Pumpkin and
+                // playit directly (same console).
+                thread::spawn(move || io::copy(&mut io::stdin(), &mut console));
+            }
+            pumpkin.wait().map_err(|e| e.to_string())
+        });
+    // The tunnel agent never outlives the server, including one that failed to start.
     if let Some(agent) = agent.as_mut() {
         let _ = agent.kill();
         let _ = agent.wait();
@@ -126,13 +136,30 @@ fn tailscale_ip() -> Result<String, String> {
         .ok_or_else(|| "Tailscale has no IPv4 address".into())
 }
 
-fn start_playit(dir: &Path) -> Result<Child, String> {
+/// The port of Pumpkin's Java listener, `networking.java.address` in pumpkin.toml.
+fn java_port(config: &str) -> Result<u16, String> {
+    let table: toml::Table = config.parse().map_err(|e| format!("{e}"))?;
+    let Some(address) = table
+        .get("networking")
+        .and_then(|networking| networking.get("java"))
+        .and_then(|java| java.get("address"))
+    else {
+        return Ok(DEFAULT_PORT);
+    };
+    address
+        .as_str()
+        .and_then(|address| address.parse::<std::net::SocketAddr>().ok())
+        .map(|address| address.port())
+        .ok_or_else(|| format!("networking.java.address {address} is not an address and port"))
+}
+
+fn start_playit(dir: &Path, port: u16) -> Result<Child, String> {
     let exe = tool("playit", r"C:\Program Files\playit_gg\bin\playit.exe");
     // A claimed agent can list its account's tunnels; an unclaimed one fails here.
     let list = output(&exe, &["tunnels", "list"]).map_err(|e| {
         format!("{e}\nrun `playit` once to link this machine to your playit.gg account")
     })?;
-    let address = playit_address(&list)?;
+    let address = playit_address(&list, port)?;
     println!("[moddedmc] players join {address}");
     let log = dir.join("logs").join("playit.log");
     fs::create_dir_all(dir.join("logs")).map_err(|e| e.to_string())?;
@@ -144,7 +171,7 @@ fn start_playit(dir: &Path) -> Result<Child, String> {
 }
 
 /// The public address of the account's allocated Minecraft Java tunnel that points at our port.
-fn playit_address(list: &str) -> Result<String, String> {
+fn playit_address(list: &str, port: u16) -> Result<String, String> {
     let json: serde_json::Value =
         serde_json::from_str(list).map_err(|e| format!("playit tunnels list: {e}"))?;
     let tunnels = json["tunnels"]
@@ -153,11 +180,11 @@ fn playit_address(list: &str) -> Result<String, String> {
         .unwrap_or_default();
     let tunnel = tunnels.iter().find(|t| {
         t["tunnel_type"] == "minecraft-java"
-            && t["origin"]["data"]["local_port"] == PORT
+            && t["origin"]["data"]["local_port"] == port
             && t["alloc"]["status"] == "allocated"
     });
     let alloc = &tunnel.ok_or_else(|| {
-        format!("no Minecraft Java tunnel to 127.0.0.1:{PORT}; add one at https://playit.gg/account/tunnels")
+        format!("no Minecraft Java tunnel to 127.0.0.1:{port}; add one at https://playit.gg/account/tunnels")
     })?["alloc"]["data"];
     // Minecraft-java tunnels publish an SRV record, so the bare domain works in the client.
     match (
@@ -186,18 +213,32 @@ mod tests {
     fn picks_the_minecraft_tunnel_for_our_port() {
         let list = format!(
             r#"{{"tunnels":[{},{},{}]}}"#,
-            tunnel("minecraft-bedrock", PORT, "bedrock.example"),
+            tunnel("minecraft-bedrock", DEFAULT_PORT, "bedrock.example"),
             tunnel("minecraft-java", 25566, "other.example"),
-            tunnel("minecraft-java", PORT, "ours.example"),
+            tunnel("minecraft-java", DEFAULT_PORT, "ours.example"),
         );
         assert_eq!(
-            playit_address(&list).unwrap(),
+            playit_address(&list, DEFAULT_PORT).unwrap(),
             "ours.example (or 192.0.2.1:4000)"
         );
+        assert_eq!(
+            playit_address(&list, 25566).unwrap(),
+            "other.example (or 192.0.2.1:4000)"
+        );
         assert!(
-            playit_address(r#"{"tunnels":[]}"#)
+            playit_address(r#"{"tunnels":[]}"#, DEFAULT_PORT)
                 .unwrap_err()
                 .contains("no Minecraft Java tunnel")
         );
+    }
+
+    #[test]
+    fn reads_the_java_port_from_pumpkin_toml() {
+        assert_eq!(java_port(NEW_CONFIG), Ok(DEFAULT_PORT));
+        assert_eq!(
+            java_port("[networking.java]\naddress = \"0.0.0.0:25570\"\n"),
+            Ok(25570)
+        );
+        assert!(java_port("[networking.java]\naddress = \"25570\"\n").is_err());
     }
 }

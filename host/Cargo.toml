@@ -7,3 +7,4 @@ description = "Host app: runs a Pumpkin server folder and opens a playit or Tail
 
 [dependencies]
 serde_json = "1"
+toml = "1.2.1"

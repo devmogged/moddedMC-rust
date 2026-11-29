@@ -2,40 +2,54 @@
 
 use std::{
     collections::{HashMap, HashSet},
-    sync::OnceLock,
+    sync::{Mutex, OnceLock, PoisonError},
 };
 
 use fastnbt::{IntArray, Value};
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, BlockMaterial, Content, ContentEvent, State, World},
-    interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
+    interaction::{
+        BlockUseResult, ItemUse, ItemUsePhase, ItemUseResult, Stack, UseBlock, UseOnBlock,
+        UseResult,
+    },
+    saved_data::{Key, SavedData},
     stacks::ItemDisplay,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::{
     belt_inventory::TransportedItemStack,
+    display_model::ModelDisplay,
     filtering::{self, Filter},
 };
 
 use super::{
     carriage::Train,
+    curve_target,
+    graph::TrackEdge,
     graph::TrackNodeLocation,
     math::Vec3,
     runtime,
     save::RailwayData,
-    targeting::{self, Selection, TargetUse, pos, state_at},
+    signal, station,
+    targeting::{self, Selection, TargetUse, coords, pos, state_at},
 };
 
 pub(crate) const ID: &str = "create:track_observer";
 const PROPERTIES: [&str; 2] = ["powered=false", "powered=true"];
 static STATES: OnceLock<[Option<u32>; 2]> = OnceLock::new();
+static SAVE: OnceLock<(SavedData, Key)> = OnceLock::new();
+static CLAIM_WRITE: Mutex<()> = Mutex::new(());
 
 pub(super) fn register(
     content: Content,
     registry: &mut Registry<'_>,
+    saved: SavedData,
 ) -> Result<(), RegistrationError> {
+    let key = saved.register(registry, "create_train_observers")?;
+    SAVE.set((saved, key))
+        .map_err(|_| RegistrationError::DuplicateId)?;
     content.add_block(
         registry,
         &Block {
@@ -101,11 +115,171 @@ impl Binding {
     }
 }
 
+#[derive(Deserialize, Serialize)]
+struct Claim {
+    position: [i32; 3],
+    track: Selection,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+struct Claims {
+    entries: Vec<Claim>,
+}
+
+fn claims(world: World<'_>) -> Option<Claims> {
+    let &(save, key) = SAVE.get()?;
+    match save.read(&world, key) {
+        Some(bytes) => fastnbt::from_bytes(&bytes).ok(),
+        None => Some(Claims::default()),
+    }
+}
+
+fn write_claims(world: World<'_>, claims: &Claims) -> bool {
+    let (Some(&(save, key)), Ok(bytes)) = (SAVE.get(), fastnbt::to_bytes(claims)) else {
+        return false;
+    };
+    save.write(&world, key, &bytes)
+}
+
+fn same_track(left: &Selection, right: &Selection) -> bool {
+    if left.dimension != right.dimension || left.target != right.target {
+        return false;
+    }
+    match (left.curve, right.curve) {
+        (None, None) => true,
+        (Some(a), Some(b)) => a.end == b.end && a.segment.abs_diff(b.segment) <= 1,
+        _ => false,
+    }
+}
+
+pub(super) fn claimed(world: World<'_>, content: Content, target: &Selection) -> bool {
+    claims(world).is_none_or(|claims| {
+        claims.entries.iter().any(|claim| {
+            same_track(&claim.track, target)
+                && state_at(world, pos(claim.position))
+                    .is_none_or(|state| powered(content, state).is_some())
+        })
+    })
+}
+
+fn record_claim(world: World<'_>, content: Content, position: Pos, target: &Selection) -> bool {
+    let _guard = CLAIM_WRITE.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(mut claims) = claims(world) else {
+        return false;
+    };
+    let position = coords(position);
+    for claim in &claims.entries {
+        if same_track(&claim.track, target) {
+            if claim.position == position {
+                return true;
+            }
+            if state_at(world, pos(claim.position))
+                .is_none_or(|state| powered(content, state).is_some())
+            {
+                return false;
+            }
+        }
+    }
+    claims.entries.retain(|claim| {
+        !(same_track(&claim.track, target)
+            || (claim.track.dimension == target.dimension && claim.position == position))
+    });
+    claims.entries.push(Claim {
+        position,
+        track: target.clone(),
+    });
+    write_claims(world, &claims)
+}
+
+fn forget_claims(world: World<'_>, removed: &HashSet<[i32; 3]>) {
+    let _guard = CLAIM_WRITE.lock().unwrap_or_else(PoisonError::into_inner);
+    let (Some(dimension), Some(mut claims)) = (world.dimension_id(), claims(world)) else {
+        return;
+    };
+    let count = claims.entries.len();
+    claims
+        .entries
+        .retain(|claim| claim.track.dimension != dimension || !removed.contains(&claim.position));
+    if claims.entries.len() != count && !write_claims(world, &claims) {
+        moddedmc_api::warn("Could not update Train Observer rail attachments");
+    }
+}
+
+fn available(world: World<'_>, content: Content, target: &Selection) -> bool {
+    (target.curve.is_some()
+        || (!station::claimed(world, target) && !signal::claimed(world, target)))
+        && !claimed(world, content, target)
+}
+
+fn select_curve(
+    world: World<'_>,
+    content: Content,
+    target: &Selection,
+    stack: &mut Stack<'_>,
+    sneaking: bool,
+) -> bool {
+    let changed = if sneaking && stack.data().is_some() {
+        stack.set_data(&[])
+    } else {
+        available(world, content, target)
+            && fastnbt::to_bytes(target).is_ok_and(|bytes| stack.set_data(&bytes))
+    };
+    if changed {
+        targeting::sound(
+            world,
+            pos(target.target),
+            "minecraft:block.lever.click",
+            if sneaking { 0.5 } else { 1.0 },
+        );
+    }
+    changed
+}
+
+pub(crate) fn use_item(context: &mut ItemUse<'_>, content: Content) -> ItemUseResult {
+    if context.phase != ItemUsePhase::Start || !context.main_hand {
+        return ItemUseResult::Pass;
+    }
+    let Some(player) = context.player else {
+        return ItemUseResult::Pass;
+    };
+    let Some(target) = curve_target::pick(context.world, player, context.creative) else {
+        return ItemUseResult::Pass;
+    };
+    select_curve(
+        context.world,
+        content,
+        &target,
+        &mut context.stack,
+        player.flags() & moddedmc_api::entities::ENTITY_SNEAKING != 0,
+    );
+    ItemUseResult::Handled
+}
+
 pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>, content: Content) -> UseResult {
-    match targeting::use_target(context, content, |_, _| true) {
+    if let Some(player) = context.player
+        && let Some(target) = curve_target::pick(context.world, player, context.creative)
+    {
+        return if select_curve(
+            context.world,
+            content,
+            &target,
+            &mut context.stack,
+            context.sneaking,
+        ) {
+            UseResult::Success
+        } else {
+            UseResult::Fail
+        };
+    }
+    match targeting::use_target(context, content, |world, selection| {
+        available(world, content, selection)
+    }) {
         TargetUse::Handled(result) => result,
-        TargetUse::Place(target, clicked) => {
+        TargetUse::Place(target, clicked) => crate::with_world(context.world, |_| {
             let world = context.world;
+            if !available(world, content, &target) {
+                return UseResult::Fail;
+            }
             let Some((position, previous, offsets)) =
                 targeting::placement(context, content, &target, clicked)
             else {
@@ -124,9 +298,9 @@ pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>, content: Content) -> Us
                 axis: [axis.x as i8, axis.y as i8, axis.z as i8],
             };
             targeting::place_block(context, &target, (position, previous, offsets), off, || {
-                bind(world, position, &binding)
+                bind(world, position, &binding) && record_claim(world, content, position, &target)
             })
-        }
+        }),
     }
 }
 
@@ -141,6 +315,13 @@ fn bind(world: World<'_>, position: Pos, binding: &Binding) -> bool {
         return false;
     };
     fields.insert(BINDING.into(), value);
+    if let Some(curve) = binding.target.curve {
+        let key = std::array::from_fn::<_, 3, _>(|axis| curve.end[axis] - coords(position)[axis]);
+        fields.insert(
+            "Bezier".into(),
+            fastnbt::nbt!({"Key": IntArray::new(key.to_vec()), "Segment": i32::from(curve.segment)}),
+        );
+    }
     fastnbt::to_bytes(&fields).is_ok_and(|bytes| world.set_entity(position, &bytes))
 }
 
@@ -219,6 +400,7 @@ struct LoadedObserver {
     binding: Binding,
     point: TrackObserver,
     preview: Option<TransportedItemStack>,
+    overlay: ModelDisplay,
 }
 
 impl TrackObserver {
@@ -232,6 +414,60 @@ impl TrackObserver {
 }
 
 impl LoadedObserver {
+    fn show_overlay(&mut self, world: World<'_>, edge: &TrackEdge) {
+        let target = &self.binding.target;
+        let direction = if target.front { 1.0 } else { -1.0 };
+        let axis = self.binding.axis();
+        let mut position = target.target.map(|axis| f64::from(axis) + 0.5);
+        let mut diff = axis.scale(direction);
+        let mut slope = axis.y != 0.0;
+        if let (Some(curve), Some(turn)) = (target.curve, &edge.turn) {
+            let geometry = &turn.geometry;
+            let count = geometry.segment_count() as f64;
+            let primary_t = f64::from(curve.segment + 1) / count;
+            let t = if turn.record.primary {
+                primary_t
+            } else {
+                1.0 - primary_t
+            };
+            let a = geometry.position(t - 1.0 / count);
+            let b = geometry.position(t + 1.0 / count);
+            diff = b.minus(a).scale(if target.front == turn.record.primary {
+                1.0
+            } else {
+                -1.0
+            });
+            let anchor = geometry.position(t);
+            position = [anchor.x, anchor.y + 0.5, anchor.z];
+            slope = false;
+        }
+        let yaw = diff.x.atan2(diff.z);
+        let pitch = -diff.y.atan2(diff.x.hypot(diff.z));
+        let (sy, cy) = (yaw * 0.5).sin_cos();
+        let (sx, cx) = (pitch * 0.5).sin_cos();
+        let rotation = [cy * sx, sy * cx, -sy * sx, cy * cx].map(|axis| axis as f32);
+        if slope {
+            let (sin, cos) = pitch.sin_cos();
+            let local_y = 7.0 / 16.0;
+            let local_z = direction * 2.5 / 16.0;
+            let z = local_y * sin + local_z * cos;
+            position[0] += z * yaw.sin();
+            position[1] += local_y * cos - local_z * sin;
+            position[2] += z * yaw.cos();
+        }
+        self.overlay.show(
+            world,
+            "create:moddedmc/parts/track/observer_overlay",
+            &ItemDisplay {
+                position,
+                rotation,
+                scale: 1.0,
+                context: 0,
+                interpolation: 0,
+            },
+        );
+    }
+
     fn show_preview(&mut self, world: World<'_>, pos: Pos) {
         let sample = self.point.cargo_filter();
         let half = std::f32::consts::FRAC_1_SQRT_2;
@@ -253,7 +489,8 @@ impl LoadedObserver {
         );
     }
 
-    fn clear_preview(&mut self, world: World<'_>) {
+    fn clear_displays(&mut self, world: World<'_>) {
+        self.overlay.clear(world);
         if let Some(display) = self.preview.take() {
             crate::belt_inventory::remove_display(world, &display);
         }
@@ -270,7 +507,7 @@ pub(crate) fn use_block(context: &mut UseBlock<'_>, content: Content) -> Option<
         return None;
     }
     Some(crate::with_world(context.world, |kinetics| {
-        kinetics.train_runtime.use_observer_filter(context)
+        kinetics.train_runtime.use_observer_filter(context, content)
     }))
 }
 
@@ -283,11 +520,12 @@ pub(super) struct ObserverRuntime {
 
 impl ObserverRuntime {
     pub(super) fn sync(&mut self, world: World<'_>, content: Content, events: &[ContentEvent]) {
+        let mut removed = HashSet::new();
         for event in events {
             let position = event.position;
             if event.reason == content::UNLOADED {
                 if let Some(mut observer) = self.loaded.remove(&position) {
-                    observer.clear_preview(world);
+                    observer.clear_displays(world);
                     self.revision = None;
                 }
                 continue;
@@ -300,23 +538,27 @@ impl ObserverRuntime {
             {
                 continue;
             }
-            if !state_at(world, position).is_some_and(|state| powered(content, state).is_some()) {
+            if state_at(world, position).is_some_and(|state| powered(content, state).is_none()) {
+                removed.insert(coords(position));
                 if let Some(mut observer) = self.loaded.remove(&position) {
                     if event.reason == content::STATE_CHANGED {
                         observer.point.cargo_filter().drop_item(world, position);
                     }
-                    observer.clear_preview(world);
+                    observer.clear_displays(world);
                     self.revision = None;
                 }
                 continue;
             }
             if !self.loaded.contains_key(&position) {
-                self.load(world, position);
+                self.load(world, content, position);
             }
+        }
+        if !removed.is_empty() {
+            forget_claims(world, &removed);
         }
     }
 
-    fn load(&mut self, world: World<'_>, position: Pos) -> bool {
+    fn load(&mut self, world: World<'_>, content: Content, position: Pos) -> bool {
         let loaded = world.entity_snapshot(position).and_then(|snapshot| {
             let fields = fastnbt::from_bytes::<HashMap<String, Value>>(&snapshot.nbt).ok()?;
             let binding = fastnbt::from_value(fields.get(BINDING)?).ok()?;
@@ -326,9 +568,12 @@ impl ObserverRuntime {
                 binding,
                 point,
                 preview: None,
+                overlay: ModelDisplay::default(),
             })
         });
-        if let Some(mut loaded) = loaded {
+        if let Some(mut loaded) = loaded
+            && record_claim(world, content, position, &loaded.binding.target)
+        {
             loaded.show_preview(world, position);
             self.loaded.insert(position, loaded);
             self.revision = None;
@@ -338,10 +583,14 @@ impl ObserverRuntime {
         }
     }
 
-    pub(super) fn use_filter(&mut self, context: &mut UseBlock<'_>) -> BlockUseResult {
+    pub(super) fn use_filter(
+        &mut self,
+        context: &mut UseBlock<'_>,
+        content: Content,
+    ) -> BlockUseResult {
         let position = context.position;
         let world = context.world;
-        if !self.loaded.contains_key(&position) && !self.load(world, position) {
+        if !self.loaded.contains_key(&position) && !self.load(world, content, position) {
             return BlockUseResult::Pass;
         }
         let Some(observer) = self.loaded.get_mut(&position) else {
@@ -386,12 +635,14 @@ impl ObserverRuntime {
         }
         if self.revision != Some(revision) {
             self.edge_points.clear();
-            for (&position, observer) in &self.loaded {
+            for (&position, observer) in &mut self.loaded {
                 let Some((edge, distance)) =
                     targeting::locate(network, &observer.binding.target, observer.binding.axis())
                 else {
+                    observer.overlay.clear(world);
                     continue;
                 };
+                observer.show_overlay(world, edge);
                 for (from, to, distance) in [
                     (&edge.from, &edge.to, distance),
                     (&edge.to, &edge.from, edge.length() - distance),

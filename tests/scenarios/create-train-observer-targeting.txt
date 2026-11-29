@@ -1,0 +1,87 @@
+# Reject overlapping railway markers across restart and release the point when broken.
+mods target\mods\create.mmc
+start
+expect registered content block create:track_observer
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd tp tester 2451.5 102 2447.5 90 35
+wait 6
+cmd fill 2434 100 2445 2459 108 2455 minecraft:air
+cmd fill 2434 99 2445 2459 99 2455 minecraft:stone
+cmd item replace entity tester weapon.mainhand with create:track 32
+cmd tp tester 2454.5 101 2447.5 90 35
+wait 1
+bot use 2456 99 2449 up
+wait 0.5
+cmd tp tester 2437.5 101 2447.5 90 35
+wait 1
+bot use 2436 99 2449 up
+wait 0.5
+bot use 2436 100 2449
+wait 0.5
+cmd tp tester 2454.5 101 2447.5 90 35
+wait 1
+bot use 2456 100 2449
+wait 1
+cmd railway 2448 100 2449
+wait 0.5
+expect Create railway: Graphs=1 Nodes=3 DirectedEdges=4
+
+cmd tp tester 2440.5 101 2446.5 0 35
+await 10 \[bot\] teleported to .*2440\.5.*2446\.5
+cmd item replace entity tester weapon.mainhand with create:track_observer
+await 5 Replaced a slot on tester with \[Train Observer\]
+wait 0.25
+bot use 2440 100 2449
+await 5 \[bot\] sound: block.lever.click
+bot use 2440 99 2448 up
+await-cmd 10 has the following block data: && data get block 2440 100 2448 RailBinding
+wait 0.4
+bot expect entity minecraft:item_display near 2440.5 100.5 2449.5 within 0.1 count 1
+await 5 \[bot\] expect entity ok minecraft:item_display .*\(1 visible\)
+cmd setblock 2439 100 2448 minecraft:redstone_lamp
+await-cmd 6 ^Test passed && execute if block 2440 100 2448 create:track_observer[powered=false] if block 2439 100 2448 minecraft:redstone_lamp[lit=false]
+
+# A second observer and a station cannot use the occupied rail point.
+bot use 2440 100 2449
+wait 0.5
+bot use 2441 99 2448 up
+wait 0.5
+cmd execute if block 2441 100 2448 minecraft:air
+await 5 ^Test passed
+cmd item replace entity tester weapon.mainhand with create:track_station
+wait 0.5
+bot use 2440 100 2449
+wait 0.5
+bot use 2441 99 2448 up
+wait 0.5
+cmd execute if block 2441 100 2448 minecraft:air
+await 5 ^Test passed
+cmd save-all flush
+await 10 Saved the game
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 20 has the following block data: && data get block 2440 100 2448 RailBinding
+cmd item replace entity tester weapon.mainhand with create:track_signal
+wait 0.5
+bot use 2440 100 2449
+wait 0.5
+bot use 2441 99 2448 up
+wait 0.5
+cmd execute if block 2441 100 2448 minecraft:air
+await 5 ^Test passed
+
+cmd setblock 2440 100 2448 minecraft:air
+await-cmd 5 ^Test passed && execute if block 2440 100 2448 minecraft:air
+bot use 2440 100 2449
+await 5 \[bot\] sound: block.lever.click
+bot use 2441 99 2448 up
+await-cmd 6 ^Test passed && execute if block 2441 100 2448 create:track_signal
+reject (?i)panicked|trapped|could not save|\[bot\] error
+stop

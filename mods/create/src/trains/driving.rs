@@ -116,8 +116,9 @@ impl TrainRuntime {
     pub(crate) fn use_observer_filter(
         &mut self,
         context: &mut moddedmc_api::interaction::UseBlock<'_>,
+        content: Content,
     ) -> moddedmc_api::interaction::BlockUseResult {
-        self.observers.use_filter(context)
+        self.observers.use_filter(context, content)
     }
 
     pub(super) fn refresh(&mut self, world: World<'_>) {
