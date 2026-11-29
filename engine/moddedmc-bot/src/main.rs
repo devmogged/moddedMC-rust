@@ -109,7 +109,10 @@ async fn main() -> Result<(), String> {
     let mut world_actions = WorldActions::default();
     while let Ok(Some(line)) = lines.next_line().await {
         let line = line.trim();
-        let (verb, rest) = line.split_once(' ').unwrap_or((line, ""));
+        // Any whitespace separates the action, as the harness parser accepts it.
+        let (verb, rest) = line
+            .split_once(char::is_whitespace)
+            .map_or((line, ""), |(verb, rest)| (verb, rest.trim_start()));
         let result = match verb {
             "bytes" => bytes_received.as_ref().map_or_else(
                 || Err("enable MODDEDMC_BOT_BENCH to read the byte count".into()),
@@ -243,7 +246,10 @@ async fn main() -> Result<(), String> {
 
 /// Exercise the same semantic action packet as the companion, including its play-channel hello.
 async fn companion_action(writer: &Writer, args: &str) -> Result<(), String> {
-    let (id, phase) = args.split_once(' ').ok_or("expected action ID and phase")?;
+    let (id, phase) = args
+        .split_once(char::is_whitespace)
+        .map(|(id, phase)| (id, phase.trim()))
+        .ok_or("expected action ID and phase")?;
     let phase = match phase {
         "pressed" => 1,
         "held" => 2,
