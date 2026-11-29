@@ -132,7 +132,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = CONTENT.set(content);
     Ok(())
 }
-fn pipe_shape(mask: u8) -> Vec<ShapeBox> {
+pub(crate) fn pipe_shape(mask: u8) -> Vec<ShapeBox> {
     let mut shapes = vec![ShapeBox {
         min: [4, 4, 4],
         max: [12, 12, 12],
