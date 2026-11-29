@@ -286,3 +286,9 @@ Pending until the combined server can start: compare released models/orientation
 ## Create Crafts & Additions 1.7.2 (issue #67)
 
 Pending real-client acceptance with the companion and exact release assets: compare motor and alternator shaft direction, scroll control and powered animations; rolling mill item insertion/output and moving rollers; all connector orientations, relay modes, wire sag/preview and survival spool refunds; accumulator seams, capacity and comparator; electric pump placement, waterlogging and rotating partials; Tesla light, discharge and charging. Repeat after restart and on moving contraptions where supported. The diagnostic server scenarios validate stationary gameplay only; they do not verify rendering. Full production startup remains blocked by stock-client carrier exhaustion.
+
+Also compare diamond grit sandpaper handheld and deployer animation, release
+and final-use breakage; biomass storage block appearance and furnace duration;
+barbed wire horizontal/vertical and wet/dry placement, contact damage and
+movement multipliers. Handheld sandpaper restart was verified only with the
+reduced-registration diagnostic; the remaining checks are pending.

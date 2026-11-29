@@ -294,6 +294,7 @@ impl Mod for Create {
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let content = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
         addon_kinetics::publish(registry)?;
+        sandpaper::publish(registry)?;
         addon_pumps::publish(registry)?;
         ITEMS
             .get()

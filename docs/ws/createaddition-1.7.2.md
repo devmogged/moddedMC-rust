@@ -127,3 +127,16 @@ Accumulator multiblock transfer rollback is guarded but not durable atomicity;
 source multi-placement, comparator and CT remain outstanding. Wire presentation,
 passive interoperability, unloaded-disk verifier and motion remain outstanding.
 Full release acceptance remains unchecked above.
+
+Follow-up: biomass storage block and exact compression recipes, sixteen barbed
+wire states with contact damage, and diamond grit sandpaper with its original
+recipe and 1024-use limit bring the stable state total to 289/400. The polishing
+service SDK is merged in #137. On cdea2d0c, 263 Create and 42 Additions unit
+tests and strict Clippy passed; gated dev packaging succeeded. The full combined
+scenario failed before initialization with carrier exhaustion
+(run/additions-sandpaper-v1/scenario.log). The reduced-registration diagnostic
+passed fresh handheld polishing, damage 1023, saved material across restart,
+and breakage on use 1024 (run/additions-sandpaper-diagnostic-v1/scenario.log).
+This is not deployer runtime or full-pack acceptance. Biomass storage fuel
+(57600 ticks), exact barbed-wire stuck movement, and real-client visuals remain
+outstanding.

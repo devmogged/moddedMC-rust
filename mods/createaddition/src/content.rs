@@ -111,6 +111,23 @@ const ITEMS: [(&str, &str, &str, &str); 16] = [
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static ITEM_API: OnceLock<Items> = OnceLock::new();
 static DEFAULTS: OnceLock<ItemDefaults> = OnceLock::new();
+static POLISHING: OnceLock<&'static moddedmc_api::services::create_polishing::Table> =
+    OnceLock::new();
+static INTERACTION: OnceLock<moddedmc_api::interaction::Interaction> = OnceLock::new();
+
+fn item_use(
+    context: &mut moddedmc_api::interaction::ItemUse<'_>,
+) -> moddedmc_api::interaction::ItemUseResult {
+    use moddedmc_api::interaction::ItemUseResult;
+    if context.item != "createaddition:diamond_grit_sandpaper" {
+        return ItemUseResult::Pass;
+    }
+    let Some(service) = POLISHING.get() else {
+        return ItemUseResult::Pass;
+    };
+    // SAFETY: the versioned service uses the existing host timed-use ABI.
+    unsafe { context.forward(service.item_use) }
+}
 
 // BiomassPelletItem#getBurnTime returns 6400 ticks in the released mod.
 // Use the native cooking-fuel component, not a fuel-like carrier with a
@@ -146,6 +163,10 @@ impl Mod for CreateAddition {
         let _ = CONTENT.set(content);
         let _ = ITEM_API.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
+        let _ = POLISHING.set(moddedmc_api::services::create_polishing::require()?);
+        let interaction = moddedmc_api::interaction::require()?;
+        interaction.require_extension(moddedmc_api::interaction::InteractionExtension::ItemUse)?;
+        let _ = INTERACTION.set(interaction);
         Ok(())
     }
 
@@ -163,6 +184,21 @@ impl Mod for CreateAddition {
                 },
             )?;
         }
+        items.add_item(
+            registry,
+            &Item {
+                id: "createaddition:diamond_grit_sandpaper",
+                display_name: "Diamond Grit Sandpaper",
+                carrier: "minecraft:paper",
+                model: "createaddition:item/diamond_grit_sandpaper",
+            },
+        )?;
+        items.item_durability(registry, "createaddition:diamond_grit_sandpaper", 1024)?;
+        let interaction = INTERACTION
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        interaction.item_use_animation(registry, "createaddition:diamond_grit_sandpaper", 32)?;
+        interaction.on_item_use(registry, item_use)?;
         // CAItems gives these otherwise ordinary materials a 16-item stack limit.
         let defaults = DEFAULTS.get().ok_or(RegistrationError::InvalidDefinition)?;
         use fastnbt::Value;
@@ -227,6 +263,29 @@ impl Mod for CreateAddition {
                         // CABlocks.ELECTRUM_BLOCK uses Blocks.GOLD_BLOCK.
                         physical: "minecraft:gold_block",
                         model: "createaddition:block/electrum_block/block",
+                        rotating_model: "",
+                        x: 0,
+                        y: 0,
+                        orientation: [0.0, 0.0, 0.0, 1.0],
+                        shape: &[],
+                    }],
+                },
+                None,
+            )?;
+        CONTENT
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .add_block(
+                registry,
+                &Block {
+                    id: "createaddition:biomass_pellet_block",
+                    display_name: "Biomass Pellet Block",
+                    entity: "",
+                    item_model: "createaddition:item/biomass_pellet_block",
+                    states: &[State {
+                        properties: "",
+                        physical: "minecraft:dried_kelp_block",
+                        model: "createaddition:block/biomass_pellet_block/block",
                         rotating_model: "",
                         x: 0,
                         y: 0,
