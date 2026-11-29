@@ -12,7 +12,8 @@ cmd gamerule doDaylightCycle false
 cmd gamerule doWeatherCycle false
 cmd weather clear
 cmd time set noon
-cmd fill 2478 100 2478 2490 110 2483 minecraft:air
+cmd fill 2478 100 2478 2490 200 2483 minecraft:air
+cmd fill 2478 201 2478 2490 319 2483 minecraft:air
 cmd fill 2478 99 2478 2490 99 2483 minecraft:stone
 cmd setblock 2480 100 2480 create_new_age:basic_solar_heating_plate
 cmd setblock 2483 100 2480 create_new_age:advanced_solar_heating_plate
@@ -36,6 +37,8 @@ bot quit
 stop
 start
 botstart tester
+wait 3
+cmd tp tester 2480.5 112 2480.5
 wait 3
 cmd data get block 2480 100 2480 heat
 wait 0.5
