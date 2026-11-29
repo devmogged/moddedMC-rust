@@ -1,0 +1,40 @@
+# Verify storage across page navigation and reopening; no custom client required.
+mods target\mods\sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity tester hotbar.1 with minecraft:diamond 7
+bot hotbar 0
+wait 1
+bot use-item main
+wait 1
+bot expect slot 53 minecraft:arrow 1
+wait 0.5
+expect expect inventory ok slot 53 arrow 1
+bot inventory-click 82 shift-left
+wait 0.5
+bot expect slot 0 minecraft:diamond 7
+wait 0.5
+expect expect inventory ok slot 0 diamond 7
+bot inventory-click 53 left
+wait 1
+bot expect slot 0 minecraft:air 0
+wait 0.5
+expect expect inventory ok slot 0 air 0
+bot inventory-click 45 left
+wait 1
+bot expect slot 0 minecraft:diamond 7
+wait 0.5
+expect expect inventory ok slot 0 diamond 7
+bot inventory-close
+wait 0.5
+bot use-item main
+wait 1
+bot expect slot 0 minecraft:diamond 7
+wait 0.5
+expect expect inventory ok slot 0 diamond 7
+bot quit
+stop
