@@ -195,8 +195,9 @@ impl Handler {
 
     /// How many of `stack` fit in `current`: the shared arithmetic of `insertItem`.
     fn fits(&self, slot: usize, current: &ItemStack, stack: &ItemStack) -> u8 {
-        if self.can_place(slot, stack) {
-            self.room(slot, current, stack)
+        let room = self.room(slot, current, stack);
+        if room > 0 && self.can_place(slot, stack) {
+            room
         } else {
             0
         }
@@ -484,10 +485,13 @@ unsafe extern "C" fn transfer(
     destination_slot: u32,
     amount: u32,
 ) -> u32 {
-    let (Some(source), Some(destination), Some(expected)) = (
+    let Some(expected) = read_stack(expected).filter(|stack| !stack.is_empty() && amount > 0)
+    else {
+        return 0;
+    };
+    let (Some(source), Some(destination)) = (
         handler(raw, source, source_face),
         handler(raw, destination, destination_face),
-        read_stack(expected),
     ) else {
         return 0;
     };

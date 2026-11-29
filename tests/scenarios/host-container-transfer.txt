@@ -16,6 +16,7 @@ cmd setblock 3003 100 3006 minecraft:barrel
 cmd setblock 3004 100 3006 minecraft:furnace
 cmd item replace block 3002 100 3006 container.0 with minecraft:iron_ingot[minecraft:custom_data={w7:1}] 12
 cmd item replace block 3003 100 3006 container.0 with minecraft:iron_ingot[minecraft:custom_data={w7:1}] 60
+cmd item replace block 3003 100 3006 container.2 with minecraft:iron_ingot[minecraft:custom_data={w7:2}] 12
 bot cmd abi_transfer_run
 await abi transfer tag=0 passed=true
 stop

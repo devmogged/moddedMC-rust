@@ -55,9 +55,15 @@ fn verify(tag: u64, command: &Command<'_>) -> Option<bool> {
     let component = |stack: &[u8]| stacks.component(stack, "minecraft:custom_data");
     if tag == 0 {
         let old = source.stack(0)?;
+        let different = destination.stack(2)?;
         let src = (SOURCE, NO_FACE, 0);
         let dst = (DESTINATION, NO_FACE, 0);
         if count(&old) != Some(12)
+            || count(&different) != Some(12)
+            || component(&old) == component(&different)
+            || transfers.transfer(world, src, &different, dst, 1) != 0
+            || transfers.transfer(world, src, b"invalid", dst, 1) != 0
+            || transfers.transfer(world, src, &old, (DESTINATION, NO_FACE, 2), 1) != 0
             || transfers.transfer(world, src, &old, dst, 8) != 4
             || transfers.transfer(world, src, &old, (DESTINATION, NO_FACE, 1), 1) != 0
             || destination.stack(1).is_some()
@@ -76,6 +82,7 @@ fn verify(tag: u64, command: &Command<'_>) -> Option<bool> {
     let a = source.stack(0)?;
     let b = destination.stack(0)?;
     let c = furnace.stack(0)?;
+    let different = destination.stack(2)?;
     let data = component(&a)?;
     Some(
         count(&a) == Some(6)
@@ -83,6 +90,10 @@ fn verify(tag: u64, command: &Command<'_>) -> Option<bool> {
             && count(&c) == Some(2)
             && component(&b).as_ref() == Some(&data)
             && component(&c).as_ref() == Some(&data)
+            && count(&different) == Some(12)
+            && component(&different)
+                .as_ref()
+                .is_some_and(|other| other != &data)
             && destination.stack(1).is_none(),
     )
 }
