@@ -1,0 +1,29 @@
+# Build tests/fixtures/host-container-transfer/Cargo.toml in dev; copy DLL to target/fixtures/.
+# Exercise live exact preimages, partial insertion, stale rejection and sided access, then restart.
+mods target\fixtures\host_container_transfer_fixture.dll
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3002.5 105 3005.5
+wait 3
+cmd fill 2998 99 3002 3006 109 3009 minecraft:air
+cmd fill 2998 99 3002 3006 99 3009 minecraft:stone
+cmd tp tester 3002.5 100 3005.5
+cmd setblock 3002 100 3006 minecraft:barrel
+cmd setblock 3003 100 3006 minecraft:barrel
+cmd setblock 3004 100 3006 minecraft:furnace
+cmd item replace block 3002 100 3006 container.0 with minecraft:iron_ingot[minecraft:custom_data={w7:1}] 12
+cmd item replace block 3003 100 3006 container.0 with minecraft:iron_ingot[minecraft:custom_data={w7:1}] 60
+bot cmd abi_transfer_run
+await abi transfer tag=0 passed=true
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 3002.5 100 3005.5
+wait 3
+bot cmd abi_transfer_verify
+await abi transfer tag=1 passed=true
+stop

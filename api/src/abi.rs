@@ -899,7 +899,8 @@ pub struct BlockWorldV1 {
     pub monster_spawn_dark: unsafe extern "C" fn(world: WorldRef, pos: Pos) -> bool,
     /// Whether a loaded jukebox is actively playing in the inclusive position cube.
     /// Radius must be 0..=32; no chunks are loaded by the query.
-    pub playing_jukebox_nearby: unsafe extern "C" fn(world: WorldRef, center: Pos, radius: i32) -> bool,
+    pub playing_jukebox_nearby:
+        unsafe extern "C" fn(world: WorldRef, center: Pos, radius: i32) -> bool,
     /// Open or close a loaded door through its normal block behavior.
     pub set_door_open: unsafe extern "C" fn(world: WorldRef, pos: Pos, open: bool) -> bool,
 }
@@ -2111,6 +2112,26 @@ fn containers_v1_heat_layout() {
     assert_eq!(size_of::<FurnaceHeat>(), 10);
 }
 
+pub const CONTAINER_TRANSFER: &str = "moddedmc:container_transfer";
+
+/// Live atomic transfer of an exact source-slot preimage into one destination slot.
+/// Zero means no mutation. Both endpoints must be supported loaded inventories.
+#[repr(C)]
+pub struct ContainerTransferV1 {
+    pub size: usize,
+    pub transfer: unsafe extern "C" fn(
+        world: WorldRef,
+        source: Pos,
+        source_face: u8,
+        source_slot: u32,
+        expected: Str,
+        destination: Pos,
+        destination_face: u8,
+        destination_slot: u32,
+        amount: u32,
+    ) -> u32,
+}
+
 /// Active structure-set membership, independent of a dimension's enabled placements.
 pub const WORLDGEN_STRUCTURE_GROUPS: &str = "moddedmc:worldgen_structure_groups";
 
@@ -2426,7 +2447,13 @@ pub struct MobsV1 {
     pub movement_collided: unsafe extern "C" fn(EntityRef) -> bool,
     /// Controlled projectile sweep including the actual entity and region multiplier.
     pub step_controlled_projectile_hit: unsafe extern "C" fn(
-        EntityRef, Vec3, *const c_void, ProjectileFilter, *mut Vec3, *mut i32, *mut f32,
+        EntityRef,
+        Vec3,
+        *const c_void,
+        ProjectileFilter,
+        *mut Vec3,
+        *mut i32,
+        *mut f32,
     ) -> i32,
 }
 
