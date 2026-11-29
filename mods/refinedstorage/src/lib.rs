@@ -1081,7 +1081,17 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     ctx.action_bar("Connect a single Controller and a Disk Drive");
                     return BlockUseResult::Success;
                 };
-                let mut remainder = item.count;
+                // RootStorageImpl.insert: waiting tasks take their child
+                // outputs first, then count root outputs that went in.
+                let mut waiting = waiting_tasks(ctx.world, &net);
+                let key = autocrafting::Item(item.clone());
+                let claimed = waiting.as_mut().map_or(0, |waiting| {
+                    waiting.notify(&key, u64::from(item.count), |task, item, left| {
+                        task.before_insert(item, left)
+                    })
+                });
+                let claimed = u32::try_from(claimed).unwrap_or(item.count);
+                let mut remainder = item.count - claimed;
                 for drive in net.drives {
                     if remainder == 0 {
                         break;
@@ -1108,6 +1118,15 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     remainder -= accepted;
                 }
                 let accepted = item.count - remainder;
+                if let Some(mut waiting) = waiting {
+                    let stored = accepted - claimed;
+                    if stored > 0 {
+                        waiting.notify(&key, u64::from(stored), |task, item, left| {
+                            task.after_insert(item, left)
+                        });
+                    }
+                    waiting.save(ctx.world);
+                }
                 if !ctx.creative {
                     ctx.stack.shrink(accepted);
                 }
