@@ -174,6 +174,7 @@ pub struct Staging<'a> {
     item_destroyed: Option<abi::ItemDestroyedFn>,
     disabled_structure_sets: Vec<String>,
     loot_pools: Option<abi::LootPoolsFn>,
+    crafting_finishers: Vec<(String, abi::CraftingFinishFn)>,
 }
 
 /// Occupied tick phases only, so a long interval costs nothing for phases nobody uses.
@@ -575,6 +576,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         item_destroyed,
         disabled_structure_sets,
         loot_pools,
+        crafting_finishers,
     ) = {
         let registry = read(&HOST.registry);
         let mut staging = Staging {
@@ -602,6 +604,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             item_destroyed: None,
             disabled_structure_sets: Vec::new(),
             loot_pools: None,
+            crafting_finishers: Vec::new(),
         };
         let result = module.register(&mut staging);
         (
@@ -628,6 +631,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.item_destroyed,
             staging.disabled_structure_sets,
             staging.loot_pools,
+            staging.crafting_finishers,
         )
     };
     let result = match result {
@@ -675,6 +679,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         pumpkin_world::generation::generator::disable_structure_set(&id);
     }
     container_loot::register(loot_pools);
+    crafting::register_finishers(module.id, crafting_finishers);
     lock(&HOST.commands).push(PendingCommands {
         module,
         legacy: commands,

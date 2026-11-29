@@ -9,6 +9,7 @@ mod network;
 mod processing;
 mod stack;
 mod transfer;
+mod upgrade;
 mod wireless;
 
 use moddedmc_api::{
@@ -151,6 +152,9 @@ impl Mod for RefinedStorage {
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let early = *EARLY.get().ok_or(RegistrationError::InvalidDefinition)?;
         blocks::register(early.content, reg)?;
+        early
+            .crafting
+            .finish_recipes(reg, &upgrade::RECIPES, upgrade::finish)?;
         for (id, label, carrier) in [
             (
                 "refinedstorage:1k_storage_disk",
@@ -1000,21 +1004,6 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     } else {
                         ctx.action_bar("Drive is full, missing or changed");
                     }
-                    return BlockUseResult::Success;
-                }
-                if let Some(tier) = disk::Tier::from_part(&item.id) {
-                    let upgraded = disk::update(ctx.world, ctx.position, |drive| {
-                        drive.upgrade_first(tier).then_some(())
-                    })
-                    .is_some();
-                    if upgraded && !ctx.creative {
-                        ctx.stack.shrink(1);
-                    }
-                    ctx.action_bar(if upgraded {
-                        "Storage disk capacity upgraded; contents preserved"
-                    } else {
-                        "No lower-tier storage disk is installed"
-                    });
                     return BlockUseResult::Success;
                 }
                 return BlockUseResult::TryEmptyHand;

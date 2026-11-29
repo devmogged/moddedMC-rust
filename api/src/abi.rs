@@ -2009,7 +2009,22 @@ pub struct CraftingV1 {
     /// Set this machine's durable recipe identity without consuming inputs.
     /// Invalid/stale grids and spectator menus fail closed.
     pub select_machine_recipe: unsafe extern "C" fn(player: PlayerRef, index: u16) -> bool,
+    /// Finish one of the mod's own datapack crafting recipes, by id, after it matches.
+    /// The recipe id's namespace must be the mod id. Call during `register`.
+    pub finish_recipe: unsafe extern "C" fn(Reg, recipe: Str, CraftingFinishFn) -> i32,
 }
+
+/// Finishes a matched crafting recipe like a Java recipe overriding `assemble` and
+/// `getRemainingItems`. `grid` holds `count` saved stacks in slot order (empty for an
+/// empty slot) and `result` the plain recipe result. Write the finished result to key 0
+/// and a remainder for slot `i` to key `1 + i`. Return false to reject the match.
+pub type CraftingFinishFn = unsafe extern "C" fn(
+    recipe: Str,
+    grid: *const Str,
+    count: usize,
+    result: Str,
+    out: Sink,
+) -> bool;
 
 /// Size of the crafting table before `enumerate_recipes` was appended.
 pub const CRAFTING_V1_BASE_SIZE: usize = std::mem::offset_of!(CraftingV1, enumerate_recipes);
