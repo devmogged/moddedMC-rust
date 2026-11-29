@@ -353,7 +353,7 @@ fn tick_flight(
     let target_range = length(sub(feet, view.position));
     let target_motion = if visible { target_motion } else { [0.0; 3] };
     let favor = !f.target_air && world.fluid_id(cell(feet)).as_deref() == Some("minecraft:empty");
-    let breath_ready = s.ready[Attack::Breath.index()] <= now() && s.breath_used <= 144.0;
+    let breath_ready = s.ready[Attack::Breath.index()] <= now() && s.can_start_ai_breath();
     let fireball_ready = (s.phase_two || favor) && s.ready[Attack::Fireball.index()] <= now();
     let ranged = breath_ready || fireball_ready;
     if s.attack.is_none()
@@ -373,6 +373,7 @@ fn tick_flight(
             view,
             gap,
             length(target_motion),
+            expectation,
         );
         return Tick::Moved;
     }
@@ -453,7 +454,8 @@ fn tick_flight(
         if !visible || now() < f.next_attack || !aligned {
             return None;
         }
-        let breath = breath_ready && target_range <= FIRING_RANGE;
+        let breath =
+            breath_ready && gap >= 10.0 + expectation.spacing() && target_range <= FIRING_RANGE;
         let fireball = fireball_ready && target_range <= 64.0;
         if !breath && !fireball {
             return None;
@@ -479,9 +481,16 @@ fn tick_flight(
                     f.next_course = 0;
                 }
                 if f.age() >= 170 || f.failed() && f.age() > 3 {
-                    learning::finish(mob, learning::Outcome::Completed);
-                    s.attack = None;
-                    s.ready[attack.index()] = now() + i64::from(attack.cooldown());
+                    super::finish_ai_breath(
+                        world,
+                        mob,
+                        s,
+                        if f.failed() {
+                            learning::Outcome::Blocked
+                        } else {
+                            learning::Outcome::Completed
+                        },
+                    );
                     f.egress(world, mob, view, focus);
                 } else if visible && now() >= f.next_course {
                     f.next_course = now() + 6;
@@ -668,9 +677,20 @@ fn tick_flight(
         _ => {}
     }
     if let Some(a) = start {
-        super::begin_ai_attack(world, mob, s, a, f.target, view, gap, length(target_motion));
+        super::begin_ai_attack(
+            world,
+            mob,
+            s,
+            a,
+            f.target,
+            view,
+            gap,
+            length(target_motion),
+            expectation,
+        );
         match a {
             Attack::Breath => {
+                s.breath_air_target = f.target_air;
                 f.phase(Phase::BreathPass);
                 f.next_course = 0;
             }
