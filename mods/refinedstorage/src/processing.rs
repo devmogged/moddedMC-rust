@@ -39,13 +39,6 @@ fn item_fields(stack: &Stack) -> Option<Compound> {
     Some(fields)
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "read back once the Autocrafter runs processing patterns"
-    )
-)]
 fn decode_item(value: &Value) -> Option<Stack> {
     let Value::Compound(fields) = value else {
         return None;

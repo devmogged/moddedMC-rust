@@ -684,8 +684,11 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: b
                 tag: AUTO_POWER,
             });
             for (index, pattern) in state.patterns.iter().enumerate() {
-                let tasks = state.tasks_for(&pattern.result);
-                slots[index] = pattern.result.with_count(pattern.result.count);
+                let Some(result) = pattern.result() else {
+                    continue;
+                };
+                let tasks = state.tasks_for(result);
+                slots[index] = result.with_count(result.count);
                 slots[18 + index] = indicator(if tasks > 0 {
                     "minecraft:clock"
                 } else {
@@ -1132,11 +1135,13 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     ctx.action_bar("This Pattern is blank; encode it at a Pattern Grid");
                     return BlockUseResult::Success;
                 };
-                let Some(pattern) = autocrafting::RecipePattern::from_item_data(&data) else {
+                let Some(pattern) = autocrafting::Installed::from_item_data(&data) else {
                     ctx.action_bar("Invalid saved Pattern recipe");
                     return BlockUseResult::Success;
                 };
-                if !unique_recipe(api.crafting, ctx.world, &pattern) {
+                if let autocrafting::Installed::Crafting(recipe) = &pattern
+                    && !unique_recipe(api.crafting, ctx.world, recipe)
+                {
                     ctx.action_bar("Pattern recipe is missing or has a conflicting definition");
                     return BlockUseResult::Success;
                 }
@@ -1916,7 +1921,7 @@ fn action(ctx: Action<'_>) {
             } else if (AUTO_DEQUEUE..AUTO_DEQUEUE + 9).contains(&ctx.tag) {
                 let index = (ctx.tag - AUTO_DEQUEUE) as usize;
                 if autocrafting::update(ctx.world, session.site, |state| {
-                    let result = state.patterns.get(index)?.result.clone();
+                    let result = state.patterns.get(index)?.result()?.clone();
                     state.cancel_newest(&result).then_some(())
                 })
                 .is_some()
@@ -1937,7 +1942,7 @@ fn action(ctx: Action<'_>) {
                     return;
                 };
                 let removed = autocrafting::update(ctx.world, session.site, |state| {
-                    if !state.patterns.get(index)?.same_recipe(&pattern) {
+                    if !state.patterns.get(index)?.same(&pattern) {
                         return None;
                     }
                     state.eject(index)
@@ -2160,14 +2165,18 @@ impl task::Sinks<autocrafting::Item> for NoSinks {
     fn received(&mut self, _: &task::Layout<autocrafting::Item>, _: u64) {}
 }
 
-/// The network's `PatternRepository`: every Autocrafter's patterns whose
-/// recipe still matches, with the Autocrafter that provides each.
-struct Patterns {
+/// The network's `PatternRepository`: every Autocrafter's patterns (crafting
+/// ones only while their recipe still matches), with the Autocrafter providing
+/// each. It is also the `ExternalPatternSinkProvider`: a processing pattern's
+/// sinks are the containers its Autocrafters face.
+struct Patterns<'a> {
+    api: Runtime,
+    world: World<'a>,
     layouts: Vec<task::Layout<autocrafting::Item>>,
     providers: Vec<Pos>,
 }
 
-impl task::Repository<autocrafting::Item> for Patterns {
+impl task::Repository<autocrafting::Item> for Patterns<'_> {
     fn by_output(&self, resource: &autocrafting::Item) -> Vec<usize> {
         (0..self.layouts.len())
             .filter(|&index| {
@@ -2183,65 +2192,320 @@ impl task::Repository<autocrafting::Item> for Patterns {
     }
 }
 
-fn crafting_layout(
-    api: Runtime,
-    world: World<'_>,
-    pattern: &autocrafting::RecipePattern,
-) -> Option<task::Layout<autocrafting::Item>> {
-    if !unique_recipe(api.crafting, world, pattern) {
-        return None;
-    }
-    let byproducts = pattern
-        .grid
-        .remainders(|ingredient| api.crafting.remainder(ingredient))?;
-    let list = |stacks: &mut dyn Iterator<Item = &Stack>| {
-        stacks
-            .map(|stack| (autocrafting::Item(stack.clone()), u64::from(stack.count)))
-            .collect::<task::List<_>>()
-            .entries()
-            .to_vec()
-    };
-    Some(task::Layout {
-        ingredients: pattern
-            .grid
-            .slots
+impl Patterns<'_> {
+    fn sink(&self, layout: &task::Layout<autocrafting::Item>, sink: usize) -> Option<Pos> {
+        self.layouts
             .iter()
-            .flatten()
-            .map(|slot| task::Ingredient {
-                amount: 1,
-                inputs: vec![autocrafting::Item(slot.clone())],
-            })
-            .collect(),
-        outputs: list(&mut std::iter::once(&pattern.result)),
-        byproducts: list(&mut byproducts.iter()),
-        external: false,
-    })
+            .zip(&self.providers)
+            .filter(|(candidate, _)| *candidate == layout)
+            .nth(sink)
+            .map(|(_, site)| *site)
+    }
 }
 
-fn patterns(api: Runtime, world: World<'_>, net: &Network) -> Patterns {
-    let mut providers: Vec<Pos> = net
-        .nodes
-        .iter()
-        .filter(|(_, node)| node.role == Role::Autocrafter)
-        .map(|(&pos, _)| pos)
-        .collect();
-    providers.sort_by_key(|pos| (pos.x, pos.y, pos.z));
+/// Packs an Autocrafter position into a sink id.
+fn sink_id(site: Pos) -> u64 {
+    (u64::from(site.x as u32) << 32) ^ (u64::from(site.y as u32) << 16) ^ u64::from(site.z as u32)
+}
+
+impl task::Sinks<autocrafting::Item> for Patterns<'_> {
+    fn count(&mut self, layout: &task::Layout<autocrafting::Item>) -> usize {
+        self.layouts
+            .iter()
+            .filter(|candidate| *candidate == layout)
+            .count()
+    }
+    /// The source inserts a whole iteration in one transaction; the host has no
+    /// multi-stack transaction, so each stack is simulated on its own.
+    fn insert(
+        &mut self,
+        layout: &task::Layout<autocrafting::Item>,
+        sink: usize,
+        resources: &[(autocrafting::Item, u64)],
+        simulate: bool,
+    ) -> task::SinkResult {
+        let Some(site) = self.sink(layout, sink) else {
+            return task::SinkResult::Skipped;
+        };
+        let mut state = [content::UNLOADED_STATE];
+        if !self.world.read(&[site], &mut state) {
+            return task::SinkResult::Skipped;
+        }
+        let Some(target) = blocks::kind(self.api.content, state[0])
+            .and_then(|(_, face)| transfer::endpoint(site, face))
+        else {
+            return task::SinkResult::Skipped;
+        };
+        let Some(container) = self.api.containers.at(self.world, target.pos, target.face) else {
+            return task::SinkResult::Skipped;
+        };
+        let mut result = task::SinkResult::Accepted;
+        for (item, amount) in resources {
+            let mut left = *amount;
+            while left > 0 {
+                let count = left.min(u64::from(STACK_CHUNK)) as u32;
+                let Some(stack) = item.0.with_count(count) else {
+                    return task::SinkResult::Rejected;
+                };
+                match container.insert_stacked(&stack, simulate) {
+                    Some(remainder) if remainder.is_empty() => left -= u64::from(count),
+                    _ => {
+                        result = task::SinkResult::Rejected;
+                        break;
+                    }
+                }
+            }
+            if result != task::SinkResult::Accepted {
+                break;
+            }
+        }
+        result
+    }
+    fn id(&mut self, layout: &task::Layout<autocrafting::Item>, sink: usize) -> u64 {
+        self.sink(layout, sink).map_or(0, sink_id)
+    }
+    fn received(&mut self, _: &task::Layout<autocrafting::Item>, _: u64) {}
+}
+
+fn resource_list<'s>(stacks: impl Iterator<Item = &'s Stack>) -> Vec<(autocrafting::Item, u64)> {
+    stacks
+        .map(|stack| (autocrafting::Item(stack.clone()), u64::from(stack.count)))
+        .collect::<task::List<_>>()
+        .entries()
+        .to_vec()
+}
+
+fn pattern_layout(
+    api: Runtime,
+    world: World<'_>,
+    pattern: &autocrafting::Installed,
+) -> Option<task::Layout<autocrafting::Item>> {
+    match pattern {
+        autocrafting::Installed::Crafting(pattern) => {
+            if !unique_recipe(api.crafting, world, pattern) {
+                return None;
+            }
+            let byproducts = pattern
+                .grid
+                .remainders(|ingredient| api.crafting.remainder(ingredient))?;
+            Some(task::Layout {
+                ingredients: pattern
+                    .grid
+                    .slots
+                    .iter()
+                    .flatten()
+                    .map(|slot| task::Ingredient {
+                        amount: 1,
+                        inputs: vec![autocrafting::Item(slot.clone())],
+                    })
+                    .collect(),
+                outputs: resource_list(std::iter::once(&pattern.result)),
+                byproducts: resource_list(byproducts.iter()),
+                external: false,
+            })
+        }
+        // v3.2.1 processing ingredients are exact resources with amounts.
+        autocrafting::Installed::Processing(pattern) => Some(task::Layout {
+            ingredients: pattern
+                .inputs
+                .iter()
+                .flatten()
+                .map(|input| task::Ingredient {
+                    amount: u64::from(input.count),
+                    inputs: vec![autocrafting::Item(input.clone())],
+                })
+                .collect(),
+            outputs: resource_list(pattern.outputs.iter().flatten()),
+            byproducts: Vec::new(),
+            external: true,
+        }),
+    }
+}
+
+/// Builds the repository; `crafting` false skips crafting patterns, which only
+/// sink lookups do not need and whose recipe checks are not free.
+fn patterns<'a>(api: Runtime, world: World<'a>, net: &Network, crafting: bool) -> Patterns<'a> {
     let mut repository = Patterns {
+        api,
+        world,
         layouts: Vec::new(),
         providers: Vec::new(),
     };
-    for site in providers {
+    for site in autocrafters(net) {
         let Some(state) = autocrafting::load(world, site) else {
             continue;
         };
         for pattern in &state.patterns {
-            if let Some(layout) = crafting_layout(api, world, pattern) {
+            if !crafting && matches!(pattern, autocrafting::Installed::Crafting(_)) {
+                continue;
+            }
+            if let Some(layout) = pattern_layout(api, world, pattern) {
                 repository.layouts.push(layout);
                 repository.providers.push(site);
             }
         }
     }
     repository
+}
+
+fn autocrafters(net: &Network) -> Vec<Pos> {
+    let mut sites: Vec<Pos> = net
+        .nodes
+        .iter()
+        .filter(|(_, node)| node.role == Role::Autocrafter)
+        .map(|(&pos, _)| pos)
+        .collect();
+    sites.sort_by_key(|pos| (pos.x, pos.y, pos.z));
+    sites
+}
+
+/// Stacks handed to a sink are at most one vanilla stack.
+const STACK_CHUNK: u32 = 64;
+
+/// The network's Autocrafters whose tasks wait for external pattern outputs:
+/// the `RootStorageListener`s an insert into the network notifies.
+struct Waiting {
+    sites: Vec<Pos>,
+    states: Vec<autocrafting::Autocrafter>,
+    changed: Vec<bool>,
+}
+
+fn waiting_tasks(world: World<'_>, net: &Network) -> Option<Waiting> {
+    let mut waiting = Waiting {
+        sites: Vec::new(),
+        states: Vec::new(),
+        changed: Vec::new(),
+    };
+    for site in autocrafters(net) {
+        let Some(state) = autocrafting::load(world, site) else {
+            continue;
+        };
+        let waits = state.tasks.iter().flat_map(|task| &task.patterns).any(|pattern| {
+            matches!(&pattern.progress, task::Progress::External(external) if !external.expected_outputs.is_empty())
+        });
+        if waits {
+            waiting.sites.push(site);
+            waiting.states.push(state);
+            waiting.changed.push(false);
+        }
+    }
+    (!waiting.sites.is_empty()).then_some(waiting)
+}
+
+impl Waiting {
+    fn notify(
+        &mut self,
+        item: &autocrafting::Item,
+        amount: u64,
+        claim: impl Fn(&mut task::Task<autocrafting::Item>, &autocrafting::Item, u64) -> u64,
+    ) -> u64 {
+        let mut claimed = 0;
+        for (state, changed) in self.states.iter_mut().zip(&mut self.changed) {
+            for task in &mut state.tasks {
+                let got = claim(task, item, amount - claimed);
+                if got > 0 {
+                    *changed = true;
+                    claimed += got;
+                }
+                if claimed == amount {
+                    return claimed;
+                }
+            }
+        }
+        claimed
+    }
+    fn save(self, world: World<'_>) {
+        for ((site, state), changed) in self.sites.into_iter().zip(self.states).zip(self.changed) {
+            if changed
+                && autocrafting::update(world, site, |saved| {
+                    saved.tasks = state.tasks;
+                    Some(())
+                })
+                .is_none()
+            {
+                moddedmc_api::error("refinedstorage: Autocrafter task progress could not be saved");
+            }
+        }
+    }
+}
+
+/// An Importer's moves into the network, with `RootStorageImpl.insert`'s
+/// listeners: tasks first take outputs of their non-root external patterns
+/// straight from the source, then count root outputs that went in.
+struct Intercepting<'a, 'w> {
+    live: transfer::Live<'w>,
+    api: Runtime,
+    waiting: &'a mut Waiting,
+}
+
+impl transfer::Slots for Intercepting<'_, '_> {
+    fn size(&mut self, endpoint: transfer::Endpoint) -> Option<u32> {
+        self.live.size(endpoint)
+    }
+    fn stack(&mut self, endpoint: transfer::Endpoint, slot: u32) -> Option<Vec<u8>> {
+        self.live.stack(endpoint, slot)
+    }
+    fn transfer(
+        &mut self,
+        source: transfer::Endpoint,
+        slot: u32,
+        expected: &[u8],
+        target: transfer::Endpoint,
+        target_slot: u32,
+        amount: u32,
+    ) -> u32 {
+        let Some(stack) = Stack::parse(expected) else {
+            return 0;
+        };
+        let item = autocrafting::Item(stack);
+        let mut intercepted = 0;
+        if let Some(container) = self
+            .api
+            .containers
+            .at(self.live.world, source.pos, source.face)
+            && self.live.stack(source, slot).as_deref() == Some(expected)
+        {
+            let available = container
+                .extract(slot, amount, true)
+                .and_then(|taken| Stack::parse(&taken))
+                .filter(|taken| taken.same_item(&item.0))
+                .map_or(0, |taken| taken.count);
+            let claimed = self
+                .waiting
+                .notify(&item, u64::from(available), |task, item, left| {
+                    task.before_insert(item, left)
+                });
+            if claimed > 0 {
+                let claimed = u32::try_from(claimed).unwrap_or(u32::MAX);
+                intercepted = container
+                    .extract(slot, claimed, false)
+                    .and_then(|taken| Stack::parse(&taken))
+                    .map_or(0, |taken| taken.count);
+                if intercepted != claimed {
+                    moddedmc_api::error(
+                        "refinedstorage: intercepted autocrafting output changed while it was taken",
+                    );
+                }
+            }
+        }
+        let rest = amount.saturating_sub(intercepted);
+        if rest == 0 {
+            return intercepted;
+        }
+        let Some(current) = self.live.stack(source, slot) else {
+            return intercepted;
+        };
+        let moved = self
+            .live
+            .transfer(source, slot, &current, target, target_slot, rest);
+        if moved > 0 {
+            self.waiting
+                .notify(&item, u64::from(moved), |task, item, left| {
+                    task.after_insert(item, left)
+                });
+        }
+        intercepted + moved
+    }
 }
 
 /// Requests one craft of an installed pattern's result as a v3.2.1 task,
@@ -2257,7 +2521,7 @@ fn request_autocraft(
         .and_then(|state| state.patterns.get(index).cloned())
         .ok_or(unavailable)?;
     let net = graph(api, world, site).map_err(|_| unavailable)?;
-    let repository = patterns(api, world, &net);
+    let repository = patterns(api, world, &net, true);
     let stored = Digital {
         api,
         world,
@@ -2265,14 +2529,10 @@ fn request_autocraft(
     }
     .stored()
     .ok_or(unavailable)?;
-    let resource = autocrafting::Item(pattern.result.clone());
-    let plan = task::calculate_plan(
-        &repository,
-        &stored,
-        &resource,
-        u64::from(pattern.result.count),
-    )
-    .ok_or("Missing resources for this craft")?;
+    let result = pattern.result().ok_or(unavailable)?;
+    let resource = autocrafting::Item(result.clone());
+    let plan = task::calculate_plan(&repository, &stored, &resource, u64::from(result.count))
+        .ok_or("Missing resources for this craft")?;
     let provider = repository.providers[plan.root_pattern];
     let created = task::Task::new(&repository, plan);
     autocrafting::update(world, provider, |state| {
@@ -2291,9 +2551,18 @@ fn run_autocrafter(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
     }
     let mut storage = Digital { api, world, net };
     let mut tasks = state.tasks;
+    let sends = tasks.iter().flat_map(|task| &task.patterns).any(|pattern| {
+        matches!(&pattern.progress, task::Progress::External(external) if external.iterations_to_send > 0)
+    });
+    let mut machines = sends.then(|| patterns(api, world, net, false));
+    let mut none = NoSinks;
+    let sinks: &mut dyn task::Sinks<autocrafting::Item> = match machines.as_mut() {
+        Some(machines) => machines,
+        None => &mut none,
+    };
     let mut changed = false;
     for task in &mut tasks {
-        changed |= task.step(&mut storage, &mut NoSinks, &mut |_| 1);
+        changed |= task.step(&mut storage, sinks, &mut |_| 1);
     }
     let before = tasks.len();
     tasks.retain(|task| task.state != task::TaskState::Completed);
@@ -2433,7 +2702,20 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
             world,
         };
         if definition.role == Role::Importer {
-            let _ = transfer::route_configured(&mut io, attached, &external, &policy, None);
+            match waiting_tasks(world, net) {
+                None => {
+                    let _ = transfer::route_configured(&mut io, attached, &external, &policy, None);
+                }
+                Some(mut waiting) => {
+                    let mut io = Intercepting {
+                        live: io,
+                        api,
+                        waiting: &mut waiting,
+                    };
+                    let _ = transfer::route_configured(&mut io, attached, &external, &policy, None);
+                    waiting.save(world);
+                }
+            }
         } else {
             for (source, external_policy) in external {
                 if transfer::route_configured(

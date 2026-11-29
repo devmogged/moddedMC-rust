@@ -92,9 +92,17 @@ The Pattern Grid also has a processing editor with nine input and nine
 output ghost slots; clicking with a held stack copies it with its count.
 It writes the v1.12.4 `Version`, `Processing`, `Exact` and
 `Input_0..8` / `Output_0..8` fields into the pattern item and rejects
-unknown fields, fluid slots and allowed-tag data. Nothing consumes these
-patterns yet: the Autocrafter only runs crafting patterns, and a full 9×9
-pattern does not fit the 1,024-byte item data limit.
+unknown fields, fluid slots and allowed-tag data. A full 9×9 pattern does
+not fit the 1,024-byte item data limit.
+
+An Autocrafter runs processing patterns as v3.2.1 external task patterns. Its
+sink is the container it faces: each iteration's inputs go in through the face
+touching the Autocrafter, round robin over every Autocrafter holding the same
+pattern. Outputs count when they enter the network through an Importer. A
+child pattern's outputs are taken out of the source straight into the task,
+as the source's `beforeInsert` does, and a root pattern's outputs are counted
+once they reach storage. Inputs and outputs are exact items, so the 1.12.4
+`Exact` flag no longer widens anything.
 
 **Importers and exporters** transfer between real vanilla containers and
 connected External Storage faces. Their automation uses the new host
@@ -126,10 +134,12 @@ transmitter connection and player range at click time, including after restart.
 
 ## Current boundaries
 
-Processing patterns are encoded but not executed yet; the engine's external
-task patterns are ported and wait for Autocrafter sinks and output
-interception. Fluid input / output handlers and AllowedTags are unsupported
-and are rejected fail-closed. Tasks are requested from the Autocrafter, one
+Processing patterns still use the 1.12.4 item encoding rather than the v3.2.1
+ingredient list with allowed alternatives. Only Importer moves are watched for
+outputs; items a player puts into a Grid are not claimed. The host has no
+multi-stack container transaction, so an iteration is simulated one stack at a
+time. Lock modes are missing. Fluid input / output handlers and AllowedTags are
+unsupported and are rejected fail-closed. Tasks are requested from the Autocrafter, one
 craft per click, instead of the source's Grid request screen with an amount
 and preview; there is no Autocrafting Monitor or speed upgrades yet.
 The Crafting Grid matrix holds ghost copies, whereas the source Crafting Grid
@@ -194,11 +204,11 @@ tests cover recursive plans, cycle detection, external iterations sent to a
 sink and intercepted child outputs. Processing-pattern
 tests cover component identity, unsupported fluids/allowed tags and editor
 persistence.
-All fifteen `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
+All sixteen `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
 `pack` profile server (2026-11-30): disk grid, crafting grid restart and
 datapack reload, atomic external transfer, drive break, wireless grid,
 storage block, external priority, autocrafter restart, recursive
-autocrafting, disk upgrade, pattern conflict,
+autocrafting, processing autocrafting, disk upgrade, pattern conflict,
 Polymorph selection, shaped pattern gaps and multiplayer stale grid. They
 use fixed waits, so run them on the `pack` build, not a debug server:
 
