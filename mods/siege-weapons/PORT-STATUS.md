@@ -35,4 +35,3 @@ The local BUJA copy is 0.2.3 and is not treated as the parity reference. The exa
 - Team-specific friendly-fire rules, velocity-scaled ballista arrow damage, embedded arrow pickup, and exact ordered collision handling remain incomplete.
 - Vehicle durability values and movement are persisted, but cart damage from generic attacks and the inventory GUI still need an entity-damage/inventory interface.
 - Package loading, multiplayer server play and restart validation are reserved for the coordinator. The source snapshot was adapted to the current SDK; no ABI offsets changed.
-

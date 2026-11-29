@@ -36,4 +36,3 @@ These scenarios are the dedicated acceptance set for the native port. Run them o
 24. Craft and place a small horse cart. Verify a nearby unmounted horse attaches on first interaction, a second interaction mounts one player, and sneak interaction detaches the horse. Without a horse, player input must not propel the cart. With a horse, verify 0.008 forward acceleration, 0.006 braking, 22 km/h cap, 4-degree steering input capped at ±30 degrees and 3-degree return-to-center.
 25. Hold the catapult or ballista trigger, dismount, and wait 19 ticks. Verify the trigger remains latched and loading continues. On tick 20 it clears; remount and verify the next shot is attributed to the last operator.
 26. Fire a projectile at the weapon owner and at the firing operator. Verify both are protected from direct and blast damage. Fire at an unrelated player and verify normal damage. Team-based protection still requires the scoreboard friendly-fire setting to be exposed.
-
