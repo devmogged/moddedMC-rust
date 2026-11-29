@@ -311,12 +311,8 @@ unsafe extern "C" fn compare_state(raw: WorldRef, pos: Pos, expected: u32, next:
         return false;
     };
     let (Some(expected), Some(next)) = (
-        u16::try_from(expected)
-            .ok()
-            .and_then(BlockStateId::from_runtime_id),
-        u16::try_from(next)
-            .ok()
-            .and_then(BlockStateId::from_runtime_id),
+        BlockStateId::from_runtime_id(expected),
+        BlockStateId::from_runtime_id(next),
     ) else {
         return false;
     };
@@ -584,7 +580,7 @@ struct RuntimeBlock {
 
 struct Runtime {
     blocks: HashMap<u16, RuntimeBlock>,
-    overlays: HashMap<u16, content_pack::OverlayModel>,
+    overlays: HashMap<u32, content_pack::OverlayModel>,
     ticks: BTreeMap<usize, abi::ContentTick>,
     replaced: BTreeMap<usize, abi::ContentReplaced>,
     entity_inside: BTreeMap<usize, abi::EntityInside>,
@@ -1423,7 +1419,7 @@ unsafe extern "C" fn state(text: Str) -> u32 {
     } else {
         physical(text).map(|state| state.id)
     };
-    state.map_or(abi::UNLOADED_STATE, |state| u32::from(state.as_u16()))
+    state.map_or(abi::UNLOADED_STATE, BlockStateId::as_u32)
 }
 
 pub fn register(
@@ -2040,7 +2036,7 @@ fn propose_container_conversion(
     let candidate = abi::ConversionCandidate {
         world: ptr::from_ref(world).cast(),
         position: abi_pos(pos),
-        state: u32::from(state.as_u16()),
+        state: state.as_u32(),
         nbt: Str::new(&bytes),
     };
     for (&owner, callback) in &runtime.conversion {
@@ -2073,7 +2069,7 @@ unsafe extern "C" fn collect_container_conversion(ctx: *mut c_void, key: u64, by
         *output = Err(());
         return;
     }
-    let state = u16::try_from(key)
+    let state = u32::try_from(key)
         .ok()
         .and_then(BlockStateId::from_runtime_id);
     // SAFETY: the mod lends the replacement NBT to the sink for this call.
@@ -2156,7 +2152,7 @@ impl BlockBehaviour for Behaviour {
             callback(
                 ptr::from_ref(args.world.as_ref()).cast(),
                 abi_pos(*args.position),
-                u32::from(state.as_u16()),
+                state.as_u32(),
             );
         }
     }
@@ -2184,7 +2180,7 @@ impl BlockBehaviour for Behaviour {
             receive(
                 ptr::from_ref(args.world).cast(),
                 abi_pos(args.position),
-                u32::from(args.state.as_u16()),
+                args.state.as_u32(),
                 args.face.to_index(),
                 Str::new(&bytes),
                 args.simulate,
@@ -2224,7 +2220,7 @@ impl BlockBehaviour for Behaviour {
             take(
                 ptr::from_ref(args.world).cast(),
                 abi_pos(args.position),
-                u32::from(args.state.as_u16()),
+                args.state.as_u32(),
                 args.face.to_index(),
                 args.slot,
                 Str::new(&expected),
@@ -2324,7 +2320,7 @@ impl BlockBehaviour for Behaviour {
         let entity = args.player.get_entity();
         let placement = abi::Placement {
             world: ptr::from_ref(args.world).cast(),
-            state: u32::from(default.as_u16()),
+            state: default.as_u32(),
             position: abi_pos(*args.position),
             face: args.direction as u8,
             sneak: entity.is_sneaking(),
@@ -2333,9 +2329,7 @@ impl BlockBehaviour for Behaviour {
         };
         // SAFETY: arguments live through the callback and the library stays loaded.
         let selected = unsafe { callback(&raw const placement) };
-        u16::try_from(selected)
-            .ok()
-            .and_then(BlockStateId::from_runtime_id)
+        BlockStateId::from_runtime_id(selected)
             .filter(|id| id.to_block().id == args.block.id)
             .unwrap_or_else(|| {
                 if block.ladder {
@@ -2377,7 +2371,7 @@ impl BlockBehaviour for Behaviour {
                 ptr::from_ref(args.world.as_ref()).cast(),
                 ptr::from_ref(&player).cast(),
                 abi_pos(*args.position),
-                u32::from(args.state_id.as_u16()),
+                args.state_id.as_u32(),
             );
         }
     }
@@ -2397,7 +2391,7 @@ impl BlockBehaviour for Behaviour {
             callback(
                 ptr::from_ref(args.world.as_ref()).cast(),
                 abi_pos(*args.position),
-                u32::from(args.state.id.as_u16()),
+                args.state.id.as_u32(),
                 ptr::from_ref(&entity).cast(),
             );
         }
@@ -2406,7 +2400,7 @@ impl BlockBehaviour for Behaviour {
     fn emits_redstone_power(&self, args: EmitsRedstonePowerArgs<'_>) -> bool {
         redstone_callbacks(args.block).is_some_and(|(_, connects)| {
             // SAFETY: a pure callback with plain arguments.
-            unsafe { connects(u32::from(args.state.id.as_u16()), args.direction.to_index()) }
+            unsafe { connects(args.state.id.as_u32(), args.direction.to_index()) }
         })
     }
 
@@ -2419,7 +2413,7 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn get_comparator_output(&self, args: GetComparatorOutputArgs<'_>) -> Option<u8> {
-        content::state(args.state.id.as_u16())?.comparator_output
+        content::state(args.state.id.as_u32())?.comparator_output
     }
 
     fn player_will_destroy(&self, args: PlayerWillDestroyArgs<'_>) {
@@ -2440,7 +2434,7 @@ impl BlockBehaviour for Behaviour {
                 ptr::from_ref(world).cast(),
                 ptr::from_ref(&entity).cast(),
                 abi_pos(*args.position),
-                u32::from(args.state.id.as_u16()),
+                args.state.id.as_u32(),
                 args.player.is_creative(),
             );
         }
@@ -2557,15 +2551,15 @@ fn observe(world: &World, pos: BlockPos, change: Change) {
 }
 
 fn owner(id: BlockStateId) -> Option<usize> {
-    let entry = content::state(id.as_u16())?;
+    let entry = content::state(id.as_u32())?;
     Some(RUNTIME.get()?.blocks.get(&entry.block.id.as_u16())?.owner)
 }
 
-fn event(pos: BlockPos, old: BlockStateId, state: BlockStateId, reason: u8) -> ContentEvent {
+const fn event(pos: BlockPos, old: BlockStateId, state: BlockStateId, reason: u8) -> ContentEvent {
     ContentEvent {
         position: abi_pos(pos),
-        previous: u32::from(old.as_u16()),
-        state: u32::from(state.as_u16()),
+        previous: old.as_u32(),
+        state: state.as_u32(),
         reason,
     }
 }
@@ -2731,7 +2725,7 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
         keep
     });
     for (pos, state) in blocks {
-        let Some(model) = runtime.overlays.get(&state.as_u16()) else {
+        let Some(model) = runtime.overlays.get(&state.as_u32()) else {
             continue;
         };
         let overlay = displays.entry(pos).or_insert_with(|| {
@@ -2825,7 +2819,7 @@ unsafe extern "C" fn read(raw: WorldRef, pos: *const Pos, out: *mut u32, count: 
         unsafe {
             *out.add(i) = world
                 .get_block_state_id_if_loaded(&block_pos(*pos.add(i)))
-                .map_or(abi::UNLOADED_STATE, |id| u32::from(id.as_u16()));
+                .map_or(abi::UNLOADED_STATE, BlockStateId::as_u32);
         }
     }
     true
@@ -2856,7 +2850,7 @@ unsafe extern "C" fn write(raw: WorldRef, updates: *const BlockUpdate, count: us
         .iter()
         .map(|update| {
             let pos = block_pos(update.position);
-            let state = BlockStateId::from_runtime_id(u16::try_from(update.state).ok()?)?;
+            let state = BlockStateId::from_runtime_id(update.state)?;
             if update.flags
                 & !(abi::UPDATE_ALL
                     | abi::UPDATE_MOVED
@@ -2954,7 +2948,7 @@ unsafe extern "C" fn content_entity_snapshot(
     if bytes.len() > abi::MAX_BLOCK_ENTITY_BYTES {
         return false;
     }
-    *state = u32::from(current.as_u16());
+    *state = current.as_u32();
     *incarnation = identity;
     // SAFETY: bytes and the sink are live until the synchronous call returns.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
@@ -2980,9 +2974,7 @@ unsafe extern "C" fn compare_content_entity(
             read_nbt(replacement.bytes()),
         )
     };
-    let state = u16::try_from(state)
-        .ok()
-        .and_then(BlockStateId::from_runtime_id);
+    let state = BlockStateId::from_runtime_id(state);
     match (world, state, expected, replacement) {
         (Some(world), Some(state), Some(expected), Some(replacement)) => world
             .compare_content_entity(&block_pos(pos), state, incarnation, &expected, &replacement),
@@ -3004,12 +2996,8 @@ unsafe extern "C" fn compare_replace_content_entity(
     }
     // SAFETY: the caller borrows the world and both NBT inputs for this call.
     let (world, expected) = unsafe { (world(raw), read_nbt(expected.bytes())) };
-    let state = u16::try_from(expected_state)
-        .ok()
-        .and_then(BlockStateId::from_runtime_id);
-    let destination = u16::try_from(destination)
-        .ok()
-        .and_then(BlockStateId::from_runtime_id);
+    let state = BlockStateId::from_runtime_id(expected_state);
+    let destination = BlockStateId::from_runtime_id(destination);
     let (Some(world), Some(state), Some(expected), Some(destination)) =
         (world.and_then(shared), state, expected, destination)
     else {
@@ -3246,7 +3234,7 @@ unsafe extern "C" fn rotate(raw: WorldRef, pos: Pos, axis: u8, rpm: f32) -> bool
     if !w.blocks.get(&pos).is_some_and(|state| {
         RUNTIME
             .get()
-            .and_then(|runtime| runtime.overlays.get(&state.as_u16()))
+            .and_then(|runtime| runtime.overlays.get(&state.as_u32()))
             .is_some_and(|model| !model.bounded)
     }) {
         return false;
@@ -3271,7 +3259,7 @@ pub unsafe extern "C" fn block_animation(raw: WorldRef, pos: Pos, clip: Str) -> 
     if !w.blocks.get(&pos).is_some_and(|state| {
         RUNTIME
             .get()
-            .is_some_and(|runtime| runtime.overlays.contains_key(&state.as_u16()))
+            .is_some_and(|runtime| runtime.overlays.contains_key(&state.as_u32()))
     }) {
         return false;
     }
@@ -3407,13 +3395,10 @@ unsafe extern "C" fn collision_shape(
 /// Writes the selector `state` parses back: content properties in their stored order, vanilla
 /// ones in the block's definition order.
 unsafe extern "C" fn describe_state(state: u32, out: Sink) -> bool {
-    let Some(id) = u16::try_from(state)
-        .ok()
-        .and_then(BlockStateId::from_runtime_id)
-    else {
+    let Some(id) = BlockStateId::from_runtime_id(state) else {
         return false;
     };
-    let (name, properties): (&str, Vec<(&str, &str)>) = content::state(id.as_u16()).map_or_else(
+    let (name, properties): (&str, Vec<(&str, &str)>) = content::state(id.as_u32()).map_or_else(
         || {
             let block = Block::from_state_id(id);
             let properties = block.properties(id).map_or_else(Vec::new, |props| {
@@ -3496,10 +3481,7 @@ unsafe extern "C" fn can_survive(raw: WorldRef, pos: Pos, state: u32) -> i32 {
     let Some(world) = (unsafe { world(raw) }) else {
         return -1;
     };
-    let Some(id) = u16::try_from(state)
-        .ok()
-        .and_then(BlockStateId::from_runtime_id)
-    else {
+    let Some(id) = BlockStateId::from_runtime_id(state) else {
         return -1;
     };
     let pos = block_pos(pos);
@@ -3522,10 +3504,7 @@ unsafe extern "C" fn can_survive(raw: WorldRef, pos: Pos, state: u32) -> i32 {
 }
 
 unsafe extern "C" fn block_item(state: u32, out: Sink) -> bool {
-    let Some(id) = u16::try_from(state)
-        .ok()
-        .and_then(BlockStateId::from_runtime_id)
-    else {
+    let Some(id) = BlockStateId::from_runtime_id(state) else {
         return false;
     };
     let block = Block::from_state_id(id);
@@ -3803,7 +3782,7 @@ fn use_context(
 ) -> abi::UseBlock {
     abi::UseBlock {
         position: abi_pos(position),
-        state: u32::from(world.get_block_state_id(&position).as_u16()),
+        state: world.get_block_state_id(&position).as_u32(),
         face: hit.face.to_index(),
         hit: [hit.cursor_pos.x, hit.cursor_pos.y, hit.cursor_pos.z],
         sneaking: player.get_entity().is_sneaking(),
@@ -3831,7 +3810,7 @@ fn redstone_signal(args: &GetRedstonePowerArgs<'_>, direct: bool) -> u8 {
         signal(
             ptr::from_ref(world).cast(),
             abi_pos(*args.position),
-            u32::from(args.state.id.as_u16()),
+            args.state.id.as_u32(),
             args.direction.to_index(),
             direct,
         )
@@ -4070,7 +4049,7 @@ mod tests {
                     ctx: (&raw mut text).cast(),
                     put: collect,
                 };
-                let id = u32::from(block_state.id.as_u16());
+                let id = block_state.id.as_u32();
                 // SAFETY: the sink writes into `text` for the call.
                 assert!(unsafe { describe_state(id, out) });
                 // SAFETY: the selector is borrowed for the call.
@@ -4095,7 +4074,7 @@ mod tests {
                 ctx: (&raw mut text).cast(),
                 put: collect,
             };
-            let id = u32::from(block.default_state.id.as_u16());
+            let id = block.default_state.id.as_u32();
             // SAFETY: the sink writes into `text` for the call.
             assert!(unsafe { block_item(id, out) });
             assert_eq!(text, item, "{}", block.name);

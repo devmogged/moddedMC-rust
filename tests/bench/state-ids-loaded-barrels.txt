@@ -1,0 +1,16 @@
+# Controlled M1 replay: identical world snapshot containing 10,000 vanilla barrels.
+start
+botstart bench
+await 10 \[bot\] joined as bench
+cmd tp bench 1074.5 120 1074.5
+wait 30
+cmd execute if block 1024 100 1024 minecraft:barrel if block 1123 100 1123 minecraft:barrel
+await 5 Test passed
+cmd tick query
+wait 5
+cmd tick query
+wait 5
+cmd tick query
+measure 20
+bot quit
+stop
