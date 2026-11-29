@@ -101,6 +101,14 @@ the actual kinetic and fluid networks, with the complete Additions package. They
 establish full-pack coexistence or real-client rendering. See [release inventory](createaddition-1.7.2.md)
 for outstanding behavior, data, shared integration boundaries and acceptance criteria.
 
+W1 follow-up: 289 stable states (adds one biomass storage and sixteen barbed wire
+states). Diamond grit sandpaper uses the merged synchronous polishing SDK (#137).
+263 Create and 42 Additions unit tests and strict Clippy passed on cdea2d0c.
+The reduced-registration sandpaper scenario passed fresh polishing, saved input
+through restart and breakage on use 1024. Full-pack startup failed before world
+initialization; deployer runtime, biomass block fuel and exact barbed-wire
+movement slowdown remain unverified or incomplete.
+
 ### M2 preparation: New Age generator coil (logic only)
 
 - Source: New Age `1.2.0+mc1.21.1` NeoForge release, public 1.21.1 source `GeneratorCoilBlockEntity`, `RelativeBlockPos` and `ServerConfig` at `57f66eb`. The generator `tick()` bytecode was cross-checked using `javap -c -p` directly on the released jar, including the float multiplication before applying the double `suToEnergy` conversion.
