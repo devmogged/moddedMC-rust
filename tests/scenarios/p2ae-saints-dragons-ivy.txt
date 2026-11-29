@@ -18,14 +18,16 @@ await 30 Successfully filled|No blocks were filled
 cmd time set midnight
 cmd cindervane spawn 1025 224 1025
 await 15 cindervane: spawned
+cmd data merge entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] {NoAI:1b,Tags:["cindervane_probe"]}
+await 15 Modified entity data
+cmd tp @e[tag=cindervane_probe,limit=1] 1025.5 224 1025.5
+await 15 Teleported .* to 1025\.5, 224(?:\.0)?, 1025\.5
 cmd item replace entity tester hotbar.0 with saintsdragons:creative_dragon_tame_meal
 await 10 Replaced a slot on tester with \[Creative Dragon Taming Meal\]
 wait 0.5
 bot use-entity ravager 1025.5 224 1025.5 main
 await 10 Dragon tamed
 # Keep the tamed dragon from pushing the player or wandering into Ivy.
-cmd data merge entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] {NoAI:1b,Tags:["cindervane_probe"]}
-await 15 Modified entity data
 cmd tp @e[tag=cindervane_probe,limit=1] 1036.5 224 1025.5
 await 15 Teleported .* to 1036\.5, 224(?:\.0)?, 1025\.5
 cmd item replace entity tester hotbar.0 with saintsdragons:ivy_the_merchant_spawn_egg
@@ -77,16 +79,16 @@ await 15 \[bot\] dialog: (?=.*Ivy the Merchant)(?=.*saintsdragons:ivy/[0-9]+/0)
 bot click-match saintsdragons:ivy/ /0
 await 15 \[bot\] dialog: (?=.*Ivy the Merchant)(?=.*saintsdragons:ivy/[0-9]+/0)
 # known_greeting/return_prompt -> known_meeting_about_work/what_do_you_do
-bot click-match saintsdragons:ivy/ /1
+bot click-label What do you do out here?
 await 15 \[bot\] dialog: (?=.*Ivy the Merchant)(?=.*saintsdragons:ivy/[0-9]+/0)
 # known_meeting_about_work/what_do_you_do -> known_meeting_about_work/work_done
-bot click-match saintsdragons:ivy/ /3
+bot click-label That's all I need to know.
 await 15 \[bot\] dialog: (?=.*Ivy the Merchant)(?=.*saintsdragons:ivy/[0-9]+/0)
 # known_meeting_about_work/work_done -> known_greeting/return_prompt
 bot click-match saintsdragons:ivy/ /0
 await 15 \[bot\] dialog: (?=.*Ivy the Merchant)(?=.*saintsdragons:ivy/[0-9]+/0)
 # known_greeting/return_prompt -> known_meeting_about_dragon/dragon_knowledge
-bot click-match saintsdragons:ivy/ /1
+bot click-label You know a lot about dragons?
 await 15 \[bot\] dialog: (?=.*Ivy the Merchant)(?=.*saintsdragons:ivy/[0-9]+/0)
 # known_meeting_about_dragon/dragon_knowledge -> known_meeting_about_dragon/dragon_knowledge_opener_2
 bot click-match saintsdragons:ivy/ /0
@@ -137,7 +139,7 @@ await 15 \[bot\] dialog: (?=.*Ivy the Merchant)(?=.*saintsdragons:ivy/[0-9]+/0)
 bot click-match saintsdragons:ivy/ /0
 await 15 \[bot\] dialog: (?=.*Ivy the Merchant)(?=.*saintsdragons:ivy/[0-9]+/0)
 # known_greeting/return_prompt -> known_greeting/needs_help
-bot click-match saintsdragons:ivy/ /1
+bot click-label Anything I can help with?
 await 15 \[bot\] dialog: (?=.*Ivy the Merchant)(?=.*saintsdragons:ivy/[0-9]+/0)
 # known_greeting/needs_help -> quest_cindervane/cindervane_migration_1
 bot click-match saintsdragons:ivy/ /0
@@ -170,7 +172,7 @@ await 15 \[bot\] dialog: (?=.*Ivy the Merchant)(?=.*saintsdragons:ivy/[0-9]+/0)
 bot click-match saintsdragons:ivy/ /0
 await 15 \[bot\] dialog: (?=.*Ivy the Merchant)(?=.*saintsdragons:ivy/[0-9]+/0)
 # quest_cindervane/cindervane_taming_confirm -> quest_cindervane/cindervane_already_tamed_1
-bot click-match saintsdragons:ivy/ /1
+bot click-label I already tamed a Cindervane.
 await 15 \[bot\] dialog: (?=.*Ivy the Merchant)(?=.*saintsdragons:ivy/[0-9]+/0)
 # quest_cindervane/cindervane_already_tamed_1 -> quest_cindervane/cindervane_already_tamed_2
 bot click-match saintsdragons:ivy/ /0
@@ -179,7 +181,7 @@ await 15 \[bot\] dialog: (?=.*Ivy the Merchant)(?=.*saintsdragons:ivy/[0-9]+/0)
 bot click-match saintsdragons:ivy/ /0
 await 15 \[bot\] dialog: (?=.*Ivy the Merchant)(?=.*saintsdragons:ivy/[0-9]+/0)
 # quest_cindervane_complete/success_converge -> quest_cindervane_complete/what_now_router
-bot click-match saintsdragons:ivy/ /1
+bot click-label What now?
 await 15 \[bot\] dialog: (?=.*Ivy the Merchant)(?=.*saintsdragons:ivy/[0-9]+/0)
 # quest_cindervane_complete/what_now_router -> quest_cindervane_complete/what_now_basic
 bot click-match saintsdragons:ivy/ /0
@@ -228,7 +230,7 @@ await 15 \[bot\] dialog: (?=.*Ivy the Merchant)(?=.*saintsdragons:ivy/[0-9]+/0)
 # known_greeting/return_prompt -> known_greeting/plushie_prepared
 cmd tp @e[tag=ivy_probe,limit=1] 1027.5 224 1026.5
 await 15 Teleported .* to 1027\.5, 224(?:\.0)?, 1026\.5
-bot click-match saintsdragons:ivy/ /2
+bot click-label What do I do if you can't get to me?
 await 15 \[bot\] dialog: (?=.*Ivy the Merchant)(?=.*saintsdragons:ivy/[0-9]+/0)
 # known_greeting/plushie_prepared -> known_greeting/plushie_important
 cmd tp @e[tag=ivy_probe,limit=1] 1027.5 224 1026.5
