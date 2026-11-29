@@ -109,6 +109,7 @@ impl Config {
         Some(config)
     }
 
+    #[cfg(test)]
     pub fn enabled(&self) -> bool {
         self.refresh.enabled() || self.decay.enabled()
     }

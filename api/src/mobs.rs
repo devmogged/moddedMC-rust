@@ -820,15 +820,23 @@ impl Mobs {
                 Entity::borrowed(raw).is_some_and(filter)
             })
         }
-        let api = self.0.upto(std::mem::offset_of!(abi::MobsV1, step_controlled_projectile_hit))?;
+        let api = self.0.upto(std::mem::offset_of!(
+            abi::MobsV1,
+            step_controlled_projectile_hit
+        ))?;
         let mut out = abi::Vec3([0.0; 3]);
         let mut target = -1;
         let mut multiplier = 1.0;
         // SAFETY: size checked; all pointers are borrowed for this synchronous call.
         let result = unsafe {
             ((&raw const (*api).step_controlled_projectile_hit).read())(
-                projectile.raw(), abi::Vec3(velocity), (&raw const filter).cast(),
-                accept::<F>, &raw mut out, &raw mut target, &raw mut multiplier,
+                projectile.raw(),
+                abi::Vec3(velocity),
+                (&raw const filter).cast(),
+                accept::<F>,
+                &raw mut out,
+                &raw mut target,
+                &raw mut multiplier,
             )
         };
         match result {
@@ -946,7 +954,9 @@ impl Mobs {
 
     /// Whether the native movement tick collided with a block.
     pub fn movement_collided(self, mob: Entity<'_>) -> Option<bool> {
-        let api = self.0.upto(std::mem::offset_of!(abi::MobsV1, movement_collided))?;
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, movement_collided))?;
         // SAFETY: the entity is borrowed for this synchronous call.
         Some(unsafe { ((&raw const (*api).movement_collided).read())(mob.raw()) })
     }

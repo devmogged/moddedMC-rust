@@ -6,8 +6,8 @@ use crate::{
     InterfacePrefix, InterfaceUnavailable, RegistrationError, Registry, abi, require_interface,
 };
 
-pub mod create_fluid_pumps;
 pub mod create_bearings;
+pub mod create_fluid_pumps;
 pub mod create_kinetics;
 pub mod create_polishing;
 

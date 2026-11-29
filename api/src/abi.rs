@@ -899,7 +899,8 @@ pub struct BlockWorldV1 {
     pub monster_spawn_dark: unsafe extern "C" fn(world: WorldRef, pos: Pos) -> bool,
     /// Whether a loaded jukebox is actively playing in the inclusive position cube.
     /// Radius must be 0..=32; no chunks are loaded by the query.
-    pub playing_jukebox_nearby: unsafe extern "C" fn(world: WorldRef, center: Pos, radius: i32) -> bool,
+    pub playing_jukebox_nearby:
+        unsafe extern "C" fn(world: WorldRef, center: Pos, radius: i32) -> bool,
     /// Open or close a loaded door through its normal block behavior.
     pub set_door_open: unsafe extern "C" fn(world: WorldRef, pos: Pos, open: bool) -> bool,
 }
@@ -2426,7 +2427,13 @@ pub struct MobsV1 {
     pub movement_collided: unsafe extern "C" fn(EntityRef) -> bool,
     /// Controlled projectile sweep including the actual entity and region multiplier.
     pub step_controlled_projectile_hit: unsafe extern "C" fn(
-        EntityRef, Vec3, *const c_void, ProjectileFilter, *mut Vec3, *mut i32, *mut f32,
+        EntityRef,
+        Vec3,
+        *const c_void,
+        ProjectileFilter,
+        *mut Vec3,
+        *mut i32,
+        *mut f32,
     ) -> i32,
 }
 

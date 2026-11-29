@@ -610,7 +610,15 @@ impl ItemUse<'_> {
             creative: self.creative,
         };
         // SAFETY: the current callback owns all borrows for this synchronous call.
-        match unsafe { callback(self.world.raw(), self.raw_player, self.stack.raw, self.other_hand.raw, &context) } {
+        match unsafe {
+            callback(
+                self.world.raw(),
+                self.raw_player,
+                self.stack.raw,
+                self.other_hand.raw,
+                &context,
+            )
+        } {
             -1 => ItemUseResult::Handled,
             n if n > 0 && n <= i32::from(u16::MAX) => ItemUseResult::Start(n as u16),
             _ => ItemUseResult::Pass,
@@ -665,11 +673,11 @@ pub unsafe fn dispatch_item_use(
 ) -> i32 {
     guard("item use", 0, || {
         // SAFETY: the host borrows the context for this callback.
-        let (Some(&api), Some(world), Some(context)) = (
-            TABLE.get(),
-            World::borrowed(world),
-            unsafe { context.as_ref() },
-        ) else {
+        let (Some(&api), Some(world), Some(context)) =
+            (TABLE.get(), World::borrowed(world), unsafe {
+                context.as_ref()
+            })
+        else {
             return 0;
         };
         let phase = match context.phase {
