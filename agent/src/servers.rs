@@ -120,6 +120,8 @@ struct Managed {
     state: ServerState,
     running: Option<Running>,
     backlog: VecDeque<String>,
+    /// How many of the newest backlog lines the current process printed.
+    run_lines: usize,
     lines: broadcast::Sender<String>,
     exit_code: Option<i32>,
     start_error: Option<String>,
@@ -131,6 +133,7 @@ impl Managed {
             state: ServerState::Stopped,
             running: None,
             backlog: VecDeque::with_capacity(BACKLOG_LINES),
+            run_lines: 0,
             lines: broadcast::channel(1024).0,
             exit_code: None,
             start_error: None,
@@ -143,6 +146,7 @@ impl Managed {
             self.backlog.pop_front();
         }
         self.backlog.push_back(line.clone());
+        self.run_lines = (self.run_lines + 1).min(self.backlog.len());
         // No receivers is fine: nobody is watching the console.
         let _ = self.lines.send(line);
     }
@@ -558,6 +562,17 @@ impl Servers {
         Some(guard.backlog.iter().cloned().collect())
     }
 
+    /// The kept lines of the running process, oldest first; empty when nothing runs.
+    pub async fn run_backlog(&self, name: &str) -> Option<Vec<String>> {
+        let managed = self.existing(name).await?;
+        let guard = managed.lock().await;
+        if guard.running.is_none() {
+            return Some(Vec::new());
+        }
+        let skip = guard.backlog.len() - guard.run_lines;
+        Some(guard.backlog.iter().skip(skip).cloned().collect())
+    }
+
     pub async fn is_running(&self, name: &str) -> bool {
         match self.existing(name).await {
             Some(managed) => managed.lock().await.running.is_some(),
@@ -815,6 +830,7 @@ impl Servers {
         let (exit_tx, exit) = watch::channel(None);
         guard.state = ServerState::Starting;
         guard.exit_code = None;
+        guard.run_lines = 0;
         guard.running = Some(Running {
             pid,
             program,
