@@ -148,6 +148,22 @@ impl PumpState {
         usize::from(self.facing) * 64 + usize::from(self.connections)
     }
 
+    /// Exact state selector and corresponding flattened resource, in the same
+    /// face order as the released multipart model generator.
+    pub fn selector(self) -> String {
+        let faces = ["down", "up", "north", "south", "west", "east"];
+        let mut properties = format!("facing={}", faces[usize::from(self.facing)]);
+        for (i, face) in faces.iter().enumerate() {
+            use std::fmt::Write;
+            write!(properties, ",{face}={}", self.connections & (1 << i) != 0).unwrap();
+        }
+        format!("create_new_age:heat_pump[{properties}]")
+    }
+
+    pub fn model(self) -> String {
+        format!("create_new_age:block/heat_pump/native_{}", self.index())
+    }
+
     pub fn from_index(index: usize) -> Option<Self> {
         if index >= 384 {
             return None;
@@ -168,15 +184,33 @@ mod tests {
     use super::*;
     #[test]
     fn pump_state_space_is_complete() {
+        let mut selectors = std::collections::HashSet::new();
+        let mut models = std::collections::HashSet::new();
         for index in 0..384 {
             let state = PumpState::from_index(index).unwrap();
             assert_eq!(state.index(), index);
+            assert!(selectors.insert(state.selector()));
+            assert!(models.insert(state.model()));
+            let resource = format!(
+                "{}/resources/assets/create_new_age/models/block/heat_pump/native_{index}.json",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let model: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(resource).unwrap()).unwrap();
+            assert_eq!(
+                model["elements"].as_array().unwrap().len(),
+                2 + 3 * state.connections.count_ones() as usize
+            );
             assert_eq!(state.shape_mask(), state.connections | (1 << state.facing));
             for face in 0..6 {
                 assert_eq!(state.accepts(face), face != state.facing ^ 1);
             }
         }
         assert_eq!(PumpState::from_index(384), None);
+        assert_eq!(
+            PumpState::new(5, 1).unwrap().selector(),
+            "create_new_age:heat_pump[facing=east,down=true,up=false,north=false,south=false,west=false,east=false]"
+        );
         assert_eq!(PumpState::placed(0, false, 0), PumpState::new(1, 0));
         assert_eq!(PumpState::placed(0, true, 0), PumpState::new(0, 0));
         assert_eq!(PumpState::placed(6, false, 0), None);
