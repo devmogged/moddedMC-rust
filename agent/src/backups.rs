@@ -522,6 +522,18 @@ async fn owned_operation<T: Send + 'static>(
     tokio::spawn(operation).await.map_err(internal_error)?
 }
 
+/// Snapshots a stopped server before its content changes, as PRODUCT.md promises. A failed
+/// snapshot stops the change, so nothing is replaced without a way back.
+pub async fn before_change(app: &Arc<App>, name: &str) -> Result<(), (StatusCode, String)> {
+    if app.servers.is_running(name).await {
+        return Err((StatusCode::CONFLICT, format!("stop {name} first")));
+    }
+    let (app, owned) = (app.clone(), name.to_owned());
+    let snapshot = owned_operation(async move { back_up(&app, &owned, false).await }).await?;
+    info!("{name}: backup {} before changing its content", snapshot.id);
+    Ok(())
+}
+
 /// Takes a snapshot. A running server saves first and doesn't write while the files are read.
 async fn back_up(app: &App, name: &str, scheduled: bool) -> Result<Snapshot, (StatusCode, String)> {
     let _busy = Busy::claim(name)?;

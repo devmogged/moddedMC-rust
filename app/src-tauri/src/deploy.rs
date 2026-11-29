@@ -155,6 +155,8 @@ pub async fn deploy(
 
     let response = agent::http()
         .post(format!("http://{endpoint}/v1/servers/{server}/deploy"))
+        // The agent backs the server up before replacing its mods.
+        .timeout(agent::BACKUP_TIMEOUT)
         .json(&serde_json::json!({ "build": build.id }))
         .send()
         .await
@@ -210,7 +212,8 @@ pub async fn put_mod(
         .extend(["v1", "servers", server, "mods", file]);
     let response = agent::http()
         .put(url)
-        .timeout(Duration::from_secs(120))
+        // The agent backs the server up before adding the mod.
+        .timeout(agent::BACKUP_TIMEOUT)
         .body(bytes)
         .send()
         .await
