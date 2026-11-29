@@ -82,9 +82,18 @@ pub fn build(options: &Options) -> Result<(), String> {
     };
     let host = host_triple(&repo)?;
     let lock = lock_text(&pack, &mods, &repo, &options.profile);
-    // `.gitmodules` ignores changes inside the Pumpkin submodule, so ask it directly.
-    let engine_dirty =
-        git_dirty(&repo.join("engine")) || git_dirty(&repo.join("engine").join("pumpkin"));
+    // `.gitmodules` ignores changes inside the Pumpkin submodule, so ask it directly. Every mod
+    // also builds against the shared SDK and the workspace's lock and toolchain.
+    let inputs_dirty = git_dirty(&repo.join("engine").join("pumpkin"), ".")
+        || [
+            "engine",
+            "api",
+            "Cargo.toml",
+            "Cargo.lock",
+            "rust-toolchain.toml",
+        ]
+        .iter()
+        .any(|path| git_dirty(&repo, path));
 
     for name in &names {
         let triple = pack
@@ -100,9 +109,9 @@ pub fn build(options: &Options) -> Result<(), String> {
         let binary = out.join(format!("pack-{}{}", pack.pack.id, platform.exe_ext));
         let key = hex(&Sha256::digest(format!("{lock}\n{triple}").as_bytes()));
         let key_file = out.join(".build-key");
-        // A dirty engine tree can change the binary without changing the lock.
+        // Dirty shared inputs can change the output without changing the lock.
         if !options.force
-            && !engine_dirty
+            && !inputs_dirty
             && binary.exists()
             && mods
                 .iter()
@@ -113,6 +122,13 @@ pub fn build(options: &Options) -> Result<(), String> {
             continue;
         }
 
+        // Drop the key before touching any artifact, so a build that fails halfway is never
+        // taken for an up-to-date one.
+        if let Err(e) = fs::remove_file(&key_file)
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(format!("can't clear {}: {e}", key_file.display()));
+        }
         let started = Instant::now();
         let mods_dir = out.join("mods");
         if mods_dir.exists() {
@@ -203,8 +219,8 @@ fn git(dir: &Path, args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
-fn git_dirty(dir: &Path) -> bool {
-    git(dir, &["status", "--porcelain", "--", "."]).is_none_or(|s| !s.is_empty())
+fn git_dirty(repo: &Path, pathspec: &str) -> bool {
+    git(repo, &["status", "--porcelain", "--", pathspec]).is_none_or(|s| !s.is_empty())
 }
 
 fn lock_text(pack: &manifest::Pack, mods: &[Resolved], repo: &Path, profile: &str) -> String {
