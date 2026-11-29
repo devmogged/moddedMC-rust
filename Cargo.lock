@@ -356,6 +356,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "epic-knights"
+version = "0.1.0"
+dependencies = [
+ "fastnbt",
+ "moddedmc-api",
+]
+
+[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

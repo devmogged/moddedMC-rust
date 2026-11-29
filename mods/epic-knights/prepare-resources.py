@@ -1,0 +1,101 @@
+"""Prepare local datapack resources from the exact 26.3 Epic Knights release.
+
+The original mod is ARR; no original files are committed. Run with a local jar.
+"""
+
+import hashlib
+import json
+from pathlib import Path
+import re
+import sys
+from zipfile import ZipFile
+
+ROOT = Path(__file__).resolve().parent
+SHA1 = "aed63d2119d26ca6d6a7b8a77de033217a4cb3e1"
+
+
+def registered_ids():
+    catalog = (ROOT / "src/catalog.rs").read_text(encoding="utf-8")
+    armor = (ROOT / "src/armor_catalog.rs").read_text(encoding="utf-8")
+    def ids(start, end):
+        return re.findall(r'id:\s*"([^"]+)"', catalog.split(start, 1)[1].split(end, 1)[0])
+    tiers = ids("pub const TIERS", "pub struct Weapon")
+    weapons = ids("pub const WEAPONS", "pub const SPECIAL_WEAPONS")
+    shields = ids("pub const SHIELDS", "pub const CORRUPTED")
+    special = ids("pub const SPECIAL_WEAPONS", "pub struct Shield")
+    material = re.findall(r'\(\s*"([^"]+)"\s*,\s*"[^"]+"', catalog.split("pub const MATERIALS", 1)[1])
+    names = {f"{tier}_{kind}" for tier in tiers for kind in weapons + shields}
+    names.update(special + material + re.findall(r'id:\s*"([^"]+)"', armor))
+    names.update(["corruptedroundshield", "longbow", "heavy_crossbow"])
+    return {"magistuarmory:" + name for name in names}
+
+
+def strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, list):
+        for child in value:
+            yield from strings(child)
+    elif isinstance(value, dict):
+        for child in value.values():
+            yield from strings(child)
+
+
+def main(jar):
+    if hashlib.sha1(jar.read_bytes()).hexdigest() != SHA1:
+        raise SystemExit("Expected the exact NeoForge 26.3 Epic Knights 10.18 jar")
+    known = registered_ids()
+    output = ROOT / "resources"
+    resources = {}
+    with ZipFile(jar) as archive:
+        for entry in archive.namelist():
+            if not re.fullmatch(r"data/(?:magistuarmory|c|minecraft)/(?:recipe|loot_table|tags/item)/[a-z0-9_/]+\.json", entry):
+                continue
+            data = json.loads(archive.read(entry))
+            if "/tags/item/" in entry:
+                data["values"] = [
+                    value for value in data["values"]
+                    if not any(s.startswith("magistuarmory:") and s not in known for s in strings(value))
+                ]
+            elif "/recipe/" in entry:
+                if data.get("type") not in {"minecraft:crafting_shaped", "minecraft:crafting_shapeless", "minecraft:blasting", "minecraft:smelting"}:
+                    continue
+                if "neoforge:conditions" in data or "fabric:load_conditions" in data:
+                    continue
+                refs = [s for s in strings(data) if s.startswith("magistuarmory:")]
+                if any(s not in known for s in refs):
+                    continue
+            elif any(s.startswith("magistuarmory:") and s not in known for s in strings(data)):
+                continue
+            resources[entry] = data
+    # Forge conventional aliases are absent from a standalone vanilla-compatible server.
+    for tag, item in {
+        "ingots/iron": "iron_ingot", "ingots/gold": "gold_ingot",
+        "ingots/copper": "copper_ingot", "gems/diamond": "diamond",
+        "ingots/netherite": "netherite_ingot",
+    }.items():
+        resources.setdefault(f"data/c/tags/item/{tag}.json", {"replace": False, "values": ["minecraft:" + item]})
+    # Never emit recipes requiring conventional tags that this local pack does not provide.
+    tags = {
+        "#" + entry.split("/")[1] + ":" + entry.split("/tags/item/", 1)[1][:-5]
+        for entry, data in resources.items()
+        if "/tags/item/" in entry and data["values"]
+    }
+    for entry in list(resources):
+        if "/recipe/" in entry and any(
+            s.startswith(("#c:", "#magistuarmory:")) and s not in tags
+            for s in strings(resources[entry])
+        ):
+            del resources[entry]
+    for entry, data in resources.items():
+        dest = output / entry
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    for category in ("recipe", "loot_table", "tags/item"):
+        print(f"{category}: {sum('/' + category + '/' in name for name in resources)}")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        raise SystemExit("Usage: python prepare-resources.py <Epic Knights 10.18 NeoForge jar>")
+    main(Path(sys.argv[1]))
