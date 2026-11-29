@@ -89,7 +89,6 @@ pub(crate) fn convert(
         interaction::UseResult,
     };
     if context.item != crate::linked_controller::ID
-        || context.sneaking
         || !context.player.is_some_and(|p| p.may_build())
     {
         return None;
@@ -98,6 +97,18 @@ pub(crate) fn convert(
     let world = context.world;
     let pos = context.position;
     let current = crate::belt_tunnel::read(world, pos);
+    if context.sneaking {
+        return crate::states()
+            .and_then(|states| states.by_id.get(&current))
+            .filter(|entry| entry.block == ID)
+            .map(|_| {
+                if swap(world, pos, &mut context.stack) {
+                    UseResult::Success
+                } else {
+                    UseResult::Fail
+                }
+            });
+    }
     let description = content.describe_state(current)?;
     let (block, properties) = description.split_once('[')?;
     if block != "minecraft:lectern" && block != "lectern" {
@@ -164,6 +175,50 @@ pub(crate) fn controller(
     })
 }
 
+fn swap(
+    world: moddedmc_api::content::World<'_>,
+    pos: moddedmc_api::Pos,
+    stack: &mut moddedmc_api::interaction::Stack<'_>,
+) -> bool {
+    let Some(held) = stack
+        .read()
+        .and_then(|bytes| fastnbt::from_bytes::<fastnbt::Value>(&bytes).ok())
+    else {
+        return false;
+    };
+    if crate::processing_recipes::item_id(&held) != Some(crate::linked_controller::ID)
+        || crate::belt_inventory::count(&held) != 1
+    {
+        return false;
+    }
+    let Some(old) = controller(world, pos) else {
+        return false;
+    };
+    let Ok(old_bytes) = fastnbt::to_bytes(&old) else {
+        return false;
+    };
+    let Ok(new_data) = fastnbt::to_bytes(&std::collections::HashMap::from([(
+        "Controller".to_owned(),
+        held,
+    )])) else {
+        return false;
+    };
+    let Some(before) = world.entity_snapshot(pos) else {
+        return false;
+    };
+    if !world.compare_entity(pos, &before, &new_data) {
+        return false;
+    }
+    if !stack.write(&old_bytes) {
+        if let Some(after) = world.entity_snapshot(pos) {
+            world.compare_entity(pos, &after, &before.nbt);
+        }
+        return false;
+    }
+    crate::linked_controller::remove_lectern(world, pos);
+    true
+}
+
 pub(crate) fn use_block(
     context: &mut moddedmc_api::interaction::UseBlock<'_>,
 ) -> Option<moddedmc_api::interaction::BlockUseResult> {
@@ -191,30 +246,13 @@ pub(crate) fn use_block(
             .and_then(|bytes| fastnbt::from_bytes::<fastnbt::Value>(&bytes).ok())
             && crate::processing_recipes::item_id(&held) == Some(crate::linked_controller::ID)
         {
-            let Some(old) = controller(context.world, context.position) else {
-                return Some(BlockUseResult::Fail);
-            };
-            let Ok(old_bytes) = fastnbt::to_bytes(&old) else {
-                return Some(BlockUseResult::Fail);
-            };
-            let Ok(new_data) = fastnbt::to_bytes(&std::collections::HashMap::from([(
-                "Controller".to_owned(),
-                crate::belt_inventory::with_count(&held, 1),
-            )])) else {
-                return Some(BlockUseResult::Fail);
-            };
-            let Some(previous_data) = context.world.entity(context.position) else {
-                return Some(BlockUseResult::Fail);
-            };
-            if !context.world.set_entity(context.position, &new_data) {
-                return Some(BlockUseResult::Fail);
-            }
-            if !context.stack.write(&old_bytes) {
-                context.world.set_entity(context.position, &previous_data);
-                return Some(BlockUseResult::Fail);
-            }
-            crate::linked_controller::remove_lectern(context.world, context.position);
-            return Some(BlockUseResult::Success);
+            return Some(
+                if swap(context.world, context.position, &mut context.stack) {
+                    BlockUseResult::Success
+                } else {
+                    BlockUseResult::Fail
+                },
+            );
         }
         let next = content.state(&format!(
             "minecraft:lectern[{}]",
