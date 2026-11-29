@@ -1,9 +1,14 @@
 package dev.moddedmc.companion.rig;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.CameraType;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /** Released rider camera distances and dive wobble, driven by the mounted rig. */
 public final class DragonCamera {
@@ -23,18 +28,44 @@ public final class DragonCamera {
         };
     }
 
-    public record Frame(float zoom, float height, float lateral, float pitch,
+    public record Frame(float zoom, float height, float lateral, float forward, float pitch,
                         float wobbleYaw, float wobblePitch, float wobbleRoll) {
-        public static final Frame NONE = new Frame(-1, 0, 0, 0, 0, 0, 0);
+        public static final Frame NONE = new Frame(-1, 0, 0, 0, 0, 0, 0, 0);
+    }
+
+    private static CameraType previousPerspective;
+    private static boolean beaming(RiderSeats.CameraRig rig) {
+        return rig != null && rig.species().equals("raevyx")
+                && rig.clip().endsWith(".lightning_beaming");
+    }
+
+    public static void register() {
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            var player = client.player;
+            boolean beam = player != null && beaming(RiderSeats.cameraRig(player.getVehicle(), player));
+            if (beam && previousPerspective == null) {
+                previousPerspective = client.options.getCameraType();
+                client.options.setCameraType(CameraType.FIRST_PERSON);
+            } else if (!beam) restorePerspective(client);
+        });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> restorePerspective(client));
+    }
+
+    private static void restorePerspective(Minecraft client) {
+        if (previousPerspective != null) {
+            client.options.setCameraType(previousPerspective);
+            previousPerspective = null;
+        }
     }
 
     private Entity active;
     private long lastFrame;
     private float zoom, height, lateral, pitch;
+    private float leanX, leanY, leanZ, tilt, beamForward, beamUp;
 
     public Frame update(Entity rider, float partial, boolean detached) {
         Entity mount = rider == null ? null : rider.getVehicle();
-        var rig = RiderSeats.cameraRig(mount, rider);
+        var rig = RiderSeats.cameraRig(mount, rider, partial);
         Profile profile = rig == null ? null : profile(rig.species());
         if (profile == null) {
             active = null;
@@ -55,11 +86,19 @@ public final class DragonCamera {
             zoom = profile.ground();
             height = profile.groundHeight();
             lateral = pitch = 0;
+            leanX = leanY = leanZ = tilt = beamForward = beamUp = 0;
             lastFrame = 0;
         }
         long now = System.nanoTime();
         double frames = lastFrame == 0 ? 1 : Math.clamp((now - lastFrame) / (1e9 / 60), 0, 4);
         lastFrame = now;
+        if (beaming(rig)) {
+            leanX = leanY = leanZ = tilt = 0;
+            beamForward += (7.5f - beamForward) * .2f;
+            beamUp += (2f - beamUp) * .2f;
+            return new Frame(-1, beamUp, 0, beamForward, 0, 0, 0, 0);
+        }
+        beamForward = beamUp = 0;
         float targetZoom = airOrWater ? profile.air() : profile.ground();
         if (rig.species().equals("ignivorus") && rig.clip().contains(".skyfall")) targetZoom = Math.max(targetZoom, 40);
         double targetLateral = airOrWater
@@ -85,7 +124,27 @@ public final class DragonCamera {
             pitchWobble = (Mth.sin(fast + 2.1f) * .65f + Mth.sin(flutter + .3f) * .35f) * .38f * intensity;
             rollWobble = Mth.sin(fast + .8f) * .85f * intensity;
         }
-        return new Frame(detached ? zoom : -1, detached ? height : 0, detached ? lateral : 0,
+        // The released first-person view banks about the rider's view axis, not the
+        // mount's yaw axis. Lean is smoothed independently from third-person zoom.
+        if (!detached && flying && rig.up() != null) {
+            var look = new Quaternionf().rotationYXZ(
+                    -rider.getViewYRot(partial) * Mth.DEG_TO_RAD,
+                    rider.getViewXRot(partial) * Mth.DEG_TO_RAD, 0);
+            var seatUp = new Vector3f((float)rig.up().x, (float)rig.up().y, (float)rig.up().z);
+            float x = seatUp.dot(look.transform(new Vector3f(1, 0, 0)));
+            float y = seatUp.dot(look.transform(new Vector3f(0, 1, 0)));
+            float roll = x*x + y*y < 1e-6f ? 0 : (float)Math.toDegrees(Math.atan2(-x, y));
+            float yawSpeed = Mth.wrapDegrees(mount.getYRot() - mount.yRotO);
+            float mountPitch = Mth.lerp(partial, mount.xRotO, mount.getXRot());
+            double rollLean = Math.sin(Math.toRadians(-roll)) * .25 * Math.min(Math.abs(roll)/45, 1);
+            leanX = approach(leanX, (float)Math.clamp(rollLean - yawSpeed*.25, -1, 1), .03, frames);
+            leanY = approach(leanY, (float)(Math.sin(Math.toRadians(mountPitch))*-.2), .03, frames);
+            leanZ = approach(leanZ, (float)(Math.sin(Math.toRadians(mountPitch))*.3), .03, frames);
+            tilt = approach(tilt, Math.clamp(yawSpeed*2, -12, 12), .03, frames);
+            return new Frame(-1, leanY, leanX, leanZ, 0, yawWobble, pitchWobble, roll + tilt + rollWobble);
+        }
+        leanX = leanY = leanZ = tilt = 0;
+        return new Frame(detached ? zoom : -1, detached ? height : 0, detached ? lateral : 0, 0,
                 detached ? pitch : 0, yawWobble, pitchWobble, rollWobble);
     }
 

@@ -4,14 +4,17 @@ import java.lang.ref.WeakReference;
 import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Display.ItemDisplay;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
 
 /** Client-only seat positions; no dependency on GeckoLib for the passenger hooks. */
 public final class RiderSeats {
     private static final Map<Entity, Sample> SAMPLES = new WeakHashMap<>();
+    private static final Map<EntityRenderState, Quaternionf> RIDER_TILTS = new WeakHashMap<>();
 
     private RiderSeats() {}
 
@@ -21,6 +24,7 @@ public final class RiderSeats {
 
     static synchronized void clear() {
         SAMPLES.clear();
+        RIDER_TILTS.clear();
     }
 
     static Anchor anchor(Entity mount, float delta, Vec3 world, int maxAge) {
@@ -46,9 +50,13 @@ public final class RiderSeats {
         return position(mount, rider, delta, rider.getEyeHeight());
     }
 
-    public record CameraRig(String species, String clip, double bank) {}
+    public record CameraRig(String species, String clip, double bank, Vec3 up) {}
 
     public static synchronized CameraRig cameraRig(Entity mount, Entity rider) {
+        return cameraRig(mount, rider, 1);
+    }
+
+    public static synchronized CameraRig cameraRig(Entity mount, Entity rider, float delta) {
         if (mount == null || rider.getVehicle() != mount) return null;
         var sample = SAMPLES.get(mount);
         if (sample == null || sample.mount().get() != mount) return null;
@@ -67,8 +75,25 @@ public final class RiderSeats {
                 ? Math.toDegrees(Math.atan2(-anchor.up().x, anchor.up().y)) : 0;
         String path = model.getPath();
         if (!path.endsWith("_display")) return null;
+        Vec3 up = anchor != null && fresh(anchor.tick(), mount.tickCount, anchor.maxAge())
+                ? toWorld(anchor.up(), Mth.rotLerp(delta, mount.yRotO, mount.getYRot())) : null;
         return new CameraRig(path.substring(0, path.length() - "_display".length()),
-                tag.getStringOr("moddedmc:rig_clip", ""), bank);
+                tag.getStringOr("moddedmc:rig_clip", ""), bank, up);
+    }
+
+    /** Pitch and roll follow the sampled seat, while vanilla retains the rider's yaw. */
+    public static synchronized void updateRiderTilt(Entity rider, EntityRenderState state, float delta) {
+        RIDER_TILTS.remove(state);
+        var rig = cameraRig(rider.getVehicle(), rider, delta);
+        if (rig == null || rig.up() == null) return;
+        Vec3 up = rig.up().normalize();
+        if (up.lengthSqr() < .9) return;
+        RIDER_TILTS.put(state, new Quaternionf().rotationTo(0, 1, 0,
+                (float)up.x, (float)up.y, (float)up.z));
+    }
+
+    public static synchronized Quaternionf riderTilt(EntityRenderState state) {
+        return RIDER_TILTS.get(state);
     }
 
     private static Vec3 position(Entity mount, Entity rider, float delta, float eyeHeight) {

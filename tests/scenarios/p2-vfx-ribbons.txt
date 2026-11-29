@@ -57,11 +57,17 @@ await 5 The game is running normally
 # Nulljaw cloak while mounted, dismount, and observe the visible model return.
 # Check projectile orientation, animation, cleanup and absence of paper sprites.
 # Raevyx: observe five scrolling beam layers with faded seams from the side;
+# two flashing procedural strands, shrinking stars facing the camera and animated
+# zaps should move along the same segment without restarting every display refresh.
 # control a mounted Raevyx in first person and check the narrower near-clipped ribbon.
+# Start the beam from rear and front third person; verify automatic first person,
+# forward/up shift, restoration on beam end, dismount and disconnect.
 # Watch a wild or another player's Raevyx move its head during the beam: the visual
 # origin should follow beamBone, without shifting the authoritative hit endpoint.
 # Mount and change perspectives during a banking animation: the view should start
 # at the animated seat's eye, then clip against nearby walls in third person.
+# Look along and across the dragon's flight direction: first-person roll follows
+# the seat, and observers see the rider pitch and roll with it. Dismount to clear.
 # Observe Atroxiia quake/precise strike, Ignivorus roar/Skyfall, Raevyx roar/storm/dive,
 # Stegonaut slam, Varasuchus phase shift and Volitans roar/slam from near and far.
 # Check camera shake stops after the ability, changes with distance and disappears
