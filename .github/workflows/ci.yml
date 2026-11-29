@@ -1,0 +1,26 @@
+name: CI
+
+# The root workspace only: the mod ABI and SDK (api/), the mods, the Fabric runtime and the host app.
+# The server (engine/pumpkin) needs Mojang's server jar, so engine changes are checked locally.
+# Same steps as the local merge gate, scripts/check.ps1. Standard runners are free on public repos.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+      # rustup installs the pinned toolchain from rust-toolchain.toml on first use.
+      - run: pwsh -NoProfile -File scripts/check.ps1
