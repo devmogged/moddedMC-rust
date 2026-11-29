@@ -29,6 +29,7 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
+mod addon_bearings;
 mod addon_kinetics;
 mod addon_pumps;
 mod analog_lever;
@@ -38,7 +39,6 @@ mod attribute_filter;
 mod basin;
 pub mod basin_inventory;
 mod bearing;
-mod addon_bearings;
 mod belt;
 mod belt_casing;
 mod belt_inventory;
