@@ -1,0 +1,35 @@
+# Gazelle release stats and herd-wide speed change following accepted damage.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+wait 3
+cmd fill 1009 104 1009 1041 104 1041 minecraft:grass_block
+cmd fill 1009 105 1009 1041 110 1041 minecraft:air
+cmd alexsmobs gazelle 1025 105 1027
+cmd alexsmobs gazelle 1027 105 1027
+wait 1
+cmd tag @e[type=minecraft:sheep,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}},sort=nearest,limit=1] add gazelle_hit
+cmd tag @e[type=minecraft:sheep,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}},tag=!gazelle_hit,limit=1] add gazelle_herd
+cmd attribute @e[tag=gazelle_hit,limit=1] minecraft:max_health base get
+wait 0.5
+expect is 8
+cmd attribute @e[tag=gazelle_herd,limit=1] minecraft:movement_speed base get
+wait 0.5
+expect is 0.25
+cmd damage @e[tag=gazelle_hit,limit=1] 1 minecraft:mob_attack by tester
+wait 0.5
+cmd attribute @e[tag=gazelle_herd,limit=1] minecraft:movement_speed base get
+wait 0.5
+expect is 0.475
+wait 14
+cmd attribute @e[tag=gazelle_herd,limit=1] minecraft:movement_speed base get
+wait 0.5
+expect is 0.25
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
