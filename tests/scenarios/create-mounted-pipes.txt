@@ -1,0 +1,89 @@
+# -Seed 20261126
+# Rotate three glued pipe variants, restart while mounted, then pump through the restored line.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 10 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2691.5 281 2692.5 180 0
+await-cmd 20 ^Test passed && execute if loaded 2687 279 2683 if loaded 2695 287 2694
+cmd fill 2687 280 2683 2695 286 2694 minecraft:air
+cmd fill 2687 280 2683 2695 280 2694 minecraft:stone
+cmd setblock 2690 279 2690 create:creative_motor[facing=up]
+await-cmd 6 Speed=16 && kinetics 2690 279 2690
+cmd kinetics 2690 279 2690 0
+cmd setblock 2690 280 2690 create:mechanical_bearing[facing=up]
+cmd setblock 2690 281 2690 minecraft:stone
+cmd setblock 2691 281 2690 create:fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true,waterlogged=true]
+cmd item replace entity tester weapon.mainhand with create:wooden_bracket
+await 6 Replaced a slot on tester with \[Wooden Bracket\]
+bot use 2691 281 2690 up
+await-cmd 6 block data: "true"$ && data get block 2691 281 2690 Bracket.Properties.axis_along_first
+cmd setblock 2692 281 2690 create:glass_fluid_pipe[axis=x,waterlogged=false]
+cmd setblock 2693 281 2690 create:encased_fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true]
+cmd setblock 2694 281 2690 minecraft:stone
+await-cmd 6 create:glass_fluid_pipe\[axis=x,alt=false,waterlogged=false\] at 2692 281 2690 && fluidpipe 2692 281 2690
+cmd item replace entity tester weapon.mainhand with create:super_glue
+await 6 Replaced a slot on tester with \[Super Glue\]
+bot use 2690 281 2690 south
+wait 0.4
+bot use 2694 281 2690 south
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2692.5,y=281,z=2690.5,distance=..0.25]
+cmd kinetics 2690 279 2690 1
+await-cmd 8 ^Test passed$ && execute unless block 2690 281 2690 minecraft:stone if block 2691 281 2690 minecraft:water[level=0] unless block 2692 281 2690 create:glass_fluid_pipe unless block 2693 281 2690 create:encased_fluid_pipe
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2691.5,y=281.5,z=2690.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bracket/pipe/ground_wooden"}}}]
+await-cmd 6 ^Test passed && execute unless entity @e[type=minecraft:item,x=2691.5,y=281.5,z=2690.5,distance=..6,nbt={Item:{id:"create:wooden_bracket"}}]
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2691.5,y=281.5,z=2690.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bracket/pipe/ground_wooden"}}}]
+cmd fill 2687 281 2683 2695 286 2694 minecraft:air replace minecraft:water
+cmd kinetics 2690 279 2690 15
+await-cmd 8 block data: [5-8][0-9](?:\.[0-9]+)?f$ && data get block 2690 280 2690 Bearing.Angle
+cmd kinetics 2690 279 2690 0
+await-cmd 8 create:fluid_pipe\[down=false,up=false,north=true,south=true,west=false,east=false,waterlogged=false\] at 2690 281 2689 && fluidpipe 2690 281 2689
+await-cmd 6 create:glass_fluid_pipe\[axis=z,alt=false,waterlogged=false\] at 2690 281 2688 && fluidpipe 2690 281 2688
+await-cmd 6 create:encased_fluid_pipe\[down=false,up=false,north=true,south=true,west=false,east=false\] at 2690 281 2687 && fluidpipe 2690 281 2687
+await-cmd 6 block data: "create:wooden_bracket"$ && data get block 2690 281 2689 Bracket.Name
+await-cmd 6 block data: "false"$ && data get block 2690 281 2689 Bracket.Properties.axis_along_first
+await-cmd 6 ^Test passed && execute unless entity @e[type=minecraft:item,x=2691.5,y=281.5,z=2690.5,distance=..6,nbt={Item:{id:"create:wooden_bracket"}}]
+
+# The restored line transfers one bucket through all three pipe variants.
+cmd setblock 2690 281 2690 create:fluid_tank
+cmd setblock 2690 281 2685 create:fluid_tank
+cmd tp tester 2691.5 281 2691.5 180 0
+await 6 \[bot\] teleported to .*2691\.5.*2691\.5
+cmd item replace entity tester weapon.mainhand with minecraft:water_bucket
+await 6 Replaced a slot on tester with \[Water Bucket\]
+bot use 2690 281 2690 east
+await-cmd 6 Tank\(minecraft:water 1000/8000 mB\) && fluidpipe 2690 281 2690
+cmd setblock 2690 281 2686 create:mechanical_pump[facing=north,waterlogged=false]
+cmd setblock 2691 281 2686 create:cogwheel[axis=z,waterlogged=false]
+cmd setblock 2691 281 2685 create:creative_motor[facing=south]
+await-cmd 6 Speed=16 && kinetics 2691 281 2685
+cmd kinetics 2691 281 2685 64
+await-cmd 12 Tank\(minecraft:water 1000/8000 mB\) at 2690 281 2685 && fluidpipe 2690 281 2685
+await-cmd 6 Tank\(empty 0/8000 mB\) at 2690 281 2690 && fluidpipe 2690 281 2690
+
+# A dry glass pipe landing in a source takes on the destination's water.
+cmd setblock 2694 279 2693 create:creative_motor[facing=up]
+await-cmd 6 Speed=16 && kinetics 2694 279 2693
+cmd kinetics 2694 279 2693 0
+cmd setblock 2694 280 2693 create:mechanical_bearing[facing=up]
+cmd setblock 2694 281 2693 create:glass_fluid_pipe[axis=y,waterlogged=false]
+cmd setblock 2693 281 2693 minecraft:stone
+cmd setblock 2695 281 2693 minecraft:stone
+cmd setblock 2694 281 2692 minecraft:stone
+cmd setblock 2694 281 2694 minecraft:stone
+cmd kinetics 2694 279 2693 1
+await-cmd 8 ^Test passed && execute if block 2694 281 2693 minecraft:air
+cmd setblock 2694 281 2693 minecraft:water[level=0]
+await-cmd 6 ^Test passed && execute if block 2694 281 2693 minecraft:water[level=0]
+cmd kinetics 2694 279 2693 0
+await-cmd 8 create:glass_fluid_pipe\[axis=y,alt=false,waterlogged=true\] at 2694 281 2693 && fluidpipe 2694 281 2693
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

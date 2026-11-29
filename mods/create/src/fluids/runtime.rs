@@ -511,7 +511,10 @@ fn pump_facing(look: u8, sneak: bool, connected: OpenFaces) -> u8 {
 /// Content V1 does not identify the triggering face; unlike Java updateShape,
 /// we must check all six faces (ignore=None).
 pub fn event(world: World<'_>, event: &ContentEvent) {
-    if event.reason != content::NEIGHBOR_CHANGED {
+    if !matches!(
+        event.reason,
+        content::NEIGHBOR_CHANGED | content::MOVED_STATE_CHANGED
+    ) {
         return;
     }
     refresh_pipe(world, event.position, event.state);

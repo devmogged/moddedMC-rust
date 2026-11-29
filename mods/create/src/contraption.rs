@@ -26,7 +26,10 @@ use crate::{
     display_model::ModelDisplay,
     door_control::DoorControl,
     drill::{self, BlockBreakingMovementBehaviour},
-    fluids::{mounted_tank, tank_runtime},
+    fluids::{
+        blocks::{ENCASED_PIPE, GLASS_PIPE, PIPE},
+        mounted_tank, tank_runtime,
+    },
     glue::{self, GlueBox, GlueScan},
     harvester,
     kinetics::{FACES, Kind, Kinetics, Part, face_axis, offset, packed, positive},
@@ -195,6 +198,9 @@ impl BlockMovementChecks {
                     | plough::ID
                     | controls::ID
                     | tank_runtime::ID
+                    | PIPE
+                    | GLASS_PIPE
+                    | ENCASED_PIPE
             )
         {
             return Some(BlockMovement::Movable(entry));
@@ -730,6 +736,7 @@ impl Blocks {
             } else if entry.name == tank_runtime::ID {
                 block.nbt = Some(mounted_tank::capture(world, position, anchor)?);
             } else if entry.has_storage()
+                || matches!(entry.name.as_str(), PIPE | GLASS_PIPE | ENCASED_PIPE)
                 || entry.name == saw::ID
                 || chassis::is_chassis(&entry.name)
                 || bogey::is_bogey(&entry.name)
@@ -941,7 +948,10 @@ impl Blocks {
                         flags |= content::UPDATE_KNOWN_SHAPE;
                         tilted_doors.push(position);
                     }
-                } else if entry.name == saw::ID {
+                } else if matches!(
+                    entry.name.as_str(),
+                    saw::ID | PIPE | GLASS_PIPE | ENCASED_PIPE
+                ) {
                     flags |= content::UPDATE_MOVED;
                 }
                 if entry.name.ends_with("_stairs")
@@ -1842,7 +1852,7 @@ impl PaletteEntry {
     fn can_waterlog_on_placement(&self) -> bool {
         matches!(
             self.name.as_str(),
-            BELT | drill::ID | harvester::ID | plough::ID | controls::ID
+            BELT | drill::ID | harvester::ID | plough::ID | controls::ID | PIPE | GLASS_PIPE
         ) || seat::is_seat(&self.name)
             || bogey::is_bogey(&self.name)
             || decor::is_palette_partial(&self.name)
@@ -2110,10 +2120,7 @@ impl StructureTransform {
         if let Some(cog) = crate::encased_cogwheel::transform(entry, self) {
             return cog;
         }
-        if matches!(
-            entry.name.as_str(),
-            "create:fluid_pipe" | "create:encased_fluid_pipe"
-        ) {
+        if matches!(entry.name.as_str(), PIPE | ENCASED_PIPE) {
             for (face, direction) in DIRECTIONS.into_iter().enumerate() {
                 if let Some(open) = entry.properties.get(direction) {
                     let target = DIRECTIONS[usize::from(self.rotate_face(face as u8))];

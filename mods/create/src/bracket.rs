@@ -457,7 +457,8 @@ pub(crate) fn moved_nbt(
     nbt: &HashMap<String, Value>,
     transform: StructureTransform,
 ) -> fastnbt::error::Result<Vec<u8>> {
-    if name != "create:glass_fluid_pipe"
+    // StraightPipeBlockEntity has no transform hook, unlike FluidPipeBlockEntity.
+    if name != crate::fluids::blocks::GLASS_PIPE
         && transform.quarter_turns() != 0
         && let Some(mut bracket) = Attachment::saved(nbt)
     {

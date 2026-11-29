@@ -6,9 +6,9 @@ use moddedmc_api::{
     content::{Block, Content, Place, ShapeBox, State},
 };
 
-const PIPE: &str = "create:fluid_pipe";
-const ENCASED_PIPE: &str = "create:encased_fluid_pipe";
-const GLASS_PIPE: &str = "create:glass_fluid_pipe";
+pub(crate) const PIPE: &str = "create:fluid_pipe";
+pub(crate) const ENCASED_PIPE: &str = "create:encased_fluid_pipe";
+pub(crate) const GLASS_PIPE: &str = "create:glass_fluid_pipe";
 const PUMP: &str = "create:mechanical_pump";
 
 const IDENTITY: [f32; 4] = [0.0, 0.0, 0.0, 1.0];

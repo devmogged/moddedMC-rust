@@ -23,6 +23,12 @@ its runtime mechanic or an optional mod to run.
 
 Stone slabs, stairs and walls move on contraptions and retain their stock-client models. Stair corners and wall arms update against their new neighbors on disassembly.
 
+Regular, glass and encased fluid pipes can move together on a contraption. Bearings restore
+their rotated openings and captured brackets after restart. Regular and glass pipes leave
+source water behind and take on water at the destination. The restored line passed a
+tank-to-tank transfer. Regular and encased pipes still use simplified block models. Their
+multipart geometry and neighbor-dependent fittings need rendering work.
+
 The 56 walls add 18,144 complete block states. A fresh Create-only world reaches runtime state 60,805, leaving 4,730 IDs in the current 16-bit range. In two matched 4,096-wall placement runs, the wall overlays used 417–423 MiB server RSS and sent 1.124–1.126 MB of captured payload per bot. The stock walls used 387–395 MiB and sent 42–50 KB. The stock-client frame and seam checks are in [CLIENT-CHECKS.md](../CLIENT-CHECKS.md).
 
 The 18 pane families add 576 states, bringing the Create-only runtime maximum to 61,381.

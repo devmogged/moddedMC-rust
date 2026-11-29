@@ -328,6 +328,11 @@ Pending until the combined server can start: compare released models/orientation
 - Use a Wrench on the end of a straight Fluid Pipe and expect it to stay copper. Use the Wrench on the side and expect a glass pipe along the same axis. Wrench it again and expect the original pipe. Repeat underwater and expect the pipe to stay waterlogged through both conversions.
 - Wrench an elbow off-center on its top face and expect the glass pipe to follow the axis nearest the hit. Apply a Copper Casing to regular and glass pipes while pumping water between tanks. Expect the new casing appearance, the held casing to remain in the hotbar, and the water to reach the receiving tank. Restart and wrench the casing off. Expect the connections and the tank contents to hold. [Scenario](../tests/scenarios/create-pipe-wrench.txt)
 
+## Create mounted fluid pipes
+
+- Glue a line of regular, glass and encased pipes to an upward Mechanical Bearing. Apply a bracket to the regular pipe and waterlog it. Start the bearing and expect the bracket to move with the pipe while the source water stays behind. Restart while it turns. Expect the glass window and bracket to return with the assembly. Check for stray bracket drops.
+- Stop near a quarter turn. Expect the line and the regular pipe's bracket to land on the new axis. Stop a dry glass pipe in a water source and expect it to waterlog. Pump one bucket of water through the landed line and expect the input tank to empty and the output tank to gain one bucket. The bot verified these states and amounts. Regular and encased pipe models still use simplified geometry. [Scenario](../tests/scenarios/create-mounted-pipes.txt)
+
 ## Create Encased Cogwheels
 
 - Apply Andesite and Brass Casings to both sizes of cogwheel. Expect the casing plates to sit still while the gear and exposed shaft ends spin. Wrench an exposed end closed and expect that shaft to disappear and stop driving its neighbor while an adjacent meshed cog keeps turning.
