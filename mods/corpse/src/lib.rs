@@ -33,6 +33,8 @@ use rules::Lifetime;
 use settings::{now_millis, settings};
 
 const NEVER_EMPTY: u32 = u32::MAX;
+/// History is trimmed past this, leaving room in the saved-data key for the new death itself.
+const ARCHIVE_BUDGET: usize = moddedmc_api::abi::MAX_SAVED_DATA_BYTES / 4 * 3;
 
 #[derive(Clone, Copy)]
 struct Interfaces {
@@ -207,6 +209,12 @@ fn capture(mut death: Death<'_>) {
         let grave = Grave::new(id, dimension, &death, profile);
         for old in &mut current.deaths {
             old.prune_history(grave.created_at);
+        }
+        let dropped = current.compact(grave.created_at, ARCHIVE_BUDGET);
+        if dropped > 0 {
+            moddedmc_api::warn(&format!(
+                "Corpse: forgot the {dropped} oldest death history entries to keep room for new corpses."
+            ));
         }
         current.next_id = id;
         current.deaths.push(grave.clone());
