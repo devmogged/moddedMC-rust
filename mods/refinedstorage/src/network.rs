@@ -17,8 +17,6 @@ pub enum Role {
     CraftingGrid,
     PatternGrid,
     Autocrafter,
-    Crafter,
-    CrafterManager,
     External,
     Importer,
     Exporter,
@@ -46,12 +44,7 @@ pub struct Network {
     pub drives: Vec<Pos>,
     pub storage_blocks: Vec<Pos>,
     pub external: Vec<(Pos, u8)>,
-    pub importers: Vec<(Pos, u8)>,
-    pub exporters: Vec<(Pos, u8)>,
     pub transmitters: Vec<Pos>,
-    pub autocrafters: Vec<Pos>,
-    pub crafters: Vec<(Pos, u8)>,
-    pub crafter_managers: Vec<Pos>,
 }
 
 pub fn neighbor(pos: Pos, face: u8) -> Option<Pos> {
@@ -91,10 +84,8 @@ pub fn discover(
         if nodes.len() > LIMIT {
             return Err(Error::TooLarge);
         }
-        if node.role == Role::Controller {
-            if controller.replace(pos).is_some() {
-                return Err(Error::MultipleControllers);
-            }
+        if node.role == Role::Controller && controller.replace(pos).is_some() {
+            return Err(Error::MultipleControllers);
         }
         for face in 0..6 {
             let Some(adjacent) = neighbor(pos, face) else {
@@ -111,24 +102,14 @@ pub fn discover(
     let mut drives = Vec::new();
     let mut storage_blocks = Vec::new();
     let mut external = Vec::new();
-    let mut importers = Vec::new();
-    let mut exporters = Vec::new();
     let mut transmitters = Vec::new();
-    let mut autocrafters = Vec::new();
-    let mut crafters = Vec::new();
-    let mut crafter_managers = Vec::new();
     for pos in positions {
         let node = nodes[&pos];
         match node.role {
             Role::Drive => drives.push(pos),
             Role::Storage => storage_blocks.push(pos),
             Role::External => external.push((pos, node.face)),
-            Role::Importer => importers.push((pos, node.face)),
-            Role::Exporter => exporters.push((pos, node.face)),
             Role::Wireless => transmitters.push(pos),
-            Role::Autocrafter => autocrafters.push(pos),
-            Role::Crafter => crafters.push((pos, node.face)),
-            Role::CrafterManager => crafter_managers.push(pos),
             _ => {}
         }
     }
@@ -138,12 +119,7 @@ pub fn discover(
         drives,
         storage_blocks,
         external,
-        importers,
-        exporters,
         transmitters,
-        autocrafters,
-        crafters,
-        crafter_managers,
     })
 }
 
@@ -203,18 +179,5 @@ mod tests {
         assert_eq!(neighbor(p(1, 2), 0).unwrap().y, 79);
         assert_eq!(neighbor(p(1, 2), 5), Some(p(2, 2)));
         assert!(neighbor(p(1, 2), 7).is_none());
-    }
-
-    #[test]
-    fn v1124_crafters_and_manager_are_members_of_the_same_controller_network() {
-        let blocks = HashMap::from([
-            (p(0, 0), n(Role::Controller)),
-            (p(1, 0), n(Role::Cable)),
-            (p(2, 0), n(Role::Crafter)),
-            (p(1, 1), n(Role::CrafterManager)),
-        ]);
-        let network = discover(|pos| Ok(blocks.get(&pos).copied()), p(2, 0)).unwrap();
-        assert_eq!(network.crafters, vec![(p(2, 0), 5)]);
-        assert_eq!(network.crafter_managers, vec![p(1, 1)]);
     }
 }

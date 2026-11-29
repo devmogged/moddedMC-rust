@@ -70,25 +70,26 @@ pub struct Request {
 
 /// The original UI cycles AMOUNT -> NAME -> MOD, with a separate downwards toggle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the grid has no sort control yet")
+)]
 pub enum Sort {
     Amount,
     Name,
     Mod,
 }
 
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the grid has no sort control yet")
+)]
 impl Sort {
     pub fn next(self) -> Self {
         match self {
             Self::Amount => Self::Name,
             Self::Name => Self::Mod,
             Self::Mod => Self::Amount,
-        }
-    }
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Amount => "Amount",
-            Self::Name => "Name",
-            Self::Mod => "Mod",
         }
     }
 }

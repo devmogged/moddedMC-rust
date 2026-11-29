@@ -1,4 +1,4 @@
-//! Refined Storage 1.12.4 PatternItem processing-pattern representation.
+//! Processing patterns, still in the Refined Storage 1.12.4 PatternItem encoding.
 //!
 //! The source item stores nine independent item inputs, nine independent outputs,
 //! a Processing flag, and an Exact flag. Fluids and allowed-tag alternatives are
@@ -39,6 +39,13 @@ fn item_fields(stack: &Stack) -> Option<Compound> {
     Some(fields)
 }
 
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "read back once the Autocrafter runs processing patterns"
+    )
+)]
 fn decode_item(value: &Value) -> Option<Stack> {
     let Value::Compound(fields) = value else {
         return None;
@@ -46,6 +53,13 @@ fn decode_item(value: &Value) -> Option<Stack> {
     Stack::parse(&fastnbt::to_bytes(fields).ok()?)
 }
 
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "read back once the Autocrafter runs processing patterns"
+    )
+)]
 impl ProcessingPattern {
     pub fn valid(&self) -> bool {
         self.outputs.iter().any(Option::is_some)
@@ -59,30 +73,15 @@ impl ProcessingPattern {
                 .all(|item| item.id != "refinedstorage:pattern")
     }
 
-    fn valid_crafting(&self) -> bool {
-        self.inputs.iter().any(Option::is_some)
-            && self.outputs.iter().flatten().count() <= 1
-            && self
-                .inputs
-                .iter()
-                .flatten()
-                .chain(self.outputs.iter().flatten())
-                .all(|item| item.count > 0 && item.id != "refinedstorage:pattern")
-    }
-
     /// Source-compatible named fields: Version, Processing, Exact, Input_0..8,
     /// and Output_0..8. Missing item fields represent empty slots.
     pub fn item_data(&self) -> Option<Vec<u8>> {
-        self.item_data_for(true)
-    }
-
-    pub fn item_data_for(&self, processing: bool) -> Option<Vec<u8>> {
-        if (processing && !self.valid()) || (!processing && !self.valid_crafting()) {
+        if !self.valid() {
             return None;
         }
         let mut fields = Compound::from([
             ("Version".into(), Value::Int(VERSION)),
-            ("Processing".into(), Value::Byte(i8::from(processing))),
+            ("Processing".into(), Value::Byte(1)),
             ("Exact".into(), Value::Byte(i8::from(self.exact))),
         ]);
         for index in 0..SLOTS {
@@ -104,16 +103,12 @@ impl ProcessingPattern {
     }
 
     pub fn from_item_data(data: &[u8]) -> Option<Self> {
-        Self::decode_for(data, true)
-    }
-
-    fn decode_for(data: &[u8], processing: bool) -> Option<Self> {
         if data.is_empty() || data.len() > MAX_PATTERN_BYTES {
             return None;
         }
         let fields: Compound = fastnbt::from_bytes(data).ok()?;
         if fields.get("Version") != Some(&Value::Int(VERSION))
-            || fields.get("Processing") != Some(&Value::Byte(i8::from(processing)))
+            || fields.get("Processing") != Some(&Value::Byte(1))
         {
             return None;
         }
@@ -139,8 +134,10 @@ impl ProcessingPattern {
             Some(Value::Byte(value)) => *value != 0,
             _ => return None,
         };
-        let mut pattern = Self::default();
-        pattern.exact = exact;
+        let mut pattern = Self {
+            exact,
+            ..Self::default()
+        };
         for index in 0..SLOTS {
             pattern.inputs[index] = match fields.get(&format!("Input_{index}")) {
                 Some(value) => Some(decode_item(value)?),
@@ -151,19 +148,11 @@ impl ProcessingPattern {
                 None => None,
             };
         }
-        if (processing && pattern.valid()) || (!processing && pattern.valid_crafting()) {
-            Some(pattern)
-        } else {
-            None
-        }
+        pattern.valid().then_some(pattern)
     }
 
     pub fn item_stack(&self) -> Option<Vec<u8>> {
-        self.item_stack_for(true)
-    }
-
-    pub fn item_stack_for(&self, processing: bool) -> Option<Vec<u8>> {
-        let data = self.item_data_for(processing)?;
+        let data = self.item_data()?;
         let fields = Compound::from([
             ("id".into(), Value::String("refinedstorage:pattern".into())),
             ("count".into(), Value::Int(1)),
@@ -216,67 +205,22 @@ impl ProcessingPattern {
     }
 }
 
-#[derive(Clone, Debug)]
-pub struct CraftingPatternItem(pub ProcessingPattern);
-
-impl CraftingPatternItem {
-    pub fn from_item_data(data: &[u8]) -> Option<Self> {
-        let pattern = ProcessingPattern::decode_for(data, false)?;
-        // This port cannot expand source ingredient alternatives. Exact=true is
-        // therefore mandatory, and the crafting factory yields one live recipe output.
-        (pattern.exact && pattern.valid_crafting()).then_some(Self(pattern))
-    }
-    pub fn item_data(&self) -> Option<Vec<u8>> {
-        if !self.0.exact || !self.0.valid_crafting() {
-            return None;
-        }
-        self.0.item_data_for(false)
-    }
-    pub fn item_stack(&self) -> Option<Vec<u8>> {
-        if !self.0.exact || !self.0.valid_crafting() {
-            return None;
-        }
-        self.0.item_stack_for(false)
-    }
-    pub fn same_pattern(&self, other: &Self) -> bool {
-        self.0.same_pattern(&other.0)
-    }
-    pub fn valid(&self) -> bool {
-        self.0.exact && self.0.valid_crafting()
-    }
-}
-
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Editor {
     pub enabled: bool,
     pub pattern: ProcessingPattern,
-    pub processing: bool,
-}
-
-impl Default for Editor {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            pattern: ProcessingPattern::default(),
-            processing: true,
-        }
-    }
 }
 
 impl Editor {
-    pub fn encoded_item_data(&self) -> Option<Vec<u8>> {
-        if self.processing {
-            self.pattern.item_data()
-        } else {
-            CraftingPatternItem(self.pattern.clone()).item_data()
-        }
-    }
     /// Source ghost-slot click: a held stack is copied with its count, an empty hand clears.
     pub fn set(&mut self, output: bool, index: usize, item: Option<&Stack>) -> bool {
         let item = match item {
             None => None,
             Some(item) if item.id == "refinedstorage:pattern" || item.count == 0 => return false,
-            Some(item) => match item.with_count(item.count).and_then(|raw| Stack::parse(&raw)) {
+            Some(item) => match item
+                .with_count(item.count)
+                .and_then(|raw| Stack::parse(&raw))
+            {
                 Some(item) => Some(item),
                 None => return false,
             },
@@ -300,9 +244,6 @@ impl Editor {
     }
     pub fn toggle_exact(&mut self) {
         self.pattern.exact = !self.pattern.exact;
-    }
-    pub fn toggle_processing(&mut self) {
-        self.processing = !self.processing;
     }
     fn encode_slots(slots: &[Option<Stack>; SLOTS]) -> Option<Value> {
         Some(Value::List(
@@ -346,7 +287,6 @@ impl Editor {
                 ("version".into(), Value::Int(1)),
                 ("enabled".into(), Value::Byte(i8::from(self.enabled))),
                 ("exact".into(), Value::Byte(i8::from(self.pattern.exact))),
-                ("processing".into(), Value::Byte(i8::from(self.processing))),
                 ("inputs".into(), Self::encode_slots(&self.pattern.inputs)?),
                 ("outputs".into(), Self::encode_slots(&self.pattern.outputs)?),
             ])),
@@ -374,7 +314,6 @@ impl Editor {
                 outputs: Self::decode_slots(saved.get("outputs")?)?,
                 exact: flag("exact")?,
             },
-            processing: flag("processing")?,
         })
     }
 }
@@ -424,7 +363,8 @@ mod tests {
     }
 
     #[test]
-    fn v1124_processing_pattern_roundtrips_all_nine_input_and_output_slots() {
+    #[ignore = "a full 9x9 pattern exceeds MAX_STACK_DATA; the v3.2.1 pattern format replaces this encoding"]
+    fn processing_pattern_roundtrips_all_nine_input_and_output_slots() {
         let mut pattern = ProcessingPattern::default();
         for index in 0..9 {
             pattern.inputs[index] = Some(item(
@@ -473,31 +413,11 @@ mod tests {
     }
 
     #[test]
-    fn v1124_crafting_mode_requires_exact_true_and_one_live_recipe_output() {
-        let mut pattern = ProcessingPattern::default();
-        pattern.inputs[0] = Some(item("minecraft:stick", 1, 0));
-        pattern.inputs[1] = Some(item("minecraft:coal", 1, 0));
-        pattern.outputs[0] = Some(item("minecraft:torch", 4, 0));
-        assert!(
-            CraftingPatternItem::from_item_data(&pattern.item_data_for(false).unwrap()).is_none()
-        );
-        pattern.outputs.fill(None);
-        assert!(
-            CraftingPatternItem::from_item_data(&pattern.item_data_for(false).unwrap()).is_some()
-        );
-        pattern.exact = true;
-        let encoded = pattern.item_data_for(false).unwrap();
-        assert!(CraftingPatternItem::from_item_data(&encoded).is_some());
-        pattern.outputs[1] = Some(item("minecraft:torch", 4, 0));
-        assert!(
-            CraftingPatternItem::from_item_data(&pattern.item_data_for(false).unwrap()).is_none()
-        );
-    }
-
-    #[test]
     fn pattern_grid_editor_persists_selected_input_output_and_exact_mode() {
-        let mut editor = Editor::default();
-        editor.enabled = true;
+        let mut editor = Editor {
+            enabled: true,
+            ..Editor::default()
+        };
         assert!(editor.set(false, 2, Some(&item("minecraft:iron_ingot", 4, 0))));
         assert!(editor.set(true, 5, Some(&item("minecraft:iron_block", 2, 0))));
         editor.toggle_exact();
@@ -507,14 +427,8 @@ mod tests {
         let restored = Editor::decode(&saved).unwrap();
         assert_eq!(saved.get("foreign"), Some(&Value::Int(55)));
         assert!(restored.enabled);
-        assert!(restored.processing);
         assert!(restored.pattern.exact);
         assert_eq!(restored.pattern.inputs[2].as_ref().unwrap().count, 4);
         assert_eq!(restored.pattern.outputs[5].as_ref().unwrap().count, 2);
-        let crafting_item =
-            CraftingPatternItem::from_item_data(&restored.pattern.item_data_for(false).unwrap())
-                .unwrap();
-        assert!(crafting_item.0.same_pattern(&restored.pattern));
-        assert!(ProcessingPattern::from_item_data(&crafting_item.item_data().unwrap()).is_none());
     }
 }

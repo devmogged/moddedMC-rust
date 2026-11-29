@@ -12,20 +12,17 @@ ore, glass, redstone, silicon, quartz and ender-pearl ingredients available with
 platform's Forge item tags. The custom block states use stock Java 26.3 vanilla
 carriers and models; no original texture binaries are distributed.
 
-**BUJA source alignment:** the pinned 65-JAR inventory contains
-`refinedstorage-1.12.4.jar` (Forge, Minecraft 1.20.1), from the separate
-`refinedmods/refinedstorage` v1.x project. The existing disk/grid/importer and
-autocrafting prototype still follows v2.0.9; this update adds a separate,
-source-pinned v1.12.4 Crafter, Crafter Manager, and processing-pattern subset
-from commit `8ed764669911a5e40c15075bb430d10e4eec483d`. The result is a hybrid
-native implementation, not yet a complete source-faithful port of either
-version. See the boundaries below before relying on processing automation.
+**Target:** the newest release, [v3.2.1](https://github.com/refinedmods/refinedstorage2/tree/v3.2.1).
+Most behaviour below still follows v2.0.9 and is being moved to v3.2.1. The
+earlier v1.12.4 Crafter and Crafter Manager from the old BUJA jar set have been
+removed; the Pattern Grid processing editor still writes the v1.12.4
+PatternItem encoding until the v3.2.1 pattern format replaces it.
 
 ## Implemented gameplay
 
 The registered blocks include `controller`, `cable`, `disk_drive`,
 `grid`, `crafting_grid`, `pattern_grid`, `autocrafter`, `external_storage`,
-`crafter`, `crafter_manager`, `importer`, `exporter`, `wireless_transmitter`, and four
+`importer`, `exporter`, `wireless_transmitter`, and four
 `1k`/`4k`/`16k`/`64k` Storage Blocks. Network
 discovery uses the live loaded-world graph, caps nodes at 4096, rejects multiple
 controllers, and never silently connects across unloaded chunks. All connected
@@ -52,10 +49,11 @@ contents into a filled, tier-matched storage disk item, alongside the host's
 ordinary empty block drop. A shared custom loot hook is needed to preserve
 contents in a single storage-block item without minting a separate disk.
 
-The **Crafting Grid** accepts nine ghost items by sneak-use while holding an
-ingredient. Its menu lets the player select any of the nine 3×3 positions,
-and a sneak-use with an empty hand skips a blank position, so shaped recipes
-with holes or offsets are representable. It asks the host's live recipe
+The **Crafting Grid** matrix works like the source ghost slots: clicking a
+cell with a held stack records a one-item copy without taking it, and
+clicking it empty-handed clears it, so shaped recipes with holes or offsets
+are representable. The held stack stays on the cursor while the menu
+refreshes. It asks the host's live recipe
 enumerator for the ordered vanilla and datapack matches in the same 3×3 grid.
 When recipes conflict, the arrow cycles the actual results using the same
 choice list as Polymorph. The selected recipe identity survives restart and
@@ -68,7 +66,7 @@ a recipe spread across multiple drives or external inventories is refused until 
 supports a multi-storage commit.
 
 The **Pattern Grid and Autocrafter** provide real, bounded recipe automation.
-The Pattern Grid records nine ghost ingredients, lets the player choose among
+The Pattern Grid records nine ghost ingredients the same way, lets the player choose among
 conflicting live recipes, and encodes the chosen recipe ID, serializer, exact
 output components/count and grid into one `refinedstorage:pattern` item's
 1,024-byte mod data. An Autocrafter holds up to nine installed Pattern
@@ -80,35 +78,15 @@ storage is unavailable, it leaves the job queued with all items untouched.
 The Autocrafter also returns idle Pattern items on explicit menu ejection or
 survival break.
 
-### Refined Storage 1.12.4 Crafter subset
+### Processing pattern editor
 
-The Pattern Grid has a second, explicitly selected v1.12.4 PatternItem editor.
-It records nine independent item input slots and nine output slots, retains
-the source `Version`, `Processing`, and `Exact` flags, and writes source-named
-`Input_0..8` / `Output_0..8` fields into the `refinedstorage:pattern` item's
-bounded custom data. Inputs and outputs retain counts and item components.
-Processing mode supports arbitrary item input/output mappings. Crafting mode
-requires `Exact=true` and verifies the inputs against the current live recipe
-manager; it derives the output from that recipe when the source item has no
-`Output_i` preview field, or verifies the saved preview when present. Non-exact
-ingredient alternatives are rejected because the SDK does not expose the
-source's reverse ingredient-tag expansion.
-The parser rejects unknown pattern fields, fluid slots, and allowed-tag data
-rather than dropping source requirements that the item-only ABI cannot
-represent. The ordinary recipe-pattern editor remains available separately.
-
-The v1.12.4 `crafter` has nine single-pattern slots, accepts the v1.12.4 exact
-crafting-pattern and processing-pattern encodings plus the existing native
-crafting-pattern encoding, and has four speed-upgrade
-slots. Its update interval and maximum successful-update count match the
-upstream table (10/8/6/4/2 ticks and 1/2/3/4/5 updates). The four source redstone
-modes are persisted; pulse mode records its powered interval and unlocks on the
-falling edge. Facing-connected Crafters resolve a single root container in the
-same validated network; cycles fail closed. Installed patterns and upgrades
-are returned on menu ejection or survival break; failed item spawning is
-logged and restoration is attempted, although the host break callback cannot
-veto vanilla block removal. The Crafter Manager lists connected Crafter outputs
-and persists the v1.12.4 size and search-box mode settings.
+The Pattern Grid also has a processing editor with nine input and nine
+output ghost slots; clicking with a held stack copies it with its count.
+It writes the v1.12.4 `Version`, `Processing`, `Exact` and
+`Input_0..8` / `Output_0..8` fields into the pattern item and rejects
+unknown fields, fluid slots and allowed-tag data. Nothing consumes these
+patterns yet: the Autocrafter only runs crafting patterns, and a full 9×9
+pattern does not fit the 1,024-byte item data limit.
 
 An Autocrafter saves an in-flight flag *before* starting a storage mutation,
 so a job interrupted by an uncertain process crash cannot silently replay
@@ -147,14 +125,14 @@ transmitter connection and player range at click time, including after restart.
 
 ## Current boundaries
 
-The v1.12.4 Crafter path is configuration and pattern persistence only; it is
-not yet a processing-task executor. The Crafter Manager is a read-only pattern
-catalogue plus persisted size/search settings, not the source crafting monitor.
-Processing patterns are encoded and installed but are not submitted to a
-machine, and exact-mode matching is retained but not executed. Fluid input /
-output handlers and AllowedTags are unsupported and are rejected fail-closed.
-The host still needs an atomic transaction spanning digital disk debit, target
+Processing patterns are encoded but not executed. Fluid input / output
+handlers and AllowedTags are unsupported and are rejected fail-closed. The
+host still needs an atomic transaction spanning digital disk debit, target
 machine insertion, and task checkpoints before processing jobs can safely run.
+The Crafting Grid matrix holds ghost copies, whereas the source Crafting Grid
+holds real items that it refills from the network. Pattern Grid modes other
+than crafting and processing (stonecutter, smithing table) and the crafting
+fuzzy mode are missing, as is the Grid sort control.
 
 Source Refined Storage 2.x is a much larger system. In particular, the native
 port does not yet implement FE controller energy, fluid disks,
@@ -179,20 +157,17 @@ fabricated if a recipe or machine callback fails.
 
 The SDK currently exposes item-level `Crafting::remainder(stack)`, not the
 recipe-level `getRemainingItems(crafting_grid)` behavior used by Refined
-Storage 1.12.4. The current Crafting Grid and Autocrafter preserve the
+Storage. The current Crafting Grid and Autocrafter preserve the
 host-provided item remainder for each occupied cell, including repeated
 ingredients, counts and components. Recipe-dependent remainders/byproducts
 that depend on the complete input grid remain unsupported until the host
 exposes a bounded recipe-grid remainder result. The current SDK also has no
-generic Refined Storage Crafter pattern-provider interface for connected
-machines, and no durable multi-block transaction for crafting inputs and
-outputs spread across separate storage entities.
+durable multi-block transaction for crafting inputs and outputs spread
+across separate storage entities.
 
 ## Source and evidence
 
-Upstream v1.12.4 classes consulted for the new Crafter subset include
-`PatternItem`, `CraftingPatternFactory`, `CrafterNetworkNode`,
-`CrafterManagerNetworkNode`, and `IGrid`. Upstream 2.0.9 classes consulted include
+Upstream 2.0.9 classes consulted include
 `ControllerBlockEntity`,
 `AbstractDiskDriveBlockEntity`, `ItemStorageDiskItem`, `ItemStorageVariant`,
 `AbstractExternalStorageBlockEntity`, `AbstractImporterBlockEntity`,
@@ -212,11 +187,9 @@ saved NBT, 3×3 ghost patterns, empty allow-list behavior and exact-preimage
 host-transfer behavior.
 Autocrafter tests cover encoded Pattern identity, queued restart state,
 duplicate rejection, real recipe matching, ambiguous conflict prevention,
-and fail-closed uncertainty after a crash checkpoint. New v1.12.4 tests cover
-processing-pattern serialization, all nine input/output slots, component
-identity, unsupported fluids/allowed tags, editor persistence, Crafter pattern
-slot bounds, speed-upgrade timing, four redstone modes, facing-chain root and
-cycle rejection, and Crafter Manager settings.
+and fail-closed uncertainty after a crash checkpoint. Processing-pattern
+tests cover component identity, unsupported fluids/allowed tags and editor
+persistence.
 Authored gameplay scenarios pending the prime's exclusive build/runtime gate:
 `tests/scenarios/refinedstorage-disk-grid-restart.txt`,
 `refinedstorage-crafting-grid-restart.txt`,

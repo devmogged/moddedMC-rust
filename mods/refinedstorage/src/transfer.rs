@@ -499,8 +499,8 @@ fn move_to(
     moved
 }
 
-/// One bounded import/export operation into another network-connected external
-/// inventory. The caller chooses the physical source and ordered destinations.
+/// `route_configured` with unrestricted destinations.
+#[cfg(test)]
 pub fn route(io: &mut impl Slots, source: Endpoint, destinations: &[Endpoint], port: &Port) -> u32 {
     let unrestricted: Vec<_> = destinations
         .iter()
@@ -560,15 +560,6 @@ pub fn route_configured(
         }
     }
     0
-}
-
-pub fn storage_interfaces(net: &Network) -> Vec<Endpoint> {
-    let mut seen = std::collections::HashSet::new();
-    net.external
-        .iter()
-        .filter_map(|&(site, face)| endpoint(site, face))
-        .filter(|e| seen.insert(e.pos))
-        .collect()
 }
 
 pub fn external_connections(world: World<'_>, net: &Network) -> Vec<(Endpoint, External)> {
@@ -789,8 +780,10 @@ mod tests {
         assert!(!policy.allows(&diamond));
         policy.allowlist = false;
         assert!(policy.allows(&diamond));
-        let mut empty_allowlist = External::default();
-        empty_allowlist.allowlist = true;
+        let empty_allowlist = External {
+            allowlist: true,
+            ..External::default()
+        };
         let mut empty_nbt = Compound::new();
         empty_allowlist.encode(&mut empty_nbt).unwrap();
         let restored_empty_allowlist = External::decode(&empty_nbt).unwrap();
@@ -837,8 +830,10 @@ mod tests {
             .insert(p(1), vec![Some(item("minecraft:diamond", 8))]);
         storage.bins.insert(p(2), vec![None]);
         let importer = Port::defaults(false);
-        let mut source_policy = External::default();
-        source_policy.can_extract = false;
+        let mut source_policy = External {
+            can_extract: false,
+            ..External::default()
+        };
         assert_eq!(
             route_configured(
                 &mut storage,
@@ -851,8 +846,10 @@ mod tests {
         );
         assert!(storage.bins[&p(2)][0].is_none());
         source_policy.can_extract = true;
-        let mut sink_policy = External::default();
-        sink_policy.can_insert = false;
+        let mut sink_policy = External {
+            can_insert: false,
+            ..External::default()
+        };
         assert_eq!(
             route_configured(
                 &mut storage,
@@ -918,12 +915,18 @@ mod tests {
         let duplicate = Endpoint { pos: p(1), face: 5 };
         let b = Endpoint { pos: p(2), face: 4 };
         let c = Endpoint { pos: p(3), face: 4 };
-        let mut high = External::default();
-        high.priority = 10;
-        let mut low = External::default();
-        low.priority = -2;
-        let mut tie = External::default();
-        tie.priority = 10;
+        let high = External {
+            priority: 10,
+            ..External::default()
+        };
+        let low = External {
+            priority: -2,
+            ..External::default()
+        };
+        let tie = External {
+            priority: 10,
+            ..External::default()
+        };
         let originals = vec![
             (b, low, p(9)),
             (c, tie, p(6)),

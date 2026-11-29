@@ -83,18 +83,6 @@ pub const BLOCKS: &[Definition] = &[
         model: "minecraft:block/dispenser",
     },
     Definition {
-        id: "refinedstorage:crafter",
-        label: "Crafter",
-        role: Role::Crafter,
-        model: "minecraft:block/dropper",
-    },
-    Definition {
-        id: "refinedstorage:crafter_manager",
-        label: "Crafter Manager",
-        role: Role::CrafterManager,
-        model: "minecraft:block/lectern",
-    },
-    Definition {
         id: "refinedstorage:external_storage",
         label: "External Storage",
         role: Role::External,
@@ -235,8 +223,6 @@ mod tests {
             "refinedstorage:crafting_grid",
             "refinedstorage:importer",
             "refinedstorage:wireless_transmitter",
-            "refinedstorage:crafter",
-            "refinedstorage:crafter_manager",
         ] {
             assert!(names.contains(id), "missing {id}");
         }

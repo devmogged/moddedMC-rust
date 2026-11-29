@@ -263,9 +263,6 @@ impl Drive {
             .map(Disk::used)
             .sum()
     }
-    pub fn has_disk(&self) -> bool {
-        self.disks.iter().any(Option::is_some)
-    }
     pub fn install(&mut self, disk: Disk) -> bool {
         if !disk.validate() {
             return false;
@@ -314,6 +311,7 @@ impl Drive {
         }
         moved
     }
+    #[cfg(test)]
     pub fn count(&self, item: &Stack) -> u64 {
         self.disks
             .iter()
@@ -582,7 +580,11 @@ mod tests {
         assert_eq!(drive.count(&result), 1);
         assert_eq!(drive.insert(&gold, 1022), 1022);
         assert_eq!(drive.insert(&gold, 1), 0);
-        assert!(!drive.craft(&[Some(gold.clone())], &result, &[diamond.clone()]));
+        assert!(!drive.craft(
+            &[Some(gold.clone())],
+            &result,
+            std::slice::from_ref(&diamond)
+        ));
         assert_eq!(drive.count(&gold), 1023);
     }
     #[test]

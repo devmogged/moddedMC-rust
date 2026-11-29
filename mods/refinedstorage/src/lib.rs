@@ -4,9 +4,7 @@
 mod autocrafting;
 mod blocks;
 mod craft;
-mod crafter;
 mod disk;
-mod manager;
 mod network;
 mod processing;
 mod stack;
@@ -60,18 +58,12 @@ const AUTO_ABORT: u64 = 940;
 const AUTO_POWER: u64 = 950;
 const PATTERN_SELECT: u64 = 960;
 const AUTO_DEQUEUE: u64 = 980;
-const CRAFTER_EJECT_PATTERN: u64 = 1200;
-const CRAFTER_EJECT_UPGRADE: u64 = 1210;
-const CRAFTER_MODE: u64 = 1220;
 const PROCESSING_INPUT_SELECT: u64 = 1300;
 const PROCESSING_OUTPUT_SELECT: u64 = 1320;
 const PROCESSING_CLEAR_INPUTS: u64 = 1340;
 const PROCESSING_CLEAR_OUTPUTS: u64 = 1341;
 const PROCESSING_TOGGLE_MODE: u64 = 1342;
 const PROCESSING_TOGGLE_EXACT: u64 = 1343;
-const PROCESSING_TOGGLE_PROCESSING: u64 = 1345;
-const CRAFTER_MANAGER_SIZE: u64 = 1400;
-const CRAFTER_MANAGER_SEARCH: u64 = 1401;
 const REMOVE_FILTER: u64 = 700;
 const EJECT_DISK: u64 = 800;
 const REQUEST: u64 = 1000;
@@ -436,65 +428,6 @@ fn unique_recipe(
         .is_some_and(|recipe| pattern.matches(&recipe))
 }
 
-/// Refined Storage 1.12.4 crafting patterns are not arbitrary input/output
-/// mappings: CraftingPatternFactory resolves a real live crafting recipe and
-/// derives its output. This item-only native subset requires Exact=true because
-/// the SDK does not expose reverse ingredient-tag alternatives.
-fn v1124_crafting_pattern_matches(
-    crafting: Crafting,
-    world: World<'_>,
-    pattern: &processing::CraftingPatternItem,
-) -> bool {
-    v1124_crafting_pattern_result(crafting, world, pattern).is_some()
-}
-
-fn v1124_crafting_pattern_result(
-    crafting: Crafting,
-    world: World<'_>,
-    pattern: &processing::CraftingPatternItem,
-) -> Option<Vec<u8>> {
-    let mut grid = craft::Pattern::default();
-    grid.slots = pattern.0.inputs.clone();
-    let expected = pattern.0.outputs.iter().flatten().next();
-    let mut choices = matching_recipes(crafting, world, &grid)?;
-    if choices.len() != 1 {
-        return None;
-    }
-    let choice = choices.pop()?;
-    let actual = Stack::parse(&choice.result)?;
-    expected
-        .is_none_or(|expected| actual.same_item(expected) && actual.count == expected.count)
-        .then_some(actual.raw)
-}
-
-fn installed_pattern_output(
-    api: Runtime,
-    world: World<'_>,
-    pattern: &crafter::InstalledPattern,
-) -> Option<Vec<u8>> {
-    match pattern {
-        crafter::InstalledPattern::Processing(pattern) => pattern
-            .outputs
-            .iter()
-            .flatten()
-            .next()
-            .and_then(|item| item.with_count(item.count)),
-        crafter::InstalledPattern::V1124Crafting(pattern) => {
-            v1124_crafting_pattern_result(api.crafting, world, pattern)
-        }
-        crafter::InstalledPattern::Crafting(pattern) => unique_recipe(api.crafting, world, pattern)
-            .then(|| pattern.result.with_count(pattern.result.count))?,
-    }
-}
-
-fn installed_pattern_is_live(
-    api: Runtime,
-    world: World<'_>,
-    pattern: &crafter::InstalledPattern,
-) -> bool {
-    installed_pattern_output(api, world, pattern).is_some()
-}
-
 fn visible_stacks(api: Runtime, world: World<'_>, net: &Network) -> Option<Vec<Stack>> {
     let mut result = Vec::new();
     for &site in &net.drives {
@@ -793,99 +726,6 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: b
                 }
             )
         }
-        Role::Crafter => {
-            let Some(state) = crafter::load(world, site) else {
-                return false;
-            };
-            for (index, pattern) in state.patterns.iter().enumerate() {
-                if let Some(pattern) = pattern {
-                    slots[index] = installed_pattern_output(api, world, pattern)
-                        .or_else(|| indicator("minecraft:barrier"));
-                    controls.push(Control {
-                        slot: index as u8,
-                        tag: CRAFTER_EJECT_PATTERN + index as u64,
-                    });
-                }
-            }
-            for index in 0..state.speed_upgrades as usize {
-                slots[18 + index] = indicator("refinedstorage:speed_upgrade");
-                controls.push(Control {
-                    slot: (18 + index) as u8,
-                    tag: CRAFTER_EJECT_UPGRADE + index as u64,
-                });
-            }
-            slots[53] = indicator(match state.mode {
-                crafter::Mode::Ignore => "minecraft:lever",
-                crafter::Mode::SignalUnlocks => "minecraft:lime_dye",
-                crafter::Mode::SignalLocks => "minecraft:red_dye",
-                crafter::Mode::PulseInsertsNextSet => "minecraft:clock",
-            });
-            controls.push(Control {
-                slot: 53,
-                tag: CRAFTER_MODE,
-            });
-            let root = graph(api, world, site).ok().and_then(|net| {
-                let crafters = net
-                    .crafters
-                    .iter()
-                    .map(|(pos, face)| (*pos, crafter::CrafterNode { facing: *face }))
-                    .collect();
-                let network_nodes = net.nodes.keys().copied().collect();
-                crafter::root_container(&crafters, &network_nodes, site)
-            });
-            format!(
-                "Crafter - {} patterns / {} speed / {} ticks / root {:?}",
-                state.patterns.iter().flatten().count(),
-                state.speed_upgrades,
-                state.update_interval(),
-                root.map(|pos| (pos.x, pos.y, pos.z)),
-            )
-        }
-        Role::CrafterManager => {
-            let Ok(net) = graph(api, world, site) else {
-                return false;
-            };
-            let Some(manager) = manager::load(world, site) else {
-                return false;
-            };
-            let mut count = 0usize;
-            let visible_limit = manager.visible_pattern_limit();
-            for (crafter_pos, _) in &net.crafters {
-                let Some(state) = crafter::load(world, *crafter_pos) else {
-                    continue;
-                };
-                for pattern in state.patterns.iter().flatten() {
-                    if !installed_pattern_is_live(api, world, pattern) {
-                        continue;
-                    }
-                    let Some(output) = installed_pattern_output(api, world, pattern) else {
-                        continue;
-                    };
-                    if count < visible_limit {
-                        slots[count] = Some(output);
-                    }
-                    count += 1;
-                }
-            }
-            slots[49] = indicator("minecraft:chest");
-            slots[50] = indicator("minecraft:spyglass");
-            controls.extend([
-                Control {
-                    slot: 49,
-                    tag: CRAFTER_MANAGER_SIZE,
-                },
-                Control {
-                    slot: 50,
-                    tag: CRAFTER_MANAGER_SEARCH,
-                },
-            ]);
-            format!(
-                "Crafter Manager - {count} patterns / {} crafters / size {} / search {}",
-                net.crafters.len(),
-                manager.size,
-                manager.search_box_mode
-            )
-        }
         Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Controller => {
             let Ok(net) = graph(api, world, site) else {
                 return false;
@@ -968,11 +808,6 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: b
                 } else {
                     "minecraft:book"
                 });
-                slots[51] = indicator(if editor.processing {
-                    "minecraft:blast_furnace"
-                } else {
-                    "minecraft:crafting_table"
-                });
                 controls.extend([
                     Control {
                         slot: 46,
@@ -990,18 +825,9 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: b
                         slot: 49,
                         tag: PROCESSING_TOGGLE_EXACT,
                     },
-                    Control {
-                        slot: 51,
-                        tag: PROCESSING_TOGGLE_PROCESSING,
-                    },
                 ]);
                 format!(
-                    "{} Pattern - {} input / {} output",
-                    if editor.processing {
-                        "Processing"
-                    } else {
-                        "Crafting"
-                    },
+                    "Processing Pattern - {} input / {} output",
                     editor.pattern.inputs.iter().flatten().count(),
                     editor.pattern.outputs.iter().flatten().count(),
                 )
@@ -1232,28 +1058,12 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                         let Some(editor) = processing::load_editor(ctx.world, ctx.position) else {
                             return BlockUseResult::Fail;
                         };
-                        if !editor.processing {
-                            let crafting_pattern =
-                                processing::CraftingPatternItem(editor.pattern.clone());
-                            if !v1124_crafting_pattern_matches(
-                                api.crafting,
-                                ctx.world,
-                                &crafting_pattern,
-                            ) {
-                                ctx.action_bar("Crafting Pattern requires an exact live recipe and matching output");
-                                return BlockUseResult::Success;
-                            }
-                        }
-                        let Some(data) = editor.encoded_item_data() else {
-                            ctx.action_bar("Pattern needs a valid output; crafting mode also requires Exact=true");
+                        let Some(data) = editor.pattern.item_data() else {
+                            ctx.action_bar("Pattern needs a valid output");
                             return BlockUseResult::Success;
                         };
                         if ctx.stack.set_data(&data) {
-                            ctx.action_bar(if editor.processing {
-                                "Refined Storage processing Pattern encoded"
-                            } else {
-                                "Refined Storage crafting Pattern encoded"
-                            });
+                            ctx.action_bar("Refined Storage processing Pattern encoded");
                         } else {
                             ctx.action_bar("Processing Pattern data could not be saved");
                         }
@@ -1375,65 +1185,6 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             }
             BlockUseResult::Success
         }
-        Role::Crafter => {
-            if let Some(item) = held {
-                if item.id == "refinedstorage:pattern" {
-                    let Some(pattern) = crafter::InstalledPattern::from_stack(&item) else {
-                        ctx.action_bar("Invalid or unsupported Refined Storage Pattern");
-                        return BlockUseResult::Success;
-                    };
-                    if !installed_pattern_is_live(api, ctx.world, &pattern) {
-                        ctx.action_bar("Pattern does not match a supported live crafting recipe");
-                        return BlockUseResult::Success;
-                    }
-                    let installed = crafter::update(ctx.world, ctx.position, |state| {
-                        state.install_pattern(pattern).then_some(())
-                    })
-                    .is_some();
-                    if installed && !ctx.creative {
-                        ctx.stack.shrink(1);
-                    }
-                    ctx.action_bar(if installed {
-                        "Crafter Pattern installed"
-                    } else {
-                        "Crafter pattern inventory is full or duplicate"
-                    });
-                    return BlockUseResult::Success;
-                }
-                if item.id == "refinedstorage:speed_upgrade" {
-                    let installed = crafter::update(ctx.world, ctx.position, |state| {
-                        state.install_speed_upgrade().then_some(())
-                    })
-                    .is_some();
-                    if installed && !ctx.creative {
-                        ctx.stack.shrink(1);
-                    }
-                    ctx.action_bar(if installed {
-                        "Crafter speed upgraded"
-                    } else {
-                        "Crafter has four speed upgrades already"
-                    });
-                    return BlockUseResult::Success;
-                }
-                return BlockUseResult::TryEmptyHand;
-            }
-            if ctx.with_item {
-                return BlockUseResult::TryEmptyHand;
-            }
-            if !show(&player, ctx.world, ctx.position, 0, false) {
-                ctx.action_bar("Crafter configuration unavailable");
-            }
-            BlockUseResult::Success
-        }
-        Role::CrafterManager => {
-            if ctx.with_item {
-                return BlockUseResult::TryEmptyHand;
-            }
-            if !show(&player, ctx.world, ctx.position, 0, false) {
-                ctx.action_bar("Crafter Manager requires one connected Controller");
-            }
-            BlockUseResult::Success
-        }
         Role::Importer | Role::Exporter => {
             if let Some(item) = held {
                 let exporter = role == Role::Exporter;
@@ -1487,25 +1238,25 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             BlockUseResult::Success
         }
         Role::Controller => {
-            if let Some(item) = held {
-                if item.id == "refinedstorage:wireless_grid" {
-                    if item.count != 1 {
-                        ctx.action_bar("Bind one Wireless Grid at a time");
-                        return BlockUseResult::Success;
-                    }
-                    let Some(dim) = ctx.world.dimension_id() else {
-                        return BlockUseResult::Fail;
-                    };
-                    let Some(binding) = wireless::bind(dim, ctx.position) else {
-                        return BlockUseResult::Fail;
-                    };
-                    if ctx.stack.set_data(&binding) {
-                        ctx.action_bar("Wireless Grid bound to this Controller");
-                    } else {
-                        ctx.action_bar("Wireless Grid binding unavailable");
-                    }
+            if let Some(item) = held
+                && item.id == "refinedstorage:wireless_grid"
+            {
+                if item.count != 1 {
+                    ctx.action_bar("Bind one Wireless Grid at a time");
                     return BlockUseResult::Success;
                 }
+                let Some(dim) = ctx.world.dimension_id() else {
+                    return BlockUseResult::Fail;
+                };
+                let Some(binding) = wireless::bind(dim, ctx.position) else {
+                    return BlockUseResult::Fail;
+                };
+                if ctx.stack.set_data(&binding) {
+                    ctx.action_bar("Wireless Grid bound to this Controller");
+                } else {
+                    ctx.action_bar("Wireless Grid binding unavailable");
+                }
+                return BlockUseResult::Success;
             }
             if !ctx.with_item {
                 if !show(&player, ctx.world, ctx.position, 0, false) {
@@ -1641,86 +1392,14 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
     let Some(role) = blocks::node(api.content, ctx.state).map(|node| node.role) else {
         return;
     };
-    if !matches!(
-        role,
-        Role::Drive | Role::Storage | Role::Autocrafter | Role::Crafter
-    ) || !current_block(api, ctx.world, ctx.position, role)
+    if !matches!(role, Role::Drive | Role::Storage | Role::Autocrafter)
+        || !current_block(api, ctx.world, ctx.position, role)
     {
         return;
     }
     let Ok(_guard) = OPERATIONS.lock() else {
         return;
     };
-    if role == Role::Crafter {
-        let Some((patterns, upgrades)) = crafter::update(ctx.world, ctx.position, |state| {
-            let patterns = std::mem::replace(&mut state.patterns, vec![None; 9]);
-            let upgrades = std::mem::replace(&mut state.speed_upgrades, 0);
-            Some((patterns, upgrades))
-        }) else {
-            return;
-        };
-        for (index, pattern) in patterns.into_iter().enumerate() {
-            let Some(pattern) = pattern else { continue };
-            let Some(bytes) = pattern.item_stack() else {
-                moddedmc_api::error(
-                    "refinedstorage: could not encode Crafter Pattern during break",
-                );
-                continue;
-            };
-            let delivered = api
-                .stacks
-                .spawn(
-                    ctx.world,
-                    [
-                        f64::from(ctx.position.x) + 0.5,
-                        f64::from(ctx.position.y) + 0.7,
-                        f64::from(ctx.position.z) + 0.5,
-                    ],
-                    [0., 0.05, 0.],
-                    &bytes,
-                )
-                .is_some();
-            if !delivered
-                && crafter::update(ctx.world, ctx.position, |state| {
-                    state.restore_pattern(index, pattern).then_some(())
-                })
-                .is_none()
-            {
-                moddedmc_api::error(
-                    "refinedstorage: failed to restore undelivered Crafter Pattern after break",
-                );
-            }
-        }
-        for _ in 0..upgrades {
-            let Some(bytes) = indicator("refinedstorage:speed_upgrade") else {
-                continue;
-            };
-            let delivered = api
-                .stacks
-                .spawn(
-                    ctx.world,
-                    [
-                        f64::from(ctx.position.x) + 0.5,
-                        f64::from(ctx.position.y) + 0.7,
-                        f64::from(ctx.position.z) + 0.5,
-                    ],
-                    [0., 0.05, 0.],
-                    &bytes,
-                )
-                .is_some();
-            if !delivered
-                && crafter::update(ctx.world, ctx.position, |state| {
-                    state.install_speed_upgrade().then_some(())
-                })
-                .is_none()
-            {
-                moddedmc_api::error(
-                    "refinedstorage: failed to restore undelivered Crafter speed upgrade after break",
-                );
-            }
-        }
-        return;
-    }
     if role == Role::Autocrafter {
         let Some(jobs) = autocrafting::update(ctx.world, ctx.position, |state| {
             if state.jobs.is_empty() {
@@ -1851,8 +1530,7 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
                 &encoded,
             )
             .is_none()
-        {
-            if disk::update(ctx.world, ctx.position, |drive| {
+            && disk::update(ctx.world, ctx.position, |drive| {
                 if !drive.disks.get(index).is_some_and(Option::is_none) {
                     return None;
                 }
@@ -1860,11 +1538,8 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
                 Some(())
             })
             .is_none()
-            {
-                moddedmc_api::error(
-                    "refinedstorage: could not restore disk after failed break drop",
-                );
-            }
+        {
+            moddedmc_api::error("refinedstorage: could not restore disk after failed break drop");
         }
     }
 }
@@ -1971,13 +1646,6 @@ fn action(ctx: Action<'_>) {
                     PROCESSING_TOGGLE_EXACT => {
                         processing::update_editor(ctx.world, session.site, |editor| {
                             editor.toggle_exact();
-                            Some(())
-                        })
-                        .is_some()
-                    }
-                    PROCESSING_TOGGLE_PROCESSING => {
-                        processing::update_editor(ctx.world, session.site, |editor| {
-                            editor.toggle_processing();
                             Some(())
                         })
                         .is_some()
@@ -2256,124 +1924,6 @@ fn action(ctx: Action<'_>) {
             }
             ctx.player
                 .action_bar("Item is only in external storage; direct player transfer unavailable");
-        }
-        Role::Crafter => {
-            if ctx.tag == CRAFTER_MODE {
-                if crafter::update(ctx.world, session.site, |state| {
-                    state.set_mode(state.mode.next());
-                    Some(())
-                })
-                .is_some()
-                {
-                    let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
-                }
-                return;
-            }
-            if let Some(index) = ctx
-                .tag
-                .checked_sub(CRAFTER_EJECT_PATTERN)
-                .and_then(|index| usize::try_from(index).ok())
-                .filter(|index| *index < 9)
-            {
-                let Some(pattern) = crafter::load(ctx.world, session.site)
-                    .and_then(|state| state.patterns.get(index).cloned().flatten())
-                else {
-                    return;
-                };
-                let Some(bytes) = pattern.item_stack() else {
-                    return;
-                };
-                let Some(removed) =
-                    crafter::update(ctx.world, session.site, |state| state.eject_pattern(index))
-                else {
-                    return;
-                };
-                let position = ctx.player.position();
-                if api
-                    .stacks
-                    .spawn(
-                        ctx.world,
-                        [position.x, position.y + 0.4, position.z],
-                        [0., 0.08, 0.],
-                        &bytes,
-                    )
-                    .is_none()
-                {
-                    if crafter::update(ctx.world, session.site, |state| {
-                        state.restore_pattern(index, removed).then_some(())
-                    })
-                    .is_none()
-                    {
-                        moddedmc_api::error(
-                            "refinedstorage: failed to restore undelivered Crafter Pattern",
-                        );
-                    }
-                    return;
-                }
-                let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
-                return;
-            }
-            if let Some(index) = ctx
-                .tag
-                .checked_sub(CRAFTER_EJECT_UPGRADE)
-                .and_then(|index| usize::try_from(index).ok())
-                .filter(|index| *index < 4)
-            {
-                let Some(state) = crafter::load(ctx.world, session.site) else {
-                    return;
-                };
-                if index >= state.speed_upgrades as usize {
-                    return;
-                }
-                if crafter::update(ctx.world, session.site, |state| {
-                    state.remove_speed_upgrade().then_some(())
-                })
-                .is_none()
-                {
-                    return;
-                }
-                let bytes = indicator("refinedstorage:speed_upgrade");
-                let position = ctx.player.position();
-                let delivered = bytes
-                    .as_ref()
-                    .and_then(|item| {
-                        api.stacks.spawn(
-                            ctx.world,
-                            [position.x, position.y + 0.4, position.z],
-                            [0., 0.08, 0.],
-                            item,
-                        )
-                    })
-                    .is_some();
-                if !delivered
-                    && crafter::update(ctx.world, session.site, |state| {
-                        state.install_speed_upgrade().then_some(())
-                    })
-                    .is_none()
-                {
-                    moddedmc_api::error(
-                        "refinedstorage: failed to restore undelivered Crafter speed upgrade",
-                    );
-                }
-                let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
-                return;
-            }
-        }
-        Role::CrafterManager => {
-            let changed = match ctx.tag {
-                CRAFTER_MANAGER_SIZE => manager::update(ctx.world, session.site, |state| {
-                    state.cycle_size();
-                    true
-                }),
-                CRAFTER_MANAGER_SEARCH => manager::update(ctx.world, session.site, |state| {
-                    state.cycle_search_box_mode();
-                    true
-                }),
-                _ => false,
-            };
-            if changed {
-                let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
-            }
         }
         Role::Autocrafter => {
             if ctx.tag == AUTO_POWER {
@@ -2681,7 +2231,7 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
                 && blocks::node(api.content, event.state).is_some_and(|node| {
                     matches!(
                         node.role,
-                        Role::Importer | Role::Exporter | Role::Autocrafter | Role::Crafter
+                        Role::Importer | Role::Exporter | Role::Autocrafter
                     )
                 })
             {
@@ -2716,11 +2266,11 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
         };
         if !matches!(
             definition.role,
-            Role::Importer | Role::Exporter | Role::Autocrafter | Role::Crafter
+            Role::Importer | Role::Exporter | Role::Autocrafter
         ) {
             continue;
         }
-        let policy = if matches!(definition.role, Role::Autocrafter | Role::Crafter) {
+        let policy = if matches!(definition.role, Role::Autocrafter) {
             None
         } else {
             let Some(policy) = transfer::load(world, site, definition.role == Role::Exporter)
@@ -2745,24 +2295,11 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
             if now < *next {
                 false
             } else {
-                *next = now.saturating_add(if definition.role == Role::Crafter {
-                    1
-                } else {
-                    10
-                });
+                *next = now.saturating_add(10);
                 true
             }
         };
         if !due {
-            continue;
-        }
-        if definition.role == Role::Crafter {
-            let powered = world.has_neighbor_signal(site);
-            let _ = crafter::update(world, site, |state| {
-                let before = (state.locked, state.was_powered);
-                state.update_power(powered);
-                ((state.locked, state.was_powered) != before).then_some(())
-            });
             continue;
         }
         let index = if let Some(index) = networks
@@ -2824,8 +2361,8 @@ mod tests {
     #[test]
     fn stock_menus_keep_control_actions_outside_catalogue_pages() {
         assert_eq!(MENU_SLOTS, 54);
-        assert!(PER_PAGE < MENU_SLOTS);
-        assert!((REQUEST + 44) != CRAFT_RECIPE);
-        assert!(EJECT_DISK + disk::DRIVE_SLOTS as u64 <= REQUEST);
+        const { assert!(PER_PAGE < MENU_SLOTS) };
+        const { assert!((REQUEST + 44) != CRAFT_RECIPE) };
+        const { assert!(EJECT_DISK + disk::DRIVE_SLOTS as u64 <= REQUEST) };
     }
 }
