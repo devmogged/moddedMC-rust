@@ -1589,7 +1589,25 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     let hives = [&Block::BEEHIVE, &Block::BEE_NEST]
         .into_iter()
         .flat_map(|block| reserve_variants(block, "honey_level", &["1", "2", "3", "4"], "0"));
-    let mut carriers = notes.chain(targets).chain(hives);
+    // A triggered dispenser or dropper and a jukebox holding a record draw the same model as the
+    // idle block. New pools go last so earlier looks keep their carriers.
+    let triggered = [&Block::DISPENSER, &Block::DROPPER]
+        .into_iter()
+        .flat_map(|block| reserve_variants(block, "triggered", &["true"], "false"));
+    let records = reserve_variants(&Block::JUKEBOX, "has_record", &["true"], "false");
+    let mut carriers: Vec<_> = notes
+        .chain(targets)
+        .chain(hives)
+        .chain(triggered)
+        .chain(records)
+        .collect();
+    // Once the pool runs out, the remaining looks share this carrier and draw their model with a
+    // static display entity, as half slabs without a slab carrier do.
+    let overflow = carriers
+        .pop()
+        .ok_or_else(|| io::Error::other("no stock block carriers"))?;
+    let mut carriers = carriers.into_iter();
+    let mut overflowed = 0usize;
     let mut dry_leaves = reserve_dry_leaves();
     let mut pane_carriers = content_panes::CARRIERS.into_iter();
     let mut ladder_carriers = crate::content_ladders::CARRIERS.into_iter();
@@ -1727,9 +1745,16 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                         } else {
                             carriers.next()
                         };
-                        *entry.insert(carrier.ok_or_else(|| {
-                            io::Error::other("custom block carrier slots exhausted")
-                        })?)
+                        if let Some(carrier) = carrier {
+                            *entry.insert(carrier)
+                        } else {
+                            if visual.rotating_model.is_empty() {
+                                visual.rotating_model = std::mem::take(&mut visual.model);
+                                visual.bounded = true;
+                            }
+                            overflowed += 1;
+                            overflow
+                        }
                     }
                 }
             };
@@ -1751,6 +1776,11 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             material: block.material.take(),
             states,
         });
+    }
+    if overflowed > 0 {
+        tracing::warn!(
+            "moddedmc: {overflowed} custom block states exceed the stock carrier pool and are drawn with display entities"
+        );
     }
     Ok(definitions)
 }
@@ -4070,5 +4100,81 @@ mod tests {
             assert!(unsafe { block_item(id, out) });
             assert_eq!(text, item, "{}", block.name);
         }
+    }
+
+    /// More distinct cube looks than the stock pool holds still register (#170): the first looks
+    /// keep their own carriers and the rest share one carrier and draw a static display.
+    #[test]
+    fn looks_beyond_the_carrier_pool_fall_back_to_displays() -> std::io::Result<()> {
+        let mut blocks: Vec<_> = (0..2000)
+            .map(|index| {
+                let state = super::RegisteredState {
+                    properties: std::collections::BTreeMap::new(),
+                    comparator_output: None,
+                    physical: Block::STONE.default_state,
+                    shape: Vec::new(),
+                    visual: crate::content_pack::StateAssets {
+                        model: format!("test:block/cube_{index}"),
+                        rotating_model: String::new(),
+                        x: 0,
+                        y: 0,
+                        orientation: [0.0, 0.0, 0.0, 1.0],
+                        bounded: false,
+                        uvlock: false,
+                        straight_stair_display: false,
+                        block_display_carrier: None,
+                        scaffolding: None,
+                        trapdoor: false,
+                        wall: None,
+                        pane: false,
+                    },
+                };
+                let registration = super::Registration {
+                    id: format!("test:cube_{index:04}"),
+                    name: String::new(),
+                    entity: "test:cube".into(),
+                    default_entity: false,
+                    item_model: String::new(),
+                    states: vec![state],
+                    material: None,
+                    placement: None,
+                    item_input: None,
+                    item_output: None,
+                    random_tick: None,
+                    physics: None,
+                    copper_stage: None,
+                    copper_ids: None,
+                };
+                (0, registration)
+            })
+            .collect();
+        let definitions = super::block_definitions(&mut blocks)?;
+        let carriers: Vec<_> = definitions
+            .iter()
+            .map(|block| block.states[0].carrier)
+            .collect();
+        let displays: Vec<_> = blocks
+            .iter()
+            .zip(&carriers)
+            .filter(|((_, block), _)| block.states[0].visual.bounded)
+            .collect();
+        assert!(!displays.is_empty(), "the test should overflow the pool");
+        let overflow = *displays[0].1;
+        for ((_, block), carrier) in &displays {
+            let visual = &block.states[0].visual;
+            assert_eq!(**carrier, overflow);
+            assert!(visual.model.is_empty() && visual.rotating_model.starts_with("test:block/"));
+        }
+        let own: Vec<_> = carriers
+            .iter()
+            .filter(|&&carrier| carrier != overflow)
+            .collect();
+        assert_eq!(own.len() + displays.len(), blocks.len());
+        assert_eq!(
+            own.iter().collect::<std::collections::HashSet<_>>().len(),
+            own.len(),
+            "looks below the pool keep distinct carriers"
+        );
+        Ok(())
     }
 }
