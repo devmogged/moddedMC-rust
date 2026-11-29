@@ -8,6 +8,7 @@ use crate::{
 
 pub mod create_fluid_pumps;
 pub mod create_kinetics;
+pub mod create_polishing;
 
 /// Reborrow a host world passed across a synchronous cross-mod service.
 ///

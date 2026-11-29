@@ -591,6 +591,30 @@ pub struct ItemUse<'a> {
 }
 
 impl ItemUse<'_> {
+    /// Forward the current borrowed context to a synchronous C service.
+    /// The service must not retain any handles beyond this call.
+    /// # Safety
+    /// The callback must obey the host's timed item-use ABI.
+    pub unsafe fn forward(&mut self, callback: abi::ItemUseFn) -> ItemUseResult {
+        let context = abi::ItemUseContext {
+            item: crate::s(self.item),
+            hit: self.hit,
+            phase: match self.phase {
+                ItemUsePhase::Start => abi::ITEM_USE_START,
+                ItemUsePhase::Finish => abi::ITEM_USE_FINISH,
+                ItemUsePhase::Release => abi::ITEM_USE_RELEASE,
+            },
+            main_hand: self.main_hand,
+            creative: self.creative,
+        };
+        // SAFETY: the current callback owns all borrows for this synchronous call.
+        match unsafe { callback(self.world.raw(), self.raw_player, self.stack.raw, self.other_hand.raw, &context) } {
+            -1 => ItemUseResult::Handled,
+            n if n > 0 && n <= i32::from(u16::MAX) => ItemUseResult::Start(n as u16),
+            _ => ItemUseResult::Pass,
+        }
+    }
+
     /// Show a status message to this player. Older hosts omit the message.
     pub fn action_bar(&self, text: &str) {
         action_bar(self.api, self.raw_player, text);
@@ -619,11 +643,28 @@ unsafe extern "C" fn item_use(
     other_hand: abi::StackRef,
     context: *const abi::ItemUseContext,
 ) -> i32 {
+    let Some(callback) = TIMED_ITEM_USE.get().copied() else {
+        return 0;
+    };
+    // SAFETY: the host supplies live handles for this synchronous callback.
+    unsafe { dispatch_item_use(world, player, stack, other_hand, context, callback) }
+}
+
+/// Dispatch a timed item use across a versioned service using the host's borrowed handles.
+/// # Safety
+/// All handles and context must be live for the duration of the call.
+pub unsafe fn dispatch_item_use(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    other_hand: abi::StackRef,
+    context: *const abi::ItemUseContext,
+    callback: fn(&mut ItemUse<'_>) -> ItemUseResult,
+) -> i32 {
     guard("item use", 0, || {
         // SAFETY: the host borrows the context for this callback.
-        let (Some(&api), Some(callback), Some(world), Some(context)) = (
+        let (Some(&api), Some(world), Some(context)) = (
             TABLE.get(),
-            TIMED_ITEM_USE.get(),
             World::borrowed(world),
             unsafe { context.as_ref() },
         ) else {
