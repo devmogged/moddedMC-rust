@@ -10,12 +10,10 @@ Unfinished work from the November 27 agents is saved as one untested snapshot: b
 verify it, and land it in that job's own PR. Never merge the snapshot as a whole.
 
 ~~0. **Companion build (#60).** `gradlew test` failed to resolve the floating Loom marker; pinned to 1.19.6, with the companion build and all 13 tests passing.~~
-1. **Shared host APIs.** The container transfer API (#50) and atomic player-stack replacement
-   with an XP debit (#51). Take the `api/` and `engine/moddedmc-host/` parts from the snapshot,
-   keep them additive, test them and land them.
-2. **Compass and Refined Storage.** Rebase draft PRs #45 and #49 once job 1 is on `main`, make
-   them compile and pass their scenarios, and land them. #49 is a prototype: finish the parity
-   gaps its README lists before closing #46.
+~~1. **Shared host APIs.** Container transfer (#226) and the player-stack XP debit (#227).~~
+2. **Refined Storage.** ~~Compass (#228).~~ Rebase draft PR #49, make it compile and pass its
+   scenarios, and land it. #49 is a prototype: finish the parity gaps its README lists before
+   closing #46.
 3. **Finish the merged ports.** Lootr, Legendary Monsters and Polymorph have unlanded
    changes in the snapshot. ~~Chunky (#160).~~ One mod per PR.
 4. **Block-state budget.** With Create loaded, only 4,730 of the 65,536 runtime block-state IDs
