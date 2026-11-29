@@ -70,6 +70,7 @@ impl StateIndex {
                         .map(|id| (id, EndpointKind::ItemDrain)),
                 )
                 .chain(content.state(spout::ID).map(|id| (id, EndpointKind::Spout)))
+                .chain(super::cei_drain::states(content))
                 .chain(hose_pulley::FACINGS.into_iter().filter_map(|facing| {
                     hose_pulley::state(content, facing).map(|id| (id, EndpointKind::Hose(facing)))
                 }))
@@ -189,7 +190,10 @@ pub fn use_item_on(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         EndpointKind::ItemDrain => crate::with_world(context.world, |kinetics| {
             item_drain::use_item_on(&mut kinetics.item_drains, context)
         }),
-        EndpointKind::Spout | EndpointKind::Hose(_) | EndpointKind::Basin => return None,
+        EndpointKind::Spout
+        | EndpointKind::Hose(_)
+        | EndpointKind::Basin
+        | EndpointKind::CeiDrain(_) => return None,
     })
 }
 
