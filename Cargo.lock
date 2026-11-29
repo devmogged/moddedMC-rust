@@ -1210,6 +1210,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "recruits"
+version = "0.1.0"
+dependencies = [
+ "fastnbt",
+ "moddedmc-api",
+]
+
+[[package]]
 name = "refinedstorage"
 version = "0.1.0"
 dependencies = [

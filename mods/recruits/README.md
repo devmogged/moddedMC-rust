@@ -1,0 +1,101 @@
+# Recruits — native server module
+
+Native port in progress of **Recruits 1.15.2**, pinned to its Minecraft Java
+1.21.1 source, for the stock-client Minecraft Java 26.3 RustCraft server.
+All visuals use existing vanilla villager/fletching-table carriers. The
+original NeoForge mod requires a modded client for distinct unit models,
+menus, banners and projectile animations; this implementation intentionally
+uses stock-client inputs while its compatible host APIs are developed.
+
+The crate registers **12 source entity IDs**: recruit, recruit_shieldman,
+bowman, crossbowman, horseman, nomad, messenger, scout, patrol_leader, captain,
+villager_noble and siege_engineer. Each entity has native configured health,
+movement speed, melee damage, owner, group, order and aggression. The six
+profession worksite blocks are recruit_block, recruit_shield_block,
+bowman_block, crossbowman_block, horseman_block and nomad_block.
+
+## Survival play
+
+Place a worksite and hold emeralds while right-clicking it with a loaded,
+adult, unmounted vanilla villager standing within four blocks. The worksite
+consumes the class-specific hire payment, converts that villager into an owned
+recruit, and preserves its original full NBT snapshot in the recruit's
+persistent state for future dismissal. Empty or underfunded clicks explain
+what to do in the action bar. Native recruits spawned through commands can
+also be hired through direct interaction, except non-hireable nobles. Source default hiring fees are:
+
+| Class | Emeralds |
+| --- | ---: |
+| Recruit | 4 |
+| Bowman | 6 |
+| Crossbowman | 8 |
+| Shieldman | 10 |
+| Nomad | 19 |
+| Horseman | 20 |
+
+The six tables have stock-client fallback shaped crafting recipes in
+`resources/data/recruits/recipe/`. The pinned source sells these tables
+through custom villager merchant trades (8, 10, 15, 20, 30, 30 emeralds,
+respectively); the current generic server API does not yet permit adding
+vanilla villager trades.
+
+Right-click an owned recruit with an empty hand to cycle **Follow → Hold
+Here → Wander**. Sneak-click to cycle **Neutral → Aggressive → Raid →
+Passive**. Other stock-client shortcuts:
+
+| Held item | Behavior |
+| --- | --- |
+| Compass | Return toward the soldier's recorded position |
+| Map | Move the anchor to the commander's position; hold there |
+| Color banner | Assign soldier to its commander's corresponding banner group |
+| Goat horn | Order nearby same-group soldiers to follow |
+| Bell | Order nearby same-group soldiers to hold |
+| Sneak + bell | Dismiss this soldier, restoring its original villager and saved inventory |
+| Bread or cooked beef | Feed the soldier and heal up to four health points |
+| Emerald | Pay upkeep and restore morale |
+
+Only the saved owning player can change an already hired recruit. Soldiers
+follow owner positions through loaded UUID lookup using the source's squared
+distance thresholds (9 to start, 7 to stop) and movement multiplier (1.05).
+Protect uses deterministic formation offsets as a compatibility approximation.
+Soldiers respond to threats and protect allies, retain commands on restart,
+run native navigation and melee attacks against hostile mobs, and never
+choose neutral villagers or players as targets. Bowman, Crossbowman and Nomad
+use a **collision-checked direct-damage ranged fallback**.
+The shot is refused when terrain blocks its path or
+the relevant chunk is not loaded. Needs/morale advance in loaded-time
+intervals; starving soldiers are not killed under the pinned default setting.
+
+The native `/recruits` command controls your **loaded** nearby units within
+96 blocks, with ownership checked independently on each unit. Use
+`/recruits status` for a class breakdown, `/recruits follow`, `hold`,
+`return`, `wander`, `protect` or `work` for squad orders and `/recruits
+neutral`, `aggressive`, `raid` or `passive` for aggression. To select a
+specific colored banner group, use `/recruits group red follow` (or any
+other vanilla banner color plus an order). Commands deliberately do not
+alter other players' units. Distant or unloaded armies need the host's
+cross-dimensional ownership ledger and cannot be addressed this way yet.
+
+## Implementation boundaries
+
+The upstream mod has distinct combat classes, ranged projectiles, mounted
+horsemen, inventory/equipment screens, shields, siege devices, diplomacy,
+army affiliations, raids, payroll, recruitment camps and NPC social behavior.
+The current module provides a foundation and a **playable but partial**
+combat/recruitment subset. Bowman, Crossbowman and Nomad can strike at range
+with guarded hitscan, but actual arrow/crossbow ballistic trajectories,
+projectile interception, ammunition and friendly-fire handling remain to be ported.
+The native villager appearance and fletching-table crafting are deliberate
+stock-client substitutions. Exact source-level AI/combat parity cannot yet
+be claimed.
+
+The host also lacks a durable transaction spanning entity snapshots,
+recruit state and player emerald inventories. The code performs synchronous
+reversible checks and rollback for ordinary failures, but hard process death
+between independent saves can still duplicate or lose a villager or currency.
+That needs a generic host transaction journal. Mounted/passenger villagers
+fail closed on conscription.
+
+The crate has targeted Cargo validation and dedicated scenarios, but package
+and live gameplay validation remain coordinator gates. See
+`INTEGRATION.md` for exact next steps and host interfaces.

@@ -1,0 +1,53 @@
+# Recruit a real adult villager at an original Recruits worksite using
+# unmodified stock Java 26.3. Requires newly packaged native recruits.mmc.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1032 1032
+wait 2
+cmd difficulty peaceful
+cmd fill 1020 101 1020 1032 108 1032 minecraft:air
+cmd fill 1020 100 1020 1032 100 1032 minecraft:stone
+cmd setblock 1027 101 1025 recruits:recruit_block
+botstart alice
+wait 3
+cmd gamemode survival alice
+cmd tp alice 1024.5 101 1024.5
+wait 1
+cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0,CustomName:'{"text":"OriginalConscriptionVillager"}',VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:2},Xp:40,Inventory:[{id:"minecraft:bread",count:3}]}
+wait 1
+cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.6,limit=1] Xp
+await 3 has the following entity data: 40
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+bot hotbar 0
+bot use 1027 101 1025
+wait 2
+bot expect slot 36 minecraft:air 0
+cmd save-all flush
+await 4 Saved the game
+bot quit
+stop
+start
+cmd forceload add 1020 1020 1032 1032
+botstart alice
+wait 3
+cmd tp alice 1024.5 101 1024.5
+wait 1
+# Controls are exercised with the native carrier, and original UUID/Inventory
+# are restored when dismissed using a held bell and sneak-click.
+cmd item replace entity alice hotbar.0 with minecraft:air
+bot hotbar 0
+bot use-entity villager 1025.5 101 1025.5 main
+wait 1
+bot input sneak
+cmd item replace entity alice hotbar.0 with minecraft:bell
+bot use-entity villager 1025.5 101 1025.5 main
+bot input none
+wait 2
+cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.8,limit=1] Xp
+await 3 has the following entity data: 40
+cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.8,limit=1] Inventory
+await 3 minecraft:bread
+bot quit
+reject (?i)panic|panicked|duplicate.*uuid|failed to restore
+stop
