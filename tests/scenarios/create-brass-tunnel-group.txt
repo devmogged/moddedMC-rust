@@ -1,4 +1,5 @@
 # Connect two parallel Brass Tunnels, resume Round Robin after restart, then synchronize both inputs.
+# -Seed 20261126
 mods target\mods\create.mmc
 start
 expect registered content block create:brass_tunnel
@@ -8,7 +9,7 @@ wait 3
 expect \[bot\] joined as tester
 cmd gamemode creative tester
 cmd tp tester 2052.5 105 2012.5
-wait 3
+await-cmd 30 ^Test passed && execute if loaded 2045 99 2005 if loaded 2056 109 2020
 cmd fill 2045 100 2005 2056 109 2020 minecraft:air
 cmd fill 2045 99 2005 2056 99 2020 minecraft:stone
 cmd tp tester 2052.5 100 2012.5
@@ -21,17 +22,17 @@ cmd setblock 2051 100 2014 create:shaft[axis=x,waterlogged=false]
 cmd item replace entity tester hotbar.0 with create:belt_connector 2
 wait 0.5
 bot use 2050 100 2010 east
-wait 0.5
+cmd tick sprint 10t
+await 8 \[bot\].*commands.tick.sprint.report
 bot use 2050 100 2014 east
-wait 0.5
+cmd tick sprint 10t
+await 8 \[bot\].*commands.tick.sprint.report
 bot use 2051 100 2010 east
-wait 0.5
+cmd tick sprint 10t
+await 8 \[bot\].*commands.tick.sprint.report
 bot use 2051 100 2014 east
-wait 1.5
-cmd kinetics 2050 100 2012
-cmd kinetics 2051 100 2012
-wait 0.5
-expect-all 2050 100 2012 Speed=16 && 2051 100 2012 Speed=16
+await-cmd 10 create:belt\[.* at 2050 100 2012 Speed=16 && kinetics 2050 100 2012
+await-cmd 10 create:belt\[.* at 2051 100 2012 Speed=16 && kinetics 2051 100 2012
 
 cmd item replace entity tester hotbar.0 with create:brass_tunnel 2
 wait 0.5
