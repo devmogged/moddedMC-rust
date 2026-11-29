@@ -3,8 +3,8 @@
 
 use moddedmc_api::{
     RegistrationError, Registry,
-    content::{Block, BlockMaterial, Content, State},
     abi::ENTITY_SNEAKING,
+    content::{Block, BlockMaterial, Content, State},
     interaction::{ItemUse, ItemUsePhase, ItemUseResult},
     mobs::Mobs,
 };

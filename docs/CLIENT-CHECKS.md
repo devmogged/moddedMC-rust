@@ -307,3 +307,7 @@ and final-use breakage; biomass storage block appearance and furnace duration;
 barbed wire horizontal/vertical and wet/dry placement, contact damage and
 movement multipliers. Handheld sandpaper restart was verified only with the
 reduced-registration diagnostic; the remaining checks are pending.
+
+## Create Enchantment Industry 2.5.4 (issue #69; pending)
+
+- With the exact release assets loaded, place a mechanical grindstone on each axis. Apply a second grindstone to an empty Create Item Drain from each horizontal direction. Expect the released drain model facing opposite the player, one grindstone consumed in survival, and the shaft connection only on its facing side. Power it, restart, and check the model and orientation again. Break the drain with a pickaxe and check that it drops the grindstone and Item Drain. The bot verifies conversion, consumption and kinetic persistence; rendering, loot and processing interactions need further checks.
