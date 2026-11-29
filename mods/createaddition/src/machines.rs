@@ -381,6 +381,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     crate::wire_runtime::require(api)?;
     crate::accumulator::require(api)?;
     crate::tesla::require(api)?;
+    crate::barbed_wire::require(api)?;
     Ok(())
 }
 
@@ -446,6 +447,9 @@ fn placement(args: Placement<'_>) -> Option<u32> {
     }
     if crate::tesla::handles_state(args.state) {
         return crate::tesla::place(args);
+    }
+    if crate::barbed_wire::handles_state(args.state) {
+        return crate::barbed_wire::place(args);
     }
     let Some(&kind) = states().get(&args.state) else {
         return crate::rolling_runtime::placement(args, *KINETICS.get()?);
@@ -730,6 +734,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     crate::wire_runtime::register(registry, placement)?;
     crate::accumulator::register(registry)?;
     crate::tesla::register(registry, placement)?;
+    crate::barbed_wire::register(registry, placement)?;
     content.on_tick(registry, tick)?;
     COMMANDS
         .get()
