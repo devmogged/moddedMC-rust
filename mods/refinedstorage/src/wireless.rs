@@ -1,6 +1,6 @@
 //! Wireless Grid controller binding and installed transmitter range, saved in
 //! named-root stack/block NBT. A transmitter must be in the same connected
-//! controller graph and hold at least one consumed range upgrade.
+//! controller graph. Refined Storage 2.0.9 provides a default base range.
 
 use fastnbt::Value;
 use moddedmc_api::{Pos, content::World};
@@ -9,7 +9,10 @@ use std::collections::HashMap;
 type Compound = HashMap<String, Value>;
 const KEY: &str = "refinedstorage_wireless";
 const MAX_UPGRADES: u8 = 4;
-const RANGE_PER_UPGRADE: u32 = 16;
+// DefaultEnergyUsage.WIRELESS_TRANSMITTER_BASE_RANGE and RANGE_UPGRADE_RANGE
+// in the released 2.0.9 jar.
+const BASE_RANGE: u32 = 16;
+const RANGE_PER_UPGRADE: u32 = 8;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Transmitter {
@@ -17,7 +20,7 @@ pub struct Transmitter {
 }
 impl Transmitter {
     pub fn range(self) -> u32 {
-        u32::from(self.upgrades) * RANGE_PER_UPGRADE
+        BASE_RANGE + u32::from(self.upgrades) * RANGE_PER_UPGRADE
     }
     pub fn install(&mut self) -> bool {
         if self.upgrades >= MAX_UPGRADES {
@@ -125,9 +128,11 @@ pub fn in_range(player: [f64; 3], at: Pos, range: u32) -> bool {
     if range == 0 || player.iter().any(|value| !value.is_finite()) {
         return false;
     }
-    let square = (player[0] - (f64::from(at.x) + 0.5)).powi(2)
-        + (player[1] - (f64::from(at.y) + 0.5)).powi(2)
-        + (player[2] - (f64::from(at.z) + 0.5)).powi(2);
+    // WirelessTransmitterNetworkNodeContainer.isValid measures from the
+    // integer BlockPos, rather than from the center of the block.
+    let square = (player[0] - f64::from(at.x)).powi(2)
+        + (player[1] - f64::from(at.y)).powi(2)
+        + (player[2] - f64::from(at.z)).powi(2);
     square.is_finite() && square <= f64::from(range).powi(2)
 }
 
@@ -149,22 +154,28 @@ mod tests {
         assert!(bind("", Pos { x: 0, y: 0, z: 0 }).is_none());
     }
     #[test]
-    fn upgrades_and_range_are_real_saved_requirements() {
+    fn base_range_and_upgrade_increment_match_released_defaults() {
         let mut transmitter = Transmitter::default();
+        assert_eq!(transmitter.range(), 16);
+        assert!(in_range(
+            [1.0, 80.0, 17.0],
+            Pos { x: 1, y: 80, z: 1 },
+            transmitter.range()
+        ));
         assert!(!in_range(
-            [1.5, 80.5, 1.5],
+            [1.0, 80.0, 17.01],
             Pos { x: 1, y: 80, z: 1 },
             transmitter.range()
         ));
         assert!(transmitter.install());
-        assert_eq!(transmitter.range(), 16);
+        assert_eq!(transmitter.range(), 24);
         assert!(in_range(
-            [1.5, 80.5, 16.5],
+            [1.0, 80.0, 25.0],
             Pos { x: 1, y: 80, z: 1 },
             transmitter.range()
         ));
         assert!(!in_range(
-            [1.5, 80.5, 18.5],
+            [1.0, 80.0, 25.01],
             Pos { x: 1, y: 80, z: 1 },
             transmitter.range()
         ));
@@ -172,6 +183,7 @@ mod tests {
             assert!(transmitter.install());
         }
         assert!(!transmitter.install());
+        assert_eq!(transmitter.range(), 48);
         let mut root = Compound::from([("foreign".into(), Value::Int(6))]);
         transmitter.encode(&mut root).unwrap();
         let copy: Compound = fastnbt::from_bytes(&fastnbt::to_bytes(&root).unwrap()).unwrap();

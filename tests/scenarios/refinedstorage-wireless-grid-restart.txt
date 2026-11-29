@@ -1,5 +1,5 @@
 # Wireless Grid binds to one real Controller, opens only through a connected
-# range-upgraded transmitter, refuses foreign/distant access and survives restart.
+# transmitter, tests the released base and upgraded range, and survives restart.
 mods target\mods\refinedstorage.mmc
 start
 expect moddedmc: loaded refinedstorage
@@ -23,15 +23,30 @@ cmd item replace entity tester hotbar.0 with minecraft:diamond 7
 bot use 1026 100 1026
 wait 0.5
 expect Stored 7 items
-cmd item replace entity tester hotbar.0 with refinedstorage:range_upgrade 1
-bot use 1025 100 1026
-wait 0.5
-expect Wireless Transmitter range upgraded
 cmd item replace entity tester hotbar.0 with refinedstorage:wireless_grid 1
 bot use 1025 100 1025
 wait 0.5
 expect Wireless Grid bound to this Controller
 cmd tp tester 1032.5 101 1025.5
+wait 1
+bot use-item main
+wait 1
+bot expect slot 0 minecraft:diamond 7
+bot inventory-close
+cmd tp tester 1045.5 101 1026.5
+wait 1
+bot use-item main
+wait 1
+expect controller unavailable or outside powered transmitter range
+cmd tp tester 1025.5 101 1023.5
+wait 1
+cmd item replace entity tester hotbar.1 with refinedstorage:range_upgrade 1
+bot hotbar 1
+bot use 1025 100 1026
+wait 0.5
+expect Wireless Transmitter range upgraded
+bot hotbar 0
+cmd tp tester 1045.5 101 1026.5
 wait 1
 bot use-item main
 wait 1
@@ -48,7 +63,7 @@ start
 botstart tester
 wait 3
 cmd gamemode survival tester
-cmd tp tester 1032.5 101 1025.5
+cmd tp tester 1045.5 101 1026.5
 wait 2
 bot use-item main
 wait 1
