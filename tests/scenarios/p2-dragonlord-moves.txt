@@ -6,6 +6,15 @@
 # Manual Tempest check: dodge in third person to see three pink fading player
 # echoes; the katana dash draws five along its actual collision-limited path.
 # First person hides self echoes but other clients can see them.
+# Manual worn armor acceptance: equip every slot of Dragonlord, Blood Tempest
+# and Draconian on a player and an armor stand, then look from front/back/side.
+# Dragonlord has released wings and horns; Blood Tempest has released red spikes.
+# Draconian retains its released humanoid shape and cycles outer textures every
+# 150 ms. Equip pieces individually to check that other slots are untouched.
+# During a full-set Dragonlord glide, confirm the wings unfold, flap on each
+# boost and fold in proportion to the dive angle. Check another nearby player
+# does not flap when only the first player boosts. Remove a piece to stop flight
+# animation. Repeat without GeckoLib to confirm ordinary armor fallback.
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 start
 expect-all registered player action saintsdragons:dragonlord_jump && registered player action saintsdragons:blood_tempest_forward && registered player action saintsdragons:blood_tempest_back && registered player action saintsdragons:blood_tempest_left && registered player action saintsdragons:blood_tempest_right

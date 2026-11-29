@@ -122,13 +122,13 @@ fn try_jump(world: World<'_>, player: Entity<'_>, view: EntityView, state: &mut 
             let duration = 40 + crate::ai::random(6) as u32 + crate::ai::random(7) as u32;
             player.player_flight_boost(duration);
             state.boost_until = now + 80;
-            sound(
-                world,
-                view.position,
-                "saintsdragons:dragonlord_armor_flap",
-                0.9,
-                0.96 + crate::ai::random(81) as f32 / 1000.0,
-            );
+            let flap = "saintsdragons:dragonlord_armor_flap";
+            let pitch = 0.96 + crate::ai::random(81) as f32 / 1000.0;
+            if let Some(effects) = crate::EFFECTS.get()
+                && !effects.play_entity_sound(world, player.id(), flap, SOUND_PLAYERS, 0.9, pitch)
+            {
+                sound(world, view.position, flap, 0.9, pitch);
+            }
         }
         return;
     }

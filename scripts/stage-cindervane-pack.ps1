@@ -412,6 +412,8 @@ if ($AllDragons) {
         $copies[$model] = $model
         $copies[$texture] = $texture
     }
+    . "$PSScriptRoot/armor-rigs.ps1"
+    Add-ArmorRigs $copies $files $assets
 }
 
 try {
