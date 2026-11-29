@@ -162,6 +162,39 @@ expect has the following block data: \[\]$
 cmd data get block 1024 100 1025
 wait 0.5
 expect iron_nugget
+# Without the Importer the player hands the ingot over through the Grid, and
+# the waiting nugget task takes it before it reaches storage.
+cmd setblock 1025 101 1025 minecraft:air
+await (Changed the block at 1025, 101, 1025|Could not set the block)
+cmd item replace entity tester hotbar.0 with minecraft:raw_iron 1
+await Replaced a slot on tester
+bot use 1025 100 1024
+wait 0.5
+expect Stored 1 items
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+bot use 1025 103 1025
+wait 0.5
+bot inventory-click 1 left
+wait 0.5
+expect Autocrafting task started
+bot inventory-close
+wait 12
+cmd data get block 1025 102 1025 Items[{Slot:2b}].id
+wait 0.5
+expect minecraft:iron_ingot
+cmd item replace block 1025 102 1025 container.2 with minecraft:air
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot 1
+await Replaced a slot on tester
+bot use 1025 100 1024
+wait 1
+expect Stored 1 items
+cmd data get block 1025 103 1025 refinedstorage_autocrafting.tasks
+wait 0.5
+expect has the following block data: \[\]$
+cmd data get block 1025 100 1027 Items[0].count
+wait 0.5
+expect has the following block data: 1$
 reject (?i)panicked|Autocrafter task progress could not be saved|intercepted autocrafting output changed|\[bot\] error:
 bot quit
 stop

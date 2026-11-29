@@ -98,7 +98,8 @@ not fit the 1,024-byte item data limit.
 An Autocrafter runs processing patterns as v3.2.1 external task patterns. Its
 sink is the container it faces: each iteration's inputs go in through the face
 touching the Autocrafter, round robin over every Autocrafter holding the same
-pattern. Outputs count when they enter the network through an Importer. A
+pattern. Outputs count when they enter the network through an Importer or
+from a player using a Grid. A
 child pattern's outputs are taken out of the source straight into the task,
 as the source's `beforeInsert` does, and a root pattern's outputs are counted
 once they reach storage. Inputs and outputs are exact items, so the 1.12.4
@@ -135,8 +136,7 @@ transmitter connection and player range at click time, including after restart.
 ## Current boundaries
 
 Processing patterns still use the 1.12.4 item encoding rather than the v3.2.1
-ingredient list with allowed alternatives. Only Importer moves are watched for
-outputs; items a player puts into a Grid are not claimed. The host has no
+ingredient list with allowed alternatives. The host has no
 multi-stack container transaction, so an iteration is simulated one stack at a
 time. Lock modes are missing. Fluid input / output handlers and AllowedTags are
 unsupported and are rejected fail-closed. Tasks are requested from the Autocrafter, one
