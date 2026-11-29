@@ -31,6 +31,20 @@ unsafe extern "C" fn receive(ctx: *mut std::ffi::c_void, _: u64, bytes: abi::Str
     unsafe { (*ctx.cast::<Vec<u8>>()).extend_from_slice(bytes.bytes()) };
 }
 
+pub(crate) fn recipe_result(input: &[u8]) -> Option<Vec<u8>> {
+    let table = RECIPES.get()?;
+    let mut output = Vec::<u8>::new();
+    let sink = abi::Sink {
+        ctx: (&raw mut output).cast(),
+        put: receive,
+    };
+    // SAFETY: input and sink stay live for this synchronous call.
+    if !unsafe { (table.result)(abi::Str::new(input), sink) } || output.is_empty() {
+        return None;
+    }
+    Some(output)
+}
+
 pub fn polish(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(player) = ctx.player else {
         return BlockUseResult::Pass;
@@ -47,18 +61,9 @@ pub fn polish(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     else {
         return BlockUseResult::Pass;
     };
-    let Some(table) = RECIPES.get() else {
+    let Some(output) = recipe_result(&input) else {
         return BlockUseResult::Pass;
     };
-    let mut output = Vec::<u8>::new();
-    let sink = abi::Sink {
-        ctx: (&raw mut output).cast(),
-        put: receive,
-    };
-    // SAFETY: input and sink stay live for this synchronous call.
-    if !unsafe { (table.result)(abi::Str::new(&input), sink) } || output.is_empty() {
-        return BlockUseResult::Pass;
-    }
     if !player.player_item_ready(&id, 0) {
         return BlockUseResult::Pass;
     }
