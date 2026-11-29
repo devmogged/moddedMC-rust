@@ -373,7 +373,9 @@ fn overheated(heat: f32, max: f64) -> bool {
     multiplier > 0. && f64::from(heat) > max * multiplier
 }
 fn pipe_generation(heat: f32, source: f32) -> (f32, f32) {
-    let loss = crate::config::get().pipe_loss;
+    pipe_generation_with_loss(heat, source, crate::config::get().pipe_loss)
+}
+fn pipe_generation_with_loss(heat: f32, source: f32, loss: f64) -> (f32, f32) {
     let heat = (f64::from(heat) - loss).max(0.) as f32;
     let generated = if source < 0. {
         0.
@@ -1143,6 +1145,14 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn released_pipe_loss_and_generation_cap_with_custom_config() {
+        assert_eq!(pipe_generation_with_loss(2., -1., 4.), (0., -4.));
+        assert_eq!(pipe_generation_with_loss(10., 0., 2.5), (13.5, 3.5));
+        assert_eq!(pipe_generation_with_loss(899., 0., 0.), (900., 1.));
+        assert_eq!(pipe_generation_with_loss(1200., 0., 2.), (1198., -2.));
+        assert_eq!(pipe_generation_with_loss(0., 2., 0.), (42., 42.));
+    }
     #[test]
     fn released_pipe_phase_cycles_in_allocation_order() {
         let mut counter = 0;
