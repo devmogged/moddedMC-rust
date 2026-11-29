@@ -25,7 +25,11 @@ struct Pressure {
     value: f32,
     age: i64,
     delay: i64,
-    #[serde(rename = "SleepCommandSnapshot", default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "SleepCommandSnapshot",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     command_snapshot: Option<i32>,
 }
 
@@ -114,7 +118,8 @@ fn deep_water(world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(view), Some(body)) = (mob.view(), mob.body()) else {
         return false;
     };
-    mob.water_contact().is_some_and(|(_, underwater, _)| underwater)
+    mob.water_contact()
+        .is_some_and(|(_, underwater, _)| underwater)
         && depth_at(world, view.position, body.max[1] - view.position[1])
 }
 
@@ -287,7 +292,11 @@ fn owner_clip(id: i32) -> Option<&'static str> {
     let state = lock.as_ref()?.get(&id)?;
     let now = tick_count();
     Some(if let Some(waking) = state.waking {
-        if now.saturating_sub(waking) < state.wake { "wake_up" } else { "sit_up" }
+        if now.saturating_sub(waking) < state.wake {
+            "wake_up"
+        } else {
+            "sit_up"
+        }
     } else if now.saturating_sub(state.since) < state.sit_down {
         "sit_down"
     } else if now.saturating_sub(state.since) < state.sit_down + state.fall - state.loop_lead {
@@ -319,7 +328,11 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         mob.set_data(PRESSURE_DATA, &nbt);
     }
     let tamed = taming::is_tamed(mob);
-    if !tamed && !crate::eggs::is_juvenile(mob) && mob.data(DATA).is_some() && Profile::for_mob(mob).is_some() {
+    if !tamed
+        && !crate::eggs::is_juvenile(mob)
+        && mob.data(DATA).is_some()
+        && Profile::for_mob(mob).is_some()
+    {
         return;
     }
     let owner_asleep = taming::owner(mob)
@@ -331,7 +344,9 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             })
         })
         == Some(true);
-    let Some((wet, _, lava)) = mob.water_contact() else { return };
+    let Some((wet, _, lava)) = mob.water_contact() else {
+        return;
+    };
     let current = owner_clip(mob.id());
     let recent_combat = world.game_time().is_some_and(|now| {
         mobs.last_hurt_by_mob(mob)
@@ -548,7 +563,11 @@ impl Return {
         let elapsed = now.saturating_sub(self.sleep_since?);
         match elapsed {
             _ if elapsed < self.profile.sit_down => Some("sit_down"),
-            _ if elapsed < self.profile.sit_down + self.profile.fall_asleep - self.profile.loop_lead => Some("fall_asleep"),
+            _ if elapsed
+                < self.profile.sit_down + self.profile.fall_asleep - self.profile.loop_lead =>
+            {
+                Some("fall_asleep")
+            }
             _ => Some("sleep"),
         }
     }
@@ -574,9 +593,13 @@ pub(crate) fn suspends_wandering(world: World<'_>, mob: Entity<'_>) -> bool {
     if world.dimension_id() != Some("minecraft:overworld") || taming::is_tamed(mob) {
         return false;
     }
-    let Some((roost, profile)) = mob.data(DATA)
+    let Some((roost, profile)) = mob
+        .data(DATA)
         .and_then(|nbt| fastnbt::from_bytes::<Roost>(&nbt).ok())
-        .zip(Profile::for_mob(mob)) else { return false };
+        .zip(Profile::for_mob(mob))
+    else {
+        return false;
+    };
     mob.view().is_some_and(|view| {
         horizontal_distance(view.position, roost.home) > profile.territory || night(world)
     })
@@ -748,7 +771,9 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 
     let Some(view) = mob.view() else { return false };
     if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
-        && (world.dimension_id() != Some("minecraft:overworld") || taming::is_tamed(mob) || crate::eggs::is_juvenile(mob))
+        && (world.dimension_id() != Some("minecraft:overworld")
+            || taming::is_tamed(mob)
+            || crate::eggs::is_juvenile(mob))
     {
         return false;
     }
@@ -796,14 +821,13 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     match phase {
         goal_phase::CONTINUE => {
             let target = ai.target(mob).is_some();
-            let wet = matches!(
-                world.fluid_id(flight::cell(view.position)).as_deref(),
-                Some("minecraft:water" | "minecraft:flowing_water")
-            );
+            // DragonSleepComponent checks the actual body contact, including
+            // lava, rather than the fluid at the center of the dragon's feet.
+            let unsafe_fluid = mob.water_contact().is_none_or(|(wet, _, lava)| wet || lava);
             let rested = Pressure::read(mob).is_some_and(|p| p.value <= RESTED_PRESSURE);
-            if state.clip(now).is_some() && (target || wet || !is_night || rested) {
-                state.wake(now, wet && !target);
-                if target || wet {
+            if state.clip(now).is_some() && (target || unsafe_fluid || !is_night || rested) {
+                state.wake(now, unsafe_fluid && !target);
+                if target || unsafe_fluid {
                     let mut all = SUPPRESSED.lock().unwrap_or_else(PoisonError::into_inner);
                     let until = all.get_or_insert_default().entry(id).or_default();
                     *until = (*until).max(now + if target { 600 } else { 200 });
@@ -845,16 +869,12 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 block(view.position).map(f64::from),
                 sleep_site.map(f64::from),
             ));
-            let wet = crate::swim_route::wet(world, view.position);
+            let (wet, _, lava) = mob.water_contact().unwrap_or((true, false, true));
             if is_night && distance <= state.profile.sleep_radius.powi(2) {
                 if ai.navigating(mob) {
                     ai.stop(mob);
                 }
-                if view.on_ground
-                    && !wet
-                    && world.fluid_id(flight::cell(view.position)).as_deref()
-                        == Some("minecraft:empty")
-                {
+                if view.on_ground && !wet && !lava {
                     let settled = *state.settled_since.get_or_insert(now);
                     if now.saturating_sub(settled) >= SETTLE_TICKS
                         && !crate::hunt::active(id)
@@ -868,7 +888,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     state.settled_since = None;
                     state.sleep_since = None;
                 }
-                if !wet && view.on_ground {
+                if !wet && !lava && view.on_ground {
                     state.reset_route();
                     return false;
                 }
@@ -892,13 +912,12 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 state.ground_target = Some(destination);
                 state.next_path = now;
             }
-            let swim_speed = if MOBS.get().and_then(|m| m.kind(mob))
-                == Some("saintsdragons:varasuchus")
-            {
-                0.25
-            } else {
-                0.12
-            };
+            let swim_speed =
+                if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:varasuchus") {
+                    0.25
+                } else {
+                    0.12
+                };
             if wet {
                 state.water_entry = None;
                 state.ground_attempt = None;

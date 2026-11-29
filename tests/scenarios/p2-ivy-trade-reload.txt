@@ -1,4 +1,6 @@
 # Adding a datapack trade after Ivy has already rolled her offers refreshes the same merchant.
+# The added trade uses a fractional count/max_uses and an empty optional cost;
+# a second file with an unknown enchantment must be rejected in its entirety.
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 datapack tests/fixtures/saints-dragons-ivy-reload ivy-reload
 start
@@ -56,5 +58,8 @@ wait 1
 cmd data get entity @e[tag=ivy_probe,limit=1]
 wait 0.5
 expect-all Offers: .*minecraft:stick.*minecraft:diamond && Offers: .*saintsdragons:hearty_dragon_meal
+cmd data get entity @e[tag=ivy_probe,limit=1]
+wait 0.5
+reject Offers: .*minecraft:flint
 bot quit
 stop
