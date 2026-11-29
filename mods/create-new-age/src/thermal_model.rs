@@ -2,6 +2,36 @@
 //!
 //! Do not substitute block light for sky light or register a reduced pump state set.
 
+/// Molten corium solidifies before it can erode the block beneath it.
+#[derive(Debug, PartialEq, Eq)]
+pub enum CoriumChange {
+    None,
+    Solidify,
+    ErodeBelow,
+}
+
+pub fn corium_change(
+    molten: bool,
+    solidify_roll: impl FnOnce() -> f32,
+    resistance_and_roll: impl FnOnce() -> Option<(f32, i32)>,
+) -> CoriumChange {
+    if !molten {
+        return CoriumChange::None;
+    }
+    // The released bytecode promotes the float draw to a double before comparing.
+    if f64::from(solidify_roll()) < 0.05_f64 {
+        return CoriumChange::Solidify;
+    }
+    if resistance_and_roll().is_some_and(|(resistance, roll)| resistance < roll as f32) {
+        return CoriumChange::ErodeBelow;
+    }
+    CoriumChange::None
+}
+
+pub fn corium_heat(molten: bool, roll: f32) -> f32 {
+    roll * if molten { 3000. } else { 100. }
+}
+
 /// Solar adds heat only after neighbor averaging and the overheat check.
 pub fn solar_generation(heat: f32, sky: u8, dark: u8, advanced: bool, multiplier: f64) -> f32 {
     let strength = if advanced { 60. } else { 20. };
@@ -31,6 +61,28 @@ pub fn pump_transfer(heat: f32, receiver: Option<(f32, f32)>) -> (f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn released_corium_order_and_thresholds() {
+        assert_eq!(corium_heat(true, 0.5), 1500.);
+        assert_eq!(corium_heat(false, 0.5), 50.);
+        assert_eq!(
+            corium_change(false, || panic!(), || panic!()),
+            CoriumChange::None
+        );
+        assert_eq!(
+            corium_change(true, || 0.049, || panic!()),
+            CoriumChange::Solidify
+        );
+        assert_eq!(
+            corium_change(true, || 0.05, || Some((10.9, 11))),
+            CoriumChange::ErodeBelow
+        );
+        assert_eq!(
+            corium_change(true, || 0.05, || Some((11., 11))),
+            CoriumChange::None
+        );
+        assert_eq!(corium_change(true, || 0.05, || None), CoriumChange::None);
+    }
     #[test]
     fn source_solar_and_pump_boundaries() {
         assert_eq!(solar_generation(0., 15, 0, false, 1.), 20.);
