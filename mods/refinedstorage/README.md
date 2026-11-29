@@ -28,7 +28,10 @@ The registered blocks include `controller`, `cable`, `disk_drive`,
 `crafter`, `crafter_manager`, `importer`, `exporter`, `wireless_transmitter`, and four
 `1k`/`4k`/`16k`/`64k` Storage Blocks. Network
 discovery uses the live loaded-world graph, caps nodes at 4096, rejects multiple
-controllers, and never silently connects across unloaded chunks. All connected
+controllers, and never silently connects across unloaded chunks. Connections
+are reciprocal: operating faces do not join the network, except adjacent
+autocrafters, and wireless transmitters connect only through their mounting face.
+All connected
 digital Disk Drives appear in an accessible stock-client 54-slot Grid menu;
 external inventory connections are also listed with component-specific identity.
 

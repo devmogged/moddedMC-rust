@@ -1,7 +1,7 @@
 //! Native 2.0.9 block IDs. Stock-client states use vanilla barrel carriers;
 //! the generated pack supplies consistent built-in vanilla placeholder models.
 
-use crate::network::{Node, Role};
+use crate::network::{Node, Role, placement_face};
 use moddedmc_api::{
     RegistrationError, Registry,
     content::{Block, BlockMaterial, Content, Placement, State},
@@ -124,10 +124,11 @@ const FACING: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 fn placed(ctx: Placement<'_>) -> Option<u32> {
     let runtime = crate::RUNTIME.get()?;
     let def = kind(runtime.content, ctx.state)?.0;
+    let face = placement_face(def.role, ctx.face, ctx.yaw, ctx.pitch)?;
     runtime.content.state(&format!(
         "{}[facing={}]",
         def.id,
-        FACING.get(ctx.face as usize)?
+        FACING.get(face as usize)?
     ))
 }
 

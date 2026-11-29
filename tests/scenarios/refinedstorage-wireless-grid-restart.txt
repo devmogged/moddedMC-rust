@@ -14,7 +14,7 @@ cmd setblock 1025 100 1025 refinedstorage:controller
 cmd setblock 1026 100 1025 refinedstorage:cable
 cmd setblock 1027 100 1025 refinedstorage:disk_drive
 cmd setblock 1026 100 1026 refinedstorage:grid
-cmd setblock 1025 100 1026 refinedstorage:wireless_transmitter
+cmd setblock 1025 100 1026 refinedstorage:wireless_transmitter[facing=north]
 cmd item replace entity tester hotbar.0 with refinedstorage:1k_storage_disk 1
 bot hotbar 0
 bot use 1027 100 1025
@@ -65,6 +65,22 @@ wait 3
 cmd gamemode survival tester
 cmd tp tester 1045.5 101 1026.5
 wait 2
+bot use-item main
+wait 1
+bot expect slot 0 minecraft:diamond 7
+bot inventory-close
+cmd setblock 1025 100 1026 refinedstorage:wireless_transmitter[facing=south]
+wait 1
+bot use-item main
+wait 1
+expect controller unavailable or outside powered transmitter range
+cmd tp tester 1032.5 101 1025.5
+wait 1
+bot use-item main
+wait 1
+expect controller unavailable or outside powered transmitter range
+cmd setblock 1025 100 1026 refinedstorage:wireless_transmitter[facing=north]
+wait 1
 bot use-item main
 wait 1
 bot expect slot 0 minecraft:diamond 7
