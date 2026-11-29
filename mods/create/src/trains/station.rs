@@ -552,6 +552,7 @@ impl Station {
             dimension: self.dimension.clone(),
             target: self.target,
             front: self.front,
+            curve: None,
         }
     }
 }

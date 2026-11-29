@@ -2585,6 +2585,11 @@ fn extract_item(take: item_input::Take<'_>) -> Option<Vec<u8>> {
 }
 
 fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
+    if context.item == trains::observer::ID
+        && let Some(&content) = CONTENT.get()
+    {
+        return trains::observer::use_item(context, content);
+    }
     match context.item {
         linked_controller::ID => linked_controller::use_item(context),
         clipboard::ID => clipboard::use_item(context),

@@ -9,7 +9,10 @@ use fastnbt::{IntArray, Value};
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, BlockMaterial, Content, ContentEvent, State, World},
-    interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
+    interaction::{
+        BlockUseResult, ItemUse, ItemUsePhase, ItemUseResult, Stack, UseBlock, UseOnBlock,
+        UseResult,
+    },
     saved_data::{Key, SavedData},
     stacks::ItemDisplay,
 };
@@ -23,6 +26,8 @@ use crate::{
 
 use super::{
     carriage::Train,
+    curve_target,
+    graph::TrackEdge,
     graph::TrackNodeLocation,
     math::Vec3,
     runtime,
@@ -137,7 +142,14 @@ fn write_claims(world: World<'_>, claims: &Claims) -> bool {
 }
 
 fn same_track(left: &Selection, right: &Selection) -> bool {
-    left.dimension == right.dimension && left.target == right.target
+    if left.dimension != right.dimension || left.target != right.target {
+        return false;
+    }
+    match (left.curve, right.curve) {
+        (None, None) => true,
+        (Some(a), Some(b)) => a.end == b.end && a.segment.abs_diff(b.segment) <= 1,
+        _ => false,
+    }
 }
 
 pub(super) fn claimed(world: World<'_>, content: Content, target: &Selection) -> bool {
@@ -193,17 +205,79 @@ fn forget_claims(world: World<'_>, removed: &HashSet<[i32; 3]>) {
     }
 }
 
-pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>, content: Content) -> UseResult {
-    let available = |world: World<'_>, target: &Selection| {
-        !station::claimed(world, target)
-            && !signal::claimed(world, target)
-            && !claimed(world, content, target)
+fn available(world: World<'_>, content: Content, target: &Selection) -> bool {
+    (target.curve.is_some()
+        || (!station::claimed(world, target) && !signal::claimed(world, target)))
+        && !claimed(world, content, target)
+}
+
+fn select_curve(
+    world: World<'_>,
+    content: Content,
+    target: &Selection,
+    stack: &mut Stack<'_>,
+    sneaking: bool,
+) -> bool {
+    let changed = if sneaking && stack.data().is_some() {
+        stack.set_data(&[])
+    } else {
+        available(world, content, target)
+            && fastnbt::to_bytes(target).is_ok_and(|bytes| stack.set_data(&bytes))
     };
-    match targeting::use_target(context, content, available) {
+    if changed {
+        targeting::sound(
+            world,
+            pos(target.target),
+            "minecraft:block.lever.click",
+            if sneaking { 0.5 } else { 1.0 },
+        );
+    }
+    changed
+}
+
+pub(crate) fn use_item(context: &mut ItemUse<'_>, content: Content) -> ItemUseResult {
+    if context.phase != ItemUsePhase::Start || !context.main_hand {
+        return ItemUseResult::Pass;
+    }
+    let Some(player) = context.player else {
+        return ItemUseResult::Pass;
+    };
+    let Some(target) = curve_target::pick(context.world, player, context.creative) else {
+        return ItemUseResult::Pass;
+    };
+    select_curve(
+        context.world,
+        content,
+        &target,
+        &mut context.stack,
+        player.flags() & moddedmc_api::entities::ENTITY_SNEAKING != 0,
+    );
+    ItemUseResult::Handled
+}
+
+pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>, content: Content) -> UseResult {
+    if let Some(player) = context.player
+        && let Some(target) = curve_target::pick(context.world, player, context.creative)
+    {
+        return if select_curve(
+            context.world,
+            content,
+            &target,
+            &mut context.stack,
+            context.sneaking,
+        ) {
+            UseResult::Success
+        } else {
+            UseResult::Fail
+        };
+    }
+    match targeting::use_target(context, content, |world, selection| {
+        available(world, content, selection)
+    }) {
         TargetUse::Handled(result) => result,
         TargetUse::Place(target, clicked) => crate::with_world(context.world, |_| {
             let world = context.world;
-            if !available(world, &target) {
+            if !available(world, content, &target) {
                 return UseResult::Fail;
             }
             let Some((position, previous, offsets)) =
@@ -241,6 +315,13 @@ fn bind(world: World<'_>, position: Pos, binding: &Binding) -> bool {
         return false;
     };
     fields.insert(BINDING.into(), value);
+    if let Some(curve) = binding.target.curve {
+        let key = std::array::from_fn::<_, 3, _>(|axis| curve.end[axis] - coords(position)[axis]);
+        fields.insert(
+            "Bezier".into(),
+            fastnbt::nbt!({"Key": IntArray::new(key.to_vec()), "Segment": i32::from(curve.segment)}),
+        );
+    }
     fastnbt::to_bytes(&fields).is_ok_and(|bytes| world.set_entity(position, &bytes))
 }
 
@@ -333,18 +414,39 @@ impl TrackObserver {
 }
 
 impl LoadedObserver {
-    fn show_overlay(&mut self, world: World<'_>) {
+    fn show_overlay(&mut self, world: World<'_>, edge: &TrackEdge) {
         let target = &self.binding.target;
-        let direction = if target.front { -1.0 } else { 1.0 };
+        let direction = if target.front { 1.0 } else { -1.0 };
         let axis = self.binding.axis();
-        let diff = axis.scale(direction);
+        let mut position = target.target.map(|axis| f64::from(axis) + 0.5);
+        let mut diff = axis.scale(direction);
+        let mut slope = axis.y != 0.0;
+        if let (Some(curve), Some(turn)) = (target.curve, &edge.turn) {
+            let geometry = &turn.geometry;
+            let count = geometry.segment_count() as f64;
+            let primary_t = f64::from(curve.segment + 1) / count;
+            let t = if turn.record.primary {
+                primary_t
+            } else {
+                1.0 - primary_t
+            };
+            let a = geometry.position(t - 1.0 / count);
+            let b = geometry.position(t + 1.0 / count);
+            diff = b.minus(a).scale(if target.front == turn.record.primary {
+                1.0
+            } else {
+                -1.0
+            });
+            let anchor = geometry.position(t);
+            position = [anchor.x, anchor.y + 0.5, anchor.z];
+            slope = false;
+        }
         let yaw = diff.x.atan2(diff.z);
         let pitch = -diff.y.atan2(diff.x.hypot(diff.z));
         let (sy, cy) = (yaw * 0.5).sin_cos();
         let (sx, cx) = (pitch * 0.5).sin_cos();
         let rotation = [cy * sx, sy * cx, -sy * sx, cy * cx].map(|axis| axis as f32);
-        let mut position = target.target.map(|axis| f64::from(axis) + 0.5);
-        if axis.y != 0.0 {
+        if slope {
             let (sin, cos) = pitch.sin_cos();
             let local_y = 7.0 / 16.0;
             let local_z = direction * 2.5 / 16.0;
@@ -540,7 +642,7 @@ impl ObserverRuntime {
                     observer.overlay.clear(world);
                     continue;
                 };
-                observer.show_overlay(world);
+                observer.show_overlay(world, edge);
                 for (from, to, distance) in [
                     (&edge.from, &edge.to, distance),
                     (&edge.to, &edge.from, edge.length() - distance),

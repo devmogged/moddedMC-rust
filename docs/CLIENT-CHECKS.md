@@ -305,6 +305,7 @@ Pending until the combined server can start: compare released models/orientation
 ## Create Train Observer
 
 - Use a Train Observer item on a straight track and place it on a neighboring solid block. Expect the track marker to sit on the selected rail. Repeat on a slope and check that it follows the grade. Park a train across the selected point and expect the observer to change to its powered model and light an adjacent Redstone Lamp.
+- Aim at the middle of a curve with an Observer and right-click, then place it nearby. Expect its marker to follow the selected position and direction on the curve. Put a solid block between your eyes and the rails and expect it to block selection. Restart and drive through the curve. Expect the observer to power only as the train passes. [Curve scenario](../tests/scenarios/create-train-observer-curve.txt)
 - Try to bind a second Observer, Train Station or Train Signal to the same point. Expect the selection to be refused. Restart and repeat. Break the original observer, then expect the Train Signal to attach at that point.
 - Carry iron ingots in a mounted chest. Put a Gold Ingot on the top filter slot and expect the lamp to go out. Replace the sample with an Iron Ingot and expect the lamp to light. Restart with the train docked and expect the sample and signal to return.
 - Drive clear of the selected rail. Expect the lamp to go out after a short pulse tail. Break the observer and expect the rail marker and filter preview to disappear. [Scenario](../tests/scenarios/create-train-observer.txt)
