@@ -31,7 +31,7 @@ public final class ModRuntime {
             callback.register(DISPATCHER, context, Commands.CommandSelection.DEDICATED);
         }
         for (CommandNode<CommandSourceStack> node : DISPATCHER.getRoot().getChildren()) {
-            Host.registerCommand(node.getName());
+            Host.registerCommand(node.getName(), !node.getChildren().isEmpty() || node.getRedirect() != null);
         }
     }
 
