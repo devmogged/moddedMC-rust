@@ -18,6 +18,47 @@ pub fn require_player_stack_data() -> Result<PlayerStackData, InterfaceUnavailab
     unsafe { crate::require_interface(abi::PLAYER_STACK_DATA, 1) }.map(PlayerStackData)
 }
 
+/// `PlayerStackData` plus a level cost taken in the same step.
+#[derive(Clone, Copy)]
+pub struct PlayerStackDataDebit(&'static abi::PlayerStackDataV2);
+
+/// Fails on hosts without the debit, so a mod never gives a paid action away.
+pub fn require_player_stack_data_debit() -> Result<PlayerStackDataDebit, InterfaceUnavailable> {
+    // SAFETY: v2 starts with the v1 table, and the whole v2 table is required.
+    unsafe { crate::require_interface(abi::PLAYER_STACK_DATA, 1) }.map(PlayerStackDataDebit)
+}
+
+impl PlayerStackDataDebit {
+    /// `PlayerStackData::replace_lodestone` that also takes `levels` once. False means the
+    /// stack and the player's levels are both unchanged.
+    pub fn replace_lodestone_debit(
+        self,
+        player: &crate::Player<'_>,
+        item: &str,
+        expected: &[u8],
+        new: &[u8],
+        target: Option<(&str, Pos)>,
+        levels: u8,
+    ) -> bool {
+        if expected.is_empty() || expected.len() > MAX_STACK_DATA || new.len() > MAX_STACK_DATA {
+            return false;
+        }
+        let (dimension, pos) = target.unwrap_or(("", Pos::default()));
+        // SAFETY: player and slices are borrowed during the call.
+        unsafe {
+            (self.0.compare_lodestone_debit)(
+                player.raw,
+                crate::s(item),
+                abi::Str::new(expected),
+                abi::Str::new(new),
+                crate::s(dimension),
+                pos,
+                levels,
+            )
+        }
+    }
+}
+
 impl PlayerStackData {
     /// Update a persistent compass target alongside its state, or clear the target with None.
     pub fn replace_lodestone(

@@ -3278,6 +3278,17 @@ pub struct PlayerStackDataV1 {
     pub compare_lodestone: unsafe extern "C" fn(PlayerRef, Str, Str, Str, Str, Pos) -> bool,
 }
 
+/// Appended to `PlayerStackDataV1`; check `size` before use.
+#[repr(C)]
+pub struct PlayerStackDataV2 {
+    pub base: PlayerStackDataV1,
+    /// `compare_lodestone` that also takes this many levels in the same step. A failed
+    /// comparison, too few levels or lock contention changes neither the stack nor the levels.
+    /// Creative players pay nothing.
+    pub compare_lodestone_debit:
+        unsafe extern "C" fn(PlayerRef, Str, Str, Str, Str, Pos, u8) -> bool,
+}
+
 #[repr(C)]
 pub struct WorldgenStructuresV1 {
     pub size: usize,
