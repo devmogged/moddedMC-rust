@@ -28,6 +28,7 @@ struct Entry {
     incarnation: u64,
     facing: u8,
     bearing: MechanicalBearing,
+    pending_save: bool,
 }
 type Entries = HashMap<(usize, Pos), Entry>;
 static ENTRIES: Mutex<Option<Entries>> = Mutex::new(None);
@@ -72,6 +73,11 @@ fn save(world: World<'_>, pos: Pos, entry: &Entry) -> bool {
     world.compare_entity(pos, &snapshot, &bytes)
 }
 
+/// Keep the runtime ownership record until the guarded write succeeds.
+fn flush(world: World<'_>, pos: Pos, entry: &mut Entry) -> bool {
+    entry.pending_save = !save(world, pos, entry);
+    !entry.pending_save
+}
 /// Missing ownership is idle; malformed ownership must never be treated as idle.
 fn decode(nbt: &[u8], facing: u8) -> Option<(u8, BearingData)> {
     let mut data = fastnbt::from_bytes::<HashMap<String, Value>>(nbt).ok()?;
@@ -113,7 +119,7 @@ fn with_entry(
         // Retain a displaced controller's owned structure until matching removal.
         if entries
             .get(&key)
-            .is_some_and(|e| e.bearing.controlled_angle().is_some())
+            .is_some_and(|e| e.pending_save || e.bearing.controlled_angle().is_some())
         {
             return false;
         }
@@ -131,9 +137,13 @@ fn with_entry(
             incarnation: snapshot.incarnation,
             facing: face,
             bearing,
+            pending_save: false,
         });
     }
     let entry = entries.get_mut(&key).unwrap();
+    if entry.pending_save && !flush(world, pos, entry) {
+        return false;
+    }
     call(entry)
 }
 
@@ -157,7 +167,7 @@ unsafe extern "C" fn assemble(raw: abi::WorldRef, pos: Pos, facing: u8) -> bool 
                     pos,
                     facing,
                     kinetics,
-                ) && save(world, pos, entry)
+                ) && flush(world, pos, entry)
             })
         })
     })
@@ -172,7 +182,7 @@ unsafe extern "C" fn rotate(raw: abi::WorldRef, pos: Pos, angle: f32, out: *mut 
             let Some(actual) = entry.bearing.controlled_rotate(world, entry.facing, angle) else {
                 return false;
             };
-            if !save(world, pos, entry) {
+            if !flush(world, pos, entry) {
                 return false;
             }
             // SAFETY: caller supplies writable output for this synchronous call.
@@ -196,7 +206,7 @@ unsafe extern "C" fn disassemble(raw: abi::WorldRef, pos: Pos, angle: f32) -> bo
                 &states.contraption_blocks,
                 entry.facing,
                 angle,
-            ) && save(world, pos, entry)
+            ) && flush(world, pos, entry)
         })
     })
 }
@@ -231,6 +241,13 @@ unsafe extern "C" fn detach(raw: abi::WorldRef, pos: Pos, incarnation: u64, unlo
                 .get(&key)
                 .is_some_and(|entry| entry.incarnation == incarnation)
             {
+                if unload {
+                    let entry = entries.get_mut(&key)?;
+                    if entry.pending_save && !flush(world, pos, entry) {
+                        entry.bearing.clear_displays(world);
+                        return None;
+                    }
+                }
                 entries.remove(&key)
             } else {
                 None

@@ -241,14 +241,7 @@ impl MechanicalBearing {
         facing: u8,
         angle: f32,
     ) -> bool {
-        let before = self.data.angle;
-        self.data.angle = angle;
-        if self.disassemble(world, checks, face_axis(facing)) {
-            true
-        } else {
-            self.data.angle = before;
-            false
-        }
+        self.disassemble_at(world, checks, face_axis(facing), angle)
     }
 
     pub(crate) fn controlled_angle(&self) -> Option<f32> {
@@ -357,6 +350,16 @@ impl MechanicalBearing {
         blocks: &BlockMovementChecks,
         axis: u8,
     ) -> bool {
+        self.disassemble_at(world, blocks, axis, self.data.angle)
+    }
+
+    fn disassemble_at(
+        &mut self,
+        world: World<'_>,
+        blocks: &BlockMovementChecks,
+        axis: u8,
+        angle: f32,
+    ) -> bool {
         let Some(contraption) = &self.data.contraption else {
             return false;
         };
@@ -369,7 +372,7 @@ impl MechanicalBearing {
             angle: if self.data.clockwork.is_some() {
                 0.0
             } else {
-                self.data.angle
+                angle
             },
         };
         let previous = collider::Frame::rotating(anchor, axis, self.data.angle);
