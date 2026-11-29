@@ -66,6 +66,8 @@ impl Mod for EnchantmentIndustry {
         // ItemUse borrows the player through the SDK's per-mod entity table.
         moddedmc_api::entities::require()?
             .require_extension(moddedmc_api::entities::EntitiesExtension::Movement)?;
+        moddedmc_api::entities::require()?
+            .require_extension(moddedmc_api::entities::EntitiesExtension::Damage)?;
         let _ = ITEMS_API.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
         let content = content::require()?;
@@ -74,6 +76,7 @@ impl Mod for EnchantmentIndustry {
         let _ = CONTENT.set(content);
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::ItemUse)?;
+        interaction.require_extension(InteractionExtension::BlockUse)?;
         let _ = INTERACTION.set(interaction);
         let _ = MOBS.set(mobs::require()?);
         Ok(())
@@ -124,6 +127,10 @@ impl Mod for EnchantmentIndustry {
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
             .on_use_on_block(registry, crate::grindstone_machine::use_on_block)?;
+        INTERACTION
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .on_use_block(registry, crate::grindstone_machine::use_block)?;
         Ok(())
     }
 }

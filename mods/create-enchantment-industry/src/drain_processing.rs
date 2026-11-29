@@ -88,6 +88,33 @@ fn save(world: World<'_>, pos: Pos, old: &EntitySnapshot, data: &Compound) -> bo
     fastnbt::to_bytes(data).is_ok_and(|nbt| world.compare_entity(pos, old, &nbt))
 }
 
+/// Move the first occupied processing slot into the clicking hand. Restore the
+/// saved reservation if the hand update fails; do not award a second copy.
+pub fn retrieve(ctx: &mut moddedmc_api::interaction::UseBlock<'_>, pos: Pos) -> bool {
+    let Some((old, mut data)) = load(ctx.world, pos) else {
+        return false;
+    };
+    let Some(Value::Compound(item)) = data.remove(INPUT) else {
+        return false;
+    };
+    let Ok(bytes) = fastnbt::to_bytes(&item) else {
+        return false;
+    };
+    if !save(ctx.world, pos, &old, &data) {
+        return false;
+    }
+    if ctx.stack.write(&bytes) {
+        return true;
+    }
+    if let Some((current, current_data)) = load(ctx.world, pos)
+        && current.incarnation == old.incarnation
+        && current_data == data
+    {
+        ctx.world.compare_entity(pos, &current, &old.nbt);
+    }
+    false
+}
+
 fn landed(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>) {
     if crate::grindstone_machine::drain_kind(state).is_none() {
         return;
