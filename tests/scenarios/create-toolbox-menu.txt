@@ -1,0 +1,52 @@
+# Managed toolbox menu insertion and withdrawal across restart.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3002.5 105 3006.5
+wait 3
+cmd fill 2995 94 2995 3009 108 3011 minecraft:air
+cmd fill 2995 95 2995 3009 99 3011 minecraft:stone
+cmd setblock 3002 100 3006 create:brown_toolbox
+cmd tp tester 3002.5 100 3004.5
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot 5
+bot hotbar 1
+wait 1
+bot use 3002 100 3006 north main 0.5 0.25 0.5
+wait 1
+bot expect slot 63 minecraft:iron_ingot 5
+wait 0.5
+expect expect inventory ok slot 63 iron_ingot 5
+bot inventory-click 63 left
+wait 0.5
+bot inventory-click 0 left
+wait 0.5
+cmd data get block 3002 100 3006 Items[0].count
+wait 0.5
+expect block data: 5$
+bot inventory-close
+stop
+start
+botstart tester
+wait 4
+bot use 3002 100 3006 north main 0.5 0.25 0.5
+wait 1
+bot expect slot 0 minecraft:iron_ingot 5
+wait 0.5
+expect expect inventory ok slot 0 iron_ingot 5
+bot inventory-click 0 left
+wait 0.5
+bot inventory-click 63 left
+wait 0.5
+bot inventory-close
+cmd data get entity tester Inventory[{Slot:0b}].count
+wait 0.5
+expect entity data: 5$
+cmd data get block 3002 100 3006 Compartments[0].id
+wait 0.5
+expect block data: "minecraft:iron_ingot"
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

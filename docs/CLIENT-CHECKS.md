@@ -234,6 +234,10 @@ Use Java 26.3 with the matching Fabric companion, the Saints Dragons server mod 
 - Place a Placard on a floor, wall and ceiling. Insert one damaged item, then probe with an exact match and a different damage value. Expect only the exact match to pulse redstone without consuming the probe. Check displayed item orientation and removal on break; left-click retrieval is still missing.
 - Place a Desk Bell on each supported face, ring it by hand and expect a twenty-tick redstone pulse, sound and motion. Place a Peculiar Bell and a Haunted Bell on floor, wall and ceiling mounts; strike across the released axis, trigger with redstone, and check the swinging bell and sound. Strike the Haunted Bell twice in quick succession and expect its recharge to prevent the second ring. Place soul fire below a Peculiar Bell and check that it converts without changing its attachment. Check haunted bell effects and animations against the original client; mounted behavior remains open.
 
+## Create Toolboxes ([issue #71](https://github.com/devmogged/moddedMC-rust/issues/71))
+
+- Place all sixteen colors facing each horizontal direction, including waterlogged placement. Compare released body, lid, drawer, item model and collision. Open a toolbox, deposit five iron ingots into a compartment, restart and withdraw them; check that the filter remains. Feed and extract through hoppers, including while a menu is open. The bot verifies the basic menu and hopper restart paths; release screen, radial equip/restock, dyeing, portable contents, mounted storage and animations remain incomplete.
+
 ## Create Nixie Tubes ([issue #71](https://github.com/devmogged/moddedMC-rust/issues/71))
 
 Clipboard checklist (pending real-client execution): copy an inverted diode with a held clipboard, sneak-place it, restart, sneak-pick it up, replace it, and remove the support. Confirm written model, orientation, retained settings and exactly one returned item. Bot scenario verifies persistence and support removal; release editor, attack/paste, scroll-value capture and item model overrides remain incomplete.

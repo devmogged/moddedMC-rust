@@ -1,0 +1,44 @@
+# Toolbox compartment storage and restart through hopper automation.
+mods target\mods\create.mmc
+start
+expect registered content block create:brown_toolbox \(8 states\)
+cmd difficulty peaceful
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3002.5 105 3006.5
+wait 3
+cmd fill 2995 94 2995 3009 108 3011 minecraft:air
+cmd fill 2995 95 2995 3009 97 3011 minecraft:stone
+cmd setblock 3000 100 3004 create:brown_toolbox
+cmd setblock 3000 101 3004 minecraft:hopper[facing=down]
+cmd setblock 3000 99 3004 minecraft:hopper[facing=down]
+cmd setblock 3000 98 3004 minecraft:chest
+cmd setblock 3001 99 3004 minecraft:redstone_block
+cmd item replace block 3000 101 3004 container.0 with minecraft:iron_ingot 5
+wait 5
+cmd data get block 3000 100 3004 Items[0].count
+wait 0.5
+expect block data: 5$
+cmd data get block 3000 100 3004 Compartments[0].id
+wait 0.5
+expect block data: "minecraft:iron_ingot"
+stop
+start
+botstart tester
+wait 4
+cmd data get block 3000 100 3004 Items[0].count
+wait 0.5
+expect block data: 5$
+cmd setblock 3001 99 3004 minecraft:air
+wait 6
+cmd data get block 3000 98 3004 Items[{Slot:0b}].count
+wait 0.5
+expect block data: 5$
+cmd data get block 3000 100 3004 Compartments[0].id
+wait 0.5
+expect block data: "minecraft:iron_ingot"
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop
