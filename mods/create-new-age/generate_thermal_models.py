@@ -75,6 +75,32 @@ with zipfile.ZipFile(sys.argv[1]) as jar:
             if mask&(1<<face):
                 model["elements"]+=arm(side["elements"],rx,ry)
         write(f"{DIR}/native_{mask}.json",(json.dumps(model,separators=(",",":"))+"\n").encode())
+    # Preserve the original multipart rule order and independent arm flags.
+    # The pump and pipe use different texture aliases, despite both using #0.
+    pump_dir = "assets/create_new_age/models/block/heat_pump"
+    rules = json.loads(jar.read("assets/create_new_age/blockstates/heat_pump.json"))["multipart"]
+    for facing in FACES:
+        for mask in range(64):
+            state = {face: str(bool(mask & (1 << i))).lower() for i, face in enumerate(FACES)}
+            state["facing"] = facing
+            model = {"credit": "Made by AndromedaGalaxy29; Made with Blockbench", "textures": {"pump": "create_new_age:block/heat_pump", "pipe": "create_new_age:block/heat_pipe", "particle": "create_new_age:block/heat_pump"}, "elements": []}
+            for rule in rules:
+                if not all(state[k] == v for k, v in rule["when"].items()):
+                    continue
+                part = rule["apply"]
+                assert not part.get("uvlock", False)
+                path = part["model"].replace(":", "/models/", 1)
+                source = json.loads(jar.read(f"assets/{path}.json"))
+                elements = arm(source["elements"], (part.get("x", 0) // 90) % 4, (part.get("y", 0) // 90) % 4)
+                for element in elements:
+                    for face in element["faces"].values():
+                        texture = source["textures"][face["texture"][1:]]
+                        assert texture in (model["textures"]["pump"], model["textures"]["pipe"])
+                        face["texture"] = "#pump" if texture == model["textures"]["pump"] else "#pipe"
+                model["elements"].extend(elements)
+            assert len(model["elements"]) == 2 + 3 * mask.bit_count()
+            index = FACES.index(facing) * 64 + mask
+            write(f"{pump_dir}/native_{index}.json", (json.dumps(model, separators=(",", ":")) + "\n").encode())
     for name in ["heat_pipe","heat_pipe_mirrored","heater","stirling_engine"]:
         write(f"data/create_new_age/recipe/shaped/{name}.json",jar.read(f"data/create_new_age/recipe/shaped/{name}.json"))
     for name in ["heat_pipe","heater","stirling_engine"]:
