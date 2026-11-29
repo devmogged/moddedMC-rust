@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    [
+      "refinedstorage:1k_storage_disk"
+    ],
+    "refinedstorage:4k_storage_part"
+  ],
+  "result": {
+    "id": "refinedstorage:4k_storage_disk"
+  }
+}

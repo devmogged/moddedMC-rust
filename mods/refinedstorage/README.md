@@ -37,9 +37,10 @@ The Grid lists component-distinct items and requests from digital disks.
 Individual disk contents, installed tier, counts, network filters, and crafting
 patterns are encoded in the original block entity's named-root NBT, committed
 with `World::compare_entity` so concurrent changes fail closed. An ejected disk
-retains its contents in the disk item's custom data. A storage part can upgrade
-a lower-tier installed disk without losing those contents; the source's custom
-`storage_disk_upgrade` crafting serializer still requires host support. Mining
+retains its contents in the disk item's custom data. The six v3.2.1
+`storage_container_upgrade` recipes are shapeless datapack recipes here, with
+the source tiers as one ingredient, and a crafting finisher keeps the disk's
+contents and returns the source tier's storage part, as the source does. Mining
 a loaded Disk Drive in survival emits the installed disks with their contents.
 Storage Blocks act as directly mounted bounded digital storage cells. Their
 resources appear in the same Grid catalogue and can participate in one-block

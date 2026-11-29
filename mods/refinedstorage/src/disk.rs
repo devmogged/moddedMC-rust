@@ -39,15 +39,6 @@ impl Tier {
             Self::SixtyFourK => "refinedstorage:64k_storage_disk",
         }
     }
-    pub fn from_part(id: &str) -> Option<Self> {
-        match id {
-            "refinedstorage:1k_storage_part" => Some(Self::OneK),
-            "refinedstorage:4k_storage_part" => Some(Self::FourK),
-            "refinedstorage:16k_storage_part" => Some(Self::SixteenK),
-            "refinedstorage:64k_storage_part" => Some(Self::SixtyFourK),
-            _ => None,
-        }
-    }
     pub fn from_block(id: &str) -> Option<Self> {
         match id {
             "refinedstorage:1k_storage_block" => Some(Self::OneK),
@@ -56,6 +47,9 @@ impl Tier {
             "refinedstorage:64k_storage_block" => Some(Self::SixtyFourK),
             _ => None,
         }
+    }
+    pub fn part(self) -> String {
+        format!("refinedstorage:{}_storage_part", self.name())
     }
     fn name(self) -> &'static str {
         match self {
@@ -275,21 +269,6 @@ impl Drive {
     }
     pub fn eject(&mut self, slot: usize) -> Option<Disk> {
         self.disks.get_mut(slot)?.take()
-    }
-    /// Source's storage_disk_upgrade recipe replaces the capacity tier while
-    /// keeping existing contents. Expose that upgrade via a held storage part
-    /// until the host adds a custom recipe serializer.
-    pub fn upgrade_first(&mut self, next: Tier) -> bool {
-        let Some(disk) = self
-            .disks
-            .iter_mut()
-            .flatten()
-            .find(|disk| disk.tier.capacity() < next.capacity())
-        else {
-            return false;
-        };
-        disk.tier = next;
-        true
     }
     pub fn insert(&mut self, item: &Stack, requested: u32) -> u32 {
         let mut moved = 0;
@@ -615,24 +594,6 @@ mod tests {
         assert!(Drive::decode(&nbt).is_none());
     }
 
-    #[test]
-    fn disk_upgrade_keeps_contents_and_refuses_downgrade() {
-        let diamond = item("minecraft:diamond", 1, 0);
-        let mut drive = Drive::default();
-        assert!(drive.install(Disk::empty(Tier::OneK)));
-        assert_eq!(drive.insert(&diamond, 1019), 1019);
-        assert!(drive.upgrade_first(Tier::FourK));
-        assert_eq!(drive.capacity(), 4096);
-        assert_eq!(drive.count(&diamond), 1019);
-        assert!(!drive.upgrade_first(Tier::OneK));
-        assert!(drive.upgrade_first(Tier::SixtyFourK));
-        assert_eq!(drive.capacity(), 65536);
-        let mut nbt = Compound::new();
-        drive.encode(&mut nbt).unwrap();
-        let restored = Drive::decode(&nbt).unwrap();
-        assert_eq!(restored.count(&diamond), 1019);
-        assert_eq!(restored.capacity(), 65536);
-    }
     #[test]
     fn storage_block_rejects_foreign_capacity_or_tampered_records() {
         let gold = item("minecraft:gold_ingot", 1, 0);

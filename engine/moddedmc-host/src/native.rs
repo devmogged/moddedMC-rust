@@ -715,7 +715,7 @@ unsafe extern "C" fn collect(ctx: *mut c_void, key: u64, value: Str) {
     unsafe { (*ctx.cast::<Returned>()).push((key, value.bytes().to_vec())) };
 }
 
-fn sink(out: &mut Returned) -> Sink {
+pub fn sink(out: &mut Returned) -> Sink {
     Sink {
         ctx: std::ptr::from_mut(out).cast(),
         put: collect,

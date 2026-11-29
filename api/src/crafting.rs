@@ -2,7 +2,12 @@
 
 use std::mem::offset_of;
 
-use crate::{InterfacePrefix, InterfaceUnavailable, Player, abi, content::World};
+use std::sync::OnceLock;
+
+use crate::{
+    InterfacePrefix, InterfaceUnavailable, Player, RegistrationError, Registry, abi,
+    content::World, guard,
+};
 
 pub use abi::{MAX_CRAFTING_CHOICES, MAX_CRAFTING_SIDE};
 
@@ -24,6 +29,64 @@ pub struct RecipeChoices {
     pub matches: Vec<RecipeMatch>,
     /// Additional matching definitions exist beyond the requested bound.
     pub truncated: bool,
+}
+
+/// A matched recipe for a finisher: the input slots in order (empty for an empty slot)
+/// and the plain recipe result, all as saved stacks.
+pub struct Finish<'a> {
+    pub recipe: &'a str,
+    pub grid: Vec<&'a [u8]>,
+    pub result: &'a [u8],
+}
+
+/// The finished result and any per-slot remainders that replace the default ones.
+pub struct Finished {
+    pub result: Vec<u8>,
+    pub remainders: Vec<(usize, Vec<u8>)>,
+}
+
+/// Returns None to reject the match.
+pub type OnFinish = fn(&Finish<'_>) -> Option<Finished>;
+static ON_FINISH: OnceLock<OnFinish> = OnceLock::new();
+
+unsafe extern "C" fn dispatch_finish(
+    recipe: abi::Str,
+    grid: *const abi::Str,
+    count: usize,
+    result: abi::Str,
+    out: abi::Sink,
+) -> bool {
+    guard("finish_recipe", false, || {
+        let Some(on_finish) = ON_FINISH.get() else {
+            return false;
+        };
+        // SAFETY: the host borrows the recipe, grid and result for this call.
+        let finish = unsafe {
+            Finish {
+                recipe: recipe.str(),
+                grid: if count == 0 {
+                    Vec::new()
+                } else {
+                    std::slice::from_raw_parts(grid, count)
+                        .iter()
+                        .map(|slot| slot.bytes())
+                        .collect()
+                },
+                result: result.bytes(),
+            }
+        };
+        let Some(finished) = on_finish(&finish) else {
+            return false;
+        };
+        // SAFETY: the host copies each value before the sink returns.
+        unsafe {
+            (out.put)(out.ctx, 0, abi::Str::new(&finished.result));
+            for (slot, stack) in &finished.remainders {
+                (out.put)(out.ctx, *slot as u64 + 1, abi::Str::new(stack));
+            }
+        }
+        true
+    })
 }
 
 pub fn require() -> Result<Crafting, InterfaceUnavailable> {
@@ -108,6 +171,34 @@ fn collect_choices(
 }
 
 impl Crafting {
+    /// Finish these datapack crafting recipes of this mod after they match, like a Java
+    /// recipe overriding `assemble` and `getRemainingItems`. All share one function.
+    pub fn finish_recipes(
+        self,
+        registry: &mut Registry<'_>,
+        recipes: &[&str],
+        on_finish: OnFinish,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(offset_of!(abi::CraftingV1, finish_recipe))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        ON_FINISH
+            .set(on_finish)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        for recipe in recipes {
+            // SAFETY: the size check covers the field; the registry and id are borrowed.
+            RegistrationError::from_code(unsafe {
+                ((&raw const (*table).finish_recipe).read())(
+                    registry.reg,
+                    abi::Str::new(recipe.as_bytes()),
+                    dispatch_finish,
+                )
+            })?;
+        }
+        Ok(())
+    }
+
     /// Enable right-clicking the visible result to rotate among genuinely
     /// matching recipes without closing the stock client's 2x2/3x3 menu.
     /// This is a server-side opt-in; normal left/shift clicks still craft.

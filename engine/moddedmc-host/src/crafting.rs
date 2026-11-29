@@ -1,6 +1,9 @@
 //! The engine crafting matcher exposed to mods.
 
-use std::sync::RwLock;
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, PoisonError, RwLock},
+};
 
 use moddedmc_api::abi::{self, PlayerRef, Sink, Str, WorldRef};
 use pumpkin_data::{
@@ -12,7 +15,8 @@ use pumpkin_inventory::crafting::crafting_screen_handler::CraftingTableScreenHan
 use pumpkin_inventory::crafting::{
     crafting_inventory::CraftingInventory,
     crafting_screen_handler::{
-        crafting_recipe_identity, for_each_matching_crafting_recipe, match_crafting_recipe_with,
+        RecipeResult, crafting_recipe_identity, for_each_matching_crafting_recipe,
+        match_crafting_recipe_with,
     },
     recipe_provider::GenericRecipe,
 };
@@ -433,7 +437,99 @@ pub static CRAFTING: abi::CraftingV1 = abi::CraftingV1 {
     enable_result_cycle,
     current_machine_choices,
     select_machine_recipe,
+    finish_recipe,
 };
+
+type Finishers = HashMap<String, abi::CraftingFinishFn>;
+static FINISHERS: LazyLock<RwLock<Finishers>> = LazyLock::new(RwLock::default);
+
+unsafe extern "C" fn finish_recipe(
+    reg: abi::Reg,
+    recipe: Str,
+    callback: abi::CraftingFinishFn,
+) -> i32 {
+    // SAFETY: the registration and recipe id are borrowed during the mod's register call.
+    let (staging, recipe) = unsafe { (crate::native::staging(reg), recipe.str()) };
+    if recipe.is_empty() || staging.crafting_finishers.iter().any(|(id, _)| id == recipe) {
+        return abi::code::DUPLICATE_ID;
+    }
+    staging
+        .crafting_finishers
+        .push((recipe.to_owned(), callback));
+    abi::code::OK
+}
+
+/// Commits a mod's finishers, keeping only recipe ids in its own namespace.
+pub fn register_finishers(module: &str, finishers: Vec<(String, abi::CraftingFinishFn)>) {
+    if finishers.is_empty() {
+        return;
+    }
+    let _ = pumpkin_inventory::crafting::crafting_screen_handler::set_crafting_finisher(finish);
+    let mut table = FINISHERS.write().unwrap_or_else(PoisonError::into_inner);
+    for (recipe, callback) in finishers {
+        if recipe.split_once(':').is_some_and(|(namespace, _)| namespace == module) {
+            table.insert(recipe, callback);
+        } else {
+            tracing::error!("moddedmc: {module} cannot finish recipe {recipe} outside its namespace");
+        }
+    }
+}
+
+/// The engine's crafting finisher: hands a matched recipe to the mod that owns it.
+pub fn finish(recipe: &str, grid: &[ItemStack], result: &mut RecipeResult) -> bool {
+    let Some(callback) = FINISHERS
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(recipe)
+        .copied()
+    else {
+        return true;
+    };
+    let encode = |stack: &ItemStack| -> Option<bytes::Bytes> {
+        if stack.is_empty() {
+            return Some(bytes::Bytes::new());
+        }
+        let bytes = Nbt::from(stack.to_nbt()?).write_canonical();
+        (bytes.len() <= abi::MAX_STACK_BYTES).then_some(bytes)
+    };
+    let (Some(saved), Some(plain)) = (
+        grid.iter().map(encode).collect::<Option<Vec<_>>>(),
+        encode(&result.to_item_stack()),
+    ) else {
+        return false;
+    };
+    let views: Vec<_> = saved.iter().map(|bytes| Str::new(bytes)).collect();
+    let mut out = crate::native::Returned::new();
+    // SAFETY: every borrowed input outlives this synchronous call; the sink copies its output.
+    if !unsafe {
+        callback(
+            Str::new(recipe.as_bytes()),
+            views.as_ptr(),
+            views.len(),
+            Str::new(&plain),
+            crate::native::sink(&mut out),
+        )
+    } {
+        return false;
+    }
+    let mut finished = None;
+    let mut remainders = vec![None; grid.len()];
+    for (key, bytes) in out {
+        let stack = read_stack(Str::new(&bytes));
+        match key {
+            0 => finished = stack,
+            slot => match remainders.get_mut(usize::try_from(slot - 1).unwrap_or(usize::MAX)) {
+                Some(entry) if stack.is_some() => *entry = stack,
+                _ => return false,
+            },
+        }
+    }
+    let Some(finished) = finished.filter(|stack| !stack.is_empty()) else {
+        return false;
+    };
+    *result = RecipeResult::from_stack(finished, Some(remainders));
+    true
+}
 
 unsafe extern "C" fn enable_result_cycle() -> bool {
     pumpkin_inventory::crafting::crafting_screen_handler::enable_recipe_result_cycling();

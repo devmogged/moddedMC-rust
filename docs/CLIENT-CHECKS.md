@@ -411,3 +411,5 @@ remain pending.
 - Load Create and New Age together and place late-registered New Age blocks (carbon brushes, generator coil, energiser, magnets) in every facing. Expect the right model, rotation and selection box, and the block hidden by no stray jukebox or dispenser model. Push one with a contraption and check it still renders while moving.
 
 - Refined Storage ghost slots (#232): open a Pattern Grid, pick up oak planks, and click a 3x3 cell. Expect the cell to show one plank and the planks to stay on the cursor through the menu refresh, with no flicker of the stack returning to the inventory. Click the cell empty-handed and expect it to clear. Repeat in the processing editor (counts copy with the stack). The bot verifies the saved ghosts and cursor contents; client-side prediction and rendering need a real client.
+
+- Refined Storage disk upgrade: put a 1k Storage Disk holding items and a 4k Storage Part in a crafting table. Expect a 4k Storage Disk in the result slot; take it and check the 1k Storage Part stays in the grid, the recipe book shows the recipe, and the new disk shows the same items in a Grid. Bot verifies the contents, tier and returned part.
