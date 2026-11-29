@@ -281,6 +281,7 @@ fn build_pack(
     pack.scaffolding_catalog(blocks)?;
     pack.trapdoor_catalog(blocks)?;
     pack.sliding_door_shapes(blocks)?;
+    pack.carrier_shapes(blocks)?;
     for (name, variants) in carrier_variants {
         if let Some(block) = Block::from_name(name) {
             pack.carrier_variants(block, variants)?;
@@ -1016,6 +1017,49 @@ impl Pack {
         if !shapes.is_empty() {
             self.json(
                 "assets/moddedmc/moddedmc/sliding_door_shapes.json",
+                &serde_json::to_value(shapes)?,
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Partial-cube blocks drawn on a full-cube carrier: the companion uses these boxes so the
+    /// carrier neither hides neighboring faces nor blocks light or movement beyond the real shape.
+    fn carrier_shapes(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
+        let pool = [
+            &Block::NOTE_BLOCK,
+            &Block::TARGET,
+            &Block::BEEHIVE,
+            &Block::BEE_NEST,
+        ];
+        let mut shapes = BTreeMap::new();
+        for block in blocks
+            .iter()
+            .filter_map(|assets| Block::from_name(&assets.id))
+        {
+            for state in block.states {
+                let Some(entry) = pumpkin_data::content::state(state.id.as_u16()) else {
+                    continue;
+                };
+                let carrier = entry.carrier.vanilla_view().to_block();
+                let full = entry.shape.iter().any(|b| {
+                    [b.min.x, b.min.y, b.min.z] == [0.0; 3] && [b.max.x, b.max.y, b.max.z] == [1.0; 3]
+                });
+                if entry.shape.is_empty() || full || !pool.iter().any(|pooled| *pooled == carrier) {
+                    continue;
+                }
+                shapes.entry(entry.carrier.as_u16()).or_insert_with(|| {
+                    entry
+                        .shape
+                        .iter()
+                        .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
+                        .collect::<Vec<_>>()
+                });
+            }
+        }
+        if !shapes.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/carrier_shapes.json",
                 &serde_json::to_value(shapes)?,
             )?;
         }
