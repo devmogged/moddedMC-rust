@@ -12,8 +12,19 @@ cmd fill 2994 97 2994 3008 110 3016 minecraft:air
 cmd fill 2994 97 2994 3008 99 3016 minecraft:stone
 cmd tp tester 3002.5 100 3005.5
 cmd setblock 3002 100 3006 minecraft:lectern[facing=north,has_book=false,powered=false]
-cmd item replace entity tester hotbar.0 with create:linked_controller
+cmd setblock 3003 100 3006 minecraft:lectern[facing=north,has_book=false,powered=false]
+cmd item replace entity tester hotbar.0 with minecraft:writable_book
 bot hotbar 0
+wait 0.5
+bot use 3003 100 3006 north
+await-cmd 5 Test passed && execute if block 3003 100 3006 minecraft:lectern[has_book=true]
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:linked_controller[minecraft:custom_data={Marker:11}]
+bot hotbar 0
+wait 0.5
+bot use 3003 100 3006 north
+await-cmd 5 Test passed && execute if block 3003 100 3006 minecraft:lectern[has_book=true]
+bot inventory-close
 wait 0.5
 bot use 3002 100 3006 north
 wait 0.5
@@ -23,6 +34,16 @@ expect Test passed
 cmd data get block 3002 100 3006 Controller.id
 wait 0.5
 expect block data: "create:linked_controller"
+await-cmd 5 following block data: 11$ && data get block 3002 100 3006 Controller.components."minecraft:custom_data".Marker
+await-cmd 5 Found no elements matching && data get entity tester Inventory[{Slot:0b}].id
+cmd item replace entity tester hotbar.0 with create:linked_controller[minecraft:custom_data={Marker:22}]
+wait 0.5
+bot input sneak
+wait 0.5
+bot use 3002 100 3006 north
+bot input none
+await-cmd 5 following block data: 22$ && data get block 3002 100 3006 Controller.components."minecraft:custom_data".Marker
+await-cmd 5 following entity data: 11$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
 stop
 start
 botstart tester
@@ -34,4 +55,7 @@ expect Test passed
 cmd data get block 3002 100 3006 Controller.id
 wait 0.5
 expect block data: "create:linked_controller"
+await-cmd 5 following block data: 22$ && data get block 3002 100 3006 Controller.components."minecraft:custom_data".Marker
+await-cmd 5 following entity data: 11$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
 stop
