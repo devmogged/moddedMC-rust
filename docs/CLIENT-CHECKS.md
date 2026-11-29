@@ -312,9 +312,15 @@ Pending until the combined server can start: compare released models/orientation
 
 ## Create mounted Fluid Tanks
 
-- Fill a two-block-tall Fluid Tank with one Water Bucket, glue one tank block to a train and assemble. Expect both blocks to leave the platform and the tank shell to travel with the train.
+- On `6f122a03` or later, fill a two-block-tall Fluid Tank with one Water Bucket, glue one tank block to a train and assemble. Expect both blocks to leave the platform and the tank shell to travel with the train.
 - Park on the watched rail. Select a Potion of Healing on the Observer and expect its lamp to go dark. Select a Water Bottle and expect the lamp to light. Restart with the train docked, then disassemble at that station. Expect the tank to stay connected and give back exactly one bucket of water.
 - Rotate a 2?2 tank a quarter-turn on an upward Mechanical Bearing and stop it. Expect its windows to face the new outer corners and the capacity and fluid amount to stay the same. Tip a two-block column sideways on a horizontal bearing and expect two separate tanks with the same combined fluid amount. [Bearing scenario](../tests/scenarios/create-bearing-mounted-tank.txt)
+
+## Create mounted double chests
+
+- Put different items in the two halves of a double chest, glue one half to a train and assemble. Drive to another station, restart, then disassemble. Open the restored double chest and expect a 54-slot inventory with both items in their original halves.
+- Use a Train Observer to watch the destination track. Filter for the item from the half without glue and expect the Observer to power while the train sits over its watched rail. [Train scenario](../tests/scenarios/create-train-double-chest.txt)
+- Rotate a double chest horizontally with a bearing and expect it to land as a double chest facing the new direction. Tip a trapped double chest so one half lands above the other and expect two single chests with their original contents. [Bearing scenario](../tests/scenarios/create-bearing-double-chest.txt)
 
 ## Create Crafts & Additions 1.7.2 (issue #67)
 

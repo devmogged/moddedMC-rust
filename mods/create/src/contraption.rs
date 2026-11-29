@@ -183,6 +183,7 @@ impl BlockMovementChecks {
             || entry.is_pane_or_bars()
             || train_trapdoor::is_trapdoor(&entry.name)
             || sliding_door::is_door(&entry.name)
+            || entry.is_mounted_chest()
             || matches!(
                 entry.name.as_str(),
                 BELT | sticker::ID
@@ -249,6 +250,7 @@ impl BlockMovementChecks {
     ) -> Option<Vec<Pos>> {
         let mut attached = chassis::attachments(world, self, pos, entry, forced)?;
         attached.extend(sticker::attachment(entry, pos));
+        attached.extend(entry.connected_chest(pos));
         if entry.name == tank_runtime::ID {
             attached.extend(mounted_tank::attachments(world, pos)?);
         }
@@ -378,7 +380,7 @@ impl Blocks {
         };
         for merge in [true, false] {
             for block in &mut self.block_list {
-                if self.palette[block.palette_index()].name != "minecraft:chest" {
+                if !self.palette[block.palette_index()].is_mounted_chest() {
                     continue;
                 }
                 let Some(nbt) = &mut block.nbt else { continue };
@@ -906,6 +908,15 @@ impl Blocks {
                     ));
                 }
                 let mut state = transform.block_state(entry);
+                let [x, y, z] = block.local_pos();
+                if let Some(partner) = entry.connected_chest(Pos { x, y, z }) {
+                    let destination = transform.apply([partner.x, partner.y, partner.z]);
+                    if state.connected_chest(position) != Some(destination)
+                        || !positions.contains(&destination)
+                    {
+                        state.properties.insert("type".into(), "single".into());
+                    }
+                }
                 if state.name == controls::ID {
                     state.properties.insert("open".into(), "false".into());
                 }
@@ -1738,6 +1749,7 @@ impl PaletteEntry {
             || self.is_vanilla_wall()
             || self.is_pane_or_bars()
             || train_trapdoor::is_trapdoor(&self.name)
+            || self.is_mounted_chest()
     }
 
     fn bogey_axis(&self) -> Option<u8> {
@@ -1796,13 +1808,36 @@ impl PaletteEntry {
         selector.push(']');
         content.state(&selector)
     }
+    fn is_mounted_chest(&self) -> bool {
+        matches!(
+            self.name.as_str(),
+            "minecraft:chest" | "minecraft:trapped_chest"
+        )
+    }
+
+    fn connected_chest(&self, position: Pos) -> Option<Pos> {
+        if !self.is_mounted_chest() {
+            return None;
+        }
+        let clockwise_steps = match self.properties.get("type")?.as_str() {
+            "left" => 1,
+            "right" => 3,
+            _ => return None,
+        };
+        let horizontal = [2, 5, 3, 4];
+        let facing = horizontal.iter().position(|&face| {
+            self.properties
+                .get("facing")
+                .is_some_and(|value| value == DIRECTIONS[face])
+        })?;
+        Some(offset(
+            position,
+            FACES[horizontal[(facing + clockwise_steps) % horizontal.len()]],
+        ))
+    }
+
     fn has_storage(&self) -> bool {
-        self.name == "minecraft:furnace"
-            || self.name == "minecraft:chest"
-                && self
-                    .properties
-                    .get("type")
-                    .is_some_and(|kind| kind == "single")
+        self.name == "minecraft:furnace" || self.is_mounted_chest()
     }
 }
 
