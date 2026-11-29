@@ -1088,3 +1088,7 @@ at byte 216 on 64-bit targets. Chest obstruction, guarded entity operations
 and game time follow it. Rebuild packages compiled with the alternate
 workstream layout before using them on main. The two layouts report the same
 table size.
+
+The appended `World::set_door_open(pos, open)` operation runs the loaded
+door's normal server behavior, including its other half, sound and game event.
+Require `WorldExtension::DoorOpen` when the operation is needed.

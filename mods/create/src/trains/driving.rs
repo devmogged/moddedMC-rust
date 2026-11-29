@@ -24,7 +24,7 @@ use super::{
     targeting::{Selection, directed_edge, state_at},
     travelling_point::{TravellingPoint, select_edge},
 };
-use crate::{DISPLAYS, ENTITIES, offset};
+use crate::{DISPLAYS, ENTITIES, door_control::DoorControl, offset};
 
 // CTrains defaults, converted from metres per second (and per second squared) to blocks per tick.
 pub(super) const ACCELERATION: f64 = 3.0 / 400.0;
@@ -51,6 +51,7 @@ pub(super) fn message(player: Entity<'_>, text: &str) {
 #[derive(Default)]
 pub(crate) struct TrainRuntime {
     trains: Option<Vec<Train>>,
+    stations: HashMap<Selection, Pos>,
     shown: HashMap<i32, Vec<CarriageDisplays>>,
     drivers: HashMap<i32, Driver>,
     schedules: HashMap<i32, ScheduleRunner>,
@@ -216,6 +217,7 @@ impl TrainRuntime {
             let (Some(dimension), Some(data)) = (world.dimension_id(), station::read(world)) else {
                 return false;
             };
+            self.stations = data.controller_positions(dimension);
             self.trains = Some(
                 data.trains
                     .into_iter()
@@ -327,6 +329,40 @@ impl TrainRuntime {
                         occupancy_changed |= signals.update_train(train);
                     }
                 }
+            }
+        }
+        for train in trains.iter_mut() {
+            let shown = self.shown.entry(train.id).or_default();
+            shown.resize_with(train.carriages.len(), CarriageDisplays::default);
+            if !train
+                .carriages
+                .iter()
+                .zip(shown.iter_mut())
+                .any(|(carriage, display)| display.has_doors(carriage))
+            {
+                continue;
+            }
+            let stop = train
+                .dock()
+                .and_then(|dock| self.stations.get(dock))
+                .copied();
+            let mode = if moved.contains(&train.id) {
+                DoorControl::None
+            } else if let Some(pos) = stop {
+                if state_at(world, pos).is_none() {
+                    continue;
+                }
+                DoorControl::at(world, pos, station::ID).unwrap_or(DoorControl::None)
+            } else {
+                DoorControl::None
+            };
+            let mut changed = false;
+            for (carriage, display) in train.carriages.iter_mut().zip(shown) {
+                changed |= display.control_doors(world, carriage, mode, reload);
+            }
+            if changed {
+                dirty.push(train.id);
+                changed_blocks.push(train.id);
             }
         }
         if !dirty.is_empty()

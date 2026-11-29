@@ -158,7 +158,27 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     block_solid,
     monster_spawn_dark,
     playing_jukebox_nearby,
+    set_door_open,
 };
+
+unsafe extern "C" fn set_door_open(raw: WorldRef, pos: Pos, open: bool) -> bool {
+    use pumpkin_core::block::blocks::doors::DoorBlock;
+    use pumpkin_data::tag::{self, Taggable};
+
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
+        return false;
+    };
+    let pos = block_pos(pos);
+    if !world
+        .get_block_state_id_if_loaded(&pos)
+        .is_some_and(|state| state.to_block().has_tag(&tag::Block::MINECRAFT_DOORS))
+    {
+        return false;
+    }
+    DoorBlock::set_open(&world, &pos, open);
+    true
+}
 
 unsafe extern "C" fn playing_jukebox_nearby(raw: WorldRef, center: Pos, radius: i32) -> bool {
     use pumpkin_core::block::entities::jukebox::JukeboxBlockEntity;

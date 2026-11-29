@@ -62,6 +62,7 @@ mod depot;
 mod desk_bell;
 mod directed_detector;
 mod display_model;
+mod door_control;
 mod drill;
 mod elevator;
 mod experience_materials;
@@ -243,6 +244,7 @@ impl Mod for Create {
         content.require_extension(WorldExtension::RedstoneConductor)?;
         content.require_extension(WorldExtension::PlayerActorBlockDrops)?;
         content.require_extension(WorldExtension::NeighborShapes)?;
+        content.require_extension(WorldExtension::DoorOpen)?;
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
         let _ = CONTENT.set(content);
         // WS-3: save-global Create railway data through the generic ABI.
@@ -583,6 +585,7 @@ impl Mod for Create {
     }
 
     fn menu_click(&self, player: moddedmc_api::Player<'_>, action: &str) {
+        door_control::click(&player, action);
         linked_controller::click(&player, action);
         logistics_config::click(&player, action);
         logistics_stock::click(&player, action);
@@ -2769,6 +2772,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         if matches!(states.kind(context.state), Some(Kind::Arm(_))) {
             return with_world(context.world, |kinetics| arm::use_block(context, kinetics));
         }
+    }
+    if let Some(result) = states().and_then(|states| elevator::use_contact(context, states)) {
+        return result;
     }
     if let Some(result) = states().and_then(|states| belt_tunnel::use_block(context, states)) {
         return result;

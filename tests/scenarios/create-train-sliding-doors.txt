@@ -73,6 +73,17 @@ wait 0.5
 bot use 2451 100 2450
 await-cmd 10 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
 bot input none
+cmd tp tester 2451.5 101 2452.5 180 35
+await 5 \[bot\] teleported to .*2451\.5.*2452\.5
+cmd item replace entity tester hotbar.0 with create:wrench
+wait 0.5
+bot use 2451 100 2450
+await 5 \[bot\] dialog: .*Door Control
+bot click-label None
+await 5 Door Control: None
+await-cmd 5 "NONE" && data get block 2451 100 2450 DoorControl
+cmd item replace entity tester hotbar.0 with minecraft:air
+wait 0.5
 cmd tp tester 2451.5 100 2452.5 180 -15
 await 5 \[bot\] teleported to .*2451\.5.*2452\.5
 bot expect entity minecraft:block_display near 2450.5 101.5 2449.5 within 0.125 state minecraft:waxed_copper_door[half=lower,open=false] count 1

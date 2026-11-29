@@ -56,6 +56,19 @@ pub(super) struct Stations {
     pub(super) trains: Vec<Train>,
 }
 
+impl Stations {
+    pub(super) fn controller_positions(
+        &self,
+        dimension: &str,
+    ) -> std::collections::HashMap<Selection, Pos> {
+        self.stations
+            .iter()
+            .filter(|station| station.dimension == dimension)
+            .map(|station| (station.selection(), pos(station.position)))
+            .collect()
+    }
+}
+
 pub(crate) fn register(
     content: Content,
     registry: &mut Registry<'_>,
@@ -178,7 +191,13 @@ pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>, content: Content) -> Us
         TargetUse::Handled(result) => result,
         TargetUse::Place(selection, clicked) => {
             let world = context.world;
-            crate::with_world(world, |_| place(context, content, selection, clicked))
+            crate::with_world(world, |kinetics| {
+                let result = place(context, content, selection, clicked);
+                if matches!(result, UseResult::Success) {
+                    kinetics.train_runtime.refresh(world);
+                }
+                result
+            })
         }
     }
 }
@@ -322,6 +341,9 @@ pub(crate) fn use_station(context: &UseBlock<'_>, content: Content) -> Option<Bl
     let row = station_states(content)
         .iter()
         .position(|&state| state == Some(context.state))?;
+    if let Some(result) = crate::door_control::use_block(context) {
+        return Some(result);
+    }
     if context.with_item {
         return Some(if context.stack.read().is_none() {
             BlockUseResult::TryEmptyHand

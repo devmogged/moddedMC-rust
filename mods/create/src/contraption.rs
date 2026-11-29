@@ -24,6 +24,7 @@ use crate::{
     collider::{Collider, Frame},
     decor,
     display_model::ModelDisplay,
+    door_control::DoorControl,
     drill::{self, BlockBreakingMovementBehaviour},
     glue::{self, GlueBox, GlueScan},
     harvester,
@@ -553,12 +554,19 @@ impl Blocks {
                 update.push((other, other_pos));
             }
         }
-        let updates = update
-            .into_iter()
-            .map(|(index, _)| {
+        let indices = update.into_iter().map(|(index, _)| index);
+        Some((self.set_door_open(indices, open)?, open))
+    }
+
+    fn set_door_open(
+        &mut self,
+        indices: impl Iterator<Item = usize>,
+        open: bool,
+    ) -> Option<Vec<(usize, u32)>> {
+        let updates = indices
+            .map(|index| {
                 let mut entry = self.palette[self.block_list[index].palette_index()].clone();
-                let next = !sliding_door::is_open(&entry)?;
-                sliding_door::set_moving_state(&mut entry, next);
+                sliding_door::set_moving_state(&mut entry, open);
                 Some((
                     index,
                     sliding_door::display_state(&entry)?,
@@ -567,7 +575,7 @@ impl Blocks {
                 ))
             })
             .collect::<Option<Vec<_>>>()?;
-        Some((
+        Some(
             updates
                 .into_iter()
                 .map(|(index, state, shape, entry)| {
@@ -575,8 +583,7 @@ impl Blocks {
                     (index, state)
                 })
                 .collect(),
-            open,
-        ))
+        )
     }
 
     pub fn positions(&self, anchor: Pos) -> impl Iterator<Item = Pos> + Clone {
@@ -744,6 +751,7 @@ impl Blocks {
             state,
             nbt: None,
             shapes: None,
+            door_requested_open: None,
         });
         &mut self.block_list[index]
     }
@@ -1079,12 +1087,14 @@ struct MountedDoor {
     halves: [usize; 2],
     pos: Pos,
     pose: DoorPose,
+    outward: [i32; 3],
     panels: DoorVisual,
     showing: bool,
 }
 
 impl MountedDoor {
     fn collect(blocks: &Blocks) -> Vec<Self> {
+        let mut center = None;
         blocks
             .block_list
             .iter()
@@ -1114,6 +1124,30 @@ impl MountedDoor {
                     halves: [lower, upper],
                     pos,
                     pose,
+                    outward: {
+                        let facing = DIRECTIONS.iter().position(|face| {
+                            Some(*face) == entry.properties.get("facing").map(String::as_str)
+                        })?;
+                        let axis = usize::from(face_axis(facing as u8));
+                        let center = *center.get_or_insert_with(|| {
+                            let mut min = [0; 3];
+                            let mut max = [1; 3];
+                            for block in &blocks.block_list {
+                                for (axis, coordinate) in block.local_pos().into_iter().enumerate()
+                                {
+                                    min[axis] = min[axis].min(coordinate);
+                                    max[axis] = max[axis].max(coordinate + 1);
+                                }
+                            }
+                            std::array::from_fn::<_, 3, _>(|i| f64::from(min[i] + max[i]) / 2.0)
+                        });
+                        let coordinate = [x, y, z][axis];
+                        let position =
+                            f64::from(coordinate) + 0.5 - 0.45 * f64::from(FACES[facing][axis]);
+                        let mut outward = [0; 3];
+                        outward[axis] = if position < center[axis] { -1 } else { 1 };
+                        outward
+                    },
                     panels: DoorVisual::new(sliding_door::is_open(entry)?),
                     showing: false,
                 })
@@ -1182,6 +1216,91 @@ impl ShapedBlockDisplay {
 }
 
 impl ContraptionDisplays {
+    pub(crate) fn has_doors(&mut self, blocks: &Blocks) -> bool {
+        !self
+            .door_panels
+            .get_or_insert_with(|| MountedDoor::collect(blocks))
+            .is_empty()
+    }
+
+    pub(crate) fn control_doors(
+        &mut self,
+        world: World<'_>,
+        blocks: &mut Blocks,
+        frame: Frame,
+        mode: DoorControl,
+        first_movement: bool,
+    ) -> bool {
+        let doors = self
+            .door_panels
+            .get_or_insert_with(|| MountedDoor::collect(blocks));
+        let mut dirty = false;
+        for door in doors {
+            let outward = || {
+                let [x, _, z] = frame.to_world(door.outward.map(f64::from));
+                let [center_x, _, center_z] = frame.to_world([0.0; 3]);
+                let [x, z] = [x - center_x, z - center_z];
+                if x.abs() > z.abs() {
+                    if x > 0.0 { 5 } else { 4 }
+                } else if z > 0.0 {
+                    3
+                } else {
+                    2
+                }
+            };
+            let open = match mode {
+                DoorControl::All => true,
+                DoorControl::None => false,
+                direction => direction.matches(outward()),
+            };
+            let lower = door.halves[0];
+            if (first_movement && open)
+                || blocks.block_list[lower].door_requested_open == Some(open)
+            {
+                continue;
+            }
+            let entry = &blocks.palette[blocks.block_list[lower].palette_index()];
+            let changes = sliding_door::is_open(entry) != Some(open);
+            if changes {
+                let Some(updates) = blocks.set_door_open(door.halves.into_iter(), open) else {
+                    continue;
+                };
+                if (open || !door.showing)
+                    && let Some(displays) = BLOCK_DISPLAYS.get()
+                {
+                    for (index, state) in updates {
+                        if let Some(&entity) = self.blocks.get(index) {
+                            displays.set_state(world, entity, state);
+                        }
+                    }
+                }
+                let face = outward();
+                for half in door.halves {
+                    let local = blocks.block_list[half]
+                        .local_pos()
+                        .map(|n| f64::from(n) + 0.5);
+                    let [x, y, z] = frame.to_world(local).map(|n| n.floor() as i32);
+                    let at = offset(Pos { x, y, z }, FACES[usize::from(face)]);
+                    crate::door_control::sync_adjacent(world, at, face_axis(face), open);
+                }
+                if open && let Some(effects) = EFFECTS.get() {
+                    let local = [door.pos.x, door.pos.y, door.pos.z].map(|n| f64::from(n) + 0.5);
+                    effects.play_sound(
+                        world,
+                        frame.to_world(local),
+                        "minecraft:block.iron_door.open",
+                        SOUND_BLOCKS,
+                        0.125,
+                        1.0,
+                    );
+                }
+            }
+            blocks.block_list[lower].door_requested_open = Some(open);
+            dirty = true;
+        }
+        dirty
+    }
+
     pub fn apply_clicks(&mut self, world: World<'_>, blocks: &mut Blocks) -> bool {
         let (Some(frame), Some(displays)) = (self.frame, BLOCK_DISPLAYS.get()) else {
             return false;
@@ -1672,6 +1791,8 @@ pub struct StructureBlockInfo {
     pub nbt: Option<HashMap<String, Value>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shapes: Option<Vec<Collider>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    door_requested_open: Option<bool>,
 }
 
 impl StructureBlockInfo {

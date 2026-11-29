@@ -899,6 +899,8 @@ pub struct BlockWorldV1 {
     /// Whether a loaded jukebox is actively playing in the inclusive position cube.
     /// Radius must be 0..=32; no chunks are loaded by the query.
     pub playing_jukebox_nearby: unsafe extern "C" fn(world: WorldRef, center: Pos, radius: i32) -> bool,
+    /// Open or close a loaded door through its normal block behavior.
+    pub set_door_open: unsafe extern "C" fn(world: WorldRef, pos: Pos, open: bool) -> bool,
 }
 
 #[repr(C)]
@@ -960,7 +962,8 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, block_solid), 352);
         assert_eq!(offset_of!(BlockWorldV1, monster_spawn_dark), 360);
         assert_eq!(offset_of!(BlockWorldV1, playing_jukebox_nearby), 368);
-        assert_eq!(size_of::<BlockWorldV1>(), 376);
+        assert_eq!(offset_of!(BlockWorldV1, set_door_open), 376);
+        assert_eq!(size_of::<BlockWorldV1>(), 384);
         assert_eq!(size_of::<WeatherState>(), 16);
         assert_eq!(size_of::<DayTime>(), 16);
     }

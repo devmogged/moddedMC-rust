@@ -126,6 +126,7 @@ pub enum WorldExtension {
     BlockSolid,
     MonsterSpawnDark,
     PlayingJukebox,
+    DoorOpen,
 }
 
 impl WorldExtension {
@@ -250,6 +251,10 @@ impl WorldExtension {
             Self::MonsterSpawnDark => (
                 std::mem::offset_of!(abi::BlockWorldV1, monster_spawn_dark),
                 "moddedmc:block_world.monster_spawn_dark",
+            ),
+            Self::DoorOpen => (
+                std::mem::offset_of!(abi::BlockWorldV1, set_door_open),
+                "moddedmc:block_world.set_door_open",
             ),
             Self::PlayingJukebox => (
                 std::mem::offset_of!(abi::BlockWorldV1, playing_jukebox_nearby),
@@ -842,6 +847,18 @@ impl World<'_> {
         let api = self.api.upto(std::mem::offset_of!(abi::BlockWorldV1, playing_jukebox_nearby))?;
         // SAFETY: the size check covers the callback, which borrows the world for this call.
         Some(unsafe { ((&raw const (*api).playing_jukebox_nearby).read())(self.raw, center, radius) })
+    }
+
+    /// Open or close a loaded door, including its other half, sound and game event.
+    pub fn set_door_open(self, pos: Pos, open: bool) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, set_door_open))
+        else {
+            return false;
+        };
+        // SAFETY: the checked callback borrows the world for this call.
+        unsafe { ((&raw const (*api).set_door_open).read())(self.raw, pos, open) }
     }
 
     /// Replaces the block entity at `pos` with NBT from [`World::block_entity`], after the

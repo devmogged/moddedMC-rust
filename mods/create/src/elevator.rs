@@ -3,13 +3,14 @@ use moddedmc_api::{
     content::{
         self, Block, BlockUpdate, Content, Placement, ShapeBox, State, UNLOADED_STATE, World,
     },
-    interaction::RedstoneQuery,
+    interaction::{BlockUseResult, RedstoneQuery, UseBlock},
 };
 use serde::{Deserialize, Serialize};
 
 use crate::{
     CONTENT, DIRECTIONS, STONE, StateIds,
     contraption::Blocks,
+    door_control::{self, DoorControl},
     kinetics::{FACES, Kind, face_axis, offset},
 };
 
@@ -196,7 +197,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             &Block {
                 id,
                 display_name: name,
-                entity: "",
+                entity: if elevator { id } else { "" },
                 item_model: item,
                 states: &states,
             },
@@ -297,6 +298,14 @@ pub fn event(world: World<'_>, states: &StateIds, event: &content::ContentEvent)
     }
 }
 
+pub(crate) fn use_contact(context: &UseBlock<'_>, states: &StateIds) -> Option<BlockUseResult> {
+    if states.contacts.get(&context.state)?.elevator {
+        door_control::use_block(context)
+    } else {
+        None
+    }
+}
+
 pub fn connects(id: u32, direction: u8) -> bool {
     crate::states()
         .and_then(|states| states.contacts.get(&id))
@@ -333,6 +342,8 @@ pub struct ElevatorMotion {
     floors: Vec<i32>,
     pub target: i32,
     pub arrived: bool,
+    #[serde(default)]
+    pub(crate) door_moved: bool,
 }
 
 impl ElevatorMotion {
@@ -355,6 +366,7 @@ impl ElevatorMotion {
             floors: Vec::new(),
             target: contact.y,
             arrived: true,
+            door_moved: false,
         })
     }
 
@@ -420,6 +432,17 @@ impl ElevatorMotion {
                     write_contact(world, pos, contact, content::UPDATE_ALL);
                 }
             }
+        }
+    }
+
+    pub(crate) fn door_control(&self, world: World<'_>, states: &StateIds) -> DoorControl {
+        let pos = self.at(self.target);
+        if read_contact(world, states, pos)
+            .is_some_and(|contact| contact.elevator && contact.facing == self.side)
+        {
+            DoorControl::at(world, pos, ELEVATOR_CONTACT).unwrap_or(DoorControl::None)
+        } else {
+            DoorControl::None
         }
     }
 

@@ -542,6 +542,28 @@ impl CarriageDisplays {
         self.blocks.apply_clicks(world, &mut carriage.blocks)
     }
 
+    pub(super) fn has_doors(&mut self, carriage: &Carriage) -> bool {
+        self.blocks.has_doors(&carriage.blocks)
+    }
+
+    pub(super) fn control_doors(
+        &mut self,
+        world: World<'_>,
+        carriage: &mut Carriage,
+        mode: crate::door_control::DoorControl,
+        first_movement: bool,
+    ) -> bool {
+        let (transform, translation) = carriage.transform();
+        if super::targeting::state_at(world, offset(transform.anchor, [0, -1, 0])).is_none() {
+            return false;
+        }
+        let frame =
+            crate::collider::Frame::rotating(transform.anchor, transform.axis, transform.angle)
+                .with_offset(translation.map(f64::from));
+        self.blocks
+            .control_doors(world, &mut carriage.blocks, frame, mode, first_movement)
+    }
+
     pub(super) fn animate_docked_doors(&mut self, world: World<'_>, carriage: &Carriage) {
         let (frame, translation) = carriage.transform();
         self.blocks

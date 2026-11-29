@@ -292,6 +292,12 @@ Pending until the combined server can start: compare released models/orientation
 - Walk into tracking range while the windmill turns, then reconnect. Expect the visible blocks to settle into the same rotation without a recurring jump. Stand on the outer edge and expect the windmill to carry you without slipping through it.
 - Reverse it with the wrench, stop it, and start it again. Expect an immediate change of direction and the displays to clear when the blocks return. Restart the server while it turns and expect the rotation to resume in the saved direction. [Windmill fixture](../tests/bench/p1-create-windmill-1000.txt)
 
+## Create automatic train and elevator doors
+
+- Assemble a train with doors on both sides. Leave the station on All and expect the doors to open when the train docks. Use a Wrench on the station and select one compass direction. Expect only the doors on that side of the train in the world to open. Turn the train around and repeat.
+- Close an open door by hand without changing the station setting. Expect it to stay closed across restart. Drive away and stop at another station set to All. Expect the doors to open on arrival.
+- Use an Elevator Contact to set its floor to None. Call the elevator to that floor and expect its doors to stay closed. Call it to a floor set to All with a stock door next to the doorway. Expect both the mounted door and the landing door to open when the elevator arrives. Restart and check that both floor settings persist. [Issue #66](https://github.com/devmogged/moddedMC-rust/issues/66)
+
 ## Create Crafts & Additions 1.7.2 (issue #67)
 
 Pending real-client acceptance with the companion and exact release assets: compare motor and alternator shaft direction, scroll control and powered animations; rolling mill item insertion/output and moving rollers; all connector orientations, relay modes, wire sag/preview and survival spool refunds; accumulator seams, capacity and comparator; electric pump placement, waterlogging and rotating partials; Tesla light, discharge and charging. Repeat after restart and on moving contraptions where supported. The diagnostic server scenarios validate stationary gameplay only; they do not verify rendering. Full production startup remains blocked by stock-client carrier exhaustion.
