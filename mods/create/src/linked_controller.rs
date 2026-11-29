@@ -107,14 +107,24 @@ fn action(world: World<'_>, player: Entity<'_>, id: &str, phase: u8) {
     let Some(slot) = ACTIONS.iter().position(|(name, _)| *name == id) else {
         return;
     };
-    let Some(stack) = player
-        .player_selected_slot()
-        .and_then(|slot| player.player_inventory_stack(slot))
-        .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok())
-        .filter(|stack| crate::processing_recipes::item_id(stack) == Some(ID))
-    else {
+    let mounted = with_inputs(world, |inputs| inputs.lecterns.get(&player.id()).copied());
+    let held = || {
+        player
+            .player_selected_slot()
+            .and_then(|slot| player.player_inventory_stack(slot))
+            .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok())
+            .filter(|stack| crate::processing_recipes::item_id(stack) == Some(ID))
+    };
+    let Some(stack) = (match mounted {
+        Some(pos) if crate::lectern_controller::in_range(player, pos) => {
+            crate::lectern_controller::controller(world, pos)
+        }
+        Some(_) => None,
+        None => held(),
+    }) else {
         with_inputs(world, |inputs| {
             inputs.enabled.remove(&player.id());
+            inputs.lecterns.remove(&player.id());
             for entry in &mut inputs.entries {
                 if entry.player == player.id() {
                     entry.remaining = 0;
@@ -315,6 +325,63 @@ pub(crate) struct Input {
 pub(crate) struct Inputs {
     entries: Vec<Input>,
     enabled: HashSet<i32>,
+    lecterns: HashMap<i32, Pos>,
+}
+
+pub(crate) fn activate_lectern(world: World<'_>, player: i32, pos: Pos) {
+    with_inputs(world, |inputs| {
+        if inputs.lecterns.get(&player) == Some(&pos) {
+            inputs.lecterns.remove(&player);
+            inputs.enabled.remove(&player);
+            for entry in &mut inputs.entries {
+                if entry.player == player {
+                    entry.remaining = 0;
+                }
+            }
+        } else if !inputs.lecterns.contains_key(&player)
+            && !inputs.lecterns.values().any(|p| *p == pos)
+        {
+            inputs.lecterns.insert(player, pos);
+            inputs.enabled.insert(player);
+        }
+    });
+}
+
+pub(crate) fn remove_lectern(world: World<'_>, pos: Pos) {
+    with_inputs(world, |inputs| {
+        let users: Vec<_> = inputs
+            .lecterns
+            .iter()
+            .filter_map(|(id, p)| (*p == pos).then_some(*id))
+            .collect();
+        for id in users {
+            inputs.lecterns.remove(&id);
+            inputs.enabled.remove(&id);
+            for entry in &mut inputs.entries {
+                if entry.player == id {
+                    entry.remaining = 0;
+                }
+            }
+        }
+    });
+}
+
+pub(crate) fn validate_lecterns(world: World<'_>) {
+    let sessions = with_inputs(world, |inputs| inputs.lecterns.clone());
+    for (player, pos) in sessions {
+        let valid = crate::ENTITIES
+            .get()
+            .and_then(|entities| {
+                entities.with_entity(world, player, |entity| {
+                    entity.as_player().is_some() && crate::lectern_controller::in_range(entity, pos)
+                })
+            })
+            .unwrap_or(false)
+            && crate::lectern_controller::controller(world, pos).is_some();
+        if !valid {
+            remove_lectern(world, pos);
+        }
+    }
 }
 
 impl Inputs {

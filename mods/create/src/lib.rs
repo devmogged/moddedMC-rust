@@ -76,6 +76,7 @@ mod nixie_tube;
 mod placard;
 mod redstone_link;
 mod linked_controller;
+mod lectern_controller;
 // WS-2 Create fluids
 pub mod fluids;
 mod gantry;
@@ -379,6 +380,7 @@ impl Mod for Create {
         threshold_switch::register(*content, registry)?;
         content_observer::register(*content, registry)?;
         redstone_link::register(*content, registry)?;
+        lectern_controller::register(*content, registry)?;
         analog_lever::register(*content, registry)?;
         brass_diodes::register(*content, registry)?;
         desk_bell::register(*content, registry)?;
@@ -490,7 +492,7 @@ impl Mod for Create {
         linked_controller::register(registry)?;
         attribute_filter::register(registry)?;
         logistics_package::register(registry)?;
-        interaction.on_vanilla_use_on_block(registry, manual_application::use_on_block)?;
+        interaction.on_vanilla_use_on_block(registry, lectern_controller::vanilla_use)?;
         interaction.on_use_block(registry, use_block)?;
         interaction.on_redstone(registry, redstone_signal, redstone_connects)?;
         interaction.on_player_will_destroy(registry, player_will_destroy)?;
@@ -1235,6 +1237,7 @@ fn states() -> Option<&'static StateIds> {
         threshold_switch::add_states(content, &mut ids);
         content_observer::add_states(content, &mut ids);
         redstone_link::add_states(content, &mut ids);
+        lectern_controller::add_states(content, &mut ids);
         analog_lever::add_states(content, &mut ids);
         brass_diodes::add_states(content, &mut ids);
         desk_bell::add_states(content, &mut ids);
@@ -2464,6 +2467,7 @@ fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
 }
 
 fn content_replaced(world: World<'_>, event: &ContentEvent) {
+    lectern_controller::replaced(world, event);
     logistics_factory::replaced(world, event);
     logistics_packager::replaced(world, event);
     logistics_port::replaced(world, event);
@@ -2672,6 +2676,9 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 
 /// `useItemOn` for the mod's blocks.
 fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
+    if let Some(result) = lectern_controller::use_block(context) {
+        return result;
+    }
     if let Some(result) = logistics_factory::use_block(context) {
         return result;
     }
