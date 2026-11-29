@@ -27,6 +27,7 @@ use super::{
 pub(super) enum EndpointKind {
     Tank,
     ItemDrain,
+    CeiDrain(u8),
     Spout,
     Hose(u8),
     Basin,
@@ -37,6 +38,7 @@ impl EndpointKind {
         match self {
             Self::Tank | Self::Basin => true,
             Self::ItemDrain => face != 1,
+            Self::CeiDrain(facing) => super::cei_drain::accessible(facing, face),
             Self::Spout => face != 0,
             Self::Hose(facing) => face == hose_pulley::pipe_side(facing),
         }
@@ -46,6 +48,7 @@ impl EndpointKind {
         match self {
             Self::Tank => tank_runtime::load(world, pos),
             Self::ItemDrain => item_drain::load(world, pos),
+            Self::CeiDrain(_) => super::cei_drain::load(world, pos),
             Self::Spout => spout::load_tank(world, pos),
             Self::Hose(_) => hose_pulley::load_tank(world, pos),
             Self::Basin => BasinTransfer::describe(world, pos),
@@ -55,7 +58,7 @@ impl EndpointKind {
     fn save(self, world: World<'_>, pos: Pos, tank: &TankInventory) -> bool {
         match self {
             Self::Tank => tank_runtime::save(world, pos, tank),
-            Self::ItemDrain | Self::Spout => smart_tank::save(world, pos, tank),
+            Self::ItemDrain | Self::Spout | Self::CeiDrain(_) => smart_tank::save(world, pos, tank),
             Self::Hose(_) | Self::Basin => false,
         }
     }

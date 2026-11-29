@@ -4,6 +4,7 @@ pub(crate) mod basin_tanks;
 pub mod blocks;
 pub(crate) mod boiler;
 mod boiler_gauge;
+mod cei_drain;
 pub mod connection_nbt;
 mod flow_runtime;
 pub mod flow_source;
