@@ -1,0 +1,70 @@
+# Full stock-client survival fixture: native librarian -> capsule -> station ->
+# automated trading -> player inventory -> restart -> restored villager and XP.
+# Requires packaged easy-villagers.mmc and prime's exclusive server/runtime gate.
+mods target\mods\easy-villagers.mmc
+start
+expect moddedmc: loaded easy-villagers
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1033 1033
+wait 2
+cmd fill 1020 101 1020 1033 108 1033 minecraft:air
+cmd fill 1020 100 1020 1033 100 1033 minecraft:stone
+cmd setblock 1026 101 1025 easy_villagers:auto_trader
+botstart alice
+wait 3
+cmd gamemode survival alice
+cmd tp alice 1023.5 101 1024.5
+wait 1
+cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:librarian",level:3},Xp:145,Offers:{Recipes:[{buy:{id:"minecraft:emerald",count:4},sell:{id:"minecraft:bread",count:3},uses:0,maxUses:12,xp:5}]}}
+wait 1
+cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.6,limit=1] VillagerData.level
+await 3 Villager has the following entity data: 3
+cmd item replace entity alice hotbar.0 with minecraft:air
+bot hotbar 0
+bot input sneak
+bot use-entity villager 1025.5 101 1025.5 main
+bot input none
+wait 0.5
+bot expect slot 36 easy_villagers:villager 1
+wait 0.5
+bot use 1026 101 1025
+wait 0.5
+bot expect slot 36 minecraft:air 0
+cmd item replace entity alice hotbar.0 with minecraft:lectern
+bot use 1026 101 1025
+wait 0.5
+bot expect slot 36 minecraft:air 0
+cmd item replace entity alice hotbar.0 with minecraft:emerald 8
+bot use 1026 101 1025
+wait 0.5
+bot expect slot 36 minecraft:air 0
+wait 3
+bot use 1026 101 1025
+wait 0.5
+cmd clear alice minecraft:bread 0
+await 2 Found 6 matching item
+bot quit
+stop
+start
+cmd forceload add 1020 1020 1033 1033
+botstart alice
+wait 2
+cmd tp alice 1023.5 101 1024.5
+wait 1
+cmd item replace entity alice hotbar.0 with minecraft:air
+bot hotbar 0
+bot input sneak
+bot use 1026 101 1025
+bot input none
+wait 0.5
+cmd clear alice easy_villagers:villager 0
+await 2 Found 1 matching item
+bot use 1028 100 1025 up
+wait 1
+cmd execute positioned 1028.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..2,limit=1] Xp
+await 2 Villager has the following entity data: 155
+cmd execute positioned 1028.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..2,limit=1] VillagerData.level
+await 2 Villager has the following entity data: 4
+bot quit
+reject (?i)panic|panicked|\[bot\] error:
+stop

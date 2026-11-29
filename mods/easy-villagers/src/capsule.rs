@@ -1,0 +1,236 @@
+//! Self-contained, reversible villager snapshots carried in a registered item.
+//! The original mod stores *additional* villager NBT in its custom component;
+//! this port stores full native named-root NBT, including the UUID. The host's
+//! vanilla restore path rejects a second live entity with that UUID.
+//!
+//! Do not use Stack::set_data: its compatibility field is limited to 1 KiB,
+//! far smaller than a villager with offers, gossip and inventory.
+
+use std::collections::HashMap;
+
+use fastnbt::{ByteArray, Value};
+
+pub const ITEM: &str = "easy_villagers:villager";
+pub const VILLAGER: &str = "minecraft:villager";
+const COMPONENT: &str = "minecraft:custom_data";
+const KEY: &str = "easy_villagers";
+const VERSION: i32 = 1;
+pub const MAX_NBT: usize = 64 * 1024;
+
+type Compound = HashMap<String, Value>;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Error {
+    Missing,
+    WrongType,
+    InvalidUuid,
+    Unsaveable,
+    Corrupt,
+    TooLarge,
+}
+
+fn compound(value: &Value) -> Result<&Compound, Error> {
+    match value {
+        Value::Compound(value) => Ok(value),
+        _ => Err(Error::Corrupt),
+    }
+}
+
+fn parse(data: &[u8]) -> Result<Compound, Error> {
+    if data.is_empty() || data.len() > MAX_NBT {
+        return Err(Error::TooLarge);
+    }
+    fastnbt::from_bytes(data).map_err(|_| Error::Corrupt)
+}
+
+fn uuid(fields: &Compound) -> Result<[i32; 4], Error> {
+    match fields.get("UUID") {
+        Some(Value::IntArray(array)) if array.len() == 4 => {
+            let id: [i32; 4] = array
+                .iter()
+                .copied()
+                .collect::<Vec<_>>()
+                .try_into()
+                .map_err(|_| Error::InvalidUuid)?;
+            if id == [0; 4] {
+                return Err(Error::InvalidUuid);
+            }
+            Ok(id)
+        }
+        _ => Err(Error::InvalidUuid),
+    }
+}
+
+/// Confirm the capture is a *single* vanilla villager and preserve every
+/// unknown saved field (including Offers, VillagerData, Xp, Gossips, Age).
+pub fn validate_mob(bytes: &[u8]) -> Result<[i32; 4], Error> {
+    let fields = parse(bytes)?;
+    if fields.get("id") != Some(&Value::String(VILLAGER.into())) {
+        return Err(Error::WrongType);
+    }
+    if fields.contains_key("Passengers") {
+        // The host deliberately excludes passengers in its mob snapshot.
+        // Reject an externally supplied payload that would silently lose them.
+        return Err(Error::Unsaveable);
+    }
+    uuid(&fields)
+}
+
+/// The exact stack bytes accepted by ItemStack::read_item_stack on the server.
+/// Restrict max stack size and retain the native NBT verbatim as a byte array,
+/// rather than deserializing and rewriting its unrecognized fields.
+pub fn encode_item(mob: &[u8]) -> Result<Vec<u8>, Error> {
+    validate_mob(mob)?;
+    let custom = Value::Compound(Compound::from([(
+        KEY.into(),
+        Value::Compound(Compound::from([
+            ("version".into(), Value::Int(VERSION)),
+            (
+                "mob".into(),
+                Value::ByteArray(ByteArray::new(mob.iter().map(|byte| *byte as i8).collect())),
+            ),
+        ])),
+    )]));
+    let components = Value::Compound(Compound::from([
+        (COMPONENT.into(), custom),
+        ("minecraft:max_stack_size".into(), Value::Int(1)),
+    ]));
+    let item = Compound::from([
+        ("id".into(), Value::String(ITEM.into())),
+        ("count".into(), Value::Int(1)),
+        ("components".into(), components),
+    ]);
+    let bytes = fastnbt::to_bytes(&item).map_err(|_| Error::Corrupt)?;
+    if bytes.len() > MAX_NBT {
+        return Err(Error::TooLarge);
+    }
+    Ok(bytes)
+}
+
+pub fn decode_item(item: &[u8]) -> Result<Vec<u8>, Error> {
+    let fields = parse(item)?;
+    if fields.get("id") != Some(&Value::String(ITEM.into())) {
+        return Err(Error::WrongType);
+    }
+    if !matches!(
+        fields.get("count"),
+        Some(Value::Int(1)) | Some(Value::Byte(1))
+    ) {
+        return Err(Error::Corrupt);
+    }
+    let components = compound(fields.get("components").ok_or(Error::Missing)?)?;
+    if components
+        .get("minecraft:max_stack_size")
+        .is_some_and(|maximum| maximum != &Value::Int(1))
+    {
+        return Err(Error::Corrupt);
+    }
+    let custom = compound(components.get(COMPONENT).ok_or(Error::Missing)?)?;
+    let ours = compound(custom.get(KEY).ok_or(Error::Missing)?)?;
+    if ours.get("version") != Some(&Value::Int(VERSION)) {
+        return Err(Error::Corrupt);
+    }
+    let Some(Value::ByteArray(mob)) = ours.get("mob") else {
+        return Err(Error::Corrupt);
+    };
+    let mob: Vec<u8> = mob.iter().map(|byte| *byte as u8).collect();
+    validate_mob(&mob)?;
+    Ok(mob)
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use fastnbt::IntArray;
+
+    pub fn sample() -> Vec<u8> {
+        let offer = Value::Compound(Compound::from([
+            ("uses".into(), Value::Int(3)),
+            ("maxUses".into(), Value::Int(12)),
+            ("xp".into(), Value::Int(5)),
+        ]));
+        fastnbt::to_bytes(&Compound::from([
+            ("id".into(), Value::String(VILLAGER.into())),
+            (
+                "UUID".into(),
+                Value::IntArray(IntArray::new(vec![1, 2, 3, 4])),
+            ),
+            ("Age".into(), Value::Int(-2400)),
+            ("Xp".into(), Value::Int(144)),
+            (
+                "VillagerData".into(),
+                Value::Compound(Compound::from([
+                    (
+                        "profession".into(),
+                        Value::String("minecraft:librarian".into()),
+                    ),
+                    ("level".into(), Value::Int(4)),
+                ])),
+            ),
+            (
+                "Offers".into(),
+                Value::Compound(Compound::from([(
+                    "Recipes".into(),
+                    Value::List(vec![offer]),
+                )])),
+            ),
+            ("Gossips".into(), Value::List(vec![])),
+        ]))
+        .unwrap()
+    }
+
+    #[test]
+    fn preserves_complete_villager_data_through_item_and_cold_reload() {
+        let original = sample();
+        let first = encode_item(&original).unwrap();
+        let reloaded = fastnbt::to_bytes(&parse(&first).unwrap()).unwrap();
+        assert_eq!(decode_item(&first).unwrap(), original);
+        assert_eq!(decode_item(&reloaded).unwrap(), original);
+        assert_eq!(validate_mob(&original).unwrap(), [1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn rejects_corrupt_or_foreign_capsules_before_any_spend() {
+        let original = sample();
+        let mut fields = parse(&original).unwrap();
+        fields.insert("id".into(), Value::String("minecraft:zombie".into()));
+        assert_eq!(
+            encode_item(&fastnbt::to_bytes(&fields).unwrap()),
+            Err(Error::WrongType)
+        );
+        fields.insert("id".into(), Value::String(VILLAGER.into()));
+        fields.remove("UUID");
+        assert_eq!(
+            encode_item(&fastnbt::to_bytes(&fields).unwrap()),
+            Err(Error::InvalidUuid)
+        );
+        assert_eq!(decode_item(&[0, 1, 2]), Err(Error::Corrupt));
+        assert_eq!(encode_item(&vec![0; MAX_NBT + 1]), Err(Error::TooLarge));
+    }
+
+    #[test]
+    fn rejects_passengers_to_prevent_silent_loss() {
+        let mut fields = parse(&sample()).unwrap();
+        fields.insert("Passengers".into(), Value::List(vec![]));
+        assert_eq!(
+            encode_item(&fastnbt::to_bytes(&fields).unwrap()),
+            Err(Error::Unsaveable)
+        );
+    }
+
+    #[test]
+    fn rejects_capsule_stacks_without_a_single_item_limit() {
+        let mut fields: Compound = fastnbt::from_bytes(&encode_item(&sample()).unwrap()).unwrap();
+        if let Some(Value::Compound(components)) = fields.get_mut("components") {
+            components.remove("minecraft:max_stack_size");
+        }
+        assert!(decode_item(&fastnbt::to_bytes(&fields).unwrap()).is_ok());
+        if let Some(Value::Compound(components)) = fields.get_mut("components") {
+            components.insert("minecraft:max_stack_size".into(), Value::Int(64));
+        }
+        assert_eq!(
+            decode_item(&fastnbt::to_bytes(&fields).unwrap()),
+            Err(Error::Corrupt)
+        );
+    }
+}
