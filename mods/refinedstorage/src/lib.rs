@@ -12,6 +12,7 @@ mod port_policy;
 mod processing;
 mod stack;
 mod transfer;
+mod transfer_live;
 mod wireless;
 
 use moddedmc_api::{
@@ -2844,7 +2845,7 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
         if external.is_empty() {
             continue;
         }
-        let mut io = transfer::Live {
+        let mut io = transfer_live::Live {
             containers: api.containers,
             transactions: api.transfers,
             world,

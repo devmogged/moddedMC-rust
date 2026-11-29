@@ -7,11 +7,7 @@ use crate::{
     stack::Stack,
 };
 use fastnbt::Value;
-use moddedmc_api::{
-    Pos,
-    containers::{Containers, Transfers},
-    content::World,
-};
+use moddedmc_api::{Pos, content::World};
 use std::collections::HashMap;
 
 type Compound = HashMap<String, Value>;
@@ -223,41 +219,6 @@ pub trait Slots {
         amount: u32,
     ) -> u32;
 }
-pub struct Live<'a> {
-    pub containers: Containers,
-    pub transactions: Transfers,
-    pub world: World<'a>,
-}
-impl Slots for Live<'_> {
-    fn size(&mut self, endpoint: Endpoint) -> Option<u32> {
-        self.containers
-            .at(self.world, endpoint.pos, endpoint.face)?
-            .slots()
-    }
-    fn stack(&mut self, endpoint: Endpoint, slot: u32) -> Option<Vec<u8>> {
-        self.containers
-            .at(self.world, endpoint.pos, endpoint.face)?
-            .stack(slot)
-    }
-    fn transfer(
-        &mut self,
-        source: Endpoint,
-        slot: u32,
-        expected: &[u8],
-        target: Endpoint,
-        target_slot: u32,
-        amount: u32,
-    ) -> u32 {
-        self.transactions.transfer(
-            self.world,
-            (source.pos, source.face, slot),
-            expected,
-            (target.pos, target.face, target_slot),
-            amount,
-        )
-    }
-}
-
 fn move_to(
     io: &mut impl Slots,
     source: Endpoint,
@@ -306,6 +267,23 @@ fn move_to(
     moved
 }
 
+fn count_resource(io: &mut impl Slots, endpoint: Endpoint, item: &Stack) -> Option<u64> {
+    let slots = io.size(endpoint)?;
+    if slots > 256 {
+        return None;
+    }
+    let mut total = 0u64;
+    for slot in 0..slots {
+        if let Some(raw) = io.stack(endpoint, slot) {
+            let stack = Stack::parse(&raw)?;
+            if stack.same_item(item) {
+                total += u64::from(stack.count);
+            }
+        }
+    }
+    Some(total)
+}
+
 /// One bounded import/export operation into another network-connected external
 /// inventory. The caller chooses the physical source and ordered destinations.
 pub fn route(io: &mut impl Slots, source: Endpoint, destinations: &[Endpoint], port: &Port) -> u32 {
@@ -345,22 +323,32 @@ pub fn route_configured(
         {
             continue;
         }
+        // An importer regulates its attached source; an exporter regulates
+        // its attached destination, not the entire network's stored amount.
+        let exporter = source_policy.is_some();
+        let mut quota = port.rate.min(item.count);
+        if !exporter && port.desired_amount(&item).is_some() {
+            let Some(current) = count_resource(io, source, &item) else {
+                continue;
+            };
+            quota = quota.min(port.regulated_quota(&item, current, false));
+        }
         let mut moved = 0u32;
         for (target, policy) in destinations {
-            if moved >= port.rate {
+            if moved >= quota {
                 break;
             }
             if !policy.can_insert || !policy.allows(&item) {
                 continue;
             }
-            moved += move_to(
-                io,
-                source,
-                slot,
-                *target,
-                &item,
-                port.rate.min(item.count) - moved,
-            );
+            let mut available = quota - moved;
+            if exporter && port.desired_amount(&item).is_some() {
+                let Some(current) = count_resource(io, *target, &item) else {
+                    continue;
+                };
+                available = available.min(port.regulated_quota(&item, current, true));
+            }
+            moved += move_to(io, source, slot, *target, &item, available);
         }
         if moved > 0 {
             return moved;
@@ -490,6 +478,89 @@ mod tests {
             ("count".into(), Value::Int(count)),
         ]))
         .unwrap()
+    }
+    #[test]
+    fn regulated_ports_preserve_source_floor_and_destination_target_after_reload() {
+        use crate::port_policy::Regulator;
+        let source = Endpoint { pos: p(1), face: 5 };
+        let target = Endpoint { pos: p(2), face: 4 };
+        let mut port = Port::defaults(false);
+        assert!(port.install(Upgrade::Stack));
+        port.regulators.push(Regulator {
+            resource: Stack::parse(&item("minecraft:diamond", 1)).unwrap(),
+            desired: 10,
+        });
+        let mut root = Compound::new();
+        port.encode(&mut root).unwrap();
+        let port = Port::decode(&root, false).unwrap();
+        let mut io = Fake::default();
+        io.bins.insert(
+            source.pos,
+            vec![
+                Some(item("minecraft:diamond", 7)),
+                Some(item("minecraft:diamond", 8)),
+            ],
+        );
+        io.bins.insert(target.pos, vec![None]);
+        assert_eq!(route(&mut io, source, &[target], &port), 5);
+        assert_eq!(route(&mut io, source, &[target], &port), 0);
+        let mut export = port.clone();
+        export.allowlist = true;
+        assert!(export.add(&Stack::parse(&item("minecraft:diamond", 1)).unwrap()));
+        let policy = External::default();
+        assert_eq!(
+            route_configured(
+                &mut io,
+                source,
+                &[(target, policy.clone())],
+                &export,
+                Some(&policy)
+            ),
+            2
+        );
+        assert_eq!(
+            route_configured(
+                &mut io,
+                source,
+                &[(target, policy.clone())],
+                &export,
+                Some(&policy)
+            ),
+            3
+        );
+        assert_eq!(
+            route_configured(
+                &mut io,
+                source,
+                &[(target, policy.clone())],
+                &export,
+                Some(&policy)
+            ),
+            0
+        );
+        assert_eq!(
+            count_resource(&mut io, target, &export.regulators[0].resource),
+            Some(10)
+        );
+        assert_eq!(
+            count_resource(&mut io, source, &export.regulators[0].resource),
+            Some(5)
+        );
+    }
+    #[test]
+    fn exhausted_source_does_not_underflow_with_multiple_destinations() {
+        let source = Endpoint { pos: p(1), face: 5 };
+        let first = Endpoint { pos: p(2), face: 4 };
+        let second = Endpoint { pos: p(3), face: 4 };
+        let mut io = Fake::default();
+        io.bins
+            .insert(source.pos, vec![Some(item("minecraft:diamond", 3))]);
+        io.bins.insert(first.pos, vec![None]);
+        io.bins.insert(second.pos, vec![None]);
+        let mut port = Port::defaults(false);
+        assert!(port.install(Upgrade::Stack));
+        assert_eq!(route(&mut io, source, &[first, second], &port), 3);
+        assert!(io.bins[&second.pos][0].is_none());
     }
     #[test]
     fn atomic_move_across_full_and_partial_slots_conserves_every_item() {

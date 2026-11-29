@@ -12,6 +12,45 @@ pub struct Port {
     pub needs_signal: bool,
     pub rate: u32,
     pub upgrades: Vec<Upgrade>,
+    pub regulators: Vec<Regulator>,
+}
+
+/// A configured regulator matches the complete resource identity, not just its item ID.
+#[derive(Clone, Debug)]
+pub struct Regulator {
+    pub resource: Stack,
+    pub desired: u64,
+}
+
+impl Regulator {
+    fn decode(value: &Value) -> Option<Self> {
+        let Value::Compound(fields) = value else {
+            return None;
+        };
+        let Value::Compound(raw) = fields.get("resource")? else {
+            return None;
+        };
+        let Value::Long(amount) = fields.get("desired")? else {
+            return None;
+        };
+        let resource = Stack::parse(&fastnbt::to_bytes(raw).ok()?)?;
+        let desired = u64::try_from(*amount).ok()?;
+        (resource.count == 1 && desired > 0).then_some(Self { resource, desired })
+    }
+
+    fn encode(&self) -> Option<Value> {
+        if self.resource.count != 1 || self.desired == 0 {
+            return None;
+        }
+        let resource = fastnbt::from_bytes::<Compound>(&self.resource.raw).ok()?;
+        Some(Value::Compound(Compound::from([
+            ("resource".into(), Value::Compound(resource)),
+            (
+                "desired".into(),
+                Value::Long(i64::try_from(self.desired).ok()?),
+            ),
+        ])))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,10 +95,11 @@ impl Port {
             needs_signal: false,
             rate: 1,
             upgrades: Vec::new(),
+            regulators: Vec::new(),
         }
     }
     pub fn install(&mut self, upgrade: Upgrade) -> bool {
-        if self.upgrades.len() >= 4
+        if self.upgrades.len() + self.regulators.len() >= 4
             || (upgrade == Upgrade::Stack && self.upgrades.contains(&upgrade))
         {
             return false;
@@ -67,6 +107,23 @@ impl Port {
         self.upgrades.push(upgrade);
         self.rate = Self::quota(&self.upgrades);
         true
+    }
+    pub fn desired_amount(&self, item: &Stack) -> Option<u64> {
+        self.regulators
+            .iter()
+            .find(|r| r.desired > 0 && r.resource.same_item(item))
+            .map(|r| r.desired)
+    }
+    pub fn regulated_quota(&self, item: &Stack, current: u64, exporter: bool) -> u32 {
+        let Some(desired) = self.desired_amount(item) else {
+            return self.rate;
+        };
+        let remaining = if exporter {
+            desired.saturating_sub(current)
+        } else {
+            current.saturating_sub(desired)
+        };
+        remaining.min(u64::from(self.rate)) as u32
     }
     pub fn allows(&self, item: &Stack) -> bool {
         let found = self.filters.iter().any(|pattern| pattern.same_item(item));
@@ -146,6 +203,14 @@ impl Port {
         if rate != expected_rate && rate != legacy_rate {
             return None;
         }
+        let regulators = match saved.get("regulators") {
+            None => Vec::new(),
+            Some(Value::List(entries)) if entries.len() + upgrades.len() <= 4 => entries
+                .iter()
+                .map(Regulator::decode)
+                .collect::<Option<Vec<_>>>()?,
+            _ => return None,
+        };
         let mut filters = Vec::with_capacity(items.len());
         for entry in items {
             let Value::Compound(raw) = entry else {
@@ -163,10 +228,14 @@ impl Port {
             needs_signal: *signal != 0,
             rate: expected_rate,
             upgrades,
+            regulators,
         })
     }
     pub fn encode(&self, root: &mut Compound) -> Option<()> {
-        if self.filters.len() > 9 || self.rate != Self::quota(&self.upgrades) {
+        if self.filters.len() > 9
+            || self.rate != Self::quota(&self.upgrades)
+            || self.upgrades.len() + self.regulators.len() > 4
+        {
             return None;
         }
         let filters = self
@@ -194,6 +263,15 @@ impl Port {
                     ),
                 ),
                 ("filters".into(), Value::List(filters)),
+                (
+                    "regulators".into(),
+                    Value::List(
+                        self.regulators
+                            .iter()
+                            .map(Regulator::encode)
+                            .collect::<Option<Vec<_>>>()?,
+                    ),
+                ),
             ])),
         );
         Some(())
