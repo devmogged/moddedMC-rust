@@ -347,11 +347,40 @@ fn danger(world: World<'_>, at: [f64; 3]) -> bool {
             .is_some_and(|(min, _)| pos.y < min + 20)
 }
 
+/// A dragon already just above dry support need not climb to a landing approach.
+/// Allow native collision on the last downward step, even under a low ceiling.
+fn local_touchdown(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<[f64; 3]> {
+    let body = mob.body()?;
+    let pos = cell(view.position);
+    for i in 0..=3 {
+        let support = Pos {
+            y: pos.y - i,
+            ..pos
+        };
+        if world.fluid_id(support).as_deref() != Some("minecraft:empty") {
+            return None;
+        }
+        if world.collision_shape(support)?.is_empty() {
+            continue;
+        }
+        let dy = f64::from(support.y) + 1.0 - view.position[1];
+        if !(-3.0..=0.0).contains(&dy)
+            || !world.face_sturdy(support, 1)
+            || !clear(world, body, [0.0; 3], [0.0, dy, 0.0])
+        {
+            return None;
+        }
+        return Some([0.0, (view.motion[1] * 0.4 - 0.096).clamp(-0.65, -0.08), 0.0]);
+    }
+    None
+}
+
 fn land(world: World<'_>, mob: Entity<'_>, view: EntityView, anchor: [f64; 3]) {
     if let Some(mobs) = MOBS.get() {
         mobs.set_no_gravity(mob, true);
     }
-    let motion = crate::landing::motion(world, mob, view, anchor, 0.0, 0.7);
+    let motion = local_touchdown(world, mob, view)
+        .unwrap_or_else(|| crate::landing::motion(world, mob, view, anchor, 0.0, 0.7));
     mob.reset_fall_distance();
     crate::combat::air::update_pitch(mob, view, motion, false);
     mob.change(&EntityChange {
@@ -414,17 +443,18 @@ pub(super) fn goal(
             {
                 return false;
             }
-            state.retry = now + p.decision + random((p.decision / 2).max(1));
             let force = danger(world, view.position);
+            // Java's isFlying is an explicit flight state, not !onGround.
+            // A newly spawned or falling carrier must settle under native gravity.
+            if !view.on_ground && !force {
+                return false;
+            }
+            state.retry = now + p.decision + random((p.decision / 2).max(1));
             let should_fly = force
-                || if view.on_ground {
-                    random(p.takeoff) == 0
-                        && mob
-                            .body()
-                            .is_some_and(|body| clear(world, body, [0.0; 3], [0.0, 10.0, 0.0]))
-                } else {
-                    random(p.keep) != 0
-                };
+                || random(p.takeoff) == 0
+                    && mob
+                        .body()
+                        .is_some_and(|body| clear(world, body, [0.0; 3], [0.0, 10.0, 0.0]));
             if !should_fly {
                 return false;
             }
