@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": ["I I", "ICI", "S S"],
+  "key": {
+    "I": { "item": "minecraft:iron_ingot" },
+    "C": { "item": "minecraft:chest" },
+    "S": { "item": "minecraft:smooth_stone_slab" }
+  },
+  "result": { "id": "siegeweapons:small_horse_cart_item", "count": 1 }
+}
