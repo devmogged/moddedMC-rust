@@ -870,12 +870,24 @@ fn tick_course(
         } else {
             center
         };
-        let speed = speed * crate::dragon_config::wild_flight_multiplier("raevyx", mob);
-        let brake = !matches!(
-            c.phase,
-            Phase::MeleeCommit | Phase::MeleeStrike | Phase::RoarPass | Phase::Breakaway
-        );
-        if f::steer_request(world, mob, view, dest, aim, speed, 12.0, brake) {
+        let speed = speed * f::flight_speed(mob, "raevyx", 0.5) / 0.5;
+        let diving = c.phase == Phase::Chase && !surface && f::dive(view, feet);
+        let brake = !diving
+            && !matches!(
+                c.phase,
+                Phase::MeleeCommit | Phase::MeleeStrike | Phase::RoarPass | Phase::Breakaway
+            );
+        if f::steer_flight(
+            world,
+            mob,
+            view,
+            dest,
+            Some(aim),
+            speed,
+            12.0,
+            brake,
+            diving,
+        ) {
             c.blocked = 0;
         } else {
             c.blocked = c.blocked.saturating_add(1);

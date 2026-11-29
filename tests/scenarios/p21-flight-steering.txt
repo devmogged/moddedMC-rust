@@ -1,0 +1,33 @@
+mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+# Aerial pursuit must actually leave the floor, not merely enable NoGravity.
+start
+botstart tester
+wait 3
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1025.5 125 1035.5
+cmd forceload add 1000 1000 1060 1060
+wait 12
+cmd fill 1000 99 1000 1060 99 1060 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd time set midnight
+cmd saintsdragons spawn cindervane 1025 100 1025
+await 30 saintsdragons:cindervane: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},x=1025,y=100,z=1025,distance=..3,sort=nearest,limit=1] add steer_probe
+cmd summon minecraft:iron_golem 1025.5 125 1045.5 {NoAI:1b,NoGravity:1b,Health:100.0f,Tags:["steer_target"]}
+cmd damage @e[tag=steer_probe,limit=1] 1 minecraft:mob_attack by @e[tag=steer_target,limit=1]
+await-cmd 30 ^Test passed && execute if entity @e[tag=steer_probe,x=1000,y=104,z=1000,dx=60,dy=35,dz=60,nbt={NoGravity:1b},limit=1]
+cmd kill @e[tag=steer_target]
+cmd kill @e[tag=steer_probe]
+cmd saintsdragons spawn volitans 1025 100 1025
+await 30 saintsdragons:volitans: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},x=1025,y=100,z=1025,distance=..3,sort=nearest,limit=1] add steer_probe
+cmd summon minecraft:iron_golem 1025.5 125 1045.5 {NoAI:1b,NoGravity:1b,Health:100.0f,Tags:["steer_target"]}
+cmd damage @e[tag=steer_probe,limit=1] 1 minecraft:mob_attack by @e[tag=steer_target,limit=1]
+await-cmd 30 ^Test passed && execute if entity @e[tag=steer_probe,x=1000,y=104,z=1000,dx=60,dy=35,dz=60,nbt={NoGravity:1b},limit=1]
+cmd kill @e[tag=steer_target]
+cmd kill @e[tag=steer_probe]
+reject (?i)panic|panicked
+bot quit
+stop
