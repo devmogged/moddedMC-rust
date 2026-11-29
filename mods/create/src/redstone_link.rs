@@ -262,10 +262,10 @@ impl Default for Data {
 
 /// `RedstoneLinkNetworkHandler.Frequency`: the item and its dye color.
 #[derive(Clone, PartialEq, Eq, Debug)]
-struct Frequency(Option<String>, i32);
+pub(crate) struct Frequency(Option<String>, i32);
 
 impl Frequency {
-    fn of(stack: &Value) -> Self {
+    pub(crate) fn of(stack: &Value) -> Self {
         let color = filtering::compound(stack)
             .and_then(|fields| filtering::compound(fields.get("components")?))
             .and_then(|parts| parts.get("minecraft:dyed_color"))
@@ -291,7 +291,10 @@ pub(crate) struct Link {
 
 impl Link {
     pub(crate) fn clipboard_frequencies(&self) -> [Value; 2] {
-        [self.data.frequency_first.clone(), self.data.frequency_last.clone()]
+        [
+            self.data.frequency_first.clone(),
+            self.data.frequency_last.clone(),
+        ]
     }
     fn load(world: World<'_>, pos: Pos, state: LinkState) -> Self {
         let mut data = world
@@ -355,19 +358,28 @@ fn within_range(a: Pos, b: Pos) -> bool {
 }
 
 /// `RedstoneLinkNetworkHandler.updateNetworkOf`, with `actor` already added or removed.
-fn update_network(
+pub(crate) fn update_network(
     world: World<'_>,
     links: &mut HashMap<Pos, Link>,
     actor: Pos,
     key: &(Frequency, Frequency),
 ) {
-    let power = links
-        .iter()
-        .filter(|(pos, link)| link.key == *key && within_range(actor, **pos))
-        .map(|(_, link)| link.transmitted())
-        .max()
-        .unwrap_or(0)
-        .min(15);
+    let manual = crate::linked_controller::with_inputs(world, |inputs| {
+        inputs
+            .active()
+            .any(|entry| entry.key == *key && within_range(actor, entry.position))
+    });
+    let power = if manual {
+        15
+    } else {
+        links
+            .iter()
+            .filter(|(pos, link)| link.key == *key && within_range(actor, **pos))
+            .map(|(_, link)| link.transmitted())
+            .max()
+            .unwrap_or(0)
+            .min(15)
+    };
     for (&pos, link) in links.iter_mut() {
         if link.key != *key || link.data.transmitter || !within_range(actor, pos) {
             continue;
@@ -533,6 +545,10 @@ fn neighbor_changed(
 
 /// `RedstoneLinkBlockEntity.tick` and the frequency displays.
 pub(crate) fn tick(world: World<'_>, states: &StateIds, links: &mut HashMap<Pos, Link>) {
+    let expired = crate::linked_controller::with_inputs(world, |inputs| inputs.tick());
+    for entry in expired {
+        update_network(world, links, entry.position, &entry.key);
+    }
     let positions: Vec<Pos> = links.keys().copied().collect();
     for pos in positions {
         let Some(&state) = states.links.get(&read(world, pos)) else {
