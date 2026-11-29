@@ -167,6 +167,19 @@ fn rate(tier: usize, rpm: f32, multiplier: f64) -> i64 {
     let strength = (4_f64.powi(tier as i32 + 1) * multiplier) as i32;
     i64::from(strength).saturating_mul((f64::from(rpm) * 0.1).abs() as i64)
 }
+#[derive(Default, Clone, Copy)]
+struct HeldTimeout(u8);
+
+impl HeldTimeout {
+    fn tick(&mut self, needed: i64) -> bool {
+        if needed <= 0 {
+            return false;
+        }
+        self.0 = self.0.saturating_sub(1);
+        self.0 == 0
+    }
+}
+
 fn progress(
     stored: i64,
     charged: i64,
@@ -192,6 +205,7 @@ struct Loaded {
     incarnation: u64,
     registered: bool,
     restore: bool,
+    timeout: HeldTimeout,
 }
 static WORLDS: LazyLock<Mutex<HashMap<usize, HashMap<Pos, Loaded>>>> =
     LazyLock::new(Mutex::default);
@@ -241,6 +255,7 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
                     incarnation: s.incarnation,
                     registered: false,
                     restore: e.reason == content::LOADED,
+                    timeout: HeldTimeout::default(),
                 },
             );
         } else if loaded.remove(&pos).is_some() {
@@ -266,8 +281,10 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
         if needed <= 0 {
             return true;
         }
-        // Until a real transported-item callback exists there is no valid held stack.
-        // Source resets its non-persistent timeout on load and refunds orphaned charge.
+        // Source resets its non-persistent timeout on load. The transport
+        // callback must refresh it to ten ticks while holding a valid stack.
+        let mut timeout = l.timeout;
+        let expired = timeout.tick(needed);
         let rpm = kinetics.read(world, pos).map_or(0., |r| r.rpm);
         let (stored, charged, needed) = progress(
             long(&tag, "Energy"),
@@ -275,14 +292,18 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
             needed,
             rate(l.kind.tier, rpm, crate::config::get().energiser_speed),
             CAPS[l.kind.tier],
-            false,
+            !expired,
         );
         for (key, v) in [("Energy", stored), ("charged", charged), ("needed", needed)] {
             tag.insert(key.into(), Value::Long(v));
         }
-        tag.insert("capacitorMode".into(), Value::Byte(0));
-        if let Ok(b) = fastnbt::to_bytes(&tag) {
-            world.compare_entity(pos, &s, &b);
+        if expired {
+            tag.insert("capacitorMode".into(), Value::Byte(0));
+        }
+        if let Ok(b) = fastnbt::to_bytes(&tag)
+            && world.compare_entity(pos, &s, &b)
+        {
+            l.timeout = timeout;
         }
         true
     });
@@ -290,6 +311,16 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn release_held_timeout_and_restart() {
+        let mut timeout = HeldTimeout(10);
+        for _ in 0..9 {
+            assert!(!timeout.tick(1000));
+        }
+        assert!(timeout.tick(1000));
+        assert!(HeldTimeout::default().tick(1000));
+        assert!(!HeldTimeout(10).tick(0));
+    }
     #[test]
     fn release_rates_and_refund() {
         assert_eq!(rate(0, 19., 1.), 4);
