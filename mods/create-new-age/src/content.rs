@@ -4,6 +4,7 @@ use std::sync::OnceLock;
 
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
+    block_physics::{self, BlockPhysics},
     commands::{self, Argument, Commands, Node},
     content::{self, Block, BlockMaterial, Content, State},
     items::{self, Item, Items},
@@ -137,6 +138,7 @@ const MAGNETS: [(&str, &str, f32, &str, &str); 5] = [
 static COMMANDS: OnceLock<Commands> = OnceLock::new();
 static KINETICS: OnceLock<moddedmc_api::services::create_kinetics::Kinetics> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
+static PHYSICS: OnceLock<BlockPhysics> = OnceLock::new();
 
 static ITEMS_API: OnceLock<Items> = OnceLock::new();
 
@@ -147,6 +149,7 @@ impl Mod for CreateNewAge {
         crate::config::load();
         let _ = ITEMS_API.set(items::require()?);
         let _ = CONTENT.set(content::require()?);
+        let _ = PHYSICS.set(block_physics::require()?);
         let _ = COMMANDS.set(commands::require()?);
         let _ = KINETICS.set(moddedmc_api::services::create_kinetics::require()?);
         crate::wiring::require()?;
@@ -175,6 +178,7 @@ impl Mod for CreateNewAge {
             )?;
         }
         let content = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
+        let physics = PHYSICS.get().ok_or(RegistrationError::InvalidDefinition)?;
         for &(id, display_name, _, model, item_model) in &MAGNETS {
             content.add_block(
                 registry,
@@ -185,8 +189,6 @@ impl Mod for CreateNewAge {
                     item_model,
                     states: &[State {
                         properties: "",
-                        // Original ImplementedMagnetBlock uses 5.0/7.0 hardness/resistance.
-                        // Iron-block template is the closest exposed host physical state.
                         physical: "minecraft:iron_block",
                         model,
                         rotating_model: "",
@@ -198,6 +200,8 @@ impl Mod for CreateNewAge {
                 },
                 None,
             )?;
+            // Released ImplementedMagnetBlock constructor overrides strength to 5/7.
+            physics.set(registry, id, 5.0, 7.0, true, "minecraft:stone")?;
         }
         for (name, display_name, physical, hardness) in [
             (
