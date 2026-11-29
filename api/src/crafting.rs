@@ -1,11 +1,13 @@
 //! Crafting with the world's vanilla and datapack recipes.
 
-use crate::{InterfaceUnavailable, Player, abi, content::World, require_interface};
+use std::mem::offset_of;
+
+use crate::{InterfacePrefix, InterfaceUnavailable, Player, abi, content::World};
 
 pub use abi::{MAX_CRAFTING_CHOICES, MAX_CRAFTING_SIDE};
 
 #[derive(Clone, Copy)]
-pub struct Crafting(&'static abi::CraftingV1);
+pub struct Crafting(InterfacePrefix<abi::CraftingV1>);
 
 #[derive(Default)]
 pub struct RecipeMatch {
@@ -25,8 +27,9 @@ pub struct RecipeChoices {
 }
 
 pub fn require() -> Result<Crafting, InterfaceUnavailable> {
-    // SAFETY: this is the published table type for moddedmc:crafting v1.
-    unsafe { require_interface(abi::CRAFTING, 1) }.map(Crafting)
+    // SAFETY: this is the published table type for moddedmc:crafting v1; appended fields are
+    // read only after `upto` checks the host's copy reaches them.
+    unsafe { InterfacePrefix::require(abi::CRAFTING, 1, abi::CRAFTING_V1_BASE_SIZE) }.map(Crafting)
 }
 
 unsafe extern "C" fn matched(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
@@ -109,9 +112,10 @@ impl Crafting {
     /// matching recipes without closing the stock client's 2x2/3x3 menu.
     /// This is a server-side opt-in; normal left/shift clicks still craft.
     pub fn enable_result_cycle(self) -> bool {
-        let required_size = std::mem::offset_of!(abi::CraftingV1, enable_result_cycle)
-            + std::mem::size_of::<usize>();
-        self.0.size >= required_size && unsafe { (self.0.enable_result_cycle)() }
+        // SAFETY: the size check covers the field.
+        self.0
+            .upto(offset_of!(abi::CraftingV1, enable_result_cycle))
+            .is_some_and(|table| unsafe { ((&raw const (*table).enable_result_cycle).read())() })
     }
 
     /// A host can advertise the original matcher but not yet implement
@@ -119,8 +123,9 @@ impl Crafting {
     /// should fail closed at startup when this appended table tail is absent.
     #[must_use]
     pub fn supports_player_selection(self) -> bool {
-        self.0.size
-            >= std::mem::offset_of!(abi::CraftingV1, select_recipe) + std::mem::size_of::<usize>()
+        self.0
+            .upto(offset_of!(abi::CraftingV1, select_recipe))
+            .is_some()
     }
 
     /// Match a rectangular grid in row order. Empty byte slices represent empty slots.
@@ -148,8 +153,15 @@ impl Crafting {
             put: matched,
         };
         // SAFETY: the world and complete grid are borrowed and the sink is synchronous.
-        let found =
-            unsafe { (self.0.match_recipe)(world.raw(), width, height, grid.as_ptr(), sink) };
+        let found = unsafe {
+            ((&raw const (*self.0.ptr).match_recipe).read())(
+                world.raw(),
+                width,
+                height,
+                grid.as_ptr(),
+                sink,
+            )
+        };
         (found && !recipe.result.is_empty() && !recipe.serializer.is_empty()).then_some(recipe)
     }
 
@@ -173,17 +185,22 @@ impl Crafting {
         {
             return None;
         }
-        let required_size =
-            std::mem::offset_of!(abi::CraftingV1, enumerate_recipes) + std::mem::size_of::<usize>();
-        if self.0.size < required_size {
-            return None;
-        }
+        let table = self
+            .0
+            .upto(offset_of!(abi::CraftingV1, enumerate_recipes))?;
         let grid: Vec<_> = grid.iter().map(|stack| abi::Str::new(stack)).collect();
         collect_choices(limit, false, |sink| {
             // SAFETY: the table's size was checked and all borrowed buffers
             // live until the host returns from this synchronous enumeration.
             unsafe {
-                (self.0.enumerate_recipes)(world.raw(), width, height, grid.as_ptr(), limit, sink)
+                ((&raw const (*table).enumerate_recipes).read())(
+                    world.raw(),
+                    width,
+                    height,
+                    grid.as_ptr(),
+                    limit,
+                    sink,
+                )
             }
         })
     }
@@ -192,16 +209,13 @@ impl Crafting {
     /// table or 2x2 inventory grid, without replacing or closing the screen.
     /// Returns `None` for an older host or a different active menu.
     pub fn current_choices(self, player: Player<'_>, limit: u16) -> Option<RecipeChoices> {
-        if !(1..=MAX_CRAFTING_CHOICES).contains(&limit)
-            || self.0.size
-                < std::mem::offset_of!(abi::CraftingV1, current_choices)
-                    + std::mem::size_of::<usize>()
-        {
+        if !(1..=MAX_CRAFTING_CHOICES).contains(&limit) {
             return None;
         }
+        let table = self.0.upto(offset_of!(abi::CraftingV1, current_choices))?;
         collect_choices(limit, true, |sink| {
             // SAFETY: player and sink are valid during the command callback.
-            unsafe { (self.0.current_choices)(player.raw, limit, sink) }
+            unsafe { ((&raw const (*table).current_choices).read())(player.raw, limit, sink) }
         })
     }
 
@@ -210,45 +224,47 @@ impl Crafting {
     /// slot is updated; the engine's normal take/quick-move path consumes the
     /// matching ingredients and remainders.
     pub fn select_recipe(self, player: Player<'_>, index: u16) -> bool {
-        if index >= MAX_CRAFTING_CHOICES
-            || self.0.size
-                < std::mem::offset_of!(abi::CraftingV1, select_recipe)
-                    + std::mem::size_of::<usize>()
-        {
+        if index >= MAX_CRAFTING_CHOICES {
             return false;
         }
+        let Some(table) = self.0.upto(offset_of!(abi::CraftingV1, select_recipe)) else {
+            return false;
+        };
         // SAFETY: player is borrowed for the current callback, and the
         // implementation owns the current crafting-screen lock.
-        unsafe { (self.0.select_recipe)(player.raw, index) }
+        unsafe { ((&raw const (*table).select_recipe).read())(player.raw, index) }
     }
 
     /// The actual placed Crafter opened in the stock-client Crafter menu.
     /// Does not treat an ordinary player crafting grid as an automated machine.
     pub fn current_machine_choices(self, player: Player<'_>, limit: u16) -> Option<RecipeChoices> {
-        if !(1..=MAX_CRAFTING_CHOICES).contains(&limit)
-            || self.0.size
-                < std::mem::offset_of!(abi::CraftingV1, current_machine_choices)
-                    + std::mem::size_of::<usize>()
-        {
+        if !(1..=MAX_CRAFTING_CHOICES).contains(&limit) {
             return None;
         }
+        let table = self
+            .0
+            .upto(offset_of!(abi::CraftingV1, current_machine_choices))?;
         collect_choices(limit, true, |sink| {
             // SAFETY: player and sink are live during the synchronous command callback.
-            unsafe { (self.0.current_machine_choices)(player.raw, limit, sink) }
+            unsafe {
+                ((&raw const (*table).current_machine_choices).read())(player.raw, limit, sink)
+            }
         })
     }
 
     /// Pin a matching recipe to the machine itself, not the viewer's menu.
     pub fn select_machine_recipe(self, player: Player<'_>, index: u16) -> bool {
-        if index >= MAX_CRAFTING_CHOICES
-            || self.0.size
-                < std::mem::offset_of!(abi::CraftingV1, select_machine_recipe)
-                    + std::mem::size_of::<usize>()
-        {
+        if index >= MAX_CRAFTING_CHOICES {
             return false;
         }
+        let Some(table) = self
+            .0
+            .upto(offset_of!(abi::CraftingV1, select_machine_recipe))
+        else {
+            return false;
+        };
         // SAFETY: host must validate the player's live menu and machine identity.
-        unsafe { (self.0.select_machine_recipe)(player.raw, index) }
+        unsafe { ((&raw const (*table).select_machine_recipe).read())(player.raw, index) }
     }
 
     /// The stack returned to the grid when this ingredient is consumed, as saved NBT.
@@ -259,7 +275,8 @@ impl Crafting {
             put: crate::content::bytes,
         };
         // SAFETY: the stack is borrowed and the sink fills the local Vec synchronously.
-        unsafe { (self.0.remainder)(abi::Str::new(stack), sink) }.then_some(data)
+        unsafe { ((&raw const (*self.0.ptr).remainder).read())(abi::Str::new(stack), sink) }
+            .then_some(data)
     }
 }
 
