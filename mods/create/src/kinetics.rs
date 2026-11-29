@@ -801,6 +801,7 @@ pub struct Kinetics {
     pub(crate) arm_displays: HashMap<Pos, crate::arm_display::ArmDisplay>,
     pub(crate) saw_blades: HashMap<Pos, crate::display_model::ModelDisplay>,
     pub(crate) speed_controller_brackets: HashMap<Pos, (u8, crate::display_model::ModelDisplay)>,
+    pub(crate) brackets: crate::bracket::Active,
     pub(crate) pending_arm_points: HashMap<(i32, Pos), Vec<crate::arm::Selection>>,
     pub(crate) placed_arm_points: Vec<(Pos, Vec<crate::arm::Selection>)>,
     pub dropped_bearings: Vec<(Pos, u8, Box<crate::bearing::MechanicalBearing>)>,

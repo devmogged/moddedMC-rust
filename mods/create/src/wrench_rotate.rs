@@ -45,8 +45,7 @@ enum Rule {
     Pass,
 }
 
-/// Blocks that use `IWrenchable`'s default rotation unchanged. Shafts and cogwheels only add
-/// bracket removal, which the port has no brackets for yet.
+/// Blocks that use `IWrenchable`'s default rotation after bracket removal is checked.
 const DEFAULT: [&str; 73] = [
     "create:andesite_encased_shaft",
     "create:andesite_scaffolding",

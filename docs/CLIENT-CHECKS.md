@@ -307,6 +307,13 @@ Pending until the combined server can start: compare released models/orientation
 - Mount a horizontal Large Cogwheel on a Rotation Speed Controller on the X axis. Repeat on Z. Expect one stationary brass bracket in the cogwheel's block, aligned with the controller, while the shaft and cogwheel turn. Restart and expect the bracket to return in both orientations.
 - Remove the cogwheel and expect its bracket to disappear. Put a vertical Large Cogwheel above the controller and expect no bracket. Break the controller under a horizontal cogwheel and expect its bracket to disappear. [Scenario](../tests/scenarios/create-speed-controller.txt) [Issue #20](https://github.com/devmogged/moddedMC-rust/issues/20)
 
+## Create Wooden and Metal Brackets
+
+- Craft both bracket materials, then apply them to shafts, small and large cogwheels, straight Fluid Pipes and Glass Fluid Pipes on different axes. Expect the correct wall or ground model and material on the clicked side. Click the end of a shaft while looking across it and expect the bracket on the side facing you.
+- Replace a mounted bracket in Survival and expect the old one back. Use a plain Wrench and expect the bracket to come off while the shaft keeps its axis. Break a bracketed cogwheel and expect its bracket as a separate drop. In Creative, expect no item consumption or wrench refund.
+- Place a pipe beside the closed side of a bracketed pipe and expect the pair to stay disconnected. Wrench the bracket off and expect the two pipes to connect.
+- Mount a bracketed shaft on a Mechanical Bearing. Expect the bracket to move with the assembly and return after restart. Stop the bearing after a quarter turn and expect the restored bracket on the turned shaft, with one visible model. [Scenario](../tests/scenarios/create-brackets.txt)
+
 ## Create Train Observer
 
 - Use a Train Observer item on a straight track and place it on a neighboring solid block. Expect the track marker to sit on the selected rail. Repeat on a slope and check that it follows the grade. Park a train across the selected point and expect the observer to change to its powered model and light an adjacent Redstone Lamp.

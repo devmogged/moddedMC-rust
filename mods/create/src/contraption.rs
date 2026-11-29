@@ -732,6 +732,7 @@ impl Blocks {
                 || entry.name == saw::ID
                 || chassis::is_chassis(&entry.name)
                 || bogey::is_bogey(&entry.name)
+                || kinetics.brackets.contains(position)
             {
                 let bytes = world.block_entity(position)?;
                 let mut data: HashMap<String, Value> = fastnbt::from_bytes(&bytes).ok()?;
@@ -956,7 +957,12 @@ impl Blocks {
                     },
                     (
                         entry.name.as_str(),
-                        block.nbt.as_ref().map(fastnbt::to_bytes).transpose().ok()?,
+                        block
+                            .nbt
+                            .as_ref()
+                            .map(|nbt| crate::bracket::moved_nbt(&entry.name, nbt, transform))
+                            .transpose()
+                            .ok()?,
                     ),
                 ))
             })
@@ -1113,6 +1119,7 @@ pub struct ContraptionDisplays {
     shaped: Option<HashMap<usize, ShapedBlockDisplay>>,
     belts: Option<Vec<(Chain, BeltInventory)>>,
     saw_blades: Option<Vec<(usize, saw::SawBlock, ModelDisplay)>>,
+    brackets: Option<Vec<([i32; 3], crate::bracket::Attachment, ModelDisplay)>>,
     windmill_timing: Option<WindmillDisplayTiming>,
     door_panels: Option<Vec<MountedDoor>>,
 }
@@ -1457,6 +1464,11 @@ impl ContraptionDisplays {
                 display.clear(world);
             }
         }
+        if let Some(brackets) = self.brackets.take() {
+            for (_, _, mut display) in brackets {
+                display.clear(world);
+            }
+        }
         if let Some(belts) = self.belts.take() {
             for (_, inventory) in belts {
                 belt_inventory::remove_displays(world, &inventory);
@@ -1670,6 +1682,19 @@ impl ContraptionDisplays {
         }
 
         self.show_door_panels(world, blocks, transform, translation, true);
+        let brackets = self.brackets.get_or_insert_with(|| {
+            blocks
+                .block_list
+                .iter()
+                .filter_map(|block| {
+                    let bracket = crate::bracket::Attachment::saved(block.nbt.as_ref()?)?;
+                    Some((block.local_pos(), bracket, ModelDisplay::default()))
+                })
+                .collect()
+        });
+        for (local, bracket, display) in brackets {
+            crate::bracket::render_moved(world, *local, *bracket, display, transform, translation);
+        }
         if !self.clickable.is_empty() {
             self.frame = Some(
                 Frame::rotating(transform.anchor, transform.axis, transform.angle)
@@ -1997,7 +2022,7 @@ impl StructureTransform {
         shown
     }
 
-    fn quarter_turns(self) -> i32 {
+    pub(crate) fn quarter_turns(self) -> i32 {
         ((self.angle / 90.0 + 0.5).floor() as i32).rem_euclid(4)
     }
 

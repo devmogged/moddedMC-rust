@@ -1,0 +1,473 @@
+//! Wooden and metal brackets attached to shafts, cogwheels and pipes.
+
+use std::collections::HashMap;
+
+use fastnbt::Value;
+use moddedmc_api::{
+    Pos, RegistrationError, Registry,
+    content::{self, Block, Content, ContentEvent, State, World},
+    effects::SOUND_BLOCKS,
+    interaction::{UseOnBlock, UseResult},
+    stacks::ItemDisplay,
+};
+
+use crate::{
+    DIRECTIONS, EFFECTS, STACKS, StateIds, WRENCH, belt,
+    belt_tunnel::read,
+    contraption::{PaletteEntry, StructureTransform},
+    directed_detector::orientation,
+    display_model::ModelDisplay,
+    fluids::runtime,
+    kinetics::{Kind, face_axis},
+    nearest_looking_direction, with_world,
+};
+
+const BRACKET: &str = "Bracket";
+const ALONG_FIRST: &str = "axis_along_first";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Material {
+    Wooden,
+    Metal,
+}
+
+impl Material {
+    const fn id(self) -> &'static str {
+        match self {
+            Self::Wooden => "create:wooden_bracket",
+            Self::Metal => "create:metal_bracket",
+        }
+    }
+
+    fn from_id(id: &str) -> Option<Self> {
+        [Self::Wooden, Self::Metal]
+            .into_iter()
+            .find(|material| material.id() == id)
+    }
+
+    const fn path(self) -> &'static str {
+        match self {
+            Self::Wooden => "wooden",
+            Self::Metal => "metal",
+        }
+    }
+
+    const fn block(self) -> &'static str {
+        match self {
+            Self::Wooden => "minecraft:scaffolding",
+            Self::Metal => "minecraft:netherite_block",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Profile {
+    Pipe,
+    Cog,
+    Shaft,
+}
+
+impl Profile {
+    const ALL: [Self; 3] = [Self::Pipe, Self::Cog, Self::Shaft];
+
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Pipe => "pipe",
+            Self::Cog => "cog",
+            Self::Shaft => "shaft",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Attachment {
+    material: Material,
+    profile: Profile,
+    facing: u8,
+    along_first: bool,
+}
+
+impl Attachment {
+    /// BracketBlock.getSuitableBracket.
+    fn suitable(material: Material, profile: Profile, axis: u8, facing: u8) -> Option<Self> {
+        let face_axis = face_axis(facing);
+        (face_axis != axis).then_some(Self {
+            material,
+            profile,
+            facing,
+            along_first: axis != if face_axis == 2 { 1 } else { 2 },
+        })
+    }
+
+    fn properties(self) -> String {
+        format!(
+            "{ALONG_FIRST}={},facing={},type={}",
+            self.along_first,
+            DIRECTIONS[usize::from(self.facing)],
+            self.profile.name()
+        )
+    }
+
+    fn variant(self) -> String {
+        let mount = if self.facing < 2 { "ground" } else { "wall" };
+        format!("{}/{mount}_{}", self.profile.name(), self.material.path())
+    }
+
+    fn angles(self) -> (i16, i16) {
+        match self.facing {
+            0 | 1 => (
+                if self.facing == 0 { 180 } else { 0 },
+                i16::from(self.along_first) * 90,
+            ),
+            face => (
+                i16::from((face_axis(face) == 0) == self.along_first) * 90,
+                (450 - belt::horizontal_angle(face)) % 360,
+            ),
+        }
+    }
+
+    fn palette(self) -> PaletteEntry {
+        PaletteEntry::parse(&format!("{}[{}]", self.material.id(), self.properties()))
+    }
+
+    fn from_palette(palette: &PaletteEntry) -> Option<Self> {
+        let props = &palette.properties;
+        Some(Self {
+            material: Material::from_id(&palette.name)?,
+            profile: Profile::ALL.into_iter().find(|profile| {
+                props
+                    .get("type")
+                    .is_some_and(|value| value == profile.name())
+            })?,
+            facing: DIRECTIONS
+                .iter()
+                .position(|&value| props.get("facing").is_some_and(|prop| prop == value))?
+                as u8,
+            along_first: props.get(ALONG_FIRST)?.parse().ok()?,
+        })
+    }
+
+    pub(crate) fn saved(nbt: &HashMap<String, Value>) -> Option<Self> {
+        Self::from_palette(&fastnbt::from_value(nbt.get(BRACKET)?).ok()?)
+    }
+
+    fn show(
+        self,
+        world: World<'_>,
+        position: [f64; 3],
+        display: &mut ModelDisplay,
+        transform: impl FnOnce(ItemDisplay) -> ItemDisplay,
+    ) {
+        let (x, y) = self.angles();
+        display.show(
+            world,
+            &format!("create:moddedmc/parts/bracket/{}", self.variant()),
+            &transform(ItemDisplay {
+                position,
+                rotation: orientation(x, y),
+                scale: 1.0,
+                context: 0,
+                interpolation: 0,
+            }),
+        );
+    }
+
+    fn stack(self) -> Option<Vec<u8>> {
+        fastnbt::to_bytes(&fastnbt::nbt!({"id": self.material.id(), "count": 1i32})).ok()
+    }
+
+    fn drop(self, world: World<'_>, pos: Pos) {
+        if let (Some(stacks), Some(stack)) = (STACKS.get(), self.stack()) {
+            stacks.spawn(world, center(pos), [0.0, 0.125, 0.0], &stack);
+        }
+    }
+}
+
+fn center(pos: Pos) -> [f64; 3] {
+    [pos.x, pos.y, pos.z].map(|coord| f64::from(coord) + 0.5)
+}
+
+pub(crate) fn register(
+    content: Content,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    for (material, name) in [
+        (Material::Wooden, "Wooden Bracket"),
+        (Material::Metal, "Metal Bracket"),
+    ] {
+        let variants: Vec<_> = Profile::ALL
+            .into_iter()
+            .flat_map(|profile| {
+                [2, 0, 1, 3, 4, 5].into_iter().flat_map(move |facing| {
+                    [true, false].map(|along_first| Attachment {
+                        material,
+                        profile,
+                        facing,
+                        along_first,
+                    })
+                })
+            })
+            .map(|bracket| {
+                (
+                    bracket,
+                    bracket.properties(),
+                    format!("create:block/bracket/{}", bracket.variant()),
+                )
+            })
+            .collect();
+        let states: Vec<_> = variants
+            .iter()
+            .map(|(bracket, properties, model)| {
+                let (x, y) = bracket.angles();
+                State {
+                    properties,
+                    physical: "minecraft:stone",
+                    model,
+                    rotating_model: "",
+                    x,
+                    y,
+                    orientation: orientation(x, y),
+                    shape: &[],
+                }
+            })
+            .collect();
+        content.add_block(
+            registry,
+            &Block {
+                id: material.id(),
+                display_name: name,
+                entity: material.id(),
+                item_model: &format!("create:item/{}_bracket", material.path()),
+                states: &states,
+            },
+            None,
+        )?;
+        content.set_block_material(
+            registry,
+            material.id(),
+            &content::BlockMaterial {
+                template: material.block(),
+                hardness: Some(0.0),
+                map_color: None,
+            },
+        )?;
+    }
+    Ok(())
+}
+
+fn support(states: &StateIds, state: u32) -> Option<(Profile, Option<u8>)> {
+    match states.kind(state) {
+        Some(Kind::Shaft(axis)) => Some((Profile::Shaft, Some(axis))),
+        Some(Kind::Small(axis) | Kind::Large(axis)) => Some((Profile::Cog, Some(axis))),
+        _ => runtime::bracket_axis(state).map(|axis| (Profile::Pipe, axis)),
+    }
+}
+
+pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>, states: &StateIds) -> Option<UseResult> {
+    let material = Material::from_id(context.item);
+    let remove = context.item == WRENCH && !context.sneaking;
+    if material.is_none() && !remove {
+        return None;
+    }
+    let world = context.world;
+    let pos = context.position;
+    let Some((profile, axis)) = support(states, read(world, pos)) else {
+        return material.map(|_| UseResult::Fail);
+    };
+    let Some(snapshot) = world.entity_snapshot(pos) else {
+        return material.map(|_| UseResult::Fail);
+    };
+    let Ok(mut nbt) = fastnbt::from_bytes::<HashMap<String, Value>>(&snapshot.nbt) else {
+        return Some(UseResult::Fail);
+    };
+    let old = Attachment::saved(&nbt);
+    let new = if let Some(material) = material {
+        let Some(axis) = axis else {
+            return Some(UseResult::Success);
+        };
+        let Some(new) = Attachment::suitable(material, profile, axis, context.face).or_else(|| {
+            let player = context.player?.view()?;
+            Attachment::suitable(
+                material,
+                profile,
+                axis,
+                nearest_looking_direction(player.yaw, player.pitch) ^ 1,
+            )
+        }) else {
+            return Some(UseResult::Success);
+        };
+        Some(new)
+    } else {
+        old?;
+        None
+    };
+    if old == new {
+        return Some(UseResult::Success);
+    }
+    if !context.player.is_some_and(|player| player.may_build())
+        || !write(world, pos, &snapshot, &mut nbt, new)
+    {
+        return Some(UseResult::Fail);
+    }
+    if !context.creative {
+        if new.is_some() {
+            context.stack.shrink(1);
+        }
+        if let Some(old) = old
+            && !old.stack().is_some_and(|bytes| context.give(&bytes))
+        {
+            old.drop(world, pos);
+        }
+    }
+    with_world(world, |kinetics| kinetics.brackets.update(world, pos, new));
+    if let Some(bracket) = new
+        && let Some(effects) = EFFECTS.get()
+    {
+        let sound = match bracket.material {
+            Material::Wooden => "minecraft:block.scaffolding.place",
+            Material::Metal => "minecraft:block.netherite_block.place",
+        };
+        effects.play_sound(world, center(pos), sound, SOUND_BLOCKS, 0.75, 1.0);
+    }
+    if new.is_none() && profile == Profile::Pipe {
+        runtime::refresh_pipe(world, pos, snapshot.state);
+    }
+    world.update_neighbors(pos);
+    Some(UseResult::Success)
+}
+
+fn write(
+    world: World<'_>,
+    pos: Pos,
+    snapshot: &content::EntitySnapshot,
+    nbt: &mut HashMap<String, Value>,
+    bracket: Option<Attachment>,
+) -> bool {
+    if let Some(bracket) = bracket {
+        let Ok(value) = fastnbt::to_value(bracket.palette()) else {
+            return false;
+        };
+        nbt.insert(BRACKET.into(), value);
+    } else {
+        nbt.remove(BRACKET);
+    }
+    fastnbt::to_bytes(nbt).is_ok_and(|bytes| world.compare_entity(pos, snapshot, &bytes))
+}
+
+pub(crate) fn at(world: World<'_>, pos: Pos) -> Option<Attachment> {
+    let bytes = world.entity(pos)?;
+    Attachment::saved(&fastnbt::from_bytes(&bytes).ok()?)
+}
+
+#[derive(Default)]
+pub(crate) struct Active(HashMap<Pos, (Attachment, ModelDisplay)>);
+
+impl Active {
+    pub(crate) fn contains(&self, pos: Pos) -> bool {
+        self.0.contains_key(&pos)
+    }
+
+    pub(crate) fn saved(&self, pos: Pos) -> Option<PaletteEntry> {
+        self.0.get(&pos).map(|(bracket, _)| bracket.palette())
+    }
+
+    fn update(&mut self, world: World<'_>, pos: Pos, new: Option<Attachment>) {
+        if let Some(new) = new {
+            let (old, display) = self
+                .0
+                .entry(pos)
+                .or_insert_with(|| (new, ModelDisplay::default()));
+            if *old != new || display.entity_id().is_none() {
+                new.show(world, center(pos), display, |shown| shown);
+                *old = new;
+            }
+        } else if let Some((_, mut display)) = self.0.remove(&pos) {
+            display.clear(world);
+        }
+    }
+
+    pub(crate) fn event(&mut self, world: World<'_>, states: &StateIds, event: &ContentEvent) {
+        if event.reason == content::NEIGHBOR_CHANGED {
+            return;
+        }
+        let pos = event.position;
+        let Some((profile, _)) = support(states, event.state) else {
+            self.update(world, pos, None);
+            return;
+        };
+        let bracket = at(world, pos);
+        // The relay onRemove override exempts a waterlogging-only state change.
+        let requires_drop = event.reason == content::STATE_CHANGED
+            && event.state != event.previous
+            && if profile == Profile::Pipe {
+                runtime::same_bracket_pipe(event.previous, event.state)
+            } else {
+                states
+                    .kind(event.previous)
+                    .zip(states.kind(event.state))
+                    .is_some_and(|(before, after)| before.same_block(after))
+                    && states.wet(event.previous) == states.wet(event.state)
+            };
+        if requires_drop
+            && let Some(bracket) = bracket
+            && let Some(snapshot) = world.entity_snapshot(pos)
+            && snapshot.state == event.state
+            && let Ok(mut nbt) = fastnbt::from_bytes(&snapshot.nbt)
+            && write(world, pos, &snapshot, &mut nbt, None)
+        {
+            self.update(world, pos, None);
+            bracket.drop(world, pos);
+            world.update_neighbors(pos);
+        } else {
+            self.update(world, pos, bracket);
+        }
+    }
+}
+
+pub(crate) fn replaced(world: World<'_>, states: &StateIds, event: &ContentEvent) {
+    if event.reason == content::STATE_CHANGED
+        && support(states, event.previous).is_some()
+        && let Some(bracket) = at(world, event.position)
+    {
+        bracket.drop(world, event.position);
+    }
+}
+
+pub(crate) fn render_moved(
+    world: World<'_>,
+    local: [i32; 3],
+    bracket: Attachment,
+    display: &mut ModelDisplay,
+    transform: StructureTransform,
+    translation: [f32; 3],
+) {
+    bracket.show(
+        world,
+        local.map(|coord| f64::from(coord) + 0.5),
+        display,
+        |mut shown| {
+            shown.interpolation = 1;
+            transform.item_display(shown, translation)
+        },
+    );
+}
+
+pub(crate) fn moved_nbt(
+    name: &str,
+    nbt: &HashMap<String, Value>,
+    transform: StructureTransform,
+) -> fastnbt::error::Result<Vec<u8>> {
+    if name != "create:glass_fluid_pipe"
+        && transform.quarter_turns() != 0
+        && let Some(mut bracket) = Attachment::saved(nbt)
+    {
+        bracket.facing = transform.rotate_face(bracket.facing);
+        if transform.axis == 1 && transform.quarter_turns() % 2 == 1 {
+            bracket.along_first = !bracket.along_first;
+        }
+        let mut nbt = nbt.clone();
+        nbt.insert(BRACKET.into(), fastnbt::to_value(bracket.palette())?);
+        return fastnbt::to_bytes(&nbt);
+    }
+    fastnbt::to_bytes(nbt)
+}

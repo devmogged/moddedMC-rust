@@ -17,7 +17,7 @@ use super::{
     hose_pulley, item_drain,
     network_graph::BlockFace,
     open_end_runtime::open_cell,
-    pipe_states::{OpenFaces, update_block_state},
+    pipe_states::{OpenFaces, straight_pipe_axis, update_block_state},
     pump_graph::{PumpTopology, distribute_pressure},
     spout, tank_runtime,
     valve::{self, ValveState},
@@ -237,8 +237,30 @@ fn neighbor_connections(world: World<'_>, ids: &StateIndex, pos: Pos) -> Option<
         }
     }
     Some(std::array::from_fn(|face| {
-        ids.can_connect_to(states[face], face as u8)
+        let state = states[face];
+        ids.can_connect_to(state, face as u8)
+            && (!matches!(ids.kinds.get(&state), Some(Kind::Normal(pipe))
+                if straight_pipe_axis(pipe.openings) != Some(face_axis(face as u8)))
+                || crate::bracket::at(world, positions[face]).is_none())
     }))
+}
+
+pub(crate) fn bracket_axis(state: u32) -> Option<Option<u8>> {
+    match index()?.kinds.get(&state)? {
+        Kind::Normal(pipe) => Some(straight_pipe_axis(pipe.openings)),
+        Kind::Glass { axis, .. } => Some(Some(*axis)),
+        _ => None,
+    }
+}
+
+pub(crate) fn same_bracket_pipe(before: u32, after: u32) -> bool {
+    index().is_some_and(|ids| {
+        matches!(
+            (ids.kinds.get(&before), ids.kinds.get(&after)),
+            (Some(Kind::Normal(_)), Some(Kind::Normal(_)))
+                | (Some(Kind::Glass { .. }), Some(Kind::Glass { .. }))
+        )
+    })
 }
 
 pub(super) fn hose_pipe_neighbors(world: World<'_>, pos: Pos) -> Option<OpenFaces> {
@@ -372,22 +394,28 @@ fn pump_facing(look: u8, sneak: bool, connected: OpenFaces) -> u8 {
 
 /// FluidPipeBlock.updateShape-like recomputation for a loaded neighbor event.
 /// Content V1 does not identify the triggering face; unlike Java updateShape,
-/// we must check all six faces (ignore=None). Bracket registration and external
-/// capabilities are pending and cannot be synthesized here.
+/// we must check all six faces (ignore=None).
 pub fn event(world: World<'_>, event: &ContentEvent) {
     if event.reason != content::NEIGHBOR_CHANGED {
         return;
     }
+    refresh_pipe(world, event.position, event.state);
+}
+
+pub(crate) fn refresh_pipe(world: World<'_>, pos: Pos, state: u32) {
     let Some(ids) = index() else { return };
     // Ignore unrelated Create/vanilla neighbor events without world lookups.
-    let Some(Kind::Normal(previous)) = ids.kinds.get(&event.state).copied() else {
+    let Some(Kind::Normal(previous)) = ids.kinds.get(&state).copied() else {
         return;
     };
     let mut current = [content::UNLOADED_STATE];
-    if !world.read(&[event.position], &mut current) || current[0] != event.state {
+    if !world.read(&[pos], &mut current)
+        || current[0] != state
+        || crate::bracket::at(world, pos).is_some()
+    {
         return;
     }
-    let Some(neighbors) = neighbor_connections(world, ids, event.position) else {
+    let Some(neighbors) = neighbor_connections(world, ids, pos) else {
         return;
     };
     let preferred = previous
@@ -403,7 +431,7 @@ pub fn event(world: World<'_>, event: &ContentEvent) {
         return;
     };
     world.write(&[BlockUpdate {
-        position: event.position,
+        position: pos,
         state: next_id,
         flags: content::UPDATE_ALL,
     }]);

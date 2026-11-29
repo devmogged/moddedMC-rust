@@ -45,6 +45,7 @@ mod belt_inventory;
 mod belt_movement;
 mod belt_tunnel;
 mod blaze_burner;
+mod bracket;
 mod brass_diodes;
 mod brass_tunnel;
 mod chain_drive;
@@ -440,6 +441,7 @@ impl Mod for Create {
         blaze_burner::register(*content, registry)?;
         // WS-2 Create fluids
         fluids::blocks::register(*content, registry)?;
+        bracket::register(*content, registry)?;
         fluids::tank_runtime::register(*content, registry)?;
         fluids::tank_connectivity::register(registry)?;
         content.on_replaced(registry, content_replaced)?;
@@ -1744,6 +1746,8 @@ fn nearest_looking_direction(yaw: f32, pitch: f32) -> u8 {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct KineticData {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bracket: Option<contraption::PaletteEntry>,
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
     conveyor: Option<logistics_chain::Data>,
     #[serde(default)]
@@ -2169,6 +2173,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             }
 
             // WS-2: recalculate fluid pipe faces when adjacent blocks change.
+            kinetics.brackets.event(world, states, event);
             fluids::runtime::event(world, event);
             fluids::item_drain::event(world, &mut kinetics.item_drains, event);
             fluids::hose_pulley::event(world, &mut kinetics.hose_pulleys, event);
@@ -2498,6 +2503,9 @@ fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
 }
 
 fn content_replaced(world: World<'_>, event: &ContentEvent) {
+    if let Some(states) = states() {
+        bracket::replaced(world, states, event);
+    }
     logistics_factory::replaced(world, event);
     logistics_packager::replaced(world, event);
     logistics_port::replaced(world, event);
@@ -2615,6 +2623,11 @@ fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
 }
 
 fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
+    if let Some(states) = states()
+        && let Some(result) = bracket::use_on_block(context, states)
+    {
+        return result;
+    }
     if context.item == linked_controller::ID
         && let Some(result) = linked_controller::bind(context)
     {
@@ -3073,6 +3086,7 @@ fn flush(world: World<'_>, kinetics: &mut Kinetics) {
             continue;
         }
         let mut data = save(pos, &be);
+        data.bracket = kinetics.brackets.saved(pos);
         if matches!(be.kind, Kind::Belt(_))
             && let Some(states) = states()
         {
