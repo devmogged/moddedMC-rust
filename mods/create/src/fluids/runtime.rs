@@ -8,7 +8,8 @@ use std::{
 use moddedmc_api::{
     Pos,
     content::{self, BlockUpdate, Content, ContentEvent, Placement, World},
-    interaction::{BlockUseResult, UseBlock},
+    effects::SOUND_BLOCKS,
+    interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
 };
 
 use super::{
@@ -23,7 +24,7 @@ use super::{
     valve::{self, ValveState},
 };
 use crate::{
-    CONTENT, DIRECTIONS, FACES, basin, face_axis,
+    CONTENT, COPPER_CASING, DIRECTIONS, EFFECTS, FACES, WRENCH, basin, face_axis,
     kinetics::{Kind as KineticKind, Kinetics},
     nearest_looking_direction, offset,
 };
@@ -261,6 +262,120 @@ pub(crate) fn same_bracket_pipe(before: u32, after: u32) -> bool {
                 | (Some(Kind::Glass { .. }), Some(Kind::Glass { .. }))
         )
     })
+}
+
+pub(crate) fn use_on_pipe(context: &UseOnBlock<'_>) -> Option<UseResult> {
+    if !matches!(context.item, WRENCH | COPPER_CASING)
+        || context.sneaking
+        || !context.player.is_some_and(|player| player.may_build())
+    {
+        return None;
+    }
+    let world = context.world;
+    let pos = context.position;
+    let ids = index()?;
+    let mut state = [content::UNLOADED_STATE];
+    if !world.read(&[pos], &mut state) {
+        return None;
+    }
+    let kind = *ids.kinds.get(&state[0])?;
+    let to_regular = |open, preferred, wet| {
+        ids.normal_id(
+            update_block_state(
+                open,
+                preferred,
+                None,
+                neighbor_connections(world, ids, pos)?,
+                false,
+            ),
+            wet,
+        )
+    };
+    let selected = match (context.item, kind) {
+        (WRENCH, Kind::Normal(pipe)) => {
+            let face = face_axis(context.face);
+            let axis = straight_pipe_axis(pipe.openings)
+                .unwrap_or_else(|| closest_perpendicular_axis(context.face, context.hit));
+            if face == axis {
+                return None;
+            }
+            ids.glass[usize::from(axis)][0][usize::from(pipe.wet)]
+        }
+        (WRENCH, Kind::Glass { axis, wet, .. }) => {
+            let open = std::array::from_fn(|face| face_axis(face as u8) == axis);
+            let positive_face = [5, 1, 3][usize::from(axis)];
+            to_regular(open, positive_face, wet)
+        }
+        (WRENCH, Kind::Encased(open)) => {
+            let preferred = open
+                .iter()
+                .position(|&open| open)
+                .map_or(1, |face| face as u8);
+            to_regular(open, preferred, false)
+        }
+        (COPPER_CASING, Kind::Normal(pipe)) => encased_state(pipe.openings),
+        (COPPER_CASING, Kind::Glass { axis, .. }) => {
+            encased_state(std::array::from_fn(|face| face_axis(face as u8) == axis))
+        }
+        _ => return None,
+    };
+
+    // FlowRuntime keeps each connection at the same position and face across a state swap.
+    if !selected.is_some_and(|state| {
+        world.write(&[BlockUpdate {
+            position: pos,
+            state,
+            flags: content::UPDATE_ALL,
+        }]) == 1
+    }) {
+        return Some(UseResult::Fail);
+    }
+    if context.item == COPPER_CASING
+        && matches!(kind, Kind::Normal(_))
+        && let Some(effects) = EFFECTS.get()
+    {
+        effects.play_sound(
+            world,
+            [pos.x, pos.y, pos.z].map(|coord| f64::from(coord) + 0.5),
+            "minecraft:block.copper.place",
+            SOUND_BLOCKS,
+            1.0,
+            0.8,
+        );
+    }
+    Some(UseResult::Success)
+}
+
+fn closest_perpendicular_axis(clicked: u8, hit: [f32; 3]) -> u8 {
+    let mut closest = (f32::INFINITY, 1);
+    for (face, normal) in FACES.into_iter().enumerate() {
+        let axis = face_axis(face as u8);
+        if axis != face_axis(clicked) {
+            let distance = hit
+                .into_iter()
+                .zip(normal)
+                .map(|(coordinate, offset)| {
+                    let delta = coordinate - (0.5 + offset as f32);
+                    delta * delta
+                })
+                .sum();
+            if distance < closest.0 {
+                closest = (distance, axis);
+            }
+        }
+    }
+    closest.1
+}
+
+fn encased_state(openings: OpenFaces) -> Option<u32> {
+    let pipe = PipeState {
+        openings,
+        wet: false,
+    };
+    CONTENT.get()?.state(&format!(
+        "create:encased_fluid_pipe[{}]",
+        pipe.properties(false)
+    ))
 }
 
 pub(super) fn hose_pipe_neighbors(world: World<'_>, pos: Pos) -> Option<OpenFaces> {

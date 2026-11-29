@@ -1,0 +1,83 @@
+# -Seed 20261126
+# Plain wrench uses and copper casing preserve axis, connectivity, waterlogging and live flow.
+mods target\mods\create.mmc
+start
+expect registered content block create:glass_fluid_pipe \(12 states\)
+cmd difficulty peaceful
+botstart tester
+await 10 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2601.5 282 2598.5 0 0
+await-cmd 25 ^Test passed && execute if loaded 2597 279 2598 if loaded 2608 287 2606
+cmd fill 2597 280 2598 2608 287 2606 minecraft:air
+cmd fill 2597 279 2598 2608 279 2606 minecraft:stone
+cmd setblock 2600 280 2600 create:fluid_pipe[down=false,up=false,north=true,south=true,west=false,east=false,waterlogged=true]
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with create:wrench
+await 8 Replaced a slot on tester with \[Wrench\]
+bot use 2600 280 2600 north
+wait 0.5
+await-cmd 5 ^Test passed && execute if block 2600 280 2600 create:fluid_pipe[north=true,south=true,waterlogged=true]
+bot use 2600 280 2600 up
+await-cmd 5 ^Test passed && execute if block 2600 280 2600 create:glass_fluid_pipe[axis=z,waterlogged=true]
+bot use 2600 280 2600 west
+await-cmd 5 ^Test passed && execute if block 2600 280 2600 create:fluid_pipe[north=true,south=true,waterlogged=true]
+
+# A top-face hit off-center along X makes a perpendicular X-axis glass pipe from a bend.
+cmd setblock 2601 280 2600 create:fluid_pipe[down=false,up=false,north=true,south=false,west=false,east=true,waterlogged=false]
+await-cmd 6 ^Test passed && execute if block 2601 280 2600 create:fluid_pipe[north=true,south=false,east=true]
+bot use 2601 280 2600 up main 0.8 0.75 0.45
+await-cmd 5 ^Test passed && execute if block 2601 280 2600 create:glass_fluid_pipe[axis=x,waterlogged=false]
+
+# Put both kinds of pipe under flow and change their casing without draining the tank.
+cmd setblock 2603 280 2601 create:fluid_tank
+cmd setblock 2603 281 2601 create:fluid_pipe[down=true,up=true,north=false,south=false,west=false,east=false,waterlogged=false]
+cmd setblock 2603 282 2601 create:mechanical_pump[facing=up,waterlogged=false]
+cmd setblock 2603 283 2601 create:fluid_pipe[down=true,up=true,north=false,south=false,west=false,east=false,waterlogged=false]
+cmd setblock 2603 284 2601 create:fluid_tank
+cmd setblock 2601 280 2600 create:creative_motor[facing=up]
+cmd setblock 2601 281 2600 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2601 282 2600 create:large_cogwheel[axis=y,waterlogged=false]
+cmd setblock 2602 282 2601 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 8 Speed=16 && kinetics 2601 280 2600
+cmd kinetics 2601 280 2600 0
+cmd tp tester 2604.5 280 2600.5 0 0
+await 6 \[bot\] teleported to Vector3 \{ x: 2604\.5, y: 280\.0, z: 2600\.5 \}
+# Create only allows direct bucket filling of a regular tank in Creative.
+cmd gamemode creative tester
+await 6 Set tester's game mode to Creative Mode
+cmd item replace entity tester weapon.mainhand with minecraft:water_bucket
+await 6 Replaced a slot on tester with \[Water Bucket\]
+bot use 2603 280 2601 east
+await-cmd 8 Tank\(minecraft:water 1000/8000 mB\) && fluidpipe 2603 280 2601
+cmd gamemode survival tester
+await 6 Set tester's game mode to Survival Mode
+cmd item replace entity tester weapon.mainhand with create:wrench
+await 6 Replaced a slot on tester with \[Wrench\]
+cmd kinetics 2601 280 2600 64
+bot use 2603 283 2601 east
+await-cmd 6 ^Test passed && execute if block 2603 283 2601 create:glass_fluid_pipe[axis=y]
+cmd item replace entity tester weapon.mainhand with create:copper_casing
+await 6 Replaced a slot on tester with \[Copper Casing\]
+bot use 2603 283 2601 east
+await-cmd 6 ^Test passed && execute if block 2603 283 2601 create:encased_fluid_pipe[down=true,up=true]
+bot use 2603 281 2601 east
+await-cmd 6 ^Test passed && execute if block 2603 281 2601 create:encased_fluid_pipe[down=true,up=true]
+await-cmd 6 Found 1 matching item && clear tester create:copper_casing 0
+await-cmd 12 Tank\(minecraft:water 1000/8000 mB\) && fluidpipe 2603 284 2601
+await-cmd 6 Tank\(empty 0/8000 mB\) && fluidpipe 2603 280 2601
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 8 Tank\(minecraft:water 1000/8000 mB\) && fluidpipe 2603 284 2601
+await-cmd 6 ^Test passed && execute if block 2603 283 2601 create:encased_fluid_pipe[down=true,up=true] if block 2603 281 2601 create:encased_fluid_pipe[down=true,up=true]
+cmd item replace entity tester weapon.mainhand with create:wrench
+await 6 Replaced a slot on tester with \[Wrench\]
+bot use 2603 283 2601 east
+await-cmd 6 ^Test passed && execute if block 2603 283 2601 create:fluid_pipe[down=true,up=true,waterlogged=false]
+await-cmd 6 Tank\(minecraft:water 1000/8000 mB\) && fluidpipe 2603 284 2601
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

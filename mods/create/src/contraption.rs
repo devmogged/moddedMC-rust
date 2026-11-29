@@ -2063,6 +2063,18 @@ impl StructureTransform {
         if let Some(chain) = crate::chain_drive::transform(entry, self) {
             return chain;
         }
+        if matches!(
+            entry.name.as_str(),
+            "create:fluid_pipe" | "create:encased_fluid_pipe"
+        ) {
+            for (face, direction) in DIRECTIONS.into_iter().enumerate() {
+                if let Some(open) = entry.properties.get(direction) {
+                    let target = DIRECTIONS[usize::from(self.rotate_face(face as u8))];
+                    rotated.properties.insert(target.into(), open.clone());
+                }
+            }
+            return rotated;
+        }
         if entry.name == BELT {
             return crate::belt::transform(rotated, self, turns).unwrap_or_else(|| entry.clone());
         }
@@ -2252,6 +2264,24 @@ mod tests {
             transform.block_state(&stairs),
             PaletteEntry::parse(
                 "minecraft:oak_stairs[facing=north,half=top,shape=straight,waterlogged=false]"
+            )
+        );
+    }
+
+    #[test]
+    fn horizontal_quarter_turn_rotates_pipe_openings_and_keeps_waterlogging() {
+        let transform = StructureTransform {
+            anchor: p(0, 0, 0),
+            axis: 2,
+            angle: 90.0,
+        };
+        let pipe = PaletteEntry::parse(
+            "create:fluid_pipe[down=true,up=true,north=false,south=false,west=false,east=false,waterlogged=true]",
+        );
+        assert_eq!(
+            transform.block_state(&pipe),
+            PaletteEntry::parse(
+                "create:fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true,waterlogged=true]",
             )
         );
     }

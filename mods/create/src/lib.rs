@@ -2628,6 +2628,9 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
     {
         return result;
     }
+    if let Some(result) = fluids::runtime::use_on_pipe(context) {
+        return result;
+    }
     if context.item == linked_controller::ID
         && let Some(result) = linked_controller::bind(context)
     {
