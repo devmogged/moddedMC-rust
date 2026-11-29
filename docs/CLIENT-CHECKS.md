@@ -302,6 +302,12 @@ Pending until the combined server can start: compare released models/orientation
 - Close an open door by hand without changing the station setting. Expect it to stay closed across restart. Drive away and stop at another station set to All. Expect the doors to open on arrival.
 - Use an Elevator Contact to set its floor to None. Call the elevator to that floor and expect its doors to stay closed. Call it to a floor set to All with a stock door next to the doorway. Expect both the mounted door and the landing door to open when the elevator arrives. Restart and check that both floor settings persist. [Issue #66](https://github.com/devmogged/moddedMC-rust/issues/66)
 
+## Create Train Observer
+
+- Use a Train Observer item on a straight track and place it on a neighboring solid block. Park a train across the selected point. Expect the block to change to its powered model and light an adjacent Redstone Lamp.
+- Carry iron ingots in a mounted chest. Put a Gold Ingot on the top filter slot and expect the lamp to go out. Replace the sample with an Iron Ingot and expect the lamp to light. Restart with the train docked and expect the sample and signal to return.
+- Drive clear of the selected rail. Expect the lamp to go out after a short pulse tail. Break the observer and check that its filter preview disappears. [Scenario](../tests/scenarios/create-train-observer.txt)
+
 ## Create Crafts & Additions 1.7.2 (issue #67)
 
 Pending real-client acceptance with the companion and exact release assets: compare motor and alternator shaft direction, scroll control and powered animations; rolling mill item insertion/output and moving rollers; all connector orientations, relay modes, wire sag/preview and survival spool refunds; accumulator seams, capacity and comparator; electric pump placement, waterlogging and rotating partials; Tesla light, discharge and charging. Repeat after restart and on moving contraptions where supported. The diagnostic server scenarios validate stationary gameplay only; they do not verify rendering. Full production startup remains blocked by stock-client carrier exhaustion.

@@ -16,6 +16,7 @@ use moddedmc_api::{
 use super::{
     carriage::{CarriageDisplays, Train},
     graph::{TrackEdge, TrackGraph},
+    observer::ObserverRuntime,
     railway,
     save::RailwayData,
     schedule::ScheduleRunner,
@@ -56,6 +57,7 @@ pub(crate) struct TrainRuntime {
     drivers: HashMap<i32, Driver>,
     schedules: HashMap<i32, ScheduleRunner>,
     network: Option<(u64, RailwayData)>,
+    observers: ObserverRuntime,
 }
 
 struct Driver {
@@ -111,6 +113,13 @@ fn seat(position: [f64; 3]) -> ItemDisplay {
 }
 
 impl TrainRuntime {
+    pub(crate) fn use_observer_filter(
+        &mut self,
+        context: &mut moddedmc_api::interaction::UseBlock<'_>,
+    ) -> moddedmc_api::interaction::BlockUseResult {
+        self.observers.use_filter(context)
+    }
+
     pub(super) fn refresh(&mut self, world: World<'_>) {
         self.trains = None;
         if let Some(data) = station::read(world) {
@@ -251,7 +260,9 @@ impl TrainRuntime {
                 .as_ref()
                 .is_some_and(|schedule| schedule.destination().is_some())
         });
-        if scheduled || !self.drivers.is_empty() {
+        self.observers.sync(world, content, events);
+        let driving = scheduled || !self.drivers.is_empty();
+        if driving || !self.observers.is_empty() {
             let revision = railway::revision();
             if self
                 .network
@@ -260,6 +271,12 @@ impl TrainRuntime {
             {
                 self.network = railway::read(&world).ok().map(|data| (revision, data));
             }
+        }
+        if let Some((revision, network)) = &self.network {
+            self.observers
+                .tick(world, content, *revision, network, trains);
+        }
+        if driving {
             let mut stations = None;
             let mut signals = self
                 .network

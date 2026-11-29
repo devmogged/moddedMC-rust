@@ -1,10 +1,150 @@
-//! Source-derived TrackObserver activation and persisted fields (Create 6.0.10).
-//! Edge-point registration, train filtering and redstone activation are not wired yet.
+//! Create 6.0.10 Train Observer placement and track edge points.
+
+use std::{
+    collections::{HashMap, HashSet},
+    sync::OnceLock,
+};
 
 use fastnbt::{IntArray, Value};
-use std::collections::HashMap;
+use moddedmc_api::{
+    Pos, RegistrationError, Registry,
+    content::{self, Block, BlockMaterial, Content, ContentEvent, State, World},
+    interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
+    stacks::ItemDisplay,
+};
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Default)]
+use crate::{
+    belt_inventory::TransportedItemStack,
+    filtering::{self, Filter},
+};
+
+use super::{
+    carriage::Train,
+    graph::TrackNodeLocation,
+    math::Vec3,
+    runtime,
+    save::RailwayData,
+    targeting::{self, Selection, TargetUse, pos, state_at},
+};
+
+pub(crate) const ID: &str = "create:track_observer";
+const PROPERTIES: [&str; 2] = ["powered=false", "powered=true"];
+static STATES: OnceLock<[Option<u32>; 2]> = OnceLock::new();
+
+pub(super) fn register(
+    content: Content,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    content.add_block(
+        registry,
+        &Block {
+            id: ID,
+            display_name: "Train Observer",
+            item_model: "create:block/track_observer/block",
+            entity: ID,
+            states: &std::array::from_fn::<_, 2, _>(|index| State {
+                properties: PROPERTIES[index],
+                physical: "minecraft:gold_block",
+                model: if index == 0 {
+                    "create:block/track_observer/block"
+                } else {
+                    "create:block/track_observer/block_powered"
+                },
+                rotating_model: "",
+                x: 0,
+                y: 0,
+                orientation: [0.0, 0.0, 0.0, 1.0],
+                shape: &[],
+            }),
+        },
+        None,
+    )?;
+    content.set_block_material(
+        registry,
+        ID,
+        &BlockMaterial {
+            template: "minecraft:gold_block",
+            hardness: None,
+            map_color: Some("podzol"),
+        },
+    )?;
+    moddedmc_api::block_physics::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .set(registry, ID, 3.0, 6.0, true, "minecraft:netherite_block")
+}
+
+fn states(content: Content) -> &'static [Option<u32>; 2] {
+    STATES
+        .get_or_init(|| PROPERTIES.map(|properties| content.state(&format!("{ID}[{properties}]"))))
+}
+
+pub(crate) fn powered(content: Content, state: u32) -> Option<bool> {
+    states(content)
+        .iter()
+        .position(|&slot| slot == Some(state))
+        .map(|index| index != 0)
+}
+
+const BINDING: &str = "RailBinding";
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+struct Binding {
+    target: Selection,
+    axis: [i8; 3],
+}
+
+impl Binding {
+    fn axis(&self) -> Vec3 {
+        let [x, y, z] = self.axis.map(f64::from);
+        Vec3 { x, y, z }
+    }
+}
+
+pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>, content: Content) -> UseResult {
+    match targeting::use_target(context, content, |_, _| true) {
+        TargetUse::Handled(result) => result,
+        TargetUse::Place(target, clicked) => {
+            let world = context.world;
+            let Some((position, previous, offsets)) =
+                targeting::placement(context, content, &target, clicked)
+            else {
+                return UseResult::Fail;
+            };
+            let Some((shape, _)) = state_at(world, pos(target.target))
+                .and_then(|state| runtime::track_state(content, state))
+            else {
+                return UseResult::Fail;
+            };
+            let ([axis], Some(off)) = (shape.axes(), states(content)[0]) else {
+                return UseResult::Fail;
+            };
+            let binding = Binding {
+                target: target.clone(),
+                axis: [axis.x as i8, axis.y as i8, axis.z as i8],
+            };
+            targeting::place_block(context, &target, (position, previous, offsets), off, || {
+                bind(world, position, &binding)
+            })
+        }
+    }
+}
+
+fn bind(world: World<'_>, position: Pos, binding: &Binding) -> bool {
+    let Some(mut fields) = world
+        .entity(position)
+        .and_then(|bytes| fastnbt::from_bytes::<HashMap<String, Value>>(&bytes).ok())
+    else {
+        return false;
+    };
+    let Ok(value) = fastnbt::to_value(binding) else {
+        return false;
+    };
+    fields.insert(BINDING.into(), value);
+    fastnbt::to_bytes(&fields).is_ok_and(|bytes| world.set_entity(position, &bytes))
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
 pub(super) struct TrackObserver {
     activated: i32,
     current_train: Option<[i32; 4]>,
@@ -72,6 +212,284 @@ impl TrackObserver {
             nbt.remove("TrainId");
         }
     }
+}
+
+struct LoadedObserver {
+    incarnation: u64,
+    binding: Binding,
+    point: TrackObserver,
+    preview: Option<TransportedItemStack>,
+}
+
+impl TrackObserver {
+    fn cargo_filter(&self) -> Filter {
+        let mut filter = Filter::default();
+        if !self.filter.is_empty() {
+            filter.stack = Some(Value::Compound(self.filter.clone()));
+        }
+        filter
+    }
+}
+
+impl LoadedObserver {
+    fn show_preview(&mut self, world: World<'_>, pos: Pos) {
+        let sample = self.point.cargo_filter();
+        let half = std::f32::consts::FRAC_1_SQRT_2;
+        filtering::render(
+            world,
+            sample.stack.as_ref(),
+            &mut self.preview,
+            ItemDisplay {
+                position: [
+                    f64::from(pos.x) + 0.5,
+                    f64::from(pos.y) + 1.01,
+                    f64::from(pos.z) + 0.5,
+                ],
+                rotation: [-half, 0.0, 0.0, half],
+                scale: 0.4,
+                context: 0,
+                interpolation: 1,
+            },
+        );
+    }
+
+    fn clear_preview(&mut self, world: World<'_>) {
+        if let Some(display) = self.preview.take() {
+            crate::belt_inventory::remove_display(world, &display);
+        }
+    }
+}
+
+pub(crate) fn use_block(context: &mut UseBlock<'_>, content: Content) -> Option<BlockUseResult> {
+    powered(content, context.state)?;
+    if context.face != 1
+        || (context.hit[0] - 0.5).abs() > 0.19
+        || (context.hit[2] - 0.5).abs() > 0.19
+        || (!context.with_item && !context.sneaking)
+    {
+        return None;
+    }
+    Some(crate::with_world(context.world, |kinetics| {
+        kinetics.train_runtime.use_observer_filter(context)
+    }))
+}
+
+#[derive(Default)]
+pub(super) struct ObserverRuntime {
+    loaded: HashMap<Pos, LoadedObserver>,
+    edge_points: HashMap<TrackNodeLocation, HashMap<TrackNodeLocation, Vec<(Pos, f64)>>>,
+    revision: Option<u64>,
+}
+
+impl ObserverRuntime {
+    pub(super) fn sync(&mut self, world: World<'_>, content: Content, events: &[ContentEvent]) {
+        for event in events {
+            let position = event.position;
+            if event.reason == content::UNLOADED {
+                if let Some(mut observer) = self.loaded.remove(&position) {
+                    observer.clear_preview(world);
+                    self.revision = None;
+                }
+                continue;
+            }
+            if !matches!(
+                event.reason,
+                content::LOADED | content::STATE_CHANGED | content::MOVED_STATE_CHANGED
+            ) || (powered(content, event.state).is_none()
+                && powered(content, event.previous).is_none())
+            {
+                continue;
+            }
+            if !state_at(world, position).is_some_and(|state| powered(content, state).is_some()) {
+                if let Some(mut observer) = self.loaded.remove(&position) {
+                    if event.reason == content::STATE_CHANGED {
+                        observer.point.cargo_filter().drop_item(world, position);
+                    }
+                    observer.clear_preview(world);
+                    self.revision = None;
+                }
+                continue;
+            }
+            if !self.loaded.contains_key(&position) {
+                self.load(world, position);
+            }
+        }
+    }
+
+    fn load(&mut self, world: World<'_>, position: Pos) -> bool {
+        let loaded = world.entity_snapshot(position).and_then(|snapshot| {
+            let fields = fastnbt::from_bytes::<HashMap<String, Value>>(&snapshot.nbt).ok()?;
+            let binding = fastnbt::from_value(fields.get(BINDING)?).ok()?;
+            let point = TrackObserver::from_fields(&fields).ok()?;
+            Some(LoadedObserver {
+                incarnation: snapshot.incarnation,
+                binding,
+                point,
+                preview: None,
+            })
+        });
+        if let Some(mut loaded) = loaded {
+            loaded.show_preview(world, position);
+            self.loaded.insert(position, loaded);
+            self.revision = None;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(super) fn use_filter(&mut self, context: &mut UseBlock<'_>) -> BlockUseResult {
+        let position = context.position;
+        let world = context.world;
+        if !self.loaded.contains_key(&position) && !self.load(world, position) {
+            return BlockUseResult::Pass;
+        }
+        let Some(observer) = self.loaded.get_mut(&position) else {
+            return BlockUseResult::Pass;
+        };
+        let item = context
+            .stack
+            .read()
+            .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok());
+        let mut filter = observer.point.cargo_filter();
+        if !filter.configure(context, item.as_ref(), 0.0, false) {
+            return BlockUseResult::Pass;
+        }
+        let mut next = observer.point.clone();
+        next.filter = filter
+            .stack
+            .as_ref()
+            .and_then(filtering::compound)
+            .cloned()
+            .unwrap_or_default();
+        if store_point(world, position, observer.incarnation, &next) {
+            observer.point = next;
+            observer.show_preview(world, position);
+        }
+        BlockUseResult::Success
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.loaded.is_empty()
+    }
+
+    pub(super) fn tick(
+        &mut self,
+        world: World<'_>,
+        content: Content,
+        revision: u64,
+        network: &RailwayData,
+        trains: &[Train],
+    ) {
+        if self.loaded.is_empty() {
+            return;
+        }
+        if self.revision != Some(revision) {
+            self.edge_points.clear();
+            for (&position, observer) in &self.loaded {
+                let Some((edge, distance)) =
+                    targeting::locate(network, &observer.binding.target, observer.binding.axis())
+                else {
+                    continue;
+                };
+                for (from, to, distance) in [
+                    (&edge.from, &edge.to, distance),
+                    (&edge.to, &edge.from, edge.length() - distance),
+                ] {
+                    self.edge_points
+                        .entry(from.clone())
+                        .or_default()
+                        .entry(to.clone())
+                        .or_default()
+                        .push((position, distance));
+                }
+            }
+            self.revision = Some(revision);
+        }
+
+        let mut occupation = HashMap::new();
+        for train in trains {
+            let Some(graph) = train.graph(network) else {
+                continue;
+            };
+            let mut positions = HashSet::new();
+            if train.visit_track_spans(graph, |edge, start, end| {
+                if let Some(points) = self
+                    .edge_points
+                    .get(&edge.from)
+                    .and_then(|to| to.get(&edge.to))
+                {
+                    positions.extend(points.iter().filter_map(|&(position, distance)| {
+                        (start..=end).contains(&distance).then_some(position)
+                    }));
+                }
+            }) {
+                for position in positions {
+                    if matches_cargo(&self.loaded[&position].point, train) {
+                        occupation.insert(position, train.id);
+                    }
+                }
+            }
+        }
+
+        for (&position, observer) in &mut self.loaded {
+            let before = (observer.point.activated, observer.point.current_train);
+            observer.point.tick();
+            if let Some(&train) = occupation.get(&position) {
+                observer.point.keep_alive([0, 0, 0, train]);
+            }
+            observer.point.tick();
+            if before != (observer.point.activated, observer.point.current_train)
+                && !store_point(world, position, observer.incarnation, &observer.point)
+            {
+                (observer.point.activated, observer.point.current_train) = before;
+                continue;
+            }
+            let active = observer.point.is_activated();
+            if let (Some(from), Some(to)) = (
+                state_at(world, position),
+                states(content)[usize::from(active)],
+            ) && powered(content, from) == Some(!active)
+            {
+                world.compare_state(position, from, to);
+            }
+        }
+    }
+}
+
+fn store_point(world: World<'_>, position: Pos, incarnation: u64, point: &TrackObserver) -> bool {
+    let Some(before) = world.entity_snapshot(position) else {
+        return false;
+    };
+    if before.incarnation != incarnation {
+        return false;
+    }
+    let Ok(mut fields) = fastnbt::from_bytes::<HashMap<String, Value>>(&before.nbt) else {
+        return false;
+    };
+    point.write_fields(&mut fields);
+    fastnbt::to_bytes(&fields).is_ok_and(|bytes| world.compare_entity(position, &before, &bytes))
+}
+
+fn matches_cargo(observer: &TrackObserver, train: &Train) -> bool {
+    if observer.filter.is_empty() {
+        return true;
+    }
+    let filter = observer.cargo_filter();
+    train.carriages.iter().any(|carriage| {
+        carriage.blocks.block_list.iter().any(|block| {
+            block
+                .nbt
+                .as_ref()
+                .and_then(|nbt| nbt.get("Items"))
+                .is_some_and(|items| {
+                    matches!(items, Value::List(items) if items.iter().any(|item| {
+                        crate::belt_inventory::count(item) > 0
+                            && filter.matches(item)
+                    }))
+                })
+        })
+    })
 }
 
 #[cfg(test)]

@@ -8,8 +8,7 @@ mod driving;
 mod graph;
 mod item;
 mod math;
-#[cfg(test)]
-mod observer;
+pub(crate) mod observer;
 mod placement;
 mod propagate;
 mod railway;

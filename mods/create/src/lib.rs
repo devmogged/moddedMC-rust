@@ -2422,6 +2422,12 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
 }
 
 fn redstone_signal(query: &interaction::RedstoneQuery<'_>) -> u8 {
+    if let Some(powered) = CONTENT
+        .get()
+        .and_then(|&content| trains::observer::powered(content, query.state))
+    {
+        return if powered && !query.direct { 15 } else { 0 };
+    }
     if let Some(state) = states().and_then(|states| states.observers.get(&query.state)) {
         content_observer::signal(*state, query)
     } else if let Some(state) = states().and_then(|states| states.links.get(&query.state)) {
@@ -2442,6 +2448,13 @@ fn redstone_signal(query: &interaction::RedstoneQuery<'_>) -> u8 {
 }
 
 fn redstone_connects(state: u32, direction: u8) -> bool {
+    if CONTENT
+        .get()
+        .and_then(|&content| trains::observer::powered(content, state))
+        .is_some()
+    {
+        return direction < 6;
+    }
     if let Some(observer) = states().and_then(|states| states.observers.get(&state)) {
         content_observer::connects(*observer, direction)
     } else if let Some(link) = states().and_then(|states| states.links.get(&state)) {
@@ -2666,6 +2679,12 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
         };
         return trains::station::use_on_block(context, content);
     }
+    if context.item == trains::observer::ID {
+        let Some(&content) = CONTENT.get() else {
+            return UseResult::Fail;
+        };
+        return trains::observer::use_on_block(context, content);
+    }
     if context.item == trains::signal::ID {
         let Some(&content) = CONTENT.get() else {
             return UseResult::Fail;
@@ -2806,6 +2825,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
     if let Some(&content) = CONTENT.get() {
         if glue::targets_door(context, content) {
             return BlockUseResult::Pass;
+        }
+        if let Some(result) = trains::observer::use_block(context, content) {
+            return result;
         }
         if let Some(result) = trains::station::use_station(context, content) {
             return result;
