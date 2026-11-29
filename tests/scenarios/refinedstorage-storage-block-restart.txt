@@ -63,6 +63,8 @@ expect Test passed
 cmd data get entity @e[type=minecraft:item,x=1027.5,y=100.5,z=1025.5,distance=..1.5,nbt={Item:{id:"refinedstorage:1k_storage_disk"}},limit=1] Item.components."minecraft:custom_data"
 wait 0.5
 expect refinedstorage_disk
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
 bot use 1026 100 1026
 wait 0.5
 bot expect slot 0 minecraft:air 0

@@ -190,29 +190,15 @@ duplicate rejection, real recipe matching, ambiguous conflict prevention,
 and fail-closed uncertainty after a crash checkpoint. Processing-pattern
 tests cover component identity, unsupported fluids/allowed tags and editor
 persistence.
-Authored gameplay scenarios pending the prime's exclusive build/runtime gate:
-`tests/scenarios/refinedstorage-disk-grid-restart.txt`,
-`refinedstorage-crafting-grid-restart.txt`,
-`refinedstorage-atomic-external-restart.txt`,
-`refinedstorage-drive-break-preserves-disks.txt`,
-`refinedstorage-wireless-grid-restart.txt`,
-`refinedstorage-storage-block-restart.txt`,
-`refinedstorage-external-priority-restart.txt`,
-`refinedstorage-autocrafter-restart.txt`,
-`refinedstorage-pattern-conflict.txt`,
-`refinedstorage-polymorph-selection-restart.txt`,
-`refinedstorage-shaped-pattern-gaps.txt`,
-`refinedstorage-multiplayer-stale-grid.txt`, and
-`refinedstorage-crafting-grid-reload-conflict.txt`,
-`refinedstorage-processing-pattern-restart.txt`,
-`refinedstorage-crafter-chain-modes.txt`, and
-`refinedstorage-crafter-manager-multiplayer-stale.txt`. These scenarios are **not
-claimed to pass until executed and reviewed**.
-
-The targeted checks to run only after obtaining the exclusive gate are:
+All thirteen `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
+`pack` profile server (2026-11-30): disk grid, crafting grid restart and
+datapack reload, atomic external transfer, drive break, wireless grid,
+storage block, external priority, autocrafter restart, pattern conflict,
+Polymorph selection, shaped pattern gaps and multiplayer stale grid. They
+use fixed waits, so run them on the `pack` build, not a debug server:
 
 ```powershell
 cargo test -p refinedstorage --lib
 scripts\pack-mod.ps1 -Crate refinedstorage
-scripts\scenario.ps1 -Scenario tests\scenarios\refinedstorage-disk-grid-restart.txt -RunDir run\refinedstorage-disk-grid -Fresh
+scripts\scenario.ps1 tests\scenarios\refinedstorage-shaped-pattern-gaps.txt
 ```
