@@ -2,8 +2,7 @@
 # A second mainhand musket must prevent an offhand pistol from starting.
 mods target\mods\musketmod.mmc
 start
-expect registered content item musketmod:pistol
-expect registered content item musketmod:musket
+expect-all registered content item musketmod:pistol$ && registered content item musketmod:musket$
 botstart alice
 wait 2
 botstart bob
