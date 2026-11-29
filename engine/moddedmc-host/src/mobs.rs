@@ -485,7 +485,7 @@ unsafe extern "C" fn save_mob(raw: EntityRef, out: Sink) -> bool {
     let mut saved = NbtCompound::new();
     base.write_nbt(&mut saved);
     saved.child_tags.remove("Passengers");
-    let bytes = Nbt::from(saved).write();
+    let bytes = Nbt::from(saved).write_canonical();
     if bytes.len() > abi::MAX_STACK_BYTES {
         return false;
     }
@@ -1140,7 +1140,7 @@ fn load_structure_mob(world: &Arc<World>, nbt: &NbtCompound) -> Option<Arc<dyn E
         living.set_health(health.min(living.get_max_health()));
     }
     if let Some(init) = init {
-        let bytes = Nbt::from(nbt.clone()).write();
+        let bytes = Nbt::from(nbt.clone()).write_canonical();
         if bytes.len() <= MAX_STATE_BYTES {
             let entity = mob.as_ref();
             // SAFETY: the borrowed entity and the NBT bytes outlive the synchronous call.

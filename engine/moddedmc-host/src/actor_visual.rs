@@ -201,7 +201,7 @@ pub unsafe extern "C" fn player_profile(raw: abi::PlayerRef, out: abi::Sink) -> 
         "hotbar_slot",
         i32::from(player.inventory().get_selected_slot()),
     );
-    let bytes = Nbt::from(profile).write();
+    let bytes = Nbt::from(profile).write_canonical();
     // SAFETY: the output callback and bytes are valid through the call.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true

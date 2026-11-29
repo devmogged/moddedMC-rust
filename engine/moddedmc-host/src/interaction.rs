@@ -90,7 +90,7 @@ fn dispatch_brewed_potion(player: &Player, stack: &ItemStack) {
     let callbacks = crate::lock(&BREWED_POTION_CALLBACKS).clone();
     let Some(saved) = stack
         .to_nbt()
-        .map(|nbt| pumpkin_nbt::Nbt::from(nbt).write())
+        .map(|nbt| pumpkin_nbt::Nbt::from(nbt).write_canonical())
     else {
         return;
     };
@@ -753,7 +753,7 @@ unsafe extern "C" fn stack_read(raw: abi::StackRef, out: abi::Sink) -> bool {
     let Some(saved) = unsafe { stack(raw) }.and_then(|stack| stack.to_nbt()) else {
         return false;
     };
-    let bytes = pumpkin_nbt::Nbt::from(saved).write();
+    let bytes = pumpkin_nbt::Nbt::from(saved).write_canonical();
     // SAFETY: the bytes are live until the synchronous sink returns.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true

@@ -109,7 +109,7 @@ unsafe extern "C" fn match_recipe(
             let Some(saved) = result.to_item_stack().to_nbt() else {
                 return false;
             };
-            let data = Nbt::from(saved).write();
+            let data = Nbt::from(saved).write_canonical();
             if data.len() > abi::MAX_STACK_BYTES {
                 return false;
             }
@@ -168,7 +168,7 @@ fn emit_choices(
             invalid = true;
             return false;
         };
-        let data = Nbt::from(saved).write();
+        let data = Nbt::from(saved).write_canonical();
         if data.len() > abi::MAX_STACK_BYTES {
             invalid = true;
             return false;
@@ -417,7 +417,7 @@ unsafe extern "C" fn remainder(stack: Str, out: Sink) -> bool {
     else {
         return false;
     };
-    let data = Nbt::from(saved).write();
+    let data = Nbt::from(saved).write_canonical();
     // SAFETY: the remainder's bytes live until the synchronous sink returns.
     unsafe { (out.put)(out.ctx, 0, Str::new(&data)) };
     true
