@@ -1,7 +1,8 @@
 //! Mechanical grindstone shaft geometry and network lifecycle.
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    content::{self, Block, Content, ContentEvent, Placement, ShapeBox, State, World},
+    content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State, World},
+    interaction::{UseOnBlock, UseResult},
     services::create_kinetics::{self, Drive, Kinetics},
 };
 use std::{
@@ -10,18 +11,31 @@ use std::{
 };
 
 const ID: &str = "create_enchantment_industry:mechanical_grindstone";
+const DRAIN: &str = "create_enchantment_industry:grindstone_drain";
 const AXES: [&str; 3] = ["axis=x", "axis=y", "axis=z"];
+const FACINGS: [&str; 4] = ["facing=north", "facing=south", "facing=west", "facing=east"];
 static KINETICS: OnceLock<Kinetics> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
 
 fn drive(axis: usize) -> Drive {
-    Drive::consumer(axis as u8, [0b110000, 0b000011, 0b001100][axis], 4.0)
+    if axis < 3 {
+        Drive::consumer(axis as u8, [0b110000, 0b000011, 0b001100][axis], 4.0)
+    } else {
+        let face = axis - 1;
+        Drive::consumer(if face < 4 { 2 } else { 0 }, 1 << face, 4.0)
+    }
 }
 
 fn axis(state: u32) -> Option<usize> {
     let c = CONTENT.get()?;
     AXES.iter()
         .position(|p| c.state(&format!("{ID}[{p}]")) == Some(state))
+        .or_else(|| {
+            FACINGS
+                .iter()
+                .position(|p| c.state(&format!("{DRAIN}[{p}]")) == Some(state))
+                .map(|i| i + 3)
+        })
 }
 
 pub fn require(c: Content) -> Result<(), InterfaceUnavailable> {
@@ -85,11 +99,44 @@ pub fn register(c: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationEr
         },
         Some(place),
     )?;
+    let shape = [ShapeBox {
+        min: [0, 0, 0],
+        max: [16, 13, 16],
+    }];
+    let states = std::array::from_fn::<_, 4, _>(|i| State {
+        properties: FACINGS[i],
+        physical: "minecraft:copper_block",
+        model: "create_enchantment_industry:block/grindstone_drain/block",
+        rotating_model: "",
+        x: 0,
+        y: [0, 180, 270, 90][i],
+        orientation: [0., 0., 0., 1.],
+        shape: &shape,
+    });
+    c.add_block(
+        reg,
+        &Block {
+            id: DRAIN,
+            display_name: "Grindstone Drain",
+            entity: DRAIN,
+            item_model: "create_enchantment_industry:item/grindstone_drain",
+            states: &states,
+        },
+        Some(place),
+    )?;
     c.on_tick(reg, tick)
+}
+
+// Horizontal direction opposite the player's look, as in MechanicalGrindStoneItem.PlaceContext.
+fn drain_facing(yaw: f32) -> usize {
+    [0, 3, 1, 2][((yaw / 90.0).round() as i32).rem_euclid(4) as usize]
 }
 
 fn place(ctx: Placement<'_>) -> Option<u32> {
     let c = CONTENT.get()?;
+    if axis(ctx.state).is_some_and(|kind| kind >= 3) {
+        return c.state(&format!("{DRAIN}[{}]", FACINGS[drain_facing(ctx.yaw)]));
+    }
     let a = match ctx.face {
         0 | 1 => 1,
         2 | 3 => 2,
@@ -97,6 +144,42 @@ fn place(ctx: Placement<'_>) -> Option<u32> {
         _ => return None,
     };
     c.state(&format!("{ID}[{}]", AXES[a]))
+}
+
+pub fn use_on_block(ctx: &mut UseOnBlock<'_>) -> UseResult {
+    if ctx.item != ID || ctx.stack.count() == 0 {
+        return UseResult::Pass;
+    }
+    let Some(c) = CONTENT.get() else {
+        return UseResult::Pass;
+    };
+    let mut current = [content::UNLOADED_STATE];
+    if !ctx.world.read(&[ctx.position], &mut current)
+        || c.block_item(current[0]).as_deref() != Some("create:item_drain")
+    {
+        return UseResult::Pass;
+    }
+    let Some(player) = ctx.player.filter(|p| p.may_build()) else {
+        return UseResult::Fail;
+    };
+    let Some(view) = player.view() else {
+        return UseResult::Fail;
+    };
+    let Some(state) = c.state(&format!("{DRAIN}[{}]", FACINGS[drain_facing(view.yaw)])) else {
+        return UseResult::Fail;
+    };
+    if ctx.world.write(&[BlockUpdate {
+        position: ctx.position,
+        state,
+        flags: content::UPDATE_ALL,
+    }]) != 1
+    {
+        return UseResult::Fail;
+    }
+    if !ctx.creative {
+        ctx.stack.shrink(1);
+    }
+    UseResult::Success
 }
 
 struct Loaded {
@@ -185,5 +268,14 @@ mod tests {
             assert_eq!(drive(a).shaft_faces, [48, 3, 12][a]);
             assert_eq!(drive(a).impact, 4.);
         }
+        for (kind, axis, face) in [(3, 2, 2), (4, 2, 3), (5, 0, 4), (6, 0, 5)] {
+            assert_eq!(drive(kind).axis, axis);
+            assert_eq!(drive(kind).shaft_faces, 1 << face);
+            assert_eq!(drive(kind).impact, 4.);
+        }
+    }
+    #[test]
+    fn drain_facing_is_opposite_player() {
+        assert_eq!([0., 90., 180., -90.].map(drain_facing), [0, 3, 1, 2]);
     }
 }

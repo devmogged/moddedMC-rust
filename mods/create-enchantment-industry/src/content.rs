@@ -120,6 +120,10 @@ impl Mod for EnchantmentIndustry {
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
             .on_item_use(registry, item_use)?;
+        INTERACTION
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .on_use_on_block(registry, crate::grindstone_machine::use_on_block)?;
         Ok(())
     }
 }
