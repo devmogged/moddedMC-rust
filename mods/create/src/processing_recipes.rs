@@ -679,7 +679,9 @@ impl RecipeBook {
         if let Some(step) = self.assembly_press(item) {
             return Some(vec![step.finish()]);
         }
-        self.find(Process::Pressing, item).map(Recipe::outputs)
+        // Each press consumes one input, so chance outputs are rolled once per press.
+        self.find(Process::Pressing, item)
+            .map(|recipe| recipe.roll_results(1))
     }
 
     pub(crate) fn saw_recipes(
