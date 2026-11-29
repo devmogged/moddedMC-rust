@@ -74,6 +74,7 @@ mod large_bells;
 mod nixie_tube;
 mod placard;
 mod redstone_link;
+mod linked_controller;
 // WS-2 Create fluids
 pub mod fluids;
 mod gantry;
@@ -248,6 +249,7 @@ impl Mod for Create {
         let _ = COMMANDS.set(commands::require()?);
         let _ = ITEMS.set(items::require()?);
         experience_materials::require()?;
+        linked_controller::require()?;
         logistics_package::require()?;
         logistics_config::require()?;
         logistics_network::require()?;
@@ -481,6 +483,7 @@ impl Mod for Create {
         interaction.on_item_use(registry, item_use)?;
         sandpaper::register(registry)?;
         list_filter::register(registry)?;
+        linked_controller::register(registry)?;
         attribute_filter::register(registry)?;
         logistics_package::register(registry)?;
         interaction.on_vanilla_use_on_block(registry, manual_application::use_on_block)?;
@@ -578,6 +581,7 @@ impl Mod for Create {
     }
 
     fn menu_click(&self, player: moddedmc_api::Player<'_>, action: &str) {
+        linked_controller::click(&player, action);
         logistics_config::click(&player, action);
         logistics_stock::click(&player, action);
         logistics_factory::click(&player, action);
@@ -2541,6 +2545,7 @@ fn extract_item(take: item_input::Take<'_>) -> Option<Vec<u8>> {
 
 fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
     match context.item {
+        linked_controller::ID => linked_controller::use_item(context),
         clipboard::ID => clipboard::use_item(context),
         list_filter::ID => list_filter::use_item(context),
         attribute_filter::ID => attribute_filter::use_item(context),
@@ -2556,6 +2561,11 @@ fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
 }
 
 fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
+    if context.item == linked_controller::ID
+        && let Some(result) = linked_controller::bind(context)
+    {
+        return result;
+    }
     if let Some(result) = logistics_factory::use_item_on(context) {
         return result;
     }
