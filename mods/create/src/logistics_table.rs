@@ -353,7 +353,6 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         .read()
         .and_then(|b| fastnbt::from_bytes::<Value>(&b).ok())
         .filter(|v| count(v) > 0);
-    let (before, cloth, mut fields) = snapshot(ctx.world, ctx.position)?;
     if held.as_ref().and_then(item_id).is_some_and(is_cloth) {
         if ctx.sneaking {
             return Some(BlockUseResult::Pass);
@@ -368,7 +367,9 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         sides.sort_by(|a, b| a.1.total_cmp(&b.1));
         for (side, _) in sides {
             let pos = crate::belt_tunnel::shift(ctx.position, side);
-            if read(ctx.world, pos) == 0 && ctx.place_held_block(ctx.position, side) {
+            if crate::states().is_some_and(|states| states.replaceable.contains(&read(ctx.world, pos)))
+                && ctx.place_held_block(ctx.position, side)
+            {
                 if !ctx.creative {
                     ctx.stack.shrink(1);
                 }
@@ -377,6 +378,7 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         }
         return Some(BlockUseResult::Success);
     }
+    let (before, cloth, mut fields) = snapshot(ctx.world, ctx.position)?;
     if held.as_ref().and_then(item_id) == Some(crate::WRENCH) {
         return Some(BlockUseResult::Pass);
     }

@@ -19,9 +19,10 @@ bot use 3200 99 3200 up main 0.5 1 0.5
 wait 1
 bot use 3200 100 3200 up main 0.9 0.0625 0.5
 wait 1
-cmd execute if block 3201 100 3200 create:red_table_cloth[entity=false] run say cloth_assist_ok
+cmd data get entity tester Inventory
+cmd execute if block 3201 100 3200 create:red_table_cloth[entity=false]
 wait 0.5
-expect cloth_assist_ok
+expect-all Test passed && tester has the following entity data: \[\]
 cmd item replace entity tester hotbar.0 with minecraft:shears[minecraft:damage=7]
 wait 0.5
 bot use 3200 100 3200 up main 0.5 0.0625 0.5
@@ -39,7 +40,7 @@ wait 0.5
 cmd data get block 3200 100 3200 Items
 cmd data get entity tester Inventory
 wait 0.5
-expect-all 3200, 100, 3200 has the following block data:.*"minecraft:damage": 7.*minecraft:shears.*minecraft:diamond.*minecraft:diamond.*minecraft:diamond && tester has the following entity data:.*count: 2, id: "minecraft:diamond"
+expect-all 3200, 100, 3200 has the following block data:.*minecraft:damage: 7.*minecraft:shears.*minecraft:diamond.*minecraft:diamond.*minecraft:diamond && tester has the following entity data:.*count: 2, id: "minecraft:diamond"
 cmd save-all
 wait 1
 stop
