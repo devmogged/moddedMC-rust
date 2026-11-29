@@ -6,7 +6,8 @@ botstart tester
 wait 3
 expect \[bot\] joined as tester
 cmd tp tester 2162.5 101 2152.5 0 0
-wait 2
+await 10 \[bot\] teleported to .*2162\.5.*2152\.5
+await-cmd 35 ^Test passed && execute if loaded 2156 99 2148 if loaded 2168 99 2159
 cmd fill 2156 99 2148 2168 99 2159 minecraft:stone
 cmd fill 2156 100 2148 2168 104 2159 minecraft:air
 cmd gamemode survival tester
@@ -16,10 +17,12 @@ cmd tp tester 2162.5 100 2152.5 0 0
 cmd setblock 2161 100 2152 create:depot
 cmd setblock 2161 102 2152 create:mechanical_press[facing=east]
 cmd setblock 2160 102 2152 create:creative_motor[facing=east]
-wait 0.5
+await-cmd 15 ^create:creative_motor.*2160 102 2152 Speed= && kinetics 2160 102 2152
 cmd kinetics 2160 102 2152 128
+await 10 ^create:creative_motor.*2160 102 2152 Speed=128
 cmd item replace entity tester hotbar.0 with minecraft:sugar_cane 2
-wait 0.5
+await 10 Replaced a slot on tester with \[Sugar Cane\]
+wait 0.3
 bot use 2161 100 2152
 wait 3
 bot expect entity minecraft:item_display near 2161.5 100.9 2152.5 within 0.43 count 2
@@ -39,14 +42,18 @@ cmd setblock 2165 100 2155 create:depot
 cmd setblock 2165 102 2153 create:mechanical_press[facing=east]
 cmd setblock 2164 102 2153 create:creative_motor[facing=east]
 cmd tp tester 2166.5 100 2152.5
+await 10 \[bot\] teleported to .*2166\.5.*2152\.5
 cmd item replace entity tester hotbar.1 with create:belt_connector
+await 10 Replaced a slot on tester with \[Mechanical Belt\]
 bot hotbar 1
-wait 0.5
+wait 0.3
 bot use 2165 100 2150
 wait 0.5
 bot use 2165 100 2154
-wait 1
+await-cmd 12 ^Test passed && execute if block 2165 100 2152 create:belt
+await-cmd 15 ^create:creative_motor.*2164 102 2153 Speed= && kinetics 2164 102 2153
 cmd kinetics 2164 102 2153 128
+await 10 ^create:creative_motor.*2164 102 2153 Speed=128
 cmd summon minecraft:item 2165.5 101.1 2152.5 {Item:{id:"minecraft:iron_ingot",count:1},PickupDelay:32767s}
 wait 6
 bot expect entity minecraft:item_display near 2165.5 100.9 2155.5 within 0.24 count 1
