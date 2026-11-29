@@ -1,15 +1,10 @@
 {
   "type": "minecraft:crafting_shapeless",
+  "category": "misc",
   "ingredients": [
-    {
-      "item": "refinedstorage:cable"
-    },
-    {
-      "item": "refinedstorage:destruction_core"
-    },
-    {
-      "item": "refinedstorage:improved_processor"
-    }
+    "refinedstorage:cable",
+    "refinedstorage:destruction_core",
+    "refinedstorage:improved_processor"
   ],
   "result": {
     "id": "refinedstorage:importer"

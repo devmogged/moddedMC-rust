@@ -1,10 +1,10 @@
 {
   "type": "minecraft:smelting",
-  "ingredient": {
-    "item": "refinedstorage:raw_improved_processor"
-  },
+  "category": "misc",
+  "cookingtime": 200,
+  "experience": 0.5,
+  "ingredient": "refinedstorage:raw_improved_processor",
   "result": {
     "id": "refinedstorage:improved_processor"
-  },
-  "experience": 0.5
+  }
 }

@@ -1,19 +1,16 @@
 {
   "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": "#c:ingots/copper",
+    "Q": "#c:gems/quartz"
+  },
   "pattern": [
     "CC",
     "CQ"
   ],
-  "key": {
-    "C": {
-      "tag": "c:ingots/copper"
-    },
-    "Q": {
-      "tag": "c:gems/quartz"
-    }
-  },
   "result": {
-    "id": "refinedstorage:quartz_enriched_copper",
-    "count": 4
+    "count": 4,
+    "id": "refinedstorage:quartz_enriched_copper"
   }
 }

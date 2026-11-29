@@ -1,27 +1,18 @@
 {
   "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "refinedstorage:advanced_processor",
+    "C": "refinedstorage:construction_core",
+    "D": "refinedstorage:destruction_core",
+    "E": "refinedstorage:quartz_enriched_iron",
+    "M": "refinedstorage:machine_casing"
+  },
   "pattern": [
     "ECE",
     "AMA",
     "EDE"
   ],
-  "key": {
-    "E": {
-      "item": "refinedstorage:quartz_enriched_iron"
-    },
-    "C": {
-      "item": "refinedstorage:construction_core"
-    },
-    "A": {
-      "item": "refinedstorage:advanced_processor"
-    },
-    "M": {
-      "item": "refinedstorage:machine_casing"
-    },
-    "D": {
-      "item": "refinedstorage:destruction_core"
-    }
-  },
   "result": {
     "id": "refinedstorage:autocrafter"
   }

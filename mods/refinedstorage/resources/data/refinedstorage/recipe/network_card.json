@@ -1,21 +1,16 @@
 {
   "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "refinedstorage:advanced_processor",
+    "E": "refinedstorage:quartz_enriched_iron",
+    "P": "minecraft:paper"
+  },
   "pattern": [
     "EEE",
     "PAP",
     "EEE"
   ],
-  "key": {
-    "E": {
-      "item": "refinedstorage:quartz_enriched_iron"
-    },
-    "P": {
-      "item": "minecraft:paper"
-    },
-    "A": {
-      "item": "refinedstorage:advanced_processor"
-    }
-  },
   "result": {
     "id": "refinedstorage:network_card"
   }

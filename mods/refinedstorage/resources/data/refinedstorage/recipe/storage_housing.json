@@ -1,21 +1,16 @@
 {
   "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "E": "refinedstorage:quartz_enriched_iron",
+    "G": "#c:glass_blocks",
+    "R": "#c:dusts/redstone"
+  },
   "pattern": [
     "GRG",
     "R R",
     "EEE"
   ],
-  "key": {
-    "G": {
-      "tag": "c:glass_blocks"
-    },
-    "R": {
-      "tag": "c:dusts/redstone"
-    },
-    "E": {
-      "item": "refinedstorage:quartz_enriched_iron"
-    }
-  },
   "result": {
     "id": "refinedstorage:storage_housing"
   }

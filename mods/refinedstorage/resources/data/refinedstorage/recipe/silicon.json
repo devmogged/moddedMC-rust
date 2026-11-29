@@ -1,10 +1,10 @@
 {
   "type": "minecraft:smelting",
-  "ingredient": {
-    "tag": "c:gems/quartz"
-  },
+  "category": "misc",
+  "cookingtime": 200,
+  "experience": 0.5,
+  "ingredient": "#c:gems/quartz",
   "result": {
     "id": "refinedstorage:silicon"
-  },
-  "experience": 0.5
+  }
 }

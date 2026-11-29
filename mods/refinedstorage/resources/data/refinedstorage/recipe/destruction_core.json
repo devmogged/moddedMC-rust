@@ -1,12 +1,9 @@
 {
   "type": "minecraft:crafting_shapeless",
+  "category": "misc",
   "ingredients": [
-    {
-      "item": "refinedstorage:basic_processor"
-    },
-    {
-      "tag": "c:gems/quartz"
-    }
+    "refinedstorage:basic_processor",
+    "#c:gems/quartz"
   ],
   "result": {
     "id": "refinedstorage:destruction_core"

@@ -1,18 +1,11 @@
 {
   "type": "minecraft:crafting_shapeless",
+  "category": "misc",
   "ingredients": [
-    {
-      "item": "refinedstorage:processor_binding"
-    },
-    {
-      "tag": "c:ingots/iron"
-    },
-    {
-      "tag": "c:silicon"
-    },
-    {
-      "tag": "c:dusts/redstone"
-    }
+    "refinedstorage:processor_binding",
+    "#c:ingots/iron",
+    "#c:silicon",
+    "#c:dusts/redstone"
   ],
   "result": {
     "id": "refinedstorage:raw_basic_processor"

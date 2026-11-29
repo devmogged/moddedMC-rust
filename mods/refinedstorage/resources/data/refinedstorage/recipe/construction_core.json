@@ -1,12 +1,9 @@
 {
   "type": "minecraft:crafting_shapeless",
+  "category": "misc",
   "ingredients": [
-    {
-      "item": "refinedstorage:basic_processor"
-    },
-    {
-      "tag": "c:dusts/glowstone"
-    }
+    "refinedstorage:basic_processor",
+    "#c:dusts/glowstone"
   ],
   "result": {
     "id": "refinedstorage:construction_core"

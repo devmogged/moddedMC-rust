@@ -1,18 +1,15 @@
 {
   "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "S": "refinedstorage:speed_upgrade",
+    "U": "minecraft:sugar"
+  },
   "pattern": [
     "USU",
     "SUS",
     "USU"
   ],
-  "key": {
-    "U": {
-      "item": "minecraft:sugar"
-    },
-    "S": {
-      "item": "refinedstorage:speed_upgrade"
-    }
-  },
   "result": {
     "id": "refinedstorage:stack_upgrade"
   }
