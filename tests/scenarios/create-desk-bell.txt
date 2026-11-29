@@ -1,0 +1,52 @@
+# A twenty-tick Desk Bell pulse drives weak and attached strong redstone.
+mods target\mods\create.mmc
+start
+expect registered content block create:desk_bell \(24 states\)
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd tp tester 3002.5 103 3005.5
+wait 3
+cmd fill 2995 96 2995 3008 107 3011 minecraft:air
+cmd fill 2995 97 2995 3008 99 3011 minecraft:stone
+cmd tp tester 3002.5 100 3005.5
+cmd gamemode survival tester
+cmd setblock 3000 100 3004 create:desk_bell[facing=up,powered=false,waterlogged=false]
+cmd setblock 2999 100 3004 minecraft:redstone_wire
+cmd setblock 3000 98 3004 minecraft:redstone_lamp
+cmd tick rate 5
+await 5 Set the target tick rate to 5\.0
+bot use 3000 100 3004 up
+wait 0.5
+cmd execute if block 3000 100 3004 create:desk_bell[powered=true] if block 2999 100 3004 minecraft:redstone_wire[power=15] if block 3000 98 3004 minecraft:redstone_lamp[lit=true]
+wait 0.5
+expect Test passed
+bot use 3000 100 3004 up
+wait 0.5
+cmd execute if block 3000 100 3004 create:desk_bell[powered=true]
+wait 0.5
+expect Test passed
+cmd tick rate 20
+wait 2
+cmd execute if block 3000 100 3004 create:desk_bell[powered=false] if block 2999 100 3004 minecraft:redstone_wire[power=0] if block 3000 98 3004 minecraft:redstone_lamp[lit=false]
+wait 0.5
+expect Test passed
+cmd tick rate 5
+await 5 Set the target tick rate to 5\.0
+bot use 3000 100 3004 up
+wait 0.5
+cmd execute if block 3000 100 3004 create:desk_bell[powered=true]
+wait 0.5
+expect Test passed
+stop
+start
+botstart tester
+wait 4
+cmd tick rate 20
+wait 2
+cmd execute if block 3000 100 3004 create:desk_bell[powered=false] if block 2999 100 3004 minecraft:redstone_wire[power=0] if block 3000 98 3004 minecraft:redstone_lamp[lit=false]
+wait 0.5
+expect Test passed
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

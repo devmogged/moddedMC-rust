@@ -32,6 +32,12 @@ const GOODS: &[Item<'static>] = &[
         model: "minecraft:item/cod_bucket",
     },
     Item {
+        id: crate::mossback::KIND,
+        display_name: "Mossback",
+        carrier: "minecraft:paper",
+        model: "minecraft:item/pufferfish",
+    },
+    Item {
         id: BRUSH,
         display_name: "Dragon Brush",
         carrier: "minecraft:enchanted_book",
@@ -227,6 +233,8 @@ pub fn register(
             components.insert("minecraft:damage".to_owned(), Value::Int(0));
         } else if matches!(item.id, CREATIVE_MEAL | GENDER_WAND | VARIANT_BRUSH) {
             components.insert("minecraft:max_stack_size".to_owned(), Value::Int(1));
+        } else if item.id == crate::mossback::KIND {
+            components.insert("minecraft:max_stack_size".to_owned(), Value::Int(16));
         }
         if !components.is_empty() {
             let stack = fastnbt::to_bytes(&HashMap::from([
@@ -240,19 +248,19 @@ pub fn register(
         }
     }
     for (name, display) in roster::egg_names() {
+        // 1.20.1 tinted the removed template egg with ModItems' two colours; the textures are pre-tinted.
+        let model = if cfg!(feature = "original-assets") {
+            format!("saintsdragons:item/spawn_egg/{name}")
+        } else {
+            "minecraft:item/chicken_spawn_egg".to_owned()
+        };
         items.add_item(
             registry,
             &Item {
                 id: &format!("saintsdragons:{name}_spawn_egg"),
                 display_name: &format!("{display} Spawn Egg"),
                 carrier: "minecraft:paper",
-                model: match name {
-                    "latcher" | "winged" | "whettled" | roster::SWARM_EGG => {
-                        "minecraft:item/skeleton_spawn_egg"
-                    }
-                    crate::ivy::EGG => "minecraft:item/villager_spawn_egg",
-                    _ => "minecraft:item/chicken_spawn_egg",
-                },
+                model: &model,
             },
         )?;
     }
@@ -337,5 +345,21 @@ pub fn click(player: &Player<'_>, action: &str) {
             .is_some_and(|egg| roster::egg_names().any(|(name, _)| name == egg));
     if registered {
         player.send_message(&format!("/give @s saintsdragons:{path}"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn every_spawn_egg_has_a_tinted_model() {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/resources/assets/saintsdragons");
+        for (name, _) in crate::roster::egg_names() {
+            for path in [
+                format!("{root}/models/item/spawn_egg/{name}.json"),
+                format!("{root}/textures/item/spawn_egg/{name}.png"),
+            ] {
+                assert!(std::path::Path::new(&path).is_file(), "missing {path}");
+            }
+        }
     }
 }

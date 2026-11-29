@@ -1,0 +1,68 @@
+# Creative Crate: sample is a ghost, extraction is inexhaustible and input is voided.
+mods target\mods\create.mmc
+start
+expect registered content block create:creative_crate \(6 states\)
+cmd difficulty peaceful
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3002.5 104 3005.5
+wait 3
+cmd fill 2995 97 2995 3009 109 3011 minecraft:air
+cmd fill 2995 98 2995 3009 99 3011 minecraft:stone
+cmd setblock 3000 102 3004 create:creative_crate[facing=up]
+cmd setblock 3000 101 3004 create:chute
+cmd setblock 3000 100 3004 minecraft:chest
+cmd tp tester 3002.5 100 3005.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:shears[minecraft:damage=5]
+wait 1
+bot hotbar 0
+bot use 3000 102 3004 up main 0.5 0.875 0.5
+wait 1
+cmd data get block 3000 102 3004 Filter.components."minecraft:damage"
+cmd clear tester minecraft:shears 0
+wait 0.5
+expect-all block data: 5$ && Found 1 matching item
+cmd setblock 3000 103 3004 minecraft:hopper[facing=down]
+cmd item replace block 3000 103 3004 container.0 with minecraft:stone 3
+wait 5
+cmd data get block 3000 103 3004 Items
+wait 0.5
+expect block data: \[\]
+cmd data get block 3000 100 3004 Items[{Slot:0b}].components."minecraft:damage"
+wait 0.5
+expect block data: 5$
+cmd data get block 3000 100 3004 Items[{Slot:1b}].components."minecraft:damage"
+wait 0.5
+expect block data: 5$
+stop
+start
+botstart tester
+wait 4
+expect \[bot\] joined as tester
+cmd data get block 3000 102 3004 Filter.components."minecraft:damage"
+wait 0.5
+expect block data: 5$
+cmd setblock 3000 100 3004 minecraft:air
+cmd setblock 3000 100 3004 minecraft:barrel
+wait 4
+cmd data get block 3000 100 3004 Items[{Slot:0b}].components."minecraft:damage"
+wait 0.5
+expect block data: 5$
+cmd data get block 3000 100 3004 Items[{Slot:1b}].components."minecraft:damage"
+wait 0.5
+expect block data: 5$
+cmd setblock 3000 103 3004 minecraft:air
+cmd item replace entity tester hotbar.0 with minecraft:air
+wait 0.5
+bot hotbar 0
+bot use 3000 102 3004 up main 0.5 0.875 0.5
+wait 1
+cmd data get block 3000 102 3004 Filter
+wait 0.5
+expect Found no elements matching Filter
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

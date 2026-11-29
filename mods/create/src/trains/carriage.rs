@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use super::{
     bogey::{AssemblyTrack, is_bogey},
     controls,
-    graph::TrackGraph,
+    graph::{TrackEdge, TrackGraph},
     math::Vec3,
     railway,
     save::RailwayData,
@@ -240,6 +240,45 @@ impl Train {
         } else {
             Some(&self.station)
         }
+    }
+
+    pub(super) fn visit_track_spans<'a>(
+        &self,
+        graph: &'a TrackGraph,
+        mut visit: impl FnMut(&'a TrackEdge, f64, f64),
+    ) -> bool {
+        let mut previous: Option<(&TrackEdge, f64)> = None;
+        for point in self.carriages.iter().rev().flat_map(|carriage| {
+            carriage
+                .wheels
+                .iter()
+                .rev()
+                .flat_map(|pair| pair.iter().rev())
+        }) {
+            let Some(edge) = point.edge(graph) else {
+                return false;
+            };
+            let offset = point.offset();
+            visit(edge, offset, offset);
+            if let Some((mut prior, mut start)) = previous {
+                let mut visited = HashSet::new();
+                while (!std::ptr::eq(prior, edge) || offset < start)
+                    && visited.insert((&prior.from, &prior.to))
+                {
+                    visit(prior, start, prior.length());
+                    let Some(next) = select_edge(graph, prior, true, 0.0, Some(edge)) else {
+                        break;
+                    };
+                    prior = next;
+                    start = 0.0;
+                }
+                if std::ptr::eq(prior, edge) && offset >= start {
+                    visit(edge, start, offset);
+                }
+            }
+            previous = Some((edge, offset));
+        }
+        true
     }
 
     pub(super) fn graph<'a>(&self, network: &'a RailwayData) -> Option<&'a TrackGraph> {
@@ -538,6 +577,38 @@ struct BogeyDisplay {
 }
 
 impl CarriageDisplays {
+    pub(super) fn apply_clicks(&mut self, world: World<'_>, carriage: &mut Carriage) -> bool {
+        self.blocks.apply_clicks(world, &mut carriage.blocks)
+    }
+
+    pub(super) fn has_doors(&mut self, carriage: &Carriage) -> bool {
+        self.blocks.has_doors(&carriage.blocks)
+    }
+
+    pub(super) fn control_doors(
+        &mut self,
+        world: World<'_>,
+        carriage: &mut Carriage,
+        mode: crate::door_control::DoorControl,
+        first_movement: bool,
+    ) -> bool {
+        let (transform, translation) = carriage.transform();
+        if super::targeting::state_at(world, offset(transform.anchor, [0, -1, 0])).is_none() {
+            return false;
+        }
+        let frame =
+            crate::collider::Frame::rotating(transform.anchor, transform.axis, transform.angle)
+                .with_offset(translation.map(f64::from));
+        self.blocks
+            .control_doors(world, &mut carriage.blocks, frame, mode, first_movement)
+    }
+
+    pub(super) fn animate_docked_doors(&mut self, world: World<'_>, carriage: &Carriage) {
+        let (frame, translation) = carriage.transform();
+        self.blocks
+            .animate_docked_doors(world, &carriage.blocks, frame, translation);
+    }
+
     pub(super) fn show(&mut self, world: World<'_>, carriage: &Carriage) {
         let (frame, translation) = carriage.transform();
         self.blocks

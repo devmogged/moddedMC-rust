@@ -44,7 +44,12 @@ Six published source repositories were checked out separately under `D:/mc-ref/*
 | Named item transport hooks for belts, depots, and spouts | Enchantment printer `onItemEnters`/`onItemHeld`, Central Kitchen | Treat transport events and inventory ordering as original Create does |
 | Extension point for train graph/bogeys/schedules | Steam 'n' Rails | Defer until WS-3 publishes train services |
 
-The first three rows are the narrow `create:kinetics` v1 boundary planned in WS-0 M2. Other rows should become separate named/versioned Create service tables as their owners implement those subsystems. Do not add methods to the generic host ABI merely because the addon needs Create-specific behavior. **WS-0 coordination is pending**; no service interface exists yet in the local ABI snapshot, and no M2 addon is runnable.
+The first three rows are the narrow `create:kinetics` v1 boundary. The typed SDK
+and Create provider are implemented in issue #67: shaft-connected generators and
+consumers participate in the native Create network, with signed fractional RPM,
+dynamic stress/capacity updates, physical removal, chunk lifecycle and separate
+kinetic NBT. See [MOD-ABI](../MOD-ABI.md#create-kinetics-v1) for the contract.
+Other rows remain separate services. The independent DLL fixture passed on the freshly built native host, including signed -32.5/+32.5 RPM, 130/260 SU load/capacity, 292.5 SU overstress, recovery, restart persistence and physical source removal. Original Java-oracle parity is not established.
 
 ### M1 order and acceptance tests
 
@@ -81,6 +86,45 @@ The root ABI currently loads each `.mmc`'s `data/` as a built-in datapack, but d
 - `src/rolling_mill.rs` now ports the independently testable Rolling Mill timer, RPM scaling, missing-recipe retry, nine-slot backpressure, item consumption, output stacking and Java `Timer` NBT. The exact released `data/createaddition/recipe/rolling/copper_ingot.json` is an unshipped test fixture; its 2× copper rod output is verified against the Rust recipe. `getProcessingSpeed()` was checked using `javap -c -p` against the 1.7.2 release jar; full timer/loot/belt runtime still needs original-mod oracle and kinetic/items services. Eight focused tests cover the source-specific cases.
 - `cargo test -p createaddition` passed 15/15 and `cargo clippy -p createaddition --all-targets -- -D warnings` passed. This crate deliberately remains an `rlib`; it is **not a runnable `.mmc`**, and no claims about Create network integration or original Java server oracle parity are made. Promotion to a separately packaged mod awaits `WS-4-01` kinetic service and `WS-4-05` generic sided energy/transaction service, source-matched item/block content and scenarios.
 
+### W1 stationary Crafts & Additions checkpoint (issue #67)
+
+The historical logic-only milestone above has been superseded by a native DLL.
+The kinetic service (#73) and independent fluid-pump SDK (#122) are merged.
+The stationary gameplay checkpoint registers 272 stable states against the 400-state cap.
+Fresh/restart diagnostic scenarios passed for motor signed RPM, stress overload and recovery,
+alternator FE, rolling copper rods, survival spool linking/unlinking and refunds,
+electric pump fluid transfer, and accumulator formation, charge persistence and split.
+Post-rebase validation on 94a3f6a9 passed 224 Create and 41 Additions tests and strict Clippy.
+Full Create plus Additions startup remains blocked by stock-client carrier exhaustion.
+Live diagnostic runs used an uncommitted reduced-registration Create package retaining
+the actual kinetic and fluid networks, with the complete Additions package. They do not
+establish full-pack coexistence or real-client rendering. See [release inventory](createaddition-1.7.2.md)
+for outstanding behavior, data, shared integration boundaries and acceptance criteria.
+
+W1 follow-up: 289 stable states (adds one biomass storage and sixteen barbed wire
+states). Diamond grit sandpaper uses the merged synchronous polishing SDK (#137).
+263 Create and 42 Additions unit tests and strict Clippy passed on cdea2d0c.
+The reduced-registration sandpaper scenario passed fresh polishing, saved input
+through restart and breakage on use 1024. Full-pack startup failed before world
+initialization; deployer runtime, biomass block fuel and exact barbed-wire
+movement slowdown remain unverified or incomplete.
+
+W1 servo follow-up: all 48 release states bring the total to 337/400. The
+incarnation-aware bearing service (#157) connects the electrical controller to
+Create's actual moving-block ownership, including angle changes and placement.
+The reduced-registration servo scenario passed redstone assembly/placement,
+empty-hand assembly, persisted ownership over a graceful restart and manual
+disassembly after correcting the host's air-stack interaction dispatch. The
+diagnostic retains the real Create bearing implementation but omits unrelated
+registrations; full-package acceptance, crash recovery, scroll settings and
+client rendering are still pending.
+
+W1 digital adapter: registered its single released block state, item and block
+entity with the original loot and mining tag (338/400 total). The reduced
+Create diagnostic passed registration, identity, loot and graceful restart.
+ComputerCraft is absent from the pack, so its conditional recipe and peripheral
+are not enabled; Display Link integration and client visuals remain pending.
+
 ### M2 preparation: New Age generator coil (logic only)
 
 - Source: New Age `1.2.0+mc1.21.1` NeoForge release, public 1.21.1 source `GeneratorCoilBlockEntity`, `RelativeBlockPos` and `ServerConfig` at `57f66eb`. The generator `tick()` bytecode was cross-checked using `javap -c -p` directly on the released jar, including the float multiplication before applying the double `suToEnergy` conversion.
@@ -88,3 +132,156 @@ The root ABI currently loads each `.mmc`'s `data/` as a built-in datapack, but d
 - Additional `src/electrical_network.rs` ports `NetworkPathManager` and `NetworkPathConductivityContext` with depth-limited shortest-path BFS, per-edge conductivity saturation/refill, no longer-path fallback, consumer sharing and cached path invalidation. Four regressions cover the original Java edge cases, plus a 2,000-node cold-path topology regression. The Rust BFS now reconstructs from a parent map once, matching Java's `QueueElement` structure instead of cloning a path for each BFS expansion. One debug-build cold-path measurement on the same laptop improved 7,690 µs → 2,793 µs (single samples; **not** a controlled performance benchmark). Its pure caller supplies receiver capacity, not the full external handler API; exact equal-depth tie ordering and original mod integration remain unverified.
 - New `src/energy_storage.rs` models `SimpleNetworkEnergyStorage`: 64-bit capacity/FE, disabled input/output, max per-operation transfer, internal bypass, simulation, capacity clamping and snapshot/restore. Five tests include a cross-module network conductivity/energy-conservation check. Caller-side transaction rollback, final-commit hooks, external energy handlers and world connector behavior remain to be integrated.
 - `cargo test -p create-new-age` passed 13/13 and `cargo clippy -p create-new-age --all-targets -- -D warnings` passed. This is **only an `rlib`**, not an installable mod; world-level tag/magnet detection, energy transactions and network propagation need `WS-4-01` kinetics and `WS-4-05` generic energy services. No original-mod runtime parity is claimed.
+
+### New Age 1.2.0 release scope (W2, issue #68)
+
+Binary: Modrinth IwtuwMZy, NeoForge 1.21.1; SHA-512 `5075c6482b800af7044b594ad694855e7d56f386cb0354967eafe99d77e84b4e26ee7f880d287672d24d84ea8086fd074b7695e46632f32f215b31ce859ada72`. Source branch 1.21.1 at `57f66ebd5771e24a0ff217942b62ccc5fc3b3815`; release bytecode takes precedence. The branch contains unreleased heat casing and encased heat-pipe variants, absent from the binary registry.
+
+- Blocks (36): `advanced_energiser`, `advanced_motor`, `advanced_motor_extension`, `advanced_solar_heating_plate`, `basic_energiser`, `basic_motor`, `basic_motor_extension`, `basic_solar_heating_plate`, `carbon_brushes`, `copper_wire_block`, `corium`, `electrical_connector`, `fluxuated_magnetite`, `generator_coil`, `heat_pipe`, `heat_pump`, `heater`, `lamp_post`, `layered_magnet`, `magnetite_block`, `netherite_magnet`, `overcharged_diamond_wire_block`, `overcharged_golden_wire_block`, `overcharged_iron_wire_block`, `reactor_casing`, `reactor_fuel_acceptor`, `reactor_glass`, `reactor_heat_vent`, `reactor_rod`, `redstone_magnet`, `reinforced_energiser`, `reinforced_motor`, `solid_corium`, `stirling_engine`, `street_light`, `thorium_ore`.
+- Standalone items (18): `overcharged_gold`, `overcharged_iron`, `overcharged_diamond`, `nuclear_fuel`, `thorium`, `radioactive_thorium`, `incomplete_fuel`, `incomplete_reactor_casing`, `incomplete_wire`, `incomplete_enchanted_golden_apple`, `overcharged_iron_sheet`, `overcharged_golden_sheet`, `blank_circuit`, `copper_circuit`, `copper_wire`, `overcharged_iron_wire`, `overcharged_golden_wire`, `overcharged_diamond_wire`. All 36 blocks have item models; no standalone energy battery or registered fluid.
+- Block entities (19): `energiser`, `electrical_connector`, `generator_coil`, `carbon_brushes`, `heat_pipe`, `heat_pump`, `heater`, `basic_solar_heating_plate`, `advanced_solar_heating_plate`, `reactor_rod`, `reactor_fuel_acceptor`, `reactor_heat_vent`, `stirling_engine`, `basic_motor`, `advanced_motor`, `reinforced_motor`, `basic_motor_extension`, `advanced_motor_extension`, `street_light`.
+- Custom recipe type: `create_new_age:energising`. Other recipes use vanilla or Create types.
+- Wire conductivity (FE/t): copper 1024, overcharged iron 2048, gold 4096, diamond 8192 before multiplier.
+- Config defaults (server, then client): `suToEnergy` = `0.029296875`, `maxCoils` = `8`, `conductivityMultiplier` = `1.0`, `maxPathfindingDepth` = `24`, `energiserSpeedMultiplier` = `1.0`, `overheatingMultiplier` = `1.0`, `passiveHeatSourceMultiplier` = `1.0`, `passivePipeHeatLoss` = `1.0`, `boilerRequiredHeatMultiplier` = `1.0`, `solarPanelHeatMultiplier` = `1.0`, `maxWireLength` = `16`, `streetLightCapacity` = `10000`, `streetLightLevelExtraction` = `1`, `motorSuMultiplier` = `1.0`, `basicMotorCapacity` = `16000`, `advancedMotorCapacity` = `64000`, `reinforcedMotorCapacity` = `128000`, `basicMotorSpeed` = `128`, `advancedMotorSpeed` = `256`, `reinforcedMotorSpeed` = `256`, `basicMotorStress` = `512`, `advancedMotorStress` = `2048`, `reinforcedMotorStress` = `8192`, `basicMotorExtensionMultiplier` = `2.0`, `advancedMotorExtensionMultiplier` = `8.0`, `basicMotorExtensionExtraCapacity` = `64000`, `advancedMotorExtensionExtraCapacity` = `256000`, `basicMotorExtensionScrollStep` = `1`, `advancedMotorExtensionScrollStep` = `8`, `maxRodsInDirection` = `32`, `radiationDamageExplosionScale` = `2.0`, `radiationDamageExplosionFire` = `true`, `reactorOverheatExplosionMultiplier` = `0.9`, `geigerCounterSounds` = `true`, `nauseaInducingRadiation` = `true`, `ReactorRodHeat` = `30.0`, `ReactorRodHeatLoss` = `25.0`, `wireSectionsPerMeter` = `10`, `wireThickness` = `0.03`.
+
+Release data inventory (paths relative to jar; listing is scope, not implementation):
+
+- `data/create_new_age/loot_table/blocks/advanced_energiser.json`
+- `data/create_new_age/loot_table/blocks/advanced_motor.json`
+- `data/create_new_age/loot_table/blocks/advanced_motor_extension.json`
+- `data/create_new_age/loot_table/blocks/advanced_solar_heating_plate.json`
+- `data/create_new_age/loot_table/blocks/basic_energiser.json`
+- `data/create_new_age/loot_table/blocks/basic_motor.json`
+- `data/create_new_age/loot_table/blocks/basic_motor_extension.json`
+- `data/create_new_age/loot_table/blocks/basic_solar_heating_plate.json`
+- `data/create_new_age/loot_table/blocks/carbon_brushes.json`
+- `data/create_new_age/loot_table/blocks/copper_wire_block.json`
+- `data/create_new_age/loot_table/blocks/corium.json`
+- `data/create_new_age/loot_table/blocks/electrical_connector.json`
+- `data/create_new_age/loot_table/blocks/fluxuated_magnetite.json`
+- `data/create_new_age/loot_table/blocks/generator_coil.json`
+- `data/create_new_age/loot_table/blocks/heat_pipe.json`
+- `data/create_new_age/loot_table/blocks/heat_pump.json`
+- `data/create_new_age/loot_table/blocks/heater.json`
+- `data/create_new_age/loot_table/blocks/lamp_post.json`
+- `data/create_new_age/loot_table/blocks/layered_magnet.json`
+- `data/create_new_age/loot_table/blocks/magnetite_block.json`
+- `data/create_new_age/loot_table/blocks/netherite_magnet.json`
+- `data/create_new_age/loot_table/blocks/overcharged_diamond_wire_block.json`
+- `data/create_new_age/loot_table/blocks/overcharged_golden_wire_block.json`
+- `data/create_new_age/loot_table/blocks/overcharged_iron_wire_block.json`
+- `data/create_new_age/loot_table/blocks/reactor_casing.json`
+- `data/create_new_age/loot_table/blocks/reactor_fuel_acceptor.json`
+- `data/create_new_age/loot_table/blocks/reactor_glass.json`
+- `data/create_new_age/loot_table/blocks/reactor_heat_vent.json`
+- `data/create_new_age/loot_table/blocks/reactor_rod.json`
+- `data/create_new_age/loot_table/blocks/redstone_magnet.json`
+- `data/create_new_age/loot_table/blocks/reinforced_energiser.json`
+- `data/create_new_age/loot_table/blocks/reinforced_motor.json`
+- `data/create_new_age/loot_table/blocks/solid_corium.json`
+- `data/create_new_age/loot_table/blocks/stirling_engine.json`
+- `data/create_new_age/loot_table/blocks/street_light.json`
+- `data/create_new_age/loot_table/blocks/thorium_ore.json`
+- `data/create_new_age/recipe/compacting/blank_circuit.json`
+- `data/create_new_age/recipe/crushing/radioactive_thorium.json`
+- `data/create_new_age/recipe/cutting/copper_wire.json`
+- `data/create_new_age/recipe/cutting/overcharged_golden_wire.json`
+- `data/create_new_age/recipe/cutting/overcharged_iron_wire.json`
+- `data/create_new_age/recipe/deploying/copper_circuit.json`
+- `data/create_new_age/recipe/energising/experience_bottle.json`
+- `data/create_new_age/recipe/energising/overcharged_diamond.json`
+- `data/create_new_age/recipe/energising/overcharged_gold.json`
+- `data/create_new_age/recipe/energising/overcharged_golden_sheet.json`
+- `data/create_new_age/recipe/energising/overcharged_iron.json`
+- `data/create_new_age/recipe/energising/overcharged_iron_sheet.json`
+- `data/create_new_age/recipe/mechanical_crafting/advanced_motor_extension.json`
+- `data/create_new_age/recipe/mechanical_crafting/reactor_rod.json`
+- `data/create_new_age/recipe/mechanical_crafting/reinforced_motor.json`
+- `data/create_new_age/recipe/mixing/thorium.json`
+- `data/create_new_age/recipe/pressing/overcharged_golden_sheet.json`
+- `data/create_new_age/recipe/pressing/overcharged_iron_sheet.json`
+- `data/create_new_age/recipe/sequenced_assembly/enchanted_golden_apple.json`
+- `data/create_new_age/recipe/sequenced_assembly/nuclear_fuel.json`
+- `data/create_new_age/recipe/sequenced_assembly/overcharged_diamond_wire.json`
+- `data/create_new_age/recipe/sequenced_assembly/reactor_casing.json`
+- `data/create_new_age/recipe/shaped/advanced_energiser.json`
+- `data/create_new_age/recipe/shaped/advanced_motor.json`
+- `data/create_new_age/recipe/shaped/advanced_solar_heating_plate.json`
+- `data/create_new_age/recipe/shaped/basic_motor.json`
+- `data/create_new_age/recipe/shaped/basic_motor_extension.json`
+- `data/create_new_age/recipe/shaped/basic_solar_heating_plate.json`
+- `data/create_new_age/recipe/shaped/carbon_brushes.json`
+- `data/create_new_age/recipe/shaped/copper_wire_block.json`
+- `data/create_new_age/recipe/shaped/electrical_connector.json`
+- `data/create_new_age/recipe/shaped/fluxuated_magnetite.json`
+- `data/create_new_age/recipe/shaped/generator_coil.json`
+- `data/create_new_age/recipe/shaped/heat_pipe.json`
+- `data/create_new_age/recipe/shaped/heat_pipe_mirrored.json`
+- `data/create_new_age/recipe/shaped/heat_pump.json`
+- `data/create_new_age/recipe/shaped/heater.json`
+- `data/create_new_age/recipe/shaped/lamp_post.json`
+- `data/create_new_age/recipe/shaped/layered_magnet.json`
+- `data/create_new_age/recipe/shaped/netherite_magnet.json`
+- `data/create_new_age/recipe/shaped/overcharged_diamond_wire_block.json`
+- `data/create_new_age/recipe/shaped/overcharged_golden_wire_block.json`
+- `data/create_new_age/recipe/shaped/overcharged_iron_wire_block.json`
+- `data/create_new_age/recipe/shaped/reactor_fuel_acceptor.json`
+- `data/create_new_age/recipe/shaped/reactor_glass.json`
+- `data/create_new_age/recipe/shaped/redstone_magnet.json`
+- `data/create_new_age/recipe/shaped/reinforced_energiser.json`
+- `data/create_new_age/recipe/shaped/stirling_engine.json`
+- `data/create_new_age/recipe/shaped/street_light.json`
+- `data/create_new_age/recipe/shapeless/basic_energiser.json`
+- `data/create_new_age/recipe/shapeless/copper_wire.json`
+- `data/create_new_age/recipe/shapeless/overcharged_diamond_wire.json`
+- `data/create_new_age/recipe/shapeless/overcharged_golden_wire.json`
+- `data/create_new_age/recipe/shapeless/overcharged_iron_wire.json`
+- `data/create_new_age/recipe/shapeless/reactor_heat_vent.json`
+- `data/create_new_age/tags/block/magnet.json`
+- `data/create_new_age/tags/block/magnet/force_4.json`
+- `data/create_new_age/tags/block/stops_radiation.json`
+- `data/create_new_age/tags/item/hazmat_suit.json`
+- `data/create_new_age/tags/item/magnet.json`
+- `data/create_new_age/tags/item/nuclear/energy_28800.json`
+- `data/create_new_age/tags/item/nuclear/fuel.json`
+- `data/create_new_age/tags/item/stops_radiation.json`
+- `data/minecraft/tags/block/mineable/axe.json`
+- `data/minecraft/tags/block/mineable/pickaxe.json`
+- `data/minecraft/tags/block/needs_iron_tool.json`
+- `data/minecraft/tags/block/needs_stone_tool.json`
+
+World generation: magnetite and thorium configured/placed features. Current W2 implementation: native connector and four wire types, 12 connector states and 12 wire-block states; two-endpoint saved NBT, binding, consumption, break recovery, loaded reciprocal topology and bandwidth budgets. Street lights add 32 states and the released 10,000 FE storage/tick logic. The fresh packed wiring and street-light scenarios passed on port 25620, seed 20261126: reciprocal wire NBT and item conservation through restart and break, lit/unlit carrier transitions, restart persistence, and exact depletion to 0 FE. The street-light test injects energy using NBT; it does not prove generator-to-light transfer. Remaining: wire renderer and selected-inventory auto-unbind, energy producers and Create integration, other machines, radiation, full recipes, world generation, client checks and source/runtime differential evidence.
+
+W2 connected lamp posts add 64 source property states (120 additional states cumulatively), vertical caps, reciprocal horizontal arms, wrench toggling and release-derived multipart models flattened into 34 variants. Source recipe and loot are included. Fresh packed scenario on port 25620, seed 20261126, passed exact carrier assertions for stacked caps, reciprocal horizontal arms, restart and removal after correcting the host placement-face convention and deferred neighbor updates. Strict Clippy and 22 unit tests passed. Wrench, cross-chunk and real-client checks remain pending. Generator and brush power delivery remains outstanding.
+
+### W2 generation, thermal and reactor draft (issue #68)
+
+The following is **compiled/unit-tested, not live-verified**. Native coil/brush power generation uses the shared Create kinetics service and commits accepted receiver energy before charging edge bandwidth. Motors and extensions implement the release's capacities, stress/speed and redstone behavior. The thermal implementation includes connected pipes, heater thresholds, Stirling kinetic generation, reactor fuel insertion/extraction via host item transfer, contiguous-rod fuel distribution, fuel burn/heat, vent extraction, and partial corium ticks. Exact release bytecode establishes rod capacity 345,600 ticks and cooling even when unfueled (the newer source branch differs). The three energiser tiers accept generated FE and register kinetic consumers; their rate/refund model does not implement transported-item conversion. Native server config uses release defaults, with startup overrides for implemented operations. Pipe phase staggering is position-derived, rather than the release's sequential global phase assignment.
+
+State budget: 266 additional states (120 previously merged + 9 coil/brush + 30 motors/extensions + 72 pipe/heater/Stirling + 3 casing/glass/ore + 20 nuclear + 12 energiser), 33/36 block IDs, 18/18 standalone item IDs. The remaining heat pump requires 384 exact states and two solar plates require two more: 652 additional states would exceed the assigned 400. 52 recipe files (30 vanilla crafting, 22 custom), 33 loot tables, 12 tags and six worldgen files are packaged. The ore placements drop the unsupported Create config filter as in native Create zinc; their runtime generation is unverified. Active rods' no-drop behavior is expressed as a state-predicate loot condition, also unverified live.
+
+Evidence on base eab4b13c, engine ecd25fd6148262b41ab8656cfe9b6674d1dcad96: targeted formatting, strict Clippy and 29/29 unit tests passed through the shared gate; optimized Create and New Age packages built, latter 494253 bytes, SHA-256 8eb4ff9ae0489f664bbfc6259b9351a72f4308903ee62f76b67158a359a6d9ff, ZIP integrity check clean, manifest dependency create present. Combined startup on port 25620, seed 20261126, in run/w2-generation-first and run/w2-generation-thermal failed before world registration with `custom block carrier slots exhausted`; Create alone started. Latest package has not been rerun against the same unchanged allocator. Earlier standalone wiring/light/lamp regressions remain valid evidence for their respective merged packages only.
+
+Pending verification: combined generation (magnet strength, wire delivery, removal/restart), motors, Stirling/heat, hopper-fed reactor, energiser storage, all earlier regressions and ore generation; client checks listed separately. Blockers: #72 stock-client carrier capacity and explicit W2 budget increase or equivalent source-preserving representation; shared Create transported-stack processor/hold/atomic conversion and custom assembly integration; raw sky-light and world sky-darkening reads; shared boiler heat-source query; host post-destroy and TNT-style explosion, falling-block/resistance queries and persistent custom radiation effect hooks. Owner-local completion after interfaces includes actual pump/solar registration and ticks, complete energising processing, remaining data and nuclear behavior, controls/rendering/collision/sounds, and live validation. Multi-entity guarded writes are not crash-atomic across saves. No claim of full port or runtime parity.
+
+### W3 Enchantment Industry grindstone drain (issue #69)
+
+Fabric 2.5.4 bytecode for `GrindstoneDrainBlock`, `MechanicalGrindStoneItem.PlaceContext` and `CEIBlocks` establishes four horizontal states, a single shaft on the facing side, 4 SU/RPM, and replacement of a clicked Create item drain by the combined block facing opposite the player. The registered loot JSON matches the exact release jar and drops one grindstone and one item drain. The drain adds four states; the standalone grindstone has three.
+
+Scenario/persistence evidence: on base `a8901a0e`, shared engine tree `f94ab9d9845e`, CEI artifact SHA-256 `19333646FE298B8FD9CC2B3ED4B2F8BC8892C8849A859AA0FC547B91C57326B0` (117414 bytes), Create artifact `3EF5464F35B6BFA188FB8401BBE822FE70A6AE7DC93260FFAF8B1AD01BAD512E`. `cei-grindstone-drain.txt` passed on port 25630, including survival conversion, exact consumption, 64 RPM/256 SU on the facing side, zero RPM on the other side, and state/stress restoration after restart. Run `run/cei-drain-conversion-v2/scenario.log`; v1's immediate console assertion raced the logged successful result, corrected by awaiting the same assertion. CEI unit tests 18/18 and strict Clippy passed. Grinding, transport, fluid storage/extraction, interaction effects and real-client checks remain pending.
+
+Subsequent W2 evidence: #125 and #129 add reload-aware energising recipe resolution and whole-stack result arithmetic (not belt/depot integration); #131 and #132 add radiation tick, immunity and shielded exposure policy; #133 and #134 model corium changes and rod meltdown; #135 corrects the configured-feature resource path and adds an ore fixture. #138 and #140 test all 384 pump states and solar directional acceptance and heat ordering. #141 packages all 18 exact release pump/solar assets, with matching SHA-256 against the release JAR (509770-byte package). The latest thermal model test milestone passed 37 unit tests and strict Clippy. #144 and the heat-pump fixture specify day/night, directional rejection/transfer and restart persistence, but are not live-executed. Host thermal and nuclear interfaces are tracked in #139; transport and boiler integration are tracked in #67. The 400-state assignment remains unchanged, and widening runtime identity alone does not resolve stock-client carrier exhaustion.
+
+W3 material grinding follow-up: Fabric 2.5.4 bytecode establishes a one-item processing slot, an aligned upper grindstone rotating oppositely, and zero configured processing duration for the four unconditional XP material recipes. Native drain accepts landed material stacks one item at a time and commits consumed input and XP fluid together in guarded block-entity NBT. Fresh `cei-grindstone-materials.txt` (run `run/cei-grindstone-materials-v3/scenario.log`, port 25630) passed: unpowered input survived restart, same-direction shafts refused grinding, four materials yielded 3/27/3/27 mB, 60 mB survived another restart, a two-nugget stack produced exactly 6 more mB, and breaking a stopped drain returned its single stored nugget. CEI package 154620 bytes, SHA-256 `36BE6766FE027FABEECC6DC8ABF31DFBE106D353E4493B25387B2DF00E33BBDD`; 20 unit tests and strict Clippy passed. Initial fixture failed because the summoned item overlapped the upper wheel and its broad assertion matched a registration log; v2 corrected the physical placement and response-specific assertions. No new states. The exact jar declares 1000 mB default and 5000 mB minimum; native uses the declared 1000 mB pending Fabric config oracle. Pipe access, belt/funnel/hopper inputs, nonmaterial grinding, hand grinding, config overrides and render/particle parity remain open. The separate item-entity transfer and deferred drop recovery are not crash-atomic across saves.
+
+W3 drain fluid connection: the Fabric release's getFluidStorage admits the face opposite the horizontal shaft facing. Create now discovers the four CEI states as an optional rear-only tank endpoint, with the same declared-default capacity as CEI. The fresh `cei-grindstone-fluid.txt` scenario passed: a front-connected powered pump leaves 60 mB in the drain; rotation exposes the rear port and transfers 60 mB to a Create tank; the tank retains 60 mB after restart; reversing the pump returns exactly 60 mB to the drain. Fixture seeds fluid NBT to isolate transport. The material-grinding scenario passed again with the new Create package, including restart and removal recovery. Create fluid tests 73/73 and strict Clippy passed; Create package 3583885 bytes SHA-256 `F2FC2B723F287B0C78BD81E9B8FBE09DB7E5124D9462A4FAD3A878C20F4C1D40`, CEI package `36BE6766FE027FABEECC6DC8ABF31DFBE106D353E4493B25387B2DF00E33BBDD`, shared server engine `f94ab9d9845e`. No new states. Capacity configuration oracle, generic grinding, item automation and client appearance remain open.
+
+W3 empty-hand retrieval: exact Fabric `MechanicalGrindstoneBlock` bytecode gates grind damage on successful retrieval, at absolute RPM >= 32 and damage RPM/32, excluding creative players. Native wheel interaction moves the saved input into the clicking hand with guarded removal and synchronous rollback on failed hand writes; the release grind damage type is included. Fresh `cei-grindstone-retrieve.txt` on port 25630 (run `run/cei-grindstone-retrieve-v2/scenario.log`) verified an unpowered pickup with no damage, saved input recovery after restart, 64 RPM/256 SU and health 20 -> 18 on pickup, and no further item or damage on an empty click. V1 verified item retrieval; V2 corrected the gamerule identifier and added health assertions. Base `ba188387`, cached shared server engine `f94ab9d9845e`, CEI package 536975 bytes SHA-256 `E1C28905B2EEA5E2FDD0C4C9688EA24A83E8D08CD1F0FE3081771D113B8A8E09`; 21 unit tests and strict Clippy passed. No new states. This is not a crash-atomic player/world transaction; hand polishing, enchantment grinding, output inventory and real-client checks remain open.
+
+W3 powered hand polishing: the exact Fabric wheel calls Create's first matching sandpaper-polishing recipe for the held item at absolute RPM >= 30 when not sneaking, consumes one ingredient, returns the output and starts a 10-tick item cooldown. Native Create publishes a read-only `create:polishing_recipe` v1 service over saved stack NBT and a synchronous result sink; the CEI mod owns the exchange and emits sanding sound and item particles. Fresh `cei-hand-polishing.txt` (port 25630, `run/cei-hand-polishing-v2/scenario.log`) verified zero and 29 RPM rejection, sneak rejection, exactly one polished rose quartz per click at 30 RPM, persistence of 2 raw/1 polished across restart and final conservation of all three polished items. V1 passed item assertions but expected the wrong signed north-facing motor speed; V2 asserts actual 30 RPM/120 SU. 268 Create and 21 CEI unit tests and strict Clippy passed. Base `26da80ca`, shared engine `f94ab9d9845e`, Create package 3584602 bytes SHA-256 `713494F7664A01C83CD8EB80E3E2794805F80979FAF8BC9025BA25D4ECC3B1CE`, CEI 538848 bytes SHA-256 `E2CE6E8CA2B14A66E9346E9D550810ECF13223F3C8BC95BAB735ECC131DC14AC`. No additional states. Bot received the sanding sound event; exact cooldown timing, particle appearance, creative/offhand, advancement award and real-client audio remain unverified or unimplemented. General enchantment grinding remains open.
+
+W3 single-item disenchanting: Fabric GrindstoneHelper removes noncurse enchantments, preserves curses and unrelated item data, transmutes a curse-free enchanted book, and reconstructs prior-work cost. Handheld processing uses the existing clicked-hand replacement and physical XP orb award; machine processing commits the output and recovered XP fluid in one guarded block-entity write, with release-derived 50-unit processing and 20-unit output delays. Loaded output is retained if the exit is obstructed and ejected into free air along the rotation-dependent side. Fresh `cei-grindstone-disenchant.txt` and `cei-drain-disenchant.txt` both passed, including restart: sword damage 42/custom marker 7 retained, curse retained, sharpness removed, repair cost 15 -> 1, two deterministic one-XP handheld operations, and a book with custom marker 7 yielded one mB and exactly one ejected output after two restarts. Logs: `run/cei-grindstone-disenchant-v1/scenario.log` and `run/cei-drain-disenchant-v1/scenario.log`. 25 CEI unit tests and strict Clippy passed. Base `0d18bb3e`, cached engine `f94ab9d9845e`, Create SHA-256 `713494F7664A01C83CD8EB80E3E2794805F80979FAF8BC9025BA25D4ECC3B1CE`, CEI package 548752 bytes SHA-256 `8360D3BD8DA2F86E134B7916B3BE4A06478C6AD9AF1E5F1F78D7A810886CDEE9`. No new states. Vanilla cost table uses local vanilla definitions as compatibility values; custom enchantments are rejected rather than guessed. Exact legacy min-cost verification, registry-driven custom enchantments, direct mending-aware XP, atomic two-hand repair (requested on #51), belt/funnel routing, capacity oracle, crash atomicity and actual client rendering/audio remain outstanding.
+
+The same artifact also passed the material, empty-hand retrieval and powered hand polishing regression scenarios in `run/cei-materials-disenchant-regression`, `run/cei-retrieve-disenchant-regression` and `run/cei-polish-disenchant-regression`.
+
+W3 automated drain polishing: Fabric 2.5.4 bytecode gives material recipes priority, then automated sandpaper polishing (50 processing units), then disenchanting. Reuses Create's live recipe service (manual-only recipe paths excluded); polishing does not reserve XP fluid. Fresh cei-drain-polishing.txt passed on shared server fe0f15903b14: full 1000 mB tank, same-sign rejection, saved input across restart, counter-rotation, saved obstructed output across restart and exactly one ejected polished rose quartz with unchanged fluid. Log: run/cei-drain-polishing-v1/scenario.log. The drain disenchanting, material grinding and hand polishing regressions also passed (run/*-auto-polish-regression). 25 CEI tests, strict Clippy and incremental pack passed. CEI 549593 bytes SHA256 97496850AF779DF80A9954AEC0479057C68158EF0ACD141FE9A22E45098BDFC3. No new states. Advancement, direct transport, actual client feedback and crash atomicity remain pending.

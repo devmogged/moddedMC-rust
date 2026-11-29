@@ -1,0 +1,50 @@
+# Ivy's hostile veto and the native venom arrow's block embedding and release.
+mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+start
+botstart tester
+wait 3
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1026.5 224 1027.5 0 0
+cmd forceload add 1025 1025
+wait 4
+cmd fill 1024 223 1024 1038 223 1038 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 224 1024 1038 232 1038 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd item replace entity tester hotbar.0 with saintsdragons:ivy_the_merchant_spawn_egg
+wait 0.5
+bot use 1027 223 1026 up
+wait 0.5
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"saintsdragons:ivy_oleander"}}},limit=1] add ivy_final
+await 5 Added tag
+cmd summon minecraft:zombie 1029.5 224 1026.5 {NoAI:1b,Tags:["blocked_attacker"]}
+cmd damage @e[tag=ivy_final,limit=1] 4 minecraft:mob_attack by @e[tag=blocked_attacker,limit=1]
+await 5 Target is invulnerable to the given damage type
+cmd kill @e[tag=blocked_attacker]
+cmd damage @e[tag=ivy_final,limit=1] 1 minecraft:player_attack by tester
+await 5 Applied 1 damage
+# Friendly hits rejected by immunity still reach Ivy's post-hit reaction.
+cmd summon minecraft:iron_golem 1030.5 224 1026.5 {NoAI:1b,Tags:["friendly_attacker"]}
+cmd data merge entity @e[tag=ivy_final,limit=1] {Invulnerable:1b}
+cmd damage @e[tag=ivy_final,limit=1] 1 minecraft:mob_attack by @e[tag=friendly_attacker,limit=1]
+await 5 Target is invulnerable to the given damage type
+cmd data merge entity @e[tag=ivy_final,limit=1] {Invulnerable:0b}
+wait 1
+cmd damage @e[tag=ivy_final,limit=1] 2 minecraft:mob_attack by @e[tag=friendly_attacker,limit=1]
+cmd damage @e[tag=ivy_final,limit=1] 1 minecraft:mob_attack by @e[tag=friendly_attacker,limit=1]
+await 5 Applied 2 damage
+await 5 Target is invulnerable to the given damage type
+cmd kill @e[tag=friendly_attacker]
+# Native ammunition must remain embedded in a wall rather than disappear.
+cmd fill 1034 224 1024 1034 227 1029 minecraft:stone
+cmd summon minecraft:arrow 1030.5 225.5 1025.5 {Motion:[1.0d,0.0d,0.0d],item:{id:"saintsdragons:arrow_of_venom",count:1},Tags:["ivy_wall_arrow"]}
+await-cmd 8 following entity data: 1b && data get entity @e[tag=ivy_wall_arrow,limit=1] inGround
+cmd data get entity @e[tag=ivy_wall_arrow,limit=1] item.id
+await 5 following entity data: "saintsdragons:arrow_of_venom"
+cmd fill 1034 224 1024 1034 227 1029 minecraft:air
+await-cmd 8 following entity data: 0b && data get entity @e[tag=ivy_wall_arrow,limit=1] inGround
+reject (?i)panic|panicked
+bot quit
+stop

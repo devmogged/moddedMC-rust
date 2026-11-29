@@ -3,7 +3,7 @@ name = "port-chunky"
 version = "0.1.0"
 edition.workspace = true
 license = "GPL-3.0-only"
-description = "Chunky-style world pregeneration for moddedMC."
+description = "Native port of Chunky 1.5.66 (Fabric, Minecraft 26.3)."
 publish = false
 
 [lib]

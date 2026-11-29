@@ -98,6 +98,7 @@ pub fn run() {
             devices::device_remove,
             agent::agent,
             console::console_open,
+            console::console_start,
             console::console_send,
             console::console_close,
             runtime::runtime_status,

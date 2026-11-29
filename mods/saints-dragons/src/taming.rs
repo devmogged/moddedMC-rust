@@ -1,4 +1,4 @@
-//! Adult Cindervane interaction, following, and rider movement.
+//! Dragon taming, mounting, following, and rider movement.
 
 use std::{
     collections::HashMap,
@@ -18,6 +18,8 @@ use moddedmc_api::{
 
 use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, STACKS, TAGS, ai::random, appearance};
 
+pub(crate) mod cargo;
+
 pub const RIDE_OR_SIT: u64 = 5;
 pub const FOLLOW: u64 = 6;
 const FOOD_TAG: &str = "saintsdragons:foods/cindervane";
@@ -30,7 +32,50 @@ const REGROWTH_TICKS: u16 = 6000;
 const BRUSH_WEAR: i32 = 256;
 const BRUSH_COOLDOWN: u64 = 10;
 const SADDLE: &str = "minecraft:saddle";
+const CHEST: &str = "minecraft:chest";
 const FEED_COOLDOWN: u64 = 44;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct MountProfile {
+    saddle: bool,
+    seats: usize,
+    flying: bool,
+}
+
+/// The released DragonSaddleCarrier implementations and player passenger limits.
+fn mount_profile(kind: &str) -> Option<MountProfile> {
+    let (saddle, seats, flying) = match kind {
+        "saintsdragons:cindervane" => (true, 2, true),
+        "saintsdragons:atroxiia" | "saintsdragons:stegonaut" => (true, 1, false),
+        "saintsdragons:varasuchus" => (false, 1, false),
+        "saintsdragons:ignivorus"
+        | "saintsdragons:raevyx"
+        | "saintsdragons:volitans"
+        | "saintsdragons:nulljaw" => (false, 1, true),
+        _ => return None,
+    };
+    Some(MountProfile {
+        saddle,
+        seats,
+        flying,
+    })
+}
+
+impl MountProfile {
+    fn owner_can_mount(self, state: Tamed, juvenile: bool) -> bool {
+        !juvenile && (!self.saddle || state.saddle) && state.happiness > 30
+    }
+
+    fn guest_seat(self, passengers: usize, owner_in_first_seat: bool) -> Result<(), &'static str> {
+        if passengers >= self.seats {
+            return Err("Sorry, but the seats are full.");
+        }
+        if self.seats == 1 || !owner_in_first_seat {
+            return Err("The owner needs to mount it first before you can do it.");
+        }
+        Ok(())
+    }
+}
 
 #[derive(Default)]
 struct InteractionTimers {
@@ -40,6 +85,11 @@ struct InteractionTimers {
 
 // Serializes player clicks and keeps the short interaction cooldowns off disk.
 static TIMERS: Mutex<Option<InteractionTimers>> = Mutex::new(None);
+
+pub(crate) fn with_attachment_lock<T>(f: impl FnOnce() -> T) -> T {
+    let _guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
+    f()
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Order {
@@ -53,6 +103,7 @@ struct Tamed {
     owner: [u8; 16],
     order: Order,
     saddle: bool,
+    chest: bool,
     regrowth: u16,
     happiness: u8,
     plucked: bool,
@@ -60,6 +111,10 @@ struct Tamed {
 
 impl Tamed {
     fn decode(bytes: &[u8]) -> Option<Self> {
+        let (bytes, chest) = match bytes {
+            [base @ .., chest @ (0 | 1)] if base.len() == 23 => (base, *chest == 1),
+            _ => (bytes, false),
+        };
         let [1, order, saddle @ (0 | 1), owner @ ..] = bytes else {
             return None;
         };
@@ -88,11 +143,12 @@ impl Tamed {
             plucked,
             order,
             saddle: *saddle == 1,
+            chest: chest && *saddle == 1,
         })
     }
 
-    fn encode(self) -> [u8; 23] {
-        let mut data = [0; 23];
+    fn encode(self) -> [u8; 24] {
+        let mut data = [0; 24];
         data[0] = 1;
         data[1] = match self.order {
             Order::Follow => 0,
@@ -104,12 +160,27 @@ impl Tamed {
         data[19..21].copy_from_slice(&self.regrowth.to_le_bytes());
         data[21] = self.happiness;
         data[22] = u8::from(self.plucked);
+        data[23] = u8::from(self.chest);
         data
     }
 }
 
 fn tamed(mob: Entity<'_>) -> Option<Tamed> {
     Tamed::decode(&MOBS.get()?.state(mob)?)
+}
+
+pub(crate) fn visual_equipment(mob: Entity<'_>) -> u8 {
+    tamed(mob).map_or(0, |state| u8::from(state.saddle) | (u8::from(state.chest) << 1))
+}
+
+pub fn rescue_eligible(mob: Entity<'_>) -> bool {
+    let Some(state) = tamed(mob) else {
+        return false;
+    };
+    let Some(kind) = MOBS.get().and_then(|m| m.kind(mob)) else {
+        return false;
+    };
+    state.order == Order::Wander && (kind != "saintsdragons:cindervane" || state.saddle)
 }
 
 pub fn codex_stats(mob: Entity<'_>) -> Option<([u8; 16], u8)> {
@@ -123,10 +194,23 @@ pub fn happiness(mob: Entity<'_>) -> Option<u8> {
     tamed(mob).map(|state| state.happiness)
 }
 
+/// DragonGroomingComponent.getBrushingProgressPercent.
+pub fn brushing_progress(mob: Entity<'_>) -> Option<u16> {
+    if MOBS.get()?.kind(mob) == Some("saintsdragons:nulljaw") {
+        return None;
+    }
+    let remaining = u32::from(tamed(mob)?.regrowth);
+    let total = u32::from(REGROWTH_TICKS);
+    Some((total.saturating_sub(remaining) * 100 / total) as u16)
+}
+
 /// Change a tamed dragon's happiness within 0..=100 and return the new value.
 pub fn add_happiness(mob: Entity<'_>, delta: i32) -> Option<u8> {
     let _guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
     let mut state = tamed(mob)?;
+    if !crate::config::gameplay("happinessDecayEnabled") {
+        return Some(state.happiness);
+    }
     let next = (i32::from(state.happiness) + delta).clamp(0, 100) as u8;
     if next != state.happiness {
         state.happiness = next;
@@ -141,6 +225,37 @@ pub fn order_name(mob: Entity<'_>) -> &'static str {
         Some(Order::Sit) => "stay",
         _ => "wander",
     }
+}
+
+/// Save the command before the sleep component temporarily orders a tamed dragon to sit.
+pub(crate) fn sleep_lock_command(mob: Entity<'_>, name: &str) -> Option<i32> {
+    let mut state = tamed(mob)?;
+    let snapshot = match state.order {
+        Order::Follow => 0,
+        Order::Sit => 1,
+        Order::Wander => 2,
+    };
+    if !matches!(name, "ignivorus" | "stegonaut") && state.order != Order::Sit {
+        state.order = Order::Sit;
+        MOBS.get()?.set_state(mob, &state.encode());
+    }
+    Some(snapshot)
+}
+
+pub(crate) fn sleep_unlock_command(mob: Entity<'_>, name: &str, snapshot: i32) {
+    if matches!(name, "ignivorus" | "stegonaut") {
+        return;
+    }
+    let (Some(mut state), Some(mobs)) = (tamed(mob), MOBS.get()) else {
+        return;
+    };
+    state.order = match snapshot {
+        0 => Order::Follow,
+        1 => Order::Sit,
+        2 => Order::Wander,
+        _ => return,
+    };
+    mobs.set_state(mob, &state.encode());
 }
 
 pub fn cycle_ivy_order(ivy: Entity<'_>, viewer: Entity<'_>) {
@@ -168,6 +283,7 @@ pub fn inherit_owner(mob: Entity<'_>, owner: [u8; 16]) {
                 owner,
                 order: Order::Follow,
                 saddle: false,
+                chest: false,
                 regrowth: 0,
                 happiness: 100,
                 plucked: false,
@@ -187,6 +303,83 @@ pub fn set_follow(mob: Entity<'_>) {
 
 pub fn owner(mob: Entity<'_>) -> Option<[u8; 16]> {
     tamed(mob).map(|state| state.owner)
+}
+
+/// Owner of a mod companion or a native tameable.
+pub fn companion_owner(entity: Entity<'_>) -> Option<[u8; 16]> {
+    owner(entity).or_else(|| MOBS.get()?.pet_owner(entity))
+}
+
+/// Shared owner and native alliance checks for dragon combat.
+pub fn companion_ally(mob: Entity<'_>, other: Entity<'_>) -> bool {
+    let Some(mobs) = MOBS.get() else { return false };
+    mobs.allied(mob, other)
+        || owner(mob)
+            .is_some_and(|id| mobs.uuid(other) == Some(id) || companion_owner(other) == Some(id))
+}
+
+/// Neutral server anchors from DragonRiderSeatOffsets and Nulljaw.positionRider.
+/// Ordinary Java seats use animated GeckoLib locators only on the client.
+/// The companion samples them from the associated display rig; the server
+/// deliberately retains the released neutral coordinates.
+pub fn configure_seats(mob: Entity<'_>, kind: &str, grabbed: bool) {
+    let Some(mobs) = MOBS.get() else { return };
+    let seat = match kind {
+        "saintsdragons:cindervane" if grabbed => [
+            0.95,
+            mob.body().map_or(0.0, |b| (b.max[1] - b.min[1]) * 0.05),
+            -0.15,
+        ],
+        "saintsdragons:cindervane" => [0.0, 2.0, 1.0],
+        "saintsdragons:raevyx" => [0.0, 3.53, 2.5],
+        "saintsdragons:ignivorus" => [0.0, 5.20, 12.5],
+        "saintsdragons:stegonaut" => [0.0, 1.55, 1.75],
+        "saintsdragons:volitans" => [0.0, 2.40, 2.15],
+        "saintsdragons:varasuchus" => [0.0, 2.78, 3.25],
+        "saintsdragons:atroxiia" => [0.0, 3.80, 0.55],
+        "saintsdragons:nulljaw" => [0.0, -1.65, 0.0],
+        _ => return,
+    };
+    mobs.set_seat_offset(mob, 0, seat);
+    if kind == "saintsdragons:cindervane" {
+        mobs.set_seat_offset(mob, 1, [0.0, 2.0, -0.25]);
+    }
+    let mut candidates = Vec::new();
+    if grabbed {
+        candidates.push([1.8, seat[1] + 0.2, 0.1]);
+    } else if kind == "saintsdragons:ignivorus" {
+        candidates.push([0.0, 0.0, 2.0]);
+    } else if matches!(
+        kind,
+        "saintsdragons:stegonaut" | "saintsdragons:atroxiia" | "saintsdragons:varasuchus"
+    ) {
+        // shortcut: standing passenger width and right-hand priority; engine validates the landing.
+        let radius = mob
+            .body()
+            .map_or(2.0, |b| (b.max[0] - b.min[0] + 0.6) / 2.0);
+        for x in [-radius, radius] {
+            for y in 0..=5 {
+                candidates.push([x, f64::from(y), 0.0]);
+            }
+        }
+    } else {
+        let nulljaw = kind == "saintsdragons:nulljaw";
+        let angles: &[i32] = if nulljaw {
+            &[0, 30, -30, 60, -60, 90, -90, 180]
+        } else {
+            &[0, 30, -30, 60, -60, 90, -90, 150, -150, 180]
+        };
+        for radius in [2.5, 3.5, if nulljaw { 1.75 } else { 1.8 }] {
+            for &angle in angles {
+                let (sin, cos) = f64::from(angle).to_radians().sin_cos();
+                for y in (-5..=1).rev() {
+                    candidates.push([radius * cos, f64::from(y), radius * sin]);
+                }
+            }
+        }
+        candidates.push([0.0, 0.0, 2.0]);
+    }
+    mobs.set_dismount_offsets(mob, &candidates);
 }
 
 pub fn is_tamed(mob: Entity<'_>) -> bool {
@@ -213,7 +406,7 @@ pub fn is_owner(mob: Entity<'_>, entity: Entity<'_>) -> bool {
     tamed(mob).is_some_and(|state| MOBS.get().and_then(|m| m.uuid(entity)) == Some(state.owner))
 }
 
-fn held_item(click: &UseMob<'_>) -> Option<String> {
+pub fn held_item(click: &UseMob<'_>) -> Option<String> {
     let held = click
         .stack
         .read()
@@ -261,6 +454,7 @@ fn apply_creative_meal(click: &UseMob<'_>) -> UseResult {
         owner,
         order: Order::Follow,
         saddle: false,
+        chest: false,
         regrowth: 0,
         happiness: 100,
         plucked: false,
@@ -332,7 +526,9 @@ fn brush(click: &mut UseMob<'_>, golden: bool) -> UseResult {
         return UseResult::Fail;
     };
     let mut next = old;
-    next.happiness = (old.happiness + if golden { 20 } else { 10 }).min(100);
+    if crate::config::gameplay("happinessDecayEnabled") {
+        next.happiness = (old.happiness + if golden { 20 } else { 10 }).min(100);
+    }
     if count > 0 {
         next.regrowth = REGROWTH_TICKS;
         next.plucked = false;
@@ -435,7 +631,9 @@ fn pluck(click: &mut UseMob<'_>) -> UseResult {
     let mut next = old;
     next.regrowth = REGROWTH_TICKS;
     next.plucked = true;
-    next.happiness = old.happiness.saturating_sub(40);
+    if crate::config::gameplay("happinessDecayEnabled") {
+        next.happiness = old.happiness.saturating_sub(40);
+    }
     if !mobs.set_state(mob, &next.encode()) {
         return UseResult::Fail;
     }
@@ -472,7 +670,7 @@ fn pluck(click: &mut UseMob<'_>) -> UseResult {
         effects.play_sound(click.world, view.position, sound, SOUND_NEUTRAL, 1.0, 1.0);
     }
     crate::roost::wake(mob, false, 100);
-    crate::visuals::hurt_reaction(mob, kind);
+    crate::visuals::hurt_reaction(click.world, mob, kind);
     crate::audio::hurt(click.world, mob, kind);
     crate::codex::remember(click.world, mob, None);
     mobs.message(
@@ -524,14 +722,12 @@ pub fn regrow(mob: Entity<'_>) {
 }
 
 pub fn interact(click: &mut UseMob<'_>) -> UseResult {
-    let (Some(player), Some(mob), Some(mobs), Some(ai), Some(entities), Some(tags)) = (
-        click.player,
-        click.mob,
-        MOBS.get(),
-        MOB_AI.get(),
-        ENTITIES.get(),
-        TAGS.get(),
-    ) else {
+    if click.mob.and_then(|mob| MOBS.get()?.kind(mob)) == Some(crate::mossback::KIND) {
+        return crate::mossback::interact(click);
+    }
+    let (Some(player), Some(mob), Some(mobs), Some(tags)) =
+        (click.player, click.mob, MOBS.get(), TAGS.get())
+    else {
         return UseResult::Pass;
     };
     let Some(uuid) = mobs.uuid(player) else {
@@ -543,8 +739,11 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     if mobs.kind(mob) == Some(crate::ivy::KIND) {
         return crate::ivy::use_on_mob(click);
     }
-    crate::advancements::award(player, "encounter_dragon", "encounter_dragon");
     let item = held_item(click).unwrap_or_default();
+    if crate::debug::stick(click, &item) {
+        return UseResult::Success;
+    }
+    crate::advancements::award(player, "encounter_dragon", "encounter_dragon");
     if item == CREATIVE_MEAL {
         return apply_creative_meal(click);
     }
@@ -581,6 +780,9 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     if let Some(result) = crate::baby::interact(click, item) {
         return result;
     }
+    if let Some(result) = attach_equipment(click, item) {
+        return result;
+    }
     if let Some(result) = crate::breed::feed(click, item) {
         return result;
     }
@@ -594,7 +796,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         return result;
     }
     if mobs.kind(mob) != Some(crate::CINDERVANE) {
-        return UseResult::Pass;
+        return mount_interact(click, item);
     }
     let mut lock = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
     let fed = &mut lock.get_or_insert_default().feed;
@@ -613,7 +815,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         if !click.creative {
             click.stack.shrink(1);
         }
-        crate::audio::eat(click.world, mob);
+        crate::audio::eat(click.world, mob, item);
         let hearty = item == HEARTY_MEAL;
         if hearty {
             mob.add_effect("minecraft:regeneration", 200, 1, false, true);
@@ -633,43 +835,58 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
             };
             mobs.message(player, message, true);
         } else {
-            let chance = match item {
-                HEARTY_MEAL => 500_000,
-                "minecraft:chicken" => 333_333,
-                _ => 250_000,
+            let (food, fallback) = match item {
+                HEARTY_MEAL => ("hearty", 50.0),
+                "minecraft:chicken" => ("chicken", 33.3333),
+                _ => ("base", 25.0),
             };
+            let chance =
+                (crate::dragon_config::food_chance("cindervane", food, fallback) * 10_000.0) as u64;
             let success = random(1_000_000) < chance && tame(click.world, mob, uuid);
             feed_particles(click.world, mob, success);
         }
         return UseResult::Success;
     }
 
-    let Some(mut state) = state.filter(|_| click.main_hand) else {
+    drop(lock);
+    mount_interact(click, item)
+}
+
+/// DragonSaddleInteractionHelper and each species' mounting handler.
+fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
+    let (Some(player), Some(mob), Some(mobs), Some(ai), Some(entities)) = (
+        click.player,
+        click.mob,
+        MOBS.get(),
+        MOB_AI.get(),
+        ENTITIES.get(),
+    ) else {
         return UseResult::Pass;
     };
-    let owner = uuid == state.owner;
-    if owner && item == SADDLE && !state.saddle {
-        state.saddle = true;
-        if !mobs.set_state(mob, &state.encode()) {
-            return UseResult::Fail;
-        }
-        if !click.creative {
-            click.stack.shrink(1);
-        }
-        if let (Some(effects), Some(view)) = (EFFECTS.get(), mob.view()) {
-            effects.play_sound(
-                click.world,
-                view.position,
-                "minecraft:entity.horse.saddle",
-                SOUND_NEUTRAL,
-                1.0,
-                1.0,
-            );
-        }
-        return UseResult::Success;
+    let Some(kind) = mobs.kind(mob) else {
+        return UseResult::Pass;
+    };
+    let Some(profile) = mount_profile(kind) else {
+        return UseResult::Pass;
+    };
+    if !click.main_hand || crate::eggs::is_juvenile(mob) {
+        return UseResult::Pass;
+    }
+    let _guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(mut state) = tamed(mob) else {
+        return UseResult::Pass;
+    };
+    let owner = mobs.uuid(player) == Some(state.owner);
+    if !owner && profile.seats == 1 {
+        return UseResult::Pass;
     }
     if click.sneaking {
-        if !owner {
+        if !owner
+            || !matches!(
+                kind,
+                crate::CINDERVANE | crate::wild::VARASUCHUS | "saintsdragons:stegonaut"
+            )
+        {
             return UseResult::Pass;
         }
         let (order, label) = match state.order {
@@ -682,25 +899,81 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
             return UseResult::Fail;
         }
         ai.stop(mob);
-        mobs.message(player, &format!("Cindervane is {label}."), true);
+        if kind == crate::CINDERVANE {
+            mobs.message(player, &format!("Cindervane is {label}."), true);
+        }
         return UseResult::Success;
     }
-    if !state.saddle {
-        mobs.message(player, "Cindervane needs a saddle.", true);
+    if owner && profile.saddle && !state.saddle {
+        let name = crate::binders::saved_name(mob).unwrap_or_else(|| {
+            crate::roster::display(kind.trim_start_matches("saintsdragons:")).to_owned()
+        });
+        mobs.message(
+            player,
+            &format!("{name} won't let you ride without a saddle."),
+            true,
+        );
         return UseResult::Consume;
     }
 
-    let passengers = mobs.passengers(mob);
-    let can_mount = if owner {
-        passengers.is_empty()
-    } else {
-        let [first] = passengers.as_slice() else {
-            return UseResult::Fail;
-        };
-        entities.with_entity(click.world, *first, |rider| mobs.uuid(rider))
+    if player.vehicle() == Some(mob.id()) {
+        return UseResult::Consume;
+    }
+    // Species food handlers run first; an unhandled food is not a mounting click.
+    if TAGS.get().is_some_and(|tags| {
+        tags.contains(
+            "item",
+            &format!(
+                "saintsdragons:foods/{}",
+                kind.trim_start_matches("saintsdragons:")
+            ),
+            item,
+        )
+    }) {
+        return UseResult::Pass;
+    }
+    let mut passengers = mobs.passengers(mob);
+    let owner_in_first_seat = passengers.first().is_some_and(|&first| {
+        entities.with_entity(click.world, first, |rider| mobs.uuid(rider))
             == Some(Some(state.owner))
-    };
-    if !can_mount || !player.start_riding(mob.id(), !owner) {
+    });
+    if owner {
+        if !profile.owner_can_mount(state, false) {
+            if let (Some(effects), Some(view)) = (EFFECTS.get(), mob.view()) {
+                let [x, y, z] = view.position;
+                effects.particles(
+                    click.world,
+                    "minecraft:angry_villager",
+                    [x, y + 2.0, z],
+                    [0.3, 0.2, 0.3],
+                    0.0,
+                    6,
+                );
+            }
+            return UseResult::Consume;
+        }
+        if !passengers.is_empty() {
+            if profile.seats == 1 || owner_in_first_seat {
+                return UseResult::Consume;
+            }
+            // Cindervane's owner can reclaim the controlling seat.
+            entities.with_entity(click.world, passengers[0], |rider| rider.stop_riding());
+            passengers = mobs.passengers(mob);
+            if !passengers.is_empty() {
+                return UseResult::Fail;
+            }
+        }
+    } else {
+        if let Err(message) = profile.guest_seat(passengers.len(), owner_in_first_seat) {
+            mobs.message(player, message, true);
+            return UseResult::Fail;
+        }
+        if !state.saddle {
+            return UseResult::Fail;
+        }
+    }
+    configure_seats(mob, kind, false);
+    if !player.start_riding(mob.id(), !owner) {
         return UseResult::Fail;
     }
     if owner {
@@ -708,10 +981,79 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
             state.order = Order::Follow;
             mobs.set_state(mob, &state.encode());
         }
+        crate::roost::wake(
+            mob,
+            true,
+            if kind == crate::wild::VARASUCHUS {
+                200
+            } else {
+                100
+            },
+        );
         ai.stop(mob);
         ai.set_target(click.world, mob, None);
     }
     UseResult::Success
+}
+
+/// DragonSaddleInteractionHelper.handle: attach equipment on an owned adult.
+/// Cargo and slot removal require the rider inventory action and entity-backed menu.
+fn attach_equipment(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
+    if !click.main_hand || !matches!(item, SADDLE | CHEST) {
+        return None;
+    }
+    let (mob, player, mobs) = (click.mob?, click.player?, MOBS.get()?);
+    if !matches!(
+        mobs.kind(mob)?,
+        crate::CINDERVANE | "saintsdragons:atroxiia" | "saintsdragons:stegonaut"
+    ) || crate::eggs::is_juvenile(mob)
+    {
+        return None;
+    }
+    let _guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut state = tamed(mob)?;
+    if state.owner != mobs.uuid(player)? {
+        return None;
+    }
+    let sound = match item {
+        SADDLE if !state.saddle => {
+            state.saddle = true;
+            "minecraft:entity.horse.saddle"
+        }
+        CHEST if !state.chest => {
+            if !state.saddle {
+                let name = crate::binders::saved_name(mob).unwrap_or_else(|| {
+                    crate::roster::names()
+                        .find(|(id, _)| {
+                            mobs.kind(mob)
+                                .and_then(|kind| kind.strip_prefix("saintsdragons:"))
+                                == Some(*id)
+                        })
+                        .map_or("Dragon", |(_, name)| name)
+                        .to_owned()
+                });
+                mobs.message(
+                    player,
+                    &format!("{name} needs a saddle before you can attach a chest."),
+                    true,
+                );
+                return Some(UseResult::Success);
+            }
+            state.chest = true;
+            "minecraft:entity.donkey.chest"
+        }
+        _ => return None,
+    };
+    if !mobs.set_state(mob, &state.encode()) {
+        return Some(UseResult::Fail);
+    }
+    if !click.creative {
+        click.stack.shrink(1);
+    }
+    if let (Some(effects), Some(view)) = (EFFECTS.get(), mob.view()) {
+        effects.play_sound(click.world, view.position, sound, SOUND_NEUTRAL, 1.0, 1.0);
+    }
+    Some(UseResult::Success)
 }
 
 /// A successful taming feed: owned, sitting, persistent and calm.
@@ -723,6 +1065,7 @@ pub fn tame(world: World<'_>, mob: Entity<'_>, owner: [u8; 16]) -> bool {
         owner,
         order: Order::Sit,
         saddle: false,
+        chest: false,
         regrowth: 0,
         happiness: 100,
         plucked: false,
@@ -745,20 +1088,17 @@ pub fn tame(world: World<'_>, mob: Entity<'_>, owner: [u8; 16]) -> bool {
 }
 
 pub fn feed_particles(world: World<'_>, mob: Entity<'_>, happy: bool) {
-    let (Some(effects), Some(view)) = (EFFECTS.get(), mob.view()) else {
-        return;
-    };
-    // The carrier may not react to the taming status packet.
-    let [x, y, z] = view.position;
-    let particle = if happy {
-        "minecraft:heart"
-    } else {
-        "minecraft:smoke"
-    };
-    effects.particles(world, particle, [x, y + 1.5, z], [0.6, 0.5, 0.6], 0.0, 7);
+    crate::particles::tame(world, mob, happy);
 }
 
 pub fn death(world: World<'_>, mob: Entity<'_>) {
+    crate::combat_nulljaw::death(world, mob);
+    if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some(crate::mossback::KIND)
+        && crate::mossback::baby(mob)
+        && let Ok(loot) = moddedmc_api::mobs::require_loot()
+    {
+        loot.suppress(mob);
+    }
     crate::audio::death(world, mob);
     crate::nucleus::defeated(world, mob);
     crate::codex::remove(world, mob);
@@ -767,13 +1107,19 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
     crate::stun::forget(mob.id());
     crate::breed::forget(mob.id());
     crate::wild::forget(mob.id());
+    crate::family::forget(mob.id());
+    crate::dance::forget(mob.id());
+    crate::cindervane_wild::forget(mob.id());
     crate::roost::forget(mob.id());
+    crate::senses::forget(mob.id());
     crate::hunger::forget(mob.id());
+    crate::hunt::forget(mob.id());
     crate::baby::forget(mob.id());
     crate::combat_volitans::forget(mob.id());
     crate::ivy::forget(mob.id());
+    crate::combat_varasuchus::forget(mob.id());
     crate::visuals::death(world, mob);
-    {
+    let (chest, cargo) = {
         let mut lock = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(timers) = lock.as_mut() {
             timers.feed.remove(&mob.id());
@@ -783,19 +1129,32 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
         else {
             return;
         };
+        let chest = state.chest;
         state.saddle = false;
+        state.chest = false;
         if !mobs.set_state(mob, &state.encode()) {
             return;
         }
-    }
+        (
+            chest,
+            if chest {
+                cargo::take_on_death(mob)
+            } else {
+                Vec::new()
+            },
+        )
+    };
+    cargo::drop_stacks(world, mob, cargo);
     let (Some(stacks), Some(view)) = (STACKS.get(), mob.view()) else {
         return;
     };
-    if let Ok(stack) = fastnbt::to_bytes(&HashMap::from([
-        ("id", Value::String(SADDLE.to_owned())),
-        ("count", Value::Int(1)),
-    ])) {
-        stacks.spawn(world, view.position, [0.0; 3], &stack);
+    for item in [Some(SADDLE), chest.then_some(CHEST)].into_iter().flatten() {
+        if let Ok(stack) = fastnbt::to_bytes(&HashMap::from([
+            ("id", Value::String(item.to_owned())),
+            ("count", Value::Int(1)),
+        ])) {
+            stacks.spawn(world, view.position, [0.0; 3], &stack);
+        }
     }
 }
 
@@ -815,6 +1174,13 @@ pub fn ride_or_sit(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => active,
         goal_phase::START => {
+            if passengers
+                .first()
+                .is_some_and(|&id| !crate::combat::holding(mob, id))
+                && let Some(kind) = mobs.kind(mob)
+            {
+                configure_seats(mob, kind, false);
+            }
             ai.stop(mob);
             ai.set_target(world, mob, None);
             false
@@ -823,8 +1189,16 @@ pub fn ride_or_sit(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             if let Some(&first) = passengers.first() {
                 entities.with_entity(world, first, |rider| {
                     if mobs.uuid(rider) == Some(state.owner) {
-                        ride(mob, rider);
-                    } else {
+                        if mobs.kind(mob) == Some(crate::wild::VARASUCHUS) {
+                            crate::combat_varasuchus::ride(world, mob, rider);
+                        } else if mobs.kind(mob) == Some("saintsdragons:stegonaut") {
+                            crate::combat_stegonaut::ride(mob, rider);
+                        } else if mobs.kind(mob) == Some("saintsdragons:atroxiia") {
+                            crate::combat_atroxiia::ride(world, mob, rider);
+                        } else {
+                            ride(world, mob, rider);
+                        }
+                    } else if mobs.kind(mob) != Some(crate::CINDERVANE) {
                         rider.stop_riding();
                     }
                 });
@@ -835,30 +1209,75 @@ pub fn ride_or_sit(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
-fn ride(mob: Entity<'_>, rider: Entity<'_>) {
+fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let (Some(mobs), Some(view), Some(look), Some(body)) =
         (MOBS.get(), mob.view(), rider.view(), rider.body())
     else {
         return;
     };
+    if crate::combat::flexing(mob) {
+        mob.change(&EntityChange {
+            mask: SET_MOTION,
+            motion: [0.0; 3],
+            ..EntityChange::default()
+        });
+        return;
+    }
     let keys = mobs.player_input(rider).unwrap_or(0);
-    let sprint = keys & PLAYER_INPUT_SPRINT != 0;
-    let jump = keys & PLAYER_INPUT_JUMP != 0;
+    if mobs.kind(mob) == Some("saintsdragons:volitans") {
+        crate::combat_volitans::ride(world, mob, rider, view, look, body.input, keys);
+        return;
+    }
+    let (ascend, mut descend, accelerate, locked) =
+        if mobs.kind(mob) == Some("saintsdragons:raevyx") {
+            crate::combat_raevyx::rider_movement(mob)
+        } else {
+            (false, false, false, false)
+        };
+    if locked {
+        return;
+    }
+    let mut sprint = accelerate || keys & PLAYER_INPUT_SPRINT != 0;
+    let mut jump = ascend || keys & PLAYER_INPUT_JUMP != 0;
+    let mut ground_speed = None;
+    if mobs.kind(mob) == Some("saintsdragons:ignivorus") {
+        let (locked, ascend, down, accelerate, speed) =
+            crate::combat_ignivorus::rider_movement(mob, sprint);
+        if locked {
+            rider.reset_fall_distance();
+            mob.reset_fall_distance();
+            return;
+        }
+        sprint |= accelerate;
+        jump |= ascend;
+        descend = down;
+        ground_speed = Some(speed);
+    }
     let yaw = f64::from(look.yaw).to_radians();
     let strafe = body.input[0] * 0.4;
     let forward = body.input[2];
     // shortcut: stock clients use jump and look pitch for vertical control. The Java release
     // also sends custom descend, dive and flight mode packets.
-    let air = jump || !view.on_ground;
+    let flying = mobs
+        .kind(mob)
+        .and_then(mount_profile)
+        .is_some_and(|profile| profile.flying);
+    let air = flying && (jump || !view.on_ground);
     let speed = match (air, sprint) {
         (true, true) => 0.60 * 4.0,
         (true, false) => 0.60 * 3.0,
-        (false, true) => 0.45,
-        (false, false) => 0.18,
+        (false, true) => ground_speed.unwrap_or(0.45),
+        (false, false) => ground_speed.unwrap_or(0.18),
     };
     let desired_x = (strafe * yaw.cos() - forward * yaw.sin()) * speed;
     let desired_z = (strafe * yaw.sin() + forward * yaw.cos()) * speed;
-    let vertical = if jump {
+    let vertical = if descend && air {
+        if mobs.kind(mob) == Some("saintsdragons:ignivorus") {
+            -0.45
+        } else {
+            -0.85
+        }
+    } else if flying && jump {
         0.45
     } else if air {
         let pitch = f64::from(look.pitch).to_radians();
@@ -950,6 +1369,58 @@ mod tests {
     use super::*;
 
     #[test]
+    fn released_mount_profiles_and_owner_requirements() {
+        for (species, saddle, seats, flying) in [
+            ("cindervane", true, 2, true),
+            ("atroxiia", true, 1, false),
+            ("stegonaut", true, 1, false),
+            ("varasuchus", false, 1, false),
+            ("ignivorus", false, 1, true),
+            ("raevyx", false, 1, true),
+            ("volitans", false, 1, true),
+            ("nulljaw", false, 1, true),
+        ] {
+            let profile = mount_profile(&format!("saintsdragons:{species}")).unwrap();
+            assert_eq!(
+                profile,
+                MountProfile {
+                    saddle,
+                    seats,
+                    flying
+                }
+            );
+            let mut state = Tamed {
+                owner: [0; 16],
+                order: Order::Sit,
+                saddle: false,
+                chest: false,
+                regrowth: 0,
+                happiness: 100,
+                plucked: false,
+            };
+            assert_eq!(profile.owner_can_mount(state, false), !saddle);
+            state.saddle = true;
+            assert!(profile.owner_can_mount(state, false));
+            assert!(!profile.owner_can_mount(state, true));
+            state.happiness = 30;
+            assert!(!profile.owner_can_mount(state, false));
+            state.happiness = 31;
+            assert!(profile.owner_can_mount(state, false));
+        }
+        assert_eq!(mount_profile("saintsdragons:ivy"), None);
+        assert_eq!(mount_profile("saintsdragons:mossback"), None);
+        assert_eq!(mount_profile("saintsdragons:moop"), None);
+        let cindervane = mount_profile(crate::CINDERVANE).unwrap();
+        assert!(cindervane.guest_seat(0, false).is_err());
+        assert!(cindervane.guest_seat(1, false).is_err());
+        assert!(cindervane.guest_seat(1, true).is_ok());
+        assert!(cindervane.guest_seat(2, true).is_err());
+        let stegonaut = mount_profile("saintsdragons:stegonaut").unwrap();
+        assert!(stegonaut.guest_seat(0, false).is_err());
+        assert!(stegonaut.guest_seat(1, true).is_err());
+    }
+
+    #[test]
     fn tame_state_round_trips_and_reads_old_wild_state() {
         assert_eq!(Tamed::decode(b"wild"), None);
         assert_eq!(Tamed::decode(&[]), None);
@@ -964,12 +1435,20 @@ mod tests {
                 owner: [0x5a; 16],
                 order,
                 saddle: true,
+                chest: true,
                 regrowth: REGROWTH_TICKS,
                 happiness: 60,
                 plucked: true,
             };
             let data = state.encode();
             assert_eq!(Tamed::decode(&data), Some(state));
+            assert_eq!(
+                Tamed::decode(&data[..23]),
+                Some(Tamed {
+                    chest: false,
+                    ..state
+                })
+            );
             assert_eq!(Tamed::decode(&data[..18]), None);
         }
     }

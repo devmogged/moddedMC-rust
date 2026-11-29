@@ -1,0 +1,48 @@
+# Rear-only fluid capability on the released grindstone drain; bidirectional pumped XP.
+mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+start
+botstart tester
+wait 3
+cmd tp tester 1029.5 104 1026.5
+wait 5
+cmd fill 1020 100 1020 1033 110 1031 minecraft:air
+cmd fill 1020 99 1020 1033 99 1031 minecraft:stone
+cmd setblock 1023 102 1023 create:creative_motor[facing=east]
+cmd setblock 1024 102 1023 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1025 102 1023 create:large_cogwheel[axis=x,waterlogged=false]
+cmd setblock 1025 103 1024 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1025 104 1024 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1025 104 1025 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1024 104 1026 create_enchantment_industry:grindstone_drain[facing=east]
+cmd setblock 1025 104 1026 create:mechanical_pump[facing=east,waterlogged=false]
+cmd setblock 1026 104 1026 create:fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true,waterlogged=false]
+cmd setblock 1027 104 1026 create:fluid_tank
+wait 1
+cmd data merge block 1024 104 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:60}}}]}
+cmd kinetics 1023 102 1023 64
+wait 5
+cmd fluidpipe 1024 104 1026
+await 5 grindstone_drain.*Tank\(create_enchantment_industry:experience 60/1000 mB\)
+cmd fluidpipe 1027 104 1026
+await 5 Tank\(empty 0/8000 mB\)
+cmd setblock 1024 104 1026 create_enchantment_industry:grindstone_drain[facing=west]
+wait 1
+await-cmd 12 Tank\(create_enchantment_industry:experience 60/8000 mB\) && fluidpipe 1027 104 1026
+cmd fluidpipe 1024 104 1026
+await 5 grindstone_drain.*Tank\(empty 0/1000 mB\)
+bot quit
+stop
+start
+botstart tester
+wait 4
+cmd tp tester 1029.5 104 1026.5
+wait 3
+cmd fluidpipe 1027 104 1026
+await 5 Tank\(create_enchantment_industry:experience 60/8000 mB\)
+cmd setblock 1025 104 1026 create:mechanical_pump[facing=west,waterlogged=false]
+await-cmd 12 grindstone_drain.*Tank\(create_enchantment_industry:experience 60/1000 mB\) && fluidpipe 1024 104 1026
+cmd fluidpipe 1027 104 1026
+await 5 Tank\(empty 0/8000 mB\)
+reject (?i)panicked|trapped|failed to register|dependencies missing
+bot quit
+stop

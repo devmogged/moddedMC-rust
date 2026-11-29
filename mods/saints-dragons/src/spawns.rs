@@ -9,9 +9,39 @@ use moddedmc_api::{
     mobs::{Mobs, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
 };
 
-use crate::{ENTITIES, MOBS, taming};
+use crate::{CONTENT, ENTITIES, MOBS, TAGS, taming};
 
 const SPAWNS: &[Spawn<'static>] = &[
+    Spawn {
+        kind: "saintsdragons:raevyx",
+        biomes: "#saintsdragons:has_raevyx",
+        category: SpawnCategory::Creature,
+        weight: 6,
+        min_count: 1,
+        max_count: 2,
+        location: SpawnLocation::OnGround,
+        carrier_rules: false,
+    },
+    Spawn {
+        kind: "saintsdragons:stegonaut",
+        biomes: "#saintsdragons:has_stegonaut",
+        category: SpawnCategory::Creature,
+        weight: 7,
+        min_count: 1,
+        max_count: 4,
+        location: SpawnLocation::Unrestricted,
+        carrier_rules: false,
+    },
+    Spawn {
+        kind: "saintsdragons:volitans",
+        biomes: "#saintsdragons:has_volitans_fallback",
+        category: SpawnCategory::Creature,
+        weight: 6,
+        min_count: 1,
+        max_count: 1,
+        location: SpawnLocation::OnGround,
+        carrier_rules: false,
+    },
     Spawn {
         kind: "saintsdragons:cindervane",
         biomes: "#saintsdragons:has_cindervane",
@@ -32,8 +62,7 @@ const SPAWNS: &[Spawn<'static>] = &[
         location: SpawnLocation::OnGround,
         carrier_rules: false,
     },
-    // `Nulljaw.canSpawnHere`: the darkness and difficulty checks are the spider carrier's
-    // monster rules.
+    // `Nulljaw.canSpawnHere`: monster darkness without the spider's additional floor rule.
     Spawn {
         kind: "saintsdragons:nulljaw",
         biomes: "#saintsdragons:has_nulljaw",
@@ -42,10 +71,9 @@ const SPAWNS: &[Spawn<'static>] = &[
         min_count: 4,
         max_count: 4,
         location: SpawnLocation::Unrestricted,
-        carrier_rules: true,
+        carrier_rules: false,
     },
-    // `Moop.canSpawnHere` and `Mossback.canSpawnHere` are vanilla's water animal and animal
-    // rules, the cod and wolf carriers' own.
+    // Moop uses vanilla's surface water animal rule, shared with cod.
     Spawn {
         kind: "saintsdragons:moop",
         biomes: "#saintsdragons:has_moop",
@@ -64,7 +92,7 @@ const SPAWNS: &[Spawn<'static>] = &[
         min_count: 1,
         max_count: 2,
         location: SpawnLocation::OnGround,
-        carrier_rules: true,
+        carrier_rules: false,
     },
 ];
 
@@ -90,11 +118,33 @@ const CINDERVANE_SAME_SPECIES_RADIUS: f64 = 64.0;
 const CINDERVANE_ANY_DRAGON_RADIUS: f64 = 128.0;
 const CINDERVANE_SAME_SPECIES_LIMIT: usize = 2;
 const CINDERVANE_TOTAL_DRAGON_LIMIT: usize = 4;
+const NATURAL_SPAWN_NULLJAW_RADIUS: f64 = 96.0;
+const MAX_NEARBY_WILD_NULLJAWS: usize = 4;
 const UP: u8 = 1;
 
 pub fn register(registry: &mut Registry<'_>, mobs: Mobs) -> Result<(), RegistrationError> {
     for spawn in SPAWNS {
-        mobs.add_spawn(registry, spawn, check)?;
+        if matches!(
+            spawn.kind,
+            "saintsdragons:raevyx" | "saintsdragons:stegonaut" | "saintsdragons:volitans"
+        ) && crate::config::custom_spawning(spawn.kind)
+        {
+            continue;
+        }
+        if let Some((weight, min_count, max_count)) = crate::config::spawn_settings(
+            spawn.kind,
+            spawn.weight,
+            spawn.min_count,
+            spawn.max_count,
+        ) {
+            let configured = Spawn {
+                weight,
+                min_count,
+                max_count,
+                ..*spawn
+            };
+            mobs.add_spawn(registry, &configured, check)?;
+        }
     }
     Ok(())
 }
@@ -107,19 +157,39 @@ fn check(world: World<'_>, spawn: &SpawnCheck<'_>) -> bool {
                 && dry_ground(world, spawn.position)
                 && natural_density(world, spawn)
         }
-        "saintsdragons:atroxiia" => {
+        "saintsdragons:atroxiia" | "saintsdragons:raevyx" | "saintsdragons:stegonaut" => {
             dry_ground(world, spawn.position) && natural_density(world, spawn)
+        }
+        "saintsdragons:volitans" => {
+            let below = down(spawn.position);
+            dry(world, spawn.position) && dry(world, below) && world.face_sturdy(below, UP)
         }
         "saintsdragons:nulljaw" => {
             let above = up(spawn.position);
             spawn.biome == "minecraft:end_barrens"
+                && world.monster_spawn_dark(spawn.position) == Some(true)
                 && dry(world, spawn.position)
                 && dry(world, above)
                 && open(world, spawn.position)
                 && open(world, above)
+                && nulljaw_local_spawn_cap(&dragons_near(
+                    world,
+                    spawn.position,
+                    NATURAL_SPAWN_NULLJAW_RADIUS,
+                ))
         }
+        "saintsdragons:mossback" => mossback_ground(world, spawn.position),
         _ => true,
     }
+}
+
+/// Nulljaw's release allows a candidate when at most four wild Nulljaws are nearby.
+fn nulljaw_local_spawn_cap(nearby: &[(&str, bool)]) -> bool {
+    nearby
+        .iter()
+        .filter(|(kind, tamed)| *kind == "saintsdragons:nulljaw" && !tamed)
+        .count()
+        <= MAX_NEARBY_WILD_NULLJAWS
 }
 
 fn up(pos: Pos) -> Pos {
@@ -134,6 +204,20 @@ fn down(pos: Pos) -> Pos {
         y: pos.y - 1,
         ..pos
     }
+}
+
+/// `Animal.checkAnimalSpawnRules`, rather than the wolf's species-specific substrate.
+fn mossback_ground(world: World<'_>, pos: Pos) -> bool {
+    let (Some(content), Some(tags)) = (CONTENT.get(), TAGS.get()) else {
+        return false;
+    };
+    let mut state = [0];
+    world.read(&[down(pos)], &mut state)
+        && content.describe_state(state[0]).is_some_and(|state| {
+            let id = state.split('[').next().unwrap_or(&state);
+            tags.contains("block", "minecraft:animals_spawnable_on", id)
+        })
+        && world.raw_brightness(pos, 0).is_some_and(|light| light > 8)
 }
 
 fn dry(world: World<'_>, pos: Pos) -> bool {
@@ -181,41 +265,34 @@ pub fn density(world: World<'_>, kind: &str, pos: Pos) -> bool {
             TOTAL_DRAGON_LIMIT,
         )
     };
-    let center = [pos.x, pos.y, pos.z].map(|c| f64::from(c) + 0.5);
-    let all = dragons_near(world, pos, same_radius.max(any_radius));
-    let within = |p: [f64; 3], radius: f64| (0..3).all(|i| (p[i] - center[i]).abs() <= radius);
     // Java counts tamed ones of the same species too, except for Cindervane.
-    let same = all
+    let same = dragons_near(world, pos, same_radius)
         .iter()
-        .filter(|(k, tamed, p)| *k == kind && within(*p, same_radius) && !(cindervane && *tamed))
+        .filter(|(k, tamed)| *k == kind && !(cindervane && *tamed))
         .count();
     if same >= same_limit {
         return false;
     }
-    let wild = all
+    let wild = dragons_near(world, pos, any_radius)
         .iter()
-        .filter(|(_, tamed, p)| !tamed && within(*p, any_radius))
+        .filter(|(_, tamed)| !tamed)
         .count();
     wild < total_limit
 }
 
-/// (kind, tamed, position) of every live dragon in the cube of `radius` around the block's
-/// center.
-pub fn dragons_near(
-    world: World<'_>,
-    pos: Pos,
-    radius: f64,
-) -> Vec<(&'static str, bool, [f64; 3])> {
+/// (kind, tamed) of every live dragon intersecting the cube around the block's center.
+pub fn dragons_near(world: World<'_>, pos: Pos, radius: f64) -> Vec<(&'static str, bool)> {
     let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
         return Vec::new();
     };
     let center = [pos.x, pos.y, pos.z].map(|c| f64::from(c) + 0.5);
     entities
-        .entities_in(
+        .entities_matching(
             world,
             center.map(|c| c - radius),
             center.map(|c| c + radius),
             -1,
+            0,
         )
         .into_iter()
         .filter_map(|id| {
@@ -224,8 +301,24 @@ pub fn dragons_near(
                 if e.flags() & ENTITY_ALIVE == 0 {
                     return None;
                 }
-                Some((kind, taming::is_tamed(e), e.view()?.position))
+                Some((kind, taming::is_tamed(e)))
             })?
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nulljaw_cap_counts_only_wild_nulljaws_and_is_inclusive() {
+        let wild = ("saintsdragons:nulljaw", false);
+        let mut nearby = vec![wild; 4];
+        nearby.push(("saintsdragons:nulljaw", true));
+        nearby.push(("saintsdragons:atroxiia", false));
+        assert!(nulljaw_local_spawn_cap(&nearby));
+        nearby.push(wild);
+        assert!(!nulljaw_local_spawn_cap(&nearby));
+    }
 }

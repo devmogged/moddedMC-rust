@@ -1,11 +1,18 @@
 //! `moddedmc:interaction`: item uses on blocks.
 
-use std::{cell::Cell, ptr, sync::Arc};
+use std::{
+    cell::Cell,
+    ptr,
+    sync::{Arc, Mutex},
+};
 
 use moddedmc_api::abi::{self, Str};
 use pumpkin_core::{
     block::registry::BlockActionResult,
-    entity::{EntityBase, player::Player},
+    entity::{
+        EntityBase,
+        player::{Player, install_brewed_potion_hook},
+    },
     item::{ContentItemUse, ItemBehaviour, registry::install_content_behaviour},
     server::Server,
     world::World,
@@ -53,12 +60,63 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     add_exhaustion,
     player_sneaking,
     stack_set_lodestone,
+    on_brewed_potion,
+    on_pre_use_on_block: crate::content::on_pre_use_on_block,
 };
 
-pub static PLAYER_STACK_DATA: abi::PlayerStackDataV1 = abi::PlayerStackDataV1 {
-    size: size_of::<abi::PlayerStackDataV1>(),
-    compare: compare_player_stack_data,
-    compare_lodestone: compare_player_lodestone,
+static BREWED_POTION_CALLBACKS: Mutex<Vec<abi::BrewedPotionFn>> = Mutex::new(Vec::new());
+
+unsafe extern "C" fn on_brewed_potion(reg: abi::Reg, callback: abi::BrewedPotionFn) -> i32 {
+    // SAFETY: reg is the active mod registration.
+    let slot = &mut unsafe { crate::native::staging(reg) }.brewed_potion;
+    if slot.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    abi::code::OK
+}
+
+pub fn register_brewed_potion(callback: Option<abi::BrewedPotionFn>) {
+    let Some(callback) = callback else { return };
+    let mut callbacks = crate::lock(&BREWED_POTION_CALLBACKS);
+    if callbacks.is_empty() && !install_brewed_potion_hook(dispatch_brewed_potion) {
+        tracing::error!("moddedmc: brewed potion hook is already installed");
+        return;
+    }
+    callbacks.push(callback);
+}
+
+fn dispatch_brewed_potion(player: &Player, stack: &ItemStack) {
+    let callbacks = crate::lock(&BREWED_POTION_CALLBACKS).clone();
+    let Some(saved) = stack
+        .to_nbt()
+        .map(|nbt| pumpkin_nbt::Nbt::from(nbt).write())
+    else {
+        return;
+    };
+    let item = stack.item.identifier();
+    let world = player.world();
+    let player: &dyn EntityBase = player;
+    for callback in callbacks {
+        // SAFETY: the world, player and slices are borrowed for the synchronous callback.
+        unsafe {
+            callback(
+                Arc::as_ptr(&world).cast(),
+                (&raw const player).cast(),
+                Str::new(item.as_bytes()),
+                Str::new(&saved),
+            );
+        }
+    }
+}
+
+pub static PLAYER_STACK_DATA: abi::PlayerStackDataV2 = abi::PlayerStackDataV2 {
+    base: abi::PlayerStackDataV1 {
+        size: size_of::<abi::PlayerStackDataV2>(),
+        compare: compare_player_stack_data,
+        compare_lodestone: compare_player_lodestone,
+    },
+    compare_lodestone_debit: compare_player_lodestone_debit,
 };
 
 unsafe extern "C" fn compare_player_stack_data(
@@ -69,7 +127,7 @@ unsafe extern "C" fn compare_player_stack_data(
     replace: bool,
 ) -> bool {
     // SAFETY: forwarding the borrowed ABI arguments.
-    unsafe { compare_player_stack_inner(player, item, expected, replacement, replace, None) }
+    unsafe { compare_player_stack_inner(player, item, expected, replacement, replace, None, 0) }
 }
 
 unsafe extern "C" fn compare_player_lodestone(
@@ -80,6 +138,21 @@ unsafe extern "C" fn compare_player_lodestone(
     dimension: Str,
     pos: abi::Pos,
 ) -> bool {
+    // SAFETY: forwarding the borrowed ABI arguments.
+    unsafe {
+        compare_player_lodestone_debit(player, item, expected, replacement, dimension, pos, 0)
+    }
+}
+
+unsafe extern "C" fn compare_player_lodestone_debit(
+    player: abi::PlayerRef,
+    item: Str,
+    expected: Str,
+    replacement: Str,
+    dimension: Str,
+    pos: abi::Pos,
+    levels: u8,
+) -> bool {
     if dimension.len > 256 {
         return false;
     }
@@ -88,7 +161,26 @@ unsafe extern "C" fn compare_player_lodestone(
         return false;
     };
     // SAFETY: forwarding the borrowed ABI arguments.
-    unsafe { compare_player_stack_inner(player, item, expected, replacement, true, Some(tracker)) }
+    unsafe {
+        compare_player_stack_inner(
+            player,
+            item,
+            expected,
+            replacement,
+            true,
+            Some(tracker),
+            levels,
+        )
+    }
+}
+
+/// A poisoned lock still yields its guard; only contention fails.
+fn try_guard<G>(result: Result<G, std::sync::TryLockError<G>>) -> Option<G> {
+    match result {
+        Ok(guard) => Some(guard),
+        Err(std::sync::TryLockError::Poisoned(error)) => Some(error.into_inner()),
+        Err(std::sync::TryLockError::WouldBlock) => None,
+    }
 }
 
 fn lodestone_tracker(dimension: &str, pos: abi::Pos) -> Option<LodestoneTrackerImpl> {
@@ -129,6 +221,7 @@ unsafe fn compare_player_stack_inner(
     replacement: Str,
     replace: bool,
     tracker: Option<LodestoneTrackerImpl>,
+    levels: u8,
 ) -> bool {
     if expected.len == 0
         || expected.len > abi::MAX_STACK_DATA
@@ -159,61 +252,82 @@ unsafe fn compare_player_stack_inner(
                             .all(|(a, b)| a.cast_unsigned() == *b)
                 })
     };
-    let inventory = player.inventory();
-    // Same lock order as PlayerInventory::swap_item.
-    let mut equipment = crate::lock(&inventory.entity_equipment);
-    let mut main = crate::write(&inventory.main_inventory);
-    let offslot = inventory.equipment_slots.get(&40);
-    let mut offhand = offslot.map(|slot| equipment.get(slot));
-    let mut indices = main
-        .iter()
-        .enumerate()
-        .filter_map(|(i, s)| matches(s).then_some(i));
-    let first = indices.next();
-    if indices.next().is_some() {
-        return false;
-    }
-    let off_matches = offhand.as_ref().is_some_and(matches);
-    let slot = match (first, off_matches) {
-        (Some(i), false) => i,
-        (None, true) => 40,
-        _ => return false,
-    };
-    if !replace {
-        return true;
-    }
-    let stack = if slot == 40 {
-        let Some(stack) = offhand.as_mut() else {
-            return false;
-        };
-        stack
+    let cost = if replace && !player.is_creative() {
+        i32::from(levels)
     } else {
-        &mut main[slot]
+        0
     };
-    // SAFETY: exclusive stack borrow and replacement data are live.
-    if !unsafe {
-        set_stack_data(
-            ptr::from_mut(stack).cast(),
-            replacement.ptr,
-            replacement.len,
-        )
-    } {
-        return false;
-    }
-    if let Some(tracker) = tracker {
-        update_lodestone_tracker(stack, tracker);
-    }
-    let updated = stack.clone();
-    if slot == 40 {
-        let Some(offslot) = offslot else {
-            return false;
+    // Some(None): matched without replacing. Some(Some(..)): replaced this slot.
+    let commit = |wait: bool| -> Option<Option<(usize, ItemStack)>> {
+        let inventory = player.inventory();
+        // Same lock order as PlayerInventory::swap_item. While paying, never wait: an
+        // enchanting or anvil menu may hold these while it takes levels.
+        let mut equipment = if wait {
+            crate::lock(&inventory.entity_equipment)
+        } else {
+            try_guard(inventory.entity_equipment.try_lock())?
         };
-        equipment.put(offslot, updated.clone());
+        let mut main = if wait {
+            crate::write(&inventory.main_inventory)
+        } else {
+            try_guard(inventory.main_inventory.try_write())?
+        };
+        let offslot = inventory.equipment_slots.get(&40);
+        let mut offhand = offslot.map(|slot| equipment.get(slot));
+        let mut indices = main
+            .iter()
+            .enumerate()
+            .filter_map(|(i, s)| matches(s).then_some(i));
+        let first = indices.next();
+        if indices.next().is_some() {
+            return None;
+        }
+        let off_matches = offhand.as_ref().is_some_and(matches);
+        let slot = match (first, off_matches) {
+            (Some(i), false) => i,
+            (None, true) => 40,
+            _ => return None,
+        };
+        if !replace {
+            return Some(None);
+        }
+        let stack = if slot == 40 {
+            offhand.as_mut()?
+        } else {
+            &mut main[slot]
+        };
+        // SAFETY: exclusive stack borrow and replacement data are live.
+        if !unsafe {
+            set_stack_data(
+                ptr::from_mut(stack).cast(),
+                replacement.ptr,
+                replacement.len,
+            )
+        } {
+            return None;
+        }
+        if let Some(tracker) = tracker {
+            update_lodestone_tracker(stack, tracker);
+        }
+        let updated = stack.clone();
+        if slot == 40 {
+            equipment.put(offslot?, updated.clone());
+        }
+        Some(Some((slot, updated)))
+    };
+    let committed = if cost == 0 {
+        commit(true)
+    } else {
+        player.try_with_experience_debit(cost, || commit(false))
+    };
+    match committed {
+        None => false,
+        Some(None) => true,
+        Some(Some((slot, updated))) => {
+            player.sync_hand_slot(slot, updated);
+            true
+        }
     }
-    drop(main);
-    drop(equipment);
-    player.sync_hand_slot(slot, updated);
-    true
 }
 
 unsafe extern "C" fn add_exhaustion(raw: abi::EntityRef, amount: f32) {
@@ -399,6 +513,25 @@ impl ItemBehaviour for ItemUse {
         true
     }
 
+    fn pre_use_on_block(
+        &self,
+        item: &mut ItemStack,
+        player: &Player,
+        location: BlockPos,
+        face: BlockDirection,
+        cursor_pos: Vector3<f32>,
+    ) -> BlockActionResult {
+        let callback = crate::content::pre_use_on_block_callback(item.item.id);
+        dispatch_use_on_block(
+            item,
+            player,
+            location,
+            face,
+            cursor_pos,
+            callback.into_iter(),
+        )
+    }
+
     fn use_on_block(
         &self,
         item: &mut ItemStack,
@@ -409,46 +542,8 @@ impl ItemBehaviour for ItemUse {
         _block: &Block,
         _server: &Server,
     ) -> BlockActionResult {
-        let mut callbacks = use_on_block_callbacks(item.item.id).peekable();
-        if callbacks.peek().is_none() {
-            return BlockActionResult::Pass;
-        }
-        let world = player.world();
-        let id = item.item.registry_key;
-        let context = abi::UseOnBlock {
-            item: Str::new(id.as_bytes()),
-            position: abi::Pos {
-                x: location.0.x,
-                y: location.0.y,
-                z: location.0.z,
-            },
-            face: face.to_index(),
-            hit: [cursor_pos.x, cursor_pos.y, cursor_pos.z],
-            sneaking: player
-                .get_entity()
-                .sneaking
-                .load(std::sync::atomic::Ordering::Relaxed),
-            creative: player.is_creative(),
-        };
-        let entity: &dyn EntityBase = player;
-        for callback in callbacks {
-            // SAFETY: the world, player, stack and context outlive this synchronous callback.
-            let result = unsafe {
-                callback(
-                    ptr::from_ref(world.as_ref()).cast(),
-                    ptr::from_ref(&entity).cast(),
-                    ptr::from_mut(item).cast(),
-                    &raw const context,
-                )
-            };
-            match result {
-                abi::USE_SUCCESS => return BlockActionResult::Success,
-                abi::USE_CONSUME => return BlockActionResult::Consume,
-                abi::USE_FAIL => return BlockActionResult::Fail,
-                _ => {}
-            }
-        }
-        BlockActionResult::Pass
+        let callbacks = use_on_block_callbacks(item.item.id);
+        dispatch_use_on_block(item, player, location, face, cursor_pos, callbacks)
     }
 
     fn modify_melee_damage(
@@ -462,9 +557,69 @@ impl ItemBehaviour for ItemUse {
         crate::equipment::weapon_hit(item.registry_key, attacker, target, damage)
     }
 
+    fn on_successful_melee_hit(
+        &self,
+        item: &Item,
+        attacker: &Player,
+        target: &dyn EntityBase,
+        damage: f32,
+    ) {
+        crate::equipment::successful_weapon_hit(item.registry_key, attacker, target, damage);
+    }
+
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
+}
+
+fn dispatch_use_on_block(
+    item: &mut ItemStack,
+    player: &Player,
+    location: BlockPos,
+    face: BlockDirection,
+    cursor_pos: Vector3<f32>,
+    callbacks: impl Iterator<Item = abi::UseOnBlockFn>,
+) -> BlockActionResult {
+    let mut callbacks = callbacks.peekable();
+    if callbacks.peek().is_none() {
+        return BlockActionResult::Pass;
+    }
+    let world = player.world();
+    let id = item.item.registry_key;
+    let context = abi::UseOnBlock {
+        item: Str::new(id.as_bytes()),
+        position: abi::Pos {
+            x: location.0.x,
+            y: location.0.y,
+            z: location.0.z,
+        },
+        face: face.to_index(),
+        hit: [cursor_pos.x, cursor_pos.y, cursor_pos.z],
+        sneaking: player
+            .get_entity()
+            .sneaking
+            .load(std::sync::atomic::Ordering::Relaxed),
+        creative: player.is_creative(),
+    };
+    let entity: &dyn EntityBase = player;
+    for callback in callbacks {
+        // SAFETY: the world, player, stack and context outlive this synchronous callback.
+        let result = unsafe {
+            callback(
+                ptr::from_ref(world.as_ref()).cast(),
+                ptr::from_ref(&entity).cast(),
+                ptr::from_mut(item).cast(),
+                &raw const context,
+            )
+        };
+        match result {
+            abi::USE_SUCCESS => return BlockActionResult::Success,
+            abi::USE_CONSUME => return BlockActionResult::Consume,
+            abi::USE_FAIL => return BlockActionResult::Fail,
+            _ => {}
+        }
+    }
+    BlockActionResult::Pass
 }
 
 fn content_melee_damage(item: &Item, target: &dyn EntityBase, damage: f32) -> f32 {

@@ -1,18 +1,22 @@
 //! Create 6.0.10's Contraption.searchMovedStructure and StructureTransform.
 
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
+    hash::{BuildHasher, RandomState},
+};
 
 use fastnbt::{IntArray, Value};
 use moddedmc_api::{
     Pos,
     content::{self, BlockUpdate, Content, UNLOADED_STATE, World},
+    effects::SOUND_BLOCKS,
     stacks::ItemDisplay,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AXES, BLOCK_DISPLAYS, BRASS_ENCASED_SHAFT, CONTENT, DIRECTIONS, DISPLAYS, ENCASED_SHAFT, SHAFT,
-    STACKS, TAGS, WorldLevel,
+    AXES, BLOCK_DISPLAYS, BRASS_ENCASED_SHAFT, CONTENT, DIRECTIONS, DISPLAYS, EFFECTS,
+    ENCASED_SHAFT, SHAFT, STACKS, TAGS, WorldLevel,
     belt::BELT,
     belt_inventory::{self, BeltInventory, Chain},
     belt_movement::can_transport_objects,
@@ -20,11 +24,15 @@ use crate::{
     collider::{Collider, Frame},
     decor,
     display_model::ModelDisplay,
+    door_control::DoorControl,
     drill::{self, BlockBreakingMovementBehaviour},
+    fluids::{mounted_tank, tank_runtime},
     glue::{self, GlueBox, GlueScan},
     harvester,
     kinetics::{FACES, Kind, Kinetics, Part, face_axis, offset, packed, positive},
-    plough, saw, seat, states, sticker,
+    plough, saw, seat, sliding_door,
+    sliding_door_visual::{DoorPose, DoorVisual},
+    states, sticker, train_trapdoor,
     trains::{bogey, controls},
 };
 
@@ -173,6 +181,9 @@ impl BlockMovementChecks {
             || decor::is_palette_partial(&entry.name)
             || entry.is_vanilla_wall()
             || entry.is_pane_or_bars()
+            || train_trapdoor::is_trapdoor(&entry.name)
+            || sliding_door::is_door(&entry.name)
+            || entry.is_mounted_chest()
             || matches!(
                 entry.name.as_str(),
                 BELT | sticker::ID
@@ -182,6 +193,7 @@ impl BlockMovementChecks {
                     | harvester::ID
                     | plough::ID
                     | controls::ID
+                    | tank_runtime::ID
             )
         {
             return Some(BlockMovement::Movable(entry));
@@ -238,6 +250,10 @@ impl BlockMovementChecks {
     ) -> Option<Vec<Pos>> {
         let mut attached = chassis::attachments(world, self, pos, entry, forced)?;
         attached.extend(sticker::attachment(entry, pos));
+        attached.extend(entry.connected_chest(pos));
+        if entry.name == tank_runtime::ID {
+            attached.extend(mounted_tank::attachments(world, pos)?);
+        }
         if let Some(axis) = entry.bogey_axis() {
             attached.extend(
                 FACES
@@ -364,7 +380,7 @@ impl Blocks {
         };
         for merge in [true, false] {
             for block in &mut self.block_list {
-                if self.palette[block.palette_index()].name != "minecraft:chest" {
+                if !self.palette[block.palette_index()].is_mounted_chest() {
                     continue;
                 }
                 let Some(nbt) = &mut block.nbt else { continue };
@@ -454,8 +470,12 @@ impl Blocks {
                 z: pos.z - anchor.z,
             };
             let entry = other.palette[block.palette_index()].clone();
+            let tank = entry.name == tank_runtime::ID;
             let inserted = self.push(local, entry, &mut palette);
             inserted.nbt.clone_from(&block.nbt);
+            if tank && let Some(tag) = &mut inserted.nbt {
+                mounted_tank::shift_controller(tag, [-origin.x, -origin.y, -origin.z]);
+            }
             inserted.shapes.clone_from(&block.shapes);
         }
     }
@@ -470,6 +490,111 @@ impl Blocks {
                 .iter()
                 .map(move |shape| shape.translate(local))
         })
+    }
+
+    fn first_hit(&self, from: [f64; 3], to: [f64; 3]) -> Option<usize> {
+        self.block_list
+            .iter()
+            .enumerate()
+            .flat_map(|(index, block)| {
+                let local = block.local_pos().map(f64::from);
+                block
+                    .shapes
+                    .as_deref()
+                    .unwrap_or(&[Collider::BLOCK])
+                    .iter()
+                    .filter_map(move |shape| Some((index, shape.translate(local).clip(from, to)?)))
+            })
+            .min_by(|(_, left), (_, right)| left.total_cmp(right))
+            .map(|(index, _)| index)
+    }
+
+    fn toggle_trapdoor(&mut self, index: usize) -> Option<(u32, bool)> {
+        let block = self.block_list.get_mut(index)?;
+        let previous = block.palette_index();
+        let (toggled, shape, open) = train_trapdoor::toggle(self.palette.get(previous)?)?;
+        let state = toggled.state()?;
+        self.set_palette_and_collider(index, toggled, shape);
+        Some((state, open))
+    }
+
+    fn set_palette_and_collider(&mut self, index: usize, entry: PaletteEntry, shape: Collider) {
+        let block = &mut self.block_list[index];
+        let state_index = self
+            .palette
+            .iter()
+            .position(|existing| *existing == entry)
+            .unwrap_or_else(|| {
+                let next = self.palette.len();
+                self.palette.push(entry);
+                next
+            });
+        block.state = state_index as i32;
+        block.shapes = Some(vec![shape]);
+    }
+
+    fn toggle_sliding_door(&mut self, index: usize) -> Option<(Vec<(usize, u32)>, bool)> {
+        let block = self.block_list.get(index)?;
+        let entry = &self.palette[block.palette_index()];
+        if !sliding_door::is_door(&entry.name) {
+            return None;
+        }
+        let [x, y, z] = block.local_pos();
+        let pos = Pos { x, y, z };
+        let open = !sliding_door::is_open(entry)?;
+        let index_at = |pos: Pos| {
+            self.block_list
+                .iter()
+                .position(|b| b.local_pos() == [pos.x, pos.y, pos.z])
+        };
+        let mut update = vec![(index, pos)];
+        if let Some(pair_pos) = sliding_door::pair_position(entry, pos)
+            && let Some(pair) = index_at(pair_pos)
+            && sliding_door::is_pair(entry, &self.palette[self.block_list[pair].palette_index()])
+        {
+            update.push((pair, pair_pos));
+        }
+        for (index, pos) in update.clone() {
+            let entry = &self.palette[self.block_list[index].palette_index()];
+            let Some(other_pos) = sliding_door::counterpart(entry, pos) else {
+                continue;
+            };
+            if let Some(other) = index_at(other_pos)
+                && self.palette[self.block_list[other].palette_index()].name == entry.name
+            {
+                update.push((other, other_pos));
+            }
+        }
+        let indices = update.into_iter().map(|(index, _)| index);
+        Some((self.set_door_open(indices, open)?, open))
+    }
+
+    fn set_door_open(
+        &mut self,
+        indices: impl Iterator<Item = usize>,
+        open: bool,
+    ) -> Option<Vec<(usize, u32)>> {
+        let updates = indices
+            .map(|index| {
+                let mut entry = self.palette[self.block_list[index].palette_index()].clone();
+                sliding_door::set_moving_state(&mut entry, open);
+                Some((
+                    index,
+                    sliding_door::display_state(&entry)?,
+                    sliding_door::collider(&entry)?,
+                    entry,
+                ))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(
+            updates
+                .into_iter()
+                .map(|(index, state, shape, entry)| {
+                    self.set_palette_and_collider(index, entry, shape);
+                    (index, state)
+                })
+                .collect(),
+        )
     }
 
     pub fn positions(&self, anchor: Pos) -> impl Iterator<Item = Pos> + Clone {
@@ -544,9 +669,18 @@ impl Blocks {
         anchor: Pos,
         kinetics: &Kinetics,
     ) -> Option<()> {
-        for block in &mut self.block_list {
+        let mut moving_doors = Vec::new();
+        for (index, block) in self.block_list.iter_mut().enumerate() {
             let entry = &self.palette[block.palette_index()];
             let position = offset(anchor, block.local_pos());
+            if sliding_door::is_door(&entry.name) {
+                let mut moving = entry.clone();
+                let open = sliding_door::is_open(entry)?;
+                sliding_door::set_moving_state(&mut moving, open);
+                let shape = sliding_door::collider(&moving)?;
+                moving_doors.push((index, moving, shape));
+                continue;
+            }
             let shapes: Vec<_> = world
                 .collision_shape(position)?
                 .into_iter()
@@ -592,10 +726,13 @@ impl Blocks {
                     return None;
                 }
                 block.nbt = Some(fastnbt::from_bytes(&fastnbt::to_bytes(&data).ok()?).ok()?);
+            } else if entry.name == tank_runtime::ID {
+                block.nbt = Some(mounted_tank::capture(world, position, anchor)?);
             } else if entry.has_storage()
                 || entry.name == saw::ID
                 || chassis::is_chassis(&entry.name)
                 || bogey::is_bogey(&entry.name)
+                || kinetics.brackets.contains(position)
             {
                 let bytes = world.block_entity(position)?;
                 let mut data: HashMap<String, Value> = fastnbt::from_bytes(&bytes).ok()?;
@@ -605,7 +742,10 @@ impl Blocks {
                 block.nbt = Some(data);
             }
         }
-        Some(())
+        for (index, entry, shape) in moving_doors {
+            self.set_palette_and_collider(index, entry, shape);
+        }
+        mounted_tank::validate(self)
     }
 
     pub fn push(
@@ -625,6 +765,7 @@ impl Blocks {
             state,
             nbt: None,
             shapes: None,
+            door_requested_open: None,
         });
         &mut self.block_list[index]
     }
@@ -665,6 +806,7 @@ impl Blocks {
                 if let BlockMovement::Movable(next) = get(adjacent)?
                     && (glue.is_glued(world, pos, adjacent)
                         || sticker::attachment(&next, adjacent) == Some(pos)
+                        || sliding_door::attaches_to(&next, face)
                         || harvester::attached_facing(&next) == Some(face as u8)
                         || next.bogey_axis() == Some(face_axis(face as u8))
                         || crate::sail::plane(&next)
@@ -736,12 +878,16 @@ impl Blocks {
         let positions: Vec<_> = targets.iter().map(|&(position, _)| position).collect();
         let mut destination = vec![UNLOADED_STATE; positions.len()];
         world.read(&positions, &mut destination);
+        let tilted = transform.axis != 1 && transform.quarter_turns() != 0;
+        let Some(mut tanks) = mounted_tank::placements(self, transform, tilted, controller) else {
+            return false;
+        };
+        let mut tilted_doors = Vec::new();
         let Some((place, saved_entities)) = targets
             .into_iter()
             .zip(&destination)
             .map(|((position, block), &previous)| {
                 let entry = self.palette.get(block.palette_index())?;
-                let belt = entry.name == BELT;
                 let waterlog = entry.can_waterlog_on_placement();
                 let air = checks.is_air(previous);
                 if !air
@@ -751,7 +897,27 @@ impl Blocks {
                 {
                     return None;
                 }
+                if entry.name == tank_runtime::ID {
+                    let (state, data) = tanks.remove(&position)?;
+                    return Some((
+                        BlockUpdate {
+                            position,
+                            state,
+                            flags: content::UPDATE_ALL | content::UPDATE_MOVED,
+                        },
+                        (entry.name.as_str(), Some(data)),
+                    ));
+                }
                 let mut state = transform.block_state(entry);
+                let [x, y, z] = block.local_pos();
+                if let Some(partner) = entry.connected_chest(Pos { x, y, z }) {
+                    let destination = transform.apply([partner.x, partner.y, partner.z]);
+                    if state.connected_chest(position) != Some(destination)
+                        || !positions.contains(&destination)
+                    {
+                        state.properties.insert("type".into(), "single".into());
+                    }
+                }
                 if state.name == controls::ID {
                     state.properties.insert("open".into(), "false".into());
                 }
@@ -762,7 +928,19 @@ impl Blocks {
                         .insert("waterlogged".into(), wet.to_string());
                 }
                 let mut flags = content::UPDATE_ALL;
-                if entry.name == saw::ID {
+                if sliding_door::is_door(&entry.name) {
+                    let open = sliding_door::is_open(&state)?;
+                    state
+                        .properties
+                        .insert("visible".into(), (!open).to_string());
+                    state.properties.insert("powered".into(), "false".into());
+                    flags |= content::UPDATE_MOVED;
+                    if tilted {
+                        // Remove the placed halves with normal loot after the batch commits.
+                        flags |= content::UPDATE_KNOWN_SHAPE;
+                        tilted_doors.push(position);
+                    }
+                } else if entry.name == saw::ID {
                     flags |= content::UPDATE_MOVED;
                 }
                 if entry.name.ends_with("_stairs")
@@ -778,8 +956,13 @@ impl Blocks {
                         flags,
                     },
                     (
-                        belt,
-                        block.nbt.as_ref().map(fastnbt::to_bytes).transpose().ok()?,
+                        entry.name.as_str(),
+                        block
+                            .nbt
+                            .as_ref()
+                            .map(|nbt| crate::bracket::moved_nbt(&entry.name, nbt, transform))
+                            .transpose()
+                            .ok()?,
                     ),
                 ))
             })
@@ -803,13 +986,13 @@ impl Blocks {
             }
             return false;
         }
-        for (update, (belt, saved)) in place.iter().zip(saved_entities) {
+        for (update, (name, saved)) in place.iter().zip(saved_entities) {
             if let Some(saved) = saved
-                && !(if belt {
-                    crate::restore_moved_belt(world, update.position, &saved)
-                } else {
-                    world.restore_block_entity(update.position, &saved)
-                })
+                && !match name {
+                    BELT => crate::restore_moved_belt(world, update.position, &saved),
+                    tank_runtime::ID => world.set_entity(update.position, &saved),
+                    _ => world.restore_block_entity(update.position, &saved),
+                }
             {
                 let rollback: Vec<_> = positions
                     .iter()
@@ -826,6 +1009,9 @@ impl Blocks {
                 }
                 return false;
             }
+        }
+        for position in tilted_doors {
+            world.destroy(position, true);
         }
         true
     }
@@ -895,22 +1081,136 @@ pub fn detach_moved_belts(world: World<'_>, remove: &[BlockUpdate], kinetics: &m
 }
 
 #[derive(Clone, Debug, Default)]
+struct WindmillDisplayTiming {
+    step: f32,
+    remaining: i32,
+    radius: Option<f32>,
+}
+
+impl WindmillDisplayTiming {
+    fn next(&mut self, step: f32, radius: f32) -> Option<i32> {
+        const MAX_INTERVAL: f32 = 4.0;
+        const MAX_ANGLE: f32 = 1.2;
+        const MAX_LEAD: f32 = 0.5;
+
+        if self.step != step || step == 0.0 {
+            self.step = step;
+            self.remaining = 0;
+            return Some(1);
+        }
+        if self.remaining > 0 {
+            self.remaining -= 1;
+            return None;
+        }
+        // Bound both the interpolation arc and how far ahead a new viewer can spawn.
+        let angle_ticks = MAX_ANGLE / step.abs();
+        let distance_ticks = 1.0 + MAX_LEAD / (radius * step.to_radians().abs());
+        let interval = angle_ticks.min(distance_ticks).clamp(1.0, MAX_INTERVAL) as i32;
+        self.remaining = interval - 1;
+        Some(interval)
+    }
+}
+
+#[derive(Clone, Debug, Default)]
 pub struct ContraptionDisplays {
     blocks: Vec<i32>,
+    clickable: HashSet<usize>,
+    frame: Option<Frame>,
     shaped: Option<HashMap<usize, ShapedBlockDisplay>>,
     belts: Option<Vec<(Chain, BeltInventory)>>,
     saw_blades: Option<Vec<(usize, saw::SawBlock, ModelDisplay)>>,
+    brackets: Option<Vec<([i32; 3], crate::bracket::Attachment, ModelDisplay)>>,
+    windmill_timing: Option<WindmillDisplayTiming>,
+    door_panels: Option<Vec<MountedDoor>>,
+}
+
+#[derive(Clone, Debug)]
+struct MountedDoor {
+    halves: [usize; 2],
+    pos: Pos,
+    pose: DoorPose,
+    outward: [i32; 3],
+    panels: DoorVisual,
+    showing: bool,
+}
+
+impl MountedDoor {
+    fn collect(blocks: &Blocks) -> Vec<Self> {
+        let mut center = None;
+        blocks
+            .block_list
+            .iter()
+            .enumerate()
+            .filter_map(|(lower, block)| {
+                let entry = blocks.palette.get(block.palette_index())?;
+                if entry.properties.get("half")? != "lower" {
+                    return None;
+                }
+                let pose = DoorPose::from_entry(entry)?;
+                let [x, y, z] = block.local_pos();
+                let pos = Pos { x, y, z };
+                let upper = blocks.block_list.iter().position(|other| {
+                    other.local_pos() == [x, y + 1, z]
+                        && blocks
+                            .palette
+                            .get(other.palette_index())
+                            .is_some_and(|upper| {
+                                upper.name == entry.name
+                                    && upper
+                                        .properties
+                                        .get("half")
+                                        .is_some_and(|half| half == "upper")
+                            })
+                })?;
+                Some(Self {
+                    halves: [lower, upper],
+                    pos,
+                    pose,
+                    outward: {
+                        let facing = DIRECTIONS.iter().position(|face| {
+                            Some(*face) == entry.properties.get("facing").map(String::as_str)
+                        })?;
+                        let axis = usize::from(face_axis(facing as u8));
+                        let center = *center.get_or_insert_with(|| {
+                            let mut min = [0; 3];
+                            let mut max = [1; 3];
+                            for block in &blocks.block_list {
+                                for (axis, coordinate) in block.local_pos().into_iter().enumerate()
+                                {
+                                    min[axis] = min[axis].min(coordinate);
+                                    max[axis] = max[axis].max(coordinate + 1);
+                                }
+                            }
+                            std::array::from_fn::<_, 3, _>(|i| f64::from(min[i] + max[i]) / 2.0)
+                        });
+                        let coordinate = [x, y, z][axis];
+                        let position =
+                            f64::from(coordinate) + 0.5 - 0.45 * f64::from(FACES[facing][axis]);
+                        let mut outward = [0; 3];
+                        outward[axis] = if position < center[axis] { -1 } else { 1 };
+                        outward
+                    },
+                    panels: DoorVisual::new(sliding_door::is_open(entry)?),
+                    showing: false,
+                })
+            })
+            .collect()
+    }
 }
 
 #[derive(Clone, Debug)]
 struct ShapedBlockDisplay {
     model: String,
     item: Vec<u8>,
+    rotation: [f32; 4],
     display: ModelDisplay,
 }
 
 impl ShapedBlockDisplay {
     fn new(entry: &PaletteEntry) -> Option<Self> {
+        if entry.is_mounted_chest() {
+            return Self::chest(entry);
+        }
         let path = entry.name.strip_prefix("create:")?;
         if decor::is_display_pane(path) || decor::uses_bar_display(path) {
             let kind = if path.ends_with("_bars") {
@@ -933,6 +1233,7 @@ impl ShapedBlockDisplay {
             return Some(Self {
                 model,
                 item: fastnbt::to_bytes(&stack).ok()?,
+                rotation: [0.0, 0.0, 0.0, 1.0],
                 display: ModelDisplay::default(),
             });
         }
@@ -956,13 +1257,198 @@ impl ShapedBlockDisplay {
         Some(Self {
             model,
             item: fastnbt::to_bytes(&stack).ok()?,
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            display: ModelDisplay::default(),
+        })
+    }
+
+    fn chest(entry: &PaletteEntry) -> Option<Self> {
+        let material = entry.name.strip_prefix("minecraft:")?;
+        let half = entry.properties.get("type")?;
+        let angle: f32 = match entry.properties.get("facing")?.as_str() {
+            "north" => 180.0,
+            "west" => -90.0,
+            "east" => 90.0,
+            _ => 0.0,
+        };
+        let (sin, cos) = (angle.to_radians() / 2.0).sin_cos();
+        let model = format!("create:moddedmc/parts/{material}/{half}");
+        let item = fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": "minecraft:paper",
+            "count": 1i32,
+            "components": {"minecraft:item_model": &model},
+        }))
+        .ok()?;
+        Some(Self {
+            model,
+            item,
+            rotation: [0.0, sin, 0.0, cos],
             display: ModelDisplay::default(),
         })
     }
 }
 
 impl ContraptionDisplays {
+    pub(crate) fn has_doors(&mut self, blocks: &Blocks) -> bool {
+        !self
+            .door_panels
+            .get_or_insert_with(|| MountedDoor::collect(blocks))
+            .is_empty()
+    }
+
+    pub(crate) fn control_doors(
+        &mut self,
+        world: World<'_>,
+        blocks: &mut Blocks,
+        frame: Frame,
+        mode: DoorControl,
+        first_movement: bool,
+    ) -> bool {
+        let doors = self
+            .door_panels
+            .get_or_insert_with(|| MountedDoor::collect(blocks));
+        let mut dirty = false;
+        for door in doors {
+            let outward = || {
+                let [x, _, z] = frame.to_world(door.outward.map(f64::from));
+                let [center_x, _, center_z] = frame.to_world([0.0; 3]);
+                let [x, z] = [x - center_x, z - center_z];
+                if x.abs() > z.abs() {
+                    if x > 0.0 { 5 } else { 4 }
+                } else if z > 0.0 {
+                    3
+                } else {
+                    2
+                }
+            };
+            let open = match mode {
+                DoorControl::All => true,
+                DoorControl::None => false,
+                direction => direction.matches(outward()),
+            };
+            let lower = door.halves[0];
+            if (first_movement && open)
+                || blocks.block_list[lower].door_requested_open == Some(open)
+            {
+                continue;
+            }
+            let entry = &blocks.palette[blocks.block_list[lower].palette_index()];
+            let changes = sliding_door::is_open(entry) != Some(open);
+            if changes {
+                let Some(updates) = blocks.set_door_open(door.halves.into_iter(), open) else {
+                    continue;
+                };
+                if (open || !door.showing)
+                    && let Some(displays) = BLOCK_DISPLAYS.get()
+                {
+                    for (index, state) in updates {
+                        if let Some(&entity) = self.blocks.get(index) {
+                            displays.set_state(world, entity, state);
+                        }
+                    }
+                }
+                let face = outward();
+                for half in door.halves {
+                    let local = blocks.block_list[half]
+                        .local_pos()
+                        .map(|n| f64::from(n) + 0.5);
+                    let [x, y, z] = frame.to_world(local).map(|n| n.floor() as i32);
+                    let at = offset(Pos { x, y, z }, FACES[usize::from(face)]);
+                    crate::door_control::sync_adjacent(world, at, face_axis(face), open);
+                }
+                if open && let Some(effects) = EFFECTS.get() {
+                    let local = [door.pos.x, door.pos.y, door.pos.z].map(|n| f64::from(n) + 0.5);
+                    effects.play_sound(
+                        world,
+                        frame.to_world(local),
+                        "minecraft:block.iron_door.open",
+                        SOUND_BLOCKS,
+                        0.125,
+                        1.0,
+                    );
+                }
+            }
+            blocks.block_list[lower].door_requested_open = Some(open);
+            dirty = true;
+        }
+        dirty
+    }
+
+    pub fn apply_clicks(&mut self, world: World<'_>, blocks: &mut Blocks) -> bool {
+        let (Some(frame), Some(displays)) = (self.frame, BLOCK_DISPLAYS.get()) else {
+            return false;
+        };
+        let mut changed = false;
+        for &index in &self.clickable {
+            let id = self.blocks[index];
+            while let Some(click) = displays.next_click(world, id) {
+                if blocks.first_hit(frame.to_local(click.from), frame.to_local(click.to))
+                    != Some(index)
+                {
+                    continue;
+                }
+                if let Some((updates, open)) = blocks.toggle_sliding_door(index) {
+                    for (part, state) in updates {
+                        if open
+                            || self
+                                .door_panels
+                                .iter()
+                                .flatten()
+                                .all(|door| !door.halves.contains(&part))
+                        {
+                            displays.set_state(world, self.blocks[part], state);
+                        }
+                    }
+                    if open && let Some(effects) = EFFECTS.get() {
+                        effects.play_sound(
+                            world,
+                            click.player_position.map(|value| value.floor() + 0.5),
+                            "minecraft:block.iron_door.open",
+                            SOUND_BLOCKS,
+                            0.3,
+                            0.9 + RandomState::new().hash_one(id) as u32 as f32
+                                * (0.1 / 4294967296.0),
+                        );
+                    }
+                    changed = true;
+                    continue;
+                }
+                let Some((state, open)) = blocks.toggle_trapdoor(index) else {
+                    continue;
+                };
+                displays.set_state(world, id, state);
+                if let Some(effects) = EFFECTS.get() {
+                    let sound = if open {
+                        "minecraft:block.wooden_trapdoor.open"
+                    } else {
+                        "minecraft:block.wooden_trapdoor.close"
+                    };
+                    let random = RandomState::new().hash_one(id) >> 40;
+                    let pitch = 0.9 + random as f32 * (0.1 / 16_777_216.0);
+                    effects.play_sound(
+                        world,
+                        click.player_position.map(|value| value.floor() + 0.5),
+                        sound,
+                        SOUND_BLOCKS,
+                        0.3,
+                        pitch,
+                    );
+                }
+                changed = true;
+            }
+        }
+        changed
+    }
+
     pub fn clear(&mut self, world: World<'_>) {
+        self.clickable.clear();
+        self.frame = None;
+        self.windmill_timing = None;
+        if let Some(doors) = self.door_panels.take() {
+            for mut door in doors {
+                door.panels.clear(world);
+            }
+        }
         if let Some(displays) = BLOCK_DISPLAYS.get() {
             for id in self.blocks.drain(..).filter(|&id| id != 0) {
                 displays.remove(world, id);
@@ -975,6 +1461,11 @@ impl ContraptionDisplays {
         }
         if let Some(blades) = self.saw_blades.take() {
             for (_, _, mut display) in blades {
+                display.clear(world);
+            }
+        }
+        if let Some(brackets) = self.brackets.take() {
+            for (_, _, mut display) in brackets {
                 display.clear(world);
             }
         }
@@ -992,7 +1483,50 @@ impl ContraptionDisplays {
         transform: StructureTransform,
         translation: [f32; 3],
     ) {
-        self.render(world, blocks, transform, translation, false);
+        self.render(world, blocks, transform, translation, false, 1);
+    }
+
+    pub(crate) fn show_windmill(
+        &mut self,
+        world: World<'_>,
+        blocks: &Blocks,
+        mut transform: StructureTransform,
+        step: f32,
+    ) {
+        if self.blocks.is_empty() {
+            self.show(world, blocks, transform, [0.0; 3]);
+            return;
+        }
+        let timing = self.windmill_timing.get_or_insert_with(|| {
+            let axis = usize::from(transform.axis);
+            let can_interpolate = blocks.breakers.is_empty()
+                && self.clickable.is_empty()
+                && self.shaped.as_ref().is_none_or(HashMap::is_empty)
+                && self.belts.as_ref().is_none_or(Vec::is_empty);
+            let radius = can_interpolate.then(|| {
+                let u = (axis + 1) % 3;
+                let v = (axis + 2) % 3;
+                blocks.block_list.iter().fold(0.0_f32, |r, block| {
+                    let pos = block.local_pos();
+                    let x = pos[u].unsigned_abs() as f32 + 0.5;
+                    let y = pos[v].unsigned_abs() as f32 + 0.5;
+                    r.max(x.hypot(y))
+                })
+            });
+            WindmillDisplayTiming {
+                radius,
+                ..WindmillDisplayTiming::default()
+            }
+        });
+        let Some(radius) = timing.radius else {
+            self.show(world, blocks, transform, [0.0; 3]);
+            return;
+        };
+        let Some(interval) = timing.next(step, radius) else {
+            return;
+        };
+        transform.angle = (transform.angle + step * (interval - 1) as f32) % 360.0;
+        self.render(world, blocks, transform, [0.0; 3], false, interval);
     }
 
     pub(crate) fn show_moving(
@@ -1002,7 +1536,75 @@ impl ContraptionDisplays {
         transform: StructureTransform,
         translation: [f32; 3],
     ) {
-        self.render(world, blocks, transform, translation, true);
+        self.render(world, blocks, transform, translation, true, 1);
+    }
+
+    pub(crate) fn animate_docked_doors(
+        &mut self,
+        world: World<'_>,
+        blocks: &Blocks,
+        transform: StructureTransform,
+        translation: [f32; 3],
+    ) {
+        if self
+            .door_panels
+            .as_ref()
+            .is_some_and(|doors| !doors.is_empty())
+        {
+            self.show_door_panels(world, blocks, transform, translation, false);
+        }
+    }
+
+    fn show_door_panels(
+        &mut self,
+        world: World<'_>,
+        blocks: &Blocks,
+        transform: StructureTransform,
+        translation: [f32; 3],
+        redraw: bool,
+    ) {
+        let Some(displays) = BLOCK_DISPLAYS.get() else {
+            return;
+        };
+        let door_panels = self
+            .door_panels
+            .get_or_insert_with(|| MountedDoor::collect(blocks));
+        for door in door_panels {
+            let lower = door.halves[0];
+            let entry = &blocks.palette[blocks.block_list[lower].palette_index()];
+            let open = sliding_door::is_open(entry).unwrap_or(false);
+            if !redraw && !door.panels.needs_tick(open) && door.showing == open {
+                continue;
+            }
+            if open || door.panels.needs_tick(false) {
+                door.panels.advance(open);
+                door.panels.show(world, door.pose, door.pos, |shown| {
+                    transform.item_display(shown, translation)
+                });
+                door.showing = true;
+            } else if std::mem::take(&mut door.showing) {
+                door.panels.clear(world);
+                for half in door.halves {
+                    let entry = &blocks.palette[blocks.block_list[half].palette_index()];
+                    if let Some(state) = sliding_door::display_state(entry) {
+                        displays.set_state(world, self.blocks[half], state);
+                    }
+                }
+                if let Some(effects) = EFFECTS.get() {
+                    let local = [door.pos.x, door.pos.y, door.pos.z].map(|n| f64::from(n) + 0.5);
+                    let frame = Frame::rotating(transform.anchor, transform.axis, transform.angle)
+                        .with_offset(translation.map(f64::from));
+                    effects.play_sound(
+                        world,
+                        frame.to_world(local),
+                        "minecraft:block.iron_door.close",
+                        SOUND_BLOCKS,
+                        0.125,
+                        1.0,
+                    );
+                }
+            }
+        }
     }
 
     fn render(
@@ -1012,6 +1614,7 @@ impl ContraptionDisplays {
         transform: StructureTransform,
         translation: [f32; 3],
         moving: bool,
+        interpolation: i32,
     ) {
         let Some(displays) = BLOCK_DISPLAYS.get() else {
             return;
@@ -1028,11 +1631,12 @@ impl ContraptionDisplays {
                 .collect()
         });
         self.blocks.resize(blocks.block_list.len(), 0);
+        self.clickable.retain(|&index| index < self.blocks.len());
         for (i, (block, id)) in blocks.block_list.iter().zip(&mut self.blocks).enumerate() {
             if let Some(part) = shaped.get_mut(&i) {
                 let shown = ItemDisplay {
                     position: block.local_pos().map(|coord| f64::from(coord) + 0.5),
-                    rotation: [0.0, 0.0, 0.0, 1.0],
+                    rotation: part.rotation,
                     scale: 1.0,
                     context: 0,
                     interpolation: 1,
@@ -1046,6 +1650,7 @@ impl ContraptionDisplays {
                 continue;
             }
             let mut shown = transform.block_display(block.local_pos());
+            shown.transform_interpolation = interpolation;
             if moving {
                 for (position, shift) in shown.position.iter_mut().zip(translation) {
                     *position += f64::from(shift);
@@ -1056,14 +1661,45 @@ impl ContraptionDisplays {
                     *offset += shift;
                 }
             }
-            if (*id == 0 || !displays.update(world, *id, &shown))
-                && let Some(state) = blocks
-                    .palette
-                    .get(block.palette_index())
-                    .and_then(PaletteEntry::state)
-            {
-                *id = displays.spawn(world, state, &shown).unwrap_or(0);
+            if *id == 0 || !displays.update(world, *id, &shown) {
+                self.clickable.remove(&i);
+                if let Some(entry) = blocks.palette.get(block.palette_index())
+                    && let Some(state) = if sliding_door::is_door(&entry.name) {
+                        sliding_door::display_state(entry)
+                    } else {
+                        entry.state()
+                    }
+                {
+                    *id = displays.spawn(world, state, &shown).unwrap_or(0);
+                    if (train_trapdoor::is_trapdoor(&entry.name)
+                        || sliding_door::is_door(&entry.name))
+                        && displays.enable_use(world, *id)
+                    {
+                        self.clickable.insert(i);
+                    }
+                }
             }
+        }
+
+        self.show_door_panels(world, blocks, transform, translation, true);
+        let brackets = self.brackets.get_or_insert_with(|| {
+            blocks
+                .block_list
+                .iter()
+                .filter_map(|block| {
+                    let bracket = crate::bracket::Attachment::saved(block.nbt.as_ref()?)?;
+                    Some((block.local_pos(), bracket, ModelDisplay::default()))
+                })
+                .collect()
+        });
+        for (local, bracket, display) in brackets {
+            crate::bracket::render_moved(world, *local, *bracket, display, transform, translation);
+        }
+        if !self.clickable.is_empty() {
+            self.frame = Some(
+                Frame::rotating(transform.anchor, transform.axis, transform.angle)
+                    .with_offset(translation.map(f64::from)),
+            );
         }
         let (Some(&stacks), Some(&displays)) = (STACKS.get(), DISPLAYS.get()) else {
             return;
@@ -1168,6 +1804,8 @@ impl PaletteEntry {
             || decor::is_palette_partial(&self.name)
             || self.is_vanilla_wall()
             || self.is_pane_or_bars()
+            || train_trapdoor::is_trapdoor(&self.name)
+            || self.is_mounted_chest()
     }
 
     fn bogey_axis(&self) -> Option<u8> {
@@ -1226,13 +1864,36 @@ impl PaletteEntry {
         selector.push(']');
         content.state(&selector)
     }
+    fn is_mounted_chest(&self) -> bool {
+        matches!(
+            self.name.as_str(),
+            "minecraft:chest" | "minecraft:trapped_chest"
+        )
+    }
+
+    fn connected_chest(&self, position: Pos) -> Option<Pos> {
+        if !self.is_mounted_chest() {
+            return None;
+        }
+        let clockwise_steps = match self.properties.get("type")?.as_str() {
+            "left" => 1,
+            "right" => 3,
+            _ => return None,
+        };
+        let horizontal = [2, 5, 3, 4];
+        let facing = horizontal.iter().position(|&face| {
+            self.properties
+                .get("facing")
+                .is_some_and(|value| value == DIRECTIONS[face])
+        })?;
+        Some(offset(
+            position,
+            FACES[horizontal[(facing + clockwise_steps) % horizontal.len()]],
+        ))
+    }
+
     fn has_storage(&self) -> bool {
-        self.name == "minecraft:furnace"
-            || self.name == "minecraft:chest"
-                && self
-                    .properties
-                    .get("type")
-                    .is_some_and(|kind| kind == "single")
+        self.name == "minecraft:furnace" || self.is_mounted_chest()
     }
 }
 
@@ -1245,6 +1906,8 @@ pub struct StructureBlockInfo {
     pub nbt: Option<HashMap<String, Value>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shapes: Option<Vec<Collider>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    door_requested_open: Option<bool>,
 }
 
 impl StructureBlockInfo {
@@ -1359,7 +2022,7 @@ impl StructureTransform {
         shown
     }
 
-    fn quarter_turns(self) -> i32 {
+    pub(crate) fn quarter_turns(self) -> i32 {
         ((self.angle / 90.0 + 0.5).floor() as i32).rem_euclid(4)
     }
 
@@ -1493,6 +2156,22 @@ mod tests {
 
     fn p(x: i32, y: i32, z: i32) -> Pos {
         Pos { x, y, z }
+    }
+
+    #[test]
+    fn windmill_batches_steady_rotation_and_corrects_immediately_when_it_changes() {
+        let mut timing = WindmillDisplayTiming::default();
+        assert_eq!(timing.next(0.3, 24.0), Some(1));
+        assert_eq!(timing.next(0.3, 24.0), Some(4));
+        for _ in 0..3 {
+            assert_eq!(timing.next(0.3, 24.0), None);
+        }
+        assert_eq!(timing.next(0.3, 24.0), Some(4));
+        assert_eq!(timing.next(-0.3, 24.0), Some(1));
+        assert_eq!(timing.next(-0.3, 24.0), Some(4));
+        assert_eq!(timing.next(0.0, 24.0), Some(1));
+        assert_eq!(timing.next(0.3, 100.0), Some(1));
+        assert_eq!(timing.next(0.3, 100.0), Some(1));
     }
 
     #[test]

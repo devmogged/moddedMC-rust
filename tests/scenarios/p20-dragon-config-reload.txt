@@ -1,0 +1,54 @@
+# Existing adult attributes and newly rolled named chest loot follow datapack generations.
+mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+datapack tests/fixtures/saints-dragons-config-reload config-reload
+start
+wait 1
+cmd datapack disable "file/config-reload"
+wait 2
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+wait 3
+cmd fill 1013 104 1013 1037 104 1037 minecraft:stone
+cmd fill 1013 105 1013 1037 113 1037 minecraft:air
+cmd saintsdragons spawn ignivorus 1018 105 1018
+wait 1
+cmd attribute @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] minecraft:max_health base get
+wait 0.5
+expect is 450
+cmd datapack enable "file/config-reload" last
+wait 3
+cmd attribute @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] minecraft:max_health base get
+wait 0.5
+expect is 321
+cmd attribute @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] minecraft:armor base get
+wait 0.5
+expect is 7
+cmd loot give tester loot saintsdragons:chests/ivy_house_chest
+wait 0.5
+cmd clear tester minecraft:diamond_block 0
+wait 0.5
+expect Found 3 matching item
+cmd clear tester minecraft:emerald_block 0
+wait 0.5
+expect No items were found
+bot quit
+stop
+start
+wait 3
+botstart tester
+wait 3
+cmd attribute @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] minecraft:max_health base get
+wait 0.5
+expect is 321
+cmd datapack disable "file/config-reload"
+wait 3
+cmd attribute @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] minecraft:max_health base get
+wait 0.5
+expect is 450
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

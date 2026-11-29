@@ -21,7 +21,9 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, RESOURCES, STACKS, codex, flight, taming};
+use crate::{
+    EFFECTS, ENTITIES, INTERACTION, MOB_AI, MOBS, RESOURCES, STACKS, codex, flight, taming,
+};
 
 pub const KIND: &str = "saintsdragons:ivy_oleander";
 pub const SPECIES: &str = "ivy_oleander";
@@ -41,6 +43,7 @@ struct Memory {
     flags: HashSet<String>,
     impression: String,
     known: bool,
+    name: String,
     recruited: Option<[u8; 16]>,
 }
 
@@ -57,6 +60,7 @@ static INVENTORY_KEY: OnceLock<Key> = OnceLock::new();
 static INVENTORY_MENUS: OnceLock<Validated> = OnceLock::new();
 static INVENTORY_KIND: OnceLock<MenuKind> = OnceLock::new();
 static INVENTORY_WRITE: Mutex<()> = Mutex::new(());
+static TRANSFER: OnceLock<moddedmc_api::mobs::MobTransfer> = OnceLock::new();
 
 // IvyInventoryMenu: four armor slots, one weapon, and 27 storage slots.
 // A vanilla four-row screen has four padding slots.
@@ -67,6 +71,8 @@ const STORAGE_START: usize = 9;
 struct Inventory {
     ivy: [u8; 16],
     slots: Vec<Option<Vec<u8>>>,
+    #[serde(default)]
+    revision: u32,
 }
 
 fn inventories(world: World<'_>) -> Option<Vec<Inventory>> {
@@ -76,18 +82,44 @@ fn inventories(world: World<'_>) -> Option<Vec<Inventory>> {
     }
 }
 
-fn inventory(world: World<'_>, uuid: [u8; 16]) -> Option<Vec<Option<Vec<u8>>>> {
+fn inventory_record(world: World<'_>, uuid: [u8; 16]) -> Option<Inventory> {
     Some(
         inventories(world)?
             .into_iter()
             .find(|record| record.ivy == uuid)
-            .map_or_else(|| vec![None; INVENTORY_SIZE], |record| record.slots),
+            .unwrap_or_else(|| Inventory {
+                ivy: uuid,
+                slots: vec![None; INVENTORY_SIZE],
+                revision: 0,
+            }),
     )
+}
+
+fn inventory(world: World<'_>, uuid: [u8; 16]) -> Option<Vec<Option<Vec<u8>>>> {
+    Some(inventory_record(world, uuid)?.slots)
+}
+
+/// StegonautBuffAbility.hasBoundStegonautBinder checks Ivy's actual saved inventory.
+pub fn has_bound_binder(world: World<'_>, ivy: Entity<'_>) -> bool {
+    MOBS.get()
+        .and_then(|mobs| inventory(world, mobs.uuid(ivy)?))
+        .is_some_and(|slots| {
+            slots
+                .iter()
+                .flatten()
+                .any(|stack| crate::combat_stegonaut::bound_binder(stack))
+        })
+}
+
+// A new revision invalidates the old native view when Ivy consumes a stack.
+fn inventory_id(id: i32, revision: u32) -> u64 {
+    (u64::from(revision) << 32) | u64::from(id as u32)
 }
 
 fn can_access(ivy: Entity<'_>, viewer: Entity<'_>) -> bool {
     MOBS.get().is_some_and(|mobs| mobs.kind(ivy) == Some(KIND))
         && ivy.flags() & ENTITY_ALIVE != 0
+        && !downed_state(ivy).active()
         && taming::is_owner(ivy, viewer)
         && ivy.view().zip(viewer.view()).is_some_and(|(a, b)| {
             flight::length_squared(flight::offset(a.position, b.position)) < RADIUS * RADIUS
@@ -106,6 +138,34 @@ fn open_inventory(world: World<'_>, viewer: Entity<'_>, ivy: Entity<'_>) -> bool
     if !can_access(ivy, viewer) {
         return false;
     }
+    let Some(mut record) = inventory_record(world, uuid) else {
+        return false;
+    };
+    if cfg!(feature = "original-assets") {
+        // Slot five is reserved, never transferred or persisted. The live carrier
+        // identifies the preview and exposes synchronized health to the client.
+        let marker = HashMap::from([
+            ("id", Value::String("minecraft:paper".into())),
+            ("count", Value::Int(1)),
+            (
+                "components",
+                Value::Compound(HashMap::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(HashMap::from([(
+                        "moddedmc:screen_state".into(),
+                        Value::Compound(HashMap::from([
+                            ("entity".into(), Value::Int(ivy.id())),
+                            (
+                                "uuid".into(),
+                                Value::String(format!("{:032x}", u128::from_be_bytes(uuid))),
+                            ),
+                        ])),
+                    )])),
+                )])),
+            ),
+        ]);
+        record.slots[5] = fastnbt::to_bytes(&marker).ok();
+    }
     let mut access = [Access {
         take: true,
         insert: true,
@@ -119,21 +179,27 @@ fn open_inventory(world: World<'_>, viewer: Entity<'_>, ivy: Entity<'_>) -> bool
     menus.open(
         &player,
         kind,
-        ivy.id() as u64,
-        NAME,
+        inventory_id(ivy.id(), record.revision),
+        if cfg!(feature = "original-assets") {
+            "moddedmc:screen/saintsdragons:ivy_inventory"
+        } else {
+            NAME
+        },
         ValiditySlots {
             world,
             access: &access,
             context: &uuid,
         },
-        || inventory(world, uuid),
+        || Some(record.slots),
     )
 }
 
 fn valid_inventory(view: Validity<'_>) -> bool {
-    let (Some(mobs), Some(entities), Ok(id)) =
-        (MOBS.get(), ENTITIES.get(), i32::try_from(view.inventory))
-    else {
+    let (Some(mobs), Some(entities), Ok(id)) = (
+        MOBS.get(),
+        ENTITIES.get(),
+        i32::try_from(view.inventory as u32),
+    ) else {
         return false;
     };
     let mut valid = false;
@@ -142,7 +208,11 @@ fn valid_inventory(view: Validity<'_>) -> bool {
             return;
         }
         valid = entities.with_entity(world, id, |ivy| {
-            mobs.uuid(ivy).is_some_and(|uuid| uuid == view.context) && can_access(ivy, viewer)
+            mobs.uuid(ivy).is_some_and(|uuid| {
+                uuid == view.context
+                    && inventory_record(world, uuid)
+                        .is_some_and(|record| view.inventory == inventory_id(id, record.revision))
+            }) && can_access(ivy, viewer)
         }) == Some(true);
     });
     valid
@@ -224,7 +294,7 @@ fn change_inventory(mut change: Change<'_>) {
         MOBS.get(),
         ENTITIES.get(),
         INVENTORY_KEY.get(),
-        i32::try_from(change.inventory),
+        i32::try_from(change.inventory as u32),
     ) else {
         return;
     };
@@ -245,10 +315,12 @@ fn change_inventory(mut change: Change<'_>) {
     else {
         return;
     };
-    let slots: Vec<_> = change
+    let mut slots: Vec<_> = change
         .slots()
         .map(|slot| slot.map(<[u8]>::to_vec))
         .collect();
+    // The inaccessible presentation slot is not part of the saved inventory.
+    slots[5] = None;
     if !slots
         .iter()
         .enumerate()
@@ -262,8 +334,19 @@ fn change_inventory(mut change: Change<'_>) {
     let Some(mut records) = inventories(change.world) else {
         return;
     };
+    let revision = records
+        .iter()
+        .find(|record| record.ivy == uuid)
+        .map_or(0, |record| record.revision);
+    if change.inventory != inventory_id(id, revision) {
+        return;
+    }
     records.retain(|record| record.ivy != uuid);
-    records.push(Inventory { ivy: uuid, slots });
+    records.push(Inventory {
+        ivy: uuid,
+        slots,
+        revision,
+    });
     // shortcut: transactions can only commit saved_data, not entity NBT. Keep the
     // inventory keyed by Ivy's persistent UUID until the host offers entity commits.
     if let Ok(bytes) = serde_json::to_vec(&records)
@@ -278,8 +361,10 @@ fn change_inventory(mut change: Change<'_>) {
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    let _ = TRANSFER.set(moddedmc_api::mobs::require_transfer()?);
     let _ = SAVES.set(saved_data::require()?);
     let _ = INVENTORY_MENUS.set(inventory_menu::require_validity()?);
+    moddedmc_api::effects::require()?.require_active_effects()?;
     Ok(())
 }
 
@@ -311,6 +396,9 @@ enum NodeText {
 struct Text {
     translate: String,
     text: String,
+    with: Vec<Text>,
+    italic: Option<bool>,
+    bold: Option<bool>,
 }
 
 #[derive(Default, Deserialize)]
@@ -342,10 +430,97 @@ struct Session {
     /// An `open_trade` node: a choice opens Ivy's trades.
     trade: bool,
     inventory: bool,
+    name_input: bool,
 }
 
 static SESSIONS: LazyLock<Mutex<HashMap<[u8; 16], Session>>> = LazyLock::new(Mutex::default);
 static NONCE: AtomicU64 = AtomicU64::new(1);
+
+struct TradeResume {
+    ivy: [u8; 16],
+    dimension: String,
+    path: String,
+    node: String,
+    due: Option<u64>,
+}
+
+impl TradeResume {
+    fn close(&mut self, merchant: [u8; 16], dimension: Option<&str>, tick: u64) {
+        if self.ivy == merchant && dimension == Some(self.dimension.as_str()) && self.due.is_none()
+        {
+            self.due = Some(tick + 3);
+        }
+    }
+}
+
+static TRADE_RESUMES: LazyLock<Mutex<HashMap<[u8; 16], TradeResume>>> =
+    LazyLock::new(Mutex::default);
+
+/// IvyTheDragonMerchant.scheduleDialogueResumeAfterTrade.
+pub fn merchant_close(world: World<'_>, viewer: Entity<'_>, ivy: Entity<'_>) {
+    let Some((owner, merchant)) = MOBS
+        .get()
+        .and_then(|mobs| Some((mobs.uuid(viewer)?, mobs.uuid(ivy)?)))
+    else {
+        return;
+    };
+    let mut pending = TRADE_RESUMES.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(resume) = pending.get_mut(&owner) {
+        resume.close(merchant, world.dimension_id(), moddedmc_api::tick_count());
+    }
+}
+
+/// IvyTheDragonMerchant.tickDialogueTradeResume: wait for the trade close to reach the client.
+pub fn trade_resume_tick(world: World<'_>) {
+    let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get()) else {
+        return;
+    };
+    let tick = moddedmc_api::tick_count();
+    let ready = {
+        let mut pending = TRADE_RESUMES.lock().unwrap_or_else(PoisonError::into_inner);
+        let owners: Vec<_> = pending
+            .iter()
+            .filter(|(_, resume)| {
+                world.dimension_id() == Some(resume.dimension.as_str())
+                    && resume.due.is_some_and(|due| due <= tick)
+            })
+            .map(|(owner, _)| *owner)
+            .collect();
+        owners
+            .into_iter()
+            .filter_map(|owner| pending.remove(&owner).map(|resume| (owner, resume)))
+            .collect::<Vec<_>>()
+    };
+    for (owner, resume) in ready {
+        let (Some(viewer), Some(ivy)) = (
+            mobs.by_uuid(world, &owner),
+            mobs.by_uuid(world, &resume.ivy),
+        ) else {
+            continue;
+        };
+        entities.with_entity(world, viewer, |viewer| {
+            entities.with_entity(world, ivy, |ivy| {
+                if mobs.kind(ivy) == Some(KIND)
+                    && ivy.flags() & ENTITY_ALIVE != 0
+                    && !downed_state(ivy).active()
+                    && viewer.view().zip(ivy.view()).is_some_and(|(a, b)| {
+                        flight::length_squared(flight::offset(a.position, b.position))
+                            <= RADIUS * RADIUS
+                    })
+                {
+                    show(
+                        world,
+                        viewer,
+                        ivy,
+                        &resume.path,
+                        Some(&resume.node),
+                        memory(world, viewer),
+                    );
+                }
+            });
+        });
+    }
+}
 
 pub fn register(items: ItemDefaults, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let saves = SAVES.get().ok_or(RegistrationError::InvalidDefinition)?;
@@ -444,11 +619,52 @@ fn dialogue(path: &str) -> Option<Dialogue> {
 }
 
 fn text(content: &Text, lang: &HashMap<String, String>, name: &str) -> String {
-    lang.get(&content.translate)
+    let template = lang
+        .get(&content.translate)
         .map_or(content.text.as_str(), String::as_str)
-        .replace("{name}", name)
-        .replace("%1$s", name)
-        .replace("%s", name)
+        .replace("{name}", name);
+    let args: Vec<_> = content
+        .with
+        .iter()
+        .map(|arg| text(arg, lang, name))
+        .collect();
+    let mut next = 0;
+    let mut out = String::new();
+    let mut remaining = template.as_str();
+    while let Some((prefix, suffix)) = remaining.split_once('%') {
+        out.push_str(prefix);
+        if let Some(rest) = suffix.strip_prefix('%') {
+            out.push('%');
+            remaining = rest;
+        } else if let Some(rest) = suffix.strip_prefix('s') {
+            out.push_str(args.get(next).map_or(name, String::as_str));
+            next += 1;
+            remaining = rest;
+        } else if let Some((index, rest)) = suffix.split_once("$s")
+            && let Ok(index) = index.parse::<usize>()
+            && index > 0
+        {
+            out.push_str(args.get(index - 1).map_or(name, String::as_str));
+            remaining = rest;
+        } else {
+            out.push('%');
+            remaining = suffix;
+        }
+    }
+    out.push_str(remaining);
+    out
+}
+
+/// Preserve the original translation tree beside the English fallback.
+fn localized_text(content: &Text, lang: &HashMap<String, String>, name: &str) -> serde_json::Value {
+    serde_json::json!({
+        "key": content.translate,
+        "fallback": text(content, lang, name),
+        "name": name,
+        "args": content.with.iter().map(|arg| localized_text(arg, lang, name)).collect::<Vec<_>>(),
+        "italic": content.italic,
+        "bold": content.bold,
+    })
 }
 
 fn speak(player: Entity<'_>, key: &str, fallback: &str) {
@@ -514,8 +730,9 @@ fn parse_uuid(value: &Value) -> Option<[u8; 16]> {
     bytes.try_into().ok()
 }
 
-fn gift(world: World<'_>, viewer: Entity<'_>, ivy: Entity<'_>) -> bool {
-    let (Some(mobs), Some(stacks), Some(view)) = (MOBS.get(), STACKS.get(), viewer.view()) else {
+/// DialogueSessionRegistry.applyNodeAction: give the bound plushie to the owner.
+fn gift(viewer: Entity<'_>, ivy: Entity<'_>) -> bool {
+    let (Some(mobs), Some(interaction)) = (MOBS.get(), INTERACTION.get()) else {
         return false;
     };
     let (Some(owner), Some(ivy)) = (mobs.uuid(viewer), mobs.uuid(ivy)) else {
@@ -535,14 +752,10 @@ fn gift(world: World<'_>, viewer: Entity<'_>, ivy: Entity<'_>) -> bool {
             )])),
         ),
     ]);
-    fastnbt::to_bytes(&stack)
-        .ok()
-        .and_then(|data| stacks.spawn(world, view.position, [0.0, 0.08, 0.0], &data))
-        .is_some()
+    fastnbt::to_bytes(&stack).is_ok_and(|data| interaction.give(viewer, &data))
 }
 
 fn effects(
-    world: World<'_>,
     viewer: Entity<'_>,
     ivy: Entity<'_>,
     kind: &str,
@@ -550,7 +763,12 @@ fn effects(
     memory: &mut Memory,
 ) {
     match kind {
-        "use_player_name" | "name_input" => memory.known = true,
+        "use_player_name" => {
+            if let Some(player) = viewer.as_player() {
+                memory.name = player.name().to_owned();
+                memory.known = true;
+            }
+        }
         "recruit_ivy" if flags.contains("has_tamed_cindervane") && !taming::is_tamed(ivy) => {
             if let Some((owner, id)) = MOBS
                 .get()
@@ -563,11 +781,39 @@ fn effects(
         "give_ivy_plushie"
             if taming::is_owner(ivy, viewer)
                 && !memory.flags.contains("ivy_plushie_received")
-                && gift(world, viewer, ivy) =>
+                && gift(viewer, ivy) =>
         {
             memory.flags.insert("ivy_plushie_received".into());
         }
         _ => {}
+    }
+}
+
+/// DialogueSessionRegistry.sanitizeName: normalize spaces, discard controls,
+/// and retain at most fifty non-whitespace characters.
+fn chosen_name(raw: &str, username: &str) -> String {
+    let mut result = String::new();
+    let mut count = 0;
+    let mut space = false;
+    for c in raw.chars().filter(|c| !c.is_control()) {
+        if c.is_whitespace() {
+            space = !result.is_empty();
+        } else {
+            if space {
+                result.push(' ');
+                space = false;
+            }
+            result.push(c);
+            count += 1;
+            if count == 50 {
+                break;
+            }
+        }
+    }
+    if result.is_empty() {
+        username.to_owned()
+    } else {
+        result
     }
 }
 
@@ -582,21 +828,31 @@ fn show(
     let (player, mobs) = (viewer.as_player()?, MOBS.get()?);
     let owner = mobs.uuid(viewer)?;
     let dragon = mobs.uuid(ivy)?;
+    TRADE_RESUMES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&owner);
     let tree = dialogue(path)?;
     let node = tree.states.get(state.unwrap_or(&tree.start_at))?;
     let flags = flags(world, viewer, ivy, &memory);
-    effects(world, viewer, ivy, &node.kind, &flags, &mut memory);
+    effects(viewer, ivy, &node.kind, &flags, &mut memory);
     save_memory(world, viewer, &memory);
     let lang = language();
-    let name = player.name();
+    let name = if memory.name.is_empty() {
+        player.name()
+    } else {
+        &memory.name
+    };
     let nonce = NONCE.fetch_add(1, Ordering::Relaxed);
     let mut actions = Vec::new();
     let mut buttons = Vec::new();
+    let mut choice_texts = Vec::new();
     for choice in node
         .choices
         .iter()
         .filter(|choice| eligible(choice, &flags))
     {
+        choice_texts.push(localized_text(&choice.text, lang, name));
         buttons.push(MenuButton {
             label: text(&choice.text, lang, name),
             action: format!("{ACTION}{nonce}/{}", actions.len()),
@@ -608,27 +864,72 @@ fn show(
             impression: choice.impression.clone(),
         });
     }
-    if buttons.is_empty() {
+    let terminal = buttons.is_empty();
+    if terminal {
         buttons.push(MenuButton {
             label: "Done".into(),
-            action: format!("{ACTION}done"),
+            action: format!("{ACTION}{nonce}/0"),
             tooltip: String::new(),
         });
+        actions.push(Action {
+            next: String::new(),
+            flag: String::new(),
+            impression: String::new(),
+        });
     }
-    let body = match &node.text {
-        Some(NodeText::One(line)) => text(line, lang, name),
-        Some(NodeText::Many(lines)) => lines
-            .iter()
-            .map(|line| text(line, lang, name))
-            .collect::<Vec<_>>()
-            .join("\n"),
-        None if !node.texts.is_empty() => text(
-            &node.texts[crate::ai::random(node.texts.len() as u64) as usize],
-            lang,
-            name,
-        ),
-        None => String::new(),
+    let body_lines: Vec<&Text> = match &node.text {
+        Some(NodeText::One(line)) => vec![line],
+        Some(NodeText::Many(lines)) => lines.iter().collect(),
+        None if !node.texts.is_empty() => {
+            vec![&node.texts[crate::ai::random(node.texts.len() as u64) as usize]]
+        }
+        None => Vec::new(),
     };
+    let body = body_lines
+        .iter()
+        .map(|line| text(line, lang, name))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let name_input = node.kind == "name_input";
+    if cfg!(feature = "original-assets") {
+        let mut state = serde_json::json!({
+            "speaker": "Ivy Oleander", "body": body, "name_input": name_input,
+            "speaker_id": ivy.id(), "terminal": terminal,
+            "body_localized": body_lines.iter().map(|line| localized_text(line, lang, name)).collect::<Vec<_>>(),
+        });
+        let mut allowed = HashMap::new();
+        let mut free_text_actions = Vec::new();
+        let mut choices = Vec::new();
+        for (index, button) in buttons.iter().enumerate() {
+            allowed.insert(button.action.clone(), false);
+            state[format!("choice_{index}")] = serde_json::json!(button.action);
+            let mut row = serde_json::json!({
+                "label": button.label, "action": button.action,
+                "close": actions[index].next.is_empty() || node.kind == "open_trade" || node.kind == "open_inventory",
+            });
+            if let Some(localized) = choice_texts.get(index) {
+                row["label_localized"] = localized.clone();
+            }
+            if name_input && index == 0 {
+                let action = format!("{}/name", button.action);
+                allowed.insert(action.clone(), true);
+                free_text_actions.push(action.clone());
+                state["name_action"] = serde_json::json!(action);
+                row["typed_action"] = serde_json::json!(action);
+            }
+            choices.push(row);
+        }
+        state["choices"] = serde_json::json!(choices);
+        buttons.push(MenuButton {
+            label: String::new(),
+            action: "moddedmc:pack_screen".into(),
+            tooltip: serde_json::json!({
+                "id": "saintsdragons:ivy_dialogue", "state": state, "actions": allowed,
+                "free_text_actions": free_text_actions, "close_action": format!("{ACTION}{nonce}/close"),
+            })
+            .to_string(),
+        });
+    }
     let tick = moddedmc_api::tick_count();
     let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
     sessions.retain(|_, session| session.expires > tick);
@@ -643,6 +944,7 @@ fn show(
             expires: tick + 1200,
             trade: node.kind == "open_trade",
             inventory: node.kind == "open_inventory",
+            name_input,
         },
     );
     drop(sessions);
@@ -658,9 +960,48 @@ pub fn use_on_mob(click: &UseMob<'_>) -> UseResult {
     let (Some(viewer), Some(ivy)) = (click.player, click.mob) else {
         return UseResult::Pass;
     };
+    if click.stack.read().is_some_and(|stack| named_tag(&stack)) {
+        // The original refuses a named tag before every other interaction.
+        chatter_speak(click.world, ivy, "rename_refusal", None, 90, 120);
+        return UseResult::Consume;
+    }
+    let mut downed = downed_state(ivy);
+    if downed.active() {
+        if downed.downed
+            && !downed.hit_pending
+            && taming::is_owner(ivy, viewer)
+            && viewer.view().zip(ivy.view()).is_some_and(|(a, b)| {
+                flight::length_squared(flight::offset(a.position, b.position)) <= 9.0
+            })
+        {
+            downed.interact();
+            if let Some(mobs) = MOBS.get() {
+                mobs.message(
+                    viewer,
+                    &format!("Reviving Ivy... {}/60", downed.downed_revive_progress),
+                    true,
+                );
+            }
+            if downed.downed_revive_progress >= 60 {
+                revive(ivy, &mut downed);
+            }
+            save_downed(ivy, &downed);
+        }
+        return UseResult::Consume;
+    }
+    if underwater(click.world, ivy) {
+        chatter_speak(click.world, ivy, "underwater", Some(viewer), 90, 80);
+        return UseResult::Consume;
+    }
     if click.sneaking && taming::is_owner(ivy, viewer) {
         if click.main_hand {
             taming::cycle_ivy_order(ivy, viewer);
+            let pool = match taming::order_name(ivy) {
+                "follow" => "command_follow",
+                "stay" => "command_stay",
+                _ => "command_wander",
+            };
+            chatter_speak(click.world, ivy, pool, Some(viewer), 90, 80);
         }
         return UseResult::Consume;
     }
@@ -691,8 +1032,37 @@ pub fn click(player: &Player<'_>, action: &str) -> bool {
     let Some(action) = action.strip_prefix(ACTION) else {
         return false;
     };
-    let Some((nonce, index)) = action.split_once('/') else {
+    let mut parts = action.splitn(3, '/');
+    let (Some(nonce), Some(index)) = (parts.next(), parts.next()) else {
         return true;
+    };
+    if index == "close" && parts.next().is_none() {
+        if let Ok(nonce) = nonce.parse::<u64>() {
+            player.with_entity_context(|_, viewer| {
+                let Some(owner) = MOBS.get().and_then(|mobs| mobs.uuid(viewer)) else {
+                    return;
+                };
+                let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
+                if sessions
+                    .get(&owner)
+                    .is_some_and(|session| session.nonce == nonce)
+                {
+                    sessions.remove(&owner);
+                }
+            });
+        }
+        return true;
+    }
+    let typed = match parts.next() {
+        None => None,
+        Some(suffix) => match suffix.strip_prefix("name/") {
+            Some(value)
+                if value.encode_utf16().count() <= 128 && !value.chars().any(char::is_control) =>
+            {
+                Some(value)
+            }
+            _ => return true,
+        },
     };
     let (Ok(nonce), Ok(index)) = (nonce.parse::<u64>(), index.parse::<usize>()) else {
         return true;
@@ -710,6 +1080,7 @@ pub fn click(player: &Player<'_>, action: &str) -> bool {
                 session.nonce != nonce
                     || session.expires <= moddedmc_api::tick_count()
                     || index >= session.actions.len()
+                    || typed.is_some() && (!session.name_input || index != 0)
                     || world.dimension_id() != Some(session.dimension.as_str())
             }) {
                 return;
@@ -724,6 +1095,7 @@ pub fn click(player: &Player<'_>, action: &str) -> bool {
         entities.with_entity(world, id, |ivy| {
             if mobs.kind(ivy) != Some(KIND)
                 || ivy.flags() & ENTITY_ALIVE == 0
+                || downed_state(ivy).active()
                 || !viewer.view().zip(ivy.view()).is_some_and(|(a, b)| {
                     flight::length_squared(flight::offset(a.position, b.position))
                         <= RADIUS * RADIUS
@@ -732,6 +1104,10 @@ pub fn click(player: &Player<'_>, action: &str) -> bool {
                 return;
             }
             let mut memory = memory(world, viewer);
+            if session.name_input {
+                memory.name = chosen_name(typed.unwrap_or_default(), player.name());
+                memory.known = true;
+            }
             if !action.flag.is_empty() && action.flag != "ivy_plushie_received" {
                 memory.flags.insert(action.flag);
             }
@@ -744,16 +1120,8 @@ pub fn click(player: &Player<'_>, action: &str) -> bool {
             {
                 memory.flags.insert("known_work_done".into());
             }
-            if session.trade {
-                // shortcut: Java resumes at `next` after the trade screen closes; needs
-                // a merchant menu close callback with the player and merchant identity.
+            if action.next.is_empty() {
                 save_memory(world, viewer, &memory);
-                open_trades(viewer, ivy);
-                return;
-            }
-            if session.inventory {
-                save_memory(world, viewer, &memory);
-                open_inventory(world, viewer, ivy);
                 return;
             }
             let (path, node) = action
@@ -761,6 +1129,30 @@ pub fn click(player: &Player<'_>, action: &str) -> bool {
                 .strip_prefix("saintsdragons:ivy/")
                 .and_then(|reference| reference.split_once('#'))
                 .unwrap_or((&session.path, &action.next));
+            if session.trade {
+                save_memory(world, viewer, &memory);
+                if open_trades(world, viewer, ivy) {
+                    TRADE_RESUMES
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .insert(
+                            owner,
+                            TradeResume {
+                                ivy: session.ivy,
+                                dimension: session.dimension.clone(),
+                                path: path.into(),
+                                node: node.into(),
+                                due: None,
+                            },
+                        );
+                }
+                return;
+            }
+            if session.inventory {
+                save_memory(world, viewer, &memory);
+                open_inventory(world, viewer, ivy);
+                return;
+            }
             show(world, viewer, ivy, path, Some(node), memory);
         });
     });
@@ -769,7 +1161,732 @@ pub fn click(player: &Player<'_>, action: &str) -> bool {
 
 const TRADES_ROLLED: &str = "saintsdragons:ivy_trades_rolled";
 
-pub const COMBAT: u64 = 17;
+pub const COMBAT: u64 = 170;
+/// DialogueTalkGoal and TradingStillGoal: stand still while a dialogue or trade is open.
+pub const TALK: u64 = 171;
+
+/// DialogueTalkGoal (MOVE and LOOK, priority 0) and TradingStillGoal: no target, then stop and
+/// face the speaker; a speaker who walks out of range ends the conversation.
+pub fn talk_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
+    let (Some(ai), Some(mobs), Some(entities)) = (MOB_AI.get(), MOBS.get(), ENTITIES.get()) else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        ai.stop(ivy);
+        return false;
+    }
+    if !matches!(
+        phase,
+        goal_phase::CAN_START | goal_phase::CONTINUE | goal_phase::TICK
+    ) || ai.target(ivy).is_some()
+        || downed_state(ivy).active()
+    {
+        return false;
+    }
+    let (Some(uuid), Some(view)) = (mobs.uuid(ivy), ivy.view()) else {
+        return false;
+    };
+    let now = moddedmc_api::tick_count();
+    let speaker = {
+        let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
+        let owner = sessions
+            .iter()
+            .find(|(_, session)| session.ivy == uuid && session.expires > now)
+            .map(|(owner, _)| *owner);
+        let at = owner.and_then(|owner| {
+            let id = mobs.by_uuid(world, &owner)?;
+            entities
+                .with_entity(world, id, |player| player.view().map(|v| v.position))
+                .flatten()
+        });
+        if let Some(owner) = owner
+            && at.is_none_or(|at| {
+                flight::length_squared(flight::offset(at, view.position)) > RADIUS * RADIUS
+            })
+        {
+            sessions.remove(&owner);
+        }
+        at
+    };
+    let trading = TRADE_RESUMES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .values()
+        .any(|session| session.ivy == uuid);
+    if speaker.is_none() && !trading {
+        return false;
+    }
+    if phase == goal_phase::TICK {
+        ai.stop(ivy);
+        if let Some(at) = speaker {
+            ai.look_at(ivy, [at[0], at[1] + 1.62, at[2]]);
+        }
+    }
+    true
+}
+
+const DOWNED: &str = "saintsdragons:ivy_downed";
+
+/// IvyTheDragonMerchant's saved downed state and revival counters.
+#[derive(Default, Deserialize, Serialize)]
+#[serde(default, rename_all = "PascalCase")]
+struct DownedState {
+    downed: bool,
+    hit_pending: bool,
+    downed_bleed_ticks: i32,
+    downed_finish_hits: i32,
+    downed_revive_progress: i32,
+    grace: i32,
+    arise: i32,
+    totem_pending: bool,
+}
+
+impl DownedState {
+    fn active(&self) -> bool {
+        self.downed || self.arise > 0
+    }
+
+    /// The final damage callback runs before the host writes the new health.
+    /// Do not mistake the old health for a heal in a concurrent mob tick.
+    fn acknowledge_hit(&mut self, health: f32) -> bool {
+        if self.hit_pending {
+            if health > 1.0 {
+                return false;
+            }
+            self.hit_pending = false;
+        }
+        true
+    }
+
+    fn interact(&mut self) {
+        self.grace = 8;
+        self.downed_revive_progress = (self.downed_revive_progress + 5).min(60);
+    }
+
+    fn finish_hit(&mut self) {
+        self.downed_finish_hits += 1;
+        self.downed_bleed_ticks = (self.downed_bleed_ticks - 100).max(0);
+    }
+
+    fn tick(&mut self) -> bool {
+        if self.downed {
+            if self.grace > 0 {
+                self.grace -= 1;
+            } else if self.downed_revive_progress > 0 {
+                self.downed_revive_progress -= 1;
+            }
+            if self.downed_bleed_ticks <= 0 || self.downed_finish_hits >= 3 {
+                return true;
+            }
+            self.downed_bleed_ticks -= 1;
+        } else if self.arise > 0 {
+            self.arise -= 1;
+        }
+        false
+    }
+}
+
+fn downed_state(ivy: Entity<'_>) -> DownedState {
+    ivy.data(DOWNED)
+        .and_then(|bytes| fastnbt::from_bytes(&bytes).ok())
+        .unwrap_or_default()
+}
+
+fn save_downed(ivy: Entity<'_>, state: &DownedState) {
+    if let Ok(bytes) = fastnbt::to_bytes(state) {
+        ivy.set_data(DOWNED, &bytes);
+    }
+}
+
+fn revive(ivy: Entity<'_>, state: &mut DownedState) {
+    if let (Some(vitals), Some((_, max))) = (
+        crate::MOB_HEALTH.get(),
+        MOBS.get().and_then(|mobs| mobs.health(ivy)),
+    ) && vitals.set(ivy, (max * 0.35).max(6.0).min(max))
+    {
+        *state = DownedState {
+            arise: 30,
+            ..DownedState::default()
+        };
+    }
+}
+
+/// IvyTheDragonMerchant.hurtDowned.
+pub fn heal(_world: World<'_>, ivy: Entity<'_>, amount: f32) -> bool {
+    let mut state = downed_state(ivy);
+    if state.hit_pending {
+        return false;
+    }
+    if state.downed && amount > 0.0 {
+        revive(ivy, &mut state);
+        if !state.downed {
+            save_downed(ivy, &state);
+            return false;
+        }
+    }
+    true
+}
+
+pub fn hurt(world: World<'_>, ivy: Entity<'_>, damage_type: &str, amount: f32) -> bool {
+    let mut state = downed_state(ivy);
+    if !state.downed {
+        return !reactive_hurt(world, ivy, amount);
+    }
+    if !state.downed
+        || matches!(
+            damage_type,
+            "minecraft:out_of_world" | "minecraft:generic_kill"
+        )
+    {
+        return true;
+    }
+    if state.hit_pending {
+        return false;
+    }
+    let mob_attacker =
+        MOB_AI
+            .get()
+            .and_then(|ai| ai.damage_source())
+            .is_some_and(|(causing, direct)| {
+                [causing, direct]
+                    .into_iter()
+                    .filter(|id| *id >= 0)
+                    .any(|id| {
+                        ENTITIES
+                            .get()
+                            .and_then(|entities| {
+                                entities.with_entity(world, id, |entity| {
+                                    entity.view().is_some_and(|view| {
+                                        view.kind & moddedmc_api::entities::ENTITY_LIVING != 0
+                                            && view.kind & moddedmc_api::entities::ENTITY_PLAYER
+                                                == 0
+                                    })
+                                })
+                            })
+                            .unwrap_or(false)
+                    })
+            });
+    if amount > 0.0 && !mob_attacker {
+        state.finish_hit();
+        save_downed(ivy, &state);
+    }
+    false
+}
+
+/// IvyTheDragonMerchant.consumeOneInventoryItem: consume the first matching storage stack.
+fn consume_matching(
+    slots: &mut [Option<Vec<u8>>],
+    matches: impl Fn(&Compound, &[u8]) -> bool,
+) -> bool {
+    for slot in slots.iter_mut().skip(STORAGE_START) {
+        let Some(bytes) = slot.as_deref() else {
+            continue;
+        };
+        let Ok(mut stack) = fastnbt::from_bytes::<Compound>(bytes) else {
+            continue;
+        };
+        if !matches(&stack, bytes) {
+            continue;
+        }
+        match stack.get("count") {
+            Some(Value::Int(1)) => *slot = None,
+            Some(Value::Int(count)) if *count > 1 => {
+                stack.insert("count".into(), Value::Int(count - 1));
+                let Ok(bytes) = fastnbt::to_bytes(&stack) else {
+                    return false;
+                };
+                *slot = Some(bytes);
+            }
+            _ => continue,
+        }
+        return true;
+    }
+    false
+}
+
+fn consume_totem(slots: &mut [Option<Vec<u8>>]) -> bool {
+    consume_matching(
+        slots,
+        |stack, _| matches!(stack.get("id"), Some(Value::String(id)) if id == "minecraft:totem_of_undying"),
+    )
+}
+
+fn consume_inventory(
+    world: World<'_>,
+    ivy: Entity<'_>,
+    consume: impl FnOnce(&mut [Option<Vec<u8>>]) -> bool,
+) -> Option<()> {
+    let uuid = MOBS.get()?.uuid(ivy)?;
+    let _lock = INVENTORY_WRITE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let mut records = inventories(world)?;
+    let record = records.iter_mut().find(|record| record.ivy == uuid)?;
+    if !consume(&mut record.slots) {
+        return None;
+    }
+    record.revision = record.revision.checked_add(1)?;
+    let bytes = serde_json::to_vec(&records).ok()?;
+    SAVES
+        .get()?
+        .write(&world, *INVENTORY_KEY.get()?, &bytes)
+        .then_some(())
+}
+
+fn use_totem(world: World<'_>, ivy: Entity<'_>) -> Option<()> {
+    consume_inventory(world, ivy, consume_totem)
+}
+
+fn named_tag(bytes: &[u8]) -> bool {
+    fastnbt::from_bytes::<Compound>(bytes).is_ok_and(|stack| {
+        matches!(stack.get("id"), Some(Value::String(id)) if id == "minecraft:name_tag")
+            && matches!(stack.get("components"), Some(Value::Compound(components)) if components.contains_key("minecraft:custom_name"))
+    })
+}
+
+/// IvyTheDragonMerchant.isCookedRecoveryFood: cooked edible items only.
+fn cooked_food(stack: &Compound, bytes: &[u8]) -> bool {
+    let Some(Value::String(id)) = stack.get("id") else {
+        return false;
+    };
+    let Some((_, path)) = id.split_once(':') else {
+        return false;
+    };
+    path.contains("cooked") && component(bytes, "minecraft:food").is_some()
+}
+
+fn has_recovery_food(world: World<'_>, ivy: Entity<'_>) -> bool {
+    MOBS.get()
+        .and_then(|mobs| inventory(world, mobs.uuid(ivy)?))
+        .is_some_and(|slots| {
+            slots.iter().skip(STORAGE_START).flatten().any(|bytes| {
+                fastnbt::from_bytes::<Compound>(bytes).is_ok_and(|stack| cooked_food(&stack, bytes))
+            })
+        })
+}
+
+fn has_storage_item(world: World<'_>, ivy: Entity<'_>, id: &str) -> bool {
+    MOBS.get()
+        .and_then(|mobs| inventory(world, mobs.uuid(ivy)?))
+        .is_some_and(|slots| {
+            slots.iter().skip(STORAGE_START).flatten().any(|bytes| {
+                fastnbt::from_bytes::<Compound>(bytes).is_ok_and(
+                    |stack| matches!(stack.get("id"), Some(Value::String(item)) if item == id),
+                )
+            })
+        })
+}
+
+fn harmful_effects(ivy: Entity<'_>) -> Vec<String> {
+    EFFECTS
+        .get()
+        .and_then(|effects| effects.active_effects(ivy))
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(category, id)| (category == 1).then_some(id))
+        .collect()
+}
+
+fn bucket_stack() -> Option<Vec<u8>> {
+    fastnbt::to_bytes(&Compound::from([
+        ("id".into(), Value::String("minecraft:bucket".into())),
+        ("count".into(), Value::Int(1)),
+    ]))
+    .ok()
+}
+
+/// Replace the consumed milk with its empty bucket. When an externally stacked
+/// milk item leaves no storage space, drop the remainder after the save commits.
+fn consume_milk(slots: &mut [Option<Vec<u8>>], bucket: &[u8]) -> Option<bool> {
+    let index = slots
+        .iter()
+        .enumerate()
+        .skip(STORAGE_START)
+        .find_map(|(i, slot)| {
+            let stack = fastnbt::from_bytes::<Compound>(slot.as_deref()?).ok()?;
+            matches!(stack.get("id"), Some(Value::String(id)) if id == "minecraft:milk_bucket")
+                .then_some(i)
+        })?;
+    let mut stack = fastnbt::from_bytes::<Compound>(slots[index].as_deref()?).ok()?;
+    match stack.get("count") {
+        Some(Value::Int(1)) => {
+            slots[index] = Some(bucket.to_vec());
+            return Some(false);
+        }
+        Some(Value::Int(count)) if *count > 1 => {
+            stack.insert("count".into(), Value::Int(count - 1));
+            slots[index] = Some(fastnbt::to_bytes(&stack).ok()?);
+        }
+        _ => return None,
+    }
+    for slot in slots.iter_mut().skip(STORAGE_START) {
+        if slot.is_none() {
+            *slot = Some(bucket.to_vec());
+            return Some(false);
+        }
+        let Some(bytes) = slot.as_deref() else {
+            continue;
+        };
+        let Ok(mut stack) = fastnbt::from_bytes::<Compound>(bytes) else {
+            continue;
+        };
+        if matches!(stack.get("id"), Some(Value::String(id)) if id == "minecraft:bucket")
+            && !matches!(stack.get("components"), Some(Value::Compound(c)) if !c.is_empty())
+            && let Some(Value::Int(count)) = stack.get("count")
+            && (1..16).contains(count)
+        {
+            stack.insert("count".into(), Value::Int(count + 1));
+            *slot = Some(fastnbt::to_bytes(&stack).ok()?);
+            return Some(false);
+        }
+    }
+    Some(true)
+}
+
+fn drink_milk(world: World<'_>, ivy: Entity<'_>) {
+    if !taming::is_tamed(ivy) {
+        for effect in harmful_effects(ivy) {
+            ivy.remove_effect(&effect);
+        }
+        return;
+    }
+    let Some(bucket) = bucket_stack() else { return };
+    let mut drop = false;
+    if consume_inventory(world, ivy, |slots| {
+        let Some(remainder) = consume_milk(slots, &bucket) else {
+            return false;
+        };
+        drop = remainder;
+        true
+    })
+    .is_none()
+    {
+        return;
+    }
+    if drop && let (Some(stacks), Some(view)) = (STACKS.get(), ivy.view()) {
+        stacks.spawn(world, view.position, [0.0; 3], &bucket);
+    }
+    for effect in harmful_effects(ivy) {
+        ivy.remove_effect(&effect);
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RecoveryKind {
+    Food,
+    Milk,
+}
+
+fn recovery_kind(world: World<'_>, ivy: Entity<'_>, threshold: f32) -> Option<RecoveryKind> {
+    if (!taming::is_tamed(ivy) || has_storage_item(world, ivy, "minecraft:milk_bucket"))
+        && !harmful_effects(ivy).is_empty()
+    {
+        return Some(RecoveryKind::Milk);
+    }
+    (MOBS
+        .get()?
+        .health(ivy)
+        .is_some_and(|(health, _)| health > 0.0 && health < threshold)
+        && (!taming::is_tamed(ivy) || has_recovery_food(world, ivy)))
+    .then_some(RecoveryKind::Food)
+}
+
+fn consume_recovery(world: World<'_>, ivy: Entity<'_>, kind: RecoveryKind) {
+    match kind {
+        RecoveryKind::Milk => drink_milk(world, ivy),
+        RecoveryKind::Food => {
+            if (!taming::is_tamed(ivy)
+                || consume_inventory(world, ivy, |slots| consume_matching(slots, cooked_food))
+                    .is_some())
+                && let Some(mobs) = MOBS.get()
+            {
+                mobs.heal(ivy, 8.0);
+            }
+        }
+    }
+}
+
+/// IvyTheDragonMerchant.tickPassiveUse: 20 ticks, consume on tick 14, 100 tick cooldown.
+fn passive_recovery(world: World<'_>, ivy: Entity<'_>, blocked: bool) {
+    if !taming::is_tamed(ivy) {
+        return;
+    }
+    let now = moddedmc_api::tick_count();
+    let Some(uuid) = MOBS.get().and_then(|mobs| mobs.uuid(ivy)) else {
+        return;
+    };
+    let (start, ready, kind) = {
+        let states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(state) = states.get(&ivy.id()) else {
+            return;
+        };
+        (
+            state.recovery_start,
+            state.recovery_ready,
+            state.recovery_kind,
+        )
+    };
+    if start.is_none() && (blocked || now < ready) {
+        return;
+    }
+    let busy = blocked
+        || downed_state(ivy).active()
+        || SESSIONS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .values()
+            .any(|session| session.ivy == uuid && session.expires > now)
+        || TRADE_RESUMES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .values()
+            .any(|session| session.ivy == uuid);
+    if let Some(start) = start {
+        let age = now.saturating_sub(start);
+        if busy || age >= 20 {
+            if let Some(state) = FIGHTS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get_mut(&ivy.id())
+            {
+                state.recovery_start = None;
+                state.recovery_kind = None;
+            }
+        } else if age == 14
+            && let Some(kind) = kind
+        {
+            consume_recovery(world, ivy, kind);
+        }
+    } else if !busy
+        && let Some(kind) = recovery_kind(world, ivy, 20.0)
+        && let Some(state) = FIGHTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_mut(&ivy.id())
+    {
+        state.recovery_start = Some(now);
+        state.recovery_kind = Some(kind);
+        state.recovery_ready = now + 100;
+    }
+}
+
+/// IvyTheDragonMerchant.tryUseInventoryTotem: vanilla effects after the final hit commits.
+fn totem_effects(world: World<'_>, ivy: Entity<'_>) {
+    ivy.remove_all_effects();
+    ivy.add_effect("minecraft:regeneration", 900, 1, false, true);
+    ivy.add_effect("minecraft:absorption", 100, 1, false, true);
+    ivy.add_effect("minecraft:fire_resistance", 800, 0, false, true);
+    ivy.broadcast_event(35);
+    if let (Some(effects), Some(view)) = (EFFECTS.get(), ivy.view()) {
+        effects.play_sound(
+            world,
+            view.position,
+            "minecraft:item.totem.use",
+            SOUND_NEUTRAL,
+            1.0,
+            1.0,
+        );
+    }
+}
+
+/// IvyTheDragonMerchant.actuallyHurt: consume an inventory totem before entering downed.
+pub fn hurt_final(
+    world: World<'_>,
+    ivy: Entity<'_>,
+    damage_type: &str,
+    amount: f32,
+    lethal: bool,
+    absorption: f32,
+) -> f32 {
+    if !lethal
+        || matches!(
+            damage_type,
+            "minecraft:out_of_world" | "minecraft:generic_kill"
+        )
+        || crate::TAGS.get().is_some_and(|tags| {
+            tags.contains(
+                "damage_type",
+                "minecraft:bypasses_invulnerability",
+                damage_type,
+            )
+        })
+    {
+        return amount;
+    }
+    let Some((health, _)) = MOBS.get().and_then(|mobs| mobs.health(ivy)) else {
+        return amount;
+    };
+    if use_totem(world, ivy).is_some() {
+        let mut state = downed_state(ivy);
+        state.totem_pending = true;
+        save_downed(ivy, &state);
+        if health < 1.0
+            && let Some(vitals) = crate::MOB_HEALTH.get()
+        {
+            vitals.set(ivy, 1.0);
+        }
+        return (health - 1.0).max(0.0) + absorption;
+    }
+    if !taming::is_tamed(ivy) {
+        return amount;
+    }
+    save_downed(
+        ivy,
+        &DownedState {
+            downed: true,
+            hit_pending: true,
+            downed_bleed_ticks: 1800,
+            ..DownedState::default()
+        },
+    );
+    chatter_speak(world, ivy, "downed", None, 1800, 80);
+    if let Some(ai) = MOB_AI.get() {
+        ai.stop(ivy);
+        ai.set_target(world, ivy, None);
+    }
+    if health < 1.0
+        && let Some(vitals) = crate::MOB_HEALTH.get()
+    {
+        vitals.set(ivy, 1.0);
+    }
+    (health - 1.0).max(0.0) + absorption
+}
+
+/// IvyTheDragonMerchant.tickDownedState, including the stock-client animation and revive timer.
+pub fn downed_tick(world: World<'_>, ivy: Entity<'_>) {
+    let mut state = downed_state(ivy);
+    if state.hit_pending {
+        let Some((health, _)) = MOBS.get().and_then(|mobs| mobs.health(ivy)) else {
+            return;
+        };
+        if !state.acknowledge_hit(health) {
+            return;
+        }
+        save_downed(ivy, &state);
+    }
+    if state.totem_pending {
+        // Apply absorption after the host has deducted the lethal hit's old absorption.
+        state.totem_pending = false;
+        save_downed(ivy, &state);
+        totem_effects(world, ivy);
+    }
+    if !state.active() {
+        return;
+    }
+    if let Some(ai) = MOB_AI.get() {
+        ai.stop(ivy);
+        ai.set_target(world, ivy, None);
+    }
+    if let Some(view) = ivy.view() {
+        ivy.change(&EntityChange {
+            mask: SET_MOTION,
+            motion: [0.0, view.motion[1].min(0.0), 0.0],
+            ..EntityChange::default()
+        });
+    }
+    ivy.reset_fall_distance();
+    if state.downed {
+        if let Some(fight) = FIGHTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_mut(&ivy.id())
+        {
+            fight.move_ = None;
+            fight.stance = false;
+            fight.target = None;
+        }
+        if MOBS
+            .get()
+            .and_then(|mobs| mobs.health(ivy))
+            .is_some_and(|(health, _)| health > 1.0)
+        {
+            revive(ivy, &mut state);
+            save_downed(ivy, &state);
+            return;
+        }
+        if moddedmc_api::tick_count().is_multiple_of(10)
+            && let (Some(ai), Some(entities), Some(body)) =
+                (MOB_AI.get(), ENTITIES.get(), ivy.body())
+        {
+            for id in entities.entities_in(
+                world,
+                body.min.map(|v| v - 32.0),
+                body.max.map(|v| v + 32.0),
+                ivy.id(),
+            ) {
+                entities.with_entity(world, id, |other| {
+                    if ai.target(other) == Some(ivy.id()) {
+                        ai.set_target(world, other, None);
+                        ai.stop(other);
+                    }
+                });
+            }
+        }
+        // shortcut: clearing last-hurt/brain memories and observing heal events
+        // directly needs host calls; clear active targets and observe health changes.
+    }
+    let arising = state.arise == 1;
+    if state.tick() {
+        save_downed(ivy, &DownedState::default());
+        ivy.hurt("minecraft:generic_kill", f32::MAX);
+    } else {
+        save_downed(ivy, &state);
+        if arising
+            && combat_allowed(world, ivy)
+            && let (Some(ai), Some(mobs), Some(entities), Some(owner)) =
+                (MOB_AI.get(), MOBS.get(), ENTITIES.get(), taming::owner(ivy))
+            && let Some(id) = mobs.by_uuid(world, &owner)
+            && let Some(attacker) = entities
+                .with_entity(world, id, |owner| {
+                    [mobs.last_hurt_by_mob(owner), mobs.last_hurt_mob(owner)]
+                        .into_iter()
+                        .flatten()
+                        .map(|(id, _)| id)
+                        .find(|&id| target_position(world, ivy, id).is_some())
+                })
+                .flatten()
+        {
+            ai.set_target(world, ivy, Some(attacker));
+        }
+    }
+}
+
+pub fn downed_clip(ivy: Entity<'_>) -> Option<&'static str> {
+    let state = downed_state(ivy);
+    if state.downed {
+        Some("about_to_die")
+    } else if state.arise > 0 {
+        Some("arise")
+    } else {
+        None
+    }
+}
+
+/// IvyTheDragonMerchant.canDance: refuse while downed, riding, wet, in dialogue or combat.
+pub fn can_dance(world: World<'_>, ivy: Entity<'_>) -> bool {
+    let Some(uuid) = MOBS.get().and_then(|mobs| mobs.uuid(ivy)) else {
+        return false;
+    };
+    !downed_state(ivy).active()
+        && ivy.vehicle().is_none()
+        && ivy.flags()
+            & (moddedmc_api::abi::ENTITY_IN_WATER | moddedmc_api::abi::ENTITY_ON_CLIMBABLE)
+            == 0
+        && combat_clip(ivy.id(), false).is_none()
+        && ivy
+            .view()
+            .is_some_and(|view| !crate::eggs::water_at(world, flight::cell(view.position)))
+        && !SESSIONS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .values()
+            .any(|session| session.ivy == uuid && session.expires > moddedmc_api::tick_count())
+        && !TRADE_RESUMES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .values()
+            .any(|trade| trade.ivy == uuid)
+}
 
 #[derive(Clone, Copy)]
 struct Hit {
@@ -907,23 +2024,605 @@ const SWORD: [Move; 6] = [
     },
 ];
 
+// IvyCombatBrain.DASH_FORWARD_RIGHT_CROSS and its sword variant.
+const DASH: [Move; 2] = [
+    Move {
+        clip: "orthodox_dash_forward_right_cross",
+        duration: 20,
+        hits: &[hit(8, 5.0, 3.2, 0.28, 0.04, false, true)],
+        cooldown: 30,
+    },
+    Move {
+        clip: "sword_dash_forward_spin_slash",
+        duration: 19,
+        hits: &[hit(13, 5.0, 3.2, 0.28, 0.04, true, true)],
+        cooldown: 30,
+    },
+];
+
+#[derive(Default)]
+struct DashRead {
+    previous: Option<[f64; 3]>,
+    moving: u32,
+    projectile_retreat: bool,
+    skirmishing: bool,
+}
+
+impl DashRead {
+    /// IvyCombatBrain.updateTargetStillness and readDashCross.
+    fn retreating(&mut self, from: [f64; 3], at: [f64; 3]) -> bool {
+        let Some(previous) = self.previous else {
+            self.previous = Some(at);
+            return false;
+        };
+        let delta = flight::offset(at, previous);
+        let speed = delta[0].hypot(delta[2]);
+        self.previous = Some(at);
+        if speed <= 0.05 {
+            self.moving = 0;
+            self.projectile_retreat = false;
+            self.skirmishing = false;
+            return false;
+        }
+        self.moving = self.moving.saturating_add(1);
+        let away = flight::offset(at, from);
+        let old = flight::offset(previous, from);
+        let distance_sq = flight::length_squared(away);
+        let dot = (away[0] * delta[0] + away[2] * delta[2]) / (distance_sq.sqrt() * speed);
+        let previous_distance_sq = flight::length_squared(old);
+        self.projectile_retreat = dot >= 0.45 && distance_sq > previous_distance_sq + 0.015;
+        self.skirmishing = self.projectile_retreat
+            || (self.moving >= 10
+                && distance_sq.sqrt() >= 3.8
+                && distance_sq.sqrt() >= previous_distance_sq.sqrt() - 0.2);
+        self.moving >= 10
+            && distance_sq > 2.45_f64.powi(2)
+            && distance_sq <= 4.65_f64.powi(2)
+            && dot >= 0.45
+            && distance_sq > old[0].powi(2) + old[2].powi(2) + 0.015
+    }
+}
+
+fn forward_impulse(
+    from: [f64; 3],
+    at: [f64; 3],
+    motion: [f64; 3],
+    strength: f64,
+    lift: f64,
+) -> [f64; 3] {
+    let toward = flight::offset(at, from);
+    let length = flight::length_squared(toward).sqrt();
+    if length < 0.0001 {
+        return motion;
+    }
+    [
+        toward[0] / length * strength,
+        motion[1] + lift,
+        toward[2] / length * strength,
+    ]
+}
+
 #[derive(Default)]
 struct Fight {
+    chatter: Option<Chatter>,
+    chatter_cooldown: Option<u64>,
+    chatter_target: Option<i32>,
     armor_synced: bool,
-    self_hurt: Option<(i32, i32)>,
-    owner_hurt: Option<(i32, i32)>,
+    self_hurt: Option<(i32, i64)>,
+    owner_hurt: Option<(i32, i64)>,
+    owner_attack: Option<(i32, i64)>,
+    recovery_start: Option<u64>,
+    recovery_kind: Option<RecoveryKind>,
+    recovery_ready: u64,
+    clutch_ready: u64,
+    clutch_clip_until: u64,
+    clutch_water: Option<(moddedmc_api::Pos, u64)>,
+    retreat: Option<Retreat>,
+    retreat_ready: u64,
+    projectile_ready: u64,
+    projectile_punish_until: u64,
     owner_synced: bool,
     target: Option<i32>,
     start: u64,
     ready: u64,
     hook_ready: u64,
     combo_ready: u64,
+    dash_ready: u64,
+    dodge_ready: u64,
+    dodging: bool,
+    committed_pillager: Option<i32>,
+    commit_ready: u64,
+    dash_read: DashRead,
     move_: Option<Move>,
     sword_damage: Option<f32>,
     stance: bool,
+    entering_until: u64,
 }
 
 static FIGHTS: LazyLock<Mutex<HashMap<i32, Fight>>> = LazyLock::new(Mutex::default);
+
+const THROW: [Move; 2] = [
+    Move {
+        clip: "orthodox_throw_projectiles",
+        duration: 26,
+        hits: &[],
+        cooldown: 100,
+    },
+    Move {
+        clip: "sword_throw_projectiles",
+        duration: 26,
+        hits: &[],
+        cooldown: 100,
+    },
+];
+
+fn visible_target(world: World<'_>, ivy: Entity<'_>, target: Entity<'_>) -> bool {
+    let eye = |entity: Entity<'_>| {
+        let mut p = entity.view()?.position;
+        let body = entity.body()?;
+        p[1] = body.min[1] + (body.max[1] - body.min[1]) * 0.85;
+        Some(p)
+    };
+    eye(ivy).zip(eye(target)).is_some_and(|(from, to)| {
+        world
+            .raycast(from, to, Some(ivy.id()))
+            .is_some_and(|(block, _)| block.is_none())
+    })
+}
+
+fn can_throw(
+    world: World<'_>,
+    ivy: Entity<'_>,
+    state: &Fight,
+    id: i32,
+    distance: f64,
+    now: u64,
+) -> bool {
+    now >= state.ready
+        && now >= state.projectile_ready
+        && (5.0..=16.0).contains(&distance)
+        && (!taming::is_tamed(ivy) || has_storage_item(world, ivy, crate::venom_arrow::ID))
+        && ENTITIES.get().and_then(|entities| {
+            entities.with_entity(world, id, |target| {
+                let kind = target.type_id().trim_start_matches("minecraft:");
+                visible_target(world, ivy, target)
+                    && (matches!(kind, "pillager" | "evoker" | "witch" | "vex")
+                        || if target.as_player().is_some() {
+                            state.dash_read.projectile_retreat
+                        } else {
+                            now < state.projectile_punish_until || state.dash_read.skirmishing
+                        })
+            })
+        }) == Some(true)
+}
+
+/// IvyCombatBrain.throwVenomArrowAtTarget: two arrows, predict four ticks of
+/// horizontal movement, use the arrow's released velocity multiplier.
+fn throw_venom(world: World<'_>, ivy: Entity<'_>, id: i32) {
+    let (Some(entities), Some(view), Some(body)) =
+        (ENTITIES.get(), ivy.view(), ivy.body())
+    else {
+        return;
+    };
+    let Some((origin, velocity)) = entities
+        .with_entity(world, id, |target| {
+            if !enemy(world, ivy, target) || !visible_target(world, ivy, target) {
+                return None;
+            }
+            let (target_view, target_body) = (target.view()?, target.body()?);
+            let yaw = f64::from(view.yaw).to_radians();
+            let pitch = f64::from(view.pitch).to_radians();
+            let look = [
+                -yaw.sin() * pitch.cos(),
+                -pitch.sin(),
+                yaw.cos() * pitch.cos(),
+            ];
+            let origin = flight::add(
+                flight::add(
+                    view.position,
+                    [0.0, (body.max[1] - body.min[1]) * 0.62, 0.0],
+                ),
+                look.map(|x| x * 0.55),
+            );
+            let aim = flight::add(
+                target_view.position,
+                [
+                    target_view.motion[0] * 4.0,
+                    (target_body.max[1] - target_body.min[1]) * 0.55,
+                    target_view.motion[2] * 4.0,
+                ],
+            );
+            let delta = flight::offset(aim, origin);
+            let length = flight::length_squared(delta).sqrt();
+            let direction = if length < 0.01 {
+                look
+            } else {
+                delta.map(|x| x / length)
+            };
+            // Vanilla's triangular uncertainty at inaccuracy 2.0.
+            let velocity = direction.map(|x| {
+                let jitter =
+                    (crate::ai::random(10001) as f64 - crate::ai::random(10001) as f64) / 10000.0;
+                (x + jitter * 0.0172275 * 2.0) * 1.55 * 1.35
+            });
+            Some((origin, velocity))
+        })
+        .flatten()
+    else {
+        return;
+    };
+    let Some(projectile) =
+        entities.spawn_projectile(world, crate::venom_arrow::ID, ivy.id(), None, origin, velocity)
+    else {
+        return;
+    };
+    if taming::is_tamed(ivy) && consume_inventory(world, ivy, |slots| consume_matching(slots, |stack, _|
+        matches!(stack.get("id"), Some(Value::String(id)) if id == crate::venom_arrow::ID)
+    )).is_none() {
+        entities.with_entity(world, projectile, |arrow| arrow.discard());
+    }
+}
+
+struct Chatter {
+    key: String,
+    name: String,
+    until: u64,
+}
+
+fn chatter_name(world: World<'_>, ivy: Entity<'_>, viewer: Option<Entity<'_>>) -> String {
+    fn name(world: World<'_>, viewer: Entity<'_>) -> String {
+        let name = memory(world, viewer).name;
+        if name.is_empty() {
+            viewer
+                .as_player()
+                .map_or_else(String::new, |player| player.name().to_owned())
+        } else {
+            name
+        }
+    }
+    if let Some(viewer) = viewer {
+        return name(world, viewer);
+    }
+    taming::owner(ivy)
+        .and_then(|owner| MOBS.get()?.by_uuid(world, &owner))
+        .and_then(|id| {
+            ENTITIES
+                .get()?
+                .with_entity(world, id, |owner| name(world, owner))
+        })
+        .unwrap_or_default()
+}
+
+fn chatter_speak(
+    world: World<'_>,
+    ivy: Entity<'_>,
+    pool: &str,
+    viewer: Option<Entity<'_>>,
+    duration: u32,
+    cooldown: u64,
+) {
+    let Some(key) = crate::ivy_chatter::choose(pool) else {
+        return;
+    };
+    let name = chatter_name(world, ivy, viewer);
+    if let Some(effects) = EFFECTS.get() {
+        effects.entity_chatter(
+            world,
+            ivy.id(),
+            &key,
+            &name,
+            "saintsdragons:ivy_voice_blip",
+            duration,
+        );
+    }
+    let now = moddedmc_api::tick_count();
+    let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
+    let state = states.entry(ivy.id()).or_default();
+    state.chatter = Some(Chatter {
+        key,
+        name,
+        until: now + u64::from(duration),
+    });
+    state.chatter_cooldown = Some(state.chatter_cooldown.unwrap_or(0).max(cooldown));
+}
+
+fn underwater(world: World<'_>, ivy: Entity<'_>) -> bool {
+    ivy.view().is_some_and(|view| {
+        let mut at = view.position;
+        at[1] += 1.0;
+        matches!(
+            world.fluid_id(flight::cell(at)).as_deref(),
+            Some("minecraft:water" | "minecraft:flowing_water")
+        )
+    })
+}
+
+fn chatter_tick(world: World<'_>, ivy: Entity<'_>) {
+    let now = moddedmc_api::tick_count();
+    let target = MOB_AI.get().and_then(|ai| ai.target(ivy));
+    let downed = downed_state(ivy);
+    let owner_near = taming::owner(ivy)
+        .and_then(|owner| MOBS.get()?.by_uuid(world, &owner))
+        .and_then(|id| {
+            ENTITIES.get()?.with_entity(world, id, |owner| {
+                owner.view().zip(ivy.view()).is_some_and(|(a, b)| {
+                    flight::length_squared(flight::offset(a.position, b.position)) <= 100.0
+                })
+            })
+        })
+        .unwrap_or(false);
+    let busy = MOBS
+        .get()
+        .and_then(|mobs| mobs.uuid(ivy))
+        .is_some_and(|uuid| {
+            SESSIONS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .values()
+                .any(|session| session.ivy == uuid && session.expires > now)
+                || TRADE_RESUMES
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .values()
+                    .any(|session| session.ivy == uuid)
+        });
+    let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
+    let state = states.entry(ivy.id()).or_default();
+    let changed = state.chatter_target != target;
+    state.chatter_target = target;
+    if let Some(chatter) = &state.chatter {
+        if now >= chatter.until || downed.arise > 0 {
+            state.chatter = None;
+            if let Some(effects) = EFFECTS.get() {
+                effects.entity_chatter(world, ivy.id(), "", "", "", 0);
+            }
+        } else if now.is_multiple_of(10)
+            && let Some(effects) = EFFECTS.get()
+        {
+            effects.entity_chatter(
+                world,
+                ivy.id(),
+                &chatter.key,
+                &chatter.name,
+                "saintsdragons:ivy_voice_blip",
+                (chatter.until - now) as u32,
+            );
+        }
+    }
+    let mut pool = None;
+    if !busy && !downed.active() && target.is_some() && changed {
+        pool = Some(("combat", 0));
+    } else if state.chatter.is_none() {
+        let cooldown = state
+            .chatter_cooldown
+            .get_or_insert_with(|| 600 + crate::ai::random(801));
+        if !owner_near
+            || busy
+            || target.is_some()
+            || downed.active()
+            || state.stance
+            || state.recovery_start.is_some()
+        {
+            *cooldown = (*cooldown).max(80);
+        } else if *cooldown > 0 {
+            *cooldown -= 1;
+        } else {
+            pool = Some(("idle", 600 + crate::ai::random(801)));
+        }
+    }
+    drop(states);
+    if let Some((pool, cooldown)) = pool {
+        chatter_speak(world, ivy, pool, None, 90, cooldown);
+    }
+}
+
+fn block_name(world: World<'_>, pos: moddedmc_api::Pos) -> Option<String> {
+    let mut states = [moddedmc_api::content::UNLOADED_STATE];
+    if !world.read(&[pos], &mut states) {
+        return None;
+    }
+    crate::CONTENT.get()?.describe_state(states[0])
+}
+
+/// IvyTheDragonMerchant.findWaterClutchPlacement: stop at the first solid shape
+/// and only place a source in empty air directly above it.
+fn clutch_placement(world: World<'_>, feet: moddedmc_api::Pos) -> Option<moddedmc_api::Pos> {
+    for distance in 1..=5 {
+        let support = moddedmc_api::Pos {
+            y: feet.y - distance,
+            ..feet
+        };
+        if world.collision_shape(support)?.is_empty() {
+            continue;
+        }
+        let placement = moddedmc_api::Pos {
+            y: support.y + 1,
+            ..support
+        };
+        return (matches!(
+            block_name(world, placement)?.as_str(),
+            "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+        ) && world.fluid_id(placement).as_deref() == Some("minecraft:empty"))
+        .then_some(placement);
+    }
+    None
+}
+
+/// The ambient goal executes in server_ai_step before the living entity travels.
+fn water_clutch(world: World<'_>, ivy: Entity<'_>) {
+    let now = moddedmc_api::tick_count();
+    let (ready, clear) = {
+        let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
+        let state = states.entry(ivy.id()).or_default();
+        let clear = state.clutch_water.filter(|(_, until)| now >= *until);
+        if clear.is_some() {
+            state.clutch_water = None;
+        }
+        (state.clutch_ready, clear)
+    };
+    let Some(content) = crate::CONTENT.get() else {
+        return;
+    };
+    if let Some((pos, _)) = clear
+        && block_name(world, pos)
+            .is_some_and(|name| name.split('[').next() == Some("minecraft:water"))
+        && let Some(air) = content.state("minecraft:air")
+    {
+        world.write(&[moddedmc_api::content::BlockUpdate {
+            position: pos,
+            state: air,
+            flags: 11,
+        }]);
+    }
+    let Some(view) = ivy.view() else { return };
+    if now < ready
+        || view.on_ground
+        || view.motion[1] > -0.55
+        || ivy.flags() & ENTITY_ALIVE == 0
+        || !taming::is_tamed(ivy)
+        || !EFFECTS
+            .get()
+            .and_then(|e| e.fall_distance(ivy))
+            .is_some_and(|d| d >= 5.0)
+        || !has_storage_item(world, ivy, "minecraft:water_bucket")
+    {
+        return;
+    }
+    let mut feet = view.position;
+    if let Some(body) = ivy.body() {
+        feet[1] = body.min[1];
+    }
+    let feet = flight::cell(feet);
+    if world.fluid_id(feet).as_deref() != Some("minecraft:empty") {
+        return;
+    }
+    let (Some(pos), Some(water)) = (
+        clutch_placement(world, feet),
+        content.state("minecraft:water[level=0]"),
+    ) else {
+        return;
+    };
+    if world.write(&[moddedmc_api::content::BlockUpdate {
+        position: pos,
+        state: water,
+        flags: 11,
+    }]) != 1
+    {
+        return;
+    }
+    ivy.reset_fall_distance();
+    if let Some(effects) = EFFECTS.get() {
+        effects.play_sound(
+            world,
+            [
+                f64::from(pos.x) + 0.5,
+                f64::from(pos.y) + 0.5,
+                f64::from(pos.z) + 0.5,
+            ],
+            "minecraft:item.bucket.empty",
+            SOUND_NEUTRAL,
+            0.85,
+            0.95 + crate::ai::random(100) as f32 / 1000.0,
+        );
+    }
+    let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
+    let state = states.entry(ivy.id()).or_default();
+    state.clutch_ready = now + 80;
+    state.clutch_clip_until = now + 14;
+    state.clutch_water = Some((pos, now + 22));
+    state.recovery_start = None;
+    state.recovery_kind = None;
+}
+
+/// IvyCombatBrain.tickRetreatRecovery: wait for safe space and landing before
+/// committing to the 47-tick recovery animation.
+struct Retreat {
+    kind: RecoveryKind,
+    ticks: u64,
+    backstep_ready: u64,
+    waiting_for_landing: bool,
+    start: Option<u64>,
+}
+
+fn retreat_has_space(distance: f64, ticks: u64) -> bool {
+    distance >= 5.25 || (ticks >= 28 && distance >= 4.0)
+}
+
+fn retreat_recovery_tick(
+    world: World<'_>,
+    ivy: Entity<'_>,
+    state: &mut Fight,
+    now: u64,
+    at: [f64; 3],
+    view: moddedmc_api::entities::EntityView,
+    distance: f64,
+) -> bool {
+    let Some(ai) = MOB_AI.get() else {
+        return false;
+    };
+    let urgent_food = MOBS
+        .get()
+        .and_then(|mobs| mobs.health(ivy))
+        .is_some_and(|(health, _)| health > 0.0 && health < 12.0)
+        && (!taming::is_tamed(ivy) || has_recovery_food(world, ivy));
+    if state.retreat.is_none()
+        && (urgent_food || (now >= state.retreat_ready && state.move_.is_none()))
+        && let Some(kind) = recovery_kind(world, ivy, 12.0)
+    {
+        // Urgent food overrides an ongoing attack and the retreat cooldown.
+        state.move_ = None;
+        state.retreat = Some(Retreat {
+            kind,
+            ticks: 0,
+            backstep_ready: 0,
+            waiting_for_landing: false,
+            start: None,
+        });
+        state.retreat_ready = now + 120;
+    }
+    let Some(retreat) = state.retreat.as_mut() else {
+        return false;
+    };
+    ai.stop(ivy);
+    if let Some(start) = retreat.start {
+        let age = now.saturating_sub(start);
+        if age == 42 {
+            consume_recovery(world, ivy, retreat.kind);
+        }
+        if age >= 47 {
+            state.retreat = None;
+        }
+        return true;
+    }
+    // Each dodge occupies nine ticks; do not start eating in mid-dodge.
+    if now < retreat.backstep_ready.saturating_sub(1) {
+        return true;
+    }
+    if retreat.waiting_for_landing || retreat_has_space(distance, retreat.ticks) {
+        retreat.waiting_for_landing = !view.on_ground;
+        if view.on_ground {
+            retreat.start = Some(now);
+            ivy.change(&EntityChange {
+                mask: SET_MOTION,
+                motion: [0.0, view.motion[1], 0.0],
+                ..EntityChange::default()
+            });
+        }
+        return true;
+    }
+    retreat.ticks += 1;
+    if now >= retreat.backstep_ready {
+        let away = flight::offset(view.position, at);
+        let end = flight::add(view.position, away);
+        ivy.change(&EntityChange {
+            mask: SET_MOTION,
+            motion: forward_impulse(view.position, end, view.motion, 1.55, 0.08),
+            ..EntityChange::default()
+        });
+        retreat.backstep_ready = now + 10;
+    }
+    true
+}
 
 pub fn forget(id: i32) {
     FIGHTS
@@ -933,7 +2632,7 @@ pub fn forget(id: i32) {
 }
 
 fn combat_allowed(world: World<'_>, ivy: Entity<'_>) -> bool {
-    taming::is_tamed(ivy)
+    !downed_state(ivy).active()
         && taming::order_name(ivy) != "stay"
         && ivy.vehicle().is_none()
         && ivy.view().is_some_and(|view| {
@@ -946,48 +2645,359 @@ fn combat_allowed(world: World<'_>, ivy: Entity<'_>) -> bool {
         })
 }
 
-fn enemy(ivy: Entity<'_>, target: Entity<'_>) -> bool {
-    crate::abilities::enemy(ivy, target)
+pub(crate) fn enemy(world: World<'_>, ivy: Entity<'_>, target: Entity<'_>) -> bool {
+    crate::abilities::enemy(world, ivy, target)
+        && (target.as_player().is_none() || taming::is_tamed(ivy))
         && !matches!(
             target.type_id().trim_start_matches("minecraft:"),
-            "iron_golem" | "snow_golem" | "villager"
+            "iron_golem" | "villager" | "wandering_trader"
         )
         && !(taming::owner(target).is_some() && taming::owner(ivy) == taming::owner(target))
+}
+
+fn friendly(world: World<'_>, ivy: Entity<'_>, target: Entity<'_>) -> bool {
+    target.id() == ivy.id()
+        || crate::allies::is_ally(world, ivy, target)
+        || matches!(
+            target.type_id().trim_start_matches("minecraft:"),
+            "iron_golem" | "villager" | "wandering_trader"
+        )
+}
+
+fn clear_friendly_reaction(world: World<'_>, ivy: Entity<'_>, attacker: i32) {
+    let Some(ai) = MOB_AI.get() else { return };
+    if ai.target(ivy) == Some(attacker) {
+        ai.set_target(world, ivy, None);
+    }
+    let invalid = ai.target(ivy).is_none_or(|id| {
+        ENTITIES.get().and_then(|entities| {
+            entities.with_entity(world, id, |target| enemy(world, ivy, target))
+        }) != Some(true)
+    });
+    let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
+    if invalid && let Some(state) = states.get_mut(&ivy.id()) && state.stance {
+        state.move_ = None;
+        state.retreat = None;
+        state.stance = false;
+        state.target = None;
+        state.start = 0;
+        state.entering_until = 0;
+        state.ready = 0;
+        state.hook_ready = 0;
+        state.combo_ready = 0;
+        state.dash_ready = 0;
+        state.dodge_ready = 0;
+        state.projectile_ready = 0;
+        state.projectile_punish_until = 0;
+        state.retreat_ready = 0;
+        state.commit_ready = 0;
+        state.committed_pillager = None;
+        state.dodging = false;
+        state.dash_read = DashRead::default();
+        state.sword_damage = None;
+    }
+}
+
+/// IvyCombatBrain.resolveReactiveTarget: prioritize nearby evokers and a committed pillager.
+fn reactive_target(world: World<'_>, ivy: Entity<'_>, attacker: Entity<'_>) -> Option<i32> {
+    if !enemy(world, ivy, attacker) {
+        return None;
+    }
+    let kind = attacker.type_id();
+    if attacker.as_player().is_some() || kind.trim_start_matches("minecraft:") == "evoker" {
+        return Some(attacker.id());
+    }
+    let entities = ENTITIES.get()?;
+    let body = ivy.body()?;
+    let from = ivy.view()?.position;
+    let evoker = entities.entities_in(
+        world, body.min.map(|v| v - 16.0), body.max.map(|v| v + 16.0), ivy.id()
+    ).into_iter().filter_map(|id| {
+        entities.with_entity(world, id, |target| {
+            if target.type_id().trim_start_matches("minecraft:") != "evoker"
+                || !enemy(world, ivy, target) {
+                return None;
+            }
+            let distance = flight::length_squared(flight::offset(target.view()?.position, from));
+            (distance <= 36.0 || visible_target(world, ivy, target)).then_some((distance, id))
+        }).flatten()
+    }).min_by(|a, b| a.0.total_cmp(&b.0));
+    if let Some((_, id)) = evoker {
+        return Some(id);
+    }
+    let committed = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner)
+        .entry(ivy.id()).or_default().committed_pillager;
+    if let Some(id) = committed
+        && entities.with_entity(world, id, |target| enemy(world, ivy, target)) == Some(true)
+    {
+        return Some(id);
+    }
+    FIGHTS.lock().unwrap_or_else(PoisonError::into_inner).entry(ivy.id()).or_default()
+        .committed_pillager = (kind.trim_start_matches("minecraft:") == "pillager").then_some(attacker.id());
+    Some(attacker.id())
+}
+
+fn begin_reactive_stance(world: World<'_>, ivy: Entity<'_>, target: i32, now: u64) {
+    let Some(ai) = MOB_AI.get() else { return };
+    ai.set_target(world, ivy, Some(target));
+    let sword = equipped_weapon(world, ivy);
+    let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
+    let state = states.entry(ivy.id()).or_default();
+    state.target = Some(target);
+    if !state.stance {
+        state.stance = true;
+        state.sword_damage = sword;
+        state.move_ = None;
+        state.retreat = None;
+        state.dodging = false;
+        state.ready = now + if sword.is_some() { 17 } else { 10 };
+        state.entering_until = state.ready;
+    }
+}
+
+/// IvyTheDragonMerchant.isBlockedHostileDamage, including Zombie subclasses.
+fn blocks_hostile(kind: &str) -> bool {
+    matches!(kind.trim_start_matches("minecraft:"),
+        "zombie" | "husk" | "drowned" | "zombie_villager" | "pillager" |
+        "vindicator" | "evoker" | "vex" | "witch")
+}
+
+/// Pre-hit vetoes must occur before mitigation; friendly reactions run after it.
+fn reactive_hurt(world: World<'_>, ivy: Entity<'_>, amount: f32) -> bool {
+    let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) else { return false };
+    let Some((causing, _)) = ai.damage_source() else { return false };
+    entities.with_entity(world, causing, |attacker| {
+        if attacker.view().is_none_or(|v| v.kind & moddedmc_api::entities::ENTITY_LIVING == 0) {
+            return false;
+        }
+        if attacker.as_player().is_some() || friendly(world, ivy, attacker) {
+            return false;
+        }
+        let now = moddedmc_api::tick_count();
+        let blocked = blocks_hostile(attacker.type_id());
+        let (recovering, ready) = {
+            let states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
+            states.get(&ivy.id()).map_or((false, true), |state| (
+                state.retreat.as_ref().is_some_and(|r| r.start.is_some()),
+                now >= state.dodge_ready && state.move_.is_none() && now >= state.entering_until,
+            ))
+        };
+        if recovering {
+            return blocked;
+        }
+        if !blocked && (amount <= 0.0 || !ready) {
+            return false;
+        }
+        if downed_state(ivy).active() {
+            return blocked;
+        }
+        let Some(target) = reactive_target(world, ivy, attacker) else { return blocked };
+        begin_reactive_stance(world, ivy, target, now);
+        let Some(at) = target_position(world, ivy, target) else { return blocked };
+        ai.look_at(ivy, at);
+        let (entering, dodging) = {
+            let states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
+            let state = &states[&ivy.id()];
+            (now < state.entering_until, state.dodging && state.move_.is_some())
+        };
+        if entering || (blocked && dodging) {
+            return blocked;
+        }
+        start_reactive_dodge(world, ivy, at, now, if blocked { 55 } else { 45 });
+        true
+    }).unwrap_or(false)
+}
+
+fn start_reactive_dodge(world: World<'_>, ivy: Entity<'_>, at: [f64; 3], now: u64, chance: u64) {
+    let Some(view) = ivy.view() else { return };
+    let mut away = flight::offset(view.position, at);
+    if away[0].powi(2) + away[2].powi(2) < 1.0e-4 {
+        let yaw = f64::from(view.yaw).to_radians();
+        away = [-yaw.sin(), 0.0, yaw.cos()];
+    }
+    let close = flight::length_squared(flight::offset(view.position, at)) <= 3.25 * 3.25;
+    let radial = away.map(|v| v / flight::length_squared(away).sqrt());
+    let counter = close && crate::ai::random(100) < chance;
+    let sword_damage = equipped_weapon(world, ivy);
+    let sword = sword_damage.is_some();
+    let (action, motion) = if counter {
+        let left = crate::ai::random(2) == 0;
+        let side = if left { 1.0 } else { -1.0 };
+        let step = [-radial[2] * side * 0.44 - radial[0] * 0.18,
+            -radial[1] * 0.18, radial[0] * side * 0.44 - radial[2] * 0.18];
+        let scale = 0.54 / flight::length_squared(step).sqrt();
+        let action = match (sword, left) {
+            (false, true) => Move { clip: "dodge_left_liver_shot", duration: 13, hits: const { &[hit(9, 5.0, 2.55, 0.09, 0.0, false, true)] }, cooldown: 0 },
+            (false, false) => Move { clip: "dodge_right_liver_shot", duration: 13, hits: const { &[hit(9, 5.0, 2.55, 0.09, 0.0, false, true)] }, cooldown: 0 },
+            (true, true) => Move { clip: "sword_dodge_left_parry", duration: 14, hits: const { &[hit(11, 5.0, 2.55, 0.09, 0.0, true, true)] }, cooldown: 0 },
+            (true, false) => Move { clip: "sword_dodge_right_parry", duration: 14, hits: const { &[hit(8, 5.0, 2.55, 0.09, 0.0, true, true)] }, cooldown: 0 },
+        };
+        (action, [step[0] * scale, view.motion[1] + 0.08, step[2] * scale])
+    } else {
+        let dodge = crate::ai::random(if close { 3 } else { 2 }) as usize;
+        let clips = if sword { ["sword_dodge_left", "sword_dodge_right", "sword_dodge_backwards"] }
+            else { ["dodge_left", "dodge_right", "dodge_backwards"] };
+        let horizontal = away[0].hypot(away[2]);
+        let side = if dodge == 0 { 0.42 } else { -0.42 };
+        let impulse = if dodge == 2 { radial.map(|v| v * 0.48) }
+            else { [-away[2] / horizontal * side, 0.0, away[0] / horizontal * side] };
+        (Move { clip: clips[dodge], duration: 9, hits: &[], cooldown: 0 },
+            flight::add(view.motion, [impulse[0], 0.08, impulse[2]]))
+    };
+    ivy.change(&EntityChange { mask: SET_MOTION, motion, ..EntityChange::default() });
+    let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
+    let state = states.entry(ivy.id()).or_default();
+    state.sword_damage = sword_damage;
+    state.move_ = Some(action);
+    state.dodging = true;
+    state.start = now;
+    state.dodge_ready = now + if counter { 26 } else { 20 };
+}
+
+fn friendly_hit(world: World<'_>, ivy: Entity<'_>, attacker: Entity<'_>) -> bool {
+    if attacker.as_player().is_some() {
+        !enemy(world, ivy, attacker)
+    } else {
+        attacker.view().is_some_and(|view| view.kind & moddedmc_api::entities::ENTITY_LIVING != 0)
+            && friendly(world, ivy, attacker)
+    }
+}
+
+/// Java clears a friendly reaction even when super.hurt returns false.
+pub fn damage_rejected(world: World<'_>, ivy: Entity<'_>, _kind: &str, _amount: f32) {
+    if downed_state(ivy).downed {
+        return;
+    }
+    let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) else { return };
+    let Some((causing, _)) = ai.damage_source() else { return };
+    entities.with_entity(world, causing, |attacker| {
+        if friendly_hit(world, ivy, attacker) {
+            clear_friendly_reaction(world, ivy, causing);
+        }
+    });
+}
+
+/// IvyTheDragonMerchant.hurt: owner chatter precedes friendly clearing; hostile
+/// retaliation runs only once native damage has succeeded.
+pub fn damage_accepted(world: World<'_>, ivy: Entity<'_>) {
+    let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) else { return };
+    let Some((causing, _)) = ai.damage_source() else { return };
+    entities.with_entity(world, causing, |attacker| {
+        let alive = ivy.flags() & ENTITY_ALIVE != 0;
+        if attacker.as_player().is_some() && alive && taming::is_owner(ivy, attacker) {
+            chatter_speak(world, ivy, "owner_hurt", Some(attacker), 90, 120);
+        }
+        if friendly_hit(world, ivy, attacker) {
+            clear_friendly_reaction(world, ivy, causing);
+            return;
+        }
+        if !alive || downed_state(ivy).active() {
+            return;
+        }
+        if let Some(target) = reactive_target(world, ivy, attacker) {
+            let now = moddedmc_api::tick_count();
+            begin_reactive_stance(world, ivy, target, now);
+            let self_hurt = MOBS.get().and_then(|mobs| mobs.last_hurt_by_mob(ivy));
+            let non_player = entities.with_entity(world, target, |target| target.as_player().is_none()) == Some(true);
+            let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
+            let state = states.entry(ivy.id()).or_default();
+            state.self_hurt = self_hurt;
+            if non_player {
+                state.projectile_punish_until = now + 35;
+            }
+        }
+    });
 }
 
 fn target_position(world: World<'_>, ivy: Entity<'_>, id: i32) -> Option<[f64; 3]> {
     let from = ivy.view()?.position;
     ENTITIES.get()?.with_entity(world, id, |target| {
         let at = target.view()?.position;
-        (enemy(ivy, target) && flight::length_squared(flight::offset(at, from)) <= 32.0 * 32.0)
+        (enemy(world, ivy, target)
+            && flight::length_squared(flight::offset(at, from)) <= 32.0 * 32.0)
             .then_some(at)
     })?
 }
 
+// IvyTheDragonMerchant.registerGoals: ordered hostile targets, then nearest
+// visible member of that type. Zombies include the ordinary zombie subclasses.
+fn hostile_priority(kind: &str) -> Option<u8> {
+    match kind.trim_start_matches("minecraft:") {
+        "evoker" => Some(0),
+        "pillager" => Some(1),
+        "vex" => Some(2),
+        "vindicator" => Some(3),
+        "witch" => Some(4),
+        "zombie" | "husk" | "drowned" | "zombie_villager" => Some(5),
+        _ => None,
+    }
+}
+
+fn nearest_hostile(world: World<'_>, ivy: Entity<'_>) -> Option<i32> {
+    let (entities, from) = (ENTITIES.get()?, ivy.view()?.position);
+    entities
+        .entities_in(
+            world,
+            from.map(|v| v - 32.0),
+            from.map(|v| v + 32.0),
+            ivy.id(),
+        )
+        .into_iter()
+        .filter_map(|id| {
+            entities
+                .with_entity(world, id, |target| {
+                    let priority = hostile_priority(target.type_id())?;
+                    let distance =
+                        flight::length_squared(flight::offset(target.view()?.position, from));
+                    (distance <= 32.0 * 32.0
+                        && enemy(world, ivy, target)
+                        && visible_target(world, ivy, target))
+                    .then_some((priority, distance, id))
+                })
+                .flatten()
+        })
+        .min_by(|a, b| {
+            a.0.cmp(&b.0)
+                .then_with(|| a.1.total_cmp(&b.1))
+                .then_with(|| a.2.cmp(&b.2))
+        })
+        .map(|(_, _, id)| id)
+}
+
 /// IvyCompanionController.OwnerDefenseGoal: react to a new attacker of Ivy or her owner.
 pub fn target_tick(world: World<'_>, ivy: Entity<'_>) {
-    let (Some(ai), Some(mobs), Some(entities), Some(owner)) =
-        (MOB_AI.get(), MOBS.get(), ENTITIES.get(), taming::owner(ivy))
-    else {
+    water_clutch(world, ivy);
+    chatter_tick(world, ivy);
+    let (Some(ai), Some(mobs), Some(entities)) = (MOB_AI.get(), MOBS.get(), ENTITIES.get()) else {
         return;
     };
-    let own_hurt = ai.last_hurt_by(ivy);
-    let owner_hurt = mobs.by_uuid(world, &owner).and_then(|id| {
-        entities
-            .with_entity(world, id, |owner| ai.last_hurt_by(owner))
-            .flatten()
-    });
-    let (own, defense, sync_armor) = {
+    let own_hurt = mobs.last_hurt_by_mob(ivy);
+    let (owner_hurt, owner_attack) = taming::owner(ivy)
+        .and_then(|owner| mobs.by_uuid(world, &owner))
+        .and_then(|id| {
+            entities.with_entity(world, id, |owner| {
+                if owner.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0 {
+                    (mobs.last_hurt_by_mob(owner), mobs.last_hurt_mob(owner))
+                } else {
+                    (None, None)
+                }
+            })
+        })
+        .unwrap_or_default();
+    let (own, defense, offense, sync_armor) = {
         let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
         let state = states.entry(ivy.id()).or_default();
         let own = own_hurt.filter(|hit| state.self_hurt != Some(*hit));
         state.self_hurt = own_hurt;
         let defense = owner_hurt.filter(|hit| state.owner_synced && state.owner_hurt != Some(*hit));
         state.owner_hurt = owner_hurt;
+        let offense =
+            owner_attack.filter(|hit| state.owner_synced && state.owner_attack != Some(*hit));
+        state.owner_attack = owner_attack;
         state.owner_synced = true;
         let sync = !state.armor_synced;
         state.armor_synced = true;
-        (own, defense, sync)
+        (own, defense, offense, sync)
     };
     if sync_armor {
         update_armor(world, ivy);
@@ -996,6 +3006,7 @@ pub fn target_tick(world: World<'_>, ivy: Entity<'_>) {
         if ai.target(ivy).is_some() {
             ai.set_target(world, ivy, None);
         }
+        passive_recovery(world, ivy, false);
         return;
     }
     if ai
@@ -1004,17 +3015,36 @@ pub fn target_tick(world: World<'_>, ivy: Entity<'_>) {
     {
         ai.set_target(world, ivy, None);
     }
-    // shortcut: the API exposes last_hurt_by, but not the owner's last_hurt_mob
-    // timestamp; attacking a target first cannot trigger owner defense yet.
-    for (id, _) in own
+    let follow = taming::order_name(ivy) == "follow";
+    for id in own
+        .map(|hit| hit.0)
         .into_iter()
-        .chain(defense.filter(|_| taming::order_name(ivy) == "follow"))
+        .chain(defense.filter(|_| follow).map(|hit| hit.0))
+        .chain(offense.filter(|_| follow).map(|hit| hit.0))
     {
         if target_position(world, ivy, id).is_some() {
             ai.set_target(world, ivy, Some(id));
+            if own.is_some_and(|hit| hit.0 == id)
+                && entities.with_entity(world, id, |attacker| attacker.as_player().is_none())
+                    == Some(true)
+            {
+                FIGHTS
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .entry(ivy.id())
+                    .or_default()
+                    .projectile_punish_until = moddedmc_api::tick_count() + 35;
+            }
             break;
         }
     }
+    if ai.target(ivy).is_none()
+        && (moddedmc_api::tick_count() + ivy.id() as u64).is_multiple_of(10)
+        && let Some(id) = nearest_hostile(world, ivy)
+    {
+        ai.set_target(world, ivy, Some(id));
+    }
+    passive_recovery(world, ivy, ai.target(ivy).is_some());
 }
 
 fn choose_move(
@@ -1077,6 +3107,144 @@ fn equipped_weapon(world: World<'_>, ivy: Entity<'_>) -> Option<f32> {
     attribute(stack, "attack_damage", "mainhand", 1.0).map(|damage| damage.max(0.0) as f32)
 }
 
+/// IvyTheDragonMerchant's equipped weapon enchantments use the saved stack's effective levels.
+fn weapon_enchantment(world: World<'_>, ivy: Entity<'_>, name: &str) -> u32 {
+    let Some(slots) = MOBS.get().and_then(|m| m.uuid(ivy)).and_then(|uuid| inventory(world, uuid)) else {
+        return 0;
+    };
+    let Some(Value::Compound(levels)) = slots.get(4).and_then(Option::as_deref)
+        .and_then(|stack| component(stack, "minecraft:enchantments")) else {
+        return 0;
+    };
+    match levels.get(name) {
+        Some(Value::Int(level)) => (*level).max(0) as u32,
+        _ => 0,
+    }
+}
+
+/// Java Mending chooses randomly from every damaged enchanted inventory stack,
+/// repairing two durability per XP (integer division when accounting for XP).
+fn apply_mending(world: World<'_>, ivy: Entity<'_>, xp: u32) -> u32 {
+    if !taming::is_tamed(ivy) || xp == 0 { return xp; }
+    let mut remaining = xp;
+    let saved = consume_inventory(world, ivy, |slots| {
+        let mut candidates: Vec<_> = slots.iter().enumerate().filter_map(|(i, slot)| {
+            let bytes = slot.as_deref()?;
+            let Value::Int(damage) = component(bytes, "minecraft:damage")? else { return None };
+            let Value::Compound(levels) = component(bytes, "minecraft:enchantments")? else { return None };
+            (damage > 0 && matches!(levels.get("minecraft:mending"), Some(Value::Int(level)) if *level > 0))
+                .then_some((i, damage))
+        }).collect();
+        let mut changed = false;
+        while remaining > 0 && !candidates.is_empty() {
+            let (i, damage) = candidates.swap_remove(crate::ai::random(candidates.len() as u64) as usize);
+            let repair = (damage as u32).min(remaining.saturating_mul(2));
+            let Some(bytes) = slots[i].as_deref() else { continue };
+            let Ok(mut stack) = fastnbt::from_bytes::<Compound>(bytes) else { continue };
+            let Value::Compound(components) = stack.entry("components".into())
+                .or_insert_with(|| Value::Compound(Compound::new())) else { continue };
+            components.insert("minecraft:damage".into(), Value::Int(damage - repair as i32));
+            let Ok(bytes) = fastnbt::to_bytes(&stack) else { continue };
+            slots[i] = Some(bytes);
+            remaining -= repair / 2;
+            changed = true;
+        }
+        changed
+    });
+    if saved.is_some() { remaining } else { xp }
+}
+
+pub fn experience_tick(world: World<'_>, ivy: Entity<'_>) {
+    if !taming::is_tamed(ivy) || ivy.age().unwrap_or(0) % 5 != 0 { return; }
+    let (Some(entities), Some(effects), Some(mobs), Some(body)) =
+        (ENTITIES.get(), EFFECTS.get(), MOBS.get(), ivy.body()) else { return };
+    for id in entities.entities_in(world, body.min.map(|v| v - 1.0), body.max.map(|v| v + 1.0), ivy.id()) {
+        entities.with_entity(world, id, |orb| {
+            let xp = effects.experience_orb_value(orb);
+            if xp == 0 { return; }
+            let Some(view) = orb.view() else { return };
+            let remaining = apply_mending(world, ivy, xp);
+            if remaining == xp { return; }
+            if orb.discard() {
+                if remaining > 0 { mobs.award_experience(world, view.position, remaining); }
+                if let Some(view) = ivy.view() {
+                    let pitch = 0.9 + (crate::ai::random(10001) as f32 - crate::ai::random(10001) as f32) * 0.000035;
+                    effects.play_sound(world, view.position, "minecraft:entity.experience_orb.pickup", SOUND_NEUTRAL, 0.1, pitch);
+                }
+            }
+        });
+    }
+}
+
+/// Successful sword attacks wear the actual persisted equipment, preserving components.
+fn wear_weapon(world: World<'_>, ivy: Entity<'_>) {
+    consume_inventory(world, ivy, |slots| {
+        let Some(slot) = slots.get_mut(4) else {
+            return false;
+        };
+        let Some(bytes) = slot.as_deref() else {
+            return false;
+        };
+        let Some(stacks) = STACKS.get() else {
+            return false;
+        };
+        let amount = if fastnbt::from_bytes::<Compound>(bytes)
+            .ok()
+            .and_then(|stack| stack.get("id").cloned())
+            .is_some_and(|id| matches!(id, Value::String(id) if id.ends_with("_axe")))
+        {
+            2
+        } else {
+            1
+        };
+        let Some(next) = stacks.damage(bytes, amount) else {
+            return false;
+        };
+        if next == bytes {
+            return false;
+        }
+        *slot = (!next.is_empty()).then_some(next);
+        true
+    });
+}
+
+pub fn wear_armor(world: World<'_>, ivy: Entity<'_>, damage_type: &str, amount: f32) {
+    let Some(tags) = crate::TAGS.get() else {
+        return;
+    };
+    if amount <= 0.0 || tags.contains("damage_type", "minecraft:bypasses_armor", damage_type) {
+        return;
+    }
+    let Some(stacks) = STACKS.get() else {
+        return;
+    };
+    let fire = tags.contains("damage_type", "minecraft:is_fire", damage_type);
+    if consume_inventory(world, ivy, |slots| {
+        let mut changed = false;
+        for slot in slots.iter_mut().take(4) {
+            let Some(bytes) = slot.as_deref() else {
+                continue;
+            };
+            if fire
+                && matches!(component(bytes, "minecraft:damage_resistant"), Some(Value::Compound(value))
+                    if matches!(value.get("types"), Some(Value::String(types)) if types == "#minecraft:is_fire"))
+            {
+                continue;
+            }
+            let Some(next) = stacks.damage(bytes, (amount / 4.0).max(1.0) as i32) else {
+                continue;
+            };
+            if next != bytes {
+                *slot = (!next.is_empty()).then_some(next);
+                changed = true;
+            }
+        }
+        changed
+    }).is_some() {
+        update_armor(world, ivy);
+    }
+}
+
 fn update_armor(world: World<'_>, ivy: Entity<'_>) {
     let (Some(health), Some(uuid)) = (
         crate::MOB_HEALTH.get(),
@@ -1097,7 +3265,14 @@ fn update_armor(world: World<'_>, ivy: Entity<'_>) {
     }
 }
 
-fn impact(world: World<'_>, ivy: Entity<'_>, id: i32, hit: Hit, sword_damage: Option<f32>) {
+fn impact(
+    world: World<'_>,
+    ivy: Entity<'_>,
+    id: i32,
+    hit: Hit,
+    sword_damage: Option<f32>,
+    dash: bool,
+) {
     let (Some(ai), Some(mobs), Some(entities), Some(body), Some(from)) = (
         MOB_AI.get(),
         MOBS.get(),
@@ -1112,12 +3287,19 @@ fn impact(world: World<'_>, ivy: Entity<'_>, id: i32, hit: Hit, sword_damage: Op
             return;
         };
         let range = [hit.range, 1.15, hit.range];
-        if !enemy(ivy, target)
+        if !enemy(world, ivy, target)
             || !(0..3).all(|i| {
                 body.min[i] - range[i] <= other.max[i] && body.max[i] + range[i] >= other.min[i]
             })
         {
             return;
+        }
+        if dash {
+            ivy.change(&EntityChange {
+                mask: SET_MOTION,
+                motion: forward_impulse(from.position, view.position, from.motion, 0.2, 0.02),
+                ..EntityChange::default()
+            });
         }
         if hit.reset {
             mobs.reset_hurt_cooldown(target);
@@ -1127,14 +3309,33 @@ fn impact(world: World<'_>, ivy: Entity<'_>, id: i32, hit: Hit, sword_damage: Op
         } else {
             hit.damage
         };
-        ai.attack(world, ivy, id, damage);
+        let damaged = ai.attack(world, ivy, id, damage);
+        if damaged && hit.sword {
+            let fire_aspect = weapon_enchantment(world, ivy, "minecraft:fire_aspect");
+            if fire_aspect > 0 {
+                mobs.set_on_fire(target, fire_aspect.saturating_mul(80));
+            }
+            wear_weapon(world, ivy);
+        }
+        if damaged && target.flags() & ENTITY_ALIVE == 0
+            && let Some(effects) = EFFECTS.get()
+        {
+            let xp = effects.mob_experience_reward(target);
+            let remaining = apply_mending(world, ivy, xp);
+            if remaining > 0 { mobs.award_experience(world, view.position, remaining); }
+        }
         let delta = flight::offset(view.position, from.position);
         if delta[0].hypot(delta[2]) > 0.01 {
+            let knockback = hit.knockback + if hit.sword {
+                f64::from(weapon_enchantment(world, ivy, "minecraft:knockback")) * 0.35
+            } else {
+                0.0
+            };
             target.change(&EntityChange {
                 mask: SET_MOTION,
                 motion: flight::add(
                     view.motion,
-                    [delta[0] * hit.knockback, hit.lift, delta[2] * hit.knockback],
+                    [delta[0] * knockback, hit.lift, delta[2] * knockback],
                 ),
                 ..EntityChange::default()
             });
@@ -1145,6 +3346,12 @@ fn impact(world: World<'_>, ivy: Entity<'_>, id: i32, hit: Hit, sword_damage: Op
 /// IvyCombatBrain's melee stance, timed attacks and cooldowns.
 pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
     let Some(ai) = MOB_AI.get() else { return false };
+    if downed_state(ivy).active() && phase != goal_phase::STOP {
+        if phase == goal_phase::TICK {
+            ai.stop(ivy);
+        }
+        return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
+    }
     let target = ai.target(ivy).filter(|_| combat_allowed(world, ivy));
     let located = target.and_then(|id| Some((id, target_position(world, ivy, id)?)));
     match phase {
@@ -1154,8 +3361,11 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
             let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
             if let Some(state) = states.get_mut(&ivy.id()) {
                 state.move_ = None;
+                state.retreat = None;
                 state.stance = false;
+                state.dodging = false;
                 state.target = None;
+                state.dash_read = DashRead::default();
             }
             return false;
         }
@@ -1177,20 +3387,95 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
         state.sword_damage = equipped_weapon(world, ivy);
         state.stance = true;
         state.move_ = None;
+        state.dodging = false;
+        state.retreat = None;
+        state.dash_read = DashRead::default();
         state.ready = now + if state.sword_damage.is_some() { 17 } else { 10 };
+        state.entering_until = state.ready;
     }
-    if let Some(action) = state.move_ {
+    if retreat_recovery_tick(world, ivy, &mut state, now, at, view, distance) {
+        // Recovery takes priority over attacks.
+    } else if now < state.entering_until {
+        // IvyCombatBrain.beginStance: stop navigation during the stance transition.
+        ai.stop(ivy);
+    } else if let Some(action) = state.move_ {
         ai.stop(ivy);
         let elapsed = now.saturating_sub(state.start);
+        let sword_dash = action.clip == DASH[1].clip;
+        if THROW.iter().any(|throw| throw.clip == action.clip) {
+            if matches!(elapsed, 6 | 14) {
+                throw_venom(world, ivy, id);
+            }
+            if elapsed == 19 {
+                ivy.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion: forward_impulse(view.position, at, view.motion, 0.82, 0.03),
+                    ..EntityChange::default()
+                });
+                state.move_ = Some(DASH[usize::from(state.sword_damage.is_some())]);
+                state.start = now;
+                state.ready = now + 30;
+            }
+        }
+        if (action.clip == DASH[0].clip && elapsed == 3) || (sword_dash && elapsed == 4) {
+            ivy.change(&EntityChange {
+                mask: SET_MOTION,
+                motion: forward_impulse(
+                    view.position,
+                    at,
+                    view.motion,
+                    if sword_dash { 0.85 } else { 1.15 },
+                    if sword_dash { 0.03 } else { 0.02 },
+                ),
+                ..EntityChange::default()
+            });
+        }
         for &hit in action.hits.iter().filter(|hit| hit.tick == elapsed) {
-            impact(world, ivy, id, hit, state.sword_damage);
+            impact(
+                world,
+                ivy,
+                id,
+                hit,
+                state.sword_damage,
+                sword_dash || action.clip == DASH[0].clip,
+            );
         }
         if elapsed >= action.duration {
             state.move_ = None;
+            state.dodging = false;
         }
     } else if distance > 2.45 {
-        ai.walk_to(ivy, at, 1.0);
+        let retreat = state.dash_read.retreating(view.position, at);
+        if can_throw(world, ivy, &state, id, distance, now) {
+            ai.stop(ivy);
+            state.sword_damage = equipped_weapon(world, ivy);
+            state.move_ = Some(THROW[usize::from(state.sword_damage.is_some())]);
+            state.start = now;
+            state.projectile_ready = now + 100;
+            state.combo_ready = now + 30;
+        } else if state.dash_read.moving >= 10 && now >= state.commit_ready {
+            state.commit_ready = now + 18;
+            if retreat
+                && now >= state.ready
+                && now >= state.combo_ready
+                && now >= state.dash_ready
+                && crate::ai::random(100) < 65
+            {
+                ai.stop(ivy);
+                state.sword_damage = equipped_weapon(world, ivy);
+                state.move_ = Some(DASH[usize::from(state.sword_damage.is_some())]);
+                state.start = now;
+                state.ready = now + 30;
+                state.combo_ready = now + 30;
+                state.dash_ready = now + 45;
+            } else {
+                ai.walk_to(ivy, at, 1.0);
+            }
+        } else {
+            ai.walk_to(ivy, at, 1.0);
+        }
     } else {
+        state.dash_read.retreating(view.position, at);
         ai.stop(ivy);
         if now >= state.ready {
             state.sword_damage = equipped_weapon(world, ivy);
@@ -1229,16 +3514,42 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .insert(ivy.id(), state);
-    // shortcut: no reactive attacker in the pre-hurt hook, equipment post-hit
-    // callbacks, or host projectile launch for Ivy's custom venom arrows yet.
+    // shortcut: equipment post-hit callbacks belong to the cargo task;
+    // controlled arrows currently use a vanilla carrier and discard on block impact.
     false
 }
 
 pub fn combat_clip(id: i32, moving: bool) -> Option<&'static str> {
     let states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
     let state = states.get(&id)?;
+    if moddedmc_api::tick_count() < state.clutch_clip_until {
+        return Some("main_hand_interact");
+    }
+    if state.recovery_start.is_some() {
+        return Some(if state.recovery_kind == Some(RecoveryKind::Milk) {
+            "main_hand_drink"
+        } else {
+            "main_hand_eat"
+        });
+    }
     if !state.stance {
         return None;
+    }
+    if let Some(retreat) = &state.retreat {
+        return Some(
+            match (
+                state.sword_damage.is_some(),
+                retreat.start.is_some(),
+                retreat.kind,
+            ) {
+                (true, true, RecoveryKind::Food) => "sword_retreat_to_eat",
+                (false, true, RecoveryKind::Food) => "orthodox_retreat_to_eat",
+                (true, true, RecoveryKind::Milk) => "sword_retreat_to_drink",
+                (false, true, RecoveryKind::Milk) => "orthodox_retreat_to_drink",
+                (true, false, _) => "sword_dodge_backwards",
+                (false, false, _) => "dodge_backwards",
+            },
+        );
     }
     if let Some(action) = state.move_ {
         return Some(action.clip);
@@ -1251,22 +3562,51 @@ pub fn combat_clip(id: i32, moving: bool) -> Option<&'static str> {
     })
 }
 
-/// `IvyTheDragonMerchant.getOffers`: rolled the first time, then kept by her villager carrier.
-fn open_trades(viewer: Entity<'_>, ivy: Entity<'_>) {
+/// `IvyTheDragonMerchant.tickRestocking`: roll on revision change or the deadline.
+pub fn restock(world: World<'_>, ivy: Entity<'_>) -> bool {
     let Some(mobs) = MOBS.get() else {
-        return;
+        return false;
     };
-    let offers = if ivy.data(TRADES_ROLLED).is_some() {
-        Vec::new()
-    } else {
-        crate::ivy_trades::roll().unwrap_or_default()
+    let now = world.game_time().unwrap_or_default();
+    let Some(revision) = crate::ivy_trades::revision() else {
+        return false;
     };
-    if mobs.open_trades(ivy, viewer, &offers)
-        && !offers.is_empty()
-        && let Ok(flag) = fastnbt::to_bytes(&Value::Compound(Compound::new()))
-    {
-        ivy.set_data(TRADES_ROLLED, &flag);
+    let generation = revision as i64;
+    let previous = ivy
+        .data(TRADES_ROLLED)
+        .and_then(|bytes| fastnbt::from_bytes::<Compound>(&bytes).ok());
+    let current = previous.is_some_and(|state| {
+        state.get("generation") == Some(&Value::Long(generation))
+            && matches!(state.get("next_restock"), Some(Value::Long(next)) if *next > now)
+    });
+    if current {
+        return true;
     }
+    let Some(offers) = crate::ivy_trades::roll() else {
+        return false;
+    };
+    if mobs.replace_trade_offers(ivy, &offers)
+        && let Ok(flag) = fastnbt::to_bytes(&Value::Compound(
+            [
+                ("generation".into(), Value::Long(generation)),
+                (
+                    "next_restock".into(),
+                    Value::Long(now.saturating_add(crate::config::restock_interval())),
+                ),
+            ]
+            .into(),
+        ))
+    {
+        return ivy.set_data(TRADES_ROLLED, &flag);
+    }
+    false
+}
+
+fn open_trades(world: World<'_>, viewer: Entity<'_>, ivy: Entity<'_>) -> bool {
+    restock(world, ivy)
+        && MOBS
+            .get()
+            .is_some_and(|mobs| mobs.open_trades(ivy, viewer, &[]))
 }
 
 fn custom_data(stack: &mut Compound) -> Option<&mut Compound> {
@@ -1319,8 +3659,7 @@ pub fn use_item(click: &mut UseItem<'_>) -> UseResult {
         .get("BoundIvyUUID")
         .and_then(parse_uuid)
         .or_else(|| memory(click.world, viewer).recruited);
-    let Some((id, uuid)) = ivy.and_then(|uuid| Some((mobs.by_uuid(click.world, &uuid)?, uuid)))
-    else {
+    let Some(uuid) = ivy else {
         speak(
             viewer,
             "message.saintsdragons.ivy_plushie.not_loaded",
@@ -1328,7 +3667,7 @@ pub fn use_item(click: &mut UseItem<'_>) -> UseResult {
         );
         return UseResult::Fail;
     };
-    let result = entities.with_entity(click.world, id, |ivy| {
+    let result = entities.with_entity_uuid(click.world, uuid, |source, ivy| {
         if mobs.kind(ivy) != Some(KIND)
             || ivy.flags() & ENTITY_ALIVE == 0
             || !taming::is_owner(ivy, viewer)
@@ -1359,18 +3698,26 @@ pub fn use_item(click: &mut UseItem<'_>) -> UseResult {
         if !fastnbt::to_bytes(&stack).is_ok_and(|nbt| click.stack.write(&nbt)) {
             return false;
         }
-        ivy.stop_riding();
-        ivy.set_position(at);
-        ivy.reset_fall_distance();
-        ivy.change(&EntityChange {
-            mask: SET_MOTION,
-            motion: [0.0; 3],
-            ..EntityChange::default()
-        });
+        if source.id() == click.world.id() {
+            ivy.stop_riding();
+            ivy.set_position(at);
+            ivy.reset_fall_distance();
+            ivy.change(&EntityChange {
+                mask: SET_MOTION,
+                motion: [0.0; 3],
+                ..EntityChange::default()
+            });
+        } else if TRANSFER
+            .get()
+            .and_then(|transfer| transfer.transfer(ivy, click.world, at))
+            .is_none()
+        {
+            return false;
+        }
         if let Some(effects) = EFFECTS.get() {
-            for pos in [from.position, at] {
+            for (world, pos) in [(source, from.position), (click.world, at)] {
                 effects.play_sound(
-                    click.world,
+                    world,
                     pos,
                     "minecraft:entity.enderman.teleport",
                     SOUND_NEUTRAL,
@@ -1378,7 +3725,7 @@ pub fn use_item(click: &mut UseItem<'_>) -> UseResult {
                     1.1,
                 );
                 effects.particles(
-                    click.world,
+                    world,
                     "minecraft:portal",
                     flight::add(pos, [0.0, 1.0, 0.0]),
                     [0.45, 0.75, 0.45],
@@ -1388,10 +3735,17 @@ pub fn use_item(click: &mut UseItem<'_>) -> UseResult {
             }
         }
         true
-    }) == Some(true);
-    if result {
+    });
+    if result == Some(true) {
         click.cooldown(40);
         UseResult::Success
+    } else if result.is_none() {
+        speak(
+            viewer,
+            "message.saintsdragons.ivy_plushie.not_loaded",
+            "Ivy is too far away for the plushie's magic to reach.",
+        );
+        UseResult::Fail
     } else {
         speak(
             viewer,
@@ -1405,6 +3759,186 @@ pub fn use_item(click: &mut UseItem<'_>) -> UseResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refuses_only_custom_named_tags() {
+        let stack = |id: &str, named: bool| {
+            let mut components = Compound::new();
+            if named {
+                components.insert(
+                    "minecraft:custom_name".into(),
+                    Value::String("Not Ivy".into()),
+                );
+            }
+            fastnbt::to_bytes(&Compound::from([
+                ("id".into(), Value::String(id.into())),
+                ("count".into(), Value::Int(1)),
+                ("components".into(), Value::Compound(components)),
+            ]))
+            .unwrap()
+        };
+        assert!(named_tag(&stack("minecraft:name_tag", true)));
+        assert!(!named_tag(&stack("minecraft:name_tag", false)));
+        assert!(!named_tag(&stack("minecraft:paper", true)));
+        assert!(!named_tag(&[]));
+    }
+
+    #[test]
+    fn totem_consumes_one_in_storage_order_and_preserves_components() {
+        let stack = |id: &str, count: i32| {
+            fastnbt::to_bytes(&Compound::from([
+                ("id".into(), Value::String(id.into())),
+                ("count".into(), Value::Int(count)),
+                (
+                    "components".into(),
+                    Value::Compound(Compound::from([(
+                        "minecraft:custom_data".into(),
+                        Value::Compound(Compound::new()),
+                    )])),
+                ),
+            ]))
+            .unwrap()
+        };
+        let mut slots = vec![None; INVENTORY_SIZE];
+        slots[4] = Some(stack("minecraft:totem_of_undying", 1));
+        slots[9] = Some(stack("minecraft:bread", 3));
+        slots[10] = Some(stack("minecraft:totem_of_undying", 2));
+        slots[11] = Some(stack("minecraft:totem_of_undying", 1));
+        assert!(consume_totem(&mut slots));
+        assert_eq!(
+            fastnbt::from_bytes::<Compound>(slots[10].as_deref().unwrap()).unwrap(),
+            fastnbt::from_bytes::<Compound>(&stack("minecraft:totem_of_undying", 1)).unwrap()
+        );
+        assert!(consume_totem(&mut slots));
+        assert!(slots[10].is_none());
+        assert!(consume_totem(&mut slots));
+        assert!(slots[11].is_none());
+        assert!(!consume_totem(&mut slots));
+        assert!(slots[4].is_some());
+        assert!(slots[9].is_some());
+    }
+
+    #[test]
+    fn trade_resume_only_schedules_matching_close_once() {
+        let mut resume = TradeResume {
+            ivy: [1; 16],
+            dimension: "overworld".into(),
+            path: "first_meeting".into(),
+            node: "anchor_intro".into(),
+            due: None,
+        };
+        resume.close([2; 16], Some("overworld"), 10);
+        resume.close([1; 16], Some("nether"), 10);
+        assert_eq!(resume.due, None);
+        resume.close([1; 16], Some("overworld"), 11);
+        assert_eq!(resume.due, Some(14));
+        resume.close([1; 16], Some("overworld"), 12);
+        assert_eq!(resume.due, Some(14));
+    }
+
+    #[test]
+    fn downed_waits_for_final_hit_to_commit() {
+        let mut state = DownedState {
+            downed: true,
+            hit_pending: true,
+            downed_bleed_ticks: 1800,
+            ..DownedState::default()
+        };
+        assert!(!state.acknowledge_hit(20.0));
+        assert!(state.hit_pending);
+        assert!(state.acknowledge_hit(1.0));
+        assert!(!state.hit_pending);
+        assert!(state.downed);
+        assert!(state.acknowledge_hit(6.0));
+    }
+
+    #[test]
+    fn downed_revive_grace_and_bleed_out() {
+        let mut state = DownedState {
+            downed: true,
+            downed_bleed_ticks: 1800,
+            ..DownedState::default()
+        };
+        for _ in 0..12 {
+            state.interact();
+        }
+        assert_eq!(state.downed_revive_progress, 60);
+        for _ in 0..8 {
+            assert!(!state.tick());
+        }
+        assert_eq!(state.downed_revive_progress, 60);
+        assert!(!state.tick());
+        assert_eq!(state.downed_revive_progress, 59);
+        for _ in 0..3 {
+            state.finish_hit();
+        }
+        assert!(state.tick());
+        assert_eq!(state.downed_bleed_ticks, 1491);
+        let saved = fastnbt::to_bytes(&state).unwrap();
+        let restored: DownedState = fastnbt::from_bytes(&saved).unwrap();
+        assert!(restored.downed);
+        assert_eq!(restored.downed_finish_hits, 3);
+    }
+
+    #[test]
+    fn dash_requires_sustained_retreat_in_range() {
+        let mut read = DashRead::default();
+        let from = [0.0; 3];
+        assert!(!read.retreating(from, [2.5, 0.0, 0.0]));
+        for i in 1..10 {
+            assert!(!read.retreating(from, [2.5 + f64::from(i) * 0.1, 0.0, 0.0]));
+        }
+        assert!(read.retreating(from, [3.5, 0.0, 0.0]));
+        assert!(!read.retreating(from, [3.4, 0.0, 0.0]));
+        assert!(!read.retreating(from, [5.0, 0.0, 0.0]));
+        assert_eq!(
+            forward_impulse(from, [3.0, 0.0, 0.0], [0.0; 3], 1.15, 0.02),
+            [1.15, 0.02, 0.0]
+        );
+        assert_eq!(
+            forward_impulse(from, [3.0, 0.0, 0.0], [0.0; 3], 0.85, 0.03),
+            [0.85, 0.03, 0.0]
+        );
+    }
+
+    #[test]
+    fn milk_recovery_keeps_container_remainder() {
+        let stack = |id: &str, count: i32| {
+            fastnbt::to_bytes(&Compound::from([
+                ("id".into(), Value::String(id.into())),
+                ("count".into(), Value::Int(count)),
+            ]))
+            .unwrap()
+        };
+        let mut slots = vec![None; INVENTORY_SIZE];
+        slots[4] = Some(stack("minecraft:milk_bucket", 1));
+        slots[9] = Some(stack("minecraft:milk_bucket", 2));
+        let bucket = bucket_stack().unwrap();
+        let single_milk =
+            fastnbt::from_bytes::<Compound>(&stack("minecraft:milk_bucket", 1)).unwrap();
+        assert_eq!(consume_milk(&mut slots, &bucket), Some(false));
+        assert_eq!(
+            fastnbt::from_bytes::<Compound>(slots[9].as_deref().unwrap()).unwrap(),
+            single_milk
+        );
+        assert_eq!(slots[10], Some(bucket.clone()));
+        assert_eq!(consume_milk(&mut slots, &bucket), Some(false));
+        assert_eq!(slots[9], Some(bucket.clone()));
+        assert_eq!(consume_milk(&mut slots, &bucket), None);
+        assert_eq!(
+            fastnbt::from_bytes::<Compound>(slots[4].as_deref().unwrap()).unwrap(),
+            single_milk
+        );
+        slots[9] = Some(stack("minecraft:milk_bucket", 2));
+        for slot in &mut slots[10..] {
+            *slot = Some(stack("minecraft:stone", 64));
+        }
+        assert_eq!(consume_milk(&mut slots, &bucket), Some(true));
+        assert_eq!(
+            fastnbt::from_bytes::<Compound>(slots[9].as_deref().unwrap()).unwrap(),
+            single_milk
+        );
+    }
 
     #[test]
     fn equipment_modifiers_obey_slot_and_operation() {
@@ -1456,5 +3990,37 @@ mod tests {
             count += 1;
         }
         assert_eq!(count, 25);
+    }
+
+    #[test]
+    fn dialogue_names_normalize_and_survive_memory_roundtrip() {
+        assert_eq!(chosen_name("  River   Stone  ", "Steve"), "River Stone");
+        assert_eq!(chosen_name("  ", "Steve"), "Steve");
+        assert_eq!(chosen_name(&"x".repeat(80), "Steve").len(), 50);
+        let memory = Memory {
+            name: "River Stone".into(),
+            known: true,
+            ..Memory::default()
+        };
+        let restored: Memory =
+            serde_json::from_slice(&serde_json::to_vec(&memory).unwrap()).unwrap();
+        assert_eq!(restored.name, memory.name);
+        assert!(restored.known);
+    }
+
+    #[test]
+    fn dialogue_translation_resolves_explicit_arguments() {
+        let lang = HashMap::from([
+            ("line".into(), "Oh, %1$s. I mean %2$s!".into()),
+            ("aside".into(), "ahem".into()),
+        ]);
+        let content: Text = serde_json::from_str(
+            r#"{"translate":"line","with":[{"translate":"aside"},{"text":"{name}"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            text(&content, &lang, "River Stone"),
+            "Oh, ahem. I mean River Stone!"
+        );
     }
 }

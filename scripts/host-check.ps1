@@ -2,10 +2,15 @@
 # host console shuts everything down.
 #   scripts\host-check.ps1                  # local only
 #   scripts\host-check.ps1 -Tunnel playit   # the bot joins through the account's public playit address
-# Needs: cargo build -p moddedmc --release, scripts\engine.ps1 build, and the debug moddedmc-bot.
-param([ValidateSet('none', 'playit')] [string]$Tunnel = 'none')
+# Needs: cargo build -p moddedmc --release and scripts\engine.ps1 build (the server and moddedmc-bot).
+param(
+    [ValidateSet('none', 'playit')] [string]$Tunnel = 'none',
+    # The server scripts\engine.ps1 build produces.
+    [string]$Exe = 'engine\target\pack\pack-dev.exe'
+)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+$server = if ([IO.Path]::IsPathRooted($Exe)) { $Exe } else { Join-Path $root $Exe }
 $dir = Join-Path $root "run\host-$Tunnel"
 if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
 New-Item -ItemType Directory -Force $dir | Out-Null
@@ -52,10 +57,15 @@ function Wait-For($regex, $seconds) {
     throw "timed out waiting for /$regex/"
 }
 
+# The playit agent this check's moddedmc started (others on this machine are left alone).
+function Get-OwnPlayit {
+    if ($app) { @(Get-CimInstance Win32_Process -Filter "Name='playit.exe' AND ParentProcessId=$($app.Id)") }
+}
+$app = $null; $bot = $null
 try {
     $t0 = Get-Date
     $app = Start-Logged (Join-Path $root 'target\release\moddedmc.exe') `
-        "run --dir `"$dir`" --server `"$root\engine\target\release\pumpkin.exe`" --tunnel $Tunnel"
+        "run --dir `"$dir`" --server `"$server`" --tunnel $Tunnel"
     $address = '127.0.0.1:25565'
     if ($Tunnel -eq 'playit') {
         $m = [regex]::Match((Wait-For 'players join' 30), 'players join (\S+) \(or [0-9.]+:([0-9]+)\)')
@@ -65,11 +75,11 @@ try {
     Write-Host "== server ready after $([int]((Get-Date) - $t0).TotalMilliseconds) ms"
     if ($Tunnel -eq 'playit') {
         Start-Sleep -Seconds 8   # let the agent register with playit
-        $agent = Get-Process playit -ErrorAction SilentlyContinue | Select-Object -First 1
+        $agent = Get-OwnPlayit | Select-Object -First 1 | ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
         if ($agent) { Write-Host "== playit agent: $([int]($agent.WorkingSet64 / 1MB)) MB working set" }
     }
     Write-Host "== bot dials $address"
-    $bot = Start-Logged (Join-Path $root 'engine\target\debug\moddedmc-bot.exe') "$address hostbot"
+    $bot = Start-Logged (Join-Path $root 'engine\target\pack\moddedmc-bot.exe') "$address hostbot"
     Wait-For '\[bot\] joined as hostbot' 60 | Out-Null
     Wait-For 'hostbot joined the game' 10 | Out-Null
     $bot.StandardInput.WriteLine('quit'); Start-Sleep -Seconds 2
@@ -77,9 +87,11 @@ try {
     if (-not $app.WaitForExit(60000)) { throw 'moddedmc did not exit after stop' }
     Start-Sleep -Seconds 1
     if ($app.ExitCode -ne 0) { throw "moddedmc exited with $($app.ExitCode)" }
-    if (Get-Process playit -ErrorAction SilentlyContinue) { throw 'playit agent still running after stop' }
+    if (Get-OwnPlayit) { throw 'playit agent still running after stop' }
     Write-Host 'HOST CHECK PASSED'
 } finally {
     # A failed run must not leave a server holding the port or a second agent on the same key.
-    foreach ($name in 'moddedmc', 'pumpkin', 'playit', 'moddedmc-bot') { cmd /c "taskkill /F /IM $name.exe >nul 2>&1" }
+    # Stop only what this check started (AGENTS.md rule 1); /T also takes moddedmc's server and tunnel.
+    foreach ($agent in Get-OwnPlayit) { cmd /c "taskkill /F /PID $($agent.ProcessId) >nul 2>&1" }
+    foreach ($p in $bot, $app) { if ($p -and -not $p.HasExited) { cmd /c "taskkill /F /T /PID $($p.Id) >nul 2>&1" } }
 }

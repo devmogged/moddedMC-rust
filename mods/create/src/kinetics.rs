@@ -92,6 +92,12 @@ fn nearest(diff: [i32; 3]) -> u8 {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Kind {
     Shaft(u8),
+    /// A shaft-connected node registered by an independent add-on.
+    Addon {
+        axis: u8,
+        shaft_faces: u8,
+        generator: bool,
+    },
     PoweredShaft(u8),
     Small(u8),
     Large(u8),
@@ -104,6 +110,7 @@ pub enum Kind {
     Gearbox(u8),
     SpeedController(u8),
     ChainDrive(Drive),
+    ChainConveyor,
     /// Axis and `powered`.
     Clutch(u8, bool),
     Gearshift(u8, bool),
@@ -250,6 +257,7 @@ impl Kind {
     /// `IRotate.getRotationAxis`.
     pub const fn axis(self) -> u8 {
         match self {
+            Self::Addon { axis, .. } => axis,
             Self::Shaft(axis)
             | Self::PoweredShaft(axis)
             | Self::Small(axis)
@@ -282,7 +290,11 @@ impl Kind {
             | Self::Drill(facing)
             | Self::Clockwork(facing) => face_axis(facing),
             Self::Elevator(facing) => crate::elevator::shaft_axis(facing),
-            Self::Turntable | Self::Millstone | Self::Mixer | Self::Arm(_) => 1,
+            Self::Turntable
+            | Self::Millstone
+            | Self::Mixer
+            | Self::Arm(_)
+            | Self::ChainConveyor => 1,
             Self::Piston(block) => block.shaft_axis(),
             Self::GantryShaft(shaft) => face_axis(shaft.facing),
             Self::GantryCarriage(carriage) => carriage.axis(),
@@ -299,6 +311,7 @@ impl Kind {
     /// `IRotate.hasShaftTowards`.
     pub const fn has_shaft_towards(self, face: u8) -> bool {
         match self {
+            Self::Addon { shaft_faces, .. } => shaft_faces & (1 << face) != 0,
             Self::Motor(facing) => facing == face,
             Self::Pump(_) | Self::Mixer | Self::Crafter(_) | Self::Arm(_) => false,
             Self::HosePulley(facing) => crate::fluids::hose_pulley::shaft_side(facing) == face,
@@ -358,6 +371,7 @@ impl Kind {
             | Self::Elevator(_) => 4.0,
             Self::Press(_) | Self::Wheel(_) => 8.0,
             Self::Fan(_) | Self::Crafter(_) | Self::Arm(_) => 2.0,
+            Self::ChainConveyor => 1.0,
             _ => 0.0,
         }
     }
@@ -378,7 +392,14 @@ impl Kind {
         self.fluid_wheel()
             || matches!(
                 self,
-                Self::Motor(_) | Self::HandCrank(_) | Self::Windmill(_) | Self::PoweredShaft(_)
+                Self::Motor(_)
+                    | Self::HandCrank(_)
+                    | Self::Windmill(_)
+                    | Self::PoweredShaft(_)
+                    | Self::Addon {
+                        generator: true,
+                        ..
+                    }
             )
     }
 
@@ -479,6 +500,7 @@ impl Passenger {
 #[derive(Clone, Debug)]
 pub struct Be {
     pub kind: Kind,
+    pub(crate) addon: Option<crate::addon_kinetics::Node>,
     serial: u64,
     pub speed: f32,
     pub source: Option<Pos>,
@@ -492,6 +514,7 @@ pub struct Be {
     /// The generator's input, such as a motor's scroll value or a wheel's flow score.
     pub generated: i32,
     pub(crate) chain_signal: u8,
+    pub(crate) conveyor: Option<Box<crate::logistics_chain::Conveyor>>,
     chain_signal_ticks: u8,
     flicker_tally: i32,
     update_speed: bool,
@@ -533,6 +556,7 @@ impl Be {
     pub fn new(kind: Kind) -> Self {
         Self {
             kind,
+            addon: None,
             serial: 0,
             speed: 0.0,
             source: None,
@@ -553,6 +577,7 @@ impl Be {
                 DEFAULT_SPEED
             },
             chain_signal: 0,
+            conveyor: matches!(kind, Kind::ChainConveyor).then(Box::default),
             chain_signal_ticks: 0,
             flicker_tally: 0,
             update_speed: true,
@@ -600,6 +625,7 @@ impl Be {
     /// `CreativeMotorBlockEntity.getGeneratedSpeed`: `convertToDirection(value, facing)`.
     pub fn generated_speed(&self) -> f32 {
         match self.kind {
+            Kind::Addon { .. } => self.addon.map_or(0.0, |node| node.drive.generated_rpm),
             Kind::Motor(facing) if positive(facing) => self.generated as f32,
             Kind::Motor(_) => -(self.generated as f32),
             Kind::Windmill(_) => self.generated as f32,
@@ -629,15 +655,21 @@ impl Be {
     }
 
     fn calculate_stress_applied(&mut self) -> f32 {
-        self.last_stress_applied = self.kind.impact();
+        self.last_stress_applied = self
+            .addon
+            .map_or_else(|| self.kind.impact(), |node| node.drive.impact);
         self.last_stress_applied
     }
 
     fn calculate_added_stress_capacity(&mut self) -> f32 {
-        self.last_capacity_provided = self
-            .powered_shaft
-            .as_ref()
-            .map_or_else(|| self.kind.capacity(), |shaft| shaft.output().1);
+        self.last_capacity_provided = self.addon.map_or_else(
+            || {
+                self.powered_shaft
+                    .as_ref()
+                    .map_or_else(|| self.kind.capacity(), |shaft| shaft.output().1)
+            },
+            |node| node.drive.capacity,
+        );
         self.last_capacity_provided
     }
 
@@ -725,6 +757,18 @@ pub struct Kinetics {
     pub depots: HashMap<Pos, crate::depot::DepotBehaviour>,
     pub(crate) threshold_switches: HashMap<Pos, crate::threshold_switch::Switch>,
     pub(crate) content_observers: HashMap<Pos, crate::content_observer::Observer>,
+    pub(crate) redstone_links: HashMap<Pos, crate::redstone_link::Link>,
+    pub(crate) analog_lever_visuals: HashMap<Pos, crate::analog_lever::Visual>,
+    pub(crate) brass_diodes: HashMap<Pos, crate::brass_diodes::Data>,
+    pub(crate) desk_bells: crate::desk_bell::Active,
+    pub(crate) large_bells: crate::large_bells::Active,
+    pub(crate) vaults: crate::item_vault::Connectivity,
+    pub(crate) placards: crate::placard::Active,
+    pub(crate) hatches: crate::item_hatch::Active,
+    pub(crate) creative_crates: crate::creative_crate::Visuals,
+    pub(crate) nixies: crate::nixie_tube::Active,
+    pub(crate) clipboards: crate::clipboard::Active,
+    pub(crate) sliding_doors: crate::sliding_door_visual::StationaryDoors,
     pub item_drains: HashMap<Pos, crate::fluids::item_drain::ItemDrain>,
     pub hose_pulleys: crate::fluids::hose_pulley::HosePulleys,
     pub spouts: HashMap<Pos, crate::fluids::spout::Spout>,
@@ -756,6 +800,8 @@ pub struct Kinetics {
     pub(crate) dropped_arms: Vec<(Pos, fastnbt::Value)>,
     pub(crate) arm_displays: HashMap<Pos, crate::arm_display::ArmDisplay>,
     pub(crate) saw_blades: HashMap<Pos, crate::display_model::ModelDisplay>,
+    pub(crate) speed_controller_brackets: HashMap<Pos, (u8, crate::display_model::ModelDisplay)>,
+    pub(crate) brackets: crate::bracket::Active,
     pub(crate) pending_arm_points: HashMap<(i32, Pos), Vec<crate::arm::Selection>>,
     pub(crate) placed_arm_points: Vec<(Pos, Vec<crate::arm::Selection>)>,
     pub dropped_bearings: Vec<(Pos, u8, Box<crate::bearing::MechanicalBearing>)>,
@@ -837,16 +883,19 @@ impl Kinetics {
         self.bes.get(&pos).map(|be| be.kind)
     }
 
-    /// Changed block entities since the last call, for saving and rendering.
-    pub fn drain_dirty(&mut self) -> Vec<(Pos, Be)> {
-        let mut dirty = Vec::new();
-        for (pos, be) in &mut self.bes {
-            if be.dirty {
-                be.dirty = false;
-                dirty.push((*pos, be.clone()));
-            }
+    /// Changed block entities awaiting a successful save.
+    pub fn dirty_snapshots(&self) -> Vec<(Pos, Be)> {
+        self.bes
+            .iter()
+            .filter(|(_, be)| be.dirty)
+            .map(|(&pos, be)| (pos, be.clone()))
+            .collect()
+    }
+
+    pub fn finish_save(&mut self, pos: Pos, saved: bool) {
+        if saved && let Some(be) = self.bes.get_mut(&pos) {
+            be.dirty = false;
         }
-        dirty
     }
 
     /// A block entity created by placement or loaded with its saved fields.
@@ -1025,6 +1074,45 @@ impl Kinetics {
         self.update_generated_rotation(level, pos);
     }
 
+    /// Change an add-on node's inputs through the same Java generator and
+    /// network stress update paths as the built-in sources and consumers.
+    pub(crate) fn update_addon(
+        &mut self,
+        level: &mut dyn Level,
+        pos: Pos,
+        drive: moddedmc_api::services::create_kinetics::Drive,
+    ) -> bool {
+        let Some(be) = self.bes.get_mut(&pos) else {
+            return false;
+        };
+        let Some(node) = be.addon.as_mut() else {
+            return false;
+        };
+        let old = node.drive;
+        if old.axis != drive.axis
+            || old.shaft_faces != drive.shaft_faces
+            || old.generator != drive.generator
+        {
+            return false;
+        }
+        if old == drive {
+            return true;
+        }
+        node.drive = drive;
+        be.dirty = true;
+        if drive.generator {
+            self.update_generated_rotation(level, pos);
+        }
+        if old.impact != drive.impact
+            && let Some(be) = self.bes.get_mut(&pos)
+            && let Some(id) = be.network
+        {
+            let impact = be.calculate_stress_applied();
+            self.update_stress_for(id, pos, impact);
+        }
+        self.bes.contains_key(&pos)
+    }
+
     pub(crate) fn set_controller_speed(&mut self, level: &mut dyn Level, pos: Pos, rpm: i32) {
         let Some(be) = self.bes.get_mut(&pos) else {
             return;
@@ -1189,6 +1277,14 @@ impl Kinetics {
                 self.init_from_te(id, capacity, stress, size);
             }
             self.add_silently(id, pos);
+            // Independent DLLs register restored nodes after Create's own
+            // tick. A native shaft may already have validated its source and
+            // updated totals before the restored add-on joins. Reconcile the
+            // real network once this late member is accounted for rather than
+            // relying on Java's simultaneous block-entity loading order.
+            if self.bes[&pos].addon.is_some() {
+                self.update_network(id);
+            }
         }
         let be = &self.bes[&pos];
         if be.kind.generator() && (be.source.is_none() || be.generated_speed() > be.speed) {
@@ -1243,6 +1339,16 @@ impl Kinetics {
         };
         let (state_from, state_to) = (from_be.kind, to_be.kind);
         let diff = diff(from, to);
+        if state_from == Kind::ChainConveyor
+            && state_to == Kind::ChainConveyor
+            && from_be.conveyor.as_ref().is_some_and(|c| c.connected(diff))
+            && to_be
+                .conveyor
+                .as_ref()
+                .is_some_and(|c| c.connected(diff.map(|v| -v)))
+        {
+            return 1.0;
+        }
         let direction = nearest(diff);
         let direction_axis = usize::from(face_axis(direction));
         let aligned_axes = (0..3).all(|axis| axis == direction_axis || diff[axis] == 0);
@@ -1388,6 +1494,12 @@ impl Kinetics {
             return Vec::new();
         };
         Self::potential_neighbours(be.kind, pos)
+            .chain(
+                be.conveyor
+                    .iter()
+                    .flat_map(|c| c.connections())
+                    .map(|step| offset(pos, step)),
+            )
             .filter(|&neighbour| {
                 self.bes.contains_key(&neighbour)
                     && (self.is_connected(pos, neighbour) || self.is_connected(neighbour, pos))
@@ -1524,7 +1636,13 @@ impl Kinetics {
         if removed.speed == 0.0 {
             return;
         }
-        for neighbour in Self::potential_neighbours(removed.kind, pos) {
+        for neighbour in Self::potential_neighbours(removed.kind, pos).chain(
+            removed
+                .conveyor
+                .iter()
+                .flat_map(|c| c.connections())
+                .map(|step| offset(pos, step)),
+        ) {
             if self
                 .bes
                 .get(&neighbour)
@@ -1533,6 +1651,35 @@ impl Kinetics {
                 self.propagate_missing_source(level, neighbour);
             }
         }
+    }
+
+    pub(crate) fn connect_conveyors(&mut self, level: &mut dyn Level, a: Pos, b: Pos) -> bool {
+        let step = diff(a, b);
+        let back = step.map(|v| -v);
+        if !self
+            .bes
+            .get(&a)
+            .and_then(|be| be.conveyor.as_ref())
+            .is_some_and(|c| c.can_connect(step))
+            || !self
+                .bes
+                .get(&b)
+                .and_then(|be| be.conveyor.as_ref())
+                .is_some_and(|c| c.can_connect(back))
+        {
+            return false;
+        }
+        for (pos, direction) in [(a, step), (b, back)] {
+            self.detach_kinetics(level, pos);
+            if let Some(be) = self.bes.get_mut(&pos) {
+                if let Some(c) = &mut be.conveyor {
+                    c.connect(direction);
+                }
+                be.dirty = true;
+                be.update_speed = true;
+            }
+        }
+        true
     }
 
     /// `propagateMissingSource`.
@@ -2042,11 +2189,26 @@ mod tests {
         Pos { x, y, z }
     }
 
+    #[test]
+    fn failed_save_remains_pending_until_success() {
+        let mut kinetics = Kinetics::default();
+        let site = pos(0, 0, 0);
+        let mut be = Be::new(Kind::Shaft(X));
+        be.dirty = true;
+        kinetics.insert(site, be);
+        assert_eq!(kinetics.dirty_snapshots().len(), 1);
+        kinetics.finish_save(site, false);
+        assert_eq!(kinetics.dirty_snapshots().len(), 1);
+        kinetics.finish_save(site, true);
+        assert!(kinetics.dirty_snapshots().is_empty());
+    }
+
     #[derive(Default)]
     struct TestLevel {
         destroyed: Vec<Pos>,
         replaced: Vec<Pos>,
         signal: HashSet<Pos>,
+        unloaded: HashSet<Pos>,
     }
 
     impl Level for TestLevel {
@@ -2059,8 +2221,8 @@ mod tests {
         fn best_neighbor_signal(&self, pos: Pos) -> u8 {
             if self.has_neighbor_signal(pos) { 15 } else { 0 }
         }
-        fn is_loaded(&self, _pos: Pos) -> bool {
-            true
+        fn is_loaded(&self, pos: Pos) -> bool {
+            !self.unloaded.contains(&pos)
         }
         fn set_kind(&mut self, _pos: Pos, _kind: Kind) {}
         fn replace(&mut self, pos: Pos, _kind: Option<Kind>) {
@@ -2093,6 +2255,19 @@ mod tests {
             }
         }
 
+        fn addon(&mut self, at: Pos, drive: moddedmc_api::services::create_kinetics::Drive) {
+            let mut be = Be::new(Kind::Addon {
+                axis: drive.axis,
+                shaft_faces: drive.shaft_faces,
+                generator: drive.generator,
+            });
+            be.addon = Some(crate::addon_kinetics::Node {
+                drive,
+                incarnation: 1,
+            });
+            self.kinetics.insert(at, be);
+        }
+
         fn ticks(&mut self, count: usize) {
             for _ in 0..count {
                 self.kinetics.tick(&mut self.level);
@@ -2102,6 +2277,196 @@ mod tests {
         fn speed(&self, at: Pos) -> f32 {
             self.kinetics.get(at).map_or(f32::NAN, Be::get_speed)
         }
+    }
+
+    #[test]
+    fn distant_chain_conveyors_share_real_motor_speed_and_stress() {
+        let mut rig = Rig::new();
+        let (a, b, motor, shaft) = (pos(0, 0, 0), pos(6, 0, 0), pos(0, -1, 0), pos(6, 1, 0));
+        rig.motor(motor, 32, UP);
+        rig.place(&[
+            (a, Kind::ChainConveyor),
+            (b, Kind::ChainConveyor),
+            (shaft, Kind::Shaft(Y)),
+        ]);
+        rig.ticks(3);
+        assert_eq!(rig.speed(a), 32.0);
+        assert_eq!(rig.speed(b), 0.0);
+        assert!(rig.kinetics.connect_conveyors(&mut rig.level, a, b));
+        rig.ticks(5);
+        assert_eq!(rig.speed(b), 32.0);
+        assert_eq!(rig.speed(shaft), 32.0);
+        assert_eq!(
+            rig.kinetics.get(b).unwrap().network,
+            rig.kinetics.get(a).unwrap().network
+        );
+        assert!(!rig.kinetics.connect_conveyors(&mut rig.level, a, b));
+        rig.kinetics.remove(&mut rig.level, a);
+        rig.ticks(5);
+        assert_eq!(rig.speed(b), 0.0);
+        assert_eq!(rig.speed(shaft), 0.0);
+    }
+
+    #[test]
+    fn addon_generator_drives_native_shaft_and_dynamic_consumer_stress() {
+        use moddedmc_api::services::create_kinetics::Drive;
+        let mut rig = Rig::new();
+        let (generator, shaft, consumer, wrong_side) =
+            (pos(0, 0, 0), pos(1, 0, 0), pos(2, 0, 0), pos(-1, 0, 0));
+        let motor = Drive::generator(X, 1 << EAST, -32.5, 8.0);
+        let load = Drive::consumer(X, 1 << WEST, 4.0);
+        rig.addon(generator, motor);
+        rig.place(&[(shaft, Kind::Shaft(X)), (wrong_side, Kind::Shaft(X))]);
+        rig.addon(consumer, load);
+        rig.ticks(3);
+        assert_eq!(rig.speed(shaft), -32.5);
+        assert_eq!(rig.speed(consumer), -32.5);
+        assert_eq!(rig.speed(wrong_side), 0.0);
+        let be = rig.kinetics.get(consumer).unwrap();
+        assert_eq!((be.stress, be.capacity), (130.0, 260.0));
+
+        let overloaded = Drive {
+            impact: 9.0,
+            ..load
+        };
+        assert!(
+            rig.kinetics
+                .update_addon(&mut rig.level, consumer, overloaded)
+        );
+        assert_eq!(rig.speed(shaft), 0.0);
+        assert_eq!(rig.kinetics.get(consumer).unwrap().speed, -32.5);
+        assert!(rig.kinetics.get(consumer).unwrap().overstressed);
+        assert!(rig.kinetics.update_addon(
+            &mut rig.level,
+            generator,
+            Drive {
+                capacity: 10.0,
+                ..motor
+            }
+        ));
+        assert_eq!(rig.speed(consumer), -32.5);
+        assert!(!rig.kinetics.get(consumer).unwrap().overstressed);
+
+        assert!(rig.kinetics.update_addon(
+            &mut rig.level,
+            generator,
+            Drive {
+                generated_rpm: 0.0,
+                ..motor
+            }
+        ));
+        rig.ticks(2);
+        assert_eq!(rig.speed(consumer), 0.0);
+        assert!(rig.kinetics.update_addon(&mut rig.level, generator, motor));
+        rig.ticks(2);
+        // 8 < 9, so this network is once again overstressed.
+        assert_eq!(rig.speed(consumer), 0.0);
+        assert!(rig.kinetics.update_addon(&mut rig.level, consumer, load));
+        assert_eq!(rig.speed(consumer), -32.5);
+        rig.kinetics.remove(&mut rig.level, generator);
+        rig.ticks(2);
+        assert_eq!(rig.speed(shaft), 0.0);
+        assert_eq!(rig.speed(consumer), 0.0);
+    }
+
+    #[test]
+    fn addon_restore_after_native_tick_reconciles_network_stress() {
+        use moddedmc_api::services::create_kinetics::Drive;
+        let mut rig = Rig::new();
+        let (generator, shaft, consumer) = (pos(0, 0, 0), pos(1, 0, 0), pos(2, 0, 0));
+        rig.addon(generator, Drive::generator(X, 1 << EAST, -256.0, 64.0));
+        rig.place(&[(shaft, Kind::Shaft(X))]);
+        rig.addon(consumer, Drive::consumer(X, (1 << WEST) | (1 << EAST), 8.0));
+        rig.ticks(3);
+        let restore = |at| {
+            let saved = rig.kinetics.get(at).unwrap();
+            let mut be = Be::new(saved.kind);
+            be.addon = saved.addon;
+            be.speed = saved.speed;
+            be.source = saved.source;
+            be.network = saved.network;
+            be.capacity = saved.capacity;
+            be.stress = saved.stress;
+            be.network_size = saved.network_size;
+            be.last_capacity_provided = saved.last_capacity_provided;
+            be.last_stress_applied = saved.last_stress_applied;
+            be.overstressed = saved.overstressed;
+            be
+        };
+        let mut restarted = Rig::new();
+        // The host ticks Create before calling the independent add-on DLL.
+        restarted.kinetics.insert(shaft, restore(shaft));
+        restarted.ticks(1);
+        restarted.kinetics.insert(generator, restore(generator));
+        restarted.kinetics.insert(consumer, restore(consumer));
+        restarted.ticks(3);
+        for at in [generator, shaft, consumer] {
+            let be = restarted.kinetics.get(at).unwrap();
+            assert_eq!(
+                (be.get_speed(), be.stress, be.capacity),
+                (-256.0, 2048.0, 16384.0),
+                "{at:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn addon_chunk_unload_does_not_simulate_a_physical_break() {
+        use moddedmc_api::services::create_kinetics::Drive;
+        let mut rig = Rig::new();
+        let (generator, shaft, consumer) = (pos(0, 0, 0), pos(1, 0, 0), pos(2, 0, 0));
+        let drive = Drive::generator(X, 1 << EAST, 32.5, 8.0);
+        rig.addon(generator, drive);
+        rig.place(&[(shaft, Kind::Shaft(X))]);
+        rig.addon(consumer, Drive::consumer(X, 1 << WEST, 4.0));
+        rig.ticks(3);
+        let saved = rig.kinetics.get(generator).unwrap().clone();
+        rig.level.unloaded.insert(generator);
+        rig.kinetics.unload(generator);
+        rig.ticks(62);
+        assert!(rig.kinetics.get(generator).is_none());
+        assert_eq!(rig.speed(consumer), 32.5);
+        assert_eq!(rig.kinetics.get(shaft).unwrap().source, Some(generator));
+        rig.level.unloaded.remove(&generator);
+        let mut reloaded = Be::new(saved.kind);
+        reloaded.addon = saved.addon;
+        reloaded.speed = saved.speed;
+        reloaded.network = saved.network;
+        reloaded.capacity = saved.capacity;
+        reloaded.stress = saved.stress;
+        reloaded.network_size = saved.network_size;
+        reloaded.last_capacity_provided = saved.last_capacity_provided;
+        reloaded.last_stress_applied = saved.last_stress_applied;
+        rig.kinetics.insert(generator, reloaded);
+        rig.ticks(3);
+        let be = rig.kinetics.get(consumer).unwrap();
+        assert_eq!(
+            (be.get_speed(), be.capacity, be.stress),
+            (32.5, 260.0, 130.0)
+        );
+        rig.kinetics.remove(&mut rig.level, generator);
+        rig.ticks(3);
+        assert_eq!(rig.speed(consumer), 0.0);
+    }
+
+    #[test]
+    fn addon_consumer_on_native_motor_tracks_signed_gearing() {
+        use moddedmc_api::services::create_kinetics::Drive;
+        let mut rig = Rig::new();
+        let consumer = pos(1, 3, 1);
+        rig.motor(pos(0, 0, 0), 16, UP);
+        rig.place(&[
+            (pos(0, 1, 0), Kind::Shaft(Y)),
+            (pos(0, 2, 0), Kind::Large(Y)),
+            (pos(1, 2, 1), Kind::Small(Y)),
+        ]);
+        rig.addon(consumer, Drive::consumer(Y, 1, 3.0));
+        rig.ticks(3);
+        assert_eq!(rig.speed(consumer), -32.0);
+        assert_eq!(rig.kinetics.get(consumer).unwrap().stress, 96.0);
+        rig.kinetics.remove(&mut rig.level, consumer);
+        rig.ticks(2);
+        assert_eq!(rig.kinetics.get(pos(1, 2, 1)).unwrap().stress, 0.0);
     }
 
     /// P1a's rig: a motor facing up at 16 RPM, a shaft, a large cog and two meshed small cogs.

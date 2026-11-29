@@ -1,8 +1,68 @@
-//! Sounds and particles.
+//! Sounds, particles and mob effect admission.
 
-use std::mem::offset_of;
+use std::{mem::offset_of, sync::OnceLock};
 
-use crate::{InterfacePrefix, InterfaceUnavailable, abi, content::World};
+use crate::{
+    InterfacePrefix, InterfaceUnavailable, Pos, RegistrationError, Registry, abi, content::World,
+    entities::Entity, guard, s,
+};
+
+/// Return false to refuse a pending effect on a mod mob.
+pub type EffectHandler = fn(World<'_>, Entity<'_>, &str, i32, u8) -> bool;
+static EFFECT_HANDLER: OnceLock<EffectHandler> = OnceLock::new();
+
+pub type ArrowTickHandler = fn(World<'_>, Entity<'_>, bool);
+pub type ArrowImpactHandler = fn(World<'_>, Entity<'_>, Option<Entity<'_>>) -> bool;
+static ARROW_LIFECYCLE: OnceLock<(ArrowTickHandler, ArrowImpactHandler)> = OnceLock::new();
+
+unsafe extern "C" fn arrow_tick(world: abi::WorldRef, arrow: abi::EntityRef, impacted: bool) {
+    guard("arrow tick", (), || {
+        if let (Some((tick, _)), Some(world), Some(arrow)) = (
+            ARROW_LIFECYCLE.get(),
+            World::borrowed(world),
+            Entity::borrowed(arrow),
+        ) {
+            tick(world, arrow, impacted);
+        }
+    });
+}
+
+unsafe extern "C" fn arrow_impact(
+    world: abi::WorldRef,
+    arrow: abi::EntityRef,
+    target: abi::EntityRef,
+) -> bool {
+    guard("arrow impact", false, || {
+        if let (Some((_, impact)), Some(world), Some(arrow)) = (
+            ARROW_LIFECYCLE.get(),
+            World::borrowed(world),
+            Entity::borrowed(arrow),
+        ) {
+            return impact(world, arrow, Entity::borrowed(target));
+        }
+        false
+    })
+}
+
+unsafe extern "C" fn effect_callback(
+    world: abi::WorldRef,
+    mob: abi::EntityRef,
+    effect: abi::Str,
+    duration: i32,
+    amplifier: u8,
+) -> bool {
+    guard("mob effect", true, || {
+        let (Some(handler), Some(world), Some(mob)) = (
+            EFFECT_HANDLER.get(),
+            World::borrowed(world),
+            Entity::borrowed(mob),
+        ) else {
+            return true;
+        };
+        // SAFETY: the effect registry id is borrowed for this callback.
+        handler(world, mob, unsafe { effect.str() }, duration, amplifier)
+    })
+}
 
 pub use abi::{
     SOUND_AMBIENT, SOUND_BLOCKS, SOUND_MASTER, SOUND_NEUTRAL, SOUND_PLAYERS, SOUND_RECORDS,
@@ -10,6 +70,47 @@ pub use abi::{
 
 #[derive(Clone, Copy)]
 pub struct Effects(InterfacePrefix<abi::EffectsV1>);
+
+impl Effects {
+    pub fn require_arrow_lifecycle(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, arrow_lifecycle))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::EFFECTS,
+                version: 1,
+            })
+    }
+
+    pub fn arrow_lifecycle(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        tick: ArrowTickHandler,
+        impact: ArrowImpactHandler,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, arrow_lifecycle))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        ARROW_LIFECYCLE
+            .set((tick, impact))
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: registration and item id are borrowed, and the prefix was checked.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).arrow_lifecycle).read())(reg.reg, s(item), arrow_tick, arrow_impact)
+        })
+    }
+}
+
+/// Data carried by a particle. Block states are runtime ids from the content interface.
+#[derive(Clone, Copy, Debug)]
+pub enum ParticleOption<'a> {
+    None,
+    Item(&'a str),
+    Block(u32),
+    Dust { rgb: [u8; 3], scale: f32 },
+}
 
 pub fn require() -> Result<Effects, InterfaceUnavailable> {
     // SAFETY: the size check covers the published v1 prefix.
@@ -24,6 +125,560 @@ pub fn require() -> Result<Effects, InterfaceUnavailable> {
 }
 
 impl Effects {
+    /// Optional companion diagnostic payload; older hosts simply return false.
+    pub fn debug_overlay(self, world: World<'_>, player: i32, payload: &[u8]) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, debug_overlay)) else {
+            return false;
+        };
+        // SAFETY: checked prefix, borrowed world and bytes.
+        unsafe {
+            ((&raw const (*api).debug_overlay).read())(world.raw(), player, abi::Str::new(payload))
+        }
+    }
+
+    pub fn debug_allowed(self, player: Entity<'_>) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, debug_allowed)) else {
+            return false;
+        };
+        // SAFETY: checked prefix; player is borrowed for this call.
+        unsafe { ((&raw const (*api).debug_allowed).read())(player.raw()) }
+    }
+
+    pub fn debug_ground_path(self, mob: Entity<'_>) -> Option<Vec<u8>> {
+        unsafe extern "C" fn copy(ctx: *mut std::ffi::c_void, _: u64, value: abi::Str) {
+            // SAFETY: the sink context and bytes live for the call.
+            unsafe { (&mut *ctx.cast::<Vec<u8>>()).extend_from_slice(value.bytes()) };
+        }
+        let api = self.0.upto(offset_of!(abi::EffectsV1, debug_ground_path))?;
+        let mut bytes = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut bytes).cast(),
+            put: copy,
+        };
+        // SAFETY: checked prefix; the mob and sink are borrowed for this call.
+        unsafe { ((&raw const (*api).debug_ground_path).read())(mob.raw(), sink) }.then_some(bytes)
+    }
+
+    pub fn debug_goals(self, mob: Entity<'_>) -> Option<Vec<u8>> {
+        unsafe extern "C" fn copy(ctx: *mut std::ffi::c_void, _: u64, value: abi::Str) {
+            // SAFETY: the sink context and bytes live for the call.
+            unsafe { (&mut *ctx.cast::<Vec<u8>>()).extend_from_slice(value.bytes()) };
+        }
+        let api = self.0.upto(offset_of!(abi::EffectsV1, debug_goals))?;
+        let mut bytes = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut bytes).cast(),
+            put: copy,
+        };
+        // SAFETY: checked prefix; the mob and sink are borrowed for this call.
+        unsafe { ((&raw const (*api).debug_goals).read())(mob.raw(), sink) }.then_some(bytes)
+    }
+
+    pub fn mob_experience_reward(self, mob: Entity<'_>) -> u32 {
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, mob_experience_reward))
+        else {
+            return 0;
+        };
+        // SAFETY: checked prefix; the entity is borrowed for this call.
+        unsafe { ((&raw const (*api).mob_experience_reward).read())(mob.raw()) }
+    }
+
+    pub fn experience_orb_value(self, orb: Entity<'_>) -> u32 {
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, experience_orb_value))
+        else {
+            return 0;
+        };
+        // SAFETY: checked prefix; the entity is borrowed for this call.
+        unsafe { ((&raw const (*api).experience_orb_value).read())(orb.raw()) }
+    }
+
+    pub fn require_custom_explosion(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, custom_explosion))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.custom_explosion",
+                version: 1,
+            })
+    }
+
+    /// Detonate a native explosion using custom resistance and damage exclusions.
+    pub fn custom_explosion(
+        self,
+        source: Entity<'_>,
+        position: [f64; 3],
+        power: f32,
+        destroy: bool,
+        immune_states: &[u32],
+        protected: &[i32],
+    ) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, custom_explosion)) else {
+            return false;
+        };
+        // SAFETY: the checked interface and borrowed entity/slices live through the call.
+        unsafe {
+            ((&raw const (*api).custom_explosion).read())(
+                source.raw(),
+                abi::Vec3(position),
+                power,
+                destroy,
+                immune_states.as_ptr(),
+                immune_states.len(),
+                protected.as_ptr(),
+                protected.len(),
+            )
+        }
+    }
+
+    pub fn require_active_effects(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, entity_chatter))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.active_effects",
+                version: 1,
+            })
+    }
+
+    /// Return copied ids and category ordinals (0 beneficial, 1 harmful, 2 neutral).
+    pub fn active_effects(self, entity: Entity<'_>) -> Option<Vec<(u64, String)>> {
+        unsafe extern "C" fn collect(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
+            // SAFETY: the host calls this sink only while the local vector is live.
+            let effects = unsafe { &mut *ctx.cast::<Vec<(u64, String)>>() };
+            effects.push((key, unsafe { value.str() }.to_owned()));
+        }
+        let api = self.0.upto(offset_of!(abi::EffectsV1, active_effects))?;
+        let mut effects = Vec::new();
+        let out = abi::Sink {
+            ctx: (&raw mut effects).cast(),
+            put: collect,
+        };
+        // SAFETY: entity and sink are borrowed for this synchronous call.
+        unsafe { ((&raw const (*api).active_effects).read())(entity.raw(), out) }.then_some(effects)
+    }
+
+    pub fn fall_distance(self, entity: Entity<'_>) -> Option<f32> {
+        let api = self.0.upto(offset_of!(abi::EffectsV1, fall_distance))?;
+        // SAFETY: entity is borrowed for this call.
+        let value = unsafe { ((&raw const (*api).fall_distance).read())(entity.raw()) };
+        value.is_finite().then_some(value)
+    }
+
+    pub fn entity_chatter(
+        self,
+        world: World<'_>,
+        entity: i32,
+        key: &str,
+        name: &str,
+        sound: &str,
+        ttl: u32,
+    ) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, entity_chatter)) else {
+            return false;
+        };
+        // SAFETY: table prefix checked; all arguments are borrowed for this call.
+        unsafe {
+            ((&raw const (*api).entity_chatter).read())(
+                world.raw(),
+                entity,
+                s(key),
+                s(name),
+                s(sound),
+                ttl,
+            )
+        }
+    }
+
+    pub fn camera_impulse(
+        self,
+        world: World<'_>,
+        entity: i32,
+        origin: [f64; 3],
+        radius: f32,
+        intensity: f32,
+        duration: u32,
+    ) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, camera_impulse)) else {
+            return false;
+        };
+        // SAFETY: table prefix checked and world borrowed for this call.
+        unsafe {
+            ((&raw const (*api).camera_impulse).read())(
+                world.raw(),
+                entity,
+                abi::Vec3(origin),
+                radius,
+                intensity,
+                duration,
+            )
+        }
+    }
+
+    pub fn screen_shake(
+        self,
+        world: World<'_>,
+        entity: i32,
+        radius: f32,
+        intensity: f32,
+        hold: u32,
+        decay: f32,
+    ) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, screen_shake)) else {
+            return false;
+        };
+        // SAFETY: table prefix checked and world borrowed for this call.
+        unsafe {
+            ((&raw const (*api).screen_shake).read())(
+                world.raw(),
+                entity,
+                radius,
+                intensity,
+                hold,
+                decay,
+            )
+        }
+    }
+
+    pub fn player_afterimage(
+        self,
+        world: World<'_>,
+        entity: i32,
+        profile: u8,
+        origin: [f64; 3],
+        destination: [f64; 3],
+    ) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, player_afterimage)) else {
+            return false;
+        };
+        // SAFETY: table prefix checked and world borrowed for this call.
+        unsafe {
+            ((&raw const (*api).player_afterimage).read())(
+                world.raw(),
+                entity,
+                profile,
+                abi::Vec3(origin),
+                abi::Vec3(destination),
+            )
+        }
+    }
+
+    pub fn require_encounter_display(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, stop_music))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.stop_music",
+                version: 1,
+            })
+    }
+
+    /// Colors and styles are vanilla boss-event ordinals.
+    #[allow(clippy::too_many_arguments)]
+    pub fn boss_bar(
+        self,
+        world: World<'_>,
+        player: i32,
+        id: &str,
+        title: &str,
+        progress: f32,
+        color: u8,
+        style: u8,
+        ttl: u32,
+    ) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, boss_bar)) else {
+            return false;
+        };
+        // SAFETY: table prefix checked; all data is borrowed for this call.
+        unsafe {
+            ((&raw const (*api).boss_bar).read())(
+                world.raw(),
+                player,
+                s(id),
+                s(title),
+                progress,
+                color,
+                style,
+                ttl,
+            )
+        }
+    }
+
+    pub fn remove_boss_bar(self, world: World<'_>, player: i32, id: &str) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, remove_boss_bar)) else {
+            return false;
+        };
+        // SAFETY: table prefix checked; all data is borrowed for this call.
+        unsafe { ((&raw const (*api).remove_boss_bar).read())(world.raw(), player, s(id)) }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn loop_music(
+        self,
+        world: World<'_>,
+        player: i32,
+        key: &str,
+        volume: f32,
+        fade_in: f32,
+        fade_out: f32,
+        ttl: u32,
+    ) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, loop_music)) else {
+            return false;
+        };
+        // SAFETY: table prefix checked; all data is borrowed for this call.
+        unsafe {
+            ((&raw const (*api).loop_music).read())(
+                world.raw(),
+                player,
+                s(key),
+                volume,
+                fade_in,
+                fade_out,
+                ttl,
+            )
+        }
+    }
+
+    pub fn stop_music(self, world: World<'_>, player: i32, key: &str) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, stop_music)) else {
+            return false;
+        };
+        // SAFETY: table prefix checked; all data is borrowed for this call.
+        unsafe { ((&raw const (*api).stop_music).read())(world.raw(), player, s(key)) }
+    }
+
+    pub fn require_block_animation(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, block_animation))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.block_animation",
+                version: 1,
+            })
+    }
+
+    /// Select a clip from the block overlay's companion rig descriptor.
+    pub fn block_animation(self, world: World<'_>, pos: Pos, clip: &str) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, block_animation)) else {
+            return false;
+        };
+        // SAFETY: the table prefix was checked and the clip is borrowed for this call.
+        unsafe { ((&raw const (*api).block_animation).read())(world.raw(), pos, s(clip)) }
+    }
+
+    /// Require timed entity audio and carrier sound control.
+    pub fn require_entity_audio(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, set_entity_silent))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.set_entity_silent",
+                version: 1,
+            })
+    }
+
+    /// Start a sound following the entity, stopping after duration ticks or on removal.
+    #[allow(clippy::too_many_arguments)]
+    pub fn start_entity_audio(
+        self,
+        world: World<'_>,
+        entity: i32,
+        key: &str,
+        source: u8,
+        volume: f32,
+        pitch: f32,
+        duration: u32,
+        looping: bool,
+    ) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, start_entity_audio)) else {
+            return false;
+        };
+        // SAFETY: the table prefix was checked and the key is borrowed for this call.
+        unsafe {
+            ((&raw const (*api).start_entity_audio).read())(
+                world.raw(),
+                entity,
+                s(key),
+                source,
+                volume,
+                pitch,
+                duration,
+                looping,
+            )
+        }
+    }
+
+    pub fn stop_entity_audio(self, world: World<'_>, entity: i32, key: &str) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, stop_entity_audio)) else {
+            return false;
+        };
+        // SAFETY: the table prefix was checked and the key is borrowed for this call.
+        unsafe { ((&raw const (*api).stop_entity_audio).read())(world.raw(), entity, s(key)) }
+    }
+
+    pub fn set_entity_silent(self, world: World<'_>, entity: i32, silent: bool) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, set_entity_silent)) else {
+            return false;
+        };
+        // SAFETY: the table prefix was checked.
+        unsafe { ((&raw const (*api).set_entity_silent).read())(world.raw(), entity, silent) }
+    }
+
+    pub fn require_effect_flags(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, has_effect))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.has_effect",
+                version: 1,
+            })
+    }
+
+    /// Apply a vanilla effect with separate particle and icon visibility.
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_effect_with_flags(
+        self,
+        entity: Entity<'_>,
+        effect: &str,
+        duration: i32,
+        amplifier: u8,
+        ambient: bool,
+        show_particles: bool,
+        show_icon: bool,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, add_effect_with_flags))
+        else {
+            return false;
+        };
+        // SAFETY: prefix checked and both handles are borrowed for this call.
+        unsafe {
+            ((&raw const (*api).add_effect_with_flags).read())(
+                entity.raw(),
+                s(effect),
+                duration,
+                amplifier,
+                ambient,
+                show_particles,
+                show_icon,
+            )
+        }
+    }
+
+    pub fn has_effect(self, entity: Entity<'_>, effect: &str) -> Option<bool> {
+        let api = self.0.upto(offset_of!(abi::EffectsV1, has_effect))?;
+        // SAFETY: prefix checked and both handles are borrowed for this call.
+        Some(unsafe { ((&raw const (*api).has_effect).read())(entity.raw(), s(effect)) })
+    }
+
+    /// Require the appended mob effect admission callback.
+    pub fn require_effect_veto(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, on_effect))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.on_effect",
+                version: 1,
+            })
+    }
+
+    /// Register the mod's shared effect handler for a mob kind, after registering the mob.
+    pub fn on_effect(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        handler: EffectHandler,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, on_effect)) else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        let _ = EFFECT_HANDLER.set(handler);
+        // SAFETY: registration is live and the table size covers the appended function.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_effect).read())(reg.reg, s(kind), effect_callback)
+        })
+    }
+
+    /// Require the appended parameterized-particle callback.
+    pub fn require_particle_options(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, particles_with_options))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.particles_with_options",
+                version: 1,
+            })
+    }
+
+    /// Send a simple, item, block/falling_dust, or dust particle. Viewer None broadcasts.
+    /// False on older hosts or for invalid options or viewer.
+    #[allow(clippy::too_many_arguments)]
+    pub fn particles_with_options(
+        self,
+        world: World<'_>,
+        particle: &str,
+        position: [f64; 3],
+        spread: [f64; 3],
+        speed: f32,
+        count: u32,
+        option: ParticleOption<'_>,
+        viewer: Option<i32>,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, particles_with_options))
+        else {
+            return false;
+        };
+        if viewer.is_some_and(|id| id < 0) {
+            return false;
+        }
+        let mut options = abi::ParticleOptions {
+            item: abi::Str::EMPTY,
+            kind: abi::PARTICLE_SIMPLE,
+            block_state: 0,
+            rgb: 0,
+            scale: 0.0,
+        };
+        match option {
+            ParticleOption::None => {}
+            ParticleOption::Item(id) => {
+                options.kind = abi::PARTICLE_ITEM;
+                options.item = crate::s(id);
+            }
+            ParticleOption::Block(state) => {
+                options.kind = abi::PARTICLE_BLOCK;
+                options.block_state = state;
+            }
+            ParticleOption::Dust {
+                rgb: [r, g, b],
+                scale,
+            } => {
+                options.kind = abi::PARTICLE_DUST;
+                options.rgb = u32::from_be_bytes([0, r, g, b]);
+                options.scale = scale;
+            }
+        }
+        // SAFETY: the checked table includes the callback; all references are borrowed for it.
+        unsafe {
+            ((&raw const (*api).particles_with_options).read())(
+                world.raw(),
+                crate::s(particle),
+                abi::Vec3(position),
+                abi::Vec3(spread),
+                speed,
+                count,
+                options,
+                viewer.unwrap_or(-1),
+            )
+        }
+    }
+
     /// Vanilla `Level.playSound(null, ...)`. `source` is a `SOUND_*` id.
     pub fn play_sound(
         self,
@@ -108,5 +763,60 @@ impl Effects {
                 count,
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn older_effects_prefix_has_no_particle_options() {
+        let effects = Effects(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: offset_of!(abi::EffectsV1, particles_with_options),
+        });
+        assert!(effects.require_entity_sound().is_ok());
+        assert!(effects.require_particle_options().is_err());
+    }
+
+    #[test]
+    fn particle_options_prefix_has_no_effect_veto() {
+        let effects = Effects(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: offset_of!(abi::EffectsV1, on_effect),
+        });
+        assert!(effects.require_particle_options().is_ok());
+        assert!(effects.require_effect_veto().is_err());
+    }
+
+    #[test]
+    fn effect_veto_prefix_has_no_encounter_display() {
+        let effects = Effects(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: offset_of!(abi::EffectsV1, boss_bar),
+        });
+        assert!(effects.require_effect_veto().is_ok());
+        assert!(effects.require_encounter_display().is_err());
+    }
+
+    #[test]
+    fn block_animation_prefix_has_no_entity_audio() {
+        let effects = Effects(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: offset_of!(abi::EffectsV1, start_entity_audio),
+        });
+        assert!(effects.require_block_animation().is_ok());
+        assert!(effects.require_entity_audio().is_err());
+    }
+
+    #[test]
+    fn entity_audio_prefix_has_no_effect_flags() {
+        let effects = Effects(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: offset_of!(abi::EffectsV1, add_effect_with_flags),
+        });
+        assert!(effects.require_entity_audio().is_ok());
+        assert!(effects.require_effect_flags().is_err());
     }
 }

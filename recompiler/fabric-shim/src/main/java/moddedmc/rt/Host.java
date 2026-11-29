@@ -15,6 +15,7 @@ public final class Host {
     public static final int TEXT_PLAYER_DIMENSION = 2;
     public static final int TEXT_CONFIG_DIR = 3;
     public static final int TEXT_WORLD_DIMENSION = 4;
+    public static final int TEXT_PLAYER_UUID = 5;
 
     public static final int NUM_X = 0, NUM_Y = 1, NUM_Z = 2, NUM_YAW = 3, NUM_PITCH = 4;
 
@@ -24,7 +25,7 @@ public final class Host {
     static native int never();
 
     @Import(module = "mmc", name = "mmc_register_command")
-    static native void registerCommand(Address name, int length);
+    static native void registerCommand(Address name, int length, int hasArguments);
 
     /** Writes up to {@code capacity} bytes and returns the full length, or -1 if there is no value. */
     @Import(module = "mmc", name = "mmc_text")
@@ -36,8 +37,9 @@ public final class Host {
     @Import(module = "mmc", name = "mmc_send_message")
     static native void sendMessage(int player, Address utf8, int length);
 
+    /** 1 when the player moved, 0 for an expired handle or an unknown dimension. */
     @Import(module = "mmc", name = "mmc_teleport")
-    static native void teleport(int player, Address dimension, int length, double x, double y, double z,
+    static native int teleport(int player, Address dimension, int length, double x, double y, double z,
             float yaw, float pitch);
 
     @Import(module = "mmc", name = "mmc_tick_count")
@@ -64,14 +66,15 @@ public final class Host {
         sendMessage(player, Address.ofData(bytes), bytes.length);
     }
 
-    public static void teleport(int player, String dimension, double x, double y, double z, float yaw, float pitch) {
+    public static boolean teleport(int player, String dimension, double x, double y, double z, float yaw,
+            float pitch) {
         byte[] bytes = dimension.getBytes(StandardCharsets.UTF_8);
-        teleport(player, Address.ofData(bytes), bytes.length, x, y, z, yaw, pitch);
+        return teleport(player, Address.ofData(bytes), bytes.length, x, y, z, yaw, pitch) != 0;
     }
 
-    static void registerCommand(String name) {
+    static void registerCommand(String name, boolean hasArguments) {
         byte[] bytes = name.getBytes(StandardCharsets.UTF_8);
-        registerCommand(Address.ofData(bytes), bytes.length);
+        registerCommand(Address.ofData(bytes), bytes.length, hasArguments ? 1 : 0);
     }
 
     static String read(Address utf8, int length) {

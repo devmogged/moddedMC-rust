@@ -512,7 +512,34 @@ impl RopePulley {
         if motion.arrived {
             motion.trigger_contact(world, states, true);
         }
-        let dirty = stalled || before != self.data.offset || previous_target != motion.target;
+        let crossed_block = (0.5 - before).floor() != (0.5 - self.data.offset).floor();
+        motion.door_moved |= crossed_block;
+        let doors_changed = if self.displays.has_doors(&self.data.blocks) {
+            let mode = if motion.arrived
+                || (!stalled && (self.data.offset - before).abs() < 1.0 / 128.0)
+            {
+                motion.door_control(world, states)
+            } else {
+                crate::door_control::DoorControl::None
+            };
+            let frame = collider::Frame::translated(
+                below(pos, 1),
+                [0.0, -f64::from(self.data.offset), 0.0],
+            );
+            self.displays.control_doors(
+                world,
+                &mut self.data.blocks,
+                frame,
+                mode,
+                !motion.door_moved,
+            )
+        } else {
+            false
+        };
+        let dirty = doors_changed
+            || stalled
+            || before != self.data.offset
+            || previous_target != motion.target;
         self.show(world, pos);
         dirty
     }
@@ -525,6 +552,7 @@ impl RopePulley {
         rpm: f32,
         kinetics: &mut Kinetics,
     ) -> bool {
+        let used = self.displays.apply_clicks(world, &mut self.data.blocks);
         if matches!(kinetics.kind(pos), Some(Kind::Elevator(_))) {
             if let Some([x, y, z]) = self.data.mirror_parent {
                 let parent = Pos { x, y, z };
@@ -551,7 +579,7 @@ impl RopePulley {
                 self.previous_elevator_speed = 0.0;
                 return true;
             }
-            return self.tick_elevator(world, states, pos, rpm);
+            return self.tick_elevator(world, states, pos, rpm) || used;
         }
         let previous = std::mem::replace(&mut self.previous_speed, rpm);
         let speed = actuator_speed(rpm);
@@ -565,7 +593,7 @@ impl RopePulley {
                 return true;
             }
             self.show(world, pos);
-            return false;
+            return used;
         }
         let next = self.data.offset + speed;
         let direction = if speed < 0.0 { UP } else { DOWN };

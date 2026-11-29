@@ -8,27 +8,40 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.file.Path;
+import java.util.Map;
+import java.util.Set;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationNetworking;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.core.Direction;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public final class Companion implements ClientModInitializer {
     private static final Logger LOGGER = LoggerFactory.getLogger("moddedmc-companion");
     private static volatile Session session;
+    private static volatile boolean negotiated;
+    private static volatile int capabilities;
 
     private static final class Session {
         private final Protocol.Offer offer;
         private volatile byte[] creativeCatalog;
+        private volatile Map<BlockState, ScaffoldingCatalog.Entry> scaffolding = Map.of();
+        private volatile TrapdoorCatalog trapdoors = TrapdoorCatalog.EMPTY;
+        private volatile SlidingDoorShapes slidingDoors = SlidingDoorShapes.EMPTY;
+        private volatile CarrierShapes carrierShapes = CarrierShapes.EMPTY;
 
         private Session(Protocol.Offer offer) {
             this.offer = offer;
@@ -37,10 +50,22 @@ public final class Companion implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        CreativeCatalog.register();
-        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> session = null);
-        ClientConfigurationConnectionEvents.INIT.register((listener, client) -> session = null);
-        ClientConfigurationConnectionEvents.DISCONNECT.register((listener, client) -> session = null);
+        PlayerActions.register();
+        BlockDisplayUse.register();
+        PackScreens.register();
+        LoopMusic.register();
+        EntityAudio.register();
+        BlockDisplayAudio.register();
+        EntityChatter.register();
+        CameraImpulse.register();
+        ScreenShake.register();
+        DragonDebug.register();
+        PlayerAfterimages.register();
+        dev.moddedmc.companion.rig.DragonCamera.register();
+        ArmorCatalog.register();
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> clearSession());
+        ClientConfigurationConnectionEvents.INIT.register((listener, client) -> clearSession());
+        ClientConfigurationConnectionEvents.DISCONNECT.register((listener, client) -> clearSession());
         PayloadTypeRegistry.clientboundConfiguration().register(Negotiate.TYPE, Negotiate.CODEC);
         PayloadTypeRegistry.serverboundConfiguration().register(Negotiate.TYPE, Negotiate.CODEC);
         ClientConfigurationNetworking.registerGlobalReceiver(Negotiate.TYPE, (packet, context) -> {
@@ -50,15 +75,77 @@ public final class Companion implements ClientModInitializer {
             }
             var answer = Protocol.answer(packet.bytes());
             if (answer != null) {
+                capabilities = answer.flags();
+                negotiated = true;
                 session = answer.offer() == null ? null : new Session(answer.offer());
+                PlayerActions.negotiated((answer.flags() & Protocol.PLAYER_ACTIONS) != 0);
                 LOGGER.info("moddedMC companion protocol {}, active capabilities {}", Protocol.VERSION, answer.flags());
             }
         });
     }
 
+    private static void clearSession() {
+        session = null;
+        negotiated = false;
+        capabilities = 0;
+    }
+
+    public static boolean negotiated() {
+        return negotiated;
+    }
+
+    static boolean canUseBlockDisplays() {
+        var current = session;
+        return current != null && (!current.trapdoors.states().isEmpty() || !current.slidingDoors.states().isEmpty())
+                && (capabilities & Protocol.BLOCK_DISPLAY_USE) != 0;
+    }
+
     static byte[] creativeCatalog() {
         var current = session;
         return current == null ? null : current.creativeCatalog;
+    }
+
+    public static ScaffoldingCatalog.Entry scaffold(BlockState state) {
+        var current = session;
+        return current == null ? null : current.scaffolding.get(state);
+    }
+
+    public static VoxelShape slidingDoorShape(BlockState state) {
+        var current = session;
+        return current == null || !(state.getBlock() instanceof DoorBlock) ? null : current.slidingDoors.shapes().get(state);
+    }
+
+    public static VoxelShape carrierShape(BlockState state) {
+        var current = session;
+        return current == null ? null : current.carrierShapes.shapes().get(state);
+    }
+
+    static boolean hasSlidingDoorShapes() {
+        var current = session;
+        return current != null && !current.slidingDoors.shapes().isEmpty();
+    }
+
+    static boolean isDisplayDoor(BlockState state) {
+        var current = session;
+        return current != null && (current.trapdoors.states().contains(state)
+                || current.slidingDoors.states().contains(state));
+    }
+
+    public static boolean isServerTrapdoor(BlockState state) {
+        var current = session;
+        return current != null && current.trapdoors.states().contains(state);
+    }
+
+    public static Set<Identifier> trapdoorTextures(BlockState state) {
+        var current = session;
+        if (current == null || !(state.getBlock() instanceof TrapDoorBlock)) return Set.of();
+        var trapdoors = current.trapdoors;
+        return trapdoors.textures().isEmpty() || !trapdoors.states().contains(state)
+                ? Set.of() : trapdoors.textures();
+    }
+
+    public static boolean connectsTrapdoor(BlockState state, BlockState neighbor, Direction direction) {
+        return TrapdoorCatalog.connects(state, neighbor, direction);
     }
 
     public static Path materialize(URL url, String zipSha1, Proxy proxy) throws IOException {
@@ -73,6 +160,10 @@ public final class Companion implements ClientModInitializer {
         Path cache = FabricLoader.getInstance().getGameDir().resolve("moddedmc");
         Path local = PackCache.materialize(cache, current.offer.manifest(), key -> open(base.resolve(key), proxy));
         current.creativeCatalog = CreativeCatalog.load(local);
+        current.scaffolding = ScaffoldingCatalog.load(local);
+        current.trapdoors = TrapdoorCatalog.load(local);
+        current.slidingDoors = SlidingDoorShapes.load(local);
+        current.carrierShapes = CarrierShapes.load(local);
         LOGGER.info("Loaded verified moddedMC asset pack {}", current.offer.manifest());
         return local;
     }

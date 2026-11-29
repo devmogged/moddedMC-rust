@@ -1,0 +1,46 @@
+# Servo actual moving structure, signed redstone and restart ownership.
+mods target\mods\create.mmc target\mods\createaddition.mmc
+start
+expect registered content block createaddition:servo_motor \(48 states\)
+botstart tester
+wait 3
+cmd op tester
+cmd gamemode creative tester
+cmd tp tester 1027.5 100 1025.5
+await-cmd 30 Test passed && execute if loaded 1020 99 1018 if loaded 1033 108 1033
+cmd fill 1020 99 1018 1033 99 1033 minecraft:stone
+cmd fill 1020 100 1018 1033 108 1033 minecraft:air
+cmd setblock 1025 100 1025 createaddition:servo_motor[facing=up,powered=false]
+cmd setblock 1025 101 1025 minecraft:slime_block
+cmd setblock 1025 102 1025 minecraft:cobblestone
+await-cmd 8 Test passed && execute if block 1025 100 1025 createaddition:servo_motor[facing=up]
+cmd setblock 1025 100 1024 createaddition:creative_energy
+await-cmd 8 has the following block data: 1b$ && data get block 1025 100 1025 servo_active
+cmd setblock 1026 100 1025 minecraft:redstone_block
+await-cmd 8 has the following block data: 1b$ && data get block 1025 100 1025 Running
+await-cmd 8 has the following block data: 0b$ && data get block 1025 100 1025 Running
+await-cmd 8 Test passed && execute if block 1025 102 1025 minecraft:cobblestone
+# The first body is axial; use a second body to test actual ownership at rest.
+cmd setblock 1026 100 1025 minecraft:air
+wait 1
+cmd setblock 1025 101 1026 minecraft:cobblestone
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 1
+bot use 1025 100 1025 east main
+await-cmd 8 has the following block data: 1b$ && data get block 1025 100 1025 Running
+await-cmd 8 Test passed && execute if block 1025 101 1026 minecraft:air
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1027.5 100 1025.5
+await-cmd 15 has the following block data: 1b$ && data get block 1025 100 1025 Running
+await-cmd 8 Test passed && execute if block 1025 101 1026 minecraft:air
+bot use 1025 100 1025 east main
+await-cmd 8 has the following block data: 0b$ && data get block 1025 100 1025 Running
+await-cmd 8 Test passed && execute if block 1025 101 1026 minecraft:cobblestone
+reject (?i)panicked|trapped|failed to register|dependencies missing
+bot quit
+stop

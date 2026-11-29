@@ -1,0 +1,1200 @@
+//! Default-rate heat transport and thermal machines from the published 1.2.0 release.
+//! Heat pump registration requires 384 states, beyond the assigned state budget.
+use crate::machines::{FACES, face_axis, look_face, preferred, relative};
+use fastnbt::Value;
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    block_physics::{self, BlockPhysics},
+    content::{
+        self, Block, BlockMaterial, Content, ContentEvent, EntitySnapshot, Place, Placement,
+        ShapeBox, State, World,
+    },
+    item_input::{self, ItemInput, Offer, Take},
+    services::create_kinetics::{self, Drive, Kinetics},
+    stacks::{self, ItemStacks},
+    tags::{self, Tags},
+};
+use rand::Rng;
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::{LazyLock, Mutex, OnceLock, PoisonError},
+};
+
+const ROD: &str = "create_new_age:reactor_rod";
+const VENT: &str = "create_new_age:reactor_heat_vent";
+const FUEL: &str = "create_new_age:reactor_fuel_acceptor";
+const CORIUM: &str = "create_new_age:corium";
+const SOLID_CORIUM: &str = "create_new_age:solid_corium";
+// The release binary uses 345600; the public source branch reduced it.
+const MAX_FUEL: i32 = 345600;
+static AUTOMATION: OnceLock<ItemInput> = OnceLock::new();
+static STACKS: OnceLock<ItemStacks> = OnceLock::new();
+static CONTENT: OnceLock<Content> = OnceLock::new();
+static PHYSICS: OnceLock<BlockPhysics> = OnceLock::new();
+const PIPE: &str = "create_new_age:heat_pipe";
+const HEATER: &str = "create_new_age:heater";
+const STIRLING: &str = "create_new_age:stirling_engine";
+const LEVELS: [&str; 5] = ["none", "smouldering", "fading", "kindled", "seething"];
+const AXES: [&str; 3] = ["x", "y", "z"];
+static KINETICS: OnceLock<Kinetics> = OnceLock::new();
+static TAGS: OnceLock<Tags> = OnceLock::new();
+type Tag = HashMap<String, Value>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Pipe(u8),
+    Heater(u8),
+    Stirling(u8),
+    Rod(u8, bool),
+    Vent(u8),
+    Fuel(u8),
+}
+
+impl Kind {
+    fn selector(self) -> String {
+        match self {
+            Self::Pipe(mask) => {
+                let properties = FACES
+                    .iter()
+                    .enumerate()
+                    .map(|(i, f)| format!("{f}={}", mask & (1 << i) != 0))
+                    .collect::<Vec<_>>()
+                    .join(",");
+                format!("{PIPE}[{properties}]")
+            }
+            Self::Heater(level) => format!("{HEATER}[blaze={}]", LEVELS[usize::from(level)]),
+            Self::Stirling(axis) => format!("{STIRLING}[axis={}]", AXES[usize::from(axis)]),
+            Self::Rod(axis, lit) => format!("{ROD}[axis={},lit={lit}]", AXES[usize::from(axis)]),
+            Self::Vent(face) => format!("{VENT}[facing={}]", FACES[usize::from(face)]),
+            Self::Fuel(face) => format!("{FUEL}[facing={}]", FACES[usize::from(face)]),
+        }
+    }
+    // Source uses the direction from the accessing block to this block.
+    fn connects(self, from: u8) -> bool {
+        if from >= 6 {
+            return false;
+        }
+        match self {
+            Self::Pipe(_) => true,
+            Self::Heater(_) => from != 0,
+            Self::Stirling(_) => from == 1,
+            Self::Rod(_, _) => true,
+            Self::Vent(face) => from != face,
+            Self::Fuel(_) => false,
+        }
+    }
+    // HeatBlockEntity.canAdd defaults to canConnect for these registered kinds.
+    fn accepts(self, from: u8) -> bool {
+        self.connects(from)
+    }
+    fn drive(self, rpm: f32) -> Option<Drive> {
+        let Self::Stirling(axis) = self else {
+            return None;
+        };
+        Some(Drive::generator(
+            axis,
+            [0b110000, 0b000011, 0b001100][usize::from(axis)],
+            rpm,
+            32.,
+        ))
+    }
+    fn same_type(self, other: Self) -> bool {
+        std::mem::discriminant(&self) == std::mem::discriminant(&other)
+    }
+}
+fn kinds() -> impl Iterator<Item = Kind> {
+    (0..64)
+        .map(Kind::Pipe)
+        .chain((0..5).map(Kind::Heater))
+        .chain((0..3).map(Kind::Stirling))
+        .chain(
+            [1, 0, 2]
+                .into_iter()
+                .flat_map(|axis| [false, true].map(move |lit| Kind::Rod(axis, lit))),
+        )
+        .chain([2, 3, 4, 5, 1, 0].into_iter().map(Kind::Vent))
+        .chain([2, 3, 4, 5, 1, 0].into_iter().map(Kind::Fuel))
+}
+fn kind(content: Content, state: u32) -> Option<Kind> {
+    static STATES: OnceLock<HashMap<u32, Kind>> = OnceLock::new();
+    STATES
+        .get_or_init(|| {
+            kinds()
+                .filter_map(|k| content.state(&k.selector()).map(|s| (s, k)))
+                .collect()
+        })
+        .get(&state)
+        .copied()
+}
+pub fn is_block(content: Content, state: u32) -> bool {
+    kind(content, state).is_some()
+}
+pub fn require() -> Result<(), InterfaceUnavailable> {
+    let _ = KINETICS.set(create_kinetics::require()?);
+    let _ = PHYSICS.set(block_physics::require()?);
+    let _ = TAGS.set(tags::require()?);
+    let automation = item_input::require()?;
+    automation.require_output()?;
+    let _ = AUTOMATION.set(automation);
+    let _ = STACKS.set(stacks::require()?);
+    let content = content::require()?;
+    content.require_random_tick()?;
+    let _ = CONTENT.set(content);
+    Ok(())
+}
+pub(crate) fn pipe_shape(mask: u8) -> Vec<ShapeBox> {
+    let mut shapes = vec![ShapeBox {
+        min: [4, 4, 4],
+        max: [12, 12, 12],
+    }];
+    for (i, (min, max)) in [
+        ([4, 0, 4], [12, 4, 12]),
+        ([4, 12, 4], [12, 16, 12]),
+        ([4, 4, 0], [12, 12, 4]),
+        ([4, 4, 12], [12, 12, 16]),
+        ([0, 4, 4], [4, 12, 12]),
+        ([12, 4, 4], [16, 12, 12]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if mask & (1 << i) != 0 {
+            shapes.push(ShapeBox { min, max });
+        }
+    }
+    shapes
+}
+pub fn register(
+    content: Content,
+    registry: &mut Registry<'_>,
+    placement: Place,
+) -> Result<(), RegistrationError> {
+    let full = [ShapeBox {
+        min: [0, 0, 0],
+        max: [16, 16, 16],
+    }];
+    for (id, name, group, hardness) in [
+        (PIPE, "Heat Pipe", 0, 1.6),
+        (HEATER, "Heater", 1, 2.),
+        (STIRLING, "Stirling Engine", 2, 2.),
+        (ROD, "Reactor Rod", 3, 6.),
+        (VENT, "Reactor Heat Vent", 4, 6.),
+        (FUEL, "Reactor Fuel Acceptor", 5, 6.),
+    ] {
+        let variants: Vec<_> = kinds()
+            .filter(|k| match group {
+                0 => matches!(k, Kind::Pipe(_)),
+                1 => matches!(k, Kind::Heater(_)),
+                2 => matches!(k, Kind::Stirling(_)),
+                3 => matches!(k, Kind::Rod(_, _)),
+                4 => matches!(k, Kind::Vent(_)),
+                _ => matches!(k, Kind::Fuel(_)),
+            })
+            .collect();
+        let props: Vec<_> = variants
+            .iter()
+            .map(|k| {
+                k.selector()
+                    .split_once('[')
+                    .unwrap()
+                    .1
+                    .trim_end_matches(']')
+                    .to_owned()
+            })
+            .collect();
+        let models: Vec<_> = variants
+            .iter()
+            .map(|k| match k {
+                Kind::Pipe(mask) => format!("create_new_age:block/heat_pipe/native_{mask}"),
+                Kind::Heater(l) => format!("create_new_age:block/heater_top_{l}"),
+                Kind::Stirling(_) => "create_new_age:block/stirling_engine".into(),
+                Kind::Rod(_, lit) => format!(
+                    "create_new_age:block/reactor_rod_{}",
+                    if *lit { "on" } else { "off" }
+                ),
+                Kind::Vent(_) => "create_new_age:block/reactor_heat_vent".into(),
+                Kind::Fuel(_) => "create_new_age:block/reactor_fuel_acceptor".into(),
+            })
+            .collect();
+        let physical: Vec<_> = variants
+            .iter()
+            .map(|k| match k {
+                Kind::Heater(l) => format!("minecraft:light[level={l},waterlogged=false]"),
+                Kind::Rod(_, lit) => format!(
+                    "minecraft:light[level={},waterlogged=false]",
+                    if *lit { 12 } else { 0 }
+                ),
+                _ => "minecraft:iron_block".into(),
+            })
+            .collect();
+        let shapes: Vec<_> = variants
+            .iter()
+            .map(|k| match k {
+                Kind::Pipe(m) => pipe_shape(*m),
+                Kind::Heater(_) | Kind::Vent(_) | Kind::Fuel(_) => full.to_vec(),
+                Kind::Rod(axis, _) => {
+                    let (mut min, mut max) = ([4, 4, 4], [12, 12, 12]);
+                    min[usize::from(*axis)] = 0;
+                    max[usize::from(*axis)] = 16;
+                    vec![ShapeBox { min, max }]
+                }
+                Kind::Stirling(0) => vec![ShapeBox {
+                    min: [0, 0, 2],
+                    max: [16, 14, 14],
+                }],
+                Kind::Stirling(_) => vec![ShapeBox {
+                    min: [2, 0, 0],
+                    max: [14, 14, 16],
+                }],
+            })
+            .collect();
+        let states: Vec<_> = variants
+            .iter()
+            .enumerate()
+            .map(|(i, k)| {
+                let (x, y) = match k {
+                    Kind::Stirling(0) => (0, 90),
+                    Kind::Stirling(1) => (90, 0),
+                    Kind::Rod(0, _) => (90, 90),
+                    Kind::Rod(2, _) => (90, 180),
+                    Kind::Vent(face) | Kind::Fuel(face) => {
+                        [(180, 0), (0, 0), (90, 0), (90, 180), (90, 270), (90, 90)]
+                            [usize::from(*face)]
+                    }
+                    _ => (0, 0),
+                };
+                State {
+                    properties: &props[i],
+                    physical: &physical[i],
+                    model: &models[i],
+                    rotating_model: "",
+                    x,
+                    y,
+                    orientation: [0., 0., 0., 1.],
+                    shape: &shapes[i],
+                }
+            })
+            .collect();
+        let item_model = format!("create_new_age:item/{}", id.split_once(':').unwrap().1);
+        content.add_block(
+            registry,
+            &Block {
+                id,
+                display_name: name,
+                entity: id,
+                item_model: &item_model,
+                states: &states,
+            },
+            Some(placement),
+        )?;
+        content.set_block_material(
+            registry,
+            id,
+            &BlockMaterial {
+                template: "minecraft:iron_block",
+                hardness: Some(hardness),
+                map_color: None,
+            },
+        )?;
+    }
+    let physics = PHYSICS.get().ok_or(RegistrationError::InvalidDefinition)?;
+    for (id, name, hardness) in [(CORIUM, "Corium", 70.), (SOLID_CORIUM, "Solid Corium", 50.)] {
+        let name_id = id.split_once(':').unwrap().1;
+        let model = format!("create_new_age:block/{name_id}");
+        let item_model = format!("create_new_age:item/{name_id}");
+        content.add_block(
+            registry,
+            &Block {
+                id,
+                display_name: name,
+                entity: "",
+                item_model: &item_model,
+                states: &[State {
+                    properties: "",
+                    physical: "minecraft:iron_block",
+                    model: &model,
+                    rotating_model: "",
+                    x: 0,
+                    y: 0,
+                    orientation: [0., 0., 0., 1.],
+                    shape: &[],
+                }],
+            },
+            None,
+        )?;
+        content.set_block_material(
+            registry,
+            id,
+            &BlockMaterial {
+                template: "minecraft:iron_block",
+                hardness: None,
+                map_color: None,
+            },
+        )?;
+        // The released Registrate properties use strength(value), which
+        // sets both destroy time and resistance, and require a correct tool.
+        physics.set(registry, id, hardness, hardness, true, "minecraft:stone")?;
+    }
+    content.on_random_tick(registry, &[CORIUM, SOLID_CORIUM], corium_tick)?;
+    let automation = AUTOMATION
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?;
+    automation.register(registry, &[FUEL], offer_fuel)?;
+    automation.register_output(registry, FUEL, 1, take_fuel)?;
+    Ok(())
+}
+fn pipe_mask(content: Content, world: World<'_>, pos: Pos, old: u8) -> u8 {
+    let positions = std::array::from_fn::<_, 6, _>(|i| relative(pos, i as u8));
+    let mut states = [content::UNLOADED_STATE; 6];
+    world.read(&positions, &mut states);
+    states.into_iter().enumerate().fold(0, |m, (i, s)| {
+        let on = if s == content::UNLOADED_STATE {
+            old & (1 << i) != 0
+        } else {
+            kind(content, s).is_some_and(|k| k.connects(i as u8))
+        };
+        m | if on { 1 << i } else { 0 }
+    })
+}
+pub fn place(content: Content, context: Placement<'_>) -> Option<u32> {
+    let k = match kind(content, context.state)? {
+        Kind::Pipe(old) => Kind::Pipe(pipe_mask(content, context.world, context.position, old)),
+        Kind::Stirling(_) => {
+            let face = if context.face < 2 {
+                None
+            } else {
+                preferred(&context, *KINETICS.get()?)
+            };
+            Kind::Stirling(face_axis(
+                face.unwrap_or_else(|| look_face(context.yaw, 0.)),
+            ))
+        }
+        Kind::Rod(_, _) => Kind::Rod(face_axis(context.face), false),
+        Kind::Vent(_) => Kind::Vent(context.face ^ 1),
+        Kind::Fuel(_) => Kind::Fuel(context.face ^ 1),
+        k => k,
+    };
+    content.state(&k.selector())
+}
+fn number(tag: &Tag, key: &str) -> f32 {
+    match tag.get(key) {
+        Some(Value::Float(v)) if v.is_finite() => *v,
+        _ => 0.,
+    }
+}
+fn overheated(heat: f32, max: f64) -> bool {
+    let multiplier = crate::config::get().overheating;
+    multiplier > 0. && f64::from(heat) > max * multiplier
+}
+fn pipe_generation(heat: f32, source: f32) -> (f32, f32) {
+    pipe_generation_with_loss(heat, source, crate::config::get().pipe_loss)
+}
+fn pipe_generation_with_loss(heat: f32, source: f32, loss: f64) -> (f32, f32) {
+    let heat = (f64::from(heat) - loss).max(0.) as f32;
+    let generated = if source < 0. {
+        0.
+    } else {
+        (1. + source * 3.) * 6.
+    };
+    let generated = f64::from(generated)
+        .min((2. + 2_f64.powf(f64::from(source))) * 300. - f64::from(heat))
+        .max(0.) as f32;
+    (heat + generated, generated - loss as f32)
+}
+fn heater_step(heat: f32) -> (f32, u8) {
+    for (level, amount) in [(4, 500.), (3, 400.), (2, 100.), (1, 50.)] {
+        let amount = amount * crate::config::get().heater_heat;
+        if f64::from(heat) > amount {
+            return (heat - amount as f32, level);
+        }
+    }
+    (heat, 0)
+}
+fn stirling_step(heat: f32) -> (f32, f32) {
+    if heat > 100. {
+        (heat - 100., 32.)
+    } else if heat > 50. {
+        (heat - 50., 16.)
+    } else {
+        (heat, 0.)
+    }
+}
+fn source_heat(content: Content, world: World<'_>, pos: Pos) -> f32 {
+    let mut s = [content::UNLOADED_STATE];
+    world.read(&[relative(pos, 0)], &mut s);
+    let Some(desc) = content.describe_state(s[0]) else {
+        return -1.;
+    };
+    let id = desc.split('[').next().unwrap_or("");
+    if id == "create:blaze_burner" || id == HEATER {
+        if desc.contains("blaze=seething") {
+            return 2.;
+        }
+        if desc.contains("blaze=kindled") || desc.contains("blaze=fading") {
+            return 1.;
+        }
+        if desc.contains("blaze=smouldering") {
+            return 0.;
+        }
+        return -1.;
+    }
+    if TAGS
+        .get()
+        .is_some_and(|t| t.contains("block", "create:passive_boiler_heaters", id))
+        && !desc.contains("lit=false")
+    {
+        0.
+    } else {
+        -1.
+    }
+}
+struct Saved {
+    pos: Pos,
+    snapshot: EntitySnapshot,
+    kind: Kind,
+    tag: Tag,
+}
+impl Saved {
+    fn get(content: Content, world: World<'_>, pos: Pos) -> Option<Self> {
+        let snapshot = world.entity_snapshot(pos)?;
+        let kind = kind(content, snapshot.state)?;
+        let tag = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+        Some(Self {
+            pos,
+            snapshot,
+            kind,
+            tag,
+        })
+    }
+    fn heat(&self) -> f32 {
+        number(&self.tag, "heat")
+    }
+    fn save(&self, world: World<'_>, tag: &Tag) -> bool {
+        fastnbt::to_bytes(tag)
+            .is_ok_and(|bytes| world.compare_entity(self.pos, &self.snapshot, &bytes))
+    }
+}
+// Thermal and solidification portions of the released random tick. Native
+// falling-block, resistance queries and radiation are separate host gaps.
+fn corium_tick(world: World<'_>, pos: Pos, state: u32) {
+    let Some(&content) = CONTENT.get() else {
+        return;
+    };
+    let molten = content.state(CORIUM) == Some(state);
+    if !molten && content.state(SOLID_CORIUM) != Some(state) {
+        return;
+    }
+    let mut rng = rand::rng();
+    for face in 0..6 {
+        let Some(peer) = Saved::get(content, world, relative(pos, face)) else {
+            continue;
+        };
+        if matches!(peer.kind, Kind::Fuel(_)) {
+            continue;
+        }
+        let mut tag = peer.tag.clone();
+        tag.insert(
+            "heat".into(),
+            Value::Float(peer.heat() + crate::thermal_model::corium_heat(molten, rng.random())),
+        );
+        peer.save(world, &tag);
+    }
+    if crate::thermal_model::corium_change(molten, || rng.random(), || None)
+        == crate::thermal_model::CoriumChange::Solidify
+        && let Some(solid) = content.state(SOLID_CORIUM)
+    {
+        world.write(&[content::BlockUpdate {
+            position: pos,
+            state: solid,
+            flags: content::UPDATE_ALL,
+        }]);
+    }
+}
+fn average(values: impl Iterator<Item = f32>, heat: f32) -> f32 {
+    let (sum, count) = values.fold((heat, 1), |(sum, count), v| (sum + v, count + 1));
+    sum / count as f32
+}
+// The ABI provides incarnation-guarded single-entity writes. Apply peer
+// writes synchronously and restore successful writes if a later one fails.
+// This is not a durable multi-chunk transaction across a server crash.
+fn transfer(content: Content, world: World<'_>, me: &Saved, heat: f32, mut tag: Tag) -> bool {
+    let peers: Vec<_> = (0..6)
+        .filter_map(|face| {
+            let peer = Saved::get(content, world, relative(me.pos, face))?;
+            let allowed = match me.kind {
+                Kind::Rod(_, _) => matches!(peer.kind, Kind::Rod(_, _)) && peer.kind.accepts(face),
+                Kind::Vent(_) => !matches!(peer.kind, Kind::Rod(_, _)) && peer.kind.accepts(face),
+                _ => peer.kind.accepts(face) && me.kind.accepts(face ^ 1),
+            };
+            allowed.then_some(peer)
+        })
+        .collect();
+    let value = average(peers.iter().map(Saved::heat), heat);
+    tag.insert("heat".into(), Value::Float(value));
+    let mut committed = Vec::new();
+    for peer in &peers {
+        if peer.heat() == value {
+            continue;
+        }
+        let mut next = peer.tag.clone();
+        next.insert("heat".into(), Value::Float(value));
+        if !peer.save(world, &next) {
+            rollback(content, world, &committed, value);
+            return false;
+        }
+        committed.push(peer);
+    }
+    if !me.save(world, &tag) {
+        rollback(content, world, &committed, value);
+        return false;
+    }
+    true
+}
+fn rollback(content: Content, world: World<'_>, peers: &[&Saved], expected: f32) {
+    for peer in peers.iter().rev() {
+        if let Some(current) = Saved::get(content, world, peer.pos)
+            .filter(|p| p.snapshot.incarnation == peer.snapshot.incarnation && p.heat() == expected)
+        {
+            let mut tag = current.tag.clone();
+            if let Some(v) = peer.tag.get("heat") {
+                tag.insert("heat".into(), v.clone());
+            } else {
+                tag.remove("heat");
+            }
+            if current.save(world, &tag) {
+                continue;
+            }
+        }
+        moddedmc_api::warn("New Age thermal rollback rejected");
+    }
+}
+// Source fuel acceptor's one-slot container holds saved ItemStack compounds.
+// Normal hopper/dropper admission and extraction use incarnation-guarded writes.
+fn fuel_stack(tag: &Tag) -> Option<Tag> {
+    match tag.get("contents") {
+        Some(Value::List(stacks)) => match stacks.first()? {
+            Value::Compound(stack) => Some(stack.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+fn count(stack: &Tag) -> i32 {
+    match stack.get("count") {
+        Some(Value::Int(n)) => *n,
+        _ => 0,
+    }
+}
+fn with_count(mut stack: Tag, n: i32) -> Tag {
+    stack.insert("count".into(), Value::Int(n));
+    stack
+}
+fn item_id(stack: &Tag) -> Option<&str> {
+    match stack.get("id") {
+        Some(Value::String(id)) => Some(id),
+        _ => None,
+    }
+}
+fn put_stack(tag: &mut Tag, stack: Option<Tag>) {
+    tag.insert(
+        "contents".into(),
+        Value::List(
+            stack
+                .filter(|s| count(s) > 0)
+                .map(Value::Compound)
+                .into_iter()
+                .collect(),
+        ),
+    );
+}
+fn accepted_fuel(stack: &Tag) -> bool {
+    item_id(stack).is_some_and(|id| {
+        TAGS.get()
+            .is_some_and(|t| t.contains("item", "create_new_age:nuclear/fuel", id))
+    })
+}
+fn offer_fuel(offer: Offer<'_>) -> u32 {
+    let Some(&content) = CONTENT.get() else {
+        return 0;
+    };
+    let Some(me) = Saved::get(content, offer.world, offer.position)
+        .filter(|s| matches!(s.kind, Kind::Fuel(_)) && s.snapshot.state == offer.state)
+    else {
+        return 0;
+    };
+    let Ok(stack) = fastnbt::from_bytes::<Tag>(offer.stack) else {
+        return 0;
+    };
+    if !accepted_fuel(&stack) || count(&stack) <= 0 {
+        return 0;
+    }
+    let Some(info) = STACKS.get().and_then(|s| s.info(offer.stack)) else {
+        return 0;
+    };
+    let max = info.max_count.min(i32::MAX as u32) as i32;
+    let existing = fuel_stack(&me.tag);
+    let n = existing.as_ref().map_or(0, count);
+    if n >= max || existing.is_some_and(|s| with_count(s, 1) != with_count(stack.clone(), 1)) {
+        return 0;
+    }
+    if offer.simulate {
+        return 1;
+    }
+    let mut tag = me.tag.clone();
+    put_stack(&mut tag, Some(with_count(stack, n + 1)));
+    u32::from(me.save(offer.world, &tag))
+}
+fn take_fuel(take: Take<'_>) -> Option<Vec<u8>> {
+    let content = *CONTENT.get()?;
+    if take.slot != 0 {
+        return None;
+    }
+    let me = Saved::get(content, take.world, take.position)
+        .filter(|s| matches!(s.kind, Kind::Fuel(_)) && s.snapshot.state == take.state)?;
+    let stack = fuel_stack(&me.tag).filter(|s| count(s) > 0)?;
+    let one = with_count(stack.clone(), 1);
+    let bytes = fastnbt::to_bytes(&one).ok()?;
+    if let Some(expected) = take.expected {
+        if fastnbt::from_bytes::<Tag>(expected).ok()? != one {
+            return None;
+        }
+        let mut tag = me.tag.clone();
+        let n = count(&stack) - 1;
+        put_stack(&mut tag, Some(with_count(stack, n)));
+        if !me.save(take.world, &tag) {
+            return None;
+        }
+    }
+    Some(bytes)
+}
+fn fuel_ticks(tag: &Tag) -> i32 {
+    match tag.get("fuel") {
+        Some(Value::Int(n)) => *n,
+        _ => 0,
+    }
+}
+fn find_rods(content: Content, world: World<'_>, pos: Pos) -> Vec<Saved> {
+    let mut rods = Vec::new();
+    for direction in 0..6 {
+        let mut next = pos;
+        for _ in 0..crate::config::get().max_rods {
+            next = relative(next, direction);
+            let Some(rod) =
+                Saved::get(content, world, next).filter(|s| matches!(s.kind, Kind::Rod(_, _)))
+            else {
+                break;
+            };
+            rods.push(rod);
+        }
+    }
+    rods
+}
+fn distribute_fuel(existing: i64, rods: usize, count: i32, values: &[i32]) -> (i32, i32) {
+    if rods == 0 {
+        return (0, 0);
+    }
+    let mut added = 0_i64;
+    let mut remaining = i64::from(count.max(0));
+    let mut needed = (i64::from(MAX_FUEL) * rods as i64 - existing).max(0);
+    for &value in values.iter().filter(|&&v| v > 0) {
+        let value = i64::from(value);
+        let consumed = remaining.min(needed / value);
+        remaining -= consumed;
+        added += consumed * value;
+        needed -= consumed * value;
+    }
+    (
+        ((existing + added) / rods as i64).clamp(0, i64::from(MAX_FUEL)) as i32,
+        count.max(0) - remaining as i32,
+    )
+}
+// A synchronous group of guarded entity writes, with exact preimage rollback.
+// This guards ordinary rejected writes; chunk/player-file crash atomicity is not
+// offered by this ABI and remains a separate host requirement.
+fn commit_group(world: World<'_>, changes: Vec<(&Saved, Tag)>) -> bool {
+    let mut committed: Vec<(&Saved, Tag)> = Vec::new();
+    for (old, next) in changes {
+        if old.tag == next {
+            continue;
+        }
+        if !old.save(world, &next) {
+            for (before, after) in committed.iter().rev() {
+                let restored = world
+                    .entity_snapshot(before.pos)
+                    .filter(|s| {
+                        s.incarnation == before.snapshot.incarnation
+                            && fastnbt::from_bytes::<Tag>(&s.nbt).ok().as_ref() == Some(after)
+                    })
+                    .is_some_and(|s| world.compare_entity(before.pos, &s, &before.snapshot.nbt));
+                if !restored {
+                    moddedmc_api::warn("New Age reactor rollback rejected");
+                }
+            }
+            return false;
+        }
+        committed.push((old, next));
+    }
+    true
+}
+fn refill(content: Content, world: World<'_>, me: &Saved) {
+    let rods = find_rods(content, world, me.pos);
+    if rods.is_empty() {
+        return;
+    }
+    let existing = rods
+        .iter()
+        .map(|r| i64::from(fuel_ticks(&r.tag).clamp(0, MAX_FUEL)))
+        .sum();
+    let stack = fuel_stack(&me.tag);
+    let mut values = Vec::new();
+    if let Some(id) = stack
+        .as_ref()
+        .filter(|s| accepted_fuel(s))
+        .and_then(item_id)
+        && let Some(tags) = TAGS.get().and_then(|t| t.memberships("item", id))
+    {
+        values.extend(
+            tags.iter()
+                .filter_map(|t| {
+                    t.strip_prefix("create_new_age:nuclear/energy_")?
+                        .parse::<i32>()
+                        .ok()
+                })
+                .filter(|v| *v > 0),
+        );
+    }
+    let (target, consumed) = distribute_fuel(
+        existing,
+        rods.len(),
+        stack.as_ref().map_or(0, count),
+        &values,
+    );
+    let mut changes: Vec<_> = rods
+        .iter()
+        .map(|rod| {
+            let mut tag = rod.tag.clone();
+            tag.insert("fuel".into(), Value::Int(target));
+            (rod, tag)
+        })
+        .collect();
+    let mut tag = me.tag.clone();
+    if let Some(stack) = stack {
+        let remaining = count(&stack) - consumed;
+        put_stack(&mut tag, Some(with_count(stack, remaining)));
+    }
+    changes.push((me, tag));
+    commit_group(world, changes);
+}
+fn vent_extract(content: Content, world: World<'_>, me: &Saved) {
+    let rods = find_rods(content, world, me.pos);
+    let mut heat = me.heat();
+    let mut extracted = 0.;
+    let mut changes = Vec::new();
+    for rod in &rods {
+        let amount = rod.heat().min(10000. - heat);
+        heat += amount;
+        extracted += amount;
+        let mut tag = rod.tag.clone();
+        tag.insert("heat".into(), Value::Float(rod.heat() - amount));
+        changes.push((rod, tag));
+    }
+    let mut tag = me.tag.clone();
+    tag.insert("heat".into(), Value::Float(heat));
+    tag.insert("extract".into(), Value::Float(extracted));
+    changes.push((me, tag));
+    commit_group(world, changes);
+}
+// Released bytecode subtracts heat loss before averaging, even without
+// fuel. The newer public source branch combines loss with generation.
+fn rod_loss(heat: f32) -> f32 {
+    if crate::config::get().overheating > 0.
+        && f64::from(heat) > 16000. * crate::config::get().overheating
+    {
+        (f64::from(heat) - crate::config::get().rod_loss) as f32
+    } else {
+        heat
+    }
+}
+fn rod_step(fuel: i32, heat: f32) -> (i32, f32) {
+    (
+        fuel.saturating_sub(1).max(0),
+        if fuel > 0 {
+            (f64::from(heat) + crate::config::get().rod_heat) as f32
+        } else {
+            heat
+        },
+    )
+}
+fn rod_tick(content: Content, world: World<'_>, mut me: Saved, loaded: &mut Loaded) {
+    // Radiation pulses and TNT explosion effects need a generic host ABI.
+    // Preserve the corium transition while recording that effects gap.
+    let Kind::Rod(axis, lit) = me.kind else {
+        return;
+    };
+    let mut heat = rod_loss(me.heat());
+    if overheated(heat, 26000.) && lit {
+        if let Some(corium) = content.state(CORIUM) {
+            world.compare_replace_entity(me.pos, &me.snapshot, corium, None);
+        }
+        return;
+    }
+    loaded.age = loaded.age.wrapping_add(1);
+    if loaded.age > 40 {
+        loaded.age = 0;
+        if !transfer(content, world, &me, heat, me.tag.clone()) {
+            return;
+        }
+        let Some(updated) = Saved::get(content, world, me.pos) else {
+            return;
+        };
+        me = updated;
+        heat = me.heat();
+    }
+    let fuel = fuel_ticks(&me.tag);
+    let (remaining, heat) = rod_step(fuel, heat);
+    let mut tag = me.tag.clone();
+    tag.insert("fuel".into(), Value::Int(remaining));
+    tag.insert("heat".into(), Value::Float(heat));
+    let next = Kind::Rod(axis, fuel > 0);
+    let Some(target) = content.state(&next.selector()) else {
+        return;
+    };
+    let Ok(bytes) = fastnbt::to_bytes(&tag) else {
+        return;
+    };
+    if me.tag == tag && target == me.snapshot.state {
+        return;
+    }
+    let success = if target == me.snapshot.state {
+        world.compare_entity(me.pos, &me.snapshot, &bytes)
+    } else {
+        world.compare_replace_entity(me.pos, &me.snapshot, target, Some(&bytes))
+    };
+    if success && let Some(s) = world.entity_snapshot(me.pos) {
+        loaded.kind = next;
+        loaded.incarnation = s.incarnation;
+    }
+}
+// Capture fuel before the host removes its block entity. Ordinary break
+// recovery is exactly one drop of the remaining saved stack.
+pub fn replaced(content: Content, world: World<'_>, event: &ContentEvent) {
+    if event.reason == content::MOVED_STATE_CHANGED {
+        return;
+    }
+    if !matches!(kind(content, event.previous), Some(Kind::Fuel(_)))
+        || matches!(kind(content, event.state), Some(Kind::Fuel(_)))
+    {
+        return;
+    }
+    let Some(me) =
+        Saved::get(content, world, event.position).filter(|s| matches!(s.kind, Kind::Fuel(_)))
+    else {
+        return;
+    };
+    let Some(stack) = fuel_stack(&me.tag).filter(|s| count(s) > 0) else {
+        return;
+    };
+    if let (Some(stacks), Ok(bytes)) = (STACKS.get(), fastnbt::to_bytes(&stack)) {
+        stacks.spawn(
+            world,
+            [
+                f64::from(me.pos.x) + 0.5,
+                f64::from(me.pos.y) + 0.5,
+                f64::from(me.pos.z) + 0.5,
+            ],
+            [0., 0.1, 0.],
+            &bytes,
+        );
+    }
+}
+
+struct Loaded {
+    kind: Kind,
+    incarnation: u64,
+    phase: u8,
+    age: u8,
+    drive: Option<Drive>,
+    restore: bool,
+}
+type WorldHeat = BTreeMap<(i32, i32, i32), Loaded>;
+static WORLDS: LazyLock<Mutex<HashMap<usize, WorldHeat>>> = LazyLock::new(Mutex::default);
+// Release HeatPipeBlock.getTicker captures massPipe, then increments modulo 20.
+// Share the allocation across worlds, rather than hashing block coordinates.
+static PIPE_PHASE: Mutex<u8> = Mutex::new(0);
+fn next_pipe_phase(counter: &mut u8) -> u8 {
+    let phase = *counter;
+    *counter = (phase + 1) % 20;
+    phase
+}
+fn key(pos: Pos) -> (i32, i32, i32) {
+    (pos.x, pos.y, pos.z)
+}
+fn process(
+    content: Content,
+    world: World<'_>,
+    me: Saved,
+    loaded: &mut Loaded,
+    time: u64,
+    kinetics: Kinetics,
+) {
+    if matches!(me.kind, Kind::Rod(_, _)) {
+        rod_tick(content, world, me, loaded);
+        return;
+    }
+    if matches!(me.kind, Kind::Fuel(_)) {
+        refill(content, world, &me);
+        return;
+    }
+    if matches!(me.kind, Kind::Vent(_)) {
+        if overheated(me.heat(), 10000.) {
+            if let Some(lava) = content.state("minecraft:lava[level=0]") {
+                world.compare_replace_entity(me.pos, &me.snapshot, lava, None);
+            }
+            return;
+        }
+        if transfer(content, world, &me, me.heat(), me.tag.clone())
+            && let Some(me) = Saved::get(content, world, me.pos)
+        {
+            vent_extract(content, world, &me);
+        }
+        return;
+    }
+    if let Some(drive) = me.kind.drive(number(&me.tag, "gSpeed"))
+        && loaded.drive.is_none()
+    {
+        if !kinetics.register(world, me.pos, drive, loaded.restore) {
+            return;
+        }
+        loaded.drive = Some(drive);
+        loaded.restore = false;
+        return;
+    }
+    let phase = if matches!(me.kind, Kind::Pipe(_)) {
+        u64::from(loaded.phase)
+    } else {
+        0
+    };
+    if !(time + phase).is_multiple_of(20) {
+        return;
+    }
+    let mut tag = me.tag.clone();
+    let mut heat = me.heat();
+    if matches!(me.kind, Kind::Pipe(_)) {
+        let (h, g) = pipe_generation(heat, source_heat(content, world, me.pos));
+        heat = h;
+        tag.insert("generating".into(), Value::Float(g));
+    }
+    if !transfer(content, world, &me, heat, tag) {
+        return;
+    }
+    let Some(me) = Saved::get(content, world, me.pos) else {
+        return;
+    };
+    let mut heat = me.heat();
+    let mut tag = me.tag.clone();
+    let mut next = me.kind;
+    let mut drive = None;
+    let mut overheat = overheated(heat, 10000.);
+    match me.kind {
+        Kind::Pipe(old) => next = Kind::Pipe(pipe_mask(content, world, me.pos, old)),
+        Kind::Rod(_, _) | Kind::Fuel(_) | Kind::Vent(_) => return,
+        Kind::Heater(_) => {
+            let (h, l) = heater_step(heat);
+            heat = h;
+            next = Kind::Heater(l);
+        }
+        Kind::Stirling(_) => {
+            let (h, rpm) = stirling_step(heat);
+            heat = h;
+            drive = me.kind.drive(rpm);
+            tag.insert("gSpeed".into(), Value::Float(rpm));
+            overheat = overheated(heat, 10000.) && rpm == 32.;
+        }
+    }
+    if overheat {
+        if let Some(lava) = content.state("minecraft:lava[level=0]")
+            && world.compare_replace_entity(me.pos, &me.snapshot, lava, None)
+            && loaded.drive.is_some()
+        {
+            kinetics.remove(world, me.pos);
+        }
+        return;
+    }
+    tag.insert("heat".into(), Value::Float(heat));
+    let Some(target) = content.state(&next.selector()) else {
+        return;
+    };
+    let Ok(bytes) = fastnbt::to_bytes(&tag) else {
+        return;
+    };
+    let success = if target == me.snapshot.state {
+        world.compare_entity(me.pos, &me.snapshot, &bytes)
+    } else {
+        world.compare_replace_entity(me.pos, &me.snapshot, target, Some(&bytes))
+    };
+    if success {
+        if let Some(drive) = drive
+            && loaded.drive != Some(drive)
+            && kinetics.update(world, me.pos, drive)
+        {
+            loaded.drive = Some(drive);
+        }
+        if let Some(snapshot) = world.entity_snapshot(me.pos) {
+            loaded.incarnation = snapshot.incarnation;
+            loaded.kind = next;
+        }
+    }
+}
+pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEvent]) {
+    let Some(&kinetics) = KINETICS.get() else {
+        return;
+    };
+    let mut worlds = WORLDS.lock().unwrap_or_else(PoisonError::into_inner);
+    let loaded = worlds.entry(world.id()).or_default();
+    for event in events {
+        if !matches!(
+            event.reason,
+            content::LOADED
+                | content::UNLOADED
+                | content::STATE_CHANGED
+                | content::MOVED_STATE_CHANGED
+                | content::NEIGHBOR_CHANGED
+        ) {
+            continue;
+        }
+        let pos = event.position;
+        let k = key(pos);
+        if !loaded.contains_key(&k) && !is_block(content, event.state) {
+            continue;
+        }
+        if event.reason == content::UNLOADED {
+            if loaded.remove(&k).is_some_and(|l| l.drive.is_some()) {
+                kinetics.unload(world, pos);
+            }
+            continue;
+        }
+        let Some(me) = Saved::get(content, world, pos) else {
+            if loaded.remove(&k).is_some_and(|l| l.drive.is_some()) {
+                kinetics.remove(world, pos);
+            }
+            continue;
+        };
+        if let Kind::Pipe(old) = me.kind {
+            let next = Kind::Pipe(pipe_mask(content, world, pos, old));
+            if next != me.kind
+                && let Some(state) = content.state(&next.selector())
+            {
+                world.compare_replace_entity(pos, &me.snapshot, state, Some(&me.snapshot.nbt));
+            }
+        }
+        let Some(me) = Saved::get(content, world, pos) else {
+            continue;
+        };
+        if loaded.get(&k).is_some_and(|l| {
+            l.incarnation == me.snapshot.incarnation
+                && l.kind.same_type(me.kind)
+                && (!matches!(l.kind, Kind::Stirling(_)) || l.kind == me.kind)
+        }) {
+            continue;
+        }
+        if loaded.remove(&k).is_some_and(|l| l.drive.is_some()) {
+            kinetics.remove(world, pos);
+        }
+        let phase = if matches!(me.kind, Kind::Pipe(_)) {
+            next_pipe_phase(&mut PIPE_PHASE.lock().unwrap_or_else(PoisonError::into_inner))
+        } else {
+            0
+        };
+        loaded.insert(
+            k,
+            Loaded {
+                kind: me.kind,
+                incarnation: me.snapshot.incarnation,
+                phase,
+                age: if matches!(me.kind, Kind::Fuel(_)) {
+                    19
+                } else {
+                    0
+                },
+                drive: None,
+                restore: event.reason == content::LOADED,
+            },
+        );
+    }
+    loaded.retain(|&(x, y, z), entry| {
+        let pos = Pos { x, y, z };
+        let phase = if matches!(entry.kind, Kind::Pipe(_) | Kind::Fuel(_) | Kind::Vent(_)) {
+            u64::from(entry.phase)
+        } else {
+            0
+        };
+        let local_tick = matches!(entry.kind, Kind::Fuel(_) | Kind::Vent(_));
+        if local_tick {
+            entry.age += 1;
+            if entry.age < 20 {
+                return true;
+            }
+            entry.age = 0;
+        }
+        if !local_tick
+            && !(time + phase).is_multiple_of(20)
+            && !matches!(entry.kind, Kind::Rod(_, _))
+            && !(matches!(entry.kind, Kind::Stirling(_)) && entry.drive.is_none())
+        {
+            return true;
+        }
+        let Some(me) = Saved::get(content, world, pos).filter(|s| {
+            s.snapshot.incarnation == entry.incarnation && entry.kind.same_type(s.kind)
+        }) else {
+            if entry.drive.is_some() {
+                kinetics.remove(world, pos);
+            }
+            return false;
+        };
+        // Only scheduled thermal ticks deserialize neighboring entities.
+        process(content, world, me, entry, time, kinetics);
+        true
+    });
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn released_pipe_loss_and_generation_cap_with_custom_config() {
+        assert_eq!(pipe_generation_with_loss(2., -1., 4.), (0., -4.));
+        assert_eq!(pipe_generation_with_loss(10., 0., 2.5), (13.5, 3.5));
+        assert_eq!(pipe_generation_with_loss(899., 0., 0.), (900., 1.));
+        assert_eq!(pipe_generation_with_loss(1200., 0., 2.), (1198., -2.));
+        assert_eq!(pipe_generation_with_loss(0., 2., 0.), (42., 42.));
+    }
+    #[test]
+    fn released_pipe_phase_cycles_in_allocation_order() {
+        let mut counter = 0;
+        for index in 0..65 {
+            assert_eq!(next_pipe_phase(&mut counter), index % 20);
+        }
+        assert_eq!(counter, 5);
+    }
+    #[test]
+    fn release_thresholds_and_loss() {
+        assert_eq!(heater_step(500.), (100., 3));
+        assert_eq!(heater_step(501.), (1., 4));
+        assert_eq!(heater_step(50.), (50., 0));
+        assert_eq!(stirling_step(100.), (50., 16.));
+        assert_eq!(stirling_step(101.), (1., 32.));
+        assert_eq!(stirling_step(50.), (50., 0.));
+        assert_eq!(pipe_generation(0., 0.), (6., 5.));
+        assert_eq!(pipe_generation(900., 0.), (900., 0.));
+        assert_eq!(pipe_generation(20., -1.), (19., -1.));
+        assert_eq!(average([0., 0.].into_iter(), 300.), 100.);
+        assert_eq!(pipe_shape(63).len(), 7);
+        assert_eq!(distribute_fuel(0, 2, 30, &[28800]), (345600, 24));
+        assert_eq!(distribute_fuel(691199, 2, 1, &[28800]), (345599, 0));
+        assert_eq!(distribute_fuel(3, 2, 0, &[]), (1, 0));
+        assert_eq!(rod_step(1, rod_loss(16000.)), (0, 16030.));
+        assert_eq!(rod_step(2, rod_loss(16001.)), (1, 16006.));
+        assert_eq!(rod_step(0, rod_loss(16001.)), (0, 15976.));
+        assert!(!Kind::Heater(0).accepts(0));
+        assert!(Kind::Stirling(0).accepts(1));
+    }
+}

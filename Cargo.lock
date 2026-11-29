@@ -253,6 +253,7 @@ version = "0.1.0"
 name = "create-enchantment-industry"
 version = "0.1.0"
 dependencies = [
+ "fastnbt",
  "moddedmc-api",
 ]
 
@@ -270,7 +271,11 @@ dependencies = [
 name = "create-new-age"
 version = "0.1.0"
 dependencies = [
+ "fastnbt",
  "moddedmc-api",
+ "rand 0.9.5",
+ "serde_json",
+ "toml",
 ]
 
 [[package]]
@@ -873,11 +878,12 @@ name = "moddedmc"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+ "toml",
 ]
 
 [[package]]
 name = "moddedmc-agent"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "fastcdc",
@@ -907,6 +913,14 @@ dependencies = [
  "sha2",
  "toml",
  "zip",
+]
+
+[[package]]
+name = "musketmod"
+version = "0.1.0"
+dependencies = [
+ "fastnbt",
+ "moddedmc-api",
 ]
 
 [[package]]
@@ -1333,6 +1347,7 @@ dependencies = [
  "moddedmc-api",
  "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]

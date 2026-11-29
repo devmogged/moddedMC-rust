@@ -1,0 +1,74 @@
+# Named alternate movement actions; release Space/WASD input requires a moving client.
+# Manual companion acceptance: land after a Dragonlord jump without gliding.
+# Verify a 16-tick decaying impact shake, stronger in first person, attenuated
+# with distance and absent outside 36 blocks. Set screen effect scale to zero
+# and repeat: the camera must remain stationary. These visuals require a real client.
+# On landing check the fissure texture stays world-fixed at player yaw, grows
+# for five ticks, then fades over the last 18% of the configured duration.
+# Check magma debris every five ticks and that the decal expires with the actor.
+# Manual Tempest check: dodge in third person to see three pink fading player
+# echoes; the katana dash draws five along its actual collision-limited path.
+# First person hides self echoes but other clients can see them.
+# Repeat with all Blood Tempest armor slots, a katana in the main hand and a
+# shield in the off hand. Every echo should include those models, faded and pink;
+# no duplicate name tags, shadows, outlines or enchantment glint. Compare an
+# unequipped player and one without GeckoLib as controls.
+# Manual worn armor acceptance: equip every slot of Dragonlord, Blood Tempest
+# and Draconian on a player and an armor stand, then look from front/back/side.
+# Dragonlord has released wings and horns; Blood Tempest has released red spikes.
+# Draconian retains its released humanoid shape and cycles outer textures every
+# 150 ms. Equip pieces individually to check that other slots are untouched.
+# During a full-set Dragonlord glide, confirm the wings unfold, flap on each
+# boost and fold in proportion to the dive angle. Check another nearby player
+# does not flap when only the first player boosts. Remove a piece to stop flight
+# animation. Repeat without GeckoLib to confirm ordinary armor fallback.
+mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+start
+expect-all registered player action saintsdragons:dragonlord_jump && registered player action saintsdragons:blood_tempest_forward && registered player action saintsdragons:blood_tempest_back && registered player action saintsdragons:blood_tempest_left && registered player action saintsdragons:blood_tempest_right
+botstart tester
+wait 3
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+wait 2
+cmd fill 1015 104 1015 1040 104 1040 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1015 105 1015 1040 125 1040 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd item replace entity tester armor.head with saintsdragons:dragonlord_helmet
+cmd item replace entity tester armor.chest with saintsdragons:dragonlord_chestplate
+cmd item replace entity tester armor.legs with saintsdragons:dragonlord_leggings
+cmd item replace entity tester armor.feet with saintsdragons:dragonlord_boots
+await 10 Replaced a slot on tester with \[Dragonlord Boots\]
+cmd gamemode survival tester
+cmd tp tester 1025.5 115 1025.5
+await 5 \[bot\] teleported to Vector3 .*y: 115\.0
+wait 0.15
+bot input jump
+wait 0.1
+bot input none
+await 5 \[bot\] (entity )?sound: saintsdragons:dragonlord_armor_double_jump
+# Let the server sample the released jump key before pressing it again.
+wait 0.15
+bot input jump
+wait 0.1
+bot input none
+await 5 \[bot\] (entity )?sound: saintsdragons:dragonlord_armor_flap
+wait 3
+cmd item replace entity tester armor.head with saintsdragons:blood_tempest_helmet
+cmd item replace entity tester armor.chest with saintsdragons:blood_tempest_chestplate
+cmd item replace entity tester armor.legs with saintsdragons:blood_tempest_leggings
+cmd item replace entity tester armor.feet with saintsdragons:blood_tempest_boots
+await 10 Replaced a slot on tester with \[Blood Tempest Boots\]
+wait 0.3
+bot input forward
+wait 0.05
+bot input none
+wait 0.05
+bot input forward
+wait 0.1
+bot input none
+expect \[bot\] (entity )?sound: saintsdragons:blood_tempest_armor_dodge
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

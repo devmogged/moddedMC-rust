@@ -15,11 +15,13 @@ import com.geckolib.renderer.GeoObjectRenderer;
 import com.geckolib.renderer.base.GeoRenderState;
 import com.geckolib.renderer.base.RenderPassInfo;
 import com.geckolib.util.GeckoLibUtil;
+import com.geckolib.util.RenderUtil;
 import com.google.gson.JsonParser;
 import com.mojang.math.Axis;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.JsonOps;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import dev.moddedmc.companion.PlayerActions;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.util.HashMap;
@@ -29,12 +31,22 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.OrderedSubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Display.ItemDisplay;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -42,6 +54,11 @@ public final class DisplayRigs {
     private static final Logger LOGGER = LoggerFactory.getLogger("moddedmc-companion");
     private static final FileToIdConverter FILES = FileToIdConverter.json("moddedmc/rigs");
     private static final DataTicket<Identifier> TEXTURE = DataTicket.create("moddedmc_rig_texture", Identifier.class);
+    private static final DataTicket<Identifier> GEOMETRY = DataTicket.create("moddedmc_rig_geometry", Identifier.class);
+    private static final DataTicket<Boolean> PREVIEW = DataTicket.create("moddedmc_rig_preview", Boolean.class);
+    private static final DataTicket<Boolean> HIDE_GEOMETRY = DataTicket.create("moddedmc_rig_hidden", Boolean.class);
+    private static final DataTicket<Integer> EQUIPMENT = DataTicket.create("moddedmc_rig_equipment", Integer.class);
+    private static final DataTicket<SeatFrame> SEATS = DataTicket.create("moddedmc_rig_seats", SeatFrame.class);
     private static final RigFrame HIDDEN = (pose, collector, camera) -> {};
     private static final Map<ItemDisplay, RigInstance> INSTANCES = new WeakHashMap<>();
     private static BakedModelCache modelCache;
@@ -51,6 +68,24 @@ public final class DisplayRigs {
 
     private DisplayRigs() {}
 
+    /** Suppress a carrier only while its released rig is available and tracked. */
+    public static boolean hasCarrierRig(Entity carrier) {
+        var level = Minecraft.getInstance().level;
+        if (level == null) return false;
+        refresh();
+        for (Entity entity : level.entitiesForRendering()) {
+            if (!(entity instanceof ItemDisplay display) || display.itemRenderState() == null) continue;
+            var stack = display.itemRenderState().itemStack();
+            var model = stack.get(DataComponents.ITEM_MODEL);
+            if (model == null || !rigs.containsKey(model)) continue;
+            var data = stack.get(DataComponents.CUSTOM_DATA);
+            if (data == null) continue;
+            var tag = data.copyTag();
+            if (tag.getIntOr("moddedmc:rig_owner", tag.getIntOr("moddedmc:rig_mount", -1)) == carrier.getId()) return true;
+        }
+        return false;
+    }
+
     public static RigFrame extract(ItemDisplay display, int light, float delta) {
         var itemState = display.itemRenderState();
         if (itemState == null) return null;
@@ -58,14 +93,7 @@ public final class DisplayRigs {
         var itemModel = stack.get(DataComponents.ITEM_MODEL);
         if (itemModel == null) return null;
 
-        var models = GeckoLibResources.getBakedModels();
-        var animations = GeckoLibResources.getBakedAnimations();
-        if (modelCache != models || animationCache != animations) {
-            modelCache = models;
-            animationCache = animations;
-            rigs = load(Minecraft.getInstance().getResourceManager(), models, animations);
-            INSTANCES.clear();
-        }
+        refresh();
 
         RigRenderer renderer = rigs.get(itemModel);
         if (renderer == null) return hiddenParts.contains(itemModel) ? HIDDEN : null;
@@ -73,7 +101,7 @@ public final class DisplayRigs {
         if (rig == null || rig.owner.get() != display || rig.renderer != renderer) {
             // Entity equality uses the network ID, which a server can reuse.
             INSTANCES.remove(display);
-            rig = new RigInstance(display, renderer);
+            rig = new RigInstance(display, renderer, false, false);
             INSTANCES.put(display, rig);
         }
         rig.selectAppearance(stack.get(DataComponents.CUSTOM_DATA));
@@ -82,6 +110,77 @@ public final class DisplayRigs {
         state.addGeckolibData(DataTickets.PACKED_LIGHT, light);
         renderer.fillRenderState(rig, display, state, delta);
         return (pose, collector, camera) -> renderer.performRenderPass(state, pose, collector, camera);
+    }
+
+    private static void refresh() {
+        var models = GeckoLibResources.getBakedModels();
+        var animations = GeckoLibResources.getBakedAnimations();
+        if (modelCache != models || animationCache != animations) {
+            modelCache = models;
+            animationCache = animations;
+            rigs = load(Minecraft.getInstance().getResourceManager(), models, animations);
+            INSTANCES.clear();
+            RiderSeats.clear();
+            RigLocators.clear();
+        }
+
+    }
+
+    /** A mounted inventory is declared by the rig associated with the actual vehicle. */
+    public static boolean hasMountedInventory(Entity vehicle) {
+        var level = Minecraft.getInstance().level;
+        if (level == null || vehicle == null) return false;
+        refresh();
+        for (Entity entity : level.entitiesForRendering()) {
+            if (!(entity instanceof ItemDisplay display) || display.itemRenderState() == null) continue;
+            var stack = display.itemRenderState().itemStack();
+            var model = stack.get(DataComponents.ITEM_MODEL);
+            var renderer = model == null ? null : rigs.get(model);
+            if (renderer == null || !renderer.definition.mountedInventory()) continue;
+            var data = stack.get(DataComponents.CUSTOM_DATA);
+            if (data != null && data.copyTag().getIntOr("moddedmc:rig_mount", -1) == vehicle.getId()) return true;
+        }
+        return false;
+    }
+
+    /** A screen owns its preview animation cache; never touches a world's animation instance or seats. */
+    public static final class Preview {
+        private RigInstance rig;
+        private String entityId;
+
+        public RigFrame extract(Identifier model, String texture, String id, float delta) {
+            refresh();
+            RigRenderer renderer = rigs.get(model);
+            if (renderer == null) return null;
+            ItemDisplay live = findDisplay(model, id);
+            boolean still = live == null;
+            if (rig == null || rig.renderer != renderer || rig.still != still || !id.equals(entityId)
+                    || rig.owner.get() != live) {
+                rig = new RigInstance(live, renderer, true, still);
+                entityId = id;
+            }
+            if (live != null) rig.selectAppearance(live.itemRenderState().itemStack().get(DataComponents.CUSTOM_DATA));
+            else rig.texture = renderer.textures.getOrDefault(texture, renderer.definition.texture());
+            var state = renderer.createRenderState(rig, live);
+            state.addGeckolibData(DataTickets.PACKED_LIGHT, 0xf000f0);
+            renderer.fillRenderState(rig, live, state, delta);
+            return (pose, collector, camera) -> renderer.performRenderPass(state, pose, collector, camera);
+        }
+
+        private static ItemDisplay findDisplay(Identifier model, String id) {
+            var level = Minecraft.getInstance().level;
+            if (level == null || id.isEmpty()) return null;
+            for (Entity entity : level.entitiesForRendering()) {
+                if (!(entity instanceof ItemDisplay display) || display.itemRenderState() == null) continue;
+                var stack = display.itemRenderState().itemStack();
+                if (!model.equals(stack.get(DataComponents.ITEM_MODEL))) continue;
+                var data = stack.get(DataComponents.CUSTOM_DATA);
+                if (data == null) continue;
+                var mount = level.getEntity(data.copyTag().getIntOr("moddedmc:rig_mount", -1));
+                if (mount != null && mount.getUUID().toString().replace("-", "").equals(id)) return display;
+            }
+            return null;
+        }
     }
 
     private static Map<Identifier, RigRenderer> load(
@@ -116,7 +215,9 @@ public final class DisplayRigs {
 
     private record Definition(Identifier geometry, Identifier animations, Identifier texture, String clip,
                               float scale, float yOffset, float yawOffset, List<Identifier> hideParts,
-                              Map<String, Identifier> textures) {
+                              Map<String, Identifier> textures, List<Seat> riderSeats, java.util.Optional<Identifier> previewGeometry, int transitionTicks,
+                              String reportBone, boolean mountedInventory, List<Identifier> equipmentLayers,
+                              boolean translucent) {
         private static final Codec<Definition> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Identifier.CODEC.fieldOf("geometry").forGetter(Definition::geometry),
                 Identifier.CODEC.fieldOf("animations").forGetter(Definition::animations),
@@ -126,21 +227,49 @@ public final class DisplayRigs {
                 Codec.floatRange(-8f, 8f).optionalFieldOf("y_offset", 0f).forGetter(Definition::yOffset),
                 Codec.floatRange(-180f, 180f).optionalFieldOf("yaw_offset", 0f).forGetter(Definition::yawOffset),
                 Identifier.CODEC.listOf().optionalFieldOf("hide_parts", List.of()).forGetter(Definition::hideParts),
-                Codec.unboundedMap(Codec.STRING, Identifier.CODEC).optionalFieldOf("textures", Map.of()).forGetter(Definition::textures)
+                Codec.unboundedMap(Codec.STRING, Identifier.CODEC).optionalFieldOf("textures", Map.of()).forGetter(Definition::textures),
+                Seat.CODEC.listOf().optionalFieldOf("rider_seats", List.of()).forGetter(Definition::riderSeats),
+                Identifier.CODEC.optionalFieldOf("preview_geometry").forGetter(Definition::previewGeometry),
+                Codec.intRange(0, 20).optionalFieldOf("transition_ticks", 3).forGetter(Definition::transitionTicks),
+                Codec.STRING.optionalFieldOf("report_bone", "").forGetter(Definition::reportBone),
+                Codec.BOOL.optionalFieldOf("mounted_inventory", false).forGetter(Definition::mountedInventory),
+                Identifier.CODEC.listOf().optionalFieldOf("equipment_layers", List.of()).forGetter(Definition::equipmentLayers),
+                Codec.BOOL.optionalFieldOf("translucent", false).forGetter(Definition::translucent)
         ).apply(instance, Definition::new));
     }
+
+    private record Seat(String bone, float x, float y, float z, float height, int maxAge) {
+        private static final Codec<Seat> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.STRING.fieldOf("bone").forGetter(Seat::bone),
+                Codec.FLOAT.optionalFieldOf("x", 0f).forGetter(Seat::x),
+                Codec.FLOAT.optionalFieldOf("y", 0f).forGetter(Seat::y),
+                Codec.FLOAT.optionalFieldOf("z", 0f).forGetter(Seat::z),
+                Codec.FLOAT.optionalFieldOf("height", 0f).forGetter(Seat::height),
+                Codec.intRange(0, Integer.MAX_VALUE).optionalFieldOf("max_age", Integer.MAX_VALUE).forGetter(Seat::maxAge)
+        ).apply(instance, Seat::new));
+    }
+
+    private record SeatFrame(ItemDisplay display, Entity mount, float delta) {}
 
     private static final class RigInstance implements GeoAnimatable {
         private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this, false);
         private final WeakReference<ItemDisplay> owner;
         private final RigRenderer renderer;
+        private final boolean preview, still;
         private RawAnimation clip;
         private Identifier texture;
         private CustomData appearanceData;
+        private int mountId = -1;
+        private int ownerId = -1;
+        private boolean dying;
+        private boolean hidden;
+        private int equipment;
 
-        private RigInstance(ItemDisplay display, RigRenderer renderer) {
+        private RigInstance(ItemDisplay display, RigRenderer renderer, boolean preview, boolean still) {
             this.owner = new WeakReference<>(display);
             this.renderer = renderer;
+            this.preview = preview;
+            this.still = still;
             this.clip = renderer.defaultClip;
             this.texture = renderer.definition.texture();
         }
@@ -149,6 +278,11 @@ public final class DisplayRigs {
             if (appearanceData == data) return;
             appearanceData = data;
             var tag = data == null ? null : data.copyTag();
+            mountId = tag == null ? -1 : tag.getIntOr("moddedmc:rig_mount", -1);
+            ownerId = tag == null ? -1 : tag.getIntOr("moddedmc:rig_owner", mountId);
+            dying = tag != null && tag.getIntOr("moddedmc:rig_dying", 0) != 0;
+            hidden = tag != null && tag.getIntOr("moddedmc:rig_hidden", 0) != 0;
+            equipment = tag == null ? 0 : tag.getIntOr("moddedmc:rig_equipment", 0);
             clip = tag == null ? renderer.defaultClip : renderer.clips.getOrDefault(
                     tag.getStringOr("moddedmc:rig_clip", ""), renderer.defaultClip);
             texture = tag == null ? renderer.definition.texture() : renderer.textures.getOrDefault(
@@ -157,7 +291,37 @@ public final class DisplayRigs {
 
         @Override
         public void registerControllers(AnimatableManager.ControllerRegistrar registrar) {
-            registrar.add(new AnimationController<RigInstance>("display", 3, test -> test.setAndContinue(clip)));
+            if (!still) registrar.add(new AnimationController<RigInstance>("display", renderer.definition.transitionTicks(), test -> test.setAndContinue(clip))
+                    .setSoundKeyframeHandler(event -> movementSound(event.keyframeData().getSound())));
+        }
+
+        /** The released animation's sound keys, fired on the same timeline as its bones. */
+        private void movementSound(String key) {
+            // Action and vocal sounds still use the server's entity audio leases.
+            // Never replay world sounds when a screen renders a separate preview.
+            if (preview || hidden || key == null || !renderer.definition.animations().getNamespace().equals("saintsdragons")) return;
+            if (!key.endsWith("_step") && !key.endsWith("_flap")) return;
+            var client = Minecraft.getInstance();
+            var display = owner.get();
+            if (display == null || client.level == null || client.isPaused() || display.isRemoved()) return;
+            var entity = client.level.getEntity(mountId);
+            if (entity == null) entity = display;
+            var sound = Identifier.tryParse("saintsdragons:" + key);
+            if (sound == null) return;
+            float volume = 1f, pitch = 1f;
+            float variation = (entity.getRandom().nextFloat() - 0.5f) * 0.1f;
+            switch (key) {
+                case "cindervane_flap" -> { volume = 1.1f; pitch = 0.98f + variation; }
+                case "ignivorus_flap" -> { volume = 1.2f; pitch = 0.95f + variation; }
+                case "volitans_flap" -> pitch = 0.96f + variation;
+                case "raevyx_flap" -> {
+                    float speed = (float) entity.getDeltaMovement().horizontalDistance();
+                    volume = Math.max(0.6f, 0.9f + speed * 0.2f);
+                    pitch = 1f + speed * 0.3f;
+                }
+                default -> {}
+            }
+            client.level.playLocalSound(entity, SoundEvent.createVariableRangeEvent(sound), SoundSource.NEUTRAL, volume, pitch);
         }
 
         @Override
@@ -176,7 +340,7 @@ public final class DisplayRigs {
             super(new GeoModel<>() {
                 @Override
                 public Identifier getModelResource(GeoRenderState state) {
-                    return definition.geometry();
+                    return state.getOrDefaultGeckolibData(GEOMETRY, definition.geometry());
                 }
 
                 @Override
@@ -196,13 +360,101 @@ public final class DisplayRigs {
         }
 
         @Override
+        public int getPackedOverlay(RigInstance rig, ItemDisplay display, float u, float delta) {
+            if (rig.preview) return OverlayTexture.NO_OVERLAY;
+            var level = Minecraft.getInstance().level;
+            Entity owner = level == null ? null : level.getEntity(rig.ownerId);
+            // Same hurt/death overlay as GeoEntityRenderer, including all equipment layers.
+            boolean red = owner instanceof LivingEntity living
+                    ? living.hurtTime > 0 || living.deathTime > 0
+                    : rig.dying;
+            return OverlayTexture.pack(OverlayTexture.u(u), OverlayTexture.v(red));
+        }
+
+        @Override
         public void addRenderData(RigInstance rig, ItemDisplay display, GeoRenderState state, float delta) {
-            state.addGeckolibData(DataTickets.TICK, display.tickCount + (double) delta);
+            state.addGeckolibData(DataTickets.TICK, display == null ? 0d : display.tickCount + (double) delta);
             state.addGeckolibData(TEXTURE, rig.texture);
+            state.addGeckolibData(PREVIEW, rig.preview);
+            if (rig.still) definition.previewGeometry().filter(modelCache.cache()::containsKey)
+                    .ifPresent(geometry -> state.addGeckolibData(GEOMETRY, geometry));
+            state.addGeckolibData(HIDE_GEOMETRY, !rig.preview && rig.hidden);
+            state.addGeckolibData(EQUIPMENT, rig.equipment);
+            if (!rig.preview && (!definition.riderSeats().isEmpty() || !definition.reportBone().isEmpty()) && rig.mountId >= 0
+                    && Minecraft.getInstance().level != null) {
+                Entity mount = Minecraft.getInstance().level.getEntity(rig.mountId);
+                if (mount != null && (mount.isVehicle() || !definition.reportBone().isEmpty())) {
+                    state.addGeckolibData(SEATS, new SeatFrame(display, mount, delta));
+                }
+            }
+        }
+
+        @Override
+        public void submitRenderTasks(RenderPassInfo<GeoRenderState> pass,
+                                      OrderedSubmitNodeCollector collector, RenderType renderType) {
+            SeatFrame frame = pass.getGeckolibData(SEATS);
+            if (frame != null) {
+                // The pose already includes the interpolated item-display transform and rig
+                // adjustments. Evaluate the same GeckoLib snapshots as the geometry submission.
+                pass.renderPosed(() -> {
+                    var seats = definition.riderSeats();
+                    var positions = new RiderSeats.Anchor[seats.size()];
+                    for (int i = 0; i < seats.size(); i++) {
+                        Seat seat = seats.get(i);
+                        var bone = pass.model().getBone(seat.bone()).orElse(null);
+                        if (bone == null) continue;
+                        var pose = pass.poseStack();
+                        pose.pushPose();
+                        try {
+                            RenderUtil.transformToBone(pose, bone);
+                            // Java's passenger transform strips model scale before applying seat offsets.
+                            var transform = new org.joml.Matrix4f(pose.last().pose()).normalize3x3();
+                            var point = transform.transformPosition(
+                                    new Vector3f(seat.x() / 16f, seat.y() / 16f, seat.z() / 16f));
+                            var up = transform.transformDirection(new Vector3f(0, 1, 0)).normalize();
+                            Vec3 world = pass.cameraState().pos.add(point.x, point.y + seat.height(), point.z);
+                            positions[i] = RiderSeats.anchor(frame.mount(), frame.delta(), world,
+                                    new Vec3(up.x, up.y, up.z), seat.maxAge());
+                        } finally {
+                            pose.popPose();
+                        }
+                    }
+                    if (frame.mount().isVehicle()) RiderSeats.sample(frame.display(), frame.mount(), positions);
+                    if (!definition.reportBone().isEmpty()) {
+                        var bone = pass.model().getBone(definition.reportBone()).orElse(null);
+                        if (bone != null) {
+                            var pose = pass.poseStack();
+                            pose.pushPose();
+                            try {
+                                RenderUtil.transformToBone(pose, bone);
+                                var point = pose.last().pose().transformPosition(new Vector3f());
+                                Vec3 world = pass.cameraState().pos.add(point.x, point.y, point.z);
+                                RigLocators.sample(frame.display(), frame.mount(), definition.reportBone(), frame.delta(), world);
+                                PlayerActions.reportRigBone(frame.mount(), definition.reportBone(), world);
+                            } finally {
+                                pose.popPose();
+                            }
+                        }
+                    }
+                });
+            }
+            if (!Boolean.TRUE.equals(pass.getGeckolibData(HIDE_GEOMETRY))) {
+                super.submitRenderTasks(pass, collector, definition.translucent()
+                        ? RenderTypes.entityTranslucent(pass.getOrDefaultGeckolibData(TEXTURE, definition.texture()))
+                        : renderType);
+                int equipment = pass.getOrDefaultGeckolibData(EQUIPMENT, 0);
+                var layers = definition.equipmentLayers();
+                for (int i = 0; i < Math.min(layers.size(), 2); i++) {
+                    if ((equipment & (1 << i)) != 0) {
+                        super.submitRenderTasks(pass, collector, RenderTypes.entityCutout(layers.get(i)));
+                    }
+                }
+            }
         }
 
         @Override
         public void adjustRenderPose(RenderPassInfo<GeoRenderState> pass) {
+            if (Boolean.TRUE.equals(pass.getGeckolibData(PREVIEW))) return;
             var pose = pass.poseStack();
             pose.translate(0, definition.yOffset(), 0);
             if (definition.yawOffset() != 0) pose.rotate(Axis.YP.rotationDegrees(definition.yawOffset()));

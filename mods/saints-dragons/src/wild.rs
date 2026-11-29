@@ -3,16 +3,15 @@
 
 use std::{
     collections::HashMap,
-    sync::{Mutex, PoisonError},
+    sync::{LazyLock, Mutex, PoisonError},
 };
 
 use moddedmc_api::{
     content::World,
     effects::SOUND_NEUTRAL,
-    entities::{Entity, EntityChange, SET_MOTION},
+    entities::{ENTITY_ALIVE, ENTITY_PLAYER, Entity, EntityChange, SET_MOTION},
     interaction::{UseMob, UseResult},
     mob_ai::goal_phase,
-    tick_count,
 };
 
 use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, TAGS, ai::random, taming};
@@ -28,28 +27,83 @@ const BUCK_COOLDOWN: u64 = 100;
 /// `varasuchus.json` `taming_chance`, in percent.
 const RODEO_CHANCE: f64 = 16.6667;
 
-#[derive(Default)]
-struct State {
-    /// The tick each wild ride started.
-    rides: HashMap<i32, u64>,
-    bucked: HashMap<i32, u64>,
+// Java does not write these fields to NBT. A loaded mounted wild ride starts again.
+static RODEOS: LazyLock<Mutex<HashMap<i32, Rodeo>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[derive(Clone, Copy, Default)]
+struct Rodeo {
+    /// Remaining ticks of the current mounted attempt.
+    remaining: i32,
+    cooldown: i32,
 }
 
-// shortcut: a ride in progress lives in memory; a restart ends it with the rider still seated.
-static STATE: Mutex<Option<State>> = Mutex::new(None);
+impl Rodeo {
+    fn load(mob: Entity<'_>) -> Self {
+        RODEOS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&mob.id())
+            .copied()
+            .unwrap_or_default()
+    }
 
-fn with<R>(f: impl FnOnce(&mut State) -> R) -> R {
-    f(STATE
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .get_or_insert_default())
+    fn save(&self, mob: Entity<'_>) {
+        let mut states = RODEOS.lock().unwrap_or_else(PoisonError::into_inner);
+        if self.remaining == 0 && self.cooldown == 0 {
+            states.remove(&mob.id());
+        } else {
+            states.insert(mob.id(), *self);
+        }
+    }
+
+    fn clear_ride(&mut self) {
+        self.remaining = 0;
+    }
 }
 
 pub fn forget(id: i32) {
-    with(|state| {
-        state.rides.remove(&id);
-        state.bucked.remove(&id);
-    });
+    RODEOS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&id);
+}
+
+fn mounted_rider(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
+    let id = MOBS.get()?.passengers(mob).first().copied()?;
+    ENTITIES.get()?.with_entity(world, id, |rider| {
+        let flags = rider.flags();
+        (rider
+            .view()
+            .is_some_and(|view| view.kind & ENTITY_PLAYER != 0)
+            && flags & ENTITY_ALIVE != 0)
+            .then_some(id)
+    })?
+}
+
+/// Wild ride counters advance only while the entity is loaded.
+pub fn tick_state(world: World<'_>, mob: Entity<'_>) {
+    let mut state = Rodeo::load(mob);
+    if !wild_adult(mob) || crate::dragon_config::legacy_taming(VARASUCHUS) {
+        if state.remaining > 0 || state.cooldown > 0 {
+            Rodeo::default().save(mob);
+        }
+        return;
+    }
+    if state.cooldown > 0 {
+        state.cooldown -= 1;
+        state.save(mob);
+    }
+    let rider = mounted_rider(world, mob);
+    if rider.is_some() {
+        if state.remaining <= 0 {
+            // Java also restarts an untamed ride if a loaded mount already has a rider.
+            state.remaining = RIDE_TICKS as i32;
+            state.save(mob);
+        }
+    } else if state.remaining > 0 {
+        state.clear_ride();
+        state.save(mob);
+    }
 }
 
 fn roll(percent: f64) -> bool {
@@ -112,7 +166,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     if !click.creative {
         click.stack.shrink(1);
     }
-    crate::audio::eat(click.world, mob);
+    crate::audio::eat(click.world, mob, item);
     let hearty = item == taming::HEARTY_MEAL;
     let hungry = crate::hunger::feed(mob, hearty);
     let (heal, message) = feeding(hearty, health, max, hungry);
@@ -141,22 +195,82 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         if !click.creative {
             click.stack.shrink(1);
         }
-        crate::audio::eat(click.world, mob);
-        let tamed = roll(100.0) && taming::tame(click.world, mob, mobs.uuid(player)?);
+        crate::audio::eat(click.world, mob, item);
+        let chance = crate::dragon_config::food_chance(
+            kind,
+            if item == taming::HEARTY_MEAL {
+                "hearty"
+            } else {
+                "base"
+            },
+            100.0,
+        );
+        let tamed = roll(chance) && taming::tame(click.world, mob, mobs.uuid(player)?);
         taming::feed_particles(click.world, mob, tamed);
         if tamed {
             mobs.message(player, "Stegonaut has been tamed!", true);
         }
         return Some(UseResult::Success);
     }
+    if kind == VARASUCHUS {
+        let legacy = crate::dragon_config::legacy_taming(kind);
+        let (health, max) = mobs.health(mob)?;
+        if TAGS.get()?.contains("item", VARASUCHUS_FOODS, item) && (legacy || health < max) {
+            if !crate::baby::start_eating(
+                mob.id(),
+                if legacy { 40 } else { VARASUCHUS_FEED_COOLDOWN },
+            ) {
+                mobs.message(player, "Varasuchus is still eating...", true);
+                return Some(UseResult::Consume);
+            }
+            if !click.creative {
+                click.stack.shrink(1);
+            }
+            crate::audio::eat(click.world, mob, item);
+            let hearty = item == taming::HEARTY_MEAL;
+            let hungry = crate::hunger::feed(mob, hearty);
+            let heal = if hearty { 35.0 } else { 5.0 };
+            mobs.heal(mob, heal);
+            if hearty {
+                mob.add_effect("minecraft:regeneration", 200, 1, false, true);
+            }
+            if legacy {
+                let base = crate::dragon_config::extra(kind, "taming_chance", RODEO_CHANCE);
+                let chance = match item {
+                    taming::HEARTY_MEAL => (base * 2.0).min(100.0),
+                    "minecraft:tropical_fish" => {
+                        crate::dragon_config::food_chance(kind, "tropical", 25.0)
+                    }
+                    "minecraft:beef" => {
+                        crate::dragon_config::food_chance(kind, "beef", RODEO_CHANCE)
+                    }
+                    _ => base,
+                };
+                let success = roll(chance) && taming::tame(click.world, mob, mobs.uuid(player)?);
+                taming::feed_particles(click.world, mob, success);
+            } else {
+                let message = if health + heal < max {
+                    "Varasuchus is being healed..."
+                } else if hungry {
+                    "Feeding Varasuchus..."
+                } else {
+                    "Varasuchus is fully healed!"
+                };
+                mobs.message(player, message, true);
+            }
+            return Some(UseResult::Success);
+        }
+        if legacy {
+            return None;
+        }
+    }
     // `beginUntamedRide`: an empty main hand, not crouching.
     if kind != VARASUCHUS || !item.is_empty() || !click.main_hand || click.sneaking {
         return None;
     }
-    let now = tick_count();
-    let cooldown = with(|state| state.bucked.get(&mob.id()).copied()).filter(|&until| until > now);
-    if let Some(until) = cooldown {
-        let seconds = (until - now).div_ceil(20).max(1);
+    let mut state = Rodeo::load(mob);
+    if state.cooldown > 0 {
+        let seconds = (state.cooldown + 19) / 20;
         mobs.message(
             player,
             &format!("Nuh-uh. Varasuchus said no. Try again in {seconds} seconds."),
@@ -164,10 +278,12 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         );
         return Some(UseResult::Fail);
     }
+    taming::configure_seats(mob, kind, false);
     if !mobs.passengers(mob).is_empty() || !player.start_riding(mob.id(), false) {
         return Some(UseResult::Fail);
     }
-    with(|state| state.rides.insert(mob.id(), now));
+    state.remaining = RIDE_TICKS as i32;
+    state.save(mob);
     if let Some(ai) = MOB_AI.get() {
         ai.stop(mob);
         ai.set_target(click.world, mob, None);
@@ -185,15 +301,17 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
 
 /// `tickWildRideState`, as a goal that holds the Varasuchus still while it bucks.
 pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
-    let Some(started) = with(|state| state.rides.get(&mob.id()).copied()) else {
+    let mut state = Rodeo::load(mob);
+    if state.remaining <= 0 {
+        return false;
+    }
+    let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) else {
         return false;
     };
-    let (Some(mobs), Some(ai), Some(entities)) = (MOBS.get(), MOB_AI.get(), ENTITIES.get()) else {
-        return false;
-    };
-    let rider = mobs.passengers(mob).first().copied();
-    if taming::is_tamed(mob) || !wild_adult(mob) || rider.is_none() {
-        forget_ride(mob);
+    let rider = mounted_rider(world, mob);
+    if !wild_adult(mob) || rider.is_none() {
+        state.clear_ride();
+        state.save(mob);
         return false;
     }
     match phase {
@@ -204,11 +322,22 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let Some(rider) = rider else {
                 return false;
             };
-            if tick_count() < started + RIDE_TICKS {
+            mob.change(&EntityChange {
+                mask: SET_MOTION,
+                motion: [0.0; 3],
+                ..EntityChange::default()
+            });
+            if phase == goal_phase::START {
+                return false;
+            }
+            state.remaining -= 1;
+            if state.remaining > 0 {
+                state.save(mob);
                 entities.with_entity(world, rider, |rider| rider.reset_fall_distance());
                 return false;
             }
-            forget_ride(mob);
+            state.clear_ride();
+            state.save(mob);
             entities.with_entity(world, rider, |rider| finish(world, mob, rider));
             false
         }
@@ -216,17 +345,16 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
-fn forget_ride(mob: Entity<'_>) {
-    with(|state| state.rides.remove(&mob.id()));
-}
-
 /// The ride's single roll: tame and keep the rider, or buck them off and turn on them.
 fn finish(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let (Some(mobs), Some(ai)) = (MOBS.get(), MOB_AI.get()) else {
         return;
     };
-    if roll(RODEO_CHANCE)
-        && let Some(owner) = mobs.uuid(rider)
+    if roll(crate::dragon_config::extra(
+        "varasuchus",
+        "taming_chance",
+        RODEO_CHANCE,
+    )) && let Some(owner) = mobs.uuid(rider)
         && taming::tame(world, mob, owner)
     {
         // `setOrderedToSit(false)` and `setCommand(0)`: the new owner keeps riding.
@@ -234,7 +362,11 @@ fn finish(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         taming::feed_particles(world, mob, true);
         return;
     }
-    with(|state| state.bucked.insert(mob.id(), tick_count() + BUCK_COOLDOWN));
+    Rodeo {
+        cooldown: BUCK_COOLDOWN as i32,
+        ..Rodeo::default()
+    }
+    .save(mob);
     rider.stop_riding();
     let (Some(at), Some(from)) = (mob.view(), rider.view()) else {
         return;

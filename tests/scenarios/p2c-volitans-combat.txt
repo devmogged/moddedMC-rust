@@ -15,17 +15,88 @@ await 30 Successfully filled|No blocks were filled
 cmd time set midnight
 wait 3
 cmd saintsdragons spawn volitans 1025 120 1025
-cmd summon minecraft:iron_golem 1025.5 120 1028.25 {NoAI:1b}
-wait 2
-cmd tp @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},limit=1] 1025.5 120 1025.5 0 0
-wait 0.25
-cmd damage @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},limit=1] 1 minecraft:mob_attack by @e[type=minecraft:iron_golem,limit=1]
-wait 1.5
-cmd data get entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},limit=1] data."saintsdragons:volitans_combat".last
-cmd data get entity @e[type=minecraft:iron_golem,limit=1] Health
+await 30 saintsdragons:volitans: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},x=1025.5,y=120,z=1025.5,distance=..2,sort=nearest,limit=1] add volitans_probe
+await 10 Added tag
+cmd data merge entity @e[tag=volitans_probe,limit=1] {NoAI:1b}
+await 10 Modified entity data
+cmd summon minecraft:iron_golem 1025.5 120 1030.5 {NoAI:1b,Tags:["volitans_melee_probe"]}
+await 10 Summoned new Iron Golem
+cmd tp @e[tag=volitans_probe,limit=1] 1025.5 120 1025.5 0 0
+await 10 Teleported Ravager
+cmd data merge entity @e[tag=volitans_probe,limit=1] {NoAI:0b,data:{"saintsdragons:volitans_combat":{ready:[0L,0L,0L,9223372036854775807L,9223372036854775807L,9223372036854775807L,9223372036854775807L],major:0L,cadence:0L}}}
+await 10 Modified entity data
+cmd damage @e[tag=volitans_probe,limit=1] 1 minecraft:mob_attack by @e[tag=volitans_melee_probe,limit=1]
+await-cmd 12 has the following entity data: "?(bite|claw|horn_gore)"? && data get entity @e[tag=volitans_probe,limit=1] data."saintsdragons:volitans_combat".last
+await-cmd 12 Iron Golem has the following entity data: (?:[0-9]{1,2})(?:\.[0-9]+)?f && data get entity @e[tag=volitans_melee_probe,limit=1] Health
+cmd kill @e[tag=volitans_melee_probe,limit=1]
+# The release vetoes new effects, not poison injected directly into saved NBT.
+# Use a real splash potion and a nearby susceptible positive control.
+cmd data merge entity @e[tag=volitans_probe,limit=1] {NoAI:1b}
+cmd tp @e[tag=volitans_probe,limit=1] 1025.5 120 1025.5
+cmd summon minecraft:villager 1027.5 120 1025.5 {NoAI:1b,Tags:["poison_control"]}
+cmd tp tester 1026.5 120 1025.5
+cmd item replace entity tester weapon.mainhand with minecraft:splash_potion[minecraft:potion_contents={potion:"minecraft:poison"}]
+wait 1
+bot look 0 90
+bot use-item main
+wait 1
+cmd data get entity @e[tag=poison_control,limit=1] active_effects
 wait 0.5
-expect has the following entity data: "?(bite|claw|horn_gore)"?
-expect Iron Golem has the following entity data: (?:[0-9]{1,2})(?:\.[0-9]+)?f
+expect Villager has the following entity data: .*minecraft:poison
+cmd data get entity @e[tag=volitans_probe,limit=1] data.moddedmc.mob
+wait 0.25
+expect following entity data: "saintsdragons:volitans"
+# The flight/hide rig may independently add invisibility: only poison must disappear.
+cmd execute unless entity @e[tag=volitans_probe,nbt={active_effects:[{id:"minecraft:poison"}]}]
+wait 0.25
+expect Test passed
+cmd kill @e[tag=poison_control,limit=1]
+cmd data merge entity @e[tag=volitans_probe,limit=1] {NoAI:0b}
+cmd tp tester 1029.5 121 1033.5
+cmd tp @e[tag=volitans_probe,limit=1] 1025.5 120 1025.5 0 0
+cmd summon minecraft:villager 1025.5 120 1047.5 {NoAI:1b,Tags:["orb_probe"]}
+cmd attribute @e[tag=orb_probe,limit=1] minecraft:max_health base set 100
+cmd data merge entity @e[tag=orb_probe,limit=1] {Health:100f}
+cmd data merge entity @e[tag=volitans_probe,limit=1] {data:{"saintsdragons:volitans_combat":{ready:[9223372036854775807L,9223372036854775807L,9223372036854775807L,9223372036854775807L,0L,9223372036854775807L,9223372036854775807L],major:0L,cadence:0L}}}
+# Slow the simulation to observe the brief, persistent nonliving projectile.
+cmd tick rate 5
+cmd damage @e[tag=volitans_probe,limit=1] 1 minecraft:mob_attack by @e[tag=orb_probe,limit=1]
+wait 4
+cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
+wait 0.4
+cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
+wait 0.4
+cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
+wait 0.4
+cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
+wait 0.4
+cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
+wait 0.4
+cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
+wait 0.4
+cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
+wait 0.4
+cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
+wait 0.4
+cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
+wait 0.4
+cmd execute if entity @e[type=minecraft:interaction,x=1025,y=120,z=1025,distance=..28]
+wait 0.4
+expect Test passed
+cmd tick rate 20
+wait 0.5
+cmd data get entity @e[tag=volitans_probe,limit=1] data."saintsdragons:volitans_combat".last
+cmd data get entity @e[tag=orb_probe,limit=1] active_effects
+wait 0.5
+expect has the following entity data: "?poison_ball"?
+expect following entity data: .*minecraft:poison
+# Companion manual extension: mount an adult, aim above/below the horizon and
+# charge/release the poison ball. It should originate at the animated mouth and
+# the charge/release sounds should follow the moving dragon.
+# Burrow on dirt and sand: stay stationary (idle clip, no movement particles),
+# then move (move clip, dirt/sandstone fragments following the trail). Exit into
+# water without a damaging burst; on dry ground the burst hits attackable targets.
 reject (?i)panic|panicked
 bot quit
 stop

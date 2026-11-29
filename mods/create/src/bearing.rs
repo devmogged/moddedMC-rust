@@ -114,6 +114,17 @@ pub struct BearingData {
     clockwork: Option<ClockworkData>,
 }
 
+impl BearingData {
+    pub(crate) fn valid_external_body(&self) -> bool {
+        self.running
+            && self.angle.is_finite()
+            && self.clockwork.is_none()
+            && self
+                .contraption
+                .as_ref()
+                .is_some_and(|body| body.anchor().is_some())
+    }
+}
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default, rename_all = "PascalCase")]
 struct ClockworkData {
@@ -177,6 +188,81 @@ fn clockwork_angle(angle: f32, target: f32, speed: f32) -> f32 {
 }
 
 impl MechanicalBearing {
+    /// Advance an externally controlled bearing using the same collision and
+    /// moving-block machinery as the native kinetic bearing.
+    pub(crate) fn controlled_rotate(
+        &mut self,
+        world: World<'_>,
+        facing: u8,
+        angle: f32,
+    ) -> Option<f32> {
+        let axis = face_axis(facing);
+        let before = self.data.angle;
+        let contraption = self.data.contraption.as_mut()?;
+        let anchor = contraption.anchor()?;
+        self.displays.apply_clicks(world, &mut contraption.blocks);
+        self.data.angle = if contraption.blocks.tick_breakers(
+            world,
+            collider::Frame::rotating(anchor, axis, before),
+            collider::Frame::rotating(anchor, axis, angle),
+        ) {
+            before
+        } else {
+            angle
+        };
+        collider::collide_rotating(
+            world,
+            &mut contraption.blocks,
+            anchor,
+            axis,
+            before,
+            self.data.angle,
+        );
+        self.show(world, axis, None);
+        Some(self.data.angle)
+    }
+
+    pub(crate) fn controlled_assemble(
+        &mut self,
+        world: World<'_>,
+        checks: &BlockMovementChecks,
+        pos: Pos,
+        facing: u8,
+        kinetics: &mut Kinetics,
+    ) -> bool {
+        !self.data.running
+            && self.assemble(world, checks, pos, facing, Kind::Bearing(facing), kinetics)
+    }
+
+    pub(crate) fn controlled_disassemble(
+        &mut self,
+        world: World<'_>,
+        checks: &BlockMovementChecks,
+        facing: u8,
+        angle: f32,
+    ) -> bool {
+        self.disassemble_at(world, checks, face_axis(facing), angle)
+    }
+
+    pub(crate) fn controlled_angle(&self) -> Option<f32> {
+        self.data.valid_external_body().then_some(self.data.angle)
+    }
+
+    pub(crate) fn controlled_remove(
+        &mut self,
+        world: World<'_>,
+        checks: &BlockMovementChecks,
+        pos: Pos,
+        facing: u8,
+    ) {
+        if self.data.running && !self.disassemble(world, checks, face_axis(facing)) {
+            self.clear_displays(world);
+            if let Some(body) = self.data.contraption.take() {
+                body.blocks.drop_contents(world, pos, |item| item);
+            }
+            self.data = BearingData::default();
+        }
+    }
     pub fn get_generated_speed(&self) -> i32 {
         self.data.contraption.as_ref().map_or(0, |contraption| {
             let speed = (contraption.sails / WINDMILL_SAILS_PER_RPM).clamp(1, 16);
@@ -258,7 +344,22 @@ impl MechanicalBearing {
         true
     }
 
-    fn disassemble(&mut self, world: World<'_>, blocks: &BlockMovementChecks, axis: u8) -> bool {
+    pub(crate) fn disassemble(
+        &mut self,
+        world: World<'_>,
+        blocks: &BlockMovementChecks,
+        axis: u8,
+    ) -> bool {
+        self.disassemble_at(world, blocks, axis, self.data.angle)
+    }
+
+    fn disassemble_at(
+        &mut self,
+        world: World<'_>,
+        blocks: &BlockMovementChecks,
+        axis: u8,
+        angle: f32,
+    ) -> bool {
         let Some(contraption) = &self.data.contraption else {
             return false;
         };
@@ -271,7 +372,7 @@ impl MechanicalBearing {
             angle: if self.data.clockwork.is_some() {
                 0.0
             } else {
-                self.data.angle
+                angle
             },
         };
         let previous = collider::Frame::rotating(anchor, axis, self.data.angle);
@@ -317,21 +418,23 @@ impl MechanicalBearing {
         self.minute_displays.clear(world);
     }
 
-    fn show(&mut self, world: World<'_>, axis: u8) {
+    fn show(&mut self, world: World<'_>, axis: u8, windmill_step: Option<f32>) {
         let Some(contraption) = &self.data.contraption else {
             return;
         };
         if let Some(anchor) = contraption.anchor() {
-            self.displays.show(
-                world,
-                &contraption.blocks,
-                StructureTransform {
-                    anchor,
-                    axis,
-                    angle: self.data.angle,
-                },
-                [0.0; 3],
-            );
+            let transform = StructureTransform {
+                anchor,
+                axis,
+                angle: self.data.angle,
+            };
+            if let Some(step) = windmill_step {
+                self.displays
+                    .show_windmill(world, &contraption.blocks, transform, step);
+            } else {
+                self.displays
+                    .show(world, &contraption.blocks, transform, [0.0; 3]);
+            }
         }
     }
 
@@ -401,26 +504,38 @@ impl MechanicalBearing {
         speed: f32,
         kinetics: &mut Kinetics,
     ) -> bool {
+        let used = self
+            .data
+            .contraption
+            .as_mut()
+            .is_some_and(|body| self.displays.apply_clicks(world, &mut body.blocks));
         let (facing, windmill) = match kind {
             Kind::Bearing(facing) => (facing, false),
             Kind::Windmill(facing) => (facing, true),
             Kind::Clockwork(facing) => {
+                let minute_used = self
+                    .data
+                    .clockwork
+                    .as_mut()
+                    .and_then(|clock| clock.minute_hand.as_mut())
+                    .is_some_and(|body| self.minute_displays.apply_clicks(world, &mut body.blocks));
                 let previous = std::mem::replace(&mut self.previous_speed, speed);
                 if std::mem::take(&mut self.assemble_next_tick) || previous != speed {
                     if !self.data.running {
                         return self.assemble(world, blocks, pos, facing, kind, kinetics);
                     }
-                    if speed == 0.0 {
-                        return self.disassemble(world, blocks, face_axis(facing));
+                    if speed == 0.0 && self.disassemble(world, blocks, face_axis(facing)) {
+                        return true;
                     }
-                    return false;
+                    return used || minute_used;
                 }
-                return self.data.running && self.tick_clockwork(world, facing, speed);
+                let moved = self.data.running && self.tick_clockwork(world, facing, speed);
+                return moved || used || minute_used;
             }
             _ => return false,
         };
         let previous_speed = std::mem::replace(&mut self.previous_speed, speed);
-        let mut dirty = false;
+        let mut dirty = used;
         if previous_speed != speed {
             self.assemble_next_tick |= !windmill;
             if previous_speed != 0.0
@@ -448,7 +563,8 @@ impl MechanicalBearing {
                 speed
             };
             let before = self.data.angle;
-            let angle = (before + speed * 360.0 / 60.0 / 20.0) % 360.0;
+            let step = speed * 360.0 / 60.0 / 20.0;
+            let angle = (before + step) % 360.0;
             self.data.angle = angle;
             if let Some(contraption) = &mut self.data.contraption
                 && let Some(anchor) = contraption.anchor()
@@ -469,7 +585,9 @@ impl MechanicalBearing {
                     self.data.angle,
                 );
             }
-            self.show(world, axis);
+            let windmill_step =
+                windmill.then_some(if self.data.angle == before { 0.0 } else { step });
+            self.show(world, axis, windmill_step);
             dirty |= speed != 0.0;
         }
         dirty

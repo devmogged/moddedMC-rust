@@ -7,7 +7,10 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashSet},
     io::{Read, Write},
     path::{Component, Path, PathBuf},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -43,7 +46,10 @@ const MAX_KEEP: u32 = 1000;
 /// Taking and restoring snapshots read and add blobs; garbage collection removes the ones no
 /// manifest names yet, so it must not run while a snapshot is half written.
 static STORE: RwLock<()> = RwLock::const_new(());
-/// Servers with a backup or restore in progress.
+static TEMP_ID: AtomicU64 = AtomicU64::new(0);
+/// Serializes the final existence check and rename, not compression or writing.
+static PUBLISH: std::sync::Mutex<()> = std::sync::Mutex::new(());
+/// Servers with a backup, restore, or other exclusive operation in progress.
 static BUSY: std::sync::Mutex<BTreeSet<String>> = std::sync::Mutex::new(BTreeSet::new());
 
 pub struct Busy(String);
@@ -59,7 +65,7 @@ impl Busy {
         } else {
             Err((
                 StatusCode::CONFLICT,
-                format!("a backup of {server} is already running"),
+                format!("another operation on {server} is already running"),
             ))
         }
     }
@@ -190,6 +196,10 @@ fn walk(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
 /// Writes a blob unless the store has it; returns the compressed bytes written.
 fn store_chunk(hash: &str, data: &[u8]) -> std::io::Result<u64> {
     let path = blob_path(hash);
+    store_chunk_at(&path, data)
+}
+
+fn store_chunk_at(path: &Path, data: &[u8]) -> std::io::Result<u64> {
     if path.exists() {
         return Ok(0);
     }
@@ -197,10 +207,38 @@ fn store_chunk(hash: &str, data: &[u8]) -> std::io::Result<u64> {
         std::fs::create_dir_all(parent)?;
     }
     let compressed = zstd::bulk::compress(data, ZSTD_LEVEL)?;
-    let partial = path.with_extension("partial");
-    std::fs::write(&partial, &compressed)?;
-    std::fs::rename(&partial, &path)?;
-    Ok(compressed.len() as u64)
+    let (partial, mut file) = loop {
+        let partial = path.with_extension(format!(
+            "{}-{}.partial",
+            std::process::id(),
+            TEMP_ID.fetch_add(1, Ordering::Relaxed)
+        ));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&partial)
+        {
+            Ok(file) => break (partial, file),
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(err) => return Err(err),
+        }
+    };
+    let written = file.write_all(&compressed);
+    drop(file);
+    let result = written.and_then(|()| {
+        let _publish = PUBLISH
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if path.try_exists()? {
+            return Ok(0);
+        }
+        std::fs::rename(&partial, path)?;
+        Ok(compressed.len() as u64)
+    });
+    if partial.exists() {
+        std::fs::remove_file(&partial)?;
+    }
+    result
 }
 
 fn now() -> u64 {
@@ -252,45 +290,148 @@ fn relative_path(path: &str) -> Option<PathBuf> {
 /// Puts the folder back as the manifest has it: rewrites changed files and removes files the
 /// snapshot didn't have (outside the skipped ones).
 fn restore(dir: &Path, manifest: &Manifest) -> std::io::Result<()> {
-    let bad = |what: String| std::io::Error::new(std::io::ErrorKind::InvalidData, what);
-    let mut keep = HashSet::new();
-    for entry in &manifest.files {
-        let relative =
-            relative_path(&entry.path).ok_or_else(|| bad(format!("bad path {}", entry.path)))?;
-        let target = dir.join(&relative);
-        keep.insert(relative);
-        if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        let partial = target.with_file_name(format!(
-            ".{}.partial",
-            target
-                .file_name()
-                .map(|n| n.to_string_lossy())
-                .unwrap_or_default()
+    restore_from(dir, manifest, blob_path)
+}
+
+fn restore_from(
+    dir: &Path,
+    manifest: &Manifest,
+    blob: impl Fn(&str) -> PathBuf,
+) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind};
+    let bad = |what: String| Error::new(ErrorKind::InvalidData, what);
+    // Keep both trees on the same filesystem as the live files. walk() ignores this directory.
+    let scratch = loop {
+        let path = dir.join(format!(
+            ".restore-{}-{}",
+            std::process::id(),
+            TEMP_ID.fetch_add(1, Ordering::Relaxed)
         ));
-        let mut out = std::io::BufWriter::new(std::fs::File::create(&partial)?);
-        for hash in &entry.chunks {
-            if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
-                return Err(bad(format!("bad chunk id {hash}")));
-            }
-            let mut compressed = Vec::new();
-            std::fs::File::open(blob_path(hash))?.read_to_end(&mut compressed)?;
-            let data = zstd::bulk::decompress(&compressed, MAX_CHUNK)?;
-            if hex(&Sha256::digest(&data)) != *hash {
-                return Err(bad(format!("chunk {hash} is damaged")));
-            }
-            out.write_all(&data)?;
+        match std::fs::create_dir(&path) {
+            Ok(()) => break path,
+            Err(err) if err.kind() == ErrorKind::AlreadyExists => continue,
+            Err(err) => return Err(err),
         }
-        out.into_inner().map_err(|e| e.into_error())?.sync_all()?;
-        std::fs::rename(&partial, &target)?;
-    }
-    for relative in walk(dir)? {
-        if !keep.contains(&relative) {
-            std::fs::remove_file(dir.join(relative))?;
+    };
+    let staged = scratch.join("staged");
+    let previous = scratch.join("previous");
+    let mut preserve = false;
+    let result = (|| {
+        let mut files = Vec::new();
+        for entry in &manifest.files {
+            let relative = relative_path(&entry.path)
+                .filter(|p| !p.as_os_str().is_empty() && !p.ancestors().any(skipped))
+                .ok_or_else(|| bad(format!("bad path {}", entry.path)))?;
+            let target = staged.join(&relative);
+            if let Some(parent) = target.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            let mut out = std::io::BufWriter::new(
+                std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&target)?,
+            );
+            let mut size = 0;
+            for hash in &entry.chunks {
+                if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return Err(bad(format!("bad chunk id {hash}")));
+                }
+                let mut compressed = Vec::new();
+                std::fs::File::open(blob(hash))?.read_to_end(&mut compressed)?;
+                let data = zstd::bulk::decompress(&compressed, MAX_CHUNK)?;
+                if hex(&Sha256::digest(&data)) != *hash {
+                    return Err(bad(format!("chunk {hash} is damaged")));
+                }
+                out.write_all(&data)?;
+                size += data.len() as u64;
+            }
+            if size != entry.size {
+                return Err(bad(format!("wrong size for {}", entry.path)));
+            }
+            out.into_inner().map_err(|e| e.into_error())?.sync_all()?;
+            files.push(relative);
         }
+
+        let originals = walk(dir)?;
+        let mut moved = Vec::new();
+        let mut installed = Vec::new();
+        let mut created_dirs = Vec::new();
+        let commit = (|| {
+            // Save every live file, including those absent from the snapshot.
+            for relative in &originals {
+                let old = previous.join(relative);
+                if let Some(parent) = old.parent() {
+                    std::fs::create_dir_all(parent)?;
+                }
+                std::fs::rename(dir.join(relative), &old)?;
+                moved.push(relative);
+            }
+            for relative in &files {
+                let target = dir.join(relative);
+                let mut parent = dir.to_path_buf();
+                for component in relative
+                    .components()
+                    .take(relative.components().count() - 1)
+                {
+                    parent.push(component);
+                    match std::fs::symlink_metadata(&parent) {
+                        Ok(meta) if meta.file_type().is_dir() => {}
+                        Ok(_) => return Err(bad(format!("not a directory: {}", parent.display()))),
+                        Err(err) if err.kind() == ErrorKind::NotFound => {
+                            std::fs::create_dir(&parent)?;
+                            created_dirs.push(parent.clone());
+                        }
+                        Err(err) => return Err(err),
+                    }
+                }
+                match std::fs::symlink_metadata(&target) {
+                    Ok(_) => {
+                        return Err(bad(format!("restore target exists: {}", target.display())));
+                    }
+                    Err(err) if err.kind() == ErrorKind::NotFound => {}
+                    Err(err) => return Err(err),
+                }
+                std::fs::rename(staged.join(relative), &target)?;
+                installed.push(target);
+            }
+            Ok(())
+        })();
+        if let Err(err) = commit {
+            let mut rollback_error = None;
+            for target in installed.into_iter().rev() {
+                if let Err(err) = std::fs::remove_file(target) {
+                    rollback_error = Some(err);
+                }
+            }
+            for parent in created_dirs.into_iter().rev() {
+                if let Err(err) = std::fs::remove_dir(parent) {
+                    rollback_error = Some(err);
+                }
+            }
+            for relative in moved.into_iter().rev() {
+                if let Err(err) = std::fs::rename(previous.join(relative), dir.join(relative)) {
+                    rollback_error = Some(err);
+                }
+            }
+            if let Some(rollback_error) = rollback_error {
+                preserve = true;
+                return Err(Error::other(format!(
+                    "restore failed: {err}; rollback failed: {rollback_error}; original files retained in {}",
+                    previous.display()
+                )));
+            }
+            return Err(err);
+        }
+        Ok(())
+    })();
+    if !preserve && let Err(err) = std::fs::remove_dir_all(&scratch) {
+        warn!(
+            "could not remove restore staging folder {}: {err}",
+            scratch.display()
+        );
     }
-    Ok(())
+    result
 }
 
 fn read_manifest(server: &str, id: &str) -> Option<Manifest> {
@@ -303,6 +444,16 @@ fn collect_garbage() -> std::io::Result<u64> {
     let mut used = HashSet::new();
     for server in std::fs::read_dir(root().join("snapshots"))?.flatten() {
         for snapshot in std::fs::read_dir(server.path())?.flatten() {
+            let file = snapshot.file_name().to_string_lossy().into_owned();
+            if file.ends_with(".partial") {
+                // Callers hold the store's write lock, so no publication is in flight.
+                std::fs::remove_file(snapshot.path())?;
+                continue;
+            }
+            if !file.ends_with(".json") {
+                continue;
+            }
+            // A committed manifest that can't be read fails closed, so its blobs survive.
             let bytes = std::fs::read(snapshot.path())?;
             let manifest: Manifest = serde_json::from_slice(&bytes)
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
@@ -364,6 +515,25 @@ fn internal_error(err: impl std::fmt::Display) -> (StatusCode, String) {
     (StatusCode::INTERNAL_SERVER_ERROR, err.to_string())
 }
 
+/// The operation owns its guards and cleanup even if its HTTP caller is dropped.
+async fn owned_operation<T: Send + 'static>(
+    operation: impl std::future::Future<Output = Result<T, (StatusCode, String)>> + Send + 'static,
+) -> Result<T, (StatusCode, String)> {
+    tokio::spawn(operation).await.map_err(internal_error)?
+}
+
+/// Snapshots a stopped server before its content changes, as PRODUCT.md promises. A failed
+/// snapshot stops the change, so nothing is replaced without a way back.
+pub async fn before_change(app: &Arc<App>, name: &str) -> Result<(), (StatusCode, String)> {
+    if app.servers.is_running(name).await {
+        return Err((StatusCode::CONFLICT, format!("stop {name} first")));
+    }
+    let (app, owned) = (app.clone(), name.to_owned());
+    let snapshot = owned_operation(async move { back_up(&app, &owned, false).await }).await?;
+    info!("{name}: backup {} before changing its content", snapshot.id);
+    Ok(())
+}
+
 /// Takes a snapshot. A running server saves first and doesn't write while the files are read.
 async fn back_up(app: &App, name: &str, scheduled: bool) -> Result<Snapshot, (StatusCode, String)> {
     let _busy = Busy::claim(name)?;
@@ -421,7 +591,7 @@ pub async fn create(State(app): State<Arc<App>>, UrlPath(name): UrlPath<String>)
     if let Some(response) = bad_name(&name) {
         return response;
     }
-    match back_up(&app, &name, false).await {
+    match owned_operation(async move { back_up(&app, &name, false).await }).await {
         Ok(snapshot) => (StatusCode::CREATED, Json(snapshot)).into_response(),
         Err((status, message)) => error(status, message),
     }
@@ -437,15 +607,18 @@ pub async fn restore_one(
     if !valid_name(&id) {
         return error(StatusCode::BAD_REQUEST, format!("bad backup id {id:?}"));
     }
-    let _busy = match Busy::claim(&name) {
-        Ok(busy) => busy,
-        Err((status, message)) => return error(status, message),
-    };
-    let _store = STORE.read().await;
-    let result = app
-        .servers
-        .with_stopped(&name, async |dir: &Path| {
-            let (dir, server, id) = (dir.to_path_buf(), name.clone(), id.clone());
+    match owned_operation(async move { restore_backup(&app, &name, &id).await }).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err((status, message)) => error(status, message),
+    }
+}
+
+async fn restore_backup(app: &App, name: &str, id: &str) -> Result<(), (StatusCode, String)> {
+    // with_stopped claims Busy for the server, so it is not claimed here.
+    app.servers
+        .with_stopped(name, async |dir: &Path| {
+            let _store = STORE.read().await;
+            let (dir, server, id) = (dir.to_path_buf(), name.to_owned(), id.to_owned());
             tokio::task::spawn_blocking(move || {
                 let manifest = read_manifest(&server, &id).ok_or_else(|| {
                     std::io::Error::new(std::io::ErrorKind::NotFound, format!("no backup {id}"))
@@ -455,14 +628,9 @@ pub async fn restore_one(
             .await
             .map_err(std::io::Error::other)?
         })
-        .await;
-    match result {
-        Ok(()) => {
-            info!("{name}: restored backup {id}");
-            StatusCode::NO_CONTENT.into_response()
-        }
-        Err((status, message)) => error(status, message),
-    }
+        .await?;
+    info!("{name}: restored backup {id}");
+    Ok(())
 }
 
 /// Removes this server's backup data while it is locked against start and folder changes.
@@ -551,7 +719,12 @@ pub async fn get_schedule(State(app): State<Arc<App>>, UrlPath(name): UrlPath<St
     let schedules = tokio::task::spawn_blocking(read_schedules)
         .await
         .unwrap_or_default();
-    Json(schedules.get(&name).copied()).into_response()
+    let key = server_key(&name);
+    let schedule = schedules
+        .iter()
+        .find(|(server, _)| server_key(server) == key)
+        .map(|(_, schedule)| *schedule);
+    Json(schedule).into_response()
 }
 
 /// Sets a server's schedule; `null` turns scheduled backups off.
@@ -582,10 +755,12 @@ pub async fn put_schedule(
     let _store = STORE.write().await;
     let written = tokio::task::spawn_blocking(move || {
         let mut schedules = read_schedules();
-        match schedule {
-            Some(s) => schedules.insert(name, s),
-            None => schedules.remove(&name),
-        };
+        // Case aliases of one server folder on Windows collapse into this entry.
+        let key = server_key(&name);
+        schedules.retain(|server, _| server_key(server) != key);
+        if let Some(s) = schedule {
+            schedules.insert(name, s);
+        }
         write_schedules(&schedules)
     })
     .await;
@@ -605,8 +780,10 @@ pub async fn run_schedules(app: Arc<App>) {
         let schedules = tokio::task::spawn_blocking(read_schedules)
             .await
             .unwrap_or_default();
+        let mut seen = HashSet::new();
         for (name, schedule) in schedules {
-            if !app.servers.is_running(&name).await {
+            // A case alias written before schedules were normalized is the same folder.
+            if !seen.insert(server_key(&name)) || !app.servers.is_running(&name).await {
                 continue;
             }
             let server = name.clone();
@@ -624,7 +801,12 @@ pub async fn run_schedules(app: Arc<App>) {
             if !due {
                 continue;
             }
-            let taken = match back_up(&app, &name, true).await {
+            let (backup_app, backup_name) = (app.clone(), name.clone());
+            let taken = match owned_operation(async move {
+                back_up(&backup_app, &backup_name, true).await
+            })
+            .await
+            {
                 Ok(snapshot) => snapshot,
                 Err((_, message)) => {
                     warn!("{name}: scheduled backup failed: {message}");
@@ -644,5 +826,153 @@ pub async fn run_schedules(app: Arc<App>) {
                 Err(err) => warn!("{name}: retention: {err}"),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_dir() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "agent-backups-{}-{}",
+            std::process::id(),
+            TEMP_ID.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn concurrent_chunk_writers_publish_once() {
+        let dir = test_dir();
+        let path = dir.join("chunk.zst");
+        let data = vec![42; MAX_CHUNK];
+        let barrier = std::sync::Barrier::new(8);
+        let written: u64 = std::thread::scope(|scope| {
+            let writers: Vec<_> = (0..8)
+                .map(|_| {
+                    scope.spawn(|| {
+                        barrier.wait();
+                        store_chunk_at(&path, &data).unwrap()
+                    })
+                })
+                .collect();
+            writers.into_iter().map(|w| w.join().unwrap()).sum()
+        });
+        let compressed = std::fs::read(&path).unwrap();
+        assert_eq!(written, compressed.len() as u64);
+        assert_eq!(
+            zstd::bulk::decompress(&compressed, MAX_CHUNK).unwrap(),
+            data
+        );
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn empty_entry(path: &str) -> FileEntry {
+        FileEntry {
+            path: path.into(),
+            size: 0,
+            chunks: Vec::new(),
+        }
+    }
+
+    fn manifest(files: Vec<FileEntry>) -> Manifest {
+        Manifest {
+            created: 0,
+            files,
+            bytes: 0,
+            stored: 0,
+            scheduled: false,
+        }
+    }
+
+    #[test]
+    fn missing_later_chunk_leaves_live_files_unchanged() {
+        let dir = test_dir();
+        std::fs::write(dir.join("first"), b"original").unwrap();
+        std::fs::write(dir.join("obsolete"), b"keep on failure").unwrap();
+        let manifest = manifest(vec![
+            empty_entry("first"),
+            FileEntry {
+                path: "second".into(),
+                size: 1,
+                chunks: vec!["a".repeat(64)],
+            },
+        ]);
+        assert!(restore_from(&dir, &manifest, |hash| dir.join(hash)).is_err());
+        assert_eq!(std::fs::read(dir.join("first")).unwrap(), b"original");
+        assert_eq!(
+            std::fs::read(dir.join("obsolete")).unwrap(),
+            b"keep on failure"
+        );
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn restore_commit_failure_rolls_back_replacements_and_removals() {
+        let dir = test_dir();
+        std::fs::write(dir.join("first"), b"original").unwrap();
+        std::fs::write(dir.join("obsolete"), b"keep on failure").unwrap();
+        std::fs::create_dir(dir.join("blocked")).unwrap();
+        let manifest = manifest(vec![
+            empty_entry("first"),
+            empty_entry("new/file"),
+            empty_entry("blocked"),
+        ]);
+        assert!(restore_from(&dir, &manifest, |_| unreachable!()).is_err());
+        assert_eq!(std::fs::read(dir.join("first")).unwrap(), b"original");
+        assert_eq!(
+            std::fs::read(dir.join("obsolete")).unwrap(),
+            b"keep on failure"
+        );
+        assert!(!dir.join("new").exists());
+        assert!(dir.join("blocked").is_dir());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 3);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn successful_restore_replaces_and_removes_only_snapshot_files() {
+        let dir = test_dir();
+        std::fs::write(dir.join("first"), b"original").unwrap();
+        std::fs::write(dir.join("obsolete"), b"remove").unwrap();
+        std::fs::write(dir.join(".ignored"), b"keep").unwrap();
+        let manifest = manifest(vec![empty_entry("first"), empty_entry("new/file")]);
+        restore_from(&dir, &manifest, |_| unreachable!()).unwrap();
+        assert!(std::fs::read(dir.join("first")).unwrap().is_empty());
+        assert!(dir.join("new/file").is_file());
+        assert!(!dir.join("obsolete").exists());
+        assert_eq!(std::fs::read(dir.join(".ignored")).unwrap(), b"keep");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 3);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn cancelled_caller_does_not_release_operation_guards() {
+        let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+        let (resume_tx, resume_rx) = tokio::sync::oneshot::channel();
+        let (done_tx, done_rx) = tokio::sync::oneshot::channel();
+        let caller = tokio::spawn(owned_operation(async move {
+            let busy = Busy::claim("cancelled-backup-test")?;
+            let store = STORE.read().await;
+            started_tx.send(()).unwrap();
+            resume_rx.await.unwrap();
+            drop(store);
+            drop(busy);
+            done_tx.send(()).unwrap();
+            Ok(())
+        }));
+        started_rx.await.unwrap();
+        caller.abort();
+        assert!(caller.await.unwrap_err().is_cancelled());
+        assert!(Busy::claim("cancelled-backup-test").is_err());
+        assert!(STORE.try_write().is_err());
+        resume_tx.send(()).unwrap();
+        done_rx.await.unwrap();
+        assert!(Busy::claim("cancelled-backup-test").is_ok());
+        assert!(STORE.try_write().is_ok());
     }
 }

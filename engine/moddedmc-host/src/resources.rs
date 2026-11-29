@@ -34,7 +34,8 @@ fn valid_path(path: &str) -> bool {
 }
 
 fn valid_namespace(namespace: &str) -> bool {
-    !namespace.is_empty()
+    // "." and ".." would join as path components and leave the data directory.
+    !matches!(namespace, "" | "." | "..")
         && namespace
             .bytes()
             .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'-' | b'.'))
@@ -249,7 +250,24 @@ pub static RESOURCES: abi::ResourcesV1 = abi::ResourcesV1 {
     list,
     read,
     generation,
+    disable_structure_set,
 };
+
+unsafe extern "C" fn disable_structure_set(reg: abi::Reg, id: Str) -> i32 {
+    // SAFETY: the caller borrows the identifier for this registration call.
+    let id = unsafe { id.str() };
+    if !id
+        .split_once(':')
+        .is_some_and(|(ns, path)| valid_namespace(ns) && valid_path(path))
+    {
+        return abi::code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration passes the current live staging handle.
+    unsafe { crate::native::staging(reg) }
+        .disabled_structure_sets
+        .push(id.to_owned());
+    abi::code::OK
+}
 
 #[cfg(test)]
 mod tests {
@@ -292,5 +310,13 @@ mod tests {
             Some(slab)
         );
         Ok(())
+    }
+
+    #[test]
+    fn ids_cannot_leave_the_data_directory() {
+        assert!(super::valid_namespace("create.extra"));
+        for namespace in ["", ".", ".."] {
+            assert!(!super::valid_namespace(namespace), "{namespace:?}");
+        }
     }
 }

@@ -11,6 +11,7 @@
 #   expect <regex>           fail unless a log line since the previous expect/start matches
 #   expect-all <regex> && <regex>  require each pattern in the same log window, in any order
 #   await [seconds] <regex>  wait for acknowledgement; default 5s when no timeout supplied
+#   await-cmd <seconds> <regex> && <query>  retry a read-only console query until acknowledged
 #   reject <regex>           fail if any log line since the previous expect/start matches
 #   stop                     send stop and wait for exit
 #   botstart <name>          join with moddedmc-bot (its output goes into the log)
@@ -30,10 +31,19 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$RunDir = Join-Path $root $RunDir
+$RunDir = [IO.Path]::GetFullPath((Join-Path $root $RunDir))
+# The run folder is wiped (-Fresh) and removed on success, so it must stay inside run\.
+$runRoot = [IO.Path]::GetFullPath((Join-Path $root 'run')).TrimEnd('\') + '\'
+if (-not $RunDir.StartsWith($runRoot, [StringComparison]::OrdinalIgnoreCase)) { throw "RunDir must be a folder under $runRoot" }
 if ($Fresh -and (Test-Path $RunDir)) { Get-ChildItem $RunDir | Remove-Item -Recurse -Force }
 New-Item -ItemType Directory -Force (Join-Path $RunDir 'mods') | Out-Null
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
+# A worktree's cache/ has no release jars, so point the host at the main checkout's (#59).
+if (-not $env:MODDEDMC_ASSET_JARS) {
+    $mainCache = Join-Path (Split-Path (git -C $root rev-parse --path-format=absolute --git-common-dir) -Parent) 'cache'
+    $jars = @(Get-ChildItem $mainCache -Filter '*.jar' -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
+    if ($jars) { $env:MODDEDMC_ASSET_JARS = $jars -join [IO.Path]::PathSeparator }
+}
 
 $script:log = [Collections.Concurrent.ConcurrentQueue[string]]::new()
 $script:all = [Collections.Generic.List[string]]::new()
@@ -47,8 +57,12 @@ function Get-NewLines {
     $script:all.GetRange($script:cursor, $script:all.Count - $script:cursor)
 }
 
+function Resolve-RepoPath([string]$Path) {
+    if ([IO.Path]::IsPathRooted($Path)) { $Path } else { Join-Path $root $Path }
+}
+
 function Start-Server {
-    $psi = [Diagnostics.ProcessStartInfo]::new((Join-Path $root $Exe), $ExeArgs)
+    $psi = [Diagnostics.ProcessStartInfo]::new((Resolve-RepoPath $Exe), $ExeArgs)
     $psi.WorkingDirectory = $RunDir
     $psi.UseShellExecute = $false
     $psi.RedirectStandardInput = $true
@@ -59,10 +73,13 @@ function Start-Server {
     $handler = { if ($EventArgs.Data) { $Event.MessageData.Enqueue($EventArgs.Data) } }
     Register-ObjectEvent $script:p OutputDataReceived -Action $handler -MessageData $script:log | Out-Null
     Register-ObjectEvent $script:p ErrorDataReceived -Action $handler -MessageData $script:log | Out-Null
-    $script:p.Start() | Out-Null
-    $script:p.BeginOutputReadLine(); $script:p.BeginErrorReadLine()
+    # Lines left from a previous server must not count as this one being ready.
+    Get-NewLines | Out-Null
     # Expectations after a start search from its first line: mods may register before "Started server".
     $first = $script:all.Count
+    $script:cursor = $first
+    $script:p.Start() | Out-Null
+    $script:p.BeginOutputReadLine(); $script:p.BeginErrorReadLine()
     $deadline = (Get-Date).AddSeconds(600)  # a new .jar in mods/ is converted on the first start
     while ((Get-Date) -lt $deadline -and -not $script:p.HasExited) {
         Start-Sleep -Milliseconds 100
@@ -79,7 +96,19 @@ function Start-Server {
 # Offline mode without encryption/compression lets moddedmc-bot join; telemetry stays off.
 $config = Join-Path $RunDir 'pumpkin.toml'
 if (-not (Test-Path $config)) {
-    $seedSetting = if ($PSBoundParameters.ContainsKey('Seed')) { "seed = `"$Seed`"`n" } else { '' }
+    # Coordinate-based scenarios document their required seed in the header.
+    # Preserve an explicit override, but use the fixture seed when omitted.
+    $hasSeed = $PSBoundParameters.ContainsKey('Seed')
+    if (-not $hasSeed) {
+        foreach ($header in Get-Content $Scenario) {
+            if ($header -match '^\s*#.*\s-Seed\s+(-?\d+)\b') {
+                $Seed = [long]$Matches[1]
+                $hasSeed = $true
+                break
+            }
+        }
+    }
+    $seedSetting = if ($hasSeed) { "seed = `"$Seed`"`n" } else { '' }
     [IO.File]::WriteAllText($config, @"
 ${seedSetting}[telemetry]
 enabled = false
@@ -100,118 +129,140 @@ enabled = false
 [plugins]
 allowed_permissions = ["fs.read.data", "fs.write.data"]
 "@)
+} else {
+    # A kept run directory may come from a run on another port, and the bot dials -Port.
+    $text = [IO.File]::ReadAllText($config)
+    $java = [regex]::new('(?ms)(^\[networking\.java\][ \t\r]*$.*?^address\s*=\s*")[^"]*(")')
+    if (-not $java.IsMatch($text)) { throw "$config has no [networking.java] address" }
+    [IO.File]::WriteAllText($config, $java.Replace($text, "`${1}127.0.0.1:$Port`${2}", 1))
 }
 $script:bot = $null
 $bots = @{}
 
-foreach ($raw in Get-Content $Scenario) {
-    $line = $raw.Trim()
-    if (-not $line -or $line.StartsWith('#')) { continue }
-    $verb, $arg = $line -split '\s+', 2
-    Write-Host "> $line"
-    switch ($verb) {
-        'mods' { foreach ($m in $arg -split '\s+') { Copy-Item (Join-Path $root $m) (Join-Path $RunDir 'mods') -Force } }
-        'datapack' {
-            $source, $name = $arg -split '\s+', 2
-            if (-not $source -or $name -notmatch '^[a-zA-Z0-9_.-]+$') { throw 'datapack requires a fixture path and simple destination name' }
-            $sourcePath = Join-Path $root $source
-            if (-not (Test-Path -LiteralPath $sourcePath -PathType Container)) { throw "datapack fixture not found: $source" }
-            $destinationRoot = Join-Path $RunDir 'world\datapacks'
-            New-Item -ItemType Directory -Force $destinationRoot | Out-Null
-            $destination = Join-Path $destinationRoot $name
-            if (Test-Path -LiteralPath $destination) { throw "datapack destination already exists: $destination" }
-            Copy-Item -LiteralPath $sourcePath -Destination $destination -Recurse
-        }
-        'start' { Start-Server }
-        'cmd' { $script:p.StandardInput.WriteLine($arg) }
-        'botstart' {
-            if ($bots.ContainsKey($arg) -and -not $bots[$arg].HasExited) {
-                throw "bot $arg is already running"
+# Cleanup and the log also run when a step throws, so a failed run leaves no processes behind.
+try {
+    foreach ($raw in Get-Content $Scenario) {
+        $line = $raw.Trim()
+        if (-not $line -or $line.StartsWith('#')) { continue }
+        $verb, $arg = $line -split '\s+', 2
+        Write-Host "> $line"
+        switch ($verb) {
+            'mods' { foreach ($m in $arg -split '\s+') { Copy-Item (Join-Path $root $m) (Join-Path $RunDir 'mods') -Force } }
+            'datapack' {
+                $source, $name = $arg -split '\s+', 2
+                if (-not $source -or $name -notmatch '^[a-zA-Z0-9_.-]+$') { throw 'datapack requires a fixture path and simple destination name' }
+                $sourcePath = Join-Path $root $source
+                if (-not (Test-Path -LiteralPath $sourcePath -PathType Container)) { throw "datapack fixture not found: $source" }
+                $destinationRoot = Join-Path $RunDir 'world\datapacks'
+                New-Item -ItemType Directory -Force $destinationRoot | Out-Null
+                $destination = Join-Path $destinationRoot $name
+                if (Test-Path -LiteralPath $destination) { throw "datapack destination already exists: $destination" }
+                Copy-Item -LiteralPath $sourcePath -Destination $destination -Recurse
             }
-            $psi = [Diagnostics.ProcessStartInfo]::new((Join-Path $root $BotExe), "127.0.0.1:${Port} $arg")
-            $psi.UseShellExecute = $false
-            $psi.RedirectStandardInput = $true
-            $psi.RedirectStandardOutput = $true
-            $psi.RedirectStandardError = $true
-            $script:bot = [Diagnostics.Process]::new()
-            $script:bot.StartInfo = $psi
-            $handler = { if ($EventArgs.Data) { $Event.MessageData.Enqueue($EventArgs.Data) } }
-            Register-ObjectEvent $script:bot OutputDataReceived -Action $handler -MessageData $script:log | Out-Null
-            Register-ObjectEvent $script:bot ErrorDataReceived -Action $handler -MessageData $script:log | Out-Null
-            $script:bot.Start() | Out-Null
-            $script:bot.BeginOutputReadLine(); $script:bot.BeginErrorReadLine()
-            $bots[$arg] = $script:bot
-        }
-        'botselect' {
-            if (-not $bots.ContainsKey($arg)) { throw "unknown bot: $arg" }
-            $script:bot = $bots[$arg]
-        }
-        'bot' { $script:bot.StandardInput.WriteLine($arg) }
-        'measure' {
-            $secs = [double]$arg
-            $script:p.Refresh(); $cpu0 = $script:p.TotalProcessorTime
-            Start-Sleep -Milliseconds ([int]($secs * 1000))
-            $script:p.Refresh()
-            $cpu = 100 * ($script:p.TotalProcessorTime - $cpu0).TotalSeconds / $secs / [Environment]::ProcessorCount
-            $line = 'measure rss_mb={0:N1} private_mb={1:N1} cpu_pct={2:N2} window_s={3} cores={4}' -f ($script:p.WorkingSet64 / 1MB), ($script:p.PrivateMemorySize64 / 1MB), $cpu, $secs, [Environment]::ProcessorCount
-            $script:log.Enqueue($line)
-            Write-Host "  $line"
-        }
-        'wait' { Start-Sleep -Milliseconds ([int]([double]$arg * 1000)) }
-        { $_ -in 'expect', 'expect-all', 'await' } {
-            if ($_ -eq 'await') {
-                $seconds = 5
-                if ($arg -match '^([0-9]+(?:\.[0-9]+)?)\s+(.+)$') {
-                    $seconds = [double]$Matches[1]
-                    $arg = $Matches[2]
+            'start' { Start-Server }
+            'cmd' { $script:p.StandardInput.WriteLine($arg) }
+            'botstart' {
+                if ($bots.ContainsKey($arg) -and -not $bots[$arg].HasExited) {
+                    throw "bot $arg is already running"
                 }
-                $deadline = [Diagnostics.Stopwatch]::StartNew()
-                do {
-                    $new = @(Get-NewLines)
-                    if ($new -match $arg) { break }
-                    $script:p.Refresh()
-                    if ($script:p.HasExited) { break }
-                    Start-Sleep -Milliseconds 25
-                } while ($deadline.Elapsed.TotalSeconds -lt [double]$seconds)
-            } else {
-                $new = @(Get-NewLines)
+                $psi = [Diagnostics.ProcessStartInfo]::new((Resolve-RepoPath $BotExe), "127.0.0.1:${Port} $arg")
+                $psi.UseShellExecute = $false
+                $psi.RedirectStandardInput = $true
+                $psi.RedirectStandardOutput = $true
+                $psi.RedirectStandardError = $true
+                $script:bot = [Diagnostics.Process]::new()
+                $script:bot.StartInfo = $psi
+                $handler = { if ($EventArgs.Data) { $Event.MessageData.Enqueue($EventArgs.Data) } }
+                Register-ObjectEvent $script:bot OutputDataReceived -Action $handler -MessageData $script:log | Out-Null
+                Register-ObjectEvent $script:bot ErrorDataReceived -Action $handler -MessageData $script:log | Out-Null
+                $script:bot.Start() | Out-Null
+                $script:bot.BeginOutputReadLine(); $script:bot.BeginErrorReadLine()
+                $bots[$arg] = $script:bot
             }
-            $patterns = if ($_ -eq 'expect-all') { $arg -split ' && ' } else { $arg }
-            $consumed = 0
-            foreach ($pattern in $patterns) {
-                $i = 0
-                while ($i -lt $new.Count -and $new[$i] -notmatch $pattern) { $i++ }
-                if ($i -lt $new.Count) {
-                    Write-Host "  ok: $($new[$i])" -ForegroundColor Green
-                    $consumed = [Math]::Max($consumed, $i + 1)
+            'botselect' {
+                if (-not $bots.ContainsKey($arg)) { throw "unknown bot: $arg" }
+                $script:bot = $bots[$arg]
+            }
+            'bot' { $script:bot.StandardInput.WriteLine($arg) }
+            'measure' {
+                $secs = [double]$arg
+                $script:p.Refresh(); $cpu0 = $script:p.TotalProcessorTime
+                Start-Sleep -Milliseconds ([int]($secs * 1000))
+                $script:p.Refresh()
+                $cpu = 100 * ($script:p.TotalProcessorTime - $cpu0).TotalSeconds / $secs / [Environment]::ProcessorCount
+                $line = 'measure rss_mb={0:N1} private_mb={1:N1} cpu_pct={2:N2} window_s={3} cores={4}' -f ($script:p.WorkingSet64 / 1MB), ($script:p.PrivateMemorySize64 / 1MB), $cpu, $secs, [Environment]::ProcessorCount
+                $script:log.Enqueue($line)
+                Write-Host "  $line"
+            }
+            'wait' { Start-Sleep -Milliseconds ([int]([double]$arg * 1000)) }
+            { $_ -in 'expect', 'expect-all', 'await', 'await-cmd' } {
+                if ($_ -in 'await', 'await-cmd') {
+                    $seconds = 5
+                    if ($arg -match '^([0-9]+(?:\.[0-9]+)?)\s+(.+)$') {
+                        $seconds = [double]$Matches[1]
+                        $arg = $Matches[2]
+                    }
+                    $probe = $null
+                    if ($_ -eq 'await-cmd') {
+                        $parts = $arg -split ' && ', 2
+                        if ($parts.Count -ne 2) { throw 'await-cmd requires a pattern and query separated by &&' }
+                        $arg, $probe = $parts
+                    }
+                    $deadline = [Diagnostics.Stopwatch]::StartNew()
+                    $nextProbe = 0
+                    do {
+                        if ($probe -and $deadline.ElapsedMilliseconds -ge $nextProbe) {
+                            $script:p.StandardInput.WriteLine($probe)
+                            $nextProbe = $deadline.ElapsedMilliseconds + 250
+                        }
+                        $new = @(Get-NewLines)
+                        if ($new -match $arg) { break }
+                        $script:p.Refresh()
+                        if ($script:p.HasExited) { break }
+                        Start-Sleep -Milliseconds 25
+                    } while ($deadline.Elapsed.TotalSeconds -lt [double]$seconds)
                 } else {
-                    Write-Host "  FAIL: no line matches /$pattern/" -ForegroundColor Red
-                    $failures++
+                    $new = @(Get-NewLines)
                 }
+                $patterns = if ($_ -eq 'expect-all') { $arg -split ' && ' } else { $arg }
+                $consumed = 0
+                foreach ($pattern in $patterns) {
+                    $i = 0
+                    while ($i -lt $new.Count -and $new[$i] -notmatch $pattern) { $i++ }
+                    if ($i -lt $new.Count) {
+                        Write-Host "  ok: $($new[$i])" -ForegroundColor Green
+                        $consumed = [Math]::Max($consumed, $i + 1)
+                    } else {
+                        Write-Host "  FAIL: no line matches /$pattern/" -ForegroundColor Red
+                        $failures++
+                    }
+                }
+                # Keep later log lines for the next check.
+                $script:cursor += $consumed
             }
-            # Keep later log lines for the next check.
-            $script:cursor += $consumed
+            'reject' {
+                $hits = @(Get-NewLines | Where-Object { $_ -match $arg })
+                if ($hits) { Write-Host "  FAIL: $($hits[0])" -ForegroundColor Red; $failures++ }
+                else { Write-Host "  ok: none" -ForegroundColor Green }
+            }
+            'stop' {
+                $script:p.StandardInput.WriteLine('stop')
+                if (-not $script:p.WaitForExit(60000)) { $script:p.Kill(); Write-Host '  FAIL: did not stop' -ForegroundColor Red; $failures++ }
+                elseif ($script:p.ExitCode -ne 0) { Write-Host "  FAIL: server exited with $($script:p.ExitCode)" -ForegroundColor Red; $failures++ }
+                Start-Sleep -Milliseconds 300
+                Get-NewLines | Out-Null
+            }
+            default { throw "unknown scenario verb: $verb" }
         }
-        'reject' {
-            $hits = @(Get-NewLines | Where-Object { $_ -match $arg })
-            if ($hits) { Write-Host "  FAIL: $($hits[0])" -ForegroundColor Red; $failures++ }
-            else { Write-Host "  ok: none" -ForegroundColor Green }
-        }
-        'stop' {
-            $script:p.StandardInput.WriteLine('stop')
-            if (-not $script:p.WaitForExit(60000)) { $script:p.Kill(); Write-Host '  FAIL: did not stop' -ForegroundColor Red; $failures++ }
-            Start-Sleep -Milliseconds 300
-            Get-NewLines | Out-Null
-        }
-        default { throw "unknown scenario verb: $verb" }
     }
+} finally {
+    foreach ($bot in $bots.Values) {
+        if (-not $bot.HasExited) { $bot.Kill() }
+    }
+    if ($script:p -and -not $script:p.HasExited) { $script:p.Kill() }
+    Get-NewLines | Out-Null
+    $script:all | Set-Content -Encoding utf8 (Join-Path $RunDir 'scenario.log')
 }
-foreach ($bot in $bots.Values) {
-    if (-not $bot.HasExited) { $bot.Kill() }
-}
-if ($script:p -and -not $script:p.HasExited) { $script:p.Kill() }
-Get-NewLines | Out-Null
-$script:all | Set-Content -Encoding utf8 (Join-Path $RunDir 'scenario.log')
 if ($failures) { Write-Host "$failures check(s) failed; log: $RunDir\scenario.log" -ForegroundColor Red; exit 1 }
 if ($Keep) { Write-Host "all checks passed; log: $RunDir\scenario.log" -ForegroundColor Green; exit 0 }
 Remove-Item -Recurse -Force $RunDir

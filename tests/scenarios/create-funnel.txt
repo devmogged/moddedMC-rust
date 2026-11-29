@@ -1,12 +1,15 @@
 # Andesite funnels use sided storage and check that the belt can accept each transfer.
+# -Seed 20261126
 mods target\mods\create.mmc
 start
 expect registered content block create:andesite_belt_funnel
 botstart tester
 wait 3
 expect \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
 cmd tp tester 2121.5 101 2112.5 0 0
-wait 2
+await-cmd 30 ^Test passed && execute if loaded 2116 99 2109 if loaded 2127 105 2118
 cmd fill 2116 99 2109 2127 99 2118 minecraft:stone
 cmd fill 2116 100 2109 2127 105 2118 minecraft:air
 cmd gamemode survival tester
@@ -17,9 +20,10 @@ cmd setblock 2120 100 2114 create:shaft[axis=x,waterlogged=false]
 cmd item replace entity tester hotbar.0 with create:belt_connector
 wait 0.5
 bot use 2120 100 2110
-wait 0.5
+cmd tick sprint 10t
+await 8 \[bot\].*commands.tick.sprint.report
 bot use 2120 100 2114
-wait 1
+await-cmd 10 create:belt\[.* at 2120 100 2112 Speed=16 && kinetics 2120 100 2112
 
 cmd setblock 2119 101 2111 minecraft:chest
 cmd setblock 2121 101 2113 minecraft:barrel

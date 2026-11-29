@@ -1,0 +1,51 @@
+# Exact solar generation and persisted plate state; requires native plate registration and #139.
+mods target\mods\create.mmc target\mods\create-new-age.mmc
+start
+expect registered content block create_new_age:basic_solar_heating_plate
+expect registered content block create_new_age:advanced_solar_heating_plate
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2480.5 112 2480.5
+wait 3
+cmd gamerule doDaylightCycle false
+cmd gamerule doWeatherCycle false
+cmd weather clear
+cmd time set noon
+cmd fill 2478 100 2478 2490 200 2483 minecraft:air
+cmd fill 2478 201 2478 2490 319 2483 minecraft:air
+cmd fill 2478 99 2478 2490 99 2483 minecraft:stone
+cmd setblock 2480 100 2480 create_new_age:basic_solar_heating_plate
+cmd setblock 2483 100 2480 create_new_age:advanced_solar_heating_plate
+wait 3
+cmd data get block 2480 100 2480 last
+wait 0.5
+expect block data: 20(?:\.0)?f$
+cmd data get block 2483 100 2480 last
+wait 0.5
+expect block data: 60(?:\.0)?f$
+cmd time set midnight
+wait 3
+cmd data get block 2480 100 2480 last
+wait 0.5
+expect block data: 0(?:\.0)?f$
+cmd data get block 2483 100 2480 last
+wait 0.5
+expect block data: 0(?:\.0)?f$
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 2480.5 112 2480.5
+wait 3
+cmd data get block 2480 100 2480 heat
+wait 0.5
+expect block data: [1-9][0-9]*(?:\.[0-9]+)?f$
+cmd data get block 2483 100 2480 heat
+wait 0.5
+expect block data: [1-9][0-9]*(?:\.[0-9]+)?f$
+reject (?i)panicked|trapped|failed to register
+bot quit
+stop

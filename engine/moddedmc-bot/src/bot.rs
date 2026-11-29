@@ -1,6 +1,14 @@
 //! Join flow copied from Pumpkin `tools/pumpkin-tester/src/bot.rs` (GPL-3.0) at the pinned commit.
 
-use std::time::Duration;
+use std::{
+    pin::Pin,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering::Relaxed},
+    },
+    task::{Context, Poll},
+    time::Duration,
+};
 
 use bytes::Bytes;
 use pumpkin_core::net::java::{JavaReadHalf, JavaWriteHalf};
@@ -11,7 +19,8 @@ use pumpkin_protocol::{
     java::{
         client::{
             config::{
-                CConfigAddResourcePack, CConfigPing, CFinishConfig, CKnownPacks, CPluginMessage,
+                CConfigAddResourcePack, CConfigDisconnect, CConfigPing, CFinishConfig, CKnownPacks,
+                CPluginMessage,
             },
             login::CLoginSuccess,
             play::{CLogin, CPlayerPosition},
@@ -32,13 +41,35 @@ use pumpkin_protocol::{
     ser::{NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt},
 };
 use tokio::{
-    io::{AsyncWrite, BufReader, BufWriter},
+    io::{AsyncRead, AsyncWrite, BufReader, BufWriter, ReadBuf},
     net::TcpStream,
     time::timeout,
 };
 use uuid::Uuid;
 
 pub const PACKET_TIMEOUT: Duration = Duration::from_secs(60);
+const COMPANION_CHANNEL: &str = "moddedmc:negotiate";
+
+struct CountedRead {
+    inner: JavaReadHalf,
+    bytes: Arc<AtomicU64>,
+}
+
+impl AsyncRead for CountedRead {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        output: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        let before = output.filled().len();
+        let result = Pin::new(&mut self.inner).poll_read(cx, output);
+        if matches!(result, Poll::Ready(Ok(()))) {
+            self.bytes
+                .fetch_add((output.filled().len() - before) as u64, Relaxed);
+        }
+        result
+    }
+}
 
 pub struct HeadlessBot {
     pub name: String,
@@ -47,6 +78,7 @@ pub struct HeadlessBot {
     pub player: crate::movement::Player,
     pub capture: Option<crate::capture::Capture>,
     pub actions: crate::actions::State,
+    pub bytes_received: Option<Arc<AtomicU64>>,
 }
 
 impl HeadlessBot {
@@ -95,6 +127,15 @@ impl HeadlessBot {
         port: u16,
         name: &str,
     ) -> Result<Self, String> {
+        let mut read_half = read_half;
+        let bytes_received =
+            std::env::var_os("MODDEDMC_BOT_BENCH").map(|_| Arc::new(AtomicU64::new(0)));
+        if let Some(counter) = &bytes_received {
+            read_half = Box::new(CountedRead {
+                inner: read_half,
+                bytes: counter.clone(),
+            });
+        }
         let mut bot = Self {
             name: name.to_string(),
             reader: TCPNetworkDecoder::new(BufReader::new(read_half)),
@@ -102,6 +143,7 @@ impl HeadlessBot {
             player: crate::movement::Player::default(),
             capture: crate::capture::Capture::start(name),
             actions: crate::actions::State::default(),
+            bytes_received,
         };
 
         // 1. Handshake -> Login
@@ -178,16 +220,28 @@ impl HeadlessBot {
         let finish_config_id = CFinishConfig::to_id(CURRENT_MC_VERSION);
         let pack_id = CConfigAddResourcePack::to_id(CURRENT_MC_VERSION);
         let config_ping_id = CConfigPing::to_id(CURRENT_MC_VERSION);
-        let companion_version = std::env::var("MODDEDMC_BOT_COMPANION")
+        let companion_override = std::env::var("MODDEDMC_BOT_COMPANION")
             .ok()
             .and_then(|value| value.parse::<u16>().ok());
+        // Default to the companion, but allow protocol probes and vanilla-client tests.
+        let companion_version = companion_override.unwrap_or(1);
+        let mut challenged = false;
         let mut received_answer = false;
         loop {
             let pkt = self.next_packet().await?;
-            if pkt.id == CPluginMessage::to_id(CURRENT_MC_VERSION)
-                && let Some(version) = companion_version
+            if pkt.id == CConfigDisconnect::to_id(CURRENT_MC_VERSION) {
+                let reason = (&pkt.payload[..])
+                    .get_component_borrowed(&CURRENT_MC_VERSION)
+                    .map_err(|error| error.to_string())?;
+                return Err(format!("Configuration disconnected: {}", reason.get_text()));
+            } else if pkt.id == CPluginMessage::to_id(CURRENT_MC_VERSION) && companion_version != 0
             {
-                received_answer |= self.companion_message(&pkt.payload, version).await?;
+                let mut data = &pkt.payload[..];
+                if data.get_str_borrowed().map_err(|error| error.to_string())? == COMPANION_CHANNEL
+                {
+                    challenged = true;
+                    received_answer |= self.companion_message(data, companion_version).await?;
+                }
             } else if pkt.id == pack_id {
                 let uuid = download_pack(&pkt.payload, host).await?;
                 self.send_packet(&SConfigResourcePack {
@@ -209,7 +263,9 @@ impl HeadlessBot {
                 })
                 .await?;
             } else if pkt.id == finish_config_id {
-                if companion_version.is_some() && !received_answer {
+                if (challenged || companion_override.is_some_and(|version| version != 0))
+                    && !received_answer
+                {
                     return Err("No companion configuration answer".into());
                 }
                 return self.send_packet(&SAcknowledgeFinishConfig).await;
@@ -221,16 +277,12 @@ impl HeadlessBot {
         clippy::print_stdout,
         reason = "the bot reports configuration evidence to stdout"
     )]
-    async fn companion_message(&mut self, mut data: &[u8], version: u16) -> Result<bool, String> {
-        const CHANNEL: &str = "moddedmc:negotiate";
-        if data.get_str_borrowed().map_err(|error| error.to_string())? != CHANNEL {
-            return Ok(false);
-        }
+    async fn companion_message(&mut self, data: &[u8], version: u16) -> Result<bool, String> {
         if data.is_empty() {
             let mut hello = version.to_be_bytes().to_vec();
             hello.extend_from_slice(&1u32.to_be_bytes());
             self.send_packet(&SPluginMessage {
-                channel: CHANNEL,
+                channel: COMPANION_CHANNEL,
                 data: &hello,
             })
             .await?;

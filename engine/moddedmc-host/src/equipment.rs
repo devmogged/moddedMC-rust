@@ -9,11 +9,12 @@ use moddedmc_api::abi::{self, Reg, Str, code};
 use pumpkin_core::{
     entity::{EntityBase, player::Player},
     plugin::{
-        BoxFuture, Cancellable, EventHandler, api::events::entity::entity_damage::EntityDamageEvent,
+        BoxFuture, Cancellable, EventRwHandler,
+        api::events::entity::entity_damage::EntityDamageEvent,
     },
     server::Server,
 };
-use pumpkin_data::data_component_impl::{EquipmentSlot, IDSetContent};
+use pumpkin_data::data_component_impl::EquipmentSlot;
 
 use crate::{lock, native};
 
@@ -22,18 +23,21 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     on_worn_hurt,
     on_weapon_hit,
     worn_armor,
+    on_successful_weapon_hit,
 };
 
 #[derive(Clone, Copy)]
 pub enum Hook {
     Worn(abi::WornHurtFn),
     Weapon(abi::WeaponHitFn),
+    SuccessfulWeapon(abi::SuccessfulWeaponHitFn),
 }
 
 #[derive(Default)]
 struct Hooks {
     worn: HashMap<String, abi::WornHurtFn>,
     weapon: HashMap<String, abi::WeaponHitFn>,
+    successful_weapon: HashMap<String, abi::SuccessfulWeaponHitFn>,
 }
 
 static HOOKS: Mutex<Option<Hooks>> = Mutex::new(None);
@@ -49,7 +53,9 @@ unsafe fn stage(reg: Reg, item: Str, hook: Hook) -> i32 {
         id == item
             && matches!(
                 (staged, hook),
-                (Hook::Worn(_), Hook::Worn(_)) | (Hook::Weapon(_), Hook::Weapon(_))
+                (Hook::Worn(_), Hook::Worn(_))
+                    | (Hook::Weapon(_), Hook::Weapon(_))
+                    | (Hook::SuccessfulWeapon(_), Hook::SuccessfulWeapon(_))
             )
     });
     if duplicate {
@@ -69,6 +75,15 @@ unsafe extern "C" fn on_weapon_hit(reg: Reg, item: Str, callback: abi::WeaponHit
     unsafe { stage(reg, item, Hook::Weapon(callback)) }
 }
 
+unsafe extern "C" fn on_successful_weapon_hit(
+    reg: Reg,
+    item: Str,
+    callback: abi::SuccessfulWeaponHitFn,
+) -> i32 {
+    // SAFETY: forwarded from the caller.
+    unsafe { stage(reg, item, Hook::SuccessfulWeapon(callback)) }
+}
+
 /// Commit a mod's staged hooks after its registration succeeded.
 pub fn register(staged: Vec<(String, Hook)>) {
     if staged.is_empty() {
@@ -80,6 +95,9 @@ pub fn register(staged: Vec<(String, Hook)>) {
         match hook {
             Hook::Worn(callback) => hooks.worn.insert(item, callback).is_some(),
             Hook::Weapon(callback) => hooks.weapon.insert(item, callback).is_some(),
+            Hook::SuccessfulWeapon(callback) => {
+                hooks.successful_weapon.insert(item, callback).is_some()
+            }
         };
     }
 }
@@ -110,6 +128,27 @@ pub fn weapon_hit(item: &str, attacker: &Player, target: &dyn EntityBase, damage
         adjusted
     } else {
         damage
+    }
+}
+
+pub fn successful_weapon_hit(item: &str, attacker: &Player, target: &dyn EntityBase, damage: f32) {
+    let Some(callback) = lock(&HOOKS)
+        .as_ref()
+        .and_then(|hooks| hooks.successful_weapon.get(item).copied())
+    else {
+        return;
+    };
+    let world = attacker.living_entity.entity.world.load_full();
+    let attacker: &dyn EntityBase = attacker;
+    // SAFETY: world, entities and item live through this synchronous callback.
+    unsafe {
+        callback(
+            ptr::from_ref(world.as_ref()).cast(),
+            Str::new(item.as_bytes()),
+            ptr::from_ref(&attacker).cast(),
+            ptr::from_ref(&target).cast(),
+            damage,
+        );
     }
 }
 
@@ -152,8 +191,8 @@ unsafe extern "C" fn worn_armor(raw: abi::EntityRef, out: abi::Sink) -> bool {
 /// Lets each distinct worn content item with a hurt hook change or cancel a player's damage.
 pub struct WornHurtHandler;
 
-impl EventHandler<EntityDamageEvent> for WornHurtHandler {
-    fn handle_blocking<'a>(
+impl EventRwHandler<EntityDamageEvent> for WornHurtHandler {
+    fn handle<'a>(
         &'a self,
         server: &'a Arc<Server>,
         event: &'a mut EntityDamageEvent,
@@ -191,13 +230,13 @@ impl EventHandler<EntityDamageEvent> for WornHurtHandler {
             }
             let ids = [0, 1, 2, 3].map(|slot| Str::new(armor[slot].as_bytes()));
             // `registry_key` is the death message id (`inFire`); this is `minecraft:in_fire`.
-            let name = IDSetContent::to_string(&event.damage_type);
+            let name = crate::mob_ai::damage_type_name(server, &event.damage_type);
             let world = player.living_entity.entity.world.load_full();
             let fall = player.living_entity.fall_distance.load();
             let base: &dyn EntityBase = player.as_ref();
             for (item, callback) in worn {
                 // SAFETY: the world, player and ids outlive this synchronous callback.
-                let amount = unsafe {
+                let amount = crate::mob_ai::with_damage_source(event, || unsafe {
                     callback(
                         ptr::from_ref(world.as_ref()).cast(),
                         Str::new(item.as_bytes()),
@@ -207,7 +246,7 @@ impl EventHandler<EntityDamageEvent> for WornHurtHandler {
                         event.damage,
                         fall,
                     )
-                };
+                });
                 if amount < 0.0 {
                     event.set_cancelled(true);
                     return;

@@ -1,0 +1,81 @@
+# A genuine Create shaft drives a New Age coil; a brush sends FE through a wire.
+mods target\mods\create.mmc target\mods\create-new-age.mmc
+start
+expect registered content block create_new_age:carbon_brushes \(6 states\)
+expect registered content block create_new_age:generator_coil \(3 states\)
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2410.5 102 2408.5
+wait 2
+cmd fill 2405 99 2405 2420 99 2415 minecraft:stone
+cmd fill 2405 100 2405 2420 107 2415 minecraft:air
+cmd setblock 2408 100 2410 create:creative_motor[facing=east]
+cmd setblock 2409 100 2410 create_new_age:generator_coil[axis=x]
+cmd setblock 2410 100 2410 create_new_age:carbon_brushes[facing=east]
+cmd setblock 2410 101 2410 create_new_age:electrical_connector
+cmd setblock 2414 100 2410 create_new_age:street_light
+wait 1
+cmd kinetics 2408 100 2410 64
+wait 2
+cmd data get block 2410 100 2410 lastOutput
+wait 0.5
+expect block data: 0$
+cmd setblock 2409 102 2410 create_new_age:netherite_magnet
+cmd item replace entity tester hotbar.0 with create_new_age:copper_wire 1
+wait 0.5
+bot hotbar 0
+bot use 2410 101 2410 up
+wait 0.5
+cmd tp tester 2413.5 102 2408.5
+wait 0.5
+bot use 2414 100 2410 up
+wait 6
+cmd data get block 2410 100 2410 lastOutput
+wait 0.5
+expect block data: 45$
+cmd data get block 2414 100 2410 energy
+wait 0.5
+expect block data: [1-9][0-9]*L$
+cmd data get block 2410 101 2410 connections[0].wire
+wait 0.5
+expect block data: "COPPER"
+cmd setblock 2409 100 2412 minecraft:respawn_anchor
+wait 4
+cmd data get block 2410 100 2410 lastOutput
+wait 0.5
+expect block data: 52$
+cmd save-all flush
+stop
+start
+botstart tester
+wait 4
+cmd data get block 2410 100 2410 lastOutput
+wait 0.5
+expect block data: 52$
+cmd data get block 2414 100 2410 energy
+wait 0.5
+expect block data: [1-9][0-9]*L$
+cmd kinetics 2408 100 2410 0
+wait 2
+cmd data get block 2410 100 2410 lastOutput
+wait 0.5
+expect block data: 0$
+cmd data merge block 2414 100 2410 {ScrollValue:0}
+wait 1
+cmd setblock 2410 101 2410 minecraft:air
+cmd kinetics 2408 100 2410 64
+wait 2
+cmd data get block 2414 100 2410 connections
+wait 0.5
+expect block data: \[\]
+cmd data get block 2410 100 2410 lastOutput
+wait 0.5
+expect block data: 52$
+cmd setblock 2409 100 2410 minecraft:air
+wait 2
+cmd data get block 2410 100 2410 lastOutput
+wait 0.5
+expect block data: 0$
+reject (?i)panicked|trapped|ERROR
+stop

@@ -316,7 +316,9 @@ pub fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
             return UseResult::Fail;
         }
         if first != pos {
-            create_belts(world, states, first, pos);
+            if !create_belts(world, states, first, pos) {
+                return UseResult::Fail;
+            }
             if !context.creative {
                 context.stack.shrink(1);
             }
@@ -486,12 +488,29 @@ fn chain_between(start: Pos, end: Pos, slope: Slope, facing: u8) -> Vec<Pos> {
 
 /// `BeltConnectorItem.createBelts`. Each segment replaces what was there; the kinetic block
 /// entities follow from the state changes on the next tick.
-fn create_belts(world: World<'_>, states: &StateIds, start: Pos, end: Pos) {
+fn create_belts(world: World<'_>, states: &StateIds, start: Pos, end: Pos) -> bool {
+    let Some(updates) = plan_belts(states, start, end, |pos| state_at(world, pos)) else {
+        return false;
+    };
+    // The host validates every position and state before writing the batch. Replacing
+    // shafts directly also avoids destroying any blocks before that validation.
+    world.write(&updates) == updates.len()
+}
+
+fn plan_belts(
+    states: &StateIds,
+    start: Pos,
+    end: Pos,
+    mut read: impl FnMut(Pos) -> Option<u32>,
+) -> Option<Vec<BlockUpdate>> {
+    let Kind::Shaft(axis) = states.kind(read(start)?)? else {
+        return None;
+    };
     let mut slope = slope_between(start, end);
     let mut facing = facing_from_to(start, end);
     if end.x - start.x == end.z - start.z {
         // Diagonal ties between X and Z: use the axis across the start shaft.
-        let across_x = shaft_axis(world, states, start) != Some(0);
+        let across_x = axis != 0;
         let positive = matches!(facing, 3 | 5);
         facing = match (across_x, positive) {
             (true, true) => 5,
@@ -503,13 +522,13 @@ fn create_belts(world: World<'_>, states: &StateIds, start: Pos, end: Pos) {
     let positions = chain_between(start, end, slope, facing);
     let mut updates = Vec::with_capacity(positions.len());
     for &pos in &positions {
-        let Some(existing) = state_at(world, pos) else {
-            return;
-        };
-        if states.unbreakable.contains(&existing) {
-            return;
+        let existing = read(pos)?;
+        let pulley = states.kind(existing) == Some(Kind::Shaft(axis));
+        if states.unbreakable.contains(&existing)
+            || (!pulley && (pos == start || pos == end || !replaceable(states, existing)))
+        {
+            return None;
         }
-        let pulley = matches!(states.kind(existing), Some(Kind::Shaft(_)));
         let mut part = if pos == start {
             Part::Start
         } else if pos == end {
@@ -520,11 +539,8 @@ fn create_belts(world: World<'_>, states: &StateIds, start: Pos, end: Pos) {
         if part == Part::Middle && pulley {
             part = Part::Pulley;
         }
-        if pulley && states.kind(existing) == Some(Kind::Shaft(1)) {
+        if pulley && axis == 1 {
             slope = Slope::Sideways;
-        }
-        if !replaceable(states, existing) {
-            world.destroy(pos, false);
         }
         let wet = states.wet(existing);
         let belt = Belt {
@@ -532,16 +548,14 @@ fn create_belts(world: World<'_>, states: &StateIds, start: Pos, end: Pos) {
             slope,
             part,
         };
-        let Some(state) = states.lookup(&format!("{BELT}[{}]", properties(belt, wet))) else {
-            return;
-        };
+        let state = states.lookup(&format!("{BELT}[{}]", properties(belt, wet)))?;
         updates.push(BlockUpdate {
             position: pos,
             state,
             flags: content::UPDATE_ALL,
         });
     }
-    world.write(&updates);
+    Some(updates)
 }
 
 /// The shaft (or air) a removed belt segment leaves behind, keeping its water.
@@ -556,5 +570,60 @@ pub fn leftover(states: &StateIds, kind: Option<Kind>, wet: bool) -> Option<u32>
         } else {
             "minecraft:air"
         }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn belt_plan_requires_every_segment_and_state() {
+        let start = Pos { x: 0, y: 0, z: 0 };
+        let middle = Pos { x: 1, ..start };
+        let end = Pos { x: 2, ..start };
+        let mut states = StateIds::default();
+        states.by_id.insert(
+            1,
+            crate::KnownState {
+                selector: SHAFT.into(),
+                block: SHAFT,
+                kind: Some(Kind::Shaft(2)),
+            },
+        );
+        states.replaceable.insert(0);
+        for (id, part) in [(2, Part::Start), (3, Part::Middle), (4, Part::End)] {
+            let belt = Belt {
+                facing: 5,
+                slope: Slope::Horizontal,
+                part,
+            };
+            states
+                .by_selector
+                .insert(format!("{BELT}[{}]", properties(belt, false)), id);
+        }
+        let read = |pos| Some(if pos == middle { 0 } else { 1 });
+        let updates = plan_belts(&states, start, end, read).unwrap();
+        assert_eq!(
+            updates
+                .iter()
+                .map(|update| update.state)
+                .collect::<Vec<_>>(),
+            [2, 3, 4]
+        );
+        assert!(
+            plan_belts(&states, start, end, |pos| {
+                if pos == end { None } else { read(pos) }
+            })
+            .is_none()
+        );
+        assert!(
+            plan_belts(&states, start, end, |pos| {
+                if pos == middle { Some(99) } else { read(pos) }
+            })
+            .is_none()
+        );
+        states.by_selector.retain(|_, id| *id != 4);
+        assert!(plan_belts(&states, start, end, read).is_none());
     }
 }

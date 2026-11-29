@@ -42,6 +42,8 @@ export interface ServerInfo {
   program: string | null;
   /** Where an external server lives. */
   folder: string | null;
+  /** Running an older server program than the one installed; a restart picks up the update. */
+  update_pending?: boolean;
 }
 
 export interface Health {
@@ -194,13 +196,13 @@ export const api = {
     agent<Stats>(device, "GET", `/v1/servers/${encodeURIComponent(server)}/stats`),
 
   consoleOpen: (device: string, server: string) => call<number>("console_open", { device, server }),
+  consoleStart: (id: number) => call<void>("console_start", { id }),
   consoleSend: (id: number, line: string) => call<void>("console_send", { id, line }),
   consoleClose: (id: number) => call<void>("console_close", { id }),
   onConsole: (handler: (event: { id: number; line: string | null }) => void): Promise<UnlistenFn> =>
     mock
       ? Promise.resolve(mock.mockListen(handler))
       : listen<{ id: number; line: string | null }>("console", (e) => handler(e.payload)),
-
 
   mods: () => call<ModEntry[]>("mods_index"),
   installMod: (device: string, server: string, id: string) =>
@@ -321,5 +323,7 @@ export function minecraftAddress(device: Device, server: ServerInfo): string {
       : device.route === "tailscale"
         ? device.host
         : (device.host.split("@").pop() ?? device.host);
-  return port === 25565 ? host : `${host}:${port}`;
+  if (port === 25565) return host;
+  // An IPv6 literal needs brackets before a port.
+  return host.includes(":") && !host.startsWith("[") ? `[${host}]:${port}` : `${host}:${port}`;
 }

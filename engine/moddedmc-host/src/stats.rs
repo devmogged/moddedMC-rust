@@ -11,7 +11,9 @@ use std::{
 };
 
 use pumpkin_core::{
-    plugin::{BoxFuture, EventHandler, EventPriority, server::server_tick_end::ServerTickEndEvent},
+    plugin::{
+        BoxFuture, EventPriority, EventRwHandler, server::server_tick_end::ServerTickEndEvent,
+    },
     server::Server,
 };
 
@@ -68,15 +70,13 @@ pub fn attach(server: &Arc<Server>) {
         window,
         samples: Mutex::new(Vec::with_capacity(window)),
     };
-    server.plugin_manager.register::<ServerTickEndEvent, _>(
-        Arc::new(handler),
-        EventPriority::Lowest,
-        true,
-    );
+    server
+        .plugin_manager
+        .register_blocking::<ServerTickEndEvent, _>(Arc::new(handler), EventPriority::Lowest, None);
 }
 
-impl EventHandler<ServerTickEndEvent> for StatsHandler {
-    fn handle_blocking<'a>(
+impl EventRwHandler<ServerTickEndEvent> for StatsHandler {
+    fn handle<'a>(
         &'a self,
         _server: &'a Arc<Server>,
         event: &'a mut ServerTickEndEvent,

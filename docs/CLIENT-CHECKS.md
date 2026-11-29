@@ -2,6 +2,52 @@
 
 Run these checks with the official client and the server resource pack.
 
+## Create logistics (issue #70; pending)
+
+- Place Packagers facing a chest from each of the six directions and power them.
+  Expect the correct model orientation, a package appearing at the front after
+  the packaging animation, and pickup preserving the contained stacks.
+- Use an addressed package on a second Packager with a destination chest.
+  Expect the inward animation, the original item components and counts in the
+  chest, and no duplicate package. Restart before pickup and repeat.
+- Send fragmented orders through a Re-Packager. Expect incomplete orders to remain
+  in the input chest, completed orders to emerge in packages with their original
+  destination, and recipe packages to preserve their grid layout.
+- Place a Frogport and each dyed Postbox. Check the released models, horizontal
+  facing and Postbox waterlogging. Open the 18-slot inventory: packages can move
+  in either direction by hand, ordinary items cannot, and closing and reopening
+  retains the complete payload. Restart and repeat.
+- Sneak-use a port with an empty hand to open the interim configuration screen.
+  Enter an address, save, reopen, clear it, and switch send/receive mode. Use
+  a Package Filter in the air and repeat the address edit; move the original
+  filter away before confirming to test rejection of a stale edit. This is a
+  separate configuration screen, not the released integrated inventory GUI;
+  wildcard entry, connected-target display and animation remain pending.
+- With iron chains in hand, click two Chain Conveyors six blocks apart.
+  Expect two chains consumed and the remote conveyor to turn at the source
+  RPM. Select a conveyor with a Frogport item, then place the port nearby.
+  Address a package to the receiving port and check delivery into the chest
+  below it. Verify wheel model, orientation and selection feedback; moving
+  package models, rendered chain links and riding are not yet implemented.
+- Attach Stock Links to Packagers from each mounting face, tune a second link
+  and a Stock Ticker by right-clicking an existing link, and place the tuned
+  blocks. Check facing, waterlogging, network retention and clearing a tuned
+  item in the air. Add a keeper beside the ticker, check the stock totals and
+  request multiple listed items; verify quantity edits, pagination and delivery
+  address entry. Save a Redstone Requester cart, toggle partial requests, restart,
+  and pulse it. The fallback dialog is functional but not the released stock GUI.
+- Tune Factory Gauge items, place them against floor/wall/ceiling and configure
+  separate ingredient/output networks. Check all four panel hit targets, filter
+  and stock/promise indicators, addressed ingredient packages and restart. The
+  backend multi-network shortage/debit/promise scenario passes. Bot-driven survival
+  floor placement, reciprocal links, restart, wrench removal and actual package
+  restocking pass. Wall/ceiling placement, real-client visual checks, dynamic shapes,
+  normal multi-panel block break remain pending. Connect a satisfied gauge to a
+  transmitting Redstone Link and a receiving link to another gauge; expect the
+  receiver to pause that gauge. Remove stock, restart and break the link; the
+  floor-mounted bot scenario verifies the signals, persistence and cleanup.
+  Check the corresponding indicators and wall/ceiling interactions on the client.
+
 ## Mounted Mechanical Saw (`db90e12`)
 
 - Mount a Saw sideways on a sticky piston with a chest and point it at an oak tree. Power the piston. Expect the Saw blade and contraption to move together, the Saw to pause as it cuts, and the tree drops to go into the chest.
@@ -112,3 +158,224 @@ Use the official 26.3 client with the Fabric companion and the server resource p
 - Climb a run of each metal and press sneak while on it. Expect the same movement as on a stock ladder. Check the hit outline, orientation, hoop texture and whether touching ladders hide the right faces.
 - Place a brass ladder into source water under another brass ladder. Restart and expect both ladders and the water to remain. Remove the upper ladder and expect the lower ladder to drop, leaving water behind.
 - Place a ladder where a second shoulder wall can support it. Use a wrench from above and expect the ladder to turn onto that wall. Sneak-use the wrench in Survival and expect the ladder item back. Place stock waxed copper trapdoors beside the run and check that they retain their original appearance and remain unclimbable on their own.
+
+## Create metal scaffolding ([issue #56](https://github.com/devmogged/moddedMC-rust/issues/56))
+
+Create 6.0.10. Use Java 26.3 with the updated Fabric companion and accept the server pack.
+
+- Stonecut Andesite Alloy, a Brass Ingot and a Copper Ingot. Expect two matching scaffolds from each. Place one against the side of a wall above air and extend it from the side. Expect a vertical stack that stays up when the wall is removed.
+- Look along a matching row and use the top face. Expect the row to extend in the direction you face. Use a side while sneaking. Expect the row to extend toward that face, spending one block per placement. Fill seven positions in a row, click from the start, and expect the eighth position to remain empty.
+- Jump into a column and sneak on a non-bottom segment. Expect to climb and descend. Walk onto the top from an adjacent block and expect to stand on the platform. Step into a bottom segment from below and expect its upper half to block movement. Check the outline with the matching scaffold in hand, then with an empty hand.
+- Extend a row into source water. Restart and expect it to remain waterlogged. Sneak-use a wrench in Survival and expect the scaffold item back and the water to remain.
+- Build a floating 3?3 platform of one metal and remove one corner. Expect connected top textures, the inner corner tile and hidden side seams. Place a second metal next to it and expect the colors to stay separate.
+- Place stock bamboo scaffolding and waxed copper trapdoors beside all three variants. Expect bamboo to collapse normally when unsupported and stock trapdoors to retain their original look and behavior.
+
+## Create stationary trapdoors (`1b67ac3b`, [issue #58](https://github.com/devmogged/moddedMC-rust/issues/58))
+
+Use Java 26.3 with the Fabric companion and the server resource pack.
+
+- Craft a Train Trapdoor and a Framed Glass Trapdoor. Place each on the upper and lower halves of a wall and on the top and bottom faces of a block. Expect each hinge, hit outline and opening direction to match the placement. Expect the Train Trapdoor to show its metal texture and the Framed Glass Trapdoor to let you see through it.
+- Toggle each by hand, then power it and toggle it by hand again. Expect one movement and one iron trapdoor sound per toggle. Remove and restore power and expect the next redstone edge to set the corresponding open state. Throw a wind charge near an unpowered trapdoor and expect it to toggle. Repeat with a powered trapdoor and expect its state to stay put.
+- Put two matching trapdoors side by side in the same half. Expect the touching faces to be hidden. Open them together and check the side seam. Put one of each material next to the other and expect their borders to stay visible.
+- Place a Framed Glass Trapdoor in source water, open it, and restart the server. Expect the opening and water to persist. Sneak-use a wrench in Survival and expect the item back with the source water left behind.
+- Place a stock Waxed Oxidized Copper Trapdoor nearby and open it. Expect vanilla copper textures and the original collision and sound.
+
+## Framed Glass Trapdoor connected textures (`d9024929`, [issue #58](https://github.com/devmogged/moddedMC-rust/issues/58))
+
+- Place a 3 by 3 floor of Framed Glass Trapdoors in the same closed half and leave one corner empty. Expect the frames to join on both sides of the floor, with an inner corner around the missing tile. Put one trapdoor in the other half and expect a frame along that edge.
+- Build a wall of open trapdoors with the same facing. Expect matching edges to join vertically and horizontally. Waterlog or power one without changing its open state and expect the frame to stay joined. Add a Train Trapdoor at the edge and expect the glass frame to end there.
+- Open or close a block at a chunk boundary. Expect its neighbor to update the border as soon as the block moves. Rejoin and expect the same connections.
+
+## Create trapdoors on contraptions (`f8cd2dc9` assembly, [issue #58](https://github.com/devmogged/moddedMC-rust/issues/58))
+
+- Open a waterlogged Framed Glass Trapdoor on an upward Mechanical Bearing and start it. Expect the open trapdoor to rotate while the water stays at its source. Rejoin after a restart and expect the same shape in motion. Stop the bearing and expect the trapdoor to return open and waterlogged.
+- Aim at the closed panel as it rotates and use it. Expect it to open in place with a wooden trapdoor sound and leave the new opening clear. Try clicking through a stone block and expect no toggle. Check again on a fast bearing and from a seat.
+- Hold Super Glue and click a closed Train Trapdoor as one corner of a glue selection. Complete the selection on the adjacent bogey. Expect the glue to attach and the trapdoor to stay closed. Assemble the train and confirm that the trapdoor travels with it.
+- Open a Train Trapdoor on an assembled train while it is docked, then restart and disassemble the train. Expect the opening to persist. Try the same click with the train in motion and check that the click follows the displayed panel.
+
+## Saints Dragons 0.9.88
+
+Use Java 26.3 with the matching Fabric companion, the Saints Dragons server mod and its server resource pack. Compare with the 0.9.88 Fabric reference where possible. These are pending manual checks; the headless bot cannot certify rendering, key handling or screen appearance.
+
+- Tame adult Cindervane, Raevyx, Ignivorus, Volitans, Nulljaw, Atroxiia, Stegonaut and Varasuchus. Saddle the three required species. Mount each, pan in first and third person, turn, move, jump, swim or fly as appropriate, and trigger a rider animation. Expect the rider to follow the released animated locator without sliding, clipping through the body, camera jitter or yaw flips. Check Nulljaw's hanging position. With two players on Cindervane, verify distinct owner/guest seats, owner priority and safe dismounts; repeat after reconnect and while watching from the other client.
+- Toggle Cindervane melee to slash grab and hit a valid target. Expect the target to follow the animated right grab bone through the hold, then release; check ordinary seat restoration when the grab fails, passenger leaves or dragon dismounts. Watch both rider and observer views through a turn.
+- Open a Draconic Crucible, insert fuel and a released recipe, shift-click inputs and start processing. Expect the released atlas, correct slot positions, charge and progress strips, start-button state, input locks and output. Open from two clients and verify shared refresh, then reopen after restart. Record any texture or layout mismatch.
+- Open Draconic Codex with adult, juvenile and bound entries. Expect the released book, species/age portraits with correct gender/variant textures and mouse rotation, stat icons, brushing animation, ecology item icons and scrolling. Open the ally panel, add/remove a typed online name, verify both lists and capacity, and confirm entry removal affects only that owner's record. Reopen after reconnect.
+- Trigger Ignivorus roar or Dragonlord sword R and Stegonaut ground slam. Expect the released magma/amethyst pillar models, textures, orientation and scale, emergence and subside clips, and no remaining displays after expiration. Watch from both clients.
+- Trigger Blood Tempest katana melee chain and Raevyx chain lightning. Expect red and blue-white layered arcs respectively, connected to their endpoints, with the released grow/flash/retract or flicker/fade timing. Repeat with moving targets and check cleanup and visibility from different angles.
+- Trigger Ignivorus fire breath, Volitans water and poison breath, and Raevyx beam. Expect textured ribbons in the aimed direction, the correct tint, width and layer ordering, and timely disappearance. Rotate the camera, move the dragon and compare camera-facing/scrolling behavior with the reference; record differences.
+- Fire Cindervane magma volley, Ignivorus charged fireball, Volitans poison orb and ultimate spines. Expect released geometry where staged, sensible orientation and tracking through impact, without duplicate vanilla carriers or lingering effects. Record remaining Arrow of Venom renderer differences.
+- Toggle Nulljaw cloak with H while mounted. Expect the dragon rig and rider to become invisible as in the reference, with the rider anchor retained; check from an observer, after toggling off, expiry, dismount, death and reconnect. Record any carrier visibility or stale effect.
+- In Controls, confirm eight dragon bindings: ascend, descend (Left Alt), accelerate, tertiary (G), primary (R), secondary (H), melee toggle (X), flex (Ctrl+4); ascend/accelerate are initially unbound. Rebind them and verify press, hold, release, vanilla attack/use and movement double taps (including on each applicable dragon). Check Dragonlord jump/flight boost and Blood Tempest directional dodge, and verify vanilla attack/use outside a mount is unaffected.
+- Recruit Ivy, place a Totem of Undying in her inventory and deliver a lethal hit that does not bypass invulnerability. Expect one totem consumed, Ivy saved with the released effects, sound and event animation visible to the nearby client. Repeat without another totem and expect downed behavior rather than a second rescue.
+- Locate Ivy's generated house. Inspect the framed Armaralis Egg, remove it and view its inventory tooltip. Expect the released player-head texture and yellow non-italic name, with the movement modifier preserved. Record frame visibility or styling differences after reconnect.
+
+## Create Redstone Links ([issue #64](https://github.com/devmogged/moddedMC-rust/issues/64))
+
+- Place Redstone Links on a floor, a ceiling and each wall side. Expect the release transmitter model flat against the support, the right way round, with the plate's collision and outline close to the release shape. Wrench one and expect it to switch to the receiver model; power a transmitter and expect both powered textures.
+- Click the upper and lower frequency slots with an item. Expect a small copy of the item drawn in that slot, facing out of the plate, an item-frame sound, and the held item kept. Click with an empty hand to clear a slot. Use dyed leather armor in two colors and expect them to count as different frequencies.
+- Sneak-click a link with an empty hand and expect the mode to toggle. Hold a Linked Controller and expect a click on a slot not to set the frequency.
+- Break the block a link hangs on and expect the link to drop as an item. Rejoin after a restart and expect the frequency items, mode and output to look the same.
+
+## Create Analog Lever ([issue #71](https://github.com/devmogged/moddedMC-rust/issues/71))
+
+- Place an Analog Lever on a floor, wall and ceiling. Expect the released base orientation and a lever handle that reflects the output strength. Click fifteen times and expect strength 15; sneak-click to return to zero. The redstone output should update fifteen ticks after the last change, and the clicked lever should retain its value across restart.
+- Connect wire and a lamp through its supporting block. Expect the wire's analog level and the lamp's strong-power response to match Create. Remove the support and expect one lever item to drop. The dynamic handle and click particles need client verification; indicator tint, ambient particles and goggles text remain missing.
+
+## Create brass diodes ([issue #71](https://github.com/devmogged/moddedMC-rust/issues/71))
+
+- Place each pulse diode with its input facing a redstone source. Expect the Pulse Repeater to produce a short pulse after its delay, the Pulse Extender to hold output after input falls, and the Pulse Timer to pulse periodically until input inhibits it. Right-click to invert output. Check directional models and restart persistence. The scroll-value controls and clipboard integration remain missing.
+
+## Create storage and bells ([issue #71](https://github.com/devmogged/moddedMC-rust/issues/71))
+
+- Place three Item Vaults along the same axis. Expect their casing to join and end faces to match the release. Fill through a hopper at one end and extract through another at the opposite end. Break the middle member and expect the remaining inventories to stay with their physical members. Check the larger 2x2 and 3x3 vaults separately; the current host output slot limit is 256.
+- Put an Item Hatch on a chest, configure its filter using an iron ingot and use its opening with a matching stack. Expect the filter icon and opening animation to face the player, a partial deposit to leave the remainder in hand, and the filter to survive restart. Sneaking bulk deposit is still missing.
+- Place a Creative Crate and click the center of its top with a damaged item. Expect the released crate geometry, the sample icon facing up and the held sample retained. Extract several copies with a chute into a chest, insert unrelated items through a hopper and restart. Expect the exact sample and unlimited supply to persist; clear it with an empty hand. Direct hopper extraction and mounted storage remain pending.
+- Place a Placard on a floor, wall and ceiling. Insert one damaged item, then probe with an exact match and a different damage value. Expect only the exact match to pulse redstone without consuming the probe. Check displayed item orientation and removal on break; left-click retrieval is still missing.
+- Place a Desk Bell on each supported face, ring it by hand and expect a twenty-tick redstone pulse, sound and motion. Place a Peculiar Bell and a Haunted Bell on floor, wall and ceiling mounts; strike across the released axis, trigger with redstone, and check the swinging bell and sound. Strike the Haunted Bell twice in quick succession and expect its recharge to prevent the second ring. Place soul fire below a Peculiar Bell and check that it converts without changing its attachment. Check haunted bell effects and animations against the original client; mounted behavior remains open.
+
+## Create Toolboxes ([issue #71](https://github.com/devmogged/moddedMC-rust/issues/71))
+
+- Place all sixteen colors facing each horizontal direction, including waterlogged placement. Compare released body, lid, drawer, item model and collision. Open a toolbox, deposit five iron ingots into a compartment, restart and withdraw them; check that the filter remains. Feed and extract through hoppers, including while a menu is open. The bot verifies the basic menu and hopper restart paths; release screen, radial equip/restock, dyeing, portable contents, mounted storage and animations remain incomplete.
+
+## Create Nixie Tubes ([issue #71](https://github.com/devmogged/moddedMC-rust/issues/71))
+
+Clipboard checklist (pending real-client execution): copy an inverted diode with a held clipboard, sneak-place it, restart, sneak-pick it up, replace it, and remove the support. Confirm written model, orientation, retained settings and exactly one returned item. Bot scenario verifies persistence and support removal; release editor, attack/paste, scroll-value capture and item model overrides remain incomplete.
+
+- Place two Nixie Tubes in a row and power one. Use a named tag to write text across both, recolor with dye, and restart. Clear one with an empty hand and vary its redstone input. Expect release body models and mounting geometry; the stock glyph renderer and dynamic text are still missing and require client-side verification when available.
+
+## Create sneak-wrench pickup ([issue #65](https://github.com/devmogged/moddedMC-rust/issues/65))
+
+- In Survival, sneak-use a wrench on a Shaft, Gearbox, Mechanical Press, Redstone Link, White Sail and Fluid Pipe. Expect each block to vanish with the wrench removal sound and its item to go into your inventory, with no item entity on the ground. Repeat in Creative and expect the block removed and no item given. Sneak-use the wrench on stone and expect nothing to happen.
+
+## Create wrench rotation
+
+- Power a Shaft from a Creative Motor and use a wrench on the shaft's top face. Expect it to turn sideways with the wrench rotate sound and stop; use it again and expect it to spin. Wrench an Encased Fan, Mechanical Press and Mechanical Pump from the top, a sail from the side, a Deployer's side and a Mechanical Saw from above. Expect each model to turn the way Create's would (the pump flips, the saw blade flips on the floor and ceiling) and the Deployer's front half to do nothing. Wrench Andesite Casing and expect nothing to happen and no arm swing.
+
+## Create stationary sliding and folding doors (engine `ecd25fd61`)
+
+- Craft one of each door and place them. Expect both halves to match in facing and material. Work up to a low ceiling and expect placement to be refused when the upper space is occupied.
+- Put two Andesite Doors side by side with their hinges on the outside. Use one upper half and expect both doorways to open. Wire a lever at either height on either door and expect both doorways to follow redstone edges. Restart with the lever on and expect the doors to remain open.
+- Throw a wind charge at a single unpowered Train Door and expect it to toggle. Break the upper half with a pickaxe in Survival and expect both halves to disappear and one item to drop. Re-place it and sneak-use the wrench on the lower half. Expect one door in inventory.
+- Place vanilla Waxed Copper and Waxed Weathered Copper Doors beside the Create doors. Expect the vanilla doors to keep their copper models when they open and close. [Issue #66](https://github.com/devmogged/moddedMC-rust/issues/66)
+
+## Create mounted sliding doors and extended outlines
+
+- With the companion, open an Andesite Door. Aim at the part of its outline that extends into the neighboring cell and expect the crosshair to select the original door. Hold a solid block between the camera and the door and expect the nearer hit to win.
+- Make an opposing-hinge pair of Andesite Doors on an upward Mechanical Bearing. Glue the lower halves, start the bearing slowly, and use either half. Expect all four halves to open. Restart while it turns and expect the same open state. Stop the bearing and expect both doors to return with their open state and original hinges.
+- Mount a closed Andesite Door on an east-facing Mechanical Bearing, rotate it through a quarter turn, and stop the bearing. Expect both halves to break and one door item to drop. Save and rejoin before collecting it. Expect the one drop to remain and the halves to stay gone.
+- Stand at the edge of an open Train Door and walk into its neighboring cell. Expect the extended collision to follow the door. Station control checks will follow that implementation. [Issue #66](https://github.com/devmogged/moddedMC-rust/issues/66)
+
+## Create sliding and folding door panels
+
+- Place all five doors with both hinge directions and check them from both sides. Expect Andesite and Copper to fold in two hinged panels, and Brass, Framed Glass and Train to slide toward their hinges. Watch a door close, then reopen it during travel. Expect the panels to reverse from their current position and the closed block model to appear when the doors settle.
+- Power opposite-hinge pairs at either height. Expect both doors to move together with no gap between the upper and lower sections. Open the doors, leave tracking range and return after a restart. Expect one set of visible panels per doorway without a second static model.
+- Assemble a train with an Andesite Door. Open and close it while docked. Expect the travel to take about as long as a stationary door, with one closing sound. Restart while it is open and expect the panels to return at the open position.
+- Open a folding pair on a slowly rotating Mechanical Bearing. Expect the panels to move with the bearing, including while closing. Restart while the doors are open, stop the bearing upright, and expect the open panel positions to survive disassembly. [Issue #66](https://github.com/devmogged/moddedMC-rust/issues/66)
+
+## Create: New Age wiring and street lights
+
+- With the companion and exact 1.2.0 release assets, place an Electrical Connector facing all six directions and each wire-storage block along all three axes. Verify the original models, collision and item appearances. A wrench must switch inert/pull mode without losing a wire.
+- Connect two connectors, then a Street Light. Verify the released sagging wire geometry, held-wire preview and sounds against NeoForge. These visual and selected-inventory auto-unbind behaviors remain pending; saved connection data alone does not implement the renderer.
+- With energy present, compare street-light levels 1, 5, 10 and 15 and the original brightness model ranges. Verify the wrench scroll-value control when its client integration is implemented. [Issue #68](https://github.com/devmogged/moddedMC-rust/issues/68)
+- Place a single Lamp Post, stack another vertically, and attach a third horizontally. Compare caps, collars, reciprocal arms, texture seams and collision to the original release. Wrench each connected horizontal face to toggle its arm and verify the adjacent arm follows; vertical wrench clicks must not toggle arms. Check the original wrench sound and repeat across a chunk boundary. These real-client checks remain pending.
+
+## Create: New Age machine and thermal draft (issue #68)
+
+Pending until the combined server can start: compare released models/orientations and collision for coils, brushes, each motor and extension, energisers, pipes, heater, Stirling engine, reactor rod/vent/fuel acceptor, casing/glass, ores and corium. Check powered rotation sign, magnet-dependent generation, wire delivery, motor redstone and extension scroll controls, energiser head animation and actual held-stack conversion, heat transport and boiler use. Check reactor active lighting, fuel insertion/extraction, shielded/unshielded radiation, active break/explosion and corium falling/solidification. Compare solar in partial shade/day/night/weather and all 384 pump states after implementation. The coil model is currently an approximation; client visuals and omitted behaviors are not verified by unit tests.
+
+- Once native registration is available, compare heat pump center and directional arm models against the released multipart assets in every facing, with no neighbors, each individual neighbor and all six neighbors. Verify opposing pumps reject heat while aligned pumps transfer it, then restart and verify their facing, connections and stored heat. Compare both solar plates' persisted `heat` and `last` fields through day/night transitions, and confirm the visible generation indication matches the original. Exact release assets are packaged; neither runtime registration nor these checks has been verified.
+
+## Standalone Fabric companion (`8b75fdad`)
+
+- Create a clean Minecraft Java 26.3 profile with Fabric Loader 0.20.1 and the packaged companion as its only mod. Start the profile and expect it to reach the main menu. Join a server running Create, accept the server pack, and open Creative inventory. Expect a Server Mods tab populated with the server's registered items. [Issue #53](https://github.com/devmogged/moddedMC-rust/issues/53)
+
+## Create windmill display interpolation (benchmark `6b6df2ab`)
+
+- Join with the Java 26.3 companion. Build a 25 by 40 sheet of slime blocks on an upward Windmill Bearing, replace eight slime blocks with white wool, and start it. Watch a far corner through a full turn at 1 RPM. Expect steady movement through the 360-degree crossing, with the blocks staying aligned.
+- Walk into tracking range while the windmill turns, then reconnect. Expect the visible blocks to settle into the same rotation without a recurring jump. Stand on the outer edge and expect the windmill to carry you without slipping through it.
+- Reverse it with the wrench, stop it, and start it again. Expect an immediate change of direction and the displays to clear when the blocks return. Restart the server while it turns and expect the rotation to resume in the saved direction. [Windmill fixture](../tests/bench/p1-create-windmill-1000.txt)
+
+## Create automatic train and elevator doors
+
+- Assemble a train with doors on both sides. Leave the station on All and expect the doors to open when the train docks. Use a Wrench on the station and select one compass direction. Expect only the doors on that side of the train in the world to open. Turn the train around and repeat.
+- Close an open door by hand without changing the station setting. Expect it to stay closed across restart. Drive away and stop at another station set to All. Expect the doors to open on arrival.
+- Use an Elevator Contact to set its floor to None. Call the elevator to that floor and expect its doors to stay closed. Call it to a floor set to All with a stock door next to the doorway. Expect both the mounted door and the landing door to open when the elevator arrives. Restart and check that both floor settings persist. [Issue #66](https://github.com/devmogged/moddedMC-rust/issues/66)
+
+## Create Rotation Speed Controller bracket
+
+- Mount a horizontal Large Cogwheel on a Rotation Speed Controller on the X axis. Repeat on Z. Expect one stationary brass bracket in the cogwheel's block, aligned with the controller, while the shaft and cogwheel turn. Restart and expect the bracket to return in both orientations.
+- Remove the cogwheel and expect its bracket to disappear. Put a vertical Large Cogwheel above the controller and expect no bracket. Break the controller under a horizontal cogwheel and expect its bracket to disappear. [Scenario](../tests/scenarios/create-speed-controller.txt) [Issue #20](https://github.com/devmogged/moddedMC-rust/issues/20)
+
+## Create Wooden and Metal Brackets
+
+- Craft both bracket materials, then apply them to shafts, small and large cogwheels, straight Fluid Pipes and Glass Fluid Pipes on different axes. Expect the correct wall or ground model and material on the clicked side. Click the end of a shaft while looking across it and expect the bracket on the side facing you.
+- Replace a mounted bracket in Survival and expect the old one back. Use a plain Wrench and expect the bracket to come off while the shaft keeps its axis. Break a bracketed cogwheel and expect its bracket as a separate drop. In Creative, expect no item consumption or wrench refund.
+- Place a pipe beside the closed side of a bracketed pipe and expect the pair to stay disconnected. Wrench the bracket off and expect the two pipes to connect.
+- Mount a bracketed shaft on a Mechanical Bearing. Expect the bracket to move with the assembly and return after restart. Stop the bearing after a quarter turn and expect the restored bracket on the turned shaft, with one visible model. [Scenario](../tests/scenarios/create-brackets.txt)
+
+## Create Train Observer
+
+- Use a Train Observer item on a straight track and place it on a neighboring solid block. Expect the track marker to sit on the selected rail. Repeat on a slope and check that it follows the grade. Park a train across the selected point and expect the observer to change to its powered model and light an adjacent Redstone Lamp.
+- On `571656ff` or later, aim at the middle of a curve with an Observer and right-click, then place it nearby. Expect its marker to follow the selected position and direction on the curve. Put a solid block between your eyes and the rails and expect it to block selection. Restart and drive through the curve. Expect the observer to power only as the train passes. [Curve scenario](../tests/scenarios/create-train-observer-curve.txt)
+- Try to bind a second Observer, Train Station or Train Signal to the same point. Expect the selection to be refused. Restart and repeat. Break the original observer, then expect the Train Signal to attach at that point.
+- Carry iron ingots in a mounted chest. Put a Gold Ingot on the top filter slot and expect the lamp to go out. Replace the sample with an Iron Ingot and expect the lamp to light. Restart with the train docked and expect the sample and signal to return.
+- Drive clear of the selected rail. Expect the lamp to go out after a short pulse tail. Break the observer and expect the rail marker and filter preview to disappear. [Scenario](../tests/scenarios/create-train-observer.txt)
+
+## Create mounted Fluid Tanks
+
+- On `6f122a03` or later, fill a two-block-tall Fluid Tank with one Water Bucket, glue one tank block to a train and assemble. Expect both blocks to leave the platform and the tank shell to travel with the train.
+- Park on the watched rail. Select a Potion of Healing on the Observer and expect its lamp to go dark. Select a Water Bottle and expect the lamp to light. Restart with the train docked, then disassemble at that station. Expect the tank to stay connected and give back exactly one bucket of water.
+- Rotate a 2?2 tank a quarter-turn on an upward Mechanical Bearing and stop it. Expect its windows to face the new outer corners and the capacity and fluid amount to stay the same. Tip a two-block column sideways on a horizontal bearing and expect two separate tanks with the same combined fluid amount. [Bearing scenario](../tests/scenarios/create-bearing-mounted-tank.txt)
+
+## Create mounted double chests
+
+- The cargo changes landed in `8d41d8c1`. Put different items in the two halves of a double chest, glue one half to a train and assemble. Drive to another station, restart, then disassemble. Open the restored double chest and expect a 54-slot inventory with both items in their original halves.
+- Use a Train Observer to watch the destination track. Filter for the item from the half without glue and expect the Observer to power while the train sits over its watched rail. [Train scenario](../tests/scenarios/create-train-double-chest.txt)
+- Watch a regular and a trapped double chest while the train travels or the bearing turns. Expect both halves to stay joined and the latch to face outward. Expect the moving model to disappear when the chest is placed back in the world.
+- Rotate a double chest horizontally with a bearing and expect it to land as a double chest facing the new direction. Tip a trapped double chest so one half lands above the other and expect two single chests with their original contents. [Bearing scenario](../tests/scenarios/create-bearing-double-chest.txt)
+
+## Create Crafts & Additions 1.7.2 (issue #67)
+
+Pending real-client acceptance with the companion and exact release assets: compare motor and alternator shaft direction, scroll control and powered animations; rolling mill item insertion/output and moving rollers; all connector orientations, relay modes, wire sag/preview and survival spool refunds; accumulator seams, capacity and comparator; electric pump placement, waterlogging and rotating partials; Tesla light, discharge and charging. Repeat after restart and on moving contraptions where supported. The diagnostic server scenarios validate stationary gameplay only; they do not verify rendering. Full production startup remains blocked by stock-client carrier exhaustion.
+
+Also compare diamond grit sandpaper handheld and deployer animation, release
+and final-use breakage; biomass storage block appearance and furnace duration;
+barbed wire horizontal/vertical and wet/dry placement, contact damage and
+movement multipliers. Handheld sandpaper restart was verified only with the
+reduced-registration diagnostic; the remaining checks are pending.
+
+Servo: place it facing each axis, use a wrench to rotate its facing and roll,
+and compare the four side settings and the rear RPM control to the release.
+Power it with FE and apply unequal redstone strengths to opposite limit faces;
+expect the difference to set a signed angle and the body to place at the
+selected limit or on return according to movement mode. Assemble a nonaxial
+body empty-handed, restart while assembled, and disassemble it empty-handed.
+Check the body and disc move together, including negative facings, and compare
+sound, animations and collisions. Redstone-driven axial assembly/placement and
+manual assembly/restart/placement passed on the reduced-registration diagnostic;
+client checks and full-package acceptance remain pending.
+
+Digital adapter: give and place the block, compare the released model and item
+icon, and break it with a pickaxe. Restart with an adapter placed. The bot
+verified registration, block identity, mining tag, loot and restart using the
+reduced Create diagnostic. Display Link and optional ComputerCraft interactions
+remain pending.
+
+## Create Enchantment Industry 2.5.4 (issue #69; pending)
+
+- With the exact release assets loaded, place a mechanical grindstone on each axis. Apply a second grindstone to an empty Create Item Drain from each horizontal direction. Expect the released drain model facing opposite the player, one grindstone consumed in survival, and the shaft connection only on its facing side. Power it, restart, and check the model and orientation again. Break the drain with a pickaxe and check that it drops the grindstone and Item Drain. The bot verifies conversion, consumption and kinetic persistence; rendering, loot and processing interactions need further checks.
+- Assemble aligned, independently powered counter-rotating grindstones and drop the four XP materials into the gap. Check visible item handling, fluid level/animation, sound and effects; stop or reverse one shaft, restart, and check stored input. Bot verifies exact material yields, rotation gating, restart and input recovery; rendering and fluid output remain pending.
+- With a stored item in the drain and the wheel above it, click the wheel empty-handed while stopped and while running at 64 RPM. Check that the item appears in the clicking hand, the powered survival pickup causes two damage, and creative pickup does not hurt. Repeat after restart and click again with an empty drain. Bot verifies survival retrieval, restart, exact damage and no duplicate; client visuals, creative and offhand interactions remain pending.
+- Hold rose quartz at a mechanical grindstone. Check no polishing while sneaking or below 30 RPM; at 30 RPM in either direction, one ingredient becomes polished quartz, with a 10-tick cooldown, short sanding sound and item particles. Repeat with a stack, one item, creative and offhand. Bot verifies the speed/sneak gates, counts, restart and sound event; check cooldown timing, rendered particles and audible resource assets with a real client.
+- Grind an enchanted sword and enchanted book in hand, then process a book in the drain. Check the remaining curse/glint, unchanged damage and custom name, XP feedback, input/output animation and ejection direction. Bot verified the supported single-item transformation, exact one-XP examples, one mB output, retained custom data and restart; direct mending-aware XP, two-hand repair and visual effects remain pending.
+
+## Chunky 1.5.66 (#160)
+
+- Pending manual Java 26.3 client check: as an operator, select a center, radius and circle shape, start a task and check the chat progress, pause, restart the server, continue and cancel. Repeat in a datapack-defined dimension, and check that a non-operator cannot administer tasks. Chunky has no custom client assets. The native console scenario verifies dimension generation, a placed-feature marker, saved-prefix resume and both cancellation paths; it does not verify client chat or permission behavior.
+
+- CEI automated drain polishing: bot verified full XP tank, counter-rotation, saved input/output across two restarts and exactly one free-air output. Real-client processing animation, sound, item rendering and advancement still require checking.
+
+## Carrier overflow (issue #170; pending)
+
+- Load Create and New Age together and place late-registered New Age blocks (carbon brushes, generator coil, energiser, magnets) in every facing. Expect the right model, rotation and selection box, and the block hidden by no stray jukebox or dispenser model. Push one with a contraption and check it still renders while moving.

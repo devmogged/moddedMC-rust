@@ -16,6 +16,7 @@ use moddedmc_api::{
 use super::{
     carriage::{CarriageDisplays, Train},
     graph::{TrackEdge, TrackGraph},
+    observer::ObserverRuntime,
     railway,
     save::RailwayData,
     schedule::ScheduleRunner,
@@ -24,7 +25,7 @@ use super::{
     targeting::{Selection, directed_edge, state_at},
     travelling_point::{TravellingPoint, select_edge},
 };
-use crate::{DISPLAYS, ENTITIES, offset};
+use crate::{DISPLAYS, ENTITIES, door_control::DoorControl, offset};
 
 // CTrains defaults, converted from metres per second (and per second squared) to blocks per tick.
 pub(super) const ACCELERATION: f64 = 3.0 / 400.0;
@@ -51,10 +52,12 @@ pub(super) fn message(player: Entity<'_>, text: &str) {
 #[derive(Default)]
 pub(crate) struct TrainRuntime {
     trains: Option<Vec<Train>>,
+    stations: HashMap<Selection, Pos>,
     shown: HashMap<i32, Vec<CarriageDisplays>>,
     drivers: HashMap<i32, Driver>,
     schedules: HashMap<i32, ScheduleRunner>,
     network: Option<(u64, RailwayData)>,
+    observers: ObserverRuntime,
 }
 
 struct Driver {
@@ -110,6 +113,14 @@ fn seat(position: [f64; 3]) -> ItemDisplay {
 }
 
 impl TrainRuntime {
+    pub(crate) fn use_observer_filter(
+        &mut self,
+        context: &mut moddedmc_api::interaction::UseBlock<'_>,
+        content: Content,
+    ) -> moddedmc_api::interaction::BlockUseResult {
+        self.observers.use_filter(context, content)
+    }
+
     pub(super) fn refresh(&mut self, world: World<'_>) {
         self.trains = None;
         if let Some(data) = station::read(world) {
@@ -216,6 +227,7 @@ impl TrainRuntime {
             let (Some(dimension), Some(data)) = (world.dimension_id(), station::read(world)) else {
                 return false;
             };
+            self.stations = data.controller_positions(dimension);
             self.trains = Some(
                 data.trains
                     .into_iter()
@@ -229,13 +241,29 @@ impl TrainRuntime {
         let mut moved = Vec::new();
         let mut dirty = Vec::new();
         let mut occupancy_changed = reload;
+        let mut changed_blocks = Vec::new();
+        for train in trains.iter_mut() {
+            let Some(shown) = self.shown.get_mut(&train.id) else {
+                continue;
+            };
+            let mut used = false;
+            for (carriage, display) in train.carriages.iter_mut().zip(shown) {
+                used |= display.apply_clicks(world, carriage);
+            }
+            if used {
+                changed_blocks.push(train.id);
+                dirty.push(train.id);
+            }
+        }
         let scheduled = trains.iter().any(|train| {
             train
                 .schedule
                 .as_ref()
                 .is_some_and(|schedule| schedule.destination().is_some())
         });
-        if scheduled || !self.drivers.is_empty() {
+        self.observers.sync(world, content, events);
+        let driving = scheduled || !self.drivers.is_empty();
+        if driving || !self.observers.is_empty() {
             let revision = railway::revision();
             if self
                 .network
@@ -244,6 +272,12 @@ impl TrainRuntime {
             {
                 self.network = railway::read(&world).ok().map(|data| (revision, data));
             }
+        }
+        if let Some((revision, network)) = &self.network {
+            self.observers
+                .tick(world, content, *revision, network, trains);
+        }
+        if driving {
             let mut stations = None;
             let mut signals = self
                 .network
@@ -315,13 +349,55 @@ impl TrainRuntime {
                 }
             }
         }
+        for train in trains.iter_mut() {
+            let shown = self.shown.entry(train.id).or_default();
+            shown.resize_with(train.carriages.len(), CarriageDisplays::default);
+            if !train
+                .carriages
+                .iter()
+                .zip(shown.iter_mut())
+                .any(|(carriage, display)| display.has_doors(carriage))
+            {
+                continue;
+            }
+            let stop = train
+                .dock()
+                .and_then(|dock| self.stations.get(dock))
+                .copied();
+            let mode = if moved.contains(&train.id) {
+                DoorControl::None
+            } else if let Some(pos) = stop {
+                if state_at(world, pos).is_none() {
+                    continue;
+                }
+                DoorControl::at(world, pos, station::ID).unwrap_or(DoorControl::None)
+            } else {
+                DoorControl::None
+            };
+            let mut changed = false;
+            for (carriage, display) in train.carriages.iter_mut().zip(shown) {
+                changed |= display.control_doors(world, carriage, mode, reload);
+            }
+            if changed {
+                dirty.push(train.id);
+                changed_blocks.push(train.id);
+            }
+        }
         if !dirty.is_empty()
-            && !station::save_positions(
+            && !station::save_running_trains(
                 world,
                 trains.iter().filter(|train| dirty.contains(&train.id)),
+                &changed_blocks,
             )
         {
-            moddedmc_api::warn("Could not save train wheel positions");
+            moddedmc_api::warn("Could not save running trains");
+            for id in changed_blocks {
+                if let Some(shown) = self.shown.remove(&id) {
+                    for mut carriage in shown {
+                        carriage.clear(world);
+                    }
+                }
+            }
             self.trains = None;
             for driver in self.drivers.values_mut() {
                 driver.speed = 0.0;
@@ -348,6 +424,10 @@ impl TrainRuntime {
                     } else {
                         display.clear(world);
                     }
+                }
+            } else if let Some(shown) = self.shown.get_mut(&train.id) {
+                for (carriage, display) in train.carriages.iter().zip(shown) {
+                    display.animate_docked_doors(world, carriage);
                 }
             }
             if moving

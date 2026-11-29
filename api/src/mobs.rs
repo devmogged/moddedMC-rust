@@ -84,6 +84,27 @@ pub fn require_storage() -> Result<MobStorage, InterfaceUnavailable> {
     unsafe { crate::require_interface(abi::MOB_STORAGE, 1) }.map(MobStorage)
 }
 
+#[derive(Clone, Copy)]
+pub struct MobTransfer(&'static abi::MobStorageV1Transfer);
+
+pub fn require_transfer() -> Result<MobTransfer, InterfaceUnavailable> {
+    // SAFETY: this is the published extended mob storage table.
+    unsafe { crate::require_interface(abi::MOB_STORAGE, 1) }.map(MobTransfer)
+}
+
+impl MobTransfer {
+    pub fn transfer(
+        self,
+        mob: Entity<'_>,
+        destination: World<'_>,
+        position: [f64; 3],
+    ) -> Option<i32> {
+        // SAFETY: both handles are borrowed for this synchronous call.
+        let id = unsafe { (self.0.transfer)(mob.raw(), destination.raw(), abi::Vec3(position)) };
+        (id >= 0).then_some(id)
+    }
+}
+
 impl MobStorage {
     pub fn save(self, mob: Entity<'_>) -> Option<Vec<u8>> {
         let mut bytes = Vec::new();
@@ -142,13 +163,39 @@ pub fn require_health() -> Result<MobHealth, InterfaceUnavailable> {
 
 impl MobHealth {
     pub fn require_attributes(self) -> Result<(), InterfaceUnavailable> {
-        if self.0.size < size_of::<abi::MobHealthV1>() {
+        if self
+            .0
+            .upto(std::mem::offset_of!(abi::MobHealthV1, set_attribute_base))
+            .is_none()
+        {
             return Err(InterfaceUnavailable {
                 name: "moddedmc:mob_health.set_attribute_base",
                 version: 1,
             });
         }
         Ok(())
+    }
+
+    pub fn require_death_animation(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::MobHealthV1,
+                set_death_animation_ticks
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_health.set_death_animation_ticks",
+                version: 1,
+            })
+    }
+
+    /// Delay removal of a dying mob until its released death animation ends.
+    pub fn set_death_animation_ticks(self, mob: Entity<'_>, ticks: u8) -> bool {
+        self.require_death_animation().is_ok()
+            // SAFETY: the appended field exists and the entity is borrowed for this call.
+            && unsafe {
+                ((&raw const (*self.0.ptr).set_death_animation_ticks).read())(mob.raw(), ticks)
+            }
     }
 
     pub fn set_attribute(self, mob: Entity<'_>, name: &str, value: f64) -> bool {
@@ -190,6 +237,160 @@ pub enum MobsExtension {
     Trading,
     /// `Mobs::award_advancement`.
     Advancements,
+    /// Game-time combat history in both directions.
+    CombatHistory,
+    /// Merchant screen closure callbacks.
+    MerchantClose,
+    /// Ownership, alliances and custom rider attachment/dismount positions.
+    PetsSeats,
+    /// Validated, transient companion rig bone positions.
+    RigBones,
+    RaidContext,
+    /// Native swept custom projectile movement and direct/causing damage sources.
+    ControlledProjectiles,
+    ProjectileImpacts,
+    EffectProjectiles,
+    BeamWires,
+    MultipartRegions,
+    SuccessfulSpawns,
+    TradeRestock,
+    MovementCollision,
+    ControlledProjectileHit,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ProjectileStep {
+    Miss([f64; 3]),
+    Block([f64; 3]),
+    Entity([f64; 3]),
+}
+
+/// Borrowed collision information before native impact effects run.
+pub struct ProjectileImpact<'a> {
+    pub world: World<'a>,
+    pub projectile: Entity<'a>,
+    pub target: Option<Entity<'a>>,
+    pub block: Option<abi::Pos>,
+    pub position: [f64; 3],
+    pub world_border: bool,
+}
+pub type ProjectileImpactHandler = fn(ProjectileImpact<'_>) -> bool;
+static PROJECTILE_IMPACT: OnceLock<ProjectileImpactHandler> = OnceLock::new();
+
+unsafe extern "C" fn projectile_impact(
+    world: abi::WorldRef,
+    projectile: abi::EntityRef,
+    target: abi::EntityRef,
+    block: *const abi::Pos,
+    position: abi::Vec3,
+    world_border: bool,
+) -> bool {
+    guard("projectile impact", false, || {
+        let (Some(handler), Some(world), Some(projectile)) = (
+            PROJECTILE_IMPACT.get(),
+            World::borrowed(world),
+            Entity::borrowed(projectile),
+        ) else {
+            return false;
+        };
+        handler(ProjectileImpact {
+            world,
+            projectile,
+            target: Entity::borrowed(target),
+            // SAFETY: optional position is borrowed for the synchronous callback.
+            block: unsafe { block.as_ref() }.copied(),
+            position: position.0,
+            world_border,
+        })
+    })
+}
+
+#[cfg(test)]
+mod combat_history_tests {
+    use super::*;
+
+    #[test]
+    fn mob_health_preserves_previous_prefixes() {
+        for size in [16, 24, 32] {
+            let health = MobHealth(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert_eq!(health.require_attributes().is_ok(), size >= 24);
+            assert_eq!(health.require_death_animation().is_ok(), size >= 32);
+        }
+    }
+
+    #[test]
+    fn controlled_projectiles_require_complete_prefix() {
+        for size in [312, 320, 328, 336] {
+            let mobs = Mobs(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert_eq!(
+                mobs.require_extension(MobsExtension::ControlledProjectiles)
+                    .is_ok(),
+                size == 336
+            );
+        }
+    }
+
+    #[test]
+    fn combat_history_requires_both_appended_fields() {
+        for size in [224, 232] {
+            let mobs = Mobs(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert!(
+                mobs.require_extension(MobsExtension::CombatHistory)
+                    .is_err()
+            );
+        }
+        let mobs = Mobs(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: size_of::<abi::MobsV1>(),
+        });
+        assert!(mobs.require_extension(MobsExtension::CombatHistory).is_ok());
+    }
+
+    #[test]
+    fn merchant_close_requires_appended_field() {
+        let old = Mobs(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: 240,
+        });
+        assert!(old.require_extension(MobsExtension::CombatHistory).is_ok());
+        assert!(old.require_extension(MobsExtension::MerchantClose).is_err());
+        let new = Mobs(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: 248,
+        });
+        assert!(new.require_extension(MobsExtension::MerchantClose).is_ok());
+    }
+
+    #[test]
+    fn pets_seats_requires_complete_prefix() {
+        for size in [248, 256, 264, 272, 280] {
+            let mobs = Mobs(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert!(mobs.require_extension(MobsExtension::PetsSeats).is_err());
+        }
+        let mobs = Mobs(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: 288,
+        });
+        assert!(mobs.require_extension(MobsExtension::PetsSeats).is_ok());
+        assert!(mobs.require_extension(MobsExtension::RigBones).is_err());
+        let new = Mobs(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: 296,
+        });
+        assert!(new.require_extension(MobsExtension::RigBones).is_ok());
+    }
 }
 
 /// Where a spawn entry's mob can appear (vanilla `SpawnPlacementTypes`).
@@ -256,6 +457,33 @@ pub type SpawnRule = fn(world: World<'_>, spawn: &SpawnCheck<'_>) -> bool;
 
 static SPAWN_RULE: OnceLock<SpawnRule> = OnceLock::new();
 
+/// Successful natural spawn; return true to mark the group claimed.
+pub type SpawnedHandler = fn(World<'_>, Entity<'_>, u8, u64, bool) -> bool;
+static SPAWNED: Mutex<BTreeMap<String, SpawnedHandler>> = Mutex::new(BTreeMap::new());
+
+unsafe extern "C" fn spawned(
+    world: abi::WorldRef,
+    mob: abi::EntityRef,
+    reason: u8,
+    group: u64,
+    claimed: bool,
+) -> bool {
+    guard("successful spawn", false, || {
+        let (Some(world), Some(mob)) = (World::borrowed(world), Entity::borrowed(mob)) else {
+            return false;
+        };
+        let Some(kind) = require().ok().and_then(|mobs| mobs.kind(mob)) else {
+            return false;
+        };
+        let handler = SPAWNED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(kind)
+            .copied();
+        handler.is_some_and(|handler| handler(world, mob, reason, group, claimed))
+    })
+}
+
 unsafe extern "C" fn spawn_rule(world: abi::WorldRef, check: *const abi::SpawnCheck) -> bool {
     guard("spawn rule", false, || {
         // SAFETY: the host passes a live check for this call.
@@ -283,6 +511,36 @@ unsafe extern "C" fn spawn_rule(world: abi::WorldRef, check: *const abi::SpawnCh
 
 /// Hears a mod mob die, before its loot drops.
 pub type DeathHandler = fn(world: World<'_>, mob: Entity<'_>);
+
+pub type MerchantCloseHandler = fn(World<'_>, Entity<'_>, Entity<'_>);
+static MERCHANT_CLOSE: Mutex<BTreeMap<String, MerchantCloseHandler>> = Mutex::new(BTreeMap::new());
+
+unsafe extern "C" fn merchant_close(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    merchant: abi::EntityRef,
+) {
+    guard("merchant close", (), || {
+        let (Some(world), Some(player), Some(merchant)) = (
+            World::borrowed(world),
+            Entity::borrowed(player),
+            Entity::borrowed(merchant),
+        ) else {
+            return;
+        };
+        let Some(kind) = require().ok().and_then(|mobs| mobs.kind(merchant)) else {
+            return;
+        };
+        let handler = MERCHANT_CLOSE
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(kind)
+            .copied();
+        if let Some(handler) = handler {
+            handler(world, player, merchant);
+        }
+    });
+}
 
 // Death callbacks are per *mob kind*, not per dynamic library. A single mod
 // can register different death behaviors (e.g. Spiky Bug versus Ambusher).
@@ -334,6 +592,62 @@ impl Mobs {
             MobsExtension::Advancements => (
                 std::mem::offset_of!(abi::MobsV1, award_advancement),
                 "moddedmc:mobs.advancements",
+            ),
+            MobsExtension::CombatHistory => (
+                std::mem::offset_of!(abi::MobsV1, last_hurt_by_mob),
+                "moddedmc:mobs.combat_history",
+            ),
+            MobsExtension::MerchantClose => (
+                std::mem::offset_of!(abi::MobsV1, on_merchant_close),
+                "moddedmc:mobs.merchant_close",
+            ),
+            MobsExtension::PetsSeats => (
+                std::mem::offset_of!(abi::MobsV1, set_dismount_offsets),
+                "moddedmc:mobs.pets_seats",
+            ),
+            MobsExtension::RigBones => (
+                std::mem::offset_of!(abi::MobsV1, rig_bone_position),
+                "moddedmc:mobs.rig_bones",
+            ),
+            MobsExtension::RaidContext => (
+                std::mem::offset_of!(abi::MobsV1, raid_member),
+                "moddedmc:mobs.raid_context",
+            ),
+            MobsExtension::ControlledProjectiles => (
+                std::mem::offset_of!(abi::MobsV1, hurt_from),
+                "moddedmc:mobs.controlled_projectiles",
+            ),
+            MobsExtension::ProjectileImpacts => (
+                std::mem::offset_of!(abi::MobsV1, on_projectile_impact),
+                "moddedmc:mobs.projectile_impacts",
+            ),
+            MobsExtension::EffectProjectiles => (
+                std::mem::offset_of!(abi::MobsV1, step_effect_projectile),
+                "moddedmc:mobs.effect_projectiles",
+            ),
+            MobsExtension::BeamWires => (
+                std::mem::offset_of!(abi::MobsV1, power_beam_wires),
+                "moddedmc:mobs.beam_wires",
+            ),
+            MobsExtension::MultipartRegions => (
+                std::mem::offset_of!(abi::MobsV1, set_multipart_regions),
+                "moddedmc:mobs.multipart_regions",
+            ),
+            MobsExtension::SuccessfulSpawns => (
+                std::mem::offset_of!(abi::MobsV1, on_spawned),
+                "moddedmc:mobs.successful_spawns",
+            ),
+            MobsExtension::TradeRestock => (
+                std::mem::offset_of!(abi::MobsV1, replace_trade_offers),
+                "moddedmc:mobs.trade_restock",
+            ),
+            MobsExtension::MovementCollision => (
+                std::mem::offset_of!(abi::MobsV1, movement_collided),
+                "moddedmc:mobs.movement_collision",
+            ),
+            MobsExtension::ControlledProjectileHit => (
+                std::mem::offset_of!(abi::MobsV1, step_controlled_projectile_hit),
+                "moddedmc:mobs.controlled_projectile_hit",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -397,6 +711,20 @@ impl Mobs {
         }
     }
 
+    /// Replace the saved offers without opening a merchant screen.
+    pub fn replace_trade_offers(self, mob: Entity<'_>, offers: &[u8]) -> bool {
+        if self.require_extension(MobsExtension::TradeRestock).is_err() {
+            return false;
+        }
+        // SAFETY: the appended field is present; the entity and bytes are borrowed.
+        unsafe {
+            ((&raw const (*self.0.ptr).replace_trade_offers).read())(
+                mob.raw(),
+                abi::Str::new(offers),
+            )
+        }
+    }
+
     /// Grant `criterion` of the advancement `advancement` (a full id, such as a datapack's
     /// `mymod:tame_dragon`) to `player`. True when this granted it. Needs
     /// `MobsExtension::Advancements`.
@@ -411,6 +739,374 @@ impl Mobs {
                 abi::Str::new(advancement.as_bytes()),
                 abi::Str::new(criterion.as_bytes()),
             )
+        }
+    }
+
+    /// Last living target damaged by this entity, as (entity id, game time).
+    pub fn last_hurt_mob(self, mob: Entity<'_>) -> Option<(i32, i64)> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, last_hurt_mob))?;
+        let mut timestamp = 0;
+        // SAFETY: the field is present, the entity is borrowed and the output is writable.
+        let id =
+            unsafe { ((&raw const (*api).last_hurt_mob).read())(mob.raw(), &raw mut timestamp) };
+        (id >= 0).then_some((id, timestamp))
+    }
+
+    /// Whether the mob is within an active native raid.
+    pub fn active_raid(self, world: World<'_>, mob: Entity<'_>) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, active_raid))?;
+        // SAFETY: field is size checked, handles are borrowed for the call.
+        Some(unsafe { ((&raw const (*api).active_raid).read())(world.raw(), mob.raw()) })
+    }
+
+    /// Whether an entity is a member of a live active raid.
+    pub fn raid_member(self, world: World<'_>, entity: Entity<'_>) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, raid_member))?;
+        // SAFETY: field is size checked; both handles are borrowed.
+        Some(unsafe { ((&raw const (*api).raid_member).read())(world.raw(), entity.raw()) })
+    }
+
+    /// Spawn a leased carrier that never applies native projectile effects.
+    pub fn spawn_controlled_projectile(
+        self,
+        world: World<'_>,
+        kind: &str,
+        owner: i32,
+        position: [f64; 3],
+        velocity: [f64; 3],
+    ) -> Option<i32> {
+        let api = self.0.upto(std::mem::offset_of!(
+            abi::MobsV1,
+            spawn_controlled_projectile
+        ))?;
+        // SAFETY: size checked, borrowed world and string.
+        let id = unsafe {
+            ((&raw const (*api).spawn_controlled_projectile).read())(
+                world.raw(),
+                s(kind),
+                owner,
+                abi::Vec3(position),
+                abi::Vec3(velocity),
+            )
+        };
+        (id >= 0).then_some(id)
+    }
+
+    /// Sweep the carrier against collider blocks and eligible entities. The
+    /// mod owns the impact decision; no native damage or block effects run.
+    pub fn step_controlled_projectile<F: Fn(Entity<'_>) -> bool>(
+        self,
+        projectile: Entity<'_>,
+        velocity: [f64; 3],
+        filter: F,
+    ) -> Option<ProjectileStep> {
+        use std::ffi::c_void;
+        unsafe extern "C" fn accept<F: Fn(Entity<'_>) -> bool>(
+            context: *const c_void,
+            raw: abi::EntityRef,
+        ) -> bool {
+            // SAFETY: the host calls synchronously, within the filter's lifetime.
+            let filter = unsafe { &*context.cast::<F>() };
+            guard("projectile collision filter", false, || {
+                Entity::borrowed(raw).is_some_and(filter)
+            })
+        }
+        let api = self.0.upto(std::mem::offset_of!(
+            abi::MobsV1,
+            step_controlled_projectile
+        ))?;
+        let mut out = abi::Vec3([0.0; 3]);
+        // SAFETY: size checked; carrier, filter and output live for this call.
+        let result = unsafe {
+            ((&raw const (*api).step_controlled_projectile).read())(
+                projectile.raw(),
+                abi::Vec3(velocity),
+                (&raw const filter).cast(),
+                accept::<F>,
+                &raw mut out,
+            )
+        };
+        match result {
+            0 => Some(ProjectileStep::Miss(out.0)),
+            1 => Some(ProjectileStep::Block(out.0)),
+            2 => Some(ProjectileStep::Entity(out.0)),
+            _ => None,
+        }
+    }
+
+    /// Sweep and return the exact hit target and its part damage multiplier, if any.
+    pub fn step_controlled_projectile_hit<F: Fn(Entity<'_>) -> bool>(
+        self,
+        projectile: Entity<'_>,
+        velocity: [f64; 3],
+        filter: F,
+    ) -> Option<(ProjectileStep, Option<(i32, f32)>)> {
+        use std::ffi::c_void;
+        unsafe extern "C" fn accept<F: Fn(Entity<'_>) -> bool>(
+            context: *const c_void,
+            raw: abi::EntityRef,
+        ) -> bool {
+            // SAFETY: the host calls synchronously, within the filter's lifetime.
+            let filter = unsafe { &*context.cast::<F>() };
+            guard("projectile collision filter", false, || {
+                Entity::borrowed(raw).is_some_and(filter)
+            })
+        }
+        let api = self.0.upto(std::mem::offset_of!(
+            abi::MobsV1,
+            step_controlled_projectile_hit
+        ))?;
+        let mut out = abi::Vec3([0.0; 3]);
+        let mut target = -1;
+        let mut multiplier = 1.0;
+        // SAFETY: size checked; all pointers are borrowed for this synchronous call.
+        let result = unsafe {
+            ((&raw const (*api).step_controlled_projectile_hit).read())(
+                projectile.raw(),
+                abi::Vec3(velocity),
+                (&raw const filter).cast(),
+                accept::<F>,
+                &raw mut out,
+                &raw mut target,
+                &raw mut multiplier,
+            )
+        };
+        match result {
+            0 => Some((ProjectileStep::Miss(out.0), None)),
+            1 => Some((ProjectileStep::Block(out.0), None)),
+            2 => Some((ProjectileStep::Entity(out.0), Some((target, multiplier)))),
+            _ => None,
+        }
+    }
+
+    /// Return true from the callback to prevent the native impact.
+    pub fn on_projectile_impact(
+        self,
+        reg: &mut Registry<'_>,
+        handler: ProjectileImpactHandler,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, on_projectile_impact))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        PROJECTILE_IMPACT
+            .set(handler)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: registration is active and field size was checked.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_projectile_impact).read())(reg.reg, projectile_impact)
+        })
+    }
+
+    /// Sweep an actor against blocks and living targets without running vanilla effects.
+    pub fn step_effect_projectile<F: Fn(Entity<'_>) -> bool>(
+        self,
+        projectile: Entity<'_>,
+        velocity: [f64; 3],
+        margin: f64,
+        block_first: bool,
+        filter: F,
+    ) -> Option<ProjectileStep> {
+        use std::ffi::c_void;
+        unsafe extern "C" fn accept<F: Fn(Entity<'_>) -> bool>(
+            context: *const c_void,
+            raw: abi::EntityRef,
+        ) -> bool {
+            // SAFETY: filter is borrowed for the synchronous host call.
+            let filter = unsafe { &*context.cast::<F>() };
+            guard("effect projectile filter", false, || {
+                Entity::borrowed(raw).is_some_and(filter)
+            })
+        }
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, step_effect_projectile))?;
+        let mut out = abi::Vec3([0.0; 3]);
+        // SAFETY: field size checked and all handles and context are borrowed.
+        let result = unsafe {
+            ((&raw const (*api).step_effect_projectile).read())(
+                projectile.raw(),
+                abi::Vec3(velocity),
+                margin,
+                block_first,
+                (&raw const filter).cast(),
+                accept::<F>,
+                &raw mut out,
+            )
+        };
+        match result {
+            0 => Some(ProjectileStep::Miss(out.0)),
+            1 => Some(ProjectileStep::Block(out.0)),
+            2 => Some(ProjectileStep::Entity(out.0)),
+            _ => None,
+        }
+    }
+
+    /// Renew this source's transient wire power. Empty positions release its wires.
+    pub fn power_beam_wires(
+        self,
+        world: World<'_>,
+        source: Entity<'_>,
+        wires: &[abi::Pos],
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, power_beam_wires))
+        else {
+            return false;
+        };
+        // SAFETY: the world, source and positions are borrowed for the call.
+        unsafe {
+            ((&raw const (*api).power_beam_wires).read())(
+                world.raw(),
+                source.raw(),
+                wires.as_ptr(),
+                wires.len(),
+            )
+        }
+    }
+
+    /// Replace origin-relative world-axis-aligned melee regions. Empty restores vanilla targeting.
+    pub fn set_multipart_regions(self, mob: Entity<'_>, regions: &[abi::MultipartRegion]) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, set_multipart_regions))
+        else {
+            return false;
+        };
+        // SAFETY: the mob and slice are borrowed for this synchronous call.
+        unsafe {
+            ((&raw const (*api).set_multipart_regions).read())(
+                mob.raw(),
+                regions.as_ptr(),
+                regions.len(),
+            )
+        }
+    }
+
+    /// Whether the native movement tick collided with a block.
+    pub fn movement_collided(self, mob: Entity<'_>) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, movement_collided))?;
+        // SAFETY: the entity is borrowed for this synchronous call.
+        Some(unsafe { ((&raw const (*api).movement_collided).read())(mob.raw()) })
+    }
+
+    /// Apply damage using separate direct and causing source entities.
+    pub fn hurt_from(
+        self,
+        target: Entity<'_>,
+        direct: Entity<'_>,
+        causing: Entity<'_>,
+        damage_type: &str,
+        amount: f32,
+    ) -> Option<bool> {
+        let api = self.0.upto(std::mem::offset_of!(abi::MobsV1, hurt_from))?;
+        // SAFETY: all handles and the string are borrowed for this call.
+        Some(unsafe {
+            ((&raw const (*api).hurt_from).read())(
+                target.raw(),
+                direct.raw(),
+                causing.raw(),
+                s(damage_type),
+                amount,
+            )
+        })
+    }
+
+    /// Remembered living attacker, as (entity id, game time).
+    pub fn last_hurt_by_mob(self, mob: Entity<'_>) -> Option<(i32, i64)> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, last_hurt_by_mob))?;
+        let mut timestamp = 0;
+        // SAFETY: the field is present, the entity is borrowed and the output is writable.
+        let id =
+            unsafe { ((&raw const (*api).last_hurt_by_mob).read())(mob.raw(), &raw mut timestamp) };
+        (id >= 0).then_some((id, timestamp))
+    }
+
+    /// Vanilla kill credit, including the remembered attacker during its timeout.
+    pub fn kill_credit(self, mob: Entity<'_>) -> Option<i32> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, kill_credit))?;
+        // SAFETY: the field is present and the entity is borrowed.
+        let id = unsafe { ((&raw const (*api).kill_credit).read())(mob.raw()) };
+        (id >= 0).then_some(id)
+    }
+
+    /// Whether a player is sleeping.
+    pub fn player_sleeping(self, player: Entity<'_>) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, player_sleeping))?;
+        // SAFETY: the field is present and the entity is borrowed.
+        match unsafe { ((&raw const (*api).player_sleeping).read())(player.raw()) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Award experience at a world position.
+    pub fn award_experience(
+        self,
+        world: World<'_>,
+        position: [f64; 3],
+        amount: u32,
+    ) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, award_experience))?;
+        // SAFETY: the field is present and the world is borrowed.
+        Some(unsafe {
+            ((&raw const (*api).award_experience).read())(world.raw(), abi::Vec3(position), amount)
+        })
+    }
+
+    /// Increment a vanilla statistic identified by its category and registry key.
+    pub fn award_stat(
+        self,
+        player: Entity<'_>,
+        category: &str,
+        stat: &str,
+        amount: i32,
+    ) -> Option<bool> {
+        let api = self.0.upto(std::mem::offset_of!(abi::MobsV1, award_stat))?;
+        // SAFETY: the field is present and all inputs live through the call.
+        Some(unsafe {
+            ((&raw const (*api).award_stat).read())(
+                player.raw(),
+                abi::Str::new(category.as_bytes()),
+                abi::Str::new(stat.as_bytes()),
+                amount,
+            )
+        })
+    }
+
+    /// Read a boolean gamerule by its vanilla registry key.
+    pub fn boolean_gamerule(self, world: World<'_>, rule: &str) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, boolean_gamerule))?;
+        // SAFETY: the field is present and both inputs live through the call.
+        match unsafe {
+            ((&raw const (*api).boolean_gamerule).read())(
+                world.raw(),
+                abi::Str::new(rule.as_bytes()),
+            )
+        } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
         }
     }
 
@@ -443,6 +1139,151 @@ impl Mobs {
             callbacks.remove(kind);
         }
         registered
+    }
+
+    /// Hear a successfully inserted natural or chunk-generation mob of this kind.
+    pub fn on_spawned(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        handler: SpawnedHandler,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobsV1, on_spawned)) else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        {
+            let mut handlers = SPAWNED.lock().unwrap_or_else(PoisonError::into_inner);
+            if handlers.contains_key(kind) {
+                return Err(RegistrationError::DuplicateId);
+            }
+            handlers.insert(kind.to_owned(), handler);
+        }
+        // SAFETY: registration is live and the trampoline is static.
+        let result = RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_spawned).read())(reg.reg, s(kind), spawned)
+        });
+        if result.is_err() {
+            SPAWNED
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(kind);
+        }
+        result
+    }
+
+    /// Hear the closing of a trade screen opened by this mob kind.
+    pub fn on_merchant_close(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        handler: MerchantCloseHandler,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, on_merchant_close))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        {
+            let mut handlers = MERCHANT_CLOSE
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if handlers.contains_key(kind) {
+                return Err(RegistrationError::DuplicateId);
+            }
+            handlers.insert(kind.to_owned(), handler);
+        }
+        // SAFETY: registration is live and the trampoline is static.
+        let result = RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_merchant_close).read())(reg.reg, s(kind), merchant_close)
+        });
+        if result.is_err() {
+            MERCHANT_CLOSE
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(kind);
+        }
+        result
+    }
+
+    pub fn pet_owner(self, entity: Entity<'_>) -> Option<[u8; 16]> {
+        let api = self.0.upto(std::mem::offset_of!(abi::MobsV1, pet_owner))?;
+        let mut out = [0; 16];
+        // SAFETY: entity and output are borrowed for the call.
+        unsafe { ((&raw const (*api).pet_owner).read())(entity.raw(), &raw mut out) }.then_some(out)
+    }
+
+    pub fn team(self, entity: Entity<'_>) -> Option<String> {
+        let api = self.0.upto(std::mem::offset_of!(abi::MobsV1, team))?;
+        let mut data = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut data).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: entity and sink are borrowed for the call.
+        unsafe { ((&raw const (*api).team).read())(entity.raw(), sink) }
+            .then(|| String::from_utf8(data).ok())
+            .flatten()
+    }
+
+    pub fn allied(self, entity: Entity<'_>, other: Entity<'_>) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobsV1, allied)) else {
+            return false;
+        };
+        // SAFETY: both entities are borrowed for the call.
+        unsafe { ((&raw const (*api).allied).read())(entity.raw(), other.raw()) }
+    }
+
+    pub fn set_seat_offset(self, mob: Entity<'_>, index: usize, offset: [f64; 3]) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, set_seat_offset))
+        else {
+            return false;
+        };
+        // SAFETY: the mob is borrowed for the call.
+        unsafe { ((&raw const (*api).set_seat_offset).read())(mob.raw(), index, abi::Vec3(offset)) }
+    }
+
+    pub fn set_dismount_offsets(self, mob: Entity<'_>, offsets: &[[f64; 3]]) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, set_dismount_offsets))
+        else {
+            return false;
+        };
+        let offsets: Vec<_> = offsets.iter().copied().map(abi::Vec3).collect();
+        // SAFETY: the mob and offsets are borrowed for the call.
+        unsafe {
+            ((&raw const (*api).set_dismount_offsets).read())(
+                mob.raw(),
+                offsets.as_ptr(),
+                offsets.len(),
+            )
+        }
+    }
+
+    /// A recent world-space bone sample, optionally restricted to a reporter UUID.
+    pub fn rig_bone_position(
+        self,
+        mob: Entity<'_>,
+        bone: &str,
+        reporter: Option<&[u8; 16]>,
+    ) -> Option<[f64; 3]> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, rig_bone_position))?;
+        let mut out = abi::Vec3([0.0; 3]);
+        // SAFETY: the mob, bone, optional UUID and output are borrowed for this call.
+        unsafe {
+            ((&raw const (*api).rig_bone_position).read())(
+                mob.raw(),
+                abi::Str::from(bone),
+                reporter.map_or(std::ptr::null(), std::ptr::from_ref),
+                &raw mut out,
+            )
+        }
+        .then_some(out.0)
     }
 
     pub fn uuid(self, entity: Entity<'_>) -> Option<[u8; 16]> {

@@ -1,0 +1,310 @@
+//! DragonAttributeConfigLoader: datapack values followed by server-local JSON overrides.
+use moddedmc_api::entities::Entity;
+use serde_json::Value;
+use std::{
+    collections::BTreeMap,
+    sync::{Mutex, PoisonError},
+};
+
+const SPECIES: &[&str] = &[
+    "cindervane",
+    "raevyx",
+    "varasuchus",
+    "ignivorus",
+    "stegonaut",
+    "volitans",
+    "nulljaw",
+    "atroxiia",
+    "draconian_swarm",
+];
+static PROFILES: Mutex<Option<(u64, BTreeMap<String, Value>)>> = Mutex::new(None);
+
+fn merge(base: &mut Value, overlay: Value) {
+    if let (Some(base), Value::Object(overlay)) = (base.as_object_mut(), &overlay) {
+        for (key, value) in overlay {
+            merge(
+                base.entry(key.clone()).or_insert(Value::Null),
+                value.clone(),
+            );
+        }
+    } else {
+        *base = overlay;
+    }
+}
+
+fn parse(bytes: &[u8]) -> Option<Value> {
+    serde_json::from_slice::<Value>(bytes)
+        .ok()
+        .filter(Value::is_object)
+}
+
+fn with_profile<T>(species: &str, f: impl FnOnce(Option<&Value>) -> T) -> T {
+    let name = species.strip_prefix("saintsdragons:").unwrap_or(species);
+    let Some(resources) = crate::RESOURCES.get() else {
+        return f(None);
+    };
+    let generation = resources.generation();
+    let mut cache = PROFILES.lock().unwrap_or_else(PoisonError::into_inner);
+    if cache.as_ref().is_none_or(|(old, _)| *old != generation) {
+        let mut profiles = BTreeMap::new();
+        for species in SPECIES {
+            let mut root = resources
+                .read(&format!("saintsdragons:dragon_attributes/{species}.json"))
+                .and_then(|b| parse(&b))
+                .unwrap_or_else(|| serde_json::json!({}));
+            let path = moddedmc_api::data_dir()
+                .join("server")
+                .join("dragon_attributes")
+                .join(format!("{species}.json"));
+            match std::fs::read(&path) {
+                Ok(bytes) => {
+                    if let Some(local) = parse(&bytes) {
+                        merge(&mut root, local);
+                    } else {
+                        moddedmc_api::warn(&format!("Saint's Dragons: invalid {}", path.display()));
+                    }
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(err) => moddedmc_api::warn(&format!(
+                    "Saint's Dragons: cannot read {}: {err}",
+                    path.display()
+                )),
+            }
+            profiles.insert((*species).to_owned(), root);
+        }
+        *cache = Some((generation, profiles));
+    }
+    f(cache.as_ref().and_then(|(_, profiles)| profiles.get(name)))
+}
+
+fn finite(value: Option<&Value>) -> Option<f64> {
+    value?.as_f64().filter(|v| v.is_finite())
+}
+
+pub fn number(species: &str, key: &str, fallback: f64) -> f64 {
+    with_profile(species, |root| {
+        finite(root.and_then(|r| r.get(key))).unwrap_or(fallback)
+    })
+}
+
+pub fn extra(species: &str, key: &str, fallback: f64) -> f64 {
+    with_profile(species, |root| {
+        finite(root.and_then(|r| r.get("extra")?.get(key))).unwrap_or(fallback)
+    })
+}
+
+pub fn food_chance(species: &str, food: &str, fallback: f64) -> f64 {
+    extra(species, &format!("taming_chance_{food}"), fallback).clamp(0.0, 100.0)
+}
+
+pub fn wild_flight_multiplier(species: &str, mob: moddedmc_api::entities::Entity<'_>) -> f64 {
+    if crate::taming::is_tamed(mob) {
+        1.0
+    } else {
+        extra(species, "wild_flying_speed_multiplier", 1.0).max(0.0)
+    }
+}
+
+pub fn extra_bool(species: &str, key: &str, fallback: bool) -> bool {
+    with_profile(species, |root| {
+        root.and_then(|r| r.get("extra")?.get(key))
+            .and_then(Value::as_bool)
+            .unwrap_or(fallback)
+    })
+}
+
+pub fn legacy_taming(species: &str) -> bool {
+    extra_bool(species, "legacy_taming", false)
+}
+
+pub fn aggressive_wild(species: &str) -> bool {
+    let species = species.trim_start_matches("saintsdragons:");
+    matches!(
+        species,
+        "cindervane"
+            | "raevyx"
+            | "varasuchus"
+            | "ignivorus"
+            | "stegonaut"
+            | "volitans"
+            | "atroxiia"
+    ) && extra_bool(
+        species,
+        "aggressive_wild",
+        matches!(species, "volitans" | "varasuchus"),
+    )
+}
+
+pub fn ability_number(species: &str, ability: &str, key: &str, fallback: f64) -> f64 {
+    with_profile(species, |root| {
+        finite(root.and_then(|r| r.get("abilities")?.get(ability)?.get(key)))
+            .filter(|v| *v >= 0.0)
+            .unwrap_or(fallback)
+    })
+}
+
+pub fn damage(species: &str, ability: &str, fallback: f32) -> f32 {
+    with_profile(species, |root| {
+        finite(root.and_then(|r| r.get("abilities")?.get(ability)?.get("damage")))
+            .filter(|v| *v >= 0.0 && *v <= f64::from(f32::MAX))
+            .map_or(fallback, |v| v as f32)
+    })
+}
+
+pub fn enabled(species: &str, ability: &str) -> bool {
+    with_profile(species, |root| {
+        root.and_then(|r| r.get("abilities")?.get(ability)?.get("enabled"))
+            .and_then(Value::as_bool)
+            .unwrap_or(true)
+    })
+}
+
+pub fn attribute(species: &str, name: &str, fallback: f64) -> f64 {
+    if matches!(species, "latcher" | "winged" | "whettled") {
+        let value = match name {
+            "minecraft:max_health" | "minecraft:armor" => {
+                let key = name.strip_prefix("minecraft:").unwrap_or(name);
+                let fallback = if species == "latcher" {
+                    number("draconian_swarm", key, fallback)
+                } else {
+                    fallback
+                };
+                extra("draconian_swarm", &format!("{species}_{key}"), fallback)
+            }
+            "minecraft:attack_damage" => {
+                let key = match species {
+                    "latcher" => "latcher_bite",
+                    "winged" => "winged_attack",
+                    _ => "whettled_clawattack",
+                };
+                f64::from(damage("draconian_swarm", key, fallback as f32))
+            }
+            _ => fallback,
+        };
+        return if value >= 0.0 && (name != "minecraft:max_health" || value > 0.0) {
+            value
+        } else {
+            fallback
+        };
+    }
+    let key = match name {
+        "minecraft:max_health" => "max_health",
+        "minecraft:armor" => "armor",
+        "minecraft:flying_speed" => "flying_speed",
+        _ => return fallback,
+    };
+    let value = number(species, key, fallback);
+    if value >= 0.0 && (key != "max_health" || value > 0.0) {
+        value
+    } else {
+        fallback
+    }
+}
+
+pub fn attributes(species: &str, attributes: &mut [(&str, f64)]) {
+    for (name, value) in attributes {
+        *value = attribute(species, name, *value);
+    }
+}
+
+// Apply newly loaded profiles to adults once, without resetting the ordinary combat modifiers.
+static APPLIED: Mutex<BTreeMap<[u8; 16], Vec<f64>>> = Mutex::new(BTreeMap::new());
+const APPLIED_KEY: &str = "saintsdragons:configured_attributes";
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct AppliedProfile {
+    values: Vec<f64>,
+}
+
+pub fn apply(mob: Entity<'_>, species: &str, defaults: &[(&str, f64)]) {
+    let swarm = matches!(species, "latcher" | "winged" | "whettled");
+    if crate::eggs::is_juvenile(mob) || (!SPECIES.contains(&species) && !swarm) {
+        return;
+    }
+    let Some(health) = crate::MOB_HEALTH.get() else {
+        return;
+    };
+    let Some(uuid) = crate::MOBS.get().and_then(|mobs| mobs.uuid(mob)) else {
+        return;
+    };
+    let selected: Vec<_> = defaults
+        .iter()
+        .filter(|(key, _)| {
+            matches!(
+                *key,
+                "minecraft:max_health" | "minecraft:armor" | "minecraft:flying_speed"
+            ) || (swarm && *key == "minecraft:attack_damage")
+        })
+        .map(|(key, fallback)| (*key, attribute(species, key, *fallback), *fallback))
+        .collect();
+    let values: Vec<_> = selected.iter().map(|(_, value, _)| *value).collect();
+    let mut applied = APPLIED.lock().unwrap_or_else(PoisonError::into_inner);
+    let saved = if applied.contains_key(&uuid) {
+        None
+    } else {
+        mob.data(APPLIED_KEY)
+            .and_then(|bytes| fastnbt::from_bytes::<AppliedProfile>(&bytes).ok())
+            .map(|profile| profile.values)
+    };
+    let previous = applied.get(&uuid).or(saved.as_ref());
+    if previous == Some(&values) {
+        applied.entry(uuid).or_insert(values);
+        return;
+    }
+    let old_health = crate::MOBS.get().and_then(|mobs| mobs.health(mob));
+    for (index, (key, value, default)) in selected.into_iter().enumerate() {
+        if previous.map_or(value == default, |old| old.get(index) == Some(&value)) {
+            continue;
+        }
+        if key == "minecraft:max_health"
+            && species == "raevyx"
+            && crate::combat_raevyx::supercharged(mob)
+        {
+            // The storm buff restores its saved base when it expires; retry then.
+            return;
+        }
+        let effective = if key == "minecraft:flying_speed" && species == "cindervane" {
+            value * crate::hunger::speed_multiplier(crate::taming::happiness(mob).unwrap_or(100))
+        } else {
+            value
+        };
+        if !health.set_attribute(mob, key, effective) {
+            return;
+        }
+        if key == "minecraft:max_health"
+            && let Some((hp, max)) = old_health
+        {
+            health.set(
+                mob,
+                if hp >= max {
+                    value as f32
+                } else {
+                    hp.min(value as f32)
+                },
+            );
+        }
+    }
+    if let Ok(bytes) = fastnbt::to_bytes(&AppliedProfile {
+        values: values.clone(),
+    }) && mob.set_data(APPLIED_KEY, &bytes)
+    {
+        applied.insert(uuid, values);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn local_override_keeps_unrelated_datapack_ability_fields() {
+        let mut base =
+            serde_json::json!({"max_health":80,"abilities":{"bite":{"damage":12,"enabled":true}}});
+        merge(
+            &mut base,
+            serde_json::json!({"abilities":{"bite":{"damage":25}}}),
+        );
+        assert_eq!(base["max_health"], 80);
+        assert_eq!(base["abilities"]["bite"]["damage"], 25);
+        assert_eq!(base["abilities"]["bite"]["enabled"], true);
+    }
+}

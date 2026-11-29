@@ -74,6 +74,8 @@ pub struct StateAssets {
     pub uvlock: bool,
     pub straight_stair_display: bool,
     pub block_display_carrier: Option<BlockStateId>,
+    pub scaffolding: Option<bool>,
+    pub trapdoor: bool,
     pub wall: Option<WallSelector>,
     pub pane: bool,
 }
@@ -201,6 +203,7 @@ fn build_pack(
     let mut carrier_variants = CarrierVariants::new();
     let mut display_models = HashMap::new();
     pack.namespace_assets(blocks, items)?;
+    pack.action_translations();
     pack.standalone_items(items)?;
     for block in blocks {
         let Some(registered) = Block::from_name(&block.id) else {
@@ -254,8 +257,7 @@ fn build_pack(
                     );
                 }
                 let model_id = format!("{namespace}:moddedmc/display/{path}/{index}");
-                let item_path =
-                    format!("assets/{namespace}/items/moddedmc/display/{path}/{index}.json");
+                let item_path = overlay_item_path(&mut pack, namespace, path, index);
                 let orientation = if assets.straight_stair_display
                     && pack.oriented_stair_item(&item_path, &model_id, assets)?
                 {
@@ -276,6 +278,9 @@ fn build_pack(
             }
         }
     }
+    pack.scaffolding_catalog(blocks)?;
+    pack.trapdoor_catalog(blocks)?;
+    pack.sliding_door_shapes(blocks)?;
     for (name, variants) in carrier_variants {
         if let Some(block) = Block::from_name(name) {
             pack.carrier_variants(block, variants)?;
@@ -285,6 +290,12 @@ fn build_pack(
         tracing::warn!("moddedmc: some content pack assets are missing; using a placeholder");
     }
     Ok((pack, display_models))
+}
+
+fn overlay_item_path(pack: &mut Pack, namespace: &str, path: &str, index: usize) -> String {
+    let id = format!("moddedmc/display/{path}/{index}");
+    pack.rig(namespace, &id);
+    format!("assets/{namespace}/items/{id}.json")
 }
 
 fn extend_pane_overlays(
@@ -373,6 +384,31 @@ fn block_variant(block: &Block, state: pumpkin_data::BlockStateId) -> Option<Str
 }
 
 fn stock_carrier_model(block: &Block, state: pumpkin_data::BlockStateId, variant: &str) -> Value {
+    if let Some((model, y)) = crate::content_doors::stock_model(block, state) {
+        return json!({"model": model, "y": y});
+    }
+    if block == crate::content_trapdoors::CARRIER {
+        use pumpkin_data::block_properties::{Half, HorizontalFacing, OakTrapdoorLikeProperties};
+        let props = OakTrapdoorLikeProperties::from_state_id(state);
+        let part = if props.open {
+            "open"
+        } else if props.half == Half::Top {
+            "top"
+        } else {
+            "bottom"
+        };
+        let y = if props.open {
+            match props.facing {
+                HorizontalFacing::North => 0,
+                HorizontalFacing::East => 90,
+                HorizontalFacing::South => 180,
+                HorizontalFacing::West => 270,
+            }
+        } else {
+            0
+        };
+        return json!({"model": format!("minecraft:block/oxidized_copper_trapdoor_{part}"), "y": y});
+    }
     if let Some(model) = crate::content_slab::carrier_model(block, variant) {
         return json!({"model": model});
     }
@@ -590,6 +626,17 @@ impl Pack {
         Ok(())
     }
 
+    fn action_translations(&mut self) {
+        for namespace in crate::player_actions::namespaces() {
+            for locale in ["en_us", "zh_cn"] {
+                let path = format!("assets/{namespace}/lang/{locale}.json");
+                if let Some(bytes) = self.read_asset(&namespace, &path) {
+                    self.files.insert(path, bytes);
+                }
+            }
+        }
+    }
+
     fn namespace_assets(&mut self, blocks: &[BlockAssets], items: &[ItemAssets]) -> io::Result<()> {
         let registered: HashSet<_> = blocks
             .iter()
@@ -605,6 +652,8 @@ impl Pack {
         for namespace in namespaces {
             self.sounds(namespace);
             self.display_parts(namespace)?;
+            self.screen_layouts(namespace)?;
+            self.armor_assets(namespace)?;
             let path = format!("assets/{namespace}/moddedmc/creative.json");
             let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file))
             else {
@@ -628,6 +677,122 @@ impl Pack {
         if let Some(catalog) = catalog {
             self.files.insert(CREATIVE_CATALOG.to_owned(), catalog);
         }
+        Ok(())
+    }
+
+    /// Worn armor definitions are keyed by set and reference the pack's released models/textures.
+    fn armor_assets(&mut self, namespace: &str) -> io::Result<()> {
+        let path = format!("assets/{namespace}/moddedmc/armor.json");
+        let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file)) else {
+            return Ok(());
+        };
+        let Ok(mut sets) = serde_json::from_slice::<BTreeMap<String, Value>>(&bytes) else {
+            tracing::warn!("moddedmc: invalid armor catalog {path}");
+            return Ok(());
+        };
+        sets.retain(|_, definition| {
+            let Some(textures) = definition.get("textures").and_then(Value::as_array) else {
+                return false;
+            };
+            if textures.is_empty() {
+                return false;
+            }
+            let mut resources: Vec<_> = textures.iter().map(|id| (id, "", "")).collect();
+            for key in ["inner_texture", "glow"] {
+                if let Some(id) = definition.get(key) {
+                    resources.push((id, "", ""));
+                }
+            }
+            if let Some(geometry) = definition.get("geometry") {
+                let Some(animations) = definition.get("animations") else {
+                    return false;
+                };
+                resources.push((geometry, "geckolib/models/", ".geo.json"));
+                resources.push((animations, "geckolib/animations/", ".animation.json"));
+            }
+            let mut assets = Vec::new();
+            for (id, prefix, suffix) in resources {
+                let Some((source, name)) = id
+                    .as_str()
+                    .filter(|id| valid_model(id))
+                    .and_then(|id| id.split_once(':'))
+                else {
+                    return false;
+                };
+                #[expect(
+                    clippy::case_sensitive_file_extension_comparisons,
+                    reason = "resource paths are lowercase"
+                )]
+                let png = name.ends_with(".png");
+                if prefix.is_empty() && !(name.starts_with("textures/") && png) {
+                    return false;
+                }
+                let key = format!("assets/{source}/{prefix}{name}{suffix}");
+                if !self.files.contains_key(&key) {
+                    let Some(data) = self.read_asset(source, &key) else {
+                        tracing::warn!("moddedmc: missing armor asset {key}");
+                        return false;
+                    };
+                    assets.push((key, data));
+                }
+            }
+            self.files.extend(assets);
+            true
+        });
+        self.files.insert(path, serde_json::to_vec(&sets)?);
+        Ok(())
+    }
+
+    /// Companion screen definitions are data, alongside the textures they reference.
+    fn screen_layouts(&mut self, namespace: &str) -> io::Result<()> {
+        let path = format!("assets/{namespace}/moddedmc/screens.json");
+        let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file)) else {
+            return Ok(());
+        };
+        let Ok(mut layouts) = serde_json::from_slice::<BTreeMap<String, Value>>(&bytes) else {
+            tracing::warn!("moddedmc: invalid screen catalog {path}");
+            return Ok(());
+        };
+        layouts.retain(|_, layout| {
+            let Some(texture) = layout.get("texture").and_then(Value::as_str) else {
+                return false;
+            };
+            let mut textures = vec![texture];
+            if let Some(atlases) = layout.get("atlases").and_then(Value::as_object) {
+                for atlas in atlases.values() {
+                    let Some(texture) = atlas.get("texture").and_then(Value::as_str) else {
+                        return false;
+                    };
+                    textures.push(texture);
+                }
+            }
+            textures.into_iter().all(|texture| {
+                if !texture.starts_with("textures/")
+                    || !std::path::Path::new(texture)
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("png"))
+                    || !texture.split('/').all(|part| {
+                        !part.is_empty()
+                            && part != "."
+                            && part != ".."
+                            && part.bytes().all(|b| {
+                                b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b)
+                            })
+                    })
+                {
+                    return false;
+                }
+                let key = format!("assets/{namespace}/{texture}");
+                if let Some(bytes) = self.read_asset(namespace, &key) {
+                    self.files.insert(key, bytes);
+                    true
+                } else {
+                    tracing::warn!("moddedmc: missing screen texture {key}");
+                    false
+                }
+            })
+        });
+        self.files.insert(path, serde_json::to_vec(&layouts)?);
         Ok(())
     }
 
@@ -672,17 +837,23 @@ impl Pack {
         let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file)) else {
             return Ok(());
         };
-        let Ok(parts) = serde_json::from_slice::<BTreeMap<String, String>>(&bytes) else {
+        let Ok(parts) = serde_json::from_slice::<BTreeMap<String, Value>>(&bytes) else {
             tracing::warn!("moddedmc: invalid display parts in {path}");
             return Ok(());
         };
-        for (name, model) in parts {
+        for (name, part) in parts {
             let id = format!("{namespace}:moddedmc/parts/{name}");
-            if valid_model(&id) && !model.is_empty() && valid_model(&model) {
-                self.item(
-                    &format!("assets/{namespace}/items/moddedmc/parts/{name}.json"),
-                    &model,
-                )?;
+            if !valid_model(&id) {
+                continue;
+            }
+            let item_path = format!("assets/{namespace}/items/moddedmc/parts/{name}.json");
+            if let Some(model) = part
+                .as_str()
+                .filter(|model| !model.is_empty() && valid_model(model))
+            {
+                self.item(&item_path, model)?;
+            } else if part.get("model").is_some_and(Value::is_object) {
+                self.json(&item_path, &part)?;
             }
         }
         Ok(())
@@ -778,6 +949,9 @@ impl Pack {
             ),
             (definition.get("texture"), "", ""),
         ];
+        if let Some(geometry) = definition.get("preview_geometry") {
+            resources.push((Some(geometry), "geckolib/models/", ".geo.json"));
+        }
         if let Some(textures) = definition.get("textures") {
             let Some(textures) = textures.as_object() else {
                 self.missing = true;
@@ -873,6 +1047,236 @@ impl Pack {
             self.missing = true;
             PLACEHOLDER
         }
+    }
+
+    fn sliding_door_shapes(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
+        self.carrier_shapes(blocks)?;
+        let mut shapes = BTreeMap::new();
+        for block in blocks
+            .iter()
+            .filter_map(|assets| Block::from_name(&assets.id))
+        {
+            let carrier = block.default_state.id.vanilla_view().to_block();
+            if !crate::content_doors::CARRIERS
+                .iter()
+                .any(|(door, _)| *door == carrier)
+            {
+                continue;
+            }
+            for state in block.states {
+                if let Some(entry) = pumpkin_data::content::state(state.id.as_u16()) {
+                    shapes.entry(entry.carrier.as_u16()).or_insert_with(|| {
+                        entry
+                            .shape
+                            .iter()
+                            .map(|bounds| {
+                                [
+                                    bounds.min.x,
+                                    bounds.min.y,
+                                    bounds.min.z,
+                                    bounds.max.x,
+                                    bounds.max.y,
+                                    bounds.max.z,
+                                ]
+                            })
+                            .collect::<Vec<_>>()
+                    });
+                }
+            }
+        }
+        if !shapes.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/sliding_door_shapes.json",
+                &serde_json::to_value(shapes)?,
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Partial-cube blocks drawn on a full-cube carrier: the companion uses these boxes so the
+    /// carrier neither hides neighboring faces nor blocks light or movement beyond the real shape.
+    fn carrier_shapes(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
+        let pool = [
+            &Block::NOTE_BLOCK,
+            &Block::TARGET,
+            &Block::BEEHIVE,
+            &Block::BEE_NEST,
+        ];
+        let mut shapes = BTreeMap::new();
+        for block in blocks
+            .iter()
+            .filter_map(|assets| Block::from_name(&assets.id))
+        {
+            for state in block.states {
+                let Some(entry) = pumpkin_data::content::state(state.id.as_u16()) else {
+                    continue;
+                };
+                let carrier = entry.carrier.vanilla_view().to_block();
+                let full = entry.shape.iter().any(|b| {
+                    [b.min.x, b.min.y, b.min.z] == [0.0; 3]
+                        && [b.max.x, b.max.y, b.max.z] == [1.0; 3]
+                });
+                if entry.shape.is_empty() || full || !pool.contains(&carrier) {
+                    continue;
+                }
+                shapes.entry(entry.carrier.as_u16()).or_insert_with(|| {
+                    entry
+                        .shape
+                        .iter()
+                        .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
+                        .collect::<Vec<_>>()
+                });
+            }
+        }
+        if !shapes.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/carrier_shapes.json",
+                &serde_json::to_value(shapes)?,
+            )?;
+        }
+        Ok(())
+    }
+
+    fn trapdoor_catalog(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
+        let mut carriers = BTreeSet::new();
+        let mut models = BTreeSet::new();
+        for block in blocks {
+            if block.states.first().is_none_or(|state| !state.trapdoor) {
+                continue;
+            }
+            if let Some(registered) = Block::from_name(&block.id) {
+                carriers.extend(
+                    registered
+                        .states
+                        .iter()
+                        .map(|state| state.id.vanilla_view().as_u16()),
+                );
+                models.extend(block.states.iter().map(|state| state.model.as_str()));
+            }
+        }
+        if carriers.is_empty() {
+            return Ok(());
+        }
+        self.json(
+            "assets/moddedmc/moddedmc/trapdoors.json",
+            &serde_json::to_value(carriers)?,
+        )?;
+        let textures: BTreeSet<_> = models
+            .into_iter()
+            .flat_map(|id| {
+                let Some((namespace, path)) = id.split_once(':') else {
+                    return Vec::new();
+                };
+                let key = format!("assets/{namespace}/models/{path}.json");
+                let Some(model) = self
+                    .files
+                    .get(&key)
+                    .and_then(|bytes| serde_json::from_slice::<Value>(bytes).ok())
+                else {
+                    return Vec::new();
+                };
+                model["textures"]
+                    .as_object()
+                    .into_iter()
+                    .flat_map(|textures| textures.values())
+                    .filter_map(Value::as_str)
+                    .filter(|id| valid_model(id) && !id.starts_with("minecraft:"))
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .collect();
+        let connected: Vec<_> = textures
+            .into_iter()
+            .filter(|id| {
+                id.split_once(':').is_some_and(|(namespace, path)| {
+                    self.include_connected_texture(namespace, path)
+                })
+            })
+            .collect();
+        if !connected.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/trapdoor-textures.json",
+                &serde_json::to_value(connected)?,
+            )?;
+        }
+        Ok(())
+    }
+
+    fn include_connected_texture(&mut self, namespace: &str, path: &str) -> bool {
+        let key = format!("assets/{namespace}/textures/{path}_connected.png");
+        if self.files.contains_key(&key) {
+            return true;
+        }
+        let Some(texture) = self.read_asset(namespace, &key) else {
+            return false;
+        };
+        self.files.insert(key, texture);
+        true
+    }
+
+    fn scaffolding_catalog(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
+        let mut carriers = BTreeMap::new();
+        let mut models = HashMap::new();
+        for block in blocks {
+            if block
+                .states
+                .first()
+                .is_none_or(|state| state.scaffolding.is_none())
+            {
+                continue;
+            }
+            let Some(registered) = Block::from_name(&block.id) else {
+                continue;
+            };
+            for (state, assets) in registered.states.iter().zip(&block.states) {
+                let Some(bottom) = assets.scaffolding else {
+                    continue;
+                };
+                let shifts = models
+                    .entry(assets.model.as_str())
+                    .or_insert_with(|| self.scaffolding_textures(&assets.model));
+                carriers.insert(
+                    state.id.vanilla_view().as_u16(),
+                    json!([bottom, block.id, shifts]),
+                );
+            }
+        }
+        if !carriers.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/scaffolding.json",
+                &serde_json::to_value(carriers)?,
+            )?;
+        }
+        Ok(())
+    }
+
+    fn scaffolding_textures(&mut self, model: &str) -> BTreeMap<String, u8> {
+        let Some((namespace, path)) = model.split_once(':') else {
+            return BTreeMap::new();
+        };
+        let key = format!("assets/{namespace}/models/{path}.json");
+        let Some(model) = self
+            .files
+            .get(&key)
+            .and_then(|bytes| serde_json::from_slice::<Value>(bytes).ok())
+        else {
+            return BTreeMap::new();
+        };
+        let mut shifts = BTreeMap::new();
+        for (slot, size) in [("side", 2), ("inside", 2), ("casing", 8)] {
+            let Some(id) = model["textures"][slot]
+                .as_str()
+                .filter(|id| valid_model(id))
+            else {
+                continue;
+            };
+            let (source, path) = id.split_once(':').unwrap_or((namespace, id));
+            if !self.include_connected_texture(source, path) {
+                continue;
+            }
+            shifts.insert(format!("{source}:{path}"), size);
+        }
+        shifts
     }
 
     fn asset(&mut self, namespace: &str, path: &str) -> Option<Vec<u8>> {

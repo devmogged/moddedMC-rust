@@ -1,4 +1,4 @@
-# Craft, place and adjust a Rotation Speed Controller in Survival, then reload its setting.
+# Craft, place and adjust a Rotation Speed Controller in Survival, then reload its setting and bracket.
 mods target\mods\create.mmc
 start
 expect registered content block create:rotation_speed_controller \(2 states\)
@@ -41,6 +41,7 @@ wait 0.5
 cmd kinetics 2496 106 2500
 wait 0.5
 expect create:rotation_speed_controller\[axis=x\] at 2496 106 2500 Speed=0
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item_display,x=2496.5,y=107.5,z=2500.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/rotation_speed_controller/bracket"}}}]
 
 # Using the large gear against the controller places it above and perpendicular to the output.
 # A conflicting side cog prevents placement without consuming the held gear.
@@ -62,6 +63,7 @@ wait 0.5
 cmd kinetics 2496 107 2500
 wait 0.5
 expect create:large_cogwheel\[axis=z,waterlogged=false\] at 2496 107 2500 Speed=0
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2496.5,y=107.5,z=2500.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/rotation_speed_controller/bracket"}},transformation:{left_rotation:[0.0f,1.0f,0.0f,0.0f]}}]
 cmd clear tester create:large_cogwheel 0
 wait 0.5
 expect No items were found
@@ -106,6 +108,11 @@ expect block data: -16$
 cmd kinetics 2497 106 2500
 wait 0.5
 expect create:shaft\[axis=x,waterlogged=false\] at 2497 106 2500 Speed=-16
+
+# A parallel horizontal cog still has a bracket even though it cannot drive the controller.
+cmd setblock 2493 106 2500 create:rotation_speed_controller[axis=z]
+cmd setblock 2493 107 2500 create:large_cogwheel[axis=z,waterlogged=false]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2493.5,y=107.5,z=2500.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/rotation_speed_controller/bracket"}},transformation:{left_rotation:[0.0f,0.70710677f,0.0f,0.70710677f]}}]
 stop
 
 start
@@ -121,6 +128,10 @@ expect create:shaft\[axis=x,waterlogged=false\] at 2497 106 2500 Speed=-16
 cmd kinetics 2496 107 2500
 wait 0.5
 expect create:large_cogwheel\[axis=z,waterlogged=false\] at 2496 107 2500 Speed=-32
+await-cmd 5 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/rotation_speed_controller/bracket"}}}]
+
+cmd setblock 2493 107 2500 create:large_cogwheel[axis=y,waterlogged=false]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item_display,x=2493.5,y=107.5,z=2500.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/rotation_speed_controller/bracket"}}}]
 
 # Driving through a side shaft instead makes the cog the controlled output.
 cmd setblock 2496 107 2501 minecraft:air
@@ -138,6 +149,8 @@ expect create:shaft\[axis=x,waterlogged=false\] at 2497 106 2500 Speed=-32
 cmd kinetics 2496 107 2500
 wait 0.5
 expect create:large_cogwheel\[axis=z,waterlogged=false\] at 2496 107 2500 Speed=-16
+cmd setblock 2496 106 2500 minecraft:air
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/rotation_speed_controller/bracket"}}}]
 reject (?i)panicked|trapped|failed to register|Failed to save player data|Error loading player data|\[bot\] error
 bot quit
 stop

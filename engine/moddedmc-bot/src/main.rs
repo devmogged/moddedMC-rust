@@ -5,6 +5,10 @@
 //!   break <x> <y> <z>      start digging the block (instant in Creative)
 //!   click <action-id>      press a dialog button whose action is a custom click
 //!   click-match <prefix> <suffix>  press the unique matching action in the latest dialog
+//!   use-display <x> <y> <z> [block state]  use a block display via the companion channel
+//!   action <id> <pressed|held|released>  send a companion semantic action
+//!   rig-bone <name> <x> <y> <z> [count]  report a mounted rig's world-space bone
+//!   bytes                 report cumulative TCP payload bytes with `MODDEDMC_BOT_BENCH` set
 //!   quit
 //! Usage: moddedmc-bot <host:port> <name>
 
@@ -21,13 +25,16 @@ mod movement;
 mod terrain;
 mod vehicles;
 
-use std::sync::Arc;
+use std::sync::{Arc, atomic::Ordering::Relaxed};
 
 use pumpkin_data::{
     BlockDirection,
     packet::{
         CURRENT_MC_VERSION,
-        clientbound::play::{CHUNK_BATCH_FINISHED, SOUND, SOUND_ENTITY},
+        clientbound::play::{
+            BOSS_EVENT, CHUNK_BATCH_FINISHED, CUSTOM_PAYLOAD, RESPAWN, SOUND, SOUND_ENTITY,
+            STOP_SOUND,
+        },
     },
     sound::Sound,
 };
@@ -41,8 +48,8 @@ use pumpkin_protocol::{
         },
         packet_encoder::TCPNetworkEncoder,
         server::play::{
-            SChatCommand, SChunkBatch, SCustomClickAction, SKeepAlive, SPlayerAction, SUseItem,
-            SUseItemOn, Status,
+            SChatCommand, SChunkBatch, SCustomClickAction, SCustomPayload, SKeepAlive,
+            SPlayerAction, SPlayerLoaded, SUseItem, SUseItemOn, Status,
         },
     },
     packet::MultiVersionJavaPacket,
@@ -54,6 +61,12 @@ use tokio::{
 };
 
 type Writer = Arc<Mutex<TCPNetworkEncoder<BufWriter<pumpkin_core::net::java::JavaWriteHalf>>>>;
+const SCREEN_CHANNEL: &str = "moddedmc:pack_screen";
+#[derive(Default)]
+struct MenuState {
+    dialog: Vec<DialogButton>,
+    screen: Option<serde_json::Value>,
+}
 
 #[expect(
     clippy::print_stdout,
@@ -67,10 +80,11 @@ async fn main() -> Result<(), String> {
     };
     let bot = bot::HeadlessBot::connect_and_join(addr, name).await?;
     println!("[bot] joined as {name} at {:?}", bot.player.position);
+    let bytes_received = bot.bytes_received;
     let writer: Writer = Arc::new(Mutex::new(bot.writer));
     let player = Arc::new(Mutex::new(bot.player));
     let actions = Arc::new(Mutex::new(bot.actions));
-    let dialog_actions = Arc::new(Mutex::new(Vec::<DialogButton>::new()));
+    let menus = Arc::new(Mutex::new(MenuState::default()));
     let mut last_action: Option<String> = None;
 
     let harness = std::env::var_os("MODDEDMC_BOT_HARNESS").is_some();
@@ -89,16 +103,49 @@ async fn main() -> Result<(), String> {
         harness,
         bot.capture,
         Arc::clone(&actions),
-        Arc::clone(&dialog_actions),
+        Arc::clone(&menus),
     ));
 
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     let mut world_actions = WorldActions::default();
     while let Ok(Some(line)) = lines.next_line().await {
         let line = line.trim();
-        let (verb, rest) = line.split_once(' ').unwrap_or((line, ""));
+        // Any whitespace separates the action, as the harness parser accepts it.
+        let (verb, rest) = line
+            .split_once(char::is_whitespace)
+            .map_or((line, ""), |(verb, rest)| (verb, rest.trim_start()));
         let result = match verb {
+            "bytes" => bytes_received.as_ref().map_or_else(
+                || Err("enable MODDEDMC_BOT_BENCH to read the byte count".into()),
+                |bytes| {
+                    println!("[bot] bytes received: {}", bytes.load(Relaxed));
+                    Ok(())
+                },
+            ),
             "cmd" => send(&writer, &SChatCommand { command: rest }).await,
+            "action" => companion_action(&writer, rest).await,
+            "rig-bone" => {
+                let mount = player.lock().await.vehicle;
+                rig_bone(&writer, mount, rest).await
+            }
+            "screen-enable" => {
+                send(
+                    &writer,
+                    &SCustomPayload {
+                        channel: SCREEN_CHANNEL,
+                        data: &[1, 0],
+                    },
+                )
+                .await
+            }
+            "screen-click" => {
+                let screen = menus.lock().await.screen.clone();
+                screen_click(&writer, screen.as_ref(), rest).await
+            }
+            "screen-close" => {
+                let screen = menus.lock().await.screen.clone();
+                screen_close(&writer, screen.as_ref()).await
+            }
             "use" | "place" | "use-item" | "release-item" | "break" | "dig" | "swap-hands"
             | "drop-item" => world_actions.perform(&player, &writer, verb, rest).await,
             "click" => {
@@ -117,13 +164,14 @@ async fn main() -> Result<(), String> {
                         .clone()
                         .ok_or_else(|| "no previous dialog action".into())
                 } else {
-                    let buttons = dialog_actions.lock().await;
+                    let menus = menus.lock().await;
+                    let buttons = &menus.dialog;
                     if verb == "click-match" {
-                        match_dialog_action(&buttons, rest)
+                        match_dialog_action(buttons, rest)
                     } else {
-                        match_dialog_label(&buttons, rest).or_else(|error| {
+                        match_dialog_label(buttons, rest).or_else(|error| {
                             if verb == "click-find" && error == "no matching dialog label" {
-                                match_dialog_label(&buttons, "Next page")
+                                match_dialog_label(buttons, "Next page")
                             } else {
                                 Err(error)
                             }
@@ -147,7 +195,7 @@ async fn main() -> Result<(), String> {
                 }
             }
             "look" | "hotbar" | "attack" | "interact" | "use-entity" | "inventory-click"
-            | "inventory-close" | "respawn" => {
+            | "inventory-close" | "respawn" | "use-display" => {
                 actions::perform(&actions, &player, &writer, verb, rest).await
             }
             "move" if harness => actions::perform(&actions, &player, &writer, verb, rest).await,
@@ -201,6 +249,142 @@ async fn main() -> Result<(), String> {
     Ok(())
 }
 
+/// Exercise the same semantic action packet as the companion, including its play-channel hello.
+async fn companion_action(writer: &Writer, args: &str) -> Result<(), String> {
+    let (id, phase) = args
+        .split_once(char::is_whitespace)
+        .map(|(id, phase)| (id, phase.trim()))
+        .ok_or("expected action ID and phase")?;
+    let phase = match phase {
+        "pressed" => 1,
+        "held" => 2,
+        "released" => 4,
+        _ => return Err("invalid action phase".into()),
+    };
+    if id.is_empty() || id.len() > 128 || id.contains(char::is_whitespace) {
+        return Err("invalid action ID".into());
+    }
+    let id_len = u8::try_from(id.len()).map_err(|_| "invalid action ID length")?;
+    let channel = "moddedmc:player_actions";
+    send(
+        writer,
+        &SCustomPayload {
+            channel,
+            data: &[1, 0],
+        },
+    )
+    .await?;
+    let mut data = vec![1, 2, phase, id_len];
+    data.extend_from_slice(id.as_bytes());
+    send(
+        writer,
+        &SCustomPayload {
+            channel,
+            data: &data,
+        },
+    )
+    .await
+}
+
+async fn rig_bone(writer: &Writer, mount: Option<i32>, args: &str) -> Result<(), String> {
+    let id = mount.ok_or("not riding a vehicle")?;
+    let fields: Vec<_> = args.split_whitespace().collect();
+    if !(4..=5).contains(&fields.len()) {
+        return Err("expected bone name, x y z, optional repeat count".into());
+    }
+    let name = fields[0];
+    if name.is_empty()
+        || name.len() > 64
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b':'))
+    {
+        return Err("invalid bone name".into());
+    }
+    let count = fields
+        .get(4)
+        .map_or(Ok(1), |n| n.parse::<u8>())
+        .map_err(|_| "invalid repeat count")?;
+    if !(1..=60).contains(&count) {
+        return Err("repeat count must be 1–60".into());
+    }
+    let mut data = vec![1, 6];
+    data.extend_from_slice(&id.to_be_bytes());
+    data.push(u8::try_from(name.len()).map_err(|_| "invalid bone name length")?);
+    data.extend_from_slice(name.as_bytes());
+    for field in &fields[1..4] {
+        let coordinate = field.parse::<f64>().map_err(|_| "invalid coordinate")?;
+        data.extend_from_slice(&coordinate.to_be_bytes());
+    }
+    let channel = "moddedmc:player_actions";
+    send(
+        writer,
+        &SCustomPayload {
+            channel,
+            data: &[1, 0],
+        },
+    )
+    .await?;
+    for i in 0..count {
+        if i > 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        send(
+            writer,
+            &SCustomPayload {
+                channel,
+                data: &data,
+            },
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+async fn screen_click(
+    writer: &Writer,
+    screen: Option<&serde_json::Value>,
+    args: &str,
+) -> Result<(), String> {
+    let screen = screen.ok_or("no standalone screen")?;
+    let (field, text) = args.split_once(' ').unwrap_or((args, ""));
+    let action = screen["state"][field]
+        .as_str()
+        .ok_or("no matching screen action field")?;
+    let token = screen["token"].as_str().ok_or("missing screen token")?;
+    let mut data = vec![1, 2];
+    data.extend_from_slice(
+        &serde_json::to_vec(&serde_json::json!({"token": token, "action": action, "text": text}))
+            .map_err(|e| e.to_string())?,
+    );
+    send(
+        writer,
+        &SCustomPayload {
+            channel: SCREEN_CHANNEL,
+            data: &data,
+        },
+    )
+    .await
+}
+
+async fn screen_close(writer: &Writer, screen: Option<&serde_json::Value>) -> Result<(), String> {
+    let token = screen
+        .and_then(|screen| screen["token"].as_str())
+        .ok_or("missing screen token")?;
+    let mut data = vec![1, 3];
+    data.extend_from_slice(
+        &serde_json::to_vec(&serde_json::json!({"token": token})).map_err(|e| e.to_string())?,
+    );
+    send(
+        writer,
+        &SCustomPayload {
+            channel: SCREEN_CHANNEL,
+            data: &data,
+        },
+    )
+    .await
+}
+
 /// Answers keep-alives and teleports and prints what scenarios check (chat, dialogs).
 #[expect(
     clippy::print_stdout,
@@ -215,7 +399,7 @@ async fn pump(
     harness: bool,
     mut capture: Option<capture::Capture>,
     actions: Arc<Mutex<actions::State>>,
-    dialog_actions: Arc<Mutex<Vec<DialogButton>>>,
+    menus: Arc<Mutex<MenuState>>,
 ) {
     let keep_alive_id = CKeepAlive::to_id(CURRENT_MC_VERSION);
     let position_id = CPlayerPosition::to_id(CURRENT_MC_VERSION);
@@ -223,6 +407,7 @@ async fn pump(
     let show_dialog = CPlayShowDialog::to_id(CURRENT_MC_VERSION);
     let ack = CAcknowledgeBlockChange::to_id(CURRENT_MC_VERSION);
     let trace = std::env::var_os("MODDEDMC_BOT_TRACE").is_some();
+    let mut awaiting_load = false;
     loop {
         let Ok(packet) = reader.get_raw_packet().await else {
             println!("[bot] disconnected");
@@ -268,12 +453,18 @@ async fn pump(
                 },
             )
             .await;
+        } else if packet.id == RESPAWN.0 {
+            awaiting_load = true;
         } else if packet.id == position_id {
             match CPlayerPosition::read(&mut payload, &CURRENT_MC_VERSION) {
                 Ok(teleport) => {
                     let mut writer = writer.lock().await;
                     let confirm = player.lock().await.teleport(&teleport);
                     let _ = bot::send_framed_packet(&mut *writer, &confirm).await;
+                    if awaiting_load {
+                        let _ = bot::send_framed_packet(&mut *writer, &SPlayerLoaded).await;
+                        awaiting_load = false;
+                    }
                     println!("[bot] teleported to {:?}", confirm.position);
                 }
                 Err(error) => println!("[bot] error: bad teleport packet: {error}"),
@@ -291,18 +482,35 @@ async fn pump(
                     for button in &buttons {
                         println!("[bot] dialog button: {} -> {}", button.label, button.id);
                     }
-                    *dialog_actions.lock().await = buttons;
+                    let mut menus = menus.lock().await;
+                    menus.dialog = buttons;
+                    menus.screen = None;
                 }
                 Err(error) => {
-                    dialog_actions.lock().await.clear();
+                    menus.lock().await.dialog.clear();
                     println!("[bot] error: bad dialog packet: {error}");
                 }
             }
             println!("[bot] dialog: {}", printable_text(&packet.payload));
+        } else if packet.id == CUSTOM_PAYLOAD.0 {
+            use pumpkin_protocol::ser::NetworkReadSliceExt as _;
+            if payload.get_str_borrowed().ok() == Some(SCREEN_CHANNEL)
+                && let Some(body) = payload.strip_prefix(&[1, 1])
+                && let Ok(screen) = serde_json::from_slice::<serde_json::Value>(body)
+            {
+                println!("[bot] screen: {screen}");
+                let mut menus = menus.lock().await;
+                menus.dialog.clear();
+                menus.screen = Some(screen);
+            }
         } else if packet.id == SOUND.0 || packet.id == SOUND_ENTITY.0 {
             if let Err(error) = log_sound(payload, packet.id == SOUND_ENTITY.0) {
                 println!("[bot] error: bad sound packet: {error}");
             }
+        } else if packet.id == BOSS_EVENT.0 {
+            log_boss_bar(payload);
+        } else if packet.id == STOP_SOUND.0 {
+            log_stop_sound(payload);
         } else if trace {
             println!(
                 "[bot] packet {:#x} ({} bytes)",
@@ -310,6 +518,39 @@ async fn pump(
                 packet.payload.len()
             );
         }
+    }
+}
+
+#[expect(clippy::print_stdout, reason = "scenario packet observation")]
+fn log_boss_bar(payload: &[u8]) {
+    use pumpkin_protocol::ser::NetworkReadExt as _;
+    let Some(mut payload) = payload.get(16..) else {
+        return;
+    };
+    match payload.get_var_int().map(|v| v.0) {
+        Ok(0) => println!("[bot] boss bar add: {}", printable_text(payload)),
+        Ok(1) => println!("[bot] boss bar remove"),
+        Ok(2) => {
+            if let Ok(progress) = payload.get_f32() {
+                println!("[bot] boss bar progress: {progress}");
+            }
+        }
+        Ok(3) => println!("[bot] boss bar title: {}", printable_text(payload)),
+        _ => {}
+    }
+}
+
+#[expect(clippy::print_stdout, reason = "scenario packet observation")]
+fn log_stop_sound(mut payload: &[u8]) {
+    use pumpkin_protocol::ser::NetworkReadExt as _;
+    let Ok(flags) = payload.get_u8() else { return };
+    if flags & 1 != 0 && payload.get_var_int().is_err() {
+        return;
+    }
+    if flags & 2 != 0
+        && let Ok(key) = payload.get_str()
+    {
+        println!("[bot] stop sound: {key}");
     }
 }
 

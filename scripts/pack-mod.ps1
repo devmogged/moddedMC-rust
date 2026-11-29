@@ -10,6 +10,7 @@ param(
     [string[]] $Dependencies = @(),
     [string] $AssetPack,
     [switch] $IncludeStructureTemplates,
+    [hashtable] $ServerAssetCopies = @{},
     [string[]] $Features = @()
 )
 $ErrorActionPreference = 'Stop'
@@ -52,6 +53,7 @@ New-Item -ItemType Directory -Force $OutDir | Out-Null
 $out = Join-Path (Resolve-Path $OutDir) "$Crate.mmc"
 $scratch = "$out.$([Guid]::NewGuid()).tmp"
 $names = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+$localLanguages = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
 $zip = [IO.Compression.ZipFile]::Open($scratch, 'Create')
 try {
     $manifest = $zip.CreateEntry('mod.json').Open()
@@ -65,6 +67,12 @@ try {
         if (-not (Test-Path -LiteralPath $dir)) { continue }
         Get-ChildItem -LiteralPath $dir -Recurse -File | ForEach-Object {
             $name = "$folder/" + $_.FullName.Substring($dir.Length + 1).Replace('\', '/')
+            # Language overlays add port-specific translations to the original asset pack.
+            # Defer them until we know whether the pack provides the same locale.
+            if ($AssetPack -and $name -cmatch '^assets/[a-z0-9_.-]+/lang/[a-z0-9_]+\.json$') {
+                $localLanguages.Add($name, $_.FullName)
+                return
+            }
             [void]$names.Add($name)
             [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $_.FullName, $name) | Out-Null
         }
@@ -86,10 +94,59 @@ try {
                 $reader = $entry.Open()
                 try {
                     $writer = $zip.CreateEntry($name).Open()
-                    try { $reader.CopyTo($writer) } finally { $writer.Dispose() }
+                    try {
+                        if ($localLanguages.ContainsKey($name)) {
+                            $text = [IO.StreamReader]::new($reader)
+                            try { $translations = $text.ReadToEnd() | ConvertFrom-Json } finally { $text.Dispose() }
+                            $overlay = [IO.File]::ReadAllText($localLanguages[$name]) | ConvertFrom-Json
+                            foreach ($property in $overlay.PSObject.Properties) {
+                                $translations | Add-Member -NotePropertyName $property.Name -NotePropertyValue $property.Value -Force
+                            }
+                            $bytes = [Text.Encoding]::UTF8.GetBytes(($translations | ConvertTo-Json -Depth 4 -Compress))
+                            if ($bytes.Length -gt 8MB) { throw "Merged language resource exceeds the host's asset limit: $name" }
+                            $writer.Write($bytes, 0, $bytes.Length)
+                            [void]$localLanguages.Remove($name)
+                        } else {
+                            $reader.CopyTo($writer)
+                        }
+                    } finally { $writer.Dispose() }
+                } finally { $reader.Dispose() }
+            }
+            # Large client resources can also be consumed by a mod on the server.
+            # Split the copies at the SDK resource read limit; preserve exact bytes.
+            foreach ($sourceName in $ServerAssetCopies.Keys) {
+                $prefix = $ServerAssetCopies[$sourceName]
+                if ($prefix -cnotmatch '^data/[a-z0-9_.-]+(/[a-z0-9_.-]+)+$' -or
+                    ($prefix -split '/') -contains '..' -or ($prefix -split '/') -contains '.') {
+                    throw "Invalid server asset destination: $prefix"
+                }
+                $entry = $assets.GetEntry($sourceName)
+                if (!$entry -or $entry.Length -gt 16MB) { throw "Invalid server asset: $sourceName" }
+                $reader = $entry.Open()
+                try {
+                    $buffer = [byte[]]::new(4MB)
+                    $index = 0
+                    do {
+                        $count = 0
+                        while ($count -lt $buffer.Length) {
+                            $read = $reader.Read($buffer, $count, $buffer.Length - $count)
+                            if (!$read) { break }
+                            $count += $read
+                        }
+                        if (!$count) { break }
+                        $name = "$prefix.$index.bin"
+                        if (!$names.Add($name)) { throw "Duplicate resource path: $name" }
+                        $writer = $zip.CreateEntry($name).Open()
+                        try { $writer.Write($buffer, 0, $count) } finally { $writer.Dispose() }
+                        $index++
+                    } while ($count -eq $buffer.Length)
                 } finally { $reader.Dispose() }
             }
         } finally { $assets.Dispose() }
+    }
+    foreach ($name in $localLanguages.Keys) {
+        if (!$names.Add($name)) { throw "Duplicate resource path: $name" }
+        [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $localLanguages[$name], $name) | Out-Null
     }
     $license = Join-Path $root "mods\$Crate\LICENSE.md"
     if (Test-Path -LiteralPath $license) {

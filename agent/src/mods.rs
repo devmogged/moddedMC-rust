@@ -99,6 +99,9 @@ pub async fn put(
             format!("{file} isn't a mod: no mod.json inside"),
         );
     }
+    if let Err((status, message)) = crate::backups::before_change(&app, &name).await {
+        return error(status, message);
+    }
     let result = app
         .servers
         .with_stopped(&name, async |dir: &Path| {
@@ -127,6 +130,9 @@ pub async fn delete(
     }
     if !valid_file(&file) {
         return error(StatusCode::BAD_REQUEST, format!("bad mod file {file:?}"));
+    }
+    if let Err((status, message)) = crate::backups::before_change(&app, &name).await {
+        return error(status, message);
     }
     let result = app
         .servers

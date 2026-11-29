@@ -1,0 +1,48 @@
+# Release 2.5.4: 810 Fabric droplets = 10 mB per bottle, emptying and persistence.
+mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+start
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd tp tester 1027.5 101 1024.5 0 40
+wait 5
+cmd fill 1020 100 1018 1032 108 1031 minecraft:air
+cmd fill 1020 99 1018 1032 99 1031 minecraft:stone
+cmd gamemode survival tester
+cmd setblock 1027 100 1026 create:item_drain
+cmd item replace entity tester weapon.mainhand with minecraft:experience_bottle 2
+wait 0.5
+bot use 1027 100 1026
+wait 0.5
+cmd clear tester minecraft:experience_bottle 0
+wait 0.5
+expect Found 1 matching item
+cmd clear tester minecraft:glass_bottle 0
+wait 0.5
+expect Found 1 matching item
+cmd fluidpipe 1027 100 1026
+wait 0.5
+expect create:item_drain.*Tank\(create_enchantment_industry:experience 10/1500 mB\)
+bot use 1027 100 1026
+wait 0.5
+cmd clear tester minecraft:glass_bottle 0
+wait 0.5
+expect Found 2 matching item
+cmd fluidpipe 1027 100 1026
+wait 0.5
+expect create:item_drain.*Tank\(create_enchantment_industry:experience 20/1500 mB\)
+bot quit
+stop
+start
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd fluidpipe 1027 100 1026
+wait 0.5
+expect create:item_drain.*Tank\(create_enchantment_industry:experience 20/1500 mB\)
+cmd clear tester minecraft:glass_bottle 0
+wait 0.5
+expect Found 2 matching item
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

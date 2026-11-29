@@ -1,11 +1,15 @@
 //! Create Enchantment Industry 2.5.4 (Fabric, Minecraft 1.20.1).
-//! Passive items only. No enchantment, fluid or Create processing claims.
+//! Item registration. Machine processing is implemented separately.
 
-use std::sync::OnceLock;
+use std::{collections::HashMap, sync::OnceLock};
 
+use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
-    items::{self, Item, Items},
+    content::{self, Content},
+    interaction::{self, Interaction, InteractionExtension},
+    items::{self, Item, ItemDefaults, Items},
+    mobs::{self, Mobs},
 };
 
 const ITEMS: [(&str, &str, &str, &str); 2] = [
@@ -24,12 +28,63 @@ const ITEMS: [(&str, &str, &str, &str); 2] = [
 ];
 
 static ITEMS_API: OnceLock<Items> = OnceLock::new();
+static DEFAULTS: OnceLock<ItemDefaults> = OnceLock::new();
+static CONTENT: OnceLock<Content> = OnceLock::new();
+static INTERACTION: OnceLock<Interaction> = OnceLock::new();
+static MOBS: OnceLock<Mobs> = OnceLock::new();
+
+const FOIL_ITEMS: [(&str, &str); 3] = [
+    ("experience_cake", "Cake o' Enchanting"),
+    ("experience_cake_slice", "Cake Slice o' Enchanting"),
+    ("super_experience_nugget", "Nugget of Super Experience"),
+];
+
+// Both released FoilItem entries are ordinary, non-food items with rare rarity
+// and unconditional glint (FoilItem.isFoil returns true).
+fn foil_defaults() -> Result<Vec<u8>, RegistrationError> {
+    fastnbt::to_bytes(&Value::Compound(HashMap::from([
+        ("id".into(), Value::String("minecraft:paper".into())),
+        ("count".into(), Value::Int(1)),
+        (
+            "components".into(),
+            Value::Compound(HashMap::from([
+                ("minecraft:rarity".into(), Value::String("rare".into())),
+                (
+                    "minecraft:enchantment_glint_override".into(),
+                    Value::Byte(1),
+                ),
+            ])),
+        ),
+    ])))
+    .map_err(|_| RegistrationError::InvalidDefinition)
+}
 
 pub struct EnchantmentIndustry;
 
 impl Mod for EnchantmentIndustry {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        // ItemUse borrows the player through the SDK's per-mod entity table.
+        moddedmc_api::entities::require()?
+            .require_extension(moddedmc_api::entities::EntitiesExtension::Movement)?;
+        moddedmc_api::entities::require()?
+            .require_extension(moddedmc_api::entities::EntitiesExtension::Damage)?;
+        moddedmc_api::entities::require()?
+            .require_extension(moddedmc_api::entities::EntitiesExtension::PlayerFlight)?;
+        crate::hand_polishing::require()?;
+        moddedmc_api::entities::require()?
+            .require_extension(moddedmc_api::entities::EntitiesExtension::PlayerInventory)?;
+        crate::disenchant::require()?;
         let _ = ITEMS_API.set(items::require()?);
+        let _ = DEFAULTS.set(items::require_defaults()?);
+        let content = content::require()?;
+        content.require_block_material()?;
+        crate::grindstone_machine::require(content)?;
+        let _ = CONTENT.set(content);
+        let interaction = interaction::require()?;
+        interaction.require_extension(InteractionExtension::ItemUse)?;
+        interaction.require_extension(InteractionExtension::BlockUse)?;
+        let _ = INTERACTION.set(interaction);
+        let _ = MOBS.set(mobs::require()?);
         Ok(())
     }
 
@@ -48,8 +103,46 @@ impl Mod for EnchantmentIndustry {
                 },
             )?;
         }
+        let defaults = DEFAULTS.get().ok_or(RegistrationError::InvalidDefinition)?;
+        let nbt = foil_defaults()?;
+        for (name, display_name) in FOIL_ITEMS {
+            defaults.add_item(
+                registry,
+                &Item {
+                    id: &format!("create_enchantment_industry:{name}"),
+                    display_name,
+                    carrier: "minecraft:paper",
+                    model: &format!("create_enchantment_industry:item/{name}"),
+                },
+                &nbt,
+            )?;
+        }
+        crate::experience_materials::register(
+            *CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?,
+            registry,
+        )?;
+        crate::grindstone_machine::register(
+            *CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?,
+            registry,
+        )?;
+        INTERACTION
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .on_item_use(registry, item_use)?;
+        INTERACTION
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .on_use_on_block(registry, crate::grindstone_machine::use_on_block)?;
+        INTERACTION
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .on_use_block(registry, crate::grindstone_machine::use_block)?;
         Ok(())
     }
+}
+
+fn item_use(context: &mut interaction::ItemUse<'_>) -> interaction::ItemUseResult {
+    crate::experience_materials::use_item(context, MOBS.get().copied())
 }
 
 #[cfg(test)]
@@ -66,5 +159,21 @@ mod tests {
             ]
         );
         assert_ne!(ITEMS[0].2, ITEMS[1].2);
+    }
+
+    #[test]
+    fn foil_items_have_rare_glint_and_no_food_components() {
+        let Value::Compound(stack) = fastnbt::from_bytes(&foil_defaults().unwrap()).unwrap() else {
+            panic!("expected saved stack");
+        };
+        let Value::Compound(components) = &stack["components"] else {
+            panic!("expected components");
+        };
+        assert_eq!(components.len(), 2);
+        assert_eq!(components["minecraft:rarity"], Value::String("rare".into()));
+        assert_eq!(
+            components["minecraft:enchantment_glint_override"],
+            Value::Byte(1)
+        );
     }
 }

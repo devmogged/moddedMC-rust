@@ -1,0 +1,67 @@
+# Real inventory restock, local promise persistence and unpacking after restart.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3144.5 104 3144.5
+wait 3
+cmd fill 3136 97 3136 3155 110 3155 minecraft:air
+cmd fill 3136 99 3136 3155 99 3155 minecraft:stone
+cmd setblock 3140 100 3140 minecraft:chest
+cmd setblock 3140 100 3141 create:packager[facing=south,powered=false]
+cmd setblock 3140 101 3141 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 3145 100 3140 minecraft:chest
+cmd setblock 3145 100 3141 create:packager[facing=south,powered=false]
+cmd setblock 3146 100 3141 create:stock_link[face=wall,facing=east,powered=false,waterlogged=false]
+cmd setblock 3145 101 3141 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+cmd item replace block 3140 100 3140 container.0 with minecraft:diamond 20
+cmd item replace block 3145 100 3140 container.0 with minecraft:diamond 3
+wait 1
+cmd data merge block 3140 101 3141 {Freq:[I;11,22,33,44]}
+cmd data merge block 3146 100 3141 {Freq:[I;11,22,33,44]}
+wait 2
+cmd data merge block 3145 101 3141 {bottom_left:{Freq:[I;11,22,33,44],Filter:{id:"minecraft:diamond",count:1},UpTo:1b,FilterAmount:10,RecipeAddress:"Restock",Timer:0}}
+wait 3
+cmd data get block 3140 100 3140 Items
+cmd data get block 3145 100 3140 Items
+cmd data get block 3145 101 3141 bottom_left.LastPromised
+cmd data get block 3140 100 3141 HeldBox
+wait 0.5
+expect-all 3140, 100, 3140 has the following block data:.*count: 13 && 3145, 100, 3140 has the following block data:.*count: 3 && 3145, 101, 3141 has the following block data: 7 && 3140, 100, 3141 has the following block data:.*Restock.*count: 7
+cmd save-all
+wait 1
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3144.5 104 3144.5
+wait 6
+cmd data get block 3145 101 3141 bottom_left.LastPromised
+cmd data get block 3140 100 3140 Items
+wait 0.5
+expect-all 3145, 101, 3141 has the following block data: 7 && 3140, 100, 3140 has the following block data:.*count: 13
+cmd gamemode survival tester
+cmd clear tester
+cmd tp tester 3140.5 100 3143.5 180 0
+bot hotbar 0
+wait 0.5
+bot use 3140 100 3141 south main 0.5 0.5 1
+wait 1
+cmd tp tester 3145.5 100 3143.5 180 0
+wait 0.5
+bot use 3145 100 3141 south main 0.5 0.5 1
+wait 4
+cmd data get block 3145 100 3140 Items
+cmd data get block 3145 101 3141 bottom_left.LastPromised
+cmd data get block 3145 101 3141 bottom_left.Satisfied
+wait 0.5
+expect-all 3145, 100, 3140 has the following block data:.*count: 10 && 3145, 101, 3141 has the following block data: 0 && 3145, 101, 3141 has the following block data: 1b
+cmd setblock 3145 100 3140 minecraft:air
+wait 2
+cmd data get block 3145 101 3141 Restocker
+cmd data get block 3145 101 3141 bottom_left.Waiting
+wait 0.5
+expect-all 3145, 101, 3141 has the following block data: 1b
+stop

@@ -5,7 +5,7 @@ use std::{
     fs,
     io::Write as _,
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
     time::Instant,
 };
 
@@ -33,6 +33,11 @@ struct Platform {
 }
 
 impl Platform {
+    /// The library entry a `.mmc` carries for this platform, as the host looks it up.
+    fn mmc_entry(&self) -> String {
+        format!("{}-{}.{}", self.os, self.arch, self.lib_ext)
+    }
+
     fn new(triple: &str) -> Result<Self, String> {
         let arch = triple.split('-').next().unwrap_or_default().to_string();
         let (os, lib_prefix, lib_ext, exe_ext) = if triple.contains("windows") {
@@ -82,9 +87,18 @@ pub fn build(options: &Options) -> Result<(), String> {
     };
     let host = host_triple(&repo)?;
     let lock = lock_text(&pack, &mods, &repo, &options.profile);
-    // `.gitmodules` ignores changes inside the Pumpkin submodule, so ask it directly.
-    let engine_dirty =
-        git_dirty(&repo.join("engine")) || git_dirty(&repo.join("engine").join("pumpkin"));
+    // `.gitmodules` ignores changes inside the Pumpkin submodule, so ask it directly. Every mod
+    // also builds against the shared SDK and the workspace's lock and toolchain.
+    let inputs_dirty = git_dirty(&repo.join("engine").join("pumpkin"), ".")
+        || [
+            "engine",
+            "api",
+            "Cargo.toml",
+            "Cargo.lock",
+            "rust-toolchain.toml",
+        ]
+        .iter()
+        .any(|path| git_dirty(&repo, path));
 
     for name in &names {
         let triple = pack
@@ -100,9 +114,9 @@ pub fn build(options: &Options) -> Result<(), String> {
         let binary = out.join(format!("pack-{}{}", pack.pack.id, platform.exe_ext));
         let key = hex(&Sha256::digest(format!("{lock}\n{triple}").as_bytes()));
         let key_file = out.join(".build-key");
-        // A dirty engine tree can change the binary without changing the lock.
+        // Dirty shared inputs can change the output without changing the lock.
         if !options.force
-            && !engine_dirty
+            && !inputs_dirty
             && binary.exists()
             && mods
                 .iter()
@@ -113,6 +127,13 @@ pub fn build(options: &Options) -> Result<(), String> {
             continue;
         }
 
+        // Drop the key before touching any artifact, so a build that fails halfway is never
+        // taken for an up-to-date one.
+        if let Err(e) = fs::remove_file(&key_file)
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(format!("can't clear {}: {e}", key_file.display()));
+        }
         let started = Instant::now();
         let mods_dir = out.join("mods");
         if mods_dir.exists() {
@@ -125,7 +146,7 @@ pub fn build(options: &Options) -> Result<(), String> {
         for m in &mods {
             match &m.kind {
                 Kind::DropIn { package, lib } => {
-                    let library = build_drop_in(&repo, &host, &platform, package, lib)?;
+                    let library = build_drop_in(&m.path, &host, &platform, package, lib)?;
                     write_mmc(
                         &repo,
                         &mods_dir.join(format!("{}.mmc", m.id)),
@@ -135,6 +156,20 @@ pub fn build(options: &Options) -> Result<(), String> {
                     )?;
                 }
                 Kind::Prebuilt => {
+                    // The server can't load a mod without a library for its platform.
+                    let entry = platform.mmc_entry();
+                    let has_library = fs::File::open(&m.path)
+                        .ok()
+                        .and_then(|file| zip::ZipArchive::new(file).ok())
+                        .is_some_and(|mut zip| zip.by_name(&entry).is_ok());
+                    if !has_library {
+                        return Err(format!(
+                            "{}: {} has no {entry} for target {}",
+                            m.id,
+                            m.path.display(),
+                            platform.triple
+                        ));
+                    }
                     fs::copy(&m.path, mods_dir.join(format!("{}.mmc", m.id)))
                         .map_err(|e| format!("{}: can't copy {}: {e}", m.id, m.path.display()))?;
                 }
@@ -203,8 +238,8 @@ fn git(dir: &Path, args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
-fn git_dirty(dir: &Path) -> bool {
-    git(dir, &["status", "--porcelain", "--", "."]).is_none_or(|s| !s.is_empty())
+fn git_dirty(repo: &Path, pathspec: &str) -> bool {
+    git(repo, &["status", "--porcelain", "--", pathspec]).is_none_or(|s| !s.is_empty())
 }
 
 fn lock_text(pack: &manifest::Pack, mods: &[Resolved], repo: &Path, profile: &str) -> String {
@@ -267,26 +302,41 @@ fn target_dir(root: &Path, host: &str, platform: &Platform, profile: &str) -> Pa
     }
 }
 
+/// Builds the crate at `dir` itself, not a same-named package of the builder's workspace, and
+/// takes the library from the path Cargo reports, wherever its target directory is.
 fn build_drop_in(
-    repo: &Path,
+    dir: &Path,
     host: &str,
     platform: &Platform,
     package: &str,
     lib: &str,
 ) -> Result<PathBuf, String> {
-    let mut command = cargo(repo, host, platform);
-    command.args(["--release", "-p", package]);
-    run(command, package)?;
-    let library = target_dir(repo, host, platform, "release")
-        .join(format!("{}{lib}.{}", platform.lib_prefix, platform.lib_ext));
-    if library.exists() {
-        Ok(library)
-    } else {
-        Err(format!(
-            "{package} built, but {} is missing",
-            library.display()
-        ))
+    let mut command = cargo(dir, host, platform);
+    command
+        .args([
+            "--release",
+            "--message-format=json-render-diagnostics",
+            "--manifest-path",
+        ])
+        .arg(dir.join("Cargo.toml"))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit());
+    let output = command
+        .output()
+        .map_err(|e| format!("can't run cargo for {package}: {e}"))?;
+    if !output.status.success() {
+        return Err(format!("building {package} failed ({})", output.status));
     }
+    let file = format!("{}{lib}.{}", platform.lib_prefix, platform.lib_ext);
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter(|message| message["reason"] == "compiler-artifact")
+        .filter_map(|message| message["filenames"].as_array().cloned())
+        .flatten()
+        .filter_map(|name| name.as_str().map(PathBuf::from))
+        .find(|path| path.file_name().is_some_and(|name| name == file.as_str()))
+        .ok_or_else(|| format!("{package} built, but Cargo reported no {file}"))
 }
 
 /// Folders under a mod crate's `resources/` that ship in its `.mmc` under the same name.
@@ -315,7 +365,7 @@ fn write_mmc(
     let options = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated);
     let library_bytes = fs::read(library).map_err(|e| e.to_string())?;
-    let entry = format!("{}-{}.{}", platform.os, platform.arch, platform.lib_ext);
+    let entry = platform.mmc_entry();
     let mut resources = Vec::new();
     for folder in RESOURCE_FOLDERS {
         let dir = m.path.join("resources").join(folder);

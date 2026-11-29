@@ -1,0 +1,59 @@
+# Independent DLLs; run tests/fixtures/create-kinetics/pack.ps1 first.
+mods target\mods\create.mmc target\mods\kinetic_fixture.mmc
+start
+expect kinetic_fixture resolved create:kinetics v1
+botstart tester
+wait 3
+cmd op tester
+cmd gamemode creative tester
+cmd tp tester 1025.5 101 1023.5 0 0
+wait 3
+cmd fill 1020 99 1018 1030 108 1030 minecraft:air
+cmd setblock 1024 100 1025 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1025 100 1025 kinetic_fixture:generator[axis=x]
+cmd setblock 1026 100 1025 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1027 100 1025 kinetic_fixture:consumer[powered=false]
+wait 2
+cmd kinetic_fixture 1024 100 1025
+expect fixture 1024 100 1025 rpm=0 theoretical=0
+cmd kinetic_fixture 1026 100 1025
+expect fixture 1026 100 1025 rpm=-32.5 theoretical=-32.5 stress=130 capacity=260 overstressed=false
+cmd kinetic_fixture 1027 100 1025
+expect fixture 1027 100 1025 rpm=-32.5 theoretical=-32.5 stress=130 capacity=260 overstressed=false marker=true saved=true faces=16
+cmd kinetic_fixture 1025 100 1025
+expect fixture 1025 100 1025 rpm=-32.5 theoretical=-32.5 stress=130 capacity=260 overstressed=false marker=true saved=true faces=32
+cmd setblock 1027 100 1025 kinetic_fixture:consumer[powered=true]
+wait 1
+cmd kinetic_fixture 1026 100 1025
+expect fixture 1026 100 1025 rpm=0 theoretical=-32.5 stress=292.5 capacity=260 overstressed=true
+cmd setblock 1027 100 1025 kinetic_fixture:consumer[powered=false]
+wait 1
+cmd kinetic_fixture 1027 100 1025
+expect fixture 1027 100 1025 rpm=-32.5 theoretical=-32.5 stress=130 capacity=260 overstressed=false marker=true saved=true
+cmd setblock 1025 100 1025 kinetic_fixture:generator[axis=z]
+wait 1
+cmd kinetic_fixture 1026 100 1025
+expect fixture 1026 100 1025 rpm=0 theoretical=0
+cmd setblock 1025 100 1025 kinetic_fixture:generator[axis=y]
+wait 1
+cmd kinetic_fixture 1027 100 1025
+expect fixture 1027 100 1025 rpm=32.5 theoretical=32.5 stress=130 capacity=260 overstressed=false marker=true saved=true
+bot quit
+stop
+start
+expect kinetic_fixture resolved create:kinetics v1
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5 0 0
+wait 3
+cmd kinetic_fixture 1027 100 1025
+expect fixture 1027 100 1025 rpm=32.5 theoretical=32.5 stress=130 capacity=260 overstressed=false marker=true saved=true
+cmd setblock 1025 100 1025 minecraft:air
+wait 1
+cmd kinetic_fixture 1026 100 1025
+expect fixture 1026 100 1025 rpm=0 theoretical=0
+cmd kinetic_fixture 1025 100 1025
+expect fixture: unregistered
+reject (?i)panicked|trapped|failed to register|dependencies missing
+bot quit
+stop

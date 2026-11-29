@@ -54,6 +54,9 @@ pub struct ResultItem {
     pub components: Option<serde_json::Value>,
 }
 
+/// Item.ABSOLUTE_MAX_STACK_SIZE: the count range ItemStack.CODEC accepts is 1..=99.
+const ABSOLUTE_MAX_STACK_SIZE: u32 = 99;
+
 const fn one() -> u32 {
     1
 }
@@ -119,10 +122,9 @@ impl CuttingBoardRecipe {
             || recipe.result.len() > 4
             || !recipe.ingredients.iter().all(Ingredient::valid)
             || !recipe.tool.iter().all(Ingredient::valid)
-            || !recipe
-                .result
-                .iter()
-                .all(|r| !r.item.id.is_empty() && r.item.count > 0)
+            || !recipe.result.iter().all(|r| {
+                !r.item.id.is_empty() && (1..=ABSOLUTE_MAX_STACK_SIZE).contains(&r.item.count)
+            })
         {
             return Err(<serde_json::Error as serde::de::Error>::custom(
                 "invalid cutting recipe definition",
@@ -318,6 +320,10 @@ mod tests {
         assert!(CuttingBoardRecipe::from_json(&data.to_string()).is_err());
         data["tool"] = serde_json::json!([{"tag":"minecraft:shovels"}]);
         let first = data["result"][0].clone();
+        data["result"][0]["item"]["count"] = serde_json::json!(ABSOLUTE_MAX_STACK_SIZE + 1);
+        assert!(CuttingBoardRecipe::from_json(&data.to_string()).is_err());
+        data["result"][0]["item"]["count"] = serde_json::json!(ABSOLUTE_MAX_STACK_SIZE);
+        assert!(CuttingBoardRecipe::from_json(&data.to_string()).is_ok());
         data["result"] = serde_json::json!([
             first.clone(),
             first.clone(),

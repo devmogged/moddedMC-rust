@@ -1,0 +1,1 @@
+{"type":"minecraft:block","pools":[{"rolls":1,"conditions":[{"condition":"minecraft:survives_explosion"}],"entries":[{"type":"minecraft:item","name":"create_enchantment_industry:super_experience_block"}]}],"random_sequence":"create_enchantment_industry:blocks/super_experience_block"}

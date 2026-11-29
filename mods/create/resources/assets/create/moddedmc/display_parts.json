@@ -1,10 +1,24 @@
 {
+  "doors/andesite_door/fold_left": "create:block/andesite_door/fold_left",
+  "doors/andesite_door/fold_right": "create:block/andesite_door/fold_right",
+  "doors/copper_door/fold_left": "create:block/copper_door/fold_left",
+  "doors/copper_door/fold_right": "create:block/copper_door/fold_right",
+  "doors/brass_door/block_bottom": "create:block/brass_door/block_bottom",
+  "doors/brass_door/block_top": "create:block/brass_door/block_top",
+  "doors/framed_glass_door/block_bottom": "create:block/framed_glass_door/block_bottom",
+  "doors/framed_glass_door/block_top": "create:block/framed_glass_door/block_top",
+  "doors/train_door/block_bottom": "create:block/train_door/block_bottom",
+  "doors/train_door/block_top": "create:block/train_door/block_top",
+  "analog_lever/handle": "create:block/analog_lever/handle",
+  "peculiar_bell/bell": "create:block/peculiar_bell",
+  "haunted_bell/bell": "create:block/haunted_bell",
   "arm/base": "create:block/mechanical_arm/base",
   "arm/lower_body": "create:block/mechanical_arm/lower_body",
   "arm/upper_body": "create:block/mechanical_arm/upper_body",
   "arm/claw_base": "create:block/mechanical_arm/claw_base",
   "arm/upper_claw_grip": "create:block/mechanical_arm/upper_claw_grip",
   "arm/lower_claw_grip": "create:block/mechanical_arm/lower_claw_grip",
+  "track/observer_overlay": "create:block/track_overlay/observer",
   "bogey/small": "create:block/track/bogey/bogey_frame",
   "bogey/large": "create:block/track/bogey/bogey_drive",
   "deployer/pole": "create:block/deployer/pole",
@@ -44,6 +58,19 @@
   "saw/vertical_active": "create:block/mechanical_saw/blade_vertical_active",
   "saw/vertical_reversed": "create:block/mechanical_saw/blade_vertical_reversed",
   "saw/vertical_inactive": "create:block/mechanical_saw/blade_vertical_inactive",
+  "rotation_speed_controller/bracket": "create:block/rotation_speed_controller/bracket",
+  "bracket/cog/ground_metal": "create:block/bracket/cog/ground_metal",
+  "bracket/cog/ground_wooden": "create:block/bracket/cog/ground_wooden",
+  "bracket/cog/wall_metal": "create:block/bracket/cog/wall_metal",
+  "bracket/cog/wall_wooden": "create:block/bracket/cog/wall_wooden",
+  "bracket/pipe/ground_metal": "create:block/bracket/pipe/ground_metal",
+  "bracket/pipe/ground_wooden": "create:block/bracket/pipe/ground_wooden",
+  "bracket/pipe/wall_metal": "create:block/bracket/pipe/wall_metal",
+  "bracket/pipe/wall_wooden": "create:block/bracket/pipe/wall_wooden",
+  "bracket/shaft/ground_metal": "create:block/bracket/shaft/ground_metal",
+  "bracket/shaft/ground_wooden": "create:block/bracket/shaft/ground_wooden",
+  "bracket/shaft/wall_metal": "create:block/bracket/shaft/wall_metal",
+  "bracket/shaft/wall_wooden": "create:block/bracket/shaft/wall_wooden",
   "steam_engine/piston": "create:block/steam_engine/piston",
   "steam_engine/linkage": "create:block/steam_engine/linkage",
   "steam_engine/shaft_connector": "create:block/steam_engine/shaft_connector",
@@ -54,5 +81,221 @@
   "steam_whistle/medium_mouth": "create:block/steam_whistle/medium_mouth",
   "steam_whistle/medium_top_rim": "create:block/steam_whistle/extension/medium_top_rim",
   "steam_whistle/large_mouth": "create:block/steam_whistle/large_mouth",
-  "steam_whistle/large_top_rim": "create:block/steam_whistle/extension/large_top_rim"
+  "steam_whistle/large_top_rim": "create:block/steam_whistle/extension/large_top_rim",
+  "chest/single": {
+    "model": {
+      "type": "minecraft:select",
+      "property": "minecraft:local_time",
+      "pattern": "MM-dd",
+      "transformation": {
+        "translation": [0.5, -0.5, 0.5],
+        "left_rotation": [0, 1, 0, 0],
+        "scale": [1, 1, 1],
+        "right_rotation": [0, 0, 0, 1]
+      },
+      "cases": [
+        {
+          "when": ["12-24", "12-25", "12-26"],
+          "model": {
+            "type": "minecraft:special",
+            "base": "minecraft:item/chest",
+            "model": {
+              "type": "minecraft:chest",
+              "texture": "minecraft:christmas",
+              "chest_type": "single"
+            }
+          }
+        }
+      ],
+      "fallback": {
+        "type": "minecraft:special",
+        "base": "minecraft:item/chest",
+        "model": {
+          "type": "minecraft:chest",
+          "texture": "minecraft:normal",
+          "chest_type": "single"
+        }
+      }
+    }
+  },
+  "chest/left": {
+    "model": {
+      "type": "minecraft:select",
+      "property": "minecraft:local_time",
+      "pattern": "MM-dd",
+      "transformation": {
+        "translation": [0.5, -0.5, 0.5],
+        "left_rotation": [0, 1, 0, 0],
+        "scale": [1, 1, 1],
+        "right_rotation": [0, 0, 0, 1]
+      },
+      "cases": [
+        {
+          "when": ["12-24", "12-25", "12-26"],
+          "model": {
+            "type": "minecraft:special",
+            "base": "minecraft:item/chest",
+            "model": {
+              "type": "minecraft:chest",
+              "texture": "minecraft:christmas_left",
+              "chest_type": "left"
+            }
+          }
+        }
+      ],
+      "fallback": {
+        "type": "minecraft:special",
+        "base": "minecraft:item/chest",
+        "model": {
+          "type": "minecraft:chest",
+          "texture": "minecraft:normal_left",
+          "chest_type": "left"
+        }
+      }
+    }
+  },
+  "chest/right": {
+    "model": {
+      "type": "minecraft:select",
+      "property": "minecraft:local_time",
+      "pattern": "MM-dd",
+      "transformation": {
+        "translation": [0.5, -0.5, 0.5],
+        "left_rotation": [0, 1, 0, 0],
+        "scale": [1, 1, 1],
+        "right_rotation": [0, 0, 0, 1]
+      },
+      "cases": [
+        {
+          "when": ["12-24", "12-25", "12-26"],
+          "model": {
+            "type": "minecraft:special",
+            "base": "minecraft:item/chest",
+            "model": {
+              "type": "minecraft:chest",
+              "texture": "minecraft:christmas_right",
+              "chest_type": "right"
+            }
+          }
+        }
+      ],
+      "fallback": {
+        "type": "minecraft:special",
+        "base": "minecraft:item/chest",
+        "model": {
+          "type": "minecraft:chest",
+          "texture": "minecraft:normal_right",
+          "chest_type": "right"
+        }
+      }
+    }
+  },
+  "trapped_chest/single": {
+    "model": {
+      "type": "minecraft:select",
+      "property": "minecraft:local_time",
+      "pattern": "MM-dd",
+      "transformation": {
+        "translation": [0.5, -0.5, 0.5],
+        "left_rotation": [0, 1, 0, 0],
+        "scale": [1, 1, 1],
+        "right_rotation": [0, 0, 0, 1]
+      },
+      "cases": [
+        {
+          "when": ["12-24", "12-25", "12-26"],
+          "model": {
+            "type": "minecraft:special",
+            "base": "minecraft:item/trapped_chest",
+            "model": {
+              "type": "minecraft:chest",
+              "texture": "minecraft:christmas",
+              "chest_type": "single"
+            }
+          }
+        }
+      ],
+      "fallback": {
+        "type": "minecraft:special",
+        "base": "minecraft:item/trapped_chest",
+        "model": {
+          "type": "minecraft:chest",
+          "texture": "minecraft:trapped",
+          "chest_type": "single"
+        }
+      }
+    }
+  },
+  "trapped_chest/left": {
+    "model": {
+      "type": "minecraft:select",
+      "property": "minecraft:local_time",
+      "pattern": "MM-dd",
+      "transformation": {
+        "translation": [0.5, -0.5, 0.5],
+        "left_rotation": [0, 1, 0, 0],
+        "scale": [1, 1, 1],
+        "right_rotation": [0, 0, 0, 1]
+      },
+      "cases": [
+        {
+          "when": ["12-24", "12-25", "12-26"],
+          "model": {
+            "type": "minecraft:special",
+            "base": "minecraft:item/trapped_chest",
+            "model": {
+              "type": "minecraft:chest",
+              "texture": "minecraft:christmas_left",
+              "chest_type": "left"
+            }
+          }
+        }
+      ],
+      "fallback": {
+        "type": "minecraft:special",
+        "base": "minecraft:item/trapped_chest",
+        "model": {
+          "type": "minecraft:chest",
+          "texture": "minecraft:trapped_left",
+          "chest_type": "left"
+        }
+      }
+    }
+  },
+  "trapped_chest/right": {
+    "model": {
+      "type": "minecraft:select",
+      "property": "minecraft:local_time",
+      "pattern": "MM-dd",
+      "transformation": {
+        "translation": [0.5, -0.5, 0.5],
+        "left_rotation": [0, 1, 0, 0],
+        "scale": [1, 1, 1],
+        "right_rotation": [0, 0, 0, 1]
+      },
+      "cases": [
+        {
+          "when": ["12-24", "12-25", "12-26"],
+          "model": {
+            "type": "minecraft:special",
+            "base": "minecraft:item/trapped_chest",
+            "model": {
+              "type": "minecraft:chest",
+              "texture": "minecraft:christmas_right",
+              "chest_type": "right"
+            }
+          }
+        }
+      ],
+      "fallback": {
+        "type": "minecraft:special",
+        "base": "minecraft:item/trapped_chest",
+        "model": {
+          "type": "minecraft:chest",
+          "texture": "minecraft:trapped_right",
+          "chest_type": "right"
+        }
+      }
+    }
+  }
 }

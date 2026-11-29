@@ -213,6 +213,27 @@ struct Selection {
     from: [i32; 3],
 }
 
+pub fn targets_door(
+    context: &moddedmc_api::interaction::UseBlock<'_>,
+    content: moddedmc_api::content::Content,
+) -> bool {
+    context.with_item
+        && content
+            .describe_state(context.state)
+            .is_some_and(|selector| {
+                selector.split_once('[').is_some_and(|(block, _)| {
+                    crate::train_trapdoor::is_trapdoor(block) || crate::sliding_door::is_door(block)
+                })
+            })
+        && context
+            .stack
+            .read()
+            .and_then(|bytes| fastnbt::from_bytes::<fastnbt::Value>(&bytes).ok())
+            .as_ref()
+            .and_then(crate::processing_recipes::item_id)
+            == Some(ID)
+}
+
 pub fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
     if !context.player.is_some_and(|player| player.may_build()) {
         return UseResult::Fail;

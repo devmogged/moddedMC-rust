@@ -59,16 +59,15 @@ Windows with PowerShell is the tested platform. You need Rust (the version in `r
 ```powershell
 git submodule update --init
 $env:PUMPKIN_MINECRAFT_SERVER_JAR = "<path to the 26.3 server.jar>"   # Pumpkin's build reads vanilla data from it
-scripts\engine.ps1 build                    # apply the patch and build the server (release, ~17 min)
+scripts\engine.ps1 build                    # the server and the test client (pack profile; -Profile release to deploy)
 scripts\pack-mod.ps1 -Crate counter         # build a mod -> target\mods\counter.mmc
-cargo build -p moddedmc-bot --manifest-path engine\pumpkin\Cargo.toml   # the test client
 scripts\scenario.ps1 -Scenario tests\scenarios\m1-counter.txt -RunDir run\m1 -Fresh
 ```
 
 Before you push:
 
-- `cargo clippy --all-targets` and `cargo test` in the root workspace, and `cargo clippy -p moddedmc-host --tests` in `engine/pumpkin` if you touched the host.
-- `cargo fmt`.
+- `scripts\check.ps1`, the gate CI runs: rustfmt, Clippy with warnings denied and tests for the root workspace.
+- `cargo fmt --all --check`, `cargo clippy --workspace --all-targets` and `cargo test --workspace` in `engine/` if you touched the host or the engine.
 - The scenarios your change can affect.
 
 Only stop processes you started, by the PID you captured when you started them. Never kill servers or agents by name: other servers may be running on the same machine.

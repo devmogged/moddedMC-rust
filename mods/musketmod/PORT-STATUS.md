@@ -1,0 +1,19 @@
+﻿# Musket Mod 1.5.4 native port
+
+Source: ewewukek/mc-musketmod, NeoForge 1.21.1 tag 1.21.1-1.5.4, commit 3b2c268798491182d4da6fdad6a772542d5cfaa4 (MIT). Source license is retained. Original models, textures and audio are not redistributed; vanilla carriers and stock sound effects are used.
+
+Implemented in code:
+- Seven items, five gun durability values, bayonet attributes, nine source recipes, enchantment and gameplay data.
+- Timed reload using source Quick Charge durations (30/27/24/14 ticks), offhand cartridge debit, Infinity/creative exemptions, persistent loaded state, fluid restrictions and pistol hand arbitration.
+- Owned native controlled projectiles: view-direction dispersion, per-tick gravity/drag, water attenuation, swept collisions, tagged headshots, nine-pellet blunderbuss, Power/Flame, one wear per shot and smoke/sound feedback. Partial spawn failures discard their carriers before returning.
+- Confirmed block collisions apply upstream tagged no-drop destruction or resource drops using the existing collider raycast and block destruction interface. TNT priming is still unavailable.
+- Additive vanilla chest loot registration with source template and pistol probabilities. Two outpost ammo rolls use fixed three cartridges instead of uniform 1–5, preserving the expected count but not the distribution.
+
+Remaining parity:
+- No elapsed use progress callbacks or full-inventory atomic cartridge debit: partial reloads cancel rather than preserving source stages.
+- Player damage and allied damage are conservatively suppressed because the existing damage ABI does not check PvP/friendly-fire permissions. Mob damage is implemented; server runtime validation is pending.
+- Exact water entry, previous-frame hitbox fallback, deferred combined pellet damage, TNT priming, mob equipment/AI, dispenser cartridges, scoped zoom, source audio and client model predicates remain incomplete.
+- Live projectile state is process-local, not restart-persistent. Firing and ammo mutation are not a durable cross-world transaction. The host owns the controlled carrier lifecycle.
+- Source configuration overrides and full enchantment/loot parity remain incomplete.
+
+Runtime validation: tests/scenarios/musketmod-reload-fire.txt plus moved regression scenarios are supplied for the coordinator. No server, pack or scenario run in this worker.

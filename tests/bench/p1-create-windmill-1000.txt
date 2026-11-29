@@ -1,0 +1,42 @@
+# 25 by 40 rotating blocks with eight sails and one viewer, measured for 60 s.
+# Run with MODDEDMC_TICK_STATS=1200 and MODDEDMC_BOT_BENCH=1 using release executables.
+mods target/mods/create.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+botstart bench
+await 10 \[bot\] joined as bench
+cmd gamemode creative bench
+cmd tp bench 2310.5 200 2313.5 180 15
+await 10 \[bot\] teleported to .*2310\.5.*2313\.5
+await-cmd 45 ^Test passed && execute if loaded 2298 201 2290 if loaded 2322 201 2290 if loaded 2298 201 2329 if loaded 2322 201 2329
+cmd fill 2307 199 2311 2313 199 2315 minecraft:stone
+await 5 Successfully filled
+cmd setblock 2310 199 2310 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2310 200 2310 create:windmill_bearing[facing=up]
+cmd fill 2298 201 2290 2322 201 2329 minecraft:slime_block
+await 20 Successfully filled 1000 block
+cmd fill 2298 201 2290 2305 201 2290 minecraft:white_wool
+await 5 Successfully filled 8 block
+bot use 2310 200 2310 up
+await-cmd 10 at 2310 199 2310 Speed=1 .*Capacity=512 && kinetics 2310 199 2310
+cmd setblock 2310 207 2310 minecraft:stone
+cmd tp bench 2310.5 208 2310.5 0 90
+await 10 \[bot\] teleported to .*2310\.5.*208
+wait 1
+bot expect entity minecraft:block_display near 2310.5 201.5 2310.5 within 0.05 count 1000
+await 10 \[bot\] expect entity ok .* \(1000 visible\)
+# Skip the startup window, then keep the bot still and the windmill running.
+await 120 tick-stats ticks=1200
+bot bytes
+await 5 \[bot\] bytes received: [0-9]+
+measure 60
+bot bytes
+await 5 \[bot\] bytes received: [0-9]+
+wait 2
+bot expect entity minecraft:block_display near 2310.5 201.5 2310.5 within 0.05 count 1000
+await 10 \[bot\] expect entity ok .* \(1000 visible\)
+cmd kinetics 2310 199 2310
+await 5 at 2310 199 2310 Speed=1 .*Capacity=512
+reject (?i)panicked|trapped|could not save|\[bot\] error
+stop

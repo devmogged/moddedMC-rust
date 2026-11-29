@@ -1,0 +1,39 @@
+# Debug selection, layer changes, toggling the same entity and clearing.
+mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+start
+botstart tester
+await 60 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1025.5 100 1028.5
+wait 3
+cmd fill 1020 99 1020 1030 99 1030 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1020 100 1020 1030 108 1030 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd saintsdragons spawn cindervane 1025 100 1025
+await 30 saintsdragons:cindervane: spawned
+cmd tag @e[nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},x=1025,y=100,z=1025,distance=..8,sort=nearest,limit=1] add debug_probe
+await 10 Added tag
+bot cmd dragonvision shape true
+await 10 Select a dragon in creative mode first
+bot cmd dragonvision select @e[tag=debug_probe,limit=1]
+wait 1
+bot cmd dragonvision rays false
+await 10 Dragon vision rays: false
+bot cmd dragonvision all true
+await 10 Dragon vision all: true
+bot cmd dragonvision select @e[tag=debug_probe,limit=1]
+wait 1
+bot cmd dragonvision shape false
+await 10 Select a dragon in creative mode first
+bot cmd dragonvision select @e[tag=debug_probe,limit=1]
+wait 1
+bot cmd dragonvision off
+wait 1
+bot cmd dragonvision awareness false
+await 10 Select a dragon in creative mode first
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

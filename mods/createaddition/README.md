@@ -1,21 +1,22 @@
 # Create Crafts & Additions (partial)
 
-Rust port in progress for **Create Crafts & Additions 1.7.2** (NeoForge Minecraft 1.21.1), by MRH (MIT).
+Native Rust port of **Create Crafts & Additions 1.7.2** (NeoForge Minecraft 1.21.1), by MRH (MIT). See [release inventory](../../docs/ws/createaddition-1.7.2.md) and issue #67 for the remaining acceptance requirements.
 
-## Runnable passive content
+## Implemented source slices
 
-`createaddition.mmc` registers 16 passive items (electrum ingot/nugget/sheets, zinc sheet, diamond grit, four wires, five metal rods and both cake bases), the electrum storage block, four release crafting recipes, its original block loot table, and 25 relevant common item/block and vanilla mining tags. Data were taken from the published 1.7.2 jar. Broad pickaxe and incorrect-tool tag lists are narrowed to the only block currently registered.
+- Independent Create kinetic service (merged PR #73), including signed generator and consumer speeds, stress, lifecycle and saved state.
+- Stationary electric motor, alternator, creative FE source and rolling mill, with native tick and inventory interactions and guarded block-entity writes.
+- Stationary small/light/large connectors, redstone relay and five spool items. Reciprocal wire graph, per-dimension persistence, unloaded-path connectivity, split/merge, two-buffer network and local machine energy transfer.
+- Modular accumulator controller-owned storage and bounded formation/splitting; pending split records and guarded multi-entity writes (not crash-atomic).
+- Capacitor item and source custom-data FE logic; stationary Tesla FE storage and redstone discharge. Tesla armour protection is currently limited to players; shocking effects and belt charging are not implemented.
+- Original passive materials, native 6400-tick biomass pellet fuel, additional crafting/rolling/processing recipes, loot tables and relevant tags from the published release. Mechanical crafting recipe payloads are included; execution parity is not established.
 
-Package with `powershell -NoProfile -File scripts/pack-mod.ps1 -Crate createaddition`. Original textures/models remain in the separately obtained jar and are not committed; provide it through `MODDEDMC_ASSET_JARS` when testing.
+## Evidence and blockers
 
-The server scenarios `tests/scenarios/ws4-createaddition-electrum.txt` (Create installed alongside the addon), `ws4-createaddition-crafting.txt` and `ws4-createaddition-materials.txt` pass with the pinned shared engine binary. The materials scenario verifies all twelve added passive items and saved player inventory. The crafting scenario verifies actual crafting table interactions (ingot to nine nuggets and reverse), custom output item identity, and persistence through restart. See `docs/ws/create-addons-content.md` for evidence. No original NeoForge server oracle or real-client capture has been performed.
+The independent kinetic service and base Create fresh/restart scenarios passed before this gameplay milestone. The current Additions crate passed 39 unit tests and strict Clippy; Create passed 194 tests, including a regression for late restored add-on stress reconciliation. Dev DLL builds passed through the machine-wide gate. The singleton placement dispatcher correction allowed both DLLs to register on the shared host; the full package then failed world startup with `custom block carrier slots exhausted`. A reduced, uncommitted diagnostic Create package retaining the actual kinetic provider demonstrated motor signed speeds, overload/recovery, redstone, alternator production, rolling two copper ingots into four rods, saved output, spool inventory accounting and reciprocal wire persistence. It exposed restart stress and reversed connector placement defects, now corrected in code; post-fix live acceptance is still pending. The accumulator scenario is not yet live-verified. This is not full-package or original-client parity. The current registered gameplay slice uses 248 block states within the W1 budget of 400; this is not the same as the stock-client carrier budget.
 
-## Source-checked logic, not player-usable machines
+The full release is not implemented. Shared generic FE, fluid, belt processing, contraption and custom-effect/equipment support remain necessary. Other outstanding work includes wire rendering and contraption transforms, connector inter-mod capability parity, accumulator multi-placement/comparator/connected textures, original scroll/wrench interaction, pump, servo, portable energy interface, digital adapter, both fluids, liquid burner, remaining food/tools/fuel, charging recipes and Java oracle comparisons. Do not close #67 until these and all live acceptance requirements pass.
 
-- `src/electricity.rs` matches released electric motor FE consumption/activation, redstone transitions, alternator FE generation and stress calculation.
-- `src/energy_storage.rs` matches `InternalEnergyStorage`, capped FE input/output, uncapped internal transfers and its `energy` NBT field.
-- `src/rolling_mill.rs` models the released 1.7.2 Rolling Mill's RPM-scaled timer, nine output slots, one-input consumption, missing-recipe retry, output insertion and `Timer` NBT. The source copper-ingot recipe fixture stays in `tests/fixtures/ws4-createaddition`; an unsupported rolling recipe is not installed as a runnable datapack entry.
+## Packaging
 
-The motor, alternator, cables, rolling mill and other machines are **not yet registered**, and full FE networks are not implemented. Their gameplay needs WS-0's inter-mod kinetic service (request `N:/mmc-coord/requests/WS-4-01.md`), a generic FE capability and further real-server parity tests. No original Create machine behaviors are claimed runnable merely because unit tests pass.
-
-Verification: `cargo test -p createaddition`, `cargo fmt --package createaddition -- --check` and `cargo clippy -p createaddition --all-targets -- -D warnings`.
+Create is a required dependency. On the coordinated Windows workspace, set the isolated `CARGO_TARGET_DIR` and run Cargo and packaging builds through the shared `.wt/build.ps1` gate using an explicit `-Rest` argument array; do not use an unconstrained Cargo invocation. The checked-in normal packer still forces release mode, contrary to the current no-release build rule. Use a gated dev build and the fixture packaging helper with `-Profile dev -SkipBuild -FixtureOnly -WithAdditions -AdditionsAssets cache/createaddition-1.7.2.jar` until the standard packer is corrected. Original art, local references and generated packages are not committed.

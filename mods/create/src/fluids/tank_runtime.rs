@@ -11,7 +11,7 @@ use moddedmc_api::{
 use super::{network::FluidHandler, pipe_connection::FluidStack, smart_tank, tank::TankInventory};
 use crate::{CONTENT, offset};
 
-pub(super) const ID: &str = "create:fluid_tank";
+pub(crate) const ID: &str = "create:fluid_tank";
 pub(super) const CAPACITY_PER_BLOCK: u32 = 8_000;
 pub(super) const MAX_HEIGHT: u16 = 32;
 const BUCKET: u32 = 1_000;
@@ -135,7 +135,7 @@ pub fn load(world: World<'_>, pos: Pos) -> Option<TankInventory> {
     from_tag(&data)
 }
 
-fn member_tag(mut data: TankTag, owner: Pos) -> TankTag {
+pub(super) fn member_tag(mut data: TankTag, owner: Pos) -> TankTag {
     for key in ["TankContent", "Size", "Height", "Window", "Boiler"] {
         data.remove(key);
     }
@@ -153,7 +153,7 @@ pub fn save(world: World<'_>, pos: Pos, tank: &TankInventory) -> bool {
     smart_tank::write(world, pos, &controller_tag(data, tank))
 }
 
-fn controller_tag(mut data: TankTag, tank: &TankInventory) -> TankTag {
+pub(super) fn controller_tag(mut data: TankTag, tank: &TankInventory) -> TankTag {
     data.remove("Controller");
     data.extend(tank.write_controller_nbt());
     data
@@ -165,7 +165,11 @@ pub(super) fn parts(origin: Pos, width: u8, height: u16) -> impl Iterator<Item =
         .flat_map(move |y| (0..w).flat_map(move |x| (0..w).map(move |z| offset(origin, [x, y, z]))))
 }
 
-fn part_states(origin: Pos, tank: &TankInventory, content: Content) -> Option<Vec<BlockUpdate>> {
+pub(super) fn part_states(
+    origin: Pos,
+    tank: &TankInventory,
+    content: Content,
+) -> Option<Vec<BlockUpdate>> {
     let width = tank.width();
     let height = tank.height();
     parts(origin, width, height)

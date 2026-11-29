@@ -1,0 +1,39 @@
+# Poison-conditioned magic immunity and unrecruited Ivy's hostile targeting.
+mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+start
+botstart tester
+wait 3
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1026.5 224 1027.5 0 0
+cmd forceload add 1025 1025
+wait 4
+cmd fill 1024 223 1024 1038 223 1038 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 224 1024 1038 232 1038 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd saintsdragons spawn volitans 1025 224 1025
+await 30 saintsdragons:volitans: spawned
+cmd data merge entity @e[nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},limit=1] {NoAI:1b,Tags:["magic_probe"],active_effects:[{id:"minecraft:poison",amplifier:0,duration:600,ambient:0b,show_particles:0b,show_icon:0b}]}
+cmd damage @e[tag=magic_probe,limit=1] 10 minecraft:magic
+await 5 Target is invulnerable to the given damage type
+cmd data merge entity @e[tag=magic_probe,limit=1] {active_effects:[]}
+wait 1
+cmd damage @e[tag=magic_probe,limit=1] 10 minecraft:magic
+await 5 Applied 10 damage
+cmd kill @e[tag=magic_probe,limit=1]
+cmd item replace entity tester hotbar.0 with saintsdragons:ivy_the_merchant_spawn_egg
+wait 0.5
+bot use 1027 223 1026 up
+wait 0.5
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"saintsdragons:ivy_oleander"}}},limit=1] add wild_ivy
+await 5 Added tag
+cmd tp @e[tag=wild_ivy,limit=1] 1027.5 224 1026.5
+cmd summon minecraft:pillager 1035.5 224 1026.5 {NoAI:1b,Tags:["wild_venom_target"]}
+cmd attribute @e[tag=wild_venom_target,limit=1] minecraft:max_health base set 100
+cmd data merge entity @e[tag=wild_venom_target,limit=1] {Health:100f}
+await-cmd 12 following entity data: (?=.*minecraft:poison)(?=.*minecraft:blindness) && data get entity @e[tag=wild_venom_target,limit=1] active_effects
+reject (?i)panic|panicked
+bot quit
+stop

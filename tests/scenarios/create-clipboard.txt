@@ -1,0 +1,72 @@
+# Clipboard captures a release diode's inversion, persists the held stack on placement,
+# and preserves the exact settings on restart and sneak pickup.
+mods target\mods\create.mmc
+start
+expect registered content block create:clipboard \(48 states\)
+cmd difficulty peaceful
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3002.5 104 3005.5
+wait 3
+cmd fill 2995 97 2995 3009 109 3011 minecraft:air
+cmd fill 2995 98 2995 3009 99 3011 minecraft:stone
+cmd setblock 3000 100 3004 create:pulse_repeater[facing=east,inverted=true]
+cmd tp tester 3002.5 100 3005.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:clipboard
+wait 0.5
+bot hotbar 0
+bot use 3000 100 3004 up
+wait 0.5
+cmd execute if block 3000 100 3004 create:pulse_repeater[inverted=true]
+wait 0.5
+expect Test passed
+bot input sneak
+wait 0.5
+bot use 3000 99 3005 up
+wait 1
+bot input none
+cmd execute if block 3000 100 3005 create:clipboard[face=floor,written=true]
+wait 0.5
+expect Test passed
+cmd data get block 3000 100 3005 Clipboard.components."minecraft:custom_data"."create:clipboard_content".copied_values.Block.Inverted
+wait 0.5
+expect block data: 1b$
+stop
+start
+botstart tester
+wait 4
+expect \[bot\] joined as tester
+cmd data get block 3000 100 3005 Clipboard.components."minecraft:custom_data"."create:clipboard_content".copied_values.Block.Inverted
+wait 0.5
+expect block data: 1b$
+bot hotbar 0
+bot input sneak
+wait 0.5
+bot use 3000 100 3005 up
+wait 1
+cmd execute if block 3000 100 3005 minecraft:air
+wait 0.5
+expect Test passed
+cmd clear tester create:clipboard 0
+wait 0.5
+expect Found 1 matching item
+bot use 3000 99 3005 up
+wait 1
+bot input none
+cmd data get block 3000 100 3005 Clipboard.components."minecraft:custom_data"."create:clipboard_content".copied_values.Block.Inverted
+wait 0.5
+expect block data: 1b$
+cmd setblock 3000 99 3005 minecraft:air
+wait 1
+cmd execute if block 3000 100 3005 minecraft:air
+wait 0.5
+expect Test passed
+cmd execute if entity @e[type=item,nbt={Item:{id:"create:clipboard",count:1,components:{"minecraft:custom_data":{"create:clipboard_content":{copied_values:{Block:{Inverted:1b}}}}}}}]
+wait 0.5
+expect Test passed
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

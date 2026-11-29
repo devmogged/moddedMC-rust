@@ -1,5 +1,6 @@
 use std::{
     borrow::Cow,
+    cell::Cell,
     collections::{BTreeMap, HashMap, HashSet, hash_map::Entry},
     ffi::c_void,
     io,
@@ -13,10 +14,10 @@ use pumpkin_config::AdvancedConfiguration;
 use pumpkin_core::{
     block::{
         BlockBehaviour, BlockHitResult, CanPlaceAtArgs, CanUpdateAtArgs, EmitsRedstonePowerArgs,
-        GetComparatorOutputArgs, GetRedstonePowerArgs, GetStateForNeighborUpdateArgs,
-        ItemInputArgs, NormalUseArgs, OnEntityCollisionArgs, OnNeighborUpdateArgs, OnPlaceArgs,
-        PathComputationType, PlayerPlacedArgs, PlayerWillDestroyArgs, RandomTickArgs,
-        UseWithItemArgs,
+        ExplodeArgs, GetComparatorOutputArgs, GetRedstonePowerArgs, GetStateForNeighborUpdateArgs,
+        ItemInputArgs, ItemOutputArgs, NormalUseArgs, OnEntityCollisionArgs, OnNeighborUpdateArgs,
+        OnPlaceArgs, OnScheduledTickArgs, PathComputationType, PlacedArgs, PlayerPlacedArgs,
+        PlayerWillDestroyArgs, RandomTickArgs, UseWithItemArgs,
         blocks::{
             iron_bars::IronBarsBlock,
             ladder::LadderBlock,
@@ -49,8 +50,8 @@ use pumpkin_data::{
     content::{self, BlockDefinition, BlockMaterial, ItemDefinition, StateDefinition},
     data_component::DataComponent,
     data_component_impl::{
-        ConsumableImpl, ConsumeAnimation, DamageImpl, DataComponentImpl, EquipmentSlot, IdOr,
-        ItemModelImpl, MaxDamageImpl, MaxStackSizeImpl,
+        ConsumableImpl, ConsumeAnimation, CustomDataImpl, DamageImpl, DataComponentImpl,
+        EquipmentSlot, IdOr, ItemModelImpl, MaxDamageImpl, MaxStackSizeImpl,
     },
     dimension::Dimension,
     entity::EntityType,
@@ -70,8 +71,8 @@ use pumpkin_world::world::BlockFlags;
 use uuid::Uuid;
 
 use crate::{
-    MAX_STATE_BYTES, content_pack, content_panes, content_walls, interaction, load_mods, lock,
-    native,
+    MAX_STATE_BYTES, content_doors, content_pack, content_panes, content_walls, interaction,
+    load_mods, lock, native,
 };
 
 const MAX_STATES_PER_BLOCK: usize = 1_024;
@@ -90,6 +91,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     set_comparator_output,
     on_random_tick,
     set_block_material,
+    trigger_bred_animals,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -145,7 +147,191 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     in_biome,
     surface_height,
     can_see_sky,
+    set_weather,
+    raycast,
+    weather_state,
+    set_weather_state,
+    signal,
+    update_neighbors,
+    compare_state,
+    lightning_interact,
+    block_solid,
+    monster_spawn_dark,
+    playing_jukebox_nearby,
+    set_door_open,
 };
+
+unsafe extern "C" fn set_door_open(raw: WorldRef, pos: Pos, open: bool) -> bool {
+    use pumpkin_core::block::blocks::doors::DoorBlock;
+    use pumpkin_data::tag::{self, Taggable};
+
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
+        return false;
+    };
+    let pos = block_pos(pos);
+    if !world
+        .get_block_state_id_if_loaded(&pos)
+        .is_some_and(|state| state.to_block().has_tag(&tag::Block::MINECRAFT_DOORS))
+    {
+        return false;
+    }
+    DoorBlock::set_open(&world, &pos, open);
+    true
+}
+
+unsafe extern "C" fn playing_jukebox_nearby(raw: WorldRef, center: Pos, radius: i32) -> bool {
+    use pumpkin_core::block::entities::jukebox::JukeboxBlockEntity;
+    // SAFETY: the world handle is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else { return false; };
+    if !(0..=32).contains(&radius) { return false; }
+    let min = [center.x.saturating_sub(radius), center.y.saturating_sub(radius), center.z.saturating_sub(radius)];
+    let max = [center.x.saturating_add(radius), center.y.saturating_add(radius), center.z.saturating_add(radius)];
+    let contains = |pos: &BlockPos| {
+        (min[0]..=max[0]).contains(&pos.0.x)
+            && (min[1]..=max[1]).contains(&pos.0.y)
+            && (min[2]..=max[2]).contains(&pos.0.z)
+    };
+    for x in min[0].div_euclid(16)..=max[0].div_euclid(16) {
+        for z in min[2].div_euclid(16)..=max[2].div_euclid(16) {
+            let chunk = block_pos(Pos { x: x * 16, y: 0, z: z * 16 }).chunk_position();
+            // Pending NBT can still exist after a chunk has loaded; gather those
+            // positions without holding the chunk lock while publishing an entity.
+            let Some(pending) = world.level.read_chunk_sync(&chunk, |chunk| {
+                lock(&chunk.pending_block_entities).iter()
+                    .filter(|(pos, nbt)| contains(pos) && nbt.get_string("id") == Some("minecraft:jukebox"))
+                    .map(|(pos, _)| *pos).collect::<Vec<_>>()
+            }) else { continue; };
+            if let Some(live) = world.block_entities.get(&chunk)
+                && live.iter().any(|(pos, entity)| contains(pos)
+                    && entity.as_any().downcast_ref::<JukeboxBlockEntity>().is_some_and(JukeboxBlockEntity::is_playing))
+            {
+                return true;
+            }
+            if pending.iter().any(|pos| world.get_block_entity(pos).is_some_and(|entity|
+                entity.as_any().downcast_ref::<JukeboxBlockEntity>().is_some_and(JukeboxBlockEntity::is_playing))) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+unsafe extern "C" fn monster_spawn_dark(raw: WorldRef, pos: Pos) -> bool {
+    // SAFETY: the world handle is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    let pos = block_pos(pos);
+    world.get_block_state_id_if_loaded(&pos).is_some()
+        && world.level_info.load().difficulty != pumpkin_util::Difficulty::Peaceful
+        && pumpkin_core::entity::mob::MobEntity::is_dark_enough_to_spawn(
+            world,
+            &pos,
+            world.is_thundering(),
+        )
+}
+
+unsafe extern "C" fn block_solid(raw: WorldRef, pos: Pos) -> i32 {
+    // SAFETY: the world handle is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return -1;
+    };
+    world
+        .get_block_state_id_if_loaded(&block_pos(pos))
+        .map_or(-1, |id| i32::from(BlockState::from_id(id).is_solid()))
+}
+
+unsafe extern "C" fn lightning_interact(
+    raw: WorldRef,
+    positions: *const Pos,
+    count: usize,
+) -> usize {
+    use pumpkin_core::block::blocks::{
+        redstone::{buttons::ButtonBlock, lever::LeverBlock, lightning_rod::LightningRodBlock},
+        weathering_copper::get_first,
+    };
+    use pumpkin_data::{
+        block_properties::{LeverLikeProperties, LightningRodLikeProperties},
+        block_transformer::{get_unwaxed, get_waxed},
+        tag::Taggable,
+        world::WorldEvent,
+    };
+    // SAFETY: the caller borrows a world and a slice of positions for the call.
+    let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
+        return 0;
+    };
+    if positions.is_null() || count > 8192 {
+        return 0;
+    }
+    // SAFETY: the validated count and borrowed non-null slice are supplied by the SDK.
+    let positions = unsafe { std::slice::from_raw_parts(positions, count) };
+    let mut changed = 0;
+    for &pos in positions {
+        let pos = block_pos(pos);
+        let Some(mut state) = world.get_block_state_id_if_loaded(&pos) else {
+            continue;
+        };
+        let mut block = Block::from_state_id(state);
+        let unwaxed = get_unwaxed(block.id);
+        let copper = unwaxed.map_or(block, |id| id.to_block());
+        let mut touched = get_first(copper)
+            .filter(|first| *first != copper)
+            .is_some_and(|first| {
+                let cleaned = if unwaxed.is_some() {
+                    get_waxed(first.id).map_or(first, |id| id.to_block())
+                } else {
+                    first
+                };
+                state = cleaned.with_properties_of(block, state);
+                world.set_block_state(&pos, state, BlockFlags::NOTIFY_ALL);
+                world.sync_world_event(WorldEvent::ParticlesScrape, pos, 0);
+                block = cleaned;
+                true
+            });
+        if block.has_tag(&pumpkin_data::tag::Block::MINECRAFT_BUTTONS) {
+            touched |= ButtonBlock::press(&world, &pos);
+        } else if block == &Block::LEVER && !LeverLikeProperties::from_state_id(state).powered {
+            LeverBlock::pull(&world, &pos);
+            touched = true;
+        } else if block.has_tag(&pumpkin_data::tag::Block::MINECRAFT_LIGHTNING_RODS)
+            && !LightningRodLikeProperties::from_state_id(state).powered
+        {
+            LightningRodBlock::trigger(&world, &pos);
+            touched = true;
+        }
+        changed += usize::from(touched);
+    }
+    changed
+}
+
+unsafe extern "C" fn compare_state(raw: WorldRef, pos: Pos, expected: u32, next: u32) -> bool {
+    // SAFETY: the callback borrows the world for this call.
+    let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
+        return false;
+    };
+    let (Some(expected), Some(next)) = (
+        u16::try_from(expected)
+            .ok()
+            .and_then(BlockStateId::from_runtime_id),
+        u16::try_from(next)
+            .ok()
+            .and_then(BlockStateId::from_runtime_id),
+    ) else {
+        return false;
+    };
+    if expected == next || Block::from_state_id(expected).id != Block::from_state_id(next).id {
+        return false;
+    }
+    world
+        .set_block_state_if(
+            &block_pos(pos),
+            next,
+            BlockFlags::NOTIFY_LISTENERS | BlockFlags::NOTIFY_NEIGHBORS,
+            |current| current == expected,
+        )
+        .is_some()
+}
 
 unsafe extern "C" fn dimension_id(raw: WorldRef) -> Str {
     // SAFETY: the world handle is borrowed for the synchronous callback.
@@ -157,6 +343,125 @@ unsafe extern "C" fn dimension_id(raw: WorldRef) -> Str {
 unsafe extern "C" fn is_thundering(raw: WorldRef) -> bool {
     // SAFETY: the world is borrowed for this call.
     unsafe { world(raw) }.is_some_and(World::is_thundering)
+}
+
+unsafe extern "C" fn set_weather(raw: WorldRef, mode: u8, ticks: i32) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    if ticks <= 0 || mode > 2 {
+        return false;
+    }
+    let (clear, rain) = if mode == 0 { (ticks, 0) } else { (0, ticks) };
+    world
+        .weather
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .set_weather_parameters(world, clear, rain, mode != 0, mode == 2);
+    true
+}
+
+unsafe extern "C" fn weather_state(raw: WorldRef, out: *mut abi::WeatherState) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    if out.is_null() {
+        return false;
+    }
+    let weather = world
+        .weather
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let state = abi::WeatherState {
+        clear_time: weather.clear_weather_time,
+        rain_time: weather.rain_time,
+        thunder_time: weather.thunder_time,
+        raining: weather.raining,
+        thundering: weather.thundering,
+        cycle_enabled: world.level_info.load().game_rules.advance_weather,
+    };
+    // SAFETY: caller supplies a writable output for this call.
+    unsafe { out.write(state) };
+    true
+}
+
+unsafe extern "C" fn set_weather_state(raw: WorldRef, state: abi::WeatherState) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    if state.clear_time < 0 || state.rain_time < 0 || state.thunder_time < 0 {
+        return false;
+    }
+    let mut weather = world
+        .weather
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    weather.set_weather_parameters(
+        world,
+        state.clear_time,
+        state.rain_time,
+        state.raining,
+        state.thundering,
+    );
+    weather.thunder_time = state.thunder_time;
+    true
+}
+
+unsafe extern "C" fn raycast(
+    raw: WorldRef,
+    from: abi::Vec3,
+    to: abi::Vec3,
+    except: i32,
+    block: *mut Pos,
+    entity: *mut i32,
+) -> i32 {
+    use pumpkin_world::clip::{ClipBlock, ClipContext, ClipFluid};
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return -1;
+    };
+    let [x, y, z] = from.0;
+    let [a, b, c] = to.0;
+    if ![x, y, z, a, b, c]
+        .iter()
+        .all(|v| v.is_finite() && v.abs() <= 30_000_000.0)
+    {
+        return -1;
+    }
+    let from = Vector3::new(x, y, z);
+    let to = Vector3::new(a, b, c);
+    if (to - from).length() > 256.0 {
+        return -1;
+    }
+    let hit = world.clip(&ClipContext::new(
+        from,
+        to,
+        ClipBlock::Collider,
+        ClipFluid::None,
+    ));
+    let end = if hit.is_miss { to } else { hit.location };
+    let id = world
+        .ray_trace_entities(from, end)
+        .into_iter()
+        .find(|(candidate, _, _)| {
+            candidate.get_entity().entity_id != except && candidate.can_be_hit_by_projectile()
+        })
+        .map_or(-1, |(candidate, _, _)| candidate.get_entity().entity_id);
+    // SAFETY: non-null output pointers are writable for the call.
+    if let Some(out) = unsafe { entity.as_mut() } {
+        *out = id;
+    }
+    if hit.is_miss {
+        return 0;
+    }
+    // SAFETY: non-null output pointers are writable for the call.
+    if let Some(out) = unsafe { block.as_mut() } {
+        *out = crate::native::pos(hit.block_pos);
+    }
+    1
 }
 
 unsafe extern "C" fn in_biome(raw: WorldRef, pos: Pos, biomes: Str) -> i32 {
@@ -226,6 +531,7 @@ pub struct Registration {
     material: Option<BlockMaterial>,
     placement: Option<abi::ContentPlacement>,
     item_input: Option<abi::ItemInputFn>,
+    item_output: Option<(u32, abi::ItemOutputFn)>,
     random_tick: Option<abi::ContentRandomTick>,
     physics: Option<content::BlockPhysics>,
     copper_stage: Option<usize>,
@@ -248,6 +554,7 @@ struct ArrowRegistration {
     velocity_multiplier: f32,
     water_inertia: f64,
     after_hurt: abi::ArrowHurtFn,
+    lifecycle: Option<(abi::ArrowTickFn, abi::ArrowImpactFn)>,
 }
 
 pub struct RegisteredState {
@@ -265,10 +572,14 @@ struct RuntimeBlock {
     wall: bool,
     pane: bool,
     ladder: bool,
+    scaffolding: bool,
+    trapdoor: bool,
+    sliding_door: bool,
     weathering: bool,
     placement: Option<abi::ContentPlacement>,
     random_tick: Option<abi::ContentRandomTick>,
     item_input: Option<abi::ItemInputFn>,
+    item_output: Option<(u32, abi::ItemOutputFn)>,
 }
 
 struct Runtime {
@@ -278,6 +589,7 @@ struct Runtime {
     replaced: BTreeMap<usize, abi::ContentReplaced>,
     entity_inside: BTreeMap<usize, abi::EntityInside>,
     use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
+    pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     item_use: BTreeMap<usize, abi::ItemUseFn>,
     vanilla_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     use_item: BTreeMap<usize, abi::UseItemFn>,
@@ -298,6 +610,7 @@ pub struct Hooks {
     pub replaced: Option<abi::ContentReplaced>,
     pub entity_inside: Option<abi::EntityInside>,
     pub use_on_block: Option<abi::UseOnBlockFn>,
+    pub pre_use_on_block: Option<abi::UseOnBlockFn>,
     pub item_use: Option<abi::ItemUseFn>,
     pub vanilla_use_on_block: Option<abi::UseOnBlockFn>,
     pub use_item: Option<abi::UseItemFn>,
@@ -317,6 +630,7 @@ struct Pending {
     replaced: BTreeMap<usize, abi::ContentReplaced>,
     entity_inside: BTreeMap<usize, abi::EntityInside>,
     use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
+    pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     item_use: BTreeMap<usize, abi::ItemUseFn>,
     vanilla_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     use_item: BTreeMap<usize, abi::UseItemFn>,
@@ -334,6 +648,7 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
     replaced: BTreeMap::new(),
     entity_inside: BTreeMap::new(),
     use_on_block: BTreeMap::new(),
+    pre_use_on_block: BTreeMap::new(),
     item_use: BTreeMap::new(),
     vanilla_use_on_block: BTreeMap::new(),
     use_item: BTreeMap::new(),
@@ -353,6 +668,8 @@ struct WorldState {
     blocks: HashMap<BlockPos, BlockStateId>,
     displays: HashMap<BlockPos, Overlay>,
     rotation: HashMap<BlockPos, (u8, f32)>,
+    animations: HashMap<BlockPos, String>,
+    door_motions: HashMap<BlockPos, content_doors::Motion>,
 }
 
 struct Overlay {
@@ -360,6 +677,7 @@ struct Overlay {
     phase: f32,
     state: BlockStateId,
     moving: bool,
+    clip: String,
 }
 
 pub const fn block_pos(pos: Pos) -> BlockPos {
@@ -523,6 +841,8 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
                 uvlock: false,
                 straight_stair_display: false,
                 block_display_carrier: None,
+                scaffolding: None,
+                trapdoor: false,
                 wall: None,
                 pane: false,
             },
@@ -531,11 +851,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
     staging.content.push(Registration {
         id: id.into(),
         name: name.into(),
-        entity: if entity.is_empty() {
-            id.into()
-        } else {
-            entity.into()
-        },
+        entity: if entity.is_empty() { id } else { entity }.into(),
         default_entity: entity.is_empty(),
         item_model: item_model.into(),
         states: registered,
@@ -543,6 +859,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         placement: def.on_place,
         random_tick: None,
         item_input: None,
+        item_output: None,
         physics: None,
         copper_stage: None,
         copper_ids: None,
@@ -566,10 +883,37 @@ unsafe extern "C" fn add_item_input(reg: Reg, block: Str, receive: abi::ItemInpu
     code::OK
 }
 
+unsafe extern "C" fn add_item_output(
+    reg: Reg,
+    block: Str,
+    slots: u32,
+    take: abi::ItemOutputFn,
+) -> i32 {
+    if reg.is_null() || RUNTIME.get().is_some() || !(1..=256).contains(&slots) {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and the id are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), block.str()) };
+    let Some(block) = staging.content.iter_mut().find(|entry| entry.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.item_output.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    block.item_output = Some((slots, take));
+    code::OK
+}
+
 pub static ITEM_INPUT: abi::ItemInputV1 = abi::ItemInputV1 {
     size: size_of::<abi::ItemInputV1>(),
     add: add_item_input,
+    add_output: add_item_output,
 };
+
+unsafe extern "C" fn collect_item_output(ctx: *mut c_void, _key: u64, stack: Str) {
+    // SAFETY: the synchronous callback supplies a live output slot and borrowed stack.
+    unsafe { *ctx.cast::<Option<ItemStack>>() = crate::stacks::read_stack(stack) };
+}
 
 unsafe extern "C" fn register_copper_family(reg: Reg, ids: *const [Str; 8]) -> i32 {
     if reg.is_null() || ids.is_null() || RUNTIME.get().is_some() {
@@ -856,7 +1200,21 @@ unsafe extern "C" fn bind_arrow_ammo(
         velocity_multiplier,
         water_inertia,
         after_hurt,
+        lifecycle: None,
     });
+    code::OK
+}
+
+pub unsafe extern "C" fn bind_arrow_lifecycle(reg: Reg, item: Str, tick: abi::ArrowTickFn, impact: abi::ArrowImpactFn) -> i32 {
+    // SAFETY: the host owns staging and the item id is borrowed.
+    let (staging, item) = unsafe { (native::staging(reg), item.str()) };
+    let Some(arrow) = staging.content_items.iter_mut()
+        .find(|entry| entry.id == item)
+        .and_then(|entry| entry.arrow.as_mut()) else {
+        return code::INVALID_DEFINITION;
+    };
+    if arrow.lifecycle.is_some() { return code::DUPLICATE_ID; }
+    arrow.lifecycle = Some((tick, impact));
     code::OK
 }
 
@@ -881,6 +1239,21 @@ fn install_arrow_ammo(bindings: Vec<(String, ArrowRegistration)>) -> io::Result<
                             ptr::from_ref(&target).cast(),
                         );
                     }
+                }),
+                tick: definition.lifecycle.map(|(tick, _)| {
+                    Box::new(move |arrow: &dyn EntityBase, impacted| {
+                        let world = arrow.get_entity().world.load();
+                        // SAFETY: all handles are borrowed for the synchronous callback.
+                        unsafe { tick(ptr::from_ref(world.as_ref()).cast(), ptr::from_ref(&arrow).cast(), impacted) };
+                    }) as Box<pumpkin_core::entity::projectile::arrow::ArrowTick>
+                }),
+                before_impact: definition.lifecycle.map(|(_, impact)| {
+                    Box::new(move |arrow: &dyn EntityBase, target: Option<&dyn EntityBase>| {
+                        let world = arrow.get_entity().world.load();
+                        let target_raw = target.as_ref().map_or(ptr::null(), |target| ptr::from_ref(target).cast());
+                        // SAFETY: all handles are borrowed for the synchronous callback.
+                        unsafe { impact(ptr::from_ref(world.as_ref()).cast(), ptr::from_ref(&arrow).cast(), target_raw) }
+                    }) as Box<pumpkin_core::entity::projectile::arrow::ArrowImpact>
                 }),
             },
         );
@@ -1087,6 +1460,9 @@ pub fn register(
     if let Some(callback) = hooks.use_on_block {
         pending.use_on_block.insert(owner, callback);
     }
+    if let Some(callback) = hooks.pre_use_on_block {
+        pending.pre_use_on_block.insert(owner, callback);
+    }
     if let Some(callback) = hooks.item_use {
         pending.item_use.insert(owner, callback);
     }
@@ -1213,10 +1589,33 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     let hives = [&Block::BEEHIVE, &Block::BEE_NEST]
         .into_iter()
         .flat_map(|block| reserve_variants(block, "honey_level", &["1", "2", "3", "4"], "0"));
-    let mut carriers = notes.chain(targets).chain(hives);
+    // A triggered dispenser or dropper and a jukebox holding a record draw the same model as the
+    // idle block. New pools go last so earlier looks keep their carriers.
+    let triggered = [&Block::DISPENSER, &Block::DROPPER]
+        .into_iter()
+        .flat_map(|block| reserve_variants(block, "triggered", &["true"], "false"));
+    let records = reserve_variants(&Block::JUKEBOX, "has_record", &["true"], "false");
+    let mut carriers: Vec<_> = notes
+        .chain(targets)
+        .chain(hives)
+        .chain(triggered)
+        .chain(records)
+        .collect();
+    // Once the pool runs out, the remaining looks share this carrier and draw their model with a
+    // static display entity, as half slabs without a slab carrier do.
+    let overflow = carriers
+        .pop()
+        .ok_or_else(|| io::Error::other("no stock block carriers"))?;
+    let mut carriers = carriers.into_iter();
+    let mut overflowed = 0usize;
     let mut dry_leaves = reserve_dry_leaves();
     let mut pane_carriers = content_panes::CARRIERS.into_iter();
     let mut ladder_carriers = crate::content_ladders::CARRIERS.into_iter();
+    let mut scaffolding_carriers = crate::content_ladders::CARRIERS.into_iter();
+    let mut door_carriers = content_doors::CARRIERS
+        .into_iter()
+        .flat_map(|blocks| [(false, blocks), (true, blocks)]);
+    let mut trapdoor_carriers = [false, true].into_iter();
     let mut slab_carriers = crate::content_slab::CARRIERS.into_iter();
     let mut straight_carriers = crate::content_stairs::STRAIGHT_CARRIERS.into_iter();
     let mut corner_carriers = crate::content_stairs::corner_carriers();
@@ -1239,6 +1638,32 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 ladder_carriers
                     .next()
                     .ok_or_else(|| io::Error::other("custom ladder carrier slots exhausted"))?,
+            )
+        } else {
+            None
+        };
+        let scaffold_carrier =
+            if crate::content_scaffolding::has_scaffolding_shape(&block.states) {
+                Some(scaffolding_carriers.next().ok_or_else(|| {
+                    io::Error::other("custom scaffolding carrier slots exhausted")
+                })?)
+            } else {
+                None
+            };
+        let door_carrier = if content_doors::has_sliding_door_shape(&block.states) {
+            Some(
+                door_carriers
+                    .next()
+                    .ok_or_else(|| io::Error::other("custom door carrier slots exhausted"))?,
+            )
+        } else {
+            None
+        };
+        let trapdoor_carrier = if crate::content_trapdoors::has_trapdoor_shape(&block.states) {
+            Some(
+                trapdoor_carriers
+                    .next()
+                    .ok_or_else(|| io::Error::other("custom trapdoor carrier slots exhausted"))?,
             )
         } else {
             None
@@ -1271,6 +1696,16 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             );
             let (carrier, replacement) = if let Some(carrier) = ladder_carrier {
                 crate::content_ladders::allocate(state.physical.id, carrier)
+            } else if let Some(carrier) = scaffold_carrier {
+                let (carrier, replacement, bottom) =
+                    crate::content_scaffolding::allocate(state.physical.id, carrier);
+                visual.scaffolding = Some(bottom);
+                (carrier, replacement)
+            } else if let Some((slot, blocks)) = door_carrier {
+                content_doors::allocate(state, slot, blocks)
+            } else if let Some(carrier) = trapdoor_carrier {
+                visual.trapdoor = true;
+                crate::content_trapdoors::allocate(state.physical.id, carrier)
             } else if pane {
                 visual.pane = true;
                 content_panes::allocate(state.physical.id, pane_carrier)
@@ -1310,9 +1745,16 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                         } else {
                             carriers.next()
                         };
-                        *entry.insert(carrier.ok_or_else(|| {
-                            io::Error::other("custom block carrier slots exhausted")
-                        })?)
+                        if let Some(carrier) = carrier {
+                            *entry.insert(carrier)
+                        } else {
+                            if visual.rotating_model.is_empty() {
+                                visual.rotating_model = std::mem::take(&mut visual.model);
+                                visual.bounded = true;
+                            }
+                            overflowed += 1;
+                            overflow
+                        }
                     }
                 }
             };
@@ -1334,6 +1776,11 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             material: block.material.take(),
             states,
         });
+    }
+    if overflowed > 0 {
+        tracing::warn!(
+            "moddedmc: {overflowed} custom block states exceed the stock carrier pool and are drawn with display entities"
+        );
     }
     Ok(definitions)
 }
@@ -1425,6 +1872,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         replaced,
         entity_inside,
         use_on_block,
+        pre_use_on_block,
         item_use,
         vanilla_use_on_block,
         use_item,
@@ -1471,6 +1919,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         replaced,
         entity_inside,
         use_on_block,
+        pre_use_on_block,
         item_use,
         vanilla_use_on_block,
         use_item,
@@ -1494,12 +1943,16 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 slab: crate::content_slab::template(&block.states),
                 stairs: crate::content_stairs::has_stair_shape(&block.states),
                 ladder: crate::content_ladders::has_ladder_shape(&block.states),
+                scaffolding: crate::content_scaffolding::has_scaffolding_shape(&block.states),
+                trapdoor: crate::content_trapdoors::has_trapdoor_shape(&block.states),
+                sliding_door: content_doors::has_sliding_door_shape(&block.states),
                 weathering: matches!(block.copper_stage, Some(0..=2)),
                 wall: content_walls::has_wall_shape(&block.states),
                 pane: content_panes::has_pane_shape(&block.states),
                 placement: block.placement,
                 random_tick: block.random_tick,
                 item_input: block.item_input,
+                item_output: block.item_output,
             },
         );
         tracing::info!(
@@ -1535,6 +1988,9 @@ fn install_runtime(runtime: Runtime) -> io::Result<()> {
         || !install_content_behaviour(Arc::new(Behaviour))
         || !crate::interaction::install()
         || !install_entity_added_hook(on_entity_added)
+        || !pumpkin_core::world::game_event::install_game_event_observer(
+            crate::entities::observe_game_event,
+        )
         || !crate::mobs::install_structure_mobs()
         || !crate::mobs::install_natural_spawns()
         || (has_conversion && !container_conversion::install(propose_container_conversion))
@@ -1652,6 +2108,12 @@ impl BlockBehaviour for Behaviour {
             Some(block) if block.stairs => StairBlock.is_pathfindable(state, computation),
             Some(block) if block.wall => WallBlock.is_pathfindable(state, computation),
             Some(block) if block.pane => IronBarsBlock.is_pathfindable(state, computation),
+            Some(block) if block.sliding_door => {
+                content_doors::is_pathfindable(state.id, computation)
+            }
+            Some(block) if block.trapdoor => {
+                crate::content_trapdoors::is_pathfindable(state, computation)
+            }
             Some(block) if block.slab.is_some() => SlabBlock.is_pathfindable(state, computation),
             _ => DefaultBlockBehaviour.is_pathfindable(state, computation),
         }
@@ -1731,11 +2193,59 @@ impl BlockBehaviour for Behaviour {
         accepted.min(u32::from(args.stack.item_count)) as u8
     }
 
+    fn item_output_slots(&self, block: &Block) -> u32 {
+        runtime_block(block.id)
+            .and_then(|entry| entry.item_output)
+            .map_or(0, |(slots, _)| slots)
+    }
+
+    fn extract_item(&self, args: ItemOutputArgs<'_>) -> Option<ItemStack> {
+        if args.world.get_block_state_id(&args.position) != args.state {
+            return None;
+        }
+        let (slots, take) = runtime_block(Block::from_state_id(args.state).id)?.item_output?;
+        if args.slot >= slots {
+            return None;
+        }
+        let expected = match args.expected {
+            Some(stack) => Nbt::from(stack.to_nbt()?).write(),
+            None => bytes::Bytes::new(),
+        };
+        if expected.len() > abi::MAX_STACK_BYTES {
+            return None;
+        }
+        let mut output: Option<ItemStack> = None;
+        let sink = Sink {
+            ctx: ptr::from_mut(&mut output).cast(),
+            put: collect_item_output,
+        };
+        // SAFETY: the callback borrows the world, expected stack and sink synchronously.
+        let ok = unsafe {
+            take(
+                ptr::from_ref(args.world).cast(),
+                abi_pos(args.position),
+                u32::from(args.state.as_u16()),
+                args.face.to_index(),
+                args.slot,
+                Str::new(&expected),
+                sink,
+            )
+        };
+        output.filter(|item| ok && item.item_count == 1 && !item.is_empty())
+    }
+
     fn can_place_at(&self, args: CanPlaceAtArgs<'_>) -> bool {
+        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+            return content_doors::can_place_at(&args);
+        }
         if runtime_block(args.block.id).is_some_and(|block| block.ladder) {
             return LadderBlock.can_place_at(args);
         }
         true
+    }
+
+    fn extends_scaffolding(&self, block: &Block) -> bool {
+        runtime_block(block.id).is_some_and(|runtime| runtime.scaffolding)
     }
 
     fn can_update_at(&self, args: CanUpdateAtArgs<'_>) -> bool {
@@ -1763,6 +2273,15 @@ impl BlockBehaviour for Behaviour {
         if block.ladder {
             return LadderBlock.get_state_for_neighbor_update(args);
         }
+        if block.scaffolding {
+            return crate::content_scaffolding::neighbor_update(&args);
+        }
+        if block.sliding_door {
+            return content_doors::neighbor_shape(&args);
+        }
+        if block.trapdoor {
+            return crate::content_trapdoors::neighbor_shape(&args);
+        }
         block.slab.map_or(args.state_id, |slab| {
             crate::content_slab::neighbor_update(&args, slab)
         })
@@ -1776,7 +2295,16 @@ impl BlockBehaviour for Behaviour {
         else {
             return default;
         };
+        if block.sliding_door {
+            return content_doors::on_place(&args);
+        }
         let Some(callback) = block.placement else {
+            if block.scaffolding {
+                return crate::content_scaffolding::on_place(&args);
+            }
+            if block.trapdoor {
+                return crate::content_trapdoors::on_place(&args);
+            }
             if block.stairs {
                 return StairBlock.on_place(args);
             }
@@ -1818,7 +2346,22 @@ impl BlockBehaviour for Behaviour {
             })
     }
 
+    fn placed(&self, args: PlacedArgs<'_>) {
+        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+            content_doors::placed(&args);
+        }
+    }
+
+    fn on_scheduled_tick(&self, args: OnScheduledTickArgs<'_>) {
+        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+            content_doors::scheduled_tick(&args);
+        }
+    }
+
     fn player_placed(&self, args: PlayerPlacedArgs<'_>) {
+        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+            content_doors::player_placed(&args);
+        }
         let Some(runtime) = RUNTIME.get() else { return };
         let Some(callback) = runtime
             .blocks
@@ -1880,6 +2423,9 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn player_will_destroy(&self, args: PlayerWillDestroyArgs<'_>) {
+        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+            content_doors::player_will_destroy(&args);
+        }
         let Some(callback) = RUNTIME.get().and_then(|runtime| {
             let owner = runtime.blocks.get(&args.block.id.as_u16())?.owner;
             runtime.player_will_destroy.get(&owner).copied()
@@ -1927,7 +2473,19 @@ impl BlockBehaviour for Behaviour {
         }
     }
 
+    fn set_door_open(&self, world: &Arc<World>, pos: &BlockPos, block: &Block, open: bool) {
+        if runtime_block(block.id).is_some_and(|block| block.sliding_door) {
+            content_doors::set_open(world, *pos, block, open);
+        }
+    }
+
     fn normal_use(&self, args: NormalUseArgs<'_>) -> BlockActionResult {
+        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+            return content_doors::normal_use(&args);
+        }
+        if runtime_block(args.block.id).is_some_and(|block| block.trapdoor) {
+            return crate::content_trapdoors::normal_use(&args);
+        }
         let Some(callback) = use_block_callback(args.block) else {
             return BlockActionResult::Pass;
         };
@@ -1949,7 +2507,22 @@ impl BlockBehaviour for Behaviour {
         }
     }
 
+    fn explode(&self, args: ExplodeArgs<'_>) {
+        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+            content_doors::explode(&args);
+        }
+        if runtime_block(args.block.id).is_some_and(|block| block.trapdoor) {
+            crate::content_trapdoors::explode(&args);
+        }
+    }
+
     fn on_neighbor_update(&self, args: OnNeighborUpdateArgs<'_>) {
+        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+            content_doors::neighbor_update(&args);
+        }
+        if runtime_block(args.block.id).is_some_and(|block| block.trapdoor) {
+            crate::content_trapdoors::neighbor_update(&args);
+        }
         let state = args.world.get_block_state_id(args.position);
         queue(
             args.world,
@@ -1972,6 +2545,8 @@ fn observe(world: &World, pos: BlockPos, change: Change) {
                 && let Some(old) = w.blocks.remove(&pos)
             {
                 w.rotation.remove(&pos);
+                w.animations.remove(&pos);
+                w.door_motions.remove(&pos);
                 if let Some(owner) = owner(old) {
                     w.events
                         .push((owner, event(pos, old, BlockStateId::AIR, abi::UNLOADED)));
@@ -2013,11 +2588,22 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
     }
     let mut worlds = lock(&WORLDS);
     let w = worlds.entry(world.uuid).or_default();
+    if reason != abi::NEIGHBOR_CHANGED {
+        if runtime_block(state.to_block().id).is_some_and(|block| block.sliding_door) {
+            content_doors::track_motion(&mut w.door_motions, pos, old, state, state.to_block());
+        } else if runtime_block(old.to_block().id).is_some_and(|block| block.sliding_door) {
+            w.door_motions.remove(&pos);
+        }
+    }
     if after.is_some() {
         w.blocks.insert(pos, state);
+        if Block::from_state_id(old) != Block::from_state_id(state) {
+            w.animations.remove(&pos);
+        }
     } else {
         w.blocks.remove(&pos);
         w.rotation.remove(&pos);
+        w.animations.remove(&pos);
     }
     if let Some(before) = before.filter(|before| Some(*before) != after) {
         w.events.push((before, event));
@@ -2025,6 +2611,24 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
     if let Some(after) = after {
         w.events.push((after, event));
     }
+}
+
+thread_local! {
+    static TICK_WORLD: Cell<WorldRef> = const { Cell::new(ptr::null()) };
+    static TICK_OWNER: Cell<Option<usize>> = const { Cell::new(None) };
+}
+
+/// Whether this thread is dispatching the serial content tick for this world.
+pub fn in_world_tick(world: WorldRef) -> bool {
+    TICK_WORLD.with(|current| current.get() == world && !world.is_null())
+}
+
+/// Cross-mod automation is dispatched only from a different owner's serial content tick.
+pub fn cross_mod_automation(world: WorldRef, block: BlockId) -> bool {
+    in_world_tick(world)
+        && runtime_block(block).is_some_and(|block| {
+            TICK_OWNER.with(|owner| owner.get().is_some_and(|owner| owner != block.owner))
+        })
 }
 
 pub fn tick(server: &Arc<Server>, time: u64) {
@@ -2036,25 +2640,64 @@ pub fn tick(server: &Arc<Server>, time: u64) {
     }
     for world in server.worlds.load().iter() {
         let mut events: BTreeMap<usize, Vec<ContentEvent>> = BTreeMap::new();
+        let mut closed_doors = Vec::new();
         if let Some(w) = lock(&WORLDS).get_mut(&world.uuid) {
             for (owner, event) in w.events.drain(..) {
                 events.entry(owner).or_default().push(event);
             }
+            if server.tick_rate_manager.runs_normally() {
+                w.door_motions.retain(|&pos, motion| {
+                    if !motion.tick() {
+                        return true;
+                    }
+                    if !motion.open
+                        && let Some(&state) = w.blocks.get(&pos)
+                    {
+                        closed_doors.push((pos, state));
+                    }
+                    false
+                });
+            }
+        }
+        for (pos, state) in closed_doors {
+            content_doors::finish_close(world, pos, state);
         }
         for (owner, callback) in &runtime.ticks {
             let events = events.get(owner).map_or(&[][..], Vec::as_slice);
+            let raw = ptr::from_ref(world.as_ref()).cast();
+            TICK_WORLD.with(|current| current.set(raw));
+            TICK_OWNER.with(|current| current.set(Some(*owner)));
             // SAFETY: the world and event array are live for this synchronous callback.
             unsafe {
-                callback(
-                    ptr::from_ref(world.as_ref()).cast(),
-                    time,
-                    events.as_ptr(),
-                    events.len(),
-                );
+                callback(raw, time, events.as_ptr(), events.len());
             };
+            TICK_WORLD.with(|current| current.set(ptr::null()));
+            TICK_OWNER.with(|current| current.set(None));
         }
         render(world, runtime, time);
     }
+}
+
+fn update_overlay_clip(overlay: &mut Overlay, clip: &str) {
+    if overlay.clip == clip {
+        return;
+    }
+    let mut stack = overlay.entity.get_item();
+    let mut custom = stack
+        .get_data_component::<CustomDataImpl>()
+        .map_or_else(NbtCompound::new, |data| data.data.clone());
+    if clip.is_empty() {
+        custom.child_tags.remove("moddedmc:rig_clip");
+    } else {
+        custom.put_string("moddedmc:rig_clip", clip.to_owned());
+    }
+    if custom.is_empty() {
+        stack.remove_data_component(DataComponent::CustomData);
+    } else {
+        stack.set_data_component(CustomDataImpl::new(custom));
+    }
+    overlay.entity.set_item(stack);
+    clip.clone_into(&mut overlay.clip);
 }
 
 fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
@@ -2067,11 +2710,12 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
         }
         return;
     }
-    let Some((blocks, rotation, mut displays)) = ({
+    let Some((blocks, rotation, animations, mut displays)) = ({
         lock(&WORLDS).get_mut(&world.uuid).map(|w| {
             (
                 w.blocks.clone(),
                 w.rotation.clone(),
+                w.animations.clone(),
                 std::mem::take(&mut w.displays),
             )
         })
@@ -2130,8 +2774,10 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
                 phase: 0.0,
                 state,
                 moving: true,
+                clip: String::new(),
             }
         });
+        update_overlay_clip(overlay, animations.get(&pos).map_or("", String::as_str));
         if model.bounded {
             continue;
         }
@@ -2609,6 +3255,34 @@ unsafe extern "C" fn rotate(raw: WorldRef, pos: Pos, axis: u8, rpm: f32) -> bool
     true
 }
 
+pub unsafe extern "C" fn block_animation(raw: WorldRef, pos: Pos, clip: Str) -> bool {
+    // SAFETY: the world and clip are borrowed for this call.
+    let (Some(world), clip) = (unsafe { world(raw) }, unsafe { clip.str() }) else {
+        return false;
+    };
+    if clip.len() > 256 || clip.chars().any(char::is_control) {
+        return false;
+    }
+    let pos = block_pos(pos);
+    let mut worlds = lock(&WORLDS);
+    let Some(w) = worlds.get_mut(&world.uuid) else {
+        return false;
+    };
+    if !w.blocks.get(&pos).is_some_and(|state| {
+        RUNTIME
+            .get()
+            .is_some_and(|runtime| runtime.overlays.contains_key(&state.as_u16()))
+    }) {
+        return false;
+    }
+    if clip.is_empty() {
+        w.animations.remove(&pos);
+    } else if w.animations.get(&pos).is_none_or(|old| old != clip) {
+        w.animations.insert(pos, clip.to_owned());
+    }
+    true
+}
+
 unsafe extern "C" fn has_neighbor_signal(raw: WorldRef, pos: Pos) -> bool {
     // SAFETY: the world is borrowed for this call.
     let Some(world) = (unsafe { world(raw) }) else {
@@ -2639,6 +3313,35 @@ unsafe extern "C" fn best_neighbor_signal(raw: WorldRef, pos: Pos) -> u8 {
         }
     }
     best
+}
+
+unsafe extern "C" fn signal(raw: WorldRef, pos: Pos, direction: u8) -> u8 {
+    // SAFETY: the world is borrowed for this call.
+    let (Some(world), Some(direction)) = (
+        unsafe { world(raw) },
+        BlockDirection::all().get(usize::from(direction)).copied(),
+    ) else {
+        return 0;
+    };
+    let pos = block_pos(pos);
+    if world.get_block_state_id_if_loaded(&pos).is_none() {
+        return 0;
+    }
+    let (block, state) = world.get_block_and_state(&pos);
+    get_redstone_power(block, state, world, &pos, direction)
+}
+
+unsafe extern "C" fn update_neighbors(raw: WorldRef, pos: Pos) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
+        return false;
+    };
+    let pos = block_pos(pos);
+    if world.get_block_state_id_if_loaded(&pos).is_none() {
+        return false;
+    }
+    world.update_neighbors(&pos, None);
+    true
 }
 
 unsafe extern "C" fn destroy(raw: WorldRef, pos: Pos, drop: bool) -> bool {
@@ -2903,6 +3606,51 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     hurt: crate::entities::hurt,
     has_scoreboard_tag: crate::entities::has_scoreboard_tag,
     players: crate::entities::players,
+    age: crate::entities::age,
+    hurt_by: crate::entities::hurt_by,
+    remove_effect: crate::entities::remove_effect,
+    attribute_value: crate::entities::attribute_value,
+    ticks_frozen: crate::entities::ticks_frozen,
+    set_ticks_frozen: crate::entities::set_ticks_frozen,
+    spawn_projectile: crate::entities::spawn_projectile,
+    projectile_owner: crate::entities::projectile_owner,
+    can_freeze: crate::entities::can_freeze,
+    shulker_bullet_target: crate::entities::shulker_bullet_target,
+    player_inventory_item: crate::entities::player_inventory_item,
+    player_inventory_stack: crate::entities::player_inventory_stack,
+    player_fall_flying: crate::entities::player_fall_flying,
+    set_player_fall_flying: crate::entities::set_player_fall_flying,
+    player_flight_boost: crate::entities::player_flight_boost,
+    player_selected_slot: crate::entities::player_selected_slot,
+    can_move_by: crate::entities::can_move_by,
+    player_item_cooldown: crate::entities::player_item_cooldown,
+    player_damage_held_item: crate::entities::player_damage_held_item,
+    player_reset_attack: crate::entities::player_reset_attack,
+    is_attackable: crate::entities::is_attackable,
+    broadcast_event: crate::entities::broadcast_event,
+    remove_all_effects: crate::entities::remove_all_effects,
+    set_custom_name: crate::entities::set_custom_name,
+    player_fall_state: crate::entities::player_fall_state,
+    game_events: crate::entities::game_events,
+    on_item_destroyed: crate::entities::on_item_destroyed,
+    mob_geometry: crate::mobs::mob_geometry,
+    mob_spawn_clear: crate::mobs::mob_spawn_clear,
+    eye_height: entity_eye_height,
+    with_entity_uuid: crate::entities::with_entity_uuid,
+    set_incoming_damage: crate::mob_ai::set_incoming_damage,
+    collision_box_clear: crate::entities::collision_box_clear,
+    set_pitch: crate::entities::set_pitch,
+    air_supply: crate::entities::air_supply,
+    set_air_supply: crate::entities::set_air_supply,
+    navigation_state: crate::entities::navigation_state,
+    is_projectile: crate::entities::is_projectile,
+    on_damage_accepted: crate::mob_ai::on_damage_accepted,
+    drop_damage_loot: crate::mob_ai::drop_damage_loot,
+    previous_position: crate::entities::previous_position,
+    on_damage_observed: crate::mob_ai::on_damage_observed,
+    on_damage_rejected: crate::mob_ai::on_damage_rejected,
+    perception_state: crate::entities::perception_state,
+    water_contact: entity_water_contact,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
@@ -2926,6 +3674,33 @@ pub const unsafe fn entity<'a>(raw: abi::EntityRef) -> Option<&'a dyn EntityBase
         Some(entity) => Some(*entity),
         None => None,
     }
+}
+
+unsafe extern "C" fn trigger_bred_animals(
+    raw: abi::EntityRef,
+    parent: Str,
+    partner: Str,
+    child: Str,
+) -> bool {
+    use pumpkin_core::entity::player::advancement::trigger::AdvancementTrigger;
+    // SAFETY: the entity and all strings are borrowed for the duration of this call.
+    let (Some(player), parent, partner, child) = (
+        unsafe { entity(raw) }.and_then(EntityBase::get_player),
+        unsafe { parent.str() },
+        unsafe { partner.str() },
+        unsafe { child.str() },
+    ) else {
+        return false;
+    };
+    if parent.is_empty() || partner.is_empty() {
+        return false;
+    }
+    player.trigger_advancement(AdvancementTrigger::BredAnimal {
+        parent_type: parent.to_owned(),
+        partner_type: partner.to_owned(),
+        child_type: (!child.is_empty()).then(|| child.to_owned()),
+    });
+    true
 }
 
 unsafe extern "C" fn entity_view(raw: abi::EntityRef, out: *mut abi::EntityView) -> bool {
@@ -2958,6 +3733,20 @@ unsafe extern "C" fn entity_view(raw: abi::EntityRef, out: *mut abi::EntityView)
     // SAFETY: out is a live, aligned EntityView owned by the caller.
     unsafe { out.write(view) };
     true
+}
+
+unsafe extern "C" fn entity_eye_height(raw: abi::EntityRef) -> f64 {
+    // SAFETY: the entity is borrowed for the duration of the call.
+    unsafe { entity(raw) }.map_or(f64::NAN, |base| base.get_entity().get_eye_height())
+}
+
+unsafe extern "C" fn entity_water_contact(raw: abi::EntityRef) -> i32 {
+    // SAFETY: the entity is borrowed for this synchronous call.
+    let Some(base) = (unsafe { entity(raw) }) else { return -1 };
+    let entity = base.get_entity();
+    i32::from(entity.is_in_water())
+        | (i32::from(entity.is_under_water()) << 1)
+        | (i32::from(entity.touching_lava.load(std::sync::atomic::Ordering::Relaxed)) << 2)
 }
 
 unsafe extern "C" fn entity_type_id(raw: abi::EntityRef) -> Str {
@@ -3207,6 +3996,29 @@ pub fn use_on_block_callbacks(item: u16) -> impl Iterator<Item = abi::UseOnBlock
     owner.into_iter().chain(vanilla).copied()
 }
 
+pub fn pre_use_on_block_callback(item: u16) -> Option<abi::UseOnBlockFn> {
+    let runtime = RUNTIME.get()?;
+    runtime
+        .pre_use_on_block
+        .get(runtime.item_owners.get(&item)?)
+        .copied()
+}
+
+pub unsafe extern "C" fn on_pre_use_on_block(reg: Reg, callback: abi::UseOnBlockFn) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration is live for the call.
+    let slot = &mut unsafe { native::staging(reg) }
+        .content_hooks
+        .pre_use_on_block;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
 pub unsafe extern "C" fn on_use_on_block(reg: Reg, callback: abi::UseOnBlockFn) -> i32 {
     if RUNTIME.get().is_some() {
         return code::INVALID_DEFINITION;
@@ -3288,5 +4100,81 @@ mod tests {
             assert!(unsafe { block_item(id, out) });
             assert_eq!(text, item, "{}", block.name);
         }
+    }
+
+    /// More distinct cube looks than the stock pool holds still register (#170): the first looks
+    /// keep their own carriers and the rest share one carrier and draw a static display.
+    #[test]
+    fn looks_beyond_the_carrier_pool_fall_back_to_displays() -> std::io::Result<()> {
+        let mut blocks: Vec<_> = (0..2000)
+            .map(|index| {
+                let state = super::RegisteredState {
+                    properties: std::collections::BTreeMap::new(),
+                    comparator_output: None,
+                    physical: Block::STONE.default_state,
+                    shape: Vec::new(),
+                    visual: crate::content_pack::StateAssets {
+                        model: format!("test:block/cube_{index}"),
+                        rotating_model: String::new(),
+                        x: 0,
+                        y: 0,
+                        orientation: [0.0, 0.0, 0.0, 1.0],
+                        bounded: false,
+                        uvlock: false,
+                        straight_stair_display: false,
+                        block_display_carrier: None,
+                        scaffolding: None,
+                        trapdoor: false,
+                        wall: None,
+                        pane: false,
+                    },
+                };
+                let registration = super::Registration {
+                    id: format!("test:cube_{index:04}"),
+                    name: String::new(),
+                    entity: "test:cube".into(),
+                    default_entity: false,
+                    item_model: String::new(),
+                    states: vec![state],
+                    material: None,
+                    placement: None,
+                    item_input: None,
+                    item_output: None,
+                    random_tick: None,
+                    physics: None,
+                    copper_stage: None,
+                    copper_ids: None,
+                };
+                (0, registration)
+            })
+            .collect();
+        let definitions = super::block_definitions(&mut blocks)?;
+        let carriers: Vec<_> = definitions
+            .iter()
+            .map(|block| block.states[0].carrier)
+            .collect();
+        let displays: Vec<_> = blocks
+            .iter()
+            .zip(&carriers)
+            .filter(|((_, block), _)| block.states[0].visual.bounded)
+            .collect();
+        assert!(!displays.is_empty(), "the test should overflow the pool");
+        let overflow = *displays[0].1;
+        for ((_, block), carrier) in &displays {
+            let visual = &block.states[0].visual;
+            assert_eq!(**carrier, overflow);
+            assert!(visual.model.is_empty() && visual.rotating_model.starts_with("test:block/"));
+        }
+        let own: Vec<_> = carriers
+            .iter()
+            .filter(|&&carrier| carrier != overflow)
+            .collect();
+        assert_eq!(own.len() + displays.len(), blocks.len());
+        assert_eq!(
+            own.iter().collect::<std::collections::HashSet<_>>().len(),
+            own.len(),
+            "looks below the pool keep distinct carriers"
+        );
+        Ok(())
     }
 }

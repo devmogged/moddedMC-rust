@@ -1,19 +1,28 @@
 //! `moddedmc:containers` v1: vanilla block containers with `NeoForge` `IItemHandler` semantics,
 //! from `InvWrapper`, `SidedInvWrapper` and `VanillaHopperItemHandler` (`NeoForge` 21.1).
 
-use std::sync::Arc;
+use std::{cell::Cell, sync::Arc};
 
 use moddedmc_api::abi::{self, NO_FACE, Pos, Sink, Str, WorldRef};
 use pumpkin_core::block::entities::{
     blasting_furnace::BlastingFurnaceBlockEntity, brewing_stand::BrewingStandBlockEntity,
-    furnace::FurnaceBlockEntity, hopper::HopperBlockEntity, smoker::SmokerBlockEntity,
+    furnace::FurnaceBlockEntity, furnace_like_block_entity::CookingBlockEntityBase,
+    hopper::HopperBlockEntity, smoker::SmokerBlockEntity,
 };
-use pumpkin_data::{BlockDirection, item::Item, item_stack::ItemStack};
-use pumpkin_inventory::inventory::Inventory;
+use pumpkin_core::{
+    block::{BlockBehaviour, ItemInputArgs, ItemOutputArgs},
+    world::World,
+};
+use pumpkin_data::{
+    Block, BlockDirection, BlockStateId, block_properties::FurnaceLikeProperties, item::Item,
+    item_stack::ItemStack,
+};
+use pumpkin_inventory::{double::DoubleInventory, inventory::Inventory};
 use pumpkin_nbt::Nbt;
+use pumpkin_util::math::position::BlockPos;
 
 use crate::{
-    content::{block_pos, shared, world},
+    content::{block_pos, in_world_tick, shared, world},
     stacks::read_stack,
 };
 
@@ -34,6 +43,110 @@ fn handler(raw: WorldRef, position: Pos, face: u8) -> Option<Handler> {
     let world = shared(unsafe { world(raw) }?)?;
     let container = HopperBlockEntity::get_block_container(&world, &block_pos(position))?;
     Some(Handler { container, side })
+}
+
+// Output callbacks expose one-item peeks/CAS, not full inventories. Expose their
+// logical slots and append a single virtual ingress when an input callback exists.
+struct ContentHandler {
+    world: Arc<World>,
+    position: BlockPos,
+    state: BlockStateId,
+    face: BlockDirection,
+    behaviour: Arc<dyn BlockBehaviour>,
+    outputs: u32,
+    input: bool,
+}
+
+thread_local! {
+    static CONTENT_AUTOMATION: Cell<bool> = const { Cell::new(false) };
+}
+
+fn content_handler(raw: WorldRef, position: Pos, face: u8) -> Option<ContentHandler> {
+    // SAFETY: the ABI caller keeps the world alive until this synchronous operation returns.
+    let world = shared(unsafe { world(raw) }?)?;
+    let position = block_pos(position);
+    let state = world.get_block_state_id_if_loaded(&position)?;
+    let block = Block::from_state_id(state);
+    if !crate::content::cross_mod_automation(raw, block.id) || CONTENT_AUTOMATION.with(Cell::get) {
+        return None;
+    }
+    let behaviour = world.block_registry.get_pumpkin_block(block.id)?.clone();
+    let outputs = behaviour.item_output_slots(block);
+    let input = behaviour.has_item_input(block);
+    let face = if face == NO_FACE {
+        BlockDirection::Down
+    } else {
+        *BlockDirection::all().get(usize::from(face))?
+    };
+    (input || outputs != 0).then_some(ContentHandler {
+        world,
+        position,
+        state,
+        face,
+        behaviour,
+        outputs,
+        input,
+    })
+}
+
+fn dispatch_content<T>(call: impl FnOnce() -> T) -> T {
+    CONTENT_AUTOMATION.with(|active| {
+        struct Reset<'a>(&'a Cell<bool>);
+        impl Drop for Reset<'_> {
+            fn drop(&mut self) {
+                self.0.set(false);
+            }
+        }
+        active.set(true);
+        let _reset = Reset(active);
+        call()
+    })
+}
+
+impl ContentHandler {
+    fn slots(&self) -> u32 {
+        self.outputs + u32::from(self.input)
+    }
+
+    fn extract(&self, slot: u32, simulate: bool) -> Option<ItemStack> {
+        if slot >= self.outputs {
+            return None;
+        }
+        dispatch_content(|| {
+            let args = |expected| ItemOutputArgs {
+                world: &self.world,
+                position: self.position,
+                state: self.state,
+                face: self.face,
+                slot,
+                expected,
+            };
+            let item = self.behaviour.extract_item(args(None))?;
+            if simulate {
+                Some(item)
+            } else {
+                self.behaviour.extract_item(args(Some(&item)))
+            }
+        })
+    }
+
+    fn insert(&self, mut stack: ItemStack, simulate: bool) -> ItemStack {
+        if self.input && !stack.is_empty() {
+            let offered = stack.copy_with_count(1);
+            let accepted = dispatch_content(|| {
+                self.behaviour.insert_item(ItemInputArgs {
+                    world: &self.world,
+                    position: self.position,
+                    state: self.state,
+                    face: self.face,
+                    stack: &offered,
+                    simulate,
+                })
+            });
+            stack.decrement(accepted.min(1));
+        }
+        stack
+    }
 }
 
 impl Handler {
@@ -82,6 +195,15 @@ impl Handler {
 
     /// How many of `stack` fit in `current`: the shared arithmetic of `insertItem`.
     fn fits(&self, slot: usize, current: &ItemStack, stack: &ItemStack) -> u8 {
+        let room = self.room(slot, current, stack);
+        if room > 0 && self.can_place(slot, stack) {
+            room
+        } else {
+            0
+        }
+    }
+
+    fn room(&self, slot: usize, current: &ItemStack, stack: &ItemStack) -> u8 {
         let limit = self.slot_limit(slot);
         let room = if current.is_empty() {
             let furnace = self.is::<FurnaceBlockEntity>()
@@ -104,11 +226,7 @@ impl Handler {
                 .min(limit)
                 .saturating_sub(current.item_count)
         };
-        if self.can_place(slot, stack) {
-            room.min(stack.item_count)
-        } else {
-            0
-        }
+        room.min(stack.item_count)
     }
 
     /// `insertItem`, returning the remainder.
@@ -208,6 +326,203 @@ impl Handler {
     }
 }
 
+fn same_stack(a: &ItemStack, b: &ItemStack) -> bool {
+    (a.is_empty() && b.is_empty())
+        || (a.item_count == b.item_count && a.are_items_and_components_equal(b))
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "one checked two-inventory transaction"
+)]
+fn transfer_exact(
+    source: &Handler,
+    source_slot: u32,
+    expected: &ItemStack,
+    destination: &Handler,
+    destination_slot: u32,
+    amount: u32,
+) -> u32 {
+    let (Some(src), Some(dst)) = (source.slot(source_slot), destination.slot(destination_slot))
+    else {
+        return 0;
+    };
+    // Hopper discovery can return independent wrappers over identical chest
+    // halves. Resolve both slots before acquiring any physical inventory lock.
+    let resolve = |handler: &Handler, slot: usize| {
+        handler
+            .container
+            .as_any()
+            .downcast_ref::<DoubleInventory>()
+            .map_or_else(
+                || {
+                    let container = handler.container.clone();
+                    Some((
+                        Handler {
+                            container,
+                            side: handler.side,
+                        },
+                        slot,
+                    ))
+                },
+                |double| {
+                    double.physical_slot(slot).map(|(container, slot)| {
+                        (
+                            Handler {
+                                container,
+                                side: None,
+                            },
+                            slot,
+                        )
+                    })
+                },
+            )
+    };
+    let (Some((source, src)), Some((destination, dst))) =
+        (resolve(source, src), resolve(destination, dst))
+    else {
+        return 0;
+    };
+    let alias = Arc::ptr_eq(&source.container, &destination.container);
+    if expected.is_empty() || amount == 0 || (alias && src == dst) {
+        return 0;
+    }
+    let amount = u8::try_from(amount)
+        .unwrap_or(u8::MAX)
+        .min(expected.item_count);
+    let candidate = expected.copy_with_count(amount);
+    let hopper = destination
+        .container
+        .as_any()
+        .downcast_ref::<HopperBlockEntity>();
+    let mut was_empty = false;
+    let moved = std::cell::Cell::new(0u8);
+    let can_take = |current: &ItemStack| {
+        same_stack(current, expected)
+            && source.face().is_none_or(|side| {
+                source
+                    .container
+                    .can_take_item_through_face(src, current, side)
+            })
+    };
+    let mut insert = |before: &[ItemStack], trial: &mut [ItemStack]| {
+        // canPlaceItemThroughFace is canPlaceItem for every inventory with transactions; the
+        // composter, the only override, has none and fails closed.
+        if !destination
+            .container
+            .is_valid_slot_for_inventory(dst, &candidate, before)
+        {
+            return false;
+        }
+        let Some(target) = trial.get_mut(dst) else {
+            return false;
+        };
+        let count = destination.room(dst, target, &candidate);
+        if count == 0 {
+            return false;
+        }
+        if target.is_empty() {
+            *target = candidate.copy_with_count(count);
+        } else {
+            target.increment(count);
+        }
+        moved.set(count);
+        was_empty = hopper.is_some() && before.iter().all(ItemStack::is_empty);
+        true
+    };
+    let changed = if alias {
+        source.container.try_update_inventory(&mut |before, trial| {
+            if !before.get(src).is_some_and(can_take) || !insert(before, trial) {
+                return false;
+            }
+            // The insertion closure records the amount; compute it from the
+            // target delta to avoid borrowing its captured state here.
+            let count = trial[dst].item_count
+                - if before[dst].is_empty() {
+                    0
+                } else {
+                    before[dst].item_count
+                };
+            trial[src].decrement(count);
+            true
+        })
+    } else if Arc::as_ptr(&source.container).cast::<()>()
+        < Arc::as_ptr(&destination.container).cast::<()>()
+    {
+        source.container.try_update_inventory(&mut |before, trial| {
+            if !before.get(src).is_some_and(can_take) {
+                return false;
+            }
+            if !destination.container.try_update_inventory(&mut insert) {
+                return false;
+            }
+            let count = moved.get();
+            trial[src].decrement(count);
+            true
+        })
+    } else {
+        destination
+            .container
+            .try_update_inventory(&mut |before, trial| {
+                if !insert(before, trial) {
+                    return false;
+                }
+                source
+                    .container
+                    .try_update_inventory(&mut |source_before, source_trial| {
+                        if !source_before.get(src).is_some_and(can_take) {
+                            return false;
+                        }
+                        source_trial[src].decrement(moved.get());
+                        true
+                    })
+            })
+    };
+    if !changed {
+        return 0;
+    }
+    source.container.mark_dirty();
+    destination.container.mark_dirty();
+    if let (Some(hopper), true) = (hopper, was_empty) {
+        hopper.set_cooldown_after_outside_insert();
+    }
+    u32::from(moved.get())
+}
+unsafe extern "C" fn transfer(
+    raw: WorldRef,
+    source: Pos,
+    source_face: u8,
+    source_slot: u32,
+    expected: Str,
+    destination: Pos,
+    destination_face: u8,
+    destination_slot: u32,
+    amount: u32,
+) -> u32 {
+    let Some(expected) = read_stack(expected).filter(|stack| !stack.is_empty() && amount > 0)
+    else {
+        return 0;
+    };
+    let (Some(source), Some(destination)) = (
+        handler(raw, source, source_face),
+        handler(raw, destination, destination_face),
+    ) else {
+        return 0;
+    };
+    transfer_exact(
+        &source,
+        source_slot,
+        &expected,
+        &destination,
+        destination_slot,
+        amount,
+    )
+}
+pub static TRANSFER: abi::ContainerTransferV1 = abi::ContainerTransferV1 {
+    size: std::mem::size_of::<abi::ContainerTransferV1>(),
+    transfer,
+};
+
 /// Sends a stack to the sink as saved NBT; an empty stack sends nothing.
 fn put(stack: &ItemStack, out: &Sink) {
     if let Some(saved) = stack.to_nbt() {
@@ -218,14 +533,21 @@ fn put(stack: &ItemStack, out: &Sink) {
 }
 
 unsafe extern "C" fn slots(raw: WorldRef, position: Pos, face: u8) -> i32 {
-    handler(raw, position, face).map_or(-1, |handler| {
-        i32::try_from(handler.slots()).unwrap_or(i32::MAX)
-    })
+    handler(raw, position, face).map_or_else(
+        || content_handler(raw, position, face).map_or(-1, |handler| handler.slots() as i32),
+        |handler| i32::try_from(handler.slots()).unwrap_or(i32::MAX),
+    )
 }
 
 unsafe extern "C" fn stack(raw: WorldRef, position: Pos, face: u8, slot: u32, out: Sink) -> bool {
     let Some(handler) = handler(raw, position, face) else {
-        return false;
+        let Some(stack) =
+            content_handler(raw, position, face).and_then(|handler| handler.extract(slot, true))
+        else {
+            return false;
+        };
+        put(&stack, &out);
+        return true;
     };
     let Some(stack) = handler
         .slot(slot)
@@ -241,7 +563,11 @@ unsafe extern "C" fn stack(raw: WorldRef, position: Pos, face: u8, slot: u32, ou
 unsafe extern "C" fn slot_limit(raw: WorldRef, position: Pos, face: u8, slot: u32) -> u32 {
     handler(raw, position, face)
         .and_then(|handler| Some(u32::from(handler.slot_limit(handler.slot(slot)?))))
-        .unwrap_or(0)
+        .unwrap_or_else(|| {
+            u32::from(
+                content_handler(raw, position, face).is_some_and(|handler| slot < handler.slots()),
+            )
+        })
 }
 
 unsafe extern "C" fn insert(
@@ -253,10 +579,21 @@ unsafe extern "C" fn insert(
     simulate: bool,
     out: Sink,
 ) -> bool {
-    let (Some(handler), Some(stack)) = (handler(raw, position, face), read_stack(stack)) else {
+    let Some(stack) = read_stack(stack) else {
         return false;
     };
-    put(&handler.insert(slot, stack, simulate), &out);
+    if let Some(handler) = handler(raw, position, face) {
+        put(&handler.insert(slot, stack, simulate), &out);
+    } else if let Some(handler) = content_handler(raw, position, face) {
+        let remainder = if slot == handler.outputs && handler.input {
+            handler.insert(stack, simulate)
+        } else {
+            stack
+        };
+        put(&remainder, &out);
+    } else {
+        return false;
+    }
     true
 }
 
@@ -268,10 +605,16 @@ unsafe extern "C" fn insert_stacked(
     simulate: bool,
     out: Sink,
 ) -> bool {
-    let (Some(handler), Some(stack)) = (handler(raw, position, face), read_stack(stack)) else {
+    let Some(stack) = read_stack(stack) else {
         return false;
     };
-    put(&handler.insert_stacked(stack, simulate), &out);
+    if let Some(handler) = handler(raw, position, face) {
+        put(&handler.insert_stacked(stack, simulate), &out);
+    } else if let Some(handler) = content_handler(raw, position, face) {
+        put(&handler.insert(stack, simulate), &out);
+    } else {
+        return false;
+    }
     true
 }
 
@@ -285,13 +628,123 @@ unsafe extern "C" fn extract(
     out: Sink,
 ) -> bool {
     let Some(handler) = handler(raw, position, face) else {
-        return false;
+        if amount == 0 {
+            return false;
+        }
+        let Some(taken) = content_handler(raw, position, face)
+            .and_then(|handler| handler.extract(slot, simulate))
+        else {
+            return false;
+        };
+        put(&taken, &out);
+        return true;
     };
     let taken = handler.extract(slot, amount, simulate);
     if taken.is_empty() {
         return false;
     }
     put(&taken, &out);
+    true
+}
+
+fn heat_counters(furnace: &dyn CookingBlockEntityBase, boost: u16, min_lit: u16) -> (bool, bool) {
+    let total = furnace.get_cooking_total_time();
+    if total == 0 {
+        return (false, false);
+    }
+    let previous = furnace.get_cooking_time_spent();
+    let progress = previous.saturating_add(boost).min(total - 1);
+    let advanced = progress > previous;
+    if advanced {
+        furnace.set_cooking_time_spent(progress);
+    }
+    let heated = furnace.get_lit_time_remaining() < min_lit;
+    if heated {
+        furnace.set_lit_time_remaining(min_lit);
+        furnace.set_lit_total_time(min_lit);
+    }
+    (advanced || heated, advanced && progress == total - 1)
+}
+
+unsafe extern "C" fn furnace_heat(
+    raw: WorldRef,
+    position: Pos,
+    boost: u16,
+    min_lit: u16,
+    out: *mut abi::FurnaceHeat,
+) -> bool {
+    if out.is_null() || ((boost > 0 || min_lit > 0) && !in_world_tick(raw)) {
+        return false;
+    }
+    // SAFETY: the borrowed world is live during the synchronous world callback.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    let pos = block_pos(position);
+    let Some(state) = world.get_block_state_id_if_loaded(&pos) else {
+        return false;
+    };
+    let block = Block::from_state_id(state);
+    let kind = if block == &Block::FURNACE {
+        1
+    } else if block == &Block::SMOKER {
+        2
+    } else if block == &Block::BLAST_FURNACE {
+        3
+    } else {
+        return false;
+    };
+    let Some(world) = shared(world) else {
+        return false;
+    };
+    let Some(entity) = world.get_block_entity(&pos) else {
+        return false;
+    };
+    let any = entity.as_any();
+    let furnace: &dyn CookingBlockEntityBase = match kind {
+        1 => match any.downcast_ref::<FurnaceBlockEntity>() {
+            Some(f) => f,
+            None => return false,
+        },
+        2 => match any.downcast_ref::<SmokerBlockEntity>() {
+            Some(f) => f,
+            None => return false,
+        },
+        _ => match any.downcast_ref::<BlastingFurnaceBlockEntity>() {
+            Some(f) => f,
+            None => return false,
+        },
+    };
+    let total = furnace.get_cooking_total_time();
+    let mut reached_end = false;
+    if total > 0 && (boost > 0 || min_lit > 0) {
+        let (mut changed, ended) = heat_counters(furnace, boost, min_lit);
+        reached_end = ended;
+        let mut properties = FurnaceLikeProperties::from_state_id(state);
+        if min_lit > 0 && !properties.lit {
+            properties.lit = true;
+            world.set_block_state(
+                &pos,
+                properties.to_state_id(block),
+                pumpkin_core::world::BlockFlags::NOTIFY_ALL,
+            );
+            changed = true;
+        }
+        if changed {
+            furnace.mark_dirty();
+        }
+    }
+    // SAFETY: the caller provides a writable result for this call.
+    unsafe {
+        out.write(abi::FurnaceHeat {
+            kind,
+            reached_end,
+            progress: furnace.get_cooking_time_spent(),
+            total,
+            lit: furnace.get_lit_time_remaining(),
+            lit_duration: furnace.get_lit_total_time(),
+        });
+    };
     true
 }
 
@@ -303,6 +756,7 @@ pub static CONTAINERS: abi::ContainersV1 = abi::ContainersV1 {
     insert,
     insert_stacked,
     extract,
+    furnace_heat,
 };
 
 #[cfg(test)]
@@ -329,6 +783,26 @@ mod tests {
         assert!(rest.is_empty());
         assert_eq!(handler.container.get_stack(3).item_count, 64);
         assert_eq!(handler.container.get_stack(0).item_count, 6);
+    }
+
+    #[test]
+    fn furnace_heat_clamps_progress_and_preserves_existing_fuel() {
+        let furnace = FurnaceBlockEntity::new(BlockPos::new(0, 64, 0));
+        furnace.set_cooking_total_time(0);
+        assert_eq!(heat_counters(&furnace, 4, 20), (false, false));
+        furnace.set_cooking_total_time(200);
+        furnace.set_cooking_time_spent(196);
+        furnace.set_lit_time_remaining(80);
+        furnace.set_lit_total_time(100);
+        assert_eq!(heat_counters(&furnace, 4, 20), (true, true));
+        assert_eq!(furnace.get_cooking_time_spent(), 199);
+        assert_eq!(furnace.get_lit_time_remaining(), 80);
+        assert_eq!(furnace.get_lit_total_time(), 100);
+        assert_eq!(heat_counters(&furnace, 4, 20), (false, false));
+        furnace.set_lit_time_remaining(1);
+        assert_eq!(heat_counters(&furnace, 4, 20), (true, false));
+        assert_eq!(furnace.get_lit_time_remaining(), 20);
+        assert_eq!(furnace.get_lit_total_time(), 20);
     }
 
     #[test]
@@ -367,5 +841,98 @@ mod tests {
             .downcast_ref::<HopperBlockEntity>()
             .map(|hopper| hopper.cooldown_time.load(Ordering::Relaxed));
         assert_eq!(hopper, Some(8));
+    }
+
+    #[test]
+    fn exact_transfer_conserves_and_rejects_stale_preimages() {
+        let source = handler(HopperBlockEntity::new(BlockPos::new(0, 64, 0)), None);
+        let destination = handler(HopperBlockEntity::new(BlockPos::new(1, 64, 0)), None);
+        source
+            .container
+            .set_stack(0, ItemStack::new(12, &Item::IRON_INGOT));
+        destination
+            .container
+            .set_stack(0, ItemStack::new(60, &Item::IRON_INGOT));
+        let expected = source.container.get_stack(0);
+        assert_eq!(transfer_exact(&source, 0, &expected, &destination, 0, 8), 4);
+        assert_eq!(source.container.get_stack(0).item_count, 8);
+        assert_eq!(destination.container.get_stack(0).item_count, 64);
+        assert_eq!(transfer_exact(&source, 0, &expected, &destination, 1, 8), 0);
+        assert!(destination.container.get_stack(1).is_empty());
+        let expected = source.container.get_stack(0);
+        assert_eq!(transfer_exact(&source, 0, &expected, &source, 0, 8), 0);
+        assert_eq!(transfer_exact(&source, 0, &expected, &source, 1, 8), 8);
+        assert!(source.container.get_stack(0).is_empty());
+        assert_eq!(source.container.get_stack(1).item_count, 8);
+        assert_eq!(transfer_exact(&source, 1, &expected, &destination, 1, 8), 8);
+        assert!(source.container.get_stack(1).is_empty());
+        assert_eq!(destination.container.get_stack(1).item_count, 8);
+    }
+
+    #[test]
+    fn independent_double_wrappers_resolve_overlapping_physical_slots() {
+        let first = handler(HopperBlockEntity::new(BlockPos::new(0, 64, 0)), None);
+        let second = handler(HopperBlockEntity::new(BlockPos::new(1, 64, 0)), None);
+        first
+            .container
+            .set_stack(0, ItemStack::new(12, &Item::IRON_INGOT));
+        let a = Handler {
+            container: DoubleInventory::new(first.container.clone(), second.container.clone()),
+            side: None,
+        };
+        let b = Handler {
+            container: DoubleInventory::new(second.container.clone(), first.container.clone()),
+            side: None,
+        };
+        let expected = first.container.get_stack(0);
+        let offset = second.container.size() as u32;
+        assert_eq!(transfer_exact(&a, 0, &expected, &b, offset, 12), 0);
+        assert_eq!(transfer_exact(&a, 0, &expected, &b, offset + 1, 5), 5);
+        assert_eq!(first.container.get_stack(0).item_count, 7);
+        assert_eq!(first.container.get_stack(1).item_count, 5);
+        let expected = first.container.get_stack(0);
+        assert_eq!(transfer_exact(&a, 0, &expected, &b, 0, 7), 7);
+        assert!(first.container.get_stack(0).is_empty());
+        assert_eq!(second.container.get_stack(0).item_count, 7);
+    }
+
+    #[test]
+    fn opposing_transfers_conserve_items_and_contention_is_retryable() {
+        let a = handler(HopperBlockEntity::new(BlockPos::new(0, 64, 0)), None);
+        let b = handler(HopperBlockEntity::new(BlockPos::new(1, 64, 0)), None);
+        a.container
+            .set_stack(0, ItemStack::new(32, &Item::IRON_INGOT));
+        b.container
+            .set_stack(0, ItemStack::new(32, &Item::IRON_INGOT));
+        let barrier = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            for (source, destination) in [(&a, &b), (&b, &a)] {
+                let barrier = &barrier;
+                scope.spawn(move || {
+                    barrier.wait();
+                    for _ in 0..128 {
+                        let expected = source.container.get_stack(0);
+                        transfer_exact(source, 0, &expected, destination, 0, 1);
+                    }
+                });
+            }
+        });
+        let total = u16::from(a.container.get_stack(0).item_count)
+            + u16::from(b.container.get_stack(0).item_count);
+        assert_eq!(total, 64);
+        let (source, destination) = if a.container.get_stack(0).is_empty() {
+            (&b, &a)
+        } else {
+            (&a, &b)
+        };
+        let expected = source.container.get_stack(0);
+        let before = destination.container.get_stack(1);
+        assert!(!destination.container.try_update_inventory(&mut |_, _| {
+            assert_eq!(transfer_exact(source, 0, &expected, destination, 1, 1), 0);
+            false
+        }));
+        assert!(same_stack(&source.container.get_stack(0), &expected));
+        assert!(same_stack(&destination.container.get_stack(1), &before));
+        assert_eq!(transfer_exact(source, 0, &expected, destination, 1, 1), 1);
     }
 }

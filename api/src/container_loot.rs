@@ -1,13 +1,48 @@
 //! Non-destructive generation of loot inventory slots.
-use crate::{InterfaceUnavailable, Player, Pos, abi, content::World, require_interface};
+use crate::{
+    InterfacePrefix, InterfaceUnavailable, Player, Pos, RegistrationError, Registry, abi,
+    content::World,
+};
 use std::ffi::c_void;
 
 #[derive(Clone, Copy)]
-pub struct ContainerLoot(&'static abi::ContainerLootV1);
+pub struct ContainerLoot(InterfacePrefix<abi::ContainerLootV1>);
 
 pub fn require() -> Result<ContainerLoot, InterfaceUnavailable> {
     // SAFETY: this is the published table for container_loot v1.
-    unsafe { require_interface(abi::CONTAINER_LOOT, 1) }.map(ContainerLoot)
+    unsafe {
+        InterfacePrefix::require(
+            abi::CONTAINER_LOOT,
+            1,
+            std::mem::offset_of!(abi::ContainerLootV1, register_pools),
+        )
+    }
+    .map(ContainerLoot)
+}
+
+pub struct LootPool {
+    pub item: String,
+    pub count: u32,
+    pub chance: f64,
+}
+pub type LootPools = fn(&str) -> Vec<LootPool>;
+static POOLS: std::sync::OnceLock<LootPools> = std::sync::OnceLock::new();
+
+unsafe extern "C" fn supply_pools(table: abi::Str, out: abi::LootPoolSink) {
+    crate::guard("loot pools", (), || {
+        if let Some(callback) = POOLS.get() {
+            for pool in callback(unsafe { table.str() }) {
+                unsafe {
+                    (out.put)(
+                        out.ctx,
+                        abi::Str::new(pool.item.as_bytes()),
+                        pool.count,
+                        pool.chance,
+                    )
+                };
+            }
+        }
+    });
 }
 
 struct Output {
@@ -34,6 +69,31 @@ unsafe extern "C" fn collect(ctx: *mut c_void, index: u64, bytes: abi::Str) {
 }
 
 impl ContainerLoot {
+    pub fn require_pools(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContainerLootV1, register_pools))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::CONTAINER_LOOT,
+                version: 1,
+            })
+    }
+
+    pub fn register_pools(
+        self,
+        reg: &mut Registry<'_>,
+        callback: LootPools,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContainerLootV1, register_pools))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        if !std::ptr::fn_addr_eq(*POOLS.get_or_init(|| callback), callback) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        RegistrationError::from_code(unsafe { ((*table).register_pools)(reg.reg, supply_pools) })
+    }
+
     pub fn generate(
         self,
         world: World<'_>,
@@ -56,7 +116,7 @@ impl ContainerLoot {
         };
         // SAFETY: all handles and output are live for this synchronous call.
         let ok = unsafe {
-            (self.0.generate)(
+            ((*self.0.ptr).generate)(
                 world.raw(),
                 player.raw,
                 abi::Str::from(table),
@@ -68,4 +128,14 @@ impl ContainerLoot {
         };
         (ok && out.valid).then_some(out.slots)
     }
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[test]
+fn pools_are_appended() {
+    assert_eq!(
+        std::mem::offset_of!(abi::ContainerLootV1, register_pools),
+        16
+    );
+    assert_eq!(std::mem::size_of::<abi::ContainerLootV1>(), 24);
 }

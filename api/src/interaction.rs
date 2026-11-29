@@ -18,6 +18,47 @@ pub fn require_player_stack_data() -> Result<PlayerStackData, InterfaceUnavailab
     unsafe { crate::require_interface(abi::PLAYER_STACK_DATA, 1) }.map(PlayerStackData)
 }
 
+/// `PlayerStackData` plus a level cost taken in the same step.
+#[derive(Clone, Copy)]
+pub struct PlayerStackDataDebit(&'static abi::PlayerStackDataV2);
+
+/// Fails on hosts without the debit, so a mod never gives a paid action away.
+pub fn require_player_stack_data_debit() -> Result<PlayerStackDataDebit, InterfaceUnavailable> {
+    // SAFETY: v2 starts with the v1 table, and the whole v2 table is required.
+    unsafe { crate::require_interface(abi::PLAYER_STACK_DATA, 1) }.map(PlayerStackDataDebit)
+}
+
+impl PlayerStackDataDebit {
+    /// `PlayerStackData::replace_lodestone` that also takes `levels` once. False means the
+    /// stack and the player's levels are both unchanged.
+    pub fn replace_lodestone_debit(
+        self,
+        player: &crate::Player<'_>,
+        item: &str,
+        expected: &[u8],
+        new: &[u8],
+        target: Option<(&str, Pos)>,
+        levels: u8,
+    ) -> bool {
+        if expected.is_empty() || expected.len() > MAX_STACK_DATA || new.len() > MAX_STACK_DATA {
+            return false;
+        }
+        let (dimension, pos) = target.unwrap_or(("", Pos::default()));
+        // SAFETY: player and slices are borrowed during the call.
+        unsafe {
+            (self.0.compare_lodestone_debit)(
+                player.raw,
+                crate::s(item),
+                abi::Str::new(expected),
+                abi::Str::new(new),
+                crate::s(dimension),
+                pos,
+                levels,
+            )
+        }
+    }
+}
+
 impl PlayerStackData {
     /// Update a persistent compass target alongside its state, or clear the target with None.
     pub fn replace_lodestone(
@@ -127,6 +168,7 @@ pub type Use = fn(&mut UseOnBlock<'_>) -> UseResult;
 static TABLE: OnceLock<InterfacePrefix<abi::InteractionV1>> = OnceLock::new();
 static USE: OnceLock<Use> = OnceLock::new();
 static VANILLA_USE: OnceLock<Use> = OnceLock::new();
+static PRE_USE: OnceLock<Use> = OnceLock::new();
 
 pub fn require() -> Result<Interaction, InterfaceUnavailable> {
     // SAFETY: this is the published table type for moddedmc:interaction v1; appended fields are
@@ -161,6 +203,8 @@ pub enum InteractionExtension {
     PlayerPlaced,
     Exhaustion,
     HeldTracker,
+    BrewedPotion,
+    PreBlockUse,
 }
 
 /// Vanilla Item.use, with the held stack and the look reported by this action.
@@ -206,6 +250,30 @@ impl UseItem<'_> {
 /// Called after a player successfully places a block owned by this mod.
 pub type PlayerPlaced = fn(World<'_>, Entity<'_>, Pos, u32);
 static PLAYER_PLACED: OnceLock<PlayerPlaced> = OnceLock::new();
+
+/// Observe a player taking a brewing stand bottle, with its item id and saved stack NBT.
+pub type BrewedPotion = fn(World<'_>, Entity<'_>, &str, &[u8]);
+static BREWED_POTION: OnceLock<BrewedPotion> = OnceLock::new();
+
+unsafe extern "C" fn brewed_potion(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    item: abi::Str,
+    stack: abi::Str,
+) {
+    guard("brewed potion", (), || {
+        if let (Some(callback), Some(world), Some(player)) = (
+            BREWED_POTION.get(),
+            World::borrowed(world),
+            Entity::borrowed(player),
+        ) {
+            // SAFETY: both slices are borrowed from the host for this callback.
+            callback(world, player, unsafe { item.str() }, unsafe {
+                stack.bytes()
+            });
+        }
+    });
+}
 
 unsafe extern "C" fn player_placed(
     world: abi::WorldRef,
@@ -566,6 +634,38 @@ pub struct ItemUse<'a> {
 }
 
 impl ItemUse<'_> {
+    /// Forward the current borrowed context to a synchronous C service.
+    /// The service must not retain any handles beyond this call.
+    /// # Safety
+    /// The callback must obey the host's timed item-use ABI.
+    pub unsafe fn forward(&mut self, callback: abi::ItemUseFn) -> ItemUseResult {
+        let context = abi::ItemUseContext {
+            item: crate::s(self.item),
+            hit: self.hit,
+            phase: match self.phase {
+                ItemUsePhase::Start => abi::ITEM_USE_START,
+                ItemUsePhase::Finish => abi::ITEM_USE_FINISH,
+                ItemUsePhase::Release => abi::ITEM_USE_RELEASE,
+            },
+            main_hand: self.main_hand,
+            creative: self.creative,
+        };
+        // SAFETY: the current callback owns all borrows for this synchronous call.
+        match unsafe {
+            callback(
+                self.world.raw(),
+                self.raw_player,
+                self.stack.raw,
+                self.other_hand.raw,
+                &context,
+            )
+        } {
+            -1 => ItemUseResult::Handled,
+            n if n > 0 && n <= i32::from(u16::MAX) => ItemUseResult::Start(n as u16),
+            _ => ItemUseResult::Pass,
+        }
+    }
+
     /// Show a status message to this player. Older hosts omit the message.
     pub fn action_bar(&self, text: &str) {
         action_bar(self.api, self.raw_player, text);
@@ -594,14 +694,31 @@ unsafe extern "C" fn item_use(
     other_hand: abi::StackRef,
     context: *const abi::ItemUseContext,
 ) -> i32 {
+    let Some(callback) = TIMED_ITEM_USE.get().copied() else {
+        return 0;
+    };
+    // SAFETY: the host supplies live handles for this synchronous callback.
+    unsafe { dispatch_item_use(world, player, stack, other_hand, context, callback) }
+}
+
+/// Dispatch a timed item use across a versioned service using the host's borrowed handles.
+/// # Safety
+/// All handles and context must be live for the duration of the call.
+pub unsafe fn dispatch_item_use(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    other_hand: abi::StackRef,
+    context: *const abi::ItemUseContext,
+    callback: fn(&mut ItemUse<'_>) -> ItemUseResult,
+) -> i32 {
     guard("item use", 0, || {
         // SAFETY: the host borrows the context for this callback.
-        let (Some(&api), Some(callback), Some(world), Some(context)) = (
-            TABLE.get(),
-            TIMED_ITEM_USE.get(),
-            World::borrowed(world),
-            unsafe { context.as_ref() },
-        ) else {
+        let (Some(&api), Some(world), Some(context)) =
+            (TABLE.get(), World::borrowed(world), unsafe {
+                context.as_ref()
+            })
+        else {
             return 0;
         };
         let phase = match context.phase {
@@ -651,6 +768,19 @@ unsafe extern "C" fn melee_damage(item: abi::Str, target_kind: abi::Str, damage:
 }
 
 impl Interaction {
+    /// Add a saved stack to a live player, dropping any remainder.
+    pub fn give(self, player: Entity<'_>, stack: &[u8]) -> bool {
+        if self
+            .require_extension(InteractionExtension::BlockUse)
+            .is_err()
+            || player.as_player().is_none()
+        {
+            return false;
+        }
+        // SAFETY: the extension is size checked and both arguments are borrowed.
+        unsafe { ((&raw const (*self.0.ptr).give).read())(player.raw(), abi::Str::new(stack)) }
+    }
+
     /// Modify direct player melee damage from this mod's items, before target defenses.
     /// Needs `InteractionExtension::MeleeDamage`.
     pub fn on_melee_damage(
@@ -713,6 +843,14 @@ impl Interaction {
             InteractionExtension::HeldTracker => (
                 std::mem::offset_of!(abi::InteractionV1, stack_set_lodestone),
                 "moddedmc:interaction.stack_set_lodestone",
+            ),
+            InteractionExtension::BrewedPotion => (
+                std::mem::offset_of!(abi::InteractionV1, on_brewed_potion),
+                "moddedmc:interaction.brewed_potion",
+            ),
+            InteractionExtension::PreBlockUse => (
+                std::mem::offset_of!(abi::InteractionV1, on_pre_use_on_block),
+                "moddedmc:interaction.pre_block_use",
             ),
             InteractionExtension::ImmediateItemUse => (
                 std::mem::offset_of!(abi::InteractionV1, on_use_item),
@@ -858,6 +996,25 @@ impl Interaction {
         })
     }
 
+    /// Register one observer for player takes from brewing stand bottle slots.
+    pub fn on_brewed_potion(
+        self,
+        reg: &mut Registry<'_>,
+        callback: BrewedPotion,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::InteractionV1, on_brewed_potion))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        BREWED_POTION
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table size was checked and the registration and trampoline are live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*table).on_brewed_potion).read())(reg.reg, brewed_potion)
+        })
+    }
+
     pub fn on_use_item(
         self,
         reg: &mut Registry<'_>,
@@ -888,12 +1045,32 @@ impl Interaction {
         })
     }
 
+    /// Intercept a content item's click before the block handles it.
+    /// PASS proceeds through the ordinary block and item dispatch. A handled result ends it.
+    pub fn on_pre_use_on_block(
+        self,
+        reg: &mut Registry<'_>,
+        callback: Use,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::PreBlockUse)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        if PRE_USE.set(callback).is_err() {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: the extension was required, registration is live and the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_pre_use_on_block).read())(reg.reg, pre_use_on_block)
+        })
+    }
+
     /// Intercept vanilla `Item.useOn`. Needs `InteractionExtension::VanillaItemUse`.
     pub fn on_vanilla_use_on_block(
         self,
         reg: &mut Registry<'_>,
         callback: Use,
     ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::VanillaItemUse)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
         if VANILLA_USE.set(callback).is_err() {
             return Err(RegistrationError::DuplicateId);
         }
@@ -925,6 +1102,16 @@ unsafe extern "C" fn vanilla_use_on_block(
 ) -> i32 {
     // SAFETY: this trampoline forwards unmodified values from the host.
     unsafe { dispatch_use(VANILLA_USE.get(), world, player, stack, context) }
+}
+
+unsafe extern "C" fn pre_use_on_block(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    context: *const abi::UseOnBlock,
+) -> i32 {
+    // SAFETY: this trampoline forwards unmodified values from the host.
+    unsafe { dispatch_use(PRE_USE.get(), world, player, stack, context) }
 }
 
 unsafe fn dispatch_use(
@@ -1077,5 +1264,44 @@ impl Stack<'_> {
         }
         // SAFETY: the stack is live and the bytes are borrowed for the call.
         unsafe { ((&raw const (*self.api.ptr).stack_write).read())(self.raw, abi::Str::new(stack)) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn original_interaction_table_rejects_vanilla_registration() {
+        let interaction = Interaction(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: abi::INTERACTION_V1_BASE_SIZE,
+        });
+        let mut reg = Registry {
+            reg: std::ptr::null_mut(),
+            _call: PhantomData,
+        };
+        assert_eq!(
+            interaction.on_vanilla_use_on_block(&mut reg, |_| UseResult::Pass),
+            Err(RegistrationError::InvalidDefinition)
+        );
+        assert!(VANILLA_USE.get().is_none());
+    }
+
+    #[test]
+    fn previous_interaction_table_rejects_pre_block_registration() {
+        let interaction = Interaction(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::InteractionV1, on_pre_use_on_block),
+        });
+        let mut reg = Registry {
+            reg: std::ptr::null_mut(),
+            _call: PhantomData,
+        };
+        assert_eq!(
+            interaction.on_pre_use_on_block(&mut reg, |_| UseResult::Pass),
+            Err(RegistrationError::InvalidDefinition)
+        );
+        assert!(PRE_USE.get().is_none());
     }
 }

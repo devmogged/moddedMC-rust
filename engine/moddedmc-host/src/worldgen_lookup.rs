@@ -146,7 +146,7 @@ unsafe extern "C" fn placements(raw: WorldRef, target: Str, out: Sink) -> bool {
 }
 
 const CHUNK_LIMIT: u32 = 1_875_000;
-fn valid_chunk(x: i32, z: i32) -> bool {
+const fn valid_chunk(x: i32, z: i32) -> bool {
     x.unsigned_abs() <= CHUNK_LIMIT && z.unsigned_abs() <= CHUNK_LIMIT
 }
 
@@ -298,10 +298,10 @@ unsafe extern "C" fn noise_biomes(
         return false;
     };
     let generator = world.level.world_gen.load_full();
-    // SAFETY: the caller provides count readable positions. No dereference for empty input.
     let positions = if count == 0 {
         &[]
     } else {
+        // SAFETY: the caller provides count readable positions.
         unsafe { std::slice::from_raw_parts(positions, count) }
     };
     // Avoid overflowing the generator's quart-to-block conversion.

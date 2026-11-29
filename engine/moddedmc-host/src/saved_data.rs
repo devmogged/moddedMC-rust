@@ -8,7 +8,7 @@ use std::{
     collections::HashMap,
     ffi::c_void,
     fs,
-    io::{Cursor, Write},
+    io::{Cursor, Read, Write},
     path::{Path, PathBuf},
     sync::{
         LazyLock, Mutex, MutexGuard, PoisonError,
@@ -75,7 +75,7 @@ impl Transaction {
         }
         // SAFETY: world and bytes are live until the synchronous write returns.
         transaction.committed =
-            unsafe { write_value(transaction.world, key, value, Some(transaction.owner)) };
+            unsafe { write_value(transaction.world, key, value, Some(transaction.owner), true) };
         transaction.committed
     }
 }
@@ -98,11 +98,14 @@ fn valid_name(name: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_.-/".contains(&c))
 }
 
-pub static SAVED_DATA: abi::SavedDataV1 = abi::SavedDataV1 {
-    size: size_of::<abi::SavedDataV1>(),
-    register_key,
-    read,
-    write,
+pub static SAVED_DATA: abi::SavedDataV1Commit = abi::SavedDataV1Commit {
+    base: abi::SavedDataV1 {
+        size: size_of::<abi::SavedDataV1Commit>(),
+        register_key,
+        read,
+        write,
+    },
+    commit,
 };
 
 unsafe extern "C" fn register_key(reg: Reg, name: Str, out: *mut u64) -> i32 {
@@ -188,8 +191,17 @@ fn decode(bytes: &[u8]) -> Result<HashMap<String, Vec<u8>>, String> {
     Ok(values)
 }
 
+/// Reads at most one byte past the limit, so an oversized file is rejected without loading it.
+fn read_bounded(path: &Path) -> std::io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    fs::File::open(path)?
+        .take(MAX_TOTAL_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
 fn load(path: &Path) -> Loaded {
-    match fs::read(path) {
+    match read_bounded(path) {
         Ok(bytes) => match decode(&bytes) {
             Ok(values) => Loaded::Ready(Save {
                 values,
@@ -236,10 +248,24 @@ unsafe extern "C" fn read(raw: WorldRef, handle: u64, out: Sink) -> bool {
 
 unsafe extern "C" fn write(raw: WorldRef, handle: u64, value: Str) -> bool {
     // SAFETY: the ABI borrows the value for this call.
-    unsafe { write_value(raw, handle, value, None) }
+    unsafe { write_value(raw, handle, value, None, false) }
 }
 
-unsafe fn write_value(raw: WorldRef, handle: u64, value: Str, owner: Option<&str>) -> bool {
+/// Commit the same snapshot used by inventory transactions before publishing external effects.
+/// The claim survives a process restart even if the normal world save has not run.
+/// Chunk entities are independent: callers must never replay a committed claim.
+unsafe extern "C" fn commit(raw: WorldRef, handle: u64, value: Str) -> bool {
+    // SAFETY: the ABI borrows the value for this call.
+    unsafe { write_value(raw, handle, value, None, true) }
+}
+
+unsafe fn write_value(
+    raw: WorldRef,
+    handle: u64,
+    value: Str,
+    owner: Option<&str>,
+    committed: bool,
+) -> bool {
     if value.len > abi::MAX_SAVED_DATA_BYTES {
         return false;
     }
@@ -259,7 +285,6 @@ unsafe fn write_value(raw: WorldRef, handle: u64, value: Str, owner: Option<&str
     };
     // SAFETY: the supplied bytes live through this synchronous write.
     let value = unsafe { value.bytes() };
-    let committed = owner.is_some();
     let _flush = committed.then(|| FLUSH.lock().unwrap_or_else(PoisonError::into_inner));
     let mut all = saves();
     let Loaded::Ready(save) = get_or_load(&mut all, &path) else {
@@ -376,7 +401,7 @@ pub fn flush_all() {
 
 #[cfg(test)]
 mod tests {
-    use super::{decode, encode, encoded_size, replace_committed, valid_name};
+    use super::{decode, encode, encoded_size, persist, replace_committed, valid_name};
     use std::collections::HashMap;
 
     #[test]
@@ -426,6 +451,18 @@ mod tests {
         std::fs::remove_file(blocker)?;
         assert!(result.is_err());
         assert_eq!(values, original);
+        Ok(())
+    }
+
+    #[test]
+    fn successful_disk_commit_is_visible_to_a_fresh_reader() -> std::io::Result<()> {
+        let path = std::env::temp_dir().join(format!("moddedmc-save-{}.nbt", uuid::Uuid::new_v4()));
+        let mut values = HashMap::from([("fixture:claim".to_owned(), vec![1, 2])]);
+        persist(&path, &values)?;
+        replace_committed(&mut values, &path, "fixture:claim".to_owned(), vec![3])?;
+        let persisted = std::fs::read(&path)?;
+        std::fs::remove_file(path)?;
+        assert_eq!(decode(&persisted).ok(), Some(values));
         Ok(())
     }
 }

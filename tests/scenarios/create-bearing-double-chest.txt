@@ -1,0 +1,64 @@
+# Moving a double chest keeps each 27-slot inventory with its own half.
+mods target\mods\create.mmc
+start
+expect registered content block create:mechanical_bearing
+botstart tester
+await 12 \[bot\] joined as tester
+cmd tp tester 2264.5 100 2264.5 135 30
+await-cmd 30 ^Test passed && execute if loaded 2256 98 2257 if loaded 2266 98 2265
+cmd fill 2256 98 2257 2266 98 2265 minecraft:stone
+cmd fill 2256 99 2257 2266 105 2265 minecraft:air
+cmd setblock 2260 99 2260 create:creative_motor[facing=up]
+wait 0.5
+cmd kinetics 2260 99 2260 0
+cmd setblock 2260 100 2260 create:mechanical_bearing[facing=up]
+cmd setblock 2260 101 2260 minecraft:slime_block
+cmd setblock 2261 101 2260 minecraft:chest[facing=north,type=left,waterlogged=false]
+cmd setblock 2262 101 2260 minecraft:chest[facing=north,type=right,waterlogged=false]
+await-cmd 8 ^Test passed && execute if block 2261 101 2260 minecraft:chest[type=left] if block 2262 101 2260 minecraft:chest[type=right]
+cmd item replace block 2261 101 2260 container.0 with minecraft:amethyst_shard 14
+await 5 Replaced a slot
+cmd item replace block 2262 101 2260 container.26 with minecraft:emerald 9
+await 5 Replaced a slot
+cmd kinetics 2260 99 2260 5
+await-cmd 8 has the following block data: 1b$ && data get block 2260 100 2260 Bearing.Running
+await-cmd 8 ^Test passed && execute if block 2261 101 2260 minecraft:air if block 2262 101 2260 minecraft:air
+await-cmd 6 ^Test passed && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/chest/left"}}}] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/chest/right"}}}]
+await-cmd 12 has the following block data: [6-9][0-9](\.[0-9]+)?f$ && data get block 2260 100 2260 Bearing.Angle
+cmd kinetics 2260 99 2260 0
+await 5 at 2260 99 2260 Speed=0
+await-cmd 8 ^Test passed && execute if block 2260 101 2259 minecraft:chest[facing=west,type=left] if block 2260 101 2258 minecraft:chest[facing=west,type=right]
+await-cmd 6 minecraft:amethyst_shard && data get block 2260 101 2259 Items[{Slot:0b}].id
+await-cmd 6 minecraft:emerald && data get block 2260 101 2258 Items[{Slot:26b}].id
+
+# A half turned vertically by a horizontal bearing becomes its own trapped chest.
+cmd setblock 2262 100 2262 create:creative_motor[facing=south]
+wait 0.5
+cmd kinetics 2262 100 2262 0
+cmd setblock 2262 100 2263 create:mechanical_bearing[facing=south]
+cmd setblock 2262 100 2264 minecraft:trapped_chest[facing=north,type=left,waterlogged=false]
+cmd setblock 2263 100 2264 minecraft:trapped_chest[facing=north,type=right,waterlogged=false]
+await-cmd 8 ^Test passed && execute if block 2262 100 2264 minecraft:trapped_chest[type=left] if block 2263 100 2264 minecraft:trapped_chest[type=right]
+cmd item replace block 2263 100 2264 container.26 with minecraft:gold_ingot 17
+await 5 Replaced a slot
+cmd kinetics 2262 100 2262 5
+await-cmd 8 has the following block data: 1b$ && data get block 2262 100 2263 Bearing.Running
+await-cmd 6 ^Test passed && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/trapped_chest/left"}}}] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/trapped_chest/right"}}}]
+await-cmd 12 has the following block data: [6-9][0-9](\.[0-9]+)?f$ && data get block 2262 100 2263 Bearing.Angle
+cmd kinetics 2262 100 2262 0
+await 5 at 2262 100 2262 Speed=0
+await-cmd 8 ^Test passed && execute if block 2262 100 2264 minecraft:trapped_chest[type=single] if block 2262 101 2264 minecraft:trapped_chest[type=single]
+await-cmd 8 minecraft:gold_ingot && data get block 2262 101 2264 Items[{Slot:26b}].id
+cmd save-all flush
+await 10 Saved the game
+stop
+
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 20 ^Test passed && execute if block 2260 101 2259 minecraft:chest[facing=west,type=left] if block 2260 101 2258 minecraft:chest[facing=west,type=right]
+await-cmd 8 block data: 14$ && data get block 2260 101 2259 Items[{Slot:0b}].count
+await-cmd 8 block data: 9$ && data get block 2260 101 2258 Items[{Slot:26b}].count
+await-cmd 8 block data: 17$ && data get block 2262 101 2264 Items[{Slot:26b}].count
+reject (?i)panicked|trapped:|could not save|\[bot\] error
+stop

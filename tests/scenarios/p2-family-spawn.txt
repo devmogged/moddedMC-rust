@@ -1,0 +1,38 @@
+mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+# Deterministic exercise of the one-shot pending family saved by the native spawn callback.
+start
+botstart tester
+wait 3
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd tp tester 1025.5 224 1025.5
+cmd forceload add 1025 1025
+wait 4
+cmd fill 1024 223 1024 1038 223 1038 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 224 1024 1038 232 1038 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd cindervane spawn 1028 224 1028
+await 30 cindervane: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},sort=nearest,limit=1] add mother
+await 30 Added tag 'mother'
+cmd data merge entity @e[tag=mother,limit=1] {data:{"saintsdragons:appearance":{female:1b,variant:0b},"saintsdragons:family_spawn":{count:1}}}
+await 30 Modified entity data
+await-cmd 30 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\] && data get entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},tag=!mother,sort=nearest,limit=1] data."saintsdragons:parent".uuid
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},tag=!mother,sort=nearest,limit=1] add family_baby
+await 30 Added tag 'family_baby'
+cmd data get entity @e[tag=family_baby,limit=1] data."saintsdragons:parent".uuid
+wait 0.5
+expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]
+cmd data get entity @e[tag=family_baby,limit=1] data."saintsdragons:growth".remaining
+wait 0.5
+expect has the following entity data: 2[0-9]{4}
+wait 3
+cmd data get entity @e[tag=mother,limit=1] data."saintsdragons:family_spawn"
+wait 0.5
+expect (?i)found no elements matching
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

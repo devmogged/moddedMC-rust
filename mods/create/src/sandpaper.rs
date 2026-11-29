@@ -17,6 +17,44 @@ const RED_SAND_PAPER: &str = "create:red_sand_paper";
 pub(crate) const DURABILITY: u16 = 8;
 const USE_TICKS: u16 = 32;
 
+use moddedmc_api::{
+    abi,
+    services::{self, create_polishing},
+};
+
+static POLISHING: create_polishing::Table = create_polishing::Table {
+    size: std::mem::size_of::<create_polishing::Table>(),
+    item_use: service_use,
+};
+
+unsafe extern "C" fn service_use(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    other_hand: abi::StackRef,
+    context: *const abi::ItemUseContext,
+) -> i32 {
+    // SAFETY: the calling service forwards live host handles synchronously.
+    unsafe {
+        moddedmc_api::interaction::dispatch_item_use(
+            world, player, stack, other_hand, context, item_use,
+        )
+    }
+}
+
+pub(crate) fn publish(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let host = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
+    // SAFETY: immutable process-lifetime table with the declared C layout.
+    unsafe {
+        host.publish(
+            registry,
+            create_polishing::NAME,
+            create_polishing::VERSION,
+            (&raw const POLISHING).cast(),
+        )
+    }
+}
+
 #[derive(Deserialize, Serialize)]
 struct Polishing {
     item: Value,
@@ -77,7 +115,27 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
 }
 
 pub(crate) fn is_sandpaper(id: &str) -> bool {
-    matches!(id, SAND_PAPER | RED_SAND_PAPER)
+    durability(id).is_some()
+}
+
+#[cfg(test)]
+#[test]
+fn released_sandpaper_durabilities() {
+    assert_eq!(durability(SAND_PAPER), Some(8));
+    assert_eq!(durability(RED_SAND_PAPER), Some(8));
+    assert_eq!(
+        durability("createaddition:diamond_grit_sandpaper"),
+        Some(1024)
+    );
+    assert_eq!(durability("minecraft:paper"), None);
+}
+
+pub(crate) fn durability(id: &str) -> Option<u16> {
+    match id {
+        SAND_PAPER | RED_SAND_PAPER => Some(DURABILITY),
+        "createaddition:diamond_grit_sandpaper" => Some(1024),
+        _ => None,
+    }
 }
 
 pub(crate) fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
@@ -204,7 +262,9 @@ fn complete(context: &mut ItemUse<'_>, saved: Polishing) {
         context.stack.set_data(&original);
         return;
     }
-    if wear && let Some(updated) = crate::stack_after_damage(&context.stack, i32::from(DURABILITY))
+    if wear
+        && let Some(durability) = durability(context.item)
+        && let Some(updated) = crate::stack_after_damage(&context.stack, i32::from(durability))
     {
         context.stack.write(&updated);
     }

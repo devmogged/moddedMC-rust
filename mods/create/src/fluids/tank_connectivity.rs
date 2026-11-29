@@ -129,9 +129,12 @@ impl Connectivity {
         let mut seeds: Vec<_> = events
             .iter()
             .filter(|event| {
-                matches!(event.reason, content::STATE_CHANGED | content::LOADED)
-                    && is_tank(event.state)
+                is_tank(event.state)
                     && !is_tank(event.previous)
+                    && (matches!(event.reason, content::STATE_CHANGED | content::LOADED)
+                        || event.reason == content::MOVED_STATE_CHANGED
+                            && load(world, event.position)
+                                .is_some_and(|tank| tank.width() == 1 && tank.height() == 1))
             })
             .map(|event| event.position)
             .collect();
@@ -179,7 +182,7 @@ fn live_members(world: World<'_>, owner: Pos, tank: &TankInventory) -> Option<Ve
     )
 }
 
-fn singles(
+pub(super) fn singles(
     source: &mut TankInventory,
     positions: impl IntoIterator<Item = Pos>,
 ) -> Option<Vec<(Pos, TankInventory)>> {

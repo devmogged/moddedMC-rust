@@ -2,6 +2,7 @@
 //! world (spawned or loaded), and the navigation, look and target calls they use.
 
 use std::{
+    cell::Cell,
     collections::BTreeMap,
     ptr,
     sync::{Arc, Mutex, PoisonError},
@@ -18,9 +19,15 @@ use pumpkin_core::{
         mob::Mob,
     },
     plugin::{
-        BoxFuture, Cancellable, EventHandler,
+        BoxFuture, Cancellable, EventRwHandler,
         api::events::{
-            entity::{entity_damage::EntityDamageEvent, entity_death::EntityDeathEvent},
+            entity::{
+                entity_damage::EntityDamageEvent,
+                entity_damage_accepted::{EntityDamageAcceptedEvent, EntityDamageRejectedEvent},
+                entity_damage_observed::EntityDamageObservedEvent,
+                entity_damage_final::EntityDamageFinalEvent,
+                entity_death::EntityDeathEvent, entity_regain_health::EntityRegainHealthEvent,
+            },
             player::player_interact_entity_event::PlayerInteractEntityEvent,
         },
     },
@@ -30,10 +37,91 @@ use pumpkin_core::{
 use pumpkin_data::{damage::DamageType, data_component_impl::IDSetContent};
 use pumpkin_util::math::vector3::Vector3;
 
+/// Resolve dynamic damage types through their runtime registry, whose keys
+/// are distinct from death-message IDs. Vanilla IDs retain their static names.
+pub fn damage_type_name(server: &Server, damage_type: &DamageType) -> String {
+    if <DamageType as IDSetContent>::from_id(u16::from(damage_type.id)).is_none()
+        && let Some((key, _)) = server
+            .datapack_manager
+            .get_damage_type_registry_map()
+            .into_iter()
+            .find(|(_, entry)| entry.damage_type == *damage_type)
+    {
+        return key;
+    }
+    IDSetContent::to_string(damage_type)
+}
+
 use crate::{
     content::{entity, world},
     mobs, native,
 };
+
+pub unsafe extern "C" fn drop_damage_loot(raw: EntityRef, table: Str, damage_type: Str) -> bool {
+    use pumpkin_core::world::loot::{LootContextParameters, generate_loot_from_handle};
+    use pumpkin_data::attributes::Attributes;
+    use std::sync::atomic::Ordering::Relaxed;
+
+    if table.len == 0 || table.len > 256 || damage_type.len == 0 || damage_type.len > 256 {
+        return false;
+    }
+    // SAFETY: the entity and strings are borrowed from the synchronous damage callback.
+    let (Some(target), Ok(key), Ok(name)) = (
+        unsafe { entity(raw) },
+        std::str::from_utf8(unsafe { table.bytes() }),
+        std::str::from_utf8(unsafe { damage_type.bytes() }),
+    ) else {
+        return false;
+    };
+    let Some((causing, direct)) = DAMAGE_SOURCE.get() else {
+        return false;
+    };
+    let world = target.get_entity().world.load();
+    let (Some(server), Some(table)) = (world.server.upgrade(), world.get_loot_table(key)) else {
+        return false;
+    };
+    let Some(damage_type) = server.datapack_manager.get_damage_type(name).or_else(|| {
+        DamageType::from_name(name.strip_prefix("minecraft:").unwrap_or(name))
+    }) else {
+        return false;
+    };
+    let killer = world.get_entity_by_id(causing);
+    let source = world.get_entity_by_id(direct);
+    let last_attacker = target.get_living_entity().and_then(pumpkin_core::entity::living::LivingEntity::get_last_hurt_by_mob);
+    let player = killer.as_deref().and_then(|e| e.get_player())
+        .or_else(|| last_attacker.as_deref().and_then(|e| e.get_player()));
+    let native = target.get_entity();
+    let params = LootContextParameters {
+        world: Some(&world),
+        killed_by_player: Some(player.is_some()),
+        luck: player.map_or(0.0, |p| p.living_entity.get_attribute_value(&Attributes::LUCK) as f32),
+        this_entity: Some(target),
+        killer_entity: killer.as_deref(),
+        direct_killer_entity: source.as_deref(),
+        position: Some(native.pos.load()),
+        world_time: world.level_info.load().day_time as u64,
+        damage_type: Some(damage_type),
+        is_raining: Some(world.is_raining()),
+        is_thundering: Some(world.is_thundering()),
+        is_on_fire: Some(native.fire_ticks.load(Relaxed) > 0),
+        direct_attacker_weapon: source.as_deref().and_then(|e| {
+            e.get_living_entity().map(|living| living.held_item(e))
+        }),
+        ..Default::default()
+    };
+    let seed = target.get_mob()
+        .map(|mob| mob.get_mob_entity().death_loot_table_seed.load(Relaxed))
+        .filter(|seed| *seed != 0)
+        .unwrap_or_else(|| pumpkin_util::random::get_seed() as i64);
+    let mut dropped = false;
+    for stack in generate_loot_from_handle(&table, seed, &params) {
+        if !stack.is_empty() {
+            world.drop_stack(&native.block_pos.load(), stack);
+            dropped = true;
+        }
+    }
+    dropped
+}
 
 pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     size: size_of::<abi::MobAiV1>(),
@@ -48,7 +136,108 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     on_hurt,
     last_hurt_by,
     attack,
+    damage_source,
+    on_hurt_final,
+    on_heal,
+    on_armor_wear,
 };
+
+thread_local! {
+    static DAMAGE_SOURCE: Cell<Option<(i32, i32)>> = const { Cell::new(None) };
+    static INCOMING_DAMAGE: Cell<Option<f32>> = const { Cell::new(None) };
+}
+
+/// Scope the damage source to a synchronous hurt callback, restoring any enclosing hit.
+pub fn with_damage_source<T>(event: &EntityDamageEvent, callback: impl FnOnce() -> T) -> T {
+    struct Restore(Option<(i32, i32)>, Option<f32>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            DAMAGE_SOURCE.set(self.0);
+            INCOMING_DAMAGE.set(self.1);
+        }
+    }
+    let _restore = Restore(
+        DAMAGE_SOURCE.replace(Some((
+            event.causing_entity_id.unwrap_or(-1),
+            event.direct_entity_id.unwrap_or(-1),
+        ))),
+        INCOMING_DAMAGE.replace(None),
+    );
+    callback()
+}
+
+pub unsafe extern "C" fn set_incoming_damage(amount: f32) -> bool {
+    if !amount.is_finite() || amount < 0.0 || INCOMING_DAMAGE.get().is_none() {
+        return false;
+    }
+    INCOMING_DAMAGE.set(Some(amount));
+    true
+}
+
+unsafe extern "C" fn damage_source(causing: *mut i32, direct: *mut i32) -> bool {
+    let source = DAMAGE_SOURCE.get();
+    let (causing_id, direct_id) = source.unwrap_or((-1, -1));
+    // SAFETY: non-null output pointers are writable for the call.
+    if let Some(out) = unsafe { causing.as_mut() } {
+        *out = causing_id;
+    }
+    // SAFETY: a non-null direct output pointer is writable for the call.
+    if let Some(out) = unsafe { direct.as_mut() } {
+        *out = direct_id;
+    }
+    source.is_some()
+}
+
+#[cfg(test)]
+mod damage_source_tests {
+    use super::*;
+
+    fn read_source() -> (bool, i32, i32) {
+        let (mut causing, mut direct) = (0, 0);
+        // SAFETY: both output pointers are live.
+        let active = unsafe { damage_source(&raw mut causing, &raw mut direct) };
+        (active, causing, direct)
+    }
+
+    #[test]
+    fn nested_hurt_callbacks_restore_outer_source() {
+        let projectile =
+            EntityDamageEvent::new(1, DamageType::ARROW, 2.0).with_source(Some(3), Some(4));
+        let fall = EntityDamageEvent::new(1, DamageType::FALL, 1.0);
+        assert_eq!(read_source(), (false, -1, -1));
+        with_damage_source(&projectile, || {
+            assert_eq!(read_source(), (true, 3, 4));
+            with_damage_source(&fall, || {
+                assert_eq!(read_source(), (true, -1, -1));
+            });
+            assert_eq!(read_source(), (true, 3, 4));
+        });
+        assert_eq!(read_source(), (false, -1, -1));
+    }
+
+    #[test]
+    fn nested_hurt_cannot_modify_outer_damage() {
+        let event = EntityDamageEvent::new(1, DamageType::FALL, 10.0);
+        // SAFETY: the function only accesses thread-local state.
+        assert!(!unsafe { set_incoming_damage(3.0) });
+        with_damage_source(&event, || {
+            INCOMING_DAMAGE.set(Some(10.0));
+            // SAFETY: the function only accesses thread-local state.
+            assert!(unsafe { set_incoming_damage(3.0) });
+            // SAFETY: the function only accesses thread-local state.
+            assert!(!unsafe { set_incoming_damage(f32::NAN) });
+            with_damage_source(&event, || {
+                // SAFETY: the function only accesses thread-local state.
+                assert!(!unsafe { set_incoming_damage(7.0) });
+                INCOMING_DAMAGE.set(Some(10.0));
+                // SAFETY: the function only accesses thread-local state.
+                assert!(unsafe { set_incoming_damage(2.0) });
+            });
+            assert_eq!(INCOMING_DAMAGE.get(), Some(3.0));
+        });
+        assert_eq!(INCOMING_DAMAGE.get(), None);
+    }
+}
 
 #[derive(Clone, Copy)]
 pub struct StagedGoal {
@@ -64,8 +253,15 @@ pub struct TypeAi {
     replace: bool,
     goals: Vec<StagedGoal>,
     hurt: Option<abi::HurtCallback>,
+    hurt_final: Option<abi::HurtFinalCallback>,
+    damage_accepted: Option<abi::DamageAcceptedFn>,
+    damage_observed: Option<abi::DamageObservedFn>,
+    damage_rejected: Option<abi::DamageRejectedFn>,
+    heal: Option<abi::HealCallback>,
+    armor_wear: Option<abi::ArmorWearCallback>,
     use_mob: Option<abi::UseMobFn>,
     death: Option<abi::MobDeathFn>,
+    merchant_close: Option<abi::MerchantCloseFn>,
 }
 
 static TYPES: Mutex<BTreeMap<String, TypeAi>> = Mutex::new(BTreeMap::new());
@@ -126,6 +322,95 @@ unsafe extern "C" fn on_hurt(reg: Reg, kind: Str, callback: abi::HurtCallback) -
     code::OK
 }
 
+unsafe extern "C" fn on_hurt_final(reg: Reg, kind: Str, callback: abi::HurtFinalCallback) -> i32 {
+    // SAFETY: registration is live for the call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if ai.hurt_final.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.hurt_final = Some(callback);
+    code::OK
+}
+
+pub unsafe extern "C" fn on_damage_rejected(reg: Reg, kind: Str, callback: abi::DamageRejectedFn) -> i32 {
+    // SAFETY: registration and kind are borrowed for the call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if ai.damage_rejected.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.damage_rejected = Some(callback);
+    code::OK
+}
+
+pub unsafe extern "C" fn on_damage_accepted(reg: Reg, kind: Str, callback: abi::DamageAcceptedFn) -> i32 {
+    // SAFETY: registration and kind are borrowed for the call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if ai.damage_accepted.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.damage_accepted = Some(callback);
+    code::OK
+}
+
+pub unsafe extern "C" fn on_damage_observed(reg: Reg, kind: Str, callback: abi::DamageObservedFn) -> i32 {
+    // SAFETY: registration and kind are borrowed for the call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if ai.damage_observed.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.damage_observed = Some(callback);
+    code::OK
+}
+
+unsafe extern "C" fn on_armor_wear(reg: Reg, kind: Str, callback: abi::ArmorWearCallback) -> i32 {
+    // SAFETY: registration and kind are borrowed for the call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if ai.armor_wear.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.armor_wear = Some(callback);
+    code::OK
+}
+
+pub fn armor_wear(base: &dyn EntityBase, damage_type: DamageType, amount: f32) {
+    let Some(callback) = mobs::registered_kind(base)
+        .and_then(|kind| types().get(kind).and_then(|ai| ai.armor_wear))
+    else {
+        return;
+    };
+    let world = base.get_entity().world.load_full();
+    let name = world.server.upgrade().map_or_else(
+        || IDSetContent::to_string(&damage_type),
+        |server| damage_type_name(&server, &damage_type),
+    );
+    // SAFETY: the world, entity and damage type remain live for the synchronous call.
+    unsafe {
+        callback(ptr::from_ref(world.as_ref()).cast(), ptr::from_ref(&base).cast(), Str::new(name.as_bytes()), amount);
+    }
+}
+
+unsafe extern "C" fn on_heal(reg: Reg, kind: Str, callback: abi::HealCallback) -> i32 {
+    // SAFETY: registration and kind are borrowed for the call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if ai.heal.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.heal = Some(callback);
+    code::OK
+}
+
 pub unsafe extern "C" fn on_use_mob(reg: Reg, kind: Str, callback: abi::UseMobFn) -> i32 {
     // SAFETY: registration is live for the call.
     let Some(ai) = (unsafe { staged(reg, kind) }) else {
@@ -148,6 +433,26 @@ pub unsafe extern "C" fn on_death(reg: Reg, kind: Str, callback: abi::MobDeathFn
     code::OK
 }
 
+pub unsafe extern "C" fn on_merchant_close(
+    reg: Reg,
+    kind: Str,
+    callback: abi::MerchantCloseFn,
+) -> i32 {
+    // SAFETY: registration is live for the call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if ai.merchant_close.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.merchant_close = Some(callback);
+    code::OK
+}
+
+pub fn merchant_close_callback(kind: &str) -> Option<abi::MerchantCloseFn> {
+    types().get(kind).and_then(|ai| ai.merchant_close)
+}
+
 /// The loaded entity `id` in any world, with its world.
 fn find(server: &Server, id: i32) -> Option<(Arc<World>, Arc<dyn EntityBase>)> {
     server.worlds.load().iter().find_map(|world| {
@@ -161,8 +466,8 @@ fn find(server: &Server, id: i32) -> Option<(Arc<World>, Arc<dyn EntityBase>)> {
 /// the carrier's own interaction.
 pub struct UseMobHandler;
 
-impl EventHandler<PlayerInteractEntityEvent> for UseMobHandler {
-    fn handle_blocking<'a>(
+impl EventRwHandler<PlayerInteractEntityEvent> for UseMobHandler {
+    fn handle<'a>(
         &'a self,
         _server: &'a Arc<Server>,
         event: &'a mut PlayerInteractEntityEvent,
@@ -210,8 +515,8 @@ impl EventHandler<PlayerInteractEntityEvent> for UseMobHandler {
 /// Tells a mod mob type's callback that one of its mobs died, before its loot drops.
 pub struct DeathHandler;
 
-impl EventHandler<EntityDeathEvent> for DeathHandler {
-    fn handle_blocking<'a>(
+impl EventRwHandler<EntityDeathEvent> for DeathHandler {
+    fn handle<'a>(
         &'a self,
         server: &'a Arc<Server>,
         event: &'a mut EntityDeathEvent,
@@ -249,16 +554,57 @@ pub fn register(staged: BTreeMap<String, TypeAi>) {
         entry.replace |= ai.replace;
         entry.goals.extend(ai.goals);
         entry.hurt = entry.hurt.or(ai.hurt);
+        entry.hurt_final = entry.hurt_final.or(ai.hurt_final);
+        entry.damage_accepted = entry.damage_accepted.or(ai.damage_accepted);
+        entry.damage_observed = entry.damage_observed.or(ai.damage_observed);
+        entry.damage_rejected = entry.damage_rejected.or(ai.damage_rejected);
+        entry.heal = entry.heal.or(ai.heal);
+        entry.armor_wear = entry.armor_wear.or(ai.armor_wear);
         entry.use_mob = entry.use_mob.or(ai.use_mob);
         entry.death = entry.death.or(ai.death);
+        entry.merchant_close = entry.merchant_close.or(ai.merchant_close);
+    }
+}
+
+pub struct HealHandler;
+impl EventRwHandler<EntityRegainHealthEvent> for HealHandler {
+    fn handle<'a>(
+        &'a self,
+        server: &'a Arc<Server>,
+        event: &'a mut EntityRegainHealthEvent,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if event.cancelled() || types().values().all(|ai| ai.heal.is_none()) {
+                return;
+            }
+            let Some((world, entity)) = find(server, event.entity_id) else {
+                return;
+            };
+            let Some(callback) = mobs::registered_kind(entity.as_ref())
+                .and_then(|kind| types().get(kind).and_then(|ai| ai.heal))
+            else {
+                return;
+            };
+            let base: &dyn EntityBase = entity.as_ref();
+            // SAFETY: world and entity remain live for this synchronous callback.
+            if !unsafe {
+                callback(
+                    Arc::as_ptr(&world).cast(),
+                    (&raw const base).cast(),
+                    event.amount,
+                )
+            } {
+                event.set_cancelled(true);
+            }
+        })
     }
 }
 
 /// Asks a mod mob type's hurt callback about each hit as vanilla `hurt` starts.
 pub struct HurtHandler;
 
-impl EventHandler<EntityDamageEvent> for HurtHandler {
-    fn handle_blocking<'a>(
+impl EventRwHandler<EntityDamageEvent> for HurtHandler {
+    fn handle<'a>(
         &'a self,
         server: &'a Arc<Server>,
         event: &'a mut EntityDamageEvent,
@@ -279,20 +625,150 @@ impl EventHandler<EntityDamageEvent> for HurtHandler {
             // The display string is not a protocol identifier and can differ
             // from the original resource location (or be locale-dependent).
             // `registry_key` is the death message id (`inFire`); this is `minecraft:in_fire`.
-            let name = IDSetContent::to_string(&event.damage_type);
+            let name = damage_type_name(server, &event.damage_type);
             let base: &dyn EntityBase = entity.as_ref();
-            // SAFETY: the world, the mob and the name outlive this synchronous callback.
-            let take = unsafe {
+            let (take, amount) = with_damage_source(event, || {
+                INCOMING_DAMAGE.set(Some(event.damage));
+                // SAFETY: the world, the mob and the name outlive this synchronous callback.
+                let take = unsafe {
+                    callback(
+                        ptr::from_ref(world.as_ref()).cast(),
+                        ptr::from_ref(&base).cast(),
+                        Str::new(name.as_bytes()),
+                        event.damage,
+                    )
+                };
+                (take, INCOMING_DAMAGE.get().unwrap_or(event.damage))
+            });
+            if take {
+                event.damage = amount;
+            } else {
+                event.set_cancelled(true);
+            }
+        })
+    }
+}
+
+/// Dispatch damage after mitigation to the registered mod mob.
+pub struct HurtFinalHandler;
+
+impl EventRwHandler<EntityDamageFinalEvent> for HurtFinalHandler {
+    fn handle<'a>(
+        &'a self,
+        server: &'a Arc<Server>,
+        event: &'a mut EntityDamageFinalEvent,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if types().values().all(|ai| ai.hurt_final.is_none()) {
+                return;
+            }
+            let Some((world, entity)) = find(server, event.hit.entity_id) else {
+                return;
+            };
+            let Some(callback) = mobs::registered_kind(entity.as_ref())
+                .and_then(|kind| types().get(kind).and_then(|ai| ai.hurt_final))
+            else {
+                return;
+            };
+            let name = IDSetContent::to_string(&event.hit.damage_type);
+            let base: &dyn EntityBase = entity.as_ref();
+            // SAFETY: the world, mob and name outlive the synchronous callback.
+            let amount = with_damage_source(&event.hit, || unsafe {
                 callback(
                     ptr::from_ref(world.as_ref()).cast(),
                     ptr::from_ref(&base).cast(),
                     Str::new(name.as_bytes()),
-                    event.damage,
+                    event.hit.damage,
+                    event.lethal,
+                    event.absorption,
                 )
-            };
-            if !take {
-                event.set_cancelled(true);
+            });
+            if amount.is_finite() {
+                event.hit.damage = amount.max(0.0);
             }
+        })
+    }
+}
+
+/// Dispatch only accepted hits, with their original source scope restored.
+pub struct DamageAcceptedHandler;
+
+pub struct DamageObservedHandler;
+
+impl EventRwHandler<EntityDamageObservedEvent> for DamageObservedHandler {
+    fn handle<'a>(
+        &'a self, server: &'a Arc<Server>, event: &'a mut EntityDamageObservedEvent,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if types().values().all(|ai| ai.damage_observed.is_none()) {
+                return;
+            }
+            let Some((world, entity)) = find(server, event.hit.entity_id) else { return };
+            let Some(callback) = mobs::registered_kind(entity.as_ref())
+                .and_then(|kind| types().get(kind).and_then(|ai| ai.damage_observed))
+            else { return };
+            let name = damage_type_name(server, &event.hit.damage_type);
+            let base: &dyn EntityBase = entity.as_ref();
+            // SAFETY: world, entity and name outlive this synchronous callback.
+            with_damage_source(&event.hit, || unsafe {
+                callback(
+                    ptr::from_ref(world.as_ref()).cast(), ptr::from_ref(&base).cast(),
+                    Str::new(name.as_bytes()), event.hit.damage,
+                );
+            });
+        })
+    }
+}
+
+impl EventRwHandler<EntityDamageAcceptedEvent> for DamageAcceptedHandler {
+    fn handle<'a>(
+        &'a self, server: &'a Arc<Server>, event: &'a mut EntityDamageAcceptedEvent,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if types().values().all(|ai| ai.damage_accepted.is_none()) {
+                return;
+            }
+            let Some((world, entity)) = find(server, event.hit.entity_id) else { return };
+            let Some(callback) = mobs::registered_kind(entity.as_ref())
+                .and_then(|kind| types().get(kind).and_then(|ai| ai.damage_accepted))
+            else { return };
+            let name = damage_type_name(server, &event.hit.damage_type);
+            let base: &dyn EntityBase = entity.as_ref();
+            // SAFETY: world, entity and name outlive this synchronous callback.
+            with_damage_source(&event.hit, || unsafe {
+                callback(
+                    ptr::from_ref(world.as_ref()).cast(), ptr::from_ref(&base).cast(),
+                    Str::new(name.as_bytes()), event.hit.damage, event.health_damage, event.absorbed_damage,
+                );
+            });
+        })
+    }
+}
+
+/// Dispatch rejected hits synchronously, even when immunity prevented the pre-hit callback.
+pub struct DamageRejectedHandler;
+
+impl EventRwHandler<EntityDamageRejectedEvent> for DamageRejectedHandler {
+    fn handle<'a>(
+        &'a self, server: &'a Arc<Server>, event: &'a mut EntityDamageRejectedEvent,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if types().values().all(|ai| ai.damage_rejected.is_none()) {
+                return;
+            }
+            let Some((world, entity)) = find(server, event.hit.entity_id) else { return };
+            let Some(callback) = mobs::registered_kind(entity.as_ref())
+                .and_then(|kind| types().get(kind).and_then(|ai| ai.damage_rejected))
+            else { return };
+            let name = damage_type_name(server, &event.hit.damage_type);
+            let base: &dyn EntityBase = entity.as_ref();
+            // SAFETY: world, entity and name outlive this synchronous callback.
+            with_damage_source(&event.hit, || unsafe {
+                callback(
+                    ptr::from_ref(world.as_ref()).cast(), ptr::from_ref(&base).cast(),
+                    Str::new(name.as_bytes()), event.hit.damage,
+                );
+            });
         })
     }
 }
@@ -304,6 +780,7 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
         return;
     };
     let me = mob.get_mob_entity();
+    mobs::restore_geometry(entity.get_entity(), kind);
     mobs::default_loot(me, kind);
     let (replace, goals) = match types().get(kind) {
         Some(ai) => (ai.replace, ai.goals.clone()),
@@ -342,6 +819,10 @@ impl ModGoal {
 }
 
 impl Goal for ModGoal {
+    fn debug_key(&self) -> Option<u64> {
+        Some(self.0.key)
+    }
+
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
         self.ask(abi::goal_phase::CAN_START, mob)
     }

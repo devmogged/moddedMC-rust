@@ -1,4 +1,6 @@
 //! Raevyx combat from 0.9.88: ground and air attacks, chain lightning and rider dive impact.
+mod air;
+pub(crate) mod learning;
 use moddedmc_api::{
     content::World,
     effects::SOUND_NEUTRAL,
@@ -11,8 +13,21 @@ use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, abilities::enemy, ai::random, fligh
 
 pub const TARGETING: u64 = 120;
 pub const COMBAT: u64 = 121;
+pub const STORM_COMMAND: u64 = 130;
 const DATA: &str = "saintsdragons:raevyx_combat";
 const RANGE: f64 = 64.0;
+const STORM_DURATION: i32 = 1200;
+const STORM_COOLDOWN: i32 = 4800;
+
+pub fn require(
+    content: moddedmc_api::content::Content,
+    entities: moddedmc_api::entities::Entities,
+) -> Result<(), moddedmc_api::InterfaceUnavailable> {
+    use moddedmc_api::{content::WorldExtension, entities::EntitiesExtension};
+    content.require_extension(WorldExtension::WeatherState)?;
+    content.require_extension(WorldExtension::Raycast)?;
+    entities.require_extension(EntitiesExtension::CombatEffects)
+}
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 enum Attack {
@@ -67,16 +82,53 @@ struct State {
     burst: i32,
     mobility: f32,
     decision: i32,
+    ground_mode: u8,
+    mode_ticks: i32,
+    recent_damage: i32,
+    ground_hurt_stamp: Option<i32>,
+    mobility_lock: i32,
+    beam_lock: i32,
+    ai_airborne_tick: Option<u64>,
+    landed_recovery_until: u64,
     roar_next: i32,
     roar_targets: Vec<i32>,
     roar_cursor: usize,
     hit_ids: Vec<i32>,
     hit_ticks: Vec<i32>,
     direction: [f64; 3],
+    beam_lost: i32,
+    beam_aligning: i32,
+    beam_blocked: i32,
+    beam_retreat: i32,
+    beam_retreat_used: bool,
+    beam_firing: i32,
+    beam_aerial: bool,
     dive_ticks: i32,
     dive_drop: f64,
     dive_peak: f64,
     dive_rider: Option<i32>,
+    dive_sample_tick: u64,
+    dive_sample_position: Option<[f64; 3]>,
+    dive_ring_cooldown: u8,
+    storm_age: Option<i32>,
+    storm_air: bool,
+    storm_cooldown: i32,
+    supercharge: i32,
+    precharge_max: f32,
+    rider: Option<i32>,
+    secondary_since: Option<u64>,
+    secondary_triggered: bool,
+    beam_seen: u64,
+    rider_cooldowns: [i32; 6],
+    secondary_seen: u64,
+    movement_seen: [u64; 3],
+    depleted: bool,
+    melee_mode: bool,
+    flex_ticks: i32,
+    flex_cooldown: i32,
+    ascend: bool,
+    descend: bool,
+    accelerate: bool,
 }
 
 impl Default for State {
@@ -94,21 +146,67 @@ impl Default for State {
             burst: 40,
             mobility: 1.0,
             decision: 0,
+            ground_mode: 0,
+            mode_ticks: 0,
+            recent_damage: 0,
+            ground_hurt_stamp: None,
+            mobility_lock: 0,
+            beam_lock: 0,
+            ai_airborne_tick: None,
+            landed_recovery_until: 0,
             roar_next: 6,
             roar_targets: Vec::new(),
             roar_cursor: 0,
             hit_ids: Vec::new(),
             hit_ticks: Vec::new(),
             direction: [0.0, 0.0, 1.0],
+            beam_lost: 0,
+            beam_aligning: 0,
+            beam_blocked: 0,
+            beam_retreat: 0,
+            beam_retreat_used: false,
+            beam_firing: 0,
+            beam_aerial: false,
             dive_ticks: 0,
             dive_drop: 0.0,
             dive_peak: 0.0,
             dive_rider: None,
+            dive_sample_tick: 0,
+            dive_sample_position: None,
+            dive_ring_cooldown: 0,
+            storm_age: None,
+            storm_air: false,
+            storm_cooldown: 0,
+            supercharge: 0,
+            precharge_max: 0.0,
+            rider: None,
+            secondary_since: None,
+            secondary_triggered: false,
+            beam_seen: 0,
+            rider_cooldowns: [0; 6],
+            secondary_seen: 0,
+            movement_seen: [0; 3],
+            depleted: false,
+            melee_mode: false,
+            flex_ticks: 0,
+            flex_cooldown: 0,
+            ascend: false,
+            descend: false,
+            accelerate: false,
         }
     }
 }
 
 impl State {
+    fn damage_multiplier(&self) -> f32 {
+        if self.supercharge > 0 {
+            crate::dragon_config::extra("raevyx", "summon_storm_supercharge_damage_multiplier", 2.0)
+                .max(0.0) as f32
+        } else {
+            1.0
+        }
+    }
+
     fn load(mob: Entity<'_>) -> Self {
         mob.data(DATA)
             .and_then(|nbt| fastnbt::from_bytes(&nbt).ok())
@@ -125,6 +223,63 @@ impl State {
         self.cooldowns[attack.index()] <= 0
             && self.cadence <= 0
             && (!matches!(attack, Attack::Beam | Attack::Roar | Attack::Rend) || self.major <= 0)
+    }
+
+    fn update_ground_mode(&mut self, gap: f64, hurt_stamp: Option<i32>) {
+        if hurt_stamp.is_some() && hurt_stamp != self.ground_hurt_stamp {
+            self.ground_hurt_stamp = hurt_stamp;
+            self.recent_damage = 30;
+        }
+        if self.mode_ticks == 0 {
+            self.mode_ticks = 6;
+            // Pressure, space, evade/reposition. The latter two share attack odds.
+            self.ground_mode = if (self.recent_damage > 0 && gap <= 14.0) || gap <= 5.0 {
+                2
+            } else if gap > 12.0 {
+                1
+            } else {
+                0
+            };
+        }
+    }
+
+    /// Raevyx.handleAiLandingComplete / RideableFlyingDragon landed recovery.
+    /// Only a recently observed AI flight can arm this transition; a rider,
+    /// a plain fall, or an entity loaded on the ground must not arm it.
+    fn update_landed_recovery(
+        &mut self,
+        now: u64,
+        grounded: bool,
+        wet: bool,
+        ai_flight: bool,
+        occupied: bool,
+        fighting: bool,
+    ) -> bool {
+        if occupied || wet {
+            self.ai_airborne_tick = None;
+            self.landed_recovery_until = 0;
+            return false;
+        }
+        if !grounded {
+            self.landed_recovery_until = 0;
+            if ai_flight {
+                self.ai_airborne_tick = Some(now);
+            }
+            return false;
+        }
+        if let Some(last) = self.ai_airborne_tick.take()
+            && now >= last
+            && now - last <= 1
+        {
+            self.landed_recovery_until = now + if fighting { 8 } else { 38 };
+            return true;
+        }
+        false
+    }
+
+    fn landing_recovery_active(&self, now: u64) -> bool {
+        self.landed_recovery_until > now
+            && self.landed_recovery_until - now <= 38
     }
 
     fn finish(&mut self, aerial: bool) {
@@ -164,11 +319,29 @@ impl State {
         if attack == Attack::Beam {
             self.burst = 40 + random(41) as i32;
             self.mobility = (self.mobility - 0.25).max(0.0);
+            self.beam_lost = 0;
+            self.beam_aligning = 0;
+            self.beam_blocked = 0;
+            self.beam_retreat = 0;
+            self.beam_retreat_used = false;
+            self.beam_firing = 0;
         }
         if attack == Attack::Dash {
             self.mobility = (self.mobility - 0.62).max(0.0);
         }
     }
+}
+
+pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
+    let s = State::load(mob);
+    let names = ["bite","horn_gore","ground_rend","beam","roar","dash"];
+    let cooldowns: std::collections::BTreeMap<_, _> = names.into_iter().zip(s.cooldowns).collect();
+    serde_json::json!({
+        "ability":s.active.map(|a| format!("{a:?}")), "age":s.age,
+        "cooldowns":cooldowns,"cadence":s.cadence,"major":s.major,
+        "decision":s.decision,"energy":s.energy,"supercharge":s.supercharge,
+        "beamLost":s.beam_lost,"beamBlocked":s.beam_blocked
+    })
 }
 
 fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -186,7 +359,7 @@ fn unit(delta: [f64; 3]) -> [f64; 3] {
 
 fn target_view(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<EntityView> {
     ENTITIES.get()?.with_entity(world, id, |target| {
-        enemy(mob, target).then(|| target.view()).flatten()
+        enemy(world, mob, target).then(|| target.view()).flatten()
     })?
 }
 
@@ -215,7 +388,7 @@ fn nearby(
         .filter_map(|id| {
             entities
                 .with_entity(world, id, |target| {
-                    if !enemy(mob, target) {
+                    if !enemy(world, mob, target) {
                         return None;
                     }
                     let body = target.body()?;
@@ -247,46 +420,71 @@ fn spark(world: World<'_>, at: [f64; 3], count: u32) {
 
 /// Vanilla sparks stand in for the custom LightningVisualEntity mesh.
 fn arc(world: World<'_>, from: [f64; 3], to: [f64; 3]) {
-    let count = (distance(from, to) * 3.0).ceil().clamp(1.0, 192.0) as i32;
-    for i in 0..=count {
-        spark(
-            world,
-            std::array::from_fn(|j| from[j] + (to[j] - from[j]) * f64::from(i) / f64::from(count)),
-            1,
-        );
-    }
+    crate::vfx::arc(world, from, to, false, 5, 1.0);
+    spark(world, std::array::from_fn(|i| (from[i] + to[i]) * 0.5), 2);
 }
 
 fn sound(world: World<'_>, mob: Entity<'_>, name: &str, volume: f32) {
     if let Some(effects) = EFFECTS.get() {
         let original = format!("saintsdragons:raevyx_{name}");
-        let event = if cfg!(feature = "original-assets") {
-            original.as_str()
-        } else {
-            "minecraft:entity.lightning_bolt.impact"
-        };
+        if cfg!(feature = "original-assets") {
+            match name {
+                "lightning_beaming" => {
+                    // RaevyxLightningBeamLoopSound: stop with the beam (bounded lifetime).
+                    effects.start_entity_audio(
+                        world,
+                        mob.id(),
+                        &original,
+                        SOUND_NEUTRAL,
+                        1.4,
+                        1.0,
+                        800,
+                        true,
+                    );
+                    return;
+                }
+                "lightning_beam_stop" => {
+                    effects.stop_entity_audio(
+                        world,
+                        mob.id(),
+                        "saintsdragons:raevyx_lightning_beaming",
+                    );
+                }
+                _ => {}
+            }
+            crate::audio::moving(world, mob, &original, volume, 1.0);
+            return;
+        }
+        let event = "minecraft:entity.lightning_bolt.impact";
         effects.play_entity_sound(world, mob.id(), event, SOUND_NEUTRAL, volume, 1.0);
     }
 }
 
-/// The released lightning source is attributed to the dragon. The host only supports
-/// unattributed typed damage, so use mobAttack for dragons and vanilla lightning otherwise.
-fn lightning(world: World<'_>, mob: Entity<'_>, id: i32, amount: f32) {
-    if let (Some(entities), Some(ai), Some(mobs)) = (ENTITIES.get(), MOB_AI.get(), MOBS.get()) {
-        entities.with_entity(world, id, |target| {
-            if !enemy(mob, target) || mobs.kind(target) == Some("saintsdragons:raevyx") {
-                return;
-            }
-            if mobs
-                .kind(target)
-                .is_some_and(|kind| kind.starts_with("saintsdragons:"))
-            {
-                ai.attack(world, mob, id, amount);
-            } else {
-                target.hurt("minecraft:lightning_bolt", amount);
-            }
-        });
+/// Chain and beam use mobAttack against dragons, custom lightning against other targets.
+/// Roar always uses the custom source.
+fn lightning(world: World<'_>, mob: Entity<'_>, id: i32, amount: f32, dragon_melee: bool) -> bool {
+    if let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) {
+        return entities
+            .with_entity(world, id, |target| {
+                if !enemy(world, mob, target) || mobs.kind(target) == Some("saintsdragons:raevyx") {
+                    return false;
+                }
+                let damage_type = if dragon_melee
+                    && mobs
+                        .kind(target)
+                        .is_some_and(|kind| kind.starts_with("saintsdragons:"))
+                {
+                    "minecraft:mob_attack"
+                } else {
+                    "saintsdragons:raevyx_lightning"
+                };
+                target
+                    .hurt_by(mob.id(), damage_type, amount)
+                    .unwrap_or(false)
+            })
+            .unwrap_or(false);
     }
+    false
 }
 
 /// RaevyxChainLightningAbility: nearest box, no revisits, falloff, isolated discharge.
@@ -321,12 +519,12 @@ fn chain(
             });
         let Some((id, next_at, _)) = next else {
             if index == 0 {
-                lightning(world, mob, start, amount);
-                spark(world, at, 10);
+                lightning(world, mob, start, amount, true);
+                arc(world, [at[0], at[1] + 0.35, at[2]], at);
             }
             break;
         };
-        lightning(world, mob, id, amount);
+        lightning(world, mob, id, amount, true);
         arc(world, at, next_at);
         hit.push(id);
         at = next_at;
@@ -337,7 +535,7 @@ fn chain(
 fn melee(world: World<'_>, mob: Entity<'_>, id: i32, amount: f32, push: [f64; 3]) {
     if let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) {
         entities.with_entity(world, id, |target| {
-            if enemy(mob, target)
+            if enemy(world, mob, target)
                 && ai.attack(
                     world,
                     mob,
@@ -356,24 +554,114 @@ fn melee(world: World<'_>, mob: Entity<'_>, id: i32, amount: f32, push: [f64; 3]
     }
 }
 
-fn clear_line(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> bool {
-    let steps = (distance(from, to) * 4.0).ceil().max(1.0) as i32;
-    (1..steps).all(|i| {
-        let p =
-            std::array::from_fn(|j| from[j] + (to[j] - from[j]) * f64::from(i) / f64::from(steps));
-        world
-            .collision_shape(flight::cell(p))
-            .is_some_and(|shape| shape.is_empty())
-    })
+/// Collider ray, ignoring fluids and other entities for line of sight.
+fn clear_line(world: World<'_>, mob: Entity<'_>, from: [f64; 3], to: [f64; 3]) -> bool {
+    world
+        .raycast(from, to, Some(mob.id()))
+        .is_some_and(|(block, _)| block.is_none())
+}
+
+fn damage_after_armor(damage: f32, armor: f32, toughness: f32) -> f32 {
+    let reduction = (armor - damage / (2.0 + toughness / 4.0))
+        .max(armor * 0.2)
+        .min(20.0);
+    damage * (1.0 - reduction / 25.0)
+}
+
+/// RaevyxHornGoreAbility.solveRawDamageForPostArmor.
+fn gore_raw(damage: f32, armor: f32, toughness: f32, penetration: f32) -> f32 {
+    let desired = damage_after_armor(damage, (armor - penetration).max(0.0), toughness);
+    let mut lo = 0.0;
+    let mut hi = (desired + 16.0).max(16.0);
+    for _ in 0..8 {
+        if damage_after_armor(hi, armor, toughness) >= desired {
+            break;
+        }
+        hi *= 2.0;
+    }
+    for _ in 0..20 {
+        let mid = (lo + hi) * 0.5;
+        if damage_after_armor(mid, armor, toughness) < desired {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    (lo + hi) * 0.5
+}
+
+/// RaevyxGroundRendAbility.rawDamageForDesiredPostArmor.
+fn rend_raw(desired: f32, armor: f32, toughness: f32) -> f32 {
+    let mut lo = desired;
+    let mut hi = desired.max(1.0);
+    for _ in 0..8 {
+        if damage_after_armor(hi, armor, toughness) >= desired {
+            break;
+        }
+        hi *= 2.0;
+    }
+    for _ in 0..14 {
+        let mid = (lo + hi) * 0.5;
+        if damage_after_armor(mid, armor, toughness) < desired {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    hi
+}
+
+fn armor_hit(
+    world: World<'_>,
+    mob: Entity<'_>,
+    id: i32,
+    raw: impl FnOnce(f32, f32) -> f32,
+    push: [f64; 3],
+) {
+    if let Some(entities) = ENTITIES.get() {
+        entities.with_entity(world, id, |target| {
+            if !enemy(world, mob, target) {
+                return;
+            }
+            let armor = target.attribute_value("minecraft:armor").unwrap_or(0.0) as f32;
+            let toughness = target
+                .attribute_value("minecraft:armor_toughness")
+                .unwrap_or(0.0) as f32;
+            target.hurt_by(
+                mob.id(),
+                "minecraft:mob_attack",
+                raw(armor.max(0.0), toughness),
+            );
+            if let Some(view) = target.view() {
+                target.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion: flight::add(view.motion, push),
+                    ..Default::default()
+                });
+            }
+        });
+    }
 }
 
 fn can_fight(mob: Entity<'_>) -> bool {
     !crate::eggs::is_juvenile(mob)
+        && State::load(mob).storm_age.is_none()
         && taming::order_name(mob) != "stay"
         && MOBS
             .get()
             .is_some_and(|mobs| mobs.passengers(mob).is_empty())
         && mob.vehicle().is_none()
+}
+
+fn hold_landed_recovery(mob: Entity<'_>, view: EntityView) {
+    if let Some(ai) = MOB_AI.get() {
+        ai.stop(mob);
+    }
+    mob.change(&EntityChange {
+        mask: SET_MOTION,
+        motion: [0.0, view.motion[1], 0.0],
+        ..Default::default()
+    });
 }
 
 pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -409,6 +697,12 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     {
         state.last_owner_hurt = Some(stamp);
         ai.set_target(world, mob, Some(id));
+    } else if let Some(id) = crate::senses::owner_attack(world, mob, valid) {
+        ai.set_target(world, mob, Some(id));
+    } else if let Some(threat) = crate::family::defend(world, mob) {
+        if let Some(id) = threat.filter(|id| valid(*id)) {
+            ai.set_target(world, mob, Some(id));
+        }
     } else if let Some((id, stamp)) = ai.last_hurt_by(mob)
         && state.last_hurt != Some(stamp)
         && valid(id)
@@ -421,7 +715,27 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 /// GroundCombatBehaviour melee order and AirCombatBehaviour's bite/ranged thresholds.
+#[cfg(test)]
 fn choose(state: &State, gap: f64, aerial: bool, beam_ok: bool, roll: u64) -> Option<Attack> {
+    choose_learned(
+        state,
+        gap,
+        aerial,
+        beam_ok,
+        roll,
+        learning::Expectation::default(),
+    )
+}
+
+#[cfg(test)]
+fn choose_learned(
+    state: &State,
+    gap: f64,
+    aerial: bool,
+    beam_ok: bool,
+    roll: u64,
+    expected: learning::Expectation,
+) -> Option<Attack> {
     if !aerial && (3.4..=8.5).contains(&gap) && state.ready(Attack::Rend) {
         return Some(Attack::Rend);
     }
@@ -432,12 +746,17 @@ fn choose(state: &State, gap: f64, aerial: bool, beam_ok: bool, roll: u64) -> Op
         return Some(Attack::Gore);
     }
     if beam_ok
-        && gap >= if aerial { 16.0 } else { 12.0 }
+        && gap
+            >= if aerial {
+                16.0 + expected.spacing()
+            } else {
+                12.0 + expected.spacing()
+            }
         && gap <= 54.4
         && state.energy >= 0.6
         && state.mobility >= 0.25
         && state.ready(Attack::Beam)
-        && roll < 65
+        && (roll as f64) < 65.0 * expected.weight()
     {
         return Some(Attack::Beam);
     }
@@ -451,6 +770,63 @@ fn choose(state: &State, gap: f64, aerial: bool, beam_ok: bool, roll: u64) -> Op
     if !aerial && (8.0..=26.0).contains(&gap) && state.mobility >= 0.62 && state.ready(Attack::Dash)
     {
         return Some(Attack::Dash);
+    }
+    None
+}
+
+fn choose_ground(
+    state: &mut State,
+    gap: f64,
+    beam_ok: bool,
+    expected: learning::Expectation,
+) -> Option<Attack> {
+    if (3.4..=8.5).contains(&gap) && state.ready(Attack::Rend) {
+        return Some(Attack::Rend);
+    }
+    if gap <= 18.0 && state.ready(Attack::Roar) && random(1000) < 45 {
+        return Some(Attack::Roar);
+    }
+    if beam_ok
+        && gap >= 12.0 + expected.spacing()
+        && gap <= 54.4
+        && state.energy >= 0.6
+        && state.mobility >= 0.25
+        && state.beam_lock == 0
+        && state.decision == 0
+        && state.ready(Attack::Beam)
+    {
+        state.decision = 10;
+        let chance = match state.ground_mode {
+            1 => 0.65,
+            0 => 0.45,
+            _ => 0.20,
+        } * if state.recent_damage > 0 { 0.8 } else { 1.0 };
+        if (random(1000) as f64) < chance * expected.weight() * 1000.0 {
+            state.beam_lock = 30;
+            return Some(Attack::Beam);
+        }
+    }
+    if (8.0..=26.0).contains(&gap)
+        && state.mobility >= 0.62
+        && state.mobility_lock == 0
+        && state.ready(Attack::Dash)
+    {
+        let chance = match state.ground_mode {
+            1 => 0.20,
+            0 => 0.14,
+            _ => 0.06,
+        } * if state.recent_damage > 0 { 0.75 } else { 1.0 };
+        if (random(1000) as f64) < chance * 1000.0 {
+            state.mobility_lock = 24;
+            state.beam_lock = state.beam_lock.max(12);
+            return Some(Attack::Dash);
+        }
+    }
+    if gap <= 3.0 && state.ready(Attack::Bite) {
+        return Some(Attack::Bite);
+    }
+    if gap <= 4.5 && state.ready(Attack::Gore) {
+        return Some(Attack::Gore);
     }
     None
 }
@@ -485,9 +861,30 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => can_fight(mob) && target.is_some(),
         goal_phase::STOP => {
+            air::reset(mob);
             let mut state = State::load(mob);
-            state.finish(!view.on_ground);
-            state.save(mob);
+            if state.rider.is_none() {
+                if state.active == Some(Attack::Beam) {
+                    sound(world, mob, "lightning_beam_stop", 1.0);
+                }
+                clear_beam_retreat(mob, &mut state);
+                learning::finish(mob, learning::Outcome::Cancelled);
+                state.finish(!view.on_ground);
+                if ai.target(mob).is_none() {
+                    state.ground_mode = 0;
+                    state.mode_ticks = 0;
+                    state.recent_damage = 0;
+                    state.mobility_lock = 0;
+                    state.beam_lock = 0;
+                    state.mobility = 1.0;
+                }
+                state.save(mob);
+            }
+            if !can_fight(mob) {
+                learning::clear(mob);
+            } else {
+                learning::observe(mob, None, !view.on_ground);
+            }
             ai.stop(mob);
             false
         }
@@ -496,22 +893,40 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 return false;
             };
             let mut state = State::load(mob);
+            let now = moddedmc_api::tick_count();
+            let wet = crate::swim_route::wet(world, view.position);
+            let occupied = MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty())
+                || mob.vehicle().is_some();
+            if state.update_landed_recovery(now, view.on_ground, wet, false, occupied, true) {
+                crate::roost::wake(mob, true, 60);
+            }
+            if state.landing_recovery_active(now) {
+                hold_landed_recovery(mob, view);
+                state.save(mob);
+                return false;
+            }
             let gap = gap(mob, world, id, view, target);
             let aerial = !view.on_ground;
             let delta = flight::offset(target.position, view.position);
             let dir = unit([delta[0], 0.0, delta[2]]);
-            if let Some(attack) = state.active {
-                ai.stop(mob);
-                tick_attack(world, mob, &mut state, attack, view, target, gap);
-                state.save(mob);
-                return false;
-            }
             let from = center(mob).unwrap_or(view.position);
-            let to = ENTITIES
-                .get()
-                .and_then(|e| e.with_entity(world, id, center).flatten())
-                .unwrap_or(target.position);
-            let visible = clear_line(world, from, to);
+            let observation = ENTITIES.get().and_then(|entities| {
+                entities
+                    .with_entity(world, id, |t| {
+                        let mobs = MOBS.get()?;
+                        Some(learning::Observation {
+                            uuid: mobs.uuid(t)?,
+                            anchor: t.vehicle(),
+                            center: center(t)?,
+                            health: mobs.health(t)?.0,
+                            hurt: mobs.last_hurt_by_mob(t),
+                        })
+                    })
+                    .flatten()
+            });
+            let to = observation.map_or(target.position, |o| o.center);
+            let visible = clear_line(world, mob, from, to);
+            let expected = learning::observe(mob, observation.filter(|_| visible), aerial);
             let beam_ok = visible
                 && MOBS
                     .get()
@@ -522,59 +937,103 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                             .flatten()
                     })
                     .is_some_and(|(hp, max)| hp > max * 0.25);
-            if state.decision <= 0 {
-                state.decision = 10;
-                if visible && let Some(attack) = choose(&state, gap, aerial, beam_ok, random(100)) {
-                    state.start(attack, id, dir);
-                    if attack == Attack::Roar {
-                        state.roar_targets = nearby(world, mob, view.position, 24.0)
-                            .into_iter()
-                            .filter(|(candidate, _, _)| {
-                                *candidate == id
-                                    || ENTITIES.get().is_some_and(|e| {
-                                        e.with_entity(world, *candidate, |t| {
-                                            ai.target(t) == Some(mob.id())
-                                        })
-                                        .unwrap_or(false)
-                                    })
-                            })
-                            .map(|(id, _, _)| id)
-                            .take(6)
-                            .collect();
-                        if !state.roar_targets.contains(&id) {
-                            state.roar_targets.push(id);
-                        }
-                        state.roar_cursor = 0;
-                        state.roar_next = 6;
-                    }
-                    sound(
-                        world,
-                        mob,
-                        match attack {
-                            Attack::Bite => "bite",
-                            Attack::Gore => "horngore",
-                            Attack::Rend => "ground_rend",
-                            Attack::Beam => "lightning_beam_start",
-                            Attack::Roar => "roar",
-                            Attack::Dash => "dash",
-                        },
-                        1.3,
-                    );
-                    ai.stop(mob);
-                    turn(mob, dir, None);
+            let air_control = air::tick(
+                world, mob, view, id, target, to, visible, beam_ok, expected, &state,
+            );
+            if matches!(air_control, air::Control::Flying(_)) && !view.on_ground && !wet {
+                state.ai_airborne_tick = Some(now);
+            }
+            if let Some(attack) = state.active {
+                if attack == Attack::Beam && state.target != id {
+                    clear_beam_retreat(mob, &mut state);
+                    learning::finish(mob, learning::Outcome::Cancelled);
+                    state.finish(aerial);
                     state.save(mob);
                     return false;
                 }
+                ai.stop(mob);
+                tick_attack(world, mob, &mut state, attack, view, target, gap);
+                state.save(mob);
+                return false;
+            }
+            let choice = match air_control {
+                air::Control::Flying(choice) => choice,
+                air::Control::Ground if visible => {
+                    state.update_ground_mode(gap, ai.last_hurt_by(mob).map(|(_, stamp)| stamp));
+                    choose_ground(&mut state, gap, beam_ok, expected)
+                }
+                air::Control::Ground => None,
+            };
+            if let Some(attack) = choice {
+                state.start(attack, id, dir);
+                if attack == Attack::Beam {
+                    let flight = matches!(air_control, air::Control::Flying(_));
+                    learning::begin(mob, view.position, flight);
+                    state.beam_aerial = flight;
+                    state.direction = if flight {
+                        unit(flight::offset(to, from))
+                    } else {
+                        aim(view)
+                    };
+                }
+                if attack == Attack::Roar {
+                    state.roar_targets = nearby(world, mob, view.position, 24.0)
+                        .into_iter()
+                        .filter(|(candidate, _, _)| {
+                            *candidate == id
+                                || ENTITIES.get().is_some_and(|e| {
+                                    e.with_entity(world, *candidate, |t| {
+                                        ai.target(t) == Some(mob.id())
+                                    })
+                                    .unwrap_or(false)
+                                })
+                        })
+                        .map(|(id, _, _)| id)
+                        .take(6)
+                        .collect();
+                    if !state.roar_targets.contains(&id) {
+                        state.roar_targets.push(id);
+                    }
+                    state.roar_cursor = 0;
+                    state.roar_next = 6;
+                }
+                sound(
+                    world,
+                    mob,
+                    match attack {
+                        Attack::Bite => "bite",
+                        Attack::Gore => "horngore",
+                        Attack::Rend => "ground_rend",
+                        Attack::Beam => "lightning_beam_start",
+                        Attack::Roar => "roar",
+                        Attack::Dash => "dash",
+                    },
+                    1.3,
+                );
+                ai.stop(mob);
+                if matches!(air_control, air::Control::Ground) {
+                    turn(mob, dir, None);
+                }
+                state.save(mob);
+                return false;
             }
             ai.look_at(mob, to);
-            if aerial {
-                // shortcut: direct chase, rather than the Java orbit/commit/breakaway flight planner.
-                let motion = unit(delta).map(|x| x * 0.55);
-                turn(mob, dir, Some(motion));
-                mob.reset_fall_distance();
-            } else if gap > 4.5 || !visible {
+            if matches!(air_control, air::Control::Flying(_)) {
+                state.save(mob);
+                return false;
+            }
+            let target_width = ENTITIES
+                .get()
+                .and_then(|e| e.with_entity(world, id, |t| t.body()).flatten())
+                .map_or(0.6, |b| b.max[0] - b.min[0]);
+            let own_width = mob.body().map_or(2.5, |b| b.max[0] - b.min[0]);
+            let (anchor, anchor_width) =
+                crate::swim_route::ground_anchor(world, id, target.position, target_width);
+            let movement_gap =
+                (distance(view.position, anchor) - (own_width + anchor_width) * 0.5).max(0.0);
+            if movement_gap > 4.5 || !visible {
                 if !ai.navigating(mob) || moddedmc_api::tick_count().is_multiple_of(5) {
-                    ai.walk_to(mob, target.position, 1.45);
+                    ai.walk_to(mob, anchor, 1.45);
                 }
             } else {
                 ai.stop(mob);
@@ -598,36 +1057,86 @@ fn tick_attack(
 ) {
     state.age += 1;
     let age = state.age;
+    if attack == Attack::Roar
+        && let Some(effects) = EFFECTS.get()
+    {
+        effects.screen_shake(world, mob.id(), 25.0, 1.0, 0, 0.34);
+    }
     let id = state.target;
     let dir = state.direction;
+    if attack == Attack::Rend {
+        crate::particles::rend(world, mob, view, age, dir);
+    }
     match attack {
         Attack::Bite if age == 3 => {
+            debug_melee_box(world, mob, view, 6.0, 3.75, 3.4, 0x33D1FF);
             if target_view(world, mob, id).is_some() {
-                melee(world, mob, id, 15.0, [0.0; 3]);
-                chain(world, mob, id, 10.0, 8.0, 5, 0.75);
+                melee(
+                    world,
+                    mob,
+                    id,
+                    crate::dragon_config::damage("raevyx", "bite", 15.0)
+                        * state.damage_multiplier(),
+                    [0.0; 3],
+                );
+                chain(
+                    world,
+                    mob,
+                    id,
+                    10.0 * state.damage_multiplier(),
+                    8.0,
+                    5,
+                    0.75,
+                );
             }
         }
         Attack::Gore if age == 3 => {
-            // shortcut: raw damage until target armor and toughness can be read.
-            melee(world, mob, id, 15.0, [dir[0] * 1.4, 0.35, dir[2] * 1.4]);
+            debug_melee_box(world, mob, view, 4.0, 4.0, 4.0, 0xFFCC33);
+            let mult = state.damage_multiplier();
+            let damage = crate::dragon_config::damage("raevyx", "horn_gore", 15.0)
+                * mult
+                * crate::hunger::melee_multiplier(mob);
+            armor_hit(
+                world,
+                mob,
+                id,
+                |armor, toughness| gore_raw(damage, armor, toughness, 2.0 * mult),
+                [
+                    dir[0] * 1.4 * f64::from(mult),
+                    0.35 * f64::from(mult),
+                    dir[2] * 1.4 * f64::from(mult),
+                ],
+            );
+        }
+        Attack::Rend if state.rider.is_some() && age < 20 => {
+            turn(mob, dir, Some([0.0, view.motion[1], 0.0]));
         }
         Attack::Rend if (20..55).contains(&age) => {
-            if !view.on_ground {
+            if !view.on_ground
+                || matches!(
+                    world.fluid_id(flight::cell(view.position)).as_deref(),
+                    Some("minecraft:water" | "minecraft:flowing_water")
+                )
+            {
+                if state.rider.is_some() {
+                    state.rider_cooldowns[Attack::Rend.index()] = 32;
+                }
                 state.finish(true);
                 return;
             }
-            if gap > 6.0 && age < 50 {
+            if state.rider.is_none() && gap > 6.0 && age < 50 {
                 let d = flight::offset(target.position, view.position);
                 state.direction = unit([d[0], 0.0, d[2]]);
             }
             let dir = state.direction;
-            let speed = 0.9 + (0.1125 - 0.9) * ((age - 25) as f64 / 30.0).clamp(0.0, 1.0);
+            let base = if state.rider.is_some() { 2.0 } else { 0.9 };
+            let speed = base * (1.0 - 0.875 * ((age - 25) as f64 / 30.0).clamp(0.0, 1.0));
             turn(
                 mob,
                 dir,
                 Some([dir[0] * speed, view.motion[1], dir[2] * speed]),
             );
-            if age < 50 {
+            if age < 50 || state.rider.is_some() {
                 let at = flight::add(view.position, [dir[0] * 2.0, 1.0, dir[2] * 2.0]);
                 for (hit, _, _) in nearby(world, mob, at, 3.0) {
                     if let Some(index) = state.hit_ids.iter().position(|&old| old == hit) {
@@ -639,11 +1148,39 @@ fn tick_attack(
                         state.hit_ids.push(hit);
                         state.hit_ticks.push(age);
                     }
-                    melee(world, mob, hit, 5.0, [dir[0] * 0.55, 0.0, dir[2] * 0.55]);
+                    armor_hit(
+                        world,
+                        mob,
+                        hit,
+                        |armor, toughness| {
+                            rend_raw(5.0 * state.damage_multiplier(), armor, toughness)
+                        },
+                        [dir[0] * 0.55, 0.0, dir[2] * 0.55],
+                    );
                 }
                 if age <= 40 {
                     spark(world, at, 5);
                 }
+            }
+        }
+        Attack::Rend if state.rider.is_some() && age >= 55 => {
+            turn(mob, dir, Some([0.0, view.motion[1], 0.0]));
+        }
+        Attack::Beam if state.rider.is_some() => {
+            if age >= 20 {
+                state.energy = (state.energy
+                    - crate::dragon_config::extra("raevyx", "beam_drain_per_tick", 0.014).max(0.0)
+                        as f32)
+                    .max(0.0);
+                if state.energy <= 0.0 {
+                    state.depleted = true;
+                    stop_rider_beam(world, mob, state);
+                    return;
+                }
+                if age == 20 {
+                    sound(world, mob, "lightning_beaming", 1.3);
+                }
+                rider_beam(world, mob, view, state);
             }
         }
         Attack::Beam => {
@@ -657,31 +1194,172 @@ fn tick_attack(
                 })
                 .flatten()
             else {
+                clear_beam_retreat(mob, state);
+                learning::finish(mob, learning::Outcome::Cancelled);
                 state.finish(!view.on_ground);
                 return;
             };
-            let from = center(mob).unwrap_or(view.position);
+            let from = beam_fallback(view);
+            let aerial = !view.on_ground;
+            let horizontal_gap = (target.position[0] - view.position[0])
+                .hypot(target.position[2] - view.position[2])
+                - (mob.body().map_or(2.5, |b| b.max[0] - b.min[0])
+                    + entities
+                        .with_entity(world, id, |t| t.body())
+                        .flatten()
+                        .map_or(0.6, |b| b.max[0] - b.min[0]))
+                    * 0.5;
+            let wet = world
+                .fluid_id(flight::cell(view.position))
+                .as_deref()
+                .is_some_and(|fluid| fluid != "minecraft:empty");
             if hp <= max * 0.25
-                || gap <= 4.5
-                || distance(from, to) > 64.0
-                || !clear_line(world, from, to)
+                || (!state.beam_aerial && (aerial || wet || gap <= 4.5 || horizontal_gap <= 1.0))
             {
+                let outcome = if hp <= max * 0.25 {
+                    learning::Outcome::ResponseOnly
+                } else if state.beam_firing >= 8 {
+                    learning::Outcome::Completed
+                } else {
+                    learning::Outcome::ResponseOnly
+                };
+                learning::finish(mob, outcome);
+                clear_beam_retreat(mob, state);
                 state.finish(!view.on_ground);
                 sound(world, mob, "lightning_beam_stop", 1.0);
                 return;
             }
+            let visible = clear_line(world, mob, from, to);
+            if state.beam_retreat > 0 {
+                if state.beam_retreat > 2 {
+                    let back =
+                        unit([-state.direction[0], 0.0, -state.direction[2]]).map(|v| v * 0.6);
+                    if !retreat_clear(world, mob, back, 1) {
+                        clear_beam_retreat(mob, state);
+                        learning::finish(mob, learning::Outcome::Blocked);
+                        state.finish(aerial);
+                        sound(world, mob, "lightning_beam_stop", 1.0);
+                        return;
+                    }
+                    turn(mob, state.direction, Some(back));
+                } else {
+                    turn(mob, state.direction, Some([0.0, view.motion[1], 0.0]));
+                }
+                state.beam_retreat -= 1;
+            } else {
+                if visible && let Some(prediction) = learning::predict(mob, 0.0, 2.0) {
+                    state.direction =
+                        turn_aim(state.direction, unit(flight::offset(prediction, from)));
+                }
+                turn(mob, state.direction, None);
+                if !state.beam_aerial && age >= 32 && gap <= 8.0 {
+                    let horizontal = unit([state.direction[0], 0.0, state.direction[2]]);
+                    let toward = unit([
+                        target.position[0] - view.position[0],
+                        0.0,
+                        target.position[2] - view.position[2],
+                    ]);
+                    let back = horizontal.map(|v| -0.6 * v);
+                    let blocked = !retreat_clear(world, mob, back, 10);
+                    if state.beam_retreat_used || dot(horizontal, toward) < 0.5 || blocked {
+                        learning::finish(
+                            mob,
+                            if blocked {
+                                learning::Outcome::Blocked
+                            } else if state.beam_firing >= 8 {
+                                learning::Outcome::Completed
+                            } else {
+                                learning::Outcome::ResponseOnly
+                            },
+                        );
+                        state.finish(aerial);
+                        sound(world, mob, "lightning_beam_stop", 1.0);
+                        return;
+                    }
+                    state.beam_retreat_used = true;
+                    state.beam_retreat = 11;
+                    turn(mob, state.direction, Some(back));
+                }
+            }
+            let endpoint = flight::add(from, state.direction.map(|v| v * RANGE));
+            let aligned = visible
+                && distance(from, to) <= RANGE
+                && entities
+                    .with_entity(world, id, |t| {
+                        t.body().is_some_and(|b| {
+                            segment_hits(
+                                from,
+                                endpoint,
+                                b.min.map(|v| v - 0.55),
+                                b.max.map(|v| v + 0.55),
+                            )
+                        })
+                    })
+                    .unwrap_or(false);
+            let blocked = !visible || distance(from, to) > RANGE;
+            if state.beam_retreat == 0 && !shot_grace(state, aligned, blocked, aerial) {
+                let outcome = if !visible {
+                    learning::Outcome::Blocked
+                } else if state.beam_firing >= 8 {
+                    learning::Outcome::Completed
+                } else {
+                    learning::Outcome::ResponseOnly
+                };
+                learning::finish(mob, outcome);
+                state.finish(aerial);
+                sound(world, mob, "lightning_beam_stop", 1.0);
+                return;
+            }
             if age >= 20 {
-                state.energy = (state.energy - 0.014).max(0.0);
+                state.energy = (state.energy
+                    - crate::dragon_config::extra("raevyx", "beam_drain_per_tick", 0.014).max(0.0)
+                        as f32)
+                    .max(0.0);
                 if state.energy <= 0.0 {
+                    clear_beam_retreat(mob, state);
+                    learning::finish(mob, learning::Outcome::Cancelled);
                     state.finish(!view.on_ground);
                     return;
                 }
                 if age == 20 {
+                    learning::release(mob);
                     sound(world, mob, "lightning_beaming", 1.3);
                 }
-                lightning(world, mob, id, 35.0_f32.min((hp - max * 0.25).max(0.0)));
+                state.beam_firing += 1;
+                let impact = clipped_beam(world, mob, from, state.direction);
+                beam_wires(world, mob, from, impact, 0.75);
+                if aligned
+                    && entities
+                        .with_entity(world, id, |t| {
+                            t.body().is_some_and(|b| {
+                                segment_hits(
+                                    from,
+                                    impact,
+                                    b.min.map(|v| v - 0.55),
+                                    b.max.map(|v| v + 0.55),
+                                )
+                            })
+                        })
+                        .unwrap_or(false)
+                {
+                    let hit = lightning(
+                        world,
+                        mob,
+                        id,
+                        (crate::dragon_config::damage("raevyx", "lightning_beam", 35.0)
+                            * state.damage_multiplier())
+                        .min((hp - max * 0.25).max(0.0)),
+                        true,
+                    );
+                    if let Some(uuid) = entities
+                        .with_entity(world, id, |t| MOBS.get()?.uuid(t))
+                        .flatten()
+                    {
+                        learning::contact(mob, uuid, hit);
+                    }
+                }
                 if age % 3 == 0 {
-                    arc(world, from, to);
+                    crate::vfx::beam(world, mob, from, impact);
                 }
             }
         }
@@ -694,7 +1372,7 @@ fn tick_attack(
                     if target_view(world, mob, id).is_none() {
                         continue;
                     }
-                    lightning(world, mob, id, 5.0);
+                    lightning(world, mob, id, 5.0, false);
                     entities.with_entity(world, id, |t| {
                         t.add_effect("minecraft:slowness", 30, 5, false, true);
                         t.add_effect("minecraft:weakness", 30, 0, false, true);
@@ -710,6 +1388,16 @@ fn tick_attack(
         }
         Attack::Dash => {
             let speed = 30.0 / 27.0;
+            if age % 4 == 0 {
+                crate::vfx::burst(
+                    world,
+                    view.position,
+                    1.5,
+                    "shared/lightning/slash_line/slash_line",
+                    14,
+                    false,
+                );
+            }
             turn(
                 mob,
                 dir,
@@ -727,8 +1415,23 @@ fn tick_attack(
     if age >= attack.duration(state.burst) {
         if attack == Attack::Beam {
             sound(world, mob, "lightning_beam_stop", 1.0);
+            if state.rider.is_none() {
+                clear_beam_retreat(mob, state);
+                learning::finish(mob, learning::Outcome::Completed);
+            }
         }
-        state.finish(!view.on_ground);
+        if state.rider.is_some() {
+            state.rider_cooldowns[attack.index()] = match attack {
+                Attack::Rend => 32,
+                Attack::Roar => 30,
+                _ => 0,
+            };
+            state.active = None;
+            state.hit_ids.clear();
+            state.hit_ticks.clear();
+        } else {
+            state.finish(!view.on_ground);
+        }
     }
 }
 
@@ -745,42 +1448,733 @@ fn impact_stats(speed: f64) -> (f64, f32, f64, f64) {
 
 fn impact(world: World<'_>, mob: Entity<'_>, at: [f64; 3], speed: f64) {
     let (power, damage, radius, knockback) = impact_stats(speed);
-    let targets = nearby(world, mob, at, radius);
-    for &(id, pos, _) in &targets {
-        let d = flight::offset(pos, at);
-        let outward = unit([d[0], 0.0, d[2]]);
-        melee(
+    if let Some(effects) = EFFECTS.get() {
+        effects.screen_shake(
             world,
-            mob,
-            id,
-            damage,
-            [
-                outward[0] * knockback,
-                0.3 + power * 0.35,
-                outward[2] * knockback,
-            ],
+            mob.id(),
+            25.0,
+            (0.7 + 0.5 * power) as f32,
+            10 + (power * 6.0).floor() as u32,
+            0.34,
         );
     }
-    if let Some(&(id, _, _)) = targets.first() {
+    let (Some(entities), Some(body)) = (ENTITIES.get(), mob.body()) else {
+        return;
+    };
+    let at = [at[0], body.min[1], at[2]];
+    crate::particles::dive_impact(world, at, power);
+    let inflate = [radius, (radius * 0.6).max(3.0), radius];
+    let min = std::array::from_fn(|i| body.min[i] - inflate[i]);
+    let max = std::array::from_fn(|i| body.max[i] + inflate[i]);
+    let mut closest: Option<(i32, f64)> = None;
+    for id in entities.entities_in(world, min, max, mob.id()) {
+        let found = entities
+            .with_entity(world, id, |target| {
+                if !enemy(world, mob, target) {
+                    return None;
+                }
+                let b = target.body()?;
+                let v = target.view()?;
+                let gap = [0, 2].map(|i| (b.min[i] - at[i]).max(at[i] - b.max[i]).max(0.0));
+                if gap[0] * gap[0] + gap[1] * gap[1] > radius * radius {
+                    return None;
+                }
+                let d = flight::offset(v.position, at);
+                let outward = unit([d[0], 0.0, d[2]]);
+                target.hurt_by(mob.id(), "minecraft:mob_attack", damage);
+                target.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion: flight::add(
+                        v.motion,
+                        [
+                            outward[0] * knockback,
+                            0.3 + power * 0.35,
+                            outward[2] * knockback,
+                        ],
+                    ),
+                    ..Default::default()
+                });
+                Some(flight::length_squared(d))
+            })
+            .flatten();
+        if let Some(d) = found
+            && closest.is_none_or(|(_, old)| d < old)
+        {
+            closest = Some((id, d));
+        }
+    }
+    if let Some((id, _)) = closest {
         chain(world, mob, id, (7.0 + 8.0 * power) as f32, 12.0, 4, 0.8);
     }
     spark(world, at, 35);
     sound(world, mob, "dive_impact", 2.0);
 }
 
-/// Tick energy and cooldowns even outside the combat goal. Rider diving is inferred from
-/// the stock client's downward movement; custom dive input is not exposed by the host.
-pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'static str> {
+/// The release uses an inflated target box clipped against the rider's beam segment.
+fn debug_melee_box(world: World<'_>, mob: Entity<'_>, view: EntityView, range: f64, horizontal: f64, vertical: f64, color: u32) {
+    let Some(body) = mob.body() else { return };
+    let width = body.max[0] - body.min[0];
+    let height = body.max[1] - body.min[1];
+    let yaw = f64::from(view.body_yaw).to_radians();
+    let direction = [-yaw.sin(), 0.0, yaw.cos()];
+    let mut origin: [f64; 3] = std::array::from_fn(|i| view.position[i] + direction[i] * (width * 0.35 + 2.0));
+    origin[1] += height * 0.52;
+    let end: [f64; 3] = std::array::from_fn(|i| origin[i] + direction[i] * range);
+    let inflation = [horizontal, vertical, horizontal];
+    let min = std::array::from_fn(|i| origin[i].min(end[i]) - inflation[i]);
+    let max = std::array::from_fn(|i| origin[i].max(end[i]) + inflation[i]);
+    crate::debug::ability_box(world, mob, min, max, color);
+}
+
+fn segment_hits(from: [f64; 3], to: [f64; 3], min: [f64; 3], max: [f64; 3]) -> bool {
+    let mut lo: f64 = 0.0;
+    let mut hi: f64 = 1.0;
+    for i in 0..3 {
+        let d = to[i] - from[i];
+        if d.abs() < 1e-9 {
+            if from[i] < min[i] || from[i] > max[i] {
+                return false;
+            }
+        } else {
+            let a = (min[i] - from[i]) / d;
+            let b = (max[i] - from[i]) / d;
+            lo = lo.max(a.min(b));
+            hi = hi.min(a.max(b));
+            if lo > hi {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// DragonUtilities.applyLightningBeamImpact: sample every half block, then test
+/// the entire beam against each unique inflated block box.
+fn beam_wires(world: World<'_>, mob: Entity<'_>, start: [f64; 3], end: [f64; 3], radius: f64) {
+    let Some(mobs) = MOBS.get() else { return };
+    let delta = std::array::from_fn::<_, 3, _>(|i| end[i] - start[i]);
+    let length = delta.iter().map(|x| x * x).sum::<f64>().sqrt();
+    if length < 0.0001 {
+        mobs.power_beam_wires(world, mob, &[]);
+        return;
+    }
+    let radius = radius.max(0.5);
+    let range = radius.ceil() as i32;
+    let samples = (length / 0.5).ceil() as u32;
+    let mut visited = std::collections::HashSet::new();
+    let mut hits = Vec::new();
+    for sample in 0..=samples {
+        let center = flight::cell(std::array::from_fn(|i| {
+            start[i] + delta[i] * f64::from(sample) / f64::from(samples)
+        }));
+        for x in -range..=range {
+            for y in -range..=range {
+                for z in -range..=range {
+                    let pos = moddedmc_api::Pos {
+                        x: center.x + x,
+                        y: center.y + y,
+                        z: center.z + z,
+                    };
+                    if !visited.insert((pos.x, pos.y, pos.z)) {
+                        continue;
+                    }
+                    let min = [pos.x, pos.y, pos.z].map(|v| f64::from(v) - radius);
+                    let max = min.map(|v| v + 1.0 + 2.0 * radius);
+                    if segment_hits(start, end, min, max) {
+                        hits.push(pos);
+                    }
+                }
+            }
+        }
+    }
+    world.lightning_interact(&hits);
+    mobs.power_beam_wires(world, mob, &hits);
+}
+
+fn aim(view: EntityView) -> [f64; 3] {
+    let yaw = f64::from(view.yaw).to_radians();
+    let pitch = f64::from(view.pitch).to_radians();
+    [
+        -yaw.sin() * pitch.cos(),
+        -pitch.sin(),
+        yaw.cos() * pitch.cos(),
+    ]
+}
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a.into_iter().zip(b).map(|(a, b)| a * b).sum()
+}
+
+fn clear_beam_retreat(mob: Entity<'_>, state: &mut State) {
+    if state.beam_retreat > 0 {
+        if let Some(view) = mob.view() {
+            turn(mob, state.direction, Some([0.0, view.motion[1], 0.0]));
+        }
+        state.beam_retreat = 0;
+    }
+}
+
+/// DragonCombatAim.BEAM turns at most nine degrees per tick.
+fn turn_aim(current: [f64; 3], wanted: [f64; 3]) -> [f64; 3] {
+    let angle = dot(current, wanted).clamp(-1.0, 1.0).acos();
+    let step = 9.0f64.to_radians();
+    if angle <= step {
+        return wanted;
+    }
+    let perpendicular = flight::offset(wanted, current.map(|v| v * angle.cos()));
+    let tangent = if flight::length_squared(perpendicular) < 1e-12 {
+        if current[1].abs() > 0.9 {
+            unit([0.0, current[2], -current[1]])
+        } else {
+            unit([current[2], 0.0, -current[0]])
+        }
+    } else {
+        unit(perpendicular)
+    };
+    unit(flight::add(
+        current.map(|v| v * step.cos()),
+        tangent.map(|v| v * step.sin()),
+    ))
+}
+
+/// DragonCombatAim.ShotGrace: consecutive alignment/obstruction and combined loss.
+fn shot_grace(state: &mut State, aligned: bool, blocked: bool, aerial: bool) -> bool {
+    let alignment = if aerial { 20 } else { 10 };
+    state.beam_lost = if aligned { 0 } else { state.beam_lost + 1 };
+    state.beam_aligning = if !aligned && !blocked {
+        state.beam_aligning + 1
+    } else {
+        0
+    };
+    state.beam_blocked = if blocked { state.beam_blocked + 1 } else { 0 };
+    state.beam_aligning < alignment && state.beam_blocked < 10 && state.beam_lost < alignment + 10
+}
+
+/// Raevyx.canRetreatWithAiBeam: test the body and all four feet for the entire retreat.
+fn retreat_clear(world: World<'_>, mob: Entity<'_>, step: [f64; 3], ticks: i32) -> bool {
+    let Some(body) = mob.body() else { return false };
+    (1..=ticks * 2).all(|n| {
+        let shift = step.map(|v| v * f64::from(n) * 0.5);
+        if !mob.can_move_by(shift) {
+            return false;
+        }
+        [body.min[0] + 0.2, body.max[0] - 0.2].into_iter().all(|x| {
+            [body.min[2] + 0.2, body.max[2] - 0.2].into_iter().all(|z| {
+                let foot = [x + shift[0], body.min[1] - 0.15, z + shift[2]];
+                let cell = flight::cell(foot);
+                let local = foot.map(|v| v - v.floor());
+                world
+                    .fluid_id(cell)
+                    .is_some_and(|id| id == "minecraft:empty")
+                    && world.collision_shape(cell).is_some_and(|boxes| {
+                        boxes.iter().any(|b| {
+                            local[0] >= b.min[0]
+                                && local[0] <= b.max[0]
+                                && local[2] >= b.min[2]
+                                && local[2] <= b.max[2]
+                                && b.max[1] >= local[1] - 0.15
+                        })
+                    })
+            })
+        })
+    })
+}
+
+fn clipped_beam(world: World<'_>, mob: Entity<'_>, from: [f64; 3], dir: [f64; 3]) -> [f64; 3] {
+    let endpoint = |len: f64| std::array::from_fn(|i| from[i] + dir[i] * len);
+    let mut lo = 0.0;
+    let mut hi = RANGE;
+    if clear_line(world, mob, from, endpoint(hi)) {
+        return endpoint(hi);
+    }
+    for _ in 0..12 {
+        let mid = (lo + hi) * 0.5;
+        if clear_line(world, mob, from, endpoint(mid)) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    endpoint(lo)
+}
+
+/// Raevyx.computeBeamStartFallback: the actual current head rotation, not target aim.
+fn beam_fallback(view: EntityView) -> [f64; 3] {
+    let yaw = f64::from(view.head_yaw).to_radians();
+    let pitch = f64::from(view.pitch).to_radians();
+    let (sin, cos) = pitch.sin_cos();
+    let (u, f, r) = (47.26875 / 16.0, 98.75 / 16.0, -0.5 / 16.0);
+    let up = u * cos - f * sin;
+    let forward = u * sin + f * cos;
+    flight::add(
+        view.position,
+        [
+            r * yaw.cos() - forward * yaw.sin(),
+            up,
+            r * yaw.sin() + forward * yaw.cos(),
+        ],
+    )
+}
+
+fn rider_beam(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &State) {
+    let Some(entities) = ENTITIES.get() else {
+        return;
+    };
+    let dir = state.direction;
+    let fallback = beam_fallback(view);
+    let from = taming::owner(mob)
+        .and_then(|owner| MOBS.get()?.rig_bone_position(mob, "beamBone", Some(&owner)))
+        .filter(|point| distance(*point, fallback) <= 3.0)
+        .unwrap_or(fallback);
+    let to = clipped_beam(world, mob, from, dir);
+    let radius = 1.2;
+    beam_wires(world, mob, from, to, radius);
+    let min = std::array::from_fn(|i| from[i].min(to[i]) - radius);
+    let max = std::array::from_fn(|i| from[i].max(to[i]) + radius);
+    for id in entities.entities_in(world, min, max, mob.id()) {
+        entities.with_entity(world, id, |target| {
+            if !enemy(world, mob, target)
+                || MOBS.get().and_then(|m| m.kind(target)) == Some("saintsdragons:raevyx")
+            {
+                return;
+            }
+            let Some(body) = target.body() else {
+                return;
+            };
+            if segment_hits(
+                from,
+                to,
+                body.min.map(|x| x - radius),
+                body.max.map(|x| x + radius),
+            ) {
+                let damage_type = if MOBS
+                    .get()
+                    .and_then(|m| m.kind(target))
+                    .is_some_and(|kind| kind.starts_with("saintsdragons:"))
+                {
+                    "minecraft:mob_attack"
+                } else {
+                    "saintsdragons:raevyx_lightning"
+                };
+                target.hurt_by(
+                    mob.id(),
+                    damage_type,
+                    crate::dragon_config::damage("raevyx", "lightning_beam", 35.0)
+                        * state.damage_multiplier(),
+                );
+            }
+        });
+    }
+    if state.age % 3 == 0 {
+        crate::vfx::beam(world, mob, from, to);
+    }
+}
+
+fn stop_rider_beam(world: World<'_>, mob: Entity<'_>, state: &mut State) {
+    if state.active == Some(Attack::Beam) {
+        state.active = None;
+        sound(world, mob, "lightning_beam_stop", 1.0);
+    }
+}
+
+fn rider_ready(state: &State) -> bool {
+    state.active.is_none() && state.storm_age.is_none() && state.flex_ticks == 0
+}
+
+fn rider_start(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    state: &mut State,
+    attack: Attack,
+) {
+    if !rider_ready(state)
+        || state.rider_cooldowns[attack.index()] > 0
+        || (attack == Attack::Rend
+            && (!view.on_ground
+                || matches!(
+                    world.fluid_id(flight::cell(view.position)).as_deref(),
+                    Some("minecraft:water" | "minecraft:flowing_water")
+                )))
+    {
+        return;
+    }
+    if attack == Attack::Beam && (state.depleted || state.energy <= 0.0) {
+        return;
+    }
+    let yaw = f64::from(view.yaw).to_radians();
+    state.start(attack, 0, [-yaw.sin(), 0.0, yaw.cos()]);
+    if attack == Attack::Beam {
+        state.burst = 400;
+    }
+    if attack == Attack::Roar {
+        let recent_attacker = MOB_AI
+            .get()
+            .and_then(|ai| ai.last_hurt_by(mob))
+            .map(|(id, _)| id);
+        let rider_attacker = state
+            .rider
+            .and_then(|id| {
+                ENTITIES
+                    .get()?
+                    .with_entity(world, id, |r| MOB_AI.get()?.last_hurt_by(r))
+                    .flatten()
+            })
+            .map(|(id, _)| id);
+        let current_target = MOB_AI.get().and_then(|ai| ai.target(mob));
+        state.roar_targets = nearby(world, mob, view.position, 24.0)
+            .into_iter()
+            .filter(|(id, _, _)| {
+                if [recent_attacker, rider_attacker, current_target].contains(&Some(*id)) {
+                    return true;
+                }
+                ENTITIES.get().is_some_and(|e| {
+                    e.with_entity(world, *id, |target| {
+                        MOB_AI
+                            .get()
+                            .and_then(|ai| ai.target(target))
+                            .is_some_and(|id| id == mob.id() || Some(id) == state.rider)
+                    })
+                    .unwrap_or(false)
+                })
+            })
+            .map(|(id, _, _)| id)
+            .take(6)
+            .collect();
+        state.roar_next = 6;
+        state.roar_cursor = 0;
+    }
+    sound(
+        world,
+        mob,
+        match attack {
+            Attack::Beam => "lightning_beam_start",
+            Attack::Roar => "roar",
+            Attack::Rend => "ground_rend",
+            _ => return,
+        },
+        1.3,
+    );
+}
+
+/// Raevyx.getSecondaryRiderDualAbility: six ticks selects rend, a shorter press selects storm.
+fn secondary_is_hold(start: u64, now: u64) -> bool {
+    now.saturating_sub(start) >= 6
+}
+
+pub fn rider_action(
+    world: World<'_>,
+    mob: Entity<'_>,
+    player: Entity<'_>,
+    action: &str,
+    phase: u8,
+) {
+    use moddedmc_api::player_actions::{ACTION_HELD, ACTION_PRESSED, ACTION_RELEASED};
+    if !taming::is_owner(mob, player)
+        || crate::eggs::is_juvenile(mob)
+        || !MOBS
+            .get()
+            .is_some_and(|m| m.passengers(mob).first() == Some(&player.id()))
+    {
+        return;
+    }
+    let Some(view) = mob.view() else {
+        return;
+    };
+    let Some(look) = player.view() else {
+        return;
+    };
     let mut state = State::load(mob);
+    let now = moddedmc_api::tick_count();
+    if state.rider != Some(player.id()) {
+        stop_rider_beam(world, mob, &mut state);
+        state.active = None;
+        state.rider = Some(player.id());
+        state.secondary_since = None;
+        state.secondary_triggered = false;
+        state.ascend = false;
+        state.descend = false;
+        state.accelerate = false;
+    }
+    match action {
+        "saintsdragons:ability_tertiary" => match phase {
+            ACTION_PRESSED => {
+                rider_start(world, mob, view, &mut state, Attack::Beam);
+                if state.active == Some(Attack::Beam) {
+                    state.beam_seen = now;
+                    state.direction = aim(look);
+                }
+            }
+            ACTION_HELD => state.beam_seen = now,
+            ACTION_RELEASED => stop_rider_beam(world, mob, &mut state),
+            _ => {}
+        },
+        "saintsdragons:ability_primary" if phase == ACTION_PRESSED => {
+            rider_start(world, mob, view, &mut state, Attack::Roar)
+        }
+        "saintsdragons:ability_secondary" => match phase {
+            ACTION_PRESSED => {
+                state.secondary_since = rider_ready(&state).then_some(now);
+                state.secondary_triggered = false;
+                state.secondary_seen = now;
+            }
+            ACTION_HELD => state.secondary_seen = now,
+            ACTION_RELEASED => {
+                if let Some(start) = state.secondary_since.take()
+                    && !state.secondary_triggered
+                {
+                    if secondary_is_hold(start, now) {
+                        rider_start(world, mob, view, &mut state, Attack::Rend);
+                    } else if rider_ready(&state) {
+                        state.save(mob);
+                        start_storm(world, mob);
+                        return;
+                    }
+                }
+                state.secondary_triggered = false;
+            }
+            _ => {}
+        },
+        "saintsdragons:toggle_melee" if phase == ACTION_PRESSED && rider_ready(&state) => {
+            state.melee_mode = !state.melee_mode
+        }
+        "saintsdragons:flex"
+            if phase == ACTION_PRESSED
+                && rider_ready(&state)
+                && view.on_ground
+                && !matches!(
+                    world.fluid_id(flight::cell(view.position)).as_deref(),
+                    Some("minecraft:water" | "minecraft:flowing_water")
+                )
+                && state.flex_cooldown == 0 =>
+        {
+            state.flex_ticks = 65;
+            state.flex_cooldown = 120;
+            sound(world, mob, "flex", 1.4);
+        }
+        "saintsdragons:ascend" => {
+            state.ascend = phase != ACTION_RELEASED;
+            state.movement_seen[0] = now;
+        }
+        "saintsdragons:descend" => {
+            state.descend = phase != ACTION_RELEASED;
+            state.movement_seen[1] = now;
+        }
+        "saintsdragons:accelerate" => {
+            state.accelerate = phase != ACTION_RELEASED;
+            state.movement_seen[2] = now;
+        }
+        _ => {}
+    }
+    state.save(mob);
+}
+
+pub fn rider_movement(mob: Entity<'_>) -> (bool, bool, bool, bool) {
+    let state = State::load(mob);
+    (
+        state.ascend,
+        state.descend,
+        state.accelerate,
+        state.active == Some(Attack::Rend)
+            || state.flex_ticks > 0
+            || state
+                .storm_age
+                .is_some_and(|age| age < storm_timing(state.storm_air).1),
+    )
+}
+
+/// Operator command bridge for the custom rider key, which the stock client cannot send.
+pub fn storm_nodes(nodes: &mut Vec<moddedmc_api::commands::Node<'static>>) {
+    let base = nodes.len() as u32;
+    nodes.extend([
+        crate::literal("storm"),
+        crate::number(Some(base), "x", None),
+        crate::number(Some(base + 1), "y", None),
+        crate::number(Some(base + 2), "z", Some(STORM_COMMAND)),
+    ]);
+}
+
+pub fn command_storm(world: World<'_>, at: [f64; 3], command: &moddedmc_api::Command<'_>) -> i32 {
+    let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
+        return 0;
+    };
+    let nearest = entities
+        .entities_in(world, at.map(|v| v - 4.0), at.map(|v| v + 4.0), -1)
+        .into_iter()
+        .filter_map(|id| {
+            entities
+                .with_entity(world, id, |mob| {
+                    (mobs.kind(mob) == Some("saintsdragons:raevyx"))
+                        .then(|| mob.view().map(|v| (id, distance(v.position, at))))
+                        .flatten()
+                })
+                .flatten()
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1));
+    let started = nearest.is_some_and(|(id, _)| {
+        entities
+            .with_entity(world, id, |mob| start_storm(world, mob))
+            .unwrap_or(false)
+    });
+    command.reply(if started {
+        "Raevyx storm casting"
+    } else {
+        "Raevyx storm unavailable"
+    });
+    i32::from(started)
+}
+
+fn start_storm(world: World<'_>, mob: Entity<'_>) -> bool {
+    let Some(view) = mob.view() else {
+        return false;
+    };
+    let mut state = State::load(mob);
+    if state.storm_cooldown > 0
+        || state.storm_age.is_some()
+        || state.active.is_some()
+        || crate::eggs::is_juvenile(mob)
+    {
+        return false;
+    }
+    state.storm_age = Some(0);
+    state.storm_air = !view.on_ground;
+    state.save(mob);
+    sound(
+        world,
+        mob,
+        if state.storm_air {
+            "summon_storm_air"
+        } else {
+            "summon_storm"
+        },
+        1.6,
+    );
+    true
+}
+
+/// RaevyxSummonStormAbility commits the buff mid-cast and weather at the end of startup.
+fn storm_timing(air: bool) -> (i32, i32) {
+    if air { (47, 110) } else { (60, 125) }
+}
+
+pub(crate) fn storm_casting(mob: Entity<'_>) -> bool {
+    let state = State::load(mob);
+    state
+        .storm_age
+        .is_some_and(|age| age < storm_timing(state.storm_air).1)
+}
+
+pub(crate) fn supercharged(mob: Entity<'_>) -> bool {
+    State::load(mob).supercharge > 0
+}
+
+fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'static str> {
+    state.storm_cooldown = (state.storm_cooldown - 1).max(0);
+    if state.supercharge > 0 {
+        state.supercharge -= 1;
+        if state.supercharge == 0
+            && let (Some(health), Some(mobs)) = (crate::MOB_HEALTH.get(), MOBS.get())
+        {
+            health.set_attribute(mob, "minecraft:max_health", f64::from(state.precharge_max));
+            if let Some((hp, _)) = mobs.health(mob) {
+                health.set(mob, hp.min(state.precharge_max));
+            }
+        }
+    }
+    let age = state.storm_age? + 1;
+    let (charge, cast) = storm_timing(state.storm_air);
+    state.storm_age = Some(age);
+    if let Some(effects) = EFFECTS.get() {
+        if !state.storm_air && age == 38 {
+            effects.screen_shake(world, mob.id(), 25.0, 1.8, 0, 0.34);
+        }
+        if age >= if state.storm_air { 35 } else { 49 } && age < cast {
+            effects.screen_shake(world, mob.id(), 25.0, 1.5, 0, 0.34);
+        }
+    }
+    if age == charge {
+        if state.supercharge == 0
+            && let (Some(health), Some(mobs)) = (crate::MOB_HEALTH.get(), MOBS.get())
+            && let Some((_, max)) = mobs.health(mob)
+        {
+            state.precharge_max = max;
+            health.set_attribute(mob, "minecraft:max_health", f64::from(max) * 2.0);
+            health.set(mob, max * 2.0);
+        }
+        state.supercharge = state.supercharge.max(
+            crate::dragon_config::extra(
+                "raevyx",
+                "summon_storm_supercharge_ticks",
+                f64::from(STORM_DURATION),
+            )
+            .max(0.0) as i32,
+        );
+    }
+    if age == cast {
+        crate::raevyx_weather::summon(
+            world,
+            crate::dragon_config::extra(
+                "raevyx",
+                "summon_storm_duration_ticks",
+                f64::from(STORM_DURATION),
+            )
+            .max(0.0) as i32,
+        );
+        if let Some(effects) = EFFECTS.get() {
+            effects.play_entity_sound(
+                world,
+                mob.id(),
+                "minecraft:entity.lightning_bolt.thunder",
+                SOUND_NEUTRAL,
+                6.0,
+                0.9,
+            );
+        }
+    }
+    if age >= cast + 20 {
+        state.storm_age = None;
+        state.storm_cooldown = crate::dragon_config::extra(
+            "raevyx",
+            "summon_storm_cooldown_ticks",
+            f64::from(STORM_COOLDOWN),
+        )
+        .max(0.0) as i32;
+    }
+    (age < cast).then_some(if state.storm_air {
+        "summon_storm_air"
+    } else {
+        "summon_storm"
+    })
+}
+
+/// Tick energy and cooldowns even outside the combat goal.
+pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'static str> {
+    let dodge_clip = air::tick_dodge(world, mob, view);
+    let mut state = State::load(mob);
+    let storm_clip = tick_storm(world, mob, &mut state);
+    state.flex_ticks = (state.flex_ticks - 1).max(0);
+    state.flex_cooldown = (state.flex_cooldown - 1).max(0);
+    for cooldown in &mut state.rider_cooldowns {
+        *cooldown = (*cooldown - 1).max(0);
+    }
     for cooldown in &mut state.cooldowns {
         *cooldown = (*cooldown - 1).max(0);
     }
     state.cadence = (state.cadence - 1).max(0);
     state.major = (state.major - 1).max(0);
     state.decision = (state.decision - 1).max(0);
+    state.mode_ticks = (state.mode_ticks - 1).max(0);
+    state.recent_damage = (state.recent_damage - 1).max(0);
+    state.mobility_lock = (state.mobility_lock - 1).max(0);
+    state.beam_lock = (state.beam_lock - 1).max(0);
     state.mobility = (state.mobility + 0.025).min(1.0);
     if state.active != Some(Attack::Beam) {
-        state.energy = (state.energy + 0.0025).min(1.0);
+        state.energy = (state.energy
+            + crate::dragon_config::extra("raevyx", "beam_regen_per_tick", 0.0025).max(0.0) as f32)
+            .min(1.0);
+        if state.energy >= 0.999 {
+            state.depleted = false;
+        }
     }
     let rider = MOBS
         .get()
@@ -791,19 +2185,133 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
                     .unwrap_or(false)
             })
         });
-    if rider.is_some() && state.dive_rider == rider && view.on_ground {
+    if state.rider != rider {
+        learning::clear(mob);
+        if state.rider.is_some() {
+            stop_rider_beam(world, mob, &mut state);
+            state.active = None;
+        }
+        state.active = None;
+        state.rider = rider;
+        state.secondary_since = None;
+        state.secondary_triggered = false;
+        state.ascend = false;
+        state.descend = false;
+        state.accelerate = false;
+    }
+    if let Some(id) = rider {
+        let now = moddedmc_api::tick_count();
+        if now.saturating_sub(state.movement_seen[0]) > 12 {
+            state.ascend = false;
+        }
+        if now.saturating_sub(state.movement_seen[1]) > 12 {
+            state.descend = false;
+        }
+        if now.saturating_sub(state.movement_seen[2]) > 12 {
+            state.accelerate = false;
+        }
+        if now.saturating_sub(state.secondary_seen) > 12 {
+            state.secondary_since = None;
+        }
+        if state
+            .secondary_since
+            .is_some_and(|start| secondary_is_hold(start, now))
+            && !state.secondary_triggered
+        {
+            state.secondary_triggered = true;
+            rider_start(world, mob, view, &mut state, Attack::Rend);
+        }
+        if let Some(attack) = state.active {
+            if attack == Attack::Beam {
+                if moddedmc_api::tick_count().saturating_sub(state.beam_seen) > 12 {
+                    stop_rider_beam(world, mob, &mut state);
+                } else if let Some(look) = ENTITIES
+                    .get()
+                    .and_then(|e| e.with_entity(world, id, |p| p.view()).flatten())
+                {
+                    state.direction = aim(look);
+                }
+            }
+            if state.active.is_some() {
+                tick_attack(world, mob, &mut state, attack, view, view, 0.0);
+            }
+        }
+        if state.flex_ticks > 0
+            || state
+                .storm_age
+                .is_some_and(|age| age < storm_timing(state.storm_air).1)
+        {
+            mob.change(&EntityChange {
+                mask: SET_MOTION,
+                motion: [0.0; 3],
+                ..Default::default()
+            });
+        }
+    }
+    let now = moddedmc_api::tick_count();
+    let occupied = MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty())
+        || mob.vehicle().is_some();
+    let fighting = MOB_AI.get().is_some_and(|ai| ai.target(mob).is_some());
+    if state.update_landed_recovery(
+        now,
+        view.on_ground,
+        crate::swim_route::wet(world, view.position),
+        flight::active(mob.id()),
+        occupied,
+        fighting,
+    ) {
+        crate::roost::wake(mob, true, 60);
+    }
+    let recovering = state.landing_recovery_active(now);
+    if recovering {
+        hold_landed_recovery(mob, view);
+    }
+    let movement = state
+        .dive_sample_position
+        .replace(view.position)
+        .filter(|_| state.dive_sample_tick.checked_add(1) == Some(now))
+        .map(|p| flight::offset(view.position, p));
+    state.dive_sample_tick = now;
+    let diving = rider.is_some_and(|id| {
+        ENTITIES.get().is_some_and(|entities| {
+            entities.with_entity(world, id, |player| {
+                player.body().is_some_and(|b| b.input[2] > 0.01)
+                    && player.view().is_some_and(|v| v.pitch > 30.0)
+            }) == Some(true)
+        })
+    }) && state.flex_ticks == 0
+        && state.active != Some(Attack::Rend)
+        && storm_clip.is_none();
+    let continuous = rider.is_some()
+        && state.dive_rider == rider
+        && movement.is_some()
+        && !world
+            .fluid_id(flight::cell(view.position))
+            .is_some_and(|id| id.ends_with("water"));
+    if continuous && view.on_ground {
         if state.dive_ticks >= 8 && state.dive_drop >= 12.0 && state.dive_peak >= 1.45 {
             impact(world, mob, view.position, state.dive_peak);
         }
         state.dive_ticks = 0;
         state.dive_drop = 0.0;
         state.dive_peak = 0.0;
-    } else if rider.is_some() && !view.on_ground && view.motion[1] < -0.25 {
+        state.dive_ring_cooldown = 0;
+    } else if continuous
+        && !view.on_ground
+        && diving
+        && let Some(delta) = movement.filter(|d| d[1] < 0.0)
+    {
         state.dive_ticks += 1;
-        state.dive_drop -= view.motion[1];
-        state.dive_peak = state
-            .dive_peak
-            .max(flight::length_squared(view.motion).sqrt());
+        state.dive_drop -= delta[1];
+        state.dive_peak = state.dive_peak.max(flight::length_squared(delta).sqrt());
+        if state.dive_ticks >= 8 && state.dive_drop >= 12.0 && state.dive_peak >= 1.45 {
+            if state.dive_ring_cooldown == 0 {
+                crate::particles::dive_sonic_ring(world, mob, view, unit(delta));
+                state.dive_ring_cooldown = 3;
+            } else {
+                state.dive_ring_cooldown -= 1;
+            }
+        }
     } else {
         if rider.is_some()
             && state.dive_rider == rider
@@ -816,23 +2324,130 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
         state.dive_ticks = 0;
         state.dive_drop = 0.0;
         state.dive_peak = 0.0;
+        state.dive_ring_cooldown = 0;
     }
     state.dive_rider = rider;
-    let clip = state.active.map(|attack| attack.clip(state.age));
+    let clip = dodge_clip
+        .or(storm_clip)
+        .or_else(|| state.active.map(|attack| attack.clip(state.age)))
+        .or_else(|| (state.flex_ticks > 0).then_some("flex"))
+        .or_else(|| recovering.then_some("landed"));
     state.save(mob);
     clip
 }
 
 pub fn immune(mob: Entity<'_>, damage_type: &str) -> bool {
-    matches!(
-        damage_type,
-        "minecraft:fall" | "minecraft:lightning_bolt" | "saintsdragons:raevyx_lightning"
-    ) || State::load(mob).active == Some(Attack::Rend)
+    let state = State::load(mob);
+    air::dodge_immune(mob)
+        || matches!(
+            damage_type,
+            "minecraft:fall" | "minecraft:lightning_bolt" | "saintsdragons:raevyx_lightning"
+        )
+        || state.active == Some(Attack::Rend)
+        || state
+            .storm_age
+            .is_some_and(|age| age < storm_timing(state.storm_air).1)
+}
+
+pub fn reactive_air_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
+    let (Some(ai), Some(entities), Some(mobs), Some(view)) =
+        (MOB_AI.get(), ENTITIES.get(), MOBS.get(), mob.view())
+    else {
+        return false;
+    };
+    let state = State::load(mob);
+    if amount <= 0.0
+        || view.on_ground
+        || !mobs.passengers(mob).is_empty()
+        || mob.vehicle().is_some()
+        || mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
+        || matches!(state.active, Some(Attack::Rend | Attack::Dash))
+        || state.storm_age.is_some()
+        || (!taming::is_tamed(mob)
+            && mob
+                .data("saintsdragons:taming_stun")
+                .is_some_and(|d| !d.is_empty()))
+    {
+        return false;
+    }
+    let Some((causing, direct)) = ai.damage_source() else {
+        return false;
+    };
+    if causing < 0 && direct < 0 {
+        return false;
+    }
+    let living = |id| {
+        entities
+            .with_entity(world, id, |e| {
+                (e.view()?.kind & moddedmc_api::abi::ENTITY_LIVING != 0).then_some(id)
+            })
+            .flatten()
+    };
+    let attacker = living(causing).or_else(|| living(direct)).or_else(|| {
+        entities
+            .with_entity(world, direct, |e| e.projectile_owner())
+            .flatten()
+            .and_then(living)
+    });
+    if attacker.is_some_and(|id| {
+        entities.with_entity(world, id, |e| matches!(mobs.game_mode(e), Some(1 | 3))) == Some(true)
+    }) || random(100) >= 35
+        || !air::start_dodge(world, mob, view)
+    {
+        return false;
+    }
+    ai.stop(mob);
+    if let Some(id) = attacker
+        && entities.with_entity(world, id, |e| enemy(world, mob, e)) == Some(true)
+    {
+        ai.set_target(world, mob, Some(id));
+    }
+    true
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn beam_aim_turns_at_most_nine_degrees_and_grace_recovers() {
+        let initial = [0.0, 0.0, 1.0];
+        let wanted = [1.0, 0.0, 0.0];
+        let next = turn_aim(initial, wanted);
+        assert!((dot(initial, next).acos().to_degrees() - 9.0).abs() < 1e-8);
+        let mut state = State::default();
+        for _ in 0..9 {
+            assert!(shot_grace(&mut state, false, true, false));
+        }
+        assert!(shot_grace(&mut state, true, false, false));
+        for _ in 0..9 {
+            assert!(shot_grace(&mut state, false, true, false));
+        }
+        assert!(!shot_grace(&mut state, false, true, false));
+        assert!(shot_grace(&mut state, true, false, true));
+        for _ in 0..19 {
+            assert!(shot_grace(&mut state, false, false, true));
+        }
+        assert!(!shot_grace(&mut state, false, false, true));
+    }
+
+    #[test]
+    fn rider_hold_threshold_and_beam_geometry() {
+        assert!(!secondary_is_hold(100, 105));
+        assert!(secondary_is_hold(100, 106));
+        assert!(segment_hits(
+            [0.0; 3],
+            [0.0, 0.0, 10.0],
+            [-1.0, -1.0, 4.0],
+            [1.0, 1.0, 5.0]
+        ));
+        assert!(!segment_hits(
+            [0.0; 3],
+            [0.0, 0.0, 10.0],
+            [2.0, -1.0, 4.0],
+            [3.0, 1.0, 5.0]
+        ));
+    }
 
     #[test]
     fn combat_state_roundtrips() {
@@ -847,6 +2462,30 @@ mod tests {
         assert_eq!(restored.active, Some(Attack::Bite));
         assert_eq!(restored.target, 42);
         assert_eq!(restored.hit_ids, vec![42]);
+    }
+
+    #[test]
+    fn raevyx_landing_recovery_matches_combat_and_idle_durations() {
+        for (fighting, duration) in [(true, 8), (false, 38)] {
+            let mut state = State::default();
+            assert!(!state.update_landed_recovery(100, false, false, true, false, fighting));
+            assert!(state.update_landed_recovery(101, true, false, false, false, fighting));
+            assert!(!state.update_landed_recovery(102, true, false, false, false, fighting));
+            assert!(state.landing_recovery_active(101 + duration - 1));
+            assert!(!state.landing_recovery_active(101 + duration));
+        }
+    }
+
+    #[test]
+    fn recovery_requires_recent_ai_flight_and_dry_unmounted_contact() {
+        let mut state = State::default();
+        assert!(!state.update_landed_recovery(100, false, false, false, false, true));
+        assert!(!state.update_landed_recovery(101, true, false, false, false, true));
+        for (wet, occupied, gap) in [(true, false, 1), (false, true, 1), (false, false, 5)] {
+            state.update_landed_recovery(110, false, false, true, false, true);
+            assert!(!state.update_landed_recovery(110 + gap, true, wet, false, occupied, true));
+            assert!(!state.landing_recovery_active(110 + gap));
+        }
     }
 
     #[test]
@@ -867,5 +2506,26 @@ mod tests {
     fn dive_stats_match_released_minimum_and_cap() {
         assert_eq!(impact_stats(1.45), (0.0, 8.0, 7.0, 0.8));
         assert_eq!(impact_stats(3.25), (1.0, 40.0, 12.0, 2.0));
+    }
+
+    #[test]
+    fn armor_compensation_matches_release_damage() {
+        let raw = gore_raw(15.0, 20.0, 8.0, 2.0);
+        assert!(
+            (damage_after_armor(raw, 20.0, 8.0) - damage_after_armor(15.0, 18.0, 8.0)).abs()
+                < 0.001
+        );
+        let raw = rend_raw(5.0, 20.0, 8.0);
+        assert!((damage_after_armor(raw, 20.0, 8.0) - 5.0).abs() < 0.005);
+    }
+
+    #[test]
+    fn storm_release_timings() {
+        assert_eq!(storm_timing(false), (60, 125));
+        assert_eq!(storm_timing(true), (47, 110));
+        let mut state = State::default();
+        assert_eq!(state.damage_multiplier(), 1.0);
+        state.supercharge = STORM_DURATION;
+        assert_eq!(state.damage_multiplier(), 2.0);
     }
 }

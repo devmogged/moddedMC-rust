@@ -206,7 +206,7 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
     }
 }
 
-pub fn save_kinetics(world: World<'_>, pos: Pos, kinetic: &crate::KineticData) {
+pub fn save_kinetics(world: World<'_>, pos: Pos, kinetic: &crate::KineticData) -> bool {
     if let Some(data) = smart_tank::read(world, pos)
         && let Ok(bytes) = fastnbt::to_bytes(kinetic)
         && let Ok(mut updated) = fastnbt::from_bytes::<HashMap<String, Value>>(&bytes)
@@ -215,7 +215,9 @@ pub fn save_kinetics(world: World<'_>, pos: Pos, kinetic: &crate::KineticData) {
             data.into_iter()
                 .filter(|(key, _)| matches!(key.as_str(), "Offset" | "Tank" | "AffectedArea")),
         );
-        smart_tank::write(world, pos, &updated);
+        smart_tank::write(world, pos, &updated)
+    } else {
+        false
     }
 }
 

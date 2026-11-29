@@ -1,4 +1,6 @@
 //! Cindervane retaliation, attack selection and navigation.
+pub(crate) mod air;
+mod cinder_air;
 
 use std::{
     collections::HashMap,
@@ -7,13 +9,13 @@ use std::{
 
 use moddedmc_api::{
     content::World,
-    entities::{ENTITY_ALIVE, Entity, EntityChange, SET_BODY_YAW, SET_YAW},
+    entities::{ENTITY_ALIVE, ENTITY_LIVING, Entity, EntityChange, SET_BODY_YAW, SET_YAW},
     mob_ai::goal_phase,
 };
 
 use crate::{
     ENTITIES, MOB_AI, MOBS,
-    abilities::{self, Abilities, Attack},
+    abilities::{self, Abilities, Attack, CombatSnapshot},
 };
 
 pub const TARGETING: u64 = 3;
@@ -48,7 +50,13 @@ struct Combat {
     last_hurt: Option<i32>,
     decision: i32,
     repath: i32,
+    chase_commit: i32,
+    previous_gap: Option<(i32, f64)>,
     abilities: Abilities,
+    slash_mode: bool,
+    flex_until: u64,
+    flex_cooldown: u64,
+    air: cinder_air::Course,
 }
 
 // shortcut: per-mob entries stay until the server stops, like ai.rs's.
@@ -60,24 +68,71 @@ fn with_combat<T>(mob: Entity<'_>, f: impl FnOnce(&mut Combat) -> T) -> T {
 }
 
 pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -> bool {
-    // Ignivorus.hurt interrupts sleep before the taming hold intercepts damage.
-    if amount > 0.0
-        && MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:ignivorus")
-        && !IMMUNE.contains(&damage_type)
+    let kind = MOBS.get().and_then(|mobs| mobs.kind(mob));
+    let rider_hit = kind.is_some_and(is_dragon)
+        && current_rider_damage(world, mob)
+        && !damage_tag(damage_type, "minecraft:bypasses_invulnerability");
+    // Forge's LivingHurtEvent awards this before damage is applied, for every dragon species.
+    if crate::eggs::is_juvenile(mob)
+        && let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get())
+        && let Some((causing, _)) = ai.damage_source()
+        && causing >= 0
     {
-        crate::roost::wake(mob, true, 600);
+        entities.with_entity(world, causing, |player| {
+            if matches!(player.type_id(), "player" | "minecraft:player") {
+                crate::advancements::award(player, "why", "hit_baby");
+            }
+        });
     }
-    if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:raevyx")
-        && crate::combat_raevyx::immune(mob, damage_type)
-    {
+    if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some(crate::mossback::KIND) {
+        return crate::mossback::hurt(world, mob, damage_type, amount);
+    }
+    if kind == Some("saintsdragons:raevyx") && crate::combat_raevyx::immune(mob, damage_type) {
         return false;
     }
-    if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:ignivorus")
-        && crate::combat_ignivorus::immune(mob, damage_type)
-    {
-        if let Some(mobs) = MOBS.get() {
+    if kind == Some("saintsdragons:ignivorus") && crate::combat_ignivorus::immune(mob, damage_type) {
+        if IMMUNE.contains(&damage_type) && let Some(mobs) = MOBS.get() {
             mobs.set_on_fire(mob, 0);
         }
+        return false;
+    }
+    if species_source_immune(world, mob) {
+        return false;
+    }
+    if kind == Some(crate::wild::VARASUCHUS) {
+        // Varasuchus.hurt intercepts before the native cooldown, armor and knockback.
+        if crate::combat_varasuchus::parry(world, mob) {
+            return false;
+        }
+        if damage_type == "minecraft:drown" || damage_tag(damage_type, "minecraft:is_drowning") {
+            let _ = mob.set_incoming_damage(amount * 0.5);
+        }
+    }
+    if crate::roost::sleep_clip(mob.id()).is_some() {
+        match kind {
+            Some("saintsdragons:ignivorus" | "saintsdragons:raevyx") => {
+                crate::roost::wake(mob, true, 200);
+            }
+            Some(crate::wild::VARASUCHUS) => crate::roost::wake(mob, false, 200),
+            Some(crate::CINDERVANE) if !IMMUNE.contains(&damage_type) => {
+                crate::roost::wake(mob, false, 200);
+            }
+            _ => {}
+        }
+    }
+    if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:stegonaut")
+        && is_fall_damage(damage_type)
+    {
+        let _ = mob.set_incoming_damage(amount * 0.3);
+    }
+    // Volitans.hurt only rejects magic while it actually has Poison.
+    if damage_type == "minecraft:magic"
+        && MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:volitans")
+        && crate::EFFECTS
+            .get()
+            .and_then(|effects| effects.has_effect(mob, "minecraft:poison"))
+            == Some(true)
+    {
         return false;
     }
     if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:volitans")
@@ -92,9 +147,30 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
     if !crate::stun::hurt(world, mob, damage_type, amount) {
         return false;
     }
+    if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:raevyx")
+        && crate::combat_raevyx::reactive_air_evade(world, mob, amount)
+    {
+        return false;
+    }
+    if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:volitans")
+        && !matches!(
+            damage_type,
+            "minecraft:out_of_world" | "minecraft:generic_kill"
+        )
+        && crate::combat_volitans::reactive_evade(world, mob, amount)
+    {
+        return false;
+    }
     let Some(kind) = MOBS.get().and_then(|mobs| mobs.kind(mob)) else {
         return true;
     };
+    // DragonEntity.hurt rejects damage from a current rider or their projectile.
+    if rider_hit {
+        return false;
+    }
+    if kind == crate::ivy::KIND && !crate::ivy::hurt(world, mob, damage_type, amount) {
+        return false;
+    }
     let immune = (kind == crate::CINDERVANE && IMMUNE.contains(&damage_type))
         || (damage_type == "minecraft:fall"
             && kind
@@ -107,16 +183,177 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
     {
         mobs.set_on_fire(mob, 0);
     }
-    if !immune && amount > 0.0 {
-        if kind == crate::wild::VARASUCHUS {
-            crate::roost::wake(mob, false, 600);
-        }
+    !immune
+}
+
+/// Projectile evidence precedes native invulnerability and cooldown checks.
+pub fn damage_observed(world: World<'_>, mob: Entity<'_>, damage_type: &str, _amount: f32) {
+    if let Some(kind) = MOBS.get().and_then(|mobs| mobs.kind(mob))
+        && is_dragon(kind)
+        && mob.flags() & ENTITY_ALIVE != 0
+        && (!current_rider_damage(world, mob)
+            || damage_tag(damage_type, "minecraft:bypasses_invulnerability"))
+    {
+        crate::senses::remember_incoming_projectile(world, mob, kind);
+    }
+}
+
+/// DragonEntity.hurt runs these reactions only after the native hit succeeds.
+pub fn damage_accepted(
+    world: World<'_>,
+    mob: Entity<'_>,
+    damage_type: &str,
+    amount: f32,
+    _health: f32,
+    _absorbed: f32,
+) {
+    let Some(kind) = MOBS.get().and_then(|mobs| mobs.kind(mob)) else {
+        return;
+    };
+    if kind == crate::mossback::KIND {
+        return;
+    }
+    if kind == crate::ivy::KIND {
+        crate::ivy::damage_accepted(world, mob);
+    }
+    if is_dragon(kind) {
+        crate::family::damage_accepted(world, mob);
+        crate::roost::wake(mob, false, 600);
+    }
+    if kind == "saintsdragons:nulljaw" {
+        crate::combat_nulljaw::damage_accepted(world, mob);
+    }
+    if amount > 0.0 && mob.flags() & ENTITY_ALIVE != 0 {
         crate::audio::hurt(world, mob, kind);
     }
-    if !immune {
-        crate::hunger::hit(world, mob);
+    if amount > 0.0 {
+        species_hit_loot(world, mob, kind, damage_type);
     }
-    !immune
+    crate::hunger::hit(world, mob);
+}
+
+static HIT_LOOT_COOLDOWN: Mutex<Option<HashMap<(usize, i32), u64>>> = Mutex::new(None);
+
+fn species_hit_loot(world: World<'_>, mob: Entity<'_>, kind: &str, damage_type: &str) {
+    let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) else {
+        return;
+    };
+    let Some((causing, direct)) = ai.damage_source() else {
+        return;
+    };
+    let table = match kind {
+        "saintsdragons:ignivorus" if causing >= 0 => {
+            "saintsdragons:gameplay/dragon_drops/ignivorus_hit"
+        }
+        "saintsdragons:volitans" if
+            entities.with_entity(world, causing, |e| e.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)) == Some(true)
+            || entities.with_entity(world, direct, |e| e.is_projectile() == Some(true)) == Some(true) => {
+            "saintsdragons:gameplay/dragon_drops/volitans_hit"
+        }
+        _ => return,
+    };
+    let now = moddedmc_api::tick_count();
+    let key = (world.id(), mob.id());
+    {
+        let mut guard = HIT_LOOT_COOLDOWN.lock().unwrap_or_else(PoisonError::into_inner);
+        let cooldowns = guard.get_or_insert_with(HashMap::new);
+        cooldowns.retain(|_, until| *until > now);
+        if cooldowns.contains_key(&key) {
+            return;
+        }
+    }
+    if mob.drop_damage_loot(table, damage_type) == Some(true) {
+        HIT_LOOT_COOLDOWN.lock().unwrap_or_else(PoisonError::into_inner)
+            .get_or_insert_with(HashMap::new).insert(key, now.saturating_add(30));
+    }
+}
+
+pub fn hurt_final(
+    world: World<'_>,
+    mob: Entity<'_>,
+    damage_type: &str,
+    amount: f32,
+    lethal: bool,
+    absorption: f32,
+) -> f32 {
+    match MOBS.get().and_then(|mobs| mobs.kind(mob)) {
+        Some(crate::ivy::KIND) => {
+            crate::ivy::hurt_final(world, mob, damage_type, amount, lethal, absorption)
+        }
+        _ => amount,
+    }
+}
+
+fn is_fall_damage(damage_type: &str) -> bool {
+    damage_type == "minecraft:fall"
+        || crate::TAGS.get().is_some_and(|tags| {
+            tags.contains("minecraft:damage_type", "minecraft:is_fall", damage_type)
+        })
+}
+
+fn damage_tag(damage_type: &str, tag: &str) -> bool {
+    crate::TAGS.get().is_some_and(|tags| tags.contains("minecraft:damage_type", tag, damage_type))
+        || (tag == "minecraft:bypasses_invulnerability"
+            && matches!(damage_type, "minecraft:out_of_world" | "minecraft:generic_kill"))
+}
+
+fn is_dragon(kind: &str) -> bool {
+    matches!(kind, "saintsdragons:cindervane" | "saintsdragons:atroxiia" |
+        "saintsdragons:ignivorus" | "saintsdragons:raevyx" | "saintsdragons:volitans" |
+        "saintsdragons:stegonaut" | "saintsdragons:varasuchus" | "saintsdragons:nulljaw")
+}
+
+fn current_rider_damage(world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Some(ai), Some(entities), Some(mobs)) = (MOB_AI.get(), ENTITIES.get(), MOBS.get()) else {
+        return false;
+    };
+    let Some((causing, direct)) = ai.damage_source() else {
+        return false;
+    };
+    let passengers = mobs.passengers(mob);
+    if passengers.is_empty() {
+        return false;
+    }
+    let rider = |id| {
+        id >= 0
+            && (passengers.first() == Some(&id)
+                || entities.with_entity(world, id, |e| {
+                    e.view().is_some_and(|v| v.kind & moddedmc_api::entities::ENTITY_PLAYER != 0)
+                        && e.vehicle() == Some(mob.id())
+                }) == Some(true))
+    };
+    rider(causing)
+        || (direct >= 0 && entities.with_entity(world, direct, |e| {
+            e.is_projectile() == Some(true) && e.projectile_owner().is_some_and(rider)
+        }) == Some(true))
+}
+
+/// Nulljaw.hurt, Volitans.hurt and Stegonaut.isWildStegonautDamageAllowed.
+fn species_source_immune(world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Some(mobs), Some(entities), Some(ai)) = (MOBS.get(), ENTITIES.get(), MOB_AI.get()) else {
+        return false;
+    };
+    let Some(kind) = mobs.kind(mob) else {
+        return false;
+    };
+    let Some((causing, direct)) = ai.damage_source() else {
+        return false;
+    };
+    let is_type = |id, name| {
+        id >= 0 && entities.with_entity(world, id, |e| e.type_id() == name) == Some(true)
+    };
+    match kind {
+        "saintsdragons:nulljaw" => is_type(direct, "minecraft:shulker_bullet"),
+        "saintsdragons:volitans" => {
+            is_type(causing, "minecraft:pufferfish") || is_type(direct, "minecraft:pufferfish")
+        }
+        "saintsdragons:stegonaut" if !crate::taming::is_tamed(mob) => {
+            entities.with_entity(world, causing, |e| {
+                mobs.kind(e) == Some(kind) && !crate::taming::is_tamed(e)
+            }) == Some(true)
+        }
+        _ => false,
+    }
 }
 
 /// Where a live, loaded entity is, and its box width.
@@ -140,10 +377,17 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(entities) = ENTITIES.get() else {
         return false;
     };
+    if crate::eggs::is_juvenile(mob) {
+        if ai.target(mob).is_some() {
+            ai.set_target(world, mob, None);
+        }
+        return false;
+    }
     let usable = |id| {
         entities
             .with_entity(world, id, |target| {
-                abilities::enemy(mob, target) || holding(mob, id)
+                abilities::enemy(world, mob, target)
+                    || (holding(mob, id) && !crate::allies::is_ally(world, mob, target))
             })
             .unwrap_or(false)
     };
@@ -154,6 +398,26 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         if !kept {
             ai.set_target(world, mob, None);
         }
+    }
+    if crate::taming::order_name(mob) != "stay"
+        && let Some(id) = crate::senses::owner_target(world, mob, true, usable)
+            .or_else(|| crate::senses::owner_attack(world, mob, usable))
+    {
+        ai.set_target(world, mob, Some(id));
+        return false;
+    }
+    if let Some((protecting, threat)) = crate::cindervane_wild::defend(world, mob) {
+        if let Some(threat) = threat {
+            ai.set_target(world, mob, Some(threat));
+            return false;
+        }
+        if protecting {
+            ai.set_target(world, mob, None);
+            return false;
+        }
+    }
+    if !crate::taming::is_tamed(mob) && crate::cindervane_wild::protecting(mob.id()) {
+        return false;
     }
     if let Some((attacker, timestamp)) = ai.last_hurt_by(mob) {
         let new = with_combat(mob, |c| c.last_hurt.replace(timestamp) != Some(timestamp));
@@ -176,12 +440,20 @@ pub fn ground_combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             with_combat(mob, |c| {
                 c.decision = 0;
                 c.repath = 0;
+                c.chase_commit = 12;
+                c.previous_gap = None;
             });
             false
         }
         goal_phase::STOP => {
+            let flying = with_combat(mob, |c| std::mem::take(&mut c.air).active());
+            if flying {
+                air::stop(mob);
+            }
             let mut attacks = with_combat(mob, |c| std::mem::take(&mut c.abilities));
-            attacks.cancel(world, mob);
+            if !attacks.rider_attack() {
+                attacks.cancel(world, mob);
+            }
             with_combat(mob, |c| c.abilities = attacks);
             ai.stop(mob);
             false
@@ -199,10 +471,22 @@ type Located = (i32, ([f64; 3], f64));
 fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target: Option<Located>) {
     let Some(ai) = MOB_AI.get() else { return };
     let mut attacks = with_combat(mob, |c| std::mem::take(&mut c.abilities));
+    if attacks.rider_attack() {
+        with_combat(mob, |c| c.abilities = attacks);
+        return;
+    }
     if attacks.busy() {
         attacks.tick_attack(world, mob);
-        with_combat(mob, |c| c.abilities = attacks);
+        with_combat(mob, |c| {
+            if !attacks.busy() {
+                c.chase_commit = c.chase_commit.max(8);
+            }
+            c.abilities = attacks;
+        });
         ai.stop(mob);
+        if with_combat(mob, |c| c.air.active()) {
+            air::hold(mob);
+        }
         return;
     }
     with_combat(mob, |c| c.abilities = attacks);
@@ -212,6 +496,76 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
     ai.look_at(mob, [at[0], at[1] + 1.0, at[2]]);
     let gap = (distance(at, position) - (WIDTH + width) * 0.5).max(0.0);
     let (dx, dz) = (at[0] - position[0], at[2] - position[2]);
+    let Some(entities) = ENTITIES.get() else {
+        return;
+    };
+    let Some((motion, center, health_ratio)) = entities
+        .with_entity(world, target, |entity| {
+            let view = entity.view()?;
+            let body = entity.body()?;
+            let (health, max) = MOBS.get()?.health(entity)?;
+            Some((
+                view.motion,
+                std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5),
+                f64::from(health / max.max(1.0)),
+            ))
+        })
+        .flatten()
+    else {
+        return;
+    };
+    let origin = mob.body().map_or(position, |b| {
+        std::array::from_fn(|i| (b.min[i] + b.max[i]) * 0.5)
+    });
+    let visible = world
+        .raycast(origin, center, Some(mob.id()))
+        .is_some_and(|(block, _)| block.is_none());
+    if let Some(view) = mob.view() {
+        let mut course = with_combat(mob, |c| std::mem::take(&mut c.air));
+        let mut abilities = with_combat(mob, |c| std::mem::take(&mut c.abilities));
+        let handled = course.tick(
+            world,
+            mob,
+            view,
+            target,
+            at,
+            center,
+            motion,
+            gap,
+            visible,
+            &mut abilities,
+        );
+        with_combat(mob, |c| {
+            c.air = course;
+            c.abilities = abilities;
+        });
+        if handled {
+            return;
+        }
+    }
+    let target_speed = motion[0].hypot(motion[2]);
+    let horizontal = dx.hypot(dz);
+    let away_speed = if horizontal > 1e-3 {
+        (motion[0] * dx + motion[2] * dz) / horizontal
+    } else {
+        0.0
+    };
+    let committed = with_combat(mob, |c| {
+        let gap_delta = c
+            .previous_gap
+            .replace((target, gap))
+            .filter(|(id, _)| *id == target)
+            .map_or(0.0, |(_, old)| gap - old);
+        if !visible || (gap > 6.25 && (gap_delta > 0.08 || away_speed > 0.16)) {
+            c.chase_commit = c.chase_commit.max(18);
+        }
+        if c.chase_commit > 0 && gap > 6.25 {
+            c.chase_commit -= 1;
+            true
+        } else {
+            false
+        }
+    });
     if gap <= TURN_RANGE && dx * dx + dz * dz > 1.0e-6 {
         let toward = dz.atan2(dx).to_degrees() as f32 - 90.0;
         let turned = yaw + (wrap(toward - yaw)).clamp(-TURN_DEGREES, TURN_DEGREES);
@@ -223,7 +577,9 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
         });
     }
     // `SetWalkTargetToAttackTargetBehaviour`: walk until within the stop range.
-    if gap > MELEE_STOP_RANGE {
+    let (anchor, anchor_width) = crate::swim_route::ground_anchor(world, target, at, width);
+    let movement_gap = (distance(anchor, position) - (WIDTH + anchor_width) * 0.5).max(0.0);
+    if movement_gap > MELEE_STOP_RANGE || !visible {
         let repath = with_combat(mob, |c| {
             c.repath -= 1;
             if c.repath > 0 {
@@ -233,19 +589,65 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
             true
         });
         if repath || !ai.navigating(mob) {
-            ai.walk_to(mob, at, CHASE_SPEED);
+            ai.walk_to(mob, anchor, CHASE_SPEED);
         }
     } else {
         ai.stop(mob);
     }
-    let started = with_combat(mob, |c| {
+    if !visible || committed {
+        return;
+    }
+    let decide = with_combat(mob, |c| {
         if c.decision > 0 {
             c.decision -= 1;
             return false;
         }
         c.decision = DECISION_INTERVAL;
-        c.abilities
-            .choose(moddedmc_api::tick_count(), target, gap, facing(yaw, dx, dz))
+        true
+    });
+    if !decide {
+        return;
+    }
+    let nearby_enemies = mob.body().map_or(1, |body| {
+        let min = std::array::from_fn(|i| body.min[i] - if i == 1 { 4.0 } else { 6.5 });
+        let max = std::array::from_fn(|i| body.max[i] + if i == 1 { 4.0 } else { 6.5 });
+        entities
+            .entities_in(world, min, max, mob.id())
+            .into_iter()
+            .filter(|&id| {
+                entities
+                    .with_entity(world, id, |e| {
+                        abilities::enemy(world, mob, e)
+                            && (id == target
+                                || MOBS.get().is_some_and(|m| {
+                                    m.last_hurt_mob(e)
+                                        .is_some_and(|(other, _)| other == mob.id())
+                                        || m.last_hurt_by_mob(e)
+                                            .is_some_and(|(other, _)| other == mob.id())
+                                }))
+                    })
+                    .unwrap_or(false)
+            })
+            .count()
+    });
+    let started = with_combat(mob, |c| {
+        c.abilities.choose(
+            moddedmc_api::tick_count(),
+            target,
+            CombatSnapshot {
+                gap,
+                facing: facing(
+                    yaw,
+                    dx,
+                    dz,
+                    if gap >= 8.0 { 0.55 } else { CLOSE_FACING_DOT },
+                ),
+                away_speed,
+                target_speed,
+                nearby_enemies,
+                health_ratio,
+            },
+        )
     });
     if started {
         if let Some(attack) = active_attack(mob) {
@@ -256,12 +658,142 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
 }
 
 pub fn ambient(world: World<'_>, mob: Entity<'_>) {
+    let rider = controlling_rider(world, mob);
+    let mut abilities = with_combat(mob, |c| std::mem::take(&mut c.abilities));
+    abilities.rider_tick(world, mob, rider);
+    with_combat(mob, |c| {
+        c.abilities = abilities;
+        if mob.view().is_some_and(|v| !v.on_ground) {
+            c.slash_mode = false;
+        }
+    });
     let (mut shots, fire) = with_combat(mob, |c| c.abilities.take_effects());
     if shots.is_empty() && !fire {
         return;
     }
     abilities::effects(world, mob, &mut shots, fire);
     with_combat(mob, |c| c.abilities.keep_shots(shots));
+}
+
+fn controlling_rider(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
+    let id = *MOBS.get()?.passengers(mob).first()?;
+    ENTITIES
+        .get()?
+        .with_entity(world, id, |rider| {
+            (crate::taming::is_owner(mob, rider)
+                && rider
+                    .view()
+                    .is_some_and(|v| v.kind & moddedmc_api::entities::ENTITY_PLAYER != 0))
+            .then_some(id)
+        })
+        .flatten()
+}
+
+/// Run furnace mutations at the serial content tick boundary, never on an AI island.
+pub fn heat_tick(world: World<'_>) {
+    let Some(entities) = ENTITIES.get() else {
+        return;
+    };
+    let active: Vec<_> = COMBAT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .iter()
+        .flat_map(|all| all.iter())
+        .filter_map(|(&id, combat)| combat.abilities.fire_rider().map(|rider| (id, rider)))
+        .collect();
+    for (id, rider) in active {
+        entities.with_entity(world, id, |mob| {
+            if mob.flags() & ENTITY_ALIVE != 0 && controlling_rider(world, mob) == Some(rider) {
+                abilities::cook(world, mob, rider);
+            }
+        });
+    }
+}
+
+pub fn rider_action(
+    world: World<'_>,
+    mob: Entity<'_>,
+    player: Entity<'_>,
+    action: &str,
+    phase: u8,
+) {
+    use moddedmc_api::player_actions::{ACTION_PRESSED, ACTION_RELEASED, MOUNTED_ATTACK};
+    if controlling_rider(world, mob) != Some(player.id()) || crate::eggs::is_juvenile(mob) {
+        return;
+    }
+    let Some(view) = mob.view() else { return };
+    let now = moddedmc_api::tick_count();
+    if action == "saintsdragons:ability_tertiary" {
+        if phase == ACTION_RELEASED {
+            with_combat(mob, |c| c.abilities.stop_fire(now));
+        } else if phase == ACTION_PRESSED
+            && !world
+                .fluid_id(crate::flight::cell(view.position))
+                .is_some_and(|f| f.ends_with("water"))
+            && with_combat(mob, |c| c.abilities.start_fire(now, player.id()))
+        {
+            crate::audio::fire_body_start(world, mob);
+        }
+        return;
+    }
+    if phase != ACTION_PRESSED || flexing(mob) {
+        return;
+    }
+    if action == "saintsdragons:toggle_melee" {
+        if !view.on_ground {
+            if let Some(mobs) = MOBS.get() {
+                mobs.message(
+                    player,
+                    "Cindervane can only use Slashing while grounded.",
+                    true,
+                );
+            }
+        } else {
+            with_combat(mob, |c| c.slash_mode = !c.slash_mode);
+        }
+        return;
+    }
+    if action == "saintsdragons:flex" {
+        if view.on_ground
+            && !world
+                .fluid_id(crate::flight::cell(view.position))
+                .is_some_and(|f| f.ends_with("water"))
+            && crate::roost::sleep_clip(mob.id()).is_none()
+            && with_combat(mob, |c| {
+                if c.abilities.busy() || now < c.flex_cooldown {
+                    return false;
+                }
+                c.flex_until = now + 69;
+                c.flex_cooldown = now + 120;
+                true
+            })
+        {
+            crate::audio::flex(world, mob);
+        }
+        return;
+    }
+    let attack = match action {
+        MOUNTED_ATTACK => {
+            if with_combat(mob, |c| c.slash_mode) {
+                Attack::SlashGrab
+            } else {
+                Attack::Bite
+            }
+        }
+        "saintsdragons:ability_primary" => Attack::DoubleBite,
+        "saintsdragons:ability_secondary" => Attack::MagmaVolley,
+        _ => return,
+    };
+    if attack == Attack::SlashGrab && !view.on_ground {
+        return;
+    }
+    if with_combat(mob, |c| c.abilities.start_rider(now, player.id(), attack)) {
+        crate::audio::attack(world, mob, attack);
+    }
+}
+
+pub fn flexing(mob: Entity<'_>) -> bool {
+    with_combat(mob, |c| moddedmc_api::tick_count() < c.flex_until)
 }
 
 pub fn holding(mob: Entity<'_>, rider: i32) -> bool {
@@ -284,14 +816,24 @@ pub fn active_attack(mob: Entity<'_>) -> Option<Attack> {
     with_combat(mob, |c| c.abilities.active())
 }
 
+pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
+    let all = COMBAT.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(c) = all.as_ref().and_then(|all| all.get(&mob.id())) else { return serde_json::Value::Null };
+    let mut value = c.abilities.debug_snapshot(moddedmc_api::tick_count());
+    value["decision"] = serde_json::json!(c.decision);
+    value["repath"] = serde_json::json!(c.repath);
+    value["chaseCommit"] = serde_json::json!(c.chase_commit);
+    value
+}
+
 /// `isFacingTarget` at close range: the yaw's direction against the horizontal way to it.
-fn facing(yaw: f32, dx: f64, dz: f64) -> bool {
+fn facing(yaw: f32, dx: f64, dz: f64, threshold: f64) -> bool {
     let length = (dx * dx + dz * dz).sqrt();
     if length <= 1.0e-3 {
         return true;
     }
     let radians = f64::from(yaw).to_radians();
-    (-radians.sin() * dx + radians.cos() * dz) / length >= CLOSE_FACING_DOT
+    (-radians.sin() * dx + radians.cos() * dz) / length >= threshold
 }
 
 /// `Mth.wrapDegrees`.
@@ -313,10 +855,10 @@ mod tests {
     #[test]
     fn facing_and_wrap() {
         // Yaw 0 looks along +z.
-        assert!(facing(0.0, 0.0, 5.0));
-        assert!(!facing(0.0, 0.0, -5.0));
-        assert!(!facing(0.0, 5.0, 0.0));
-        assert!(facing(-90.0, 5.0, 0.0));
+        assert!(facing(0.0, 0.0, 5.0, CLOSE_FACING_DOT));
+        assert!(!facing(0.0, 0.0, -5.0, CLOSE_FACING_DOT));
+        assert!(!facing(0.0, 5.0, 0.0, CLOSE_FACING_DOT));
+        assert!(facing(-90.0, 5.0, 0.0, CLOSE_FACING_DOT));
         assert_eq!(wrap(350.0), -10.0);
         assert_eq!(wrap(-190.0), 170.0);
     }

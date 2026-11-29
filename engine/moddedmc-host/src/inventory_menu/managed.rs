@@ -69,6 +69,20 @@ fn move_route(context: Arc<[u8]>, route: abi::InventoryMenuRoute) -> Arc<Route> 
 }
 
 pub(super) unsafe extern "C" fn open(raw: *const abi::InventoryMenuManagedOpen) -> bool {
+    open_impl(raw, ptr::null())
+}
+
+pub(super) unsafe extern "C" fn open_limited(
+    raw: *const abi::InventoryMenuManagedOpen,
+    limits: *const u8,
+) -> bool {
+    if limits.is_null() {
+        return false;
+    }
+    open_impl(raw, limits)
+}
+
+fn open_impl(raw: *const abi::InventoryMenuManagedOpen, limits: *const u8) -> bool {
     if IN_CALLBACK.get() {
         return false;
     }
@@ -150,6 +164,7 @@ pub(super) unsafe extern "C" fn open(raw: *const abi::InventoryMenuManagedOpen) 
     }
     let rule = item_rule(Arc::clone(&context), raw.accepts);
     let route = move_route(Arc::clone(&context), raw.quick_move);
+    let limits = slot_limits(limits, request.count);
     if !Arc::ptr_eq(&world, &player.world()) {
         return false;
     }
@@ -162,6 +177,7 @@ pub(super) unsafe extern "C" fn open(raw: *const abi::InventoryMenuManagedOpen) 
         actions,
         &rule,
         route,
+        &limits,
         Arc::new(move |player, stacks| {
             persist_managed(kind, callback, id, &context, player, stacks)
         }),
@@ -172,6 +188,15 @@ pub(super) unsafe extern "C" fn open(raw: *const abi::InventoryMenuManagedOpen) 
     let title = TextComponent::text(unsafe { request.title.str() }.to_owned());
     player.open_handled_screen_direct(Arc::new(Mutex::new(menu)), &title);
     true
+}
+
+fn slot_limits(limits: *const u8, count: usize) -> Vec<u8> {
+    if limits.is_null() {
+        vec![0; count]
+    } else {
+        // SAFETY: open_limited supplies one entry per validated slot for this call.
+        unsafe { std::slice::from_raw_parts(limits, count) }.to_vec()
+    }
 }
 
 fn stack_bytes(stack: &ItemStack) -> Option<bytes::Bytes> {

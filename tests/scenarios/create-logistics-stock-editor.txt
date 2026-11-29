@@ -1,0 +1,92 @@
+# Tune a real ticker item, place it, and submit a component-aware cart via dialogs.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3124.5 104 3124.5
+wait 3
+cmd fill 3116 97 3116 3135 110 3135 minecraft:air
+cmd fill 3116 99 3116 3135 99 3135 minecraft:stone
+cmd setblock 3120 100 3120 minecraft:chest
+cmd setblock 3120 100 3121 create:packager[facing=south,powered=false]
+cmd setblock 3120 101 3121 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+cmd item replace block 3120 100 3120 container.0 with minecraft:diamond 12
+cmd item replace block 3120 100 3120 container.1 with minecraft:stone 37
+wait 1
+cmd data merge block 3120 101 3121 {Freq:[I;10,20,30,40]}
+cmd gamemode survival tester
+cmd tp tester 3120.5 100 3123.5 180 0
+cmd item replace entity tester hotbar.0 with create:stock_ticker
+bot hotbar 0
+wait 0.5
+bot use 3120 101 3121 south main 0.5 0.2 1
+wait 1
+cmd data get entity tester Inventory
+wait 0.5
+expect-all create:stock_ticker && Freq:.*10, 20, 30, 40
+cmd tp tester 3124.5 100 3126.5 180 30
+wait 0.5
+bot use 3124 99 3124 up main 0.5 1 0.5
+wait 1
+cmd data get block 3124 100 3124 Freq
+wait 0.5
+expect 3124, 100, 3124 has the following block data:.*10, 20, 30, 40
+bot use 3124 100 3124 south main 0.5 0.5 1
+wait 1
+expect Stock keeper missing
+cmd setblock 3125 100 3124 create:blaze_burner
+cmd data merge block 3124 100 3124 {PreviousAddress:"Depot"}
+wait 0.5
+bot use 3124 100 3124 south main 0.5 0.5 1
+wait 1
+bot click-label minecraft:diamond x 12 [request 0]
+wait 0.5
+bot click-label +1
+wait 0.5
+bot click-label Back to stock
+wait 0.5
+bot click-label minecraft:stone x 37 [request 0]
+wait 0.5
+bot click-label +16
+wait 0.5
+bot click-label Back to stock
+wait 0.5
+bot click-label Send request
+wait 2
+cmd data get block 3120 100 3120 Items
+cmd data get block 3120 100 3121 HeldBox
+wait 0.5
+expect-all Stock order confirmed && 3120, 100, 3120 has the following block data:.*count: 11, id: "minecraft:diamond".*count: 21, id: "minecraft:stone" && 3120, 100, 3121 has the following block data:.*Depot
+cmd setblock 3124 100 3127 create:redstone_requester[axis=z,powered=false]
+wait 0.5
+cmd data merge block 3124 100 3127 {Freq:[I;10,20,30,40],EncodedAddress:"Depot2"}
+cmd tp tester 3124.5 100 3129.5 180 0
+wait 0.5
+bot use 3124 100 3127 south main 0.5 0.5 1
+wait 1
+bot click-label minecraft:diamond x 11 [request 0]
+wait 0.5
+bot click-label +1
+wait 0.5
+bot click-label Back to stock
+wait 0.5
+bot click-label Save request
+wait 1
+cmd data get block 3124 100 3127 EncodedRequest
+wait 0.5
+expect 3124, 100, 3127 has the following block data:.*count: 1.*minecraft:diamond
+cmd save-all
+wait 1
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3124.5 101 3124.5
+wait 3
+cmd data get block 3124 100 3127 EncodedRequest
+cmd data get block 3120 100 3120 Items
+wait 0.5
+expect-all 3124, 100, 3127 has the following block data:.*minecraft:diamond && 3120, 100, 3120 has the following block data:.*count: 11, id: "minecraft:diamond".*count: 21, id: "minecraft:stone"
+stop

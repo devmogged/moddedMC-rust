@@ -30,7 +30,7 @@ const PROGRESS_EVERY: Duration = Duration::from_secs(5);
 /// The world border's limit; nothing generates past it.
 const MAX_RADIUS: i32 = 29_999_984;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Shape {
     Square,
     Circle,
@@ -42,6 +42,9 @@ struct Selection {
     center_z: i32,
     radius: i32,
     shape: Shape,
+    // An old checkpoint refers to the old one-chunk ring order, not Java's
+    // 64-wide rings. Continue it in that order so no saved prefix is skipped.
+    legacy_order: bool,
 }
 
 impl Default for Selection {
@@ -51,6 +54,7 @@ impl Default for Selection {
             center_z: 0,
             radius: DEFAULT_RADIUS,
             shape: Shape::Square,
+            legacy_order: false,
         }
     }
 }
@@ -61,13 +65,124 @@ impl Selection {
         (self.radius + 15) >> 4
     }
 
-    /// Chunks in the selection, ring by ring outwards from the center chunk (Chunky's default
-    /// ring pattern), filtered by the shape like `GenerationTask` does.
-    fn chunks(self) -> impl Iterator<Item = ChunkPos> {
+    fn ring_positions(self, ring: i32) -> impl Iterator<Item = ChunkPos> {
         let (cx, cz) = (self.center_x >> 4, self.center_z >> 4);
-        (0..=self.radius_chunks())
-            .flat_map(move |ring| ring_chunks(cx, cz, ring))
-            .filter(move |c| self.contains(*c))
+        ring_chunks(cx, cz, ring)
+            .filter(move |chunk| ring <= self.radius_chunks() && self.contains(*chunk))
+    }
+
+    /// Number of selected chunks inside the square ring `ring`, using this selection's shape.
+    fn count_through(self, ring: i32) -> u64 {
+        let ring = ring.clamp(0, self.radius_chunks());
+        if self.shape == Shape::Square {
+            let width = (2 * i64::from(ring) + 1) as u64;
+            return width * width;
+        }
+
+        // Count rows inside the selection's full circle but bounded by this ring.
+        let radius = i64::from(self.radius_chunks());
+        let ring = i64::from(ring);
+        let limit = (2 * radius + 1).pow(2);
+        let mut x = radius;
+        let mut count = (2 * ring + 1) as u64;
+        for z in 1..=ring {
+            while 4 * (x * x + z * z) > limit {
+                x -= 1;
+            }
+            let span = x.min(ring);
+            count += 2 * (2 * span + 1) as u64;
+        }
+        count
+    }
+
+    fn ring_for_index(self, index: u64) -> i32 {
+        if index == 0 {
+            return 0;
+        }
+        let mut low = 0;
+        let mut high = self.radius_chunks();
+        while low < high {
+            let middle = low + (high - low) / 2;
+            if self.count_through(middle) > index {
+                high = middle;
+            } else {
+                low = middle + 1;
+            }
+        }
+        low
+    }
+
+    /// Start directly at a saved ring/index instead of iterating over every completed chunk.
+    fn chunks_from(self, start: u64, total: u64) -> impl Iterator<Item = ChunkPos> {
+        if !self.legacy_order {
+            return Box::new((start..total).map(move |index| self.release_position(index)))
+                as Box<dyn Iterator<Item = ChunkPos>>;
+        }
+        let max_ring = self.radius_chunks();
+        let first_ring = if start >= total {
+            max_ring + 1
+        } else {
+            self.ring_for_index(start)
+        };
+        let before = if first_ring == 0 {
+            0
+        } else {
+            self.count_through(first_ring - 1)
+        };
+        let offset = usize::try_from(start.saturating_sub(before)).unwrap_or(usize::MAX);
+        Box::new(
+            self.ring_positions(first_ring)
+                .skip(offset)
+                .chain((first_ring + 1..=max_ring).flat_map(move |ring| self.ring_positions(ring))),
+        )
+    }
+
+    /// Default RingChunkIterator: a row-major central square followed by
+    /// 64-chunk-wide bands, each traversed in two mirrored halves.
+    fn release_position(self, index: u64) -> ChunkPos {
+        let radius = i64::from(self.radius_chunks());
+        let index = index as i64;
+        let width = |outer: i64| 2 * outer + 1;
+        let central = radius.min(31);
+        let center_count = width(central).pow(2);
+        let (dx, dz) = if index < center_count {
+            (
+                index % width(central) - central,
+                index / width(central) - central,
+            )
+        } else {
+            let completed = ((index as u64).isqrt() as i64 - 1) / 2;
+            let inner = 31 + ((completed - 31) / 64) * 64;
+            let outer = radius.min(inner + 64);
+            let length = outer - inner;
+            let side = width(outer);
+            let band_count = side.pow(2) - width(inner).pow(2);
+            let current = index - width(inner).pow(2);
+            let mirrored = current >= band_count / 2;
+            let step = if mirrored {
+                current - band_count / 2
+            } else {
+                current
+            };
+            let sign = if mirrored { -1 } else { 1 };
+            let first_side = side * length;
+            if step < first_side {
+                (
+                    sign * (step / length - outer),
+                    sign * (-inner - 1 - step % length),
+                )
+            } else {
+                let turn = step - first_side;
+                (
+                    sign * (inner + 1 + turn % length),
+                    sign * (turn / length - inner),
+                )
+            }
+        };
+        ChunkPos(
+            (self.center_x >> 4) + dx as i32,
+            (self.center_z >> 4) + dz as i32,
+        )
     }
 
     /// Chunky's chunk-aligned shapes: a square is every chunk in the rings; a circle keeps
@@ -76,31 +191,20 @@ impl Selection {
         match self.shape {
             Shape::Square => true,
             Shape::Circle => {
-                let dx = f64::from(chunk.0 - (self.center_x >> 4)) * 16.0;
-                let dz = f64::from(chunk.1 - (self.center_z >> 4)) * 16.0;
-                dx.hypot(dz) <= f64::from(2 * self.radius_chunks() + 1) * 8.0
+                let dx = i64::from(chunk.0 - (self.center_x >> 4));
+                let dz = i64::from(chunk.1 - (self.center_z >> 4));
+                let diameter = 2 * i64::from(self.radius_chunks()) + 1;
+                4 * (dx * dx + dz * dz) <= diameter * diameter
             }
         }
     }
 
     fn total(self) -> u64 {
-        let radius = i64::from(self.radius_chunks());
-        let width = (2 * radius + 1) as u64;
-        if self.shape == Shape::Square {
-            return width * width;
+        if self.legacy_order {
+            self.count_through(self.radius_chunks())
+        } else {
+            (2 * i64::from(self.radius_chunks()) + 1).pow(2) as u64
         }
-
-        // Sum the rows of the same circle as contains(), using half-chunk units.
-        let limit = (2 * radius + 1).pow(2);
-        let mut x = radius;
-        let mut count = width;
-        for z in 1..=radius {
-            while 4 * (x * x + z * z) > limit {
-                x -= 1;
-            }
-            count += 2 * (2 * x + 1) as u64;
-        }
-        count
     }
 }
 
@@ -129,6 +233,7 @@ struct Task {
     /// The server is stopping: end the run but keep the saved task.
     stopping: AtomicBool,
     events: Sender<Event>,
+    checkpoint: Mutex<()>,
     started: Instant,
     /// Last chunk handed out, for the progress line.
     current: Mutex<ChunkPos>,
@@ -190,6 +295,7 @@ static DRAINED: Condvar = Condvar::new();
 
 enum Event {
     Chunk { index: u64, generated: bool },
+    Checkpoint,
     Wake,
 }
 
@@ -202,13 +308,14 @@ fn launch(chunks: Chunks, world: &str, selection: Selection, skip: u64) -> bool 
     let task = Arc::new(Task {
         world: world.to_owned(),
         selection,
-        total: AtomicU64::new(0),
+        total: AtomicU64::new(selection.total()),
         done: AtomicU64::new(skip),
         resumed_at: skip,
         paused: AtomicBool::new(false),
         cancelled: AtomicBool::new(false),
         stopping: AtomicBool::new(false),
         events,
+        checkpoint: Mutex::new(()),
         started: Instant::now(),
         current: Mutex::new(ChunkPos(selection.center_x >> 4, selection.center_z >> 4)),
     });
@@ -231,20 +338,48 @@ fn launch(chunks: Chunks, world: &str, selection: Selection, skip: u64) -> bool 
     true
 }
 
+fn task_file_name(world: &str) -> String {
+    let encoded = world
+        .as_bytes()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<Vec<_>>()
+        .join("");
+    format!("{encoded}.properties")
+}
+
 fn task_file(world: &str) -> PathBuf {
     moddedmc_api::data_dir()
         .join("tasks")
-        .join(format!("{}.properties", world.replace(':', "_")))
+        .join(task_file_name(world))
+}
+
+/// Older checkpoints used the dimension name with `:` replaced by `_`.
+/// Accept safe legacy paths once, then move the checkpoint to its encoded name.
+fn legacy_task_name(world: &str) -> Option<String> {
+    if world.contains('\\')
+        || world
+            .split('/')
+            .any(|part| part.is_empty() || part == "." || part == "..")
+    {
+        return None;
+    }
+    Some(format!("{}.properties", world.replace(':', "_")))
+}
+
+fn legacy_task_file(world: &str) -> Option<PathBuf> {
+    let name = legacy_task_name(world)?;
+    Some(moddedmc_api::data_dir().join("tasks").join(name))
 }
 
 /// Chunky-style properties: the selection and how many chunks are done.
-fn task_text(task: &Task, done: u64) -> String {
-    let s = task.selection;
+fn task_text(s: Selection, done: u64) -> String {
     format!(
         "center-x={}
 center-z={}
 radius={}
 shape={}
+order={}
 chunks={done}
 ",
         s.center_x,
@@ -254,29 +389,83 @@ chunks={done}
             "square"
         } else {
             "circle"
-        }
+        },
+        if s.legacy_order { "legacy" } else { "ring-64" }
     )
 }
 
-fn read_task(world: &str) -> Option<(Selection, u64)> {
-    let text = fs::read_to_string(task_file(world)).ok()?;
+fn parse_task(text: &str) -> Option<(Selection, u64)> {
     let value = |key: &str| {
         text.lines()
-            .find_map(|l| l.strip_prefix(key)?.strip_prefix('='))
-            .map(str::trim)
+            .filter_map(|line| line.trim().split_once('='))
+            .find_map(|(name, value)| (name == key).then_some(value.trim()))
     };
     let number = |key: &str| value(key)?.parse::<i32>().ok();
     let selection = Selection {
-        center_x: number("center-x")?,
-        center_z: number("center-z")?,
+        center_x: number("center-x").filter(|value| (-MAX_RADIUS..=MAX_RADIUS).contains(value))?,
+        center_z: number("center-z").filter(|value| (-MAX_RADIUS..=MAX_RADIUS).contains(value))?,
         radius: number("radius").filter(|r| (1..=MAX_RADIUS).contains(r))?,
-        shape: if value("shape")? == "circle" {
-            Shape::Circle
-        } else {
-            Shape::Square
+        shape: match value("shape")? {
+            "circle" => Shape::Circle,
+            "square" => Shape::Square,
+            _ => return None,
+        },
+        legacy_order: match value("order") {
+            None | Some("legacy") => true,
+            Some("ring-64") => false,
+            _ => return None,
         },
     };
-    Some((selection, value("chunks")?.parse().ok()?))
+    let done = value("chunks")?.parse::<u64>().ok()?;
+    (done <= selection.total()).then_some((selection, done))
+}
+
+fn read_task(world: &str) -> Option<(Selection, u64)> {
+    let file = task_file(world);
+    let text = match fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let legacy = legacy_task_file(world)?;
+            let text = fs::read_to_string(&legacy).ok()?;
+            if let Some(parent) = file.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            let _ = fs::rename(&legacy, &file);
+            text
+        }
+        Err(_) => return None,
+    };
+    parse_task(&text)
+}
+
+fn remove_saved_task(world: &str) -> std::io::Result<bool> {
+    let mut removed = false;
+    let mut paths = vec![task_file(world)];
+    if let Some(legacy) = legacy_task_file(world) {
+        paths.push(legacy);
+    }
+    for path in paths {
+        match fs::remove_file(path) {
+            Ok(()) => removed = true,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(removed)
+}
+
+fn remove_task_checkpoint(task: &Task) {
+    let _checkpoint = lock(&task.checkpoint);
+    if let Err(error) = remove_saved_task(&task.world) {
+        moddedmc_api::warn(&format!(
+            "[Chunky] can't clear the task for {}: {error}",
+            task.world
+        ));
+    }
+}
+
+fn completed_prefix(pending: &BTreeSet<u64>, sent: u64, failed_at: u64) -> u64 {
+    pending.first().copied().unwrap_or(sent).min(failed_at)
 }
 
 /// Chunks generating at once. Each holds a full chunk and its lower-status neighbours in memory,
@@ -284,17 +473,25 @@ fn read_task(world: &str) -> Option<(Selection, u64)> {
 fn in_flight() -> usize {
     std::thread::available_parallelism()
         .map_or(4, |n| n.get() * 2)
-        .clamp(4, 64)
+        .clamp(4, 50)
 }
 
 fn save_task(task: &Task, prefix: u64) {
+    let _checkpoint = lock(&task.checkpoint);
+    if task.cancelled.load(Relaxed) {
+        return;
+    }
     let file = task_file(&task.world);
     let temp = file.with_extension("tmp");
     let result = (|| {
         if let Some(dir) = file.parent() {
             fs::create_dir_all(dir)?;
         }
-        fs::write(&temp, task_text(task, prefix))?;
+        fs::write(&temp, task_text(task.selection, prefix))?;
+        if task.cancelled.load(Relaxed) {
+            let _ = fs::remove_file(&temp);
+            return Ok(());
+        }
         fs::rename(temp, file)
     })();
     if let Err(err) = result {
@@ -306,15 +503,17 @@ fn save_task(task: &Task, prefix: u64) {
 }
 
 fn run(chunks: Chunks, task: &Task, receive: &Receiver<Event>) {
-    let total = task.selection.total();
+    let total = task.total.load(Relaxed);
     let mut sent = task.resumed_at.min(total);
     task.done.store(sent, Relaxed);
-    task.total.store(total, Relaxed);
-    let mut positions = task.selection.chunks().skip(sent as usize);
+    let mut positions = task.selection.chunks_from(sent, total);
     let limit = in_flight();
     let mut pending = BTreeSet::new();
     let mut failed_at = u64::MAX;
     let mut report_at = Instant::now() + PROGRESS_EVERY;
+    // Replace a previous selection's checkpoint before submitting new work.
+    // A stop before the first periodic report must still retain this task.
+    save_task(task, sent);
     let ended = || task.cancelled.load(Relaxed) || task.stopping.load(Relaxed);
     loop {
         while sent < total && pending.len() < limit && !task.paused.load(Relaxed) && !ended() {
@@ -323,6 +522,13 @@ fn run(chunks: Chunks, task: &Task, receive: &Receiver<Event>) {
                 break;
             };
             let index = sent;
+            if !task.selection.contains(pos) {
+                // Java counts out-of-shape positions as processed without
+                // submitting them to the world generator.
+                sent += 1;
+                task.done.fetch_add(1, Relaxed);
+                continue;
+            }
             let events = task.events.clone();
             if !chunks.ensure_generated(&task.world, pos.0, pos.1, move |generated| {
                 let _ = events.send(Event::Chunk { index, generated });
@@ -344,22 +550,26 @@ fn run(chunks: Chunks, task: &Task, receive: &Receiver<Event>) {
                 moddedmc_api::info(&task.progress_line("running"));
             }
             // Only a completed prefix can be skipped on resume.
-            save_task(
-                task,
-                pending.first().copied().unwrap_or(sent).min(failed_at),
-            );
+            save_task(task, completed_prefix(&pending, sent, failed_at));
             report_at = now + PROGRESS_EVERY;
         }
-        if let Ok(Event::Chunk { index, generated }) =
-            receive.recv_timeout(report_at.saturating_duration_since(Instant::now()))
-        {
-            pending.remove(&index);
-            if generated {
-                task.done.fetch_add(1, Relaxed);
-            } else {
-                failed_at = failed_at.min(index);
-                task.stopping.store(true, Relaxed);
+        match receive.recv_timeout(report_at.saturating_duration_since(Instant::now())) {
+            Ok(Event::Chunk { index, generated }) => {
+                pending.remove(&index);
+                if generated {
+                    task.done.fetch_add(1, Relaxed);
+                } else {
+                    failed_at = failed_at.min(index);
+                    task.stopping.store(true, Relaxed);
+                }
             }
+            Ok(Event::Checkpoint) => {
+                let prefix = completed_prefix(&pending, sent, failed_at);
+                save_task(task, prefix);
+                report_at = Instant::now() + PROGRESS_EVERY;
+            }
+            Ok(Event::Wake) | Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => task.stopping.store(true, Relaxed),
         }
     }
 
@@ -370,15 +580,7 @@ fn run(chunks: Chunks, task: &Task, receive: &Receiver<Event>) {
             task.world
         ));
     } else {
-        let file = task_file(&task.world);
-        if let Err(err) = fs::remove_file(file)
-            && err.kind() != std::io::ErrorKind::NotFound
-        {
-            moddedmc_api::warn(&format!(
-                "[Chunky] can't clear the task for {}: {err}",
-                task.world
-            ));
-        }
+        remove_task_checkpoint(task);
         if task.cancelled.load(Relaxed) {
             moddedmc_api::info(&format!("[Chunky] Task cancelled for {}.", task.world));
         } else {
@@ -567,6 +769,7 @@ fn task_command(chunks: Chunks, name: &str, tag: u64) -> (String, i32) {
         let message = match tag {
             PAUSE => {
                 task.paused.store(true, Relaxed);
+                let _ = task.events.send(Event::Checkpoint);
                 format!("[Chunky] Task paused for {name}.")
             }
             CONTINUE => {
@@ -577,6 +780,7 @@ fn task_command(chunks: Chunks, name: &str, tag: u64) -> (String, i32) {
             CANCEL => {
                 task.cancelled.store(true, Relaxed);
                 let _ = task.events.send(Event::Wake);
+                remove_task_checkpoint(&task);
                 format!("[Chunky] Cancelling the task for {name}.")
             }
             _ => task.progress_line(if task.paused.load(Relaxed) {
@@ -593,6 +797,40 @@ fn task_command(chunks: Chunks, name: &str, tag: u64) -> (String, i32) {
     {
         return (format!("[Chunky] Task continuing for {name}."), 1);
     }
+    if tag == CANCEL {
+        return match remove_saved_task(name) {
+            Ok(true) => (format!("[Chunky] Saved task cancelled for {name}."), 1),
+            Ok(false) => (
+                format!("[Chunky] No task is running or saved for {name}."),
+                0,
+            ),
+            Err(error) => {
+                moddedmc_api::warn(&format!(
+                    "[Chunky] can't cancel the saved task for {name}: {error}"
+                ));
+                (
+                    format!("[Chunky] Couldn't cancel the saved task for {name}."),
+                    0,
+                )
+            }
+        };
+    }
+    if tag == PROGRESS
+        && let Some((selection, done)) = read_task(name)
+    {
+        let total = selection.total();
+        let percent = if total == 0 {
+            100.0
+        } else {
+            done as f64 * 100.0 / total as f64
+        };
+        return (
+            format!(
+                "[Chunky] Saved task for {name}. Processed: {done} of {total} chunks ({percent:.2}%). Use /chunky continue to resume."
+            ),
+            1,
+        );
+    }
     (format!("[Chunky] No task is running for {name}."), 0)
 }
 
@@ -608,10 +846,69 @@ mod tests {
             let selection = Selection {
                 radius,
                 shape: Shape::Circle,
+                legacy_order: true,
                 ..Selection::default()
             };
-            assert_eq!(selection.total(), selection.chunks().count() as u64);
+            assert_eq!(
+                selection.total(),
+                selection.chunks_from(0, selection.total()).count() as u64
+            );
         }
+    }
+
+    #[test]
+    fn release_ring_order_and_resume_cover_exact_bounding_square() {
+        for radius in [32, 512, 1552] {
+            let selection = Selection {
+                radius,
+                ..Selection::default()
+            };
+            let r = selection.radius_chunks();
+            let central = r.min(31);
+            let total = selection.total();
+            let positions: Vec<_> = selection.chunks_from(0, total).collect();
+            assert_eq!(positions[0], ChunkPos(-central, -central));
+            assert_eq!(
+                positions[(2 * central + 1) as usize],
+                ChunkPos(-central, -central + 1)
+            );
+            assert_eq!(
+                positions
+                    .iter()
+                    .copied()
+                    .collect::<std::collections::HashSet<_>>()
+                    .len() as u64,
+                total
+            );
+            assert!(positions.iter().all(|p| p.0.abs() <= r && p.1.abs() <= r));
+            if r > 31 {
+                let index = 63 * 63;
+                assert_eq!(positions[index], ChunkPos(-r.min(95), -32));
+            }
+            for start in [0, total / 2, total - 1, total] {
+                assert_eq!(
+                    selection.chunks_from(start, total).collect::<Vec<_>>(),
+                    positions[start as usize..]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn release_circle_counts_skipped_positions_but_generates_only_shape() {
+        let selection = Selection {
+            radius: 32,
+            shape: Shape::Circle,
+            ..Selection::default()
+        };
+        assert_eq!(selection.total(), 25);
+        assert_eq!(
+            selection
+                .chunks_from(0, 25)
+                .filter(|p| selection.contains(*p))
+                .count(),
+            21
+        );
     }
 
     #[test]
@@ -621,8 +918,9 @@ mod tests {
             center_z: -100,
             radius: 100,
             shape: Shape::Square,
+            legacy_order: true,
         };
-        let chunks: Vec<_> = selection.chunks().collect();
+        let chunks: Vec<_> = selection.chunks_from(0, selection.total()).collect();
         let unique: std::collections::HashSet<_> = chunks.iter().copied().collect();
         assert_eq!(unique.len(), chunks.len());
         // Chunky: center chunks 2 and -7, ceil(100 / 16) = 7 rings, so 15 by 15 chunks.
@@ -632,5 +930,107 @@ mod tests {
         assert_eq!((zs.clone().min(), zs.max()), (Some(-14), Some(0)));
         assert_eq!(chunks.len(), 15 * 15);
         assert_eq!(chunks[0], ChunkPos(2, -7));
+    }
+
+    #[test]
+    fn resumed_iterator_matches_the_exact_suffix_for_both_shapes() {
+        for shape in [Shape::Square, Shape::Circle] {
+            let selection = Selection {
+                center_x: -40,
+                center_z: 56,
+                radius: 100,
+                shape,
+                legacy_order: true,
+            };
+            let (cx, cz) = (selection.center_x >> 4, selection.center_z >> 4);
+            let reference = (0..=selection.radius_chunks())
+                .flat_map(|ring| ring_chunks(cx, cz, ring))
+                .filter(|chunk| selection.contains(*chunk))
+                .collect::<Vec<_>>();
+            let total = selection.total();
+            assert_eq!(reference.len() as u64, total);
+
+            for start in [0, 1, 8, 9, total / 2, total - 1, total] {
+                let expected = reference
+                    .iter()
+                    .skip(start as usize)
+                    .copied()
+                    .collect::<Vec<_>>();
+                let resumed = selection.chunks_from(start, total).collect::<Vec<_>>();
+                assert_eq!(resumed, expected, "start={start}");
+            }
+        }
+    }
+
+    #[test]
+    fn task_checkpoint_round_trips_and_accepts_legacy_whitespace() {
+        let selection = Selection {
+            center_x: -40,
+            center_z: 56,
+            radius: 100,
+            shape: Shape::Circle,
+            legacy_order: false,
+        };
+        let done = selection.total() / 2;
+        let text = task_text(selection, done);
+        let (parsed, parsed_done) = parse_task(&text).unwrap();
+        assert_eq!(parsed.center_x, selection.center_x);
+        assert_eq!(parsed.center_z, selection.center_z);
+        assert_eq!(parsed.radius, selection.radius);
+        assert_eq!(parsed.shape, selection.shape);
+        assert!(!parsed.legacy_order);
+        assert_eq!(parsed_done, done);
+
+        // Checkpoints written by older builds may contain leading whitespace
+        // before a property name; loading trims it before matching the key.
+        let legacy = text.replace("radius=", "\tradius=");
+        let (parsed_legacy, legacy_done) = parse_task(&legacy).unwrap();
+        assert_eq!(parsed_legacy.radius, selection.radius);
+        assert_eq!(legacy_done, done);
+
+        let old = task_text(
+            Selection {
+                legacy_order: true,
+                ..selection
+            },
+            1,
+        )
+        .replace("order=legacy\n", "");
+        let (parsed_old, old_done) = parse_task(&old).unwrap();
+        assert!(parsed_old.legacy_order);
+        assert_eq!(old_done, 1);
+        assert_eq!(
+            parsed_old.chunks_from(0, parsed_old.total()).next(),
+            Some(ChunkPos(-3, 3))
+        );
+    }
+
+    #[test]
+    fn task_checkpoint_rejects_unknown_shapes_invalid_centers_and_excess_progress() {
+        let text = task_text(Selection::default(), 0);
+        assert!(parse_task(&text.replace("shape=square", "shape=hexagon")).is_none());
+        assert!(parse_task(&text.replace("center-x=0", "center-x=30000000")).is_none());
+        assert!(parse_task(&text.replace("chunks=0", "chunks=99999")).is_none());
+    }
+
+    #[test]
+    fn task_file_names_are_safe_and_dimension_specific() {
+        let unsafe_dimension = task_file_name("test:../../outside");
+        assert!(!unsafe_dimension.contains('/') && !unsafe_dimension.contains('\\'));
+        assert_ne!(task_file_name("test:dim"), task_file_name("test_dim"));
+        assert_eq!(
+            legacy_task_name("minecraft:overworld").as_deref(),
+            Some("minecraft_overworld.properties")
+        );
+        assert!(legacy_task_name("test:../../outside").is_none());
+    }
+
+    #[test]
+    fn checkpoint_only_skips_the_completed_prefix() {
+        let pending = BTreeSet::from([3, 5, 7]);
+        assert_eq!(completed_prefix(&pending, 9, u64::MAX), 3);
+        assert_eq!(completed_prefix(&pending, 9, 2), 2);
+        assert_eq!(completed_prefix(&BTreeSet::new(), 9, 4), 4);
+        assert_eq!(completed_prefix(&BTreeSet::new(), 9, u64::MAX), 9);
     }
 }

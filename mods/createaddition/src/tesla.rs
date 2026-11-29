@@ -1,0 +1,361 @@
+//! Stationary 1.7.2 Tesla coil FE and redstone discharge.
+//! The released belt processing and custom shocking status effect need shared
+//! host interfaces. Do not substitute ground-item charging or vanilla effects.
+use crate::energy_storage::EnergyStore;
+use fastnbt::Value;
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    content::{
+        self, Block, BlockUpdate, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox,
+        State, World,
+    },
+    entities::{self, ENTITY_LIVING, ENTITY_PLAYER, Entities, EntitiesExtension},
+};
+use std::{
+    collections::HashMap,
+    sync::{Mutex, OnceLock, PoisonError},
+};
+
+const ID: &str = "createaddition:tesla_coil";
+const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
+const OFFSETS: [[i32; 3]; 6] = [
+    [0, -1, 0],
+    [0, 1, 0],
+    [0, 0, -1],
+    [0, 0, 1],
+    [-1, 0, 0],
+    [1, 0, 0],
+];
+const CAPACITY: i32 = 40_000;
+const RECEIVE: i32 = 10_000;
+const DISCHARGE: i32 = 1_000;
+static CONTENT: OnceLock<Content> = OnceLock::new();
+static ENTITIES: OnceLock<Entities> = OnceLock::new();
+static STATES: OnceLock<HashMap<u32, Spec>> = OnceLock::new();
+static WORLDS: Mutex<Option<HashMap<usize, HashMap<Pos, Live>>>> = Mutex::new(None);
+type Tag = HashMap<String, Value>;
+
+#[derive(Clone, Copy)]
+struct Spec {
+    face: u8,
+    powered: bool,
+}
+impl Spec {
+    fn props(self) -> String {
+        format!(
+            "facing={},powered={}",
+            FACES[self.face as usize], self.powered
+        )
+    }
+    fn state(self) -> Option<u32> {
+        CONTENT.get()?.state(&format!("{ID}[{}]", self.props()))
+    }
+}
+fn states() -> &'static HashMap<u32, Spec> {
+    STATES.get_or_init(|| {
+        let mut map = HashMap::new();
+        for face in 0..6 {
+            for powered in [false, true] {
+                let spec = Spec { face, powered };
+                if let Some(state) = spec.state() {
+                    map.insert(state, spec);
+                }
+            }
+        }
+        map
+    })
+}
+pub(crate) fn handles_state(state: u32) -> bool {
+    states().contains_key(&state)
+}
+pub(crate) fn place(p: Placement<'_>) -> Option<u32> {
+    Spec {
+        face: if p.sneak { p.face ^ 1 } else { p.face },
+        powered: false,
+    }
+    .state()
+}
+fn shape(min: [i16; 3], max: [i16; 3], face: u8) -> ShapeBox {
+    let axis = match face {
+        0 | 1 => 1,
+        2 | 3 => 2,
+        _ => 0,
+    };
+    let mut lo = min;
+    let mut hi = max;
+    lo.swap(1, axis);
+    hi.swap(1, axis);
+    if face % 2 == 1 {
+        (lo[axis], hi[axis]) = (16 - hi[axis], 16 - lo[axis]);
+    }
+    ShapeBox { min: lo, max: hi }
+}
+pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
+    let entities = entities::require()?;
+    entities.require_extension(EntitiesExtension::Movement)?;
+    entities.require_extension(EntitiesExtension::Damage)?;
+    entities.require_extension(EntitiesExtension::PlayerInventory)?;
+    let _ = CONTENT.set(api);
+    let _ = ENTITIES.set(entities);
+    Ok(())
+}
+pub fn register(
+    registry: &mut Registry<'_>,
+    place: content::Place,
+) -> Result<(), RegistrationError> {
+    let c = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
+    let mut rows = Vec::new();
+    // Released default state is north, unpowered.
+    for face in [2, 0, 1, 3, 4, 5] {
+        for powered in [false, true] {
+            rows.push(Spec { face, powered });
+        }
+    }
+    let props: Vec<_> = rows.iter().map(|s| s.props()).collect();
+    let shapes: Vec<_> = rows
+        .iter()
+        .map(|s| {
+            [
+                shape([0, 0, 0], [16, 10, 16], s.face),
+                shape([1, 0, 1], [15, 12, 15], s.face),
+            ]
+        })
+        .collect();
+    let variants: Vec<_> = rows
+        .iter()
+        .enumerate()
+        .map(|(i, s)| State {
+            properties: &props[i],
+            physical: if s.powered {
+                "minecraft:redstone_lamp[lit=true]"
+            } else {
+                "minecraft:gold_block"
+            },
+            model: if s.powered {
+                "createaddition:block/tesla_coil/powered"
+            } else {
+                "createaddition:block/tesla_coil/block"
+            },
+            rotating_model: "",
+            x: match s.face {
+                0 => 0,
+                1 => 180,
+                _ => 90,
+            },
+            y: match s.face {
+                0..=2 => 180,
+                3 => 0,
+                4 => 90,
+                _ => 270,
+            },
+            orientation: [0., 0., 0., 1.],
+            shape: &shapes[i],
+        })
+        .collect();
+    c.add_block(
+        registry,
+        &Block {
+            id: ID,
+            display_name: "Tesla Coil",
+            entity: ID,
+            item_model: "createaddition:item/tesla_coil",
+            states: &variants,
+        },
+        Some(place),
+    )?;
+    // CABlocks uses SharedProperties::softMetal for all states, including
+    // the emitting state whose physical template supplies light.
+    c.set_block_material(
+        registry,
+        ID,
+        &content::BlockMaterial {
+            template: "minecraft:gold_block",
+            hardness: None,
+            map_color: None,
+        },
+    )
+}
+fn snapshot(world: World<'_>, p: Pos) -> Option<(EntitySnapshot, Spec, Tag, EnergyStore)> {
+    let s = world.entity_snapshot(p)?;
+    let spec = *states().get(&s.state)?;
+    let tag = fastnbt::from_bytes::<Tag>(&s.nbt).ok()?;
+    let mut store = EnergyStore::new(CAPACITY, RECEIVE, 0);
+    if let Some(Value::Int(energy)) = tag.get("energy") {
+        store.energy = *energy;
+    }
+    Some((s, spec, tag, store))
+}
+pub fn is_coil(world: World<'_>, p: Pos) -> bool {
+    let mut state = [content::UNLOADED_STATE];
+    world.read(&[p], &mut state) && states().contains_key(&state[0])
+}
+fn save(world: World<'_>, p: Pos, s: &EntitySnapshot, mut tag: Tag, store: EnergyStore) -> bool {
+    tag.insert("energy".into(), Value::Int(store.energy));
+    fastnbt::to_bytes(&tag).is_ok_and(|new| world.compare_entity(p, s, &new))
+}
+pub fn receive(world: World<'_>, p: Pos, amount: i32, simulate: bool) -> i32 {
+    let Some((s, _, tag, mut store)) = snapshot(world, p) else {
+        return 0;
+    };
+    let n = store.receive(amount, simulate);
+    if n == 0 || simulate || save(world, p, &s, tag, store) {
+        n
+    } else {
+        0
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct DischargeClock {
+    tick: u8,
+    powered_timer: u8,
+}
+impl DischargeClock {
+    /// Source refreshes poweredTimer before testing the periodic discharge.
+    fn step(&mut self, signal: bool, energy: i32) -> (bool, bool) {
+        let ready = signal && energy >= DISCHARGE;
+        if ready {
+            self.powered_timer = 10;
+        }
+        self.tick = (self.tick + 1) % 20;
+        let fire = ready && self.tick == 0;
+        let powered = self.powered_timer != 0;
+        self.powered_timer = self.powered_timer.saturating_sub(1);
+        (fire, powered)
+    }
+}
+struct Live {
+    incarnation: u64,
+    clock: DischargeClock,
+}
+fn discharge(world: World<'_>, p: Pos, face: u8) {
+    let Some(api) = ENTITIES.get() else { return };
+    let [x, y, z] = OFFSETS[(face ^ 1) as usize];
+    let origin = [f64::from(p.x + x), f64::from(p.y + y), f64::from(p.z + z)];
+    let min = origin.map(|n| n - 3.0);
+    let max = origin.map(|n| n + 4.0);
+    for id in api.entities_in(world, min, max, -1) {
+        api.with_entity(world, id, |e| {
+            let Some(v) = e.view() else { return };
+            let player = v.kind & ENTITY_PLAYER != 0;
+            if v.kind & ENTITY_LIVING == 0 && !player {
+                return;
+            }
+            // Player armour is available through the SDK. Mob armour and the
+            // released custom shocking effect are not exposed by this host.
+            if player
+                && (36..40).all(|slot| {
+                    e.player_inventory_item(slot).is_some_and(|item| {
+                        matches!(
+                            item.as_str(),
+                            "minecraft:chainmail_boots"
+                                | "minecraft:chainmail_leggings"
+                                | "minecraft:chainmail_chestplate"
+                                | "minecraft:chainmail_helmet"
+                        )
+                    })
+                })
+            {
+                return;
+            }
+            e.hurt("createaddition:tesla_coil", if player { 2.0 } else { 3.0 });
+        });
+    }
+}
+pub fn tick(world: World<'_>, events: &[ContentEvent]) {
+    // Store only transient source clocks. Actual energy remains authoritative
+    // in the entity snapshot and is debited before the damage callback.
+    let positions = {
+        let mut all = WORLDS.lock().unwrap_or_else(PoisonError::into_inner);
+        let live = all
+            .get_or_insert_with(HashMap::new)
+            .entry(world.id())
+            .or_default();
+        for event in events {
+            let p = event.position;
+            if event.reason == content::UNLOADED {
+                live.remove(&p);
+                continue;
+            }
+            if !matches!(
+                event.reason,
+                content::STATE_CHANGED | content::MOVED_STATE_CHANGED | content::LOADED
+            ) {
+                continue;
+            }
+            if let Some((s, _, _, _)) = snapshot(world, p) {
+                if live.get(&p).is_none_or(|l| l.incarnation != s.incarnation) {
+                    live.insert(
+                        p,
+                        Live {
+                            incarnation: s.incarnation,
+                            clock: DischargeClock::default(),
+                        },
+                    );
+                }
+            } else {
+                live.remove(&p);
+            }
+        }
+        live.keys().copied().collect::<Vec<_>>()
+    };
+    for p in positions {
+        let Some((s, mut spec, tag, mut store)) = snapshot(world, p) else {
+            continue;
+        };
+        let signal = world.has_neighbor_signal(p);
+        let result = {
+            let mut all = WORLDS.lock().unwrap_or_else(PoisonError::into_inner);
+            all.as_mut()
+                .and_then(|w| w.get_mut(&world.id()))
+                .and_then(|l| l.get_mut(&p))
+                .filter(|l| l.incarnation == s.incarnation)
+                .map(|l| l.clock.step(signal, store.energy))
+        };
+        let Some((fire, powered)) = result else {
+            continue;
+        };
+        if fire {
+            store.consume_internal(DISCHARGE);
+            if save(world, p, &s, tag, store) {
+                discharge(world, p, spec.face);
+            }
+        }
+        if spec.powered != powered {
+            spec.powered = powered;
+            if let Some(state) = spec.state() {
+                world.write(&[BlockUpdate {
+                    position: p,
+                    state,
+                    flags: content::UPDATE_ALL,
+                }]);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn discharge_consumes_only_on_twentieth_ready_tick() {
+        let mut c = DischargeClock::default();
+        for _ in 0..19 {
+            assert_eq!(c.step(true, 1000), (false, true));
+        }
+        assert_eq!(c.step(true, 1000), (true, true));
+        for _ in 0..9 {
+            assert_eq!(c.step(false, 0), (false, true));
+        }
+        assert_eq!(c.step(false, 0), (false, false));
+    }
+    #[test]
+    fn clock_advances_even_without_signal_or_energy() {
+        let mut c = DischargeClock::default();
+        for _ in 0..19 {
+            assert_eq!(c.step(false, 40000), (false, false));
+        }
+        assert_eq!(c.step(true, 999), (false, false));
+        assert_eq!(c.step(true, 1000), (false, true));
+    }
+}

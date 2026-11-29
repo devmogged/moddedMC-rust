@@ -7,7 +7,7 @@ use std::{fmt::Write as _, sync::Arc};
 
 use pumpkin_core::{
     block::entities::create_block_entity_for_state,
-    plugin::{BoxFuture, Cancellable, EventHandler, server::server_command::ServerCommandEvent},
+    plugin::{BoxFuture, Cancellable, EventRwHandler, server::server_command::ServerCommandEvent},
     server::Server,
     world::World,
 };
@@ -15,8 +15,8 @@ use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
 use pumpkin_world::world::BlockFlags;
 
 use crate::{
-    HOST, NAMESPACE, index_insert, lock, notify_placed, read, read_block_id, read_state,
-    write_identity,
+    HOST, KEY_STATE, NAMESPACE, decode_state, index_insert, lock, notify_placed, read,
+    read_block_id, write_identity,
 };
 
 pub enum Request {
@@ -33,8 +33,8 @@ pub enum Request {
 
 pub struct ConsoleHandler;
 
-impl EventHandler<ServerCommandEvent> for ConsoleHandler {
-    fn handle_blocking<'a>(
+impl EventRwHandler<ServerCommandEvent> for ConsoleHandler {
+    fn handle<'a>(
         &'a self,
         _server: &'a Arc<Server>,
         event: &'a mut ServerCommandEvent,
@@ -171,7 +171,11 @@ fn dump(world: &Arc<World>, id: &str, limit: usize) {
                 .get(&pos.chunk_position())
                 .is_some_and(|c| c.contains_key(pos))
         })
-        .filter_map(|pos| Some((pos, read_state(world, &pos)?)))
+        // A debug dump shows the raw bytes, whatever layout version they were saved with.
+        .filter_map(|pos| {
+            let tag = world.get_block_entity_custom_data(&pos, NAMESPACE, KEY_STATE)?;
+            Some((pos, decode_state(tag)?))
+        })
         .collect();
     found.sort_by_key(|(pos, _)| (pos.0.x, pos.0.y, pos.0.z));
     tracing::info!("moddedmc dump: {} live {id}", found.len());

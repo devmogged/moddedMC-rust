@@ -7,17 +7,21 @@
 //! chunk), and delivers due block entities to each mod in one batch per tick.
 
 mod actor_visual;
+mod beam_wires;
 mod block_displays;
 mod companion;
 mod console;
 mod container_loot;
 mod containers;
 mod content;
+mod content_doors;
 mod content_ladders;
 mod content_pack;
 mod content_panes;
+mod content_scaffolding;
 mod content_slab;
 mod content_stairs;
+mod content_trapdoors;
 mod content_walls;
 mod crafting;
 mod effects;
@@ -33,6 +37,8 @@ mod mob_ai;
 mod mobs;
 mod native;
 mod native_entity;
+mod pack_screen;
+mod player_actions;
 mod player_death;
 mod resources;
 mod saved_data;
@@ -48,6 +54,7 @@ use std::{
     sync::{
         Arc, LazyLock, Mutex, MutexGuard, Once, PoisonError, RwLock, RwLockReadGuard,
         RwLockWriteGuard, Weak,
+        atomic::{AtomicBool, Ordering},
     },
     time::Instant,
 };
@@ -58,12 +65,19 @@ use pumpkin_core::{
     entity::player::Player,
     net::ClientPlatform,
     plugin::{
-        BoxFuture, Cancellable, EventHandler, EventPriority,
+        BoxFuture, Cancellable, EventPriority, EventRwHandler,
         api::events::{
-            entity::{entity_damage::EntityDamageEvent, entity_death::EntityDeathEvent},
+            entity::{
+                entity_damage::EntityDamageEvent,
+                entity_damage_accepted::{EntityDamageAcceptedEvent, EntityDamageRejectedEvent},
+                entity_damage_final::EntityDamageFinalEvent,
+                entity_damage_observed::EntityDamageObservedEvent,
+                entity_death::EntityDeathEvent,
+                entity_potion_effect::EntityPotionEffectEvent,
+            },
             player::player_interact_entity_event::PlayerInteractEntityEvent,
         },
-        block::{block_break::BlockBreakEvent, block_place::BlockPlaceEvent},
+        block::block_break::BlockBreakEvent,
         dialog::dialog_click_action::DialogClickActionEvent,
         player::player_interact_event::PlayerInteractEvent,
         server::{server_command::ServerCommandEvent, server_tick_start::ServerTickStartEvent},
@@ -100,7 +114,10 @@ const MAX_STATE_BYTES: usize = 64 * 1024;
 
 struct ContentMod {
     module: Native,
+    /// Registration has started, so it is never run twice.
     registered: bool,
+    /// Registration committed; a failed mod stays listed so indices hold but gets no events.
+    active: bool,
 }
 
 struct EntityType {
@@ -147,30 +164,34 @@ pub struct Staging<'a> {
     mob_ai: std::collections::BTreeMap<String, mob_ai::TypeAi>,
     saved_keys: Vec<(u64, String)>,
     player_death: Option<abi::PlayerDeathCallback>,
+    brewed_potion: Option<abi::BrewedPotionFn>,
+    projectile_impact: Option<abi::ProjectileImpactFn>,
     inventory_menu: inventory_menu::Registration,
     native_actor: Option<(u64, abi::NativeEntityCallback)>,
     services: Vec<services::Registration>,
+    player_actions: Vec<player_actions::Registration>,
     equipment: Vec<(String, equipment::Hook)>,
+    item_destroyed: Option<abi::ItemDestroyedFn>,
+    disabled_structure_sets: Vec<String>,
+    loot_pools: Option<abi::LootPoolsFn>,
 }
+
+/// Occupied tick phases only, so a long interval costs nothing for phases nobody uses.
+type Phases = HashMap<usize, HashSet<BlockPos>>;
 
 /// Loaded custom blocks of one world.
 struct WorldIndex {
     world: Weak<World>,
-    /// Live block entities: entity type -> one position set per tick phase
+    /// Live block entities: entity type -> position sets by tick phase
     /// (`phase(pos, interval)`), so a tick only visits the entities due on it.
-    by_type: HashMap<usize, Vec<HashSet<BlockPos>>>,
+    by_type: HashMap<usize, Phases>,
 }
-
-/// (world, pos, block, player)
-type PendingPlace = (Weak<World>, BlockPos, usize, Option<Arc<Player>>);
 
 #[derive(Default)]
 struct Host {
     mods: Mutex<Vec<ContentMod>>,
     commands: Mutex<Vec<PendingCommands>>,
     registry: RwLock<Registry>,
-    /// Placed custom blocks whose block entity appears later this tick.
-    pending_places: Mutex<Vec<PendingPlace>>,
     index: Mutex<Vec<WorldIndex>>,
     /// Console requests waiting for the next tick.
     console: Mutex<Vec<console::Request>>,
@@ -179,6 +200,7 @@ struct Host {
 }
 
 static HOST: LazyLock<Host> = LazyLock::new(Host::default);
+static HAS_MODS: AtomicBool = AtomicBool::new(false);
 
 // A panic elsewhere must not take the content host down with it.
 fn lock<T: ?Sized>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -204,12 +226,14 @@ pub fn load_mods() {
                 mods.push(ContentMod {
                     module,
                     registered: eager,
+                    active: false,
                 });
                 index
             };
             !eager || register_mod(index, module)
         });
         if count != 0 {
+            HAS_MODS.store(true, Ordering::Relaxed);
             tracing::info!("moddedmc: loaded {count} mods in {:?}", started.elapsed());
         }
     });
@@ -219,35 +243,100 @@ pub fn load_mods() {
 /// Call before the server starts ticking.
 pub fn attach(server: &Arc<Server>) {
     let _ = native::SERVER.set(server.clone());
-    companion::attach(server);
+    companion::attach(server, HAS_MODS.load(Ordering::Relaxed));
+    player_actions::attach(server);
+    let _ = pumpkin_core::entity::item::install_item_destroyed_hook(entities::item_destroyed);
+    let _ = pumpkin_core::entity::living::install_armor_wear_hook(mob_ai::armor_wear);
+    let _ = pumpkin_core::entity::install_death_name_hook(mobs::death_name);
+    let _ = pumpkin_core::block::registry::install_block_placed_hook(block_placed);
+    pack_screen::attach(server);
     let pm = &server.plugin_manager;
-    pm.register::<ServerTickStartEvent, _>(Arc::new(TickHandler), EventPriority::Normal, true);
-    pm.register::<WorldSaveEvent, _>(Arc::new(SavedDataSaveHandler), EventPriority::Normal, true);
-    pm.register::<BlockPlaceEvent, _>(Arc::new(PlaceHandler), EventPriority::Normal, true);
-    pm.register::<BlockBreakEvent, _>(Arc::new(BreakHandler), EventPriority::Normal, true);
-    pm.register::<PlayerInteractEvent, _>(Arc::new(UseHandler), EventPriority::Normal, true);
-    pm.register::<DialogClickActionEvent, _>(Arc::new(MenuHandler), EventPriority::Normal, true);
-    pm.register::<EntityDamageEvent, _>(Arc::new(mob_ai::HurtHandler), EventPriority::Normal, true);
-    pm.register::<EntityDeathEvent, _>(Arc::new(mob_ai::DeathHandler), EventPriority::Normal, true);
-    pm.register::<EntityDamageEvent, _>(
+    pm.register_blocking::<ServerTickStartEvent, _>(
+        Arc::new(TickHandler),
+        EventPriority::Normal,
+        None,
+    );
+    pm.register_blocking::<WorldSaveEvent, _>(
+        Arc::new(SavedDataSaveHandler),
+        EventPriority::Normal,
+        None,
+    );
+    pm.register_blocking::<BlockBreakEvent, _>(Arc::new(BreakHandler), EventPriority::Normal, None);
+    pm.register_blocking::<PlayerInteractEvent, _>(
+        Arc::new(UseHandler),
+        EventPriority::Normal,
+        None,
+    );
+    pm.register_blocking::<DialogClickActionEvent, _>(
+        Arc::new(MenuHandler),
+        EventPriority::Normal,
+        None,
+    );
+    pm.register_blocking::<EntityDamageEvent, _>(
+        Arc::new(mob_ai::HurtHandler),
+        EventPriority::Normal,
+        None,
+    );
+    pm.register_blocking::<EntityDamageFinalEvent, _>(
+        Arc::new(mob_ai::HurtFinalHandler),
+        EventPriority::Normal,
+        None,
+    );
+    pm.register_blocking::<EntityDeathEvent, _>(
+        Arc::new(mob_ai::DeathHandler),
+        EventPriority::Normal,
+        None,
+    );
+    pm.register_blocking::<EntityDamageAcceptedEvent, _>(
+        Arc::new(mob_ai::DamageAcceptedHandler),
+        EventPriority::Normal,
+        None,
+    );
+    pm.register_blocking::<EntityDamageObservedEvent, _>(
+        Arc::new(mob_ai::DamageObservedHandler),
+        EventPriority::Normal,
+        None,
+    );
+    pm.register_blocking::<EntityDamageRejectedEvent, _>(
+        Arc::new(mob_ai::DamageRejectedHandler),
+        EventPriority::Normal,
+        None,
+    );
+    pm.register_blocking::<pumpkin_core::plugin::api::events::entity::entity_regain_health::EntityRegainHealthEvent, _>(
+        Arc::new(mob_ai::HealHandler), EventPriority::Normal, None,
+    );
+    pm.register_blocking::<EntityPotionEffectEvent, _>(
+        Arc::new(effects::EffectVetoHandler),
+        EventPriority::Normal,
+        None,
+    );
+    pm.register_blocking::<pumpkin_core::plugin::api::events::player::inventory_close::InventoryCloseEvent, _>(
+        Arc::new(mobs::MerchantCloseHandler), EventPriority::Normal, None,
+    );
+    pm.register_blocking::<EntityDamageEvent, _>(
         Arc::new(equipment::WornHurtHandler),
         EventPriority::Normal,
-        true,
+        None,
     );
-    pm.register::<PlayerInteractEntityEvent, _>(
+    pm.register_blocking::<pumpkin_core::plugin::api::events::player::player_custom_payload::PlayerCustomPayloadEvent, _>(
+        Arc::new(block_displays::UseDisplay),
+        EventPriority::Normal,
+        None,
+    );
+    pm.register_blocking::<PlayerInteractEntityEvent, _>(
         Arc::new(actor_visual::UseVisual),
         EventPriority::Normal,
-        true,
+        None,
     );
-    pm.register::<PlayerInteractEntityEvent, _>(
+    pm.register_blocking::<PlayerInteractEntityEvent, _>(
         Arc::new(mob_ai::UseMobHandler),
         EventPriority::Normal,
-        true,
+        None,
     );
-    pm.register::<ServerCommandEvent, _>(
+    pm.register_blocking::<ServerCommandEvent, _>(
         Arc::new(console::ConsoleHandler),
         EventPriority::Normal,
-        true,
+        None,
     );
     install_commands(server);
     interfaces::watch_shutdown(server);
@@ -365,9 +454,28 @@ const fn ns_char(c: char) -> bool {
     c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-' | '.')
 }
 
-/// A resource-location namespace other than `minecraft`; also what mod ids must be.
+/// A resource-location namespace other than `minecraft`.
 fn valid_namespace(namespace: &str) -> bool {
     !namespace.is_empty() && namespace != "minecraft" && namespace.chars().all(ns_char)
+}
+
+/// Longest accepted mod id; it names folders under config/ and plugins/.
+const MAX_MOD_ID_LEN: usize = 64;
+
+/// A namespace that is also a safe, portable folder name: it starts with a letter or digit, does
+/// not end with a dot, and is not a Windows device name.
+fn valid_mod_id(id: &str) -> bool {
+    const DEVICES: [&str; 4] = ["con", "prn", "aux", "nul"];
+    let stem = id.split('.').next().unwrap_or(id);
+    let device = DEVICES.contains(&stem)
+        || ((stem.starts_with("com") || stem.starts_with("lpt"))
+            && stem.len() == 4
+            && stem.as_bytes()[3].is_ascii_digit());
+    valid_namespace(id)
+        && id.len() <= MAX_MOD_ID_LEN
+        && id.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && !id.ends_with('.')
+        && !device
 }
 
 /// `namespace:path`, lowercase resource-location characters, and not the vanilla namespace.
@@ -383,8 +491,8 @@ fn valid_id(id: &str) -> bool {
 
 struct SavedDataSaveHandler;
 
-impl EventHandler<WorldSaveEvent> for SavedDataSaveHandler {
-    fn handle_blocking<'a>(
+impl EventRwHandler<WorldSaveEvent> for SavedDataSaveHandler {
+    fn handle<'a>(
         &'a self,
         _server: &'a Arc<Server>,
         _event: &'a mut WorldSaveEvent,
@@ -395,8 +503,8 @@ impl EventHandler<WorldSaveEvent> for SavedDataSaveHandler {
 
 struct TickHandler;
 
-impl EventHandler<ServerTickStartEvent> for TickHandler {
-    fn handle_blocking<'a>(
+impl EventRwHandler<ServerTickStartEvent> for TickHandler {
+    fn handle<'a>(
         &'a self,
         server: &'a Arc<Server>,
         event: &'a mut ServerTickStartEvent,
@@ -405,7 +513,6 @@ impl EventHandler<ServerTickStartEvent> for TickHandler {
             if event.tick <= 1 {
                 register_legacy_mods(server);
             }
-            apply_pending_places();
             console::run_queued(server);
             if event.tick % DISCOVERY_INTERVAL == 0 {
                 let started = Instant::now();
@@ -414,6 +521,8 @@ impl EventHandler<ServerTickStartEvent> for TickHandler {
             }
             tick_due(event.tick);
             content::tick(server, event.tick as u64);
+            beam_wires::tick(server);
+            effects::tick_display(event.tick as u64);
         })
     }
 }
@@ -456,10 +565,16 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         ai,
         saved_keys,
         player_death_callback,
+        brewed_potion_callback,
+        projectile_impact_callback,
         inventory_menu_kind,
         native_actor_kind,
         services,
+        player_actions,
         equipment_hooks,
+        item_destroyed,
+        disabled_structure_sets,
+        loot_pools,
     ) = {
         let registry = read(&HOST.registry);
         let mut staging = Staging {
@@ -477,10 +592,16 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             mob_ai: std::collections::BTreeMap::new(),
             saved_keys: Vec::new(),
             player_death: None,
+            brewed_potion: None,
+            projectile_impact: None,
             inventory_menu: inventory_menu::Registration::default(),
             native_actor: None,
             services: Vec::new(),
+            player_actions: Vec::new(),
             equipment: Vec::new(),
+            item_destroyed: None,
+            disabled_structure_sets: Vec::new(),
+            loot_pools: None,
         };
         let result = module.register(&mut staging);
         (
@@ -497,10 +618,16 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.mob_ai,
             staging.saved_keys,
             staging.player_death,
+            staging.brewed_potion,
+            staging.projectile_impact,
             staging.inventory_menu,
             staging.native_actor,
             staging.services,
+            staging.player_actions,
             staging.equipment,
+            staging.item_destroyed,
+            staging.disabled_structure_sets,
+            staging.loot_pools,
         )
     };
     let result = match result {
@@ -536,15 +663,26 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     mob_ai::register(ai);
     saved_data::register(module.id, saved_keys);
     player_death::register(module.id, player_death_callback);
+    interaction::register_brewed_potion(brewed_potion_callback);
+    entities::register_projectile_impact(projectile_impact_callback);
     inventory_menu::register(module.id, inventory_menu_kind);
     native_entity::register(module.id, native_actor_kind);
     services::commit(services);
+    player_actions::commit(player_actions);
     equipment::register(equipment_hooks);
+    entities::register_item_destroyed(item_destroyed);
+    for id in disabled_structure_sets {
+        pumpkin_world::generation::generator::disable_structure_set(&id);
+    }
+    container_loot::register(loot_pools);
     lock(&HOST.commands).push(PendingCommands {
         module,
         legacy: commands,
         trees: command_trees,
     });
+    if let Some(entry) = lock(&HOST.mods).get_mut(mod_idx) {
+        entry.active = true;
+    }
     true
 }
 
@@ -567,18 +705,6 @@ fn install_commands(server: &Server) {
 }
 
 pub use content::open_world;
-
-fn apply_pending_places() {
-    let pending = std::mem::take(&mut *lock(&HOST.pending_places));
-    for (world, pos, block_idx, player) in pending {
-        let Some(world) = world.upgrade() else {
-            continue;
-        };
-        if adopt_placed(&world, pos, block_idx) {
-            notify_placed(&world, pos, block_idx, player.as_ref());
-        }
-    }
-}
 
 /// Tags a freshly placed stand-in with its custom block identity and indexes it.
 fn adopt_placed(world: &Arc<World>, pos: BlockPos, block_idx: usize) -> bool {
@@ -645,9 +771,18 @@ fn write_state(world: &World, pos: &BlockPos, state: &[u8]) {
     world.set_block_entity_custom_data(pos, NAMESPACE, KEY_STATE, NbtTag::ByteArray(bytes));
 }
 
-fn read_state(world: &World, pos: &BlockPos) -> Option<Vec<u8>> {
-    match world.get_block_entity_custom_data(pos, NAMESPACE, KEY_STATE)? {
-        NbtTag::ByteArray(bytes) => Some(bytes.iter().map(|b| b.cast_unsigned()).collect()),
+fn read_state(world: &World, pos: &BlockPos, def: &EntityType) -> Option<Vec<u8>> {
+    if !state_version_matches(world, pos, def) {
+        return None;
+    }
+    decode_state(world.get_block_entity_custom_data(pos, NAMESPACE, KEY_STATE)?)
+}
+
+fn decode_state(tag: NbtTag) -> Option<Vec<u8>> {
+    match tag {
+        NbtTag::ByteArray(bytes) if bytes.len() <= MAX_STATE_BYTES => {
+            Some(bytes.iter().map(|b| b.cast_unsigned()).collect())
+        }
         _ => None,
     }
 }
@@ -676,15 +811,17 @@ fn phase(pos: &BlockPos, phases: u32) -> usize {
 }
 
 fn insert_phased(
-    by_type: &mut HashMap<usize, Vec<HashSet<BlockPos>>>,
+    by_type: &mut HashMap<usize, Phases>,
     entity_type: usize,
     phases: u32,
     pos: BlockPos,
 ) {
-    let buckets = by_type
+    by_type
         .entry(entity_type)
-        .or_insert_with(|| vec![HashSet::new(); phases.max(1) as usize]);
-    buckets[phase(&pos, phases)].insert(pos);
+        .or_default()
+        .entry(phase(&pos, phases))
+        .or_default()
+        .insert(pos);
 }
 
 fn index_insert(world: &Arc<World>, pos: BlockPos, entity_type: usize, phases: u32) {
@@ -708,10 +845,11 @@ fn index_remove(world: &Arc<World>, pos: &BlockPos) {
         .iter_mut()
         .find(|w| w.world.as_ptr() == Arc::as_ptr(world))
     {
-        for buckets in entry.by_type.values_mut() {
-            for positions in buckets {
+        for phases in entry.by_type.values_mut() {
+            phases.retain(|_, positions| {
                 positions.remove(pos);
-            }
+                !positions.is_empty()
+            });
         }
     }
 }
@@ -724,7 +862,7 @@ fn discover(server: &Arc<Server>) {
     }
     let mut index = Vec::new();
     for world in server.worlds.load().iter() {
-        let mut by_type: HashMap<usize, Vec<HashSet<BlockPos>>> = HashMap::new();
+        let mut by_type: HashMap<usize, Phases> = HashMap::new();
         for entry in &world.custom_block_entity_data {
             let pos = *entry.key();
             let Some(id) = entry
@@ -816,12 +954,12 @@ fn collect_batches(tick: u64) -> Vec<Batch> {
         let Some(world) = world_index.world.upgrade() else {
             continue;
         };
-        for (&entity_type, buckets) in &world_index.by_type {
+        for (&entity_type, phases) in &world_index.by_type {
             let def = &registry.entity_types[entity_type];
             let Some(interval) = def.tick_interval else {
                 continue;
             };
-            let Some(positions) = buckets.get((tick % u64::from(interval)) as usize) else {
+            let Some(positions) = phases.get(&((tick % u64::from(interval)) as usize)) else {
                 continue;
             };
             if positions.is_empty() {
@@ -840,10 +978,7 @@ fn collect_batches(tick: u64) -> Vec<Batch> {
                 });
             let batch = &mut batches[batch_idx];
             for pos in positions {
-                if !state_version_matches(&world, pos, def) {
-                    continue;
-                }
-                let Some(state) = read_state(&world, pos) else {
+                let Some(state) = read_state(&world, pos, def) else {
                     continue;
                 };
                 batch.entries.push((entity_type, *pos, state));
@@ -857,7 +992,7 @@ fn collect_batches(tick: u64) -> Vec<Batch> {
 /// Fails closed: state saved under another layout version is not handed to the mod.
 fn state_version_matches(world: &World, pos: &BlockPos, def: &EntityType) -> bool {
     let saved = world.get_block_entity_custom_data(pos, NAMESPACE, KEY_VERSION);
-    let ok = matches!(saved, Some(NbtTag::Int(v)) if v.cast_unsigned() == def.state_version);
+    let ok = version_matches(saved.as_ref(), def.state_version);
     if !ok {
         tracing::warn!(
             "moddedmc: {} at {pos:?} has state version {saved:?}, expected {}; skipped",
@@ -868,45 +1003,40 @@ fn state_version_matches(world: &World, pos: &BlockPos, def: &EntityType) -> boo
     ok
 }
 
+const fn version_matches(saved: Option<&NbtTag>, expected: u32) -> bool {
+    matches!(saved, Some(NbtTag::Int(v)) if v.cast_unsigned() == expected)
+}
+
 // ---------------------------------------------------------------- block events
 
-struct PlaceHandler;
-
-impl EventHandler<BlockPlaceEvent> for PlaceHandler {
-    fn handle_blocking<'a>(
-        &'a self,
-        _server: &'a Arc<Server>,
-        event: &'a mut BlockPlaceEvent,
-    ) -> BoxFuture<'a, ()> {
-        Box::pin(async move {
-            if event.cancelled() {
-                return;
-            }
-            let inventory = event.player.inventory();
-            let Some(id) = [inventory.held_item(), inventory.off_hand_item()]
-                .iter()
-                .find(|stack| is_block_item(stack, event.block_placed))
-                .and_then(
-                    |stack| match stack.get_custom_data(NAMESPACE, ITEM_BLOCK_KEY)? {
-                        NbtTag::String(id) => Some(String::from(id)),
-                        _ => None,
-                    },
-                )
-            else {
-                return;
-            };
-            let registry = read(&HOST.registry);
-            let Some(block_idx) = registry.block(&id) else {
-                tracing::warn!("moddedmc: placed item for unknown block {id}; placed as vanilla");
-                return;
-            };
-            if registry.blocks[block_idx].stand_in.id != event.block_placed.id {
-                return;
-            }
-            let world = Arc::downgrade(&event.player.world());
-            let player = Some(event.player.clone());
-            lock(&HOST.pending_places).push((world, event.block_position, block_idx, player));
-        })
+/// Gives a stand-in placed from a custom block item its identity in the same placement, so a
+/// later replacement at the position can't inherit it.
+fn block_placed(
+    world: &Arc<World>,
+    player: &Arc<Player>,
+    stack: &ItemStack,
+    pos: BlockPos,
+    block: &'static Block,
+) {
+    if !is_block_item(stack, block) {
+        return;
+    }
+    let Some(NbtTag::String(id)) = stack.get_custom_data(NAMESPACE, ITEM_BLOCK_KEY) else {
+        return;
+    };
+    let block_idx = {
+        let registry = read(&HOST.registry);
+        let Some(block_idx) = registry.block(&id) else {
+            tracing::warn!("moddedmc: placed item for unknown block {id}; placed as vanilla");
+            return;
+        };
+        if registry.blocks[block_idx].stand_in.id != block.id {
+            return;
+        }
+        block_idx
+    };
+    if adopt_placed(world, pos, block_idx) {
+        notify_placed(world, pos, block_idx, Some(player));
     }
 }
 
@@ -916,10 +1046,10 @@ fn is_block_item(stack: &ItemStack, block: &Block) -> bool {
 
 struct BreakHandler;
 
-impl EventHandler<BlockBreakEvent> for BreakHandler {
-    fn handle_blocking<'a>(
+impl EventRwHandler<BlockBreakEvent> for BreakHandler {
+    fn handle<'a>(
         &'a self,
-        server: &'a Arc<Server>,
+        _server: &'a Arc<Server>,
         event: &'a mut BlockBreakEvent,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
@@ -927,23 +1057,12 @@ impl EventHandler<BlockBreakEvent> for BreakHandler {
                 return;
             }
             let pos = event.block_position;
-            let world = event.player.as_ref().map_or_else(
-                || {
-                    server
-                        .worlds
-                        .load()
-                        .iter()
-                        .find(|w| read_block_id(w, &pos).is_some())
-                        .cloned()
-                },
-                |player| Some(player.world()),
-            );
-            let Some(world) = world else { return };
-            let Some(id) = read_block_id(&world, &pos) else {
+            let world = &event.world;
+            let Some(id) = read_block_id(world, &pos) else {
                 return;
             };
-            index_remove(&world, &pos);
-            notify_broken(&world, pos, &id, event.player.as_ref());
+            index_remove(world, &pos);
+            notify_broken(world, pos, &id, event.player.as_ref());
             if !event.drop {
                 return;
             }
@@ -965,18 +1084,19 @@ impl EventHandler<BlockBreakEvent> for BreakHandler {
 fn notify_broken(world: &Arc<World>, pos: BlockPos, id: &str, player: Option<&Arc<Player>>) {
     let found = {
         let registry = read(&HOST.registry);
-        registry.block(id).map(|b| {
+        registry.block(id).and_then(|b| {
             let entity_type = registry.blocks[b].entity_type;
-            (entity_type, registry.entity_types[entity_type].mod_idx)
+            let def = &registry.entity_types[entity_type];
+            let state = read_state(world, &pos, def)?;
+            Some((entity_type, def.mod_idx, state))
         })
     };
-    let Some((entity_type, mod_idx)) = found else {
+    let Some((entity_type, mod_idx, state)) = found else {
         return;
     };
     let Some(module) = module(mod_idx) else {
         return;
     };
-    let state = read_state(world, &pos).unwrap_or_default();
     module.break_block(&BlockArgs {
         entity_type,
         pos,
@@ -1001,8 +1121,8 @@ fn block_item(block: &BlockType) -> Option<ItemStack> {
 
 struct UseHandler;
 
-impl EventHandler<PlayerInteractEvent> for UseHandler {
-    fn handle_blocking<'a>(
+impl EventRwHandler<PlayerInteractEvent> for UseHandler {
+    fn handle<'a>(
         &'a self,
         server: &'a Arc<Server>,
         event: &'a mut PlayerInteractEvent,
@@ -1016,25 +1136,30 @@ impl EventHandler<PlayerInteractEvent> for UseHandler {
             let Some(id) = read_block_id(&world, &pos) else {
                 return;
             };
-            let (entity_type, mod_idx) = {
+            let (entity_type, mod_idx, state) = {
                 let registry = read(&HOST.registry);
                 let Some(block_idx) = registry.block(&id) else {
                     return;
                 };
                 let entity_type = registry.blocks[block_idx].entity_type;
-                (entity_type, registry.entity_types[entity_type].mod_idx)
+                let def = &registry.entity_types[entity_type];
+                (entity_type, def.mod_idx, read_state(&world, &pos, def))
             };
             // Custom blocks replace the stand-in's own interaction (e.g. opening the barrel).
             event.set_cancelled(true);
 
             let tick = server.tick_count.load(std::sync::atomic::Ordering::Relaxed);
             let player_name = event.player.gameprofile.name.clone();
-            let repeated =
-                lock(&HOST.last_use).insert(player_name, (tick, pos)) == Some((tick, pos));
+            let repeated = {
+                let mut last_use = lock(&HOST.last_use);
+                // Only a repeat within the same tick matters, so older records are dropped.
+                last_use.retain(|_, (used, _)| *used == tick);
+                last_use.insert(player_name, (tick, pos)) == Some((tick, pos))
+            };
             if repeated {
                 return;
             }
-            let Some(state) = read_state(&world, &pos) else {
+            let Some(state) = state else {
                 return;
             };
             let Some(module) = module(mod_idx) else {
@@ -1064,14 +1189,18 @@ impl EventHandler<PlayerInteractEvent> for UseHandler {
 /// Menu clicks go to every mod; each acts only on its own action ids.
 struct MenuHandler;
 
-impl EventHandler<DialogClickActionEvent> for MenuHandler {
-    fn handle_blocking<'a>(
+impl EventRwHandler<DialogClickActionEvent> for MenuHandler {
+    fn handle<'a>(
         &'a self,
         _server: &'a Arc<Server>,
         event: &'a mut DialogClickActionEvent,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            let mods: Vec<Native> = lock(&HOST.mods).iter().map(|m| m.module).collect();
+            let mods: Vec<Native> = lock(&HOST.mods)
+                .iter()
+                .filter(|m| m.active)
+                .map(|m| m.module)
+                .collect();
             for module in mods {
                 module.menu_click(&event.player, &event.id);
             }
@@ -1084,6 +1213,37 @@ mod tests {
     use super::*;
 
     #[test]
+    fn saved_state_rejects_wrong_or_missing_version() {
+        assert!(version_matches(Some(&NbtTag::Int(2)), 2));
+        assert!(version_matches(Some(&NbtTag::Int(-1)), u32::MAX));
+        assert!(!version_matches(Some(&NbtTag::Int(1)), 2));
+        assert!(!version_matches(None, 2));
+        assert!(!version_matches(Some(&NbtTag::Byte(2)), 2));
+    }
+
+    #[test]
+    fn saved_state_rejects_invalid_type_and_oversized_bytes() {
+        assert_eq!(
+            decode_state(NbtTag::ByteArray(vec![-1, 0].into_boxed_slice())),
+            Some(vec![255, 0])
+        );
+        assert_eq!(decode_state(NbtTag::ByteArray(Box::new([]))), Some(vec![]));
+        assert!(
+            decode_state(NbtTag::ByteArray(
+                vec![0; MAX_STATE_BYTES].into_boxed_slice()
+            ))
+            .is_some()
+        );
+        assert!(
+            decode_state(NbtTag::ByteArray(
+                vec![0; MAX_STATE_BYTES + 1].into_boxed_slice()
+            ))
+            .is_none()
+        );
+        assert!(decode_state(NbtTag::Int(0)).is_none());
+    }
+
+    #[test]
     fn ids() {
         assert!(valid_id("demo:counter"));
         assert!(valid_id("demo:machines/press"));
@@ -1091,6 +1251,28 @@ mod tests {
         assert!(!valid_id("minecraft:stone"));
         assert!(!valid_id("Demo:counter"));
         assert!(!valid_id("demo:"));
+    }
+
+    /// Mod ids name folders, so path components and Windows devices are refused.
+    #[test]
+    fn mod_ids_are_safe_folder_names() {
+        for id in ["create", "create_new_age", "x2", "port-chunky", "a.b"] {
+            assert!(valid_mod_id(id), "{id}");
+        }
+        let long = "a".repeat(MAX_MOD_ID_LEN + 1);
+        for id in [
+            ".",
+            "..",
+            ".hidden",
+            "trailing.",
+            "con",
+            "nul.txt",
+            "com1",
+            "lpt9",
+            &long,
+        ] {
+            assert!(!valid_mod_id(id), "{id}");
+        }
     }
 
     #[test]

@@ -1,0 +1,49 @@
+# The Cindervane retains its model and death clip past vanilla's 20 ticks.
+# In a real companion client verify red hurt/death overlay, no visible carrier,
+# and mod translation/custom names in player death chat.
+mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+start
+botstart tester
+wait 3
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:show_death_messages true
+cmd tp tester 1038.5 301 1040.5
+cmd forceload add 1007 1007 1051 1063
+wait 12
+cmd fill 1007 299 1007 1051 299 1063 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd saintsdragons spawn cindervane 1025 300 1025
+wait 2
+cmd gamemode survival tester
+cmd damage tester 10000 minecraft:mob_attack by @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1]
+await 15 \[bot\] chat:(?=.*death\.attack\.mob)(?=.*entity\.saintsdragons\.cindervane)
+bot respawn
+await 15 \[bot\] teleported to
+cmd tp tester 1038.5 301 1040.5
+await 15 \[bot\] teleported to Vector3 \{ x: 1038\.5, y: 301\.0, z: 1040\.5
+cmd data merge entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] {CustomName:"Ember"}
+await 15 Modified entity data of Ember
+cmd damage tester 10000 minecraft:mob_attack by @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1]
+await 15 \[bot\] chat:(?=.*death\.attack\.mob)(?=.*Ember)
+bot respawn
+await 15 \[bot\] teleported to
+cmd gamemode creative tester
+cmd tp tester 1038.5 301 1040.5
+cmd tick freeze
+cmd damage @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] 10000 minecraft:generic_kill
+cmd tick step 25t
+wait 2
+cmd execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:custom_data":{"moddedmc:rig_clip":"animation.cindervane.die"}}}}]
+wait 0.5
+expect Test passed
+cmd tick step 30t
+wait 2
+cmd execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:custom_data":{"moddedmc:rig_clip":"animation.cindervane.die"}}}}]
+wait 0.5
+expect Test passed
+cmd tick unfreeze
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

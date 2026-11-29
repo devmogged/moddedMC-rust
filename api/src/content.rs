@@ -8,7 +8,7 @@ use crate::{
 pub use abi::{
     BlockUpdate, CollisionBox, ContentEvent, LOADED, MOVED_STATE_CHANGED, NEIGHBOR_CHANGED,
     STATE_CHANGED, ShapeBox, UNLOADED, UNLOADED_STATE, UPDATE_ALL, UPDATE_CLIENTS,
-    UPDATE_FROM_NEIGHBOR_SHAPES, UPDATE_KNOWN_SHAPE, UPDATE_MOVED, UPDATE_NEIGHBORS,
+    UPDATE_FROM_NEIGHBOR_SHAPES, UPDATE_KNOWN_SHAPE, UPDATE_MOVED, UPDATE_NEIGHBORS, WeatherState,
 };
 
 #[derive(Clone, Copy)]
@@ -22,6 +22,34 @@ pub struct World<'a> {
     raw: abi::WorldRef,
     api: InterfacePrefix<abi::BlockWorldV1>,
     scope: PhantomData<&'a ()>,
+}
+
+#[cfg(test)]
+mod extension_tests {
+    use super::*;
+
+    #[test]
+    fn weather_and_raycast_are_unavailable_on_old_hosts() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::BlockWorldV1, set_weather),
+        };
+        let world = World {
+            raw: std::ptr::null(),
+            api,
+            scope: PhantomData,
+        };
+        assert_eq!(world.set_weather(2, 100), None);
+        assert!(world.raycast([0.0; 3], [1.0; 3], None).is_none());
+        assert!(!WorldExtension::WeatherControl.available(api));
+        assert!(!WorldExtension::Raycast.available(api));
+        assert_eq!(world.weather_state(), None);
+        assert_eq!(world.set_weather_state(WeatherState::default()), None);
+        assert!(!WorldExtension::WeatherState.available(api));
+        assert_eq!(world.signal(Pos::default(), 0), 0);
+        assert!(!world.update_neighbors(Pos::default()));
+        assert!(!WorldExtension::Signal.available(api));
+    }
 }
 
 /// The state, process-local identity and complete saved NBT of a custom block entity.
@@ -88,6 +116,17 @@ pub enum WorldExtension {
     NeighborShapes,
     /// `in_biome`, `surface_height` and `can_see_sky`.
     Surface,
+    WeatherControl,
+    Raycast,
+    WeatherState,
+    /// `signal` and `update_neighbors`.
+    Signal,
+    CompareState,
+    LightningInteraction,
+    BlockSolid,
+    MonsterSpawnDark,
+    PlayingJukebox,
+    DoorOpen,
 }
 
 impl WorldExtension {
@@ -180,6 +219,46 @@ impl WorldExtension {
             Self::ContentEntityReplacement => (
                 std::mem::offset_of!(abi::BlockWorldV1, compare_replace_content_entity),
                 "moddedmc:block_world.compare_replace_content_entity",
+            ),
+            Self::WeatherControl => (
+                std::mem::offset_of!(abi::BlockWorldV1, set_weather),
+                "moddedmc:block_world.set_weather",
+            ),
+            Self::Raycast => (
+                std::mem::offset_of!(abi::BlockWorldV1, raycast),
+                "moddedmc:block_world.raycast",
+            ),
+            Self::WeatherState => (
+                std::mem::offset_of!(abi::BlockWorldV1, set_weather_state),
+                "moddedmc:block_world.set_weather_state",
+            ),
+            Self::Signal => (
+                std::mem::offset_of!(abi::BlockWorldV1, update_neighbors),
+                "moddedmc:block_world.update_neighbors",
+            ),
+            Self::CompareState => (
+                std::mem::offset_of!(abi::BlockWorldV1, compare_state),
+                "moddedmc:block_world.compare_state",
+            ),
+            Self::LightningInteraction => (
+                std::mem::offset_of!(abi::BlockWorldV1, lightning_interact),
+                "moddedmc:block_world.lightning_interact",
+            ),
+            Self::BlockSolid => (
+                std::mem::offset_of!(abi::BlockWorldV1, block_solid),
+                "moddedmc:block_world.block_solid",
+            ),
+            Self::MonsterSpawnDark => (
+                std::mem::offset_of!(abi::BlockWorldV1, monster_spawn_dark),
+                "moddedmc:block_world.monster_spawn_dark",
+            ),
+            Self::DoorOpen => (
+                std::mem::offset_of!(abi::BlockWorldV1, set_door_open),
+                "moddedmc:block_world.set_door_open",
+            ),
+            Self::PlayingJukebox => (
+                std::mem::offset_of!(abi::BlockWorldV1, playing_jukebox_nearby),
+                "moddedmc:block_world.playing_jukebox_nearby",
             ),
         }
     }
@@ -437,6 +516,42 @@ impl Content {
             })
     }
 
+    /// Evaluate the player's breeding criteria for the supplied parent and child types.
+    pub fn require_bred_animals(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, trigger_bred_animals))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.trigger_bred_animals",
+                version: 1,
+            })
+    }
+
+    /// Evaluate the player's breeding criteria for the supplied parent and child types.
+    pub fn trigger_bred_animals(
+        self,
+        player: crate::entities::Entity<'_>,
+        parent: &str,
+        partner: &str,
+        child: Option<&str>,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, trigger_bred_animals))
+        else {
+            return false;
+        };
+        // SAFETY: the field is size checked; the entity and strings are borrowed for this call.
+        unsafe {
+            ((&raw const (*api).trigger_bred_animals).read())(
+                player.raw(),
+                s(parent),
+                s(partner),
+                s(child.unwrap_or_default()),
+            )
+        }
+    }
+
     /// Set a staged block's material independently of its physical state shapes.
     pub fn set_block_material(
         self,
@@ -594,6 +709,14 @@ impl World<'_> {
         }
     }
 
+    /// Change properties without replacing the block entity or overwriting a changed block.
+    pub fn compare_state(self, pos: Pos, expected: u32, next: u32) -> bool {
+        WorldExtension::CompareState.available(self.api)
+            && unsafe {
+                ((&raw const (*self.api.ptr).compare_state).read())(self.raw, pos, expected, next)
+            }
+    }
+
     /// Apply an ordered batch, resolving neighbor shapes for entries that request it.
     pub fn write_with_neighbor_shapes(self, updates: &[BlockUpdate]) -> usize {
         if !WorldExtension::NeighborShapes.available(self.api) {
@@ -717,6 +840,30 @@ impl World<'_> {
             ((&raw const (*self.api.ptr).read_block_entity).read())(self.raw, pos, sink(&mut out))
         }
         .then_some(out)
+    }
+
+    /// Queries the loaded block-entity index and native jukebox playback state.
+    pub fn playing_jukebox_nearby(self, center: Pos, radius: i32) -> Option<bool> {
+        let api = self.api.upto(std::mem::offset_of!(
+            abi::BlockWorldV1,
+            playing_jukebox_nearby
+        ))?;
+        // SAFETY: the size check covers the callback, which borrows the world for this call.
+        Some(unsafe {
+            ((&raw const (*api).playing_jukebox_nearby).read())(self.raw, center, radius)
+        })
+    }
+
+    /// Open or close a loaded door, including its other half, sound and game event.
+    pub fn set_door_open(self, pos: Pos, open: bool) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, set_door_open))
+        else {
+            return false;
+        };
+        // SAFETY: the checked callback borrows the world for this call.
+        unsafe { ((&raw const (*api).set_door_open).read())(self.raw, pos, open) }
     }
 
     /// Replaces the block entity at `pos` with NBT from [`World::block_entity`], after the
@@ -911,6 +1058,34 @@ impl World<'_> {
             .then_some(out)
     }
 
+    /// Apply the copper cleaning and switch activation effects of lightning to loaded blocks.
+    pub fn lightning_interact(self, positions: &[Pos]) -> Option<usize> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, lightning_interact))?;
+        // SAFETY: the appended field is size checked and the slice is borrowed for the call.
+        Some(unsafe {
+            ((&raw const (*api).lightning_interact).read())(
+                self.raw,
+                positions.as_ptr(),
+                positions.len(),
+            )
+        })
+    }
+
+    /// Vanilla BlockState.isSolid for the current loaded block.
+    pub fn block_solid(self, pos: Pos) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, block_solid))?;
+        // SAFETY: the appended field is size checked and the world is borrowed.
+        match unsafe { ((&raw const (*api).block_solid).read())(self.raw, pos) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
     /// Vanilla `canSurvive` for `state` placed at `pos`, without placing it. `None` for an unknown
     /// state or an unloaded position.
     pub fn can_survive(self, pos: Pos, state: u32) -> Option<bool> {
@@ -923,6 +1098,15 @@ impl World<'_> {
             1 => Some(true),
             _ => None,
         }
+    }
+
+    /// Native hostile-spawn light and difficulty check, without a floor predicate.
+    pub fn monster_spawn_dark(self, pos: Pos) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, monster_spawn_dark))?;
+        // SAFETY: the field is size checked and the world is borrowed.
+        Some(unsafe { ((&raw const (*api).monster_spawn_dark).read())(self.raw, pos) })
     }
 
     /// Returns vanilla raw brightness at a loaded position.
@@ -941,6 +1125,79 @@ impl World<'_> {
         // SAFETY: the optional field is size-checked and the world is borrowed.
         WorldExtension::Weather.available(self.api)
             && unsafe { ((&raw const (*self.api.ptr).is_thundering).read())(self.raw) }
+    }
+
+    /// Weather mode: 0 clear, 1 rain, 2 thunder. None means the host lacks the call.
+    pub fn set_weather(self, mode: u8, ticks: i32) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, set_weather))?;
+        // SAFETY: the field is size checked and the world is borrowed.
+        Some(unsafe { ((&raw const (*api).set_weather).read())(self.raw, mode, ticks) })
+    }
+
+    /// Raw weather flags and independent timers, including the weather-cycle gamerule.
+    pub fn weather_state(self) -> Option<WeatherState> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, weather_state))?;
+        let mut out = WeatherState::default();
+        // SAFETY: the field is size checked and the output and world live for this call.
+        unsafe { ((&raw const (*api).weather_state).read())(self.raw, &raw mut out) }.then_some(out)
+    }
+
+    /// Vanilla `Level.getSignal(pos, direction)`, from 0 to 15, direction in down, up, north,
+    /// south, west, east order. Gives 0 when unloaded or unavailable.
+    pub fn signal(self, pos: Pos, direction: u8) -> u8 {
+        if !WorldExtension::Signal.available(self.api) {
+            return 0;
+        }
+        // SAFETY: the size check covers the appended field; world is borrowed for this call.
+        unsafe { ((&raw const (*self.api.ptr).signal).read())(self.raw, pos, direction) }
+    }
+
+    /// Vanilla `Level.updateNeighborsAt(pos, block)` with the block now at `pos`. False when
+    /// unloaded or unavailable.
+    pub fn update_neighbors(self, pos: Pos) -> bool {
+        // SAFETY: the size check covers the appended field; world is borrowed for this call.
+        WorldExtension::Signal.available(self.api)
+            && unsafe { ((&raw const (*self.api.ptr).update_neighbors).read())(self.raw, pos) }
+    }
+
+    /// Replace weather flags and timers without changing the gamerule.
+    pub fn set_weather_state(self, state: WeatherState) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, set_weather_state))?;
+        // SAFETY: the field is size checked and the world is borrowed.
+        Some(unsafe { ((&raw const (*api).set_weather_state).read())(self.raw, state) })
+    }
+
+    /// First collider block and nearest entity before it, excluding an optional entity id.
+    /// None means invalid inputs or an older host; a successful miss contains two Nones.
+    pub fn raycast(
+        self,
+        from: [f64; 3],
+        to: [f64; 3],
+        except: Option<i32>,
+    ) -> Option<(Option<Pos>, Option<i32>)> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, raycast))?;
+        let mut block = Pos { x: 0, y: 0, z: 0 };
+        let mut entity = -1;
+        // SAFETY: the field is size checked and both outputs live for this call.
+        let hit = unsafe {
+            ((&raw const (*api).raycast).read())(
+                self.raw,
+                abi::Vec3(from),
+                abi::Vec3(to),
+                except.unwrap_or(-1),
+                &raw mut block,
+                &raw mut entity,
+            )
+        };
+        (hit >= 0).then_some(((hit == 1).then_some(block), (entity >= 0).then_some(entity)))
     }
 
     /// Whether the biome at `pos` is `biomes`, a biome id or a `#tag`; `None` when unloaded.

@@ -6,11 +6,12 @@ use std::{
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Player, Pos, RegistrationError, Registry,
-    content::{self, Block, Content, ContentEvent, EntitySnapshot, State, World},
+    content::{self, Block, Content, ContentEvent, EntitySnapshot, Placement, State, World},
     interaction::{BlockUseResult, PlayerWillDestroy, UseBlock},
     inventory_menu::{
         self, Access, Action, Control, Managed, ManagedChange, ManagedSlots, MenuKind, Validity,
     },
+    item_input::{self, ItemInput, Offer, Take},
 };
 use serde::{Deserialize, Serialize};
 
@@ -39,13 +40,25 @@ const COST: [i32; 4] = [0, 1, 2, 6];
 type Stack = HashMap<String, Value>;
 
 static RECIPES: OnceLock<Vec<Recipe>> = OnceLock::new();
-static BLOCK_STATE: OnceLock<u32> = OnceLock::new();
+static BLOCK_STATES: OnceLock<[u32; 8]> = OnceLock::new();
+static AUTOMATION: OnceLock<ItemInput> = OnceLock::new();
 static ACTIVE: Mutex<Option<HashMap<usize, HashSet<Pos>>>> = Mutex::new(None);
+static DIRTY_SCREEN: Mutex<Option<HashMap<usize, HashSet<Pos>>>> = Mutex::new(None);
+static ANIMATING: Mutex<Option<HashMap<(usize, Pos), i64>>> = Mutex::new(None);
 static MENUS: OnceLock<Managed> = OnceLock::new();
 static KIND: OnceLock<MenuKind> = OnceLock::new();
 
+pub(crate) fn managed_menu() -> Option<(Managed, MenuKind)> {
+    Some((*MENUS.get()?, *KIND.get()?))
+}
+
 pub fn require() -> Result<(), InterfaceUnavailable> {
-    let _ = MENUS.set(inventory_menu::require_managed()?);
+    let menus = inventory_menu::require_managed()?;
+    menus.require_limits()?;
+    let _ = MENUS.set(menus);
+    let automation = item_input::require()?;
+    automation.require_output()?;
+    let _ = AUTOMATION.set(automation);
     Ok(())
 }
 
@@ -115,7 +128,7 @@ impl Recipe {
     }
 }
 
-#[derive(Default, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 struct Crucible {
     input: [Stack; GRID_SIZE],
@@ -125,7 +138,7 @@ struct Crucible {
     job: Option<Job>,
 }
 
-#[derive(Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
 struct Job {
     result: Stack,
     minimum_charge: i32,
@@ -135,6 +148,37 @@ struct Job {
 }
 
 impl Crucible {
+    /// The released container is unsided: output, fuel, then the nine input slots.
+    /// canPlaceItem refuses every automated insertion while processing.
+    fn insert_one(&mut self, offered: &Stack, limit: i32, is_fuel: bool) -> bool {
+        if self.job.is_some() || count(offered) != 1 || limit < 1 {
+            return false;
+        }
+        for slot in std::iter::once(&mut self.fuel)
+            .filter(|_| is_fuel)
+            .chain(&mut self.input)
+        {
+            if slot.is_empty() {
+                *slot = offered.clone();
+                return true;
+            }
+            if same_item(slot, offered) && count(slot) < limit {
+                slot.insert("count".into(), Value::Int(count(slot) + 1));
+                return true;
+            }
+        }
+        false
+    }
+
+    fn automation_slot(&mut self, slot: u32) -> Option<&mut Stack> {
+        match slot {
+            0 => Some(&mut self.output),
+            1 => Some(&mut self.fuel),
+            2..=10 => self.input.get_mut(slot as usize - 2),
+            _ => None,
+        }
+    }
+
     fn access(&self) -> [Access; SLOTS] {
         let mut access = [CLOSED; SLOTS];
         for slot in GRID {
@@ -164,8 +208,48 @@ impl Crucible {
         } else {
             "minecraft:lever"
         };
-        slots[START] = Some(fastnbt::to_bytes(&stack(marker, 1)).ok()?);
+        let mut marker = stack(marker, 1);
+        marker.insert(
+            "components".into(),
+            Value::Compound(HashMap::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(HashMap::from([(
+                    "moddedmc:screen_state".into(),
+                    Value::Compound(self.screen_state()),
+                )])),
+            )])),
+        );
+        slots[START] = Some(fastnbt::to_bytes(&marker).ok()?);
         Some(slots)
+    }
+
+    /// The released DraconicCrucibleScreen fills each strip from its bottom edge.
+    fn screen_state(&self) -> Stack {
+        let progress = |height: i32| {
+            self.job.as_ref().map_or(0, |job| {
+                if job.ticks <= 0 {
+                    0
+                } else {
+                    ((i64::from(height) * i64::from(job.elapsed) + i64::from(job.ticks) - 1)
+                        / i64::from(job.ticks))
+                    .clamp(0, i64::from(height)) as i32
+                }
+            })
+        };
+        let can_start = self.job.is_none()
+            && self
+                .clone()
+                .start(recipes(), max_count, smelting::find, fuel_level);
+        HashMap::from([
+            (
+                "processing".into(),
+                Value::Int(i32::from(self.job.is_some())),
+            ),
+            ("can_start".into(), Value::Int(i32::from(can_start))),
+            ("gauge".into(), Value::Int(gauge_height(self.charge))),
+            ("arrow".into(), Value::Int(progress(9))),
+            ("bar".into(), Value::Int(progress(40))),
+        ])
     }
 
     fn store_fuel(&mut self, fuel_level: impl Fn(&str) -> Option<usize>) {
@@ -298,6 +382,15 @@ fn stack(id: &str, count: i32) -> Stack {
     ])
 }
 
+fn gauge_height(charge: i32) -> i32 {
+    let heights = [0, 21, 42, 56];
+    let charge = charge.clamp(0, CAPACITY[3]);
+    let tier = (1..=3).find(|&tier| charge <= CAPACITY[tier]).unwrap_or(3);
+    let range = CAPACITY[tier] - CAPACITY[tier - 1];
+    let progress = charge - CAPACITY[tier - 1];
+    heights[tier - 1] + ((heights[tier] - heights[tier - 1]) * progress + range - 1) / range
+}
+
 fn item_id(stack: &Stack) -> Option<&str> {
     match stack.get("id") {
         Some(Value::String(id)) => Some(id),
@@ -348,11 +441,34 @@ fn fuel_level(id: &str) -> Option<usize> {
     .find_map(|(level, tag)| tags.contains("item", tag, id).then_some(level))
 }
 
-fn state() -> Option<u32> {
-    BLOCK_STATE.get().copied().or_else(|| {
-        let state = CONTENT.get()?.state(ID)?;
-        Some(*BLOCK_STATE.get_or_init(|| state))
-    })
+const FACINGS: [&str; 4] = ["north", "east", "south", "west"];
+
+fn states() -> Option<&'static [u32; 8]> {
+    if let Some(states) = BLOCK_STATES.get() {
+        return Some(states);
+    }
+    let content = CONTENT.get()?;
+    let mut states = [0; 8];
+    for (index, facing) in FACINGS.iter().enumerate() {
+        for lit in [false, true] {
+            states[index + usize::from(lit) * 4] =
+                content.state(&format!("{ID}[facing={facing},lit={lit}]"))?;
+        }
+    }
+    Some(BLOCK_STATES.get_or_init(|| states))
+}
+
+pub(crate) fn is_crucible(state: u32) -> bool {
+    states().is_some_and(|states| states.contains(&state))
+}
+
+/// DraconicCrucibleBlock.getStateForPlacement faces opposite the player's yaw.
+fn facing_index(yaw: f32) -> usize {
+    (yaw / 90.0 + 0.5).floor() as i32 as usize & 3
+}
+
+pub(crate) fn place(args: Placement<'_>) -> Option<u32> {
+    Some(states()?[facing_index(args.yaw)])
 }
 
 fn recipes() -> &'static [Recipe] {
@@ -371,6 +487,34 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
     } else {
         "minecraft:block/blast_furnace"
     };
+    let properties = std::array::from_fn::<_, 8, _>(|index| {
+        format!("facing={},lit={}", FACINGS[index % 4], index >= 4)
+    });
+    let states = std::array::from_fn::<_, 8, _>(|index| State {
+        properties: &properties[index],
+        physical: if index >= 4 {
+            "minecraft:blast_furnace[lit=true]"
+        } else {
+            "minecraft:blast_furnace[lit=false]"
+        },
+        model: if cfg!(feature = "original-assets") {
+            ""
+        } else {
+            model
+        },
+        rotating_model: if cfg!(feature = "original-assets") {
+            model
+        } else {
+            ""
+        },
+        x: 0,
+        y: [0, 90, 180, 270][index % 4],
+        orientation: {
+            let (sin, cos) = (-((index % 4) as f32) * std::f32::consts::FRAC_PI_4).sin_cos();
+            [0.0, sin, 0.0, cos]
+        },
+        shape: &[],
+    });
     content.add_block(
         registry,
         &Block {
@@ -382,24 +526,20 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             } else {
                 "minecraft:item/blast_furnace"
             },
-            states: &[State {
-                properties: "",
-                physical: "minecraft:blast_furnace",
-                model,
-                rotating_model: "",
-                x: 0,
-                y: 0,
-                orientation: [0.0, 0.0, 0.0, 1.0],
-                shape: &[],
-            }],
+            states: &states,
         },
-        None,
-    )
+        Some(crate::place_block),
+    )?;
+    let automation = AUTOMATION
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?;
+    automation.register(registry, &[ID], receive)?;
+    automation.register_output(registry, ID, 11, extract)
 }
 
 fn snapshot(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, Crucible)> {
     let snapshot = world.entity_snapshot(pos)?;
-    if state() != Some(snapshot.state) {
+    if !is_crucible(snapshot.state) {
         return None;
     }
     let machine = fastnbt::from_bytes(&snapshot.nbt).ok()?;
@@ -434,6 +574,58 @@ fn mutate(world: World<'_>, pos: Pos, snapshot: &EntitySnapshot, machine: &Cruci
     )
 }
 
+fn receive(offer: Offer<'_>) -> u32 {
+    let Some(offered) = decode_stack(Some(offer.stack)) else {
+        return 0;
+    };
+    let Some((before, mut machine)) = snapshot(offer.world, offer.position) else {
+        return 0;
+    };
+    if before.state != offer.state
+        || !machine.insert_one(
+            &offered,
+            max_count(&offered),
+            item_id(&offered).and_then(fuel_level).is_some(),
+        )
+    {
+        return 0;
+    }
+    if offer.simulate {
+        return 1;
+    }
+    let committed = mutate(offer.world, offer.position, &before, &machine);
+    if committed {
+        mark_screen_dirty(offer.world, offer.position);
+    }
+    u32::from(committed)
+}
+
+fn extract(take: Take<'_>) -> Option<Vec<u8>> {
+    let (before, mut machine) = snapshot(take.world, take.position)?;
+    if before.state != take.state {
+        return None;
+    }
+    let slot = machine.automation_slot(take.slot)?;
+    if count(slot) <= 0 {
+        return None;
+    }
+    let mut one = slot.clone();
+    one.insert("count".into(), Value::Int(1));
+    let bytes = fastnbt::to_bytes(&one).ok()?;
+    if let Some(expected) = take.expected {
+        let expected = decode_stack(Some(expected))?;
+        if count(&expected) != 1 || !same_item(&expected, &one) {
+            return None;
+        }
+        decrement(slot);
+        if !mutate(take.world, take.position, &before, &machine) {
+            return None;
+        }
+        mark_screen_dirty(take.world, take.position);
+    }
+    Some(bytes)
+}
+
 fn remember(world: World<'_>, pos: Pos) {
     ACTIVE
         .lock()
@@ -445,7 +637,9 @@ fn remember(world: World<'_>, pos: Pos) {
 }
 
 pub fn tick(world: World<'_>, events: &[ContentEvent]) {
-    let Some(state) = state() else { return };
+    if states().is_none() {
+        return;
+    }
     let positions = {
         let mut worlds = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
         if events.is_empty() && worlds.is_none() {
@@ -456,26 +650,123 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
             .entry(world.id())
             .or_default();
         for event in events {
-            if event.previous == state
-                && (event.state != state || event.reason == content::UNLOADED)
+            if is_crucible(event.previous)
+                && (!is_crucible(event.state) || event.reason == content::UNLOADED)
             {
                 positions.remove(&event.position);
-            } else if event.state == state {
+                if let Some(animations) = ANIMATING
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .as_mut()
+                {
+                    animations.remove(&(world.id(), event.position));
+                }
+            } else if is_crucible(event.state) {
                 positions.insert(event.position);
             }
         }
         positions.clone()
     };
+    let dirty = DIRTY_SCREEN
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_mut()
+        .and_then(|worlds| worlds.remove(&world.id()))
+        .unwrap_or_default();
     for pos in positions {
         let Some((before, mut machine)) = snapshot(world, pos) else {
             continue;
         };
-        if machine.job.is_none() && (machine.charge != 0 || machine.fuel.is_empty()) {
+        if !dirty.contains(&pos)
+            && machine.job.is_none()
+            && (machine.charge != 0 || machine.fuel.is_empty())
+        {
+            sync_lit(world, pos, before.state, false);
             continue;
         }
         machine.advance(recipes(), max_count, smelting::find, fuel_level);
-        mutate(world, pos, &before, &machine);
+        if mutate(world, pos, &before, &machine) {
+            sync_lit(world, pos, before.state, machine.job.is_some());
+        } else if dirty.contains(&pos) {
+            mark_screen_dirty(world, pos);
+        }
     }
+}
+
+/// Switch only the facing-preserving property; Pumpkin keeps the block entity
+/// and open menu incarnation when the block type does not change.
+fn sync_lit(world: World<'_>, pos: Pos, previous: u32, lit: bool) -> bool {
+    let Some(states) = states() else { return false };
+    let Some(index) = states.iter().position(|&state| state == previous) else {
+        return false;
+    };
+    let next = states[index % 4 + usize::from(lit) * 4];
+    if next == previous {
+        if cfg!(feature = "original-assets")
+            && let Some(now) = world.game_time()
+            && let Some(effects) = crate::EFFECTS.get()
+        {
+            let mut animations = ANIMATING.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(entries) = animations.as_mut()
+                && entries
+                    .get(&(world.id(), pos))
+                    .is_some_and(|end| now >= *end)
+                && effects.block_animation(world, pos, "")
+            {
+                entries.remove(&(world.id(), pos));
+            }
+        }
+        return false;
+    }
+    if !world.compare_state(pos, previous, next) {
+        return false;
+    }
+    if let Some(effects) = crate::EFFECTS.get() {
+        if cfg!(feature = "original-assets")
+            && let Some(now) = world.game_time()
+            && effects.block_animation(world, pos, if lit { "close" } else { "open" })
+        {
+            ANIMATING
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get_or_insert_with(HashMap::new)
+                .insert((world.id(), pos), now.saturating_add(20));
+        }
+        let sound = if cfg!(feature = "original-assets") {
+            if lit {
+                "saintsdragons:draconic_crucible_close"
+            } else {
+                "saintsdragons:draconic_crucible_open"
+            }
+        } else if lit {
+            "minecraft:block.iron_trapdoor.close"
+        } else {
+            "minecraft:block.iron_trapdoor.open"
+        };
+        effects.play_sound(
+            world,
+            [
+                f64::from(pos.x) + 0.5,
+                f64::from(pos.y) + 0.5,
+                f64::from(pos.z) + 0.5,
+            ],
+            sound,
+            moddedmc_api::effects::SOUND_BLOCKS,
+            0.5,
+            0.9 + crate::ai::random(1000) as f32 * 0.0001,
+        );
+    }
+    true
+}
+
+fn mark_screen_dirty(world: World<'_>, pos: Pos) {
+    DIRTY_SCREEN
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_or_insert_with(HashMap::new)
+        .entry(world.id())
+        .or_default()
+        .insert(pos);
 }
 
 fn position_context(pos: Pos) -> [u8; 12] {
@@ -506,6 +797,9 @@ fn reachable(player: &Player<'_>, pos: Pos) -> bool {
 }
 
 fn valid(view: Validity<'_>) -> bool {
+    if crate::taming::cargo::is_context(view.context) {
+        return crate::taming::cargo::valid(view);
+    }
     decode_pos(view.context).is_some_and(|pos| {
         reachable(&view.player, pos)
             && snapshot(view.world, pos)
@@ -520,7 +814,10 @@ fn decode_stack(bytes: Option<&[u8]>) -> Option<Stack> {
     )
 }
 
-fn accepts(_: &[u8], slot: u8, bytes: &[u8]) -> bool {
+fn accepts(context: &[u8], slot: u8, bytes: &[u8]) -> bool {
+    if crate::taming::cargo::is_context(context) {
+        return crate::taming::cargo::accepts(context, slot, bytes);
+    }
     let slot = usize::from(slot);
     if slot == FUEL {
         decode_stack(Some(bytes))
@@ -533,7 +830,10 @@ fn accepts(_: &[u8], slot: u8, bytes: &[u8]) -> bool {
     }
 }
 
-fn route(_: &[u8], bytes: &[u8]) -> u64 {
+fn route(context: &[u8], bytes: &[u8]) -> u64 {
+    if crate::taming::cargo::is_context(context) {
+        return crate::taming::cargo::route(context, bytes);
+    }
     if accepts(&[], FUEL as u8, bytes) {
         1 << FUEL
     } else {
@@ -545,6 +845,10 @@ fn route(_: &[u8], bytes: &[u8]) -> u64 {
 }
 
 fn changed(mut event: ManagedChange<'_>) {
+    if crate::taming::cargo::is_context(event.context) {
+        crate::taming::cargo::changed(event);
+        return;
+    }
     let Some(pos) = decode_pos(event.context) else {
         return;
     };
@@ -586,7 +890,9 @@ fn changed(mut event: ManagedChange<'_>) {
     let Some(bytes) = replacement(&before, &machine) else {
         return;
     };
-    event.commit_external(|| world.compare_entity(pos, &before, &bytes));
+    if event.commit_external(|| world.compare_entity(pos, &before, &bytes)) {
+        mark_screen_dirty(world, pos);
+    }
 }
 
 fn action(event: Action<'_>) {
@@ -612,15 +918,15 @@ fn action(event: Action<'_>) {
         }
         let charge = machine.charge;
         let started = machine.start(recipes(), max_count, smelting::find, fuel_level);
-        if started || machine.charge != charge {
-            mutate(event.world, pos, &before, &machine);
+        if (started || machine.charge != charge) && mutate(event.world, pos, &before, &machine) {
+            sync_lit(event.world, pos, before.state, machine.job.is_some());
         }
         return;
     }
 }
 
 pub fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
-    if state() != Some(context.state) || !context.main_hand {
+    if !is_crucible(context.state) || !context.main_hand {
         return BlockUseResult::Pass;
     }
     let (Some(player), Some(menus), Some(kind), Some((before, machine))) = (
@@ -638,7 +944,7 @@ pub fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         &player,
         *kind,
         before.incarnation,
-        NAME,
+        "moddedmc:screen/saintsdragons:draconic_crucible",
         ManagedSlots {
             world,
             access: &machine.access(),
@@ -663,7 +969,7 @@ pub fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
 }
 
 pub fn break_block(context: &PlayerWillDestroy<'_>) {
-    if state() != Some(context.state) {
+    if !is_crucible(context.state) {
         return;
     }
     let Some(stacks) = STACKS.get() else { return };
@@ -704,6 +1010,52 @@ mod tests {
     }
 
     #[test]
+    fn automation_follows_released_slot_order_and_processing_lock() {
+        let mut machine = Crucible::default();
+        let fuel = stack("minecraft:blaze_powder", 1);
+        let input = stack("minecraft:raw_iron", 1);
+        assert!(machine.insert_one(&fuel, 64, true));
+        assert!(machine.insert_one(&input, 1, false));
+        assert!(machine.insert_one(&input, 1, false));
+        assert_eq!(machine.fuel, fuel);
+        assert_eq!(machine.input[0], input);
+        assert_eq!(machine.input[1], input);
+        machine.output = stack("minecraft:iron_ingot", 2);
+        assert_eq!(count(machine.automation_slot(0).unwrap()), 2);
+        assert_eq!(
+            item_id(machine.automation_slot(1).unwrap()),
+            Some("minecraft:blaze_powder")
+        );
+        assert_eq!(
+            item_id(machine.automation_slot(2).unwrap()),
+            Some("minecraft:raw_iron")
+        );
+        assert!(machine.automation_slot(11).is_none());
+        machine.job = Some(Job {
+            result: stack("minecraft:iron_ingot", 1),
+            minimum_charge: 1,
+            cost: 1,
+            ticks: 200,
+            elapsed: 0,
+        });
+        assert!(!machine.insert_one(&fuel, 64, true));
+        assert!(!machine.insert_one(&input, 64, false));
+    }
+
+    #[test]
+    fn placement_faces_the_player() {
+        for (yaw, expected) in [
+            (0.0, "north"),
+            (90.0, "east"),
+            (180.0, "south"),
+            (-90.0, "west"),
+            (360.0, "north"),
+        ] {
+            assert_eq!(FACINGS[facing_index(yaw)], expected);
+        }
+    }
+
+    #[test]
     fn menu_projects_consumption_and_lock_in_the_same_state() {
         let mut machine = Crucible {
             charge: 5,
@@ -730,6 +1082,15 @@ mod tests {
             item_id(&decode_stack(slots[START].as_deref()).unwrap()),
             Some("minecraft:clock")
         );
+        let state = machine.screen_state();
+        assert_eq!(state["processing"], Value::Int(1));
+        assert_eq!(state["can_start"], Value::Int(0));
+        assert_eq!(state["gauge"], Value::Int(21));
+        assert_eq!(state["arrow"], Value::Int(0));
+        machine.job.as_mut().unwrap().elapsed = 1;
+        let state = machine.screen_state();
+        assert_eq!(state["arrow"], Value::Int(5));
+        assert_eq!(state["bar"], Value::Int(20));
         let pos = Pos {
             x: -320,
             y: -64,
@@ -740,6 +1101,18 @@ mod tests {
         let mut host_encoded = bare.clone();
         host_encoded.insert("components".into(), Value::Compound(HashMap::new()));
         assert!(same_item(&bare, &host_encoded));
+    }
+
+    #[test]
+    fn screen_gauge_matches_released_tier_segments() {
+        assert_eq!(gauge_height(-1), 0);
+        assert_eq!(gauge_height(1), 5);
+        assert_eq!(gauge_height(5), 21);
+        assert_eq!(gauge_height(6), 25);
+        assert_eq!(gauge_height(11), 42);
+        assert_eq!(gauge_height(12), 45);
+        assert_eq!(gauge_height(17), 56);
+        assert_eq!(gauge_height(99), 56);
     }
 
     #[test]

@@ -19,6 +19,8 @@ use crate::{
     press,
 };
 
+#[path = "addon_emptying.rs"]
+mod addon_emptying;
 #[path = "crafter_recipes.rs"]
 mod crafter_recipes;
 #[path = "sequenced_assembly.rs"]
@@ -113,6 +115,7 @@ pub struct RecipeBook {
     by_item: HashMap<(Process, String), Vec<Recipe>>,
     basin: Vec<BasinRecipe>,
     filling: Vec<FillingRecipe>,
+    emptying: Vec<addon_emptying::EmptyingRecipe>,
     assemblies: Vec<Assembly>,
     applications: HashMap<String, Vec<ItemApplication>>,
     deploying: Vec<DeployingRecipe>,
@@ -301,6 +304,13 @@ fn load(resources: moddedmc_api::resources::Resources) -> Option<RecipeBook> {
                 book.add_basin(path, BasinProcess::Compacting, raw, &mut values, tag_api)
             }
             "create:filling" => book.add_filling(raw, &mut values, tag_api),
+            "create:emptying" => {
+                if let Some(recipe) = addon_emptying::EmptyingRecipe::parse(raw, &mut values)
+                    && recipe.has_registered_output()
+                {
+                    book.emptying.push(recipe);
+                }
+            }
             "create:item_application" => book.add_application(raw, &mut values),
             "create:deploying" => book.add_deploying(raw, &mut values),
             "create:mechanical_crafting" => {
@@ -669,7 +679,9 @@ impl RecipeBook {
         if let Some(step) = self.assembly_press(item) {
             return Some(vec![step.finish()]);
         }
-        self.find(Process::Pressing, item).map(Recipe::outputs)
+        // Each press consumes one input, so chance outputs are rolled once per press.
+        self.find(Process::Pressing, item)
+            .map(|recipe| recipe.roll_results(1))
     }
 
     pub(crate) fn saw_recipes(

@@ -9,7 +9,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     content::{ContentEvent, World},
-    entities::{Entity, EntityView},
+    entities::{ENTITY_ALIVE, Entity, EntityView},
     items::{Item, Items},
     stacks::{self, Displays, ItemDisplay},
     tick_count,
@@ -52,11 +52,15 @@ const LEASE: u64 = 40;
 struct Rig {
     ids: [i32; PARTS],
     seen: u64,
+    last_refresh: u64,
     frames: [ItemDisplay; PARTS],
     pose: Pose,
     clip: &'static str,
     species: String,
     appearance: Option<Appearance>,
+    mount_id: i32,
+    hidden: bool,
+    equipment: u8,
 }
 
 struct Pose {
@@ -140,15 +144,27 @@ impl Pose {
     }
 }
 
-static DISPLAYS: OnceLock<Displays> = OnceLock::new();
+pub(crate) static DISPLAYS: OnceLock<Displays> = OnceLock::new();
 // A mob changing dimension can briefly have an expiring rig in its previous world.
 static RIGS: LazyLock<Mutex<HashMap<i32, Vec<Rig>>>> = LazyLock::new(Mutex::default);
 static HURT: LazyLock<Mutex<HashMap<i32, u64>>> = LazyLock::new(Mutex::default);
+// Dead carriers stop running visual goals; retain their rigs until the host removes them.
+static DYING: LazyLock<Mutex<HashMap<(usize, i32), DyingRig>>> = LazyLock::new(Mutex::default);
+
+struct DyingRig {
+    rig: Rig,
+    position: [f64; 3],
+}
+
+/// The game clock advances with entity ticks, including /tick step, but not during a freeze.
+pub(crate) fn display_tick(world: World<'_>) -> u64 {
+    world.game_time().unwrap_or_default().max(0) as u64
+}
 
 /// HurtAbility's one-shot overlay, using the released adult animation lengths.
 // shortcut: the clip protocol can only select one animation, so hurt temporarily
 // replaces the movement/sleep clip instead of blending an overlay controller.
-pub fn hurt_reaction(mob: Entity<'_>, kind: &str) {
+pub fn hurt_reaction(world: World<'_>, mob: Entity<'_>, kind: &str) {
     if !cfg!(feature = "original-assets") {
         return;
     }
@@ -163,7 +179,7 @@ pub fn hurt_reaction(mob: Entity<'_>, kind: &str) {
     };
     HURT.lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .insert(mob.id(), tick_count() + ticks);
+        .insert(mob.id(), display_tick(world) + ticks);
 }
 
 fn hurt_clip(id: i32, now: u64) -> Option<&'static str> {
@@ -192,9 +208,25 @@ pub fn invalidate_appearance(mob_id: i32) {
     }
 }
 
-fn body_stack(species: &str, clip: &str, appearance: Appearance) -> Vec<u8> {
+#[derive(Clone, Copy)]
+struct RigLink {
+    owner: i32,
+    mount: i32,
+    dying: bool,
+}
+
+fn body_stack(
+    species: &str,
+    clip: &str,
+    appearance: Appearance,
+    link: RigLink,
+    hidden: bool,
+    equipment: u8,
+) -> Vec<u8> {
     let name = species.strip_prefix("baby_").unwrap_or(species);
-    let clip = if matches!(
+    let clip = if species == "baby_mossback" {
+        format!("baby_mossback.animation.{clip}")
+    } else if matches!(
         name,
         "latcher" | "winged" | "whettled" | crate::ivy::SPECIES
     ) {
@@ -202,8 +234,24 @@ fn body_stack(species: &str, clip: &str, appearance: Appearance) -> Vec<u8> {
     } else {
         format!("animation.{name}.{clip}")
     };
-    let mut custom = HashMap::from([("moddedmc:rig_clip".to_owned(), Value::String(clip))]);
-    if let Some(texture) = appearance.texture(species.strip_prefix("baby_").unwrap_or(species)) {
+    let mut custom = HashMap::from([
+        ("moddedmc:rig_clip".to_owned(), Value::String(clip)),
+        ("moddedmc:rig_mount".to_owned(), Value::Int(link.mount)),
+        ("moddedmc:rig_owner".to_owned(), Value::Int(link.owner)),
+        (
+            "moddedmc:rig_dying".to_owned(),
+            Value::Byte(i8::from(link.dying)),
+        ),
+        (
+            "moddedmc:rig_hidden".to_owned(),
+            Value::Byte(i8::from(hidden)),
+        ),
+        (
+            "moddedmc:rig_equipment".to_owned(),
+            Value::Int(i32::from(equipment)),
+        ),
+    ]);
+    if let Some(texture) = appearance.texture(species) {
         custom.insert("moddedmc:rig_texture".to_owned(), Value::String(texture));
     }
     fastnbt::to_bytes(&HashMap::from([
@@ -235,7 +283,7 @@ pub fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), Registr
             },
         )?;
     }
-    Ok(())
+    crate::vfx::register(items, registry)
 }
 
 #[derive(Clone, Copy)]
@@ -334,14 +382,28 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
 }
 
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
+    if mob.flags() & ENTITY_ALIVE == 0 {
+        return;
+    }
     let Some(view) = mob.view() else { return };
-    let now = tick_count();
-    crate::audio::tick(world, mob.id(), view, now);
+    crate::particles::flight_dust(world, mob, view);
+    let now = display_tick(world);
+    crate::audio::tick(world, mob.id(), view, tick_count());
     let attack = crate::combat::active_attack(mob);
     let landing = crate::flight::landing(mob.id());
     let descriptions = frames(view, now + (mob.id() as u64 % 47), attack.is_some());
     draw(world, mob, "cindervane", view, &descriptions, |pose| {
-        hurt_clip(mob.id(), now).unwrap_or_else(|| pose.clip(view, now, landing, attack))
+        hurt_clip(mob.id(), now)
+            .or_else(|| crate::roost::sleep_clip(mob.id()))
+            .unwrap_or_else(|| {
+                if crate::combat::flexing(mob) {
+                    "flex"
+                } else if attack.is_none() && crate::cindervane_wild::drinking(mob.id()) {
+                    "drinking"
+                } else {
+                    pose.clip(view, now, landing, attack)
+                }
+            })
     });
 }
 
@@ -352,6 +414,21 @@ pub fn tick_species(
     view: EntityView,
     clip: &'static str,
 ) {
+    if mob.flags() & ENTITY_ALIVE == 0 {
+        return;
+    }
+    if matches!(species, "raevyx" | "ignivorus" | "volitans") {
+        crate::particles::flight_dust(world, mob, view);
+    }
+    if matches!(species, "ignivorus" | "baby_ignivorus") {
+        crate::multipart::tick(
+            world,
+            mob,
+            view,
+            clip,
+            hurt_clip(mob.id(), display_tick(world)).is_some(),
+        );
+    }
     let description = ItemDisplay {
         position: view.position,
         rotation: Rotation::axis(1, -f64::from(view.yaw).to_radians())
@@ -362,7 +439,7 @@ pub fn tick_species(
         interpolation: 2,
     };
     draw(world, mob, species, view, &[description], |_| {
-        hurt_clip(mob.id(), tick_count()).unwrap_or(clip)
+        hurt_clip(mob.id(), display_tick(world)).unwrap_or(clip)
     });
 }
 
@@ -377,7 +454,26 @@ fn draw(
     let (Some(displays), Some(entities)) = (DISPLAYS.get(), ENTITIES.get()) else {
         return;
     };
-    let now = tick_count();
+    let now = display_tick(world);
+    // Slash-grab uses a different server-side attachment, not a normal rider seat.
+    let grabbed = species == "cindervane"
+        && crate::MOBS.get().is_some_and(|mobs| {
+            mobs.passengers(mob)
+                .iter()
+                .any(|&id| crate::combat::holding(mob, id))
+        });
+    let mount_id = if grabbed { -1 } else { mob.id() };
+    let link = RigLink {
+        owner: mob.id(),
+        mount: mount_id,
+        dying: false,
+    };
+    let hidden = species == "nulljaw" && crate::combat_nulljaw::cloaked(mob);
+    let equipment = if matches!(species, "cindervane" | "atroxiia" | "stegonaut") {
+        crate::taming::visual_equipment(mob)
+    } else {
+        0
+    };
     let refresh = {
         let mut all = RIGS.lock().unwrap_or_else(PoisonError::into_inner);
         let rigs = all.entry(mob.id()).or_default();
@@ -387,24 +483,55 @@ fn draw(
                 .any(|&id| id != 0 && entities.with_entity(world, id, |_| ()).is_some())
         }) {
             rig.seen = now;
+            let species_changed = species != rig.species;
+            let visibility_changed = rig.hidden != hidden;
+            if species_changed {
+                rig.pose = Pose::new(view);
+            }
             let clip = select(&mut rig.pose);
+            crate::audio::tick_clip(world, mob, species, view, clip, tick_count());
             let appearance = rig.appearance.unwrap_or_else(|| Appearance::load(mob));
-            if (clip != rig.clip || species != rig.species || rig.appearance.is_none())
-                && displays.set_item(world, rig.ids[0], &body_stack(species, clip, appearance))
+            if (clip != rig.clip
+                || species_changed
+                || rig.appearance.is_none()
+                || rig.mount_id != mount_id
+                || rig.equipment != equipment
+                || rig.hidden != hidden)
+                && displays.set_item(
+                    world,
+                    rig.ids[0],
+                    &body_stack(species, clip, appearance, link, hidden, equipment),
+                )
             {
                 rig.clip = clip;
                 species.clone_into(&mut rig.species);
                 rig.appearance = Some(appearance);
+                rig.mount_id = mount_id;
+                rig.hidden = hidden;
+                rig.equipment = equipment;
             }
-            if (now + mob.id() as u64).is_multiple_of(2) {
+            if species_changed {
+                // A juvenile Cindervane has one display; its adult has five.
+                for id in &mut rig.ids[descriptions.len()..] {
+                    if *id != 0 {
+                        displays.remove(world, *id);
+                        *id = 0;
+                    }
+                }
+            }
+            if species_changed || (now + mob.id() as u64).is_multiple_of(2) {
                 for (i, &description) in descriptions.iter().enumerate() {
-                    if rig.frames[i].position != description.position
+                    if rig.ids[i] == 0
+                        || species_changed
+                        || rig.frames[i].position != description.position
                         || rig.frames[i].rotation != description.rotation
+                        || rig.frames[i].scale != description.scale
                     {
-                        if !displays.update(world, rig.ids[i], &description) {
+                        if rig.ids[i] == 0 || !displays.update(world, rig.ids[i], &description) {
                             let body;
                             let stack = if i == 0 {
-                                body = body_stack(species, clip, appearance);
+                                body =
+                                    body_stack(species, clip, appearance, link, hidden, equipment);
                                 &body
                             } else {
                                 &STACKS[i]
@@ -415,19 +542,29 @@ fn draw(
                             rig.ids[i] = id;
                             if i == 0 {
                                 rig.clip = clip;
+                                species.clone_into(&mut rig.species);
                                 rig.appearance = Some(appearance);
+                                rig.mount_id = mount_id;
+                                rig.hidden = hidden;
+                                rig.equipment = equipment;
                             }
                         }
                         rig.frames[i] = description;
                     }
                 }
             }
-            (now + mob.id() as u64).is_multiple_of(REFRESH)
+            if visibility_changed || now.saturating_sub(rig.last_refresh) >= REFRESH {
+                rig.last_refresh = now;
+                true
+            } else {
+                false
+            }
         } else {
             let mut pose = Pose::new(view);
             let clip = select(&mut pose);
+            crate::audio::tick_clip(world, mob, species, view, clip, tick_count());
             let appearance = Appearance::load(mob);
-            let body = body_stack(species, clip, appearance);
+            let body = body_stack(species, clip, appearance, link, hidden, equipment);
             let mut ids = [0; PARTS];
             for (i, description) in descriptions.iter().enumerate() {
                 if let Some(id) =
@@ -444,11 +581,15 @@ fn draw(
             rigs.push(Rig {
                 ids,
                 seen: now,
+                last_refresh: now,
                 frames: std::array::from_fn(|i| *descriptions.get(i).unwrap_or(&descriptions[0])),
                 pose,
                 clip,
                 species: species.to_owned(),
                 appearance: Some(appearance),
+                mount_id,
+                hidden,
+                equipment,
             });
             true
         }
@@ -462,10 +603,12 @@ pub fn sweep(world: World<'_>, time: u64, _events: &[ContentEvent]) {
     let (Some(displays), Some(entities)) = (DISPLAYS.get(), ENTITIES.get()) else {
         return;
     };
+    sweep_dying(world, displays, entities);
     if !time.is_multiple_of(REFRESH) {
         return;
     }
-    let now = tick_count();
+    crate::audio::sweep(tick_count());
+    let now = display_tick(world);
     HURT.lock()
         .unwrap_or_else(PoisonError::into_inner)
         .retain(|_, until| *until > now);
@@ -493,7 +636,159 @@ pub fn sweep(world: World<'_>, time: u64, _events: &[ContentEvent]) {
         });
 }
 
+/// DragonEntity.tickDeath and IvyTheDragonMerchant.tickDeath, release 0.9.88.
+fn death_animation(species: &str, recruited: bool) -> (&'static str, u8) {
+    match species.strip_prefix("baby_").unwrap_or(species) {
+        "cindervane" => ("die", 50),
+        "ignivorus" => ("die", 80),
+        "varasuchus" => ("die", 56),
+        "stegonaut" => ("die", 43),
+        "raevyx" => ("die", 62),
+        "volitans" => ("die", 55),
+        "atroxiia" => ("die", 40),
+        "nulljaw" => ("die", 44),
+        "latcher" | "winged" | "whettled" => ("die", 20),
+        "ivy_oleander" if recruited => ("die", 32),
+        "ivy_oleander" => ("actually_die", 76),
+        // These released animation files do not contain a death clip.
+        _ => ("idle", 20),
+    }
+}
+
 pub fn death(world: World<'_>, mob: Entity<'_>) {
+    HURT.lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&mob.id());
+    let (Some(displays), Some(entities), Some(view), Some(kind)) = (
+        DISPLAYS.get(),
+        ENTITIES.get(),
+        mob.view(),
+        crate::MOBS.get().and_then(|mobs| mobs.kind(mob)),
+    ) else {
+        return;
+    };
+    let name = kind.trim_start_matches("saintsdragons:");
+    let species =
+        if crate::eggs::is_juvenile(mob) || (name == "mossback" && crate::mossback::baby(mob)) {
+            format!("baby_{name}")
+        } else {
+            name.to_owned()
+        };
+    let (clip, ticks) = death_animation(&species, crate::taming::is_tamed(mob));
+    if let Some(health) = crate::MOB_HEALTH.get() {
+        health.set_death_animation_ticks(mob, ticks);
+    }
+
+    // A mob can be killed before its first visual goal (e.g. a command).
+    let present = RIGS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&mob.id())
+        .is_some_and(|rigs| {
+            rigs.iter()
+                .any(|rig| entities.with_entity(world, rig.ids[0], |_| ()).is_some())
+        });
+    if !present {
+        if species == "cindervane" {
+            draw(
+                world,
+                mob,
+                &species,
+                view,
+                &frames(view, display_tick(world), false),
+                |_| clip,
+            );
+        } else {
+            let description = ItemDisplay {
+                position: view.position,
+                rotation: Rotation::axis(1, -f64::from(view.yaw).to_radians())
+                    .0
+                    .map(|v| v as f32),
+                scale: 1.0,
+                context: 0,
+                interpolation: 2,
+            };
+            draw(world, mob, &species, view, &[description], |_| clip);
+        }
+    }
+    let mut all = RIGS.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(rigs) = all.get_mut(&mob.id()) else {
+        return;
+    };
+    let Some(index) = rigs
+        .iter()
+        .position(|rig| entities.with_entity(world, rig.ids[0], |_| ()).is_some())
+    else {
+        return;
+    };
+    let mut rig = rigs.swap_remove(index);
+    if rigs.is_empty() {
+        all.remove(&mob.id());
+    }
+    drop(all);
+    let link = RigLink {
+        owner: mob.id(),
+        mount: -1,
+        dying: true,
+    };
+    let appearance = rig.appearance.unwrap_or_else(|| Appearance::load(mob));
+    displays.set_item(
+        world,
+        rig.ids[0],
+        &body_stack(&rig.species, clip, appearance, link, false, rig.equipment),
+    );
+    rig.clip = clip;
+    rig.hidden = false;
+    mob.add_effect(
+        "minecraft:invisibility",
+        i32::from(ticks) + 2,
+        0,
+        true,
+        false,
+    );
+    DYING.lock().unwrap_or_else(PoisonError::into_inner).insert(
+        (world.id(), mob.id()),
+        DyingRig {
+            rig,
+            position: view.position,
+        },
+    );
+}
+
+fn sweep_dying(world: World<'_>, displays: &Displays, entities: &moddedmc_api::entities::Entities) {
+    DYING
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .retain(|&(world_id, owner), dying| {
+            if world_id != world.id() {
+                return true;
+            }
+            if let Some(Some(view)) = entities.with_entity(world, owner, |mob| mob.view()) {
+                // Follow the carrier's death knockback/fall without restarting the death clip.
+                let delta: [f64; 3] =
+                    std::array::from_fn(|axis| view.position[axis] - dying.position[axis]);
+                if delta != [0.0; 3] {
+                    for (id, frame) in dying.rig.ids.iter().zip(&mut dying.rig.frames) {
+                        if *id == 0 {
+                            continue;
+                        }
+                        frame.position =
+                            std::array::from_fn(|axis| frame.position[axis] + delta[axis]);
+                        displays.update(world, *id, frame);
+                    }
+                    dying.position = view.position;
+                }
+                return true;
+            }
+            for id in dying.rig.ids.into_iter().filter(|&id| id != 0) {
+                displays.remove(world, id);
+            }
+            false
+        });
+}
+
+/// A captured/discarded mob has no death animation.
+pub fn discard(world: World<'_>, mob: Entity<'_>) {
     HURT.lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&mob.id());
@@ -520,17 +815,31 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
 
 pub fn is_display(id: i32) -> bool {
     id != 0
-        && RIGS
+        && (RIGS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .values()
             .flatten()
             .any(|rig| rig.ids.contains(&id))
+            || DYING
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .values()
+                .any(|dying| dying.rig.ids.contains(&id)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn death_clips_and_durations_follow_release() {
+        assert_eq!(death_animation("cindervane", false), ("die", 50));
+        assert_eq!(death_animation("baby_ignivorus", false), ("die", 80));
+        assert_eq!(death_animation("ivy_oleander", false), ("actually_die", 76));
+        assert_eq!(death_animation("ivy_oleander", true), ("die", 32));
+        assert_eq!(death_animation("moop", false), ("idle", 20));
+    }
 
     #[test]
     fn publishes_flight_and_attack_clips_then_resumes_movement() {
@@ -585,9 +894,19 @@ mod tests {
 
     #[test]
     fn display_stack_keeps_the_body_item_and_companion_clip() {
-        let stack: HashMap<String, Value> =
-            fastnbt::from_bytes(&body_stack("cindervane", "takeoff", Appearance::default()))
-                .unwrap();
+        let stack: HashMap<String, Value> = fastnbt::from_bytes(&body_stack(
+            "cindervane",
+            "takeoff",
+            Appearance::default(),
+            RigLink {
+                owner: 42,
+                mount: 42,
+                dying: false,
+            },
+            false,
+            3,
+        ))
+        .unwrap();
         assert_eq!(stack["id"], Value::String(MODELS[0].0.to_owned()));
         let Value::Compound(components) = &stack["components"] else {
             panic!("display stack is missing its components");
@@ -599,6 +918,8 @@ mod tests {
             custom["moddedmc:rig_clip"],
             Value::String("animation.cindervane.takeoff".to_owned())
         );
+        assert_eq!(custom["moddedmc:rig_mount"], Value::Int(42));
+        assert_eq!(custom["moddedmc:rig_equipment"], Value::Int(3));
     }
 
     #[test]

@@ -1,0 +1,512 @@
+//! DragonFollowParentBehaviour for the remaining species that register it.
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex, PoisonError},
+};
+
+use moddedmc_api::{
+    content::World,
+    entities::{ENTITY_ALIVE, Entity, EntityChange, SET_MOTION},
+    mob_ai::goal_phase,
+    tick_count,
+};
+
+use crate::{ENTITIES, MOB_AI, MOBS, cindervane_wild, eggs, flight, flight_route, taming};
+
+pub const GOAL: u64 = 350;
+
+const PENDING: &str = "saintsdragons:family_spawn";
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Pending {
+    count: i32,
+}
+
+fn family_count(name: &str, reason: u8, claimed: bool, roll: u64, extra: u64) -> i32 {
+    use moddedmc_api::abi::natural_spawn_reason::{CHUNK_GENERATION, NATURAL};
+    if claimed || roll >= 5 {
+        return 0;
+    }
+    match (name, reason) {
+        ("cindervane", NATURAL | CHUNK_GENERATION) => 1,
+        ("raevyx", CHUNK_GENERATION) => 2 + (extra % 2) as i32,
+        _ => 0,
+    }
+}
+
+/// Cindervane/Raevyx.finalizeSpawn: mark the group only when a family was selected.
+pub(crate) fn spawned(
+    world: World<'_>,
+    mob: Entity<'_>,
+    reason: u8,
+    _group: u64,
+    claimed: bool,
+) -> bool {
+    let Some(name) = MOBS
+        .get()
+        .and_then(|mobs| mobs.kind(mob))
+        .and_then(|kind| kind.strip_prefix("saintsdragons:"))
+    else {
+        return false;
+    };
+    if name == "mossback" {
+        use moddedmc_api::abi::natural_spawn_reason::{CHUNK_GENERATION, NATURAL};
+        if !matches!(reason, NATURAL | CHUNK_GENERATION) {
+            return false;
+        }
+        // Animal.finalizeSpawn: the first group member is an adult; later members
+        // can be babies with the default AgeableMobGroupData 5% chance.
+        if claimed && crate::ai::random(100) < 5 {
+            crate::mossback::set_baby(mob);
+        }
+        return true;
+    }
+    crate::appearance::ensure(mob, name, world.dimension_id() == Some("minecraft:the_end"));
+    let count = family_count(
+        name,
+        reason,
+        claimed,
+        crate::ai::random(100),
+        crate::ai::random(2),
+    );
+    if count == 0 {
+        return false;
+    }
+    let Ok(bytes) = fastnbt::to_bytes(&Pending { count }) else {
+        return false;
+    };
+    if !mob.set_data(PENDING, &bytes) {
+        return false;
+    }
+    crate::appearance::Appearance::force_female(mob);
+    true
+}
+
+/// DragonEntity.spawnPendingFamilyBabies: process the saved one-shot only after insertion.
+pub(crate) fn spawn_pending(world: World<'_>, mother: Entity<'_>, name: &str) {
+    if !matches!(name, "cindervane" | "raevyx") {
+        return;
+    }
+    let Some(pending) = mother
+        .data(PENDING)
+        .and_then(|bytes| fastnbt::from_bytes::<Pending>(&bytes).ok())
+    else {
+        return;
+    };
+    let (Some(entities), Some(mobs), Some(view)) = (ENTITIES.get(), MOBS.get(), mother.view())
+    else {
+        return;
+    };
+    let Some(uuid) = mobs.uuid(mother) else {
+        return;
+    };
+    if !mother.set_data(PENDING, &[]) {
+        return;
+    }
+    let count = pending.count.clamp(0, 3);
+    for i in 0..count {
+        let angle = std::f64::consts::TAU * f64::from(i) / f64::from(count);
+        let distance = 1.0 + crate::ai::random(1 << 24) as f64 / f64::from(1 << 25);
+        let [x, y, z] = view.position;
+        let Some(id) = crate::roster::spawn(
+            world,
+            &format!("saintsdragons:{name}"),
+            [x + angle.cos() * distance, y, z + angle.sin() * distance],
+        ) else {
+            continue;
+        };
+        entities.with_entity(world, id, |baby| {
+            if !eggs::init_family_baby(baby, name, crate::ai::random(2) == 1) {
+                baby.discard();
+                return;
+            }
+            cindervane_wild::save_link(baby, cindervane_wild::PARENT, Some(uuid));
+            baby.change(&EntityChange {
+                mask: moddedmc_api::entities::SET_YAW,
+                yaw: crate::ai::random(360_000) as f32 / 1000.0,
+                ..Default::default()
+            });
+        });
+    }
+}
+
+pub(crate) fn assigned_parent(baby: Entity<'_>) -> Option<[u8; 16]> {
+    cindervane_wild::link(baby, cindervane_wild::PARENT).or_else(|| {
+        if MOBS.get().and_then(|m| m.kind(baby)) != Some("saintsdragons:stegonaut") {
+            return None;
+        }
+        let uuid = crate::combat_stegonaut::take_legacy_parent(baby)?;
+        cindervane_wild::save_link(baby, cindervane_wild::PARENT, Some(uuid));
+        Some(uuid)
+    })
+}
+
+/// DragonEntity.hurt remembers the living causing entity only after the native hit succeeds.
+/// Called by the shared accepted-damage dispatcher; native last-hurt history is the fallback.
+pub(crate) fn damage_accepted(world: World<'_>, mob: Entity<'_>) {
+    if !eggs::is_juvenile(mob) {
+        return;
+    }
+    let (Some(ai), Some(entities), Some(mobs)) = (MOB_AI.get(), ENTITIES.get(), MOBS.get()) else {
+        return;
+    };
+    let Some((causing, direct)) = ai.damage_source() else {
+        return;
+    };
+    let living_uuid = |id| {
+        entities
+            .with_entity(world, id, |source| {
+                source.view().filter(|v| {
+                    v.kind
+                        & (moddedmc_api::entities::ENTITY_LIVING
+                            | moddedmc_api::entities::ENTITY_PLAYER)
+                        != 0
+                })?;
+                mobs.uuid(source)
+            })
+            .flatten()
+    };
+    let attacker = living_uuid(causing)
+        .or_else(|| living_uuid(direct))
+        .or_else(|| {
+            let owner = entities
+                .with_entity(world, direct, |source| {
+                    (source.is_projectile() == Some(true))
+                        .then(|| source.projectile_owner())
+                        .flatten()
+                })
+                .flatten()?;
+            living_uuid(owner)
+        });
+    if let Some(uuid) = attacker {
+        DAMAGERS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(
+                mob.id(),
+                (uuid, world.game_time().unwrap_or(tick_count() as i64)),
+            );
+    }
+}
+
+type LastDamager = ([u8; 16], i64);
+static DAMAGERS: LazyLock<Mutex<HashMap<i32, LastDamager>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+pub(crate) fn last_damager(world: World<'_>, baby: Entity<'_>) -> Option<(i32, i64)> {
+    let mobs = MOBS.get()?;
+    let remembered = DAMAGERS.lock().unwrap_or_else(PoisonError::into_inner).get(&baby.id()).copied();
+    remembered.and_then(|(uuid, stamp)| Some((mobs.by_uuid(world, &uuid)?, stamp)))
+        .or_else(|| mobs.last_hurt_by_mob(baby))
+}
+
+/// Assign an unclaimed juvenile to the nearest living female within the released
+/// 12 x 6 x 12 inflated body search. Keep the same persisted link as parent following.
+pub(crate) fn mother(world: World<'_>, baby: Entity<'_>) -> Option<[u8; 16]> {
+    use cindervane_wild::{PARENT, save_link};
+    if let Some(uuid) = assigned_parent(baby) {
+        return Some(uuid);
+    }
+    let (entities, mobs, body, view) = (ENTITIES.get()?, MOBS.get()?, baby.body()?, baby.view()?);
+    let kind = mobs.kind(baby)?;
+    let extent = [12.0, 6.0, 12.0];
+    let nearest = entities
+        .entities_in(
+            world,
+            std::array::from_fn(|i| body.min[i] - extent[i]),
+            std::array::from_fn(|i| body.max[i] + extent[i]),
+            baby.id(),
+        )
+        .into_iter()
+        .filter_map(|id| {
+            entities
+                .with_entity(world, id, |adult| {
+                    if mobs.kind(adult) != Some(kind)
+                        || eggs::is_juvenile(adult)
+                        || adult.flags() & ENTITY_ALIVE == 0
+                        || !crate::appearance::Appearance::is_female(adult)
+                    {
+                        return None;
+                    }
+                    Some((
+                        flight::length_squared(flight::offset(
+                            adult.view()?.position,
+                            view.position,
+                        )),
+                        mobs.uuid(adult)?,
+                    ))
+                })
+                .flatten()
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, uuid)| uuid)?;
+    save_link(baby, PARENT, Some(nearest));
+    Some(nearest)
+}
+
+/// Mothers prioritize the newest valid attacker of an assigned juvenile.
+/// Return Some(None) when protecting but no valid attacker exists.
+pub(crate) fn defend(world: World<'_>, mob: Entity<'_>) -> Option<Option<i32>> {
+    let threat = baby_threat(world, mob);
+    let mut active = PROTECTING.lock().unwrap_or_else(PoisonError::into_inner);
+    if threat.is_some() {
+        active.insert(mob.id(), tick_count());
+    } else {
+        active.remove(&mob.id());
+    }
+    threat
+}
+
+static PROTECTING: LazyLock<Mutex<HashMap<i32, u64>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+pub(crate) fn protecting(id: i32) -> bool {
+    PROTECTING.lock().unwrap_or_else(PoisonError::into_inner)
+        .get(&id).is_some_and(|last| tick_count().saturating_sub(*last) <= 20)
+}
+
+fn baby_threat(world: World<'_>, mob: Entity<'_>) -> Option<Option<i32>> {
+    if eggs::is_juvenile(mob) || !crate::appearance::Appearance::is_female(mob) {
+        return None;
+    }
+    let (entities, mobs, body, view) = (ENTITIES.get()?, MOBS.get()?, mob.body()?, mob.view()?);
+    let kind = mobs.kind(mob)?;
+    let uuid = mobs.uuid(mob)?;
+    let mut protecting = false;
+    let mut newest = None;
+    for id in entities.entities_in(
+        world,
+        body.min.map(|v| v - 16.0),
+        body.max.map(|v| v + 16.0),
+        mob.id(),
+    ) {
+        let Some(threat) = entities
+            .with_entity(world, id, |baby| {
+                if mobs.kind(baby) != Some(kind)
+                    || !eggs::is_juvenile(baby)
+                    || baby.flags() & ENTITY_ALIVE == 0
+                    || mother(world, baby) != Some(uuid)
+                {
+                    return None;
+                }
+                Some(last_damager(world, baby))
+            })
+            .flatten()
+        else {
+            continue;
+        };
+        protecting = true;
+        let Some((attacker, stamp)) = threat else {
+            continue;
+        };
+        if newest.is_some_and(|(_, old)| old >= stamp) {
+            continue;
+        }
+        if entities.with_entity(world, attacker, |enemy| {
+            mobs.kind(enemy) != Some(kind)
+                && crate::abilities::enemy(world, mob, enemy)
+                && enemy.view().is_some_and(|v| {
+                    flight::length_squared(flight::offset(v.position, view.position)) <= 256.0
+                })
+        }) == Some(true)
+        {
+            newest = Some((attacker, stamp));
+        }
+    }
+    protecting.then(|| newest.map(|(id, _)| id))
+}
+
+pub fn speed(name: &str) -> Option<f64> {
+    Some(match name {
+        "raevyx" => 1.15,
+        "ignivorus" | "varasuchus" => 1.1,
+        "stegonaut" => 0.7,
+        "nulljaw" => 0.9,
+        _ => return None,
+    })
+}
+
+#[derive(Clone, Copy)]
+struct Follow {
+    parent: i32,
+    decision: u64,
+    wander: u64,
+}
+
+static ACTIVE: LazyLock<Mutex<HashMap<i32, Follow>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+pub fn forget(id: i32) {
+    PROTECTING.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
+    DAMAGERS.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
+    ACTIVE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&id);
+}
+
+fn stop(mob: Entity<'_>, flying: bool) {
+    if let Some(ai) = MOB_AI.get() {
+        ai.stop(mob);
+    }
+    if flying {
+        flight_route::forget(mob.id());
+        mob.change(&EntityChange {
+            mask: SET_MOTION,
+            motion: [0.0; 3],
+            ..EntityChange::default()
+        });
+    }
+}
+
+/// The released ground behavior updates its path every eight ticks and stops short of its
+/// parent's body. Nulljaw follows the parent's center using the shared air waypoint planner.
+pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Some(mobs), Some(ai), Some(entities), Some(view), Some(body)) = (
+        MOBS.get(),
+        MOB_AI.get(),
+        ENTITIES.get(),
+        mob.view(),
+        mob.body(),
+    ) else {
+        return false;
+    };
+    let Some(kind) = mobs.kind(mob) else {
+        return false;
+    };
+    let Some(name) = kind.strip_prefix("saintsdragons:") else {
+        return false;
+    };
+    let Some(speed) = speed(name) else {
+        return false;
+    };
+    let flying = name == "nulljaw";
+    if phase == goal_phase::STOP {
+        forget(mob.id());
+        stop(mob, flying);
+        return false;
+    }
+    if !eggs::is_juvenile(mob)
+        || taming::is_tamed(mob)
+        || !mobs.passengers(mob).is_empty()
+        || mob.vehicle().is_some()
+        || eggs::water_at(world, flight::cell(view.position))
+        || ai.target(mob).is_some()
+    {
+        return false;
+    }
+    let now = tick_count();
+    let mut state = if phase == goal_phase::CAN_START {
+        let Some(parent) = cindervane_wild::find_parent(world, mob) else {
+            return false;
+        };
+        Follow {
+            parent,
+            decision: now,
+            wander: 0,
+        }
+    } else {
+        let Some(state) = ACTIVE
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&mob.id())
+            .copied()
+        else {
+            return false;
+        };
+        state
+    };
+    let Some(Some((at, width, height))) = entities.with_entity(world, state.parent, |parent| {
+        if mobs.kind(parent) != Some(kind)
+            || parent.flags() & ENTITY_ALIVE == 0
+            || eggs::is_juvenile(parent)
+        {
+            return None;
+        }
+        let body = parent.body()?;
+        Some((
+            parent.view()?.position,
+            body.max[0] - body.min[0],
+            body.max[1] - body.min[1],
+        ))
+    }) else {
+        return false;
+    };
+    let minimum = cindervane_wild::parent_minimum(body.max[0] - body.min[0], width);
+    let distance = flight::length_squared(flight::offset(at, view.position));
+    match phase {
+        goal_phase::CAN_START => {
+            if distance < minimum {
+                return false;
+            }
+            ACTIVE
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(mob.id(), state);
+            true
+        }
+        goal_phase::CONTINUE => distance >= minimum && distance <= 576.0,
+        goal_phase::TICK => {
+            ai.look_at(mob, at);
+            if distance < minimum {
+                stop(mob, flying);
+                state.wander = now + 40 + crate::ai::random(40);
+            } else if now < state.wander {
+                if distance > minimum * 2.0 {
+                    state.wander = 0;
+                }
+            } else if now >= state.decision {
+                state.decision = now + 8;
+                if distance < minimum * 1.2 {
+                    stop(mob, flying);
+                    state.wander = now + 20 + crate::ai::random(20);
+                } else if flying {
+                    // NulljawFollowParentBehaviour uses the adult's midpoint.
+                    let target = [at[0], at[1] + height * 0.5, at[2]];
+                    let waypoint = flight_route::waypoint(world, mob, view.position, target, false);
+                    let delta = flight::offset(waypoint, view.position);
+                    let step = 0.42 * speed;
+                    let motion =
+                        delta.map(|v| v * step / flight::length_squared(delta).sqrt().max(step));
+                    if flight::clear_body(world, body, motion) {
+                        mobs.set_no_gravity(mob, true);
+                        mob.reset_fall_distance();
+                        mob.change(&EntityChange {
+                            mask: SET_MOTION,
+                            motion,
+                            ..EntityChange::default()
+                        });
+                    }
+                } else {
+                    ai.walk_to(mob, at, speed);
+                }
+            }
+            ACTIVE
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(mob.id(), state);
+            false
+        }
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_eligible_unclaimed_spawn_groups_can_form_families() {
+        use moddedmc_api::abi::natural_spawn_reason::*;
+        assert_eq!(family_count("cindervane", NATURAL, false, 4, 0), 1);
+        assert_eq!(family_count("cindervane", CHUNK_GENERATION, false, 0, 0), 1);
+        assert_eq!(family_count("raevyx", NATURAL, false, 0, 0), 0);
+        assert_eq!(family_count("raevyx", CHUNK_GENERATION, false, 0, 1), 3);
+        assert_eq!(family_count("raevyx", CHUNK_GENERATION, false, 0, 0), 2);
+        assert_eq!(family_count("cindervane", NATURAL, true, 0, 0), 0);
+        assert_eq!(family_count("cindervane", NATURAL, false, 5, 0), 0);
+    }
+    #[test]
+    fn only_species_with_released_follow_parent_goals_are_registered() {
+        assert_eq!(speed("nulljaw"), Some(0.9));
+        assert_eq!(speed("stegonaut"), Some(0.7));
+        assert_eq!(speed("raevyx"), Some(1.15));
+        assert_eq!(speed("volitans"), None);
+    }
+}

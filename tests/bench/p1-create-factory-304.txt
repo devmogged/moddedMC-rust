@@ -1,0 +1,387 @@
+# 304 processing and logistics blocks on one drive, including eight nine-block belts.
+# Run with MODDEDMC_TICK_STATS=1200 and MODDEDMC_BOT_BENCH=1 using release executables.
+mods target/mods/create.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+botstart bench
+await 10 \[bot\] joined as bench
+cmd gamemode creative bench
+
+cmd tp bench 2224.5 107 2195.5
+await 10 \[bot\] teleported to .*2224\.5.*2195\.5
+await-cmd 45 ^Test passed && execute if loaded 2198 106 2184 if loaded 2249 106 2184 if loaded 2198 106 2201 if loaded 2249 106 2201
+cmd fill 2198 107 2184 2249 115 2201 minecraft:air
+cmd fill 2198 106 2184 2249 106 2201 minecraft:stone
+await 5 Successfully filled
+cmd fill 2200 110 2190 2247 110 2190 create:gearbox[axis=y]
+cmd fill 2200 110 2189 2247 110 2189 create:mechanical_press[facing=north]
+cmd fill 2200 108 2189 2247 108 2189 create:depot
+cmd fill 2200 110 2188 2247 110 2188 create:gearbox[axis=x]
+cmd fill 2200 110 2187 2247 110 2187 create:mechanical_saw[facing=north]
+cmd fill 2200 110 2191 2247 110 2191 create:gearbox[axis=x]
+cmd fill 2200 110 2192 2247 110 2192 create:encased_fan[facing=south]
+cmd setblock 2199 110 2190 create:creative_motor[facing=east]
+await-cmd 8 at 2199 110 2190 Speed=16 && kinetics 2199 110 2190
+cmd kinetics 2199 110 2190 32
+await 5 at 2199 110 2190 Speed=32
+
+cmd fill 2200 111 2188 2200 112 2188 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2200 113 2188 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2201 111 2188 create:basin
+cmd setblock 2201 113 2188 create:mechanical_mixer
+cmd fill 2202 111 2188 2202 112 2188 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2202 113 2188 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2203 111 2188 create:basin
+cmd setblock 2203 113 2188 create:mechanical_mixer
+cmd fill 2204 111 2188 2204 112 2188 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2204 113 2188 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2205 111 2188 create:basin
+cmd setblock 2205 113 2188 create:mechanical_mixer
+cmd fill 2206 111 2188 2206 112 2188 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2206 113 2188 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2207 111 2188 create:basin
+cmd setblock 2207 113 2188 create:mechanical_mixer
+cmd fill 2208 111 2188 2208 112 2188 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2208 113 2188 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2209 111 2188 create:basin
+cmd setblock 2209 113 2188 create:mechanical_mixer
+cmd fill 2210 111 2188 2210 112 2188 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2210 113 2188 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2211 111 2188 create:basin
+cmd setblock 2211 113 2188 create:mechanical_mixer
+cmd fill 2212 111 2188 2212 112 2188 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2212 113 2188 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2213 111 2188 create:basin
+cmd setblock 2213 113 2188 create:mechanical_mixer
+cmd fill 2214 111 2188 2214 112 2188 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2214 113 2188 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2215 111 2188 create:basin
+cmd setblock 2215 113 2188 create:mechanical_mixer
+cmd fill 2216 111 2188 2216 112 2188 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2216 113 2188 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2217 111 2188 create:basin
+cmd setblock 2217 113 2188 create:mechanical_mixer
+cmd fill 2218 111 2188 2218 112 2188 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2218 113 2188 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2219 111 2188 create:basin
+cmd setblock 2219 113 2188 create:mechanical_mixer
+cmd fill 2220 111 2188 2220 112 2188 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2220 113 2188 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2221 111 2188 create:basin
+cmd setblock 2221 113 2188 create:mechanical_mixer
+cmd fill 2222 111 2188 2222 112 2188 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2222 113 2188 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2223 111 2188 create:basin
+cmd setblock 2223 113 2188 create:mechanical_mixer
+cmd fill 2224 111 2188 2224 112 2188 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2224 113 2188 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2225 111 2188 create:basin
+cmd setblock 2225 113 2188 create:mechanical_mixer
+cmd fill 2226 111 2188 2226 112 2188 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2226 113 2188 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2227 111 2188 create:basin
+cmd setblock 2227 113 2188 create:mechanical_mixer
+cmd fill 2228 111 2188 2228 112 2188 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2228 113 2188 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2229 111 2188 create:basin
+cmd setblock 2229 113 2188 create:mechanical_mixer
+cmd fill 2230 111 2188 2230 112 2188 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2230 113 2188 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2231 111 2188 create:basin
+cmd setblock 2231 113 2188 create:mechanical_mixer
+cmd fill 2232 111 2188 2232 112 2188 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2232 113 2188 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2233 111 2188 create:basin
+cmd setblock 2233 113 2188 create:mechanical_mixer
+cmd fill 2234 111 2188 2234 112 2188 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2234 113 2188 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2235 111 2188 create:basin
+cmd setblock 2235 113 2188 create:mechanical_mixer
+cmd fill 2236 111 2188 2236 112 2188 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2236 113 2188 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2237 111 2188 create:basin
+cmd setblock 2237 113 2188 create:mechanical_mixer
+cmd fill 2238 111 2188 2238 112 2188 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2238 113 2188 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2239 111 2188 create:basin
+cmd setblock 2239 113 2188 create:mechanical_mixer
+cmd fill 2240 111 2188 2240 112 2188 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2240 113 2188 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2241 111 2188 create:basin
+cmd setblock 2241 113 2188 create:mechanical_mixer
+cmd fill 2242 111 2188 2242 112 2188 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2242 113 2188 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2243 111 2188 create:basin
+cmd setblock 2243 113 2188 create:mechanical_mixer
+cmd fill 2244 111 2188 2244 112 2188 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2244 113 2188 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2245 111 2188 create:basin
+cmd setblock 2245 113 2188 create:mechanical_mixer
+cmd fill 2246 111 2188 2246 112 2188 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2246 113 2188 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2247 111 2188 create:basin
+cmd setblock 2247 113 2188 create:mechanical_mixer
+await-cmd 8 at 2247 110 2189 Speed=-?32 && kinetics 2247 110 2189
+await-cmd 8 at 2247 110 2187 Speed=-?32 && kinetics 2247 110 2187
+await-cmd 8 at 2247 110 2192 Speed=-?32 && kinetics 2247 110 2192
+await-cmd 8 at 2247 113 2188 Speed=-?32 && kinetics 2247 113 2188
+cmd item replace entity bench hotbar.0 with create:belt_connector
+wait 0.4
+
+cmd fill 2200 108 2191 2200 109 2191 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2200 107 2191 create:gearbox[axis=z]
+cmd setblock 2201 107 2191 create:shaft[axis=x,waterlogged=false]
+cmd setblock 2201 107 2199 create:shaft[axis=x,waterlogged=false]
+cmd tp bench 2201.5 108 2193.5 0 25
+await 5 \[bot\] teleported to .*2201\.5.*2193\.5
+bot use 2201 107 2191
+wait 0.25
+cmd tp bench 2201.5 108 2197.5 0 25
+await 5 \[bot\] teleported to .*2201\.5.*2197\.5
+bot use 2201 107 2199
+await-cmd 8 create:belt.*at 2201 107 2195 Speed=-?32 && kinetics 2201 107 2195
+cmd setblock 2202 108 2192 minecraft:barrel
+cmd setblock 2200 108 2198 minecraft:barrel
+
+cmd fill 2206 108 2191 2206 109 2191 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2206 107 2191 create:gearbox[axis=z]
+cmd setblock 2207 107 2191 create:shaft[axis=x,waterlogged=false]
+cmd setblock 2207 107 2199 create:shaft[axis=x,waterlogged=false]
+cmd tp bench 2207.5 108 2193.5 0 25
+await 5 \[bot\] teleported to .*2207\.5.*2193\.5
+bot use 2207 107 2191
+wait 0.25
+cmd tp bench 2207.5 108 2197.5 0 25
+await 5 \[bot\] teleported to .*2207\.5.*2197\.5
+bot use 2207 107 2199
+await-cmd 8 create:belt.*at 2207 107 2195 Speed=-?32 && kinetics 2207 107 2195
+cmd setblock 2208 108 2192 minecraft:barrel
+cmd setblock 2206 108 2198 minecraft:barrel
+
+cmd fill 2212 108 2191 2212 109 2191 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2212 107 2191 create:gearbox[axis=z]
+cmd setblock 2213 107 2191 create:shaft[axis=x,waterlogged=false]
+cmd setblock 2213 107 2199 create:shaft[axis=x,waterlogged=false]
+cmd tp bench 2213.5 108 2193.5 0 25
+await 5 \[bot\] teleported to .*2213\.5.*2193\.5
+bot use 2213 107 2191
+wait 0.25
+cmd tp bench 2213.5 108 2197.5 0 25
+await 5 \[bot\] teleported to .*2213\.5.*2197\.5
+bot use 2213 107 2199
+await-cmd 8 create:belt.*at 2213 107 2195 Speed=-?32 && kinetics 2213 107 2195
+cmd setblock 2214 108 2192 minecraft:barrel
+cmd setblock 2212 108 2198 minecraft:barrel
+
+cmd fill 2218 108 2191 2218 109 2191 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2218 107 2191 create:gearbox[axis=z]
+cmd setblock 2219 107 2191 create:shaft[axis=x,waterlogged=false]
+cmd setblock 2219 107 2199 create:shaft[axis=x,waterlogged=false]
+cmd tp bench 2219.5 108 2193.5 0 25
+await 5 \[bot\] teleported to .*2219\.5.*2193\.5
+bot use 2219 107 2191
+wait 0.25
+cmd tp bench 2219.5 108 2197.5 0 25
+await 5 \[bot\] teleported to .*2219\.5.*2197\.5
+bot use 2219 107 2199
+await-cmd 8 create:belt.*at 2219 107 2195 Speed=-?32 && kinetics 2219 107 2195
+cmd setblock 2220 108 2192 minecraft:barrel
+cmd setblock 2218 108 2198 minecraft:barrel
+
+cmd fill 2224 108 2191 2224 109 2191 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2224 107 2191 create:gearbox[axis=z]
+cmd setblock 2225 107 2191 create:shaft[axis=x,waterlogged=false]
+cmd setblock 2225 107 2199 create:shaft[axis=x,waterlogged=false]
+cmd tp bench 2225.5 108 2193.5 0 25
+await 5 \[bot\] teleported to .*2225\.5.*2193\.5
+bot use 2225 107 2191
+wait 0.25
+cmd tp bench 2225.5 108 2197.5 0 25
+await 5 \[bot\] teleported to .*2225\.5.*2197\.5
+bot use 2225 107 2199
+await-cmd 8 create:belt.*at 2225 107 2195 Speed=-?32 && kinetics 2225 107 2195
+cmd setblock 2226 108 2192 minecraft:barrel
+cmd setblock 2224 108 2198 minecraft:barrel
+
+cmd fill 2230 108 2191 2230 109 2191 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2230 107 2191 create:gearbox[axis=z]
+cmd setblock 2231 107 2191 create:shaft[axis=x,waterlogged=false]
+cmd setblock 2231 107 2199 create:shaft[axis=x,waterlogged=false]
+cmd tp bench 2231.5 108 2193.5 0 25
+await 5 \[bot\] teleported to .*2231\.5.*2193\.5
+bot use 2231 107 2191
+wait 0.25
+cmd tp bench 2231.5 108 2197.5 0 25
+await 5 \[bot\] teleported to .*2231\.5.*2197\.5
+bot use 2231 107 2199
+await-cmd 8 create:belt.*at 2231 107 2195 Speed=-?32 && kinetics 2231 107 2195
+cmd setblock 2232 108 2192 minecraft:barrel
+cmd setblock 2230 108 2198 minecraft:barrel
+
+cmd fill 2236 108 2191 2236 109 2191 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2236 107 2191 create:gearbox[axis=z]
+cmd setblock 2237 107 2191 create:shaft[axis=x,waterlogged=false]
+cmd setblock 2237 107 2199 create:shaft[axis=x,waterlogged=false]
+cmd tp bench 2237.5 108 2193.5 0 25
+await 5 \[bot\] teleported to .*2237\.5.*2193\.5
+bot use 2237 107 2191
+wait 0.25
+cmd tp bench 2237.5 108 2197.5 0 25
+await 5 \[bot\] teleported to .*2237\.5.*2197\.5
+bot use 2237 107 2199
+await-cmd 8 create:belt.*at 2237 107 2195 Speed=-?32 && kinetics 2237 107 2195
+cmd setblock 2238 108 2192 minecraft:barrel
+cmd setblock 2236 108 2198 minecraft:barrel
+
+cmd fill 2242 108 2191 2242 109 2191 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2242 107 2191 create:gearbox[axis=z]
+cmd setblock 2243 107 2191 create:shaft[axis=x,waterlogged=false]
+cmd setblock 2243 107 2199 create:shaft[axis=x,waterlogged=false]
+cmd tp bench 2243.5 108 2193.5 0 25
+await 5 \[bot\] teleported to .*2243\.5.*2193\.5
+bot use 2243 107 2191
+wait 0.25
+cmd tp bench 2243.5 108 2197.5 0 25
+await 5 \[bot\] teleported to .*2243\.5.*2197\.5
+bot use 2243 107 2199
+await-cmd 8 create:belt.*at 2243 107 2195 Speed=-?32 && kinetics 2243 107 2195
+cmd setblock 2244 108 2192 minecraft:barrel
+cmd setblock 2242 108 2198 minecraft:barrel
+
+# Place funnels against their barrels, then wrench each source to push.
+cmd item replace entity bench hotbar.0 with create:andesite_funnel
+wait 0.4
+bot input sneak
+cmd tp bench 2201.5 108 2195.5
+await 5 \[bot\] teleported to .*2201\.5.*2195\.5
+bot place 2202 108 2192 west
+bot place 2200 108 2198 east
+await-cmd 8 Test passed && execute if block 2201 108 2192 create:andesite_belt_funnel if block 2201 108 2198 create:andesite_belt_funnel
+cmd tp bench 2207.5 108 2195.5
+await 5 \[bot\] teleported to .*2207\.5.*2195\.5
+bot place 2208 108 2192 west
+bot place 2206 108 2198 east
+await-cmd 8 Test passed && execute if block 2207 108 2192 create:andesite_belt_funnel if block 2207 108 2198 create:andesite_belt_funnel
+cmd tp bench 2213.5 108 2195.5
+await 5 \[bot\] teleported to .*2213\.5.*2195\.5
+bot place 2214 108 2192 west
+bot place 2212 108 2198 east
+await-cmd 8 Test passed && execute if block 2213 108 2192 create:andesite_belt_funnel if block 2213 108 2198 create:andesite_belt_funnel
+cmd tp bench 2219.5 108 2195.5
+await 5 \[bot\] teleported to .*2219\.5.*2195\.5
+bot place 2220 108 2192 west
+bot place 2218 108 2198 east
+await-cmd 8 Test passed && execute if block 2219 108 2192 create:andesite_belt_funnel if block 2219 108 2198 create:andesite_belt_funnel
+cmd tp bench 2225.5 108 2195.5
+await 5 \[bot\] teleported to .*2225\.5.*2195\.5
+bot place 2226 108 2192 west
+bot place 2224 108 2198 east
+await-cmd 8 Test passed && execute if block 2225 108 2192 create:andesite_belt_funnel if block 2225 108 2198 create:andesite_belt_funnel
+cmd tp bench 2231.5 108 2195.5
+await 5 \[bot\] teleported to .*2231\.5.*2195\.5
+bot place 2232 108 2192 west
+bot place 2230 108 2198 east
+await-cmd 8 Test passed && execute if block 2231 108 2192 create:andesite_belt_funnel if block 2231 108 2198 create:andesite_belt_funnel
+cmd tp bench 2237.5 108 2195.5
+await 5 \[bot\] teleported to .*2237\.5.*2195\.5
+bot place 2238 108 2192 west
+bot place 2236 108 2198 east
+await-cmd 8 Test passed && execute if block 2237 108 2192 create:andesite_belt_funnel if block 2237 108 2198 create:andesite_belt_funnel
+cmd tp bench 2243.5 108 2195.5
+await 5 \[bot\] teleported to .*2243\.5.*2195\.5
+bot place 2244 108 2192 west
+bot place 2242 108 2198 east
+await-cmd 8 Test passed && execute if block 2243 108 2192 create:andesite_belt_funnel if block 2243 108 2198 create:andesite_belt_funnel
+bot input none
+cmd item replace entity bench hotbar.0 with create:wrench
+wait 0.4
+cmd tp bench 2243.5 108 2194.5
+await 5 \[bot\] teleported to .*2243\.5.*2194\.5
+bot use 2243 108 2192 west
+wait 0.25
+cmd tp bench 2237.5 108 2194.5
+await 5 \[bot\] teleported to .*2237\.5.*2194\.5
+bot use 2237 108 2192 west
+wait 0.25
+cmd tp bench 2231.5 108 2194.5
+await 5 \[bot\] teleported to .*2231\.5.*2194\.5
+bot use 2231 108 2192 west
+wait 0.25
+cmd tp bench 2225.5 108 2194.5
+await 5 \[bot\] teleported to .*2225\.5.*2194\.5
+bot use 2225 108 2192 west
+wait 0.25
+cmd tp bench 2219.5 108 2194.5
+await 5 \[bot\] teleported to .*2219\.5.*2194\.5
+bot use 2219 108 2192 west
+wait 0.25
+cmd tp bench 2213.5 108 2194.5
+await 5 \[bot\] teleported to .*2213\.5.*2194\.5
+bot use 2213 108 2192 west
+wait 0.25
+cmd tp bench 2207.5 108 2194.5
+await 5 \[bot\] teleported to .*2207\.5.*2194\.5
+bot use 2207 108 2192 west
+wait 0.25
+cmd tp bench 2201.5 108 2194.5
+await 5 \[bot\] teleported to .*2201\.5.*2194\.5
+bot use 2201 108 2192 west
+wait 0.25
+
+cmd tp bench 2224.5 108 2195.5
+await 10 \[bot\] teleported to .*2224\.5.*2195\.5
+# Keep all eight belts supplied throughout the warm-up and sample.
+cmd item replace block 2202 108 2192 container.0 with minecraft:iron_ingot 64
+cmd item replace block 2202 108 2192 container.1 with minecraft:iron_ingot 64
+cmd item replace block 2202 108 2192 container.2 with minecraft:iron_ingot 64
+cmd item replace block 2202 108 2192 container.3 with minecraft:iron_ingot 64
+cmd item replace block 2202 108 2192 container.4 with minecraft:iron_ingot 64
+cmd item replace block 2208 108 2192 container.0 with minecraft:iron_ingot 64
+cmd item replace block 2208 108 2192 container.1 with minecraft:iron_ingot 64
+cmd item replace block 2208 108 2192 container.2 with minecraft:iron_ingot 64
+cmd item replace block 2208 108 2192 container.3 with minecraft:iron_ingot 64
+cmd item replace block 2208 108 2192 container.4 with minecraft:iron_ingot 64
+cmd item replace block 2214 108 2192 container.0 with minecraft:iron_ingot 64
+cmd item replace block 2214 108 2192 container.1 with minecraft:iron_ingot 64
+cmd item replace block 2214 108 2192 container.2 with minecraft:iron_ingot 64
+cmd item replace block 2214 108 2192 container.3 with minecraft:iron_ingot 64
+cmd item replace block 2214 108 2192 container.4 with minecraft:iron_ingot 64
+cmd item replace block 2220 108 2192 container.0 with minecraft:iron_ingot 64
+cmd item replace block 2220 108 2192 container.1 with minecraft:iron_ingot 64
+cmd item replace block 2220 108 2192 container.2 with minecraft:iron_ingot 64
+cmd item replace block 2220 108 2192 container.3 with minecraft:iron_ingot 64
+cmd item replace block 2220 108 2192 container.4 with minecraft:iron_ingot 64
+cmd item replace block 2226 108 2192 container.0 with minecraft:iron_ingot 64
+cmd item replace block 2226 108 2192 container.1 with minecraft:iron_ingot 64
+cmd item replace block 2226 108 2192 container.2 with minecraft:iron_ingot 64
+cmd item replace block 2226 108 2192 container.3 with minecraft:iron_ingot 64
+cmd item replace block 2226 108 2192 container.4 with minecraft:iron_ingot 64
+cmd item replace block 2232 108 2192 container.0 with minecraft:iron_ingot 64
+cmd item replace block 2232 108 2192 container.1 with minecraft:iron_ingot 64
+cmd item replace block 2232 108 2192 container.2 with minecraft:iron_ingot 64
+cmd item replace block 2232 108 2192 container.3 with minecraft:iron_ingot 64
+cmd item replace block 2232 108 2192 container.4 with minecraft:iron_ingot 64
+cmd item replace block 2238 108 2192 container.0 with minecraft:iron_ingot 64
+cmd item replace block 2238 108 2192 container.1 with minecraft:iron_ingot 64
+cmd item replace block 2238 108 2192 container.2 with minecraft:iron_ingot 64
+cmd item replace block 2238 108 2192 container.3 with minecraft:iron_ingot 64
+cmd item replace block 2238 108 2192 container.4 with minecraft:iron_ingot 64
+cmd item replace block 2244 108 2192 container.0 with minecraft:iron_ingot 64
+cmd item replace block 2244 108 2192 container.1 with minecraft:iron_ingot 64
+cmd item replace block 2244 108 2192 container.2 with minecraft:iron_ingot 64
+cmd item replace block 2244 108 2192 container.3 with minecraft:iron_ingot 64
+cmd item replace block 2244 108 2192 container.4 with minecraft:iron_ingot 64
+await-cmd 20 Test passed && execute if data block 2224 108 2198 Items[{id:"minecraft:iron_ingot"}]
+await 180 tick-stats ticks=1200
+
+bot bytes
+await 5 \[bot\] bytes received: [0-9]+
+measure 60
+bot bytes
+await 5 \[bot\] bytes received: [0-9]+
+wait 2
+
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:item_display,x=2225.5,y=107.9,z=2195.5,distance=..4]
+reject (?i)panicked|trapped|overstressed|could not save|\[bot\] error
+stop

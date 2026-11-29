@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { AlertCircle, Check, Copy, Play, RotateCw, Square } from "lucide-react";
+import { AlertCircle, ArrowUpCircle, Check, Copy, Link, Play, RotateCw, Square } from "lucide-react";
 import { api, minecraftAddress, type Device, type ServerInfo } from "~/api";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { errorText, usePoll } from "~/lib/hooks";
+import { errorText, sharedState, usePoll } from "~/lib/hooks";
 import { toast } from "~/lib/toast";
 import { cn } from "~/lib/utils";
 import { BackupsPanel } from "./BackupsPanel";
@@ -69,6 +69,7 @@ export function ServerView({
               <AddressChip key={a.address} label={KIND_LABEL[a.kind]} address={a.address} />
             ))}
             <AddressChip label={device.route === "local" ? "This PC" : device.name} address={address} />
+            {!server.external && <CompanionChip />}
             {addresses.value &&
               addresses.value.playit !== "running" &&
               addresses.value.playit !== "unknown" && (
@@ -116,6 +117,25 @@ export function ServerView({
               Open settings
             </Button>
           )}
+        </div>
+      )}
+      {server.update_pending && running && !startError && (
+        <div
+          role="status"
+          className="flex items-center gap-2 border-b bg-info/8 px-6 py-2 text-info-foreground text-sm"
+        >
+          <ArrowUpCircle className="size-4 shrink-0" />
+          <span className="flex-1">
+            A server update is installed. Restart to use it; players online will be disconnected.
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!!busy || transitioning}
+            onClick={() => act("restart")}
+          >
+            <RotateCw className={cn(busy === "restart" && "animate-spin")} /> Restart now
+          </Button>
         </div>
       )}
       <nav className="flex gap-1 border-b px-4">
@@ -184,6 +204,28 @@ function AddressChip({ label, address }: { label: string; address: string }) {
   );
 }
 
+const COMPANION_URL =
+  "https://github.com/devmogged/moddedMC-rust/releases/latest/download/moddedmc-companion.jar";
+
+/** Players join with Fabric 26.3 and the moddedMC companion; the server turns others away. Click to copy the link. */
+function CompanionChip() {
+  return (
+    <button
+      onClick={async () => {
+        await navigator.clipboard.writeText(COMPANION_URL);
+        toast("Companion download link copied. Send it to your players.");
+      }}
+      className="flex items-center gap-1.5 rounded-md border border-dashed px-2 py-0.5 text-muted-foreground text-sm hover:bg-accent hover:text-foreground"
+      title="Players need Fabric 26.3 with the moddedMC companion mod. Copy its download link."
+    >
+      <Link className="size-3.5" /> Players need the companion
+    </button>
+  );
+}
+
+// Setup outlives the server view, and sign-in or sign-out affects the whole device: one per device.
+const playitSetups = sharedState<Record<string, { server: string; step: string }>>({});
+
 /**
  * Gets this server a playit.gg address: signs in to playit if needed (the user approves moddedMC
  * in their browser), makes a tunnel to the server's port, and starts playit.
@@ -199,7 +241,11 @@ function PlayitButton({
   state: "signed-out" | "reconnect" | "no-tunnel" | "stopped";
   onDone: () => void;
 }) {
-  const [step, setStep] = useState<string | null>(null);
+  const setup = playitSetups.use()[device.id];
+  const setStep = (step: string | null) => {
+    const { [device.id]: _, ...others } = playitSetups.get();
+    playitSetups.set(step === null ? others : { ...others, [device.id]: { server: server.name, step } });
+  };
 
   const signIn = async () => {
     const { url } = await api.playitClaim(device.id);
@@ -217,6 +263,8 @@ function PlayitButton({
   };
 
   const go = async () => {
+    if (playitSetups.get()[device.id]) return;
+    setStep("Starting");
     try {
       if (state === "reconnect") await api.playitSignOut(device.id);
       if (state === "signed-out" || state === "reconnect") await signIn();
@@ -249,8 +297,8 @@ function PlayitButton({
   };
 
   return (
-    <Button size="xs" variant="outline" disabled={!!step} onClick={go}>
-      {step ??
+    <Button size="xs" variant="outline" disabled={!!setup} onClick={go}>
+      {(setup && (setup.server === server.name ? setup.step : `Setting up playit for ${setup.server}`)) ??
         (state === "reconnect"
           ? "Reconnect playit"
           : state === "stopped"

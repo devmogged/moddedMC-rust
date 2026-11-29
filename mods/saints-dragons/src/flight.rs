@@ -1,4 +1,7 @@
-//! Autonomous flight for an adult wild Cindervane.
+//! Autonomous flight for adult wild dragons.
+
+#[path = "flight_raevyx.rs"]
+mod raevyx;
 
 use std::{
     collections::HashMap,
@@ -28,17 +31,22 @@ struct Flight {
     start: u64,
     landing: bool,
     released: bool,
+    cruise: Option<raevyx::Cruise>,
 }
 
 #[derive(Default)]
 struct FlightState {
     active: Option<Flight>,
     retry: u64,
+    last_landing: u64,
+    pending: Option<raevyx::Cruise>,
 }
 
 static FLIGHTS: Mutex<Option<HashMap<i32, FlightState>>> = Mutex::new(None);
 
 pub fn forget(id: i32) {
+    crate::landing::forget(id);
+    crate::flight_route::forget(id);
     if let Some(states) = FLIGHTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -46,6 +54,7 @@ pub fn forget(id: i32) {
     {
         states.remove(&id);
     }
+    crate::pack_flight::forget(id);
 }
 
 pub fn active(id: i32) -> bool {
@@ -54,6 +63,10 @@ pub fn active(id: i32) -> bool {
 
 /// Whether autonomous flight is heading back to land, if a flight is active.
 pub fn landing(id: i32) -> Option<bool> {
+    autonomous_landing(id).or_else(|| crate::pack_flight::landing(id))
+}
+
+pub fn autonomous_landing(id: i32) -> Option<bool> {
     FLIGHTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -77,6 +90,7 @@ pub fn released(mob: Entity<'_>) {
             start: tick_count(),
             landing: false,
             released: true,
+            cruise: None,
         });
     }
 }
@@ -145,12 +159,22 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let mut flights = FLIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
     let state = flights.get_or_insert_default().entry(mob.id()).or_default();
     let released = state.active.as_ref().is_some_and(|flight| flight.released);
+    if !released
+        && let Some(species) = mobs
+            .kind(mob)
+            .and_then(|kind| kind.strip_prefix("saintsdragons:"))
+        && matches!(species, "raevyx" | "cindervane" | "ignivorus" | "volitans")
+    {
+        return raevyx::goal(phase, world, mob, view, state, now, species);
+    }
     match phase {
         goal_phase::CAN_START if released => true,
         goal_phase::CAN_START => {
             if !view.on_ground
                 || now < state.retry
                 || ai.target(mob).is_some()
+                || crate::family::protecting(mob.id())
+                || crate::cindervane_wild::assigned_follower(mob)
                 || taming::is_tamed(mob)
                 || world
                     .day_time()
@@ -177,6 +201,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 start: now,
                 landing: false,
                 released: false,
+                cruise: None,
             });
             ai.stop(mob);
             false
@@ -188,6 +213,8 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 && mobs.passengers(mob).is_empty()
         }
         goal_phase::STOP => {
+            crate::flight_route::forget(mob.id());
+            crate::landing::forget(mob.id());
             state.active = None;
             state.retry = now + LANDING_COOLDOWN;
             false
@@ -216,12 +243,12 @@ fn fly(
         if grounded {
             return false;
         }
-        // shortcut: use a controlled descent until tamed dragons have their released flight AI.
         flight.landing = true;
         mob.reset_fall_distance();
+        let Some(view) = mob.view() else { return false };
         return mob.change(&EntityChange {
             mask: SET_MOTION,
-            motion: [0.0, -0.22, 0.0],
+            motion: crate::landing::motion(world, mob, view, flight.home, 0.0, CRUISE_SPEED),
             ..EntityChange::default()
         });
     }
@@ -230,18 +257,24 @@ fn fly(
     if age >= 600 || (flight.landing && grounded) {
         return false;
     }
-    // shortcut: orbit a loaded clearing and return to it. The original plans long cruises and
-    // picks landing approaches with a separate navigation planner and weather profile.
+    // shortcut: orbit a loaded clearing; the original plans longer weather-dependent cruises.
     flight.landing |= age >= 260
+        || crate::family::protecting(mob.id())
         || world
             .day_time()
             .is_some_and(|time| (13000..23000).contains(&time.ticks.rem_euclid(24000)));
+    if flight.landing {
+        let Some(view) = mob.view() else { return false };
+        let motion = crate::landing::motion(world, mob, view, flight.home, 0.0, CRUISE_SPEED);
+        return mob.change(&EntityChange {
+            mask: SET_MOTION,
+            motion,
+            ..Default::default()
+        });
+    }
     let [x, y, z] = flight.home;
     let altitude = y + CRUISE_HEIGHT;
-    let goal = if flight.landing {
-        let horizontal = (x - at[0]).hypot(z - at[2]);
-        [x, if horizontal < 1.0 { y - 1.0 } else { altitude }, z]
-    } else if age < 24 {
+    let goal = if age < 24 {
         [x, altitude, z]
     } else {
         let point = [
@@ -254,7 +287,8 @@ fn fly(
         }
         point
     };
-    let [dx, dy, dz] = offset(goal, at);
+    let waypoint = crate::flight_route::waypoint(world, mob, at, goal, false);
+    let [dx, dy, dz] = offset(waypoint, at);
     let horizontal = dx.hypot(dz).max(CRUISE_SPEED);
     let motion = [
         dx / horizontal * CRUISE_SPEED,
@@ -262,12 +296,11 @@ fn fly(
         dz / horizontal * CRUISE_SPEED,
     ];
     let motion = if motion[1] >= 0.0 && !clear_body(world, body, motion) {
-        if flight.landing {
-            return false;
-        }
-        flight.landing = true;
-        [0.0, -0.18, 0.0]
+        // Wait for a confirmed detour instead of abandoning the flight.
+        crate::flight_route::blocked(mob.id());
+        [0.0, 0.08, 0.0]
     } else if motion[1] < 0.0 && !clear_body(world, body, [motion[0], 0.0, motion[2]]) {
+        crate::flight_route::blocked(mob.id());
         [0.0, motion[1], 0.0]
     } else {
         motion

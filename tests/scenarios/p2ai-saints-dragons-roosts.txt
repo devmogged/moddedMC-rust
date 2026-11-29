@@ -42,9 +42,8 @@ expect has the following entity data: (?=.*female: 1b)(?=.*variant: 0b)
 cmd execute positioned -1840 80 -1344 run data get entity @e[type=minecraft:ravager,distance=..90,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] data."saintsdragons:roost"
 wait 0.5
 expect has the following entity data: (?=.*home: \[)(?=.*anchor: \[)
-cmd execute positioned -1840 80 -1344 as @e[type=minecraft:item_display,distance=..90] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
-wait 0.5
-expect has the following entity data: "animation.ignivorus.sleep"
+# The roost settling and fall-asleep transitions take game ticks, not wall time.
+await-cmd 30 has the following entity data: "animation.ignivorus.sleep" && execute positioned -1840 80 -1344 as @e[type=minecraft:item_display,distance=..90] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
 
 cmd tp tester 352 100 384
 wait 8
@@ -58,9 +57,7 @@ expect has the following entity data: (?=.*female: 0b)(?=.*variant: 0b)
 cmd execute positioned 352 75 384 run data get entity @e[type=minecraft:ravager,distance=..65,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] data."saintsdragons:roost"
 wait 0.5
 expect has the following entity data: (?=.*home: \[)(?=.*anchor: \[)
-cmd execute positioned 352 75 384 as @e[type=minecraft:item_display,distance=..65] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
-wait 0.5
-expect has the following entity data: "animation.varasuchus.sleep"
+await-cmd 30 has the following entity data: "animation.varasuchus.sleep" && execute positioned 352 75 384 as @e[type=minecraft:item_display,distance=..65] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
 cmd tick query
 wait 0.5
 bot quit

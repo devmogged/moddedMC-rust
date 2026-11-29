@@ -1,12 +1,11 @@
-//! Passive content from CAItems and CABlocks in Create Crafts & Additions 1.7.2.
-//! Energy, tool and machine behaviors are deliberately not registered here.
+//! Content from CAItems and CABlocks in Create Crafts & Additions 1.7.2.
 
-use std::sync::OnceLock;
+use std::{collections::HashMap, sync::OnceLock};
 
 use moddedmc_api::{
-    InterfaceUnavailable, Mod, RegistrationError, Registry,
+    Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
     content::{self, Block, Content, State},
-    items::{self, Item, Items},
+    items::{self, Item, ItemDefaults, Items},
 };
 
 const ITEMS: [(&str, &str, &str, &str); 16] = [
@@ -111,13 +110,63 @@ const ITEMS: [(&str, &str, &str, &str); 16] = [
 
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static ITEM_API: OnceLock<Items> = OnceLock::new();
+static DEFAULTS: OnceLock<ItemDefaults> = OnceLock::new();
+static POLISHING: OnceLock<&'static moddedmc_api::services::create_polishing::Table> =
+    OnceLock::new();
+static INTERACTION: OnceLock<moddedmc_api::interaction::Interaction> = OnceLock::new();
+
+fn item_use(
+    context: &mut moddedmc_api::interaction::ItemUse<'_>,
+) -> moddedmc_api::interaction::ItemUseResult {
+    use moddedmc_api::interaction::ItemUseResult;
+    if context.item != "createaddition:diamond_grit_sandpaper" {
+        return ItemUseResult::Pass;
+    }
+    let Some(service) = POLISHING.get() else {
+        return ItemUseResult::Pass;
+    };
+    // SAFETY: the versioned service uses the existing host timed-use ABI.
+    unsafe { context.forward(service.item_use) }
+}
+
+// BiomassPelletItem#getBurnTime returns 6400 ticks in the released mod.
+// Use the native cooking-fuel component, not a fuel-like carrier with a
+// different duration. The block item needs a separate host defaults hook.
+const BIOMASS_PELLET: &str = "createaddition:biomass_pellet";
+const BIOMASS_PELLET_BURN_TICKS: i32 = 6400;
+
+fn pellet_defaults() -> Result<Vec<u8>, RegistrationError> {
+    use fastnbt::Value;
+    fastnbt::to_bytes(&HashMap::from([
+        ("id", Value::String("minecraft:paper".into())),
+        (
+            "components",
+            Value::Compound(HashMap::from([(
+                "minecraft:cooking_fuel".into(),
+                Value::Compound(HashMap::from([(
+                    "burn_time".into(),
+                    Value::Int(BIOMASS_PELLET_BURN_TICKS),
+                )])),
+            )])),
+        ),
+    ]))
+    .map_err(|_| RegistrationError::InvalidDefinition)
+}
 
 pub struct CreateAddition;
 
 impl Mod for CreateAddition {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
-        let _ = CONTENT.set(content::require()?);
+        let content = content::require()?;
+        content.require_block_material()?;
+        crate::machines::require(content)?;
+        let _ = CONTENT.set(content);
         let _ = ITEM_API.set(items::require()?);
+        let _ = DEFAULTS.set(items::require_defaults()?);
+        let _ = POLISHING.set(moddedmc_api::services::create_polishing::require()?);
+        let interaction = moddedmc_api::interaction::require()?;
+        interaction.require_extension(moddedmc_api::interaction::InteractionExtension::ItemUse)?;
+        let _ = INTERACTION.set(interaction);
         Ok(())
     }
 
@@ -135,6 +184,69 @@ impl Mod for CreateAddition {
                 },
             )?;
         }
+        items.add_item(
+            registry,
+            &Item {
+                id: "createaddition:diamond_grit_sandpaper",
+                display_name: "Diamond Grit Sandpaper",
+                carrier: "minecraft:paper",
+                model: "createaddition:item/diamond_grit_sandpaper",
+            },
+        )?;
+        items.item_durability(registry, "createaddition:diamond_grit_sandpaper", 1024)?;
+        let interaction = INTERACTION
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        interaction.item_use_animation(registry, "createaddition:diamond_grit_sandpaper", 32)?;
+        interaction.on_item_use(registry, item_use)?;
+        // CAItems gives these otherwise ordinary materials a 16-item stack limit.
+        let defaults = DEFAULTS.get().ok_or(RegistrationError::InvalidDefinition)?;
+        use fastnbt::Value;
+        let data = fastnbt::to_bytes(&HashMap::from([
+            ("id", Value::String("minecraft:paper".into())),
+            (
+                "components",
+                Value::Compound(HashMap::from([(
+                    "minecraft:max_stack_size".into(),
+                    Value::Int(16),
+                )])),
+            ),
+        ]))
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+        for (id, name, model) in [
+            (
+                crate::capacitor::ID,
+                "Capacitor",
+                "createaddition:item/capacitor",
+            ),
+            ("createaddition:straw", "Straw", "createaddition:item/straw"),
+            (
+                "createaddition:biomass",
+                "Biomass",
+                "createaddition:item/biomass",
+            ),
+        ] {
+            defaults.add_item(
+                registry,
+                &Item {
+                    id,
+                    display_name: name,
+                    carrier: "minecraft:paper",
+                    model,
+                },
+                &data,
+            )?;
+        }
+        defaults.add_item(
+            registry,
+            &Item {
+                id: BIOMASS_PELLET,
+                display_name: "Biomass Pellet",
+                carrier: "minecraft:paper",
+                model: "createaddition:item/biomass_pellet",
+            },
+            &pellet_defaults()?,
+        )?;
 
         CONTENT
             .get()
@@ -159,13 +271,83 @@ impl Mod for CreateAddition {
                     }],
                 },
                 None,
-            )
+            )?;
+        CONTENT
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .add_block(
+                registry,
+                &Block {
+                    id: "createaddition:biomass_pellet_block",
+                    display_name: "Biomass Pellet Block",
+                    entity: "",
+                    item_model: "createaddition:item/biomass_pellet_block",
+                    states: &[State {
+                        properties: "",
+                        physical: "minecraft:dried_kelp_block",
+                        model: "createaddition:block/biomass_pellet_block/block",
+                        rotating_model: "",
+                        x: 0,
+                        y: 0,
+                        orientation: [0.0, 0.0, 0.0, 1.0],
+                        shape: &[],
+                    }],
+                },
+                None,
+            )?;
+        // The released adapter has no state properties or autonomous tick.
+        // Its sixteen text lines are transient, initially empty, and are
+        // populated by the optional ComputerCraft peripheral. Display Link
+        // and ComputerCraft integration require their respective providers.
+        CONTENT
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .add_block(
+                registry,
+                &Block {
+                    id: "createaddition:digital_adapter",
+                    display_name: "Digital Adapter",
+                    entity: "createaddition:digital_adapter",
+                    item_model: "createaddition:item/digital_adapter",
+                    states: &[State {
+                        properties: "",
+                        physical: "minecraft:gold_block",
+                        model: "createaddition:block/digital_adapter/block",
+                        rotating_model: "",
+                        x: 0,
+                        y: 0,
+                        orientation: [0.0, 0.0, 0.0, 1.0],
+                        shape: &[],
+                    }],
+                },
+                None,
+            )?;
+        crate::machines::register(registry)
+    }
+
+    fn command(&self, tag: u64, command: Command<'_>) -> i32 {
+        crate::machines::command(tag, command)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn biomass_pellet_uses_exact_furnace_fuel_duration() {
+        use fastnbt::Value;
+        let stack: HashMap<String, Value> =
+            fastnbt::from_bytes(&pellet_defaults().unwrap()).unwrap();
+        let Value::Compound(components) = &stack["components"] else {
+            panic!("missing item components");
+        };
+        let Value::Compound(fuel) = &components["minecraft:cooking_fuel"] else {
+            panic!("missing fuel component");
+        };
+        assert_eq!(fuel["burn_time"], Value::Int(6400));
+        assert!(!components.contains_key("minecraft:max_stack_size"));
+    }
 
     #[test]
     fn source_plain_items_have_unique_identifiers() {

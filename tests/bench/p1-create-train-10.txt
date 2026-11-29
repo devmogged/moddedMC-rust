@@ -1,0 +1,311 @@
+# Ten independently assembled carriages loop between two stations.
+# Run with MODDEDMC_TICK_STATS=1200 and MODDEDMC_BOT_BENCH=1 using release executables.
+mods target/mods/create.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+botstart bench
+await 10 \[bot\] joined as bench
+cmd gamemode creative bench
+cmd tp bench 2455.5 102 2438.5 90 35
+await-cmd 45 ^Test passed && execute if loaded 2432 99 2434 if loaded 2520 99 2434 if loaded 2432 99 2466 if loaded 2520 99 2466
+cmd fill 2432 100 2434 2520 108 2466 minecraft:air
+cmd fill 2432 99 2434 2520 99 2466 minecraft:stone
+cmd execute if block 2444 99 2440 minecraft:stone if block 2508 99 2440 minecraft:stone
+await 10 Test passed
+cmd item replace entity bench weapon.mainhand with create:track 64
+cmd tp bench 2444.5 101 2438.5 90 35
+wait 0.75
+bot use 2444 99 2440
+wait 0.5
+cmd tp bench 2476.5 101 2438.5 90 35
+wait 0.75
+bot use 2476 99 2440
+wait 0.5
+cmd tp bench 2508.5 101 2438.5 90 35
+wait 0.75
+bot use 2508 99 2440
+wait 0.5
+cmd execute if block 2444 100 2440 create:track if block 2508 100 2440 create:track
+wait 0.5
+expect Test passed
+cmd tp bench 2436.5 101 2446.5 0 35
+wait 0.75
+bot use 2436 99 2448
+wait 0.5
+cmd tp bench 2436.5 101 2450.5 0 35
+wait 0.75
+bot use 2436 99 2452
+wait 0.5
+cmd tp bench 2444.5 101 2458.5 -90 35
+wait 0.75
+bot use 2444 99 2460
+wait 0.5
+cmd tp bench 2476.5 101 2458.5 -90 35
+wait 0.75
+bot use 2476 99 2460
+wait 0.5
+cmd tp bench 2508.5 101 2458.5 -90 35
+wait 0.75
+bot use 2508 99 2460
+wait 0.5
+cmd tp bench 2516.5 101 2450.5 180 35
+wait 0.75
+bot use 2516 99 2452
+wait 0.5
+cmd tp bench 2516.5 101 2446.5 180 35
+wait 0.75
+bot use 2516 99 2448
+wait 0.5
+
+# Join the four straight runs, then close the corners with the Track item.
+cmd tp bench 2444.5 101 2438.5 90 35
+wait 0.75
+bot use 2444 100 2440
+wait 0.5
+cmd tp bench 2476.5 101 2438.5 90 35
+wait 0.75
+bot use 2476 100 2440
+wait 0.5
+bot use 2476 100 2440
+wait 0.5
+cmd tp bench 2508.5 101 2438.5 90 35
+wait 0.75
+bot use 2508 100 2440
+wait 0.5
+cmd tp bench 2436.5 101 2446.5 0 35
+wait 0.75
+bot use 2436 100 2448
+wait 0.5
+cmd tp bench 2436.5 101 2450.5 0 35
+wait 0.75
+bot use 2436 100 2452
+wait 0.5
+cmd tp bench 2444.5 101 2458.5 -90 35
+wait 0.75
+bot use 2444 100 2460
+wait 0.5
+cmd tp bench 2476.5 101 2458.5 -90 35
+wait 0.75
+bot use 2476 100 2460
+wait 0.5
+bot use 2476 100 2460
+wait 0.5
+cmd tp bench 2508.5 101 2458.5 -90 35
+wait 0.75
+bot use 2508 100 2460
+wait 0.5
+cmd tp bench 2516.5 101 2450.5 180 35
+wait 0.75
+bot use 2516 100 2452
+wait 0.5
+cmd tp bench 2516.5 101 2446.5 180 35
+wait 0.75
+bot use 2516 100 2448
+wait 0.5
+cmd tp bench 2444.5 101 2438.5 90 35
+wait 0.75
+bot use 2444 100 2440
+wait 0.5
+cmd tp bench 2436.5 101 2446.5 0 35
+wait 0.75
+bot use 2436 100 2448
+wait 0.5
+cmd tp bench 2436.5 101 2450.5 0 35
+wait 0.75
+bot use 2436 100 2452
+wait 0.5
+cmd tp bench 2444.5 101 2458.5 -90 35
+wait 0.75
+bot use 2444 100 2460
+wait 0.5
+cmd tp bench 2508.5 101 2458.5 -90 35
+wait 0.75
+bot use 2508 100 2460
+wait 0.5
+cmd tp bench 2516.5 101 2450.5 180 35
+wait 0.75
+bot use 2516 100 2452
+wait 0.5
+cmd tp bench 2516.5 101 2446.5 180 35
+wait 0.75
+bot use 2516 100 2448
+wait 0.5
+cmd tp bench 2508.5 101 2438.5 90 35
+wait 0.75
+bot use 2508 100 2440
+wait 0.5
+
+cmd railway 2454 100 2440
+wait 1
+expect Create railway: Graphs=1 .* Curves=4
+cmd item replace entity bench weapon.mainhand with create:track_station
+cmd tp bench 2453.5 101 2458.5 -90 35
+wait 0.75
+bot use 2454 100 2460
+wait 0.5
+bot use 2453 99 2461
+wait 0.5
+cmd station 2453 100 2461
+wait 0.5
+expect Track Station targets 2454 100 2460 Connected
+cmd tp bench 2454.5 101 2438.5 90 35
+wait 0.75
+bot use 2453 100 2440
+wait 0.5
+bot use 2454 99 2441
+wait 0.5
+cmd item replace entity bench weapon.mainhand with minecraft:air
+wait 0.5
+bot use 2454 100 2441
+wait 0.5
+cmd item replace entity bench weapon.mainhand with create:railway_casing 16
+wait 0.5
+bot use 2454 100 2440
+await-cmd 8 Test passed && execute if block 2454 101 2440 create:small_bogey
+cmd tp bench 2457.5 101 2438.5 90 35
+await 5 \[bot\] teleported to .*2457\.5.*2438\.5
+bot use 2457 100 2440
+await-cmd 8 Test passed && execute if block 2457 101 2440 create:small_bogey
+cmd tp bench 2460.5 101 2438.5 90 35
+await 5 \[bot\] teleported to .*2460\.5.*2438\.5
+bot use 2460 100 2440
+await-cmd 8 Test passed && execute if block 2460 101 2440 create:small_bogey
+cmd tp bench 2463.5 101 2438.5 90 35
+await 5 \[bot\] teleported to .*2463\.5.*2438\.5
+bot use 2463 100 2440
+await-cmd 8 Test passed && execute if block 2463 101 2440 create:small_bogey
+cmd tp bench 2466.5 101 2438.5 90 35
+await 5 \[bot\] teleported to .*2466\.5.*2438\.5
+bot use 2466 100 2440
+await-cmd 8 Test passed && execute if block 2466 101 2440 create:small_bogey
+cmd tp bench 2469.5 101 2438.5 90 35
+await 5 \[bot\] teleported to .*2469\.5.*2438\.5
+bot use 2469 100 2440
+await-cmd 8 Test passed && execute if block 2469 101 2440 create:small_bogey
+cmd tp bench 2472.5 101 2438.5 90 35
+await 5 \[bot\] teleported to .*2472\.5.*2438\.5
+bot use 2472 100 2440
+await-cmd 8 Test passed && execute if block 2472 101 2440 create:small_bogey
+cmd tp bench 2475.5 101 2438.5 90 35
+await 5 \[bot\] teleported to .*2475\.5.*2438\.5
+bot use 2475 100 2440
+await-cmd 8 Test passed && execute if block 2475 101 2440 create:small_bogey
+cmd tp bench 2478.5 101 2438.5 90 35
+await 5 \[bot\] teleported to .*2478\.5.*2438\.5
+bot use 2478 100 2440
+await-cmd 8 Test passed && execute if block 2478 101 2440 create:small_bogey
+cmd tp bench 2481.5 101 2438.5 90 35
+await 5 \[bot\] teleported to .*2481\.5.*2438\.5
+bot use 2481 100 2440
+await-cmd 8 Test passed && execute if block 2481 101 2440 create:small_bogey
+cmd tp bench 2454.5 101 2438.5 90 35
+await 5 \[bot\] teleported to .*2454\.5.*2438\.5
+cmd setblock 2454 102 2440 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity bench weapon.mainhand with create:super_glue
+wait 0.5
+bot use 2454 101 2440 south
+wait 0.5
+bot use 2454 102 2440 south
+wait 0.5
+cmd tp bench 2457.5 101 2438.5 90 35
+await 5 \[bot\] teleported to .*2457\.5.*2438\.5
+cmd setblock 2457 102 2440 minecraft:stone
+bot use 2457 101 2440 south
+wait 0.4
+bot use 2457 102 2440 south
+wait 0.4
+cmd tp bench 2460.5 101 2438.5 90 35
+await 5 \[bot\] teleported to .*2460\.5.*2438\.5
+cmd setblock 2460 102 2440 minecraft:stone
+bot use 2460 101 2440 south
+wait 0.4
+bot use 2460 102 2440 south
+wait 0.4
+cmd tp bench 2463.5 101 2438.5 90 35
+await 5 \[bot\] teleported to .*2463\.5.*2438\.5
+cmd setblock 2463 102 2440 minecraft:stone
+bot use 2463 101 2440 south
+wait 0.4
+bot use 2463 102 2440 south
+wait 0.4
+cmd tp bench 2466.5 101 2438.5 90 35
+await 5 \[bot\] teleported to .*2466\.5.*2438\.5
+cmd setblock 2466 102 2440 minecraft:stone
+bot use 2466 101 2440 south
+wait 0.4
+bot use 2466 102 2440 south
+wait 0.4
+cmd tp bench 2469.5 101 2438.5 90 35
+await 5 \[bot\] teleported to .*2469\.5.*2438\.5
+cmd setblock 2469 102 2440 minecraft:stone
+bot use 2469 101 2440 south
+wait 0.4
+bot use 2469 102 2440 south
+wait 0.4
+cmd tp bench 2472.5 101 2438.5 90 35
+await 5 \[bot\] teleported to .*2472\.5.*2438\.5
+cmd setblock 2472 102 2440 minecraft:stone
+bot use 2472 101 2440 south
+wait 0.4
+bot use 2472 102 2440 south
+wait 0.4
+cmd tp bench 2475.5 101 2438.5 90 35
+await 5 \[bot\] teleported to .*2475\.5.*2438\.5
+cmd setblock 2475 102 2440 minecraft:stone
+bot use 2475 101 2440 south
+wait 0.4
+bot use 2475 102 2440 south
+wait 0.4
+cmd tp bench 2478.5 101 2438.5 90 35
+await 5 \[bot\] teleported to .*2478\.5.*2438\.5
+cmd setblock 2478 102 2440 minecraft:stone
+bot use 2478 101 2440 south
+wait 0.4
+bot use 2478 102 2440 south
+wait 0.4
+cmd tp bench 2481.5 101 2438.5 90 35
+await 5 \[bot\] teleported to .*2481\.5.*2438\.5
+cmd setblock 2481 102 2440 minecraft:stone
+bot use 2481 101 2440 south
+wait 0.4
+bot use 2481 102 2440 south
+wait 0.4
+cmd tp bench 2454.5 101 2438.5 90 35
+await 5 \[bot\] teleported to .*2454\.5.*2438\.5
+cmd item replace entity bench weapon.mainhand with minecraft:air
+bot input sneak
+wait 0.5
+bot use 2454 100 2441
+wait 0.5
+cmd station 2454 100 2441
+wait 0.5
+expect Track Station targets 2453 100 2440 Connected .* Docked Carriages=10 WheelPoints=20$
+bot input none
+
+cmd tp bench 2453.5 101 2462.5 180 35
+cmd item replace entity bench weapon.mainhand with create:schedule
+wait 0.75
+bot use 2453 100 2461
+wait 0.5
+expect Destination selected
+cmd tp bench 2454.5 101 2442.5 180 35
+wait 0.75
+bot use 2454 100 2441
+wait 0.5
+expect Cyclic schedule
+cmd tp bench 2477.5 110 2450.5
+await 10 \[bot\] teleported to .*2477\.5.*2450\.5
+# Skip the startup window and take cumulative byte samples around the 60 s measurement.
+await 180 tick-stats ticks=1200
+bot bytes
+await 5 \[bot\] bytes received: [0-9]+
+measure 60
+bot bytes
+await 5 \[bot\] bytes received: [0-9]+
+wait 2
+# Observe a whole consist at the other station as proof the schedule completed a loop leg.
+await-cmd 110 targets 2454 100 2460 Connected .* Docked Carriages=10 WheelPoints=20 Cyclic schedule && station 2453 100 2461
+await-cmd 110 targets 2453 100 2440 Connected .* Docked Carriages=10 WheelPoints=20 Cyclic schedule && station 2454 100 2441
+reject (?i)panicked|trapped|could not save|\[bot\] error
+stop

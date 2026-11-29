@@ -38,13 +38,13 @@ impl SimpleNetworkEnergyStorage {
     }
 
     pub fn restore(&mut self, snapshot: Snapshot) {
-        self.stored = snapshot.0;
+        self.set_stored_energy(snapshot.0);
     }
 
     pub fn set_capacity(&mut self, capacity: i64) {
-        self.capacity = capacity;
+        self.capacity = capacity.max(0);
         // Exact Java setter: capacity changes trim the stored amount.
-        self.stored = self.stored.min(capacity);
+        self.stored = self.stored.min(self.capacity);
     }
 
     pub fn set_stored_energy(&mut self, amount: i64) {
@@ -73,9 +73,7 @@ impl SimpleNetworkEnergyStorage {
         if !self.supports_insertion {
             return 0;
         }
-        let inserted = amount.min(self.max_insert).min(self.capacity - self.stored);
-        self.stored = self.stored.wrapping_add(inserted);
-        inserted
+        self.internal_insert(amount.min(self.max_insert), false)
     }
 
     /// External extraction with supportsExtraction and maxExtract cap.
@@ -83,26 +81,25 @@ impl SimpleNetworkEnergyStorage {
         if !self.supports_extraction {
             return 0;
         }
-        let extracted = amount.min(self.max_extract).min(self.stored);
-        self.stored = self.stored.wrapping_sub(extracted);
-        extracted
+        self.internal_extract(amount.min(self.max_extract), false)
     }
 
     /// Internal generator transfer bypasses supportsInsertion and maxInsert.
     /// `simulated` must not modify the stored energy.
+    /// Negative amounts move nothing, where Java's `notNegative` precondition throws.
     pub fn internal_insert(&mut self, amount: i64, simulated: bool) -> i64 {
-        let inserted = amount.min(self.capacity - self.stored);
+        let inserted = amount.min(self.capacity - self.stored).max(0);
         if !simulated {
-            self.stored = self.stored.wrapping_add(inserted);
+            self.stored += inserted;
         }
         inserted
     }
 
     /// Internal consumer transfer bypasses supportsExtraction and maxExtract.
     pub fn internal_extract(&mut self, amount: i64, simulated: bool) -> i64 {
-        let extracted = amount.min(self.stored);
+        let extracted = amount.min(self.stored).max(0);
         if !simulated {
-            self.stored = self.stored.wrapping_sub(extracted);
+            self.stored -= extracted;
         }
         extracted
     }
@@ -191,5 +188,18 @@ mod tests {
         assert_eq!(receiver.insert(10), 10);
         assert_eq!(receiver.stored, 40);
         assert_eq!(network.insert(1, 2, 10, 10), 0);
+    }
+
+    #[test]
+    fn negative_transfers_move_no_energy() {
+        let mut storage = SimpleNetworkEnergyStorage::new(100).expect("capacity");
+        assert_eq!(storage.extract(-100), 0);
+        assert_eq!(storage.stored, 0);
+        storage.set_stored_energy(50);
+        assert_eq!(storage.insert(-10), 0);
+        assert_eq!(storage.internal_extract(-10, false), 0);
+        assert_eq!(storage.stored, 50);
+        storage.restore(Snapshot(-5));
+        assert_eq!(storage.stored, 0);
     }
 }

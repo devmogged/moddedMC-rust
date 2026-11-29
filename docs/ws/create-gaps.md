@@ -5,21 +5,21 @@ Compared with Create 6.0.10 (`mc1.21.1-6.0.10`). The inventory uses `AllBlocks`,
 The port side uses the host's registered block and item IDs, the Create behavior modules and
 the data files bundled in `create.mmc`.
 
-Create registers 471 blocks and 56 standalone items. Of 643 released blockstate IDs,
-176 remain outside the port. The package includes 1,490 recipe files and 463 block loot tables.
+Create registers 476 blocks and 56 standalone items. Of 643 released blockstate IDs,
+171 remain outside the port. The package includes 1,495 recipe files and 468 block loot tables.
 The release generates 1,884 recipe files and 640 block loot tables. A bundled file may still need
 its runtime mechanic or an optional mod to run.
 
 | Order | What a survival player hits |
 | --- | --- |
 | 1 | **Steam power.** Steam Engines form boilers, consume pumped water, and share capacity across shafts. The tested boilers restore their output and retain engine attachments across chunk loads and restart. Boiler gauges show the water and heat limits on exposed sides. Steam Whistles attach to the top or side of tanks, grow and retune, and sound on redstone with heat. Goggles pitch information, Create's steam jet, advancements and continuous client audio still need work ([issue #30](https://github.com/devmogged/moddedMC-rust/issues/30)). |
-| 2 | **Building and materials.** Full stone palettes, pillars, framed glass, solid windows, and 56 each of stone slabs, stairs and walls craft or stonecut and drop. Slabs merge, stairs form corners with vanilla stairs, and walls connect to stock blocks and respond to partial blocks overhead. All three waterlog and use their release material settings on the server. Stock-client sounds, wall overlay seams and frame timing remain under [issue #32](https://github.com/devmogged/moddedMC-rust/issues/32), [issue #37](https://github.com/devmogged/moddedMC-rust/issues/37) and [issue #38](https://github.com/devmogged/moddedMC-rust/issues/38). All 18 window and glass panes craft or stonecut, connect to stock panes and bars, waterlog, and move on contraptions. Their connected textures and stock-client seams are tracked in [issue #39](https://github.com/devmogged/moddedMC-rust/issues/39). Andesite, Brass and Copper Bars stonecut, connect to stock panes and bars, waterlog, and support sneak-wrench pickup and contraptions ([issue #40](https://github.com/devmogged/moddedMC-rust/issues/40)). All three metal ladder families stonecut, waterlog, hang from matching ladders, and support vertical placement assist and wrench use ([issue #42](https://github.com/devmogged/moddedMC-rust/issues/42)). Metal Scaffolds still need placement, support rules and climbable carriers. All 48 copper shingle and tile blocks, slabs and stairs craft or stonecut, oxidize alongside vanilla copper, and support waxing, axe scraping, lightning and contraptions. Connected roof textures still need client rendering work ([issue #41](https://github.com/devmogged/moddedMC-rust/issues/41)). Sliding Doors and Trapdoors need their ordinary hand and redstone behavior. Metal Girders, encased cogs, colored sails, Table Covers, Cardboard Blocks and Copycat Step, Panel and Bars remain. |
-| 3 | **Item storage and control.** Funnels, Chutes, Tunnels, the Mechanical Arm, Threshold Switch and Smart Observer cover basic routing and sensing. Item Vaults, Redstone Links and the Linked Controller, Item Hatches, Factory Gauges, Redstone Requesters, Creative Crates, Toolboxes, analog levers and brass diodes remain. Attribute Filter creative-tab matching and special Arm targets sit behind these paths. |
+| 2 | **Building and materials.** Full stone palettes, pillars, framed glass, solid windows, and 56 each of stone slabs, stairs and walls craft or stonecut and drop. Slabs merge, stairs form corners with vanilla stairs, and walls connect to stock blocks and respond to partial blocks overhead. All three waterlog and use their release material settings on the server. Stock-client sounds, wall overlay seams and frame timing remain under [issue #32](https://github.com/devmogged/moddedMC-rust/issues/32), [issue #37](https://github.com/devmogged/moddedMC-rust/issues/37) and [issue #38](https://github.com/devmogged/moddedMC-rust/issues/38). All 18 window and glass panes craft or stonecut, connect to stock panes and bars, waterlog, and move on contraptions. Their connected textures and stock-client seams are tracked in [issue #39](https://github.com/devmogged/moddedMC-rust/issues/39). Andesite, Brass and Copper Bars stonecut, connect to stock panes and bars, waterlog, and support sneak-wrench pickup and contraptions ([issue #40](https://github.com/devmogged/moddedMC-rust/issues/40)). All three metal ladder families stonecut, waterlog, hang from matching ladders, and support vertical placement assist and wrench use ([issue #42](https://github.com/devmogged/moddedMC-rust/issues/42)). Andesite, Brass and Copper Scaffolding stonecut, hang in midair, extend from a matching stack, waterlog, and support sneak-wrench pickup. The companion uses the same standing and descent rules as the server and stitches matching platform textures. Real-client verification is pending ([issue #56](https://github.com/devmogged/moddedMC-rust/issues/56)). All 48 copper shingle and tile blocks, slabs and stairs craft or stonecut, oxidize alongside vanilla copper, and support waxing, axe scraping, lightning and contraptions. Connected roof textures still need client rendering work ([issue #41](https://github.com/devmogged/moddedMC-rust/issues/41)). Train and Framed Glass Trapdoors craft, waterlog, respond to hand and redstone use, and support sneak-wrench pickup. Stationary Framed Glass Trapdoors use connected textures through the companion. Both trapdoors assemble into contraptions, leave source water behind, and reevaluate water when they land. Both materials toggle on contraptions, with display, collision and save state following the change. The client checklist covers the moving hit target ([issue #58](https://github.com/devmogged/moddedMC-rust/issues/58)). The five Sliding Doors craft and place, pair opposing hinges, respond to hand use, redstone and wind charges, and retain their state on restart. Mounted doors capture both halves, can be clicked in pairs and disassemble upright in their saved state. Tilted disassembly breaks the halves and drops one door item. The companion can target open door outlines that extend into neighboring cells. The released slide and fold panels animate on stationary doors and move with mounted doors. Train stations and elevator contacts open the selected mounted doors and keep their settings across restarts. The bot also verified an older elevator save and a paired stock landing door. Real-client checks are pending ([issue #66](https://github.com/devmogged/moddedMC-rust/issues/66)). Metal Girders, encased cogs, colored sails, Table Covers, Cardboard Blocks and Copycat Step, Panel and Bars remain. |
+| 3 | **Item storage and control.** Funnels, Chutes, Tunnels, the Mechanical Arm, Threshold Switch and Smart Observer cover basic routing and sensing. Redstone Links carry analog strength between matching frequency pairs within 256 blocks, power the block they hang on, and keep their mode and frequencies across restart ([issue #64](https://github.com/devmogged/moddedMC-rust/issues/64)). Item Vaults, the Linked Controller and lectern controller, links on contraptions, Item Hatches, Factory Gauges, Redstone Requesters, Creative Crates, Toolboxes, analog levers and brass diodes remain. Attribute Filter creative-tab matching and special Arm targets sit behind these paths. |
 | 4 | **Farm, belts and processing.** Stationary Drills, stationary and mounted Saws, moving Harvesters, and piston-mounted Ploughs cover tested jobs. Ploughs still need falling-block handling, the flying-anvil advancement and train-mounted actors ([issue #29](https://github.com/devmogged/moddedMC-rust/issues/29)). Mounted Deployers, Portable Storage and Fluid Interfaces, Smart Fluid Pipes, and more custom filling and sequenced recipes remain. Belt slicing, dyes, stock-client slope transport, and full bulk blasting and smoking coverage remain. |
 | 5 | **Packages, displays and notes.** Packagers and Repackagers, Frogports and Postboxes, Chain Conveyors, Stock Links and Stock Tickers, address filters and Shopping Lists remain. Display Links and Boards, Nixie Tubes, Clipboards, Placards, bells, and lectern controls remain. |
-| 6 | **Equipment and tools.** Engineer's Goggles and Ponder, Extendo Grip, Potato Cannon, Diving Gear and Backtanks, Cardboard armor and sword, Symmetry Wand, Tree Fertilizer, Nugget and Block of Experience, Builder's Tea and the other food items remain. |
+| 6 | **Equipment and tools.** A sneaking Wrench picks up every wrenchable Create block into the inventory, or removes it in Creative ([issue #65](https://github.com/devmogged/moddedMC-rust/issues/65)). A plain Wrench use rotates them the way IWrenchable and its overrides do. Wooden and Metal Brackets craft, attach to shafts, cogs and straight pipes, and come off with a Wrench. Bracketed fluid pipes hold their axis until the bracket is removed. The attachment persists on stationary blocks and on a moving bearing through restart. Deployer punch mode, Encased Cogwheel shaft toggles, pipe-to-glass swaps, Item Vaults, Rose Quartz Lamps, Sequenced Gearshifts, Gantry Shafts, contacts, bogeys and girders still need their own wrench behavior. Engineer's Goggles and Ponder, Extendo Grip, Potato Cannon, Diving Gear and Backtanks, Cardboard armor and sword, Symmetry Wand, Tree Fertilizer, Nugget and Block of Experience, Builder's Tea and the other food items remain. |
 | 7 | **Schematics.** Schematic and Quill, Schematic editing and placement, Schematic Table and Schematicannon remain. Empty Schematics are available as an item. |
-| 8 | **Contraptions and rail upgrades.** Pistons, bearings, pulleys, elevators, seats, assembled train driving, occupied signals and two-stop schedules work in the checked cases. Cart Assemblers and minecart contraptions, train Observers and station editing, schedule conditions, Sequenced Gearshifts, contraption controls, standing-player carrying and double-chest capture remain. |
+| 8 | **Contraptions and rail upgrades.** Pistons, bearings, pulleys, elevators, seats, assembled train driving, occupied signals and two-stop schedules work in the checked cases. Train Observers detect trains at bound track positions, power redstone, and match mounted item and fluid cargo. The filter and attachment survive restart. A marker shows the bound rail and clears on removal. Observers can watch a segment on a curve. Fluid Tank multiblocks retain fluid through movement and disassembly. Rendering the moving liquid surface, Portable Fluid Interface transfer and Observer Display Link output remain. Double chests and trapped double chests move both inventories together. Upright rotation keeps the pair connected, and a sideways turn can leave two single chests. Mounted chest displays use Minecraft's single and double chest models. Opening chests while mounted remains. Cart Assemblers and minecart contraptions, station editing, schedule conditions, Sequenced Gearshifts, contraption controls and standing-player carrying remain. |
 
 Stone slabs, stairs and walls move on contraptions and retain their stock-client models. Stair corners and wall arms update against their new neighbors on disassembly.
 
@@ -34,7 +34,125 @@ and server memory. The frame timing and transparency checks need the official cl
 
 The three metal bar families add 96 block states and use one display per placed block.
 
+## Storage, redstone and display release inventory (issue #71)
+
+Source: Create `mc1.21.1-6.0.10`, commit `ac0c444d9828da3453ae8cc65338e8de063286fb`,
+`AllBlocks`, `AllItems` and `AllBlockEntityTypes`. IDs below are in the `create` namespace.
+
+| Release blocks/items | Block entity | Remaining acceptance |
+| --- | --- | --- |
+| `item_vault` | `item_vault` | Stationary multiblock topology and shared member inventory scenario-verified across restart and split/rejoin; 256-slot host output limit, comparator and mounted storage remain. |
+| `item_hatch`, `creative_crate` | `item_hatch`, `creative_crate` | Selected-stack filtered hatch insertion and Creative Crate ghost sample, exact-component bottomless chute supply and hopper voiding scenario-verified across restart. Bulk hatch deposit, mounted storage and crate hopper extraction (shared output registration) remain. |
+| `white_toolbox`, `orange_toolbox`, `magenta_toolbox`, `light_blue_toolbox`, `yellow_toolbox`, `lime_toolbox`, `pink_toolbox`, `gray_toolbox`, `light_gray_toolbox`, `cyan_toolbox`, `purple_toolbox`, `blue_toolbox`, `brown_toolbox`, `green_toolbox`, `red_toolbox`, `black_toolbox` | `toolbox` | 128 states across 16 colors; compartment filters, managed menu insertion/withdrawal and hopper automation scenario-verified across restart. Dyeing, player restocking, portable contents, mounted storage and release GUI remain. |
+| `linked_controller` (standalone item), `lectern_controller` (block only) | `lectern_controller` | Frequency binding, player actions, moving Redstone Links. |
+| `analog_lever` | `analog_lever` | 12 states; click strength and delayed redstone output scenario-verified across restart. Client tint, particles and goggles text remain. |
+| `pulse_repeater`, `pulse_extender`, `pulse_timer` | Matching IDs | Timed redstone and inversion scenario-verified across restart; scroll controls and clipboard settings remain. |
+| `display_link`, `display_board` | `display_link`, `flap_display` | Target selection, source formatting, multiblock and kinetic drive. |
+| `nixie_tube` (orange), `white_nixie_tube`, `magenta_nixie_tube`, `light_blue_nixie_tube`, `yellow_nixie_tube`, `lime_nixie_tube`, `pink_nixie_tube`, `gray_nixie_tube`, `light_gray_nixie_tube`, `cyan_nixie_tube`, `purple_nixie_tube`, `blue_nixie_tube`, `brown_nixie_tube`, `green_nixie_tube`, `red_nixie_tube`, `black_nixie_tube` | `nixie_tube` | 512 states; dyeing without loss of text, analogue input, name-tag rows and individual clearing scenario-verified across restart. Colored variants have release loot; glyph rendering, dynamic text and display-link sources remain. |
+| `clipboard`, `placard` | Matching IDs | Placard item ownership, exact-component probe and redstone pulse scenario-verified across restart. Clipboard registers 48 states; diode inversion capture, exact payload placement, restart, sneak pickup and support-removal drop verified. Clipboard page merging and link-frequency capture implemented, not yet scenario-verified. Attack retrieval/paste, scroll values, editor and item model overrides remain. |
+| `haunted_bell`, `peculiar_bell`, `desk_bell` | Matching IDs | Stationary ringing, redstone, directional strikes, cooldown and soul-fire conversion scenario-verified across restart. Client effects and mounted behavior remain. |
+
+Only the base orange Nixie Tube is registered as `nixie_tube` in the release; the generated
+`orange_nixie_tube` resource does not represent a separate registered block. All colored toolboxes
+have their own block item. The release's data and original asset JAR remain the authority.
+
 ## Recipe gaps by serializer
+
+### Logistics inventory (issue #70, Create 6.0.10)
+
+Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTypes` and
+`content/logistics`:
+
+- Blocks and block entities: Packager, Re-Packager, Frogport, Chain Conveyor, Stock Link
+  (`packager_link` block entity), Stock Ticker, Factory Gauge (`factory_panel` block
+  entity), Redstone Requester; 16 dyed Postboxes (shared `package_postbox` entity);
+  16 dyed and Andesite, Brass and Copper Table Cloths (shared `table_cloth` entity).
+- Standalone items: four standard cardboard package styles (12x12, 10x12, 10x8, 12x10),
+  ten rare styles (Creeper, Darcy, Evan, Jinx, Kryppers, Simi, Starlotte, Thunder, Up,
+  Vector), Package Filter and Shopping List. Each block also has its corresponding item.
+- Entity: `create:package` (physical package).
+- First implementation slice: 36 Packager/Re-Packager block states, package payloads,
+  address matching, redstone packaging, manual intake and pickup, fragmented order
+  reassembly and persisted output queue. Unit-verified; fresh server and restart
+  scenario evidence pending. Separate container and custom-entity writes are not
+  crash-atomic (see issue #50). Package throwing, entity physics, managed address
+  screens, automation extraction, port/chain transport, stock requests, gauges,
+  table cloths and shopping workflows still need implementation and validation.
+- Port inventory slice: 257 additional states (one Frogport and 16 states
+  per dyed Postbox), 18 package slots, full-stack NBT with sparse slot indices,
+  address-aware automation insertion and Frogport extraction, managed inventory
+  and separate guarded address editor. Frogports export matching packages to the
+  inventory below, retaining the exact payload when blocked and retrying on the
+  lazy tick. Fresh/restart scenarios cover packaging, manual pickup/unpacking,
+  port insertion, payload persistence and blocked export recovery. A shared SDK
+  extraction callback now registers all package ports alongside the Item Vault
+  without changing the ABI. The standalone text protocol rejects wildcard input,
+  and the managed inventory protocol lacks integrated text fields. Target
+  connections, adjacent outbound pulling, animations and train mail delivery
+  remain pending. Total logistics state allocation: 293 of 1,200.
+- Chain Conveyor gameplay slice: one additional state (294/1,200 total).
+  Reciprocal links consume chains according to distance and propagate real signed
+  RPM and stress through Create's existing kinetic graph. Persisted looping and
+  travelling packages retain their complete stack components; route advertisements
+  use release priority and expiry. The fresh/restart chain scenario verifies
+  two conveyors at 64 RPM, a two-chain debit, a selected Frogport target,
+  delivery of 17 diamonds in an addressed package, and link cleanup on break.
+  Still missing: straight-chain target selection, full animation and anticipation,
+  rendered chains/packages, riding, disconnect interaction, adjacent source
+  pulling and physical package entities. No crash-atomic claim is made.
+- Stock gameplay slice: 56 additional states (350/1,200 total), persisted
+  network frequencies, tuned block items, linked Packager suppression of
+  redstone packaging, live stock summaries and priority-based source allocation.
+  The redstone requester consumes exact inventory quantities and writes addressed
+  order fragments, with no debit on a strict shortage. The fresh/restart scenario
+  requests 25 diamonds from two sources (12 + 13), tests power-15 link exclusion,
+  and retains both fragments and the remaining five diamonds after restart.
+  The guarded Stock Ticker cart and Redstone Requester editor support multiple
+  item quantities and destination configuration. The player scenario verifies
+  tuning and placing a ticker, keeper gating, exact multi-item packaging, and
+  requester configuration surviving restart. Remaining work: released UI and
+  keeper interaction parity, network
+  ownership/locking validation, cross-dimensional links, generic shared inventory identity,
+  comparator success output and shop integration. Cross-container
+  rollback is not crash-atomic.
+- Factory/network slice: 48 additional states (398/1,200 logistics states).
+  Save-global membership, ownership, locking and promise records; multi-network
+  ingredient planning and complete block-entity snapshot CAS on package publication.
+  The fresh/restart factory scenario verifies a shortage leaves both sources untouched,
+  a successful request consumes two iron and three gold, and the persisted diamond
+  promise clears on arrival. The stock scenario also passes on Pumpkin 5e706851.
+  Verified artifact SHA-256 `1D225F6CC22A75FCBEDBB5F217B1F5D4ED93AE38FC857445524ABC10784B56F3`;
+  225 unit tests and strict Clippy. Factory setup in this scenario uses command
+  NBT, not player placement.
+- Factory panel lifecycle and restocking: survival tuning/placement into individual
+  slots, reciprocal ingredient links, sneak-wrench removal and loaded-peer cleanup.
+  The editor scenario consumes three tuned items, retains both connection ends on
+  restart and returns exactly two gauge items while removing two panels. The restock
+  scenario requests seven diamonds into a destination with three, preserves the
+  local promise across restart, and clears it on actual package delivery; removing
+  the destination chest retains restocker mode and marks it waiting. Verified package
+  SHA-256 `1B285FFDE548BC5B39152472A949E3CA7FBD73C407EB3012CE43FFE755A0FA9F`.
+  225 unit tests and strict Clippy. Normal block-break multi-panel drops, unloaded-peer
+  cleanup, other mounting orientations, crafting UI, dynamic models
+  and exact promise accounting across aliased inventories/unloads remain pending.
+  Global table and stock observation performance need improvement; no crash-atomic claim.
+- Stock identity/cache slice: canonical vanilla double-chest identity for summaries,
+  request allocation, restock exclusion and observation; save-global decoded network
+  cache and per-tick factory stock summary sharing. Fresh/restart alias scenario:
+  a strict order of 25 from 20 diamonds is rejected without debit; order of 15
+  produces one 15-item package and leaves five after restart. Factory, restock,
+  stock editor and stock scenarios also passed. Package SHA-256
+  `CA290591F5ABBE78BE977ADA3F8A46044BEAC2342AB884EE0F80900A11102E36`.
+  Other shared inventories, exact arrival events, local multi-gauge promises and
+  cross-dimensional container access still require work.
+- Factory redstone support: reciprocal gauge/link connections, satisfied-gauge
+  transmit power and receiver-driven pause, with persistent connections. The
+  survival-placement scenario verifies signal 15 and receiver pause, restart,
+  stock removal returning both signals to zero, and loaded-peer cleanup on break.
+  The factory editor scenario also passes on the rebased package (SHA-256
+  `0AA84635177E4351277377CB12C22444C632477C756366D9EA3153664833805E`).
+  Real-client rendering, unloaded-peer cleanup and other mounting orientations
+  still need verification.
 
 - Crafting, stonecutting and block loot follow the missing IDs above. The palette pass includes
   recipes whose ingredients, tags and results resolve today. Optional cross-mod inputs still
@@ -54,7 +172,7 @@ stress flicker and detailed item-display offsets sit behind the survival paths a
 
 Sail dyes are tracked in [issue #14](https://github.com/devmogged/moddedMC-rust/issues/14).
 Linked Crafter casing textures are tracked in [issue #15](https://github.com/devmogged/moddedMC-rust/issues/15).
-The Rotation Speed Controller cog bracket is tracked in [issue #20](https://github.com/devmogged/moddedMC-rust/issues/20).
+The Rotation Speed Controller's stationary cog bracket follows both controller axes and reloads with the cogwheel. Its real-client check is pending. [Issue #20](https://github.com/devmogged/moddedMC-rust/issues/20)
 Chain casing mining hardness is tracked in [issue #21](https://github.com/devmogged/moddedMC-rust/issues/21).
 Andesite Tunnel flap animation and Brass Tunnel textures are tracked in [issue #25](https://github.com/devmogged/moddedMC-rust/issues/25)
 and [issue #26](https://github.com/devmogged/moddedMC-rust/issues/26).
