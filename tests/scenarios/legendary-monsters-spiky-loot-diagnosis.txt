@@ -1,0 +1,16 @@
+# Directly test datapack loot generation to separate mob-death plumbing from parser/registry.
+mods target\mods\legendary-monsters.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1025.5 101 1025.5
+wait 2
+cmd kill @e[type=minecraft:item]
+cmd loot spawn 1025.5 101 1025.5 loot legendary_monsters:entities/spiky_bug
+wait 1
+cmd data get entity @e[type=minecraft:item,limit=1] Item
+wait 0.5
+reject (?i)panic|panicked|\[bot\] error:
+bot quit
+stop

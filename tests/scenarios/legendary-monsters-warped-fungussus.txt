@@ -1,0 +1,75 @@
+# Native Warped Fungussus from pinned 2.2.4. Uses original fire-immune
+# 100-HP mob, persisted 15/30-tick scripted melee alongside the inherited
+# short-range swing. Its 50% melee teleport is stochastic; test only safe
+# bounds, persistence and damage, never a guaranteed teleport.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+expect registered content item legendary_monsters:warped_fungussus_spawn_egg
+botstart alice
+wait 2
+cmd gamemode creative alice
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1020 100 1020 1035 107 1035 minecraft:air
+cmd fill 1020 99 1020 1035 99 1035 minecraft:stone
+cmd tp alice 1034.5 100 1025.5
+cmd legendary fungus spawn 1025 100 1025
+await 3 Warped Fungussus spawned: id=[0-9]+, kind=legendary_monsters:warped_fungussus
+cmd legendary fungus find 1025 100 1025
+await 3 Warped Fungussus found 1: id=[0-9]+ health=100.0/100.0
+# Source rejects lava, flame and fall damage. A 10-damage command must not
+# reduce its 100 HP, even with the native Wither Skeleton visual carrier.
+cmd damage @e[type=minecraft:wither_skeleton,x=1025,y=100,z=1025,distance=..5,sort=nearest,limit=1] 10 minecraft:fall
+cmd legendary fungus find 1025 100 1025
+await 3 Warped Fungussus found 1: id=[0-9]+ health=100.0/100.0
+cmd damage @e[type=minecraft:wither_skeleton,x=1025,y=100,z=1025,distance=..5,sort=nearest,limit=1] 10 minecraft:lava
+cmd legendary fungus find 1025 100 1025
+await 3 Warped Fungussus found 1: id=[0-9]+ health=100.0/100.0
+cmd damage @e[type=minecraft:wither_skeleton,x=1025,y=100,z=1025,distance=..5,sort=nearest,limit=1] 10 minecraft:in_fire
+cmd legendary fungus find 1025 100 1025
+await 3 Warped Fungussus found 1: id=[0-9]+ health=100.0/100.0
+botstart bob
+wait 2
+cmd gamemode survival bob
+cmd tp bob 1027.5 100 1025.5
+wait 1.3
+cmd legendary fungus find 1025 100 1025
+await 3 Warped Fungussus found 1: id=[0-9]+ health=100.0/100.0 target=Some\([0-9]+\) state=Some\(\[76, 77, 70, 71, 1,
+# The surviving target has taken a native attack (base or scripted); it must
+# not die from a phantom one-shot caused by stale state on re-entry.
+cmd execute unless entity @a[name=bob,nbt={Health:20.0f}] run say fungus-native-melee-reached
+await 3 fungus-native-melee-reached
+cmd tp bob 1040.5 100 1040.5
+botselect bob
+bot quit
+botselect alice
+bot quit
+stop
+start
+botstart alice
+wait 2
+cmd gamemode creative alice
+cmd tp alice 1034.5 100 1025.5
+cmd legendary fungus find 1025 100 1025
+await 3 Warped Fungussus found 1: id=[0-9]+ health=100.0/100.0
+botstart bob
+wait 2
+cmd gamemode survival bob
+cmd tp bob 1027.5 100 1025.5
+wait 2
+cmd legendary fungus find 1025 100 1025
+await 3 Warped Fungussus found 1: id=[0-9]+ health=100.0/100.0
+# Source exact guaranteed loot: one Warped Mushroom Cap Part.
+cmd kill @e[type=minecraft:item]
+cmd execute as @e[type=minecraft:wither_skeleton,x=1025,y=100,z=1025,distance=..10,sort=nearest,limit=1] run damage @s 1000 minecraft:generic
+wait 2
+cmd legendary fungus find 1025 100 1025
+await 3 Warped Fungussus found 0:
+cmd execute positioned 1025 100 1025 run data get entity @e[type=minecraft:item,distance=..12,nbt={Item:{id:"legendary_monsters:warped_mushroom_cap_part"}},limit=1] Item
+await 3 legendary_monsters:warped_mushroom_cap_part
+reject (?i)panic|panicked|\[bot\] error:|Unknown item
+botselect bob
+bot quit
+botselect alice
+bot quit
+stop

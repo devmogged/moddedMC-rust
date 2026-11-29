@@ -1,0 +1,51 @@
+# Weighted NeoForge desert spawning should create native Bomber IDs using the
+# Creeper carrier. The source selects 75 weight and 1..4 group size, while
+# the carrier retains stock darkness, monster caps and normal detonation.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: natural spawn legendary_monsters:bomber
+botstart tester
+wait 2
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty hard
+cmd forceload add 1000 1000 1095 1095
+wait 3
+cmd tp tester 1025.5 100 1025.5
+cmd fill 1000 100 1000 1031 109 1095 minecraft:air
+cmd fill 1032 100 1000 1063 109 1095 minecraft:air
+cmd fill 1064 100 1000 1095 109 1095 minecraft:air
+cmd fill 1000 99 1000 1095 99 1095 minecraft:sandstone
+cmd fillbiome 1000 98 1000 1095 113 1095 minecraft:desert
+cmd time set midnight
+cmd weather clear
+cmd gamerule minecraft:spawn_mobs true
+# The optional radius argument distinguishes true native Bomber kinds from
+# vanilla Creepers, even though both appear as Creepers in an unmodded client.
+wait 40
+wait 40
+cmd legendary bomber find 1048 100 1048 64
+await 5 Bomber found [1-9][0-9]*:
+cmd gamerule minecraft:spawn_mobs false
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 100 1025.5
+wait 2
+cmd legendary bomber find 1048 100 1048 64
+await 5 Bomber found [1-9][0-9]*:
+# A biome without the original source's desert modifier cannot contribute
+# fresh native Bomber spawns. Purge carriers and sample only after the edit.
+cmd execute positioned 1048 100 1048 run kill @e[type=minecraft:creeper,distance=..120]
+cmd fillbiome 1000 98 1000 1095 113 1095 minecraft:plains
+cmd gamerule minecraft:spawn_mobs true
+wait 40
+wait 40
+cmd legendary bomber find 1048 100 1048 64
+await 5 Bomber found 0:
+reject (?i)panic|panicked|\[bot\] error:|Unknown biome|Unknown item
+cmd gamerule minecraft:spawn_mobs false
+bot quit
+stop

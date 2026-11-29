@@ -1,0 +1,46 @@
+# Two stock clients keep independent Bombers. A Goat attack is rejected by
+# BomberEntity.setTarget; the other Bomber still targets an Iron Golem and
+# completes its own Creeper fuse without affecting the first encounter.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+botstart alice
+wait 2
+cmd gamemode creative alice
+cmd tp alice 1025.5 102 1022.5
+botstart bob
+wait 2
+cmd gamemode creative bob
+cmd tp bob 1085.5 102 1082.5
+wait 3
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd fill 1020 100 1020 1035 105 1035 minecraft:air
+cmd fill 1020 99 1020 1035 99 1035 minecraft:stone
+cmd fill 1080 100 1080 1095 105 1095 minecraft:air
+cmd fill 1080 99 1080 1095 99 1095 minecraft:stone
+cmd summon minecraft:goat 1029.5 100 1025.5 {NoAI:1b,PersistenceRequired:1b,Tags:["lm_goat"]}
+cmd legendary bomber spawn 1025 100 1025
+await 3 Bomber spawned: id=[0-9]+, kind=legendary_monsters:bomber
+cmd damage @e[type=minecraft:creeper,x=1025.5,y=100,z=1025.5,distance=..2,limit=1] 1 minecraft:mob_attack by @e[type=minecraft:goat,tag=lm_goat,limit=1]
+wait 4
+cmd legendary bomber find 1025 100 1025
+await 3 Bomber found 1: id=[0-9]+ health=20.0/20.0
+cmd execute if entity @e[type=minecraft:goat,tag=lm_goat,nbt={Health:10.0f},limit=1] run say bomber-goat-retaliation-ignored
+await 3 bomber-goat-retaliation-ignored
+cmd legendary bomber spawn 1085 100 1085
+await 3 Bomber spawned: id=[0-9]+, kind=legendary_monsters:bomber
+cmd summon minecraft:iron_golem 1087.5 100 1085.5 {NoAI:1b,Health:100.0f,Tags:["lm_bomber_golem"]}
+wait 4
+cmd legendary bomber find 1085 100 1085
+await 3 Bomber found 0:
+cmd legendary bomber find 1025 100 1025
+await 3 Bomber found 1: id=[0-9]+ health=20.0/20.0
+cmd execute if entity @e[type=minecraft:iron_golem,tag=lm_bomber_golem] unless entity @e[type=minecraft:iron_golem,tag=lm_bomber_golem,nbt={Health:100.0f}] run say bomber-second-target-damaged
+await 3 bomber-second-target-damaged
+reject (?i)panic|panicked|\[bot\] error:|Unknown item
+botselect alice
+bot quit
+botselect bob
+bot quit
+stop

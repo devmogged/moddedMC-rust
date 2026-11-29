@@ -1,0 +1,55 @@
+# Chorusling: 70-health native End mob, real snow-golem targeting, typed
+# immunities, persistent 9/18 melee countdown, source loot after restart.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1025.5 102 1022.5
+wait 3
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1020 100 1020 1034 105 1034 minecraft:air
+cmd fill 1020 99 1020 1034 99 1034 minecraft:end_stone
+cmd fillbiome 1020 98 1020 1034 105 1034 minecraft:snowy_plains
+cmd weather clear
+cmd summon minecraft:snow_golem 1027.5 100 1025.5 {NoAI:1b}
+# Without a cold biome, snow golems can burn to death after the summon.
+# Prove the undamaged golem survives the arena for two seconds without a mob.
+wait 2
+cmd execute if entity @e[type=minecraft:snow_golem,x=1027.5,y=100,z=1025.5,distance=..1,nbt={Health:4.0f},limit=1] run say chorusling-cold-arena-control-ok
+await 3 chorusling-cold-arena-control-ok
+cmd legendary chorusling spawn 1025 100 1025
+await 3 Chorusling spawned: id=[0-9]+, kind=legendary_monsters:chorusling
+cmd legendary chorusling find 1025 100 1025
+await 3 Chorusling found 1: id=[0-9]+ health=70.0/70.0
+cmd damage @e[type=minecraft:wither_skeleton,x=1025.5,y=100,z=1025.5,distance=..2,sort=nearest,limit=1] 10 minecraft:fall
+cmd damage @e[type=minecraft:wither_skeleton,x=1025.5,y=100,z=1025.5,distance=..2,sort=nearest,limit=1] 10 minecraft:in_fire
+cmd damage @e[type=minecraft:wither_skeleton,x=1025.5,y=100,z=1025.5,distance=..2,sort=nearest,limit=1] 10 minecraft:trident
+cmd legendary chorusling find 1025 100 1025
+await 3 Chorusling found 1: id=[0-9]+ health=70.0/70.0
+wait 3
+# The source attack takes the prepared golem's four health in one real strike.
+cmd execute unless entity @e[type=minecraft:snow_golem,x=1027.5,y=100,z=1025.5,distance=..3,limit=1] run say chorusling-killed-snow-golem
+await 3 chorusling-killed-snow-golem
+cmd legendary chorusling find 1025 100 1025
+await 3 Chorusling found 1: id=[0-9]+ health=70.0/70.0 target=.* state=Some\(\[76, 77, 87, 67, 1,
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 102 1022.5
+wait 2
+cmd legendary chorusling find 1025 100 1025
+await 3 Chorusling found 1: id=[0-9]+ health=70.0/70.0 target=.* state=Some\(\[76, 77, 87, 67, 1,
+cmd kill @e[type=minecraft:item]
+cmd damage @e[type=minecraft:wither_skeleton,x=1025.5,y=100,z=1025.5,distance=..3,sort=nearest,limit=1] 100 minecraft:generic
+wait 2
+cmd legendary chorusling find 1025 100 1025
+await 3 Chorusling found 0:
+cmd data get entity @e[type=minecraft:item,x=1025.5,y=100,z=1025.5,distance=..5,sort=nearest,limit=1] Item
+await 3 legendary_monsters:infected_chorus_fruit
+reject (?i)panic|panicked|\[bot\] error:|Unknown item
+bot quit
+stop

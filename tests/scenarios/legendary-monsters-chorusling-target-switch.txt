@@ -1,0 +1,50 @@
+# Real multiplayer hostile targeting: a player outranks a nearer snow golem.
+# If the first player enters creative mode mid-fight, Chorusling must retarget
+# the still-surviving second player. Neither receives a replicated mob timer.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+botstart alice
+wait 2
+cmd gamemode creative alice
+cmd tp alice 1027.5 102 1025.5
+botstart bob
+wait 2
+cmd gamemode creative bob
+cmd tp bob 1029.5 102 1025.5
+wait 3
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd fill 1020 100 1020 1036 105 1036 minecraft:air
+cmd fill 1020 99 1020 1036 99 1036 minecraft:end_stone
+cmd fillbiome 1020 98 1020 1036 105 1036 minecraft:snowy_plains
+cmd weather clear
+cmd summon minecraft:snow_golem 1026.5 100 1025.5 {NoAI:1b}
+wait 2
+cmd execute if entity @e[type=minecraft:snow_golem,x=1026.5,y=100,z=1025.5,distance=..1,nbt={Health:4.0f},limit=1] run say target-switch-cold-golem-ok
+await 3 target-switch-cold-golem-ok
+cmd gamemode survival alice
+cmd legendary chorusling spawn 1025 100 1025
+await 3 Chorusling spawned: id=[0-9]+, kind=legendary_monsters:chorusling
+wait 1.4
+# Alice is an attackable player and has priority over the closer snow golem.
+cmd data get entity alice Health
+await 3 alice has the following entity data: (?:[0-9]|1[0-9])(?:\.[0-9]+)?f
+cmd data get entity bob Health
+await 3 bob has the following entity data: 20(?:\.0)?f
+# Retarget after Alice stops being a valid combat target. This also exercises
+# two separately connected stock clients observing the same native actor.
+cmd gamemode creative alice
+cmd gamemode survival bob
+wait 1.6
+cmd data get entity bob Health
+await 3 bob has the following entity data: (?:[0-9]|1[0-9])(?:\.[0-9]+)?f
+cmd legendary chorusling find 1025 100 1025
+await 3 Chorusling found 1: id=[0-9]+ health=70.0/70.0 target=Some\([0-9]+\) state=Some\(\[76, 77, 87, 67, 1,
+cmd gamemode creative bob
+reject (?i)panic|panicked|\[bot\] error:
+botselect alice
+bot quit
+botselect bob
+bot quit
+stop

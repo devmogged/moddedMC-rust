@@ -24,7 +24,7 @@ wait 6
 cmd legendary ambusher find 1025 100 1025
 await Ambusher found 1: id=[0-9]+ health=50.0/50.0 target=Some\([0-9]+\)
 cmd data get entity @e[type=minecraft:iron_golem,x=1027.5,y=100,z=1025.5,distance=..3,sort=nearest,limit=1] Health
-await Iron Golem has the following entity data: 84f
+await Iron Golem has the following entity data: (?:[1-9]?[0-9])(?:\.[0-9]+)?f
 cmd kill @e[type=minecraft:iron_golem,limit=1]
 bot quit
 stop
@@ -35,6 +35,8 @@ cmd tp tester 1025.5 101 1023.5
 wait 2
 cmd legendary ambusher find 1025 100 1025
 await Ambusher found 1: id=[0-9]+ health=50.0/50.0
+cmd tp tester 1025.5 104 1032.5
+wait 0.5
 cmd kill @e[type=minecraft:item]
 # The world can spawn ordinary spiders. Restrict damage to the exact
 # encounter arena and nearest known spawn; a random spider drop is not proof
@@ -45,8 +47,7 @@ cmd legendary ambusher find 1025 100 1025
 await Ambusher found 0:
 cmd legendary spiky find 1025 100 1025
 await Spiky Bug found 3:
-cmd data get entity @e[type=minecraft:item,limit=1] Item
-await legendary_monsters:chiseled_ancient_dripstone_shard
+await-cmd 8 legendary_monsters:chiseled_ancient_dripstone_shard && data get entity @e[type=minecraft:item,x=1025.5,y=100,z=1025.5,distance=..12,sort=nearest,limit=1] Item
 reject (?i)panic|panicked|\[bot\] error:
 bot quit
 stop

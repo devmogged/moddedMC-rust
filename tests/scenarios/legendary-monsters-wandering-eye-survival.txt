@@ -1,0 +1,55 @@
+# Stock survival players, true authoritative 55-tick eye attack and restart
+# during the windup. Creative spectator Alice observes the same native kind.
+# Original source hit damage = 12 on default config, melee cone 180 degrees.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+botstart alice
+wait 2
+cmd gamemode creative alice
+cmd tp alice 1030.5 102 1020.5
+botstart bob
+wait 2
+cmd gamemode survival bob
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1020 100 1020 1035 108 1035 minecraft:air
+cmd fill 1020 99 1020 1035 99 1035 minecraft:stone
+cmd tp bob 1025.5 100 1027.0
+cmd legendary eye spawn 1025 100 1025
+await 3 Wandering Eye spawned: id=[0-9]+, kind=legendary_monsters:wandering_eye
+wait 0.65
+# Attack frame should be in its first 55-tick window; stop/save while active.
+cmd legendary eye find 1025 100 1025
+await 3 Wandering Eye found 1: id=[0-9]+ health=30.0/30.0 target=Some\([0-9]+\) state=Some\(\[76, 77, 69, 89, 1,
+botselect bob
+bot quit
+botselect alice
+bot quit
+stop
+start
+botstart alice
+wait 2
+cmd gamemode creative alice
+cmd tp alice 1030.5 102 1020.5
+botstart bob
+wait 2
+cmd gamemode survival bob
+cmd tp bob 1025.5 100 1027.0
+wait 1
+cmd legendary eye find 1025 100 1025
+await 3 Wandering Eye found 1: id=[0-9]+ health=30.0/30.0
+# Surviving a source frontal swing on Normal must reduce the original 20 HP.
+# It must not die instantly, take two attacks in the same 55-tick window, or
+# get an extra hit from recreated transient state immediately upon restore.
+cmd execute if entity @a[name=bob,nbt={Health:8.0f}] run say wandering-eye-bob-12-damage
+await 3 wandering-eye-bob-12-damage
+cmd tp bob 1040.5 100 1040.5
+cmd legendary eye find 1025 100 1025
+await 3 Wandering Eye found 1: id=[0-9]+ health=30.0/30.0
+reject (?i)panic|panicked|\[bot\] error:|Unknown item
+botselect bob
+bot quit
+botselect alice
+bot quit
+stop

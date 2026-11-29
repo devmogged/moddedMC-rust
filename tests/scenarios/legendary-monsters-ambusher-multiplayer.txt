@@ -1,0 +1,55 @@
+# Two connected clients observe one native Ambusher facing two distinct
+# golems. The exact 2.2.4 AreaAttack targets only getTarget(), not bystanders.
+# The durable encounter survives world restart; dying drops its shard and bugs.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+botstart alice
+wait 2
+cmd gamemode creative alice
+cmd tp alice 1022.5 101 1022.5
+botstart bob
+wait 2
+cmd gamemode creative bob
+cmd tp bob 1023.5 101 1022.5
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1020 100 1020 1035 105 1035 minecraft:air
+cmd fill 1020 99 1020 1035 99 1035 minecraft:stone
+cmd legendary ambusher spawn 1025 100 1025
+await 3 Ambusher spawned: id=[0-9]+, kind=legendary_monsters:ambusher
+cmd summon minecraft:iron_golem 1025.5 100 1027.5 {NoAI:1b,Health:100f,Tags:["lm_first"]}
+cmd summon minecraft:iron_golem 1027.5 100 1027.5 {NoAI:1b,Health:100f,Tags:["lm_second"]}
+wait 3
+cmd legendary ambusher find 1025 100 1025
+await 3 Ambusher found 1: id=[0-9]+ health=50.0/50.0 target=Some\([0-9]+\) state=Some\(\[76, 77, 67, 72, 1,
+# The nearer golem is selected. The second, still within the frontal arc,
+# must retain full health. Switch target by removing the first golem.
+cmd execute if entity @e[type=minecraft:iron_golem,tag=lm_first,limit=1] unless entity @e[type=minecraft:iron_golem,tag=lm_first,nbt={Health:100.0f},limit=1] run say lm-first-target-damaged
+await 3 lm-first-target-damaged
+cmd execute if entity @e[type=minecraft:iron_golem,tag=lm_second,nbt={Health:100.0f},limit=1] run say lm-bystander-full-health
+await 3 lm-bystander-full-health
+cmd kill @e[type=minecraft:iron_golem,tag=lm_first,limit=1]
+wait 3
+cmd execute if entity @e[type=minecraft:iron_golem,tag=lm_second,limit=1] unless entity @e[type=minecraft:iron_golem,tag=lm_second,nbt={Health:100.0f},limit=1] run say lm-second-target-damaged-after-switch
+await 3 lm-second-target-damaged-after-switch
+stop
+start
+botstart alice
+wait 2
+botstart bob
+wait 2
+cmd tp alice 1022.5 101 1022.5
+cmd tp bob 1023.5 101 1022.5
+cmd legendary ambusher find 1025 100 1025
+await 3 Ambusher found 1: id=[0-9]+ health=50.0/50.0 target=.* state=Some\(\[76, 77, 67, 72, 1,
+cmd kill @e[type=minecraft:item]
+cmd damage @e[type=minecraft:spider,x=1025.5,y=100,z=1025.5,distance=..5,sort=nearest,limit=1] 100 minecraft:generic
+wait 2
+cmd legendary ambusher find 1025 100 1025
+await 3 Ambusher found 0:
+cmd legendary spiky find 1025 100 1025
+await 3 Spiky Bug found 3:
+cmd data get entity @e[type=minecraft:item,limit=1] Item
+await 3 legendary_monsters:chiseled_ancient_dripstone_shard
+reject (?i)panic|panicked|\[bot\] error:
+stop

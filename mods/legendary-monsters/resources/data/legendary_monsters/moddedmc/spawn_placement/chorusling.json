@@ -1,0 +1,5 @@
+{
+  "floor": "minecraft:end_stone",
+  "clear_air": 2,
+  "min_height_offset": 5
+}

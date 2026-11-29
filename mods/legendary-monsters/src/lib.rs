@@ -3,9 +3,25 @@
 //! Restricted assets stay in the user's local original JAR, never in this library.
 
 use std::sync::OnceLock;
+mod annihilation_bottle;
 mod blocks;
+mod chorus_blade;
+mod discs;
+mod dune_sentinel;
+mod eggs;
 mod encounters;
 mod equipment;
+mod flameborn_guard;
+mod flameborn_warrior;
+mod flavor;
+mod fractured;
+mod fractured_apostle;
+mod haunted_guard;
+mod haunted_knight;
+mod wandering_eye;
+mod warped_fungussus;
+mod warper;
+mod wilds;
 
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
@@ -20,8 +36,16 @@ static MOBS: OnceLock<moddedmc_api::mobs::Mobs> = OnceLock::new();
 static MOB_AI: OnceLock<moddedmc_api::mob_ai::MobAi> = OnceLock::new();
 static ENTITIES: OnceLock<moddedmc_api::entities::Entities> = OnceLock::new();
 static COMMANDS: OnceLock<moddedmc_api::commands::Commands> = OnceLock::new();
+static INTERACTION: OnceLock<moddedmc_api::interaction::Interaction> = OnceLock::new();
+static EFFECTS: OnceLock<moddedmc_api::effects::Effects> = OnceLock::new();
 
 struct LegendaryMonsters;
+
+// Pumpkin's generated EntityType::resource_name is a bare vanilla path.
+// Accept the explicit vanilla namespace as well, without accepting other namespaces.
+fn vanilla_type_path(id: &str) -> &str {
+    id.strip_prefix("minecraft:").unwrap_or(id)
+}
 
 /// Items registered as new Item(new Properties()), plus those with only fireResistant().
 /// Netherite ingot carriers provide vanilla fire resistance; the other carriers are plain
@@ -35,6 +59,12 @@ const PASSIVE_MATERIALS: &[(&str, &str, &str)] = &[
     (
         "withered_bone",
         "Withered Bone",
+        "minecraft:netherite_ingot",
+    ),
+    // LavaEatersSkinItem.java has only fireResistant() and no other behavior.
+    (
+        "lava_eaters_skin",
+        "Lava Eater's Skin",
         "minecraft:netherite_ingot",
     ),
     (
@@ -119,6 +149,14 @@ const PASSIVE_MATERIALS: &[(&str, &str, &str)] = &[
         "minecraft:amethyst_shard",
     ),
     ("metal_debris", "Metal Debris", "minecraft:iron_ingot"),
+    // MoltenMetalIngotItem.java only invokes Item(new Properties()).
+    (
+        "molten_metal_ingot",
+        "Molten Metal Ingot",
+        "minecraft:iron_ingot",
+    ),
+    // The source registers a plain WritableBookItem with default properties.
+    ("guide_book", "Guide Book", "minecraft:writable_book"),
 ];
 
 // Named-root ItemStack NBT: amethyst shard carrier with epic rarity.
@@ -133,7 +171,11 @@ impl Mod for LegendaryMonsters {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         let _ = ITEMS.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
-        let _ = CONTENT.set(moddedmc_api::content::require()?);
+        let content = moddedmc_api::content::require()?;
+        content.require_extension(moddedmc_api::content::WorldExtension::Dimension)?;
+        content.require_extension(moddedmc_api::content::WorldExtension::CollisionShape)?;
+        content.require_extension(moddedmc_api::content::WorldExtension::FluidId)?;
+        let _ = CONTENT.set(content);
         let _ = PHYSICS.set(moddedmc_api::block_physics::require()?);
         let mobs = moddedmc_api::mobs::require()?;
         mobs.require_extension(moddedmc_api::mobs::MobsExtension::Taming)?;
@@ -143,8 +185,15 @@ impl Mod for LegendaryMonsters {
         let _ = MOB_AI.set(ai);
         let entities = moddedmc_api::entities::require()?;
         entities.require_extension(moddedmc_api::entities::EntitiesExtension::Carriers)?;
+        entities.require_extension(moddedmc_api::entities::EntitiesExtension::Player)?;
         let _ = ENTITIES.set(entities);
         let _ = COMMANDS.set(moddedmc_api::commands::require()?);
+        let interaction = moddedmc_api::interaction::require()?;
+        interaction.require_extension(moddedmc_api::interaction::InteractionExtension::BlockUse)?;
+        interaction
+            .require_extension(moddedmc_api::interaction::InteractionExtension::ImmediateItemUse)?;
+        let _ = INTERACTION.set(interaction);
+        let _ = EFFECTS.set(moddedmc_api::effects::require()?);
         Ok(())
     }
 
@@ -162,6 +211,9 @@ impl Mod for LegendaryMonsters {
             )?;
         }
         let defaults = DEFAULTS.get().ok_or(RegistrationError::InvalidDefinition)?;
+        flavor::register(*defaults, registry)?;
+        annihilation_bottle::register(*defaults, registry)?;
+        wilds::register_food(*defaults, registry)?;
         for &(id, display_name, carrier) in EPIC_MATERIALS {
             defaults.add_item(
                 registry,
@@ -175,12 +227,31 @@ impl Mod for LegendaryMonsters {
             )?;
         }
         equipment::register(*defaults, registry)?;
+        chorus_blade::register(*defaults, registry)?;
+        warper::register(*defaults, registry)?;
+        discs::register(*defaults, registry)?;
+        eggs::register(
+            *items,
+            *defaults,
+            *INTERACTION
+                .get()
+                .ok_or(RegistrationError::InvalidDefinition)?,
+            registry,
+        )?;
         blocks::register(
             *CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?,
             *PHYSICS.get().ok_or(RegistrationError::InvalidDefinition)?,
             registry,
         )?;
         encounters::register(registry)?;
+        INTERACTION
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .on_use_item(registry, |context| match context.item {
+                chorus_blade::ID => chorus_blade::on_use(context),
+                warper::ID => warper::on_use(context),
+                _ => moddedmc_api::interaction::UseResult::Pass,
+            })?;
         Ok(())
     }
 

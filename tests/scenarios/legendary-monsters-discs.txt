@@ -1,0 +1,74 @@
+# All three original 2.2.4 Legendary Monsters records insert in survival into
+# the stock 26.3 jukebox, consume exactly one disc, produce comparator strength
+# 15, and retain their IDs on reboot.
+# Audio requires the server owner's legally supplied original asset JAR;
+# the protocol bot observes jukebox state, not audible output.
+mods target\mods\legendary-monsters.mmc
+start
+expect registered content item legendary_monsters:music_disc_advance
+expect registered content item legendary_monsters:music_disc_obliterator
+expect registered content item legendary_monsters:music_disc_possessed_paladin
+botstart tester
+wait 2
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+wait 2
+cmd fill 1024 104 1024 1028 104 1028 minecraft:stone
+cmd fill 1024 105 1024 1028 108 1028 minecraft:air
+cmd setblock 1025 105 1027 minecraft:jukebox
+cmd setblock 1025 105 1028 minecraft:comparator[facing=north]
+cmd item replace entity tester hotbar.0 with legendary_monsters:music_disc_advance
+wait 0.5
+bot expect slot 36 minecraft:music_disc_13 1
+await 3 \[bot\] expect inventory ok slot 36 music_disc_13 1
+bot use 1025 105 1027 north
+wait 1
+bot expect slot 36 minecraft:air 0
+await 3 \[bot\] expect inventory ok slot 36 air 0
+cmd data get block 1025 105 1027 RecordItem.id
+await 3 has the following block data: "legendary_monsters:music_disc_advance"
+cmd data get block 1025 105 1028 OutputSignal
+await 3 has the following block data: 15
+bot use 1025 105 1027 north
+wait 0.8
+cmd execute if block 1025 105 1027 minecraft:jukebox[has_record=false]
+await 3 Test passed
+cmd item replace entity tester hotbar.0 with legendary_monsters:music_disc_obliterator
+wait 0.5
+bot expect slot 36 minecraft:music_disc_13 1
+await 3 \[bot\] expect inventory ok slot 36 music_disc_13 1
+bot use 1025 105 1027 north
+wait 0.8
+bot expect slot 36 minecraft:air 0
+await 3 \[bot\] expect inventory ok slot 36 air 0
+cmd data get block 1025 105 1027 RecordItem.id
+await 3 has the following block data: "legendary_monsters:music_disc_obliterator"
+bot use 1025 105 1027 north
+wait 0.8
+cmd item replace entity tester hotbar.0 with legendary_monsters:music_disc_possessed_paladin
+wait 0.5
+bot expect slot 36 minecraft:music_disc_13 1
+await 3 \[bot\] expect inventory ok slot 36 music_disc_13 1
+bot use 1025 105 1027 north
+wait 0.8
+bot expect slot 36 minecraft:air 0
+await 3 \[bot\] expect inventory ok slot 36 air 0
+cmd data get block 1025 105 1027 RecordItem.id
+await 3 has the following block data: "legendary_monsters:music_disc_possessed_paladin"
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd data get block 1025 105 1027 RecordItem.id
+await 3 has the following block data: "legendary_monsters:music_disc_possessed_paladin"
+cmd data get block 1025 105 1028 OutputSignal
+await 3 has the following block data: 15
+bot use 1025 105 1027 north
+wait 0.8
+cmd execute if block 1025 105 1027 minecraft:jukebox[has_record=false]
+await 3 Test passed
+reject (?i)panic|panicked|\[bot\] error:|Unknown item
+bot quit
+stop

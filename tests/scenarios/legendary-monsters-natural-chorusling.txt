@@ -1,0 +1,59 @@
+# Real weighted natural spawning of the 2.2.4 Chorusling on stock-client-visible
+# Wither Skeleton carriers, with a controlled End biome and source End Stone
+# placement. No `/legendary spawn` or manually summoned native entity.
+# Natural spawning is stochastic. Save a failed run's logs and rerun once before
+# treating an empty sample as a deterministic behavioral failure.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: natural spawn legendary_monsters:chorusling
+botstart tester
+wait 2
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd difficulty hard
+cmd forceload add 1000 1000 1095 1095
+wait 3
+cmd tp tester 1025.5 100 1025.5
+# 96x96 flat test arena, prepared with all spawning disabled. Each /fill stays
+# under vanilla 32768-block safety limits; the full biome is End Highlands.
+cmd fill 1000 100 1000 1031 109 1095 minecraft:air
+cmd fill 1032 100 1000 1063 109 1095 minecraft:air
+cmd fill 1064 100 1000 1095 109 1095 minecraft:air
+cmd fill 1000 99 1000 1095 99 1095 minecraft:end_stone
+cmd fillbiome 1000 98 1000 1095 113 1095 minecraft:end_highlands
+cmd time set midnight
+cmd weather clear
+cmd gamerule minecraft:spawn_mobs true
+# A broad operator search checks the native-kind registry, not merely the
+# visual carrier. Remain near the arena so ordinary player-distance spawning
+# and monster caps apply. One sample waits several ordinary spawn cycles.
+wait 40
+wait 40
+wait 40
+cmd legendary chorusling find 1048 100 1048 64
+await 5 Chorusling found [1-9][0-9]*:
+cmd gamerule minecraft:spawn_mobs false
+bot quit
+stop
+# Source `canDespawn()` returns false: existing native mobs retain their kind
+# and survive a server restart without spawning any replacement.
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 100 1025.5
+wait 2
+cmd legendary chorusling find 1048 100 1048 64
+await 5 Chorusling found [1-9][0-9]*:
+# The same End biome with a non-End-Stone floor must never accept the native
+# placement. Clear previous carriers and collect an empty negative sample.
+cmd execute positioned 1048 100 1048 run kill @e[type=minecraft:wither_skeleton,distance=..120]
+cmd fill 1000 99 1000 1095 99 1095 minecraft:stone
+cmd gamerule minecraft:spawn_mobs true
+wait 40
+wait 40
+cmd legendary chorusling find 1048 100 1048 64
+await 5 Chorusling found 0:
+reject (?i)panic|panicked|\[bot\] error:|Unknown biome|Unknown item
+cmd gamerule minecraft:spawn_mobs false
+bot quit
+stop

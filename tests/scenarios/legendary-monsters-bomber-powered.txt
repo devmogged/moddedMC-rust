@@ -1,0 +1,49 @@
+# Pinned BomberEntity has vanilla Creeper's charged explosion behavior.
+# A lightning-powered native Bomber must preserve the powered carrier NBT
+# across a real restart and explode as a charged Creeper near an iron golem.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1065.5 102 1062.5
+wait 3
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd fill 1060 100 1060 1080 106 1080 minecraft:air
+cmd fill 1060 99 1060 1080 99 1080 minecraft:stone
+cmd legendary bomber spawn 1065 100 1065
+await 3 Bomber spawned: id=[0-9]+, kind=legendary_monsters:bomber
+cmd execute positioned 1065.5 100 1065.5 run data get entity @e[type=minecraft:creeper,distance=..3,sort=nearest,limit=1] powered
+await 3 Creeper has the following entity data: (?:0b|false)
+# Strike the native Creeper carrier; it keeps the original powered marker.
+cmd summon minecraft:lightning_bolt 1065.5 100 1065.5
+wait 0.5
+cmd execute positioned 1065.5 100 1065.5 run data get entity @e[type=minecraft:creeper,distance=..3,sort=nearest,limit=1] powered
+await 3 Creeper has the following entity data: (?:1b|true)
+cmd legendary bomber find 1065 100 1065
+await 3 Bomber found 1: id=[0-9]+
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1065.5 102 1062.5
+wait 2
+cmd legendary bomber find 1065 100 1065
+await 3 Bomber found 1: id=[0-9]+
+cmd execute positioned 1065.5 100 1065.5 run data get entity @e[type=minecraft:creeper,distance=..3,sort=nearest,limit=1] powered
+await 3 Creeper has the following entity data: (?:1b|true)
+# The native entity's full vanilla Creeper life cycle is used, including
+# the double-radius blast for powered carriers.
+cmd summon minecraft:iron_golem 1066.5 100 1067.5 {NoAI:1b,Health:100.0f}
+wait 4
+cmd legendary bomber find 1065 100 1065
+await 3 Bomber found 0:
+cmd execute positioned 1066.5 100 1067.5 run data get entity @e[type=minecraft:iron_golem,distance=..4,sort=nearest,limit=1] Health
+await 3 Iron Golem has the following entity data: (?:[1-9]?[0-9])(?:\.[0-9]+)?f
+reject (?i)panic|panicked|\[bot\] error:
+bot quit
+stop

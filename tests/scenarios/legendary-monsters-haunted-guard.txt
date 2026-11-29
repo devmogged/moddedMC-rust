@@ -1,0 +1,52 @@
+# Source 2.2.4 Collapsed Kingdom Haunted Guard native encounter. Both
+# straight-line and two-hit combo goals are scheduled independently. The
+# first hit can occur at tick20 or tick24; runtime must show real melee,
+# persistent source variant/animation state and base long_stick_half loot.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1028.5 102 1023.5
+wait 3
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1020 101 1020 1039 108 1039 minecraft:air
+cmd fill 1020 100 1020 1039 100 1039 minecraft:stone
+cmd legendary guard spawn 1025 101 1025
+await 3 Haunted Guard spawned: id=[0-9]+, kind=legendary_monsters:haunted_guard
+cmd legendary guard find 1025 101 1025
+await 3 Haunted Guard found 1: id=[0-9]+ health=50.0/50.0
+cmd damage @e[type=minecraft:wither_skeleton,x=1025.5,y=101,z=1025.5,distance=..2,sort=nearest,limit=1] 8 minecraft:fall
+cmd damage @e[type=minecraft:wither_skeleton,x=1025.5,y=101,z=1025.5,distance=..2,sort=nearest,limit=1] 8 minecraft:trident
+cmd legendary guard find 1025 101 1025
+await 3 Haunted Guard found 1: id=[0-9]+ health=50.0/50.0
+cmd summon minecraft:iron_golem 1027.5 101 1025.5 {NoAI:1b,Health:100.0f}
+wait 7
+cmd execute positioned 1027.5 101 1025.5 run data get entity @e[type=minecraft:iron_golem,distance=..2,sort=nearest,limit=1,nbt={NoAI:1b}] Health
+await 3 Iron Golem has the following entity data: (?:[1-9]?[0-9])(?:\.[0-9]+)?f
+cmd legendary guard find 1025 101 1025
+await 3 Haunted Guard found 1: id=[0-9]+ health=50.0/50.0 target=.* state=Some\(\[76, 77, 72, 71, 3,
+cmd kill @e[type=minecraft:iron_golem,nbt={NoAI:1b}]
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1028.5 102 1023.5
+wait 2
+cmd legendary guard find 1025 101 1025
+await 3 Haunted Guard found 1: id=[0-9]+ health=50.0/50.0 target=.* state=Some\(\[76, 77, 72, 71, 3,
+cmd kill @e[type=minecraft:item]
+cmd damage @e[type=minecraft:wither_skeleton,x=1025.5,y=101,z=1025.5,distance=..3,sort=nearest,limit=1] 100 minecraft:generic
+wait 2
+cmd legendary guard find 1025 101 1025
+await 3 Haunted Guard found 0:
+cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:item,distance=..5,nbt={Item:{id:"legendary_monsters:long_stick_half"}},limit=1] Item
+await 3 legendary_monsters:long_stick_half
+cmd execute unless entity @e[type=minecraft:item,x=1025.5,y=101,z=1025.5,distance=..5,nbt={Item:{id:"minecraft:bone"}},limit=1] run say haunted-no-carrier-bones
+await 3 haunted-no-carrier-bones
+reject (?i)panic|panicked|\[bot\] error:|Unknown item
+bot quit
+stop

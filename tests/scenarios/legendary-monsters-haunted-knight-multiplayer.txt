@@ -1,0 +1,61 @@
+# Two Haunted Knights keep independent versioned combat/variant/repath state
+# across a world restart. Killing one must leave the second encounter intact.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+botstart alice
+wait 2
+cmd gamemode creative alice
+cmd tp alice 1028.5 102 1023.5
+botstart bob
+wait 2
+cmd gamemode creative bob
+cmd tp bob 1088.5 102 1083.5
+wait 3
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1020 101 1020 1039 108 1039 minecraft:air
+cmd fill 1020 100 1020 1039 100 1039 minecraft:stone
+cmd fill 1080 101 1080 1099 108 1099 minecraft:air
+cmd fill 1080 100 1080 1099 100 1099 minecraft:stone
+cmd legendary knight spawn 1025 101 1025
+await 3 Haunted Knight spawned: id=[0-9]+, kind=legendary_monsters:haunted_knight
+cmd legendary knight spawn 1085 101 1085
+await 3 Haunted Knight spawned: id=[0-9]+, kind=legendary_monsters:haunted_knight
+cmd summon minecraft:iron_golem 1027.5 101 1025.5 {NoAI:1b,Health:100.0f}
+cmd summon minecraft:iron_golem 1087.5 101 1085.5 {NoAI:1b,Health:100.0f}
+wait 4
+cmd legendary knight find 1025 101 1025
+await 3 Haunted Knight found 1: id=[0-9]+ health=50.0/50.0 target=.* state=Some\(\[76, 77, 72, 75, 2,
+cmd legendary knight find 1085 101 1085
+await 3 Haunted Knight found 1: id=[0-9]+ health=50.0/50.0 target=.* state=Some\(\[76, 77, 72, 75, 2,
+botselect alice
+bot quit
+botselect bob
+bot quit
+stop
+start
+botstart alice
+wait 2
+cmd gamemode creative alice
+cmd tp alice 1028.5 102 1023.5
+botstart bob
+wait 2
+cmd gamemode creative bob
+cmd tp bob 1088.5 102 1083.5
+wait 3
+cmd legendary knight find 1025 101 1025
+await 3 Haunted Knight found 1: id=[0-9]+ health=50.0/50.0 target=.* state=Some\(\[76, 77, 72, 75, 2,
+cmd legendary knight find 1085 101 1085
+await 3 Haunted Knight found 1: id=[0-9]+ health=50.0/50.0 target=.* state=Some\(\[76, 77, 72, 75, 2,
+cmd damage @e[type=minecraft:wither_skeleton,x=1025.5,y=101,z=1025.5,distance=..3,sort=nearest,limit=1] 100 minecraft:generic
+wait 2
+cmd legendary knight find 1025 101 1025
+await 3 Haunted Knight found 0:
+cmd legendary knight find 1085 101 1085
+await 3 Haunted Knight found 1: id=[0-9]+ health=50.0/50.0
+reject (?i)panic|panicked|\[bot\] error:
+botselect alice
+bot quit
+botselect bob
+bot quit
+stop

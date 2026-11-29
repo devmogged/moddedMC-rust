@@ -1,0 +1,40 @@
+# HurtByTargetGoal retaliation is persisted by UUID and hurt timestamp. The
+# same passive attacker must remain the target after a full restart while an
+# identical bystander stays at full health.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1022.5 102 1022.5
+wait 2
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1020 100 1020 1035 105 1035 minecraft:air
+cmd fill 1020 99 1020 1035 99 1035 minecraft:end_stone
+cmd summon minecraft:iron_golem 1031.5 100 1025.5 {NoAI:1b,PersistenceRequired:1b,Health:100.0f,Tags:["lm_retaliation_attacker"]}
+cmd summon minecraft:iron_golem 1031.5 100 1027.5 {NoAI:1b,PersistenceRequired:1b,Health:100.0f,Tags:["lm_retaliation_bystander"]}
+cmd legendary chorusling spawn 1025 100 1025
+await 3 Chorusling spawned: id=[0-9]+, kind=legendary_monsters:chorusling
+cmd damage @e[type=minecraft:wither_skeleton,x=1025.5,y=100,z=1025.5,distance=..3,sort=nearest,limit=1] 1 minecraft:mob_attack by @e[type=minecraft:iron_golem,tag=lm_retaliation_attacker,limit=1]
+cmd legendary chorusling find 1025 100 1025
+await 3 Chorusling found 1: id=[0-9]+ health=70.0/70.0 target=.* state=Some\(\[76, 77, 87, 67, 2,
+cmd data get entity @e[type=minecraft:iron_golem,tag=lm_retaliation_attacker,limit=1] Health
+await 3 Iron Golem has the following entity data: 100.0f
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1022.5 102 1022.5
+wait 2
+cmd legendary chorusling find 1025 100 1025
+await 3 Chorusling found 1: id=[0-9]+ health=70.0/70.0 target=.* state=Some\(\[76, 77, 87, 67, 2,
+cmd execute unless entity @e[type=minecraft:iron_golem,tag=lm_retaliation_attacker,nbt={Health:100.0f},limit=1] run say chorusling-retaliation-resumed-after-restart
+await 3 chorusling-retaliation-resumed-after-restart
+cmd execute if entity @e[type=minecraft:iron_golem,tag=lm_retaliation_bystander,nbt={Health:100.0f},limit=1] run say chorusling-bystander-still-full
+await 3 chorusling-bystander-still-full
+reject (?i)panic|panicked|\[bot\] error:
+bot quit
+stop

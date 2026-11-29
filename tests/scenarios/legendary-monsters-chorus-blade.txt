@@ -1,0 +1,59 @@
+# Exact pinned 2.2.4 Chorus Blade right-click. The stock 26.3 bot has no
+# client mod. The host must send a real player teleport packet, not merely
+# update server-side coordinates; keep the graphical-client sync gate separate.
+mods target\mods\legendary-monsters.mmc
+start
+expect registered content item legendary_monsters:chorus_blade
+botstart blade
+wait 2
+cmd gamemode survival blade
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1025 1025
+cmd fill 1018 104 1018 1032 104 1032 minecraft:stone
+cmd fill 1018 105 1018 1032 108 1032 minecraft:air
+cmd tp blade 1025.5 105 1025.5
+cmd item replace entity blade hotbar.0 with legendary_monsters:chorus_blade
+wait 0.5
+bot hotbar 0
+bot expect slot 36 minecraft:diamond_sword 1
+await 3 \[bot\] expect inventory ok slot 36 diamond_sword 1
+bot use-item main
+wait 0.8
+cmd execute unless entity @a[name=blade,x=1025.5,y=105,z=1025.5,distance=..0.1] run say chorus-blade-moved
+await 3 chorus-blade-moved
+# Source cooldown is 60 ticks (the helper overwrites initial 20 ticks).
+# Attempting a second use inside the cooldown must not teleport the player.
+cmd tp blade 1025.5 105 1025.5
+wait 0.2
+bot use-item main
+wait 0.5
+cmd execute if entity @a[name=blade,x=1025.5,y=105,z=1025.5,distance=..0.1] run say chorus-blade-cooldown-held
+await 3 chorus-blade-cooldown-held
+wait 3.2
+# No valid landing exists: no block below anywhere in the 10-block window.
+# The source still applies a cooldown and plays Enderman teleport sound.
+cmd fill 1018 104 1018 1032 104 1032 minecraft:air
+bot use-item main
+wait 0.6
+cmd execute if entity @a[name=blade,x=1025.5,y=105,z=1025.5,distance=..0.1] run say chorus-blade-no-landing
+await 3 chorus-blade-no-landing
+wait 3.2
+cmd fill 1018 104 1018 1032 104 1032 minecraft:stone
+bot use-item main
+wait 0.6
+cmd execute unless entity @a[name=blade,x=1025.5,y=105,z=1025.5,distance=..0.1] run say chorus-blade-recovered
+await 3 chorus-blade-recovered
+bot expect slot 36 minecraft:diamond_sword 1
+await 3 \[bot\] expect inventory ok slot 36 diamond_sword 1
+bot quit
+stop
+start
+botstart blade
+wait 3
+bot expect slot 36 minecraft:diamond_sword 1
+await 3 \[bot\] expect inventory ok slot 36 diamond_sword 1
+cmd clear blade legendary_monsters:chorus_blade 0
+await 3 Found 1 matching item
+reject (?i)panic|panicked|\[bot\] error:|Unknown item|Unknown argument
+bot quit
+stop

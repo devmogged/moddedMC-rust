@@ -1,0 +1,72 @@
+# Pinned 2.2.4 Space Station Wandering Eye. Native AI owns the Blaze carrier;
+# the Java source has a 55-tick melee animation, dash frame19 and 180-degree
+# 12-damage sweep frame22. The original supplies no natural biome spawning.
+# Test with two graphical clients separately; this bot proves protocol state.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+expect registered content item legendary_monsters:bottle_of_annihilation
+expect registered content item legendary_monsters:wandering_eye_spawn_egg
+botstart alice
+wait 2
+cmd gamemode creative alice
+cmd gamerule minecraft:spawn_mobs false
+cmd tp alice 1021.5 102 1021.5
+botstart bob
+wait 2
+cmd gamemode creative bob
+cmd tp bob 1023.5 102 1021.5
+cmd fill 1018 100 1018 1035 108 1035 minecraft:air
+cmd fill 1018 99 1018 1035 99 1035 minecraft:stone
+cmd fillbiome 1018 98 1018 1035 108 1035 minecraft:snowy_plains
+cmd weather clear
+cmd legendary eye spawn 1025 100 1025
+await 3 Wandering Eye spawned: id=[0-9]+, kind=legendary_monsters:wandering_eye
+cmd legendary eye find 1025 100 1025
+await 3 Wandering Eye found 1: id=[0-9]+ health=30.0/30.0
+# Iron Golems are source targets and cannot attack (NoAI). Both must be hit
+# by the same 180-degree frontal cleave, while a rear Snow Golem remains safe.
+cmd summon minecraft:iron_golem 1024.5 100 1027.0 {NoAI:1b,Health:100f}
+cmd summon minecraft:iron_golem 1026.5 100 1027.0 {NoAI:1b,Health:100f}
+cmd summon minecraft:snow_golem 1025.5 100 1022.5 {NoAI:1b}
+# Snow Golem heat is a separate environmental damage cause: cold biome and
+# two-second undamaged control before the encounter's melee test.
+wait 2
+cmd execute if entity @e[type=minecraft:snow_golem,x=1025.5,y=100,z=1022.5,distance=..1,nbt={Health:4.0f},limit=1] run say wandering-eye-cold-snow-control
+await 3 wandering-eye-cold-snow-control
+wait 3
+cmd execute positioned 1024.5 100 1027.0 run data get entity @e[type=minecraft:iron_golem,distance=..1.3,sort=nearest,limit=1] Health
+await 3 Iron Golem has the following entity data: (?:[1-9]?[0-9])(?:\.[0-9]+)?f
+cmd execute positioned 1026.5 100 1027.0 run data get entity @e[type=minecraft:iron_golem,distance=..1.3,sort=nearest,limit=1] Health
+await 3 Iron Golem has the following entity data: (?:[1-9]?[0-9])(?:\.[0-9]+)?f
+cmd execute if entity @e[type=minecraft:snow_golem,x=1025.5,y=100,z=1022.5,distance=..1,nbt={Health:4.0f},limit=1] run say wandering-eye-rear-safe
+await 3 wandering-eye-rear-safe
+cmd kill @e[type=minecraft:iron_golem]
+cmd kill @e[type=minecraft:snow_golem]
+cmd legendary eye find 1025 100 1025
+await 3 Wandering Eye found 1: id=[0-9]+ health=30.0/30.0
+botselect bob
+bot quit
+botselect alice
+bot quit
+stop
+# Persistence and source loot: one bottle stack with uniform count 1..3,
+# independent of the Blaze carrier's default rod drop table.
+start
+botstart alice
+wait 3
+cmd gamemode creative alice
+cmd tp alice 1021.5 102 1021.5
+wait 2
+cmd legendary eye find 1025 100 1025
+await 3 Wandering Eye found 1: id=[0-9]+ health=30.0/30.0
+cmd kill @e[type=minecraft:item]
+cmd damage @e[type=minecraft:blaze,x=1025.5,y=100,z=1025.5,distance=..12,sort=nearest,limit=1] 100 minecraft:generic
+wait 2
+cmd legendary eye find 1025 100 1025
+await 3 Wandering Eye found 0:
+cmd execute positioned 1025 100 1025 run data get entity @e[type=minecraft:item,distance=..14,nbt={Item:{id:"legendary_monsters:bottle_of_annihilation"}},limit=1] Item
+await 3 legendary_monsters:bottle_of_annihilation
+reject (?i)panic|panicked|\[bot\] error:|Unknown item
+bot quit
+stop

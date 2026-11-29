@@ -1,0 +1,54 @@
+# Original 2.2.4 Dune Sentinel: stationary 170-health armored cannon, source
+# iron-golem aggro, nine-tick melee windup, four-block-wide area attack,
+# protection from source fire/fall/explosion, original crystal loot after
+# persistent world reload. The separate BombEntity projectile is host-gated.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1028.5 103 1023.5
+wait 3
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1020 101 1020 1040 108 1040 minecraft:air
+cmd fill 1020 100 1020 1040 100 1040 minecraft:stone
+cmd legendary dune spawn 1025 101 1025
+await 3 Dune Sentinel spawned: id=[0-9]+, kind=legendary_monsters:dune_sentinel
+cmd legendary dune find 1025 101 1025
+await 3 Dune Sentinel found 1: id=[0-9]+ health=170.0/170.0
+# Vanilla Iron Golem carrier does not determine native kind or AI.
+cmd damage @e[type=minecraft:iron_golem,x=1025.5,y=101,z=1025.5,distance=..2,sort=nearest,limit=1] 15 minecraft:fall
+cmd damage @e[type=minecraft:iron_golem,x=1025.5,y=101,z=1025.5,distance=..2,sort=nearest,limit=1] 15 minecraft:in_fire
+cmd damage @e[type=minecraft:iron_golem,x=1025.5,y=101,z=1025.5,distance=..2,sort=nearest,limit=1] 15 minecraft:explosion
+cmd legendary dune find 1025 101 1025
+await 3 Dune Sentinel found 1: id=[0-9]+ health=170.0/170.0
+# Original area attack has one excluded primary target but damages other
+# living entities within its rectangular 4x3 swing volume.
+cmd summon minecraft:iron_golem 1027.5 101 1025.5 {NoAI:1b,Health:100.0f}
+cmd summon minecraft:iron_golem 1028.5 101 1026.5 {NoAI:1b,Health:100.0f}
+wait 2.5
+cmd execute positioned 1028.5 101 1026.5 run data get entity @e[type=minecraft:iron_golem,distance=..2,sort=nearest,limit=1,nbt={NoAI:1b}] Health
+await 3 Iron Golem has the following entity data: (?:[1-9]?[0-9])(?:\.[0-9]+)?f
+cmd legendary dune find 1025 101 1025
+await 3 Dune Sentinel found 1: id=[0-9]+ health=170.0/170.0 target=Some\([0-9]+\) state=Some\(\[76, 77, 68, 83, 1,
+cmd kill @e[type=minecraft:iron_golem,nbt={NoAI:1b}]
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1028.5 103 1023.5
+wait 2
+cmd legendary dune find 1025 101 1025
+await 3 Dune Sentinel found 1: id=[0-9]+ health=170.0/170.0 target=.* state=Some\(\[76, 77, 68, 83, 1,
+cmd kill @e[type=minecraft:item]
+cmd damage @e[type=minecraft:iron_golem,x=1025.5,y=101,z=1025.5,distance=..2,sort=nearest,limit=1] 500 minecraft:generic
+wait 2
+cmd legendary dune find 1025 101 1025
+await 3 Dune Sentinel found 0:
+cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:item,distance=..5,nbt={Item:{id:"legendary_monsters:crystal_of_sandstorm"}},limit=1] Item
+await 3 legendary_monsters:crystal_of_sandstorm
+reject (?i)panic|panicked|\[bot\] error:|Unknown item
+bot quit
+stop

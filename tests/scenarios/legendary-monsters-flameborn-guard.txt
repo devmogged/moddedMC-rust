@@ -1,0 +1,69 @@
+# Source 2.2.4 Flameborn Guard: projectile/fall immunity, timed sweep damage,
+# 60-tick block cooldown, behind-target teleport, saved block frame and loot.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1028.5 102 1023.5
+wait 3
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1020 101 1020 1050 108 1039 minecraft:air
+cmd fill 1020 100 1020 1050 100 1039 minecraft:stone
+cmd legendary flameborn-guard spawn 1025 101 1025
+await 3 Flameborn Guard spawned: id=[0-9]+, kind=legendary_monsters:flameborn_guard
+cmd tag @e[type=minecraft:wither_skeleton,x=1025.5,y=101,z=1025.5,distance=..2,sort=nearest,limit=1] add flameborn_guard_probe
+cmd damage @e[type=minecraft:wither_skeleton,tag=flameborn_guard_probe,limit=1] 8 minecraft:fall
+cmd damage @e[type=minecraft:wither_skeleton,tag=flameborn_guard_probe,limit=1] 8 minecraft:trident
+cmd legendary flameborn-guard find 1025 101 1025
+await 3 Flameborn Guard found 1: id=[0-9]+ health=60.0/60.0
+cmd summon minecraft:iron_golem 1027.5 101 1025.5 {NoAI:1b,Health:100.0f,Tags:["flameborn_guard_target"]}
+wait 7
+cmd execute if entity @e[type=minecraft:iron_golem,tag=flameborn_guard_target] unless entity @e[type=minecraft:iron_golem,tag=flameborn_guard_target,nbt={Health:100.0f}] run say flameborn-guard-sweep-hit
+await 3 flameborn-guard-sweep-hit
+cmd kill @e[type=minecraft:iron_golem,tag=flameborn_guard_target]
+wait 4
+cmd tp @e[type=minecraft:wither_skeleton,tag=flameborn_guard_probe,limit=1] 1025.5 101 1025.5
+cmd gamemode creative tester
+cmd tp tester 1044.5 101 1025.5 0 0
+wait 0.5
+cmd gamemode survival tester
+wait 0.2
+cmd damage @e[type=minecraft:wither_skeleton,tag=flameborn_guard_probe,limit=1] 8 minecraft:player_attack
+cmd damage @e[type=minecraft:wither_skeleton,tag=flameborn_guard_probe,limit=1] 8 minecraft:player_attack
+wait 0.8
+cmd execute if entity @e[type=minecraft:wither_skeleton,tag=flameborn_guard_probe,x=1044.5,y=101,z=1021.5,distance=..3] run say flameborn-guard-block-teleported
+await 3 flameborn-guard-block-teleported
+cmd legendary flameborn-guard find 1044 101 1021
+await 3 Flameborn Guard found 1: id=[0-9]+ health=60.0/60.0 target=.* state=Some\(\[76, 77, 70, 71, 1, 4,
+cmd gamemode creative tester
+wait 3
+cmd legendary flameborn-guard find 1044 101 1021
+await 3 Flameborn Guard found 1: id=[0-9]+ health=60.0/60.0 target=.* state=Some\(\[76, 77, 70, 71, 1, 0, 0, [12], (?:[0-9]|1[0-9]),
+bot quit
+stop
+start
+expect moddedmc: loaded legendary-monsters
+botstart tester
+cmd gamemode creative tester
+cmd tp tester 1044.5 101 1025.5 0 0
+wait 0.2
+cmd legendary flameborn-guard find 1044 101 1021
+await 3 Flameborn Guard found 1: id=[0-9]+ health=60.0/60.0 target=.* state=Some\(\[76, 77, 70, 71, 1, 0, 0, [12], (?:[0-9]|1[0-9]),
+cmd kill @e[type=minecraft:item]
+cmd damage @e[type=minecraft:wither_skeleton,tag=flameborn_guard_probe,limit=1] 1000 minecraft:generic
+wait 2
+cmd legendary flameborn-guard find 1044 101 1021
+await 3 Flameborn Guard found 0:
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"legendary_monsters:enderitium_gem"}}] run say flameborn-guard-source-gem-loot
+await 3 flameborn-guard-source-gem-loot
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"legendary_monsters:enderitium_gem"}},limit=1] Item.Count
+await 3 Count: [1-7]b
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bone"}}] run say flameborn-guard-no-carrier-bones
+await 3 flameborn-guard-no-carrier-bones
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal"}}] run say flameborn-guard-no-carrier-coal
+await 3 flameborn-guard-no-carrier-coal
+reject (?i)panic|panicked|\[bot\] error:|Unknown item
+bot quit
+stop

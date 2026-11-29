@@ -1,0 +1,65 @@
+# 2.2.4 Flameborn Warrior, unmodified stock 26.3 clients: source 49-tick
+# single / 62-tick double attack, dash13/31, 12-damage cleave16/34.
+# Source variants are probabilistic, so assert damage and persistence rather
+# than requiring a specific combo on any one run.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+expect registered content item legendary_monsters:flameborn_warrior_spawn_egg
+botstart alice
+wait 2
+cmd gamemode creative alice
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1020 100 1020 1035 107 1035 minecraft:air
+cmd fill 1020 99 1020 1035 99 1035 minecraft:stone
+cmd fillbiome 1020 98 1020 1035 107 1035 minecraft:snowy_plains
+cmd weather clear
+cmd tp alice 1033.5 100 1025.5
+cmd legendary flameborn spawn 1025 100 1025
+await 3 Flameborn Warrior spawned: id=[0-9]+, kind=legendary_monsters:flameborn_warrior
+cmd legendary flameborn find 1025 100 1025
+await 3 Flameborn Warrior found 1: id=[0-9]+ health=50.0/50.0
+# Projectiles are source-immune: arrow damage must not silently reduce
+# health even on the stock Wither Skeleton visual carrier.
+cmd damage @e[type=minecraft:wither_skeleton,x=1025,y=100,z=1025,distance=..3,limit=1] 10 minecraft:arrow
+cmd legendary flameborn find 1025 100 1025
+await 3 Flameborn Warrior found 1: id=[0-9]+ health=50.0/50.0
+cmd damage @e[type=minecraft:wither_skeleton,x=1025,y=100,z=1025,distance=..3,limit=1] 10 minecraft:fall
+cmd legendary flameborn find 1025 100 1025
+await 3 Flameborn Warrior found 1: id=[0-9]+ health=50.0/50.0
+botstart bob
+wait 2
+cmd gamemode survival bob
+cmd difficulty normal
+cmd tp bob 1025.5 100 1027.0
+wait 3.2
+# Some worlds randomly start the 49-frame animation, others use the double
+# variant; after several checks the target should have taken at least one.
+cmd execute unless entity @a[name=bob,nbt={Health:20.0f}] run say flameborn-native-combat-hit
+await 3 flameborn-native-combat-hit
+cmd legendary flameborn find 1025 100 1025
+await 3 Flameborn Warrior found 1: id=[0-9]+ health=50.0/50.0
+cmd tp bob 1040.5 100 1040.5
+botselect bob
+bot quit
+botselect alice
+bot quit
+stop
+start
+botstart alice
+wait 3
+cmd gamemode creative alice
+cmd tp alice 1033.5 100 1025.5
+cmd legendary flameborn find 1025 100 1025
+await 3 Flameborn Warrior found 1: id=[0-9]+ health=50.0/50.0
+# Exact loot is 1..2 Enderitium Gems, no Wither Skeleton carrier coal.
+cmd kill @e[type=minecraft:item]
+cmd execute as @e[type=minecraft:wither_skeleton,x=1025,y=100,z=1025,distance=..3,limit=1] run damage @s 1000 minecraft:generic
+wait 2
+cmd legendary flameborn find 1025 100 1025
+await 3 Flameborn Warrior found 0:
+cmd execute positioned 1025 100 1025 run data get entity @e[type=minecraft:item,distance=..12,nbt={Item:{id:"legendary_monsters:enderitium_gem"}},limit=1] Item
+await 3 legendary_monsters:enderitium_gem
+reject (?i)panic|panicked|\[bot\] error:|Unknown item
+bot quit
+stop

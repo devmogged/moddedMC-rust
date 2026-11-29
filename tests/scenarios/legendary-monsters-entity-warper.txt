@@ -1,0 +1,77 @@
+# Entity Warper (2.2.4): source's 8x8x8 AABB, all targets in range, excludes
+# armor stands and dropped items, network-aware teleports for other players,
+# cooldown140 only after actual target contact and source item survives restart.
+mods target\mods\legendary-monsters.mmc
+start
+expect registered content item legendary_monsters:entity_warper
+botstart alice
+wait 2
+cmd gamemode survival alice
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1025 1025
+cmd fill 1018 104 1018 1032 104 1032 minecraft:stone
+cmd fill 1018 105 1018 1032 109 1032 minecraft:air
+cmd tp alice 1025.5 105 1025.5
+cmd item replace entity alice hotbar.0 with legendary_monsters:entity_warper
+cmd summon minecraft:cow 1028.5 105 1025.5 {NoAI:1b}
+cmd summon minecraft:pig 1024.5 105 1028.5 {NoAI:1b}
+cmd summon minecraft:armor_stand 1028.5 105 1028.5 {NoGravity:1b}
+cmd summon minecraft:item 1026.5 105 1026.5 {Item:{id:"minecraft:diamond",count:1}}
+wait 1
+botselect alice
+bot hotbar 0
+bot expect slot 36 minecraft:blaze_rod 1
+await 3 \[bot\] expect inventory ok slot 36 blaze_rod 1
+bot use-item main
+wait 0.8
+cmd execute if entity @e[type=minecraft:cow,x=1025.5,y=105,z=1025.5,distance=..0.5,limit=1] run say warper-moved-cow
+await 3 warper-moved-cow
+cmd execute if entity @e[type=minecraft:pig,x=1025.5,y=105,z=1025.5,distance=..0.5,limit=1] run say warper-moved-pig
+await 3 warper-moved-pig
+cmd execute if entity @e[type=minecraft:armor_stand,x=1028.5,y=105,z=1028.5,distance=..0.5,limit=1] run say warper-ignored-stand
+await 3 warper-ignored-stand
+cmd execute if entity @e[type=minecraft:item,x=1026.5,y=105,z=1026.5,distance=..0.5,limit=1] run say warper-ignored-dropped-item
+await 3 warper-ignored-dropped-item
+# A second use before the 140-tick cooldown expires cannot move new targets.
+cmd summon minecraft:sheep 1028.5 105 1025.5 {NoAI:1b}
+bot use-item main
+wait 0.6
+cmd execute if entity @e[type=minecraft:sheep,x=1028.5,y=105,z=1025.5,distance=..0.5,limit=1] run say warper-cooldown-held
+await 3 warper-cooldown-held
+wait 7.2
+bot use-item main
+wait 0.6
+cmd execute if entity @e[type=minecraft:sheep,x=1025.5,y=105,z=1025.5,distance=..0.5,limit=1] run say warper-second-use-moved
+await 3 warper-second-use-moved
+# Two stock protocol clients: a nearby player must receive a real teleport.
+botstart bob
+wait 2
+cmd gamemode survival bob
+cmd tp bob 1027.5 105 1025.5
+wait 7.2
+botselect alice
+bot use-item main
+wait 0.8
+cmd execute if entity @a[name=bob,x=1025.5,y=105,z=1025.5,distance=..0.5] run say warper-multiplayer-teleport
+await 3 warper-multiplayer-teleport
+bot expect slot 36 minecraft:blaze_rod 1
+await 3 \[bot\] expect inventory ok slot 36 blaze_rod 1
+botselect bob
+bot quit
+botselect alice
+bot quit
+stop
+start
+botstart alice
+wait 3
+bot expect slot 36 minecraft:blaze_rod 1
+await 3 \[bot\] expect inventory ok slot 36 blaze_rod 1
+cmd execute if entity @e[type=minecraft:armor_stand,x=1028.5,y=105,z=1028.5,distance=..0.5,limit=1] run say warper-ignored-stand-persisted
+await 3 warper-ignored-stand-persisted
+cmd execute if entity @e[type=minecraft:cow,x=1025.5,y=105,z=1025.5,distance=..0.5,limit=1] run say warper-cow-persisted
+await 3 warper-cow-persisted
+cmd clear alice legendary_monsters:entity_warper 0
+await 3 Found 1 matching item
+reject (?i)panic|panicked|\[bot\] error:|Unknown item|Unknown argument
+bot quit
+stop

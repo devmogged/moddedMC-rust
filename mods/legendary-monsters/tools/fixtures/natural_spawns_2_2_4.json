@@ -1,0 +1,36 @@
+{
+  "source": "legendary_monsters-2.2.4 MC 1.21.1.jar",
+  "sha256": "5a659453d7f439f36a1cdf0cb74eb29cfa98d2b6c693424157e2b67ecb16e136",
+  "modifiers": {
+    "bomber": {
+      "biomes": ["minecraft:desert"],
+      "spawners": [
+        {"type": "legendary_monsters:bomber", "weight": 75, "minCount": 1, "maxCount": 4}
+      ]
+    },
+    "chorusling": {
+      "biomes": ["minecraft:end_highlands", "minecraft:end_midlands", "minecraft:small_end_islands"],
+      "spawners": [
+        {"type": "legendary_monsters:chorusling", "weight": 3, "minCount": 1, "maxCount": 1}
+      ]
+    }
+  },
+  "placement_predicates": {
+    "bomber": {
+      "placement": "ON_GROUND",
+      "heightmap": "MOTION_BLOCKING_NO_LEAVES",
+      "predicate": "minecraft:check_monster_spawn_rules"
+    },
+    "chorusling": {
+      "placement": "ON_GROUND",
+      "heightmap": "MOTION_BLOCKING_NO_LEAVES",
+      "predicate": "legendary_monsters:can_spawn_on_end_island",
+      "min_y_exclusive_offset": 5,
+      "block_below": "minecraft:end_stone",
+      "block_at": "minecraft:air",
+      "block_above": "minecraft:air",
+      "also_requires": "minecraft:check_monster_spawn_rules"
+    }
+  },
+  "structure_only": ["legendary_monsters:ambusher", "legendary_monsters:spiky_bug"]
+}

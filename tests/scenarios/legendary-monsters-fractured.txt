@@ -1,0 +1,60 @@
+# Native Fractured from the 2.2.4 Collapsed Kingdom. The original combat
+# plays a 35-tick sweep, starts dash on frame5, 180-degree 15-damage cleave
+# on frame11, avoids fellow Possessed Armor entities and saves through reboot.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+expect registered content item legendary_monsters:fractured_spawn_egg
+botstart alice
+wait 2
+cmd gamemode creative alice
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1020 100 1020 1035 106 1035 minecraft:air
+cmd fill 1020 99 1020 1035 99 1035 minecraft:stone
+cmd fillbiome 1020 98 1020 1035 106 1035 minecraft:snowy_plains
+cmd weather clear
+cmd tp alice 1033.5 100 1025.5
+cmd legendary fractured spawn 1025 100 1025
+await 3 Fractured spawned: id=[0-9]+, kind=legendary_monsters:fractured
+cmd legendary fractured find 1025 100 1025
+await 3 Fractured found 1: id=[0-9]+ health=40.0/40.0
+# 1.21.1 source inherited IAnimatedMob ignores falls and suffocation.
+cmd damage @e[type=minecraft:wither_skeleton,x=1025,y=100,z=1025,distance=..3,limit=1] 10 minecraft:fall
+cmd damage @e[type=minecraft:wither_skeleton,x=1025,y=100,z=1025,distance=..3,limit=1] 10 minecraft:in_wall
+cmd legendary fractured find 1025 100 1025
+await 3 Fractured found 1: id=[0-9]+ health=40.0/40.0
+botstart bob
+wait 2
+cmd gamemode survival bob
+cmd difficulty normal
+cmd tp bob 1025.5 100 1027.0
+wait 1
+cmd execute unless entity @a[name=bob,nbt={Health:20.0f}] run say fractured-native-damage
+await 3 fractured-native-damage
+cmd legendary fractured find 1025 100 1025
+await 3 Fractured found 1: id=[0-9]+ health=40.0/40.0
+cmd tp bob 1040.5 100 1040.5
+botselect bob
+bot quit
+botselect alice
+bot quit
+stop
+start
+botstart alice
+wait 3
+cmd gamemode creative alice
+cmd tp alice 1033.5 100 1025.5
+cmd legendary fractured find 1025 100 1025
+await 3 Fractured found 1: id=[0-9]+ health=40.0/40.0
+# Unlike generic Wither Skeleton loot, the source has no entity loot table.
+# Its native-kind empty table must not create coal or bones.
+cmd kill @e[type=minecraft:item]
+cmd execute as @e[type=minecraft:wither_skeleton,x=1025,y=100,z=1025,distance=..3,limit=1] run damage @s 1000 minecraft:generic
+wait 2
+cmd legendary fractured find 1025 100 1025
+await 3 Fractured found 0:
+cmd execute unless entity @e[type=minecraft:item,x=1025,y=100,z=1025,distance=..4,limit=1] run say fractured-no-vanilla-carrier-loot
+await 3 fractured-no-vanilla-carrier-loot
+reject (?i)panic|panicked|\[bot\] error:|Unknown item
+bot quit
+stop

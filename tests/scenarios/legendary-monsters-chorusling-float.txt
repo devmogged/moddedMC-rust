@@ -1,0 +1,24 @@
+# The source FloatGoal runs while the Chorusling is in water. Its jump is
+# visible as a positive vertical motion on the stock Wither Skeleton carrier.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1030.5 102 1025.5
+wait 2
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1020 100 1020 1030 105 1030 minecraft:air
+cmd fill 1020 99 1020 1030 99 1030 minecraft:stone
+cmd fill 1023 100 1023 1027 104 1027 minecraft:water
+cmd legendary chorusling spawn 1025 100 1025
+await 3 Chorusling spawned: id=[0-9]+, kind=legendary_monsters:chorusling
+wait 0.3
+cmd data get entity @e[type=minecraft:wither_skeleton,x=1025.5,y=100,z=1025.5,distance=..3,sort=nearest,limit=1] Motion
+await 3 Wither Skeleton has the following entity data: \[[^]]+, 0\.[1-9][0-9]*d,
+cmd legendary chorusling find 1025 100 1025
+await 3 Chorusling found 1: id=[0-9]+ health=70.0/70.0
+reject (?i)panic|panicked|\[bot\] error:
+bot quit
+stop

@@ -1,0 +1,72 @@
+# Two stock clients keep separate Choruslings in different loaded chunks.
+# Each encounter must retain its own state across restart; one dying must not
+# clear the other mob's state or default to the vanilla wither-skeleton loot.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+botstart alice
+wait 2
+cmd gamemode creative alice
+cmd tp alice 1025.5 102 1022.5
+botstart bob
+wait 2
+cmd gamemode creative bob
+cmd tp bob 1085.5 102 1082.5
+wait 3
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1020 100 1020 1035 105 1035 minecraft:air
+cmd fill 1020 99 1020 1035 99 1035 minecraft:end_stone
+cmd fill 1080 100 1080 1095 105 1095 minecraft:air
+cmd fill 1080 99 1080 1095 99 1095 minecraft:end_stone
+cmd fillbiome 1020 98 1020 1035 105 1035 minecraft:snowy_plains
+cmd fillbiome 1080 98 1080 1095 105 1095 minecraft:snowy_plains
+cmd weather clear
+cmd summon minecraft:snow_golem 1027.5 100 1025.5 {NoAI:1b}
+cmd summon minecraft:snow_golem 1087.5 100 1085.5 {NoAI:1b}
+wait 2
+cmd execute if entity @e[type=minecraft:snow_golem,x=1027.5,y=100,z=1025.5,distance=..1,nbt={Health:4.0f},limit=1] run say chorusling-arena-alice-cold-ok
+await 3 chorusling-arena-alice-cold-ok
+cmd execute if entity @e[type=minecraft:snow_golem,x=1087.5,y=100,z=1085.5,distance=..1,nbt={Health:4.0f},limit=1] run say chorusling-arena-bob-cold-ok
+await 3 chorusling-arena-bob-cold-ok
+cmd legendary chorusling spawn 1025 100 1025
+await 3 Chorusling spawned: id=[0-9]+, kind=legendary_monsters:chorusling
+cmd legendary chorusling spawn 1085 100 1085
+await 3 Chorusling spawned: id=[0-9]+, kind=legendary_monsters:chorusling
+wait 3
+cmd legendary chorusling find 1025 100 1025
+await 3 Chorusling found 1: id=[0-9]+ health=70.0/70.0 target=.* state=Some\(\[76, 77, 87, 67, 2,
+cmd legendary chorusling find 1085 100 1085
+await 3 Chorusling found 1: id=[0-9]+ health=70.0/70.0 target=.* state=Some\(\[76, 77, 87, 67, 2,
+botselect bob
+bot expect entity minecraft:wither_skeleton near 1085.5 100 1085.5 within 5 count 1
+await 3 \[bot\] expect entity ok
+botselect alice
+bot expect entity minecraft:wither_skeleton near 1025.5 100 1025.5 within 5 count 1
+await 3 \[bot\] expect entity ok
+bot quit
+botselect bob
+bot quit
+stop
+start
+botstart alice
+wait 2
+cmd tp alice 1025.5 102 1022.5
+botstart bob
+wait 2
+cmd tp bob 1085.5 102 1082.5
+wait 3
+cmd legendary chorusling find 1025 100 1025
+await 3 Chorusling found 1: id=[0-9]+ health=70.0/70.0 target=.* state=Some\(\[76, 77, 87, 67, 2,
+cmd legendary chorusling find 1085 100 1085
+await 3 Chorusling found 1: id=[0-9]+ health=70.0/70.0 target=.* state=Some\(\[76, 77, 87, 67, 2,
+cmd damage @e[type=minecraft:wither_skeleton,x=1025.5,y=100,z=1025.5,distance=..3,sort=nearest,limit=1] 100 minecraft:generic
+wait 2
+cmd legendary chorusling find 1025 100 1025
+await 3 Chorusling found 0:
+cmd legendary chorusling find 1085 100 1085
+await 3 Chorusling found 1: id=[0-9]+ health=70.0/70.0
+botselect alice
+bot quit
+botselect bob
+bot quit
+stop

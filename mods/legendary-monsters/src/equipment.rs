@@ -15,6 +15,7 @@ const TIER_DAMAGE: f64 = 3.5;
 // Item IDs are not allocated until registration is committed. Resolve the
 // single repair ingredient through a datapack tag once the registry is live.
 const INGOT: &str = "#legendary_monsters:enderitium_repair";
+const VOID_REPAIR: &str = "#legendary_monsters:void_sword_repair";
 
 fn compound(fields: impl IntoIterator<Item = (&'static str, Value)>) -> Value {
     Value::Compound(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
@@ -84,6 +85,34 @@ fn tool_components(kind: &str, damage: f64, speed: f64) -> Value {
     ])
 }
 
+/// VoidSwordItem itself only extends SwordItem. Its source VOID tier has
+/// durability 1100, +2 base tier damage, enchantability 25 and repairs with
+/// Dinosaur Bone. The original `needs_dinosaur_bone_tool` block tag is absent,
+/// so there is no effective incorrect-block restriction to stage here.
+pub(crate) fn void_sword_components() -> Value {
+    let Value::Compound(mut components) = tool_components("sword", 3.0, -2.4) else {
+        unreachable!("sword component builder always produces a compound");
+    };
+    components.insert("minecraft:rarity".into(), string("epic"));
+    components.insert("minecraft:max_damage".into(), Value::Int(1100));
+    components.insert(
+        "minecraft:enchantable".into(),
+        compound([("value", Value::Int(25))]),
+    );
+    components.insert(
+        "minecraft:repairable".into(),
+        compound([("items", string(VOID_REPAIR))]),
+    );
+    components.insert(
+        "minecraft:attribute_modifiers".into(),
+        Value::List(vec![
+            modifier("attack_damage", 5.0),
+            modifier("attack_speed", -2.4),
+        ]),
+    );
+    Value::Compound(components)
+}
+
 fn register_item(
     defaults: ItemDefaults,
     registry: &mut Registry<'_>,
@@ -113,6 +142,14 @@ pub fn register(
     defaults: ItemDefaults,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    register_item(
+        defaults,
+        registry,
+        "void_sword",
+        "Void Sword",
+        "minecraft:diamond_sword",
+        void_sword_components(),
+    )?;
     register_item(
         defaults,
         registry,
@@ -215,6 +252,37 @@ mod tests {
                 ("correct_for_drops", Value::Byte(1))
             ])
         );
+    }
+
+    #[test]
+    fn void_sword_follows_plain_java_sword_and_void_tier() {
+        let Value::Compound(components) = void_sword_components() else {
+            panic!("sword components")
+        };
+        assert_eq!(components["minecraft:rarity"], string("epic"));
+        assert_eq!(components["minecraft:max_damage"], Value::Int(1100));
+        assert_eq!(
+            components["minecraft:enchantable"],
+            compound([("value", Value::Int(25))])
+        );
+        assert_eq!(
+            components["minecraft:repairable"],
+            compound([("items", string(VOID_REPAIR))])
+        );
+        assert_eq!(
+            components["minecraft:attribute_modifiers"],
+            Value::List(vec![
+                modifier("attack_damage", 5.0),
+                modifier("attack_speed", -2.4)
+            ])
+        );
+        let Value::Compound(tool) = &components["minecraft:tool"] else {
+            panic!("tool")
+        };
+        let Value::List(rules) = &tool["rules"] else {
+            panic!("tool rules")
+        };
+        assert_eq!(rules.len(), 2);
     }
 
     #[test]
