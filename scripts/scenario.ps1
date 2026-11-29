@@ -73,10 +73,13 @@ function Start-Server {
     $handler = { if ($EventArgs.Data) { $Event.MessageData.Enqueue($EventArgs.Data) } }
     Register-ObjectEvent $script:p OutputDataReceived -Action $handler -MessageData $script:log | Out-Null
     Register-ObjectEvent $script:p ErrorDataReceived -Action $handler -MessageData $script:log | Out-Null
-    $script:p.Start() | Out-Null
-    $script:p.BeginOutputReadLine(); $script:p.BeginErrorReadLine()
+    # Lines left from a previous server must not count as this one being ready.
+    Get-NewLines | Out-Null
     # Expectations after a start search from its first line: mods may register before "Started server".
     $first = $script:all.Count
+    $script:cursor = $first
+    $script:p.Start() | Out-Null
+    $script:p.BeginOutputReadLine(); $script:p.BeginErrorReadLine()
     $deadline = (Get-Date).AddSeconds(600)  # a new .jar in mods/ is converted on the first start
     while ((Get-Date) -lt $deadline -and -not $script:p.HasExited) {
         Start-Sleep -Milliseconds 100
@@ -126,6 +129,12 @@ enabled = false
 [plugins]
 allowed_permissions = ["fs.read.data", "fs.write.data"]
 "@)
+} else {
+    # A kept run directory may come from a run on another port, and the bot dials -Port.
+    $text = [IO.File]::ReadAllText($config)
+    $java = [regex]::new('(?ms)(^\[networking\.java\][ \t\r]*$.*?^address\s*=\s*")[^"]*(")')
+    if (-not $java.IsMatch($text)) { throw "$config has no [networking.java] address" }
+    [IO.File]::WriteAllText($config, $java.Replace($text, "`${1}127.0.0.1:$Port`${2}", 1))
 }
 $script:bot = $null
 $bots = @{}
