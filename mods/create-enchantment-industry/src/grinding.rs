@@ -41,6 +41,27 @@ pub fn merged_damage(max_damage: i32, first: i32, second: i32) -> i32 {
     max_damage.wrapping_sub(remaining).max(0)
 }
 
+/// Only curses survive grinding. A duplicate curse retains the first
+/// input's level, matching GrindstoneHelper.mergeEnchantsFrom.
+pub fn retained_curses(
+    first: &std::collections::BTreeMap<String, i32>,
+    second: &std::collections::BTreeMap<String, i32>,
+    is_curse: impl Fn(&str) -> bool,
+) -> std::collections::BTreeMap<String, i32> {
+    let mut result = std::collections::BTreeMap::new();
+    for (id, level) in first.iter().chain(second.iter()) {
+        if is_curse(id) {
+            result.entry(id.clone()).or_insert(*level);
+        }
+    }
+    result
+}
+
+/// The anvil prior-work penalty is rebuilt from the number of retained curses.
+pub fn repair_cost(curses: usize) -> i32 {
+    (0..curses).fold(0i32, |cost, _| cost.wrapping_mul(2).wrapping_add(1))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -75,5 +96,20 @@ mod tests {
         assert_eq!(merged_damage(100, 80, 70), 45);
         assert_eq!(merged_damage(100, 20, 20), 0);
         assert_eq!(merged_damage(101, 100, 100), 94);
+    }
+
+    #[test]
+    fn curses_preserve_first_level_and_rebuild_penalty() {
+        let first =
+            std::collections::BTreeMap::from([("binding".into(), 1), ("sharpness".into(), 5)]);
+        let second =
+            std::collections::BTreeMap::from([("binding".into(), 2), ("vanishing".into(), 1)]);
+        let result = retained_curses(&first, &second, |id| matches!(id, "binding" | "vanishing"));
+        assert_eq!(
+            result,
+            std::collections::BTreeMap::from([("binding".into(), 1), ("vanishing".into(), 1),])
+        );
+        assert_eq!(repair_cost(result.len()), 3);
+        assert_eq!(repair_cost(0), 0);
     }
 }
