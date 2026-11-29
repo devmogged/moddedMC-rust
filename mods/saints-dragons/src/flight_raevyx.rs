@@ -89,7 +89,7 @@ fn profile(species: &str, thunder: bool, rain: bool) -> Profile {
             60.0,
             25.0,
             400,
-            (16.0, 48.0),
+            (16.0, 40.0),
             0.35,
             2.25,
             2.25 * 1.6,
@@ -375,7 +375,7 @@ pub(super) fn goal(
     let Some(weather) = world.weather_state() else {
         return false;
     };
-    let p = profile(
+    let mut p = profile(
         species,
         weather.thundering && weather.raining,
         weather.raining,
@@ -387,8 +387,12 @@ pub(super) fn goal(
     let night = world
         .day_time()
         .is_some_and(|time| (13000..23000).contains(&time.ticks.rem_euclid(24000)));
+    if species == "cindervane" && night {
+        p.keep = 100;
+    }
     let restricted = (species == "cindervane"
-        && (night || (view.on_ground && crate::cindervane_wild::assigned_follower(mob))))
+        && view.on_ground
+        && crate::cindervane_wild::assigned_follower(mob))
         || (species == "ignivorus" && crate::roost::suspends_wandering(world, mob));
     let wet = world.fluid_id(cell(view.position)).as_deref() != Some("minecraft:empty");
     match phase {
@@ -399,6 +403,7 @@ pub(super) fn goal(
             }
             if !free
                 || restricted
+                || (species == "cindervane" && night && view.on_ground)
                 || wet
                 || protecting
                 || taming::is_tamed(mob)
