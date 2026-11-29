@@ -119,23 +119,22 @@ pub fn load_all(dir: &Path, mut on_loaded: impl FnMut(Native, bool) -> bool) -> 
             e if e == EXT => Ok((path.clone(), None)),
             _ => continue,
         };
-        match extracted.and_then(|(lib, resources)| Ok((load(&lib)?, resources))) {
-            Ok((module, _)) if seen.contains(module.id) => {
-                tracing::error!(
-                    "moddedmc: duplicate mod id {} from {}",
-                    module.id,
-                    path.display()
-                );
+        // Identity is checked before the mod's entry point runs, so a rejected mod never starts.
+        let accept = |id: &str| {
+            if seen.contains(id) {
+                Err(format!("duplicate mod id {id}"))
+            } else if candidate
+                .id
+                .as_deref()
+                .is_some_and(|manifest| manifest != id)
+            {
+                Err(format!("manifest id disagrees with exported mod id {id}"))
+            } else {
+                Ok(())
             }
+        };
+        match extracted.and_then(|(lib, resources)| Ok((load(&lib, accept)?, resources))) {
             Ok((module, resources)) => {
-                if candidate.id.as_deref().is_some_and(|id| id != module.id) {
-                    tracing::error!(
-                        "moddedmc: {}: manifest id disagrees with exported mod id {}",
-                        path.display(),
-                        module.id
-                    );
-                    continue;
-                }
                 seen.insert(module.id.to_owned());
                 let eager = providers.contains(module.id);
                 if !on_loaded(module, eager) {
@@ -298,7 +297,7 @@ fn converter() -> Option<PathBuf> {
         .find(|p| p.exists())
 }
 
-fn load(path: &Path) -> Result<Native, String> {
+fn load(path: &Path, accept: impl FnOnce(&str) -> Result<(), String>) -> Result<Native, String> {
     // SAFETY: loading a mod runs its code; mods are trusted like server plugins.
     let library = unsafe { libloading::Library::new(path) }.map_err(|e| e.to_string())?;
     // SAFETY: the symbols have the types the ABI documents.
@@ -316,9 +315,10 @@ fn load(path: &Path) -> Result<Native, String> {
             .get::<*const Str>(ID_SYMBOL)
             .map_err(|_| "not a moddedMC mod (no MODDEDMC_ID)".to_owned())?;
         let id = (**id).str();
-        if !crate::valid_namespace(id) {
+        if !crate::valid_mod_id(id) {
             return Err(format!("invalid mod id {id:?}"));
         }
+        accept(id)?;
         let entry = library
             .get::<unsafe extern "C" fn(*const HostApi) -> *const ModApi>(ENTRY_SYMBOL)
             .map_err(|_| "not a moddedMC mod (no moddedmc_mod)".to_owned())?;
