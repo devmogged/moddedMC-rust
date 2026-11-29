@@ -69,7 +69,7 @@ fn recipe(id: &str, ingredients: &[&[&str]]) -> Candidate {
         ingredients
             .iter()
             .map(|choices| Ingredient {
-                accepted: choices.iter().map(|name| (*name).to_owned()).collect(),
+                accepted: choices.iter().map(|name| Accepted::item(name)).collect(),
             })
             .collect(),
     )
@@ -251,6 +251,26 @@ fn component_identity_and_integer_overflow_are_fail_closed() {
 }
 
 #[test]
+fn component_ingredients_accept_only_matching_stacks() {
+    let inv = TestInventory::empty(1);
+    let recipes = [Candidate::new(
+        "enchanted_iron",
+        vec![Ingredient {
+            accepted: vec![Accepted {
+                item: "iron".to_owned(),
+                components: Some(vec![1]),
+            }],
+        }],
+    )];
+    let mut plain = Stack::new("iron", 1);
+    plain.components = vec![2];
+    assert!(result(&inv, 1, &recipes, &[plain], None).is_none());
+    let mut matching = Stack::new("iron", 1);
+    matching.components = vec![1];
+    assert!(result(&inv, 1, &recipes, &[matching], None).is_some());
+}
+
+#[test]
 fn bad_context_count_falls_back_but_out_of_range_device_does_not() {
     let inv = TestInventory::empty(1);
     let recipes = [recipe("one_iron", &[&["iron"]])];
@@ -276,7 +296,7 @@ fn empty_placeholders_are_excluded_from_recipe_ingredient_count() {
         vec![
             Ingredient { accepted: vec![] },
             Ingredient {
-                accepted: vec!["iron".to_owned()],
+                accepted: vec![Accepted::item("iron")],
             },
             Ingredient { accepted: vec![] },
         ],

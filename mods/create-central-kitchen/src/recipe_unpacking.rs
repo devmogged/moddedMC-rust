@@ -53,16 +53,41 @@ impl Stack {
     }
 }
 
-/// The caller must translate NeoForge Ingredient::test (including tag and
-/// component rules) into the accepted source item identifiers.
+/// The caller translates NeoForge `Ingredient::test` into the stack identities it accepts:
+/// tags into items, and component rules into the canonical components that satisfy them.
 #[derive(Debug, Clone)]
 pub struct Ingredient {
-    pub accepted: Vec<String>,
+    pub accepted: Vec<Accepted>,
+}
+
+/// One accepted identity. `components: None` accepts the item with any components, like an
+/// item or tag ingredient; `Some` accepts only stacks with exactly these components.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Accepted {
+    pub item: String,
+    pub components: Option<Vec<u8>>,
+}
+
+impl Accepted {
+    pub fn item(item: &str) -> Self {
+        Self {
+            item: item.to_owned(),
+            components: None,
+        }
+    }
+
+    fn test(&self, stack: &Stack) -> bool {
+        self.item == stack.item
+            && self
+                .components
+                .as_ref()
+                .is_none_or(|components| *components == stack.components)
+    }
 }
 
 impl Ingredient {
     fn test(&self, stack: &Stack) -> bool {
-        self.accepted.iter().any(|id| id == &stack.item)
+        self.accepted.iter().any(|accepted| accepted.test(stack))
     }
 }
 
