@@ -160,6 +160,11 @@ pub async fn start(
             "radius or center out of range".into(),
         );
     }
+    // Chunky's settings are global, so one request's settings and start must not interleave with another's.
+    let _busy = match crate::backups::Busy::claim(&name) {
+        Ok(busy) => busy,
+        Err((status, message)) => return error(status, message),
+    };
     let shape = if body.circle { "circle" } else { "square" };
     for line in [
         format!("chunky center {} {}", body.center_x, body.center_z),

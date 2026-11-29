@@ -444,6 +444,16 @@ fn collect_garbage() -> std::io::Result<u64> {
     let mut used = HashSet::new();
     for server in std::fs::read_dir(root().join("snapshots"))?.flatten() {
         for snapshot in std::fs::read_dir(server.path())?.flatten() {
+            let file = snapshot.file_name().to_string_lossy().into_owned();
+            if file.ends_with(".partial") {
+                // Callers hold the store's write lock, so no publication is in flight.
+                std::fs::remove_file(snapshot.path())?;
+                continue;
+            }
+            if !file.ends_with(".json") {
+                continue;
+            }
+            // A committed manifest that can't be read fails closed, so its blobs survive.
             let bytes = std::fs::read(snapshot.path())?;
             let manifest: Manifest = serde_json::from_slice(&bytes)
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
@@ -697,7 +707,12 @@ pub async fn get_schedule(State(app): State<Arc<App>>, UrlPath(name): UrlPath<St
     let schedules = tokio::task::spawn_blocking(read_schedules)
         .await
         .unwrap_or_default();
-    Json(schedules.get(&name).copied()).into_response()
+    let key = server_key(&name);
+    let schedule = schedules
+        .iter()
+        .find(|(server, _)| server_key(server) == key)
+        .map(|(_, schedule)| *schedule);
+    Json(schedule).into_response()
 }
 
 /// Sets a server's schedule; `null` turns scheduled backups off.
@@ -728,10 +743,12 @@ pub async fn put_schedule(
     let _store = STORE.write().await;
     let written = tokio::task::spawn_blocking(move || {
         let mut schedules = read_schedules();
-        match schedule {
-            Some(s) => schedules.insert(name, s),
-            None => schedules.remove(&name),
-        };
+        // Case aliases of one server folder on Windows collapse into this entry.
+        let key = server_key(&name);
+        schedules.retain(|server, _| server_key(server) != key);
+        if let Some(s) = schedule {
+            schedules.insert(name, s);
+        }
         write_schedules(&schedules)
     })
     .await;
@@ -751,8 +768,10 @@ pub async fn run_schedules(app: Arc<App>) {
         let schedules = tokio::task::spawn_blocking(read_schedules)
             .await
             .unwrap_or_default();
+        let mut seen = HashSet::new();
         for (name, schedule) in schedules {
-            if !app.servers.is_running(&name).await {
+            // A case alias written before schedules were normalized is the same folder.
+            if !seen.insert(server_key(&name)) || !app.servers.is_running(&name).await {
                 continue;
             }
             let server = name.clone();
