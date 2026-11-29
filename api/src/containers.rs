@@ -153,3 +153,40 @@ impl Container<'_> {
         })
     }
 }
+
+/// Live atomic vanilla-container transactions.
+#[derive(Clone, Copy)]
+pub struct Transfers(&'static abi::ContainerTransferV1);
+
+pub fn require_transfers() -> Result<Transfers, InterfaceUnavailable> {
+    // SAFETY: this is the published complete V1 table.
+    unsafe { crate::require_interface(abi::CONTAINER_TRANSFER, 1) }.map(Transfers)
+}
+
+impl Transfers {
+    /// Move up to amount only if the source saved-stack preimage still matches.
+    /// Zero is a no-op. Does not promise cross-file crash durability.
+    pub fn transfer(
+        self,
+        world: World<'_>,
+        source: (Pos, u8, u32),
+        expected: &[u8],
+        destination: (Pos, u8, u32),
+        amount: u32,
+    ) -> u32 {
+        // SAFETY: world and expected bytes are borrowed for the synchronous call.
+        unsafe {
+            (self.0.transfer)(
+                world.raw(),
+                source.0,
+                source.1,
+                source.2,
+                abi::Str::new(expected),
+                destination.0,
+                destination.1,
+                destination.2,
+                amount,
+            )
+        }
+    }
+}

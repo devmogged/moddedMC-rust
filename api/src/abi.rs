@@ -2133,6 +2133,26 @@ fn containers_v1_heat_layout() {
     assert_eq!(size_of::<FurnaceHeat>(), 10);
 }
 
+pub const CONTAINER_TRANSFER: &str = "moddedmc:container_transfer";
+
+/// Live atomic transfer of an exact source-slot preimage into one destination slot.
+/// Zero means no mutation. Both endpoints must be supported loaded inventories.
+#[repr(C)]
+pub struct ContainerTransferV1 {
+    pub size: usize,
+    pub transfer: unsafe extern "C" fn(
+        world: WorldRef,
+        source: Pos,
+        source_face: u8,
+        source_slot: u32,
+        expected: Str,
+        destination: Pos,
+        destination_face: u8,
+        destination_slot: u32,
+        amount: u32,
+    ) -> u32,
+}
+
 /// Active structure-set membership, independent of a dimension's enabled placements.
 pub const WORLDGEN_STRUCTURE_GROUPS: &str = "moddedmc:worldgen_structure_groups";
 
