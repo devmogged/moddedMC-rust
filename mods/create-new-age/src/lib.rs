@@ -11,6 +11,7 @@ pub mod generator_coil;
 mod lamp_post;
 mod machines;
 mod motors;
+pub mod radiation;
 pub mod street_light;
 mod thermal;
 pub mod thermal_model;
