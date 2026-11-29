@@ -70,9 +70,10 @@ use pumpkin_core::{
             entity::{
                 entity_damage::EntityDamageEvent,
                 entity_damage_accepted::{EntityDamageAcceptedEvent, EntityDamageRejectedEvent},
-                entity_damage_observed::EntityDamageObservedEvent,
                 entity_damage_final::EntityDamageFinalEvent,
-                entity_death::EntityDeathEvent, entity_potion_effect::EntityPotionEffectEvent,
+                entity_damage_observed::EntityDamageObservedEvent,
+                entity_death::EntityDeathEvent,
+                entity_potion_effect::EntityPotionEffectEvent,
             },
             player::player_interact_entity_event::PlayerInteractEntityEvent,
         },
@@ -244,7 +245,7 @@ pub fn attach(server: &Arc<Server>) {
     player_actions::attach(server);
     let _ = pumpkin_core::entity::item::install_item_destroyed_hook(entities::item_destroyed);
     let _ = pumpkin_core::entity::living::install_armor_wear_hook(mob_ai::armor_wear);
-    let _ = pumpkin_core::entity::combat::install_death_name_hook(mobs::death_name);
+    let _ = pumpkin_core::entity::install_death_name_hook(mobs::death_name);
     pack_screen::attach(server);
     let pm = &server.plugin_manager;
     pm.register_blocking::<ServerTickStartEvent, _>(
@@ -284,9 +285,20 @@ pub fn attach(server: &Arc<Server>) {
         EventPriority::Normal,
         None,
     );
-    pm.register_blocking::<EntityDamageAcceptedEvent, _>(Arc::new(mob_ai::DamageAcceptedHandler), EventPriority::Normal, None);
-    pm.register_blocking::<EntityDamageObservedEvent, _>(Arc::new(mob_ai::DamageObservedHandler), EventPriority::Normal, None);
-    pm.register_blocking::<EntityDamageRejectedEvent, _>(Arc::new(mob_ai::DamageRejectedHandler), EventPriority::Normal, None
+    pm.register_blocking::<EntityDamageAcceptedEvent, _>(
+        Arc::new(mob_ai::DamageAcceptedHandler),
+        EventPriority::Normal,
+        None,
+    );
+    pm.register_blocking::<EntityDamageObservedEvent, _>(
+        Arc::new(mob_ai::DamageObservedHandler),
+        EventPriority::Normal,
+        None,
+    );
+    pm.register_blocking::<EntityDamageRejectedEvent, _>(
+        Arc::new(mob_ai::DamageRejectedHandler),
+        EventPriority::Normal,
+        None,
     );
     pm.register_blocking::<pumpkin_core::plugin::api::events::entity::entity_regain_health::EntityRegainHealthEvent, _>(
         Arc::new(mob_ai::HealHandler), EventPriority::Normal, None,

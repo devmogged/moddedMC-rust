@@ -281,7 +281,6 @@ fn build_pack(
     pack.scaffolding_catalog(blocks)?;
     pack.trapdoor_catalog(blocks)?;
     pack.sliding_door_shapes(blocks)?;
-    pack.carrier_shapes(blocks)?;
     for (name, variants) in carrier_variants {
         if let Some(block) = Block::from_name(name) {
             pack.carrier_variants(block, variants)?;
@@ -1040,6 +1039,7 @@ impl Pack {
     }
 
     fn sliding_door_shapes(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
+        self.carrier_shapes(blocks)?;
         let mut shapes = BTreeMap::new();
         for block in blocks
             .iter()
@@ -1102,9 +1102,10 @@ impl Pack {
                 };
                 let carrier = entry.carrier.vanilla_view().to_block();
                 let full = entry.shape.iter().any(|b| {
-                    [b.min.x, b.min.y, b.min.z] == [0.0; 3] && [b.max.x, b.max.y, b.max.z] == [1.0; 3]
+                    [b.min.x, b.min.y, b.min.z] == [0.0; 3]
+                        && [b.max.x, b.max.y, b.max.z] == [1.0; 3]
                 });
-                if entry.shape.is_empty() || full || !pool.iter().any(|pooled| *pooled == carrier) {
+                if entry.shape.is_empty() || full || !pool.contains(&carrier) {
                     continue;
                 }
                 shapes.entry(entry.carrier.as_u16()).or_insert_with(|| {
