@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " B ",
+    " F ",
+    " E "
+  ],
+  "key": {
+    "B": "minecraft:emerald_block",
+    "E": "minecraft:emerald",
+    "F": "minecraft:fletching_table"
+  },
+  "result": {
+    "id": "recruits:bowman_block"
+  }
+}

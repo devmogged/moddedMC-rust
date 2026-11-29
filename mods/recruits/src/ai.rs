@@ -1,0 +1,694 @@
+//! Native recruit AI goals, shared by all 12 registered recruit classes.
+//! Ownership and orders are saved per mob; runtime goal memory is transient.
+//! Attack filtering excludes player, owner, all friendly recruits and passive
+//! mobs. The original NeoForge target selector and formation code are far
+//! larger; host capabilities are described in INTEGRATION.md.
+
+use std::{
+    collections::HashMap,
+    sync::{Mutex, OnceLock, PoisonError},
+};
+
+use moddedmc_api::{
+    Pos, RegistrationError, Registry,
+    content::World,
+    entities::{ENTITY_ALIVE, Entity},
+    mob_ai::{Goal, MobAi, goal_control, goal_phase},
+    tick_count,
+};
+
+use crate::{
+    ENTITIES, MOB_AI, MOBS,
+    model::{Aggression, Class, Order, Recruit},
+};
+
+const FOLLOW: u64 = 1;
+const GUARD_TARGET: u64 = 2;
+const FIGHT: u64 = 3;
+const WANDER: u64 = 4;
+
+const PATROL_DISTANCE: f64 = 12.0;
+// Java compares squared distance directly to 9 and 7.
+const FOLLOW_START_SQUARED: f64 = 9.0;
+const FOLLOW_STOP_SQUARED: f64 = 7.0;
+const HOLD_DISTANCE: f64 = 1.5;
+const TARGET_RANGE: f64 = 18.0;
+const MAX_ATTACK_INTERVAL: u64 = 20;
+
+static LAST_ATTACK: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
+static WANDER_DEST: OnceLock<Mutex<HashMap<i32, [f64; 3]>>> = OnceLock::new();
+
+pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), RegistrationError> {
+    for (key, priority, controls) in [
+        (GUARD_TARGET, 1, goal_control::TARGET),
+        (FIGHT, 2, goal_control::MOVE | goal_control::LOOK),
+        (FOLLOW, 4, goal_control::MOVE),
+        (WANDER, 8, goal_control::MOVE),
+    ] {
+        ai.add_goal(
+            reg,
+            &Goal {
+                kind,
+                key,
+                priority,
+                controls,
+            },
+        )?;
+    }
+    Ok(())
+}
+
+pub fn clear(id: i32) {
+    if let Some(map) = LAST_ATTACK.get() {
+        map.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+    }
+    if let Some(map) = WANDER_DEST.get() {
+        map.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+    }
+}
+
+fn state(mob: Entity<'_>) -> Option<Recruit> {
+    let mobs = MOBS.get()?;
+    let class = Class::from_id(mobs.kind(mob)?)?;
+    let bytes = mobs.state(mob)?;
+    if bytes.is_empty() {
+        let state = Recruit::new(class, mob.view()?.position);
+        return mobs.set_state(mob, &state.encode()).then_some(state);
+    }
+    let state = Recruit::decode(&bytes)?;
+    (state.class == class).then_some(state)
+}
+
+fn near(a: [f64; 3], b: [f64; 3], radius: f64) -> bool {
+    distance_squared(a, b) <= radius * radius
+}
+
+fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a.iter()
+        .zip(b)
+        .map(|(left, right)| (left - right).powi(2))
+        .sum::<f64>()
+}
+
+/// Spread a squad into a deterministic low-density ring around its leader.
+/// This avoids all recruited villagers pathing toward one block when dozens
+/// of owners issue the same Follow command at once. UUID makes the slot stable
+/// across reboot without extra distributed global formation state.
+fn formation_position(owner: [f64; 3], uuid: [u8; 16], group: Option<[u8; 16]>) -> [f64; 3] {
+    let salt = group.map_or(0u16, |bytes| u16::from_be_bytes([bytes[14], bytes[15]]));
+    let hash =
+        u16::from_be_bytes([uuid[0], uuid[1]]) ^ u16::from_be_bytes([uuid[14], uuid[15]]) ^ salt;
+    const OFFSETS: [(f64, f64); 16] = [
+        (-2.5, -2.5),
+        (0., -3.5),
+        (2.5, -2.5),
+        (3.5, 0.),
+        (2.5, 2.5),
+        (0., 3.5),
+        (-2.5, 2.5),
+        (-3.5, 0.),
+        (-5., -5.),
+        (0., -6.),
+        (5., -5.),
+        (6., 0.),
+        (5., 5.),
+        (0., 6.),
+        (-5., 5.),
+        (-6., 0.),
+    ];
+    let (dx, dz) = OFFSETS[usize::from(hash) % OFFSETS.len()];
+    [owner[0] + dx, owner[1], owner[2] + dz]
+}
+
+fn owner_position(world: World<'_>, owner: [u8; 16]) -> Option<[f64; 3]> {
+    let mobs = MOBS.get()?;
+    let entities = ENTITIES.get()?;
+    entities.with_entity(world, mobs.by_uuid(world, &owner)?, |e| {
+        e.view().map(|view| view.position)
+    })?
+}
+
+fn can_attack(state: &Recruit, world: World<'_>, id: i32) -> bool {
+    if state.aggression == Aggression::Passive || state.owner.is_none() {
+        return false;
+    }
+    let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
+        return false;
+    };
+    entities
+        .with_entity(world, id, |enemy| {
+            if enemy.flags() & ENTITY_ALIVE == 0 {
+                return false;
+            }
+            if mobs
+                .uuid(enemy)
+                .is_some_and(|uuid| state.owner == Some(uuid))
+            {
+                return false;
+            }
+            if let Some(kind) = mobs.kind(enemy)
+                && let Some(recruit) = Class::from_id(kind)
+            {
+                if let Some(other) = mobs.state(enemy).and_then(|bytes| Recruit::decode(&bytes))
+                    && other.class == recruit
+                {
+                    return other.owner.is_some()
+                        && other.owner != state.owner
+                        && state.aggression == Aggression::Raid;
+                }
+                // Unowned and broken-state recruits are never considered enemy.
+                return false;
+            }
+            if enemy.type_id().contains("player") {
+                // Generic player-vs-player faction/permission decisions require
+                // host combat and party permissions, so NPCs cannot harm players.
+                return false;
+            }
+            hostile(enemy.type_id())
+        })
+        .unwrap_or(false)
+}
+
+fn hostile(id: &str) -> bool {
+    matches!(
+        id,
+        "minecraft:zombie"
+            | "minecraft:husk"
+            | "minecraft:drowned"
+            | "minecraft:skeleton"
+            | "minecraft:stray"
+            | "minecraft:bogged"
+            | "minecraft:spider"
+            | "minecraft:cave_spider"
+            | "minecraft:creeper"
+            | "minecraft:pillager"
+            | "minecraft:vindicator"
+            | "minecraft:evoker"
+            | "minecraft:ravager"
+            | "minecraft:witch"
+            | "minecraft:phantom"
+            | "minecraft:endermite"
+            | "minecraft:silverfish"
+            | "minecraft:slime"
+            | "minecraft:magma_cube"
+            | "minecraft:blaze"
+            | "minecraft:breeze"
+            | "minecraft:ghast"
+            | "minecraft:piglin_brute"
+            | "minecraft:hoglin"
+            | "minecraft:zoglin"
+            | "minecraft:guardian"
+            | "minecraft:elder_guardian"
+            | "minecraft:shulker"
+            | "minecraft:warden"
+            | "minecraft:witherskeleton"
+            | "minecraft:wither_skeleton"
+            | "minecraft:ender_dragon"
+            | "minecraft:wither"
+    )
+}
+
+fn effective_melee_damage(state: &Recruit) -> f32 {
+    let equipped = state.weapon_damage_bonus();
+    let tool = if equipped > 0.0 {
+        equipped
+    } else {
+        match state.class {
+            Class::Recruit | Class::Shieldman | Class::PatrolLeader | Class::Captain => 4.0,
+            Class::Horseman => 5.0,
+            Class::SiegeEngineer | Class::Scout => 2.0,
+            Class::Bowman | Class::Crossbowman | Class::Nomad => 1.0,
+            Class::Messenger | Class::Noble => 0.0,
+        }
+    };
+    (state.class.profile().damage + tool + f32::from(state.level - 1) * 0.10)
+        * state.attack_multiplier()
+}
+
+fn line_of_sight(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> bool {
+    let delta = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+    let distance = delta.iter().map(|value| value * value).sum::<f64>().sqrt();
+    let steps = (distance * 4.0).ceil() as usize;
+    if steps <= 1 {
+        return true;
+    }
+    let mut previous = None;
+    for step in 1..steps {
+        let fraction = step as f64 / steps as f64;
+        let position = Pos {
+            x: (from[0] + delta[0] * fraction).floor() as i32,
+            y: (from[1] + delta[1] * fraction).floor() as i32,
+            z: (from[2] + delta[2] * fraction).floor() as i32,
+        };
+        if previous == Some(position) {
+            continue;
+        }
+        previous = Some(position);
+        if world
+            .collision_shape(position)
+            .is_some_and(|shape| !shape.is_empty())
+        {
+            return false;
+        }
+    }
+    true
+}
+
+fn effective_ranged_damage(state: &Recruit) -> f32 {
+    (state.weapon_damage_bonus().max(4.0)
+        + state.class.profile().damage
+        + f32::from(state.level - 1) * 0.10)
+        * state.attack_multiplier()
+}
+
+fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Option<i32> {
+    let (Some(entities), Some(ai)) = (ENTITIES.get(), MOB_AI.get()) else {
+        return None;
+    };
+    let center = mob.view()?.position;
+
+    // An owned recruit defends its captain and self when harmed, even in the
+    // neutral state. Passive units never retaliate or seek targets.
+    if state.aggression == Aggression::Passive || state.owner.is_none() {
+        return None;
+    }
+    if let Some((attacker, _)) = ai.last_hurt_by(mob)
+        && can_attack(state, world, attacker)
+    {
+        return Some(attacker);
+    }
+    if let Some(owner) = state.owner
+        && let Some(mobs) = MOBS.get()
+        && let Some(owner_id) = mobs.by_uuid(world, &owner)
+        && let Some(attacker) = entities
+            .with_entity(world, owner_id, |e| ai.last_hurt_by(e).map(|(id, _)| id))
+            .flatten()
+        && can_attack(state, world, attacker)
+    {
+        return Some(attacker);
+    }
+    if state.aggression == Aggression::Neutral && state.order != Order::Protect {
+        return None;
+    }
+    let search_center = if state.order == Order::Protect {
+        state
+            .owner
+            .and_then(|owner| owner_position(world, owner))
+            .unwrap_or(center)
+    } else {
+        center
+    };
+    let radius = if state.order == Order::Protect {
+        12.
+    } else {
+        TARGET_RANGE
+    };
+    let min = search_center.map(|pos| pos - radius);
+    let max = search_center.map(|pos| pos + radius);
+    entities
+        .entities_in(world, min, max, mob.id())
+        .into_iter()
+        .filter(|id| can_attack(state, world, *id))
+        .filter_map(|id| {
+            entities
+                .with_entity(world, id, |e| e.view().map(|v| (id, v.position)))
+                .flatten()
+        })
+        .filter(|(_, pos)| near(search_center, *pos, radius))
+        .min_by(|(_, a), (_, b)| {
+            let d = |pos: &[f64; 3]| {
+                pos.iter()
+                    .zip(center)
+                    .map(|(x, y)| (x - y).powi(2))
+                    .sum::<f64>()
+            };
+            d(a).total_cmp(&d(b))
+        })
+        .map(|(id, _)| id)
+}
+
+fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
+    let Some(ai) = MOB_AI.get() else {
+        return false;
+    };
+    match phase {
+        goal_phase::CAN_START | goal_phase::CONTINUE => state.owner.is_some(),
+        goal_phase::STOP => {
+            let _ = ai.set_target(world, mob, None);
+            false
+        }
+        goal_phase::TICK => {
+            if tick_count().is_multiple_of(1200) {
+                let mut next = state.clone();
+                if next.needs_interval()
+                    && let Some(mobs) = MOBS.get()
+                {
+                    let _ = mobs.set_state(mob, &next.encode());
+                }
+            }
+            if tick_count().is_multiple_of(50)
+                && state.hunger >= 70
+                && let Some(mobs) = MOBS.get()
+            {
+                let _ = mobs.heal(mob, 1.);
+            }
+            if state.aggression == Aggression::Passive {
+                if ai.target(mob).is_some() {
+                    let _ = ai.set_target(world, mob, None);
+                }
+                return false;
+            }
+            let existing = ai.target(mob).filter(|id| can_attack(state, world, *id));
+            if let Some(target) = existing {
+                let center = mob.view().map(|v| v.position);
+                let enemy = ENTITIES.get().and_then(|entities| {
+                    entities
+                        .with_entity(world, target, |e| e.view().map(|v| v.position))
+                        .flatten()
+                });
+                if center.zip(enemy).is_some_and(|(a, b)| near(a, b, 36.)) {
+                    return false;
+                }
+            }
+            // Mob goal selector already ticks each frame: avoid a 36^3 entity
+            // scan every tick across large armies; fast retaliation handled above.
+            if tick_count().is_multiple_of(20) {
+                let next = target_candidate(world, mob, state);
+                if next != ai.target(mob) {
+                    let _ = ai.set_target(world, mob, next);
+                }
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
+fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
+    let Some(ai) = MOB_AI.get() else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        ai.stop(mob);
+        return false;
+    }
+    let Some(owner) = state.owner else {
+        return false;
+    };
+    if state.order != Order::Follow && state.order != Order::Protect {
+        return false;
+    }
+    let Some(owner_pos) = owner_position(world, owner) else {
+        return false;
+    };
+    // Follow the owner directly; squad formation offsets are only useful
+    // for the separate protect order.
+    let target = if state.order == Order::Protect {
+        MOBS.get()
+            .and_then(|mobs| mobs.uuid(mob))
+            .map_or(owner_pos, |uuid| {
+                formation_position(owner_pos, uuid, state.group)
+            })
+    } else {
+        owner_pos
+    };
+    let Some(view) = mob.view() else {
+        return false;
+    };
+    match phase {
+        goal_phase::CAN_START => {
+            let threshold =
+                FOLLOW_START_SQUARED + if ai.target(mob).is_some() { 50.0 } else { 0.0 };
+            distance_squared(view.position, target) >= threshold
+        }
+        goal_phase::CONTINUE => {
+            distance_squared(view.position, target) > FOLLOW_STOP_SQUARED && ai.navigating(mob)
+        }
+        goal_phase::START => {
+            ai.look_at(mob, owner_pos);
+            let _ = ai.walk_to(mob, target, 1.05);
+            false
+        }
+        goal_phase::TICK => {
+            if tick_count().is_multiple_of(10) {
+                ai.look_at(mob, owner_pos);
+                let _ = ai.walk_to(mob, target, 1.05);
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
+fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
+    let Some(ai) = MOB_AI.get() else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        ai.stop(mob);
+        return false;
+    }
+    let Some(target) = ai.target(mob) else {
+        return false;
+    };
+    if !can_attack(state, world, target) {
+        return false;
+    }
+    let Some(pos) = mob.view().map(|v| v.position) else {
+        return false;
+    };
+    let enemy_pos = ENTITIES.get().and_then(|entities| {
+        entities
+            .with_entity(world, target, |e| e.view().map(|v| v.position))
+            .flatten()
+    });
+    let Some(enemy) = enemy_pos else {
+        return false;
+    };
+    let distance = pos
+        .iter()
+        .zip(enemy)
+        .map(|(a, b)| (a - b).powi(2))
+        .sum::<f64>()
+        .sqrt();
+    let ranged = state.is_ranged_weapon();
+    let attack_distance = if ranged {
+        state.class.profile().range
+    } else {
+        2.5
+    };
+    let has_line_of_sight = !ranged || line_of_sight(world, pos, enemy);
+    match phase {
+        goal_phase::CAN_START | goal_phase::CONTINUE => distance <= TARGET_RANGE * 2.,
+        goal_phase::TICK => {
+            ai.look_at(mob, enemy);
+            if ranged && distance <= attack_distance && distance > 2.5 && has_line_of_sight {
+                ai.stop(mob);
+                let last = LAST_ATTACK.get_or_init(|| Mutex::new(HashMap::new()));
+                let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
+                let now = tick_count();
+                if last
+                    .get(&mob.id())
+                    .is_none_or(|previous| now.saturating_sub(*previous) >= MAX_ATTACK_INTERVAL)
+                {
+                    last.insert(mob.id(), now);
+                    drop(last);
+                    let _ = ai.attack(world, mob, target, effective_ranged_damage(state));
+                }
+            } else if distance > attack_distance || !has_line_of_sight {
+                let _ = ai.walk_to(mob, enemy, if distance > 8. { 1.2 } else { 1.0 });
+            } else {
+                ai.stop(mob);
+                let last = LAST_ATTACK.get_or_init(|| Mutex::new(HashMap::new()));
+                let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
+                let now = tick_count();
+                if last
+                    .get(&mob.id())
+                    .is_none_or(|previous| now.saturating_sub(*previous) >= MAX_ATTACK_INTERVAL)
+                {
+                    last.insert(mob.id(), now);
+                    drop(last);
+                    let amount = effective_melee_damage(state);
+                    if ai.attack(world, mob, target, amount) {
+                        let killed = ENTITIES
+                            .get()
+                            .and_then(|entities| {
+                                entities.with_entity(world, target, |enemy| {
+                                    enemy.flags() & ENTITY_ALIVE == 0
+                                })
+                            })
+                            .unwrap_or(false);
+                        if killed && let Some(mobs) = MOBS.get() {
+                            let mut next = state.clone();
+                            next.reward_kill();
+                            let _ = mobs.set_state(mob, &next.encode());
+                        }
+                    }
+                }
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
+fn wander(phase: u32, mob: Entity<'_>, state: &Recruit) -> bool {
+    let Some(ai) = MOB_AI.get() else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        if let Some(memory) = WANDER_DEST.get() {
+            memory
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&mob.id());
+        }
+        ai.stop(mob);
+        return false;
+    }
+    if !matches!(
+        state.order,
+        Order::Wander | Order::Hold | Order::HoldHere | Order::Return
+    ) {
+        return false;
+    }
+    let Some(current) = mob.view().map(|view| view.position) else {
+        return false;
+    };
+    let home = state.anchor;
+    let leash = if state.order == Order::Wander {
+        PATROL_DISTANCE
+    } else {
+        HOLD_DISTANCE
+    };
+    match phase {
+        goal_phase::CAN_START => {
+            if !near(current, home, leash) || state.order == Order::Return {
+                return true;
+            }
+            if state.order != Order::Wander {
+                return false;
+            }
+            tick_count().is_multiple_of(120)
+        }
+        goal_phase::CONTINUE => !near(current, home, leash) || ai.navigating(mob),
+        goal_phase::TICK => {
+            if !near(current, home, leash) {
+                let _ = ai.walk_to(mob, home, 1.0);
+                return false;
+            }
+            if state.order == Order::Return
+                && let Some(mobs) = MOBS.get()
+            {
+                let mut next = state.clone();
+                next.order = Order::HoldHere;
+                let _ = mobs.set_state(mob, &next.encode());
+            }
+            if state.order != Order::Wander {
+                ai.stop(mob);
+                return false;
+            }
+            let target = {
+                let memory = WANDER_DEST.get_or_init(|| Mutex::new(HashMap::new()));
+                let mut memory = memory.lock().unwrap_or_else(PoisonError::into_inner);
+                *memory.entry(mob.id()).or_insert_with(|| {
+                    let seed = (mob.id() as i64 as u64)
+                        .wrapping_mul(0x9E3779B97F4A7C15)
+                        .wrapping_add(tick_count());
+                    let offset = |step: u32| ((seed.rotate_left(step) % 16) as i32 - 8) as f64;
+                    [home[0] + offset(17), home[1], home[2] + offset(33)]
+                })
+            };
+            let _ = ai.walk_to(mob, target, 0.8);
+            false
+        }
+        _ => false,
+    }
+}
+
+pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    let Some(state) = state(mob) else {
+        return false;
+    };
+    if tick_count().is_multiple_of(20) {
+        let _ = crate::units::sync_equipment_attributes(mob, &state);
+    }
+    match key {
+        GUARD_TARGET => guard(phase, world, mob, &state),
+        FIGHT => fight(phase, world, mob, &state),
+        FOLLOW => follow(phase, world, mob, &state),
+        WANDER => wander(phase, mob, &state),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn aggression_never_flags_passive_villagers_or_players_as_hostile() {
+        for benign in [
+            "minecraft:villager",
+            "minecraft:player",
+            "minecraft:wolf",
+            "minecraft:iron_golem",
+            "minecraft:allay",
+            "minecraft:piglin",
+        ] {
+            assert!(!hostile(benign), "{benign}");
+        }
+        for hostile_name in [
+            "minecraft:zombie",
+            "minecraft:pillager",
+            "minecraft:warden",
+            "minecraft:creeper",
+            "minecraft:shulker",
+        ] {
+            assert!(hostile(hostile_name), "{hostile_name}");
+        }
+    }
+
+    #[test]
+    fn goal_ranges_remain_finite_and_do_not_leak_across_dimensions() {
+        assert!(near([0., 64., 0.], [4., 64., 0.], 4.));
+        assert!(!near([0., 64., 0.], [4.1, 64., 0.], 4.));
+        assert!(!near([0., 64., 0.], [0., 100., 0.], 32.));
+        assert_eq!(
+            distance_squared([0., 64., 0.], [3., 64., 0.]),
+            FOLLOW_START_SQUARED
+        );
+        assert!(distance_squared([0., 64., 0.], [2.5, 64., 0.]) < FOLLOW_STOP_SQUARED);
+    }
+
+    #[test]
+    fn stock_carrier_fallback_weapon_damage_is_positive_and_tied_to_morale() {
+        for class in crate::model::CLASSES {
+            let mut soldier = Recruit::new(class, [0.0, 64.0, 0.0]);
+            let normal = effective_melee_damage(&soldier);
+            assert!(normal > 0.0 && normal.is_finite());
+            soldier.morale = 10;
+            assert!(effective_melee_damage(&soldier) < normal);
+            soldier.level = 20;
+            assert!(effective_melee_damage(&soldier) > 0.0);
+        }
+    }
+
+    #[test]
+    fn squad_formation_offsets_are_stable_and_within_a_fixed_ring() {
+        let home = [123.5, 72.0, -560.5];
+        for id in 0..255u8 {
+            let mut uuid = [0u8; 16];
+            uuid[0] = id;
+            uuid[14] = id.wrapping_mul(13);
+            let target = formation_position(home, uuid, Some([7; 16]));
+            assert_eq!(target, formation_position(home, uuid, Some([7; 16])));
+            assert!(near(home, target, 9.));
+            assert_eq!(target[1], home[1]);
+        }
+    }
+}
