@@ -8,7 +8,7 @@ use tauri::State;
 
 use crate::{devices::Tunnels, store::Store};
 
-const BACKUP_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+pub const BACKUP_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
 static HTTP: LazyLock<reqwest::Client> = LazyLock::new(|| {
     reqwest::Client::builder()
@@ -87,6 +87,9 @@ pub async fn agent(
                 .is_some_and(|name| !name.contains('/'))
             {
                 request.timeout(Duration::from_secs(300))
+            } else if path.contains("/mods/") {
+                // The agent backs the server up before removing a mod.
+                request.timeout(BACKUP_TIMEOUT)
             } else {
                 request
             }

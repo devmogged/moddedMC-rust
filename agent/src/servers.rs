@@ -1028,6 +1028,7 @@ pub async fn deploy(
     };
     // Keep the operation guard through publication even if the client disconnects.
     let result = tokio::spawn(async move {
+        crate::backups::before_change(&app, &name).await?;
         app.servers
             .deploy(&name, &build, exe, format!("{pack} {version}"))
             .await
