@@ -35,11 +35,12 @@ fn menu_pos(ctx: &[u8]) -> Option<moddedmc_api::Pos> {
 pub(crate) fn menu_valid(v: Validity<'_>) -> bool {
     menu_pos(v.context).is_some_and(|pos| {
         let p = v.player.position();
-        (p.x - f64::from(pos.x) - 0.5).powi(2)
+        let distance = (p.x - f64::from(pos.x) - 0.5).powi(2)
             + (p.y - f64::from(pos.y) - 0.5).powi(2)
-            + (p.z - f64::from(pos.z) - 0.5).powi(2) <= 64.
-            && v.world.dimension_id() == Some(v.player.dimension())
-            && v.world.entity_snapshot(pos).is_some_and(|s| is_toolbox(s.state) && s.incarnation == v.inventory)
+            + (p.z - f64::from(pos.z) - 0.5).powi(2);
+        let dimension = v.world.dimension_id() == Some(v.player.dimension());
+        let identity = v.world.entity_snapshot(pos).is_some_and(|s| is_toolbox(s.state) && s.incarnation == v.inventory);
+        distance <= 64. && dimension && identity
     })
 }
 
@@ -83,7 +84,9 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         world, access: &ACCESS, controls: &[], context: &context,
     }, || {
         let latest = world.entity_snapshot(pos)?;
-        if latest.incarnation != before.incarnation || latest.nbt != before.nbt { return None; }
+        // NBT compounds have no defined field order. Compare identity and load
+        // the latest inventory under the managed view's initialization lock.
+        if latest.incarnation != before.incarnation || !is_toolbox(latest.state) { return None; }
         let tag = fastnbt::from_bytes(&latest.nbt).ok()?;
         let inv = Inventory::load(&tag)?;
         inv.menu_bytes()
