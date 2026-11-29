@@ -157,3 +157,16 @@ The bot verified actual moved-block removal, graceful restart ownership and
 restoration; the redstone fixture used an axial body. This does not prove
 full-package coexistence, negative-angle nonaxial rotation, client settings
 and visuals, or cross-chunk crash atomicity.
+
+Digital adapter checkpoint: one released state brings the total to 338/400.
+Registered the block, item, block entity, pickaxe tag and original loot table.
+The release's crafting recipe requires ComputerCraft; it is not loaded in the
+current pack. Display Link source and ComputerCraft peripheral integration
+remain pending. On d5ddbada, all 49 Additions tests and strict Clippy passed.
+The fresh development package (SHA-256
+85201ae26c25e06eedf570c5dc6dd3a15e9defcac79b7482287f3c0acdef944e)
+passed registration, item grant, block identity, mining tag, exact loot and
+restart on the reduced Create diagnostic (SHA-256
+52fcf0b4b9343171f355777c5562da5d64516dc2ae7bc4c0931b4d1905691c4f).
+Log: run/additions-digital-diagnostic-v1/scenario.log, shared server tree
+fe0f15903b14, port 25610. Full-pack acceptance remains blocked by #170.

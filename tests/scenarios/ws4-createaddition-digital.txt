@@ -1,0 +1,34 @@
+# Released digital adapter: no ComputerCraft installed.
+mods target\mods\create.mmc target\mods\createaddition.mmc
+start
+expect registered content block createaddition:digital_adapter
+expect Loaded built-in datapack 'mod/createaddition':
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd tp tester 2319.5 101 2317.5
+await-cmd 30 Test passed && execute if loaded 2316 99 2316 if loaded 2324 104 2324
+cmd fill 2316 99 2316 2324 99 2324 minecraft:stone
+cmd fill 2316 100 2316 2324 104 2324 minecraft:air
+cmd give tester createaddition:digital_adapter 1
+wait 0.5
+expect Gave 1 .*Digital Adapter
+cmd setblock 2320 100 2320 createaddition:digital_adapter
+wait 1
+cmd execute if block 2320 100 2320 createaddition:digital_adapter
+expect Test passed
+cmd execute if block 2320 100 2320 #minecraft:mineable/pickaxe
+expect Test passed
+cmd loot spawn 2322 101 2320 mine 2320 100 2320
+wait 0.5
+expect Dropped 1 .*Digital Adapter
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd execute if block 2320 100 2320 createaddition:digital_adapter
+expect Test passed
+reject (?i)panicked|trapped|ERROR
+stop

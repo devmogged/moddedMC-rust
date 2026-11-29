@@ -323,6 +323,12 @@ sound, animations and collisions. Redstone-driven axial assembly/placement and
 manual assembly/restart/placement passed on the reduced-registration diagnostic;
 client checks and full-package acceptance remain pending.
 
+Digital adapter: give and place the block, compare the released model and item
+icon, and break it with a pickaxe. Restart with an adapter placed. The bot
+verified registration, block identity, mining tag, loot and restart using the
+reduced Create diagnostic. Display Link and optional ComputerCraft interactions
+remain pending.
+
 ## Create Enchantment Industry 2.5.4 (issue #69; pending)
 
 - With the exact release assets loaded, place a mechanical grindstone on each axis. Apply a second grindstone to an empty Create Item Drain from each horizontal direction. Expect the released drain model facing opposite the player, one grindstone consumed in survival, and the shaft connection only on its facing side. Power it, restart, and check the model and orientation again. Break the drain with a pickaxe and check that it drops the grindstone and Item Drain. The bot verifies conversion, consumption and kinetic persistence; rendering, loot and processing interactions need further checks.
