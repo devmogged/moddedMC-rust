@@ -1,0 +1,54 @@
+# Fabric 2.5.4: ordinary and super nuggets each grant three XP; sneak uses one.
+mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+start
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd tp tester 1027.5 101 1024.5 0 0
+wait 5
+cmd fill 1020 100 1018 1032 108 1031 minecraft:air
+cmd fill 1020 99 1018 1032 99 1031 minecraft:stone
+cmd gamemode survival tester
+cmd experience set tester 0 levels
+cmd experience set tester 0 points
+cmd item replace entity tester hotbar.0 with create:experience_nugget 2
+bot hotbar 0
+wait 1
+bot use-item main
+wait 5
+cmd experience query tester points
+wait 1
+expect tester has 6 experience points
+cmd item replace entity tester hotbar.0 with create_enchantment_industry:super_experience_nugget 2
+wait 1
+bot hotbar 1
+wait 0.5
+bot hotbar 0
+wait 0.5
+bot input sneak
+wait 1
+bot use-item main
+wait 5
+bot input none
+cmd clear tester create_enchantment_industry:super_experience_nugget 0
+wait 1
+expect Found 1 matching item
+cmd experience query tester levels
+cmd experience query tester points
+wait 1
+expect-all tester has 1 experience levels && tester has 2 experience points
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd clear tester create_enchantment_industry:super_experience_nugget 0
+wait 1
+expect Found 1 matching item
+cmd experience query tester levels
+cmd experience query tester points
+wait 1
+expect-all tester has 1 experience levels && tester has 2 experience points
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
