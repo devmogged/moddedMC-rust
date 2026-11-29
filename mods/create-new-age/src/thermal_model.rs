@@ -32,6 +32,32 @@ pub fn corium_heat(molten: bool, roll: f32) -> f32 {
     roll * if molten { 3000. } else { 100. }
 }
 
+/// Active rod destruction always leaves corium, even with explosions disabled.
+/// The optional blast must run before corium placement, using TNT interaction.
+#[derive(Debug, PartialEq)]
+pub struct RodMeltdown {
+    pub blast: Option<(f32, bool)>,
+}
+
+pub fn rod_meltdown(
+    active: bool,
+    overheated: bool,
+    settings: &crate::config::Settings,
+) -> Option<RodMeltdown> {
+    if !active {
+        return None;
+    }
+    let multiplier = if overheated {
+        settings.overheat_explosion as f32
+    } else {
+        1.
+    };
+    let radius = settings.explosion_scale as f32 * multiplier;
+    Some(RodMeltdown {
+        blast: (radius > 0.).then_some((radius, settings.explosion_fire && multiplier > 0.)),
+    })
+}
+
 /// Solar adds heat only after neighbor averaging and the overheat check.
 pub fn solar_generation(heat: f32, sky: u8, dark: u8, advanced: bool, multiplier: f64) -> f32 {
     let strength = if advanced { 60. } else { 20. };
@@ -61,6 +87,35 @@ pub fn pump_transfer(heat: f32, receiver: Option<(f32, f32)>) -> (f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn active_rod_meltdown_respects_explosion_configuration() {
+        let mut settings = crate::config::DEFAULT;
+        assert_eq!(rod_meltdown(false, false, &settings), None);
+        assert_eq!(
+            rod_meltdown(true, false, &settings),
+            Some(RodMeltdown {
+                blast: Some((2., true))
+            })
+        );
+        assert_eq!(
+            rod_meltdown(true, true, &settings),
+            Some(RodMeltdown {
+                blast: Some((1.8, true))
+            })
+        );
+        settings.overheat_explosion = 0.;
+        assert_eq!(
+            rod_meltdown(true, true, &settings),
+            Some(RodMeltdown { blast: None })
+        );
+        settings.explosion_fire = false;
+        assert_eq!(
+            rod_meltdown(true, false, &settings),
+            Some(RodMeltdown {
+                blast: Some((2., false))
+            })
+        );
+    }
     #[test]
     fn released_corium_order_and_thresholds() {
         assert_eq!(corium_heat(true, 0.5), 1500.);
