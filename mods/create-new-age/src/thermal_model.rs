@@ -171,6 +171,11 @@ impl PumpState {
         Self::new((index / 64) as u8, (index % 64) as u8)
     }
 
+    /// The released pump inherits unrestricted visual connectivity.
+    pub fn connects(self, from: u8) -> bool {
+        from < 6
+    }
+
     pub fn accepts(self, from: u8) -> bool {
         from < 6 && from != (self.facing ^ 1)
     }
@@ -195,6 +200,11 @@ mod tests {
         for index in 0..384 {
             let state = PumpState::from_index(index).unwrap();
             assert_eq!(state.index(), index);
+            for from in 0..6 {
+                assert!(state.connects(from));
+                assert_eq!(state.accepts(from), from != (state.facing ^ 1));
+            }
+            assert!(!state.connects(6));
             assert!(selectors.insert(state.selector()));
             assert!(models.insert(state.model()));
             let resource = format!(
