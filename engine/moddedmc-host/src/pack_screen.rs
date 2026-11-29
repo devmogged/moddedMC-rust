@@ -36,11 +36,14 @@ struct Definition {
     actions: HashMap<String, bool>,
     #[serde(default)]
     free_text_actions: HashSet<String>,
+    #[serde(default)]
+    close_action: Option<String>,
 }
 struct Session {
     token: String,
     actions: HashMap<String, bool>,
     free_text_actions: HashSet<String>,
+    close_action: Option<String>,
 }
 #[derive(Deserialize)]
 struct Click {
@@ -48,6 +51,10 @@ struct Click {
     action: String,
     #[serde(default)]
     text: String,
+}
+#[derive(Deserialize)]
+struct Close {
+    token: String,
 }
 fn valid_id(id: &str) -> bool {
     id.len() <= 160
@@ -83,7 +90,14 @@ pub fn show(player: &Player, json: &str) -> bool {
         || !definition.state.is_object()
         || definition.actions.len() > 512
         || definition.actions.keys().any(|action| !valid_id(action))
-        || definition.free_text_actions.iter().any(|action| definition.actions.get(action) != Some(&true))
+        || definition
+            .close_action
+            .as_ref()
+            .is_some_and(|action| !valid_id(action))
+        || definition
+            .free_text_actions
+            .iter()
+            .any(|action| definition.actions.get(action) != Some(&true))
     {
         return false;
     }
@@ -116,6 +130,7 @@ pub fn show(player: &Player, json: &str) -> bool {
             token,
             actions: definition.actions,
             free_text_actions: definition.free_text_actions,
+            close_action: definition.close_action,
         },
     );
     let mut packet = vec![VERSION, 1];
@@ -135,7 +150,8 @@ fn resolve(session: &Session, click: &Click) -> Option<String> {
     let input = *session.actions.get(&click.action)?;
     if input {
         if session.free_text_actions.contains(&click.action) {
-            if click.text.is_empty() || click.text.encode_utf16().count() > 128
+            if click.text.is_empty()
+                || click.text.encode_utf16().count() > 128
                 || click.text.chars().any(char::is_control)
             {
                 return None;
@@ -158,6 +174,15 @@ fn resolve(session: &Session, click: &Click) -> Option<String> {
     } else {
         None
     }
+}
+fn close_session(sessions: &mut HashMap<i32, Session>, id: i32, token: &str) -> Option<String> {
+    if sessions
+        .get(&id)
+        .is_none_or(|session| session.token != token)
+    {
+        return None;
+    }
+    sessions.remove(&id)?.close_action
 }
 pub fn attach(server: &Server) {
     server
@@ -191,6 +216,19 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
                 return;
             }
             let bytes = event.data.as_ref();
+            if bytes.len() <= 1024 && bytes.starts_with(&[VERSION, 3]) {
+                let Ok(close) = serde_json::from_slice::<Close>(&bytes[2..]) else {
+                    return;
+                };
+                let action = close_session(&mut lock(&OPEN), id, &close.token);
+                if let Some(action) = action {
+                    let mods: Vec<_> = lock(&HOST.mods).iter().map(|m| m.module).collect();
+                    for module in mods {
+                        module.menu_click(&event.player, &action);
+                    }
+                }
+                return;
+            }
             if bytes.len() > 1024 || !bytes.starts_with(&[VERSION, 2]) {
                 return;
             }
@@ -241,6 +279,7 @@ mod tests {
                 ("example:refresh".into(), false),
             ]),
             free_text_actions: HashSet::new(),
+            close_action: None,
         };
         let mut click = Click {
             token: "2".into(),
@@ -256,7 +295,10 @@ mod tests {
         let mut session = session;
         session.free_text_actions.insert("example:add".into());
         click.text = "龙 / Ivy".into();
-        assert_eq!(resolve(&session, &click).as_deref(), Some("example:add/龙 / Ivy"));
+        assert_eq!(
+            resolve(&session, &click).as_deref(),
+            Some("example:add/龙 / Ivy")
+        );
         click.text = "a\n".into();
         assert!(resolve(&session, &click).is_none());
         click.text = "a".repeat(129);
@@ -270,5 +312,24 @@ mod tests {
         );
         click.token = "1".into();
         assert!(resolve(&session, &click).is_none());
+    }
+    #[test]
+    fn close_only_consumes_matching_current_token_once() {
+        let mut sessions = HashMap::from([(
+            7,
+            Session {
+                token: "2".into(),
+                actions: HashMap::new(),
+                free_text_actions: HashSet::new(),
+                close_action: Some("example:closed/2".into()),
+            },
+        )]);
+        assert!(close_session(&mut sessions, 7, "1").is_none());
+        assert!(close_session(&mut sessions, 8, "2").is_none());
+        assert_eq!(
+            close_session(&mut sessions, 7, "2").as_deref(),
+            Some("example:closed/2")
+        );
+        assert!(close_session(&mut sessions, 7, "2").is_none());
     }
 }

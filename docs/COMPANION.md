@@ -119,7 +119,8 @@ vanilla rendering. The Saint's Dragons pack stages the released swarm bar.
 
 The optional play channel `moddedmc:pack_screen` uses a two-byte version/opcode
 prefix: `[1,0]` advertises support; `[1,1]` opens a screen with UTF-8 JSON
-`{id,state,token,replyTo}`; `[1,2]` submits `{token,action,text}`.
+`{id,state,token,replyTo}`; `[1,2]` submits `{token,action,text}`;
+`[1,3]` dismisses the current screen with `{token}`.
 The host accepts at most 256 KiB of open state and 1 KiB per click. A click
 must match the connection's current one-use token and server-provided action
 allowlist; text is restricted to 64 slash-free ASCII characters unless the
@@ -130,6 +131,10 @@ The mod uses the existing menu callback ABI: a reserved
 `moddedmc:pack_screen` button carries JSON `{id,state,actions}` in its
 tooltip, where action IDs map to booleans indicating whether text is accepted.
 An optional `free_text_actions` array names existing text-enabled actions.
+An optional `close_action` names a server-selected menu callback for dismissal.
+A close consumes only the current token and invokes that action once, without
+client-supplied action or text. A reply arriving after dismissal is itself
+dismissed so the mod does not retain a session for an invisible screen.
 The host removes this marker from fallback dialogs. Validated text is appended
 to the action ID after a slash; the receiving mod must still check ownership,
 input semantics, and live state. No ABI fields or inventory slots are added.
