@@ -200,6 +200,8 @@ struct CoolerEntry {
     cooler: Cooler,
     goggles: bool,
     train_hat: bool,
+    /// The last NBT save failed, so it is retried on the next tick.
+    unsaved: bool,
 }
 
 #[derive(Default, Clone, Copy, Deserialize, Serialize)]
@@ -258,16 +260,15 @@ impl CoolerEntry {
             cooler: saved.restore(heat),
             goggles: saved.goggles,
             train_hat: saved.train_hat,
+            unsaved: false,
         }
     }
 
-    fn save(self, world: World<'_>, pos: Pos) {
+    fn save(&mut self, world: World<'_>, pos: Pos) {
         let mut saved = CoolerSaved::from_cooler(self.cooler);
         saved.goggles = self.goggles;
         saved.train_hat = self.train_hat;
-        if let Ok(bytes) = fastnbt::to_bytes(&saved) {
-            world.set_entity(pos, &bytes);
-        }
+        self.unsaved = !fastnbt::to_bytes(&saved).is_ok_and(|bytes| world.set_entity(pos, &bytes));
     }
 
     fn update_state(&mut self, world: World<'_>, pos: Pos) {
@@ -305,10 +306,11 @@ fn tick(world: World<'_>, _time: u64, events: &[ContentEvent]) {
     for (&pos, entry) in coolers.iter_mut() {
         let before = entry.cooler;
         entry.cooler.tick();
-        if before != entry.cooler {
+        // A failed save or block write is retried every tick until it lands.
+        if before != entry.cooler || entry.unsaved {
             entry.save(world, pos);
-            entry.update_state(world, pos);
         }
+        entry.update_state(world, pos);
     }
 }
 

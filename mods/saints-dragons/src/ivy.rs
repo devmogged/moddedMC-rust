@@ -1145,6 +1145,68 @@ pub fn click(player: &Player<'_>, action: &str) -> bool {
 const TRADES_ROLLED: &str = "saintsdragons:ivy_trades_rolled";
 
 pub const COMBAT: u64 = 170;
+/// DialogueTalkGoal and TradingStillGoal: stand still while a dialogue or trade is open.
+pub const TALK: u64 = 171;
+
+/// DialogueTalkGoal (MOVE and LOOK, priority 0) and TradingStillGoal: no target, then stop and
+/// face the speaker; a speaker who walks out of range ends the conversation.
+pub fn talk_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
+    let (Some(ai), Some(mobs), Some(entities)) = (MOB_AI.get(), MOBS.get(), ENTITIES.get()) else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        ai.stop(ivy);
+        return false;
+    }
+    if !matches!(
+        phase,
+        goal_phase::CAN_START | goal_phase::CONTINUE | goal_phase::TICK
+    ) || ai.target(ivy).is_some()
+        || downed_state(ivy).active()
+    {
+        return false;
+    }
+    let (Some(uuid), Some(view)) = (mobs.uuid(ivy), ivy.view()) else {
+        return false;
+    };
+    let now = moddedmc_api::tick_count();
+    let speaker = {
+        let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
+        let owner = sessions
+            .iter()
+            .find(|(_, session)| session.ivy == uuid && session.expires > now)
+            .map(|(owner, _)| *owner);
+        let at = owner.and_then(|owner| {
+            let id = mobs.by_uuid(world, &owner)?;
+            entities
+                .with_entity(world, id, |player| player.view().map(|v| v.position))
+                .flatten()
+        });
+        if let Some(owner) = owner
+            && at.is_none_or(|at| {
+                flight::length_squared(flight::offset(at, view.position)) > RADIUS * RADIUS
+            })
+        {
+            sessions.remove(&owner);
+        }
+        at
+    };
+    let trading = TRADE_RESUMES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .values()
+        .any(|session| session.ivy == uuid);
+    if speaker.is_none() && !trading {
+        return false;
+    }
+    if phase == goal_phase::TICK {
+        ai.stop(ivy);
+        if let Some(at) = speaker {
+            ai.look_at(ivy, [at[0], at[1] + 1.62, at[2]]);
+        }
+    }
+    true
+}
 
 const DOWNED: &str = "saintsdragons:ivy_downed";
 

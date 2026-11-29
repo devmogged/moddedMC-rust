@@ -1,0 +1,68 @@
+package dev.moddedmc.companion.mixin;
+
+import dev.moddedmc.companion.Companion;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+/** A partial block on a full-cube carrier must not cull, shade or block like that cube. */
+@Mixin(BlockBehaviour.BlockStateBase.class)
+abstract class CarrierShapeMixin {
+    @Inject(method = {"getCollisionShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;"
+            + "Lnet/minecraft/world/phys/shapes/CollisionContext;)Lnet/minecraft/world/phys/shapes/VoxelShape;",
+            "getShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;"
+            + "Lnet/minecraft/world/phys/shapes/CollisionContext;)Lnet/minecraft/world/phys/shapes/VoxelShape;",
+            "getVisualShape"},
+            at = @At("HEAD"), cancellable = true)
+    private void moddedmc$contextShape(BlockGetter level, BlockPos pos, CollisionContext context,
+            CallbackInfoReturnable<VoxelShape> result) {
+        var shape = Companion.carrierShape((BlockState)(Object)this);
+        if (shape != null) result.setReturnValue(shape);
+    }
+
+    @Inject(method = {
+            "getCollisionShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)"
+                    + "Lnet/minecraft/world/phys/shapes/VoxelShape;",
+            "getShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)"
+                    + "Lnet/minecraft/world/phys/shapes/VoxelShape;",
+            "getBlockSupportShape", "getInteractionShape"},
+            at = @At("HEAD"), cancellable = true)
+    private void moddedmc$shape(BlockGetter level, BlockPos pos, CallbackInfoReturnable<VoxelShape> result) {
+        var shape = Companion.carrierShape((BlockState)(Object)this);
+        if (shape != null) result.setReturnValue(shape);
+    }
+
+    @Inject(method = {"getFaceOcclusionShape", "getOcclusionShape"}, at = @At("HEAD"), cancellable = true)
+    private void moddedmc$occlusion(CallbackInfoReturnable<VoxelShape> result) {
+        if (Companion.carrierShape((BlockState)(Object)this) != null) result.setReturnValue(Shapes.empty());
+    }
+
+    @Inject(method = {"isSolidRender", "canOcclude", "isCollisionShapeFullBlock"}, at = @At("HEAD"), cancellable = true)
+    private void moddedmc$notSolid(CallbackInfoReturnable<Boolean> result) {
+        if (Companion.carrierShape((BlockState)(Object)this) != null) result.setReturnValue(false);
+    }
+
+    @Inject(method = "propagatesSkylightDown", at = @At("HEAD"), cancellable = true)
+    private void moddedmc$skylight(CallbackInfoReturnable<Boolean> result) {
+        if (Companion.carrierShape((BlockState)(Object)this) != null) result.setReturnValue(true);
+    }
+
+    @Inject(method = "getLightDampening", at = @At("HEAD"), cancellable = true)
+    private void moddedmc$light(CallbackInfoReturnable<Integer> result) {
+        if (Companion.carrierShape((BlockState)(Object)this) != null) result.setReturnValue(0);
+    }
+
+    @Inject(method = "getShadeBrightness", at = @At("HEAD"), cancellable = true)
+    private void moddedmc$shade(BlockGetter level, BlockPos pos, CallbackInfoReturnable<Float> result) {
+        if (Companion.carrierShape((BlockState)(Object)this) != null) result.setReturnValue(1.0F);
+    }
+}

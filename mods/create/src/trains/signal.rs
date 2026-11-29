@@ -8,7 +8,6 @@ use super::{
     sections::{self, Cut, Sections},
     station,
     targeting::{self, Selection, TargetUse, coords, pos, state_at},
-    travelling_point::select_edge,
 };
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
@@ -142,7 +141,7 @@ fn same_track(a: &Selection, b: &Selection) -> bool {
 
 pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>, content: Content) -> UseResult {
     match targeting::use_target(context, content, |world, selection| {
-        !station::claimed(world, selection)
+        !station::claimed(world, selection) && !super::observer::claimed(world, content, selection)
     }) {
         TargetUse::Handled(result) => result,
         TargetUse::Place(selection, clicked) => {
@@ -171,7 +170,7 @@ fn place(
     ) else {
         return UseResult::Fail;
     };
-    if station::claimed(world, &selection) {
+    if station::claimed(world, &selection) || super::observer::claimed(world, content, &selection) {
         return UseResult::Fail;
     }
     let Some((shape, _)) = state_at(world, pos(selection.target))
@@ -251,37 +250,10 @@ struct GraphSignals<'a> {
 impl GraphSignals<'_> {
     fn update_train(&mut self, train: &Train) -> bool {
         let mut groups = HashSet::new();
-        let mut previous: Option<(&TrackEdge, f64)> = None;
-        for point in train.carriages.iter().rev().flat_map(|carriage| {
-            carriage
-                .wheels
-                .iter()
-                .rev()
-                .flat_map(|pair| pair.iter().rev())
+        if !train.visit_track_spans(self.graph, |edge, start, end| {
+            self.sections.occupy(edge, start, end, &mut groups);
         }) {
-            let Some(edge) = point.edge(self.graph) else {
-                return false;
-            };
-            let offset = point.offset();
-            self.sections.occupy(edge, offset, offset, &mut groups);
-            if let Some((mut prior, mut start)) = previous {
-                let mut visited = HashSet::new();
-                while (!std::ptr::eq(prior, edge) || offset < start)
-                    && visited.insert((&prior.from, &prior.to))
-                {
-                    self.sections
-                        .occupy(prior, start, prior.length(), &mut groups);
-                    let Some(next) = select_edge(self.graph, prior, true, 0.0, Some(edge)) else {
-                        break;
-                    };
-                    prior = next;
-                    start = 0.0;
-                }
-                if std::ptr::eq(prior, edge) && offset >= start {
-                    self.sections.occupy(edge, start, offset, &mut groups);
-                }
-            }
-            previous = Some((edge, offset));
+            return false;
         }
         let previous: HashSet<_> = self
             .occupied

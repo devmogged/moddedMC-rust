@@ -302,6 +302,26 @@ Pending until the combined server can start: compare released models/orientation
 - Close an open door by hand without changing the station setting. Expect it to stay closed across restart. Drive away and stop at another station set to All. Expect the doors to open on arrival.
 - Use an Elevator Contact to set its floor to None. Call the elevator to that floor and expect its doors to stay closed. Call it to a floor set to All with a stock door next to the doorway. Expect both the mounted door and the landing door to open when the elevator arrives. Restart and check that both floor settings persist. [Issue #66](https://github.com/devmogged/moddedMC-rust/issues/66)
 
+## Create Train Observer
+
+- Use a Train Observer item on a straight track and place it on a neighboring solid block. Expect the track marker to sit on the selected rail. Repeat on a slope and check that it follows the grade. Park a train across the selected point and expect the observer to change to its powered model and light an adjacent Redstone Lamp.
+- On `571656ff` or later, aim at the middle of a curve with an Observer and right-click, then place it nearby. Expect its marker to follow the selected position and direction on the curve. Put a solid block between your eyes and the rails and expect it to block selection. Restart and drive through the curve. Expect the observer to power only as the train passes. [Curve scenario](../tests/scenarios/create-train-observer-curve.txt)
+- Try to bind a second Observer, Train Station or Train Signal to the same point. Expect the selection to be refused. Restart and repeat. Break the original observer, then expect the Train Signal to attach at that point.
+- Carry iron ingots in a mounted chest. Put a Gold Ingot on the top filter slot and expect the lamp to go out. Replace the sample with an Iron Ingot and expect the lamp to light. Restart with the train docked and expect the sample and signal to return.
+- Drive clear of the selected rail. Expect the lamp to go out after a short pulse tail. Break the observer and expect the rail marker and filter preview to disappear. [Scenario](../tests/scenarios/create-train-observer.txt)
+
+## Create mounted Fluid Tanks
+
+- On `6f122a03` or later, fill a two-block-tall Fluid Tank with one Water Bucket, glue one tank block to a train and assemble. Expect both blocks to leave the platform and the tank shell to travel with the train.
+- Park on the watched rail. Select a Potion of Healing on the Observer and expect its lamp to go dark. Select a Water Bottle and expect the lamp to light. Restart with the train docked, then disassemble at that station. Expect the tank to stay connected and give back exactly one bucket of water.
+- Rotate a 2?2 tank a quarter-turn on an upward Mechanical Bearing and stop it. Expect its windows to face the new outer corners and the capacity and fluid amount to stay the same. Tip a two-block column sideways on a horizontal bearing and expect two separate tanks with the same combined fluid amount. [Bearing scenario](../tests/scenarios/create-bearing-mounted-tank.txt)
+
+## Create mounted double chests
+
+- Put different items in the two halves of a double chest, glue one half to a train and assemble. Drive to another station, restart, then disassemble. Open the restored double chest and expect a 54-slot inventory with both items in their original halves.
+- Use a Train Observer to watch the destination track. Filter for the item from the half without glue and expect the Observer to power while the train sits over its watched rail. [Train scenario](../tests/scenarios/create-train-double-chest.txt)
+- Rotate a double chest horizontally with a bearing and expect it to land as a double chest facing the new direction. Tip a trapped double chest so one half lands above the other and expect two single chests with their original contents. [Bearing scenario](../tests/scenarios/create-bearing-double-chest.txt)
+
 ## Create Crafts & Additions 1.7.2 (issue #67)
 
 Pending real-client acceptance with the companion and exact release assets: compare motor and alternator shaft direction, scroll control and powered animations; rolling mill item insertion/output and moving rollers; all connector orientations, relay modes, wire sag/preview and survival spool refunds; accumulator seams, capacity and comparator; electric pump placement, waterlogging and rotating partials; Tesla light, discharge and charging. Repeat after restart and on moving contraptions where supported. The diagnostic server scenarios validate stationary gameplay only; they do not verify rendering. Full production startup remains blocked by stock-client carrier exhaustion.
@@ -323,6 +343,12 @@ sound, animations and collisions. Redstone-driven axial assembly/placement and
 manual assembly/restart/placement passed on the reduced-registration diagnostic;
 client checks and full-package acceptance remain pending.
 
+Digital adapter: give and place the block, compare the released model and item
+icon, and break it with a pickaxe. Restart with an adapter placed. The bot
+verified registration, block identity, mining tag, loot and restart using the
+reduced Create diagnostic. Display Link and optional ComputerCraft interactions
+remain pending.
+
 ## Create Enchantment Industry 2.5.4 (issue #69; pending)
 
 - With the exact release assets loaded, place a mechanical grindstone on each axis. Apply a second grindstone to an empty Create Item Drain from each horizontal direction. Expect the released drain model facing opposite the player, one grindstone consumed in survival, and the shaft connection only on its facing side. Power it, restart, and check the model and orientation again. Break the drain with a pickaxe and check that it drops the grindstone and Item Drain. The bot verifies conversion, consumption and kinetic persistence; rendering, loot and processing interactions need further checks.
@@ -336,3 +362,7 @@ client checks and full-package acceptance remain pending.
 - Pending manual Java 26.3 client check: as an operator, select a center, radius and circle shape, start a task and check the chat progress, pause, restart the server, continue and cancel. Repeat in a datapack-defined dimension, and check that a non-operator cannot administer tasks. Chunky has no custom client assets. The native console scenario verifies dimension generation, a placed-feature marker, saved-prefix resume and both cancellation paths; it does not verify client chat or permission behavior.
 
 - CEI automated drain polishing: bot verified full XP tank, counter-rotation, saved input/output across two restarts and exactly one free-air output. Real-client processing animation, sound, item rendering and advancement still require checking.
+
+## Carrier overflow (issue #170; pending)
+
+- Load Create and New Age together and place late-registered New Age blocks (carbon brushes, generator coil, energiser, magnets) in every facing. Expect the right model, rotation and selection box, and the block hidden by no stray jukebox or dispenser model. Push one with a contraption and check it still renders while moving.

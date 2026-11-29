@@ -163,13 +163,39 @@ pub fn require_health() -> Result<MobHealth, InterfaceUnavailable> {
 
 impl MobHealth {
     pub fn require_attributes(self) -> Result<(), InterfaceUnavailable> {
-        if self.0.size < size_of::<abi::MobHealthV1>() {
+        if self
+            .0
+            .upto(std::mem::offset_of!(abi::MobHealthV1, set_attribute_base))
+            .is_none()
+        {
             return Err(InterfaceUnavailable {
                 name: "moddedmc:mob_health.set_attribute_base",
                 version: 1,
             });
         }
         Ok(())
+    }
+
+    pub fn require_death_animation(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::MobHealthV1,
+                set_death_animation_ticks
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_health.set_death_animation_ticks",
+                version: 1,
+            })
+    }
+
+    /// Delay removal of a dying mob until its released death animation ends.
+    pub fn set_death_animation_ticks(self, mob: Entity<'_>, ticks: u8) -> bool {
+        self.require_death_animation().is_ok()
+            // SAFETY: the appended field exists and the entity is borrowed for this call.
+            && unsafe {
+                ((&raw const (*self.0.ptr).set_death_animation_ticks).read())(mob.raw(), ticks)
+            }
     }
 
     pub fn set_attribute(self, mob: Entity<'_>, name: &str, value: f64) -> bool {
@@ -282,6 +308,18 @@ unsafe extern "C" fn projectile_impact(
 #[cfg(test)]
 mod combat_history_tests {
     use super::*;
+
+    #[test]
+    fn mob_health_preserves_previous_prefixes() {
+        for size in [16, 24, 32] {
+            let health = MobHealth(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert_eq!(health.require_attributes().is_ok(), size >= 24);
+            assert_eq!(health.require_death_animation().is_ok(), size >= 32);
+        }
+    }
 
     #[test]
     fn controlled_projectiles_require_complete_prefix() {
@@ -820,15 +858,23 @@ impl Mobs {
                 Entity::borrowed(raw).is_some_and(filter)
             })
         }
-        let api = self.0.upto(std::mem::offset_of!(abi::MobsV1, step_controlled_projectile_hit))?;
+        let api = self.0.upto(std::mem::offset_of!(
+            abi::MobsV1,
+            step_controlled_projectile_hit
+        ))?;
         let mut out = abi::Vec3([0.0; 3]);
         let mut target = -1;
         let mut multiplier = 1.0;
         // SAFETY: size checked; all pointers are borrowed for this synchronous call.
         let result = unsafe {
             ((&raw const (*api).step_controlled_projectile_hit).read())(
-                projectile.raw(), abi::Vec3(velocity), (&raw const filter).cast(),
-                accept::<F>, &raw mut out, &raw mut target, &raw mut multiplier,
+                projectile.raw(),
+                abi::Vec3(velocity),
+                (&raw const filter).cast(),
+                accept::<F>,
+                &raw mut out,
+                &raw mut target,
+                &raw mut multiplier,
             )
         };
         match result {
@@ -946,7 +992,9 @@ impl Mobs {
 
     /// Whether the native movement tick collided with a block.
     pub fn movement_collided(self, mob: Entity<'_>) -> Option<bool> {
-        let api = self.0.upto(std::mem::offset_of!(abi::MobsV1, movement_collided))?;
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, movement_collided))?;
         // SAFETY: the entity is borrowed for this synchronous call.
         Some(unsafe { ((&raw const (*api).movement_collided).read())(mob.raw()) })
     }

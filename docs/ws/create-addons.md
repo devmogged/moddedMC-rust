@@ -119,6 +119,12 @@ diagnostic retains the real Create bearing implementation but omits unrelated
 registrations; full-package acceptance, crash recovery, scroll settings and
 client rendering are still pending.
 
+W1 digital adapter: registered its single released block state, item and block
+entity with the original loot and mining tag (338/400 total). The reduced
+Create diagnostic passed registration, identity, loot and graceful restart.
+ComputerCraft is absent from the pack, so its conditional recipe and peripheral
+are not enabled; Display Link integration and client visuals remain pending.
+
 ### M2 preparation: New Age generator coil (logic only)
 
 - Source: New Age `1.2.0+mc1.21.1` NeoForge release, public 1.21.1 source `GeneratorCoilBlockEntity`, `RelativeBlockPos` and `ServerConfig` at `57f66eb`. The generator `tick()` bytecode was cross-checked using `javap -c -p` directly on the released jar, including the float multiplication before applying the double `suToEnergy` conversion.

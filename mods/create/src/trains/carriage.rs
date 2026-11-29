@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use super::{
     bogey::{AssemblyTrack, is_bogey},
     controls,
-    graph::TrackGraph,
+    graph::{TrackEdge, TrackGraph},
     math::Vec3,
     railway,
     save::RailwayData,
@@ -240,6 +240,45 @@ impl Train {
         } else {
             Some(&self.station)
         }
+    }
+
+    pub(super) fn visit_track_spans<'a>(
+        &self,
+        graph: &'a TrackGraph,
+        mut visit: impl FnMut(&'a TrackEdge, f64, f64),
+    ) -> bool {
+        let mut previous: Option<(&TrackEdge, f64)> = None;
+        for point in self.carriages.iter().rev().flat_map(|carriage| {
+            carriage
+                .wheels
+                .iter()
+                .rev()
+                .flat_map(|pair| pair.iter().rev())
+        }) {
+            let Some(edge) = point.edge(graph) else {
+                return false;
+            };
+            let offset = point.offset();
+            visit(edge, offset, offset);
+            if let Some((mut prior, mut start)) = previous {
+                let mut visited = HashSet::new();
+                while (!std::ptr::eq(prior, edge) || offset < start)
+                    && visited.insert((&prior.from, &prior.to))
+                {
+                    visit(prior, start, prior.length());
+                    let Some(next) = select_edge(graph, prior, true, 0.0, Some(edge)) else {
+                        break;
+                    };
+                    prior = next;
+                    start = 0.0;
+                }
+                if std::ptr::eq(prior, edge) && offset >= start {
+                    visit(edge, start, offset);
+                }
+            }
+            previous = Some((edge, offset));
+        }
+        true
     }
 
     pub(super) fn graph<'a>(&self, network: &'a RailwayData) -> Option<&'a TrackGraph> {

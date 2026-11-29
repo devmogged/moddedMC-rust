@@ -10,7 +10,9 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use toml::{Table, Value};
 
+/// Unknown tables such as `[server]` are rejected rather than silently ignored.
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Pack {
     pub pack: Meta,
     #[serde(default)]
@@ -283,7 +285,17 @@ mod tests {
         }
         fs::write(&path, "[pack]\nid = \"example\"\nname = \"Example\"\nversion = \"1\"\n[targets]\nlinux_x86-64 = \"x86_64-unknown-linux-gnu\"\n[mods]\n\"safe.mod-1\" = { mmc = \"mod.mmc\" }\n").unwrap();
         let result = load(&path);
+        fs::write(
+            &path,
+            "[pack]\nid = \"example\"\nname = \"Example\"\nversion = \"1\"\n[server]\nonline-mode = false\n",
+        )
+        .unwrap();
+        let unsupported = load(&path);
         fs::remove_dir_all(&dir).unwrap();
         assert!(result.is_ok());
+        assert!(
+            unsupported.is_err(),
+            "[server] is not applied, so it must not parse"
+        );
     }
 }

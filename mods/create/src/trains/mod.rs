@@ -4,12 +4,12 @@ pub(super) mod bogey;
 mod carriage;
 pub(super) mod controls;
 mod curve;
+mod curve_target;
 mod driving;
 mod graph;
 mod item;
 mod math;
-#[cfg(test)]
-mod observer;
+pub(crate) mod observer;
 mod placement;
 mod propagate;
 mod railway;

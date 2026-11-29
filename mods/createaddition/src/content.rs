@@ -295,6 +295,33 @@ impl Mod for CreateAddition {
                 },
                 None,
             )?;
+        // The released adapter has no state properties or autonomous tick.
+        // Its sixteen text lines are transient, initially empty, and are
+        // populated by the optional ComputerCraft peripheral. Display Link
+        // and ComputerCraft integration require their respective providers.
+        CONTENT
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .add_block(
+                registry,
+                &Block {
+                    id: "createaddition:digital_adapter",
+                    display_name: "Digital Adapter",
+                    entity: "createaddition:digital_adapter",
+                    item_model: "createaddition:item/digital_adapter",
+                    states: &[State {
+                        properties: "",
+                        physical: "minecraft:gold_block",
+                        model: "createaddition:block/digital_adapter/block",
+                        rotating_model: "",
+                        x: 0,
+                        y: 0,
+                        orientation: [0.0, 0.0, 0.0, 1.0],
+                        shape: &[],
+                    }],
+                },
+                None,
+            )?;
         crate::machines::register(registry)
     }
 

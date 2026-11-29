@@ -653,6 +653,7 @@ impl Pack {
             self.sounds(namespace);
             self.display_parts(namespace)?;
             self.screen_layouts(namespace)?;
+            self.armor_assets(namespace)?;
             let path = format!("assets/{namespace}/moddedmc/creative.json");
             let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file))
             else {
@@ -676,6 +677,64 @@ impl Pack {
         if let Some(catalog) = catalog {
             self.files.insert(CREATIVE_CATALOG.to_owned(), catalog);
         }
+        Ok(())
+    }
+
+    /// Worn armor definitions are keyed by set and reference the pack's released models/textures.
+    fn armor_assets(&mut self, namespace: &str) -> io::Result<()> {
+        let path = format!("assets/{namespace}/moddedmc/armor.json");
+        let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file)) else {
+            return Ok(());
+        };
+        let Ok(mut sets) = serde_json::from_slice::<BTreeMap<String, Value>>(&bytes) else {
+            tracing::warn!("moddedmc: invalid armor catalog {path}");
+            return Ok(());
+        };
+        sets.retain(|_, definition| {
+            let Some(textures) = definition.get("textures").and_then(Value::as_array) else {
+                return false;
+            };
+            if textures.is_empty() {
+                return false;
+            }
+            let mut resources: Vec<_> = textures.iter().map(|id| (id, "", "")).collect();
+            for key in ["inner_texture", "glow"] {
+                if let Some(id) = definition.get(key) {
+                    resources.push((id, "", ""));
+                }
+            }
+            if let Some(geometry) = definition.get("geometry") {
+                let Some(animations) = definition.get("animations") else {
+                    return false;
+                };
+                resources.push((geometry, "geckolib/models/", ".geo.json"));
+                resources.push((animations, "geckolib/animations/", ".animation.json"));
+            }
+            let mut assets = Vec::new();
+            for (id, prefix, suffix) in resources {
+                let Some((source, name)) = id
+                    .as_str()
+                    .filter(|id| valid_model(id))
+                    .and_then(|id| id.split_once(':'))
+                else {
+                    return false;
+                };
+                if prefix.is_empty() && !(name.starts_with("textures/") && name.ends_with(".png")) {
+                    return false;
+                }
+                let key = format!("assets/{source}/{prefix}{name}{suffix}");
+                if !self.files.contains_key(&key) {
+                    let Some(data) = self.read_asset(source, &key) else {
+                        tracing::warn!("moddedmc: missing armor asset {key}");
+                        return false;
+                    };
+                    assets.push((key, data));
+                }
+            }
+            self.files.extend(assets);
+            true
+        });
+        self.files.insert(path, serde_json::to_vec(&sets)?);
         Ok(())
     }
 
@@ -980,6 +1039,7 @@ impl Pack {
     }
 
     fn sliding_door_shapes(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
+        self.carrier_shapes(blocks)?;
         let mut shapes = BTreeMap::new();
         for block in blocks
             .iter()
@@ -1016,6 +1076,50 @@ impl Pack {
         if !shapes.is_empty() {
             self.json(
                 "assets/moddedmc/moddedmc/sliding_door_shapes.json",
+                &serde_json::to_value(shapes)?,
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Partial-cube blocks drawn on a full-cube carrier: the companion uses these boxes so the
+    /// carrier neither hides neighboring faces nor blocks light or movement beyond the real shape.
+    fn carrier_shapes(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
+        let pool = [
+            &Block::NOTE_BLOCK,
+            &Block::TARGET,
+            &Block::BEEHIVE,
+            &Block::BEE_NEST,
+        ];
+        let mut shapes = BTreeMap::new();
+        for block in blocks
+            .iter()
+            .filter_map(|assets| Block::from_name(&assets.id))
+        {
+            for state in block.states {
+                let Some(entry) = pumpkin_data::content::state(state.id.as_u16()) else {
+                    continue;
+                };
+                let carrier = entry.carrier.vanilla_view().to_block();
+                let full = entry.shape.iter().any(|b| {
+                    [b.min.x, b.min.y, b.min.z] == [0.0; 3]
+                        && [b.max.x, b.max.y, b.max.z] == [1.0; 3]
+                });
+                if entry.shape.is_empty() || full || !pool.contains(&carrier) {
+                    continue;
+                }
+                shapes.entry(entry.carrier.as_u16()).or_insert_with(|| {
+                    entry
+                        .shape
+                        .iter()
+                        .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
+                        .collect::<Vec<_>>()
+                });
+            }
+        }
+        if !shapes.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/carrier_shapes.json",
                 &serde_json::to_value(shapes)?,
             )?;
         }

@@ -108,11 +108,18 @@ static DAMAGE_ACCEPTED: OnceLock<DamageAccepted> = OnceLock::new();
 type DamageObserved = fn(World<'_>, Entity<'_>, &str, f32);
 static DAMAGE_OBSERVED: OnceLock<DamageObserved> = OnceLock::new();
 
-unsafe extern "C" fn damage_observed(world: abi::WorldRef, entity: abi::EntityRef, kind: abi::Str, amount: f32) {
+unsafe extern "C" fn damage_observed(
+    world: abi::WorldRef,
+    entity: abi::EntityRef,
+    kind: abi::Str,
+    amount: f32,
+) {
     guard("damage observed", (), || {
-        if let (Some(world), Some(entity), Some(callback)) =
-            (World::borrowed(world), Entity::borrowed(entity), DAMAGE_OBSERVED.get())
-        {
+        if let (Some(world), Some(entity), Some(callback)) = (
+            World::borrowed(world),
+            Entity::borrowed(entity),
+            DAMAGE_OBSERVED.get(),
+        ) {
             // SAFETY: the host borrows the kind for this callback.
             callback(world, entity, unsafe { kind.str() }, amount);
         }
@@ -123,12 +130,17 @@ type DamageRejected = fn(World<'_>, Entity<'_>, &str, f32);
 static DAMAGE_REJECTED: OnceLock<DamageRejected> = OnceLock::new();
 
 unsafe extern "C" fn damage_rejected(
-    world: abi::WorldRef, entity: abi::EntityRef, kind: abi::Str, amount: f32,
+    world: abi::WorldRef,
+    entity: abi::EntityRef,
+    kind: abi::Str,
+    amount: f32,
 ) {
     guard("damage rejected", (), || {
-        if let (Some(world), Some(entity), Some(callback)) =
-            (World::borrowed(world), Entity::borrowed(entity), DAMAGE_REJECTED.get())
-        {
+        if let (Some(world), Some(entity), Some(callback)) = (
+            World::borrowed(world),
+            Entity::borrowed(entity),
+            DAMAGE_REJECTED.get(),
+        ) {
             // SAFETY: the host borrows the kind for this callback.
             callback(world, entity, unsafe { kind.str() }, amount);
         }
@@ -136,15 +148,28 @@ unsafe extern "C" fn damage_rejected(
 }
 
 unsafe extern "C" fn damage_accepted(
-    world: abi::WorldRef, entity: abi::EntityRef, kind: abi::Str,
-    amount: f32, health: f32, absorbed: f32,
+    world: abi::WorldRef,
+    entity: abi::EntityRef,
+    kind: abi::Str,
+    amount: f32,
+    health: f32,
+    absorbed: f32,
 ) {
     guard("damage accepted", (), || {
-        if let (Some(world), Some(entity), Some(callback)) =
-            (World::borrowed(world), Entity::borrowed(entity), DAMAGE_ACCEPTED.get())
-        {
+        if let (Some(world), Some(entity), Some(callback)) = (
+            World::borrowed(world),
+            Entity::borrowed(entity),
+            DAMAGE_ACCEPTED.get(),
+        ) {
             // SAFETY: the host borrows the kind for this callback.
-            callback(world, entity, unsafe { kind.str() }, amount, health, absorbed);
+            callback(
+                world,
+                entity,
+                unsafe { kind.str() },
+                amount,
+                health,
+                absorbed,
+            );
         }
     });
 }
@@ -190,9 +215,14 @@ unsafe extern "C" fn inside(world: abi::WorldRef, pos: Pos, state: u32, entity: 
 
 impl Entities {
     pub fn on_damage_observed(
-        self, reg: &mut Registry<'_>, kind: &str, callback: DamageObserved,
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        callback: DamageObserved,
     ) -> Result<(), RegistrationError> {
-        let api = self.0.upto(std::mem::offset_of!(abi::EntitiesV1, on_damage_observed))
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, on_damage_observed))
             .ok_or(RegistrationError::InvalidDefinition)?;
         let first = DAMAGE_OBSERVED.get_or_init(|| callback);
         if !std::ptr::fn_addr_eq(*first, callback) {
@@ -201,14 +231,22 @@ impl Entities {
         // SAFETY: registration and kind are borrowed, table prefix checked.
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).on_damage_observed).read())(
-                reg.reg, abi::Str::new(kind.as_bytes()), damage_observed)
+                reg.reg,
+                abi::Str::new(kind.as_bytes()),
+                damage_observed,
+            )
         })
     }
 
     pub fn on_damage_rejected(
-        self, reg: &mut Registry<'_>, kind: &str, callback: DamageRejected,
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        callback: DamageRejected,
     ) -> Result<(), RegistrationError> {
-        let api = self.0.upto(std::mem::offset_of!(abi::EntitiesV1, on_damage_rejected))
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, on_damage_rejected))
             .ok_or(RegistrationError::InvalidDefinition)?;
         let first = DAMAGE_REJECTED.get_or_init(|| callback);
         if !std::ptr::fn_addr_eq(*first, callback) {
@@ -217,14 +255,22 @@ impl Entities {
         // SAFETY: registration and kind are borrowed, table prefix checked.
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).on_damage_rejected).read())(
-                reg.reg, abi::Str::new(kind.as_bytes()), damage_rejected)
+                reg.reg,
+                abi::Str::new(kind.as_bytes()),
+                damage_rejected,
+            )
         })
     }
 
     pub fn on_damage_accepted(
-        self, reg: &mut Registry<'_>, kind: &str, callback: DamageAccepted,
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        callback: DamageAccepted,
     ) -> Result<(), RegistrationError> {
-        let api = self.0.upto(std::mem::offset_of!(abi::EntitiesV1, on_damage_accepted))
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, on_damage_accepted))
             .ok_or(RegistrationError::InvalidDefinition)?;
         let first = DAMAGE_ACCEPTED.get_or_init(|| callback);
         if !std::ptr::fn_addr_eq(*first, callback) {
@@ -233,7 +279,10 @@ impl Entities {
         // SAFETY: registration and kind are borrowed, table prefix checked.
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).on_damage_accepted).read())(
-                reg.reg, abi::Str::new(kind.as_bytes()), damage_accepted)
+                reg.reg,
+                abi::Str::new(kind.as_bytes()),
+                damage_accepted,
+            )
         })
     }
 
@@ -749,7 +798,9 @@ impl Entity<'_> {
 
     /// Native fluid contact: (body in water, underwater including eyes, body in lava).
     pub fn water_contact(self) -> Option<(bool, bool, bool)> {
-        let api = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, water_contact))?;
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, water_contact))?;
         // SAFETY: the size-checked field borrows this entity for the call.
         let flags = unsafe { ((&raw const (*api).water_contact).read())(self.raw) };
         (flags >= 0).then_some((flags & 1 != 0, flags & 2 != 0, flags & 4 != 0))
@@ -1160,13 +1211,19 @@ impl<'a> Entity<'a> {
         // SAFETY: the appended field is size checked and the entity is borrowed.
         Some(unsafe {
             ((&raw const (*api).collision_box_clear).read())(
-                self.raw, abi::Vec3(anchor), abi::Vec3(min), abi::Vec3(max),
+                self.raw,
+                abi::Vec3(anchor),
+                abi::Vec3(min),
+                abi::Vec3(max),
             )
         })
     }
 
     pub fn set_pitch(self, pitch: f32) -> bool {
-        let Some(api) = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, set_pitch)) else {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, set_pitch))
+        else {
             return false;
         };
         // SAFETY: field is size checked and entity is borrowed.
@@ -1174,14 +1231,19 @@ impl<'a> Entity<'a> {
     }
 
     pub fn air_supply(self) -> Option<i32> {
-        let api = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, air_supply))?;
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, air_supply))?;
         let mut out = 0;
         // SAFETY: field is size checked and the output is writable for this call.
         unsafe { ((&raw const (*api).air_supply).read())(self.raw, &mut out) }.then_some(out)
     }
 
     pub fn set_air_supply(self, air: i32) -> bool {
-        let Some(api) = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, set_air_supply)) else {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, set_air_supply))
+        else {
             return false;
         };
         // SAFETY: field is size checked and entity is borrowed.
@@ -1189,17 +1251,22 @@ impl<'a> Entity<'a> {
     }
 
     pub fn navigation_state(self) -> Option<abi::NavigationState> {
-        let api = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, navigation_state))?;
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, navigation_state))?;
         let mut out = abi::NavigationState::default();
         // SAFETY: field is size checked and the output is writable for this call.
         unsafe { ((&raw const (*api).navigation_state).read())(self.raw, &mut out) }.then_some(out)
     }
 
     pub fn perception_state(self) -> Option<abi::EntityPerceptionState> {
-        let api = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, perception_state))?;
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, perception_state))?;
         let mut state = abi::EntityPerceptionState::default();
         // SAFETY: the appended field is size checked and the entity and output are borrowed.
-        unsafe { ((&raw const (*api).perception_state).read())(self.raw, &mut state) }.then_some(state)
+        unsafe { ((&raw const (*api).perception_state).read())(self.raw, &mut state) }
+            .then_some(state)
     }
 
     pub fn projectile_owner(self) -> Option<i32> {
@@ -1213,7 +1280,9 @@ impl<'a> Entity<'a> {
 
     /// Whether this is a native projectile, including ownerless projectiles.
     pub fn is_projectile(self) -> Option<bool> {
-        let api = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, is_projectile))?;
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, is_projectile))?;
         // SAFETY: the field is size checked and the handle is borrowed.
         Some(unsafe { ((&raw const (*api).is_projectile).read())(self.raw) })
     }
@@ -1221,18 +1290,24 @@ impl<'a> Entity<'a> {
     /// Roll a native entity loot table in the current damage context and drop its results.
     /// Returns true only when at least one nonempty stack was dropped.
     pub fn drop_damage_loot(self, table: &str, damage_type: &str) -> Option<bool> {
-        let api = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, drop_damage_loot))?;
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, drop_damage_loot))?;
         // SAFETY: field size checked; entity and strings are borrowed during this call.
         Some(unsafe {
             ((&raw const (*api).drop_damage_loot).read())(
-                self.raw, abi::Str::new(table.as_bytes()), abi::Str::new(damage_type.as_bytes()),
+                self.raw,
+                abi::Str::new(table.as_bytes()),
+                abi::Str::new(damage_type.as_bytes()),
             )
         })
     }
 
     /// Native position recorded at the start of the entity's last movement tick.
     pub fn previous_position(self) -> Option<[f64; 3]> {
-        let api = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, previous_position))?;
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, previous_position))?;
         let mut position = abi::Vec3::default();
         // SAFETY: the field is size checked, entity borrowed, and output local.
         unsafe { ((&raw const (*api).previous_position).read())(self.raw, &raw mut position) }

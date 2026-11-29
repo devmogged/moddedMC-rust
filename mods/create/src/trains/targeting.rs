@@ -1,5 +1,7 @@
 //! Common straight-track targeting for stations and signals.
-use super::{graph::TrackEdge, math::Vec3, railway, runtime, save::RailwayData};
+use super::{
+    curve_target::CurvePoint, graph::TrackEdge, math::Vec3, railway, runtime, save::RailwayData,
+};
 use fastnbt::IntArray;
 use moddedmc_api::{
     Pos,
@@ -14,6 +16,8 @@ pub(super) struct Selection {
     pub dimension: String,
     pub target: [i32; 3],
     pub front: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub curve: Option<CurvePoint>,
 }
 
 pub(super) fn pos([x, y, z]: [i32; 3]) -> Pos {
@@ -37,6 +41,9 @@ pub(super) fn directed_edge<'a>(
 ) -> Option<(&'a TrackEdge, f64)> {
     let position = pos(target.target);
     let (shape, _) = runtime::track_state(content, state_at(world, position)?)?;
+    if let Some(curve) = target.curve {
+        return curve.locate(data, target);
+    }
     let [axis] = shape.axes() else { return None };
     locate(data, target, *axis)
 }
@@ -46,6 +53,9 @@ pub(super) fn locate<'a>(
     target: &Selection,
     axis: Vec3,
 ) -> Option<(&'a TrackEdge, f64)> {
+    if let Some(curve) = target.curve {
+        return curve.locate(data, target);
+    }
     let position = pos(target.target);
     let center = Vec3 {
         x: f64::from(position.x) + 0.5,
@@ -125,6 +135,7 @@ pub(super) fn use_target(
             dimension: dimension.to_owned(),
             target: coords(context.position),
             front: (-f64::from(sin) * axis.x + f64::from(cos) * axis.z) < 0.0,
+            curve: None,
         };
         let Ok(graphs) = railway::read(&context.world) else {
             return TargetUse::Handled(UseResult::Fail);
@@ -162,7 +173,13 @@ pub(super) fn placement(
     selection: &Selection,
     clicked: u32,
 ) -> Option<(Pos, u32, [i32; 3])> {
-    const RANGE: i64 = 16;
+    const TARGET_PLACEMENT_RANGE: i64 = 16;
+    const DEFAULT_MAX_TRACK_PLACEMENT_LENGTH: i64 = 32;
+    let range = if selection.curve.is_some() {
+        TARGET_PLACEMENT_RANGE + DEFAULT_MAX_TRACK_PLACEMENT_LENGTH
+    } else {
+        TARGET_PLACEMENT_RANGE
+    };
     let world = context.world;
     let states = crate::states()?;
     let position = if states.replaceable.contains(&clicked) {
@@ -174,8 +191,8 @@ pub(super) fn placement(
     let placed = coords(position);
     let offsets =
         std::array::from_fn::<_, 3, _>(|i| i64::from(selection.target[i]) - i64::from(placed[i]));
-    if offsets.iter().any(|&offset| offset.abs() >= RANGE)
-        || offsets.iter().map(|offset| offset * offset).sum::<i64>() >= RANGE * RANGE
+    if offsets.iter().any(|&offset| offset.abs() >= range)
+        || offsets.iter().map(|offset| offset * offset).sum::<i64>() >= range * range
         || !railway::read(&world)
             .is_ok_and(|data| directed_edge(&data, world, content, selection).is_some())
     {

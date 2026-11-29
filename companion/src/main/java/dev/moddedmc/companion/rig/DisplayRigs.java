@@ -34,6 +34,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.OrderedSubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.Identifier;
@@ -42,6 +43,7 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Display.ItemDisplay;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
@@ -66,8 +68,8 @@ public final class DisplayRigs {
 
     private DisplayRigs() {}
 
-    /** Suppress a projectile carrier only while its released rig is available and tracked. */
-    public static boolean hasProjectileRig(Entity carrier) {
+    /** Suppress a carrier only while its released rig is available and tracked. */
+    public static boolean hasCarrierRig(Entity carrier) {
         var level = Minecraft.getInstance().level;
         if (level == null) return false;
         refresh();
@@ -77,9 +79,9 @@ public final class DisplayRigs {
             var model = stack.get(DataComponents.ITEM_MODEL);
             if (model == null || !rigs.containsKey(model)) continue;
             var data = stack.get(DataComponents.CUSTOM_DATA);
-            if (data != null && data.copyTag().getIntOr("moddedmc:rig_mount", -1) == carrier.getId()) {
-                return true;
-            }
+            if (data == null) continue;
+            var tag = data.copyTag();
+            if (tag.getIntOr("moddedmc:rig_owner", tag.getIntOr("moddedmc:rig_mount", -1)) == carrier.getId()) return true;
         }
         return false;
     }
@@ -258,6 +260,8 @@ public final class DisplayRigs {
         private Identifier texture;
         private CustomData appearanceData;
         private int mountId = -1;
+        private int ownerId = -1;
+        private boolean dying;
         private boolean hidden;
         private int equipment;
 
@@ -275,6 +279,8 @@ public final class DisplayRigs {
             appearanceData = data;
             var tag = data == null ? null : data.copyTag();
             mountId = tag == null ? -1 : tag.getIntOr("moddedmc:rig_mount", -1);
+            ownerId = tag == null ? -1 : tag.getIntOr("moddedmc:rig_owner", mountId);
+            dying = tag != null && tag.getIntOr("moddedmc:rig_dying", 0) != 0;
             hidden = tag != null && tag.getIntOr("moddedmc:rig_hidden", 0) != 0;
             equipment = tag == null ? 0 : tag.getIntOr("moddedmc:rig_equipment", 0);
             clip = tag == null ? renderer.defaultClip : renderer.clips.getOrDefault(
@@ -351,6 +357,18 @@ public final class DisplayRigs {
             this.clips = clips;
             this.textures = textures;
             this.defaultClip = clips.get(definition.clip());
+        }
+
+        @Override
+        public int getPackedOverlay(RigInstance rig, ItemDisplay display, float u, float delta) {
+            if (rig.preview) return OverlayTexture.NO_OVERLAY;
+            var level = Minecraft.getInstance().level;
+            Entity owner = level == null ? null : level.getEntity(rig.ownerId);
+            // Same hurt/death overlay as GeoEntityRenderer, including all equipment layers.
+            boolean red = owner instanceof LivingEntity living
+                    ? living.hurtTime > 0 || living.deathTime > 0
+                    : rig.dying;
+            return OverlayTexture.pack(OverlayTexture.u(u), OverlayTexture.v(red));
         }
 
         @Override

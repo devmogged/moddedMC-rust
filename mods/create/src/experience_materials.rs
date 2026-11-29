@@ -4,8 +4,8 @@ use std::{collections::HashMap, sync::OnceLock};
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
-    content::{Block, BlockMaterial, Content, State},
     abi::ENTITY_SNEAKING,
+    content::{Block, BlockMaterial, Content, State},
     interaction::{ItemUse, ItemUsePhase, ItemUseResult},
     items::{self, Item, ItemDefaults},
     mobs::{self, Mobs},

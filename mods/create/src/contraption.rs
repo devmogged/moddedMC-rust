@@ -26,6 +26,7 @@ use crate::{
     display_model::ModelDisplay,
     door_control::DoorControl,
     drill::{self, BlockBreakingMovementBehaviour},
+    fluids::{mounted_tank, tank_runtime},
     glue::{self, GlueBox, GlueScan},
     harvester,
     kinetics::{FACES, Kind, Kinetics, Part, face_axis, offset, packed, positive},
@@ -182,6 +183,7 @@ impl BlockMovementChecks {
             || entry.is_pane_or_bars()
             || train_trapdoor::is_trapdoor(&entry.name)
             || sliding_door::is_door(&entry.name)
+            || entry.is_mounted_chest()
             || matches!(
                 entry.name.as_str(),
                 BELT | sticker::ID
@@ -191,6 +193,7 @@ impl BlockMovementChecks {
                     | harvester::ID
                     | plough::ID
                     | controls::ID
+                    | tank_runtime::ID
             )
         {
             return Some(BlockMovement::Movable(entry));
@@ -247,6 +250,10 @@ impl BlockMovementChecks {
     ) -> Option<Vec<Pos>> {
         let mut attached = chassis::attachments(world, self, pos, entry, forced)?;
         attached.extend(sticker::attachment(entry, pos));
+        attached.extend(entry.connected_chest(pos));
+        if entry.name == tank_runtime::ID {
+            attached.extend(mounted_tank::attachments(world, pos)?);
+        }
         if let Some(axis) = entry.bogey_axis() {
             attached.extend(
                 FACES
@@ -373,7 +380,7 @@ impl Blocks {
         };
         for merge in [true, false] {
             for block in &mut self.block_list {
-                if self.palette[block.palette_index()].name != "minecraft:chest" {
+                if !self.palette[block.palette_index()].is_mounted_chest() {
                     continue;
                 }
                 let Some(nbt) = &mut block.nbt else { continue };
@@ -463,8 +470,12 @@ impl Blocks {
                 z: pos.z - anchor.z,
             };
             let entry = other.palette[block.palette_index()].clone();
+            let tank = entry.name == tank_runtime::ID;
             let inserted = self.push(local, entry, &mut palette);
             inserted.nbt.clone_from(&block.nbt);
+            if tank && let Some(tag) = &mut inserted.nbt {
+                mounted_tank::shift_controller(tag, [-origin.x, -origin.y, -origin.z]);
+            }
             inserted.shapes.clone_from(&block.shapes);
         }
     }
@@ -715,6 +726,8 @@ impl Blocks {
                     return None;
                 }
                 block.nbt = Some(fastnbt::from_bytes(&fastnbt::to_bytes(&data).ok()?).ok()?);
+            } else if entry.name == tank_runtime::ID {
+                block.nbt = Some(mounted_tank::capture(world, position, anchor)?);
             } else if entry.has_storage()
                 || entry.name == saw::ID
                 || chassis::is_chassis(&entry.name)
@@ -731,7 +744,7 @@ impl Blocks {
         for (index, entry, shape) in moving_doors {
             self.set_palette_and_collider(index, entry, shape);
         }
-        Some(())
+        mounted_tank::validate(self)
     }
 
     pub fn push(
@@ -865,13 +878,15 @@ impl Blocks {
         let mut destination = vec![UNLOADED_STATE; positions.len()];
         world.read(&positions, &mut destination);
         let tilted = transform.axis != 1 && transform.quarter_turns() != 0;
+        let Some(mut tanks) = mounted_tank::placements(self, transform, tilted, controller) else {
+            return false;
+        };
         let mut tilted_doors = Vec::new();
         let Some((place, saved_entities)) = targets
             .into_iter()
             .zip(&destination)
             .map(|((position, block), &previous)| {
                 let entry = self.palette.get(block.palette_index())?;
-                let belt = entry.name == BELT;
                 let waterlog = entry.can_waterlog_on_placement();
                 let air = checks.is_air(previous);
                 if !air
@@ -881,7 +896,27 @@ impl Blocks {
                 {
                     return None;
                 }
+                if entry.name == tank_runtime::ID {
+                    let (state, data) = tanks.remove(&position)?;
+                    return Some((
+                        BlockUpdate {
+                            position,
+                            state,
+                            flags: content::UPDATE_ALL | content::UPDATE_MOVED,
+                        },
+                        (entry.name.as_str(), Some(data)),
+                    ));
+                }
                 let mut state = transform.block_state(entry);
+                let [x, y, z] = block.local_pos();
+                if let Some(partner) = entry.connected_chest(Pos { x, y, z }) {
+                    let destination = transform.apply([partner.x, partner.y, partner.z]);
+                    if state.connected_chest(position) != Some(destination)
+                        || !positions.contains(&destination)
+                    {
+                        state.properties.insert("type".into(), "single".into());
+                    }
+                }
                 if state.name == controls::ID {
                     state.properties.insert("open".into(), "false".into());
                 }
@@ -920,7 +955,7 @@ impl Blocks {
                         flags,
                     },
                     (
-                        belt,
+                        entry.name.as_str(),
                         block.nbt.as_ref().map(fastnbt::to_bytes).transpose().ok()?,
                     ),
                 ))
@@ -945,13 +980,13 @@ impl Blocks {
             }
             return false;
         }
-        for (update, (belt, saved)) in place.iter().zip(saved_entities) {
+        for (update, (name, saved)) in place.iter().zip(saved_entities) {
             if let Some(saved) = saved
-                && !(if belt {
-                    crate::restore_moved_belt(world, update.position, &saved)
-                } else {
-                    world.restore_block_entity(update.position, &saved)
-                })
+                && !match name {
+                    BELT => crate::restore_moved_belt(world, update.position, &saved),
+                    tank_runtime::ID => world.set_entity(update.position, &saved),
+                    _ => world.restore_block_entity(update.position, &saved),
+                }
             {
                 let rollback: Vec<_> = positions
                     .iter()
@@ -1714,6 +1749,7 @@ impl PaletteEntry {
             || self.is_vanilla_wall()
             || self.is_pane_or_bars()
             || train_trapdoor::is_trapdoor(&self.name)
+            || self.is_mounted_chest()
     }
 
     fn bogey_axis(&self) -> Option<u8> {
@@ -1772,13 +1808,36 @@ impl PaletteEntry {
         selector.push(']');
         content.state(&selector)
     }
+    fn is_mounted_chest(&self) -> bool {
+        matches!(
+            self.name.as_str(),
+            "minecraft:chest" | "minecraft:trapped_chest"
+        )
+    }
+
+    fn connected_chest(&self, position: Pos) -> Option<Pos> {
+        if !self.is_mounted_chest() {
+            return None;
+        }
+        let clockwise_steps = match self.properties.get("type")?.as_str() {
+            "left" => 1,
+            "right" => 3,
+            _ => return None,
+        };
+        let horizontal = [2, 5, 3, 4];
+        let facing = horizontal.iter().position(|&face| {
+            self.properties
+                .get("facing")
+                .is_some_and(|value| value == DIRECTIONS[face])
+        })?;
+        Some(offset(
+            position,
+            FACES[horizontal[(facing + clockwise_steps) % horizontal.len()]],
+        ))
+    }
+
     fn has_storage(&self) -> bool {
-        self.name == "minecraft:furnace"
-            || self.name == "minecraft:chest"
-                && self
-                    .properties
-                    .get("type")
-                    .is_some_and(|kind| kind == "single")
+        self.name == "minecraft:furnace" || self.is_mounted_chest()
     }
 }
 

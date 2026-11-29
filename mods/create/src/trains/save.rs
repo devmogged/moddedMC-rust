@@ -690,6 +690,44 @@ mod tests {
     }
 
     #[test]
+    fn observer_curve_segment_keeps_its_position_on_the_reverse_edge() {
+        use crate::trains::{curve_target::CurvePoint, targeting::Selection};
+
+        let (graph, a, b) = curve_fixture();
+        let network = RailwayData {
+            graphs: vec![RailwayGraph {
+                uuid: [0; 4],
+                color: 0,
+                graph,
+            }],
+        };
+        let point = CurvePoint {
+            end: [8, 64, 8],
+            segment: 3,
+        };
+        let mut target = Selection {
+            dimension: OVERWORLD.into(),
+            target: [0, 64, 0],
+            front: false,
+            curve: Some(point),
+        };
+        let (forward, distance) = point.locate(&network, &target).unwrap();
+        assert_eq!((&forward.from, &forward.to, distance), (&a, &b, 2.0));
+        target.front = true;
+        let (reverse, offset) = point.locate(&network, &target).unwrap();
+        assert_eq!((&reverse.from, &reverse.to), (&b, &a));
+        assert!((offset + distance - reverse.length()).abs() < 1.0e-9);
+        assert!(
+            CurvePoint {
+                segment: u16::MAX,
+                ..point
+            }
+            .locate(&network, &target)
+            .is_none()
+        );
+    }
+
+    #[test]
     fn curved_graph_nbt_roundtrips_bezier_in_both_directions() {
         let (graph, a, b) = curve_fixture();
         let mut palette = DimensionPalette::default();

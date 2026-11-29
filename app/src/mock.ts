@@ -9,6 +9,7 @@ const started = Date.now();
 const scenario = new URLSearchParams(location.search).get("mock");
 const listeners = new Set<Handler>();
 let consoles = 0;
+const pendingLogs = new Map<number, string[]>();
 const state: Partial<Record<string, ServerInfo["state"]>> = {
   survival: "running",
   create: "stopped",
@@ -377,8 +378,15 @@ export async function mockInvoke(command: string, args: Record<string, any> = {}
           : args.server === "create" && state.create === "stopped"
             ? []
             : log;
-      setTimeout(() => serverLog.forEach((line) => listeners.forEach((l) => l({ id, line }))), 30);
+      pendingLogs.set(id, serverLog);
       return id;
+    }
+    case "console_start": {
+      const id = (args as { id: number }).id;
+      const serverLog = pendingLogs.get(id) ?? [];
+      pendingLogs.delete(id);
+      setTimeout(() => serverLog.forEach((line) => listeners.forEach((l) => l({ id, line }))), 30);
+      return null;
     }
     case "console_send": {
       const { id, line } = args as { id: number; line: string };

@@ -10,7 +10,7 @@ public interface FabricLoader {
         return Instance.LOADER;
     }
 
-    /** The plugin data folder in Pumpkin, the one directory the mod may write to. */
+    /** The server's shared config/ folder, as in Fabric. Mods run as trusted native code and nothing confines their writes. */
     default Path getConfigDir() {
         return Paths.get(Host.text(Host.TEXT_CONFIG_DIR, 0));
     }

@@ -34,7 +34,8 @@ fn valid_path(path: &str) -> bool {
 }
 
 fn valid_namespace(namespace: &str) -> bool {
-    !namespace.is_empty()
+    // "." and ".." would join as path components and leave the data directory.
+    !matches!(namespace, "" | "." | "..")
         && namespace
             .bytes()
             .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'-' | b'.'))
@@ -309,5 +310,13 @@ mod tests {
             Some(slab)
         );
         Ok(())
+    }
+
+    #[test]
+    fn ids_cannot_leave_the_data_directory() {
+        assert!(super::valid_namespace("create.extra"));
+        for namespace in ["", ".", ".."] {
+            assert!(!super::valid_namespace(namespace), "{namespace:?}");
+        }
     }
 }

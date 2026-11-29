@@ -1,0 +1,196 @@
+# Select a curve segment with an ordinary right-click and restore its bound marker after restart.
+mods target\mods\create.mmc
+start
+expect registered content item create:schedule
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd tp tester 2455.5 102 2438.5 90 35
+wait 6
+cmd fill 2432 100 2434 2472 108 2466 minecraft:air
+cmd fill 2432 99 2434 2472 99 2466 minecraft:stone
+cmd execute if block 2444 99 2440 minecraft:stone if block 2460 99 2440 minecraft:stone
+await 10 Test passed
+cmd item replace entity tester weapon.mainhand with create:track 64
+cmd tp tester 2444.5 101 2438.5 90 35
+wait 0.75
+bot use 2444 99 2440
+wait 0.5
+cmd tp tester 2460.5 101 2438.5 90 35
+wait 0.75
+bot use 2460 99 2440
+wait 0.5
+cmd execute if block 2444 100 2440 create:track if block 2460 100 2440 create:track
+wait 0.5
+expect Test passed
+cmd tp tester 2436.5 101 2446.5 0 35
+wait 0.75
+bot use 2436 99 2448
+wait 0.5
+cmd tp tester 2436.5 101 2450.5 0 35
+wait 0.75
+bot use 2436 99 2452
+wait 0.5
+cmd tp tester 2444.5 101 2458.5 -90 35
+wait 0.75
+bot use 2444 99 2460
+wait 0.5
+cmd tp tester 2460.5 101 2458.5 -90 35
+wait 0.75
+bot use 2460 99 2460
+wait 0.5
+cmd tp tester 2468.5 101 2450.5 180 35
+wait 0.75
+bot use 2468 99 2452
+wait 0.5
+cmd tp tester 2468.5 101 2446.5 180 35
+wait 0.75
+bot use 2468 99 2448
+wait 0.5
+
+# Join the four straight runs, then close the corners with the Track item.
+cmd tp tester 2444.5 101 2438.5 90 35
+wait 0.75
+bot use 2444 100 2440
+wait 0.5
+cmd tp tester 2460.5 101 2438.5 90 35
+wait 0.75
+bot use 2460 100 2440
+wait 0.5
+cmd tp tester 2436.5 101 2446.5 0 35
+wait 0.75
+bot use 2436 100 2448
+wait 0.5
+cmd tp tester 2436.5 101 2450.5 0 35
+wait 0.75
+bot use 2436 100 2452
+wait 0.5
+cmd tp tester 2444.5 101 2458.5 -90 35
+wait 0.75
+bot use 2444 100 2460
+wait 0.5
+cmd tp tester 2460.5 101 2458.5 -90 35
+wait 0.75
+bot use 2460 100 2460
+wait 0.5
+cmd tp tester 2468.5 101 2450.5 180 35
+wait 0.75
+bot use 2468 100 2452
+wait 0.5
+cmd tp tester 2468.5 101 2446.5 180 35
+wait 0.75
+bot use 2468 100 2448
+wait 0.5
+cmd tp tester 2444.5 101 2438.5 90 35
+wait 0.75
+bot use 2444 100 2440
+wait 0.5
+cmd tp tester 2436.5 101 2446.5 0 35
+wait 0.75
+bot use 2436 100 2448
+wait 0.5
+cmd tp tester 2436.5 101 2450.5 0 35
+wait 0.75
+bot use 2436 100 2452
+wait 0.5
+cmd tp tester 2444.5 101 2458.5 -90 35
+wait 0.75
+bot use 2444 100 2460
+wait 0.5
+cmd tp tester 2460.5 101 2458.5 -90 35
+wait 0.75
+bot use 2460 100 2460
+wait 0.5
+cmd tp tester 2468.5 101 2450.5 180 35
+wait 0.75
+bot use 2468 100 2452
+wait 0.5
+cmd tp tester 2468.5 101 2446.5 180 35
+wait 0.75
+bot use 2468 100 2448
+wait 0.5
+cmd tp tester 2460.5 101 2438.5 90 35
+wait 0.75
+bot use 2460 100 2440
+wait 0.5
+
+cmd railway 2454 100 2440
+wait 1
+expect Create railway: Graphs=1 .* Curves=4
+cmd item replace entity tester weapon.mainhand with create:track_observer
+await 5 Replaced a slot on tester with \[Train Observer\]
+cmd setblock 2438 101 2442 minecraft:stone
+cmd tp tester 2438.8 103 2442.8 0 90
+await 5 \[bot\] teleported to .*2438\.8.*2442\.8
+wait 0.4
+bot use-item main
+wait 0.5
+reject \[bot\] sound: block.lever.click
+cmd setblock 2438 101 2442 minecraft:air
+cmd tp tester 2438.8 101 2442.8 0 90
+await 5 \[bot\] teleported to .*2438\.8.*2442\.8
+wait 0.5
+bot use-item main
+await 6 \[bot\] sound: block.lever.click
+cmd tp tester 2441.5 101 2443.5 0 35
+await 5 \[bot\] teleported to .*2441\.5.*2443\.5
+wait 0.4
+bot use 2441 99 2445 up
+await-cmd 8 has the following block data: [0-9]+$ && data get block 2441 100 2445 Bezier.Segment
+wait 0.4
+bot expect entity minecraft:item_display near 2438.8 100.5 2442.8 within 1.4 count 1
+await 5 \[bot\] expect entity ok minecraft:item_display .*\(1 visible\)
+cmd save-all flush
+await 10 Saved the game
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 20 has the following block data: [0-9]+$ && data get block 2441 100 2445 Bezier.Segment
+wait 0.5
+bot expect entity minecraft:item_display near 2438.8 100.5 2442.8 within 1.4 count 1
+await 5 \[bot\] expect entity ok minecraft:item_display .*\(1 visible\)
+cmd item replace entity tester weapon.mainhand with create:track_station
+cmd tp tester 2454.5 101 2438.5 90 35
+wait 0.75
+bot use 2453 100 2440
+wait 0.5
+bot use 2454 99 2441
+wait 0.5
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+bot use 2454 100 2441
+wait 0.5
+cmd item replace entity tester weapon.mainhand with create:railway_casing
+wait 0.5
+bot use 2454 100 2440
+wait 0.5
+cmd setblock 2454 102 2440 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity tester weapon.mainhand with create:super_glue
+wait 0.5
+bot use 2454 101 2440 south
+wait 0.5
+bot use 2454 102 2440 south
+wait 0.5
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot input sneak
+wait 0.5
+bot use 2454 100 2441
+wait 0.5
+cmd station 2454 100 2441
+wait 0.5
+expect Track Station targets 2453 100 2440 Connected .* Docked Carriages=1 WheelPoints=2$
+bot input none
+cmd tp tester 2454.5 101 2442.5 180 35
+await 5 \[bot\] teleported to .*2454\.5.*2442\.5
+bot use 2454 100 2441
+await 5 Drive with W/S
+bot input forward
+await-cmd 18 ^Test passed && execute if block 2441 100 2445 create:track_observer[powered=true]
+await-cmd 10 ^Test passed && execute if block 2441 100 2445 create:track_observer[powered=false]
+bot input none
+reject (?i)panicked|trapped|could not save|\[bot\] error
+stop

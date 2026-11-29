@@ -281,7 +281,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     let held = crate::taming::held_item(click);
     if held.is_none() {
         if click.give(&captured_stack(s.baby())) {
-            crate::visuals::death(click.world, mob);
+            crate::visuals::discard(click.world, mob);
             mob.discard();
             return UseResult::Success;
         }

@@ -20,12 +20,9 @@ wayshrine = { path = "../../mods/wayshrine" }
 [targets]
 laptop = "x86_64-pc-windows-msvc"
 pi = "aarch64-unknown-linux-gnu"
-
-[server]                          # written into the server's config on deploy
-view-distance = 10
-simulation-distance = 8
-online-mode = false
 ```
+
+Server settings such as view distance are not part of a pack yet. Set them in each server's own config.
 
 ## What the builder does
 

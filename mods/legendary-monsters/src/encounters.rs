@@ -221,7 +221,9 @@ fn attack(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 });
                 if strike
                     && target_position(world, id).is_some()
-                    && mob.view().is_some_and(|view| ambusher_can_hit(from, at, view.head_yaw))
+                    && mob
+                        .view()
+                        .is_some_and(|view| ambusher_can_hit(from, at, view.head_yaw))
                 {
                     ai.attack(world, mob, id, AMBUSHER_DAMAGE);
                 }
@@ -305,16 +307,16 @@ fn wander(phase: u32, mob: Entity<'_>) -> bool {
     match phase {
         goal_phase::CAN_START => {
             let tick = moddedmc_api::tick_count();
-            if (tick ^ mob.id() as u64).is_multiple_of(180) {
-                if let Some(view) = mob.view() {
-                    let x = ((tick.rotate_left(13) ^ mob.id() as u64) % 17) as f64 - 8.0;
-                    let z = ((tick.rotate_left(29) ^ mob.id() as u64) % 17) as f64 - 8.0;
-                    with_chase(mob.id(), |state| {
-                        state.wander =
-                            Some([view.position[0] + x, view.position[1], view.position[2] + z]);
-                    });
-                    return true;
-                }
+            if (tick ^ mob.id() as u64).is_multiple_of(180)
+                && let Some(view) = mob.view()
+            {
+                let x = ((tick.rotate_left(13) ^ mob.id() as u64) % 17) as f64 - 8.0;
+                let z = ((tick.rotate_left(29) ^ mob.id() as u64) % 17) as f64 - 8.0;
+                with_chase(mob.id(), |state| {
+                    state.wander =
+                        Some([view.position[0] + x, view.position[1], view.position[2] + z]);
+                });
+                return true;
             }
             false
         }
@@ -348,27 +350,27 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         ATTACK => attack(phase, world, mob),
         WANDER => wander(phase, mob),
         LOOK => {
-            if phase == goal_phase::TICK && MOB_AI.get().is_some_and(|ai| ai.target(mob).is_none())
+            if phase == goal_phase::TICK
+                && MOB_AI.get().is_some_and(|ai| ai.target(mob).is_none())
+                && let Some(view) = mob.view()
             {
-                if let Some(view) = mob.view() {
-                    let offset = f64::from(view.yaw).to_radians();
-                    MOB_AI.get().unwrap().look_at(
-                        mob,
-                        [
-                            view.position[0] - offset.sin() * 3.0,
-                            view.position[1] + 0.5,
-                            view.position[2] + offset.cos() * 3.0,
-                        ],
-                    );
-                }
+                let offset = f64::from(view.yaw).to_radians();
+                MOB_AI.get().unwrap().look_at(
+                    mob,
+                    [
+                        view.position[0] - offset.sin() * 3.0,
+                        view.position[1] + 0.5,
+                        view.position[2] + offset.cos() * 3.0,
+                    ],
+                );
             }
             matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
         }
         PERSIST => {
-            if phase == goal_phase::TICK {
-                if let Some(mobs) = MOBS.get() {
-                    mobs.make_persistent(mob);
-                }
+            if phase == goal_phase::TICK
+                && let Some(mobs) = MOBS.get()
+            {
+                mobs.make_persistent(mob);
             }
             matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
         }
@@ -404,10 +406,10 @@ fn ambusher_death(world: World<'_>, mob: Entity<'_>) {
     // location. These are separate saved entities, not a particle substitute.
     if let (Some(mobs), Some(at)) = (MOBS.get(), position) {
         for _ in 0..3 {
-            if let Some(id) = mobs.spawn(world, SPIKY_BUG, at) {
-                if let Some(entities) = ENTITIES.get() {
-                    entities.with_entity(world, id, |bug| mobs.make_persistent(bug));
-                }
+            if let Some(id) = mobs.spawn(world, SPIKY_BUG, at)
+                && let Some(entities) = ENTITIES.get()
+            {
+                entities.with_entity(world, id, |bug| mobs.make_persistent(bug));
             }
         }
     }
@@ -682,8 +684,16 @@ pub fn command(tag: u64, command: Command<'_>) -> i32 {
                 }
             }
             found.sort();
-            let label = if kind == SPIKY_BUG { "Spiky Bug" } else { "Ambusher" };
-            command.reply(&format!("{label} found {}: {}", found.len(), found.join("; ")));
+            let label = if kind == SPIKY_BUG {
+                "Spiky Bug"
+            } else {
+                "Ambusher"
+            };
+            command.reply(&format!(
+                "{label} found {}: {}",
+                found.len(),
+                found.join("; ")
+            ));
             found.len() as i32
         }
         _ => 0,

@@ -70,9 +70,10 @@ use pumpkin_core::{
             entity::{
                 entity_damage::EntityDamageEvent,
                 entity_damage_accepted::{EntityDamageAcceptedEvent, EntityDamageRejectedEvent},
-                entity_damage_observed::EntityDamageObservedEvent,
                 entity_damage_final::EntityDamageFinalEvent,
-                entity_death::EntityDeathEvent, entity_potion_effect::EntityPotionEffectEvent,
+                entity_damage_observed::EntityDamageObservedEvent,
+                entity_death::EntityDeathEvent,
+                entity_potion_effect::EntityPotionEffectEvent,
             },
             player::player_interact_entity_event::PlayerInteractEntityEvent,
         },
@@ -113,7 +114,10 @@ const MAX_STATE_BYTES: usize = 64 * 1024;
 
 struct ContentMod {
     module: Native,
+    /// Registration has started, so it is never run twice.
     registered: bool,
+    /// Registration committed; a failed mod stays listed so indices hold but gets no events.
+    active: bool,
 }
 
 struct EntityType {
@@ -172,12 +176,15 @@ pub struct Staging<'a> {
     loot_pools: Option<abi::LootPoolsFn>,
 }
 
+/// Occupied tick phases only, so a long interval costs nothing for phases nobody uses.
+type Phases = HashMap<usize, HashSet<BlockPos>>;
+
 /// Loaded custom blocks of one world.
 struct WorldIndex {
     world: Weak<World>,
-    /// Live block entities: entity type -> one position set per tick phase
+    /// Live block entities: entity type -> position sets by tick phase
     /// (`phase(pos, interval)`), so a tick only visits the entities due on it.
-    by_type: HashMap<usize, Vec<HashSet<BlockPos>>>,
+    by_type: HashMap<usize, Phases>,
 }
 
 /// (world, pos, block, player)
@@ -224,6 +231,7 @@ pub fn load_mods() {
                 mods.push(ContentMod {
                     module,
                     registered: eager,
+                    active: false,
                 });
                 index
             };
@@ -244,6 +252,7 @@ pub fn attach(server: &Arc<Server>) {
     player_actions::attach(server);
     let _ = pumpkin_core::entity::item::install_item_destroyed_hook(entities::item_destroyed);
     let _ = pumpkin_core::entity::living::install_armor_wear_hook(mob_ai::armor_wear);
+    let _ = pumpkin_core::entity::install_death_name_hook(mobs::death_name);
     pack_screen::attach(server);
     let pm = &server.plugin_manager;
     pm.register_blocking::<ServerTickStartEvent, _>(
@@ -283,9 +292,20 @@ pub fn attach(server: &Arc<Server>) {
         EventPriority::Normal,
         None,
     );
-    pm.register_blocking::<EntityDamageAcceptedEvent, _>(Arc::new(mob_ai::DamageAcceptedHandler), EventPriority::Normal, None);
-    pm.register_blocking::<EntityDamageObservedEvent, _>(Arc::new(mob_ai::DamageObservedHandler), EventPriority::Normal, None);
-    pm.register_blocking::<EntityDamageRejectedEvent, _>(Arc::new(mob_ai::DamageRejectedHandler), EventPriority::Normal, None
+    pm.register_blocking::<EntityDamageAcceptedEvent, _>(
+        Arc::new(mob_ai::DamageAcceptedHandler),
+        EventPriority::Normal,
+        None,
+    );
+    pm.register_blocking::<EntityDamageObservedEvent, _>(
+        Arc::new(mob_ai::DamageObservedHandler),
+        EventPriority::Normal,
+        None,
+    );
+    pm.register_blocking::<EntityDamageRejectedEvent, _>(
+        Arc::new(mob_ai::DamageRejectedHandler),
+        EventPriority::Normal,
+        None,
     );
     pm.register_blocking::<pumpkin_core::plugin::api::events::entity::entity_regain_health::EntityRegainHealthEvent, _>(
         Arc::new(mob_ai::HealHandler), EventPriority::Normal, None,
@@ -439,9 +459,28 @@ const fn ns_char(c: char) -> bool {
     c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-' | '.')
 }
 
-/// A resource-location namespace other than `minecraft`; also what mod ids must be.
+/// A resource-location namespace other than `minecraft`.
 fn valid_namespace(namespace: &str) -> bool {
     !namespace.is_empty() && namespace != "minecraft" && namespace.chars().all(ns_char)
+}
+
+/// Longest accepted mod id; it names folders under config/ and plugins/.
+const MAX_MOD_ID_LEN: usize = 64;
+
+/// A namespace that is also a safe, portable folder name: it starts with a letter or digit, does
+/// not end with a dot, and is not a Windows device name.
+fn valid_mod_id(id: &str) -> bool {
+    const DEVICES: [&str; 4] = ["con", "prn", "aux", "nul"];
+    let stem = id.split('.').next().unwrap_or(id);
+    let device = DEVICES.contains(&stem)
+        || ((stem.starts_with("com") || stem.starts_with("lpt"))
+            && stem.len() == 4
+            && stem.as_bytes()[3].is_ascii_digit());
+    valid_namespace(id)
+        && id.len() <= MAX_MOD_ID_LEN
+        && id.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && !id.ends_with('.')
+        && !device
 }
 
 /// `namespace:path`, lowercase resource-location characters, and not the vanilla namespace.
@@ -647,6 +686,9 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         legacy: commands,
         trees: command_trees,
     });
+    if let Some(entry) = lock(&HOST.mods).get_mut(mod_idx) {
+        entry.active = true;
+    }
     true
 }
 
@@ -787,15 +829,17 @@ fn phase(pos: &BlockPos, phases: u32) -> usize {
 }
 
 fn insert_phased(
-    by_type: &mut HashMap<usize, Vec<HashSet<BlockPos>>>,
+    by_type: &mut HashMap<usize, Phases>,
     entity_type: usize,
     phases: u32,
     pos: BlockPos,
 ) {
-    let buckets = by_type
+    by_type
         .entry(entity_type)
-        .or_insert_with(|| vec![HashSet::new(); phases.max(1) as usize]);
-    buckets[phase(&pos, phases)].insert(pos);
+        .or_default()
+        .entry(phase(&pos, phases))
+        .or_default()
+        .insert(pos);
 }
 
 fn index_insert(world: &Arc<World>, pos: BlockPos, entity_type: usize, phases: u32) {
@@ -819,10 +863,11 @@ fn index_remove(world: &Arc<World>, pos: &BlockPos) {
         .iter_mut()
         .find(|w| w.world.as_ptr() == Arc::as_ptr(world))
     {
-        for buckets in entry.by_type.values_mut() {
-            for positions in buckets {
+        for phases in entry.by_type.values_mut() {
+            phases.retain(|_, positions| {
                 positions.remove(pos);
-            }
+                !positions.is_empty()
+            });
         }
     }
 }
@@ -835,7 +880,7 @@ fn discover(server: &Arc<Server>) {
     }
     let mut index = Vec::new();
     for world in server.worlds.load().iter() {
-        let mut by_type: HashMap<usize, Vec<HashSet<BlockPos>>> = HashMap::new();
+        let mut by_type: HashMap<usize, Phases> = HashMap::new();
         for entry in &world.custom_block_entity_data {
             let pos = *entry.key();
             let Some(id) = entry
@@ -927,12 +972,12 @@ fn collect_batches(tick: u64) -> Vec<Batch> {
         let Some(world) = world_index.world.upgrade() else {
             continue;
         };
-        for (&entity_type, buckets) in &world_index.by_type {
+        for (&entity_type, phases) in &world_index.by_type {
             let def = &registry.entity_types[entity_type];
             let Some(interval) = def.tick_interval else {
                 continue;
             };
-            let Some(positions) = buckets.get((tick % u64::from(interval)) as usize) else {
+            let Some(positions) = phases.get(&((tick % u64::from(interval)) as usize)) else {
                 continue;
             };
             if positions.is_empty() {
@@ -1132,8 +1177,12 @@ impl EventRwHandler<PlayerInteractEvent> for UseHandler {
 
             let tick = server.tick_count.load(std::sync::atomic::Ordering::Relaxed);
             let player_name = event.player.gameprofile.name.clone();
-            let repeated =
-                lock(&HOST.last_use).insert(player_name, (tick, pos)) == Some((tick, pos));
+            let repeated = {
+                let mut last_use = lock(&HOST.last_use);
+                // Only a repeat within the same tick matters, so older records are dropped.
+                last_use.retain(|_, (used, _)| *used == tick);
+                last_use.insert(player_name, (tick, pos)) == Some((tick, pos))
+            };
             if repeated {
                 return;
             }
@@ -1174,7 +1223,11 @@ impl EventRwHandler<DialogClickActionEvent> for MenuHandler {
         event: &'a mut DialogClickActionEvent,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            let mods: Vec<Native> = lock(&HOST.mods).iter().map(|m| m.module).collect();
+            let mods: Vec<Native> = lock(&HOST.mods)
+                .iter()
+                .filter(|m| m.active)
+                .map(|m| m.module)
+                .collect();
             for module in mods {
                 module.menu_click(&event.player, &event.id);
             }
@@ -1225,6 +1278,28 @@ mod tests {
         assert!(!valid_id("minecraft:stone"));
         assert!(!valid_id("Demo:counter"));
         assert!(!valid_id("demo:"));
+    }
+
+    /// Mod ids name folders, so path components and Windows devices are refused.
+    #[test]
+    fn mod_ids_are_safe_folder_names() {
+        for id in ["create", "create_new_age", "x2", "port-chunky", "a.b"] {
+            assert!(valid_mod_id(id), "{id}");
+        }
+        let long = "a".repeat(MAX_MOD_ID_LEN + 1);
+        for id in [
+            ".",
+            "..",
+            ".hidden",
+            "trailing.",
+            "con",
+            "nul.txt",
+            "com1",
+            "lpt9",
+            &long,
+        ] {
+            assert!(!valid_mod_id(id), "{id}");
+        }
     }
 
     #[test]

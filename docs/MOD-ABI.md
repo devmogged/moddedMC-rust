@@ -522,6 +522,11 @@ The appended `moddedmc:mob_health` v1 field `set_attribute_base(entity, attribut
 updates a vanilla base attribute on a registered mod mob. Require it with
 `MobHealth::require_attributes()` before using it.
 
+The appended field `set_death_animation_ticks(entity, ticks: u8) -> bool`
+sets the removal delay for a dying registered mob. The default is 20 ticks;
+zero and living entities are rejected. Check `MobHealth::require_death_animation()`
+before using it.
+
 ## Save-global data (`moddedmc:saved_data` v1)
 
 This table exposes a save-global NBT snapshot to drop-in mods without tying data to a

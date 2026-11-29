@@ -46,11 +46,11 @@ mod belt_movement;
 mod belt_tunnel;
 mod blaze_burner;
 mod brass_diodes;
-mod clipboard;
 mod brass_tunnel;
 mod chain_drive;
 mod chassis;
 mod chute;
+mod clipboard;
 mod collider;
 mod content_observer;
 mod contraption;
@@ -73,12 +73,13 @@ mod funnel;
 mod item_hatch;
 mod item_vault;
 mod large_bells;
+mod linked_controller;
 mod nixie_tube;
 mod placard;
 mod redstone_link;
-mod linked_controller;
 mod toolbox;
 // WS-2 Create fluids
+mod addon_polishing;
 pub mod fluids;
 mod gantry;
 mod glue;
@@ -109,7 +110,6 @@ mod processing_recipes;
 mod pulley;
 mod sail;
 mod sandpaper;
-mod addon_polishing;
 mod saw;
 mod saw_processing;
 mod seat;
@@ -2422,6 +2422,12 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
 }
 
 fn redstone_signal(query: &interaction::RedstoneQuery<'_>) -> u8 {
+    if let Some(powered) = CONTENT
+        .get()
+        .and_then(|&content| trains::observer::powered(content, query.state))
+    {
+        return if powered && !query.direct { 15 } else { 0 };
+    }
     if let Some(state) = states().and_then(|states| states.observers.get(&query.state)) {
         content_observer::signal(*state, query)
     } else if let Some(state) = states().and_then(|states| states.links.get(&query.state)) {
@@ -2442,6 +2448,13 @@ fn redstone_signal(query: &interaction::RedstoneQuery<'_>) -> u8 {
 }
 
 fn redstone_connects(state: u32, direction: u8) -> bool {
+    if CONTENT
+        .get()
+        .and_then(|&content| trains::observer::powered(content, state))
+        .is_some()
+    {
+        return direction < 6;
+    }
     if let Some(observer) = states().and_then(|states| states.observers.get(&state)) {
         content_observer::connects(*observer, direction)
     } else if let Some(link) = states().and_then(|states| states.links.get(&state)) {
@@ -2572,6 +2585,11 @@ fn extract_item(take: item_input::Take<'_>) -> Option<Vec<u8>> {
 }
 
 fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
+    if context.item == trains::observer::ID
+        && let Some(&content) = CONTENT.get()
+    {
+        return trains::observer::use_item(context, content);
+    }
     match context.item {
         linked_controller::ID => linked_controller::use_item(context),
         clipboard::ID => clipboard::use_item(context),
@@ -2598,7 +2616,9 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
         return result;
     }
     if context.item == clipboard::ID {
-        return states().map_or(UseResult::Fail, |states| clipboard::use_on_block(context, states));
+        return states().map_or(UseResult::Fail, |states| {
+            clipboard::use_on_block(context, states)
+        });
     }
     if context.item == arm::ID {
         return states().map_or(UseResult::Fail, |states| arm::select(context, states));
@@ -2663,6 +2683,12 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
             return UseResult::Fail;
         };
         return trains::station::use_on_block(context, content);
+    }
+    if context.item == trains::observer::ID {
+        let Some(&content) = CONTENT.get() else {
+            return UseResult::Fail;
+        };
+        return trains::observer::use_on_block(context, content);
     }
     if context.item == trains::signal::ID {
         let Some(&content) = CONTENT.get() else {
@@ -2804,6 +2830,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
     if let Some(&content) = CONTENT.get() {
         if glue::targets_door(context, content) {
             return BlockUseResult::Pass;
+        }
+        if let Some(result) = trains::observer::use_block(context, content) {
+            return result;
         }
         if let Some(result) = trains::station::use_station(context, content) {
             return result;
