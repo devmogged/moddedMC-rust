@@ -68,7 +68,10 @@ impl Kind {
         }
     }
     // Source uses the direction from the accessing block to this block.
-    fn accepts(self, from: u8) -> bool {
+    fn connects(self, from: u8) -> bool {
+        if from >= 6 {
+            return false;
+        }
         match self {
             Self::Pipe(_) => true,
             Self::Heater(_) => from != 0,
@@ -77,6 +80,10 @@ impl Kind {
             Self::Vent(face) => from != face,
             Self::Fuel(_) => false,
         }
+    }
+    // HeatBlockEntity.canAdd defaults to canConnect for these registered kinds.
+    fn accepts(self, from: u8) -> bool {
+        self.connects(from)
     }
     fn drive(self, rpm: f32) -> Option<Drive> {
         let Self::Stirling(axis) = self else {
@@ -337,7 +344,7 @@ fn pipe_mask(content: Content, world: World<'_>, pos: Pos, old: u8) -> u8 {
         let on = if s == content::UNLOADED_STATE {
             old & (1 << i) != 0
         } else {
-            kind(content, s).is_some_and(|k| k.accepts(i as u8))
+            kind(content, s).is_some_and(|k| k.connects(i as u8))
         };
         m | if on { 1 << i } else { 0 }
     })
