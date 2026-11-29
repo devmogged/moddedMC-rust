@@ -1,0 +1,73 @@
+# Build tests/fixtures/host-pre-block-use/Cargo.toml in dev; copy its DLL to target/fixtures/.
+# A separate registered item hook precedes lectern consumption, including sneak-use.
+mods target\fixtures\host_pre_block_use_fixture.dll
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3002.5 105 3005.5
+wait 3
+cmd fill 2998 99 3002 3006 109 3009 minecraft:air
+cmd fill 2998 99 3002 3006 99 3009 minecraft:stone
+cmd tp tester 3002.5 100 3005.5
+cmd setblock 3002 100 3006 minecraft:lectern[facing=north,has_book=false,powered=false]
+cmd setblock 3003 100 3006 minecraft:lectern[facing=north,has_book=false,powered=false]
+cmd setblock 3001 100 3006 minecraft:lectern[facing=north,has_book=false,powered=false]
+cmd setblock 3004 100 3006 minecraft:stone
+cmd setblock 3000 100 3006 minecraft:diamond_block
+cmd item replace entity tester hotbar.0 with minecraft:writable_book
+bot hotbar 0
+wait 0.5
+bot use 3003 100 3006 north
+wait 0.5
+cmd execute if block 3003 100 3006 minecraft:lectern[has_book=true]
+await Test passed
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with host_fixture:controller 3
+wait 0.5
+bot use 3002 100 3006 north
+await pre-use handled x=3002 sneak=false remaining=2
+wait 0.5
+reject pre-use handled|late-use
+cmd execute if block 3002 100 3006 minecraft:gold_block
+await Test passed
+bot use 3003 100 3006 north
+await pre-use passed x=3003
+wait 0.5
+reject late-use
+cmd execute if block 3003 100 3006 minecraft:lectern[has_book=true]
+await Test passed
+bot inventory-close
+wait 0.5
+bot input sneak
+wait 0.5
+bot use 3001 100 3006 north
+await pre-use handled x=3001 sneak=true remaining=1
+wait 0.5
+reject pre-use handled|late-use
+bot input none
+cmd execute if block 3001 100 3006 minecraft:gold_block
+await Test passed
+bot use 3004 100 3006 north
+await pre-use passed x=3004
+await late-use x=3004
+wait 0.5
+reject pre-use passed|late-use
+bot use 3000 100 3006 north
+await pre-use failed
+wait 0.5
+reject late-use
+cmd execute if block 3000 100 3006 minecraft:diamond_block
+await Test passed
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd execute if block 3002 100 3006 minecraft:gold_block
+await Test passed
+cmd execute if block 3001 100 3006 minecraft:gold_block
+await Test passed
+cmd execute if block 3003 100 3006 minecraft:lectern[has_book=true]
+await Test passed
+stop
