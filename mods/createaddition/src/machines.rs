@@ -392,6 +392,7 @@ static CONTENT: OnceLock<Content> = OnceLock::new();
 static COMMANDS: OnceLock<Commands> = OnceLock::new();
 static KINETICS: OnceLock<Kinetics> = OnceLock::new();
 static PUMPS: OnceLock<Pumps> = OnceLock::new();
+static BEARINGS: OnceLock<moddedmc_api::services::create_bearings::Bearings> = OnceLock::new();
 static STATES: OnceLock<HashMap<u32, Kind>> = OnceLock::new();
 static WORLDS: Mutex<Option<HashMap<usize, Machines>>> = Mutex::new(None);
 
@@ -401,6 +402,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = CONTENT.set(api);
     let _ = KINETICS.set(create_kinetics::require()?);
     let _ = PUMPS.set(create_fluid_pumps::require()?);
+    let _ = BEARINGS.set(moddedmc_api::services::create_bearings::require()?);
     let _ = COMMANDS.set(commands::require()?);
     crate::rolling_runtime::require(api)?;
     crate::wire_runtime::require(api)?;
@@ -960,7 +962,7 @@ fn attach(world: World<'_>, machines: &mut Machines, pos: Pos, kind: Kind, resto
             }
             return;
         }
-        detach(world, pos, existing.kind, false);
+        detach(world, pos, existing.kind, existing.incarnation, false);
     }
     let mut machine = if restore {
         Machine::restore(kind, snapshot.incarnation, &snapshot.nbt)
@@ -972,8 +974,12 @@ fn attach(world: World<'_>, machines: &mut Machines, pos: Pos, kind: Kind, resto
     machines.by_pos.insert(pos, machine);
 }
 
-fn detach(world: World<'_>, pos: Pos, kind: Kind, unload: bool) {
-    if matches!(kind, Kind::Pump { .. }) {
+fn detach(world: World<'_>, pos: Pos, kind: Kind, incarnation: u64, unload: bool) {
+    if matches!(kind, Kind::Servo { .. }) {
+        if let Some(bearings) = BEARINGS.get() {
+            bearings.detach(world, pos, incarnation, unload);
+        }
+    } else if matches!(kind, Kind::Pump { .. }) {
         if let Some(pumps) = PUMPS.get() {
             pumps.remove(world, pos);
         }
@@ -995,7 +1001,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             match event.reason {
                 content::UNLOADED => {
                     if let Some(machine) = machines.by_pos.remove(&pos) {
-                        detach(world, pos, machine.kind, true);
+                        detach(world, pos, machine.kind, machine.incarnation, true);
                     }
                 }
                 content::STATE_CHANGED | content::MOVED_STATE_CHANGED | content::LOADED => {
@@ -1006,7 +1012,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                     if let Some(&kind) = states.get(&actual[0]) {
                         attach(world, machines, pos, kind, event.reason == content::LOADED);
                     } else if let Some(machine) = machines.by_pos.remove(&pos) {
-                        detach(world, pos, machine.kind, false);
+                        detach(world, pos, machine.kind, machine.incarnation, false);
                     }
                 }
                 _ => {}
@@ -1107,15 +1113,37 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                     }
                     let before = machine.servo;
                     let energy = machine.energy.energy;
+                    let top = crate::servo::top_face(facing, roll);
+                    let bearings = BEARINGS.get().unwrap();
+                    if let Some(angle) = bearings.read(world, pos) {
+                        machine.servo.running = true;
+                        machine.servo.angle = angle;
+                    } else {
+                        machine.servo.running = false;
+                    }
                     machine
                         .servo
                         .energy_tick(&mut machine.energy, FE_AT_MAX_RPM, 8);
-                    let top = crate::servo::top_face(facing, roll);
-                    // Assembly requests are not consumed until a bearing provider exists.
-                    machine.servo.signal_tick(
+                    let assemble = machine.servo.signal_tick(
                         world.signal(offset(pos, top), top),
                         world.signal(offset(pos, top ^ 1), top ^ 1),
                     );
+                    if assemble && bearings.assemble(world, pos, facing) {
+                        machine.servo.assembled();
+                    }
+                    if machine.servo.running {
+                        let previous = machine.servo.angle;
+                        machine.servo.step();
+                        machine.servo.angle = bearings
+                            .rotate(world, pos, machine.servo.angle)
+                            .unwrap_or(previous);
+                        if let Some(angle) = machine.servo.placement_angle()
+                            && bearings.disassemble(world, pos, angle)
+                        {
+                            machine.servo.running = false;
+                            machine.servo.angle = 0.0;
+                        }
+                    }
                     machine.active = machine.servo.active;
                     machine.dirty |= before != machine.servo || energy != machine.energy.energy;
                 }

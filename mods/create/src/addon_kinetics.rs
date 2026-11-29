@@ -103,7 +103,7 @@ fn restore(be: &mut Be, data: &HashMap<String, Value>) {
 
 /// The provider may propagate into native Create blocks as well as add-ons.
 /// The host only accepts a world handle borrowed by its current callback.
-fn guarded(raw: abi::WorldRef, call: impl for<'a> FnOnce(World<'a>) -> bool) -> bool {
+pub(crate) fn guarded(raw: abi::WorldRef, call: impl for<'a> FnOnce(World<'a>) -> bool) -> bool {
     catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: callers of the service supply the live callback world.
         unsafe { services::with_borrowed_world(raw, call) }.unwrap_or(false)

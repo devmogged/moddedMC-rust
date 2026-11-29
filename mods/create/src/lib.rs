@@ -38,6 +38,7 @@ mod attribute_filter;
 mod basin;
 pub mod basin_inventory;
 mod bearing;
+mod addon_bearings;
 mod belt;
 mod belt_casing;
 mod belt_inventory;
@@ -220,6 +221,7 @@ impl Mod for Create {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         let content = content::require()?;
         addon_kinetics::require()?;
+        addon_bearings::require()?;
         addon_pumps::require()?;
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
         content.require_extension(WorldExtension::ContentEntityReplacement)?;
@@ -299,6 +301,7 @@ impl Mod for Create {
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let content = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
         addon_kinetics::publish(registry)?;
+        addon_bearings::publish(registry)?;
         sandpaper::publish(registry)?;
         addon_polishing::publish(registry)?;
         addon_pumps::publish(registry)?;

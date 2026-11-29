@@ -1,0 +1,273 @@
+//! External bearing controllers use Create's native contraption runtime.
+use crate::bearing::{BearingData, MechanicalBearing};
+use fastnbt::Value;
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
+    content::World,
+    services::{
+        self, Services,
+        create_bearings::{NAME, Table, VERSION},
+    },
+};
+use std::{
+    collections::HashMap,
+    sync::{Mutex, OnceLock},
+};
+
+const KEY: &str = "CreateExternalBearing";
+static HOST: OnceLock<Services> = OnceLock::new();
+static TABLE: Table = Table {
+    size: size_of::<Table>(),
+    assemble,
+    rotate,
+    disassemble,
+    read,
+    detach,
+};
+struct Entry {
+    incarnation: u64,
+    facing: u8,
+    bearing: MechanicalBearing,
+}
+type Entries = HashMap<(usize, Pos), Entry>;
+static ENTRIES: Mutex<Option<Entries>> = Mutex::new(None);
+
+pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    let _ = HOST.set(services::require_host()?);
+    Ok(())
+}
+pub(crate) fn publish(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
+    // SAFETY: immutable static table for the advertised version.
+    unsafe { host.publish(registry, NAME, VERSION, (&raw const TABLE).cast()) }
+}
+
+fn save(world: World<'_>, pos: Pos, entry: &Entry) -> bool {
+    let Some(snapshot) = world.entity_snapshot(pos) else {
+        return false;
+    };
+    if snapshot.incarnation != entry.incarnation {
+        return false;
+    }
+    let Ok(mut data) = fastnbt::from_bytes::<HashMap<String, Value>>(&snapshot.nbt) else {
+        return false;
+    };
+    if entry.bearing.controlled_angle().is_some() {
+        let Ok(bearing) = fastnbt::to_value(&entry.bearing.data) else {
+            return false;
+        };
+        data.insert(
+            KEY.into(),
+            Value::Compound(HashMap::from([
+                ("Facing".into(), Value::Byte(entry.facing as i8)),
+                ("Bearing".into(), bearing),
+            ])),
+        );
+    } else {
+        data.remove(KEY);
+    }
+    let Ok(bytes) = fastnbt::to_bytes(&data) else {
+        return false;
+    };
+    world.compare_entity(pos, &snapshot, &bytes)
+}
+
+/// Missing ownership is idle; malformed ownership must never be treated as idle.
+fn decode(nbt: &[u8], facing: u8) -> Option<(u8, BearingData)> {
+    let mut data = fastnbt::from_bytes::<HashMap<String, Value>>(nbt).ok()?;
+    let Some(saved) = data.remove(KEY) else {
+        return Some((facing, BearingData::default()));
+    };
+    let Value::Compound(mut fields) = saved else {
+        return None;
+    };
+    let Value::Byte(face) = fields.remove("Facing")? else {
+        return None;
+    };
+    if !(0..6).contains(&face) {
+        return None;
+    }
+    let bearing: BearingData = fastnbt::from_value(&fields.remove("Bearing")?).ok()?;
+    bearing
+        .valid_external_body()
+        .then_some((face as u8, bearing))
+}
+fn with_entry(
+    world: World<'_>,
+    pos: Pos,
+    facing: Option<u8>,
+    call: impl FnOnce(&mut Entry) -> bool,
+) -> bool {
+    let Some(snapshot) = world.entity_snapshot(pos) else {
+        return false;
+    };
+    let mut lock = ENTRIES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let entries = lock.get_or_insert_with(HashMap::new);
+    let key = (world.id(), pos);
+    if entries
+        .get(&key)
+        .is_some_and(|e| e.incarnation != snapshot.incarnation)
+    {
+        // Retain a displaced controller's owned structure until matching removal.
+        if entries
+            .get(&key)
+            .is_some_and(|e| e.bearing.controlled_angle().is_some())
+        {
+            return false;
+        }
+        if let Some(mut old) = entries.remove(&key) {
+            old.bearing.clear_displays(world);
+        }
+    }
+    if let std::collections::hash_map::Entry::Vacant(slot) = entries.entry(key) {
+        let Some((face, data)) = decode(&snapshot.nbt, facing.unwrap_or(0)) else {
+            return false;
+        };
+        let mut bearing = MechanicalBearing::default();
+        bearing.data = data;
+        slot.insert(Entry {
+            incarnation: snapshot.incarnation,
+            facing: face,
+            bearing,
+        });
+    }
+    let entry = entries.get_mut(&key).unwrap();
+    call(entry)
+}
+
+unsafe extern "C" fn assemble(raw: abi::WorldRef, pos: Pos, facing: u8) -> bool {
+    if facing >= 6 {
+        return false;
+    }
+    crate::addon_kinetics::guarded(raw, |world| {
+        let Some(states) = crate::states() else {
+            return false;
+        };
+        with_entry(world, pos, Some(facing), |entry| {
+            if entry.bearing.controlled_angle().is_some() {
+                return false;
+            }
+            entry.facing = facing;
+            crate::with_world(world, |kinetics| {
+                entry.bearing.controlled_assemble(
+                    world,
+                    &states.contraption_blocks,
+                    pos,
+                    facing,
+                    kinetics,
+                ) && save(world, pos, entry)
+            })
+        })
+    })
+}
+
+unsafe extern "C" fn rotate(raw: abi::WorldRef, pos: Pos, angle: f32, out: *mut f32) -> bool {
+    if out.is_null() || !angle.is_finite() {
+        return false;
+    }
+    crate::addon_kinetics::guarded(raw, |world| {
+        with_entry(world, pos, None, |entry| {
+            let Some(actual) = entry.bearing.controlled_rotate(world, entry.facing, angle) else {
+                return false;
+            };
+            if !save(world, pos, entry) {
+                return false;
+            }
+            // SAFETY: caller supplies writable output for this synchronous call.
+            unsafe { out.write(actual) };
+            true
+        })
+    })
+}
+
+unsafe extern "C" fn disassemble(raw: abi::WorldRef, pos: Pos, angle: f32) -> bool {
+    if !angle.is_finite() {
+        return false;
+    }
+    crate::addon_kinetics::guarded(raw, |world| {
+        let Some(states) = crate::states() else {
+            return false;
+        };
+        with_entry(world, pos, None, |entry| {
+            entry.bearing.controlled_disassemble(
+                world,
+                &states.contraption_blocks,
+                entry.facing,
+                angle,
+            ) && save(world, pos, entry)
+        })
+    })
+}
+
+unsafe extern "C" fn read(raw: abi::WorldRef, pos: Pos, out: *mut f32) -> bool {
+    if out.is_null() {
+        return false;
+    }
+    crate::addon_kinetics::guarded(raw, |world| {
+        with_entry(world, pos, None, |entry| {
+            let Some(angle) = entry.bearing.controlled_angle() else {
+                return false;
+            };
+            // SAFETY: caller supplies writable output.
+            unsafe { out.write(angle) };
+            true
+        })
+    })
+}
+
+unsafe extern "C" fn detach(raw: abi::WorldRef, pos: Pos, incarnation: u64, unload: bool) -> bool {
+    crate::addon_kinetics::guarded(raw, |world| {
+        let Some(states) = crate::states() else {
+            return false;
+        };
+        let mut lock = ENTRIES
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(mut entry) = lock.as_mut().and_then(|entries| {
+            let key = (world.id(), pos);
+            if entries
+                .get(&key)
+                .is_some_and(|entry| entry.incarnation == incarnation)
+            {
+                entries.remove(&key)
+            } else {
+                None
+            }
+        }) else {
+            return false;
+        };
+        if unload {
+            entry.bearing.clear_displays(world);
+        } else {
+            entry
+                .bearing
+                .controlled_remove(world, &states.contraption_blocks, pos, entry.facing);
+        }
+        true
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn malformed_ownership_is_not_idle() {
+        assert!(decode(&[], 0).is_none());
+        let idle = fastnbt::to_bytes(&HashMap::<String, Value>::new()).unwrap();
+        assert!(decode(&idle, 3).is_some_and(|(face, _)| face == 3));
+        let invalid = fastnbt::to_bytes(&HashMap::from([(KEY, Value::Int(1))])).unwrap();
+        assert!(decode(&invalid, 0).is_none());
+        let body = Value::Compound(HashMap::from([
+            ("Facing".into(), Value::Byte(1)),
+            (
+                "Bearing".into(),
+                fastnbt::to_value(BearingData::default()).unwrap(),
+            ),
+        ]));
+        let invalid = fastnbt::to_bytes(&HashMap::from([(KEY, body)])).unwrap();
+        assert!(decode(&invalid, 0).is_none());
+    }
+}
