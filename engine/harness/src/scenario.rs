@@ -476,7 +476,12 @@ fn uncomment(raw: &str) -> (&str, &str) {
         } else if quote == Some(ch) {
             quote = None;
         } else if quote.is_none() {
-            if ch == '#' && whitespace {
+            // "# note" is a comment; "#minecraft:logs" is a resource tag argument.
+            let ends_word = raw[index + 1..]
+                .chars()
+                .next()
+                .is_none_or(char::is_whitespace);
+            if ch == '#' && whitespace && ends_word {
                 return (raw[..index].trim(), raw[index + 1..].trim());
             }
             if matches!(ch, '\'' | '"') {
