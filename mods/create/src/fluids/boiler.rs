@@ -374,8 +374,8 @@ fn heat_below(world: World<'_>, owner: Pos, width: u8) -> (u32, bool) {
         for z in 0..i32::from(width) {
             let pos = offset(owner, [x, -1, z]);
             let state = read(world, pos);
-            if blaze_burner::is_burner(state) {
-                match blaze_burner::heat_at(world, pos) {
+            if let Some(heat) = blaze_burner::heat_for_state(state) {
+                match heat {
                     Heat::None => {}
                     Heat::Smouldering => passive = true,
                     Heat::Fading | Heat::Kindled => active += 1,

@@ -140,6 +140,12 @@ mining tag and original loot. See the release ledger for hashes and logs.
 Shared heat/pipe interfaces, arm integration, extra fluids and client checks
 remain pending.
 
+W1 shared heat: Create's `create:heat` v1 table accepts exact heater state
+declarations. Liquid burners drive real heated/superheated basin recipes and
+boiler passive/active heat; the full-package scenario verified restart and
+removal. The New Age heater can declare its existing five states using the same
+SDK. No additional block states. Generic pipe filling remains pending.
+
 ### M2 preparation: New Age generator coil (logic only)
 
 - Source: New Age `1.2.0+mc1.21.1` NeoForge release, public 1.21.1 source `GeneratorCoilBlockEntity`, `RelativeBlockPos` and `ServerConfig` at `57f66eb`. The generator `tick()` bytecode was cross-checked using `javap -c -p` directly on the released jar, including the float multiplication before applying the double `suToEnergy` conversion.

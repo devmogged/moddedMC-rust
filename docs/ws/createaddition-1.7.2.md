@@ -201,3 +201,17 @@ Create SHA-256: `f3d100000028bd2af2d3b68de948fbc5b3c8e497251bd89def6ac51d211afb4
 Generic pipe filling, basin/boiler heat recognition, arm interaction, additional
 fluid registrations, sounds and real-client rendering remain pending. The host
 currently generates a block item even though the released liquid burner has none.
+
+Shared heat checkpoint: `create:heat` v1 registers exact add-on heater states
+and reads native or declared heat. All 20 liquid burner states participate in
+Create's real basin and boiler calculations. Full-package scenario
+`tests/scenarios/ws4-createaddition-heat.txt` passed: no mixing at passive heat,
+1000 mB honey with coal, 50 mB lava at creative superheat, boiler passive and
+active heat 1/2, retained superheat/output after restart, and heat 0 on removal.
+The first fixture assumed the old special fuel tag contained blaze cake; the
+6.0.10 JAR instead contains the superheated fuel data map, so the corrected
+fixture uses the release's creative cake interaction. Log:
+`run/additions-heat-full-v2/scenario.log`, engine 75ec520113e4, port 25610,
+seed 20261126. Create SHA-256 `aa6f09757dd10b243ae4271ce2c8e0188abf3b13529233d9d6de4dec465dae31`;
+Additions SHA-256 `d38c549a33a98ab7d9424291415f82cc010b32cca0645082f718b5dc63903777`.
+No new block states. Pipe filling and arm interaction remain pending.

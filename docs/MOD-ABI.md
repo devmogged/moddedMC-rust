@@ -902,6 +902,19 @@ mods with an explicit log message. A missing service version also fails `Mod::st
 without starting the consumer. Mods without dependencies retain existing startup order
 and first-tick registration timing unless they request a pre-world content interface.
 
+### Create heat v1
+
+The typed `moddedmc_api::services::create_heat` table is provided by Create.
+Require it with a `create` package dependency during `Mod::start`. During
+registration, call `HeatSources::declare_state` for each exact heater state,
+including cold states. The add-on owns heat transitions. Create resolves the
+selectors to runtime state IDs once after registration and uses them for
+basin and boiler heat queries. `HeatSources::heat_for_state` also reads native
+Create burners; an unrecognized state returns `None`, distinct from a recognized
+cold heater (`Some(Heat::None)`). The C wire values are 0–4 for none, smouldering,
+fading, kindled and seething; 255 means unrecognized. The service does not grant
+native blaze-burner item interactions or arm fueling to other blocks.
+
 ### Create kinetics v1
 
 The SDK table `moddedmc_api::services::create_kinetics` is provided by Create.
