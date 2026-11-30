@@ -1,0 +1,65 @@
+# Electrical delivery and all released motor/extension capacity and speed limits.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2500.5 101 2498.5
+await-cmd 30 Test passed && execute if loaded 2496 99 2496 if loaded 2514 106 2507
+cmd fill 2496 99 2496 2514 99 2507 minecraft:stone
+cmd fill 2496 100 2496 2514 106 2507 minecraft:air
+cmd setblock 2498 100 2500 create:creative_motor[facing=east]
+cmd setblock 2499 100 2500 create_new_age:generator_coil[axis=x]
+cmd setblock 2500 100 2500 create_new_age:carbon_brushes[facing=east]
+cmd setblock 2499 102 2500 create_new_age:netherite_magnet
+cmd setblock 2500 101 2500 create_new_age:electrical_connector[facing=up,mode=inert]
+cmd setblock 2505 100 2500 create_new_age:basic_motor[facing=east]
+cmd setblock 2506 100 2500 create:shaft[axis=x]
+cmd setblock 2505 101 2500 create_new_age:electrical_connector[facing=up,mode=inert]
+wait 1
+cmd kinetics 2498 100 2500 64
+cmd item replace entity tester hotbar.0 with create_new_age:copper_wire 1
+wait 0.5
+bot hotbar 0
+bot use 2500 101 2500 up
+cmd tp tester 2504.5 101 2498.5
+wait 0.5
+bot use 2505 101 2500 up
+await-cmd 10 new_age_kinetics 2505 100 2500 rpm=16(?:\.0)? .*capacity=512(?:\.0)? overstressed=false && new_age_state 2505 100 2500
+await-cmd 5 has the following block data: 15(?:\.0)?f$ && data get block 2505 100 2500 eUse
+# Advanced motor facing west; source returns the signed scroll speed unchanged.
+cmd setblock 2510 100 2502 create_new_age:advanced_motor[facing=west]
+cmd setblock 2509 100 2502 create:shaft[axis=x]
+cmd setblock 2511 100 2502 create_new_age:advanced_motor_extension[facing=west]
+cmd setblock 2512 100 2505 create_new_age:reinforced_motor[facing=up]
+cmd setblock 2512 101 2505 create:shaft[axis=y]
+wait 1
+cmd data merge block 2511 100 2502 {ScrollValue:800,stressMultiplier:8.0f}
+cmd data merge block 2510 100 2502 {energy:999999L,ScrollValue:-999,needsPower:1b}
+cmd data merge block 2512 100 2505 {energy:999999L,ScrollValue:999,needsPower:1b}
+await-cmd 5 has the following block data: 320000L$ && data get block 2510 100 2502 energy
+await-cmd 5 has the following block data: 128000L$ && data get block 2512 100 2505 energy
+cmd setblock 2510 101 2502 minecraft:redstone_block
+cmd setblock 2512 100 2506 minecraft:redstone_block
+await-cmd 5 new_age_kinetics 2510 100 2502 rpm=-256(?:\.0)? .*capacity=16384(?:\.0)? overstressed=false && new_age_state 2510 100 2502
+await-cmd 5 new_age_kinetics 2512 100 2505 rpm=256(?:\.0)? .*capacity=8192(?:\.0)? overstressed=false && new_age_state 2512 100 2505
+await-cmd 5 has the following block data: 480(?:\.0)?f$ && data get block 2510 100 2502 eUse
+await-cmd 5 has the following block data: 240(?:\.0)?f$ && data get block 2512 100 2505 eUse
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+await-cmd 5 new_age_kinetics 2505 100 2500 rpm=16(?:\.0)? .*capacity=512(?:\.0)? overstressed=false && new_age_state 2505 100 2500
+await-cmd 5 new_age_kinetics 2510 100 2502 rpm=-256(?:\.0)? .*capacity=16384(?:\.0)? overstressed=false && new_age_state 2510 100 2502
+await-cmd 5 new_age_kinetics 2512 100 2505 rpm=256(?:\.0)? .*capacity=8192(?:\.0)? overstressed=false && new_age_state 2512 100 2505
+cmd setblock 2510 101 2502 minecraft:air
+cmd setblock 2511 100 2502 minecraft:air
+await-cmd 5 has the following block data: 64000L$ && data get block 2510 100 2502 energy
+cmd setblock 2510 101 2502 minecraft:redstone_block
+await-cmd 5 new_age_kinetics 2510 100 2502 rpm=-256(?:\.0)? .*capacity=2048(?:\.0)? overstressed=false && new_age_state 2510 100 2502
+cmd setblock 2500 101 2500 minecraft:air
+cmd data merge block 2505 100 2500 {energy:0L}
+await-cmd 5 new_age_kinetics 2505 100 2500 rpm=0(?:\.0)? .*overstressed=false && new_age_state 2505 100 2500
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop
