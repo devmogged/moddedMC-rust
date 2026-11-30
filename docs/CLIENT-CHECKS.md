@@ -57,6 +57,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 - Craft 24 plates from eight ingots, 24 rusty plates from ingots and a water bucket, or eight rusty plates from eight plates and a water bucket. Verify the empty-bucket remainder. Craft slabs, stairs and pillars; compare stonecutter selections, textures, hardness, map colors, mining tool tiers and metal sounds with the original release. Place pillars on all three axes, merge slabs and recover two, waterlog upside-down stairs and restart. Bot verified representative crafting, bucket remainder, orientation, shape placement, loot and persistence. Official-client UI, visual and mining/sound checks remain pending; vertical slabs need #293, carrier tag parity #317, and iron ladders are a separate slice.
 
+## Quark Duskbound blocks (issue #270; pending manual execution)
+
+- With Spiral Spires disabled, craft 16 Duskbound blocks from eight Purpur and one obsidian; craft four lanterns from eight Duskbound blocks and one ender pearl. Compare the slab and stair crafting/stonecutter choices, appearance, hardness, mining, collision, sounds and map colors with Quark 4.1-489. Check lantern light level 15 and adjacent light propagation, merge slabs and recover two, waterlog upside-down stairs and restart. The bot verifies representative crafting, placement, loot and persistence. Real-client appearance, light measurement and stonecutter UI are pending. The enabled-Spiral-Spires Myalite recipe and module flags remain unimplemented; vertical slabs need #293.
+
 ## Create logistics (issue #70; pending)
 
 - Place Packagers facing a chest from each of the six directions and power them.

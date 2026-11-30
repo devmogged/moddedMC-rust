@@ -578,6 +578,27 @@ const IRON_PILLAR: BlockSpec = BlockSpec {
     ..IRON_PLATES[0]
 };
 
+// DuskboundBlocksModule copies purpur. A shroomlight supplies exactly the
+// same full-cube flags (after the material's tool requirement) and light 15.
+const DUSKBOUND: BlockSpec = BlockSpec {
+    path: "duskbound_block",
+    display_name: "Duskbound Block",
+    physical: "minecraft:purpur_block",
+    material_template: "minecraft:purpur_block",
+    sound_from: "minecraft:purpur_block",
+    map_color: "color_magenta",
+    hardness: 1.5,
+    blast_resistance: 6.0,
+    tool_required: true,
+    pillar: false,
+};
+const DUSKBOUND_LANTERN: BlockSpec = BlockSpec {
+    path: "duskbound_lantern",
+    display_name: "Duskbound Lantern",
+    physical: "minecraft:shroomlight",
+    ..DUSKBOUND
+};
+
 pub(crate) fn register(
     content: Content,
     physics: BlockPhysics,
@@ -663,6 +684,15 @@ pub(crate) fn register(
         register_stairs(content, physics, registry, &shape)?;
     }
     register_pillar(content, physics, registry, &IRON_PILLAR)?;
+    register_solid(content, physics, registry, &DUSKBOUND)?;
+    let shape = ShapeBase {
+        material: &DUSKBOUND,
+        name: "Duskbound",
+        double_model: "quark:block/duskbound_block",
+    };
+    register_slab(content, physics, registry, &shape)?;
+    register_stairs(content, physics, registry, &shape)?;
+    register_solid(content, physics, registry, &DUSKBOUND_LANTERN)?;
     Ok(())
 }
 
