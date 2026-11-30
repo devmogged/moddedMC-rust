@@ -50,11 +50,20 @@ cmd tp @e[tag=thrown_mossback,limit=1] 1025.5 105 1027.5
 await 10 Teleported Wolf
 cmd summon minecraft:villager 1026.5 105 1027.5 {NoAI:1b,Tags:["mossback_hurt_probe"]}
 await 10 Summoned new Villager
+cmd tick freeze
+await 10 The game is frozen
 cmd damage @e[tag=thrown_mossback,limit=1] 1 minecraft:generic
 wait 3
 expect-all \[bot\] sound: saintsdragons:mossback_toxin && \[bot\] sound: saintsdragons:mossback_hurt && Applied 1 damage to Wolf
 cmd data get entity @e[tag=mossback_hurt_probe,limit=1] active_effects
 await 5 Villager has the following entity data: (?=.*minecraft:poison)(?=.*minecraft:nausea)(?=.*minecraft:blindness)
+# The same hit inside the frozen native hurt cooldown must not release toxin.
+cmd damage @e[tag=thrown_mossback,limit=1] 1 minecraft:generic
+wait 2
+reject \[bot\] sound: saintsdragons:mossback_(toxin|hurt)
+await 10 Target is invulnerable to the given damage type
+cmd tick unfreeze
+await 10 (?i)unfrozen|running normally
 cmd kill @e[tag=thrown_mossback,limit=1]
 wait 3
 expect-all \[bot\] sound: saintsdragons:mossback_die && Killed Wolf
