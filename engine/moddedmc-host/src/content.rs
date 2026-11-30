@@ -162,6 +162,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     block_movement_properties,
     sky_light,
     sky_darken,
+    blast_resistance,
 };
 
 unsafe extern "C" fn set_door_open(raw: WorldRef, pos: Pos, open: bool) -> bool {
@@ -3525,6 +3526,18 @@ unsafe extern "C" fn destroy_speed(raw: WorldRef, pos: Pos, out: *mut f32) -> bo
         return false;
     };
     *out = BlockState::from_id(id).hardness;
+    true
+}
+
+unsafe extern "C" fn blast_resistance(raw: WorldRef, pos: Pos, out: *mut f32) -> bool {
+    // SAFETY: the world and output are borrowed for this call.
+    let (Some(world), Some(out)) = (unsafe { world(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    let Some(id) = world.get_block_state_id_if_loaded(&block_pos(pos)) else {
+        return false;
+    };
+    *out = Block::from_state_id(id).blast_resistance;
     true
 }
 

@@ -70,6 +70,25 @@ mod extension_tests {
             ..api
         }));
     }
+
+    #[test]
+    fn blast_resistance_requires_appended_field() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::BlockWorldV1, blast_resistance),
+        };
+        let world = World {
+            raw: std::ptr::null(),
+            api,
+            scope: PhantomData,
+        };
+        assert!(!WorldExtension::BlastResistance.available(api));
+        assert_eq!(world.blast_resistance(Pos::default()), None);
+        assert!(WorldExtension::BlastResistance.available(InterfacePrefix {
+            size: size_of::<abi::BlockWorldV1>(),
+            ..api
+        }));
+    }
 }
 
 /// The state, process-local identity and complete saved NBT of a custom block entity.
@@ -150,6 +169,7 @@ pub enum WorldExtension {
     MovementProperties,
     /// Separate raw sky channel and world darkening.
     SkyLight,
+    BlastResistance,
 }
 
 impl WorldExtension {
@@ -290,6 +310,10 @@ impl WorldExtension {
             Self::SkyLight => (
                 std::mem::offset_of!(abi::BlockWorldV1, sky_darken),
                 "moddedmc:block_world.sky_light",
+            ),
+            Self::BlastResistance => (
+                std::mem::offset_of!(abi::BlockWorldV1, blast_resistance),
+                "moddedmc:block_world.blast_resistance",
             ),
         }
     }
@@ -1188,6 +1212,19 @@ impl World<'_> {
         // SAFETY: both appended fields are size checked and the world is borrowed.
         let dark = unsafe { ((&raw const (*self.api.ptr).sky_darken).read())(self.raw) };
         u8::try_from(dark).ok().filter(|&value| value <= 15)
+    }
+
+    /// Vanilla Block.getExplosionResistance, including a custom block's
+    /// registered physics override but not the fluid's resistance.
+    /// None on an older host or at an unloaded/out-of-height position.
+    pub fn blast_resistance(self, pos: Pos) -> Option<f32> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, blast_resistance))?;
+        let mut out = 0.0;
+        // SAFETY: the appended field is size checked and the world and output are borrowed.
+        unsafe { ((&raw const (*api).blast_resistance).read())(self.raw, pos, &mut out) }
+            .then_some(out)
     }
 
     pub fn is_thundering(self) -> bool {

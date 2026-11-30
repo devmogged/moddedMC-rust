@@ -1,0 +1,28 @@
+# Build fixture in dev; copy DLL to target/fixtures/.
+mods target\fixtures\host_blast_resistance_fixture.dll
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3002.5 302 3000.5
+wait 3
+cmd fill 2999 299 2999 3006 299 3001 minecraft:stone
+cmd setblock 3000 300 3000 minecraft:stone
+cmd setblock 3001 300 3000 minecraft:obsidian
+cmd setblock 3002 300 3000 abi_resistance:shield
+cmd setblock 3003 300 3000 minecraft:air
+cmd setblock 3004 300 3000 minecraft:stone_slab[waterlogged=true]
+cmd setblock 3005 300 3000 minecraft:stone_slab[waterlogged=false]
+wait 2
+bot cmd abi_resistance
+await abi resistance passed=true
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 3002.5 302 3000.5
+wait 5
+bot cmd abi_resistance
+await abi resistance passed=true
+stop

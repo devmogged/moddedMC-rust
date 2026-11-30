@@ -915,6 +915,9 @@ pub struct BlockWorldV1 {
     pub sky_light: unsafe extern "C" fn(world: WorldRef, pos: Pos) -> i32,
     /// Current world sky darkening (0..=15), including weather; -1 for an invalid world.
     pub sky_darken: unsafe extern "C" fn(world: WorldRef) -> i32,
+    /// The loaded block's explosion resistance (without fluid resistance).
+    /// False for an unloaded/out-of-height position or invalid handle.
+    pub blast_resistance: unsafe extern "C" fn(world: WorldRef, pos: Pos, out: *mut f32) -> bool,
 }
 
 pub const PISTON_REACTION_NORMAL: u8 = 0;
@@ -994,7 +997,8 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, block_movement_properties), 384);
         assert_eq!(offset_of!(BlockWorldV1, sky_light), 392);
         assert_eq!(offset_of!(BlockWorldV1, sky_darken), 400);
-        assert_eq!(size_of::<BlockWorldV1>(), 408);
+        assert_eq!(offset_of!(BlockWorldV1, blast_resistance), 408);
+        assert_eq!(size_of::<BlockWorldV1>(), 416);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);
         assert_eq!(size_of::<DayTime>(), 16);
