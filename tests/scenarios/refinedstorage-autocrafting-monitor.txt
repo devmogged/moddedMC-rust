@@ -1,6 +1,7 @@
 # v3.2.1 Autocrafting Monitor: two processing tasks wait with no machine in
 # front of the Autocrafter. The monitor lists both, shows the current task's
-# items, and Cancel then Cancel all return the cobblestone to storage.
+# items, and Cancel (from a Wireless Autocrafting Monitor) then Cancel all
+# return the cobblestone to storage.
 mods target\mods\refinedstorage.mmc
 start
 expect moddedmc: loaded refinedstorage
@@ -95,9 +96,30 @@ bot expect slot 9 minecraft:stone 1
 bot expect slot 10 minecraft:cobblestone 1
 bot expect slot 48 minecraft:barrier 1
 bot expect slot 50 minecraft:tnt 1
+bot inventory-close
+# The Wireless Autocrafting Monitor shows them through a transmitter and cancels there.
+cmd setblock 1023 100 1024 refinedstorage:wireless_transmitter
+await (Changed the block at 1023, 100, 1024|Could not set the block)
+cmd item replace entity tester hotbar.0 with refinedstorage:range_upgrade 1
+await Replaced a slot on tester
+bot use 1023 100 1024
+wait 0.5
+expect Wireless Transmitter range upgraded
+cmd item replace entity tester hotbar.0 with refinedstorage:wireless_autocrafting_monitor 1
+await Replaced a slot on tester
+bot use 1025 100 1025
+wait 0.5
+expect Wireless Autocrafting Monitor bound to this Controller
+bot use-item main
+wait 1
+bot expect slot 0 minecraft:stone 1
+bot expect slot 1 minecraft:stone 1
+bot expect slot 48 minecraft:barrier 1
 bot inventory-click 48 left
 wait 0.5
 bot inventory-close
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
 wait 1
 bot use 1024 101 1024
 wait 0.5

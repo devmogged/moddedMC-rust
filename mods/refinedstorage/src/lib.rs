@@ -152,12 +152,14 @@ struct Session {
     owner: String,
     dimension: String,
     site: Pos,
+    /// The view shown, which differs from `block` for a wireless monitor.
     role: Role,
+    block: Role,
     incarnation: u64,
     state: u32,
     created: u64,
     page: usize,
-    remote: bool,
+    opened: Opened,
     requests: Vec<Request>,
     /// Mod block NBT at open time; see `same_view`.
     snapshot: Vec<u8>,
@@ -168,6 +170,36 @@ struct Session {
     /// A Crafting Grid view's matrix and slots as last shown.
     matrix: Option<matrix::Matrix>,
     shown: Vec<Option<Vec<u8>>>,
+}
+
+/// How a menu was opened: at its block, or from a bound wireless item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Opened {
+    AtBlock,
+    WirelessGrid,
+    WirelessMonitor,
+}
+
+impl Opened {
+    fn wireless(self) -> bool {
+        self != Self::AtBlock
+    }
+
+    /// The wireless item that opens this view.
+    fn item(id: &str) -> Option<Self> {
+        match id {
+            "refinedstorage:wireless_grid" => Some(Self::WirelessGrid),
+            "refinedstorage:wireless_autocrafting_monitor" => Some(Self::WirelessMonitor),
+            _ => None,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::WirelessMonitor => "Wireless Autocrafting Monitor",
+            _ => "Wireless Grid",
+        }
+    }
 }
 
 struct RefinedStorage;
@@ -344,6 +376,11 @@ impl Mod for RefinedStorage {
                 "refinedstorage:range_upgrade",
                 "Range Upgrade",
                 "minecraft:repeater",
+            ),
+            (
+                "refinedstorage:wireless_autocrafting_monitor",
+                "Wireless Autocrafting Monitor",
+                "minecraft:compass",
             ),
             (
                 "refinedstorage:silk_touch_upgrade",
@@ -687,8 +724,8 @@ fn network_amount(api: Runtime, world: World<'_>, net: &Network, item: &Stack) -
     Some(total)
 }
 
-fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: bool) -> bool {
-    show_view(player, world, site, page, remote, None)
+fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, opened: Opened) -> bool {
+    show_view(player, world, site, page, opened, None)
 }
 
 /// `show`, or with `request` the autocrafting request screen over the same site.
@@ -697,7 +734,7 @@ fn show_view(
     world: World<'_>,
     site: Pos,
     page: usize,
-    remote: bool,
+    opened: Opened,
     request: Option<(Stack, u64)>,
 ) -> bool {
     let Some(api) = RUNTIME.get().copied() else {
@@ -706,7 +743,7 @@ fn show_view(
     let Some(dim) = world.dimension_id() else {
         return false;
     };
-    if !(if remote {
+    if !(if opened.wireless() {
         wireless_access(api, world, player, site)
     } else {
         within_reach(player, dim, site)
@@ -719,10 +756,14 @@ fn show_view(
     let Some((definition, _)) = blocks::kind(api.content, snapshot.state) else {
         return false;
     };
-    let role = definition.role;
-    if remote && role != Role::Controller {
+    if opened.wireless() && definition.role != Role::Controller {
         return false;
     }
+    let role = if opened == Opened::WirelessMonitor {
+        Role::Monitor
+    } else {
+        definition.role
+    };
     let mut slots = vec![None; MENU_SLOTS];
     let mut controls = Vec::<Control>::new();
     let mut requests = Vec::<Request>::new();
@@ -1320,11 +1361,12 @@ fn show_view(
         dimension: dim.into(),
         site,
         role,
+        block: definition.role,
         incarnation: snapshot.incarnation,
         state: snapshot.state,
         created: moddedmc_api::tick_count(),
         page,
-        remote,
+        opened,
         requests,
         snapshot: snapshot.nbt,
         request,
@@ -1476,7 +1518,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                 }
                 return BlockUseResult::Success;
             }
-            let _ = show(&player, ctx.world, ctx.position, 0, false);
+            let _ = show(&player, ctx.world, ctx.position, 0, Opened::AtBlock);
             BlockUseResult::Success
         }
         Role::Grid | Role::CraftingGrid | Role::PatternGrid => {
@@ -1546,7 +1588,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             if ctx.with_item {
                 return BlockUseResult::TryEmptyHand;
             }
-            if !show(&player, ctx.world, ctx.position, 0, false) {
+            if !show(&player, ctx.world, ctx.position, 0, Opened::AtBlock) {
                 ctx.action_bar("Grid unavailable: exactly one controller is required");
             }
             BlockUseResult::Success
@@ -1591,7 +1633,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             if ctx.with_item {
                 return BlockUseResult::TryEmptyHand;
             }
-            if !show(&player, ctx.world, ctx.position, 0, false) {
+            if !show(&player, ctx.world, ctx.position, 0, Opened::AtBlock) {
                 ctx.action_bar("Autocrafter configuration unavailable");
             }
             BlockUseResult::Success
@@ -1645,7 +1687,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             if ctx.with_item {
                 return BlockUseResult::TryEmptyHand;
             }
-            let _ = show(&player, ctx.world, ctx.position, 0, false);
+            let _ = show(&player, ctx.world, ctx.position, 0, Opened::AtBlock);
             BlockUseResult::Success
         }
         Role::Detector => {
@@ -1662,7 +1704,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             if ctx.with_item {
                 return BlockUseResult::TryEmptyHand;
             }
-            let _ = show(&player, ctx.world, ctx.position, 0, false);
+            let _ = show(&player, ctx.world, ctx.position, 0, Opened::AtBlock);
             BlockUseResult::Success
         }
         Role::Destructor => {
@@ -1710,15 +1752,15 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             if ctx.with_item {
                 return BlockUseResult::TryEmptyHand;
             }
-            let _ = show(&player, ctx.world, ctx.position, 0, false);
+            let _ = show(&player, ctx.world, ctx.position, 0, Opened::AtBlock);
             BlockUseResult::Success
         }
         Role::Controller => {
             if let Some(item) = held
-                && item.id == "refinedstorage:wireless_grid"
+                && let Some(opened) = Opened::item(&item.id)
             {
                 if item.count != 1 {
-                    ctx.action_bar("Bind one Wireless Grid at a time");
+                    ctx.action_bar(&format!("Bind one {} at a time", opened.label()));
                     return BlockUseResult::Success;
                 }
                 let Some(dim) = ctx.world.dimension_id() else {
@@ -1728,14 +1770,14 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     return BlockUseResult::Fail;
                 };
                 if ctx.stack.set_data(&binding) {
-                    ctx.action_bar("Wireless Grid bound to this Controller");
+                    ctx.action_bar(&format!("{} bound to this Controller", opened.label()));
                 } else {
-                    ctx.action_bar("Wireless Grid binding unavailable");
+                    ctx.action_bar(&format!("{} binding unavailable", opened.label()));
                 }
                 return BlockUseResult::Success;
             }
             if !ctx.with_item {
-                if !show(&player, ctx.world, ctx.position, 0, false) {
+                if !show(&player, ctx.world, ctx.position, 0, Opened::AtBlock) {
                     ctx.action_bar("Controller network incomplete or conflicting");
                 }
                 BlockUseResult::Success
@@ -1770,7 +1812,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             if ctx.with_item {
                 return BlockUseResult::TryEmptyHand;
             }
-            if !show(&player, ctx.world, ctx.position, 0, false) {
+            if !show(&player, ctx.world, ctx.position, 0, Opened::AtBlock) {
                 ctx.action_bar("External Storage configuration unavailable");
             }
             BlockUseResult::Success
@@ -1827,7 +1869,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             BlockUseResult::Success
         }
         Role::Monitor => {
-            let _ = show(&player, ctx.world, ctx.position, 0, false);
+            let _ = show(&player, ctx.world, ctx.position, 0, Opened::AtBlock);
             BlockUseResult::Success
         }
         Role::Cable => BlockUseResult::Pass,
@@ -1835,21 +1877,21 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
 }
 
 fn use_wireless(ctx: &mut UseItem<'_>) -> UseResult {
-    if ctx.item != "refinedstorage:wireless_grid" {
+    let Some(opened) = Opened::item(ctx.item) else {
         return UseResult::Pass;
-    }
+    };
     let Some(player) = ctx.player.and_then(|entity| entity.as_player()) else {
         return UseResult::Fail;
     };
     let Some((dimension, root)) = ctx.stack.data().as_deref().and_then(wireless::bound) else {
-        moddedmc_api::info("refinedstorage: use Wireless Grid on a Controller to bind it");
+        moddedmc_api::info("refinedstorage: use the wireless item on a Controller to bind it");
         return UseResult::Success;
     };
     if player.dimension() != dimension || ctx.world.dimension_id() != Some(dimension.as_str()) {
-        moddedmc_api::info("refinedstorage: Wireless Grid bound to a different dimension");
+        moddedmc_api::info("refinedstorage: wireless item bound to a different dimension");
         return UseResult::Success;
     }
-    if show(&player, ctx.world, root, 0, true) {
+    if show(&player, ctx.world, root, 0, opened) {
         UseResult::Consume
     } else {
         moddedmc_api::info(
@@ -2115,7 +2157,7 @@ fn action(ctx: Action<'_>) {
     };
     if session.owner != ctx.player.name()
         || moddedmc_api::tick_count().saturating_sub(session.created) > SESSION_TTL
-        || !(if session.remote {
+        || !(if session.opened.wireless() {
             wireless_access(api, ctx.world, &ctx.player, session.site)
         } else {
             within_reach(&ctx.player, &session.dimension, session.site)
@@ -2131,8 +2173,8 @@ fn action(ctx: Action<'_>) {
     };
     if snapshot.state != session.state
         || snapshot.incarnation != session.incarnation
-        || !same_view(session.role, &session.snapshot, &snapshot.nbt)
-        || !current_block(api, ctx.world, session.site, session.role)
+        || !same_view(session.block, &session.snapshot, &snapshot.nbt)
+        || !current_block(api, ctx.world, session.site, session.block)
     {
         return;
     }
@@ -2146,7 +2188,7 @@ fn action(ctx: Action<'_>) {
                         ctx.world,
                         session.site,
                         session.page,
-                        session.remote,
+                        session.opened,
                     );
                 }
                 Err(reason) => ctx.player.action_bar(reason),
@@ -2159,7 +2201,7 @@ fn action(ctx: Action<'_>) {
                 ctx.world,
                 session.site,
                 session.page,
-                session.remote,
+                session.opened,
                 Some((resource.clone(), amount)),
             );
         }
@@ -2196,7 +2238,7 @@ fn action(ctx: Action<'_>) {
                     session.page
                 }
             };
-            let _ = show(&ctx.player, ctx.world, session.site, page, session.remote);
+            let _ = show(&ctx.player, ctx.world, session.site, page, session.opened);
         }
         Role::Drive => {
             let Some(index) = ctx
@@ -2241,7 +2283,7 @@ fn action(ctx: Action<'_>) {
             }
             ctx.player
                 .action_bar("Storage disk ejected with its full contents");
-            let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
+            let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
         }
         Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Controller => {
             if matches!(ctx.tag, PREVIOUS | NEXT) {
@@ -2250,7 +2292,7 @@ fn action(ctx: Action<'_>) {
                 } else {
                     session.page + 1
                 };
-                let _ = show(&ctx.player, ctx.world, session.site, page, session.remote);
+                let _ = show(&ctx.player, ctx.world, session.site, page, session.opened);
                 return;
             }
             if ctx.tag == VIEW_TYPE {
@@ -2258,7 +2300,7 @@ fn action(ctx: Action<'_>) {
                     let view = views.entry(ctx.player.name().to_owned()).or_default();
                     *view = view.toggle();
                 }
-                let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
                 return;
             }
             if session.role == Role::PatternGrid {
@@ -2329,7 +2371,7 @@ fn action(ctx: Action<'_>) {
                         ctx.world,
                         session.site,
                         session.page,
-                        session.remote,
+                        session.opened,
                     );
                     return;
                 }
@@ -2382,7 +2424,7 @@ fn action(ctx: Action<'_>) {
                         ctx.world,
                         session.site,
                         session.page,
-                        session.remote,
+                        session.opened,
                     );
                 }
                 return;
@@ -2402,7 +2444,7 @@ fn action(ctx: Action<'_>) {
                         ctx.world,
                         session.site,
                         session.page,
-                        session.remote,
+                        session.opened,
                     );
                 }
                 return;
@@ -2417,7 +2459,7 @@ fn action(ctx: Action<'_>) {
                         ctx.world,
                         session.site,
                         session.page,
-                        session.remote,
+                        session.opened,
                     );
                 }
                 return;
@@ -2457,7 +2499,7 @@ fn action(ctx: Action<'_>) {
                     ctx.world,
                     session.site,
                     session.page,
-                    session.remote,
+                    session.opened,
                     Some((record.sample.clone(), 1)),
                 );
                 return;
@@ -2496,7 +2538,7 @@ fn action(ctx: Action<'_>) {
                     ctx.world,
                     session.site,
                     session.page,
-                    session.remote,
+                    session.opened,
                 );
                 return;
             }
@@ -2536,7 +2578,7 @@ fn action(ctx: Action<'_>) {
                     ctx.world,
                     session.site,
                     session.page,
-                    session.remote,
+                    session.opened,
                 );
                 return;
             }
@@ -2555,14 +2597,14 @@ fn action(ctx: Action<'_>) {
                 })
                 .is_some()
                 {
-                    let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
+                    let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
                 }
             } else if (AUTO_QUEUE..AUTO_QUEUE + 9).contains(&ctx.tag) {
                 let index = (ctx.tag - AUTO_QUEUE) as usize;
                 match request_autocraft(api, ctx.world, session.site, index) {
                     Ok(()) => {
                         ctx.player.action_bar("Autocrafting task started");
-                        let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
+                        let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
                     }
                     Err(reason) => ctx.player.action_bar(reason),
                 }
@@ -2575,7 +2617,7 @@ fn action(ctx: Action<'_>) {
                 .is_some()
                 {
                     ctx.player.action_bar("Autocrafting task cancelled");
-                    let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
+                    let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
                 }
             } else if (AUTO_EJECT..AUTO_EJECT + 9).contains(&ctx.tag) {
                 let index = (ctx.tag - AUTO_EJECT) as usize;
@@ -2619,7 +2661,7 @@ fn action(ctx: Action<'_>) {
                     return;
                 }
                 ctx.player.action_bar("Installed Pattern returned");
-                let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
             }
         }
         Role::Importer | Role::Exporter => {
@@ -2653,7 +2695,7 @@ fn action(ctx: Action<'_>) {
                 _ => false,
             };
             if changed {
-                let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
             }
         }
         Role::Detector => {
@@ -2674,7 +2716,7 @@ fn action(ctx: Action<'_>) {
                 _ => false,
             };
             if changed {
-                let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
             }
         }
         Role::Destructor => {
@@ -2729,7 +2771,7 @@ fn action(ctx: Action<'_>) {
                 _ => false,
             };
             if changed {
-                let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
             }
         }
         Role::External => {
@@ -2784,7 +2826,7 @@ fn action(ctx: Action<'_>) {
                 _ => false,
             };
             if changed {
-                let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
             }
         }
         _ => {}

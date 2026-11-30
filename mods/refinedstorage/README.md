@@ -177,7 +177,8 @@ before invoking the host transfer. An empty allow-list denies every item, while
 an empty deny-list permits every item. Tied priorities use stable coordinates;
 an unavailable or unpowered interface is not offered a transfer.
 
-The `wireless_grid` item binds to a specific Controller. A connected
+The `wireless_grid` and `wireless_autocrafting_monitor` items bind to a specific
+Controller; the monitor opens the Autocrafting Monitor view of that network. A connected
 `wireless_transmitter` must have consumed one or more `range_upgrade` items;
 the port uses sixteen blocks of three-dimensional reach per upgrade, up to four.
 Binding stores the exact controller dimension and coordinates in the held
@@ -192,7 +193,7 @@ and rejected fail-closed. The view type is kept in memory, not saved across a
 restart like the source's client config. The preview is a flat list, not the source's tree view. The
 monitor shows up to 36 items of the current task and does not update while open;
 clicking a task refreshes it. Processing items do not name the machine, and
-there is no Wireless Autocrafting Monitor or speed upgrades yet.
+there are no Autocrafter speed upgrades yet.
 The Crafting Grid result is a button, so crafted items go to the inventory
 rather than the cursor, and there is no clear-to-inventory. Pattern Grid modes other
 than crafting and processing (stonecutter, smithing table) and the crafting
