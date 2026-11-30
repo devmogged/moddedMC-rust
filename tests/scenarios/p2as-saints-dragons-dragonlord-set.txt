@@ -44,13 +44,19 @@ wait 0.5
 cmd data get entity tester Health
 wait 0.5
 expect has the following entity data: (1\d|2[0-3])(\.\d+)?f
-cmd summon minecraft:cow 1025.5 105 1027.5 {NoAI:1b}
+cmd summon minecraft:iron_golem 1025.5 105 1027.5 {NoAI:1b,Invulnerable:1b,Tags:["blocked_sword"]}
 cmd item replace entity tester hotbar.0 with saintsdragons:dragonlord_sword
 wait 1
 bot look 0 0
-bot attack cow 1025.5 105 1027.5
+bot attack iron_golem 1025.5 105 1027.5
 wait 0.5
-cmd data get entity @e[type=minecraft:cow,x=1025.5,y=105,z=1027.5,distance=..5,limit=1] Fire
+await-cmd 5 following entity data: (?:0|-\d+)s$ && data get entity @e[tag=blocked_sword,limit=1] Fire
+cmd kill @e[tag=blocked_sword,limit=1]
+cmd summon minecraft:iron_golem 1025.5 105 1027.5 {NoAI:1b,Tags:["accepted_sword"]}
+wait 1
+bot attack iron_golem 1025.5 105 1027.5
+wait 0.5
+cmd data get entity @e[tag=accepted_sword,limit=1] Fire
 wait 0.5
 expect has the following entity data: [1-9]\d*s
 reject (?i)panic|panicked|\[bot\] error
