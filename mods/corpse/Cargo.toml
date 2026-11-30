@@ -3,7 +3,7 @@ name = "corpse"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "Server-side port of Corpse 1.1.22+26.3 (NeoForge) for stock Java clients"
+description = "Server-side port of Corpse 1.1.22+26.3 (NeoForge) for the Fabric companion"
 
 [lib]
 crate-type = ["cdylib", "rlib"]

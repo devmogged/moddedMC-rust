@@ -32,7 +32,19 @@ impl DeathLink {
     }
 }
 
-pub fn show(
+pub fn personal(runtime: Runtime, world: World<'_>, player: &Player<'_>) -> bool {
+    let Some(uuid) = runtime
+        .interfaces
+        .actors
+        .player_profile(player)
+        .and_then(|profile| profile_uuid(&profile))
+    else {
+        return false;
+    };
+    show(runtime, world, player, &uuid, None)
+}
+
+fn show(
     runtime: Runtime,
     world: World<'_>,
     player: &Player<'_>,
