@@ -1,0 +1,185 @@
+# Quark 4.1-489 UtilityRecipesModule: survival crafting and native furnace recipes.
+mods target/mods/quark.mmc
+start
+botstart tester
+await 10 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 2710.5 105 2705.5 0 0
+await 10 \[bot\] teleported to .*2710\.5.*2705\.5
+wait 2
+cmd fill 2706 104 2701 2715 104 2711 minecraft:stone
+cmd fill 2706 105 2701 2715 110 2711 minecraft:air
+cmd setblock 2710 105 2707 minecraft:crafting_table
+cmd gamemode survival tester
+
+# Bent wheat recipe cannot match the ordinary straight recipe.
+cmd recipe give tester quark:tweaks/crafting/utility/bent/bread
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:wheat 3
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:bread 0
+await 5 Found 1 matching item
+cmd clear tester minecraft:wheat 0
+await 5 No items were found
+
+# Two logs yield sixteen sticks.
+cmd recipe give tester quark:tweaks/crafting/utility/misc/easy_sticks
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:oak_log 2
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:stick 0
+await 5 Found 16 matching item
+cmd clear tester minecraft:oak_log 0
+await 5 No items were found
+
+# Coral alternative: the fan is also accepted.
+cmd recipe give tester quark:tweaks/crafting/utility/coral/brain_to_pink
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:brain_coral_fan 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:pink_dye 0
+await 5 Found 1 matching item
+cmd clear tester minecraft:brain_coral_fan 0
+await 5 No items were found
+
+# Dispenser from dropper and bow.
+cmd recipe give tester quark:tweaks/crafting/utility/misc/dispenser_bow
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:dropper 1
+cmd item replace entity tester hotbar.1 with minecraft:bow 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:dispenser 0
+await 5 Found 1 matching item
+cmd clear tester minecraft:dropper 0
+await 5 No items were found
+cmd clear tester minecraft:bow 0
+await 5 No items were found
+
+# Direct oak chest boat uses five planks and one wooden chest.
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_oak_chest_boat
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:oak_planks 5
+cmd item replace entity tester hotbar.1 with minecraft:chest 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 3 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 6 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:oak_chest_boat 0
+await 5 Found 1 matching item
+cmd clear tester minecraft:oak_planks 0
+await 5 No items were found
+cmd clear tester minecraft:chest 0
+await 5 No items were found
+
+# Furnace and blast furnace use the release's cooking recipes.
+cmd setblock 2709 105 2707 minecraft:furnace
+cmd setblock 2711 105 2707 minecraft:furnace
+cmd setblock 2712 105 2707 minecraft:blast_furnace
+cmd item replace block 2709 105 2707 container.0 with minecraft:bone
+cmd item replace block 2709 105 2707 container.1 with minecraft:coal
+cmd item replace block 2711 105 2707 container.0 with minecraft:raw_iron_block
+cmd item replace block 2711 105 2707 container.1 with minecraft:coal_block
+cmd item replace block 2712 105 2707 container.0 with minecraft:raw_gold_block
+cmd item replace block 2712 105 2707 container.1 with minecraft:coal_block
+cmd tick sprint 220t
+await 90 commands\.tick\.sprint\.report
+await-cmd 5 block data: "minecraft:bone_meal" && data get block 2709 105 2707 Items[{Slot:2b}].id
+await-cmd 5 block data: 3$ && data get block 2709 105 2707 Items[{Slot:2b}].count
+cmd data get block 2711 105 2707 Items[{Slot:2b}].id
+await 5 Found no elements matching
+cmd data get block 2712 105 2707 Items[{Slot:2b}].id
+await 5 Found no elements matching
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+wait 2
+cmd tick sprint 920t
+await 90 commands\.tick\.sprint\.report
+await-cmd 5 block data: "minecraft:gold_block" && data get block 2712 105 2707 Items[{Slot:2b}].id
+cmd data get block 2711 105 2707 Items[{Slot:2b}].id
+await 5 Found no elements matching
+cmd tick sprint 920t
+await 90 commands\.tick\.sprint\.report
+await-cmd 5 block data: "minecraft:iron_block" && data get block 2711 105 2707 Items[{Slot:2b}].id
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

@@ -45,6 +45,29 @@ MMC `1ED41C5C86388AE0E18527DA85954E402BB84668E5E58BF33475C610C999D30F`, scenario
 `E68917C4C48A45AAE13F44D9C351F955249F4D82A43726A126628840770BB32A`, compressed regression log
 `5EC49CB187AFD677F7168BF9BF206C3240E68562FCB0F6140E948EE55D6E282B`.
 
+## Utility recipes
+
+The first `UtilityRecipesModule` slice copies 35 default-enabled recipes byte-for-byte from
+4.1-489: bent bread/cookies/paper, nine vanilla chest boats and rafts, five coral dyes,
+eleven miscellaneous crafting recipes (including dispenser, hopper, sticks and minecarts),
+bone smelting and six raw-metal-block furnace/blast furnace recipes. Together the package
+contains 94 recipe files. The three Quark woodset chest boats, raw ore brick recipes,
+variant-dependent log-to-chest recipes and stone-tool material tags remain open. Torch fuel,
+compostable toxins and dragon-breath crafting remainder changes require host support.
+
+`quark-utility-recipes.txt` passed on base `b3770181f46ab3e19f5a4789d3bb2403c8f38984`,
+engine tree `0ac7362375342fc4e32be64e96c58092f003bc25`: survival bent bread, 16 sticks from
+two logs, dye from a coral fan, dispenser from bow/dropper, direct oak chest boat, three bone
+meal from a bone, delayed ore-block cooking and furnace progress across restart. SHA-256:
+DLL `EECA02EFCC54341786DB8A149597FC8D8F9F2B11C70B5CB0647AEF9760C3DB1B`, MMC
+`0922C9416CC7EF69A8F54B0026C774ACAEE5356E7C682676691E55C5329FD119`, scenario
+`33A1CFE62B2CF5D843598BB69E49ED7DF19B82E3FEECEC875EFC8179EE3D6773`, log
+`F39405393DB7DC982B6FDFDFB1090A4439BCCB764C7B14EEC2EBA8BEA411D4C6`. Other recipes
+in this slice have release-data coverage; they have not each been individually crafted.
+
+Vertical slab parity is pending the native placement/replacement, directional shape and water
+behavior requested in #293.
+
 ## Assets and license
 
 Use the original release jar via `MODDEDMC_ASSET_JARS` (or the host's local asset lookup). Do not

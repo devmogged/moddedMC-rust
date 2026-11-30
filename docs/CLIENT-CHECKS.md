@@ -21,6 +21,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 - Craft three vertical planks from a column of three ordinary planks and revert one vertical plank to its ordinary counterpart. Repeat for all eleven vanilla wood types from Quark 4.1-489. Compare inventory and placed textures against the release, mine with an axe, and verify full-block collision and persistence after reconnect/restart. Check crimson and warped fire behavior separately; exact fire and fuel parity remains pending (#279). The ancient, azalea and blossom variants depend on unported woodsets.
 
+## Quark utility recipes (issue #270; pending manual execution)
+
+- In survival, use the player crafting grid for bent bread, cookies and paper; compare output counts and mirrored layouts with Quark 4.1-489. Craft the released dispenser upgrades, log and bamboo sticks, hopper, chest boats, minecarts and coral dyes using the recipe book and manual slots. Check both coral and fan ingredients. Smelt bone into three bone meal and raw metal blocks in both furnace types; compare cooking duration and XP, and restart mid-cook. Bot checks cover representative recipes and cooking across restart; official client recipe book presentation and the other individual recipes remain pending. Quark woodsets, stone-tool materials, log-to-chest recipes, raw ore bricks and the utility module's fuel, compost and remainder changes are still open.
+
 ## Create logistics (issue #70; pending)
 
 - Place Packagers facing a chest from each of the six directions and power them.
