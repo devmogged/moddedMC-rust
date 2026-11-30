@@ -1,0 +1,160 @@
+# Quark 4.1-489: native limestone, jasper and shale materials.
+mods target/mods/quark.mmc
+start
+expect-all registered content block quark:limestone_slab \(6 states\) && registered content block quark:jasper_wall \(324 states\) && registered content block quark:polished_limestone \(1 states\) && registered content block quark:polished_jasper_stairs \(80 states\) && registered content block quark:limestone_bricks_wall \(324 states\) && registered content block quark:shale_pillar \(3 states\) && registered content block quark:shale \(1 states\) && registered content block quark:limestone \(1 states\) && registered content block quark:jasper \(1 states\)
+botstart tester
+await 10 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 1028.5 105 1028.5 180 0
+await 10 \[bot\] teleported to .*1028\.5.*1028\.5
+wait 2
+cmd fill 1024 105 1024 1034 109 1034 minecraft:air
+cmd fill 1024 104 1024 1034 104 1034 minecraft:stone
+cmd setblock 1029 105 1030 minecraft:crafting_table
+cmd gamemode survival tester
+
+# Actual crafting: four limestone into four polished, then into four bricks.
+cmd recipe give tester quark:world/crafting/polished_limestone
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:limestone 4
+wait 0.5
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:polished_limestone 0
+await 5 Found 4 matching item
+cmd clear tester quark:limestone 0
+await 5 No items were found
+cmd recipe give tester quark:building/crafting/stonevariants/worldstones/limestone_bricks
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:polished_limestone 4
+wait 0.5
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:limestone_bricks 0
+await 5 Found 4 matching item
+cmd clear tester quark:polished_limestone 0
+await 5 No items were found
+
+# Raw jasper slab output uses the registered native material.
+cmd recipe give tester quark:world/crafting/slabs/jasper_slab
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:jasper 3
+wait 0.5
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 3 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:jasper_slab 0
+await 5 Found 6 matching item
+cmd clear tester quark:jasper 0
+await 5 No items were found
+cmd recipe give tester quark:world/stonecutting/slabs/limestone_slab_stonecutter
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:world/stonecutting/stairs/polished_jasper_stairs_stonecutter2
+await 5 Unlocked 1 recipe
+
+# Raw half slabs merge, drop two of the custom item, and persist.
+cmd tp tester 1029.5 105 1028.5 180 0
+cmd item replace entity tester hotbar.0 with quark:limestone_slab 2
+wait 0.5
+bot place 1027 104 1026 up
+wait 0.5
+cmd execute if block 1027 105 1026 quark:limestone_slab[type=bottom,waterlogged=false] if block 1027 105 1026 #minecraft:slabs if block 1027 105 1026 #minecraft:mineable/pickaxe
+await 5 Test passed
+bot place 1027 105 1026 up
+wait 0.5
+cmd execute if block 1027 105 1026 quark:limestone_slab[type=double,waterlogged=false]
+await 5 Test passed
+cmd clear tester quark:limestone_slab 0
+await 5 No items were found
+cmd loot spawn 1030 107 1026 mine 1027 105 1026 minecraft:iron_pickaxe
+await 5 Dropped 2 .*Limestone Slab
+
+# Polished variant inherits vanilla stair placement, even upside down in water.
+cmd setblock 1031 106 1026 minecraft:stone
+cmd setblock 1030 106 1026 minecraft:water[level=0]
+cmd item replace entity tester hotbar.0 with quark:polished_jasper_stairs
+wait 0.5
+bot place 1031 106 1026 west main 0.0 0.75 0.5
+wait 0.7
+cmd execute if block 1030 106 1026 quark:polished_jasper_stairs[half=top,waterlogged=true] if block 1030 106 1026 #minecraft:stairs
+await 5 Test passed
+
+# Raw wall mixed with a vanilla wall and a full cube.
+cmd tp tester 1028.5 105 1024.5 0 0
+cmd setblock 1027 105 1027 minecraft:cobblestone_wall
+cmd setblock 1029 105 1027 minecraft:stone
+cmd item replace entity tester hotbar.0 with quark:jasper_wall
+wait 0.5
+bot place 1028 104 1027 up
+wait 1
+cmd execute if block 1028 105 1027 quark:jasper_wall[east=low,west=low,north=none,south=none,up=false] if block 1028 105 1027 #minecraft:walls
+await 5 Test passed
+bot expect entity minecraft:item_display near 1028.5 105 1027.5 within 0.05 count 1
+await 5 \[bot\] expect entity ok minecraft:item_display
+
+# New brick family pillars use the same axis callback.
+cmd tp tester 1029.5 105 1029.5
+cmd item replace entity tester hotbar.0 with quark:shale_pillar 2
+wait 0.5
+bot place 1027 104 1029 up
+wait 0.5
+bot place 1027 105 1029 east
+wait 0.5
+cmd execute if block 1027 105 1029 quark:shale_pillar[axis=y] if block 1028 105 1029 quark:shale_pillar[axis=x]
+await 5 Test passed
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+wait 2
+cmd execute if block 1027 105 1026 quark:limestone_slab[type=double,waterlogged=false] if block 1030 106 1026 quark:polished_jasper_stairs[half=top,waterlogged=true] if block 1028 105 1027 quark:jasper_wall[east=low,west=low,up=false] if block 1028 105 1029 quark:shale_pillar[axis=x]
+await 5 Test passed
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop
