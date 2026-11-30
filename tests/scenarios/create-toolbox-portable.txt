@@ -1,0 +1,77 @@
+# A successfully mined loaded toolbox carries inventory, filters, name and UUID.
+# Immediate attack pickup still requires host #332. -Seed 20261126
+mods target\mods\create.mmc
+start
+expect registered content block create:brown_toolbox \(8 states\)
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3002.5 205 3005.5
+wait 3
+cmd fill 2994 197 2994 3009 210 3016 minecraft:air
+cmd fill 2994 198 2994 3009 199 3016 minecraft:stone
+await-cmd 8 Test passed && execute if block 3000 199 3004 minecraft:stone
+cmd tp tester 3000.5 200 3005.5
+wait 2
+cmd gamemode survival tester
+wait 1
+cmd item replace entity tester hotbar.2 with create:brown_toolbox[minecraft:custom_name="KIT",minecraft:custom_data={"create:toolbox_inventory":{UniqueId:[I;1,2,3,4],Items:[],Compartments:[]}}]
+bot hotbar 2
+wait 2
+bot use 3000 199 3004 up
+await-cmd 5 Test passed && execute if block 3000 200 3004 create:brown_toolbox
+await-cmd 5 following block data: .*1,.*2,.*3,.*4 && data get block 3000 200 3004 UniqueId
+await-cmd 5 following block data: .*KIT && data get block 3000 200 3004 CustomName
+await-cmd 5 Found no elements matching Inventory && data get entity tester Inventory[{Slot:2b}]
+cmd setblock 3000 201 3004 minecraft:hopper[facing=down]
+cmd item replace block 3000 201 3004 container.0 with minecraft:iron_ingot[minecraft:custom_data={Marker:42}] 40
+await-cmd 22 following block data: 40$ && data get block 3000 200 3004 Items[0].count
+bot hotbar 1
+bot input sneak
+wait 0.5
+bot use 3000 200 3004 south
+wait 0.5
+bot input none
+bot click-label Equip compartment 1 - minecraft:iron_ingot
+await-cmd 8 following entity data: 32$ && data get entity tester Inventory[{Slot:1b}].count
+await-cmd 5 following block data: 8$ && data get block 3000 200 3004 Items[0].count
+cmd item replace entity tester hotbar.0 with minecraft:diamond_axe
+cmd tp tester 3000.5 200 3006.5
+wait 2
+bot hotbar 0
+wait 0.5
+bot dig start 3000 200 3004 south
+wait 6
+bot dig finish
+await-cmd 25 Test passed && execute if block 3000 200 3004 minecraft:air
+await-cmd 5 following entity data: "create:brown_toolbox" && data get entity tester Inventory[{Slot:1b}].id
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:1b}].count
+await-cmd 5 following entity data: 40$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:toolbox_inventory".Items[0].count
+await-cmd 5 following entity data: 42$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:toolbox_inventory".Items[0].components."minecraft:custom_data".Marker
+await-cmd 5 following entity data: .*1,.*2,.*3,.*4 && data get entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:toolbox_inventory".UniqueId
+await-cmd 5 following entity data: .*KIT && data get entity tester Inventory[{Slot:1b}].components."minecraft:custom_name"
+bot expect entity minecraft:item near 3000.5 200.5 3004.5 within 5 count 0
+wait 0.5
+expect ^\[bot\] expect entity ok
+stop
+start
+botstart tester
+wait 4
+await-cmd 5 following entity data: 40$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."create:toolbox_inventory".Items[0].count
+cmd tp tester 3001.5 200 3005.5
+wait 2
+bot hotbar 1
+wait 1
+bot use 3001 199 3004 up
+await-cmd 5 Test passed && execute if block 3001 200 3004 create:brown_toolbox
+await-cmd 5 following block data: 40$ && data get block 3001 200 3004 Items[0].count
+await-cmd 5 following block data: 42$ && data get block 3001 200 3004 Items[0].components."minecraft:custom_data".Marker
+await-cmd 5 following block data: "minecraft:iron_ingot" && data get block 3001 200 3004 Compartments[0].id
+await-cmd 5 following block data: .*1,.*2,.*3,.*4 && data get block 3001 200 3004 UniqueId
+await-cmd 5 following block data: .*KIT && data get block 3001 200 3004 CustomName
+await-cmd 5 Found no elements matching Inventory && data get entity tester Inventory[{Slot:1b}]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop
+
+

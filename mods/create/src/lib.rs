@@ -293,6 +293,7 @@ impl Mod for Create {
         interaction.require_extension(InteractionExtension::Exhaustion)?;
         interaction.require_extension(InteractionExtension::Redstone)?;
         interaction.require_extension(InteractionExtension::PlayerWillDestroy)?;
+        interaction.require_extension(InteractionExtension::PlayerDestroyed)?;
         interaction.require_extension(InteractionExtension::PlayerPlaced)?;
         let _ = INTERACTION.set(interaction);
         let effects = effects::require()?;
@@ -532,6 +533,7 @@ impl Mod for Create {
         interaction.on_use_block(registry, use_block)?;
         interaction.on_redstone(registry, redstone_signal, redstone_connects)?;
         interaction.on_player_will_destroy(registry, player_will_destroy)?;
+        interaction.on_player_destroyed(registry, toolbox::player_destroyed)?;
         interaction.on_player_placed(registry, player_placed)?;
         content.on_tick(registry, tick)?;
         ENTITIES
@@ -2557,6 +2559,10 @@ fn redstone_connects(state: u32, direction: u8) -> bool {
 }
 
 fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
+    if toolbox::is_toolbox(state) {
+        toolbox::player_placed(world, player, pos);
+        return;
+    }
     display_link::player_placed(world, player, pos, state);
     logistics_chain::player_placed(world, player, pos, state);
     logistics_stock::player_placed(world, player, pos, state);
@@ -2591,6 +2597,7 @@ fn content_replaced(world: World<'_>, event: &ContentEvent) {
 }
 
 fn player_will_destroy(context: &moddedmc_api::interaction::PlayerWillDestroy<'_>) {
+    toolbox::player_will_destroy(context);
     logistics_factory::player_will_destroy(context);
     logistics_chain::player_will_destroy(context);
     if let Some(states) = states() {
@@ -2703,6 +2710,11 @@ fn pre_use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 }
 
 fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
+    if let Some(states) = states()
+        && let Some(result) = toolbox::use_on_block(context, states)
+    {
+        return result;
+    }
     if let Some(states) = states()
         && let Some(result) = bracket::use_on_block(context, states)
     {
