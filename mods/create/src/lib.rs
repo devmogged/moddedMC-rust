@@ -64,6 +64,7 @@ mod deployer;
 mod depot;
 mod desk_bell;
 mod directed_detector;
+mod display_link;
 mod display_model;
 mod door_control;
 mod drill;
@@ -406,6 +407,7 @@ impl Mod for Create {
         clipboard::register(*content, registry)?;
         placard::register(*content, registry)?;
         nixie_tube::register(*content, registry)?;
+        display_link::register(*content, registry)?;
         logistics_packager::register(*content, registry)?;
         logistics_port::register(*content, registry)?;
         logistics_chain::register(*content, registry)?;
@@ -505,7 +507,7 @@ impl Mod for Create {
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?;
         interaction.on_use_on_block(registry, use_on_block)?;
-        interaction.on_pre_use_on_block(registry, lectern_controller::pre_use)?;
+        interaction.on_pre_use_on_block(registry, pre_use_on_block)?;
         interaction.on_item_use(registry, item_use)?;
         sandpaper::register(registry)?;
         list_filter::register(registry)?;
@@ -609,6 +611,7 @@ impl Mod for Create {
     fn menu_click(&self, player: moddedmc_api::Player<'_>, action: &str) {
         door_control::click(&player, action);
         linked_controller::click(&player, action);
+        display_link::click(&player, action);
         logistics_config::click(&player, action);
         logistics_stock::click(&player, action);
         logistics_factory::click(&player, action);
@@ -1095,6 +1098,7 @@ struct StateIds {
     hatches: HashMap<u32, item_hatch::Hatch>,
     placards: HashMap<u32, placard::Placard>,
     nixies: HashMap<u32, nixie_tube::Nixie>,
+    display_links: HashMap<u32, display_link::Link>,
     clipboards: HashMap<u32, clipboard::Clipboard>,
     sliding_doors: HashMap<u32, sliding_door_visual::StationaryState>,
     crusher_controllers: HashMap<u32, (u8, bool)>,
@@ -1268,6 +1272,7 @@ fn states() -> Option<&'static StateIds> {
         toolbox::add_states(content, &mut ids);
         placard::add_states(content, &mut ids);
         nixie_tube::add_states(content, &mut ids);
+        display_link::add_states(content, &mut ids);
         logistics_packager::add_states(content, &mut ids);
         logistics_port::add_states(content, &mut ids);
         logistics_chain::add_states(content, &mut ids);
@@ -1418,6 +1423,9 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
     }
     if let Some(&nixie) = states.nixies.get(&args.state) {
         return nixie_tube::place(args, nixie);
+    }
+    if states.display_links.contains_key(&args.state) {
+        return display_link::place(args);
     }
     if states.clipboards.contains_key(&args.state) {
         return clipboard::place(args, states);
@@ -2173,6 +2181,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             }
             kinetics.creative_crates.event(world, states, event);
             kinetics.nixies.event(states, event);
+            kinetics.display_links.event(states, event);
             kinetics.clipboards.event(states, event);
             kinetics.sliding_doors.event(world, states, event);
             if states.switches.contains_key(&event.state)
@@ -2451,6 +2460,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         item_hatch::tick(world, states, &mut kinetics.hatches);
         kinetics.creative_crates.tick(world, states, time);
         kinetics.nixies.tick(world, states);
+        kinetics.display_links.tick(world, states, time);
         kinetics.clipboards.tick(world, states);
         kinetics.sliding_doors.tick(world, time);
         funnel::pull_from_depots(world, kinetics);
@@ -2515,6 +2525,7 @@ fn redstone_connects(state: u32, direction: u8) -> bool {
 }
 
 fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
+    display_link::player_placed(world, player, pos, state);
     logistics_chain::player_placed(world, player, pos, state);
     logistics_stock::player_placed(world, player, pos, state);
     logistics_factory::player_placed(world, player, pos);
@@ -2652,6 +2663,10 @@ fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
     }
 }
 
+fn pre_use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
+    display_link::pre_use(context).unwrap_or_else(|| lectern_controller::pre_use(context))
+}
+
 fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
     if let Some(states) = states()
         && let Some(result) = bracket::use_on_block(context, states)
@@ -2776,6 +2791,9 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 
 /// `useItemOn` for the mod's blocks.
 fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
+    if let Some(result) = display_link::use_block(context) {
+        return result;
+    }
     if let Some(result) = toolbox::use_block(context) {
         return result;
     }
