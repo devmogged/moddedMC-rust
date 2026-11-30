@@ -423,7 +423,9 @@ fn pages(item: &Value) -> Vec<Vec<Value>> {
 }
 
 fn merge_pages(to: &mut Vec<Vec<Value>>, from: Vec<Vec<Value>>) -> bool {
-    let mut seen: HashSet<_> = to
+    // The release collects additions against the destination before appending
+    // any of them. Repeated entries on the source page are preserved.
+    let seen: HashSet<_> = to
         .iter()
         .flatten()
         .filter_map(|entry| compound(entry)?.get("text").map(plain_text))
@@ -436,7 +438,7 @@ fn merge_pages(to: &mut Vec<Vec<Value>>, from: Vec<Vec<Value>>) -> bool {
         let Some(text) = fields.get("text") else {
             continue;
         };
-        if !seen.insert(plain_text(text)) {
+        if seen.contains(&plain_text(text)) {
             continue;
         }
         let copied = Value::Compound(HashMap::from([
@@ -614,7 +616,7 @@ mod tests {
     }
 
     #[test]
-    fn merge_unique_entries_fills_pages_and_keeps_checks() {
+    fn merge_entries_matches_original_destination_and_keeps_checks() {
         let entry = |text: &str| {
             Value::Compound(HashMap::from([
                 ("text".into(), Value::String(text.into())),
@@ -629,7 +631,8 @@ mod tests {
             vec![vec![entry("0"), entry("new"), entry("new")]]
         ));
         assert_eq!(to.len(), 2);
-        assert_eq!(to[1], vec![entry("new")]);
+        assert_eq!(to[1], vec![entry("new"), entry("new")]);
+        assert!(!merge_pages(&mut to, vec![vec![entry("new")]]));
         let mut item = blank();
         let data = settings_mut(&mut item, KEY).unwrap();
         data.insert(
