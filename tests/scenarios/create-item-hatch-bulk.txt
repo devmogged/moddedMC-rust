@@ -1,0 +1,75 @@
+# Empty-hand shift-use deposits only non-hotbar inventory, respecting filter and partial capacity.
+# Holding either hand currently bypasses the native block callback in Pumpkin.
+mods target\mods\create.mmc
+start
+expect registered content block create:item_hatch \(16 states\)
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3002.5 105 3005.5
+wait 3
+cmd fill 2994 97 2994 3008 110 3016 minecraft:air
+cmd fill 2994 97 2994 3008 99 3016 minecraft:stone
+cmd tp tester 3002.5 100 3005.5
+cmd setblock 3000 100 3003 minecraft:hopper[facing=down,enabled=false]
+cmd setblock 2999 100 3003 minecraft:redstone_block
+cmd setblock 3000 100 3004 create:item_hatch[facing=north,open=false,waterlogged=false]
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot 5
+bot hotbar 0
+wait 0.5
+bot use 3000 100 3004 south main 0.5 0.197 0.406
+await-cmd 5 following block data: "minecraft:iron_ingot" && data get block 3000 100 3004 Filter.id
+cmd item replace entity tester inventory.0 with minecraft:iron_ingot 12
+cmd item replace entity tester inventory.1 with minecraft:gold_ingot 3
+cmd item replace entity tester inventory.2 with minecraft:iron_ingot[minecraft:custom_data={Marker:17}] 7
+cmd item replace entity tester hotbar.1 with minecraft:iron_ingot 2
+bot hotbar 2
+cmd item replace block 3000 100 3003 container.0 with minecraft:iron_ingot 60
+cmd item replace block 3000 100 3003 container.1 with minecraft:stone 64
+cmd item replace block 3000 100 3003 container.2 with minecraft:stone 64
+cmd item replace block 3000 100 3003 container.3 with minecraft:stone 64
+cmd item replace block 3000 100 3003 container.4 with minecraft:stone 64
+bot input sneak
+wait 0.5
+bot use 3000 100 3004 south main 0.5 0.8 0.2
+wait 1
+bot input none
+await-cmd 5 following block data: 64$ && data get block 3000 100 3003 Items[{Slot:0b}].count
+await-cmd 5 following entity data: 8$ && data get entity tester Inventory[{Slot:9b}].count
+await-cmd 5 following entity data: 3$ && data get entity tester Inventory[{Slot:10b}].count
+await-cmd 5 following entity data: 7$ && data get entity tester Inventory[{Slot:11b}].count
+await-cmd 5 following entity data: 5$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 5 following entity data: 2$ && data get entity tester Inventory[{Slot:1b}].count
+cmd item replace block 3000 100 3003 container.1 with minecraft:air
+cmd item replace block 3000 100 3003 container.2 with minecraft:air
+bot input sneak
+wait 0.5
+bot use 3000 100 3004 south main 0.5 0.8 0.2
+wait 1
+bot input none
+await-cmd 5 following block data: 8$ && data get block 3000 100 3003 Items[{Slot:1b}].count
+await-cmd 5 following block data: 7$ && data get block 3000 100 3003 Items[{Slot:2b}].count
+await-cmd 5 following block data: 17$ && data get block 3000 100 3003 Items[{Slot:2b}].components."minecraft:custom_data".Marker
+await-cmd 5 Found no elements matching Inventory && data get entity tester Inventory[{Slot:9b}]
+await-cmd 5 Found no elements matching Inventory && data get entity tester Inventory[{Slot:11b}]
+await-cmd 5 following entity data: 3$ && data get entity tester Inventory[{Slot:10b}].count
+await-cmd 5 following entity data: 5$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 5 following entity data: 2$ && data get entity tester Inventory[{Slot:1b}].count
+await-cmd 5 Test passed && execute if block 3000 100 3004 create:item_hatch[open=false]
+stop
+start
+botstart tester
+wait 4
+await-cmd 5 following block data: 64$ && data get block 3000 100 3003 Items[{Slot:0b}].count
+await-cmd 5 following block data: 8$ && data get block 3000 100 3003 Items[{Slot:1b}].count
+await-cmd 5 following block data: 7$ && data get block 3000 100 3003 Items[{Slot:2b}].count
+await-cmd 5 following block data: 17$ && data get block 3000 100 3003 Items[{Slot:2b}].components."minecraft:custom_data".Marker
+await-cmd 5 Found no elements matching Inventory && data get entity tester Inventory[{Slot:9b}]
+await-cmd 5 Found no elements matching Inventory && data get entity tester Inventory[{Slot:11b}]
+await-cmd 5 following entity data: 3$ && data get entity tester Inventory[{Slot:10b}].count
+await-cmd 5 following entity data: 5$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 5 following entity data: 2$ && data get entity tester Inventory[{Slot:1b}].count
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop
