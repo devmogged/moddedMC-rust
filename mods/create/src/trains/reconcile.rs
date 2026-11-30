@@ -135,17 +135,59 @@ pub(super) fn rebuild<F>(
 where
     F: Fn(Pos) -> RailCell,
 {
-    let mut rebuilt = Vec::new();
-    let mut touched_old = HashSet::new();
+    let mut rebuilt = world.graphs_at(seed).map_err(discovery_error)?;
+    let mut touched = touched_graphs(data, world.dimension, seed, &rebuilt);
+    discover_saved_components(data, world, &mut touched, &mut rebuilt)?;
+    replace_graphs(data, rebuilt, &touched)
+}
+
+fn touched_graphs(
+    data: &RailwayData,
+    dimension: &str,
+    changed: Pos,
+    rebuilt: &[TrackGraph],
+) -> HashSet<usize> {
+    data.graphs
+        .iter()
+        .enumerate()
+        .filter(|(_, old)| {
+            graph_touches_change(&old.graph, dimension, changed)
+                || rebuilt.iter().any(|new| intersects(&old.graph, new))
+        })
+        .map(|(index, _)| index)
+        .collect()
+}
+
+fn discover_saved_components<F>(
+    data: &RailwayData,
+    world: &RailWorld<'_, F>,
+    touched: &mut HashSet<usize>,
+    rebuilt: &mut Vec<TrackGraph>,
+) -> Result<(), ReconcileError>
+where
+    F: Fn(Pos) -> RailCell,
+{
+    // Simultaneous cuts can leave live track between the changed blocks that
+    // neither one-hop neighborhood nor an old graph node reaches.
+    let mut pending = VecDeque::new();
+    for &index in touched.iter() {
+        rail_positions(&data.graphs[index].graph, world.dimension, |pos| {
+            pending.push_back(pos);
+        })?;
+    }
     let mut seen_positions = HashSet::new();
-    let mut pending = VecDeque::from([seed]);
+    for graph in rebuilt.iter() {
+        rail_positions(graph, world.dimension, |pos| {
+            seen_positions.insert(pos);
+        })?;
+    }
     while let Some(pos) = pending.pop_front() {
         if !seen_positions.insert(pos) {
             continue;
         }
         let graphs = match world.graphs_at(pos) {
             Ok(graphs) => graphs,
-            Err(GraphReadError::MissingRail) if pos != seed => continue,
+            Err(GraphReadError::MissingRail) => continue,
             Err(error) => return Err(discovery_error(error)),
         };
         for graph in graphs {
@@ -156,17 +198,14 @@ where
                 seen_positions.insert(pos);
             })?;
             for (index, saved) in data.graphs.iter().enumerate() {
-                if (intersects(&saved.graph, &graph)
-                    || (pos == seed && graph_touches_change(&saved.graph, world.dimension, seed)))
-                    && touched_old.insert(index)
-                {
+                if intersects(&saved.graph, &graph) && touched.insert(index) {
                     rail_positions(&saved.graph, world.dimension, |pos| pending.push_back(pos))?;
                 }
             }
             rebuilt.push(graph);
         }
     }
-    replace_graphs(data, rebuilt, &touched_old)
+    Ok(())
 }
 
 /// One geometry-only reconciliation. Build and validate all replacement
@@ -206,52 +245,21 @@ where
         }
     }
 
-    // Removing an endpoint can split a graph beyond the local rail neighborhood.
-    for saved in &data.graphs {
-        for edge in saved
-            .graph
-            .connections
-            .values()
-            .flat_map(|edges| edges.values())
-        {
-            if let Some(turn) = &edge.turn
-                && edge.from.dimension == world.dimension
-                && turn.record.block_positions[0] == [changed.x, changed.y, changed.z]
-            {
-                let [x, y, z] = turn.record.block_positions[1];
-                let peer = Pos { x, y, z };
-                if !candidate_positions.contains(&peer) {
-                    candidate_positions.push(peer);
-                }
-            }
-        }
-    }
     let mut rebuilt = Vec::<TrackGraph>::new();
     for pos in candidate_positions {
-        let graph = match world.graph_at(pos) {
-            Ok(graph) => graph,
-            Err(GraphReadError::UnknownWorldData) => return Err(ReconcileError::Unloaded),
+        let graphs = match world.graphs_at(pos) {
+            Ok(graphs) => graphs,
             Err(GraphReadError::MissingRail) => continue,
-            Err(GraphReadError::UnsupportedTurnOrPortal) => {
-                return Err(ReconcileError::Unsupported);
-            }
-            Err(GraphReadError::Propagation(_)) => return Err(ReconcileError::Traversal),
+            Err(error) => return Err(discovery_error(error)),
         };
-        if !rebuilt.iter().any(|other| intersects(other, &graph)) {
-            rebuilt.push(graph);
+        for graph in graphs {
+            if !rebuilt.iter().any(|other| intersects(other, &graph)) {
+                rebuilt.push(graph);
+            }
         }
     }
 
-    let touched_old: HashSet<usize> = data
-        .graphs
-        .iter()
-        .enumerate()
-        .filter(|(_, old)| {
-            graph_touches_change(&old.graph, world.dimension, changed)
-                || rebuilt.iter().any(|new| intersects(&old.graph, new))
-        })
-        .map(|(index, _)| index)
-        .collect();
+    let mut touched_old = touched_graphs(data, world.dimension, changed, &rebuilt);
 
     let changed_is_rail = matches!(world.cell(changed), RailCell::Rail(..));
     rebuilt.retain(|graph| {
@@ -261,6 +269,7 @@ where
                 .any(|&index| intersects(&data.graphs[index].graph, graph))
     });
 
+    discover_saved_components(data, world, &mut touched_old, &mut rebuilt)?;
     replace_graphs(data, rebuilt, &touched_old)
 }
 
@@ -382,6 +391,11 @@ mod tests {
         ));
 
         let world = RailWorld::new(dimension, |pos| reader(&cells, pos));
+        let mut automatic = RailwayData::from_nbt(&saved.to_nbt().unwrap()).unwrap();
+        reconcile(&mut automatic, &world, p(5, 70, 0)).unwrap();
+        assert_eq!(automatic.graphs.len(), 4);
+        assert_eq!(automatic.total_directed_edges(), 8);
+
         rebuild(&mut saved, &world, seed).unwrap();
         let roundtrip = RailwayData::from_nbt(&saved.to_nbt().unwrap()).unwrap();
         assert_eq!(roundtrip.graphs.len(), 4);

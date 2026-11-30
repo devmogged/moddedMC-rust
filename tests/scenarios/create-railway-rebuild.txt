@@ -23,6 +23,18 @@ await 10 \[bot\] joined as tester
 await-cmd 10 Create railway: Graphs=4 Nodes=8 DirectedEdges=8 Curves=0$ && railway 2740 281 2738
 cmd railwaybuild 2740 281 2743
 await 6 Create railway: Graphs=4 Nodes=8 DirectedEdges=8 Curves=0$
+
+# Rejoin the long line, then make both cuts without using the rebuild command.
+cmd fill 2740 281 2737 2740 281 2750 create:track
+await-cmd 10 Create railway: Graphs=2 Nodes=4 DirectedEdges=4 Curves=0$ && railway 2740 281 2738
+cmd function railway_test:split
+await-cmd 10 Create railway: Graphs=4 Nodes=8 DirectedEdges=8 Curves=0$ && railway 2740 281 2738
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 10 Create railway: Graphs=4 Nodes=8 DirectedEdges=8 Curves=0$ && railway 2740 281 2738
 reject (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop

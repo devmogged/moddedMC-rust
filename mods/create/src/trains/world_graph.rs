@@ -147,11 +147,12 @@ where
         }
     }
 
+    #[cfg(test)]
     pub fn graph_at(&self, pos: Pos) -> Result<TrackGraph, GraphReadError> {
-        self.unknown.set(false);
-        self.unsupported.set(false);
-        let ends = self.initial_ends(pos)?;
-        self.discover(&ends)
+        self.graphs_at(pos)?
+            .into_iter()
+            .next()
+            .ok_or(GraphReadError::MissingRail)
     }
 
     /// A crossing carries independent branches that can share one rail block.

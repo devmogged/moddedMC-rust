@@ -338,9 +338,10 @@ Pending until the combined server can start: compare released models/orientation
 - Glue two Encased Chain Drives and a powered Adjustable Chain Gearshift to an upward Mechanical Bearing. Start the bearing and restart the server while it turns. Expect all three casings to come back in the moving assembly.
 - Stop near a quarter turn and expect the caps to swap as the chain lands on the new axis. Connect a motor to the Gearshift and a shaft to the far drive. Expect the shaft to match the input speed until you power the Gearshift with a Redstone Block. It should then run at twice the input speed. [Scenario](../tests/scenarios/create-mounted-chain-drive.txt)
 
-## Create railway rebuild
+## Create railway rebuild (`fcab9695`)
 
 - Build a long straight railway and a separate short line. Make two cuts in the long line and run `/railwaybuild` at one of its remaining ends. Expect the command to report four graphs. Restart and expect trains and stations on the independent line and each surviving segment to still recognize their track. [Scenario](../tests/scenarios/create-railway-rebuild.txt)
+- Rejoin the track, then make both cuts in the same tick without running `/railwaybuild`. Expect the surviving lines to stay usable immediately and after restart. [Scenario](../tests/scenarios/create-railway-rebuild.txt)
 
 ## Create Encased Cogwheels
 

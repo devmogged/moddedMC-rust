@@ -1,3 +1,2 @@
-setblock 2740 281 2741 minecraft:air
-setblock 2740 281 2746 minecraft:air
+function railway_test:split
 railwaybuild 2740 281 2738
