@@ -112,6 +112,8 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::combat_nulljaw::TARGETING => crate::combat_nulljaw::targeting(phase, world, mob),
         crate::combat_nulljaw::COMBAT => crate::combat_nulljaw::combat(phase, world, mob),
         crate::nulljaw_pack::GOAL => crate::nulljaw_pack::goal(phase, world, mob),
+        crate::nulljaw_pack::WANDER => crate::nulljaw_pack::wander(phase, world, mob),
+        crate::landing::RECOVERY => crate::landing::recovery(phase, world, mob),
         crate::taming::RIDE_OR_SIT => crate::taming::ride_or_sit(phase, world, mob),
         crate::taming::FOLLOW => crate::taming::follow(phase, world, mob),
         crate::flight::GOAL => crate::flight::goal(phase, world, mob),

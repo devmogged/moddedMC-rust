@@ -1112,6 +1112,7 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
     crate::cindervane_wild::forget(mob.id());
     crate::roost::forget(mob.id());
     crate::senses::forget(mob.id());
+    crate::nulljaw_pack::forget(mob.id());
     crate::hunger::forget(mob.id());
     crate::hunt::forget(mob.id());
     crate::baby::forget(mob.id());
@@ -1318,6 +1319,9 @@ pub fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     else {
         return false;
     };
+    if mobs.kind(mob) == Some("saintsdragons:nulljaw") {
+        return crate::nulljaw_pack::follow_owner(phase, world, mob, state.owner);
+    }
     if phase == goal_phase::STOP {
         ai.stop(mob);
         return false;
