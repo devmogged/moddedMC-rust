@@ -10,6 +10,7 @@
 
 pub mod ai;
 pub mod model;
+mod ranged;
 pub mod units;
 
 use std::sync::OnceLock;
@@ -55,11 +56,14 @@ impl Mod for Recruits {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
+        mobs.require_extension(MobsExtension::ControlledProjectiles)?;
+        mobs.require_extension(MobsExtension::ControlledProjectileHit)?;
         let entities = entities::require()?;
         for extension in [
             EntitiesExtension::Movement,
             EntitiesExtension::Carriers,
             EntitiesExtension::Player,
+            EntitiesExtension::MobGeometry,
         ] {
             entities.require_extension(extension)?;
         }
@@ -69,6 +73,7 @@ impl Mod for Recruits {
         let content = content::require()?;
         content.require_block_material()?;
         content.require_extension(WorldExtension::CollisionShape)?;
+        content.require_extension(WorldExtension::Dimension)?;
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;
         let mob_health = mobs::require_health()?;
@@ -154,6 +159,7 @@ impl Mod for Recruits {
             }
         }
         interaction.on_use_block(reg, units::used_worksite)?;
+        content.on_tick(reg, ranged::tick)?;
         let commands = COMMANDS.get().ok_or(RegistrationError::InvalidDefinition)?;
         let mut nodes = Vec::new();
         for (index, name) in ORDERS.iter().enumerate() {

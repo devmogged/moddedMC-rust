@@ -61,9 +61,9 @@ Protect uses deterministic formation offsets as a compatibility approximation.
 Soldiers respond to threats and protect allies, retain commands on restart,
 run native navigation and melee attacks against hostile mobs, and never
 choose neutral villagers or players as targets. Bowman, Crossbowman and Nomad
-use a **collision-checked direct-damage ranged fallback**.
-The shot is refused when terrain blocks its path or
-the relevant chunk is not loaded. Needs/morale advance in loaded-time
+launch **controlled ballistic arrow entities** with gravity, drag, swept
+collision and shooter-attributed damage. Terrain or a friendly entity stops
+the arrow; unloaded terrain ends the flight without damage. Needs/morale advance in loaded-time
 intervals; starving soldiers are not killed under the pinned default setting.
 
 The native `/recruits` command controls your **loaded** nearby units within
@@ -82,9 +82,11 @@ The upstream mod has distinct combat classes, ranged projectiles, mounted
 horsemen, inventory/equipment screens, shields, siege devices, diplomacy,
 army affiliations, raids, payroll, recruitment camps and NPC social behavior.
 The current module provides a foundation and a **playable but partial**
-combat/recruitment subset. Bowman, Crossbowman and Nomad can strike at range
-with guarded hitscan, but actual arrow/crossbow ballistic trajectories,
-projectile interception, ammunition and friendly-fire handling remain to be ported.
+combat/recruitment subset. Bowman, Crossbowman and Nomad have ballistic
+projectiles and friendly interception. Unlimited ammunition matches the
+source default; configurable ammunition consumption, equipment durability,
+exact source damage/spread/range, crossbow loading animation and recoverable
+arrows remain unimplemented.
 The native villager appearance and fletching-table crafting are deliberate
 stock-client substitutions. Exact source-level AI/combat parity cannot yet
 be claimed.
