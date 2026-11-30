@@ -75,12 +75,12 @@ mod funnel;
 mod item_hatch;
 mod item_vault;
 mod large_bells;
+mod lectern_controller;
 mod linked_controller;
 mod nixie_tube;
 mod placard;
 mod redstone_link;
 mod toolbox;
-mod lectern_controller;
 // WS-2 Create fluids
 mod addon_polishing;
 pub mod fluids;
