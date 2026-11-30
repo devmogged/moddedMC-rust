@@ -27,6 +27,7 @@ bot hotbar 0
 bot use 1027 100 1025
 wait 0.5
 expect Storage disk installed
+bot expect slot 36 minecraft:air 0
 cmd item replace entity tester hotbar.0 with minecraft:diamond 13
 await Replaced a slot on tester
 bot use 1026 100 1026
@@ -57,13 +58,13 @@ wait 0.5
 expect Stored 13 items
 bot use 1027 100 1025
 wait 0.5
-bot expect slot 0 refinedstorage:1k_storage_disk 1
+bot expect slot 0 minecraft:music_disc_13 1
 cmd item replace entity tester hotbar.0 with minecraft:cobblestone 64
 await Replaced a slot on tester
 bot inventory-click 0 left
 wait 0.5
 expect Disk delivery unavailable; storage unchanged
-bot expect slot 0 refinedstorage:1k_storage_disk 1
+bot expect slot 0 minecraft:music_disc_13 1
 cmd item replace entity tester hotbar.0 with minecraft:air
 await Replaced a slot on tester
 bot inventory-click 0 left
@@ -71,7 +72,8 @@ wait 0.5
 expect Storage disk ejected with its full contents
 bot expect slot 0 minecraft:air 0
 bot inventory-close
-bot expect slot 36 refinedstorage:1k_storage_disk 1
+bot expect slot 36 minecraft:music_disc_13 1
+await-cmd 5 following entity data: 13L$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.items[0].amount
 bot quit
 stop
 start
@@ -82,10 +84,12 @@ cmd tp tester 1025.5 101 1023.5
 await Teleported tester
 wait 2
 bot hotbar 0
-bot expect slot 36 refinedstorage:1k_storage_disk 1
+bot expect slot 36 minecraft:music_disc_13 1
+await-cmd 5 following entity data: 13L$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_disk.items[0].amount
 bot use 1027 100 1025
 wait 0.5
 expect Storage disk installed
+bot expect slot 36 minecraft:air 0
 bot use 1026 100 1026
 wait 0.5
 bot expect slot 0 minecraft:diamond 13

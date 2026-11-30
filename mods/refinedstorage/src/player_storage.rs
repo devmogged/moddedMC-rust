@@ -3,6 +3,7 @@ use crate::{Runtime, stack::Stack};
 use moddedmc_api::{
     Player, Pos,
     content::{EntitySnapshot, World},
+    interaction::UseBlock,
     player_transactions::{BlockEntityEdit, SlotEdit},
 };
 
@@ -10,6 +11,67 @@ struct Edit {
     slot: u32,
     before: Vec<u8>,
     after: Vec<u8>,
+}
+
+/// Debit the exact selected stack together with its destination entity.
+/// Block-use receives a detached stack copy; leave it unchanged so the
+/// vanilla use handler does not write that copy back over the host CAS.
+pub(crate) fn debit_held(
+    api: Runtime,
+    ctx: &UseBlock<'_>,
+    item: &Stack,
+    amount: u32,
+    site: Pos,
+    snapshot: &EntitySnapshot,
+    replacement: &[u8],
+) -> bool {
+    let Some(player) = ctx.player else {
+        return false;
+    };
+    let Some(slot) = player.player_selected_slot().filter(|slot| *slot < 9) else {
+        return false;
+    };
+    let Some(before) = player.player_inventory_stack(slot) else {
+        return false;
+    };
+    let Some(current) = Stack::parse(&before) else {
+        return false;
+    };
+    if !ctx.main_hand
+        || !current.same_item(item)
+        || current.count != item.count
+        || amount == 0
+        || amount > current.count
+    {
+        return false;
+    }
+    let after = if ctx.creative {
+        before.clone()
+    } else if current.count == amount {
+        Vec::new()
+    } else {
+        let Some(bytes) = current.with_count(current.count - amount) else {
+            return false;
+        };
+        bytes
+    };
+    if player.player_selected_slot() != Some(slot) {
+        return false;
+    }
+    api.player_transactions.compare(
+        ctx.world,
+        player,
+        &[SlotEdit {
+            slot,
+            expected: &before,
+            replacement: &after,
+        }],
+        Some(BlockEntityEdit {
+            position: site,
+            expected: snapshot,
+            replacement,
+        }),
+    )
 }
 
 /// Plan delivery into matching stacks first, then empty main-inventory slots.

@@ -43,7 +43,7 @@ Individual disk contents, installed tier, counts, network filters, and crafting
 patterns are encoded in the original block entity's named-root NBT, committed
 with `World::compare_entity` so concurrent changes fail closed. An ejected disk
 retains its contents in the disk item's custom data. Grid withdrawals and
-Drive menu ejections compare the exact digital storage entity and affected
+Drive installation and ejection compare the exact digital storage entity and affected
 player inventory slots in one live host transaction. A full inventory or
 changed preimage leaves the digital contents untouched. The six v3.2.1
 `storage_container_upgrade` recipes are shapeless datapack recipes here, with
@@ -259,7 +259,7 @@ not read.
 Also, **atomic live transfers are not crash durability**. The host's new
 transfer operation protects physical slot moves during a running session.
 The player inventory transaction protects digital Grid withdrawals and Drive
-menu ejections during a running session; held-item deposits and installation
+installation and ejections during a running session; held-item Grid deposits
 still use separate operations. No host API commits these paths or multi-drive
 updates in one durable journal. All remain incomplete under a process kill
 at the exact crossing. No source data is

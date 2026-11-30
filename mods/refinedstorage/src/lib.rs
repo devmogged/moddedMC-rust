@@ -1576,14 +1576,20 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                         ctx.action_bar("Invalid or damaged storage disk");
                         return BlockUseResult::Success;
                     };
-                    if disk::update(ctx.world, ctx.position, |drive| {
+                    let prepared = disk::prepare_update(ctx.world, ctx.position, |drive| {
                         drive.install(cartridge).then_some(())
-                    })
-                    .is_some()
-                    {
-                        if !ctx.creative {
-                            ctx.stack.shrink(1);
-                        }
+                    });
+                    if prepared.is_some_and(|(snapshot, replacement, ())| {
+                        player_storage::debit_held(
+                            api,
+                            ctx,
+                            &item,
+                            1,
+                            ctx.position,
+                            &snapshot,
+                            &replacement,
+                        )
+                    }) {
                         ctx.action_bar("Storage disk installed and contents mounted");
                     } else {
                         ctx.action_bar("Drive is full, missing or changed");
@@ -1593,19 +1599,25 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                 return BlockUseResult::TryEmptyHand;
             }
             if ctx.sneaking {
-                // Ejection retains contents on the disk item itself. A failed
-                // hand delivery attempts to put the disk back into the drive.
-                let removed = disk::update(ctx.world, ctx.position, |drive| {
+                // Ejection commits the cartridge and inventory slot together.
+                let removed = disk::prepare_update(ctx.world, ctx.position, |drive| {
                     let index = drive.disks.iter().rposition(Option::is_some)?;
                     drive.eject(index)
                 });
-                if let Some(disk) = removed {
+                if let Some((snapshot, replacement, disk)) = removed {
                     let item = disk::cartridge_item(&disk);
-                    if !item.as_ref().is_some_and(|bytes| ctx.give(bytes)) {
-                        let _ = disk::update(ctx.world, ctx.position, |drive| {
-                            drive.install(disk).then_some(())
-                        });
-                        ctx.action_bar("Unable to deliver disk; restored to drive");
+                    if !item.as_ref().is_some_and(|bytes| {
+                        player_storage::receive(
+                            api,
+                            &player,
+                            ctx.world,
+                            ctx.position,
+                            &snapshot,
+                            &replacement,
+                            bytes,
+                        )
+                    }) {
+                        ctx.action_bar("Disk delivery unavailable; storage unchanged");
                     } else {
                         ctx.action_bar("Storage disk and contents ejected");
                     }
