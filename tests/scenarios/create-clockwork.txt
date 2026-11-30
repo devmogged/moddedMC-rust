@@ -11,10 +11,8 @@ cmd fill 2466 98 2466 2475 98 2475 minecraft:stone
 cmd fill 2466 99 2466 2475 106 2475 minecraft:air
 cmd gamerule minecraft:advance_time false
 cmd time set 21250
-cmd time query daytime
-wait 0.2
-expect Game rule advance_time is now set to false
-expect The time is 21250
+await 5 Game rule advance_time is now set to false
+await-cmd 6 ^Timeline minecraft:day is at 21250 tick\(s\)$ && time query daytime
 cmd setblock 2470 99 2470 create:creative_motor[facing=up]
 wait 0.5
 cmd kinetics 2470 99 2470 0

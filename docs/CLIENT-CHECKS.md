@@ -334,7 +334,7 @@ Pending until the combined server can start: compare released models/orientation
 - Pump water toward another tank and right-click the filter plate with a Lava Bucket. Expect the preview to show the bucket, the item to remain in your hand, and the destination tank to stay empty. Restart and expect the sample and blocked flow to persist. Replace it with a Water Bucket and expect the entire source volume to reach the destination. Install a List Filter in Survival and expect it to leave your inventory. Click the plate again with an empty hand and expect that filter back.
 - Place another pipe in source water and wrench it from above. Expect the filter plate to turn and the pipe to retain its water. Check the plate and pipe bounds from each side. [Scenario](../tests/scenarios/create-smart-fluid-pipe.txt)
 
-## Create mounted Smart Fluid Pipe
+## Create mounted Smart Fluid Pipe (`564385ba`)
 
 - Attach a waterlogged Smart Fluid Pipe to the side of a Mechanical Bearing's support block and set a Lava Bucket sample. Start the bearing. Expect the pipe and sample to rotate with the support, with the source water left in place.
 - Restart while it is turning, then let it land after a quarter turn. Expect one sample at the rotated filter plate and the saved filter to stay active. [Scenario](../tests/scenarios/create-mounted-smart-fluid-pipe.txt)
