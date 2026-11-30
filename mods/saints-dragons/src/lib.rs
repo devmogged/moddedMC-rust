@@ -591,7 +591,10 @@ fn tick(world: content::World<'_>, time: u64, events: &[content::ContentEvent]) 
     spawners::tick(world);
     visuals::sweep(world, time, events);
     roost::sweep();
-    dance::sweep(moddedmc_api::tick_count());
+    let now = moddedmc_api::tick_count();
+    dance::sweep(now);
+    ai::sweep(now);
+    combat::sweep(now);
     hunt::sweep(time);
     combat_stegonaut::sweep_aura(world);
     combat_stegonaut::portable_aura(world, time);

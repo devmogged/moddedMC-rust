@@ -1,0 +1,33 @@
+# A live dragon must keep its AI state across multiple inactive-state sweeps.
+# The cache eviction itself is covered by the ai and combat unit tests.
+mods target\mods\saints-dragons.mmc
+start
+botstart tester
+wait 3
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1029.5 121 1033.5
+cmd forceload add 1007 1007 1051 1057
+wait 12
+cmd fill 1007 119 1007 1051 119 1057 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1007 120 1007 1051 129 1057 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd cindervane spawn 1025 120 1025
+await 10 spawned
+wait 35
+cmd tp @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] 1025.5 120 1025.5
+wait 1
+cmd cindervane find 1025 120 1025
+await 10 cindervane: found 1: .*ai=on
+cmd damage @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] 1000 minecraft:generic
+wait 35
+cmd cindervane spawn 1025 120 1025
+await 10 spawned
+wait 1
+cmd cindervane find 1025 120 1025
+await 10 cindervane: found 1: .*ai=on
+reject (?i)panic|panicked
+bot quit
+stop
