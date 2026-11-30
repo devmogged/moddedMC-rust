@@ -409,6 +409,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     crate::accumulator::require(api)?;
     crate::tesla::require(api)?;
     crate::barbed_wire::require(api)?;
+    crate::liquid_burner::require(api)?;
     Ok(())
 }
 
@@ -873,6 +874,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     crate::accumulator::register(registry)?;
     crate::tesla::register(registry, placement)?;
     crate::barbed_wire::register(registry, placement)?;
+    crate::liquid_burner::register(registry)?;
     content.on_tick(registry, tick)?;
     COMMANDS
         .get()
@@ -1261,6 +1263,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     crate::accumulator::tick(world, tick, events);
     crate::wire_runtime::tick(world, tick, events);
     crate::tesla::tick(world, events);
+    crate::liquid_burner::tick(world, events);
 }
 
 // Stationary add-on FE adapter. Generic cross-mod FE remains a separate API

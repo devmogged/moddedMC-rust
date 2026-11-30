@@ -129,8 +129,16 @@ W1 full-package crafting follow-up: #192 resolved the carrier startup blocker.
 The exact release servo motor recipe is now included; the full Create and
 Additions packages passed survival crafting and inventory persistence after
 restart on shared server 75ec520113e4 (port 25610, seed 20261126).
-This establishes full-package startup and servo crafting, not yet full-package
-acceptance of every earlier diagnostic scenario or real-client visuals.
+The full-package machines, pump, accumulator, wires, servo, sandpaper, digital,
+electrum, materials and crafting scenarios subsequently passed on the same
+shared engine, including restarts. Real-client visuals remain pending.
+
+W1 liquid blaze burner: all 20 release states bring the total to 358/400.
+The full-package survival scenario verifies straw conversion, coal and lava
+fuel, empty bucket return, 400 mB of saved fuel after six charges, restart,
+mining tag and original loot. See the release ledger for hashes and logs.
+Shared heat/pipe interfaces, arm integration, extra fluids and client checks
+remain pending.
 
 ### M2 preparation: New Age generator coil (logic only)
 

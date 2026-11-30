@@ -7,6 +7,7 @@ pub mod capacitor;
 mod content;
 pub mod electricity;
 pub mod energy_storage;
+mod liquid_burner;
 mod machines;
 pub mod rolling_mill;
 mod rolling_runtime;

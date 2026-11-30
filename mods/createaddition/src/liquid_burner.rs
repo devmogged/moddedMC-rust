@@ -1,0 +1,790 @@
+//! Liquid Blaze Burner, Create Crafts & Additions 1.7.2.
+//! Source: LiquidBlazeBurnerBlock(Entity), GameEvents and CommonConfig.
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{Mutex, OnceLock, PoisonError},
+};
+
+use fastnbt::Value;
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    content::{self, Block, Content, ContentEvent, EntitySnapshot, ShapeBox, State, World},
+    interaction::{self, BlockUseResult, InteractionExtension, UseBlock, UseOnBlock, UseResult},
+    resources::{self, Resources},
+    stacks::{self, ItemStacks, StacksExtension},
+    tags::{self, Tags},
+};
+use serde_json::Value as Json;
+
+pub const ID: &str = "createaddition:liquid_blaze_burner";
+const CAPACITY: i32 = 1000;
+const MAX_HEAT: i32 = 10_000;
+const FACES: [&str; 4] = ["north", "south", "west", "east"];
+const HEATS: [Heat; 5] = [
+    Heat::None,
+    Heat::Smouldering,
+    Heat::Fading,
+    Heat::Kindled,
+    Heat::Seething,
+];
+type Tag = HashMap<String, Value>;
+
+static CONTENT: OnceLock<Content> = OnceLock::new();
+static STACKS: OnceLock<ItemStacks> = OnceLock::new();
+static TAGS: OnceLock<Tags> = OnceLock::new();
+static RESOURCES: OnceLock<Resources> = OnceLock::new();
+static STATES: OnceLock<HashMap<u32, Spec>> = OnceLock::new();
+#[derive(Default)]
+struct Live {
+    positions: HashSet<Pos>,
+    // The release deliberately omits the active clock when saving a creative
+    // burner, but it keeps that clock in memory if there was fluid in its tank.
+    creative: HashMap<Pos, (u64, Fuel, i32)>,
+}
+type RecipeBook = HashMap<String, Recipe>;
+static LIVE: Mutex<Option<HashMap<usize, Live>>> = Mutex::new(None);
+static RECIPES: Mutex<Option<(u64, RecipeBook)>> = Mutex::new(None);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Heat {
+    None,
+    Smouldering,
+    Fading,
+    Kindled,
+    Seething,
+}
+impl Heat {
+    fn name(self) -> &'static str {
+        ["none", "smouldering", "fading", "kindled", "seething"][self as usize]
+    }
+    fn creative_next(self) -> Self {
+        match self {
+            Self::None | Self::Seething => Self::Smouldering,
+            Self::Smouldering | Self::Fading => Self::Kindled,
+            Self::Kindled => Self::Seething,
+        }
+    }
+}
+#[derive(Clone, Copy)]
+struct Spec {
+    heat: Heat,
+    facing: usize,
+}
+impl Spec {
+    fn properties(self) -> String {
+        format!("blaze={},facing={}", self.heat.name(), FACES[self.facing])
+    }
+    fn state(self) -> Option<u32> {
+        CONTENT
+            .get()?
+            .state(&format!("{ID}[{}]", self.properties()))
+    }
+}
+fn states() -> &'static HashMap<u32, Spec> {
+    STATES.get_or_init(|| {
+        HEATS
+            .into_iter()
+            .flat_map(|heat| (0..4).map(move |facing| Spec { heat, facing }))
+            .filter_map(|spec| Some((spec.state()?, spec)))
+            .collect()
+    })
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+enum Fuel {
+    #[default]
+    None,
+    Normal,
+    Special,
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Recipe {
+    burn_time: i32,
+    fuel: Fuel,
+}
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Burner {
+    fuel: Fuel,
+    remaining: i32,
+    creative: bool,
+    goggles: bool,
+    fluid: Option<Tag>,
+}
+impl Burner {
+    fn load(data: &Tag) -> Option<Self> {
+        let fuel = match data.get("fuelLevel") {
+            None | Some(Value::Int(0)) => Fuel::None,
+            Some(Value::Int(1)) => Fuel::Normal,
+            Some(Value::Int(2)) => Fuel::Special,
+            _ => return None,
+        };
+        let remaining = match data.get("burnTimeRemaining") {
+            None => 0,
+            Some(Value::Int(n)) if *n >= 0 => *n,
+            _ => return None,
+        };
+        let fluid = match data.get("TankContent") {
+            None => None,
+            Some(Value::Compound(tank)) => match tank.get("Fluid") {
+                None => None,
+                Some(Value::Compound(fluid))
+                    if matches!(fluid.get("id"), Some(Value::String(id)) if !id.is_empty() && id != "minecraft:empty")
+                        && matches!(fluid.get("amount"), Some(Value::Int(n)) if (1..=CAPACITY).contains(n)) =>
+                {
+                    Some(fluid.clone())
+                }
+                _ => return None,
+            },
+            _ => return None,
+        };
+        Some(Self {
+            fuel,
+            remaining,
+            creative: matches!(data.get("isCreative"), Some(Value::Byte(1))),
+            goggles: data.contains_key("Goggles"),
+            fluid,
+        })
+    }
+    fn save(&self, data: &mut Tag) {
+        for key in ["fuelLevel", "burnTimeRemaining", "isCreative", "Goggles"] {
+            data.remove(key);
+        }
+        if self.creative {
+            data.insert("isCreative".into(), Value::Byte(1));
+        } else {
+            data.insert("fuelLevel".into(), Value::Int(self.fuel as i32));
+            data.insert("burnTimeRemaining".into(), Value::Int(self.remaining));
+        }
+        if self.goggles {
+            data.insert("Goggles".into(), Value::Byte(1));
+        }
+        let tank = self.fluid.as_ref().map_or_else(Tag::new, |fluid| {
+            Tag::from([("Fluid".into(), Value::Compound(fluid.clone()))])
+        });
+        data.insert("TankContent".into(), Value::Compound(tank));
+    }
+    fn fluid_id(&self) -> Option<&str> {
+        match self.fluid.as_ref()?.get("id")? {
+            Value::String(id) => Some(id),
+            _ => None,
+        }
+    }
+    fn amount(&self) -> i32 {
+        self.fluid
+            .as_ref()
+            .and_then(|fluid| match fluid.get("amount") {
+                Some(Value::Int(amount)) => Some(*amount),
+                _ => None,
+            })
+            .unwrap_or(0)
+    }
+    fn heat(&self) -> Heat {
+        match self.fuel {
+            Fuel::None => Heat::Smouldering,
+            Fuel::Normal if self.remaining < MAX_HEAT / 80 => Heat::Fading,
+            Fuel::Normal => Heat::Kindled,
+            Fuel::Special => Heat::Seething,
+        }
+    }
+    fn fill_bucket(&mut self, id: &str) -> bool {
+        if self.creative || self.amount() != 0 {
+            return false;
+        }
+        self.fluid = Some(Tag::from([
+            ("id".into(), Value::String(id.into())),
+            ("amount".into(), Value::Int(CAPACITY)),
+        ]));
+        true
+    }
+    fn insert_fuel(&mut self, recipe: Recipe, force_overflow: bool) -> bool {
+        if self.creative
+            || recipe.fuel == Fuel::None
+            || (recipe.fuel as u8) < self.fuel as u8
+            || (self.fuel == Fuel::Special && self.remaining > 20)
+        {
+            return false;
+        }
+        let mut duration = recipe.burn_time;
+        if recipe.fuel == self.fuel {
+            duration = self.remaining.saturating_add(duration);
+            if duration > MAX_HEAT && !force_overflow {
+                return false;
+            }
+            duration = duration.min(MAX_HEAT);
+        }
+        self.fuel = recipe.fuel;
+        self.remaining = duration;
+        true
+    }
+    // The released burner consumes 100 mB at a time. Its threshold is strictly
+    // greater than MAX_HEAT, and liquid fuel can replace a different fuel type.
+    // Normal heat does not fade on every tick: Java updates it on refuel/expiry.
+    fn tick(&mut self, recipe: Option<Recipe>) -> Option<Heat> {
+        let mut heat = None;
+        if self.amount() >= 100
+            && self.remaining <= MAX_HEAT
+            && let Some(recipe) = recipe
+        {
+            let duration = recipe.burn_time / 10;
+            self.remaining = if self.fuel == recipe.fuel {
+                self.remaining.saturating_add(duration)
+            } else {
+                duration
+            };
+            self.fuel = recipe.fuel;
+            let amount = self.amount() - 100;
+            if amount == 0 {
+                self.fluid = None;
+            } else if let Some(fluid) = self.fluid.as_mut() {
+                fluid.insert("amount".into(), Value::Int(amount));
+            }
+            heat = Some(self.heat());
+        }
+        if self.creative {
+            return heat;
+        }
+        if self.remaining > 0 {
+            self.remaining -= 1;
+        }
+        if self.remaining == 0 {
+            if self.fuel == Fuel::Special {
+                self.fuel = Fuel::Normal;
+                self.remaining = MAX_HEAT / 2;
+            } else {
+                self.fuel = Fuel::None;
+            }
+            heat = Some(self.heat());
+        }
+        heat
+    }
+}
+
+fn recipe(id: &str) -> Option<Recipe> {
+    let resources = *RESOURCES.get()?;
+    let tags = *TAGS.get()?;
+    let generation = resources.generation();
+    if generation == 0 {
+        return None;
+    }
+    let mut cache = RECIPES.lock().unwrap_or_else(PoisonError::into_inner);
+    if cache.as_ref().is_none_or(|(g, _)| *g != generation) {
+        let mut book = HashMap::new();
+        for path in resources.list("recipe")? {
+            if !path.contains("/liquid_burning/") {
+                continue;
+            }
+            let Some(raw) = resources
+                .read(&path)
+                .and_then(|bytes| serde_json::from_slice::<Json>(&bytes).ok())
+            else {
+                continue;
+            };
+            if raw["type"] != "createaddition:liquid_burning" {
+                continue;
+            }
+            if raw.get("neoforge:conditions").is_some_and(|conditions| {
+                conditions.as_array().is_none_or(|conditions| {
+                    conditions.iter().any(|condition| {
+                        condition["type"] != "createaddition:has_fluid_tag"
+                            || condition["fluidTag"].as_str().is_none_or(|tag| {
+                                tags.values("fluid", tag)
+                                    .is_none_or(|values| values.is_empty())
+                            })
+                    })
+                })
+            }) {
+                // Optional Thermal recipes require their mod; it is not in BUJA.
+                continue;
+            }
+            let Some(ingredient) = raw["ingredients"]
+                .as_array()
+                .filter(|items| items.len() == 1)
+                .and_then(|items| items.first())
+            else {
+                continue;
+            };
+            if ingredient["amount"].as_u64() != Some(1000) {
+                continue;
+            }
+            let Some(duration) = raw["burn_time"]
+                .as_i64()
+                .and_then(|n| i32::try_from(n).ok())
+                .filter(|n| *n > 0)
+            else {
+                continue;
+            };
+            let fuel = if raw["superheated"].as_bool() == Some(true) {
+                Fuel::Special
+            } else {
+                Fuel::Normal
+            };
+            let Some(tag) = ingredient["tag"].as_str() else {
+                continue;
+            };
+            for fluid in tags.values("fluid", tag).unwrap_or_default() {
+                book.entry(fluid).or_insert(Recipe {
+                    burn_time: duration,
+                    fuel,
+                });
+            }
+        }
+        *cache = Some((generation, book));
+    }
+    cache.as_ref()?.1.get(id).copied()
+}
+
+pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
+    api.require_extension(content::WorldExtension::CompareState)?;
+    api.require_extension(content::WorldExtension::ContentEntityReplacement)?;
+    api.require_comparator_output()?;
+    let stacks = stacks::require()?;
+    stacks.require_extension(StacksExtension::Fuel)?;
+    interaction::require()?.require_extension(InteractionExtension::PreBlockUse)?;
+    let _ = CONTENT.set(api);
+    let _ = STACKS.set(stacks);
+    let _ = TAGS.set(tags::require()?);
+    let _ = RESOURCES.set(resources::require()?);
+    Ok(())
+}
+
+pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let api = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
+    let specs: Vec<_> = HEATS
+        .into_iter()
+        .flat_map(|heat| (0..4).map(move |facing| Spec { heat, facing }))
+        .collect();
+    let properties: Vec<_> = specs.iter().map(|spec| spec.properties()).collect();
+    let variants: Vec<_> = specs
+        .iter()
+        .zip(&properties)
+        .map(|(spec, properties)| State {
+            properties,
+            physical: match spec.heat {
+                Heat::None => "minecraft:copper_block",
+                Heat::Smouldering => "minecraft:weathered_copper_bulb[lit=true,powered=false]",
+                _ => "minecraft:redstone_lamp[lit=true]",
+            },
+            // Same vanilla cage fallback as Create's burner; OBJ rendering is pending.
+            model: "minecraft:block/cauldron",
+            rotating_model: match spec.heat {
+                Heat::None => "",
+                Heat::Smouldering => "create:block/blaze_burner/blaze/idle",
+                Heat::Fading | Heat::Kindled => "create:block/blaze_burner/blaze/active",
+                Heat::Seething => "create:block/blaze_burner/blaze/super_active",
+            },
+            x: 0,
+            y: [180, 0, 90, 270][spec.facing],
+            orientation: [0.0, 0.0, 0.0, 1.0],
+            shape: &[ShapeBox {
+                min: [1, 0, 1],
+                max: [15, 14, 15],
+            }],
+        })
+        .collect();
+    api.add_block(
+        reg,
+        &Block {
+            id: ID,
+            display_name: "Liquid Blaze Burner",
+            entity: ID,
+            // shortcut: host always generates a block item; release only exposes straw conversion.
+            item_model: "",
+            states: &variants,
+        },
+        None,
+    )?;
+    api.set_block_material(
+        reg,
+        ID,
+        &content::BlockMaterial {
+            template: "minecraft:copper_block",
+            hardness: None,
+            map_color: None,
+        },
+    )?;
+    for spec in specs {
+        api.set_comparator_output(
+            reg,
+            &format!("{ID}[{}]", spec.properties()),
+            (spec.heat as u8).saturating_sub(1),
+        )?;
+    }
+    interaction::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .on_pre_use_on_block(reg, convert)?;
+    Ok(())
+}
+
+fn convert(args: &mut UseOnBlock<'_>) -> UseResult {
+    if args.item != "createaddition:straw" || args.stack.count() == 0 {
+        return UseResult::Pass;
+    }
+    let Some(snapshot) = args.world.entity_snapshot(args.position) else {
+        return UseResult::Pass;
+    };
+    let Some(api) = CONTENT.get() else {
+        return UseResult::Pass;
+    };
+    let Some(facing) = FACES.iter().position(|facing| {
+        HEATS.iter().any(|heat| {
+            api.state(&format!(
+                "create:blaze_burner[blaze={},facing={facing}]",
+                heat.name()
+            )) == Some(snapshot.state)
+        })
+    }) else {
+        return UseResult::Pass;
+    };
+    let Some(state) = (Spec {
+        heat: Heat::Smouldering,
+        facing,
+    })
+    .state() else {
+        return UseResult::Fail;
+    };
+    // Cross-block replacement takes a complete destination entity, including
+    // the Java saved identity and coordinates (unlike a custom-fields update).
+    let mut data = Tag::from([
+        ("id".into(), Value::String(ID.into())),
+        ("x".into(), Value::Int(args.position.x)),
+        ("y".into(), Value::Int(args.position.y)),
+        ("z".into(), Value::Int(args.position.z)),
+    ]);
+    Burner::default().save(&mut data);
+    let Ok(bytes) = fastnbt::to_bytes(&data) else {
+        return UseResult::Fail;
+    };
+    if !args
+        .world
+        .compare_replace_entity(args.position, &snapshot, state, Some(&bytes))
+    {
+        return UseResult::Fail;
+    }
+    if !args.creative {
+        args.stack.shrink(1);
+    }
+    UseResult::Success
+}
+
+fn snapshot(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, Spec, Tag, Burner)> {
+    let snapshot = world.entity_snapshot(pos)?;
+    let spec = *states().get(&snapshot.state)?;
+    let data = fastnbt::from_bytes::<Tag>(&snapshot.nbt).ok()?;
+    let burner = Burner::load(&data)?;
+    Some((snapshot, spec, data, burner))
+}
+fn commit(
+    world: World<'_>,
+    pos: Pos,
+    old: &EntitySnapshot,
+    mut data: Tag,
+    burner: &Burner,
+    spec: Spec,
+) -> bool {
+    let Some(state) = spec.state() else {
+        return false;
+    };
+    burner.save(&mut data);
+    let Ok(bytes) = fastnbt::to_bytes(&data) else {
+        return false;
+    };
+    if !world.compare_entity(pos, old, &bytes) {
+        return false;
+    }
+    if state != old.state && !world.compare_state(pos, old.state, state) {
+        // The state transition failed; restore the old data if the same entity is still live.
+        if let Some(current) = world.entity_snapshot(pos)
+            && current.incarnation == old.incarnation
+            && current.state == old.state
+            && fastnbt::from_bytes::<Tag>(&current.nbt).ok().as_ref() == Some(&data)
+        {
+            world.compare_entity(pos, &current, &old.nbt);
+        }
+        return false;
+    }
+    true
+}
+
+pub fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
+    if !states().contains_key(&args.state) {
+        return BlockUseResult::Pass;
+    }
+    let Some((old, mut spec, data, mut burner)) = snapshot(args.world, args.position) else {
+        return BlockUseResult::Fail;
+    };
+    let held = args.stack.read();
+    let item = held
+        .as_ref()
+        .and_then(|bytes| fastnbt::from_bytes::<Tag>(bytes).ok());
+    let id = item
+        .as_ref()
+        .and_then(|item| match item.get("id") {
+            Some(Value::String(id)) => Some(id.as_str()),
+            _ => None,
+        })
+        .unwrap_or("minecraft:air");
+    let mut consume = false;
+    let mut remainder = Vec::new();
+    if spec.heat != Heat::None && id == "create:goggles" && !burner.goggles {
+        burner.goggles = true;
+    } else if spec.heat != Heat::None && id == "minecraft:air" && burner.goggles {
+        burner.goggles = false;
+    } else if id == "create:creative_blaze_cake" {
+        burner.fuel = Fuel::None;
+        burner.remaining = 0;
+        burner.creative = true;
+        spec.heat = spec.heat.creative_next();
+    } else {
+        let fluid = match id {
+            "minecraft:lava_bucket" => Some("minecraft:lava"),
+            "createaddition:seed_oil_bucket" => Some("createaddition:seed_oil"),
+            "createaddition:bioethanol_bucket" => Some("createaddition:bioethanol"),
+            _ => None,
+        };
+        if fluid.is_some_and(|fluid| recipe(fluid).is_some() && burner.fill_bucket(fluid)) {
+            let Ok(bytes) = fastnbt::to_bytes(&Tag::from([
+                ("id".into(), Value::String("minecraft:bucket".into())),
+                ("count".into(), Value::Int(1)),
+            ])) else {
+                return BlockUseResult::Fail;
+            };
+            remainder = bytes;
+            consume = true;
+        } else {
+            let Some(tags) = TAGS.get() else {
+                return BlockUseResult::Pass;
+            };
+            let Some(held) = held else {
+                return BlockUseResult::Pass;
+            };
+            let fuel = if tags.contains("item", "create:blaze_burner_fuel/special", id) {
+                Recipe {
+                    burn_time: 3200,
+                    fuel: Fuel::Special,
+                }
+            } else if let Some((duration, rest)) =
+                STACKS.get().and_then(|stacks| stacks.fuel(&held))
+            {
+                remainder = rest;
+                Recipe {
+                    burn_time: duration.min(i32::MAX as u32) as i32,
+                    fuel: Fuel::Normal,
+                }
+            } else if tags.contains("item", "create:blaze_burner_fuel/regular", id) {
+                Recipe {
+                    burn_time: 1600,
+                    fuel: Fuel::Normal,
+                }
+            } else {
+                return BlockUseResult::Pass;
+            };
+            if !burner.insert_fuel(fuel, true) {
+                return BlockUseResult::Pass;
+            }
+            spec.heat = burner.heat();
+            consume = true;
+        }
+    }
+    let mut expected = data.clone();
+    burner.save(&mut expected);
+    if !commit(args.world, args.position, &old, data, &burner, spec) {
+        return BlockUseResult::Fail;
+    }
+    if consume && !args.creative {
+        let spent = if remainder.is_empty() {
+            args.stack.shrink(1);
+            true
+        } else if args.stack.count() == 1 {
+            args.stack.write(&remainder)
+        } else if args.give(&remainder) {
+            args.stack.shrink(1);
+            true
+        } else {
+            false
+        };
+        if !spent {
+            if let Some(current) = args.world.entity_snapshot(args.position)
+                && current.incarnation == old.incarnation
+                && Some(current.state) == spec.state()
+                && fastnbt::from_bytes::<Tag>(&current.nbt).ok().as_ref() == Some(&expected)
+                && args.world.compare_entity(args.position, &current, &old.nbt)
+            {
+                args.world
+                    .compare_state(args.position, current.state, old.state);
+            }
+            return BlockUseResult::Fail;
+        }
+    }
+    if id == "create:creative_blaze_cake" {
+        let mut worlds = LIVE.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(live) = worlds
+            .as_mut()
+            .and_then(|all| all.get_mut(&args.world.id()))
+        {
+            live.creative.remove(&args.position);
+        }
+    }
+    BlockUseResult::Success
+}
+
+pub fn tick(world: World<'_>, events: &[ContentEvent]) {
+    let positions = {
+        let mut worlds = LIVE.lock().unwrap_or_else(PoisonError::into_inner);
+        let live = worlds
+            .get_or_insert_with(HashMap::new)
+            .entry(world.id())
+            .or_default();
+        for event in events {
+            if !matches!(
+                event.reason,
+                content::LOADED
+                    | content::UNLOADED
+                    | content::STATE_CHANGED
+                    | content::MOVED_STATE_CHANGED
+            ) {
+                continue;
+            }
+            if event.reason == content::UNLOADED {
+                live.positions.remove(&event.position);
+                live.creative.remove(&event.position);
+            } else if states().contains_key(&event.state) {
+                live.positions.insert(event.position);
+            } else if states().contains_key(&event.previous) {
+                live.positions.remove(&event.position);
+                live.creative.remove(&event.position);
+            }
+        }
+        live.positions.iter().copied().collect::<Vec<_>>()
+    };
+    for pos in positions {
+        let Some((old, mut spec, data, mut burner)) = snapshot(world, pos) else {
+            continue;
+        };
+        if burner.creative {
+            let worlds = LIVE.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(&(_, fuel, remaining)) = worlds
+                .as_ref()
+                .and_then(|all| all.get(&world.id()))
+                .and_then(|live| live.creative.get(&pos))
+                .filter(|clock| clock.0 == old.incarnation)
+            {
+                burner.fuel = fuel;
+                burner.remaining = remaining;
+            }
+        }
+        if burner.amount() == 0
+            && (burner.creative || burner.remaining == 0)
+            && burner.fuel == Fuel::None
+            && (burner.creative || spec.heat == Heat::Smouldering)
+        {
+            continue;
+        }
+        let before = burner.clone();
+        let fuel = burner.fluid_id().and_then(recipe);
+        if let Some(heat) = burner.tick(fuel) {
+            spec.heat = heat;
+        }
+        if (before != burner || spec.state() != Some(old.state))
+            && commit(world, pos, &old, data, &burner, spec)
+            && burner.creative
+        {
+            let mut worlds = LIVE.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(live) = worlds.as_mut().and_then(|all| all.get_mut(&world.id())) {
+                live.creative
+                    .insert(pos, (old.incarnation, burner.fuel, burner.remaining));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn liquid_lava_consumes_exactly_100_mb_and_preserves_threshold() {
+        let mut burner = Burner::default();
+        assert!(burner.fill_bucket("minecraft:lava"));
+        assert!(!burner.fill_bucket("minecraft:lava"));
+        let lava = Recipe {
+            burn_time: 20_000,
+            fuel: Fuel::Normal,
+        };
+        for i in 1..=6 {
+            assert_eq!(burner.tick(Some(lava)), Some(Heat::Kindled));
+            assert_eq!(burner.amount(), 1000 - 100 * i);
+            assert_eq!(burner.remaining, 1999 * i);
+        }
+        assert_eq!(burner.tick(Some(lava)), None);
+        assert_eq!(burner.amount(), 400);
+        assert_eq!(burner.remaining, 11_993);
+    }
+    #[test]
+    fn special_expiry_and_solid_fuel_rules_match_source() {
+        let mut burner = Burner {
+            fuel: Fuel::Special,
+            remaining: 21,
+            ..Default::default()
+        };
+        let coal = Recipe {
+            burn_time: 1600,
+            fuel: Fuel::Normal,
+        };
+        assert!(!burner.insert_fuel(coal, true));
+        assert!(!burner.insert_fuel(
+            Recipe {
+                burn_time: 3200,
+                fuel: Fuel::Special
+            },
+            true
+        ));
+        burner.remaining = 1;
+        assert_eq!(burner.tick(None), Some(Heat::Kindled));
+        assert_eq!(burner.remaining, 5000);
+        burner.remaining = 9900;
+        assert!(!burner.insert_fuel(coal, false));
+        assert!(burner.insert_fuel(coal, true));
+        assert_eq!(burner.remaining, MAX_HEAT);
+        burner.remaining = 1;
+        assert_eq!(burner.tick(None), Some(Heat::Smouldering));
+    }
+    #[test]
+    fn persisted_tank_keeps_exact_amount_and_unrelated_fields() {
+        let mut burner = Burner::default();
+        burner.fill_bucket("minecraft:lava");
+        burner.tick(Some(Recipe {
+            burn_time: 20_000,
+            fuel: Fuel::Normal,
+        }));
+        let mut data = Tag::from([("TrainHat".into(), Value::Byte(1))]);
+        burner.save(&mut data);
+        let bytes = fastnbt::to_bytes(&data).unwrap();
+        let saved = fastnbt::from_bytes::<Tag>(&bytes).unwrap();
+        assert_eq!(Burner::load(&saved), Some(burner));
+        assert_eq!(saved["TrainHat"], Value::Byte(1));
+    }
+
+    #[test]
+    fn creative_tank_retains_transient_clock_without_saving_it() {
+        let mut burner = Burner::default();
+        assert!(burner.fill_bucket("minecraft:lava"));
+        burner.creative = true;
+        let lava = Recipe {
+            burn_time: 20_000,
+            fuel: Fuel::Normal,
+        };
+        for _ in 0..6 {
+            burner.tick(Some(lava));
+        }
+        assert_eq!(burner.remaining, 12_000);
+        assert_eq!(burner.amount(), 400);
+        assert_eq!(burner.tick(Some(lava)), None);
+        assert_eq!(burner.amount(), 400);
+        let mut data = Tag::new();
+        burner.save(&mut data);
+        assert!(!data.contains_key("burnTimeRemaining"));
+        let restored = Burner::load(&data).unwrap();
+        assert!(restored.creative);
+        assert_eq!(restored.remaining, 0);
+        assert_eq!(restored.amount(), 400);
+    }
+}

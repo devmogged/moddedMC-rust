@@ -182,4 +182,22 @@ run/additions-servo-crafting-full-v1/scenario.log; shared engine 75ec520113e4,
 port 25610, seed 20261126. SHA-256: Additions
 fb87ec8e9f37fa335cd88b2cc4ddff000af27afdaad9bfbfc8bf3f9110873332,
 Create f3d100000028bd2af2d3b68de948fbc5b3c8e497251bd89def6ac51d211afb41.
-Other full-package gameplay regressions and client visuals remain pending.
+Full-package follow-up: machines, pump, accumulator, wires, servo, sandpaper,
+digital adapter, electrum, materials and crafting regression scenarios passed on
+the same packages and shared engine, including graceful restarts. Logs are under
+`run/additions-*-full-192-v1/scenario.log`. Real-client visuals remain pending.
+
+Liquid blaze burner checkpoint (358/400 states): all 20 release states, straw
+conversion preserving facing, solid and bucket fuel, source heat transitions,
+comparator, mining tag, loot and all 14 release liquid-burning recipes are
+registered. A full-package survival scenario consumed two straws, coal and a
+lava bucket, retained the empty bucket and 400 mB of lava after six 100 mB
+charges and restart, and verified the exact burner and straw loot. Scenario:
+`tests/scenarios/ws4-createaddition-liquid-burner.txt`; log:
+`run/additions-liquid-burner-full-v3/scenario.log`; shared engine 75ec520113e4,
+port 25610, seed 20261126. Additions SHA-256:
+`c4b91cade5a953bee5e7879e055ba6dc4167f985c24ed450accfe6926a7168a3`;
+Create SHA-256: `f3d100000028bd2af2d3b68de948fbc5b3c8e497251bd89def6ac51d211afb41`.
+Generic pipe filling, basin/boiler heat recognition, arm interaction, additional
+fluid registrations, sounds and real-client rendering remain pending. The host
+currently generates a block item even though the released liquid burner has none.
