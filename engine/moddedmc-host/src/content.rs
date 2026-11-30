@@ -160,6 +160,8 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     playing_jukebox_nearby,
     set_door_open,
     block_movement_properties,
+    sky_light,
+    sky_darken,
 };
 
 unsafe extern "C" fn set_door_open(raw: WorldRef, pos: Pos, open: bool) -> bool {
@@ -543,6 +545,26 @@ unsafe extern "C" fn raw_brightness(raw: WorldRef, position: Pos, sky_darken: u8
         return -1;
     }
     i32::from(world.get_raw_brightness(&pos, sky_darken))
+}
+
+unsafe extern "C" fn sky_light(raw: WorldRef, position: Pos) -> i32 {
+    // SAFETY: the host owns the borrowed world for the duration of the callback.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return -1;
+    };
+    let pos = block_pos(position);
+    if world.get_block_state_id_if_loaded(&pos).is_none() {
+        return -1;
+    }
+    if !world.dimension.has_skylight {
+        return 0;
+    }
+    i32::from(world.get_sky_light_level(&pos))
+}
+
+unsafe extern "C" fn sky_darken(raw: WorldRef) -> i32 {
+    // SAFETY: the host owns the borrowed world for the duration of the callback.
+    unsafe { world(raw) }.map_or(-1, |world| world.get_sky_darken())
 }
 
 const MAX_BATCH: usize = 4096;

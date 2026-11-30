@@ -50,6 +50,26 @@ mod extension_tests {
         assert!(!world.update_neighbors(Pos::default()));
         assert!(!WorldExtension::Signal.available(api));
     }
+
+    #[test]
+    fn sky_light_requires_both_appended_fields() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::BlockWorldV1, sky_darken),
+        };
+        let world = World {
+            raw: std::ptr::null(),
+            api,
+            scope: PhantomData,
+        };
+        assert!(!WorldExtension::SkyLight.available(api));
+        assert_eq!(world.sky_light(Pos::default()), None);
+        assert_eq!(world.sky_darken(), None);
+        assert!(WorldExtension::SkyLight.available(InterfacePrefix {
+            size: size_of::<abi::BlockWorldV1>(),
+            ..api
+        }));
+    }
 }
 
 /// The state, process-local identity and complete saved NBT of a custom block entity.
@@ -128,6 +148,8 @@ pub enum WorldExtension {
     PlayingJukebox,
     DoorOpen,
     MovementProperties,
+    /// Separate raw sky channel and world darkening.
+    SkyLight,
 }
 
 impl WorldExtension {
@@ -264,6 +286,10 @@ impl WorldExtension {
             Self::MovementProperties => (
                 std::mem::offset_of!(abi::BlockWorldV1, block_movement_properties),
                 "moddedmc:block_world.block_movement_properties",
+            ),
+            Self::SkyLight => (
+                std::mem::offset_of!(abi::BlockWorldV1, sky_darken),
+                "moddedmc:block_world.sky_light",
             ),
         }
     }
@@ -1142,6 +1168,26 @@ impl World<'_> {
             ((&raw const (*self.api.ptr).raw_brightness).read())(self.raw, pos, sky_darken)
         };
         u8::try_from(light).ok()
+    }
+
+    /// Raw sky light, independent of block light, time and weather.
+    pub fn sky_light(self, pos: Pos) -> Option<u8> {
+        if !WorldExtension::SkyLight.available(self.api) {
+            return None;
+        }
+        // SAFETY: both appended fields are size checked and the world is borrowed.
+        let light = unsafe { ((&raw const (*self.api.ptr).sky_light).read())(self.raw, pos) };
+        u8::try_from(light).ok().filter(|&value| value <= 15)
+    }
+
+    /// Current sky darkening from the world's time and weather.
+    pub fn sky_darken(self) -> Option<u8> {
+        if !WorldExtension::SkyLight.available(self.api) {
+            return None;
+        }
+        // SAFETY: both appended fields are size checked and the world is borrowed.
+        let dark = unsafe { ((&raw const (*self.api.ptr).sky_darken).read())(self.raw) };
+        u8::try_from(dark).ok().filter(|&value| value <= 15)
     }
 
     pub fn is_thundering(self) -> bool {
