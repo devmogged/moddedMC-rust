@@ -1,0 +1,33 @@
+# Stock-client survival placement, consumption and persisted actor.
+mods target\mods\siege-weapons.mmc
+start
+expect registered content block siegeweapons:siege_table_block
+cmd forceload add 1024 1024
+botstart tester
+wait 4
+cmd fill 1020 299 1020 1030 299 1030 minecraft:stone
+cmd fill 1020 300 1020 1030 306 1030 minecraft:air
+cmd tp tester 1025.5 300 1027.5 180 40
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with siegeweapons:catapult_item 2
+wait 1
+bot use 1025 299 1025 up
+wait 1
+cmd clear tester siegeweapons:catapult_item 0
+await 5 Found 1 matching item
+bot expect entity minecraft:interaction near 1025.5 300 1025.5 within 0.5 count 1
+wait 0.5
+expect \[bot\] expect entity ok
+bot quit
+stop
+start
+cmd forceload add 1024 1024
+botstart tester
+wait 4
+cmd tp tester 1025.5 300 1027.5
+wait 2
+bot expect entity minecraft:interaction near 1025.5 300 1025.5 within 0.5 count 1
+wait 0.5
+expect \[bot\] expect entity ok
+bot quit
+stop
