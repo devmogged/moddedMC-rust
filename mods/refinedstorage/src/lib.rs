@@ -11,6 +11,7 @@ mod matrix;
 mod matrix_menu;
 mod monitor;
 mod network;
+mod player_storage;
 mod processing;
 mod request;
 mod settings;
@@ -37,6 +38,7 @@ use moddedmc_api::{
         MenuKind,
     },
     items::{self, Item, Items},
+    player_transactions::{self, Transactions},
     stacks::{self, ItemStacks},
     tags::{self, Tags},
 };
@@ -103,6 +105,7 @@ struct Runtime {
     content: Content,
     containers: Containers,
     transfers: Transfers,
+    player_transactions: Transactions,
     crafting: Crafting,
     menus: Actions,
     cursor: Cursor,
@@ -155,6 +158,7 @@ struct Early {
     content: Content,
     containers: Containers,
     transfers: Transfers,
+    player_transactions: Transactions,
     crafting: Crafting,
     interaction: Interaction,
     menus: Actions,
@@ -240,11 +244,13 @@ impl Mod for RefinedStorage {
         content.require_extension(WorldExtension::CompareState)?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Player)?;
+        entities.require_extension(EntitiesExtension::PlayerInventory)?;
         entities.require_extension(EntitiesExtension::Movement)?;
         let _ = EARLY.set(Early {
             content,
             containers: containers::require()?,
             transfers: containers::require_transfers()?,
+            player_transactions: player_transactions::require()?,
             crafting: crafting::require()?,
             interaction,
             menus: inventory_menu::require_actions()?,
@@ -455,6 +461,7 @@ impl Mod for RefinedStorage {
                 content: early.content,
                 containers: early.containers,
                 transfers: early.transfers,
+                player_transactions: early.player_transactions,
                 crafting: early.crafting,
                 menus: early.menus,
                 cursor: early.cursor,
@@ -2437,34 +2444,26 @@ fn action(ctx: Action<'_>) {
             if index >= disk::DRIVE_SLOTS {
                 return;
             }
-            let removed = disk::update(ctx.world, session.site, |storage| storage.eject(index));
-            let Some(disk) = removed else { return };
+            let Some((snapshot, replacement, disk)) =
+                disk::prepare_update(ctx.world, session.site, |storage| storage.eject(index))
+            else {
+                return;
+            };
             let Some(item) = disk::cartridge_item(&disk) else {
                 moddedmc_api::error("refinedstorage: could not encode ejected storage disk");
                 return;
             };
-            let pos = ctx.player.position();
-            if api
-                .stacks
-                .spawn(
-                    ctx.world,
-                    [pos.x, pos.y + 0.4, pos.z],
-                    [0.0, 0.07, 0.0],
-                    &item,
-                )
-                .is_none()
-            {
-                if disk::update(ctx.world, session.site, |drive| {
-                    if drive.disks.get(index).is_none_or(Option::is_some) {
-                        return None;
-                    }
-                    drive.disks[index] = Some(disk);
-                    Some(())
-                })
-                .is_none()
-                {
-                    moddedmc_api::error("refinedstorage: could not restore undelivered disk");
-                }
+            if !player_storage::receive(
+                api,
+                &ctx.player,
+                ctx.world,
+                session.site,
+                &snapshot,
+                &replacement,
+                &item,
+            ) {
+                ctx.player
+                    .action_bar("Disk delivery unavailable; storage unchanged");
                 return;
             }
             ctx.player
@@ -2733,29 +2732,27 @@ fn action(ctx: Action<'_>) {
             }
             let count = record.total.min(64) as u32;
             for drive in net.drives {
-                let withdrawn = disk::update(ctx.world, drive, |storage| {
+                let withdrawn = disk::prepare_update(ctx.world, drive, |storage| {
                     let taken = storage.withdraw(&record.sample, count);
                     (taken > 0).then_some(taken)
                 });
-                let Some(taken) = withdrawn else { continue };
+                let Some((snapshot, replacement, taken)) = withdrawn else {
+                    continue;
+                };
                 let Some(bytes) = record.sample.with_count(taken) else {
                     return;
                 };
-                let p = ctx.player.position();
-                if api
-                    .stacks
-                    .spawn(ctx.world, [p.x, p.y + 0.4, p.z], [0., 0.07, 0.], &bytes)
-                    .is_none()
-                {
-                    if disk::update(ctx.world, drive, |storage| {
-                        (storage.insert(&record.sample, taken) == taken).then_some(())
-                    })
-                    .is_none()
-                    {
-                        moddedmc_api::error(
-                            "refinedstorage: could not restore failed Grid delivery",
-                        );
-                    }
+                if !player_storage::receive(
+                    api,
+                    &ctx.player,
+                    ctx.world,
+                    drive,
+                    &snapshot,
+                    &replacement,
+                    &bytes,
+                ) {
+                    ctx.player
+                        .action_bar("Grid delivery unavailable; storage unchanged");
                     return;
                 }
                 ctx.player
@@ -2773,29 +2770,27 @@ fn action(ctx: Action<'_>) {
                 let Some(tier) = storage_block_tier(api, ctx.world, at) else {
                     continue;
                 };
-                let withdrawn = disk::update_block(ctx.world, at, tier, |cell| {
+                let withdrawn = disk::prepare_block(ctx.world, at, tier, |cell| {
                     let taken = cell.withdraw(&record.sample, count);
                     (taken > 0).then_some(taken)
                 });
-                let Some(taken) = withdrawn else { continue };
+                let Some((snapshot, replacement, taken)) = withdrawn else {
+                    continue;
+                };
                 let Some(bytes) = record.sample.with_count(taken) else {
                     return;
                 };
-                let p = ctx.player.position();
-                if api
-                    .stacks
-                    .spawn(ctx.world, [p.x, p.y + 0.4, p.z], [0., 0.07, 0.], &bytes)
-                    .is_none()
-                {
-                    if disk::update_block(ctx.world, at, tier, |cell| {
-                        (cell.insert(&record.sample, taken) == taken).then_some(())
-                    })
-                    .is_none()
-                    {
-                        moddedmc_api::error(
-                            "refinedstorage: Storage Block request delivery could not be restored",
-                        );
-                    }
+                if !player_storage::receive(
+                    api,
+                    &ctx.player,
+                    ctx.world,
+                    at,
+                    &snapshot,
+                    &replacement,
+                    &bytes,
+                ) {
+                    ctx.player
+                        .action_bar("Grid delivery unavailable; storage unchanged");
                     return;
                 }
                 ctx.player

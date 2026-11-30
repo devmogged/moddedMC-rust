@@ -42,7 +42,10 @@ The Grid lists component-distinct items and requests from digital disks.
 Individual disk contents, installed tier, counts, network filters, and crafting
 patterns are encoded in the original block entity's named-root NBT, committed
 with `World::compare_entity` so concurrent changes fail closed. An ejected disk
-retains its contents in the disk item's custom data. The six v3.2.1
+retains its contents in the disk item's custom data. Grid withdrawals and
+Drive menu ejections compare the exact digital storage entity and affected
+player inventory slots in one live host transaction. A full inventory or
+changed preimage leaves the digital contents untouched. The six v3.2.1
 `storage_container_upgrade` recipes are shapeless datapack recipes here, with
 the source tiers as one ingredient, and a crafting finisher keeps the disk's
 contents and returns the source tier's storage part, as the source does. Mining
@@ -254,11 +257,12 @@ Wireless range uses the source's default config values; its config file is
 not read.
 
 Also, **atomic live transfers are not crash durability**. The host's new
-transfer operation protects physical slot moves during a running session but
-cannot commit a digital disk CAS together with a player's stack debit, item
-entity delivery, or another drive's NBT in one durable journal. The digital
-Grid item deposit/withdraw and disk ejection paths must be treated as
-incomplete under a process kill at the exact crossing. No source data is
+transfer operation protects physical slot moves during a running session.
+The player inventory transaction protects digital Grid withdrawals and Drive
+menu ejections during a running session; held-item deposits and installation
+still use separate operations. No host API commits these paths or multi-drive
+updates in one durable journal. All remain incomplete under a process kill
+at the exact crossing. No source data is
 fabricated if a recipe or machine callback fails.
 
 The SDK currently exposes item-level `Crafting::remainder(stack)`, not the
