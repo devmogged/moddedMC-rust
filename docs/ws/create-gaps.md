@@ -36,8 +36,9 @@ Contraptions can assemble beside unattached blocks outside the supported movemen
 Ordinary vanilla full cubes with normal piston behavior move from the world into the
 contraption and return at the rotated positions. Vanilla slabs, stairs, walls and fences
 can also move. Waterlogged shapes leave source water behind, and landed fences and stairs
-recompute their neighbor connections. Other partial blocks and more block entities still
-need movement rules.
+recompute their neighbor connections. Vanilla torches and ladders move with their
+supporting block, including waterlogged ladders. Other attached blocks and more block
+entities still need movement rules.
 
 The 56 walls add 18,144 complete block states. A fresh Create-only world reaches runtime state 60,805, leaving 4,730 IDs in the current 16-bit range. In two matched 4,096-wall placement runs, the wall overlays used 417–423 MiB server RSS and sent 1.124–1.126 MB of captured payload per bot. The stock walls used 387–395 MiB and sent 42–50 KB. The stock-client frame and seam checks are in [CLIENT-CHECKS.md](../CLIENT-CHECKS.md).
 

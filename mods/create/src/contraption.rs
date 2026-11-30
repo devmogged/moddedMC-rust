@@ -185,6 +185,7 @@ impl BlockMovementChecks {
             || crate::sail::is_sail(&entry.name)
             || decor::is_copper_roof(&entry.name)
             || decor::is_palette_partial(&entry.name)
+            || entry.vanilla_attachment_face().is_some()
             || entry.is_vanilla_waterloggable_building_block()
             || entry.is_pane_or_bars()
             || train_trapdoor::is_trapdoor(&entry.name)
@@ -645,18 +646,24 @@ impl Blocks {
     ) -> Option<impl Iterator<Item = BlockUpdate>> {
         let air = checks.state("minecraft:air")?;
         let water = checks.state("minecraft:water")?;
-        Some(self.block_list.iter().map(move |block| {
-            let entry = &self.palette[block.palette_index()];
-            let wet = entry.can_waterlog_on_placement()
-                && entry
-                    .properties
-                    .get("waterlogged")
-                    .is_some_and(|wet| wet == "true");
-            BlockUpdate {
-                position: offset(anchor, block.local_pos()),
-                state: if wet { water } else { air },
-                flags: content::UPDATE_MOVED | content::UPDATE_CLIENTS,
-            }
+        // Remove brittle attachments while their support is still present.
+        Some([true, false].into_iter().flat_map(move |brittle| {
+            self.block_list.iter().filter_map(move |block| {
+                let entry = &self.palette[block.palette_index()];
+                if entry.vanilla_attachment_face().is_some() != brittle {
+                    return None;
+                }
+                let wet = entry.can_waterlog_on_placement()
+                    && entry
+                        .properties
+                        .get("waterlogged")
+                        .is_some_and(|wet| wet == "true");
+                Some(BlockUpdate {
+                    position: offset(anchor, block.local_pos()),
+                    state: if wet { water } else { air },
+                    flags: content::UPDATE_MOVED | content::UPDATE_CLIENTS,
+                })
+            })
         }))
     }
 
@@ -845,13 +852,16 @@ impl Blocks {
                     BlockMovement::Unsupported(next) => (next, false),
                     BlockMovement::Air | BlockMovement::Immovable => continue,
                 };
+                let attached = next.vanilla_attachment_face();
                 if glue.is_glued(world, pos, adjacent)
+                    || attached == Some(face as u8)
                     || sticker::attachment(&next, adjacent) == Some(pos)
                     || sliding_door::attaches_to(&next, face)
                     || harvester::attached_facing(&next) == Some(face as u8)
                     || next.bogey_axis() == Some(face_axis(face as u8))
                     || crate::sail::plane(&next).is_some_and(|axis| axis != face_axis(face as u8))
-                    || can_stick(&entry.name, &next.name)
+                    || attached.is_none()
+                        && can_stick(&entry.name, &next.name)
                         && !entry.is_not_supportive(face as u8)
                         && !next.is_not_supportive(face as u8 ^ 1)
                 {
@@ -907,7 +917,7 @@ impl Blocks {
         transform: StructureTransform,
         controller: Option<Pos>,
     ) -> bool {
-        let targets: Vec<_> = self
+        let mut targets: Vec<_> = self
             .block_list
             .iter()
             .filter_map(|block| {
@@ -918,6 +928,12 @@ impl Blocks {
         if targets.is_empty() {
             return true;
         }
+        // Restore support blocks before the faces they carry.
+        targets.sort_by_key(|&(_, block)| {
+            self.palette[block.palette_index()]
+                .vanilla_attachment_face()
+                .is_some()
+        });
         let positions: Vec<_> = targets.iter().map(|&(position, _)| position).collect();
         let mut destination = vec![UNLOADED_STATE; positions.len()];
         world.read(&positions, &mut destination);
@@ -1869,6 +1885,24 @@ pub struct PaletteEntry {
 }
 
 impl PaletteEntry {
+    fn vanilla_attachment_face(&self) -> Option<u8> {
+        match self.name.strip_prefix("minecraft:")? {
+            "torch" | "soul_torch" | "copper_torch" | "redstone_torch" => Some(1),
+            "wall_torch"
+            | "soul_wall_torch"
+            | "copper_wall_torch"
+            | "redstone_wall_torch"
+            | "ladder" => {
+                let facing = self.properties.get("facing")?;
+                DIRECTIONS
+                    .iter()
+                    .position(|direction| *direction == facing)
+                    .map(|face| face as u8)
+            }
+            _ => None,
+        }
+    }
+
     fn is_vanilla_waterloggable_building_block(&self) -> bool {
         self.name
             .strip_prefix("minecraft:")
@@ -1895,6 +1929,7 @@ impl PaletteEntry {
         ) || seat::is_seat(&self.name)
             || bogey::is_bogey(&self.name)
             || decor::is_palette_partial(&self.name)
+            || self.name == "minecraft:ladder"
             || self.is_vanilla_waterloggable_building_block()
             || self.is_pane_or_bars()
             || train_trapdoor::is_trapdoor(&self.name)

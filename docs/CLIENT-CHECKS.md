@@ -352,10 +352,15 @@ Pending until the combined server can start: compare released models/orientation
 - Glue dirt, blue concrete and an X-axis quartz pillar together on an upward Mechanical Bearing. Leave a furnace beside the arm. Start the bearing and restart while it is turning. Expect all three blocks to appear in the moving assembly and the furnace to stay in place.
 - Stop near a quarter turn. Expect the arm to land on the new axis and the quartz pillar to face along it. [Scenario](../tests/scenarios/create-bearing-vanilla-blocks.txt)
 
-## Create contraptions with vanilla slabs, stairs and fences
+## Create contraptions with vanilla slabs, stairs and fences (`2dfdd88f`)
 
 - Mount a waterlogged Oak Slab, waterlogged Stone Brick Stairs and an Oak Fence on an upward Mechanical Bearing. Start the bearing and expect the source water to stay behind. Restart while it is turning and expect all three moving shapes to return.
 - Stop at a quarter turn with dry destinations. Expect the landed stair to face along its rotated axis and both partial blocks to be dry. Put an Oak Fence beside the landing cell and expect the pair to connect. Turn a single waterlogged slab and stop before the first quarter turn. Expect it to land back in its source water. [Scenario](../tests/scenarios/create-bearing-vanilla-partials.txt)
+
+## Create contraptions with torches and ladders
+
+- Put a Torch on top of the block above a Mechanical Bearing, attach a Soul Wall Torch and a waterlogged Ladder to its sides, and place a Copper Wall Torch against a stationary block nearby. Start the bearing without glue. Expect the first three attachments to move, the ladder's source water to stay, and the Copper Wall Torch to remain in place. Expect no dropped Torch or Ladder items.
+- Restart while the bearing is turning and expect the attachments to remain visible. Remove the stationary torch from the landing cell and stop the bearing after a quarter turn. Expect the wall torch and ladder to return against the rotated sides of their supporting block. [Scenario](../tests/scenarios/create-bearing-vanilla-attachments.txt)
 
 ## Create Encased Cogwheels
 
