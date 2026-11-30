@@ -1,0 +1,61 @@
+# Release 1.7.2 Tesla charges the transported capacitor in place, 500 FE/t.
+# Check partial charge, restart, exact conservation, direction and real belt exit.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2162.5 101 2152.5
+await-cmd 30 ^Test passed && execute if loaded 2156 99 2148 if loaded 2168 104 2159
+cmd fill 2156 99 2148 2168 99 2159 minecraft:stone
+cmd fill 2156 100 2148 2168 104 2159 minecraft:air
+cmd setblock 2161 100 2152 create:depot
+cmd setblock 2161 102 2152 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2161 102 2152 {energy:1500}
+await-cmd 5 block data: 1500$ && data get block 2161 102 2152 energy
+cmd summon minecraft:item 2161.5 101.5 2152.5 {Item:{id:"createaddition:capacitor",count:1},PickupDelay:32767s}
+await-cmd 10 block data: 1500$ && data get block 2161 100 2152 HeldItem.Item.components."minecraft:custom_data".energy
+await-cmd 5 block data: 0$ && data get block 2161 102 2152 energy
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 2162.5 101 2152.5
+await-cmd 10 block data: 1500$ && data get block 2161 100 2152 HeldItem.Item.components."minecraft:custom_data".energy
+cmd data merge block 2161 102 2152 {energy:4000}
+await-cmd 10 block data: 5000$ && data get block 2161 100 2152 HeldItem.Item.components."minecraft:custom_data".energy
+await-cmd 5 block data: 500$ && data get block 2161 102 2152 energy
+await-cmd 5 block data: 1$ && data get block 2161 100 2152 HeldItem.Item.count
+# A non-upward coil cannot charge a depot below it.
+cmd setblock 2163 100 2152 create:depot
+cmd setblock 2163 102 2152 createaddition:tesla_coil[facing=north,powered=false]
+cmd data merge block 2163 102 2152 {energy:5000}
+cmd summon minecraft:item 2163.5 101.5 2152.5 {Item:{id:"createaddition:capacitor",count:1},PickupDelay:32767s}
+await-cmd 5 block data: "createaddition:capacitor"$ && data get block 2163 100 2152 HeldItem.Item.id
+wait 2
+await-cmd 5 block data: 5000$ && data get block 2163 102 2152 energy
+# A running belt holds the item below the coil and releases it fully charged.
+cmd setblock 2164 100 2150 create:creative_motor[facing=east]
+cmd setblock 2165 100 2150 create:shaft[axis=x,waterlogged=false]
+cmd setblock 2165 100 2154 create:shaft[axis=x,waterlogged=false]
+cmd setblock 2165 100 2155 create:depot
+cmd setblock 2165 102 2153 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2165 102 2153 {energy:5000}
+cmd tp tester 2166.5 100 2152.5
+cmd item replace entity tester hotbar.1 with create:belt_connector
+bot hotbar 1
+wait 0.5
+bot use 2165 100 2150
+cmd tick sprint 10t
+await 8 \[bot\].*commands.tick.sprint.report
+bot use 2165 100 2154
+await-cmd 12 ^Test passed && execute if block 2165 100 2152 create:belt
+cmd kinetics 2164 100 2150 128
+cmd summon minecraft:item 2165.5 101.1 2152.5 {Item:{id:"createaddition:capacitor",count:1},PickupDelay:32767s}
+await-cmd 15 block data: 5000$ && data get block 2165 100 2155 HeldItem.Item.components."minecraft:custom_data".energy
+await-cmd 5 block data: 0$ && data get block 2165 102 2153 energy
+await-cmd 5 block data: 1$ && data get block 2165 100 2155 HeldItem.Item.count
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

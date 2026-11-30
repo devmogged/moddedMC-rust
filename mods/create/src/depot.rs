@@ -662,7 +662,8 @@ impl DepotBehaviour {
             return;
         }
         if !item.locked
-            && (!processing_recipes::has_processor(kinetics, pos) || press::is_blocked(world, pos))
+            && (!processing_recipes::has_processor(world, kinetics, pos)
+                || press::is_blocked(world, pos))
         {
             return;
         }
@@ -675,9 +676,15 @@ impl DepotBehaviour {
                 self.dirty |= !item.locked;
                 item.locked = true;
             }
-            ProcessingResult::Convert { outputs, .. } => {
+            ProcessingResult::ReplaceHeld(stack) => {
+                item.replace_item(world, stack);
+                self.dirty = true;
+            }
+            ProcessingResult::Convert {
+                consumed, outputs, ..
+            } => {
                 item.locked = true;
-                let rest = count(&item.item) - 1;
+                let rest = count(&item.item) - consumed;
                 if rest == 0 {
                     remove_display(world, item);
                     self.held_item = None;

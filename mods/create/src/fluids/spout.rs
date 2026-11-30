@@ -140,8 +140,10 @@ impl Spout {
         }
         self.filled_this_tick = true;
         Convert {
+            consumed: 1,
             outputs: vec![output.finish()],
             lock_belt_outputs: false,
+            hold_remainder: false,
         }
     }
 }

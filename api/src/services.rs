@@ -12,6 +12,7 @@ pub mod create_fluid_tanks;
 pub mod create_heat;
 pub mod create_kinetics;
 pub mod create_polishing;
+pub mod create_transport;
 
 /// Reborrow a host world passed across a synchronous cross-mod service.
 ///

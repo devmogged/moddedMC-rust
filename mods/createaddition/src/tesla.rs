@@ -12,6 +12,7 @@ use moddedmc_api::{
     effects::{self, Effects, SOUND_BLOCKS},
     entities::{self, ENTITY_LIVING, ENTITY_PLAYER, Entities, EntitiesExtension},
     equipment::{self, Equipment},
+    services::create_transport::{self, Offer, Proposal, Transport},
 };
 use std::{
     collections::{HashMap, hash_map::RandomState},
@@ -36,6 +37,7 @@ static CONTENT: OnceLock<Content> = OnceLock::new();
 static ENTITIES: OnceLock<Entities> = OnceLock::new();
 static EQUIPMENT: OnceLock<Equipment> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
+static TRANSPORT: OnceLock<Transport> = OnceLock::new();
 static STATES: OnceLock<HashMap<u32, Spec>> = OnceLock::new();
 static WORLDS: Mutex<Option<HashMap<usize, HashMap<Pos, Live>>>> = Mutex::new(None);
 type Tag = HashMap<String, Value>;
@@ -105,6 +107,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = ENTITIES.set(entities);
     let _ = EQUIPMENT.set(equipment);
     let _ = EFFECTS.set(effects::require()?);
+    let _ = TRANSPORT.set(create_transport::require()?);
     Ok(())
 }
 pub fn register(
@@ -171,6 +174,16 @@ pub fn register(
         },
         Some(place),
     )?;
+    let transport = TRANSPORT
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?;
+    // Only an upward facing coil has its active head over the transport.
+    for powered in [false, true] {
+        let spec = Spec { face: 1, powered };
+        if !transport.declare_state(&format!("{ID}[{}]", spec.props()), process_transport) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+    }
     // CABlocks uses SharedProperties::softMetal for all states, including
     // the emitting state whose physical template supplies light.
     c.set_block_material(
@@ -182,6 +195,46 @@ pub fn register(
             map_color: None,
         },
     )
+}
+
+fn process_transport(offer: Offer<'_>) -> Proposal {
+    // The released onItemReceived callback holds first; whileItemHeld charges.
+    if !offer.held {
+        return Proposal::Hold { entity: None };
+    }
+    let (Ok(mut tag), Ok(mut stack)) = (
+        fastnbt::from_bytes::<Tag>(offer.entity),
+        fastnbt::from_bytes::<Tag>(offer.stack),
+    ) else {
+        return Proposal::Pass;
+    };
+    let stored = match tag.get("energy") {
+        Some(Value::Int(n)) => (*n).clamp(0, CAPACITY),
+        _ => 0,
+    };
+    let count = match stack.get("count") {
+        Some(Value::Int(n)) => *n,
+        Some(Value::Byte(n)) => i32::from(*n),
+        Some(Value::Short(n)) => i32::from(*n),
+        None => 1,
+        _ => 0,
+    };
+    if count <= 0 || stored < count {
+        return Proposal::Pass;
+    }
+    // NeoForge's energy capability charges the entire stack as one FE store.
+    let accepted = crate::capacitor::transfer(&mut stack, stored.min(5000), true, false);
+    if accepted == 0 {
+        return Proposal::Pass;
+    }
+    tag.insert("energy".into(), Value::Int(stored - accepted));
+    // Create commits machine and item together in its synchronous callback.
+    // The owner tick consumes this pending visual pulse.
+    tag.insert("ChargePulse".into(), Value::Byte(1));
+    let (Ok(entity), Ok(stack)) = (fastnbt::to_bytes(&tag), fastnbt::to_bytes(&stack)) else {
+        return Proposal::Pass;
+    };
+    Proposal::Replace { entity, stack }
 }
 fn snapshot(world: World<'_>, p: Pos) -> Option<(EntitySnapshot, Spec, Tag, EnergyStore)> {
     let s = world.entity_snapshot(p)?;
@@ -356,9 +409,10 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         live.keys().copied().collect::<Vec<_>>()
     };
     for p in positions {
-        let Some((s, mut spec, tag, mut store)) = snapshot(world, p) else {
+        let Some((s, mut spec, mut tag, mut store)) = snapshot(world, p) else {
             continue;
         };
+        let charge_pulse = matches!(tag.remove("ChargePulse"), Some(Value::Byte(1)));
         let signal = world.has_neighbor_signal(p);
         let result = {
             let mut all = WORLDS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -367,6 +421,9 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
                 .and_then(|l| l.get_mut(&p))
                 .filter(|l| l.incarnation == s.incarnation)
                 .map(|l| {
+                    if charge_pulse {
+                        l.clock.powered_timer = 10;
+                    }
                     let (fire, powered) = l.clock.step(signal, store.energy);
                     let zap = l.zap.step(powered, || {
                         100 + (RandomState::new().hash_one(p) % 200) as u16
@@ -377,9 +434,11 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         let Some((fire, powered, zap)) = result else {
             continue;
         };
-        if fire {
-            store.consume_internal(DISCHARGE);
-            if save(world, p, &s, tag, store) {
+        if fire || charge_pulse {
+            if fire {
+                store.consume_internal(DISCHARGE);
+            }
+            if save(world, p, &s, tag, store) && fire {
                 discharge(world, p, spec.face);
             }
         }
