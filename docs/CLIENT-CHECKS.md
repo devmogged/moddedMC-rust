@@ -358,6 +358,8 @@ The combined server now starts after #192, and automated gameplay/restart scenar
 
 - Wiring controls: test mode indicator and sound when toggling a connected electrical connector, street-light normal wrench no-op, lamp-post arm toggling and sneak pickup of all three. Verify wire refund once and visible link removal. Headless fresh/restart checks passed; real-client wire rendering remains pending.
 
+- Value controls: empty main hand, click the left/right halves of eligible motor/extension faces or a street-light horizontal face to decrement/increment; sneak changes motor/extension values faster. Check action-bar values, signs, limits and orientation against the released board. Headless fresh/restart output verified; actual wrench-gated scroll board, clipboard and goggles remain pending.
+
 ## Standalone Fabric companion (`8b75fdad`)
 
 - Create a clean Minecraft Java 26.3 profile with Fabric Loader 0.20.1 and the packaged companion as its only mod. Start the profile and expect it to reach the main menu. Join a server running Create, accept the server pack, and open Creative inventory. Expect a Server Mods tab populated with the server's registered items. [Issue #53](https://github.com/devmogged/moddedMC-rust/issues/53)
