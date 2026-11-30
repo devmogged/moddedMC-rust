@@ -1,0 +1,172 @@
+# Quark 4.1-489 IndustrialPaletteModule: plate recipes, pillar axes and horizontal shapes.
+mods target/mods/quark.mmc
+start
+expect-all registered content block quark:iron_plate \(1 states\) && registered content block quark:rusty_iron_plate_slab \(6 states\) && registered content block quark:iron_plate_stairs \(80 states\) && registered content block quark:iron_pillar \(3 states\)
+botstart tester
+await 10 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 1028.5 105 1028.5 180 0
+await 10 \[bot\] teleported to .*1028\.5.*1028\.5
+wait 2
+cmd fill 1024 105 1024 1034 109 1034 minecraft:air
+cmd fill 1024 104 1024 1034 104 1034 minecraft:stone
+cmd setblock 1029 105 1030 minecraft:crafting_table
+cmd gamemode survival tester
+
+cmd recipe give tester quark:building/crafting/iron_plate
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot 8
+wait 0.5
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 3 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 6 right
+wait 0.25
+bot inventory-click 7 right
+wait 0.25
+bot inventory-click 8 right
+wait 0.25
+bot inventory-click 9 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:iron_plate 0
+await 5 Found 24 matching item
+cmd clear tester minecraft:iron_ingot 0
+await 5 No items were found
+
+cmd recipe give tester quark:building/crafting/rusty_iron_plate_from_iron_plate
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:iron_plate 8
+cmd item replace entity tester hotbar.1 with minecraft:water_bucket
+wait 0.5
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 3 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 6 right
+wait 0.25
+bot inventory-click 7 right
+wait 0.25
+bot inventory-click 8 right
+wait 0.25
+bot inventory-click 9 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:rusty_iron_plate 0
+await 5 Found 8 matching item
+cmd clear tester quark:iron_plate 0
+await 5 No items were found
+cmd clear tester minecraft:water_bucket 0
+await 5 No items were found
+cmd clear tester minecraft:bucket 0
+await 5 Found 1 matching item
+
+cmd recipe give tester quark:building/crafting/slabs/rusty_iron_plate_slab
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:rusty_iron_plate 3
+wait 0.5
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 3 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:rusty_iron_plate_slab 0
+await 5 Found 6 matching item
+cmd clear tester quark:rusty_iron_plate 0
+await 5 No items were found
+
+cmd recipe give tester quark:building/stonecutting/iron_pillar_stonecutter
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:building/stonecutting/stairs/iron_plate_stairs_stonecutter
+await 5 Unlocked 1 recipe
+
+cmd clear tester
+cmd tp tester 1029.5 105 1029.5
+wait 0.5
+cmd item replace entity tester hotbar.0 with quark:iron_pillar 3
+wait 0.5
+bot place 1027 104 1028 up
+wait 0.5
+bot place 1027 105 1028 east
+wait 0.5
+bot place 1027 105 1028 south
+wait 0.5
+cmd execute if block 1027 105 1028 quark:iron_pillar[axis=y] if block 1028 105 1028 quark:iron_pillar[axis=x] if block 1027 105 1029 quark:iron_pillar[axis=z]
+await 5 Test passed
+cmd clear tester quark:iron_pillar 0
+await 5 No items were found
+
+cmd tp tester 1029.5 105 1028.5 180 0
+cmd item replace entity tester hotbar.0 with quark:rusty_iron_plate_slab 2
+wait 0.5
+bot place 1027 104 1026 up
+wait 0.5
+cmd execute if block 1027 105 1026 quark:rusty_iron_plate_slab[type=bottom,waterlogged=false] if block 1027 105 1026 #minecraft:mineable/pickaxe
+await 5 Test passed
+bot place 1027 105 1026 up
+wait 0.5
+cmd execute if block 1027 105 1026 quark:rusty_iron_plate_slab[type=double,waterlogged=false]
+await 5 Test passed
+cmd loot spawn 1030 107 1026 mine 1027 105 1026 minecraft:iron_pickaxe
+await 5 Dropped 2 .*Rusty Iron Plate Slab
+cmd setblock 1031 106 1026 minecraft:stone
+cmd setblock 1030 106 1026 minecraft:water[level=0]
+cmd item replace entity tester hotbar.0 with quark:iron_plate_stairs
+wait 0.5
+bot place 1031 106 1026 west main 0.0 0.75 0.5
+wait 0.7
+cmd execute if block 1030 106 1026 quark:iron_plate_stairs[half=top,waterlogged=true] if block 1030 106 1026 #minecraft:stairs
+await 5 Test passed
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+wait 2
+cmd execute if block 1027 105 1026 quark:rusty_iron_plate_slab[type=double,waterlogged=false] if block 1030 106 1026 quark:iron_plate_stairs[half=top,waterlogged=true] if block 1027 105 1028 quark:iron_pillar[axis=y] if block 1028 105 1028 quark:iron_pillar[axis=x] if block 1027 105 1029 quark:iron_pillar[axis=z]
+await 5 Test passed
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

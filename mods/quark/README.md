@@ -250,6 +250,30 @@ MMC `03CD9E4106D8A92814A2D6A57454EC508A0C5C417AAD2EF49ABDD3AEE5946032`,
 scenario `F644FD288AEB289DBB12438904E7046DEAA98A5218AF7AA16C7BAB76FB53AD00`,
 log `9DB389FE8E1D530ACFAC8DEF954033905DC2F855B7B15C1E5781FEDC0E1FE700`.
 
+## Industrial iron plates
+
+IndustrialPaletteModule copies the vanilla iron block properties for iron
+and rusty iron plates, their horizontal slabs and stairs, and the iron pillar.
+Seven block items, 177 states, thirteen recipes and seven loot tables are
+added (cumulative 227 block items and 600 recipes). All twenty data documents
+match the release semantically. Iron ladder and its mixed metal/ladder sound
+profile remain separate; vertical slabs need #293, configurable flags remain
+pending, and the host's carrier mining tags require #317 for exact parity.
+
+Fresh/restart `quark-industrial-plates.txt` passed on the shared server
+engine `c5a70018b91726e8028cee7584e8f6a30aadddc9`, with mod sources based on
+`2b3263c9868ac5f0ec2b1488d5baa07ad7f2a73f`. Eight ingots yielded 24 plates;
+eight plates and a water bucket yielded eight rusty plates and one empty
+bucket. Six slabs crafted, pillar placement on all three axes succeeded,
+double-slab loot returned two, upside-down stairs waterlogged and all states
+persisted after restart. Recipe unlocks passed; official-client appearance,
+stonecutter selection, mining and sound tests remain pending.
+
+SHA-256: DLL `019EA1FEBA11B05E0E31F1AAE2EC061BE511144CA832216169EC998C250FBA01`,
+MMC `4F1D05CE37CDCBBd13AE70176B1F56DD4E164859E8514086F689D912571FDB02`,
+scenario `46DDD6637153044FA8312FD5473487FBBBAC832FE0944F188187E722392B976A`,
+log `9CECC76920ADC5BBEF2B166F4F28D207EFE5782A7B7AE0BAF524E39B3F5D6004`.
+
 ## Assets and license
 
 Use the original release jar via `MODDEDMC_ASSET_JARS` (or the host's local asset lookup). Do not

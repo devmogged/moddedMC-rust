@@ -53,6 +53,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 - Craft uncolored and all sixteen dyed terracotta shingles from the corresponding terracotta, and dye eight uncolored shingles with each dye. Compare slab and stair crafting, stonecutter results, roof textures, UV alignment, collision, mining speed, sounds and map colors against Quark 4.1-489. Merge slabs and recover two items, place wet upside-down and mixed vanilla stair corners, then restart and check the states. The protocol bot verifies representative crafting, dyeing, shape placement, drops and restart; official-client visuals, stonecutter UI and harvest timing remain pending. Vertical slabs require #293.
 
+## Quark industrial iron plates (issue #270; pending manual execution)
+
+- Craft 24 plates from eight ingots, 24 rusty plates from ingots and a water bucket, or eight rusty plates from eight plates and a water bucket. Verify the empty-bucket remainder. Craft slabs, stairs and pillars; compare stonecutter selections, textures, hardness, map colors, mining tool tiers and metal sounds with the original release. Place pillars on all three axes, merge slabs and recover two, waterlog upside-down stairs and restart. Bot verified representative crafting, bucket remainder, orientation, shape placement, loot and persistence. Official-client UI, visual and mining/sound checks remain pending; vertical slabs need #293, carrier tag parity #317, and iron ladders are a separate slice.
+
 ## Create logistics (issue #70; pending)
 
 - Place Packagers facing a chest from each of the six directions and power them.

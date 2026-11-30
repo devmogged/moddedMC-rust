@@ -9,7 +9,7 @@ use moddedmc_api::{
 
 use crate::{BlockSpec, IDENTITY, configure_block, register_pillar, register_solid};
 
-pub(crate) const PILLAR_IDS: [&str; 8] = [
+pub(crate) const PILLAR_IDS: [&str; 9] = [
     "quark:granite_pillar",
     "quark:diorite_pillar",
     "quark:andesite_pillar",
@@ -18,6 +18,7 @@ pub(crate) const PILLAR_IDS: [&str; 8] = [
     "quark:limestone_pillar",
     "quark:jasper_pillar",
     "quark:shale_pillar",
+    "quark:iron_pillar",
 ];
 
 struct Family {
@@ -559,6 +560,24 @@ const SHINGLES: [BlockSpec; 17] = [
     ),
 ];
 
+// IndustrialPaletteModule copies the vanilla iron block for all plate variants.
+const IRON_PLATES: [BlockSpec; 2] = [
+    raw_metal("iron_plate", "Iron Plate", "minecraft:iron_block", "metal"),
+    raw_metal(
+        "rusty_iron_plate",
+        "Rusty Iron Plate",
+        "minecraft:iron_block",
+        "metal",
+    ),
+];
+const IRON_PILLAR: BlockSpec = BlockSpec {
+    path: "iron_pillar",
+    display_name: "Iron Pillar",
+    physical: "minecraft:quartz_pillar",
+    pillar: true,
+    ..IRON_PLATES[0]
+};
+
 pub(crate) fn register(
     content: Content,
     physics: BlockPhysics,
@@ -632,7 +651,7 @@ pub(crate) fn register(
             register_wall(content, physics, registry, &shape)?;
         }
     }
-    for spec in &SHINGLES {
+    for spec in SHINGLES.iter().chain(&IRON_PLATES) {
         let double_model = format!("quark:block/{}", spec.path);
         let shape = ShapeBase {
             material: spec,
@@ -643,6 +662,7 @@ pub(crate) fn register(
         register_slab(content, physics, registry, &shape)?;
         register_stairs(content, physics, registry, &shape)?;
     }
+    register_pillar(content, physics, registry, &IRON_PILLAR)?;
     Ok(())
 }
 
@@ -835,5 +855,6 @@ mod tests {
         for (family, id) in FAMILIES.iter().zip(PILLAR_IDS) {
             assert_eq!(format!("quark:{}", family.pillar.path), id);
         }
+        assert_eq!(format!("quark:{}", IRON_PILLAR.path), PILLAR_IDS[8]);
     }
 }
