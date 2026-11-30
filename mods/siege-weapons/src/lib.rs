@@ -647,7 +647,8 @@ fn place_weapon(ctx: &mut UseOnBlock<'_>) -> UseResult {
         f64::from(ctx.position.z) + 0.5,
     ];
     let actor_data = if let Some(kind) = placement.0 {
-        Machine::new(kind, owner, view.yaw).map(ActorData::Machine)
+        // Both release placement items deploy a drawn weapon rotated 90 degrees.
+        Machine::new(kind, owner, view.yaw + 90.0).map(ActorData::Machine)
     } else {
         placement
             .1

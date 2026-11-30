@@ -319,14 +319,14 @@ impl Machine {
         }
         let weapon = match kind {
             WeaponKind::Catapult => Weapon::Catapult {
-                phase: CatapultPhase::Shot,
+                phase: CatapultPhase::Loaded,
                 angle: -0.65,
                 range: 100.0,
                 ammunition: None,
                 loading_ticks: 0,
             },
             WeaponKind::Ballista => Weapon::Ballista {
-                phase: BallistaPhase::Unloaded,
+                phase: BallistaPhase::Loaded,
                 ammunition: None,
                 loading_ticks: 0,
             },
@@ -957,7 +957,7 @@ mod tests {
     fn catapult_progression_requires_loaded_ammo_and_emits_twelve_cluster_shots() {
         let mut machine = Machine::new(WeaponKind::Catapult, OWNER, 0.0).unwrap();
         let operator = [8; 16];
-        assert!(machine.tick(true, [0.0, 3.75, 0.0], operator).is_empty());
+        assert!(machine.ready_for_ammunition());
         assert!(machine.load_ammunition(Ammunition::Cluster));
         assert!(machine.tick(true, [0.0, 3.75, 0.0], operator).is_empty());
         let shots = machine.tick(true, [0.0, 3.75, 0.0], operator);
@@ -973,10 +973,17 @@ mod tests {
     }
 
     #[test]
-    fn ballista_requires_full_draw_then_bolt_and_obeys_pitch_yaw() {
+    fn ballista_places_drawn_then_requires_full_redraw_and_obeys_pitch_yaw() {
         let mut machine = Machine::new(WeaponKind::Ballista, OWNER, 90.0).unwrap();
+        assert!(machine.ready_for_ammunition());
+        assert!(machine.load_ammunition(Ammunition::BallistaBolt));
+        assert_eq!(machine.tick(true, [0.0; 3], OWNER).len(), 1);
         assert!(!machine.ready_for_ammunition());
         assert!(!machine.load_ammunition(Ammunition::BallistaBolt));
+        // The release decrements the ten-tick cooldown before advancing the draw.
+        for _ in 0..9 {
+            assert!(machine.tick(true, [0.0; 3], OWNER).is_empty());
+        }
         for _ in 0..(BALLISTA_DRAW_TICKS - 1) {
             assert!(machine.tick(true, [0.0; 3], OWNER).is_empty());
         }
@@ -1027,7 +1034,6 @@ mod tests {
     #[test]
     fn catapult_draw_pauses_when_trigger_releases_and_resumes_on_repress() {
         let mut machine = Machine::new(WeaponKind::Catapult, OWNER, 0.0).unwrap();
-        machine.tick(true, [0.0; 3], OWNER);
         assert!(machine.load_ammunition(Ammunition::Cobble));
         machine.tick(true, [0.0; 3], OWNER);
         let shots = machine.tick(true, [0.0; 3], OWNER);

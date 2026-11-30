@@ -14,7 +14,7 @@ The local BUJA copy is 0.2.3 and is not treated as the parity reference. The exa
 
 - Persistent, server-owned catapult and ballista actors, placement and single-rider operation.
 - Rider-driven forward/reverse movement with collision-aware native entity movement; sneak plus forward/reverse adjusts catapult range.
-- Catapult draw/load/fire state machine, adjustable 0–100 launch range, and ballista's 100-tick draw cycle.
+- Catapult draw/load/fire state machine, adjustable 0–100 launch range, and ballista's 100-tick redraw cycle. Both items deploy already drawn with placement yaw offset by 90 degrees, as in the release.
 - Cobblestone, 12-stone cluster, fire-pot, explosive-pot and ballista-bolt ammunition.
 - Projectile movement with 0.99 drag, 0.06 downward acceleration per tick for catapult ammunition, swept block-shape and entity AABB collision ordered by first intersection, owner exclusion, damage decay on piercing and bounded lifetime. Ballista bolts use arrow gravity and water drag, speed-scaled critical damage, and persistent embedded state with pickup and dislodging.
 - Source-derived default health and ammunition values: catapult 600, ballista 200; cobble 65 direct damage / 2.5 explosion power; cluster 25 damage per stone / 12 stones / no explosion; fire pot 15 direct damage / 1.5 explosion power / 2-block ignition radius; explosive pot 10 direct damage / 3.5 explosion power; ballista bolt 20 damage.
