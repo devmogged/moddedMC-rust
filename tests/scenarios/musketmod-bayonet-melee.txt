@@ -23,7 +23,8 @@ wait 0.8
 cmd data get entity bayonet Inventory[{Slot:0b}].components."minecraft:damage"
 await 2 following entity data: 1$
 cmd data get entity @e[type=minecraft:cow,tag=bayonet_target,limit=1] Health
-await 2 following entity data: 5f$
+# A fully charged normal hit deals 5; a vanilla critical hit deals 7.5.
+await 2 Cow has the following entity data: (5|2\.5)f$
 reject (?i)panic|panicked|\[bot\] error:
 bot quit
 stop
