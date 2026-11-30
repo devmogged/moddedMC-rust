@@ -530,15 +530,27 @@ pub fn follow_owner(phase: u32, world: World<'_>, mob: Entity<'_>, owner: Uuid) 
     }
 }
 
+// Nulljaw.maintainGroundClearance uses body contact, not only the fluid at
+// the feet. Preserve the conservative cell check for older hosts.
+fn clearance_dry(
+    contact: Option<(bool, bool, bool)>,
+    fallback: impl FnOnce() -> bool,
+) -> bool {
+    contact.map_or_else(fallback, |(water, eyes, lava)| !water && !eyes && !lava)
+}
+
 pub fn hover(world: World<'_>, mob: Entity<'_>) {
     let (Some(mobs), Some(v)) = (MOBS.get(), mob.view()) else {
         return;
     };
     mobs.set_no_gravity(mob, true);
     mob.reset_fall_distance();
-    if v.on_ground
+    if mob.flags() & ENTITY_ALIVE != 0
+        && v.on_ground
         && v.motion[1] < 0.08
-        && world.fluid_id(cell(v.position)).as_deref() == Some("minecraft:empty")
+        && clearance_dry(mob.water_contact(), || {
+            world.fluid_id(cell(v.position)).as_deref() == Some("minecraft:empty")
+        })
     {
         let mut motion = v.motion;
         motion[1] = 0.08;
@@ -703,6 +715,16 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ground_clearance_respects_body_fluid_at_dry_feet() {
+        assert!(clearance_dry(Some((false, false, false)), || false));
+        assert!(!clearance_dry(Some((true, false, false)), || true));
+        assert!(!clearance_dry(Some((false, true, false)), || true));
+        assert!(!clearance_dry(Some((false, false, true)), || true));
+        assert!(clearance_dry(None, || true));
+        assert!(!clearance_dry(None, || false));
+    }
+
     fn m(id: u8, leader: Option<u8>, female: bool, health: f32) -> Member {
         Member {
             id: id as i32,

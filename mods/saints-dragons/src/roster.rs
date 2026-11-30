@@ -18,6 +18,22 @@ use crate::{
 pub const AMBIENT: u64 = 9;
 const SPAWN_TAG: u64 = 100;
 
+fn ordinary_idle_goals(name: &str, is_swarm: bool) -> impl Iterator<Item = (u64, u32, u32)> {
+    // NulljawBrain uses only air movement. Its idle look must yield to the
+    // float wander and pack follow goals, which also own LOOK.
+    [(
+        ai::IDLE_LOOK,
+        if name == "nulljaw" { 6 } else { 3 },
+        goal_control::LOOK,
+    )]
+    .into_iter()
+    .chain((name != "nulljaw").then_some((
+        if is_swarm { swarm::WANDER } else { ai::GROUND_WANDER },
+        if is_swarm { 7 } else { 4 },
+        goal_control::MOVE,
+    )))
+}
+
 struct Species {
     name: &'static str,
     display: &'static str,
@@ -516,18 +532,9 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                         )?;
                     }
                 }
-                for (key, priority, controls) in [
-                    (ai::IDLE_LOOK, 3, goal_control::LOOK),
-                    (
-                        if swarm_damage.is_some() {
-                            swarm::WANDER
-                        } else {
-                            ai::GROUND_WANDER
-                        },
-                        if swarm_damage.is_some() { 7 } else { 4 },
-                        goal_control::MOVE,
-                    ),
-                ] {
+                for (key, priority, controls) in
+                    ordinary_idle_goals(species.name, swarm_damage.is_some())
+                {
                     ai.add_goal(
                         registry,
                         &Goal {
@@ -911,7 +918,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     if name == "nulljaw" {
         crate::nulljaw_pack::hover(world, mob);
-        crate::combat_nulljaw::rider_tick(world, mob);
+        crate::combat_nulljaw::ability_tick(world, mob);
     }
     let Some(species) = SPECIES.iter().find(|species| species.name == name) else {
         return false;
@@ -1052,6 +1059,28 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nulljaw_idle_look_yields_to_flight_and_has_no_ground_wander() {
+        assert_eq!(
+            ordinary_idle_goals("nulljaw", false).collect::<Vec<_>>(),
+            [(ai::IDLE_LOOK, 6, goal_control::LOOK)]
+        );
+        assert_eq!(
+            ordinary_idle_goals("raevyx", false).collect::<Vec<_>>(),
+            [
+                (ai::IDLE_LOOK, 3, goal_control::LOOK),
+                (ai::GROUND_WANDER, 4, goal_control::MOVE),
+            ]
+        );
+        assert_eq!(
+            ordinary_idle_goals("winged", true).collect::<Vec<_>>(),
+            [
+                (ai::IDLE_LOOK, 3, goal_control::LOOK),
+                (swarm::WANDER, 7, goal_control::MOVE),
+            ]
+        );
+    }
 
     #[test]
     fn melee_bases_preserve_carriers_and_ignivorus_growth() {

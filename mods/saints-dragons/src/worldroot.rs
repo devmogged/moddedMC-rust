@@ -101,6 +101,9 @@ const TOOLS: &[Tool] = &[
 ];
 
 pub fn melee_damage(item: &str, target: &str, damage: f32) -> f32 {
+    if damage <= 0.0 {
+        return damage;
+    }
     let Some(kind) = target.strip_prefix("saintsdragons:") else {
         return damage;
     };
@@ -300,6 +303,63 @@ fn dispatch_successful_hit(item: &str, fire: impl FnOnce(u32), chain: impl FnOnc
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn direct_melee_multipliers_match_release_and_exclude_other_mobs() {
+        let damage = 8.0;
+        let dragons = [
+            "cindervane",
+            "raevyx",
+            "stegonaut",
+            "varasuchus",
+            "ignivorus",
+            "volitans",
+            "nulljaw",
+            "atroxiia",
+        ];
+        for tool in TOOLS.iter().filter(|tool| tool.path.starts_with("worldroot_")) {
+            let item = format!("saintsdragons:{}", tool.path);
+            for dragon in dragons {
+                assert_eq!(
+                    melee_damage(&item, &format!("saintsdragons:{dragon}"), damage),
+                    12.0
+                );
+            }
+            for control in [
+                "",
+                "minecraft:ravager",
+                "saintsdragons:mossback",
+                "saintsdragons:moop",
+            ] {
+                assert_eq!(melee_damage(&item, control, damage), damage);
+            }
+        }
+        for dragon in dragons {
+            let kind = format!("saintsdragons:{dragon}");
+            assert_eq!(
+                melee_damage(DRAGONLORD_SWORD, &kind, damage),
+                if dragon == "ignivorus" { 40.0 } else { damage },
+            );
+            assert_eq!(
+                melee_damage(BLOOD_TEMPEST_KATANA, &kind, damage),
+                if dragon == "raevyx" { 24.0 } else { damage },
+            );
+            assert_eq!(melee_damage("minecraft:diamond_sword", &kind, damage), damage);
+        }
+    }
+
+    #[test]
+    fn direct_melee_preserves_nonpositive_damage() {
+        for (item, target) in [
+            ("saintsdragons:worldroot_sword", "saintsdragons:nulljaw"),
+            (DRAGONLORD_SWORD, "saintsdragons:ignivorus"),
+            (BLOOD_TEMPEST_KATANA, "saintsdragons:raevyx"),
+        ] {
+            for damage in [-8.0, 0.0] {
+                assert_eq!(melee_damage(item, target, damage), damage);
+            }
+        }
+    }
 
     #[test]
     fn successful_weapon_effects_are_exclusive() {

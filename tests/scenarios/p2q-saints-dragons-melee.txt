@@ -60,9 +60,11 @@ await 10 The base value for attribute Armor
 cmd item replace entity tester hotbar.0 with saintsdragons:blood_tempest_katana
 await 10 Replaced a slot on tester
 wait 1
-cmd tp @e[tag=melee_target_2,limit=1] 1025.5 105 1027.5
+cmd tp @e[tag=melee_target_2,limit=1] 1027.5 105 1027.5
 await 10 Teleported (Ravager|Wolf)
-bot expect entity minecraft:ravager near 1025.5 105 1027.5 within 2 count 1
+cmd tp tester 1027.5 105 1025.5
+await 10 \[bot\] teleported to Vector3
+bot expect entity minecraft:ravager near 1027.5 105 1027.5 within 1 count 1
 await 10 \[bot\] expect entity ok
 bot attack ravager 1027.5 105 1027.5
 await 10 \[bot\] did: attack
@@ -88,9 +90,11 @@ await 10 The base value for attribute Armor
 cmd item replace entity tester hotbar.0 with saintsdragons:dragonlord_sword
 await 10 Replaced a slot on tester
 wait 1
-cmd tp @e[tag=melee_target_3,limit=1] 1025.5 105 1027.5
+cmd tp @e[tag=melee_target_3,limit=1] 1029.5 105 1027.5
 await 10 Teleported (Ravager|Wolf)
-bot expect entity minecraft:ravager near 1025.5 105 1027.5 within 2 count 1
+cmd tp tester 1029.5 105 1025.5
+await 10 \[bot\] teleported to Vector3
+bot expect entity minecraft:ravager near 1029.5 105 1027.5 within 1 count 1
 await 10 \[bot\] expect entity ok
 bot attack ravager 1029.5 105 1027.5
 await 10 \[bot\] did: attack
@@ -116,9 +120,11 @@ await 10 The base value for attribute Armor
 cmd item replace entity tester hotbar.0 with saintsdragons:dragonlord_sword
 await 10 Replaced a slot on tester
 wait 1
-cmd tp @e[tag=melee_target_4,limit=1] 1025.5 105 1027.5
+cmd tp @e[tag=melee_target_4,limit=1] 1031.5 105 1027.5
 await 10 Teleported (Ravager|Wolf)
-bot expect entity minecraft:ravager near 1025.5 105 1027.5 within 2 count 1
+cmd tp tester 1031.5 105 1025.5
+await 10 \[bot\] teleported to Vector3
+bot expect entity minecraft:ravager near 1031.5 105 1027.5 within 1 count 1
 await 10 \[bot\] expect entity ok
 bot attack ravager 1031.5 105 1027.5
 await 10 \[bot\] did: attack
@@ -140,9 +146,11 @@ await 10 The base value for attribute Armor
 cmd item replace entity tester hotbar.0 with saintsdragons:worldroot_sword
 await 10 Replaced a slot on tester
 wait 1
-cmd tp @e[tag=melee_target_5,limit=1] 1025.5 105 1027.5
+cmd tp @e[tag=melee_target_5,limit=1] 1033.5 105 1027.5
 await 10 Teleported (Ravager|Wolf)
-bot expect entity minecraft:ravager near 1025.5 105 1027.5 within 2 count 1
+cmd tp tester 1033.5 105 1025.5
+await 10 \[bot\] teleported to Vector3
+bot expect entity minecraft:ravager near 1033.5 105 1027.5 within 1 count 1
 await 10 \[bot\] expect entity ok
 bot attack ravager 1033.5 105 1027.5
 await 10 \[bot\] did: attack
@@ -155,6 +163,8 @@ cmd kill @e[tag=melee_target_5,limit=1]
 await 10 Killed Ravager
 wait 1.1
 
+cmd tp tester 1025.5 105 1025.5
+await 10 \[bot\] teleported to Vector3
 cmd saintsdragons spawn mossback 1025 105 1027
 await 30 saintsdragons:mossback: spawned
 cmd tag @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"saintsdragons:mossback"}}},x=1025,y=105,z=1027,distance=..16,sort=nearest,limit=1] add melee_target_6
