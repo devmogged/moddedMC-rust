@@ -14,6 +14,7 @@ use moddedmc_api::{
 
 use super::{
     blocks::PipeState,
+    fittings::{self, Fitting},
     flow_runtime::{EndpointKind, FlowRuntime},
     hose_pulley, item_drain,
     network_graph::BlockFace,
@@ -232,10 +233,10 @@ fn can_connect_to(kind: Kind, direction: u8) -> bool {
     match kind {
         Kind::Normal(_) => true, // unbracketed regular pipe accepts connection
         Kind::Encased(open) => open[usize::from(direction ^ 1)],
-        Kind::Glass { axis, .. } => face_axis(direction) == axis,
         Kind::Pump { facing, .. } => face_axis(direction) == face_axis(facing),
-        Kind::Valve(valve) => face_axis(direction) == valve.pipe_axis(),
-        Kind::Smart(pipe) => face_axis(direction) == pipe.axis(),
+        Kind::Glass { .. } | Kind::Valve(_) | Kind::Smart(_) => {
+            axis_pipe(kind) == Some(face_axis(direction))
+        }
     }
 }
 
@@ -538,21 +539,111 @@ fn pump_facing(look: u8, sneak: bool, connected: OpenFaces) -> u8 {
 /// FluidPipeBlock.updateShape-like recomputation for a loaded neighbor event.
 /// Content V1 does not identify the triggering face; unlike Java updateShape,
 /// we must check all six faces (ignore=None).
-pub(crate) fn event(world: World<'_>, pipes: &mut HashMap<Pos, SmartPipe>, event: &ContentEvent) {
-    if let Some(ids) = index() {
-        match ids.kinds.get(&event.state).copied() {
-            Some(Kind::Smart(pipe)) => SmartPipe::event(pipes, world, event, Some(pipe)),
-            _ if pipes.contains_key(&event.position) => SmartPipe::event(pipes, world, event, None),
-            _ => {}
-        }
+pub(crate) fn event(world: World<'_>, kinetics: &mut Kinetics, event: &ContentEvent) {
+    let Some(ids) = index() else { return };
+    let current = ids.kinds.get(&event.state).copied();
+    let previous = ids.kinds.get(&event.previous).copied();
+    let pipes = &mut kinetics.smart_pipes;
+    match current {
+        Some(Kind::Smart(pipe)) => SmartPipe::event(pipes, world, event, Some(pipe)),
+        _ if pipes.contains_key(&event.position) => SmartPipe::event(pipes, world, event, None),
+        _ => {}
     }
-    if !matches!(
+    if matches!(
         event.reason,
         content::NEIGHBOR_CHANGED | content::MOVED_STATE_CHANGED
     ) {
-        return;
+        refresh_pipe(world, event.position, event.state);
     }
-    refresh_pipe(world, event.position, event.state);
+
+    let pos = event.position;
+    let fittings = &mut kinetics.pipe_fittings;
+    let has_axis_pipe =
+        current.and_then(axis_pipe).is_some() || previous.and_then(axis_pipe).is_some();
+    if event.reason == content::UNLOADED {
+        if has_axis_pipe {
+            fittings.clear(world, pos);
+        }
+    } else if has_axis_pipe {
+        refresh_fittings(world, ids, fittings, pos);
+    }
+    if event.reason != content::NEIGHBOR_CHANGED
+        && (current.is_some()
+            || previous.is_some()
+            || ids.endpoints.contains_key(&event.state)
+            || ids.endpoints.contains_key(&event.previous))
+    {
+        for direction in FACES {
+            refresh_fittings(world, ids, fittings, offset(pos, direction));
+        }
+    }
+}
+
+fn axis_pipe(pipe: Kind) -> Option<u8> {
+    match pipe {
+        Kind::Glass { axis, .. } => Some(axis),
+        Kind::Smart(pipe) => Some(pipe.axis()),
+        Kind::Valve(valve) => Some(valve.pipe_axis()),
+        _ => None,
+    }
+}
+
+/// StraightPipeFluidTransportBehaviour adds fittings to the base pipe-body model.
+fn straight_fitting(
+    pipe: Kind,
+    axis: u8,
+    side: u8,
+    neighbor: Option<Kind>,
+    endpoint: Option<EndpointKind>,
+) -> Option<Fitting> {
+    if matches!(neighbor, Some(Kind::Pump { facing, .. }) if facing == side ^ 1) {
+        return None;
+    }
+    let drain = endpoint.is_some_and(|endpoint| {
+        !matches!(endpoint, EndpointKind::Hose(_)) && endpoint.accessible(side ^ 1)
+    });
+    if drain {
+        return (neighbor.and_then(axis_pipe) != Some(axis)).then_some(Fitting::Drain);
+    }
+    if matches!(pipe, Kind::Valve(_)) || matches!(neighbor, Some(Kind::Normal(_))) {
+        return None;
+    }
+    if !matches!(pipe, Kind::Glass { .. }) && matches!(neighbor, Some(Kind::Glass { .. })) {
+        return Some(Fitting::Rim);
+    }
+    (neighbor.and_then(axis_pipe) != Some(axis)).then_some(Fitting::Rim)
+}
+
+fn refresh_fittings(
+    world: World<'_>,
+    ids: &'static StateIndex,
+    fittings: &mut fittings::Active,
+    pos: Pos,
+) {
+    let topology = LoadedTopology { world, states: ids };
+    let Some((_, Some(pipe))) = topology.read(pos) else {
+        fittings.clear(world, pos);
+        return;
+    };
+    let Some(axis) = axis_pipe(pipe) else {
+        fittings.clear(world, pos);
+        return;
+    };
+    for side in 0..6u8 {
+        let next = if face_axis(side) == axis {
+            let neighbor = topology.read(offset(pos, FACES[usize::from(side)]));
+            straight_fitting(
+                pipe,
+                axis,
+                side,
+                neighbor.and_then(|(_, kind)| kind),
+                neighbor.and_then(|(state, _)| topology.endpoint(state)),
+            )
+        } else {
+            None
+        };
+        fittings.set(world, pos, side, next);
+    }
 }
 
 pub(crate) fn refresh_pipe(world: World<'_>, pos: Pos, state: u32) {
@@ -706,14 +797,11 @@ fn pipe_faces(kind: Kind) -> Option<OpenFaces> {
     match kind {
         Kind::Normal(pipe) => Some(pipe.openings),
         Kind::Encased(open) => Some(open),
-        Kind::Glass { axis, .. } => Some(std::array::from_fn(|face| face_axis(face as u8) == axis)),
         Kind::Pump { .. } => None,
-        Kind::Valve(valve) => Some(std::array::from_fn(|face| {
-            face_axis(face as u8) == valve.pipe_axis()
-        })),
-        Kind::Smart(pipe) => Some(std::array::from_fn(|face| {
-            face_axis(face as u8) == pipe.axis()
-        })),
+        Kind::Glass { .. } | Kind::Valve(_) | Kind::Smart(_) => {
+            let axis = axis_pipe(kind)?;
+            Some(std::array::from_fn(|face| face_axis(face as u8) == axis))
+        }
     }
 }
 

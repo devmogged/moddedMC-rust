@@ -6,6 +6,7 @@ pub(crate) mod boiler;
 mod boiler_gauge;
 mod cei_drain;
 pub mod connection_nbt;
+pub(crate) mod fittings;
 mod flow_runtime;
 pub mod flow_source;
 pub(crate) mod hose_pulley;

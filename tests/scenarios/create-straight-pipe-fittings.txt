@@ -1,0 +1,52 @@
+# -Seed 20261126
+# Open ends, tank drains, pump fronts and Smart-to-Glass junctions use different fittings.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 10 \[bot\] joined as tester
+cmd tp tester 2897.5 281 2894.5
+await-cmd 20 ^Test passed$ && execute if loaded 2892 280 2889 if loaded 2900 284 2898
+cmd fill 2892 281 2889 2900 284 2898 minecraft:air
+cmd fill 2892 280 2889 2900 280 2898 minecraft:stone
+cmd setblock 2895 281 2890 create:glass_fluid_pipe[axis=x]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2895.5,y=281.5,z=2890.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/fluid_pipe/rim/west"}}}]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2895.5,y=281.5,z=2890.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/fluid_pipe/rim/east"}}}]
+cmd setblock 2896 281 2890 create:fluid_tank
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2895.5,y=281.5,z=2890.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/fluid_pipe/drain/east"}}}]
+cmd setblock 2894 281 2890 create:mechanical_pump[facing=east]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2895.5,y=281.5,z=2890.5,distance=..0.05]
+bot expect entity minecraft:item_display near 2895.5 281.5 2890.5 within 0.05 count 1
+await 6 ^\[bot\] expect entity ok
+
+cmd setblock 2895 281 2893 create:smart_fluid_pipe[face=floor,facing=east]
+cmd setblock 2896 281 2893 create:glass_fluid_pipe[axis=x]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2895.5,y=281.5,z=2893.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/fluid_pipe/rim/east"}}}]
+await-cmd 6 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=2896.5,y=281.5,z=2893.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/fluid_pipe/rim/west"}}}]
+
+cmd setblock 2895 281 2896 create:fluid_valve[facing=up,axis_along_first=false]
+cmd setblock 2896 281 2896 create:fluid_tank
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2895.5,y=281.5,z=2896.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/fluid_pipe/drain/east"}}}]
+await-cmd 6 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=2895.5,y=281.5,z=2896.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/fluid_pipe/rim/west"}}}]
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2895.5,y=281.5,z=2890.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/fluid_pipe/drain/east"}}}]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2895.5,y=281.5,z=2893.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/fluid_pipe/rim/east"}}}]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2895.5,y=281.5,z=2896.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/fluid_pipe/drain/east"}}}]
+cmd setblock 2896 281 2890 minecraft:air
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2895.5,y=281.5,z=2890.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/fluid_pipe/rim/east"}}}]
+cmd setblock 2895 281 2890 minecraft:air
+await-cmd 6 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=2895.5,y=281.5,z=2890.5,distance=..0.05]
+
+# A 32-block glass run across two chunks needs only its two end fittings.
+await-cmd 15 ^Test passed$ && execute if loaded 2880 283 2898 if loaded 2911 283 2898
+cmd fill 2880 283 2898 2911 283 2898 create:glass_fluid_pipe[axis=x]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2880.5,y=283.5,z=2898.5,distance=..0.05]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2911.5,y=283.5,z=2898.5,distance=..0.05]
+await-cmd 6 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=2880,y=283,z=2898,dx=31,dy=0,dz=0]
+reject (?i)panicked|trapped|\[bot\] error
+bot quit
+stop

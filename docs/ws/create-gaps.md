@@ -27,7 +27,8 @@ Regular, glass and encased fluid pipes can move together on a contraption. Beari
 their rotated openings and captured brackets after restart. Regular and glass pipes leave
 source water behind and take on water at the destination. The restored line passed a
 tank-to-tank transfer. Regular and encased pipes still use simplified block models. Their
-multipart geometry and neighbor-dependent fittings need rendering work. Smart Fluid Pipes keep
+multipart bodies and fittings need rendering work. Stationary Glass and Smart Fluid Pipes draw
+open rims and tank drains. Fluid Valves draw their tank drains. Smart Fluid Pipes keep
 their filter and preview on contraptions and rotate their mounting face on landing. Mechanical
 Pumps carry the housing and idle cog on contraptions, rotate their facing on landing, and
 reconnect to a matching cogwheel at the destination.

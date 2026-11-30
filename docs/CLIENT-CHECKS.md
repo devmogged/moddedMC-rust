@@ -348,6 +348,11 @@ Pending until the combined server can start: compare released models/orientation
 ## Create mounted fluid pipes (`abf8da7e`)
 
 - Glue a line of regular, glass and encased pipes to an upward Mechanical Bearing. Apply a bracket to the regular pipe and waterlog it. Start the bearing and expect the bracket to move with the pipe while the source water stays behind. Restart while it turns. Expect the glass window and bracket to return with the assembly. Check for stray bracket drops.
+
+## Create straight fluid pipe fittings
+
+- Place a Glass Fluid Pipe with both ends open and expect a copper rim at each end. Attach a Fluid Tank to one end and point the front of a Mechanical Pump at the other. Expect a drain fitting beside the tank and a flush connection at the pump. Remove the tank and expect the open-end rim to return.
+- Join a Smart Fluid Pipe to a matching Glass Fluid Pipe. Expect their shared rim on the Smart Fluid Pipe side. Place a Fluid Valve with an open end and a tank at the other end. Expect a drain beside the tank. Restart and expect the same fittings. [Scenario](../tests/scenarios/create-straight-pipe-fittings.txt)
 - Stop near a quarter turn. Expect the line and the regular pipe's bracket to land on the new axis. Stop a dry glass pipe in a water source and expect it to waterlog. Pump one bucket of water through the landed line and expect the input tank to empty and the output tank to gain one bucket. The bot verified these states and amounts. Regular and encased pipe models still use simplified geometry. [Scenario](../tests/scenarios/create-mounted-pipes.txt)
 
 ## Create mounted chain drives (`8c02fd19`)
