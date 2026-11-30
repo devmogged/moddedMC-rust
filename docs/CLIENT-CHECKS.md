@@ -11,6 +11,12 @@ Run these checks with the official client and the server resource pack.
 
 Automated stock-protocol checks have passed for a live Create wall world (runtime IDs 425,982–454,040), a Saints Dragons Crucible world (425,982–426,029) and a separate native kinetic add-on (425,982–454,045), including restart, as described in [STATE-IDS.md](STATE-IDS.md). The packet regression checks carrier projection explicitly. These bot and codec checks are not a visual inspection with the official client; the manual appearance and frame-timing checks above remain distinct. Combined Create/New Age startup is also constrained by the independent finite vanilla model-carrier allocator, not the runtime ID width.
 
+## Quark compressed blocks (issue #270; pending manual execution)
+
+- Use the Java 26.3 client with the matching companion and the local Quark 4.1-489 asset jar. Compare all 19 compressed block and inventory models against that release, particularly charcoal, glowberry sacks, blaze lantern and bonded leather.
+- Craft one charcoal block from nine charcoal, then uncompress it. Expect the same nine charcoal and no extra item. Place sugar cane, cactus, chorus fruit and stick blocks against top, east and north faces. Expect the three axis textures, full cube collision, wood sound and orientation to persist across restart.
+- Mine charcoal with a pickaxe and compare block drops, tool requirement and break sound. Check the fruit crates, sacks, bonded leather and rabbit hide with their release mining tools. Bot verified representative crafting, placement, loot and restart. Fuel values, fire behavior, composting, exact glowberry light level, module configuration and manual appearance checks remain pending.
+
 ## Create logistics (issue #70; pending)
 
 - Place Packagers facing a chest from each of the six directions and power them.

@@ -1,0 +1,50 @@
+# Quark 4.1-489 native port
+
+The release reference is Quark `4.1-489` (Minecraft 1.21.1, NeoForge), published November 25,
+2026, with Zeta `1.1-41`. The issue originally named `4.1-488`; the release check found the
+newer version before implementation. Quark source: `d1ac16463f1d4fe642e42c99599409d7f6f16794`;
+Zeta source: `569c38ef788f27b5b26e224eb35f8e59fdc7ee13`. The release jar's SHA-1 is
+`c23224423393312f5feaa25e8cd869fbb44b2f77` (Modrinth version `PVhkl2hW`).
+
+## Compressed blocks
+
+The first stage follows `CompressedBlocksModule`, Zeta's `ZetaBlock`, `ZetaFlammableBlock`,
+`ZetaPillarBlock` and `ZetaFlammablePillarBlock`. All 19 released block items are registered:
+charcoal, four pillars (sugar cane, cactus, chorus fruit and stick), six fruit/vegetable crates,
+five sacks, blaze lantern, bonded leather and bonded rabbit hide. Their 27 block states include
+the three clicked-face axes for each pillar. Hardness, resistance, map color, tool requirement,
+sound and model orientation are derived from the release. All 37 recipes, 19 loot tables and four
+vanilla mining tag files are copied byte-for-byte from the verified release jar, including
+NeoForge's default-enabled recipe flags. The native port currently uses the default enabled
+module settings; Zeta's configurable flags are not yet implemented.
+
+The stage is scenario-verified for actual charcoal compression/uncompression, survival placement,
+charcoal loot and mining tag, all three stick axes, and restart. The registered content is not
+full module parity: fuel registration (16,000/24,000/900 ticks), exact block flammability and lava
+ignition, infinite burning, composting, and the glowberry sack's light level 14 are still missing
+host capabilities. Its current carrier emits 15. Config toggles and real-client visual/sound
+checks are outstanding. Other Quark modules remain unimplemented.
+
+## Assets and license
+
+Use the original release jar via `MODDEDMC_ASSET_JARS` (or the host's local asset lookup). Do not
+commit the jar or original model/texture assets. The port and its copied data are adaptations
+distributed under Quark's CC BY-NC-SA 3.0 license; see `NOTICE.md` and `LICENSE.md`. Build the
+`quark` crate as a standalone `.mmc` using the root workspace, without a Java Zeta dependency.
+
+## First live evidence
+
+`tests/scenarios/quark-compressed-blocks.txt` passed on server engine tree
+`75ec520113e42752804291a689e672a3fbc49011` (Pumpkin `aa68b04f8f26c676e0ff1a10016b6fb8fab1ce5f`),
+base `c79b1c50476398b2b45f77eada25ba53bf8fe7de`, seed `20261126`, ports 25660/25661.
+The server logged 37 recipes, 19 loot tables and four tags, all 19 block registrations and
+startup in 119 ms (fresh) and 52 ms (restart). This is an observed startup, not a benchmark.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Native DLL | `761F177F96D7DA59261DA3C75040825787F37E38AB1F505C12A542682CCFAE66` |
+| MMC | `A631FF5492CD1B6B31246B8180982069C6368E4BA4E0D3A5E78726C5B87E7492` |
+| Server | `6FFE5BF06175F10DE2E7DC51A2F87004DE7DDE7035D94BF845965F6EF539B952` |
+| Bot | `D72127D5ECFC47BAB0036FB0FE2030CA8650B72A4742907BBFD8EFFA4C4AE036` |
+| Scenario | `A60FDA7DFB4F6C242957C123EDA664BD54FF682FD0B6DB196E3EEF3FC2F47E06` |
+| Log | `AD9A64A09EFD306FE6B29A8CDD7278BD1D53EE5E3FC3B53ABB06B1CCAFBECA4B` |

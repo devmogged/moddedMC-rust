@@ -1,0 +1,481 @@
+//! Native port of Quark 4.1-489's CompressedBlocksModule.
+//!
+//! The original block and item models remain in the local Quark jar. The data files under
+//! `resources/data` are copied from that release; the
+//! bonded-leather recipe uses the vanilla leather item.
+
+use std::sync::OnceLock;
+
+use moddedmc_api::{
+    InterfaceUnavailable, Mod, RegistrationError, Registry,
+    block_physics::{self, BlockPhysics},
+    content::{self, Block, BlockMaterial, Content, Placement, State},
+};
+
+const IDENTITY: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
+
+static CONTENT: OnceLock<Content> = OnceLock::new();
+static PHYSICS: OnceLock<BlockPhysics> = OnceLock::new();
+
+const PILLAR_IDS: [&str; 4] = [
+    "quark:sugar_cane_block",
+    "quark:cactus_block",
+    "quark:chorus_fruit_block",
+    "quark:stick_block",
+];
+
+struct BlockSpec {
+    path: &'static str,
+    display_name: &'static str,
+    /// Vanilla state used as the stock-client carrier and collision shape.
+    physical: &'static str,
+    /// Vanilla material template. Glass preserves Quark's default HARP note instrument; the
+    /// charcoal block explicitly uses the coal block's BASEDRUM instrument.
+    material_template: &'static str,
+    sound_from: &'static str,
+    map_color: &'static str,
+    hardness: f32,
+    blast_resistance: f32,
+    tool_required: bool,
+    pillar: bool,
+}
+
+// Registration order follows the original 4.1-489 CompressedBlocksModule.
+const BLOCKS: [BlockSpec; 19] = [
+    BlockSpec {
+        path: "charcoal_block",
+        display_name: "Charcoal Block",
+        physical: "minecraft:coal_block",
+        material_template: "minecraft:coal_block",
+        sound_from: "minecraft:stone",
+        map_color: "color_black",
+        hardness: 5.0,
+        blast_resistance: 10.0,
+        tool_required: true,
+        pillar: false,
+    },
+    BlockSpec {
+        path: "sugar_cane_block",
+        display_name: "Sugar Cane Block",
+        physical: "minecraft:oak_log",
+        material_template: "minecraft:glass",
+        sound_from: "minecraft:oak_log",
+        map_color: "color_light_green",
+        hardness: 0.5,
+        blast_resistance: 0.5,
+        tool_required: false,
+        pillar: true,
+    },
+    BlockSpec {
+        path: "cactus_block",
+        display_name: "Cactus Block",
+        physical: "minecraft:oak_log",
+        material_template: "minecraft:glass",
+        sound_from: "minecraft:oak_log",
+        map_color: "color_green",
+        hardness: 0.5,
+        blast_resistance: 0.5,
+        tool_required: false,
+        pillar: true,
+    },
+    BlockSpec {
+        path: "chorus_fruit_block",
+        display_name: "Chorus Fruit Block",
+        physical: "minecraft:oak_log",
+        material_template: "minecraft:glass",
+        sound_from: "minecraft:oak_log",
+        map_color: "color_purple",
+        hardness: 0.5,
+        blast_resistance: 0.5,
+        tool_required: false,
+        pillar: true,
+    },
+    BlockSpec {
+        path: "stick_block",
+        display_name: "Stick Block",
+        physical: "minecraft:oak_log",
+        material_template: "minecraft:glass",
+        sound_from: "minecraft:oak_log",
+        map_color: "wood",
+        hardness: 0.5,
+        blast_resistance: 0.5,
+        tool_required: false,
+        pillar: true,
+    },
+    BlockSpec {
+        path: "golden_apple_crate",
+        display_name: "Golden Apple Crate",
+        physical: "minecraft:oak_planks",
+        material_template: "minecraft:glass",
+        sound_from: "minecraft:oak_planks",
+        map_color: "gold",
+        hardness: 1.5,
+        blast_resistance: 1.5,
+        tool_required: false,
+        pillar: false,
+    },
+    BlockSpec {
+        path: "apple_crate",
+        display_name: "Apple Crate",
+        physical: "minecraft:oak_planks",
+        material_template: "minecraft:glass",
+        sound_from: "minecraft:oak_planks",
+        map_color: "color_red",
+        hardness: 1.5,
+        blast_resistance: 1.5,
+        tool_required: false,
+        pillar: false,
+    },
+    BlockSpec {
+        path: "potato_crate",
+        display_name: "Potato Crate",
+        physical: "minecraft:oak_planks",
+        material_template: "minecraft:glass",
+        sound_from: "minecraft:oak_planks",
+        map_color: "color_orange",
+        hardness: 1.5,
+        blast_resistance: 1.5,
+        tool_required: false,
+        pillar: false,
+    },
+    BlockSpec {
+        path: "carrot_crate",
+        display_name: "Carrot Crate",
+        physical: "minecraft:oak_planks",
+        material_template: "minecraft:glass",
+        sound_from: "minecraft:oak_planks",
+        map_color: "terracotta_orange",
+        hardness: 1.5,
+        blast_resistance: 1.5,
+        tool_required: false,
+        pillar: false,
+    },
+    BlockSpec {
+        path: "golden_carrot_crate",
+        display_name: "Golden Carrot Crate",
+        physical: "minecraft:oak_planks",
+        material_template: "minecraft:glass",
+        sound_from: "minecraft:oak_planks",
+        map_color: "gold",
+        hardness: 1.5,
+        blast_resistance: 1.5,
+        tool_required: false,
+        pillar: false,
+    },
+    BlockSpec {
+        path: "beetroot_crate",
+        display_name: "Beetroot Crate",
+        physical: "minecraft:oak_planks",
+        material_template: "minecraft:glass",
+        sound_from: "minecraft:oak_planks",
+        map_color: "color_red",
+        hardness: 1.5,
+        blast_resistance: 1.5,
+        tool_required: false,
+        pillar: false,
+    },
+    BlockSpec {
+        path: "cocoa_beans_sack",
+        display_name: "Cocoa Beans Sack",
+        physical: "minecraft:white_wool",
+        material_template: "minecraft:glass",
+        sound_from: "minecraft:white_wool",
+        map_color: "color_brown",
+        hardness: 0.5,
+        blast_resistance: 0.5,
+        tool_required: false,
+        pillar: false,
+    },
+    BlockSpec {
+        path: "nether_wart_sack",
+        display_name: "Nether Wart Sack",
+        physical: "minecraft:white_wool",
+        material_template: "minecraft:glass",
+        sound_from: "minecraft:white_wool",
+        map_color: "color_red",
+        hardness: 0.5,
+        blast_resistance: 0.5,
+        tool_required: false,
+        pillar: false,
+    },
+    BlockSpec {
+        path: "gunpowder_sack",
+        display_name: "Gunpowder Sack",
+        physical: "minecraft:white_wool",
+        material_template: "minecraft:glass",
+        sound_from: "minecraft:white_wool",
+        map_color: "color_gray",
+        hardness: 0.5,
+        blast_resistance: 0.5,
+        tool_required: false,
+        pillar: false,
+    },
+    BlockSpec {
+        path: "berry_sack",
+        display_name: "Berry Sack",
+        physical: "minecraft:white_wool",
+        material_template: "minecraft:glass",
+        sound_from: "minecraft:white_wool",
+        map_color: "color_red",
+        hardness: 0.5,
+        blast_resistance: 0.5,
+        tool_required: false,
+        pillar: false,
+    },
+    BlockSpec {
+        path: "glowberry_sack",
+        display_name: "Glowberry Sack",
+        // Shroomlight supplies a full-cube, burnable light carrier (15; Quark emits 14).
+        physical: "minecraft:shroomlight",
+        material_template: "minecraft:glass",
+        sound_from: "minecraft:white_wool",
+        map_color: "color_yellow",
+        hardness: 0.5,
+        blast_resistance: 0.5,
+        tool_required: false,
+        pillar: false,
+    },
+    BlockSpec {
+        path: "blaze_lantern",
+        display_name: "Blaze Lantern",
+        physical: "minecraft:sea_lantern",
+        material_template: "minecraft:glass",
+        sound_from: "minecraft:glass",
+        map_color: "color_yellow",
+        hardness: 0.3,
+        blast_resistance: 0.3,
+        tool_required: false,
+        pillar: false,
+    },
+    BlockSpec {
+        path: "bonded_leather",
+        display_name: "Bonded Leather",
+        // Full-cube carrier; exact lava ignition still requires a host interface.
+        physical: "minecraft:stone",
+        material_template: "minecraft:glass",
+        sound_from: "minecraft:white_wool",
+        map_color: "color_orange",
+        hardness: 0.4,
+        blast_resistance: 0.4,
+        tool_required: false,
+        pillar: false,
+    },
+    BlockSpec {
+        path: "bonded_rabbit_hide",
+        display_name: "Bonded Rabbit Hide",
+        physical: "minecraft:stone",
+        material_template: "minecraft:glass",
+        sound_from: "minecraft:white_wool",
+        map_color: "terracotta_white",
+        hardness: 0.4,
+        blast_resistance: 0.4,
+        tool_required: false,
+        pillar: false,
+    },
+];
+
+struct Quark;
+
+impl Mod for Quark {
+    fn start(&self) -> Result<(), InterfaceUnavailable> {
+        let content = content::require()?;
+        content.require_block_material()?;
+        let physics = block_physics::require()?;
+        let _ = CONTENT.set(content);
+        let _ = PHYSICS.set(physics);
+        Ok(())
+    }
+
+    fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        let content = CONTENT
+            .get()
+            .copied()
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let physics = PHYSICS
+            .get()
+            .copied()
+            .ok_or(RegistrationError::InvalidDefinition)?;
+
+        for spec in &BLOCKS {
+            if spec.pillar {
+                register_pillar(content, physics, registry, spec)?;
+            } else {
+                register_solid(content, physics, registry, spec)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn register_solid(
+    content: Content,
+    physics: BlockPhysics,
+    registry: &mut Registry<'_>,
+    spec: &BlockSpec,
+) -> Result<(), RegistrationError> {
+    let id = format!("quark:{}", spec.path);
+    let model = format!("quark:block/{}", spec.path);
+    let item_model = format!("quark:item/{}", spec.path);
+    let states = [State {
+        properties: "",
+        physical: spec.physical,
+        model: &model,
+        rotating_model: "",
+        x: 0,
+        y: 0,
+        orientation: IDENTITY,
+        shape: &[],
+    }];
+    let block = Block {
+        id: &id,
+        display_name: spec.display_name,
+        entity: "",
+        item_model: &item_model,
+        states: &states,
+    };
+
+    content.add_block(registry, &block, None)?;
+    configure_block(content, physics, registry, &id, spec)
+}
+
+fn register_pillar(
+    content: Content,
+    physics: BlockPhysics,
+    registry: &mut Registry<'_>,
+    spec: &BlockSpec,
+) -> Result<(), RegistrationError> {
+    let id = format!("quark:{}", spec.path);
+    let model = format!("quark:block/{}", spec.path);
+    let item_model = format!("quark:item/{}", spec.path);
+    let physical_y = format!("{}[axis=y]", spec.physical);
+    let physical_z = format!("{}[axis=z]", spec.physical);
+    let physical_x = format!("{}[axis=x]", spec.physical);
+    // The first state is the vertical default, matching RotatedPillarBlock and Quark's JSON.
+    let states = [
+        State {
+            properties: "axis=y",
+            physical: &physical_y,
+            model: &model,
+            rotating_model: "",
+            x: 0,
+            y: 0,
+            orientation: IDENTITY,
+            shape: &[],
+        },
+        State {
+            properties: "axis=z",
+            physical: &physical_z,
+            model: &model,
+            rotating_model: "",
+            x: 90,
+            y: 0,
+            orientation: IDENTITY,
+            shape: &[],
+        },
+        State {
+            properties: "axis=x",
+            physical: &physical_x,
+            model: &model,
+            rotating_model: "",
+            x: 90,
+            y: 90,
+            orientation: IDENTITY,
+            shape: &[],
+        },
+    ];
+    let block = Block {
+        id: &id,
+        display_name: spec.display_name,
+        entity: "",
+        item_model: &item_model,
+        states: &states,
+    };
+
+    content.add_block(registry, &block, Some(place_pillar))?;
+    configure_block(content, physics, registry, &id, spec)
+}
+
+fn configure_block(
+    content: Content,
+    physics: BlockPhysics,
+    registry: &mut Registry<'_>,
+    id: &str,
+    spec: &BlockSpec,
+) -> Result<(), RegistrationError> {
+    content.set_block_material(
+        registry,
+        id,
+        &BlockMaterial {
+            template: spec.material_template,
+            hardness: None,
+            map_color: Some(spec.map_color),
+        },
+    )?;
+    physics.set(
+        registry,
+        id,
+        spec.hardness,
+        spec.blast_resistance,
+        spec.tool_required,
+        spec.sound_from,
+    )
+}
+
+fn place_pillar(placement: Placement<'_>) -> Option<u32> {
+    let content = *CONTENT.get()?;
+    let axis = axis_for_face(placement.face)?;
+    for id in PILLAR_IDS {
+        let default_state = format!("{id}[axis=y]");
+        if content.state(&default_state) == Some(placement.state) {
+            let selected_state = format!("{id}[axis={axis}]");
+            return content.state(&selected_state);
+        }
+    }
+    None
+}
+
+const fn axis_for_face(face: u8) -> Option<&'static str> {
+    match face {
+        0 | 1 => Some("y"),
+        2 | 3 => Some("z"),
+        4 | 5 => Some("x"),
+        _ => None,
+    }
+}
+
+moddedmc_api::export_mod!(Quark);
+
+#[cfg(test)]
+mod tests {
+    use super::{BLOCKS, PILLAR_IDS, axis_for_face};
+
+    #[test]
+    fn clicked_face_selects_the_vanilla_pillar_axis() {
+        assert_eq!(axis_for_face(0), Some("y"));
+        assert_eq!(axis_for_face(1), Some("y"));
+        assert_eq!(axis_for_face(2), Some("z"));
+        assert_eq!(axis_for_face(3), Some("z"));
+        assert_eq!(axis_for_face(4), Some("x"));
+        assert_eq!(axis_for_face(5), Some("x"));
+        assert_eq!(axis_for_face(6), None);
+    }
+
+    #[test]
+    fn placement_dispatch_covers_each_registered_pillar_once() {
+        let registered: Vec<_> = BLOCKS
+            .iter()
+            .filter(|spec| spec.pillar)
+            .map(|spec| format!("quark:{}", spec.path))
+            .collect();
+        assert_eq!(registered.len(), PILLAR_IDS.len());
+        for id in PILLAR_IDS {
+            assert_eq!(
+                registered
+                    .iter()
+                    .filter(|found| found.as_str() == id)
+                    .count(),
+                1
+            );
+        }
+    }
+}
