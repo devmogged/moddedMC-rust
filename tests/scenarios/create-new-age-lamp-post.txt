@@ -35,13 +35,13 @@ wait 1
 cmd execute if block 2391 100 2390 create_new_age:lamp_post
 wait 0.5
 expect Test passed
-# native_32 (east arm) and native_18 (west arm, top cap).
+# The bottom property stays true without a lower post, even when an arm hides its model.
 cmd new_age_state 2390 100 2390
 wait 0.5
-expect new_age_state 2390 100 2390 create_new_age:lamp_post\[(?=.*bottom=false)(?=.*top=false)(?=.*north=false)(?=.*south=false)(?=.*west=false)(?=.*east=true).*\]
+expect new_age_state 2390 100 2390 create_new_age:lamp_post\[(?=.*bottom=true)(?=.*top=false)(?=.*north=false)(?=.*south=false)(?=.*west=false)(?=.*east=true).*\]
 cmd new_age_state 2391 100 2390
 wait 0.5
-expect new_age_state 2391 100 2390 create_new_age:lamp_post\[(?=.*bottom=false)(?=.*top=true)(?=.*north=false)(?=.*south=false)(?=.*west=true)(?=.*east=false).*\]
+expect new_age_state 2391 100 2390 create_new_age:lamp_post\[(?=.*bottom=true)(?=.*top=true)(?=.*north=false)(?=.*south=false)(?=.*west=true)(?=.*east=false).*\]
 cmd save-all flush
 stop
 start
@@ -53,15 +53,15 @@ wait 0.5
 expect Test passed
 cmd new_age_state 2390 100 2390
 wait 0.5
-expect new_age_state 2390 100 2390 create_new_age:lamp_post\[(?=.*bottom=false)(?=.*top=false)(?=.*north=false)(?=.*south=false)(?=.*west=false)(?=.*east=true).*\]
+expect new_age_state 2390 100 2390 create_new_age:lamp_post\[(?=.*bottom=true)(?=.*top=false)(?=.*north=false)(?=.*south=false)(?=.*west=false)(?=.*east=true).*\]
 cmd new_age_state 2391 100 2390
 wait 0.5
-expect new_age_state 2391 100 2390 create_new_age:lamp_post\[(?=.*bottom=false)(?=.*top=true)(?=.*north=false)(?=.*south=false)(?=.*west=true)(?=.*east=false).*\]
+expect new_age_state 2391 100 2390 create_new_age:lamp_post\[(?=.*bottom=true)(?=.*top=true)(?=.*north=false)(?=.*south=false)(?=.*west=true)(?=.*east=false).*\]
 cmd setblock 2390 101 2390 minecraft:air
 wait 1
 cmd new_age_state 2390 100 2390
 wait 0.5
-expect new_age_state 2390 100 2390 create_new_age:lamp_post\[(?=.*bottom=false)(?=.*top=true)(?=.*north=false)(?=.*south=false)(?=.*west=false)(?=.*east=true).*\]
+expect new_age_state 2390 100 2390 create_new_age:lamp_post\[(?=.*bottom=true)(?=.*top=true)(?=.*north=false)(?=.*south=false)(?=.*west=false)(?=.*east=true).*\]
 cmd setblock 2391 100 2390 minecraft:air
 wait 1
 cmd new_age_state 2390 100 2390
