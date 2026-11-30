@@ -1,0 +1,40 @@
+# Requires prepare-resources.py before coordinator packaging.
+# Exercise a source smithing transform with a conventional tag ingredient.
+mods target\mods\epic-knights.mmc
+start
+botstart smith
+wait 3
+expect \[bot\] joined as smith
+cmd tp smith 1025.5 101 1023.5
+wait 3
+cmd fill 1020 100 1020 1031 105 1030 minecraft:air
+cmd fill 1020 100 1020 1031 100 1030 minecraft:quartz_block
+cmd setblock 1025 100 1025 minecraft:smithing_table
+cmd item replace entity smith hotbar.0 with magistuarmory:gilding_template
+cmd item replace entity smith hotbar.1 with magistuarmory:knight_boots
+cmd item replace entity smith hotbar.2 with minecraft:gold_ingot
+wait 1
+bot use 1025 100 1025
+wait 1
+bot inventory-click 31 shift-left
+bot inventory-click 32 shift-left
+bot inventory-click 33 shift-left
+wait 1
+bot inventory-click 3 shift-left
+wait 1
+bot inventory-close
+cmd clear smith magistuarmory:ceremonial_boots 0
+wait 1
+expect Found 1 matching item
+cmd clear smith magistuarmory:gilding_template 0
+wait 1
+expect No items were found on player smith
+cmd clear smith magistuarmory:knight_boots 0
+wait 1
+expect No items were found on player smith
+cmd clear smith minecraft:gold_ingot 0
+wait 1
+expect No items were found on player smith
+reject \[bot\] error:|panicked|Unknown item
+bot quit
+stop

@@ -1,0 +1,45 @@
+# Requires prepare-resources.py before coordinator packaging.
+mods target\mods\epic-knights.mmc
+start
+expect registered content item magistuarmory:steel_pike
+expect registered content item magistuarmory:steel_rondache
+botstart tester
+wait 2
+cmd recipe give tester magistuarmory:steel_pike
+wait 0.5
+expect Unlocked 1 recipe
+cmd item replace entity tester weapon.mainhand with magistuarmory:steel_pike
+wait 0.5
+cmd attribute tester minecraft:attack_damage get
+wait 0.5
+expect Attack Damage for entity tester is 7\.41
+cmd attribute tester minecraft:entity_interaction_range get
+wait 0.5
+expect Entity Interaction Range for entity tester is 6
+cmd item replace entity tester armor.head with magistuarmory:armet
+cmd item replace entity tester armor.chest with magistuarmory:knight_chestplate
+cmd item replace entity tester armor.legs with magistuarmory:knight_leggings
+cmd item replace entity tester armor.feet with magistuarmory:knight_boots
+wait 0.5
+cmd attribute tester minecraft:armor get
+wait 0.5
+expect Armor for entity tester is 18
+cmd attribute tester minecraft:armor_toughness get
+wait 0.5
+expect Armor Toughness for entity tester is 5
+cmd give tester magistuarmory:steel_rondache
+wait 0.5
+cmd item replace entity tester weapon.offhand with magistuarmory:wood_pavese
+wait 0.5
+cmd attribute tester minecraft:movement_speed get
+wait 0.5
+expect Speed for entity tester is 0\.085
+cmd item replace entity tester weapon.offhand with minecraft:air
+wait 3
+cmd attribute tester minecraft:movement_speed get
+wait 0.5
+expect Speed for entity tester is 0\.100000001
+cmd loot give tester loot magistuarmory:chests/simple_dungeon
+wait 0.5
+bot quit
+stop
