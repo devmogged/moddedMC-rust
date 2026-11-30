@@ -171,6 +171,17 @@ fn owner_position(world: World<'_>, owner: [u8; 16]) -> Option<[f64; 3]> {
     })?
 }
 
+fn can_attack_recruit(state: &Recruit, other: &Recruit) -> bool {
+    // RecruitEvents.canAttackRecruit protects the same owner and the same
+    // explicit group. Keep the conservative foreign-unit raid-only policy
+    // until faction diplomacy is available.
+    state.aggression == Aggression::Raid
+        && state.owner.is_some()
+        && other.owner.is_some()
+        && other.owner != state.owner
+        && !state.group.is_some_and(|group| other.group == Some(group))
+}
+
 pub(crate) fn can_attack(state: &Recruit, world: World<'_>, id: i32) -> bool {
     if state.aggression == Aggression::Passive || state.owner.is_none() {
         return false;
@@ -195,9 +206,7 @@ pub(crate) fn can_attack(state: &Recruit, world: World<'_>, id: i32) -> bool {
                 if let Some(other) = mobs.state(enemy).and_then(|bytes| Recruit::decode(&bytes))
                     && other.class == recruit
                 {
-                    return other.owner.is_some()
-                        && other.owner != state.owner
-                        && state.aggression == Aggression::Raid;
+                    return can_attack_recruit(state, &other);
                 }
                 // Unowned and broken-state recruits are never considered enemy.
                 return false;
@@ -739,6 +748,26 @@ mod tests {
             );
         }
         assert!(!hostile("other:zombie"));
+    }
+
+    #[test]
+    fn raids_never_damage_same_owner_or_same_group_recruits() {
+        let mut shooter = Recruit::new(Class::Bowman, [0., 64., 0.]);
+        assert!(shooter.hire([1; 16], [0., 64., 0.]));
+        shooter.aggression = Aggression::Raid;
+        shooter.group = Some([3; 16]);
+        let mut other = Recruit::new(Class::Recruit, [0., 64., 0.]);
+        assert!(!can_attack_recruit(&shooter, &other));
+        other.owner = shooter.owner;
+        other.group = Some([4; 16]);
+        assert!(!can_attack_recruit(&shooter, &other));
+        other.owner = Some([2; 16]);
+        other.group = shooter.group;
+        assert!(!can_attack_recruit(&shooter, &other));
+        other.group = Some([4; 16]);
+        assert!(can_attack_recruit(&shooter, &other));
+        shooter.aggression = Aggression::Passive;
+        assert!(!can_attack_recruit(&shooter, &other));
     }
 
     #[test]

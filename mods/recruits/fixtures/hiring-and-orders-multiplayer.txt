@@ -121,5 +121,18 @@ cmd forceload add 1020 1020 1036 1036
 await-cmd 15 has the following entity data: .*\{base: 0d, id: "minecraft:armor"\} && data get entity @e[type=minecraft:villager,tag=alice_original,limit=1] attributes
 cmd data get entity @e[type=minecraft:villager,tag=alice_original,limit=1] Age
 await 3 has the following entity data: 0
+botstart alice
+wait 3
+botstart bob
+wait 3
+botselect alice
+bot cmd recruits status
+await 15 Your 0 loaded recruits
+botselect bob
+bot cmd recruits status
+await 15 Your 1 loaded recruits
+bot quit
+botselect alice
+bot quit
 reject (?i)panic|panicked|duplicate.*uuid
 stop
