@@ -1,0 +1,68 @@
+# Active player break and overheating remove the rod before the native TNT blast.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:random_tick_speed 0
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2690.5 301 2690.5
+await-cmd 30 ^Test passed && execute if loaded 2680 299 2680 if loaded 2706 305 2704
+wait 5
+cmd fill 2680 299 2680 2706 299 2704 minecraft:obsidian
+cmd fill 2680 300 2680 2706 305 2704 minecraft:air
+await 20 Successfully filled|No blocks were filled
+wait 3
+cmd setblock 2688 300 2690 create_new_age:reactor_rod[axis=y,lit=false]
+cmd setblock 2689 300 2690 minecraft:glass
+await 10 Changed the block at 2689, 300, 2690
+wait 1
+cmd data merge block 2688 300 2690 {fuel:1000}
+await 10 Modified block data of 2688, 300, 2690
+await-cmd 10 new_age_state 2688 300 2690 create_new_age:reactor_rod\[(?=.*lit=true).*\] && new_age_state 2688 300 2690
+bot break 2688 300 2690
+await-cmd 10 new_age_state 2688 300 2690 create_new_age:corium && new_age_state 2688 300 2690
+await-cmd 5 ^Test passed && execute unless block 2689 300 2690 minecraft:glass if block 2688 299 2690 minecraft:obsidian
+# Unlit player break must not cause a blast.
+cmd setblock 2692 300 2690 create_new_age:reactor_rod[axis=y,lit=false]
+cmd setblock 2693 300 2690 minecraft:glass
+wait 0.5
+bot break 2692 300 2690
+await-cmd 5 ^Test passed && execute if block 2692 300 2690 minecraft:air if block 2693 300 2690 minecraft:glass
+# Overheated active rod also explodes and leaves corium.
+cmd setblock 2700 300 2690 create_new_age:reactor_rod[axis=y,lit=false]
+cmd setblock 2701 300 2690 minecraft:glass
+await 10 Changed the block at 2701, 300, 2690
+wait 1
+cmd data merge block 2700 300 2690 {fuel:1000}
+await 10 Modified block data of 2700, 300, 2690
+await-cmd 10 new_age_state 2700 300 2690 create_new_age:reactor_rod\[(?=.*lit=true).*\] && new_age_state 2700 300 2690
+cmd data merge block 2700 300 2690 {heat:27000.0f}
+await 10 Modified block data of 2700, 300, 2690
+await-cmd 15 new_age_state 2700 300 2690 create_new_age:corium && new_age_state 2700 300 2690
+await-cmd 5 ^Test passed && execute unless block 2701 300 2690 minecraft:glass if block 2700 299 2690 minecraft:obsidian
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+await-cmd 10 ^Test passed && execute if block 2688 300 2690 create_new_age:corium if block 2700 300 2690 create_new_age:corium unless block 2689 300 2690 minecraft:glass unless block 2701 300 2690 minecraft:glass
+# Compare a weak support row against an unchanged reference and a resistant row.
+cmd fill 2684 299 2698 2691 299 2698 minecraft:glass
+cmd fill 2684 299 2699 2691 299 2699 minecraft:glass
+cmd fill 2684 300 2698 2691 300 2698 create_new_age:corium
+cmd fill 2684 300 2701 2691 300 2701 create_new_age:corium
+cmd gamerule minecraft:random_tick_speed 4096
+wait 1
+cmd gamerule minecraft:random_tick_speed 0
+await-cmd 10 ^Test passed && execute unless blocks 2684 299 2698 2691 299 2698 2684 299 2699 all
+await-cmd 5 ^Test passed && execute if blocks 2684 299 2701 2691 299 2701 2684 299 2702 all
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+await-cmd 10 ^Test passed && execute unless blocks 2684 299 2698 2691 299 2698 2684 299 2699 all
+await-cmd 5 ^Test passed && execute if blocks 2684 299 2701 2691 299 2701 2684 299 2702 all
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error|reactor blast could not be dispatched
+stop
