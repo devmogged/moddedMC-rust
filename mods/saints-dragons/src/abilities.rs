@@ -124,6 +124,7 @@ pub struct Abilities {
     cadence: u64,
     fire_until: u64,
     fire_cooldown: u64,
+    ai_fire_started: Option<u64>,
     rider_fire: Option<i32>,
     crash_height: Option<f64>,
     shots: Vec<Shot>,
@@ -197,19 +198,13 @@ impl Abilities {
 
     pub fn suppress_fire(&mut self) {
         self.fire_until = 0;
+        self.ai_fire_started = None;
         self.rider_fire = None;
         self.crash_height = None;
         self.fire_cooldown = self.fire_cooldown.max(tick_count() + 100);
     }
 
     pub fn choose(&mut self, now: u64, target: i32, snapshot: CombatSnapshot) -> bool {
-        if (snapshot.gap <= 3.25 || (snapshot.nearby_enemies >= 2 && snapshot.gap <= 6.5))
-            && now >= self.fire_cooldown
-            && crate::dragon_config::enabled("cindervane", "fire_body")
-        {
-            self.fire_until = now + 100;
-            self.fire_cooldown = now + 240;
-        }
         if !snapshot.facing || now < self.cadence {
             return false;
         }
@@ -258,19 +253,9 @@ impl Abilities {
         true
     }
 
-    pub(crate) fn air_fire(&mut self, now: u64, gap: f64, visible: bool, wet: bool) -> bool {
-        if self.rider_fire.is_some() {
-            return false;
-        }
-        if self.fire_active() {
-            let age = 160 - self.fire_until.saturating_sub(now).min(160);
-            if wet || (!self.busy() && age >= 60 && (gap > 11.0 || !visible)) {
-                self.fire_until = 0;
-            }
-            return false;
-        }
-        if wet
-            || gap > 3.5
+    fn start_ai_fire(&mut self, now: u64) -> bool {
+        if self.rider_fire.is_some()
+            || now < self.fire_until
             || self.busy()
             || now < self.cadence
             || now < self.fire_cooldown
@@ -278,10 +263,44 @@ impl Abilities {
         {
             return false;
         }
-        self.fire_until = now + 160;
+        self.ai_fire_started = Some(now);
+        self.fire_until = now + 1001;
         self.fire_cooldown = now + 240;
         self.cadence = now + 10;
         true
+    }
+
+    pub(crate) fn end_ai_fire(&mut self) {
+        if self.ai_fire_started.take().is_some() {
+            self.fire_until = 0;
+        }
+    }
+
+    /// The release updates its overlay separately from the committed attack.
+    pub(crate) fn update_ai_fire(
+        &mut self,
+        now: u64,
+        gap: f64,
+        visible: bool,
+        wet: bool,
+        airborne: bool,
+    ) {
+        if let Some(start) = self.ai_fire_started {
+            let age = now.saturating_sub(start);
+            let max_age = if airborne { 160 } else { 180 };
+            if wet || !self.busy() && (age >= max_age || age >= 60 && (gap > 11.0 || !visible)) {
+                self.end_ai_fire();
+            }
+        }
+    }
+
+    pub(crate) fn ground_fire(&mut self, now: u64, gap: f64, nearby_enemies: usize) -> bool {
+        (gap <= 3.25 || (nearby_enemies >= 2 && gap <= 6.5)) && self.start_ai_fire(now)
+    }
+
+    pub(crate) fn air_fire(&mut self, now: u64, gap: f64, visible: bool, wet: bool) -> bool {
+        self.update_ai_fire(now, gap, visible, wet, true);
+        !wet && gap <= 3.5 && self.start_ai_fire(now)
     }
 
     pub(crate) fn air_attack(
@@ -362,9 +381,7 @@ impl Abilities {
 
     pub fn cancel(&mut self, _world: World<'_>, _mob: Entity<'_>) {
         self.running = None;
-        if self.rider_fire.is_none() {
-            self.fire_until = 0;
-        }
+        self.end_ai_fire();
     }
 
     /// The release starts its cooldown when the ability ends.
@@ -433,7 +450,7 @@ impl Abilities {
                 self.stop_fire(now);
                 return;
             }
-            rider_fire_aura(world, mob);
+            fire_aura(world, mob);
             let forward_crash = if !view.on_ground {
                 let horizontal = view.motion[0].hypot(view.motion[2]);
                 let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
@@ -517,7 +534,7 @@ impl Abilities {
                     age == 11,
                 ),
                 (Attack::MagmaVolley, 3 | 13 | 23) => {
-                    self.shots.extend(rider_volley(world, mob, rider));
+                    self.shots.extend(volley(world, mob, Some(rider)));
                     crate::audio::volley(world, mob);
                 }
                 _ => {}
@@ -545,7 +562,7 @@ impl Abilities {
                 age == 11,
             ),
             (Attack::MagmaVolley, 3 | 13 | 23) => {
-                let shots = volley(world, mob, action.target);
+                let shots = volley(world, mob, None);
                 if !shots.is_empty() {
                     crate::audio::volley(world, mob);
                     self.shots.extend(shots);
@@ -812,31 +829,51 @@ fn rider_slash(world: World<'_>, mob: Entity<'_>, primary: i32, damage: f32) {
     slash(world, mob, primary, damage);
 }
 
-fn rider_volley(world: World<'_>, mob: Entity<'_>, rider: i32) -> Vec<Shot> {
-    let (Some(entities), Some(view)) = (ENTITIES.get(), mob.view()) else {
+fn volley(world: World<'_>, mob: Entity<'_>, rider: Option<i32>) -> Vec<Shot> {
+    let (Some(view), Some(body)) = (mob.view(), mob.body()) else {
         return Vec::new();
     };
-    let look = entities
-        .with_entity(world, rider, |p| p.view())
-        .flatten()
-        .unwrap_or(view);
+    let rider_look = rider.and_then(|id| ENTITIES.get()?.with_entity(world, id, |p| p.view())?);
+    let (yaw, head_yaw, pitch) = rider_look.map_or((view.yaw, view.head_yaw, view.pitch), |look| {
+        (look.yaw, look.yaw, look.pitch)
+    });
+    let center = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
+    volley_shots(
+        center,
+        body.max[0] - body.min[0],
+        yaw,
+        head_yaw,
+        pitch,
+        |range| (crate::ai::random(1001) as f64 / 1000.0 - 0.5) * range,
+    )
+}
+
+/// CindervaneFireballVolleyAbility: three blocks from the mouth, fired along
+/// head yaw and pitch with independent yaw/pitch jitter, in every combat mode.
+fn volley_shots(
+    center: [f64; 3],
+    width: f64,
+    yaw: f32,
+    head_yaw: f32,
+    pitch: f32,
+    mut jitter: impl FnMut(f64) -> f64,
+) -> Vec<Shot> {
     let direction = |yaw: f64, pitch: f64| {
         let (s, c) = yaw.to_radians().sin_cos();
         let (sp, cp) = pitch.to_radians().sin_cos();
         [-s * cp, -sp, c * cp]
     };
-    let forward = direction(f64::from(look.yaw), f64::from(look.pitch));
+    let forward = direction(f64::from(yaw), f64::from(pitch));
     let origin = add(
-        add(view.position, [0.0, 2.75, 0.0]),
-        forward.map(|v| v * 1.875),
+        add(center, [0.0, 1.5, 0.0]),
+        forward.map(|v| v * width * 0.75),
     );
     [-9.5, 0.0, 9.5]
         .into_iter()
         .map(|spread| {
-            let jitter = |range: f64| (crate::ai::random(1001) as f64 / 1000.0 - 0.5) * range;
             let d = direction(
-                f64::from(look.yaw) + spread + jitter(6.0),
-                f64::from(look.pitch) + jitter(4.0),
+                f64::from(head_yaw) + spread + jitter(6.0),
+                f64::from(pitch) + jitter(4.0),
             );
             Shot {
                 position: add(origin, d.map(|v| v * 5.0)),
@@ -846,33 +883,54 @@ fn rider_volley(world: World<'_>, mob: Entity<'_>, rider: i32) -> Vec<Shot> {
         .collect()
 }
 
-fn rider_fire_aura(world: World<'_>, mob: Entity<'_>) {
-    let (Some(entities), Some(mobs), Some(view)) = (ENTITIES.get(), MOBS.get(), mob.view()) else {
+/// CindervaneFireBodyAbility applies the same aura whether ridden or autonomous.
+fn fire_aura(world: World<'_>, mob: Entity<'_>) {
+    let (Some(entities), Some(mobs), Some(view), Some(body)) =
+        (ENTITIES.get(), MOBS.get(), mob.view(), mob.body())
+    else {
         return;
     };
     terrain::aura(world, view.position);
-    for id in entities.entities_in(
-        world,
-        add(view.position, [-6.5, -3.25, -6.5]),
-        add(view.position, [6.5, 6.0, 6.5]),
-        mob.id(),
-    ) {
+    let (min, max) = fire_aura_bounds(body.min, body.max, true);
+    for id in entities.entities_in(world, min, max, mob.id()) {
         entities.with_entity(world, id, |target| {
-            if crate::allies::is_ally(world, mob, target) || mob.has_indirect_passenger(id) {
-                target.add_effect("minecraft:fire_resistance", 60, 0, true, false);
-                target.add_effect("minecraft:resistance", 40, 4, true, false);
+            if target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
+                && target.flags() & ENTITY_ALIVE != 0
+                && (impact_ally(world, mob, target) || mob.has_indirect_passenger(id))
+            {
+                if let Some(effects) = EFFECTS.get() {
+                    effects.add_effect_with_flags(
+                        target,
+                        "minecraft:fire_resistance",
+                        60,
+                        0,
+                        true,
+                        false,
+                        false,
+                    );
+                    effects.add_effect_with_flags(
+                        target,
+                        "minecraft:resistance",
+                        40,
+                        4,
+                        true,
+                        false,
+                        false,
+                    );
+                }
                 mobs.set_on_fire(target, 0);
             }
         });
     }
-    for id in entities.entities_in(
-        world,
-        add(view.position, [-4.75, -2.5, -4.75]),
-        add(view.position, [4.75, 5.0, 4.75]),
-        mob.id(),
-    ) {
+    let (min, max) = fire_aura_bounds(body.min, body.max, false);
+    let center = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
+    for id in entities.entities_in(world, min, max, mob.id()) {
         entities.with_entity(world, id, |target| {
-            if !enemy(world, mob, target) || fire_immune(target) {
+            if !enemy(world, mob, target)
+                || impact_ally(world, mob, target)
+                || fire_immune(target)
+                || target.is_attackable() != Some(true)
+            {
                 return;
             }
             target.hurt(
@@ -881,7 +939,7 @@ fn rider_fire_aura(world: World<'_>, mob: Entity<'_>) {
             );
             mobs.set_on_fire(target, 80);
             if let Some(at) = target.view() {
-                let delta = offset(at.position, add(view.position, [0.0, 1.25, 0.0]));
+                let delta = offset(at.position, center);
                 let length = length_squared(delta).sqrt();
                 if length > 0.01 {
                     target.change(&EntityChange {
@@ -908,6 +966,15 @@ fn rider_fire_aura(world: World<'_>, mob: Entity<'_>) {
             12,
         );
     }
+}
+
+fn fire_aura_bounds(min: [f64; 3], max: [f64; 3], allies: bool) -> ([f64; 3], [f64; 3]) {
+    let inflation = if allies {
+        [5.0, 3.25, 5.0]
+    } else {
+        [3.5, 2.5, 3.5]
+    };
+    (offset(min, inflation), add(max, inflation))
 }
 
 /// DragonEntity.isAlly also protects village defenders from area effects.
@@ -1150,97 +1217,14 @@ fn slash(world: World<'_>, mob: Entity<'_>, primary: i32, damage: f32) {
     }
 }
 
-fn volley(world: World<'_>, mob: Entity<'_>, id: i32) -> Vec<Shot> {
-    let (Some(entities), Some(view)) = (ENTITIES.get(), mob.view()) else {
-        return Vec::new();
-    };
-    let Some(at) = entities.with_entity(world, id, |e| e.view()).flatten() else {
-        return Vec::new();
-    };
-    let [dx, dy, dz] = offset(at.position, view.position);
-    let angle = dz.atan2(dx);
-    // shortcut: a ballistic lead from the current position. The Java AI takes off first.
-    let duration = (dx.hypot(dz) / 0.50).clamp(4.0, 70.0);
-    let vertical = ((dy - 1.5) / duration + 0.022 * duration).clamp(-0.4, 1.4);
-    [-0.18, 0.0, 0.18]
-        .into_iter()
-        .map(|spread| {
-            let (sin, cos) = (angle + spread).sin_cos();
-            Shot {
-                position: add(view.position, [cos * 2.0, 1.5, sin * 2.0]),
-                motion: [cos * 0.55, vertical, sin * 0.55],
-            }
-        })
-        .collect()
-}
-
-fn area(
-    world: World<'_>,
-    mob: Entity<'_>,
-    center: [f64; 3],
-    radius: f64,
-    vertical: f64,
-    damage: f32,
-    fire: u32,
-) {
-    let (Some(ai), Some(entities), Some(mobs)) = (MOB_AI.get(), ENTITIES.get(), MOBS.get()) else {
-        return;
-    };
-    for id in entities.entities_in(
-        world,
-        add(center, [-radius, -vertical, -radius]),
-        add(center, [radius, vertical, radius]),
-        mob.id(),
-    ) {
-        entities.with_entity(world, id, |entity| {
-            if enemy(world, mob, entity)
-                && entity.view().is_some_and(|view| {
-                    let [x, y, z] = offset(view.position, center);
-                    x.hypot(z) <= radius && y.abs() <= vertical
-                })
-            {
-                ai.attack(
-                    world,
-                    mob,
-                    id,
-                    damage * crate::hunger::melee_multiplier(mob),
-                );
-                if fire > 0 {
-                    mobs.set_on_fire(entity, fire);
-                }
-            }
-        });
-    }
-}
-
 pub fn effects(world: World<'_>, mob: Entity<'_>, shots: &mut Vec<Shot>, fire: bool) {
-    let Some(visuals) = EFFECTS.get() else { return };
     if fire
         && let Some(view) = mob.view()
         && !world
             .fluid_id(crate::flight::cell(view.position))
             .is_some_and(|fluid| fluid.ends_with("water"))
     {
-        terrain::aura(world, view.position);
-        if tick_count().is_multiple_of(5) {
-            visuals.particles(
-                world,
-                "minecraft:flame",
-                add(view.position, [0.0, 1.0, 0.0]),
-                [1.3, 0.8, 1.3],
-                0.06,
-                12,
-            );
-            area(
-                world,
-                mob,
-                view.position,
-                3.5,
-                2.5,
-                configured_damage("fire_body", 3.0),
-                80,
-            );
-        }
+        fire_aura(world, mob);
     }
     for shot in shots.drain(..) {
         crate::effect_actors::fireball(world, mob, shot.position, shot.motion);
@@ -1250,6 +1234,61 @@ pub fn effects(world: World<'_>, mob: Entity<'_>, shots: &mut Vec<Shot>, fire: b
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ai_fire_respects_medium_duration_and_committed_attack() {
+        let mut ground = Abilities::default();
+        assert!(ground.ground_fire(10, 3.0, 1));
+        assert_eq!(ground.cadence, 20);
+        ground.update_ai_fire(69, 20.0, false, false, false);
+        assert_eq!(ground.ai_fire_started, Some(10));
+        ground.update_ai_fire(70, 20.0, false, false, false);
+        assert_eq!(ground.ai_fire_started, None);
+        assert!(!ground.ground_fire(249, 3.0, 1));
+        assert!(ground.ground_fire(250, 5.0, 2));
+        ground.update_ai_fire(429, 2.0, true, false, false);
+        assert_eq!(ground.ai_fire_started, Some(250));
+        ground.update_ai_fire(430, 2.0, true, false, false);
+        assert_eq!(ground.ai_fire_started, None);
+
+        let mut air = Abilities::default();
+        assert!(air.air_fire(10, 3.5, true, false));
+        air.update_ai_fire(169, 2.0, true, false, true);
+        assert_eq!(air.ai_fire_started, Some(10));
+        assert!(air.air_attack(169, 1, 2.0, true, false, false));
+        air.update_ai_fire(170, 2.0, true, false, true);
+        assert_eq!(air.ai_fire_started, Some(10));
+        air.update_ai_fire(171, 2.0, true, true, true);
+        assert_eq!(air.ai_fire_started, None);
+    }
+
+    #[test]
+    fn magma_volley_uses_release_mouth_offsets_and_downward_velocity() {
+        let shots = volley_shots([0.0, 11.25, 0.0], 2.5, 0.0, 0.0, 0.0, |_| 0.0);
+        assert_eq!(shots.len(), 3);
+        assert_eq!(shots[1].position, [0.0, 12.75, 6.875]);
+        assert_eq!(shots[1].motion, [0.0, -0.15, 0.55]);
+        assert!(shots[0].motion[0] > 0.0 && shots[2].motion[0] < 0.0);
+        let downward = volley_shots([0.0, 11.25, 0.0], 2.5, 0.0, 0.0, 30.0, |_| 0.0);
+        assert!(downward.iter().all(|shot| shot.motion[1] < -0.4));
+        let turned = volley_shots([0.0, 11.25, 0.0], 2.5, 0.0, 90.0, 0.0, |_| 0.0);
+        assert!((turned[1].position[0] + 5.0).abs() < 1e-9);
+        assert!((turned[1].position[2] - 1.875).abs() < 1e-9);
+    }
+
+    #[test]
+    fn fire_body_inflates_the_dragon_box_and_protects_a_wider_area() {
+        let min = [8.75, 20.0, 28.75];
+        let max = [11.25, 22.5, 31.25];
+        assert_eq!(
+            fire_aura_bounds(min, max, false),
+            ([5.25, 17.5, 25.25], [14.75, 25.0, 34.75])
+        );
+        assert_eq!(
+            fire_aura_bounds(min, max, true),
+            ([3.75, 16.75, 23.75], [16.25, 25.75, 36.25])
+        );
+    }
 
     #[test]
     fn grab_locator_is_clamped_relative_to_the_dragon() {

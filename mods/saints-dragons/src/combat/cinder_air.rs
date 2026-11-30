@@ -41,7 +41,8 @@ impl Course {
         visible: bool,
         abilities: &mut Abilities,
     ) -> bool {
-        let wet = air::water(world, view.position);
+        let wet = mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0
+            || air::water(world, view.position);
         let target_view = ENTITIES
             .get()
             .and_then(|e| e.with_entity(world, id, |t| t.view()))
@@ -69,12 +70,14 @@ impl Course {
         if wet || (view.on_ground && !takeoff) {
             if self.active() {
                 air::stop(mob);
+                abilities.end_ai_fire();
                 *self = Self::default();
             }
             return false;
         }
         let now = tick_count();
         if self.target != Some(id) {
+            abilities.end_ai_fire();
             *self = Self {
                 target: Some(id),
                 next_bomb: now + 160,
@@ -83,6 +86,18 @@ impl Course {
         }
         if visible {
             self.last_seen = Some(feet);
+        }
+        if takeoff {
+            air::steer(
+                world,
+                mob,
+                view,
+                add(view.position, [0.0, 8.0, 0.0]),
+                center,
+                air::flight_speed(mob, "cindervane", 0.60),
+                30.0,
+            );
+            return true;
         }
         if abilities.air_fire(now, gap, visible, wet) {
             crate::audio::fire_body_start(world, mob);
@@ -112,27 +127,15 @@ impl Course {
         } else {
             self.grounded_since = None;
         }
-        if takeoff {
-            air::steer(
-                world,
-                mob,
-                view,
-                add(view.position, [0.0, 8.0, 0.0]),
-                center,
-                air::flight_speed(mob, "cindervane", 0.60),
-                30.0,
-            );
-            return true;
-        }
         let prey = ENTITIES
             .get()
             .and_then(|e| e.with_entity(world, id, |t| hunt::prey_type("cindervane", t.type_id())))
             .unwrap_or(false);
         let delta = offset(feet, view.position);
-        let facing = air::dot(
-            air::forward(view.yaw),
-            air::horizontal(delta, air::forward(view.yaw)),
-        );
+        let origin = mob.body().map_or(view.position, |body| {
+            std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5)
+        });
+        let facing = aim_dot(view.head_yaw, view.pitch, offset(center, origin));
         let bomb = surface && now >= self.next_bomb;
         if bomb {
             self.next_bomb = now + 100;
@@ -199,5 +202,29 @@ impl Course {
             diving,
         );
         true
+    }
+}
+
+/// CindervaneAirCombatMovementBehaviour.isFacingTarget: head yaw and pitch
+/// versus the target's center, not just the horizontal body heading.
+fn aim_dot(yaw: f32, pitch: f32, delta: air::Point) -> f64 {
+    if air::length(delta) <= 1e-3 {
+        return 1.0;
+    }
+    let (sin, cos) = f64::from(pitch).to_radians().sin_cos();
+    let forward = air::forward(yaw);
+    air::dot([forward[0] * cos, -sin, forward[2] * cos], air::unit(delta))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vertical_target_requires_pitch_as_well_as_yaw() {
+        assert!(aim_dot(0.0, 75.0, [0.0, -12.0, 3.0]) > 0.99);
+        assert!(aim_dot(0.0, 0.0, [0.0, -12.0, 3.0]) < 0.35);
+        assert!(aim_dot(0.0, -75.0, [0.0, -12.0, 3.0]) < 0.0);
+        assert_eq!(aim_dot(90.0, 30.0, [0.0; 3]), 1.0);
     }
 }

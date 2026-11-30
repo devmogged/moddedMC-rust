@@ -142,6 +142,28 @@ fn profile(species: &str, thunder: bool, rain: bool) -> Profile {
     }
 }
 
+fn cindervane_night(ticks: i64) -> bool {
+    (13000..23000).contains(&ticks.rem_euclid(24000))
+}
+
+/// CindervaneAutonomousFlightBehaviour.getLandingCooldownTicks: a change
+/// to rain or thunder permits a fresh flight decision without the landing delay.
+fn cindervane_landing_cooldown(
+    previous: &mut Option<(bool, bool)>,
+    thunder: bool,
+    rain: bool,
+) -> u64 {
+    let rain = rain && !thunder;
+    let (_, was_rain) = previous.replace((thunder, rain)).unwrap_or_default();
+    if thunder || (rain && !was_rain) {
+        0
+    } else if rain {
+        10
+    } else {
+        40
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Cruise {
     target: [f64; 3],
@@ -404,6 +426,7 @@ pub(super) fn goal(
     let Some(weather) = world.weather_state() else {
         return false;
     };
+    let cinder = species == "cindervane";
     let mut p = profile(
         species,
         weather.thundering && weather.raining,
@@ -411,12 +434,13 @@ pub(super) fn goal(
     );
     let free =
         mobs.passengers(mob).is_empty() && mob.vehicle().is_none() && ai.target(mob).is_none();
-    let protecting = crate::family::protecting(mob.id());
+    let protecting =
+        crate::family::protecting(mob.id()) && (!cinder || !danger(world, view.position));
     let storm = species == "raevyx" && crate::combat_raevyx::storm_casting(mob);
     let night = world
         .day_time()
-        .is_some_and(|time| (13000..23000).contains(&time.ticks.rem_euclid(24000)));
-    if species == "cindervane" && night {
+        .is_some_and(|time| cindervane_night(time.ticks));
+    if cinder && night {
         p.keep = 100;
     }
     let restricted = (species == "cindervane"
@@ -426,13 +450,19 @@ pub(super) fn goal(
     let wet = world.fluid_id(cell(view.position)).as_deref() != Some("minecraft:empty");
     match phase {
         goal_phase::CAN_START => {
+            if cinder {
+                p.landing_cooldown = cindervane_landing_cooldown(
+                    &mut state.cindervane_weather,
+                    weather.thundering && weather.raining,
+                    weather.raining,
+                );
+            }
             if protecting && free && !view.on_ground && !storm {
                 state.pending = None;
                 return true;
             }
             if !free
                 || restricted
-                || (species == "cindervane" && night && view.on_ground)
                 || wet
                 || protecting
                 || taming::is_tamed(mob)
@@ -444,6 +474,11 @@ pub(super) fn goal(
                 return false;
             }
             let force = danger(world, view.position);
+            // The Java base behaviour permits emergency flight over danger
+            // even when ordinary wild-night takeoff is suppressed.
+            if cinder && night && view.on_ground && !force {
+                return false;
+            }
             // Java's isFlying is an explicit flight state, not !onGround.
             // A newly spawned or falling carrier must settle under native gravity.
             if !view.on_ground && !force {
@@ -558,6 +593,23 @@ pub(super) fn goal(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cindervane_night_and_weather_follow_release() {
+        assert!(!cindervane_night(12999));
+        assert!(cindervane_night(13000));
+        assert!(cindervane_night(22999));
+        assert!(!cindervane_night(23000));
+        assert!(cindervane_night(37000));
+        let mut previous = None;
+        assert_eq!(cindervane_landing_cooldown(&mut previous, false, false), 40);
+        assert_eq!(cindervane_landing_cooldown(&mut previous, false, true), 0);
+        assert_eq!(cindervane_landing_cooldown(&mut previous, false, true), 10);
+        assert_eq!(cindervane_landing_cooldown(&mut previous, true, true), 0);
+        assert_eq!(cindervane_landing_cooldown(&mut previous, true, true), 0);
+        assert_eq!(cindervane_landing_cooldown(&mut previous, false, false), 40);
+        assert_eq!(cindervane_landing_cooldown(&mut previous, false, true), 0);
+    }
 
     #[test]
     fn weather_profile_matches_release() {

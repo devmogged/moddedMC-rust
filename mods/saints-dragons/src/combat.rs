@@ -515,7 +515,14 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
         with_combat(mob, |c| c.abilities = attacks);
         return;
     }
+    let wet = mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0 || air::water(world, position);
+    if wet || target.is_none() {
+        attacks.end_ai_fire();
+    }
     if attacks.busy() {
+        if let Some((_, (at, _))) = target {
+            ai.look_at(mob, [at[0], at[1] + 1.0, at[2]]);
+        }
         attacks.tick_attack(world, mob);
         with_combat(mob, |c| {
             if !attacks.busy() {
@@ -634,6 +641,38 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
     } else {
         ai.stop(mob);
     }
+    let nearby_enemies = mob.body().map_or(1, |body| {
+        let min = std::array::from_fn(|i| body.min[i] - if i == 1 { 4.0 } else { 6.5 });
+        let max = std::array::from_fn(|i| body.max[i] + if i == 1 { 4.0 } else { 6.5 });
+        entities
+            .entities_in(world, min, max, mob.id())
+            .into_iter()
+            .filter(|&id| {
+                entities
+                    .with_entity(world, id, |e| {
+                        abilities::enemy(world, mob, e)
+                            && !abilities::impact_ally(world, mob, e)
+                            && (id == target
+                                || MOBS.get().is_some_and(|m| {
+                                    m.last_hurt_mob(e)
+                                        .is_some_and(|(other, _)| other == mob.id())
+                                        || m.last_hurt_by_mob(e)
+                                            .is_some_and(|(other, _)| other == mob.id())
+                                }))
+                    })
+                    .unwrap_or(false)
+            })
+            .count()
+    });
+    let now = moddedmc_api::tick_count();
+    let fire_started = with_combat(mob, |c| {
+        c.abilities.update_ai_fire(now, gap, visible, wet, false);
+        !wet && c.abilities.ground_fire(now, gap, nearby_enemies)
+    });
+    if fire_started {
+        crate::audio::fire_body_start(world, mob);
+        return;
+    }
     if !visible || committed {
         return;
     }
@@ -648,31 +687,9 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
     if !decide {
         return;
     }
-    let nearby_enemies = mob.body().map_or(1, |body| {
-        let min = std::array::from_fn(|i| body.min[i] - if i == 1 { 4.0 } else { 6.5 });
-        let max = std::array::from_fn(|i| body.max[i] + if i == 1 { 4.0 } else { 6.5 });
-        entities
-            .entities_in(world, min, max, mob.id())
-            .into_iter()
-            .filter(|&id| {
-                entities
-                    .with_entity(world, id, |e| {
-                        abilities::enemy(world, mob, e)
-                            && (id == target
-                                || MOBS.get().is_some_and(|m| {
-                                    m.last_hurt_mob(e)
-                                        .is_some_and(|(other, _)| other == mob.id())
-                                        || m.last_hurt_by_mob(e)
-                                            .is_some_and(|(other, _)| other == mob.id())
-                                }))
-                    })
-                    .unwrap_or(false)
-            })
-            .count()
-    });
     let started = with_combat(mob, |c| {
         c.abilities.choose(
-            moddedmc_api::tick_count(),
+            now,
             target,
             CombatSnapshot {
                 gap,

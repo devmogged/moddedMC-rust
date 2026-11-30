@@ -258,7 +258,7 @@ pub fn fire_body_start(world: World<'_>, dragon: Entity<'_>) {
             "entity.blaze.shoot",
             "saintsdragons:cindervane_fire_body_start",
         ),
-        1.0,
+        1.2,
         1.0,
     );
 }
