@@ -11,6 +11,12 @@
 # Place an enemy and an ally within 17.5 blocks; only the enemy takes the configured blast.
 # The mounted player gains Resistance V, and nearby allies gain Resistance V and Fire Resistance.
 # Verify crash sound, orange splatter/fire and two aligned ground layers on the companion.
+# Repeat Magma Volley against a wall high above the floor: two airborne fire
+# sprites and explosion sound, but no flat ground sprite if the floor is >6 blocks below.
+# On a low impact, verify the separate flat ground sprite and 24-particle emitter.
+# Place a villager, wandering trader, iron golem and pillager in the impact area:
+# only the pillager is eligible for the blast/ignition; village defenders receive
+# the crash ally effects alongside owned/trusted companions.
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 start
 expect-all registered mob saintsdragons:cindervane && registered player action saintsdragons:ability_secondary && registered player action saintsdragons:ability_tertiary

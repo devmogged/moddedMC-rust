@@ -281,8 +281,8 @@ fn imprint_depth(dx: i32, dz: i32) -> Option<i32> {
         .then(|| ((1.0 - distance_sq / (radius * radius)) * radius * 0.6).floor() as i32)
 }
 
-/// Cindervane.carveFireBodyImprint and the crash's final fire placement pass.
-pub(super) fn crash(world: World<'_>, position: [f64; 3]) {
+/// Cindervane.carveFireBodyImprint.
+pub(super) fn crash_imprint(world: World<'_>, position: [f64; 3]) {
     if !griefing(world) {
         return;
     }
@@ -308,6 +308,14 @@ pub(super) fn crash(world: World<'_>, position: [f64; 3]) {
             }
         }
     }
+}
+
+/// Final fire placement runs after the impact effects have sampled the ground.
+pub(super) fn crash_ignite(world: World<'_>, position: [f64; 3]) {
+    if !griefing(world) {
+        return;
+    }
+    let center = cell(position);
     for dx in -3..=3 {
         for dz in -3..=3 {
             if unit_random() <= 0.45 {

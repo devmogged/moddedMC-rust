@@ -1,0 +1,120 @@
+# Two players: hire and command separate recruits, then attempt foreign-owner
+# orders. Cross-owner command attempts must not change the soldier's saved
+# owner. Console bot is a protocol client, not a graphical-client proof.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1036 1036
+wait 2
+cmd difficulty peaceful
+cmd fill 1020 101 1020 1036 108 1036 minecraft:air
+cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
+cmd setblock 1025 101 1025 recruits:recruit_block
+cmd setblock 1030 101 1030 recruits:bowman_block
+botstart alice
+wait 3
+botstart bob
+wait 3
+cmd gamemode survival alice
+cmd gamemode survival bob
+cmd tp alice 1023.5 101 1023.5
+cmd tp bob 1032.5 101 1032.5
+wait 1
+cmd summon minecraft:villager 1026.5 101 1025.5 {NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:none",level:1},Xp:0}
+cmd summon minecraft:villager 1029.5 101 1030.5 {NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:none",level:1},Xp:0}
+wait 1
+cmd execute positioned 1026.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.6,limit=1] Age
+await 3 has the following entity data: 0
+cmd execute positioned 1029.5 101 1030.5 run data get entity @e[type=minecraft:villager,distance=..0.6,limit=1] Age
+await 3 has the following entity data: 0
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+cmd item replace entity bob hotbar.0 with minecraft:emerald 6
+wait 1
+botselect alice
+bot hotbar 0
+bot use 1025 101 1025
+await 15 Recruited a recruits:recruit for 4 emeralds
+wait 1
+bot expect slot 36 minecraft:air 0
+await 10 \[bot\] did: expect slot 36 minecraft:air 0
+botselect bob
+bot hotbar 0
+bot use 1030 101 1030
+await 15 Recruited a recruits:bowman for 6 emeralds
+wait 1
+bot expect slot 36 minecraft:air 0
+await 10 \[bot\] did: expect slot 36 minecraft:air 0
+botselect alice
+# Hold a location-specific order before testing foreign-owner rejection, so
+# the recruit remains within reliable interaction range in the harness.
+bot cmd recruits hold
+await 15 Order hold: updated 1/1
+wait 1
+# Unauthorized Bob click against Alice must be handled without mutating her
+# order or owner; Alice can still dismiss afterward.
+cmd tp bob 1024.5 101 1025.5
+cmd tp alice 1024.5 101 1024.5
+wait 2
+botselect bob
+bot use-entity villager 1026.5 101 1025.5 main
+await 15 This soldier belongs to a different commander
+# Bob cannot equip Alice's recruit; his chestplate stays in his own inventory.
+cmd item replace entity bob hotbar.0 with minecraft:diamond_chestplate
+wait 1
+bot use-entity villager 1026.5 101 1025.5 main
+await 15 This soldier belongs to a different commander
+bot expect slot 36 minecraft:diamond_chestplate 1
+await 10 \[bot\] did: expect slot 36 minecraft:diamond_chestplate 1
+# Owner-scoped vanilla chat commands must operate only on loaded nearby
+# Alice/Bob units respectively, including optional banner group selection.
+botselect alice
+bot cmd recruits status
+await 15 Your 1 loaded recruits
+botselect bob
+bot cmd recruits hold
+await 15 Order hold: updated 1/1
+botselect alice
+bot cmd recruits group white hold
+await 15 Order hold: updated 0/0
+botselect bob
+bot cmd recruits aggressive
+await 15 Order aggressive: updated 1/1
+botselect alice
+bot cmd recruits status
+await 15 Your 1 loaded recruits
+# Alice can equip her own unit. The vanilla armor attribute is persisted with
+# the mob and provides a stock-server-visible check of the saved equipment.
+botselect alice
+cmd item replace entity alice hotbar.0 with minecraft:iron_chestplate
+wait 1
+bot use-entity villager 1026.5 101 1025.5 main
+await 15 Equipped minecraft:iron_chestplate
+wait 1
+bot expect slot 36 minecraft:air 0
+await 10 \[bot\] did: expect slot 36 minecraft:air 0
+cmd execute positioned 1026.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.8,limit=1] attributes
+await 15 has the following entity data: .*\{base: 6d, id: "minecraft:armor"\}
+botselect alice
+bot input sneak
+cmd item replace entity alice hotbar.0 with minecraft:bell
+wait 1
+bot use-entity villager 1026.5 101 1025.5 main
+await 15 Unit dismissed; original villager restored
+bot input none
+bot cmd recruits status
+await 15 Your 0 loaded recruits
+cmd execute positioned 1026.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.0,limit=1] Age
+await 3 has the following entity data: 0
+cmd save-all flush
+await 4 Saved the game
+bot quit
+botselect bob
+bot quit
+stop
+start
+cmd forceload add 1020 1020 1036 1036
+await-cmd 15 has the following entity data: .*\{base: 0d, id: "minecraft:armor"\} && execute positioned 1026.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.0,limit=1] attributes
+cmd execute positioned 1026.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.0,limit=1] Age
+await 3 has the following entity data: 0
+reject (?i)panic|panicked|duplicate.*uuid
+stop

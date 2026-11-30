@@ -27,16 +27,14 @@ expect following block data:
 cmd item replace entity tester hotbar.0 with saintsdragons:draconian_controller
 wait 0.5
 bot use-item main
-wait 0.5
-expect \[bot\] sound: saintsdragons:draconian_nucleus_summon
+# DraconianNucleusBlockEntity.beginEncounter sends the summon sound; bot delivery is asynchronous.
+await 10 \[bot\] sound: saintsdragons:draconian_nucleus_summon$
 cmd data get block 1026 200 1027 wave
 wait 0.5
 expect following block data: 1b$
 cmd tick sprint 280t
-wait 4
-cmd data get block 1026 200 1027 spawned
-wait 0.5
-expect following block data: 6b$
+# tickSpawning starts after 220 ticks and spawns at 10-tick intervals.
+await-cmd 20 1026, 200, 1027 has the following block data: 6b$ && data get block 1026 200 1027 spawned
 bot quit
 stop
 start
@@ -88,8 +86,7 @@ expect following block data: 0b$
 cmd tick sprint 1240t
 wait 20
 bot use-item main
-wait 0.5
-expect \[bot\] sound: saintsdragons:draconian_nucleus_summon
+await 10 \[bot\] sound: saintsdragons:draconian_nucleus_summon$
 cmd tick sprint 280t
 wait 4
 cmd execute positioned 1026 200 1027 run kill @e[type=minecraft:spider,distance=..100]

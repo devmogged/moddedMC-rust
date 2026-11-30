@@ -14,12 +14,16 @@
 #   await-cmd <seconds> <regex> && <query>  retry a read-only console query until acknowledged
 #   reject <regex>           fail if any log line since the previous expect/start matches
 #   stop                     send stop and wait for exit
+#   crash                    terminate the scenario server without a graceful shutdown
 #   botstart <name>          join with moddedmc-bot (its output goes into the log)
 #   botselect <name>         switch the active bot when multiple are connected
 #   measure <seconds>        log server memory and CPU use over a window
 #   bot <step>               send a step to the bot: cmd <command> | use <x> <y> <z> | quit
+#   bot expect <assertion>   require a successful bot acknowledgement, even across log windows
+#   scripts\scenario.ps1 -SelfTest   test acknowledgement accounting without a server or bot
 param(
-    [Parameter(Mandatory)] [string]$Scenario,
+    [Parameter(Mandatory, ParameterSetName='Scenario')] [string]$Scenario,
+    [Parameter(Mandatory, ParameterSetName='SelfTest')] [switch]$SelfTest,
     [string]$RunDir = 'run\scenario',
     [switch]$Fresh,
     [switch]$Keep,
@@ -30,6 +34,38 @@ param(
     [string]$ExeArgs = ''   # e.g. the Fabric oracle: -Exe <java> -ExeArgs '-jar fabric-server-launch.jar nogui'
 )
 $ErrorActionPreference = 'Stop'
+
+# The bot prints "[bot] did: <original command>" only when the command succeeds.
+# Match every dispatched assertion against the whole log, not the movable console-expect cursor.
+# Repeated assertions require distinct acknowledgements; a failed or interrupted assertion has none.
+function Get-UnacknowledgedBotExpects([string[]]$Expected, [string[]]$Lines) {
+    $pending = [Collections.Generic.List[string]]::new()
+    foreach ($command in $Expected) { $pending.Add($command) }
+    $prefix = '[bot] did: '
+    foreach ($line in $Lines) {
+        if ($line.StartsWith($prefix, [StringComparison]::Ordinal)) {
+            [void]$pending.Remove($line.Substring($prefix.Length))
+        }
+    }
+    foreach ($command in $pending) { $command }
+}
+
+if ($SelfTest) {
+    $inventory = 'expect slot 36 minecraft:air 0'
+    $riding = 'expect riding ravager'
+    $lines = @('[bot] error: expected bot slot 36 air 0, got emerald 4',
+        '[bot] expect inventory ok slot 36', "[bot] did: $inventory",
+        '[bot] error: no matching dialog label', 'Saved the game')
+    $missing = @(Get-UnacknowledgedBotExpects @($inventory, $inventory, $riding) $lines)
+    if ($missing.Count -ne 2 -or $missing[0] -cne $inventory -or $missing[1] -cne $riding) {
+        throw 'bot expect self-test: failed, repeated or missing assertion was accepted'
+    }
+    $missing = @(Get-UnacknowledgedBotExpects @($inventory, $riding) ($lines + "[bot] did: $riding"))
+    if ($missing.Count -ne 0) { throw 'bot expect self-test: successful assertions were rejected' }
+    Write-Host 'bot expect self-test passed'
+    exit 0
+}
+
 $root = Split-Path $PSScriptRoot -Parent
 $RunDir = [IO.Path]::GetFullPath((Join-Path $root $RunDir))
 # The run folder is wiped (-Fresh) and removed on success, so it must stay inside run\.
@@ -50,6 +86,7 @@ $script:all = [Collections.Generic.List[string]]::new()
 $script:cursor = 0
 $script:p = $null
 $failures = 0
+$botExpects = [Collections.Generic.List[string]]::new()
 
 function Get-NewLines {
     $line = $null
@@ -165,6 +202,7 @@ try {
                 if ($bots.ContainsKey($arg) -and -not $bots[$arg].HasExited) {
                     throw "bot $arg is already running"
                 }
+                if ($bots.ContainsKey($arg)) { $bots[$arg].WaitForExit() }
                 $psi = [Diagnostics.ProcessStartInfo]::new((Resolve-RepoPath $BotExe), "127.0.0.1:${Port} $arg")
                 $psi.UseShellExecute = $false
                 $psi.RedirectStandardInput = $true
@@ -183,7 +221,10 @@ try {
                 if (-not $bots.ContainsKey($arg)) { throw "unknown bot: $arg" }
                 $script:bot = $bots[$arg]
             }
-            'bot' { $script:bot.StandardInput.WriteLine($arg) }
+            'bot' {
+                $script:bot.StandardInput.WriteLine($arg)
+                if ($arg -cmatch '^expect(?:\s|$)') { $botExpects.Add($arg) }
+            }
             'measure' {
                 $secs = [double]$arg
                 $script:p.Refresh(); $cpu0 = $script:p.TotalProcessorTime
@@ -245,6 +286,19 @@ try {
                 if ($hits) { Write-Host "  FAIL: $($hits[0])" -ForegroundColor Red; $failures++ }
                 else { Write-Host "  ok: none" -ForegroundColor Green }
             }
+            'crash' {
+                if (-not $script:p -or $script:p.HasExited) { throw 'cannot crash a stopped server' }
+                $script:p.Kill()
+                if (-not $script:p.WaitForExit(10000)) { throw 'crashed server did not exit' }
+                foreach ($bot in $bots.Values) {
+                    if (-not $bot.HasExited) { $bot.Kill() }
+                    if (-not $bot.WaitForExit(10000)) { throw 'disconnected bot did not exit' }
+                    $bot.WaitForExit() # drain asynchronous output before dropping the bot
+                }
+                $bots.Clear()
+                $script:bot = $null
+                Get-NewLines | Out-Null
+            }
             'stop' {
                 $script:p.StandardInput.WriteLine('stop')
                 if (-not $script:p.WaitForExit(60000)) { $script:p.Kill(); Write-Host '  FAIL: did not stop' -ForegroundColor Red; $failures++ }
@@ -257,11 +311,20 @@ try {
     }
 } finally {
     foreach ($bot in $bots.Values) {
-        if (-not $bot.HasExited) { $bot.Kill() }
+        if (-not $bot.HasExited) {
+            # Let queued assertions finish and flush before checking the log.
+            try { $bot.StandardInput.Close() } catch { if (-not $bot.HasExited) { throw } }
+            if (-not $bot.WaitForExit(5000)) { $bot.Kill() }
+        }
+        $bot.WaitForExit()
     }
     if ($script:p -and -not $script:p.HasExited) { $script:p.Kill() }
     Get-NewLines | Out-Null
     $script:all | Set-Content -Encoding utf8 (Join-Path $RunDir 'scenario.log')
+}
+foreach ($command in (Get-UnacknowledgedBotExpects $botExpects.ToArray() $script:all.ToArray())) {
+    Write-Host "  FAIL: bot $command (no successful acknowledgement)" -ForegroundColor Red
+    $failures++
 }
 if ($failures) { Write-Host "$failures check(s) failed; log: $RunDir\scenario.log" -ForegroundColor Red; exit 1 }
 if ($Keep) { Write-Host "all checks passed; log: $RunDir\scenario.log" -ForegroundColor Green; exit 0 }

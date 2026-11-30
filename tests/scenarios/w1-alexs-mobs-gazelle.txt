@@ -1,0 +1,38 @@
+# Gazelle release stats and herd-wide speed change following accepted damage.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+await 15 Set tester's game mode to Creative Mode
+cmd gamerule minecraft:spawn_mobs false
+await 15 Game rule spawn_mobs is now set to false
+cmd tp tester 1025.5 105 1025.5
+await 15 \[bot\] teleported to .*1025\.5.*105\.0.*1025\.5
+cmd forceload add 1025 1025
+await 15 Marked chunk
+wait 3
+cmd fill 1009 104 1009 1041 104 1041 minecraft:grass_block
+await 30 Successfully filled|No blocks were filled
+cmd fill 1009 105 1009 1041 110 1041 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd alexsmobs gazelle 1025 105 1027
+await 15 Gazelle spawned:
+cmd alexsmobs gazelle 1027 105 1027
+await 15 Gazelle spawned:
+cmd tag @e[type=minecraft:sheep,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}},sort=nearest,limit=1] add gazelle_hit
+await 15 Added tag 'gazelle_hit'
+cmd tag @e[type=minecraft:sheep,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}},tag=!gazelle_hit,limit=1] add gazelle_herd
+await 15 Added tag 'gazelle_herd'
+cmd attribute @e[tag=gazelle_hit,limit=1] minecraft:max_health base get
+await 15 Max Health for entity Sheep is 8(?:\.0+)?$
+cmd attribute @e[tag=gazelle_herd,limit=1] minecraft:movement_speed base get
+await 15 Speed for entity Sheep is 0\.25(?:0+)?$
+cmd damage @e[tag=gazelle_hit,limit=1] 1 minecraft:mob_attack by tester
+await 15 Applied 1 damage to Sheep
+# The f32 speed is printed as a widened double by /attribute.
+await-cmd 10 Speed for entity Sheep is 0\.(?:4750*|47499999\d*)$ && attribute @e[tag=gazelle_herd,limit=1] minecraft:movement_speed base get
+await-cmd 45 Speed for entity Sheep is 0\.25(?:0+)?$ && attribute @e[tag=gazelle_herd,limit=1] minecraft:movement_speed base get
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

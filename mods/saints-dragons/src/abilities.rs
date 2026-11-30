@@ -161,8 +161,11 @@ pub fn enemy(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
 
 impl Abilities {
     pub fn debug_snapshot(&self, now: u64) -> serde_json::Value {
-        let cooldowns: std::collections::BTreeMap<_, _> = ATTACKS.iter().enumerate()
-            .map(|(i, attack)| (attack.name(), self.cooldown[i].saturating_sub(now))).collect();
+        let cooldowns: std::collections::BTreeMap<_, _> = ATTACKS
+            .iter()
+            .enumerate()
+            .map(|(i, attack)| (attack.name(), self.cooldown[i].saturating_sub(now)))
+            .collect();
         serde_json::json!({
             "ability":self.running.as_ref().map(|a| a.kind.name()),
             "age":self.running.as_ref().map(|a| now.saturating_sub(a.start)),
@@ -746,7 +749,9 @@ fn tick_slash(world: World<'_>, mob: Entity<'_>, action: &mut Running, age: u64)
         action.held = false;
     }
     if (mount..dismount).contains(&age) {
-        if !action.held && let Some(id) = rider_grab_candidate(world, mob) {
+        if !action.held
+            && let Some(id) = rider_grab_candidate(world, mob)
+        {
             action.target = id;
             action.held = true;
         }
@@ -775,7 +780,9 @@ fn tick_slash(world: World<'_>, mob: Entity<'_>, action: &mut Running, age: u64)
             primary,
             configured_damage("slash_grab_hit2", 7.0),
         );
-        if action.held && let Some(entities) = ENTITIES.get() {
+        if action.held
+            && let Some(entities) = ENTITIES.get()
+        {
             entities.with_entity(world, primary, |target| {
                 target.change(&EntityChange {
                     mask: SET_MOTION,
@@ -903,6 +910,24 @@ fn rider_fire_aura(world: World<'_>, mob: Entity<'_>) {
     }
 }
 
+/// DragonEntity.isAlly also protects village defenders from area effects.
+pub(crate) fn impact_ally(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
+    crate::allies::is_ally(world, mob, target) || village_defender(target.type_id())
+}
+
+fn village_defender(kind: &str) -> bool {
+    matches!(kind.trim_start_matches("minecraft:"), "iron_golem" | "villager" | "wandering_trader")
+}
+
+#[test]
+fn village_defenders_are_protected_from_dragon_impacts() {
+    assert!(village_defender("minecraft:iron_golem"));
+    assert!(village_defender("minecraft:villager"));
+    assert!(village_defender("wandering_trader"));
+    assert!(!village_defender("minecraft:pillager"));
+    assert!(!village_defender("minecraft:zombie_villager"));
+}
+
 pub(crate) fn fire_immune(entity: Entity<'_>) -> bool {
     crate::TAGS.get().is_some_and(|tags| {
         tags.contains(
@@ -942,7 +967,7 @@ fn fire_crash(world: World<'_>, mob: Entity<'_>, pos: [f64; 3]) {
                 entities.with_entity(world, id, |target| {
                     if target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
                         && target.flags() & ENTITY_ALIVE != 0
-                        && crate::allies::is_ally(world, mob, target)
+                        && impact_ally(world, mob, target)
                     {
                         effects.add_effect_with_flags(
                             target,
@@ -984,9 +1009,14 @@ fn fire_crash(world: World<'_>, mob: Entity<'_>, pos: [f64; 3]) {
         if let Some(owner) = responsible {
             crate::advancements::award_uuid(world, owner, "tactical_nuke", "tactical_nuke");
         }
+        let passengers = mobs.passengers(mob);
         for id in entities.entities_in(world, add(pos, [-17.5; 3]), add(pos, [17.5; 3]), mob.id()) {
             entities.with_entity(world, id, |target| {
-                if enemy(world, mob, target)
+                if target.id() != mob.id()
+                    && target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
+                    && target.flags() & ENTITY_ALIVE != 0
+                    && !passengers.contains(&id)
+                    && !impact_ally(world, mob, target)
                     && !fire_immune(target)
                     && target
                         .hurt_by(mob.id(), "minecraft:player_explosion", damage)
@@ -1000,7 +1030,7 @@ fn fire_crash(world: World<'_>, mob: Entity<'_>, pos: [f64; 3]) {
     if self_damage > 0.0 {
         mob.hurt_by(mob.id(), "minecraft:player_explosion", self_damage);
     }
-    terrain::crash(world, pos);
+    terrain::crash_imprint(world, pos);
     crate::vfx::cindervane_crash(world, pos, mob.id());
     if let Some(effects) = EFFECTS.get() {
         effects.play_sound(
@@ -1012,6 +1042,7 @@ fn fire_crash(world: World<'_>, mob: Entity<'_>, pos: [f64; 3]) {
             1.0,
         );
     }
+    terrain::crash_ignite(world, pos);
 }
 
 fn melee(world: World<'_>, mob: Entity<'_>, id: i32, damage: f32, reach: f64, repeat: bool) {

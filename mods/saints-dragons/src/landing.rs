@@ -1,10 +1,14 @@
 //! DragonLandingSites and FlightLandingMotion, shared by autonomous and pack flight.
-use crate::flight::{add, cell, length_squared, offset};
+use crate::{
+    MOB_AI, MOBS,
+    flight::{add, cell, length_squared, offset},
+};
 use moddedmc_api::{
     Pos,
     abi::heightmap,
     content::World,
-    entities::{Entity, EntityBody, EntityView},
+    entities::{Entity, EntityBody, EntityChange, EntityView, SET_MOTION},
+    mob_ai::goal_phase,
     tick_count,
 };
 use std::{
@@ -26,6 +30,76 @@ struct Search {
 }
 static SEARCHES: LazyLock<Mutex<HashMap<i32, Search>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+
+pub const RECOVERY: u64 = 644;
+#[derive(Default)]
+struct Recovery {
+    descent_at: u64,
+    until: u64,
+}
+static RECOVERIES: LazyLock<Mutex<HashMap<i32, Recovery>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+pub fn recovery_supported(name: &str) -> bool {
+    matches!(name, "cindervane" | "volitans" | "ignivorus")
+}
+
+fn recovery_duration(mob: Entity<'_>) -> u64 {
+    match MOBS.get().and_then(|m| m.kind(mob)) {
+        Some("saintsdragons:cindervane") => 34,
+        Some("saintsdragons:volitans") => 23,
+        Some("saintsdragons:ignivorus") => {
+            if crate::combat_ignivorus::phase_two(mob) {
+                20
+            } else {
+                18
+            }
+        }
+        _ => 0,
+    }
+}
+
+pub fn recovery(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Some(ai), Some(mobs), Some(v)) = (MOB_AI.get(), MOBS.get(), mob.view()) else {
+        return false;
+    };
+    let now = tick_count();
+    let mut recoveries = RECOVERIES.lock().unwrap_or_else(PoisonError::into_inner);
+    if phase == goal_phase::STOP {
+        recoveries.remove(&mob.id());
+        return false;
+    }
+    let dry = !mob.water_contact().map_or_else(
+        || crate::swim_route::wet(world, v.position),
+        |(water, _, _)| water,
+    );
+    if !v.on_ground || !dry || !mobs.passengers(mob).is_empty() || mob.vehicle().is_some() {
+        return false;
+    }
+    let Some(state) = recoveries.get_mut(&mob.id()) else {
+        return false;
+    };
+    match phase {
+        goal_phase::CAN_START => {
+            if state.until == 0 && now.saturating_sub(state.descent_at) <= 5 {
+                state.until = now + recovery_duration(mob);
+            }
+            state.until > now
+        }
+        goal_phase::CONTINUE => state.until > now,
+        goal_phase::START | goal_phase::TICK => {
+            ai.stop(mob);
+            mobs.set_no_gravity(mob, false);
+            mob.change(&EntityChange {
+                mask: SET_MOTION,
+                motion: [0.0, v.motion[1].min(0.0), 0.0],
+                ..Default::default()
+            });
+            false
+        }
+        _ => false,
+    }
+}
 
 pub fn forget(id: i32) {
     SEARCHES
@@ -84,6 +158,7 @@ fn valid(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn site(
     world: World<'_>,
     mob: Entity<'_>,
@@ -233,6 +308,20 @@ pub fn motion(
     };
     let delta = offset(point, v.position);
     if (-TOUCHDOWN_HEIGHT..=0.1).contains(&delta[1]) && delta[0].hypot(delta[2]) <= 1.0 {
+        if !v.on_ground && recovery_duration(mob) > 0 {
+            let now = tick_count();
+            let mut recoveries = RECOVERIES.lock().unwrap_or_else(PoisonError::into_inner);
+            if now.is_multiple_of(100) {
+                recoveries.retain(|_, r| now.saturating_sub(r.descent_at) <= 100);
+            }
+            recoveries.insert(
+                mob.id(),
+                Recovery {
+                    descent_at: now,
+                    until: 0,
+                },
+            );
+        }
         mob.reset_fall_distance();
         let velocity = touchdown_velocity(v.motion, delta, speed);
         // Check the descent to the support plane, allowing the final contact with

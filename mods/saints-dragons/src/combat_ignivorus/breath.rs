@@ -4,7 +4,7 @@ use crate::{ENTITIES, MOB_AI, MOBS, abilities, combat_raevyx::learning};
 use moddedmc_api::{
     abi::{CollisionBox, Pos},
     content::World,
-    entities::Entity,
+    entities::{ENTITY_ALIVE, Entity},
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -236,6 +236,11 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     else {
         return;
     };
+    // Java clears traveling fire when its emitter dies; an interrupted but
+    // living emitter still has independent sections in flight.
+    if mob.flags() & ENTITY_ALIVE == 0 {
+        return;
+    }
     if stream.last_tick != Some(now) {
         stream.last_tick = Some(now);
         stream.next_hits.retain(|_, until| *until > now);

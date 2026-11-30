@@ -46,6 +46,7 @@ const REPATH_TICKS: i32 = 5;
 
 #[derive(Default)]
 struct Combat {
+    seen: u64,
     /// The last `getLastHurtByMobTimestamp` acted on.
     last_hurt: Option<i32>,
     decision: i32,
@@ -59,12 +60,24 @@ struct Combat {
     air: cinder_air::Course,
 }
 
-// shortcut: per-mob entries stay until the server stops, like ai.rs's.
 static COMBAT: Mutex<Option<HashMap<i32, Combat>>> = Mutex::new(None);
 
 fn with_combat<T>(mob: Entity<'_>, f: impl FnOnce(&mut Combat) -> T) -> T {
     let mut all = COMBAT.lock().unwrap_or_else(PoisonError::into_inner);
-    f(all.get_or_insert_default().entry(mob.id()).or_default())
+    let combat = all.get_or_insert_default().entry(mob.id()).or_default();
+    combat.seen = moddedmc_api::tick_count();
+    f(combat)
+}
+
+pub fn sweep(now: u64) {
+    if now.is_multiple_of(crate::ai::SWEEP_INTERVAL)
+        && let Some(all) = COMBAT
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_mut()
+    {
+        all.retain(|_, combat| now.saturating_sub(combat.seen) < crate::ai::STATE_LEASE);
+    }
 }
 
 pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -> bool {
@@ -90,8 +103,11 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
     if kind == Some("saintsdragons:raevyx") && crate::combat_raevyx::immune(mob, damage_type) {
         return false;
     }
-    if kind == Some("saintsdragons:ignivorus") && crate::combat_ignivorus::immune(mob, damage_type) {
-        if IMMUNE.contains(&damage_type) && let Some(mobs) = MOBS.get() {
+    if kind == Some("saintsdragons:ignivorus") && crate::combat_ignivorus::immune(mob, damage_type)
+    {
+        if IMMUNE.contains(&damage_type)
+            && let Some(mobs) = MOBS.get()
+        {
             mobs.set_on_fire(mob, 0);
         }
         return false;
@@ -245,9 +261,13 @@ fn species_hit_loot(world: World<'_>, mob: Entity<'_>, kind: &str, damage_type: 
         "saintsdragons:ignivorus" if causing >= 0 => {
             "saintsdragons:gameplay/dragon_drops/ignivorus_hit"
         }
-        "saintsdragons:volitans" if
-            entities.with_entity(world, causing, |e| e.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)) == Some(true)
-            || entities.with_entity(world, direct, |e| e.is_projectile() == Some(true)) == Some(true) => {
+        "saintsdragons:volitans"
+            if entities.with_entity(world, causing, |e| {
+                e.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
+            }) == Some(true)
+                || entities.with_entity(world, direct, |e| e.is_projectile() == Some(true))
+                    == Some(true) =>
+        {
             "saintsdragons:gameplay/dragon_drops/volitans_hit"
         }
         _ => return,
@@ -255,7 +275,9 @@ fn species_hit_loot(world: World<'_>, mob: Entity<'_>, kind: &str, damage_type: 
     let now = moddedmc_api::tick_count();
     let key = (world.id(), mob.id());
     {
-        let mut guard = HIT_LOOT_COOLDOWN.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut guard = HIT_LOOT_COOLDOWN
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let cooldowns = guard.get_or_insert_with(HashMap::new);
         cooldowns.retain(|_, until| *until > now);
         if cooldowns.contains_key(&key) {
@@ -263,8 +285,11 @@ fn species_hit_loot(world: World<'_>, mob: Entity<'_>, kind: &str, damage_type: 
         }
     }
     if mob.drop_damage_loot(table, damage_type) == Some(true) {
-        HIT_LOOT_COOLDOWN.lock().unwrap_or_else(PoisonError::into_inner)
-            .get_or_insert_with(HashMap::new).insert(key, now.saturating_add(30));
+        HIT_LOOT_COOLDOWN
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_or_insert_with(HashMap::new)
+            .insert(key, now.saturating_add(30));
     }
 }
 
@@ -292,15 +317,28 @@ fn is_fall_damage(damage_type: &str) -> bool {
 }
 
 fn damage_tag(damage_type: &str, tag: &str) -> bool {
-    crate::TAGS.get().is_some_and(|tags| tags.contains("minecraft:damage_type", tag, damage_type))
+    crate::TAGS
+        .get()
+        .is_some_and(|tags| tags.contains("minecraft:damage_type", tag, damage_type))
         || (tag == "minecraft:bypasses_invulnerability"
-            && matches!(damage_type, "minecraft:out_of_world" | "minecraft:generic_kill"))
+            && matches!(
+                damage_type,
+                "minecraft:out_of_world" | "minecraft:generic_kill"
+            ))
 }
 
 fn is_dragon(kind: &str) -> bool {
-    matches!(kind, "saintsdragons:cindervane" | "saintsdragons:atroxiia" |
-        "saintsdragons:ignivorus" | "saintsdragons:raevyx" | "saintsdragons:volitans" |
-        "saintsdragons:stegonaut" | "saintsdragons:varasuchus" | "saintsdragons:nulljaw")
+    matches!(
+        kind,
+        "saintsdragons:cindervane"
+            | "saintsdragons:atroxiia"
+            | "saintsdragons:ignivorus"
+            | "saintsdragons:raevyx"
+            | "saintsdragons:volitans"
+            | "saintsdragons:stegonaut"
+            | "saintsdragons:varasuchus"
+            | "saintsdragons:nulljaw"
+    )
 }
 
 fn current_rider_damage(world: World<'_>, mob: Entity<'_>) -> bool {
@@ -318,14 +356,16 @@ fn current_rider_damage(world: World<'_>, mob: Entity<'_>) -> bool {
         id >= 0
             && (passengers.first() == Some(&id)
                 || entities.with_entity(world, id, |e| {
-                    e.view().is_some_and(|v| v.kind & moddedmc_api::entities::ENTITY_PLAYER != 0)
+                    e.view()
+                        .is_some_and(|v| v.kind & moddedmc_api::entities::ENTITY_PLAYER != 0)
                         && e.vehicle() == Some(mob.id())
                 }) == Some(true))
     };
     rider(causing)
-        || (direct >= 0 && entities.with_entity(world, direct, |e| {
-            e.is_projectile() == Some(true) && e.projectile_owner().is_some_and(rider)
-        }) == Some(true))
+        || (direct >= 0
+            && entities.with_entity(world, direct, |e| {
+                e.is_projectile() == Some(true) && e.projectile_owner().is_some_and(rider)
+            }) == Some(true))
 }
 
 /// Nulljaw.hurt, Volitans.hurt and Stegonaut.isWildStegonautDamageAllowed.
@@ -818,7 +858,9 @@ pub fn active_attack(mob: Entity<'_>) -> Option<Attack> {
 
 pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
     let all = COMBAT.lock().unwrap_or_else(PoisonError::into_inner);
-    let Some(c) = all.as_ref().and_then(|all| all.get(&mob.id())) else { return serde_json::Value::Null };
+    let Some(c) = all.as_ref().and_then(|all| all.get(&mob.id())) else {
+        return serde_json::Value::Null;
+    };
     let mut value = c.abilities.debug_snapshot(moddedmc_api::tick_count());
     value["decision"] = serde_json::json!(c.decision);
     value["repath"] = serde_json::json!(c.repath);
@@ -851,6 +893,38 @@ fn wrap(degrees: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sweep_releases_stale_combat_and_retains_active_state() {
+        *COMBAT.lock().unwrap() = Some(HashMap::from([
+            (
+                1,
+                Combat {
+                    seen: 200,
+                    ..Combat::default()
+                },
+            ),
+            (
+                2,
+                Combat {
+                    seen: 599,
+                    decision: 6,
+                    ..Combat::default()
+                },
+            ),
+        ]));
+        sweep(599);
+        assert_eq!(COMBAT.lock().unwrap().as_ref().unwrap().len(), 2);
+        sweep(600);
+        {
+            let all = COMBAT.lock().unwrap();
+            let all = all.as_ref().unwrap();
+            assert!(!all.contains_key(&1));
+            assert_eq!(all[&2].decision, 6);
+        }
+        sweep(1000);
+        assert!(COMBAT.lock().unwrap().as_ref().unwrap().is_empty());
+    }
 
     #[test]
     fn facing_and_wrap() {

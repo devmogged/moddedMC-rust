@@ -517,7 +517,9 @@ static PLANNER: LazyLock<Mutex<Planner>> = LazyLock::new(|| Mutex::new(Planner::
 
 pub fn debug_snapshot(id: i32) -> serde_json::Value {
     let planner = PLANNER.lock().unwrap_or_else(PoisonError::into_inner);
-    let Some(request) = planner.requests.get(&id) else { return serde_json::Value::Null };
+    let Some(request) = planner.requests.get(&id) else {
+        return serde_json::Value::Null;
+    };
     serde_json::json!({
         "mode": if request.swim { "swim" } else { "flight" },
         "target": request.target,

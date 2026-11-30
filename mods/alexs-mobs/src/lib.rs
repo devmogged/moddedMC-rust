@@ -1,0 +1,374 @@
+//! Alex's Mobs 1.22.9: savanna and desert species.
+mod desert;
+use moddedmc_api::{
+    Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
+    commands::{self, Argument, Node},
+    content::{self, World, WorldExtension},
+    entities::{self, EntitiesExtension, Entity},
+    items::{self, Item},
+    mob_ai::{self, Goal, MobAiExtension, goal_control, goal_phase},
+    mobs::{self, Mob, MobsExtension, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
+};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+const GAZELLE: &str = "alexsmobs:gazelle";
+const PANIC: u64 = 1;
+const RUNNING: u64 = 2;
+const WALK: f64 = 0.25;
+const RUN: f64 = 0.475_f32 as f64;
+static RANDOM: AtomicU64 = AtomicU64::new(0x92ed_72da_d3bf_6941);
+
+fn random(bound: u64) -> u64 {
+    let mut old = RANDOM.load(Ordering::Relaxed);
+    loop {
+        let mut next = old;
+        next ^= next << 13;
+        next ^= next >> 7;
+        next ^= next << 17;
+        match RANDOM.compare_exchange_weak(old, next, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(_) => return next % bound,
+            Err(value) => old = value,
+        }
+    }
+}
+
+// The released hurt override chooses 100..249 ticks and tells the nearby herd.
+#[derive(Clone, Copy)]
+struct PanicState {
+    until: i64,
+    attacker: i32,
+    attacker_uuid: [u8; 16],
+}
+
+impl PanicState {
+    fn encode(self) -> [u8; 28] {
+        let mut bytes = [0; 28];
+        bytes[..8].copy_from_slice(&self.until.to_le_bytes());
+        bytes[8..12].copy_from_slice(&self.attacker.to_le_bytes());
+        bytes[12..].copy_from_slice(&self.attacker_uuid);
+        bytes
+    }
+
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        (bytes.len() == 28).then_some(Self {
+            until: i64::from_le_bytes(bytes.get(..8)?.try_into().ok()?),
+            attacker: i32::from_le_bytes(bytes.get(8..12)?.try_into().ok()?),
+            attacker_uuid: bytes.get(12..28)?.try_into().ok()?,
+        })
+    }
+}
+
+fn panic_state(world: World<'_>, mob: Entity<'_>) -> Option<PanicState> {
+    let state = PanicState::decode(&mobs::require().ok()?.state(mob)?)?;
+    (world.game_time()? < state.until).then_some(state)
+}
+
+fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
+    let (Ok(mobs), Ok(ai), Ok(entities), Ok(health), Some(view), Some(now)) = (
+        mobs::require(),
+        mob_ai::require(),
+        entities::require(),
+        mobs::require_health(),
+        mob.view(),
+        world.game_time(),
+    ) else {
+        return;
+    };
+    let attacker = ai
+        .damage_source()
+        .map(|(id, _)| id)
+        .or_else(|| ai.last_hurt_by(mob).map(|(id, _)| id))
+        .unwrap_or(-1);
+    let state = PanicState {
+        until: now + 100 + random(150) as i64,
+        attacker,
+        attacker_uuid: entities
+            .with_entity(world, attacker, |e| mobs.uuid(e))
+            .flatten()
+            .unwrap_or_default(),
+    };
+    let mark = |animal: Entity<'_>| {
+        if mobs.kind(animal) == Some(GAZELLE) {
+            mobs.set_state(animal, &state.encode());
+            health.set_attribute(animal, "minecraft:movement_speed", RUN);
+        }
+    };
+    mark(mob);
+    let [x, y, z] = view.position;
+    for id in entities.entities_matching(
+        world,
+        [x - 15., y - 7.5, z - 15.],
+        [x + 15., y + 7.5, z + 15.],
+        mob.id(),
+        0,
+    ) {
+        entities.with_entity(world, id, mark);
+    }
+}
+
+fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if matches!(key, desert::COMBAT | desert::FEATHERS) {
+        return desert::goal(phase, key, world, mob);
+    }
+    let (Ok(ai), Ok(entities), Ok(health)) = (
+        mob_ai::require(),
+        entities::require(),
+        mobs::require_health(),
+    ) else {
+        return false;
+    };
+    if key == RUNNING {
+        if phase == goal_phase::TICK
+            && let Ok(mobs) = mobs::require()
+            && let Some(state) = mobs.state(mob).and_then(|bytes| PanicState::decode(&bytes))
+            && world.game_time().is_some_and(|now| now >= state.until)
+        {
+            health.set_attribute(mob, "minecraft:movement_speed", WALK);
+            mobs.set_state(mob, &[]);
+        }
+        return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
+    }
+    if phase == goal_phase::STOP {
+        ai.stop(mob);
+        return false;
+    }
+    let Some(state) = panic_state(world, mob) else {
+        return false;
+    };
+    let threat = entities
+        .with_entity(world, state.attacker, |e| {
+            (e.flags() & entities::ENTITY_ALIVE != 0
+                && mobs::require().ok().and_then(|m| m.uuid(e)) == Some(state.attacker_uuid))
+            .then(|| e.view().map(|v| v.position))
+            .flatten()
+        })
+        .flatten();
+    match phase {
+        goal_phase::CAN_START => threat.is_some(),
+        goal_phase::CONTINUE => ai.navigating(mob) && threat.is_some(),
+        goal_phase::START => {
+            let (Some(threat), Some(view)) = (threat, mob.view()) else {
+                return false;
+            };
+            let [x, y, z] = view.position;
+            let dx = x - threat[0];
+            let dz = z - threat[2];
+            let angle = if dx.hypot(dz) > 0.001 {
+                dz.atan2(dx)
+            } else {
+                random(628) as f64 / 100.
+            };
+            // shortcut: host exposes paths to positions, not LandRandomPos scoring;
+            // sample the away hemisphere within Java's 16 horizontal/7 vertical limits.
+            for attempt in 0..10 {
+                let a = angle + (random(201) as f64 - 100.) * std::f64::consts::PI / 200.;
+                let distance = 5. + random(12) as f64;
+                let at = [
+                    x + distance * a.cos(),
+                    if attempt < 3 {
+                        y
+                    } else {
+                        y + random(15) as f64 - 7.
+                    },
+                    z + distance * a.sin(),
+                ];
+                if ai.walk_to(mob, at, 1.1) {
+                    break;
+                }
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
+fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
+    if matches!(check.kind, desert::ROADRUNNER | desert::RATTLESNAKE) {
+        return desert::spawn_rule(world, check);
+    }
+    // Animal.checkAnimalSpawnRules is supplied by the sheep carrier. Gazelle's
+    // default config roll is zero, so it adds no random rejection.
+    true
+}
+
+struct AlexsMobs;
+
+impl Mod for AlexsMobs {
+    fn start(&self) -> Result<(), InterfaceUnavailable> {
+        items::require()?;
+        let content = content::require()?;
+        content.require_extension(WorldExtension::GameTime)?;
+        let mobs = mobs::require()?;
+        mobs.require_extension(MobsExtension::NaturalSpawns)?;
+        mobs.require_extension(MobsExtension::Taming)?;
+        mobs::require_health()?.require_attributes()?;
+        let ai = mob_ai::require()?;
+        ai.require_extension(MobAiExtension::Combat)?;
+        ai.require_extension(MobAiExtension::DamageSource)?;
+        let entities = entities::require()?;
+        entities.require_extension(EntitiesExtension::Carriers)?;
+        entities.require_extension(EntitiesExtension::DamageAccepted)?;
+        commands::require()?;
+        desert::require()?;
+        Ok(())
+    }
+
+    fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        let missing = |_| RegistrationError::InvalidDefinition;
+        items::require().map_err(missing)?.add_item(
+            reg,
+            &Item {
+                id: "alexsmobs:gazelle_horn",
+                display_name: "Gazelle Horn",
+                carrier: "minecraft:netherite_ingot",
+                model: "minecraft:item/nautilus_shell",
+            },
+        )?;
+        let mobs = mobs::require().map_err(missing)?;
+        // shortcut: sheep gives the stock client a passive quadruped carrier and
+        // native float/idle behavior. Exact geometry, temptation and breeding need
+        // the custom animal interaction/visual slice.
+        mobs.add_mob(
+            reg,
+            &Mob {
+                id: GAZELLE,
+                carrier: "minecraft:sheep",
+                attributes: &[
+                    ("minecraft:max_health", 8.),
+                    ("minecraft:attack_damage", 2.),
+                    ("minecraft:movement_speed", WALK),
+                    ("minecraft:follow_range", 32.),
+                ],
+            },
+        )?;
+        for biome in [
+            "#minecraft:is_savanna",
+            "terralith:arid_highlands",
+            "terralith:brushland",
+            "terralith:fractured_savanna",
+            "terralith:savanna_badlands",
+            "terralith:savanna_slopes",
+            "terralith:shrubland",
+            "terralith:red_oasis",
+        ] {
+            mobs.add_spawn(
+                reg,
+                &Spawn {
+                    kind: GAZELLE,
+                    biomes: biome,
+                    category: SpawnCategory::Creature,
+                    weight: 40,
+                    min_count: 7,
+                    max_count: 7,
+                    location: SpawnLocation::OnGround,
+                    carrier_rules: true,
+                },
+                spawn_rule,
+            )?;
+        }
+        let ai = mob_ai::require().map_err(missing)?;
+        ai.on_goal(goal)?;
+        desert::register(reg)?;
+        ai.add_goal(
+            reg,
+            &Goal {
+                kind: GAZELLE,
+                key: PANIC,
+                priority: 1,
+                controls: goal_control::MOVE,
+            },
+        )?;
+        ai.add_goal(
+            reg,
+            &Goal {
+                kind: GAZELLE,
+                key: RUNNING,
+                priority: 0,
+                controls: 0,
+            },
+        )?;
+        entities::require()
+            .map_err(missing)?
+            .on_damage_accepted(reg, GAZELLE, hurt)?;
+        let mut nodes = Vec::new();
+        for (index, species) in ["gazelle", "roadrunner", "rattlesnake"]
+            .into_iter()
+            .enumerate()
+        {
+            let base = nodes.len() as u32;
+            nodes.push(Node {
+                parent: None,
+                name: species,
+                argument: Argument::Literal,
+                tag: None,
+            });
+            for (i, name) in ["x", "y", "z"].into_iter().enumerate() {
+                nodes.push(Node {
+                    parent: Some(base + i as u32),
+                    name,
+                    argument: Argument::Integer {
+                        min: -30_000_000,
+                        max: 30_000_000,
+                    },
+                    tag: (i == 2).then_some(index as u64 + 1),
+                });
+            }
+        }
+        commands::require().map_err(missing)?.add(
+            reg,
+            "alexsmobs",
+            "Spawn native Alex's Mobs animals",
+            2,
+            &nodes,
+        )?;
+        Ok(())
+    }
+
+    fn command(&self, tag: u64, cmd: Command<'_>) -> i32 {
+        let (kind, name) = match tag {
+            1 => (GAZELLE, "Gazelle"),
+            2 => (desert::ROADRUNNER, "Roadrunner"),
+            3 => (desert::RATTLESNAKE, "Rattlesnake"),
+            _ => return 0,
+        };
+        let (Ok(commands), Ok(content), Ok(mobs)) =
+            (commands::require(), content::require(), mobs::require())
+        else {
+            return 0;
+        };
+        let (Some(x), Some(y), Some(z), Some(world)) = (
+            commands.integer(&cmd, "x"),
+            commands.integer(&cmd, "y"),
+            commands.integer(&cmd, "z"),
+            content.command_world(&cmd),
+        ) else {
+            return 0;
+        };
+        if let Some(id) = mobs.spawn(world, kind, [x as f64 + 0.5, y as f64, z as f64 + 0.5]) {
+            cmd.reply(&format!("{name} spawned: {id}"));
+            1
+        } else {
+            0
+        }
+    }
+}
+
+moddedmc_api::export_mod!(AlexsMobs);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn panic_state_round_trip_and_reject_truncated_data() {
+        let state = PanicState {
+            until: 249,
+            attacker: 123,
+            attacker_uuid: [5; 16],
+        };
+        let bytes = state.encode();
+        let decoded = PanicState::decode(&bytes).unwrap();
+        assert_eq!((decoded.until, decoded.attacker), (249, 123));
+        assert_eq!(decoded.attacker_uuid, [5; 16]);
+        assert!(PanicState::decode(&bytes[..11]).is_none());
+    }
+}

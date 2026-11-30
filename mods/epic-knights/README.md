@@ -1,0 +1,47 @@
+# Epic Knights 10.18
+
+Rust port of the 26.3 release, using registry identifiers and numeric gameplay
+facts from the upstream 26.3 branch at
+`3fa61e22ee6b962861b34cdcf443239d01f9f5e6`. Registry identifiers remain
+`magistuarmory:...`; the native mod crate is `epic-knights`.
+
+## Local resources
+
+Epic Knights is All Rights Reserved. No upstream code, textures, or original
+JSON files are committed. Before packing for local use, prepare the supported
+recipes, loot tables and tags from the exact NeoForge 26.3 10.18 jar:
+
+```powershell
+python mods/epic-knights/prepare-resources.py "X:\T3 Projects\mcmod-rust\cache\epic-knights-10.18\epic-knights-26.3-neoforge-10.18.jar"
+```
+
+The script validates SHA-1, selects only supported JSON formats, rejects
+unregistered item references, and adds vanilla equivalents for common material
+tags. Output is ignored by Git. Pack only for authorized local use. The
+coordinator owns packaging and live scenario execution.
+
+## Coverage and limitations
+
+- Registered weapon and shield variants for all eleven material tiers, special
+  melee weapons, armor pieces, bows, crossbows, horse armor, and crafting
+  materials. Melee damage, attack speed, reach, durability, repair tags and
+  enchantability follow source defaults. Armor uses per-slot source defense,
+  toughness, knockback resistance and durability.
+- Vanilla carriers provide the baseline shield/armor/weapon behavior and
+  visuals. Heavy shields refresh Slowness I in a player's held slots according
+  to the source weight threshold. Custom shield damage overflow, sword blocking, dynamic two-handed
+  penalties, armor piercing, silver undead damage, flame laceration, halberd
+  dismount, lance charge and ranged draw/velocity behavior require additional
+  generic combat and held-stack APIs. They are not represented as completed.
+- Imported standard shaped, blasting and smithing transform recipes are available
+  as local datapack resources. Tag ingredients use the object format accepted by
+  Pumpkin's dynamic recipe loader. Dye and custom heraldry/decoration serializers
+  remain omitted pending support; no custom blocks are added.
+- Eight source loot tables are available by their own namespaced IDs. Vanilla
+  chest injection needs a weighted pool API supporting mutually exclusive
+  entries and variable rolls; the existing independent-chance append interface
+  cannot express these pools faithfully.
+
+Live verification is delegated to the coordinator via
+`tests/scenarios/w1-epic-knights.txt` and
+`tests/scenarios/w1-epic-knights-smithing.txt`.

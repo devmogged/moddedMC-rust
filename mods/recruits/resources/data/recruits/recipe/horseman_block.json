@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "BEB",
+    "EFE",
+    " B "
+  ],
+  "key": {
+    "B": "minecraft:emerald_block",
+    "E": "minecraft:emerald",
+    "F": "minecraft:fletching_table"
+  },
+  "result": {
+    "id": "recruits:horseman_block"
+  }
+}

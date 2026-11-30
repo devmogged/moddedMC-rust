@@ -36,6 +36,7 @@ struct Course {
     exit: Option<(u64, u8, Point)>,
     started: u64,
     roam: Option<Point>,
+    breach: Option<(Point, u64)>,
 }
 static COURSES: LazyLock<Mutex<HashMap<i32, Course>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -195,13 +196,12 @@ fn steer(
     speed: f64,
     turn: f64,
 ) {
-    let Some(body) = mob.body() else { return };
     if let Some(ai) = MOB_AI.get() {
         ai.stop(mob);
     }
-    let mut origin = v.position;
-    origin[1] += (body.max[1] - body.min[1]) * 0.18;
-    let delta = offset(target, origin);
+    // The planner sweeps the body from its feet anchor. Steering from a
+    // raised origin instead aims into the floor on low, level routes.
+    let delta = offset(target, v.position);
     let horizontal = delta[0].hypot(delta[2]);
     let target_yaw = delta[2].atan2(delta[0]).to_degrees() - 90.0;
     let yaw_delta = (target_yaw - f64::from(v.yaw) + 180.0).rem_euclid(360.0) - 180.0;
@@ -289,7 +289,9 @@ fn shore_exit(
 ) -> bool {
     let now = tick_count();
     let (start, mut stable, land) = c.exit.unwrap_or((now, 0, land));
-    let dry = !wet(world, v.position);
+    let dry = !mob
+        .water_contact()
+        .map_or_else(|| wet(world, v.position), |(water, _, _)| water);
     stable = if dry && v.on_ground {
         stable.saturating_add(1)
     } else {
@@ -364,7 +366,10 @@ fn chase_inner(
     let mut c = take(mob);
     let handled = if let Some((_, _, land)) = c.exit {
         shore_exit(world, mob, v, &mut c, land)
-    } else if !wet(world, v.position) {
+    } else if !mob
+        .water_contact()
+        .map_or_else(|| wet(world, v.position), |(water, _, _)| water)
+    {
         entry.is_some_and(|(id, visible)| c.entry.tick(world, mob, v, id, visible, tick_count()))
     } else {
         c.entry = Default::default();
@@ -414,6 +419,17 @@ fn owner_position(world: World<'_>, mob: Entity<'_>) -> Option<Point> {
         .flatten()
 }
 
+/// Non-aquatic adult flyers prioritize a fitted vertical escape from water.
+fn breach_target(world: World<'_>, mob: Entity<'_>, v: EntityView) -> Option<Point> {
+    let surface = crate::combat::air::surface_height(world, v.position)?;
+    let dry = [v.position[0], surface + 0.75, v.position[2]];
+    let body = mob.body()?;
+    let lift = (dry[1] - v.position[1] + 3.0).max(3.0);
+    (crate::flight_route::box_clear(world, mob, body, v.position, offset(dry, v.position))
+        && crate::flight_route::motion_clear(world, mob, body, v.position, [0.0, lift, 0.0]))
+    .then_some(dry)
+}
+
 pub fn escape_supported(name: &str) -> bool {
     matches!(
         name,
@@ -433,7 +449,13 @@ fn escape_roam_target(world: World<'_>, mob: Entity<'_>, position: Point) -> Opt
         for dy in (-8..=32).rev() {
             let target = [x, position[1].floor() + f64::from(dy) + 0.5, z];
             if wet(world, target)
-                && crate::flight_route::box_clear(world, mob, body, position, offset(target, position))
+                && crate::flight_route::box_clear(
+                    world,
+                    mob,
+                    body,
+                    position,
+                    offset(target, position),
+                )
             {
                 return Some(target);
             }
@@ -452,7 +474,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     else {
         return false;
     };
-    let water = mob.water_contact().map_or_else(|| wet(world, v.position), |(water, _, _)| water);
+    let water = mob
+        .water_contact()
+        .map_or_else(|| wet(world, v.position), |(water, _, _)| water);
     let eligible = mobs.passengers(mob).is_empty()
         && crate::taming::order_name(mob) != "stay"
         && !crate::flight::active(mob.id());
@@ -482,7 +506,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                         .lock()
                         .unwrap_or_else(PoisonError::into_inner)
                         .get(&mob.id())
-                        .is_some_and(|c| c.exit.is_some()))
+                        .is_some_and(|c| c.exit.is_some() || c.breach.is_some()))
         }
         goal_phase::START => {
             forget(mob.id());
@@ -494,13 +518,65 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         goal_phase::TICK => {
-            if key == ESCAPE && water {
+            let mut c = take(mob);
+            let can_breach = key == ESCAPE
+                && matches!(name, "cindervane" | "raevyx" | "ignivorus")
+                && !crate::eggs::is_juvenile(mob);
+            if can_breach && c.exit.is_none() {
+                if let Some((dry, until)) = c.breach {
+                    let lift = dry[1] + 3.0 - v.position[1];
+                    if lift <= 0.0 || tick_count() >= until {
+                        c.breach = None;
+                        if !water && !fighting {
+                            crate::flight::released(mob);
+                        }
+                        put(mob, c);
+                        return false;
+                    }
+                    let motion = [0.0, 0.28_f64.min(lift), 0.0];
+                    if mob.body().is_some_and(|body| {
+                        crate::flight_route::motion_clear(world, mob, body, v.position, motion)
+                    }) {
+                        ai.stop(mob);
+                        mob.reset_fall_distance();
+                        mob.change(&EntityChange {
+                            mask: SET_MOTION,
+                            motion,
+                            ..Default::default()
+                        });
+                        put(mob, c);
+                        return false;
+                    }
+                    c.breach = None;
+                } else if water && let Some(dry) = breach_target(world, mob, v) {
+                    if mob.body().is_some_and(|b| b.max[1] >= dry[1] - 1.25) {
+                        let lift = (dry[1] - v.position[1] + 3.0).max(3.0);
+                        c.breach = Some((dry, tick_count() + (lift / 0.28).ceil() as u64 + 10));
+                        crate::flight_route::forget(mob.id());
+                        ai.stop(mob);
+                        mob.change(&EntityChange {
+                            mask: SET_MOTION,
+                            motion: [0.0, 0.28, 0.0],
+                            ..Default::default()
+                        });
+                    } else {
+                        let target = add(dry, [0.0, -1.5, 0.0]);
+                        swim(world, mob, v, &mut c, target, 0.12, 8.0);
+                        let max_air = if name == "raevyx" { 3600 } else { 300 };
+                        if let Some(air) = mob.air_supply().filter(|&air| air < max_air) {
+                            mob.set_air_supply(air.saturating_add(20).min(max_air));
+                        }
+                    }
+                    put(mob, c);
+                    return false;
+                }
+            }
+            if key == ESCAPE && water && c.exit.is_none() {
                 let max_air = if name == "raevyx" { 3600 } else { 300 };
                 if let Some(air) = mob.air_supply().filter(|&air| air < max_air) {
                     mob.set_air_supply(air.saturating_add(20).min(max_air));
                 }
             }
-            let mut c = take(mob);
             if let Some((_, _, land)) = c.exit {
                 shore_exit(world, mob, v, &mut c, land);
             } else if key == ESCAPE {
@@ -521,8 +597,10 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     }
                 } else {
                     let now = tick_count();
-                    if c.started == 0 || now.saturating_sub(c.started) > 60
-                        || c.roam.is_some_and(|p| length_squared(offset(p, v.position)) < 16.0)
+                    if c.started == 0
+                        || now.saturating_sub(c.started) > 60
+                        || c.roam
+                            .is_some_and(|p| length_squared(offset(p, v.position)) < 16.0)
                     {
                         c.started = now;
                         c.roam = escape_roam_target(world, mob, v.position);

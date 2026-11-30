@@ -24,7 +24,7 @@ abstract class DownloadQueueMixin {
     private Path moddedmc$download(Path directory, URL url, Map<String, String> headers, HashFunction hashFunction,
             HashCode hash, int maxSize, Proxy proxy, HttpUtil.DownloadProgressListener listener) {
         try {
-            Path local = hash == null ? null : Companion.materialize(url, hash.toString(), proxy);
+            Path local = hash == null ? null : Companion.materialize(directory, url, hash.toString(), proxy);
             if (local != null) return local;
         } catch (IOException error) {
             throw new UncheckedIOException("Could not assemble moddedMC assets", error);

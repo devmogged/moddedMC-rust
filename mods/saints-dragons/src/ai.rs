@@ -3,7 +3,7 @@
 //! their own goals.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     sync::{
         Mutex, PoisonError,
         atomic::{AtomicU64, Ordering},
@@ -39,13 +39,18 @@ struct Look {
     yaw: f32,
 }
 
-// shortcut: per-mob entries stay until the server stops; drop them on death once mods hear
-// about it (step 3).
 static LOOKS: Mutex<Option<HashMap<i32, Look>>> = Mutex::new(None);
-static WANDER_TARGETS: Mutex<Option<HashMap<i32, [f64; 3]>>> = Mutex::new(None);
-/// Mobs whose goals have run since the server started; `/cindervane find` reports it.
-static SEEN: Mutex<Option<HashSet<i32>>> = Mutex::new(None);
+struct WanderTarget {
+    position: [f64; 3],
+    started: u64,
+}
+static WANDER_TARGETS: Mutex<Option<HashMap<i32, WanderTarget>>> = Mutex::new(None);
+/// Last goal callback, in server ticks (shared across dimensions).
+static SEEN: Mutex<Option<HashMap<i32, u64>>> = Mutex::new(None);
 static SEED: AtomicU64 = AtomicU64::new(0x9E37_79B9_7F4A_7C15);
+
+pub(crate) const STATE_LEASE: u64 = 400;
+pub(crate) const SWEEP_INTERVAL: u64 = 200;
 
 pub const HANDLER: GoalHandler = goal;
 
@@ -53,7 +58,31 @@ pub fn seen(id: i32) -> bool {
     SEEN.lock()
         .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
-        .is_some_and(|seen| seen.contains(&id))
+        .is_some_and(|seen| seen.contains_key(&id))
+}
+
+// Hold the cache lock before reading SEEN, so a goal that resumes while a sweep
+// runs can record its heartbeat before touching the cache.
+fn retain_seen<T>(cache: &Mutex<Option<HashMap<i32, T>>>) {
+    if let Some(cache) = cache
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_mut()
+    {
+        let seen = SEEN.lock().unwrap_or_else(PoisonError::into_inner);
+        cache.retain(|id, _| seen.as_ref().is_some_and(|seen| seen.contains_key(id)));
+    }
+}
+
+pub fn sweep(now: u64) {
+    if !now.is_multiple_of(SWEEP_INTERVAL) {
+        return;
+    }
+    if let Some(seen) = SEEN.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
+        seen.retain(|_, last| now.saturating_sub(*last) < STATE_LEASE);
+    }
+    retain_seen(&LOOKS);
+    retain_seen(&WANDER_TARGETS);
 }
 
 /// A random number below `bound` (xorshift; the dragon's own `RandomSource` in Java).
@@ -73,7 +102,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     SEEN.lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get_or_insert_default()
-        .insert(mob.id());
+        .insert(mob.id(), moddedmc_api::tick_count());
     if phase == goal_phase::START && matches!(key, AMBIENT | crate::roster::AMBIENT) {
         crate::roster::finalize_spawn(world, mob);
     }
@@ -86,6 +115,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 | crate::roost::GOAL
                 | crate::taming::RIDE_OR_SIT
                 | crate::stun::GOAL
+                | crate::senses::RESCUE
         )
         && crate::roost::sleep_clip(mob.id()).is_some()
     {
@@ -112,6 +142,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::combat_nulljaw::TARGETING => crate::combat_nulljaw::targeting(phase, world, mob),
         crate::combat_nulljaw::COMBAT => crate::combat_nulljaw::combat(phase, world, mob),
         crate::nulljaw_pack::GOAL => crate::nulljaw_pack::goal(phase, world, mob),
+        crate::nulljaw_pack::WANDER => crate::nulljaw_pack::wander(phase, world, mob),
+        crate::nulljaw_pack::TEMPT => crate::nulljaw_pack::tempt(phase, world, mob),
+        crate::landing::RECOVERY => crate::landing::recovery(phase, world, mob),
         crate::taming::RIDE_OR_SIT => crate::taming::ride_or_sit(phase, world, mob),
         crate::taming::FOLLOW => crate::taming::follow(phase, world, mob),
         crate::flight::GOAL => crate::flight::goal(phase, world, mob),
@@ -198,12 +231,16 @@ fn idle_look(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(view), Some(eye_height)) = (mob.view(), mob.eye_height()) else {
         return false;
     };
-    let dragon = kind.and_then(|k| k.strip_prefix("saintsdragons:"))
+    let dragon = kind
+        .and_then(|k| k.strip_prefix("saintsdragons:"))
         .is_some_and(|name| wander_profile(name).is_some() || name == "nulljaw");
     if ai.target(mob).is_some()
-        || (dragon && (crate::taming::order_name(mob) == "stay"
-            || crate::MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty())
-            || crate::senses::has_attention(mob.id())))
+        || (dragon
+            && (crate::taming::order_name(mob) == "stay"
+                || crate::MOBS
+                    .get()
+                    .is_some_and(|m| !m.passengers(mob).is_empty())
+                || crate::senses::has_attention(mob.id())))
     {
         return false;
     }
@@ -228,13 +265,18 @@ fn idle_look(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             .filter_map(|id| {
                 entities.with_entity(world, id, |e| {
                     let v = e.view()?;
-                    (v.kind & ENTITY_PLAYER != 0 && near(v.position)
+                    (v.kind & ENTITY_PLAYER != 0
+                        && near(v.position)
                         && (!dragon || crate::senses::visible(world, mob, e)))
-                        .then_some((id, v.position))
+                    .then_some((id, v.position))
                 })?
             })
             .min_by(|(_, a), (_, b)| {
-                let d = |p: &[f64; 3]| (0..3).map(|i| (p[i] - view.position[i]).powi(2)).sum::<f64>();
+                let d = |p: &[f64; 3]| {
+                    (0..3)
+                        .map(|i| (p[i] - view.position[i]).powi(2))
+                        .sum::<f64>()
+                };
                 d(a).total_cmp(&d(b))
             })
             .map(|(id, _)| id);
@@ -244,8 +286,11 @@ fn idle_look(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let player = look.player.and_then(|id| {
         entities.with_entity(world, id, |e| {
             let v = e.view()?;
-            (near(v.position) && (!dragon || crate::senses::visible(world, mob, e)))
-                .then_some([v.position[0], v.position[1] + e.eye_height().unwrap_or(1.62), v.position[2]])
+            (near(v.position) && (!dragon || crate::senses::visible(world, mob, e))).then_some([
+                v.position[0],
+                v.position[1] + e.eye_height().unwrap_or(1.62),
+                v.position[2],
+            ])
         })?
     });
     let at = player.unwrap_or_else(|| {
@@ -278,21 +323,25 @@ fn wander_profile(name: &str) -> Option<(f64, u64, usize)> {
 fn ground_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(ai) = MOB_AI.get() else { return false };
     let kind = crate::MOBS.get().and_then(|m| m.kind(mob));
-    let name = kind.and_then(|k| k.strip_prefix("saintsdragons:")).unwrap_or("");
+    let name = kind
+        .and_then(|k| k.strip_prefix("saintsdragons:"))
+        .unwrap_or("");
     let profile = wander_profile(name);
     let (speed, interval, attempts) = profile.unwrap_or((WANDER_SPEED, WANDER_INTERVAL, 1));
-    if profile.is_some() && matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
-        if ai.target(mob).is_some()
+    if profile.is_some()
+        && matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
+        && (ai.target(mob).is_some()
             || crate::taming::order_name(mob) != "wander"
             || mob.vehicle().is_some()
-            || crate::MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty())
+            || crate::MOBS
+                .get()
+                .is_some_and(|m| !m.passengers(mob).is_empty())
             || crate::breed::in_love(mob)
             || crate::flight::active(mob.id())
             || mob.water_contact().is_some_and(|(water, _, _)| water)
-            || crate::roost::suspends_wandering(world, mob)
-        {
-            return false;
-        }
+            || crate::roost::suspends_wandering(world, mob))
+    {
+        return false;
     }
     let mut targets = WANDER_TARGETS
         .lock()
@@ -308,7 +357,9 @@ fn ground_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let Some(body) = mob.body() else { return false };
             // DefaultRandomPos tries ten offsets per call. Reject unloaded, unsupported or
             // colliding destinations before giving them to the native navigator.
-            for _ in 0..attempts * 10 {
+            for _ in 0..attempts {
+                let mut best: Option<([f64; 3], u8)> = None;
+                for _ in 0..10 {
                 let mut target = [
                     (view.position[0] + offset(WANDER_HORIZONTAL)).floor() + 0.5,
                     (view.position[1] + offset(WANDER_VERTICAL)).floor(),
@@ -322,24 +373,54 @@ fn ground_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     target[1] += 1.0;
                 }
                 let pos = crate::flight::cell(target);
-                let below = moddedmc_api::Pos { y: pos.y - 1, ..pos };
+                let below = moddedmc_api::Pos {
+                    y: pos.y - 1,
+                    ..pos
+                };
                 if world.face_sturdy(below, 1)
                     && world.fluid_id(pos).as_deref() == Some("minecraft:empty")
                     && crate::roost::allows_wander_target(world, mob, target)
-                    && crate::flight_route::box_clear(world, mob, body, view.position,
-                        crate::flight::offset(target, view.position))
+                    && crate::flight_route::box_clear(
+                        world,
+                        mob,
+                        body,
+                        view.position,
+                        crate::flight::offset(target, view.position),
+                    )
                 {
-                    targets.insert(mob.id(), target);
+                    // TamableAnimal inherits Animal's grass/brightness preference.
+                    let mut state = [0];
+                    let grass = world.read(&[below], &mut state)
+                        && crate::CONTENT.get().and_then(|c| c.describe_state(state[0]))
+                            .is_some_and(|name| name == "minecraft:grass_block" || name.starts_with("minecraft:grass_block["));
+                    let score = if grass { 255 } else { world.raw_brightness(pos, 0).unwrap_or(0) };
+                    if best.is_none_or(|(_, old)| score > old) {
+                        best = Some((target, score));
+                    }
+                }
+                }
+                if let Some((target, _)) = best
+                    && crate::roost::allows_wander_target(world, mob, target)
+                {
+                    targets.insert(mob.id(), WanderTarget { position: target, started: 0 });
                     return true;
                 }
             }
             false
         }
-        goal_phase::CONTINUE => ai.navigating(mob)
-            && mob.navigation_state().is_none_or(|state| !state.stuck),
+        goal_phase::CONTINUE => targets.get(&mob.id()).is_some_and(|target| {
+            // The host accepts a navigation request before the path is computed.
+            moddedmc_api::tick_count().saturating_sub(target.started) < 5
+                || (ai.navigating(mob) && mob.navigation_state().is_none_or(|state| {
+                    !state.stuck && state.path_found && state.can_reach && !state.done
+                }))
+        }),
         goal_phase::START => {
-            if let Some(target) = targets.get(&mob.id()) {
-                ai.walk_to(mob, *target, speed);
+            if let Some(target) = targets.get_mut(&mob.id()) {
+                target.started = moddedmc_api::tick_count();
+                if !ai.walk_to(mob, target.position, speed) {
+                    targets.remove(&mob.id());
+                }
             }
             false
         }
@@ -351,5 +432,51 @@ fn ground_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sweep_releases_departed_mob_state_but_keeps_recent_goals() {
+        const DEPARTED: i32 = 1;
+        const ACTIVE: i32 = 2;
+        *SEEN.lock().unwrap() = Some(HashMap::from([(DEPARTED, 200), (ACTIVE, 599)]));
+        *LOOKS.lock().unwrap() = Some(HashMap::from([
+            (DEPARTED, Look::default()),
+            (ACTIVE, Look::default()),
+        ]));
+        *WANDER_TARGETS.lock().unwrap() =
+            Some(HashMap::from([(DEPARTED, WanderTarget { position: [1.0; 3], started: 200 }), (ACTIVE, WanderTarget { position: [2.0; 3], started: 599 })]));
+
+        sweep(599);
+        assert!(seen(DEPARTED));
+        sweep(600);
+        assert!(!seen(DEPARTED));
+        assert!(seen(ACTIVE));
+        assert_eq!(LOOKS.lock().unwrap().as_ref().unwrap().len(), 1);
+        assert!(
+            LOOKS
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .contains_key(&ACTIVE)
+        );
+        assert_eq!(WANDER_TARGETS.lock().unwrap().as_ref().unwrap().len(), 1);
+        assert!(
+            WANDER_TARGETS
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .contains_key(&ACTIVE)
+        );
+        sweep(1000);
+        assert!(!seen(ACTIVE));
+        assert!(LOOKS.lock().unwrap().as_ref().unwrap().is_empty());
+        assert!(WANDER_TARGETS.lock().unwrap().as_ref().unwrap().is_empty());
     }
 }

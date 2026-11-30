@@ -13,13 +13,11 @@ cmd fill 1013 99 1013 1037 99 1037 minecraft:stone
 await 30 Successfully filled|No blocks were filled
 cmd fill 1013 100 1013 1037 110 1037 minecraft:air
 await 30 Successfully filled|No blocks were filled
-# Offline UUID for tester; Pumpkin does not implement data modify set from.
-cmd summon minecraft:wolf 1025.5 100 1030.5 {NoAI:1b,Tags:["pet_probe"],Owner:[I;-1682285485,-1605083636,-2145891436,1632881141]}
+# StegonautBuffAbility.isEligibleForPortableAura requires the pet's actual owner.
+# OfflinePlayer:tester = dd823a0c-b94a-369f-acd6-ddd287e3180e (vanilla MD5 v3).
+cmd summon minecraft:wolf 1025.5 100 1030.5 {NoAI:1b,Tags:["pet_probe"],Owner:[I;-578668020,-1186318689,-1395204654,-2015160306]}
 cmd item replace entity tester inventory.17 with saintsdragons:stegonaut_binder[minecraft:custom_data={IsBound:1b,BoundDragonUUID:[I;1,2,3,4]}]
-wait 2
-cmd data get entity @e[tag=pet_probe,limit=1] active_effects
-wait 0.5
-expect Wolf has the following entity data: (?=.*minecraft:resistance)(?=.*minecraft:absorption)
+await-cmd 10 Wolf has the following entity data: (?=.*minecraft:resistance)(?=.*minecraft:absorption) && data get entity @e[tag=pet_probe,limit=1] active_effects
 cmd item replace entity tester inventory.17 with minecraft:air
 cmd saintsdragons spawn stegonaut 1025 100 1025
 wait 1

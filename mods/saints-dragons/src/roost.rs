@@ -92,6 +92,26 @@ fn preferred_time(name: &str, night: bool) -> bool {
     }
 }
 
+// DragonSleepComponent.handleTamedDragonSleep clears reentry suppression
+// while the owner is in bed. Other safety and species checks still apply.
+fn sleep_suppressed(all: &mut HashMap<i32, u64>, id: i32, now: u64, owner_bed: bool) -> bool {
+    if owner_bed {
+        all.remove(&id);
+        false
+    } else {
+        all.get(&id).is_some_and(|until| now < *until)
+    }
+}
+
+fn species_sleep_blocked(mob: Entity<'_>, name: &str) -> bool {
+    match name {
+        "cindervane" => crate::combat::fire_active(mob) || crate::combat::active_attack(mob).is_some(),
+        "varasuchus" => crate::combat_varasuchus::sleep_blocked(mob),
+        "volitans" => crate::combat_volitans::sleep_blocked(mob),
+        _ => false,
+    }
+}
+
 fn health_ratio(mob: Entity<'_>) -> f32 {
     MOBS.get().and_then(|m| m.health(mob)).map_or(
         1.0,
@@ -193,6 +213,7 @@ pub fn depth_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         && !crate::breed::in_love(mob)
         && sleep_clip(mob.id()).is_none()
         && !flight::active(mob.id())
+        && !species_sleep_blocked(mob, "volitans")
         && ai.target(mob).is_none()
         && !crate::hunt::active(mob.id())
         && !suppressed(mob.id(), now)
@@ -344,6 +365,12 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             })
         })
         == Some(true);
+    let owner_bed = tamed && is_night && owner_asleep;
+    let reentry_blocked = SUPPRESSED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_mut()
+        .is_some_and(|all| sleep_suppressed(all, mob.id(), now, owner_bed));
     let Some((wet, _, lava)) = mob.water_contact() else {
         return;
     };
@@ -355,7 +382,8 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     let can_sleep = ai.target(mob).is_none()
         && !recent_combat
         && !crate::hunt::active(mob.id())
-        && !suppressed(mob.id(), now)
+        && !reentry_blocked
+        && !species_sleep_blocked(mob, name)
         && mobs.passengers(mob).is_empty()
         && mob.vehicle().is_none()
         && (current.is_some() || !flight::active(mob.id()))
@@ -366,9 +394,9 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         && (current.is_some()
             || view.on_ground
             || (name == "volitans" && wet)
-            || (tamed && owner_asleep && taming::order_name(mob) == "stay"));
+            || (owner_bed && taming::order_name(mob) == "stay"));
     let wants_sleep = if tamed {
-        is_night && owner_asleep
+        owner_bed
     } else {
         pressure.ready(preferred, hunger, health)
     };
@@ -609,9 +637,13 @@ pub(crate) fn allows_wander_target(world: World<'_>, mob: Entity<'_>, target: [f
     if world.dimension_id() != Some("minecraft:overworld") || taming::is_tamed(mob) {
         return true;
     }
-    let Some((roost, profile)) = mob.data(DATA)
+    let Some((roost, profile)) = mob
+        .data(DATA)
         .and_then(|nbt| fastnbt::from_bytes::<Roost>(&nbt).ok())
-        .zip(Profile::for_mob(mob)) else { return true };
+        .zip(Profile::for_mob(mob))
+    else {
+        return true;
+    };
     let radius = if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:ignivorus") {
         56.0
     } else {
@@ -653,14 +685,14 @@ pub fn wake(mob: Entity<'_>, immediate: bool, suppression: u64) {
         if let Some(all) = lock.as_mut() {
             if immediate {
                 all.remove(&mob.id());
-                if let Some(mut pressure) = Pressure::read(mob) {
-                    pressure.command_snapshot = None;
-                    if let Ok(nbt) = fastnbt::to_bytes(&pressure) {
-                        mob.set_data(PRESSURE_DATA, &nbt);
-                    }
-                }
             } else if let Some(state) = all.get_mut(&mob.id()) {
                 state.waking.get_or_insert(now);
+            }
+        }
+        if immediate && let Some(mut pressure) = Pressure::read(mob) {
+            pressure.command_snapshot = None;
+            if let Ok(nbt) = fastnbt::to_bytes(&pressure) {
+                mob.set_data(PRESSURE_DATA, &nbt);
             }
         }
     }
@@ -818,6 +850,8 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(state) = active.get_mut(&id) else {
         return false;
     };
+    let ability = MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:varasuchus")
+        && species_sleep_blocked(mob, "varasuchus");
     match phase {
         goal_phase::CONTINUE => {
             let target = ai.target(mob).is_some();
@@ -825,7 +859,8 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             // lava, rather than the fluid at the center of the dragon's feet.
             let unsafe_fluid = mob.water_contact().is_none_or(|(wet, _, lava)| wet || lava);
             let rested = Pressure::read(mob).is_some_and(|p| p.value <= RESTED_PRESSURE);
-            if state.clip(now).is_some() && (target || unsafe_fluid || !is_night || rested) {
+            if state.clip(now).is_some() && (target || ability || unsafe_fluid || !is_night || rested)
+            {
                 state.wake(now, unsafe_fluid && !target);
                 if target || unsafe_fluid {
                     let mut all = SUPPRESSED.lock().unwrap_or_else(PoisonError::into_inner);
@@ -878,6 +913,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     let settled = *state.settled_since.get_or_insert(now);
                     if now.saturating_sub(settled) >= SETTLE_TICKS
                         && !crate::hunt::active(id)
+                        && !ability
                         && Pressure::read(mob).is_some_and(|p| {
                             p.ready(is_night, crate::hunger::level(mob), health_ratio(mob))
                         })
@@ -942,9 +978,13 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let remaining =
                 flight::length_squared(flight::offset(view.position, destination)).sqrt();
             if let Some((started, initial)) = state.ground_attempt {
-                if !ai.navigating(mob) && now.saturating_sub(started) >= 5 {
+                let failed = mob.navigation_state().is_some_and(|nav| {
+                    nav.stuck || (nav.path_found && !nav.can_reach)
+                });
+                if (failed || !ai.navigating(mob)) && now.saturating_sub(started) >= 5 {
                     state.ground_attempt = None;
-                    if initial - remaining < 2.0 {
+                    if failed || initial - remaining < 2.0 {
+                        ai.stop(mob);
                         state.water_entry = Some(crate::combat_volitans::water::Entry::roost());
                         return false;
                     }
@@ -1037,5 +1077,15 @@ mod tests {
         let bytes = fastnbt::to_bytes(&p).unwrap();
         let saved: Pressure = fastnbt::from_bytes(&bytes).unwrap();
         assert_eq!(saved.value, p.value);
+    }
+
+    #[test]
+    fn owner_bed_overrides_reentry_suppression_only() {
+        let mut all = HashMap::from([(1, 100), (2, 100)]);
+        assert!(sleep_suppressed(&mut all, 1, 50, false));
+        assert!(!sleep_suppressed(&mut all, 1, 50, true));
+        assert!(!sleep_suppressed(&mut all, 1, 51, false));
+        assert!(sleep_suppressed(&mut all, 2, 51, false));
+        assert!(!sleep_suppressed(&mut all, 2, 100, false));
     }
 }

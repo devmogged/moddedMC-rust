@@ -274,11 +274,17 @@ cmd execute in minecraft:the_nether run fill 512 111 512 519 117 519 minecraft:a
 await 30 Successfully filled|No blocks were filled
 cmd execute in minecraft:the_nether run tp tester 515.5 111 515.5
 await 15 \[bot\] teleported to Vector3 \{ x: 515\.5, y: 111\.0, z: 515\.5
+# Dimension changes can leave the client loading for up to 60 ticks. The
+# plushie also has a 40-tick use cooldown; await actual server ticks.
+cmd tick sprint 65t
+await 60 \[bot\] chat:(?=.*\[Server:)(?=.*commands\.tick\.sprint\.report)
 bot use-item main
 await-cmd 10 Test passed && execute in minecraft:the_nether if entity @e[tag=ivy_probe,x=515.5,y=111,z=515.5,distance=..3]
 await-cmd 10 Test passed$ && execute in minecraft:overworld unless entity @e[tag=ivy_probe,distance=0..]
 cmd execute in minecraft:overworld run tp tester 1035.5 224 1035.5
 await 15 \[bot\] teleported to Vector3 \{ x: 1035\.5, y: 224\.0, z: 1035\.5
+cmd tick sprint 65t
+await 60 \[bot\] chat:(?=.*\[Server:)(?=.*commands\.tick\.sprint\.report)
 bot use-item main
 await-cmd 10 Test passed && execute in minecraft:overworld if entity @e[tag=ivy_probe,x=1035.5,y=224,z=1035.5,distance=..3]
 await-cmd 10 Test passed$ && execute in minecraft:the_nether unless entity @e[tag=ivy_probe,distance=0..]

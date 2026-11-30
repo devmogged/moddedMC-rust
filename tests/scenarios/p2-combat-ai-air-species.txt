@@ -14,51 +14,60 @@ await 30 Successfully filled|No blocks were filled
 cmd time set midnight
 cmd saintsdragons spawn cindervane 1025 100 1025
 await 30 saintsdragons:cindervane: spawned
-cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},x=1025,y=100,z=1025,distance=..3,sort=nearest,limit=1] add air_probe
-cmd summon minecraft:iron_golem 1025.5 125 1045.5 {NoAI:1b,NoGravity:1b,Health:100.0f,Tags:["air_target"]}
-cmd damage @e[tag=air_probe,limit=1] 1 minecraft:mob_attack by @e[tag=air_target,limit=1]
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},x=1025,y=100,z=1025,distance=..3,sort=nearest,limit=1] add air_probe_cindervane
+await 10 Added tag
+cmd summon minecraft:iron_golem 1025.5 125 1045.5 {NoAI:1b,NoGravity:1b,Health:100.0f,Tags:["air_target_cindervane"]}
+await 10 Summoned new Iron Golem
+cmd damage @e[tag=air_probe_cindervane,limit=1] 1 minecraft:mob_attack by @e[tag=air_target_cindervane,limit=1]
+await 10 Applied 1 damage to Ravager
 wait 5
-cmd data get entity @e[tag=air_probe,limit=1] NoGravity
+cmd data get entity @e[tag=air_probe_cindervane,limit=1] NoGravity
 await 10 ^Ravager has the following entity data: 1b$
-cmd data get entity @e[tag=air_probe,limit=1] Pos
+cmd data get entity @e[tag=air_probe_cindervane,limit=1] Pos
 await 10 ^Ravager has the following entity data: \[
 # Observe pursuit and attack passes before removing the target.
-cmd kill @e[tag=air_target]
+cmd kill @e[tag=air_target_cindervane]
 wait 3
-await-cmd 10 ^Test passed && execute if entity @e[tag=air_probe,limit=1] unless entity @e[tag=air_probe,nbt={NoGravity:1b},limit=1]
-cmd kill @e[tag=air_probe]
+await-cmd 10 ^Test passed && execute if entity @e[tag=air_probe_cindervane,limit=1] unless entity @e[tag=air_probe_cindervane,nbt={NoGravity:1b},limit=1]
+cmd kill @e[tag=air_probe_cindervane]
 wait 1
 cmd saintsdragons spawn raevyx 1025 100 1025
 await 30 saintsdragons:raevyx: spawned
-cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},x=1025,y=100,z=1025,distance=..3,sort=nearest,limit=1] add air_probe
-cmd summon minecraft:iron_golem 1025.5 125 1045.5 {NoAI:1b,NoGravity:1b,Health:100.0f,Tags:["air_target"]}
-cmd damage @e[tag=air_probe,limit=1] 1 minecraft:mob_attack by @e[tag=air_target,limit=1]
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},x=1025,y=100,z=1025,distance=..3,sort=nearest,limit=1] add air_probe_raevyx
+await 10 Added tag
+cmd summon minecraft:iron_golem 1025.5 125 1045.5 {NoAI:1b,NoGravity:1b,Health:100.0f,Tags:["air_target_raevyx"]}
+await 10 Summoned new Iron Golem
+cmd damage @e[tag=air_probe_raevyx,limit=1] 1 minecraft:mob_attack by @e[tag=air_target_raevyx,limit=1]
+await 10 Applied 1 damage to Ravager
 wait 5
-cmd data get entity @e[tag=air_probe,limit=1] NoGravity
+cmd data get entity @e[tag=air_probe_raevyx,limit=1] NoGravity
 await 10 ^Ravager has the following entity data: 1b$
-cmd data get entity @e[tag=air_probe,limit=1] Pos
+cmd data get entity @e[tag=air_probe_raevyx,limit=1] Pos
 await 10 ^Ravager has the following entity data: \[
 # Observe pursuit and attack passes before removing the target.
-cmd kill @e[tag=air_target]
+cmd kill @e[tag=air_target_raevyx]
 wait 3
-await-cmd 10 ^Test passed && execute if entity @e[tag=air_probe,limit=1] unless entity @e[tag=air_probe,nbt={NoGravity:1b},limit=1]
-cmd kill @e[tag=air_probe]
+await-cmd 10 ^Test passed && execute if entity @e[tag=air_probe_raevyx,limit=1] unless entity @e[tag=air_probe_raevyx,nbt={NoGravity:1b},limit=1]
+cmd kill @e[tag=air_probe_raevyx]
 wait 1
 cmd saintsdragons spawn volitans 1025 100 1025
 await 30 saintsdragons:volitans: spawned
-cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},x=1025,y=100,z=1025,distance=..3,sort=nearest,limit=1] add air_probe
-cmd summon minecraft:iron_golem 1025.5 125 1045.5 {NoAI:1b,NoGravity:1b,Health:100.0f,Tags:["air_target"]}
-cmd damage @e[tag=air_probe,limit=1] 1 minecraft:mob_attack by @e[tag=air_target,limit=1]
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},x=1025,y=100,z=1025,distance=..3,sort=nearest,limit=1] add air_probe_volitans
+await 10 Added tag
+cmd summon minecraft:iron_golem 1025.5 125 1045.5 {NoAI:1b,NoGravity:1b,Health:100.0f,Tags:["air_target_volitans"]}
+await 10 Summoned new Iron Golem
+cmd damage @e[tag=air_probe_volitans,limit=1] 1 minecraft:mob_attack by @e[tag=air_target_volitans,limit=1]
+await 10 Applied 1 damage to Ravager
 wait 5
-cmd data get entity @e[tag=air_probe,limit=1] NoGravity
+cmd data get entity @e[tag=air_probe_volitans,limit=1] NoGravity
 await 10 ^Ravager has the following entity data: 1b$
-cmd data get entity @e[tag=air_probe,limit=1] Pos
+cmd data get entity @e[tag=air_probe_volitans,limit=1] Pos
 await 10 ^Ravager has the following entity data: \[
 # Observe pursuit and attack passes before removing the target.
-cmd kill @e[tag=air_target]
+cmd kill @e[tag=air_target_volitans]
 wait 3
-await-cmd 10 ^Test passed && execute if entity @e[tag=air_probe,limit=1] unless entity @e[tag=air_probe,nbt={NoGravity:1b},limit=1]
-cmd kill @e[tag=air_probe]
+await-cmd 10 ^Test passed && execute if entity @e[tag=air_probe_volitans,limit=1] unless entity @e[tag=air_probe_volitans,nbt={NoGravity:1b},limit=1]
+cmd kill @e[tag=air_probe_volitans]
 wait 1
 reject (?i)panic|panicked
 bot quit

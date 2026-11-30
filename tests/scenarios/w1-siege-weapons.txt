@@ -1,0 +1,48 @@
+# Stock-client survival placement, consumption and persisted actor.
+mods target\mods\siege-weapons.mmc
+start
+expect registered content block siegeweapons:siege_table_block
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+await 15 Set tester's game mode to Creative Mode
+cmd tp tester 1025.5 302 1027.5 180 40
+await 15 \[bot\] teleported to .*1025\.5.*302\.0.*1027\.5
+# All four chunks touched by the arena must be loaded before /fill.
+cmd forceload add 1020 1020
+await 15 Marked chunk \[63, 63\]
+cmd forceload add 1020 1030
+await 15 Marked chunk \[63, 64\]
+cmd forceload add 1030 1020
+await 15 Marked chunk \[64, 63\]
+cmd forceload add 1030 1030
+await 15 Marked chunk \[64, 64\]
+await-cmd 30 ^Test passed$ && execute if block 1020 300 1020 minecraft:air if block 1020 300 1030 minecraft:air if block 1030 300 1020 minecraft:air if block 1030 300 1030 minecraft:air
+cmd fill 1020 299 1020 1030 299 1030 minecraft:stone
+await 30 Successfully filled
+cmd fill 1020 300 1020 1030 306 1030 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd tp tester 1025.5 300 1027.5 180 40
+await 15 \[bot\] teleported to .*1025\.5.*300\.0.*1027\.5
+cmd gamemode survival tester
+await 15 Set tester's game mode to Survival Mode
+cmd item replace entity tester weapon.mainhand with siegeweapons:catapult_item 2
+await 15 Replaced a slot on tester with \[Catapult\]
+wait 1
+bot use 1025 299 1025 up
+await-cmd 15 Found 1 matching item && clear tester siegeweapons:catapult_item 0
+bot expect entity minecraft:interaction near 1025.5 300 1025.5 within 0.5 count 1
+await 15 \[bot\] expect entity ok
+bot quit
+stop
+start
+cmd forceload add 1024 1024
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 1025.5 300 1027.5
+await 15 \[bot\] teleported to .*1025\.5.*300\.0.*1027\.5
+wait 3
+bot expect entity minecraft:interaction near 1025.5 300 1025.5 within 0.5 count 1
+await 15 \[bot\] expect entity ok
+bot quit
+stop

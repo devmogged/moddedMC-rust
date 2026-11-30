@@ -68,7 +68,10 @@ cmd item replace entity tester hotbar.0 with saintsdragons:nulljaw_binder
 wait 0.5
 bot use-entity spider 1025.5 100 1025.5 main
 wait 0.5
-expect Bound Nulljaw in the binder
+expect This creature cannot be bound right now
+cmd execute if entity @e[tag=nulljaw_probe,limit=1]
+wait 0.5
+expect Test passed
 bot quit
 stop
 start
@@ -76,7 +79,7 @@ botstart tester
 wait 4
 bot use-item off
 wait 0.5
-expect \[bot\] dialog: (?=.*Nulljaw)(?=.*In binder)(?=.*hunger 80%)
+expect \[bot\] dialog: (?=.*Nulljaw)(?=.*Hatchling)(?=.*hunger 80%)
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

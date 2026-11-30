@@ -1,0 +1,37 @@
+# Siege Weapons native port status
+
+## Pinned upstream and license
+
+- Minecraft 1.20.1 Forge release: Siege Weapons `0.2.5`.
+- Modrinth version ID: `wtETPu9o`.
+- Pinned artifact: `siegeweapons-1.20.1-0.2.5.jar`.
+- SHA-512: `e2b782b39e5209d831ea5074348120ac0ebe31b94e583fcd97e26030d2fb2c234ac8a1ad2c313c7d0738b80a3908da4ad7c21ce3214fa3da941082e19fdc111d`.
+- License: All Rights Reserved. The port is independently authored; no upstream Java, textures, models, sounds, language files or other resources are shipped.
+
+The local BUJA copy is 0.2.3 and is not treated as the parity reference. The exact 0.2.5 artifact was hash-verified in the ignored cache. The values below are behavioral observations used to author this implementation.
+
+## Implemented in this crate
+
+- Persistent, server-owned catapult and ballista actors, placement and single-rider operation.
+- Rider-driven forward/reverse movement with collision-aware native entity movement; sneak plus forward/reverse adjusts catapult range.
+- Catapult draw/load/fire state machine, adjustable 0–100 launch range, and ballista's 100-tick draw cycle.
+- Cobblestone, 12-stone cluster, fire-pot, explosive-pot and ballista-bolt ammunition.
+- Projectile movement with 0.99 drag, 0.06 downward acceleration per tick for catapult ammunition, swept block-shape and entity AABB collision ordered by first intersection, owner exclusion, damage decay on piercing and bounded lifetime. Ballista bolts use arrow gravity and water drag, speed-scaled critical damage, and persistent embedded state with pickup and dislodging.
+- Source-derived default health and ammunition values: catapult 600, ballista 200; cobble 65 direct damage / 2.5 explosion power; cluster 25 damage per stone / 12 stones / no explosion; fire pot 15 direct damage / 1.5 explosion power / 2-block ignition radius; explosive pot 10 direct damage / 3.5 explosion power; ballista bolt 20 damage.
+- Persistent machine index, actor-state recovery, single-passenger mounting and ammunition loading within six blocks; concurrent multiplayer behavior is unverified.
+- Source-timed trigger latch: catapult/ballista triggering remains active for up to 20 ticks after the rider dismounts, retaining the last operator as projectile owner.
+- Native transport-cart and small-horse-cart actors. Transport cart: one rider, 200 health, 15 km/h cap, vanilla vehicle acceleration/roll resistance/steering. Small horse cart: 250 health, one player plus one attached vanilla horse, source 54-slot inventory requirement recorded, 22 km/h cap, source steering limits/rates, and horse-gated movement. Both persist actor state and use vanilla block-display assemblies.
+- Projectile friendly-fire protection covers the weapon owner and the firing operator as the local crew. The ABI exposes team names and alliances, but not the team's friendly-fire setting.
+- Repair kits package the upstream iron-nugget plus plank repair exchange: 5% of maximum health plus a 0–4 random bonus. Blast and direct projectile impacts damage nearby siege weapons.
+- Siege table block, item registrations and independently authored crafting recipes; weapon production currently uses ordinary crafting instead of the original timed siege-table interface.
+- Stock-client block-display assemblies for both weapons and their projectiles; displays are recreated on actor load and cleared on unload/removal.
+
+## Known parity work remaining
+
+- The upstream cart entities are registered in `ModEntityTypes` but no cart items are registered in upstream `ModItems`. This port adds independent cart items and placement. The 54-slot small-horse-cart inventory/menu remains unimplemented.
+- The native port uses stock vanilla block-display assemblies for visuals, including catapult arm movement. Original 3D models, sounds, trajectory preview and client GUI are not included.
+- A dedicated cobblestone-shot item wraps the upstream vanilla cobblestone ammunition so the native item-use hook can load it onto a nearby catapult.
+- Explosive block damage is a bounded hardness/radius approximation through the mod ABI's block-destroy operation. It is not the exact vanilla explosion solver or upstream mob-explosion interaction. The repair kit is a crafted wrapper for the upstream iron-nugget-in-hand plus plank-in-inventory interaction.
+- Team-specific friendly-fire rules, ballista knockback and rejected-hit bounce remain incomplete. Siege-machine collision still uses an approximate sphere. Embedded pickup and ordered impacts have unit coverage; stock-client validation is pending.
+- Vehicle durability values and movement are persisted, but cart damage from generic attacks and the inventory GUI still need an entity-damage/inventory interface.
+- Package loading, multiplayer server play and restart validation are reserved for the coordinator. The source snapshot was adapted to the current SDK; no ABI offsets changed.

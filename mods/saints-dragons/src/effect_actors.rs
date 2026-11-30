@@ -158,7 +158,7 @@ impl Fireball {
         }
         owner.is_none_or(|id| {
             entities
-                .with_entity(world, id, |mob| !crate::allies::is_ally(world, mob, target))
+                .with_entity(world, id, |mob| !crate::abilities::impact_ally(world, mob, target))
                 .unwrap_or(true)
         })
     }
@@ -248,18 +248,12 @@ impl Fireball {
         let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get()) else {
             return;
         };
-        if let Some(effects) = EFFECTS.get() {
-            effects.particles(world, "minecraft:lava", point, [1.0, 0.45, 1.0], 0.0, 12);
-        }
-        crate::vfx::burst(
-            world,
-            point,
-            3.0,
-            "shared/explosions/fire_ground_impact/fire_ground_impact",
-            6,
-            false,
-        );
         let direct = event.actor.entity;
+        crate::vfx::cindervane_fireball_impact(world, point, direct.id());
+        if let Some(effects) = EFFECTS.get() {
+            effects.play_sound(world, point, "minecraft:entity.generic.explode",
+                moddedmc_api::effects::SOUND_NEUTRAL, 0.7, 1.1);
+        }
         for id in entities.entities_in(
             world,
             point.map(|x| x - 7.0),

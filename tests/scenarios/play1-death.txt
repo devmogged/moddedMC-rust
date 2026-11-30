@@ -13,26 +13,32 @@ cmd tp tester 1038.5 301 1040.5
 cmd forceload add 1007 1007 1051 1063
 wait 12
 cmd fill 1007 299 1007 1051 299 1063 minecraft:stone
-await 30 Successfully filled|No blocks were filled
+await 120 Successfully filled|No blocks were filled
 cmd saintsdragons spawn cindervane 1025 300 1025
-wait 2
+await 30 saintsdragons:cindervane: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},x=1025,y=300,z=1025,distance=..16,sort=nearest,limit=1] add death_dragon
+await 30 Added tag 'death_dragon'
 cmd gamemode survival tester
-cmd damage tester 10000 minecraft:mob_attack by @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1]
+cmd damage tester 10000 minecraft:mob_attack by @e[tag=death_dragon,limit=1]
 await 15 \[bot\] chat:(?=.*death\.attack\.mob)(?=.*entity\.saintsdragons\.cindervane)
 bot respawn
 await 15 \[bot\] teleported to
 cmd tp tester 1038.5 301 1040.5
 await 15 \[bot\] teleported to Vector3 \{ x: 1038\.5, y: 301\.0, z: 1040\.5
-cmd data merge entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] {CustomName:"Ember"}
+cmd data merge entity @e[tag=death_dragon,limit=1] {CustomName:"Ember"}
 await 15 Modified entity data of Ember
-cmd damage tester 10000 minecraft:mob_attack by @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1]
+# The teleport packet does not establish that the player is damageable.
+# Allow Pumpkin's 60-tick client-loaded timeout to expire even on a slow server.
+cmd tick sprint 65t
+await 60 \[bot\] chat:(?=.*\[Server:)(?=.*commands\.tick\.sprint\.report)
+cmd damage tester 10000 minecraft:mob_attack by @e[tag=death_dragon,limit=1]
 await 15 \[bot\] chat:(?=.*death\.attack\.mob)(?=.*Ember)
 bot respawn
 await 15 \[bot\] teleported to
 cmd gamemode creative tester
 cmd tp tester 1038.5 301 1040.5
 cmd tick freeze
-cmd damage @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] 10000 minecraft:generic_kill
+cmd damage @e[tag=death_dragon,limit=1] 10000 minecraft:generic_kill
 cmd tick step 25t
 wait 2
 cmd execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:custom_data":{"moddedmc:rig_clip":"animation.cindervane.die"}}}}]

@@ -278,8 +278,7 @@ impl State {
     }
 
     fn landing_recovery_active(&self, now: u64) -> bool {
-        self.landed_recovery_until > now
-            && self.landed_recovery_until - now <= 38
+        self.landed_recovery_until > now && self.landed_recovery_until - now <= 38
     }
 
     fn finish(&mut self, aerial: bool) {
@@ -334,7 +333,7 @@ impl State {
 
 pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
     let s = State::load(mob);
-    let names = ["bite","horn_gore","ground_rend","beam","roar","dash"];
+    let names = ["bite", "horn_gore", "ground_rend", "beam", "roar", "dash"];
     let cooldowns: std::collections::BTreeMap<_, _> = names.into_iter().zip(s.cooldowns).collect();
     serde_json::json!({
         "ability":s.active.map(|a| format!("{a:?}")), "age":s.age,
@@ -1511,13 +1510,22 @@ fn impact(world: World<'_>, mob: Entity<'_>, at: [f64; 3], speed: f64) {
 }
 
 /// The release uses an inflated target box clipped against the rider's beam segment.
-fn debug_melee_box(world: World<'_>, mob: Entity<'_>, view: EntityView, range: f64, horizontal: f64, vertical: f64, color: u32) {
+fn debug_melee_box(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    range: f64,
+    horizontal: f64,
+    vertical: f64,
+    color: u32,
+) {
     let Some(body) = mob.body() else { return };
     let width = body.max[0] - body.min[0];
     let height = body.max[1] - body.min[1];
     let yaw = f64::from(view.body_yaw).to_radians();
     let direction = [-yaw.sin(), 0.0, yaw.cos()];
-    let mut origin: [f64; 3] = std::array::from_fn(|i| view.position[i] + direction[i] * (width * 0.35 + 2.0));
+    let mut origin: [f64; 3] =
+        std::array::from_fn(|i| view.position[i] + direction[i] * (width * 0.35 + 2.0));
     origin[1] += height * 0.52;
     let end: [f64; 3] = std::array::from_fn(|i| origin[i] + direction[i] * range);
     let inflation = [horizontal, vertical, horizontal];
@@ -1983,6 +1991,12 @@ pub fn rider_movement(mob: Entity<'_>) -> (bool, bool, bool, bool) {
     )
 }
 
+pub(crate) fn rescue_blocked(mob: Entity<'_>) -> bool {
+    let state = State::load(mob);
+    state.active.is_some() || state.flex_ticks > 0 || state.storm_age.is_some()
+        || state.landing_recovery_active(moddedmc_api::tick_count())
+}
+
 /// Operator command bridge for the custom rider key, which the stock client cannot send.
 pub fn storm_nodes(nodes: &mut Vec<moddedmc_api::commands::Node<'static>>) {
     let base = nodes.len() as u32;
@@ -2249,8 +2263,8 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
         }
     }
     let now = moddedmc_api::tick_count();
-    let occupied = MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty())
-        || mob.vehicle().is_some();
+    let occupied =
+        MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty()) || mob.vehicle().is_some();
     let fighting = MOB_AI.get().is_some_and(|ai| ai.target(mob).is_some());
     if state.update_landed_recovery(
         now,

@@ -1,6 +1,10 @@
 # Owner offense must use the owner's actual successful attack, rather than
 # requiring the owner or dragon to take damage. Target memory then follows
 # the last sighted location when a wall occludes a previously visible target.
+# Manual projectile checks: ownerless and non-living-owned arrows should leave
+# an investigation origin without a recognized attacker; own/allied shots
+# and shots from passengers must not. Juvenile Raevyx and Stegonaut reject
+# owned projectiles; passive wild adults reject unprovoked player shots.
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 start
 botstart tester

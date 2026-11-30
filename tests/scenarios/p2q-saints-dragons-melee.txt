@@ -1,4 +1,5 @@
 # Verify fully charged direct hits with the released weapon bonuses and two non-dragon controls. Accept grounded or critical damage because the bot may still report airborne.
+# Bot attacks identify entities by original spawn anchor; keep each Ravager anchor unique.
 mods target\mods\saints-dragons-melee\saints-dragons.mmc
 start
 await 30 moddedmc: loaded saints-dragons
@@ -48,9 +49,9 @@ wait 1.1
 
 cmd time set midnight
 await 10 Set minecraft:overworld to 18000
-cmd saintsdragons spawn raevyx 1025 105 1027
+cmd saintsdragons spawn raevyx 1027 105 1027
 await 30 saintsdragons:raevyx: spawned
-cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},x=1025,y=105,z=1027,distance=..16,sort=nearest,limit=1] add melee_target_2
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},x=1027,y=105,z=1027,distance=..16,sort=nearest,limit=1] add melee_target_2
 await 10 Added tag
 cmd data merge entity @e[tag=melee_target_2,limit=1] {NoAI:1b,Health:180.0f}
 await 10 Modified entity data|Nothing changed
@@ -63,7 +64,7 @@ cmd tp @e[tag=melee_target_2,limit=1] 1025.5 105 1027.5
 await 10 Teleported (Ravager|Wolf)
 bot expect entity minecraft:ravager near 1025.5 105 1027.5 within 2 count 1
 await 10 \[bot\] expect entity ok
-bot attack ravager 1025.5 105 1027.5
+bot attack ravager 1027.5 105 1027.5
 await 10 \[bot\] did: attack
 wait 0.5
 cmd data get entity @e[tag=melee_target_2,limit=1] Health
@@ -76,9 +77,9 @@ wait 1.1
 
 cmd time set noon
 await 10 Set minecraft:overworld to 6000
-cmd saintsdragons spawn ignivorus 1025 105 1027
+cmd saintsdragons spawn ignivorus 1029 105 1027
 await 30 saintsdragons:ignivorus: spawned
-cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},x=1025,y=105,z=1027,distance=..16,sort=nearest,limit=1] add melee_target_3
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},x=1029,y=105,z=1027,distance=..16,sort=nearest,limit=1] add melee_target_3
 await 10 Added tag
 cmd data merge entity @e[tag=melee_target_3,limit=1] {NoAI:1b,Health:450.0f}
 await 10 Modified entity data|Nothing changed
@@ -91,7 +92,7 @@ cmd tp @e[tag=melee_target_3,limit=1] 1025.5 105 1027.5
 await 10 Teleported (Ravager|Wolf)
 bot expect entity minecraft:ravager near 1025.5 105 1027.5 within 2 count 1
 await 10 \[bot\] expect entity ok
-bot attack ravager 1025.5 105 1027.5
+bot attack ravager 1029.5 105 1027.5
 await 10 \[bot\] did: attack
 wait 0.5
 cmd data get entity @e[tag=melee_target_3,limit=1] Health
@@ -104,9 +105,9 @@ wait 1.1
 
 cmd time set midnight
 await 10 Set minecraft:overworld to 18000
-cmd saintsdragons spawn raevyx 1025 105 1027
+cmd saintsdragons spawn raevyx 1031 105 1027
 await 30 saintsdragons:raevyx: spawned
-cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},x=1025,y=105,z=1027,distance=..16,sort=nearest,limit=1] add melee_target_4
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},x=1031,y=105,z=1027,distance=..16,sort=nearest,limit=1] add melee_target_4
 await 10 Added tag
 cmd data merge entity @e[tag=melee_target_4,limit=1] {NoAI:1b,Health:180.0f}
 await 10 Modified entity data|Nothing changed
@@ -119,7 +120,7 @@ cmd tp @e[tag=melee_target_4,limit=1] 1025.5 105 1027.5
 await 10 Teleported (Ravager|Wolf)
 bot expect entity minecraft:ravager near 1025.5 105 1027.5 within 2 count 1
 await 10 \[bot\] expect entity ok
-bot attack ravager 1025.5 105 1027.5
+bot attack ravager 1031.5 105 1027.5
 await 10 \[bot\] did: attack
 wait 0.5
 cmd data get entity @e[tag=melee_target_4,limit=1] Health
@@ -130,7 +131,7 @@ cmd kill @e[tag=melee_target_4,limit=1]
 await 10 Killed Ravager
 wait 1.1
 
-cmd summon minecraft:ravager 1025.5 105 1027.5 {NoAI:1b,Tags:["melee_target_5"]}
+cmd summon minecraft:ravager 1033.5 105 1027.5 {NoAI:1b,Tags:["melee_target_5"]}
 await 10 Summoned new Ravager
 cmd data merge entity @e[tag=melee_target_5,limit=1] {NoAI:1b,Health:100.0f}
 await 10 Modified entity data|Nothing changed
@@ -143,7 +144,7 @@ cmd tp @e[tag=melee_target_5,limit=1] 1025.5 105 1027.5
 await 10 Teleported (Ravager|Wolf)
 bot expect entity minecraft:ravager near 1025.5 105 1027.5 within 2 count 1
 await 10 \[bot\] expect entity ok
-bot attack ravager 1025.5 105 1027.5
+bot attack ravager 1033.5 105 1027.5
 await 10 \[bot\] did: attack
 wait 0.5
 cmd data get entity @e[tag=melee_target_5,limit=1] Health

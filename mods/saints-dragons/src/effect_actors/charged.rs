@@ -312,13 +312,7 @@ impl Charged {
                             .is_none()
                             && !abilities::fire_immune(target)
                         {
-                            mobs.hurt_from(
-                                target,
-                                direct,
-                                direct,
-                                "minecraft:explosion",
-                                damage,
-                            );
+                            mobs.hurt_from(target, direct, direct, "minecraft:explosion", damage);
                         }
                         if abilities::fire_immune(target) {
                             return;
