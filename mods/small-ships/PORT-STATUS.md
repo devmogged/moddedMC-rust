@@ -14,14 +14,19 @@ uses stock Minecraft item models and block displays, not upstream code or assets
   sail-stage delay, seat counts, and cannon capacities.
 * Water-directed kit placement with loaded-cell checks and consumption only on
   successful native actor creation. Hull state persists on the actor.
-* Stock-client boarding, first passenger as helm, jump edge or helm interaction
-  to toggle sail, forward/back to adjust propulsion, left/right to steer.
+* Stock-client boarding, persistent helm UUID (never automatically promoted
+  from passenger order), jump edge or helm interaction to toggle sail,
+  forward/back to adjust propulsion, left/right to steer. A guest can take a
+  vacant helm by deliberately boarding again.
 * Cannon installation using the held cannon while at the helm; solid, chained
   and grape ammunition fire controlled projectiles. Installed count and shared
   reload deadline persist. Swept living impacts use the release's damage
   (37.5, 25, 15 per pellet respectively), speeds (2.6, 1.95, 1.56),
   drag (0.99), gravity (0.06) and reload time (75 ticks). Grape fires six
-  pellets with wider spread on the five secondary pellets.
+  pellets with wider spread on the five secondary pellets. The pellets expire
+  after 42 movement ticks, unlike solid/chain shot; water reduces downward
+  acceleration by 0.05. Solid/chain shots have a bounded 202-tick lifetime
+  even out of water to avoid retaining abandoned controlled carriers.
 * Mounted cannons reduce maximum speed by 2.5% each, except on galleons.
 * Four stock block displays reconstruct the hull after load.
 
