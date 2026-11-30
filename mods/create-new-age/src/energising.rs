@@ -1,4 +1,4 @@
-//! Energiser storage and kinetic consumer. Transport callbacks require Create's processing ABI.
+//! Energiser storage, kinetic consumer and standalone transported-stack recipes.
 use crate::machines::{FACES, face_axis, look_face, relative};
 use fastnbt::Value;
 use moddedmc_api::{
@@ -7,6 +7,7 @@ use moddedmc_api::{
         self, Block, BlockMaterial, Content, ContentEvent, Place, Placement, ShapeBox, State, World,
     },
     services::create_kinetics::{self, Drive, Kinetics},
+    services::create_transport::{self, Offer, Proposal, Transport},
 };
 use std::{
     collections::HashMap,
@@ -26,6 +27,11 @@ const NAMES: [&str; 3] = [
 const CAPS: [i64; 3] = [10000, 100000, 1000000];
 const IMPACTS: [f32; 3] = [4., 8., 32.];
 static KINETICS: OnceLock<Kinetics> = OnceLock::new();
+static CONTENT: OnceLock<Content> = OnceLock::new();
+static TRANSPORT: OnceLock<Transport> = OnceLock::new();
+const HELD_INPUT: &str = "HeldRecipeInput";
+const HELD_RECIPE: &str = "HeldRecipeId";
+const HELD_REFRESH: &str = "HeldRecipeRefresh";
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Kind {
     tier: usize,
@@ -83,6 +89,9 @@ pub fn wrench(content: Content, world: World<'_>, pos: Pos, face: u8) -> Option<
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = KINETICS.set(create_kinetics::require()?);
+    let _ = TRANSPORT.set(create_transport::require()?);
+    moddedmc_api::resources::require()?;
+    moddedmc_api::tags::require()?;
     Ok(())
 }
 pub fn register(
@@ -90,6 +99,10 @@ pub fn register(
     registry: &mut Registry<'_>,
     placement: Place,
 ) -> Result<(), RegistrationError> {
+    let _ = CONTENT.set(content);
+    let transport = TRANSPORT
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?;
     for tier in 0..3 {
         let id = format!("create_new_age:{}", IDS[tier]);
         let model = format!("create_new_age:block/{}", IDS[tier]);
@@ -133,6 +146,11 @@ pub fn register(
                 map_color: None,
             },
         )?;
+        for face in 2..6 {
+            if !transport.declare_state(&Kind { tier, face }.selector(), process_transport) {
+                return Err(RegistrationError::InvalidDefinition);
+            }
+        }
     }
     Ok(())
 }
@@ -229,6 +247,128 @@ fn progress(
         .min(needed.saturating_sub(charged).max(0));
     (stored - used, charged + used, needed)
 }
+
+/// The transport provider commits the complete machine preimage before changing
+/// the item. A new arrival cannot inherit energy reserved for a previous stack.
+fn reset_reservation(tag: &mut Tag, cap: i64) {
+    let capacitor = matches!(tag.get("capacitorMode"), Some(Value::Byte(v)) if *v != 0);
+    let (stored, _, _) = progress(
+        long(tag, "Energy"),
+        long(tag, "charged"),
+        long(tag, "needed"),
+        0,
+        cap,
+        false,
+        capacitor,
+    );
+    tag.insert("Energy".into(), Value::Long(stored));
+    tag.insert("charged".into(), Value::Long(0));
+    tag.insert("needed".into(), Value::Long(0));
+    tag.insert("capacitorMode".into(), Value::Byte(0));
+    tag.remove(HELD_INPUT);
+    tag.remove(HELD_RECIPE);
+    tag.remove(HELD_REFRESH);
+}
+
+fn process_transport(offer: Offer<'_>) -> Proposal {
+    if offer.rpm == 0. {
+        return Proposal::Pass;
+    }
+    let Some(k) = CONTENT.get().and_then(|&c| kind(c, offer.state)) else {
+        return Proposal::Pass;
+    };
+    let (Ok(tag), Ok(stack)) = (
+        fastnbt::from_bytes::<Tag>(offer.entity),
+        fastnbt::from_bytes::<Tag>(offer.stack),
+    ) else {
+        return Proposal::Pass;
+    };
+    let Some(Value::String(id)) = stack.get("id") else {
+        return Proposal::Pass;
+    };
+    let Some(book) = crate::energising_recipes::current() else {
+        return Proposal::Pass;
+    };
+    let Some(recipe) = book.matching(id) else {
+        return Proposal::Pass;
+    };
+    recipe_proposal(offer.held, k.tier, tag, stack, recipe)
+}
+
+fn recipe_proposal(
+    held: bool,
+    tier: usize,
+    mut tag: Tag,
+    stack: Tag,
+    recipe: &crate::energising_recipes::Recipe,
+) -> Proposal {
+    let Some(Value::Int(count)) = stack.get("count") else {
+        return Proposal::Pass;
+    };
+    let count = *count;
+    if count <= 0 || recipe.energy < 0 {
+        return Proposal::Pass;
+    }
+    // All six released standalone recipes use plain output stacks.
+    // Fail closed on a custom component format that we cannot decode.
+    if recipe.results.iter().any(|r| r.get("components").is_some()) {
+        return Proposal::Pass;
+    }
+    let input = Value::Compound(stack);
+    let recipe_id = Value::String(recipe.id.clone());
+    if !held || tag.get(HELD_INPUT) != Some(&input) || tag.get(HELD_RECIPE) != Some(&recipe_id) {
+        reset_reservation(&mut tag, CAPS[tier]);
+        tag.insert(HELD_INPUT.into(), input);
+        tag.insert(HELD_RECIPE.into(), recipe_id);
+    }
+    if !held {
+        return Proposal::Hold {
+            entity: fastnbt::to_bytes(&tag).ok(),
+        };
+    }
+    let needed = recipe.required_energy(count);
+    let charged = long(&tag, "charged");
+    if charged >= needed {
+        let Some(results) = recipe.roll_stack(count, rand::random::<f32>) else {
+            return Proposal::Pass;
+        };
+        let outputs = results
+            .into_iter()
+            .map(|result| {
+                let id = result.get("id")?.as_str()?;
+                let count = i32::try_from(result.get("count")?.as_i64()?).ok()?;
+                fastnbt::to_bytes(&fastnbt::nbt!({"id": id, "count": count})).ok()
+            })
+            .collect::<Option<Vec<_>>>();
+        let Some(outputs) = outputs else {
+            return Proposal::Pass;
+        };
+        // Only surplus reserved energy is returned on successful conversion.
+        let stored = long(&tag, "Energy")
+            .saturating_add(charged - needed)
+            .clamp(0, CAPS[tier]);
+        tag.insert("Energy".into(), Value::Long(stored));
+        tag.insert("charged".into(), Value::Long(0));
+        tag.insert("needed".into(), Value::Long(0));
+        tag.remove(HELD_INPUT);
+        tag.remove(HELD_RECIPE);
+        tag.remove(HELD_REFRESH);
+        tag.insert("shouldCreateParticles".into(), Value::Byte(1));
+        let Ok(entity) = fastnbt::to_bytes(&tag) else {
+            return Proposal::Pass;
+        };
+        return Proposal::Convert {
+            entity,
+            consumed: count as u32,
+            outputs,
+        };
+    }
+    tag.insert("needed".into(), Value::Long(needed));
+    tag.insert(HELD_REFRESH.into(), Value::Byte(1));
+    Proposal::Hold {
+        entity: fastnbt::to_bytes(&tag).ok(),
+    }
+}
 struct Loaded {
     kind: Kind,
     incarnation: u64,
@@ -323,6 +463,11 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
         // Source resets its non-persistent timeout on load. The transport
         // callback must refresh it to ten ticks while holding a valid stack.
         let mut timeout = l.timeout;
+        // This pulse is part of the guarded machine proposal, so a rejected
+        // transport callback cannot extend a reservation.
+        if tag.remove(HELD_REFRESH).is_some() {
+            timeout = HeldTimeout(10);
+        }
         let expired = timeout.tick(needed);
         let rpm = kinetics.read(world, pos).map_or(0., |r| r.rpm);
         let (stored, charged, needed) = progress(
@@ -339,6 +484,8 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
         }
         if expired {
             tag.insert("capacitorMode".into(), Value::Byte(0));
+            tag.remove(HELD_INPUT);
+            tag.remove(HELD_RECIPE);
         }
         if let Ok(b) = fastnbt::to_bytes(&tag)
             && world.compare_entity(pos, &s, &b)
@@ -351,6 +498,64 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn standalone_conversion_reserves_for_exact_stack_and_consumes_whole_count() {
+        let recipe = crate::energising_recipes::Recipe {
+            id: "iron".into(),
+            energy: 1000,
+            results: vec![serde_json::json!({"id":"create_new_age:overcharged_iron"})],
+        };
+        let input = Tag::from([
+            ("id".into(), Value::String("minecraft:iron_ingot".into())),
+            ("count".into(), Value::Int(2)),
+        ]);
+        let tag = Tag::from([
+            ("Energy".into(), Value::Long(3001)),
+            ("charged".into(), Value::Long(900)),
+            ("needed".into(), Value::Long(1000)),
+        ]);
+        let Proposal::Hold {
+            entity: Some(bytes),
+        } = recipe_proposal(false, 0, tag, input.clone(), &recipe)
+        else {
+            panic!("arrival must hold")
+        };
+        let tag: Tag = fastnbt::from_bytes(&bytes).unwrap();
+        assert_eq!(long(&tag, "Energy"), 3901);
+        assert_eq!(long(&tag, "charged"), 0);
+        let Proposal::Hold {
+            entity: Some(bytes),
+        } = recipe_proposal(true, 0, tag, input.clone(), &recipe)
+        else {
+            panic!("unpaid input must hold")
+        };
+        let mut tag: Tag = fastnbt::from_bytes(&bytes).unwrap();
+        assert_eq!(long(&tag, "needed"), 2000);
+        assert_eq!(tag[HELD_REFRESH], Value::Byte(1));
+        tag.insert("charged".into(), Value::Long(2000));
+        tag.insert("Energy".into(), Value::Long(1901));
+        let Proposal::Convert {
+            entity,
+            consumed,
+            outputs,
+        } = recipe_proposal(true, 0, tag, input, &recipe)
+        else {
+            panic!("paid input must convert")
+        };
+        assert_eq!(consumed, 2);
+        assert_eq!(outputs.len(), 1);
+        let output: Tag = fastnbt::from_bytes(&outputs[0]).unwrap();
+        assert_eq!(
+            output["id"],
+            Value::String("create_new_age:overcharged_iron".into())
+        );
+        assert_eq!(output["count"], Value::Int(2));
+        let tag: Tag = fastnbt::from_bytes(&entity).unwrap();
+        assert_eq!(long(&tag, "Energy"), 1901);
+        assert_eq!(long(&tag, "charged"), 0);
+        assert_eq!(long(&tag, "needed"), 0);
+        assert!(!tag.contains_key(HELD_INPUT));
+    }
     #[test]
     fn release_held_timeout_and_restart() {
         let mut timeout = HeldTimeout(10);
