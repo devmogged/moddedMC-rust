@@ -128,6 +128,9 @@ fn owner_position(world: World<'_>, owner: [u8; 16]) -> Option<[f64; 3]> {
     let mobs = MOBS.get()?;
     let entities = ENTITIES.get()?;
     entities.with_entity(world, mobs.by_uuid(world, &owner)?, |e| {
+        if e.flags() & ENTITY_ALIVE == 0 || mobs.game_mode(e) == Some(3) {
+            return None;
+        }
         e.view().map(|view| view.position)
     })?
 }
@@ -265,6 +268,24 @@ fn effective_ranged_damage(state: &Recruit) -> f32 {
         * state.attack_multiplier()
 }
 
+fn visible_target(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
+    let Some(mut eyes) = mob.view().map(|view| view.position) else {
+        return false;
+    };
+    eyes[1] += mob.eye_height().unwrap_or(1.62);
+    ENTITIES.get().is_some_and(|entities| {
+        entities
+            .with_entity(world, id, |enemy| {
+                let Some(mut target_eyes) = enemy.view().map(|view| view.position) else {
+                    return false;
+                };
+                target_eyes[1] += enemy.eye_height().unwrap_or(1.62);
+                line_of_sight(world, eyes, target_eyes)
+            })
+            .unwrap_or(false)
+    })
+}
+
 fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Option<i32> {
     let (Some(entities), Some(ai)) = (ENTITIES.get(), MOB_AI.get()) else {
         return None;
@@ -278,6 +299,7 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
     }
     if let Some((attacker, _)) = ai.last_hurt_by(mob)
         && can_attack(state, world, attacker)
+        && visible_target(world, mob, attacker)
     {
         return Some(attacker);
     }
@@ -288,12 +310,12 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
             .with_entity(world, owner_id, |e| ai.last_hurt_by(e).map(|(id, _)| id))
             .flatten()
         && can_attack(state, world, attacker)
+        && visible_target(world, mob, attacker)
     {
         return Some(attacker);
     }
-    if state.aggression == Aggression::Neutral && state.order != Order::Protect {
-        return None;
-    }
+    // Source AbstractRecruitEntity.shouldAttackOnNeutral includes monsters;
+    // neutral is not passive, even outside the Protect order.
     let search_center = if state.order == Order::Protect {
         state
             .owner
@@ -319,6 +341,7 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
                 .flatten()
         })
         .filter(|(_, pos)| near(search_center, *pos, radius))
+        .filter(|(id, _)| visible_target(world, mob, *id))
         .min_by(|(_, a), (_, b)| {
             let d = |pos: &[f64; 3]| {
                 pos.iter()
@@ -488,12 +511,20 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     eyes[1] += mob.eye_height().unwrap_or(1.62);
     let mut target_eyes = enemy;
     target_eyes[1] += enemy_eye;
-    let has_line_of_sight = !ranged || line_of_sight(world, eyes, target_eyes);
+    // Source bow, crossbow and melee goals drop occluded targets instead of
+    // chasing them or dealing melee damage through solid blocks.
+    if !line_of_sight(world, eyes, target_eyes) {
+        let _ = ai.set_target(world, mob, None);
+        if phase == goal_phase::TICK {
+            ai.stop(mob);
+        }
+        return false;
+    }
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => distance <= TARGET_RANGE * 2.,
         goal_phase::TICK => {
             ai.look_at(mob, enemy);
-            if ranged && distance <= attack_distance && distance > 2.5 && has_line_of_sight {
+            if ranged && distance <= attack_distance && distance > 2.5 {
                 ai.stop(mob);
                 let last = LAST_ATTACK.get_or_init(|| Mutex::new(HashMap::new()));
                 let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
@@ -505,7 +536,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     drop(last);
                     crate::ranged::fire(world, mob, target, state, effective_ranged_damage(state));
                 }
-            } else if distance > attack_distance || !has_line_of_sight {
+            } else if distance > attack_distance {
                 let _ = ai.walk_to(mob, enemy, if distance > 8. { 1.2 } else { 1.0 });
             } else {
                 ai.stop(mob);
