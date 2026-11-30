@@ -45,6 +45,38 @@ class PackCacheTest {
     }
 
     @Test
+    void evictsOldCacheFilesWithoutTouchingDownloadedPacks() throws Exception {
+        Path downloads = Files.createDirectory(cache.resolve("downloads"));
+        Files.createDirectories(cache.resolve("assets"));
+        Path oldBlob = cache.resolve("assets").resolve("1".repeat(64));
+        Files.write(oldBlob, new byte[1024]);
+        Files.setLastModifiedTime(oldBlob, java.nio.file.attribute.FileTime.fromMillis(1));
+        Path legacyZip = cache.resolve("pack-" + "2".repeat(64) + ".zip");
+        Files.write(legacyZip, new byte[1024]);
+        Files.setLastModifiedTime(legacyZip, java.nio.file.attribute.FileTime.fromMillis(1));
+        byte[] manifest = manifest("assets/example/model.json");
+        var fetch = (PackCache.Fetch) key -> new ByteArrayInputStream(key.startsWith("manifest-") ? manifest :
+                key.endsWith(hashUnchecked(META)) ? META : MODEL);
+        long budget = manifest.length + META.length + MODEL.length;
+        Path first = PackCache.materialize(cache, downloads, hash(manifest), fetch, budget);
+        assertFalse(Files.exists(oldBlob));
+        assertFalse(Files.exists(legacyZip));
+        Path second = PackCache.materialize(cache, downloads, hash(manifest), key -> {
+            throw new AssertionError(key);
+        }, budget);
+        assertNotEquals(first, second);
+        assertTrue(Files.exists(first));
+        try (var pack = new ZipFile(second.toFile())) {
+            assertArrayEquals(MODEL, pack.getInputStream(pack.getEntry("assets/example/model.json")).readAllBytes());
+        }
+        PackCache.releaseDownload(first);
+        assertFalse(Files.exists(first));
+        assertTrue(Files.exists(second));
+        PackCache.releaseDownload(second);
+        assertFalse(Files.exists(second));
+    }
+
+    @Test
     void rejectsUnverifiedManifestsAndUnsafePaths() throws Exception {
         var manifest = manifest("assets/example/../escape");
         assertThrows(IOException.class, () -> PackCache.materialize(cache, "0".repeat(64),
@@ -67,5 +99,10 @@ class PackCacheTest {
 
     private static String hash(byte[] data) throws Exception {
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));
+    }
+
+    private static String hashUnchecked(byte[] data) {
+        try { return hash(data); }
+        catch (Exception impossible) { throw new AssertionError(impossible); }
     }
 }

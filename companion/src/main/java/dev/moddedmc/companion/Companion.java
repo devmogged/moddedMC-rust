@@ -148,7 +148,7 @@ public final class Companion implements ClientModInitializer {
         return TrapdoorCatalog.connects(state, neighbor, direction);
     }
 
-    public static Path materialize(URL url, String zipSha1, Proxy proxy) throws IOException {
+    public static Path materialize(Path downloads, URL url, String zipSha1, Proxy proxy) throws IOException {
         var current = session;
         if (current == null || !current.offer.zipSha1().equals(zipSha1)) return null;
         URI base;
@@ -158,7 +158,7 @@ public final class Companion implements ClientModInitializer {
             throw new IOException("Invalid pack URL", error);
         }
         Path cache = FabricLoader.getInstance().getGameDir().resolve("moddedmc");
-        Path local = PackCache.materialize(cache, current.offer.manifest(), key -> open(base.resolve(key), proxy));
+        Path local = PackCache.materialize(cache, downloads, current.offer.manifest(), key -> open(base.resolve(key), proxy));
         current.creativeCatalog = CreativeCatalog.load(local);
         current.scaffolding = ScaffoldingCatalog.load(local);
         current.trapdoors = TrapdoorCatalog.load(local);
