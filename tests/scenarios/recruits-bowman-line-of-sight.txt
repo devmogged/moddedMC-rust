@@ -1,5 +1,5 @@
-# Stock-client Bowman: real loaded collision wall prevents direct ranged
-# damage; removing wall permits a finite-range hit with vanilla crit particles.
+# Stock-client Bowman: real loaded collision wall prevents ballistic ranged
+# damage; removing wall permits a finite-range arrow hit.
 # Damage values and timing require validation on prime's updated host.
 mods target\mods\recruits.mmc
 start
@@ -31,6 +31,7 @@ wait 1
 bot expect slot 36 minecraft:air 0
 await 10 \[bot\] did: expect slot 36 minecraft:air 0
 cmd item replace entity alice hotbar.0 with minecraft:air
+cmd setblock 1027 101 1025 minecraft:air
 bot cmd recruits aggressive
 await 15 Order aggressive: updated 1/1
 # Fully separate the recruit and target; a ray with a stone collision shape

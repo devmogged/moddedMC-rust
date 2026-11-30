@@ -71,7 +71,7 @@ pub fn clear(id: i32) {
     }
 }
 
-fn state(mob: Entity<'_>) -> Option<Recruit> {
+pub(crate) fn state(mob: Entity<'_>) -> Option<Recruit> {
     let mobs = MOBS.get()?;
     let class = Class::from_id(mobs.kind(mob)?)?;
     let bytes = mobs.state(mob)?;
@@ -132,7 +132,7 @@ fn owner_position(world: World<'_>, owner: [u8; 16]) -> Option<[f64; 3]> {
     })?
 }
 
-fn can_attack(state: &Recruit, world: World<'_>, id: i32) -> bool {
+pub(crate) fn can_attack(state: &Recruit, world: World<'_>, id: i32) -> bool {
     if state.aggression == Aggression::Passive || state.owner.is_none() {
         return false;
     }
@@ -250,7 +250,7 @@ fn line_of_sight(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> bool {
         previous = Some(position);
         if world
             .collision_shape(position)
-            .is_some_and(|shape| !shape.is_empty())
+            .is_none_or(|shape| !shape.is_empty())
         {
             return false;
         }
@@ -463,10 +463,13 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     };
     let enemy_pos = ENTITIES.get().and_then(|entities| {
         entities
-            .with_entity(world, target, |e| e.view().map(|v| v.position))
+            .with_entity(world, target, |e| {
+                e.view()
+                    .map(|v| (v.position, e.eye_height().unwrap_or(1.62)))
+            })
             .flatten()
     });
-    let Some(enemy) = enemy_pos else {
+    let Some((enemy, enemy_eye)) = enemy_pos else {
         return false;
     };
     let distance = pos
@@ -481,7 +484,11 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     } else {
         2.5
     };
-    let has_line_of_sight = !ranged || line_of_sight(world, pos, enemy);
+    let mut eyes = pos;
+    eyes[1] += mob.eye_height().unwrap_or(1.62);
+    let mut target_eyes = enemy;
+    target_eyes[1] += enemy_eye;
+    let has_line_of_sight = !ranged || line_of_sight(world, eyes, target_eyes);
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => distance <= TARGET_RANGE * 2.,
         goal_phase::TICK => {
@@ -491,13 +498,12 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 let last = LAST_ATTACK.get_or_init(|| Mutex::new(HashMap::new()));
                 let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
                 let now = tick_count();
-                if last
-                    .get(&mob.id())
-                    .is_none_or(|previous| now.saturating_sub(*previous) >= MAX_ATTACK_INTERVAL)
-                {
+                if last.get(&mob.id()).is_none_or(|previous| {
+                    now.saturating_sub(*previous) >= crate::ranged::interval(state.class)
+                }) {
                     last.insert(mob.id(), now);
                     drop(last);
-                    let _ = ai.attack(world, mob, target, effective_ranged_damage(state));
+                    crate::ranged::fire(world, mob, target, state, effective_ranged_damage(state));
                 }
             } else if distance > attack_distance || !has_line_of_sight {
                 let _ = ai.walk_to(mob, enemy, if distance > 8. { 1.2 } else { 1.0 });

@@ -30,12 +30,15 @@ The source module contains:
   against the invoking player's server UUID. No global unloaded army claim.
 - `src/ai.rs`: source-order-driven patrol/hold/follow/return/protect,
   owner lookup, stable ring formation, hostile mob targeting with player and
-  friendly-fire refusal, native melee attack with cooldown, collision-checked
-  direct ranged hits for equipped Bowman/Crossbowman/Nomad at their source
-  class ranges (15/13/13 blocks),
-  and equipment-derived armor attributes. Ranged attacks are attributed mob
-  damage; they do not spawn ballistic arrow entities or reproduce arrow
-  ammunition, shield blocking, equipment durability or visible armor models.
+  friendly-fire refusal, native melee attack with cooldown, eye-level line of
+  sight and ballistic attacks for equipped Bowman/Crossbowman/Nomad at the
+  current compatibility ranges (15/13/13 blocks), and equipment-derived armor
+  attributes.
+- `src/ranged.rs`: controlled arrow entities, source launch speeds and base
+  elevation, gravity, drag, swept block/entity collision, friendly interception,
+  shooter-attributed arrow damage and kill credit. Crossbows use an 80-tick
+  firing interval. Default unlimited ammo matches upstream; configurable
+  ammunition, exact damage/spread, charge stages, recovery and wear are pending.
 - `resources/data/recruits/recipe/*.json`: six stock-client fallback
   profession table recipes. Unlike the source's merchant trade registration,
   recipes are an explicit compatibility approximation and not exact GUI parity.
@@ -70,12 +73,10 @@ Do not report any tests run until their actual output is inspected.
 1. Add **entity/player durable transfer transaction journal** to make
    conscription, dismissal and payment crash-atomic across saves. The mod's
    synchronous spawn→state→discard→emerald-shrink still has a crash window.
-2. Port ballistic combat using generic projectile spawning, including target leads,
-   ammunition and friendly-fire behavior; add **mounted entity/rider movement** for
-   horsemen and siege operation. Remaining work includes ballistic arrows, crossbow bolts,
-   ammunition consumption, horsemen and siege engine projectiles. Current
-   ranged attacks are collision-checked direct mob damage without projectile
-   entities or target-leading.
+2. Extend ballistic combat with target leads, exact range/accuracy/damage,
+   configurable ammunition consumption and recoverable arrows; add **mounted
+   entity/rider movement** for horsemen and siege operation. Controlled arrows
+   and friendly interception use the existing host interfaces.
 3. Expose **host player/faction/party permissions** before permitting PvP and
    source raid diplomacy; currently player targets are rejected.
 4. Add generic **villager trade generation and registration**, unlock new
