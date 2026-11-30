@@ -1,9 +1,13 @@
 //! Toolbox block states and compartment layout from Create 6.0.10.
 use moddedmc_api::{
     InterfaceUnavailable, Menu, MenuButton, Player, Pos, RegistrationError, Registry,
-    content::{self, Block, Content, EntitySnapshot, Placement, ShapeBox, State, World},
+    content::{
+        self, Block, BlockMaterial, Content, EntitySnapshot, Placement, ShapeBox, State, World,
+    },
     entities::Entity,
-    interaction::{BlockUseResult, UseBlock},
+    interaction::{
+        BlockUseResult, PlayerDestroyed, PlayerWillDestroy, UseBlock, UseOnBlock, UseResult,
+    },
     inventory_menu::{Access, ManagedChange, ManagedSlots, Validity},
     player_transactions::{self, BlockEntityEdit, SlotEdit, Transactions},
     saved_data::{self, Key, SavedData},
@@ -27,6 +31,249 @@ static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
 static BINDING_LOCK: Mutex<()> = Mutex::new(());
 static NONCE: AtomicU64 = AtomicU64::new(1);
 static SESSIONS: LazyLock<Mutex<HashMap<[i32; 4], EquipSession>>> = LazyLock::new(Mutex::default);
+const PORTABLE_KEY: &str = "create:toolbox_inventory";
+type PendingKey = (usize, i32, Pos);
+struct PendingItem {
+    item: Stack,
+    expires: u64,
+    refund: bool,
+}
+static PLACING: LazyLock<Mutex<HashMap<PendingKey, PendingItem>>> = LazyLock::new(Mutex::default);
+static BREAKING: LazyLock<Mutex<HashMap<PendingKey, PendingItem>>> = LazyLock::new(Mutex::default);
+
+fn remember_item(
+    map: &Mutex<HashMap<PendingKey, PendingItem>>,
+    world: World<'_>,
+    player: Entity<'_>,
+    pos: Pos,
+    item: Stack,
+    refund: bool,
+) {
+    let now = moddedmc_api::tick_count();
+    let mut pending = map.lock().unwrap_or_else(PoisonError::into_inner);
+    pending.retain(|_, entry| entry.expires > now);
+    pending.insert(
+        (world.id(), player.id(), pos),
+        PendingItem {
+            item,
+            expires: now.saturating_add(4),
+            refund,
+        },
+    );
+}
+fn take_item(
+    map: &Mutex<HashMap<PendingKey, PendingItem>>,
+    world: World<'_>,
+    player: Entity<'_>,
+    pos: Pos,
+) -> Option<PendingItem> {
+    let item = map
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&(world.id(), player.id(), pos))?;
+    (item.expires > moddedmc_api::tick_count()).then_some(item)
+}
+
+fn unique_id(world: World<'_>, pos: Pos, incarnation: u64) -> Stack {
+    use std::hash::{BuildHasher, RandomState};
+    let random = RandomState::new();
+    let a = random.hash_one((world.id(), pos.x, pos.y, pos.z, incarnation, 0u8));
+    let b = random.hash_one((world.id(), pos.x, pos.y, pos.z, incarnation, 1u8));
+    let mut words = [(a >> 32) as i32, a as i32, (b >> 32) as i32, b as i32];
+    words[1] = (words[1] & !0xf000) | 0x4000;
+    words[2] = ((words[2] as u32 & 0x3fff_ffff) | 0x8000_0000) as i32;
+    Stack::IntArray(fastnbt::IntArray::new(words.to_vec()))
+}
+
+fn valid_uuid(value: &Stack) -> bool {
+    matches!(value,Stack::IntArray(words) if words.len()==4)
+}
+
+fn portable_item(world: World<'_>, pos: Pos, before: &EntitySnapshot) -> Option<Stack> {
+    let block = crate::states()?.by_id.get(&before.state)?.block;
+    if !blocks().any(|id| id == block) {
+        return None;
+    }
+    let tag: HashMap<String, Stack> = fastnbt::from_bytes(&before.nbt).ok()?;
+    let inv = Inventory::load(&tag)?;
+    let mut item = fastnbt::nbt!({"id":block,"count":1i32});
+    let payload = crate::filtering::settings_mut(&mut item, PORTABLE_KEY)?;
+    inv.save(payload);
+    payload.insert(
+        "UniqueId".into(),
+        tag.get("UniqueId")
+            .filter(|v| valid_uuid(v))
+            .cloned()
+            .unwrap_or_else(|| unique_id(world, pos, before.incarnation)),
+    );
+    if let Some(name) = tag.get("CustomName")
+        && let Stack::Compound(fields) = &mut item
+        && let Some(Stack::Compound(components)) = fields.get_mut("components")
+    {
+        components.insert("minecraft:custom_name".into(), name.clone());
+    }
+    Some(item)
+}
+
+pub(crate) fn use_on_block(ctx: &mut UseOnBlock<'_>, states: &StateIds) -> Option<UseResult> {
+    if !blocks().any(|id| id == ctx.item) {
+        return None;
+    }
+    let Some(player) = ctx.player.filter(|p| p.may_build()) else {
+        return Some(UseResult::Fail);
+    };
+    if ctx.face >= 6 {
+        return Some(UseResult::Fail);
+    }
+    let Some(item) = ctx
+        .stack
+        .read()
+        .and_then(|bytes| fastnbt::from_bytes::<Stack>(&bytes).ok())
+    else {
+        return Some(UseResult::Fail);
+    };
+    if crate::filtering::settings(&item, PORTABLE_KEY)
+        .is_some_and(|payload| Inventory::load(payload).is_none())
+    {
+        return Some(UseResult::Fail);
+    }
+    let pos = if states
+        .replaceable
+        .contains(&crate::belt_tunnel::read(ctx.world, ctx.position))
+    {
+        ctx.position
+    } else {
+        crate::belt_tunnel::shift(ctx.position, ctx.face)
+    };
+    remember_item(
+        &PLACING,
+        ctx.world,
+        player,
+        pos,
+        crate::belt_inventory::with_count(&item, 1),
+        !ctx.creative,
+    );
+    Some(UseResult::Pass)
+}
+
+pub(crate) fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos) {
+    let Some(before) = world.entity_snapshot(pos).filter(|s| is_toolbox(s.state)) else {
+        return;
+    };
+    let Ok(mut tag) = fastnbt::from_bytes::<HashMap<String, Stack>>(&before.nbt) else {
+        return;
+    };
+    let Some(PendingItem { item, refund, .. }) = take_item(&PLACING, world, player, pos) else {
+        return;
+    };
+    if crate::states()
+        .and_then(|states| states.by_id.get(&before.state))
+        .map(|state| state.block)
+        != crate::processing_recipes::item_id(&item)
+    {
+        return;
+    }
+    if let Some(payload) = crate::filtering::settings(&item, PORTABLE_KEY) {
+        if let Some(inv) = Inventory::load(payload) {
+            inv.save(&mut tag);
+        }
+        if let Some(id) = payload.get("UniqueId").filter(|v| valid_uuid(v)) {
+            tag.insert("UniqueId".into(), id.clone());
+        }
+    }
+    if let Some(name) = crate::filtering::compound(&item)
+        .and_then(|fields| fields.get("components"))
+        .and_then(crate::filtering::compound)
+        .and_then(|fields| fields.get("minecraft:custom_name"))
+    {
+        tag.insert("CustomName".into(), name.clone());
+    }
+    tag.entry("UniqueId".into())
+        .or_insert_with(|| unique_id(world, pos, before.incarnation));
+    let installed =
+        fastnbt::to_bytes(&tag).is_ok_and(|bytes| world.compare_entity(pos, &before, &bytes));
+    if !installed
+        && let Some(destination) = CONTENT.get().and_then(|c| {
+            c.state(
+                if c.describe_state(before.state)
+                    .is_some_and(|s| s.contains("waterlogged=true"))
+                {
+                    "minecraft:water"
+                } else {
+                    "minecraft:air"
+                },
+            )
+        })
+        && world.compare_replace_entity(pos, &before, destination, None)
+        && refund
+        && let (Some(api), Ok(bytes)) = (crate::INTERACTION.get(), fastnbt::to_bytes(&item))
+    {
+        api.give(player, &bytes);
+    }
+}
+
+pub(crate) fn player_will_destroy(ctx: &PlayerWillDestroy<'_>) {
+    if !is_toolbox(ctx.state) || ctx.creative {
+        return;
+    }
+    let Some(player) = ctx.player else {
+        return;
+    };
+    let _guard = BINDING_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(mut all) = bindings(ctx.world) {
+        let dimension = ctx.world.dimension_id();
+        let matches = |b: &Binding| {
+            dimension == Some(b.dimension.as_str())
+                && b.position == [ctx.position.x, ctx.position.y, ctx.position.z]
+        };
+        if let Some(api) = crate::ENTITIES.get() {
+            for player_id in api.players(ctx.world) {
+                api.with_entity(ctx.world, player_id, |entity| {
+                    if let Some(uuid) = crate::logistics_network::player_uuid(entity) {
+                        for binding in all.iter().filter(|b| matches(b) && b.player == uuid) {
+                            return_bound(ctx.world, entity, binding);
+                        }
+                    }
+                });
+            }
+        }
+        all.retain(|b| !matches(b));
+        save_bindings(ctx.world, &all);
+    }
+    if let Some(item) = ctx
+        .world
+        .entity_snapshot(ctx.position)
+        .and_then(|before| portable_item(ctx.world, ctx.position, &before))
+    {
+        remember_item(&BREAKING, ctx.world, player, ctx.position, item, false);
+    }
+}
+
+pub(crate) fn player_destroyed(ctx: &PlayerDestroyed<'_>) {
+    if ctx.creative || !is_toolbox(ctx.state) {
+        return;
+    }
+    let Some(player) = ctx.player else {
+        return;
+    };
+    let Some(PendingItem { item, .. }) = take_item(&BREAKING, ctx.world, player, ctx.position)
+    else {
+        return;
+    };
+    if let Ok(bytes) = fastnbt::to_bytes(&item)
+        && !crate::INTERACTION
+            .get()
+            .is_some_and(|api| api.give(player, &bytes))
+        && let Some(stacks) = crate::STACKS.get()
+    {
+        stacks.spawn(
+            ctx.world,
+            [ctx.position.x, ctx.position.y, ctx.position.z].map(|v| f64::from(v) + 0.5),
+            [0., 0.125, 0.],
+            &bytes,
+        );
+    }
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Binding {
@@ -1193,6 +1440,20 @@ pub(crate) fn register(
                 states: &states,
             },
             Some(crate::placed_state),
+        )?;
+        let map_color = match color {
+            "white" => "snow".into(),
+            "lime" => "color_light_green".into(),
+            color => format!("color_{color}"),
+        };
+        content.set_block_material(
+            registry,
+            block_id,
+            &BlockMaterial {
+                template: "minecraft:stripped_spruce_wood",
+                hardness: None,
+                map_color: Some(&map_color),
+            },
         )?;
     }
     Ok(())
