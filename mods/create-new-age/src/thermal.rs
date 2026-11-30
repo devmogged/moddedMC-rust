@@ -887,8 +887,11 @@ fn rod_tick(content: Content, world: World<'_>, mut me: Saved, loaded: &mut Load
         loaded.incarnation = s.incarnation;
     }
 }
-// Capture fuel before the host removes its block entity. Ordinary break
-// recovery is exactly one drop of the remaining saved stack.
+type FuelDrops = HashMap<usize, Vec<(Pos, Vec<u8>)>>;
+static FUEL_DROPS: LazyLock<Mutex<FuelDrops>> = LazyLock::new(Mutex::default);
+
+// The host has already written the new block state, but the old block entity
+// remains readable during the replacement callback. Defer spawning to tick.
 pub fn replaced(content: Content, world: World<'_>, event: &ContentEvent) {
     if event.reason == content::MOVED_STATE_CHANGED {
         return;
@@ -898,21 +901,39 @@ pub fn replaced(content: Content, world: World<'_>, event: &ContentEvent) {
     {
         return;
     }
-    let Some(me) =
-        Saved::get(content, world, event.position).filter(|s| matches!(s.kind, Kind::Fuel(_)))
+    let Some(stack) = world
+        .entity(event.position)
+        .and_then(|nbt| fastnbt::from_bytes::<Tag>(&nbt).ok())
+        .and_then(|tag| fuel_stack(&tag))
+        .filter(|s| count(s) > 0)
     else {
         return;
     };
-    let Some(stack) = fuel_stack(&me.tag).filter(|s| count(s) > 0) else {
+    if let Ok(bytes) = fastnbt::to_bytes(&stack) {
+        FUEL_DROPS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(world.id())
+            .or_default()
+            .push((event.position, bytes));
+    }
+}
+
+fn drop_fuel(world: World<'_>) {
+    let drops = FUEL_DROPS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&world.id());
+    let (Some(stacks), Some(drops)) = (STACKS.get(), drops) else {
         return;
     };
-    if let (Some(stacks), Ok(bytes)) = (STACKS.get(), fastnbt::to_bytes(&stack)) {
+    for (pos, bytes) in drops {
         stacks.spawn(
             world,
             [
-                f64::from(me.pos.x) + 0.5,
-                f64::from(me.pos.y) + 0.5,
-                f64::from(me.pos.z) + 0.5,
+                f64::from(pos.x) + 0.5,
+                f64::from(pos.y) + 0.5,
+                f64::from(pos.z) + 0.5,
             ],
             [0., 0.1, 0.],
             &bytes,
@@ -1058,6 +1079,7 @@ fn process(
     }
 }
 pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEvent]) {
+    drop_fuel(world);
     let Some(&kinetics) = KINETICS.get() else {
         return;
     };
