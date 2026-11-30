@@ -1,0 +1,12 @@
+[package]
+name = "quark"
+version = "0.1.0"
+edition = "2024"
+license = "CC-BY-NC-SA-3.0"
+description = "Native Quark 4.1-489 (Minecraft 1.21.1 NeoForge), compressed blocks stage."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+moddedmc-api = { path = "../../api" }
