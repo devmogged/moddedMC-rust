@@ -97,17 +97,26 @@ pub fn tick(world: World<'_>, tick: u64) {
                     },
                 ],
                 None,
-            ) && let Some(view) = player.view()
-            {
-                effects.play_sound(
-                    world,
-                    view.position.map(|n| n.floor() + 0.5),
-                    "createaddition:little_zap",
-                    SOUND_PLAYERS,
-                    0.4,
-                    1.0,
+            ) {
+                effects.add_effect_with_flags(
+                    player,
+                    crate::shocking::ID,
+                    40,
+                    0,
+                    false,
+                    true,
+                    true,
                 );
-                // Released Shocking effect is pending the generic status effect hook.
+                if let Some(view) = player.view() {
+                    effects.play_sound(
+                        world,
+                        view.position.map(|n| n.floor() + 0.5),
+                        "createaddition:little_zap",
+                        SOUND_PLAYERS,
+                        0.4,
+                        1.0,
+                    );
+                }
             }
         });
     }

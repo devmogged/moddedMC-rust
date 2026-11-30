@@ -1,0 +1,54 @@
+# Native Shocking from the Tesla and amulet, not a vanilla substitute.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty normal
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1025.5 101 1025.5
+await-cmd 30 Test passed && execute if loaded 1021 99 1021 if loaded 1033 108 1033
+cmd fill 1021 100 1021 1033 108 1033 minecraft:air
+cmd fill 1021 100 1021 1033 100 1033 minecraft:stone
+cmd fill 1021 106 1021 1033 106 1033 minecraft:stone
+cmd setblock 1027 101 1027 createaddition:tesla_coil[facing=north,powered=false]
+cmd summon minecraft:zombie 1026.5 101 1029.5 {NoAI:1b,PersistenceRequired:1b,Tags:["shock_protected"]}
+cmd summon minecraft:zombie 1029.5 101 1029.5 {NoAI:1b,PersistenceRequired:1b,Tags:["shock_exposed"]}
+cmd item replace entity @e[tag=shock_protected,limit=1] armor.head with minecraft:chainmail_helmet
+cmd item replace entity @e[tag=shock_protected,limit=1] armor.chest with minecraft:chainmail_chestplate
+cmd item replace entity @e[tag=shock_protected,limit=1] armor.legs with minecraft:chainmail_leggings
+cmd item replace entity @e[tag=shock_protected,limit=1] armor.feet with minecraft:chainmail_boots
+cmd item replace entity @e[tag=shock_exposed,limit=1] armor.head with minecraft:air
+cmd item replace entity @e[tag=shock_exposed,limit=1] armor.chest with minecraft:air
+cmd item replace entity @e[tag=shock_exposed,limit=1] armor.legs with minecraft:air
+cmd item replace entity @e[tag=shock_exposed,limit=1] armor.feet with minecraft:air
+cmd setblock 1026 101 1027 createaddition:creative_energy
+cmd setblock 1027 101 1026 minecraft:redstone_block
+await 5 \[bot\] sound: createaddition:loud_zap
+await-cmd 4 following entity data: "createaddition:shocking"$ && data get entity @e[tag=shock_exposed,limit=1] active_effects[0].id
+await-cmd 4 (?:is|:)[ ]+0(?:\.0)?$ && attribute @e[tag=shock_exposed,limit=1] minecraft:movement_speed get
+await-cmd 4 Found no elements matching active_effects && data get entity @e[tag=shock_protected,limit=1] active_effects[0].id
+cmd setblock 1027 101 1026 minecraft:air
+wait 2
+await-cmd 5 Found no elements matching active_effects && data get entity @e[tag=shock_exposed,limit=1] active_effects[0].id
+await-cmd 5 (?:is|:)[ ]+0\.[1-9][0-9]*$ && attribute @e[tag=shock_exposed,limit=1] minecraft:movement_speed get
+cmd setblock 1026 101 1027 minecraft:air
+cmd setblock 1027 101 1027 minecraft:air
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1025.5
+cmd effect clear tester
+cmd item replace entity tester hotbar.0 with createaddition:capacitor[minecraft:custom_data={energy:4950},minecraft:max_stack_size=1]
+bot hotbar 0
+cmd item replace entity tester weapon.offhand with createaddition:electrum_amulet
+await 150 \[bot\] sound: createaddition:little_zap
+await-cmd 2 following entity data: "createaddition:shocking"$ && data get entity tester active_effects[0].id
+await-cmd 2 (?:is|:)[ ]+0(?:\.0)?$ && attribute tester minecraft:movement_speed get
+await-cmd 5 following entity data: 5000$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".energy
+wait 3
+await-cmd 5 Found no elements matching active_effects && data get entity tester active_effects[0].id
+await-cmd 5 (?:is|:)[ ]+0\.[1-9][0-9]*$ && attribute tester minecraft:movement_speed get
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop
