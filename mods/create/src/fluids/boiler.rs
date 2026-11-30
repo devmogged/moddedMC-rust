@@ -8,12 +8,7 @@ use moddedmc_api::{
 };
 
 use super::{boiler_gauge::Gauges, runtime::is_tank, tank::TankInventory, tank_runtime};
-use crate::{
-    CONTENT, TAGS,
-    belt_tunnel::read,
-    blaze_burner::{self, Heat},
-    offset,
-};
+use crate::{CONTENT, TAGS, addon_heat, belt_tunnel::read, offset};
 
 const SAMPLE_RATE: u8 = 5;
 const SAMPLE_COUNT: usize = 10;
@@ -374,12 +369,11 @@ fn heat_below(world: World<'_>, owner: Pos, width: u8) -> (u32, bool) {
         for z in 0..i32::from(width) {
             let pos = offset(owner, [x, -1, z]);
             let state = read(world, pos);
-            if let Some(heat) = blaze_burner::heat_for_state(state) {
-                match heat {
-                    Heat::None => {}
-                    Heat::Smouldering => passive = true,
-                    Heat::Fading | Heat::Kindled => active += 1,
-                    Heat::Seething => active += 2,
+            if let Some(heat) = addon_heat::boiler_heat(state) {
+                if heat == 0 {
+                    passive = true;
+                } else if heat > 0 {
+                    active += heat as u32;
                 }
                 continue;
             }
