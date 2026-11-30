@@ -20,6 +20,9 @@
     "create_new_age:advanced_motor",
     "create_new_age:reinforced_motor",
     "create_new_age:basic_motor_extension",
-    "create_new_age:advanced_motor_extension"
+    "create_new_age:advanced_motor_extension",
+    "create_new_age:electrical_connector",
+    "create_new_age:street_light",
+    "create_new_age:lamp_post"
   ]
 }

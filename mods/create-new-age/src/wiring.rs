@@ -9,8 +9,8 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{
-        self, Block, BlockMaterial, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State,
-        World, WorldExtension,
+        self, Block, BlockMaterial, Content, ContentEvent, Placement, ShapeBox, State, World,
+        WorldExtension,
     },
     effects::{self, Effects},
     entities,
@@ -872,8 +872,9 @@ fn wrench(context: &mut UseBlock<'_>) -> BlockUseResult {
     let thermal = crate::thermal::is_wrenchable(content, context.state);
     let generator = crate::machines::is_machine(content, context.state);
     let energiser = crate::energising::is_block(content, context.state);
+    let light = light_selector(context.state).is_some();
     let state = selector(context.state);
-    if !post && !motor_block && !thermal && !generator && !energiser && state.is_none() {
+    if !post && !motor_block && !thermal && !generator && !energiser && !light && state.is_none() {
         return BlockUseResult::Pass;
     }
     let Some(stack) = context.stack.read() else {
@@ -898,6 +899,13 @@ fn wrench(context: &mut UseBlock<'_>) -> BlockUseResult {
     {
         return BlockUseResult::Pass;
     }
+    if context.sneaking || !context.player.is_some_and(|player| player.may_build()) {
+        return BlockUseResult::Pass;
+    }
+    // Street lights inherit IWrenchable but have no axis or facing to rotate.
+    if light {
+        return BlockUseResult::Success;
+    }
     if post {
         return if crate::lamp_post::wrench(
             content,
@@ -912,9 +920,6 @@ fn wrench(context: &mut UseBlock<'_>) -> BlockUseResult {
         };
     }
     if motor {
-        if context.sneaking {
-            return BlockUseResult::Pass;
-        }
         return if crate::motors::wrench(content, context.world, context.position) {
             BlockUseResult::Success
         } else {
@@ -924,17 +929,9 @@ fn wrench(context: &mut UseBlock<'_>) -> BlockUseResult {
     // The released extension override fails normal wrench use: its entity is
     // not a MotorBlockEntity. Sneak pickup uses the shared tag.
     if motor_block {
-        return if context.sneaking {
-            BlockUseResult::Pass
-        } else {
-            BlockUseResult::Fail
-        };
+        return BlockUseResult::Fail;
     }
     if thermal || generator || energiser {
-        // Sneak pickup is handled by Create's shared wrench_pickup tag.
-        if context.sneaking || !context.player.is_some_and(|player| player.may_build()) {
-            return BlockUseResult::Pass;
-        }
         let result = if generator {
             crate::machines::wrench(content, context.world, context.position, context.face)
         } else if energiser {
@@ -968,15 +965,31 @@ fn wrench(context: &mut UseBlock<'_>) -> BlockUseResult {
     } else {
         state.replace("mode=pull", "mode=inert")
     };
-    let Some(state) = CONTENT.get().and_then(|c| c.state(&next)) else {
+    let Some(state) = content.state(&next) else {
         return BlockUseResult::Fail;
     };
-    if context.world.write(&[BlockUpdate {
-        position: context.position,
-        state,
-        flags: content::UPDATE_ALL,
-    }]) == 1
+    let Some(snapshot) = context
+        .world
+        .entity_snapshot(context.position)
+        .filter(|s| s.state == context.state)
+    else {
+        return BlockUseResult::Fail;
+    };
+    if context
+        .world
+        .compare_replace_entity(context.position, &snapshot, state, Some(&snapshot.nbt))
     {
+        if let Some(effects) = EFFECTS.get() {
+            let pos = context.position;
+            effects.play_sound(
+                context.world,
+                [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5),
+                "minecraft:block.wooden_trapdoor.close",
+                effects::SOUND_BLOCKS,
+                0.25,
+                1.25,
+            );
+        }
         BlockUseResult::Success
     } else {
         BlockUseResult::Fail
