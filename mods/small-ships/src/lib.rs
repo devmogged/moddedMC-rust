@@ -1,6 +1,8 @@
 //! Independent server-side implementation of Small Ships 2.0.2.
+mod ammo;
 mod ship;
 
+use ammo::Ammo;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     abi::{ENTITY_LIVING, EntityChange, PLAYER_INPUT_JUMP, PLAYER_INPUT_SNEAK, Pos, SET_YAW},
@@ -106,6 +108,16 @@ impl Mod for SmallShips {
             (
                 "smallships:cannon_ball",
                 "Cannon ball",
+                "minecraft:iron_nugget",
+            ),
+            (
+                "smallships:chained_shot",
+                "Chained shot",
+                "minecraft:iron_nugget",
+            ),
+            (
+                "smallships:grape_shot",
+                "Grape shot",
                 "minecraft:iron_nugget",
             ),
         ] {
@@ -280,7 +292,7 @@ fn use_on_block(ctx: &mut UseOnBlock<'_>) -> UseResult {
 
 fn item_use(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     let kit = parse_item(ctx.item).is_some();
-    if !kit && !matches!(ctx.item, "smallships:cannon" | "smallships:cannon_ball") {
+    if !kit && ctx.item != "smallships:cannon" && Ammo::from_item(ctx.item).is_none() {
         return ItemUseResult::Pass;
     }
     if ctx.phase != ItemUsePhase::Start || ctx.stack.count() == 0 {
@@ -381,7 +393,7 @@ fn actor_event(event: Event<'_>) -> bool {
                 }
                 live.jump_held = jumping;
             }
-            let motion = ship.advance(input);
+            let motion = ship.advance(input, cannons(actor.entity).installed);
             if let Some(view) = actor.entity.view() {
                 let next = std::array::from_fn(|i| view.position[i] + motion[i]);
                 if clear_hull(event.world, &ship, next) {
@@ -480,6 +492,7 @@ struct Shot {
     ship: i32,
     velocity: [f64; 3],
     age: u16,
+    ammo: Ammo,
 }
 fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> bool {
     let Some(api) = API.get() else { return false };
@@ -512,6 +525,9 @@ fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> bool {
             if data.installed == 0 {
                 return false;
             }
+            let Some(ammo) = Ammo::from_item(ctx.item) else {
+                return false;
+            };
             let Some(now) = ctx.world.game_time() else {
                 return false;
             };
@@ -533,36 +549,47 @@ fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> bool {
                 view.position[1] + 1.5 + direction[1] * 2.,
                 view.position[2] + direction[2] * 2.,
             ];
-            let velocity = direction.map(|v| v * 2.6);
+            let velocities = ammo.velocities(direction, &mut rand::rng());
             let mut shots = SHOTS.lock().unwrap();
-            if shots.len() >= 256 {
+            if shots.len() + velocities.len() > 256 {
                 return false;
             }
-            let Some(id) = api.mobs.spawn_controlled_projectile(
-                ctx.world,
-                "minecraft:snowball",
-                player.id(),
-                pos,
-                velocity,
-            ) else {
-                return false;
-            };
+            let mut spawned = Vec::with_capacity(velocities.len());
+            for velocity in velocities {
+                let Some(id) = api.mobs.spawn_controlled_projectile(
+                    ctx.world,
+                    "minecraft:snowball",
+                    player.id(),
+                    pos,
+                    velocity,
+                ) else {
+                    for (id, _) in spawned {
+                        api.entities.with_entity(ctx.world, id, |p| p.discard());
+                    }
+                    return false;
+                };
+                spawned.push((id, velocity));
+            }
             data.next_fire = now.saturating_add(75);
             if !fastnbt::to_bytes(&data).is_ok_and(|bytes| entity.set_data(CANNON_DATA, &bytes)) {
-                api.entities
-                    .with_entity(ctx.world, id, |projectile| projectile.discard());
+                for (id, _) in spawned {
+                    api.entities.with_entity(ctx.world, id, |p| p.discard());
+                }
                 return false;
             }
-            shots.insert(
-                id,
-                Shot {
-                    dimension,
-                    owner: player.id(),
-                    ship: vehicle,
-                    velocity,
-                    age: 0,
-                },
-            );
+            for (id, velocity) in spawned {
+                shots.insert(
+                    id,
+                    Shot {
+                        dimension,
+                        owner: player.id(),
+                        ship: vehicle,
+                        velocity,
+                        age: 0,
+                        ammo,
+                    },
+                );
+            }
             true
         })
         .unwrap_or(false)
@@ -599,8 +626,13 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                 if let Some((ProjectileStep::Entity(_), Some((target, _)))) = result {
                     api.entities.with_entity(world, shot.owner, |owner| {
                         api.entities.with_entity(world, target, |target| {
-                            api.mobs
-                                .hurt_from(target, projectile, owner, "minecraft:thrown", 37.5)
+                            api.mobs.hurt_from(
+                                target,
+                                projectile,
+                                owner,
+                                "minecraft:thrown",
+                                shot.ammo.damage(),
+                            )
                         });
                     });
                 }

@@ -1,6 +1,7 @@
 [package]
 name = "small-ships"
 version = "0.1.0"
+description = "Independent Small Ships 2.0.2 server-side port"
 edition.workspace = true
 
 [lib]

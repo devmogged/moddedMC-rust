@@ -1,0 +1,63 @@
+# Verify the newly registered ammo is consumed only on a successful shot.
+mods target\mods\small-ships.mmc
+start
+botstart captain
+wait 3
+cmd op captain
+cmd gamemode survival captain
+cmd forceload add 1008 1008
+cmd forceload add 1008 1024
+cmd forceload add 1024 1008
+cmd forceload add 1024 1024
+wait 2
+cmd fill 1016 298 1016 1035 298 1035 minecraft:stone
+cmd fill 1016 299 1016 1035 299 1035 minecraft:water
+cmd setblock 1025 300 1020 minecraft:stone
+cmd tp captain 1025.5 301 1020.5
+cmd item replace entity captain hotbar.0 with smallships:oak_cog 1
+wait 2
+bot hotbar 0
+bot look 0 35
+bot use-item main
+wait 2
+bot expect entity minecraft:interaction near 1025.5 299.99 1024.3 within 1 count 1
+wait 1
+expect \[bot\] expect entity ok
+cmd tp captain 1025.5 300.1 1023.5
+cmd item replace entity captain hotbar.0 with smallships:chained_shot 2
+wait 1
+bot use-entity interaction 1025.5 299.99 1024.3 main
+wait 1
+bot use-item main
+wait 1
+bot expect slot 36 smallships:chained_shot 2
+wait 1
+expect expect inventory ok
+cmd item replace entity captain hotbar.0 with smallships:cannon 1
+wait 1
+bot use-item main
+wait 1
+bot expect slot 36 minecraft:air 0
+wait 1
+expect expect inventory ok
+cmd item replace entity captain hotbar.0 with smallships:chained_shot 2
+wait 1
+bot look 0 0
+bot use-item main
+bot use-item main
+wait 1
+bot expect slot 36 smallships:chained_shot 1
+wait 1
+expect expect inventory ok
+wait 4
+cmd item replace entity captain hotbar.0 with smallships:grape_shot 2
+wait 1
+bot use-item main
+bot use-item main
+wait 1
+bot expect slot 36 smallships:grape_shot 1
+wait 1
+expect expect inventory ok
+bot quit
+reject (?i)\[bot\] error:
+stop

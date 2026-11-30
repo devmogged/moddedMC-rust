@@ -109,7 +109,7 @@ impl Ship {
         self.sail = if self.sail == 0 { 1 } else { 0 };
     }
 
-    pub fn advance(&mut self, input: Option<i32>) -> [f64; 3] {
+    pub fn advance(&mut self, input: Option<i32>, installed_cannons: u8) -> [f64; 3] {
         let p = profile(self.kind).expect("validated ship");
         use moddedmc_api::abi::{
             PLAYER_INPUT_BACKWARD as BACK, PLAYER_INPUT_FORWARD as FORWARD,
@@ -133,14 +133,20 @@ impl Ship {
                 self.sail_cooldown = 30;
             }
         }
+        // Each mounted gun costs 2.5% of maximum speed; galleons are exempt.
+        let max_speed = if self.kind == 6 {
+            p.speed
+        } else {
+            p.speed * (1. - f64::from(installed_cannons.min(p.cannons)) * 0.025)
+        };
         let target = if self.sail > 0 {
-            (p.speed * f64::from(self.sail) / 4.).max(if keys & FORWARD != 0 {
-                p.speed * p.oars
+            (max_speed * f64::from(self.sail) / 4.).max(if keys & FORWARD != 0 {
+                max_speed * p.oars
             } else {
                 0.
             })
         } else if keys & FORWARD != 0 {
-            (p.speed * p.oars).max(0.03)
+            (max_speed * p.oars).max(0.03)
         } else if keys & BACK != 0 {
             -0.03
         } else {
@@ -156,7 +162,9 @@ impl Ship {
         let turn = f64::from(i32::from(keys & RIGHT != 0) - i32::from(keys & LEFT != 0))
             * p.rotation_acceleration;
         self.rudder = (self.rudder + turn).clamp(-p.turn, p.turn);
-        self.speed *= 1. - self.rudder.abs() * 0.02;
+        if keys & (LEFT | RIGHT) != 0 {
+            self.speed *= 1. - self.rudder.abs() * 0.02;
+        }
         self.yaw = (self.yaw + self.rudder as f32).rem_euclid(360.);
         let yaw = f64::from(self.yaw).to_radians();
         [-yaw.sin() * self.speed, 0., yaw.cos() * self.speed]
@@ -187,16 +195,34 @@ mod tests {
         let mut ship = Ship::new(0, 0, 0.).unwrap();
         ship.toggle_sail();
         for _ in 0..120 {
-            ship.advance(Some(PLAYER_INPUT_FORWARD));
+            ship.advance(Some(PLAYER_INPUT_FORWARD), 0);
         }
         assert_eq!(ship.sail, 4);
         assert!((ship.speed - profile(0).unwrap().speed).abs() < 1e-8);
-        ship.advance(None);
+        ship.advance(None, 0);
         assert_eq!(ship.sail, 0);
         for _ in 0..100 {
-            ship.advance(None);
+            ship.advance(None, 0);
         }
         assert_eq!(ship.speed, 0.);
+    }
+
+    #[test]
+    fn mounted_guns_reduce_speed_except_on_galleons() {
+        for kind in 0..TYPES.len() {
+            let p = profile(kind).unwrap();
+            let mut ship = Ship::new(0, kind, 0.).unwrap();
+            ship.sail = 4;
+            for _ in 0..200 {
+                ship.advance(Some(0), p.cannons);
+            }
+            let factor = if kind == 6 {
+                1.
+            } else {
+                1. - f64::from(p.cannons) * 0.025
+            };
+            assert!((ship.speed - p.speed * factor).abs() < 1e-8);
+        }
     }
 
     #[test]
