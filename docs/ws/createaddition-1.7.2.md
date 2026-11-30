@@ -267,3 +267,17 @@ Shared engine ef77c87bc847, port 25610, seed 20261126; log
 Additions SHA-256 `8a2b7b990e3207db5450eecda5bcaa436942b4a4155fb579f2f775dc4f5ce5e5`.
 No added block states. Native effect icon and particle appearance require a
 real companion client check.
+
+Crushing and data checkpoint: restored five release crushing recipes (diamond
+grit and the four Create ochrum/tuff overrides), common material/tool tags and
+servo loot. On base 2933a957, the full-package scenario
+`tests/scenarios/ws4-createaddition-crushing.txt` verified the mining tags,
+two diamonds yielding two grit, and a sampled stack of 64 tuff yielding five
+electrum nuggets among other outputs. Grit and queued outputs survived restart.
+V1 exposed uninitialized kinetic entities; V2 waits for motor readiness and
+checks signed speeds. Shared engine ef77c87bc847, port 25610, seed 20261126;
+log `run/additions-crushing-v2/scenario.log`. Create SHA-256
+`4c08fdff9e447da27540e5617e306e6402b80e207c3458d767aeaf380d31ff6d`;
+Additions SHA-256 `f668c4f564a5f0173c1d2537324274ed7b31fc86effe7129988da2d6757b8518`.
+The tuff result is a sample of a chance recipe, not a proof of its distribution;
+the other override inputs, fan interaction and servo loot need separate tests.

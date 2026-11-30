@@ -167,6 +167,11 @@ modifier on Tesla discharge and successful amulet charging. Fresh and restarted
 full-package gameplay verified speed zero, chainmail immunity, capacitor charge
 and speed recovery after expiry. No new states.
 
+W1 crushing/data: exact release diamond grit and four ochrum/tuff recipe
+overrides, material/tool tags and servo loot are included. Full-package gameplay
+yielded two grit from two diamonds, electrum from tuff, and retained outputs
+through restart. No new states; see the release ledger for evidence and limits.
+
 ### M2 preparation: New Age generator coil (logic only)
 
 - Source: New Age `1.2.0+mc1.21.1` NeoForge release, public 1.21.1 source `GeneratorCoilBlockEntity`, `RelativeBlockPos` and `ServerConfig` at `57f66eb`. The generator `tick()` bytecode was cross-checked using `javap -c -p` directly on the released jar, including the float multiplication before applying the double `suToEnergy` conversion.
