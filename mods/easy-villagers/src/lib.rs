@@ -20,7 +20,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     content::{self, Content, WorldExtension},
-    entities::{self, ENTITY_ALIVE, EntitiesExtension},
+    entities::{self, ENTITY_ALIVE, Entities, EntitiesExtension},
     interaction::{self, Interaction, InteractionExtension, UseMob, UseOnBlock, UseResult},
     inventory_menu::{self, Menus},
     item_input::{self, ItemInput},
@@ -41,6 +41,7 @@ struct Runtime {
     input: ItemInput,
     stacks: Option<ItemStacks>,
     mobs: Option<Mobs>,
+    entities: Entities,
     menus: Menus,
     worldgen: Option<WorldgenLookup>,
 }
@@ -95,16 +96,20 @@ impl Mod for EasyVillagers {
         entities.require_extension(EntitiesExtension::Carriers)?;
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::Player)?;
+        entities.require_extension(EntitiesExtension::GlobalLookup)?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
+        let input = item_input::require()?;
+        input.require_output()?;
         let runtime = Runtime {
             interaction,
             defaults: items::require_defaults()?,
             content,
             storage: mobs::require_storage()?,
-            input: item_input::require()?,
+            input,
             stacks: Some(stacks::require()?),
             mobs: Some(mobs),
+            entities,
             menus: inventory_menu::require()?,
             worldgen: worldgen_lookup::require().ok(),
         };
@@ -165,6 +170,19 @@ impl Mod for EasyVillagers {
             ],
             receive_station,
         )?;
+        runtime.input.register_outputs(
+            registry,
+            [
+                (station::BLOCK, 4),
+                (utility::BLOCKS[1], 4),
+                (utility::BLOCKS[2], 4),
+                (utility::BLOCKS[3], 4),
+                (utility::BLOCKS[4], 4),
+                (utility::BLOCKS[5], 4),
+                (utility::BLOCKS[6], 8),
+            ],
+            extract_station,
+        )?;
         Ok(())
     }
 }
@@ -198,6 +216,17 @@ fn receive_station(offer: item_input::Offer<'_>) -> u32 {
         station::receive(offer)
     } else {
         utility::receive(offer)
+    }
+}
+
+fn extract_station(take: item_input::Take<'_>) -> Option<Vec<u8>> {
+    if RUNTIME
+        .get()
+        .is_some_and(|runtime| runtime.content.state(station::BLOCK) == Some(take.state))
+    {
+        station::take(take)
+    } else {
+        utility::take(take)
     }
 }
 
@@ -314,6 +343,10 @@ fn release(ctx: &mut UseOnBlock<'_>) -> UseResult {
     let Ok(identity) = capsule::validate_mob(&mob) else {
         return UseResult::Fail;
     };
+    let Ok(payload) = capsule::restore_payload(&mob) else {
+        ctx.action_bar("Villager equipment data is damaged");
+        return UseResult::Fail;
+    };
     if runtime
         .mobs
         .is_some_and(|mobs| mobs.by_uuid(ctx.world, &uuid_bytes(identity)).is_some())
@@ -329,7 +362,7 @@ fn release(ctx: &mut UseOnBlock<'_>) -> UseResult {
     // actual entity initialization including profession, offers, XP and age.
     if runtime
         .storage
-        .restore(ctx.world, VILLAGER, &mob, at)
+        .restore(ctx.world, VILLAGER, &payload, at)
         .is_none()
     {
         ctx.action_bar("Cannot release villager at this position");

@@ -6,7 +6,7 @@
 //! Do not use Stack::set_data: its compatibility field is limited to 1 KiB,
 //! far smaller than a villager with offers, gossip and inventory.
 
-use std::collections::HashMap;
+use std::{borrow::Cow, collections::HashMap};
 
 use fastnbt::{ByteArray, Value};
 
@@ -138,6 +138,40 @@ pub fn decode_item(item: &[u8]) -> Result<Vec<u8>, Error> {
     Ok(mob)
 }
 
+/// Older viewers wrote positional armor, which the 26.3 entity loader ignores.
+/// Convert it at the release boundary, including capsules recovered by breaking
+/// a viewer. Existing named equipment is authoritative if both are present.
+pub fn restore_payload(mob: &[u8]) -> Result<Cow<'_, [u8]>, Error> {
+    validate_mob(mob)?;
+    let mut fields = parse(mob)?;
+    if fields.contains_key("equipment") || !fields.contains_key("ArmorItems") {
+        return Ok(Cow::Borrowed(mob));
+    }
+    let Some(Value::List(armor)) = fields.remove("ArmorItems") else {
+        return Err(Error::Corrupt);
+    };
+    if armor.len() != 4 {
+        return Err(Error::Corrupt);
+    }
+    let mut equipment = Compound::new();
+    for (name, value) in ["feet", "legs", "chest", "head"].into_iter().zip(armor) {
+        let stack = compound(&value)?;
+        if stack.is_empty() {
+            continue;
+        }
+        if !matches!(stack.get("id"), Some(Value::String(id)) if id.contains(':') && id != "minecraft:air")
+            || !matches!(stack.get("count"), Some(Value::Int(1) | Value::Byte(1)))
+        {
+            return Err(Error::Corrupt);
+        }
+        equipment.insert(name.into(), value);
+    }
+    fields.insert("equipment".into(), Value::Compound(equipment));
+    let updated = fastnbt::to_bytes(&fields).map_err(|_| Error::Corrupt)?;
+    validate_mob(&updated)?;
+    Ok(Cow::Owned(updated))
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -187,6 +221,40 @@ pub(crate) mod tests {
         assert_eq!(decode_item(&first).unwrap(), original);
         assert_eq!(decode_item(&reloaded).unwrap(), original);
         assert_eq!(validate_mob(&original).unwrap(), [1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn release_migrates_old_viewer_armor_without_changing_identity_or_other_fields() {
+        let mut fields = parse(&sample()).unwrap();
+        let helmet = Value::Compound(Compound::from([
+            ("id".into(), Value::String("minecraft:iron_helmet".into())),
+            ("count".into(), Value::Int(1)),
+        ]));
+        let mut armor = vec![Value::Compound(Compound::new()); 4];
+        armor[3] = helmet.clone();
+        fields.insert("ArmorItems".into(), Value::List(armor));
+        let legacy = fastnbt::to_bytes(&fields).unwrap();
+        let restored = restore_payload(&legacy).unwrap();
+        fields.remove("ArmorItems");
+        fields.insert(
+            "equipment".into(),
+            Value::Compound(Compound::from([("head".into(), helmet)])),
+        );
+        assert_eq!(parse(&restored).unwrap(), fields);
+        assert_eq!(validate_mob(&restored), validate_mob(&legacy));
+
+        // Canonical empty equipment must not resurrect stale legacy armor.
+        let mut conflict = parse(&legacy).unwrap();
+        conflict.insert("equipment".into(), Value::Compound(Compound::new()));
+        let conflict = fastnbt::to_bytes(&conflict).unwrap();
+        assert_eq!(restore_payload(&conflict).unwrap().as_ref(), conflict);
+
+        let mut broken = parse(&legacy).unwrap();
+        broken.insert("ArmorItems".into(), Value::List(vec![]));
+        assert_eq!(
+            restore_payload(&fastnbt::to_bytes(&broken).unwrap()),
+            Err(Error::Corrupt)
+        );
     }
 
     #[test]
