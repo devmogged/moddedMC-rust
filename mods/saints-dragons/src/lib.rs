@@ -385,6 +385,7 @@ impl Mod for SaintsDragons {
                 0,
                 goal_control::MOVE | goal_control::LOOK,
             ),
+            (landing::RECOVERY, 0, goal_control::MOVE | goal_control::LOOK),
             (
                 landing::RECOVERY,
                 0,

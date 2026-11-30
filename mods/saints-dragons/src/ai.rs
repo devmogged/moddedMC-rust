@@ -40,7 +40,11 @@ struct Look {
 }
 
 static LOOKS: Mutex<Option<HashMap<i32, Look>>> = Mutex::new(None);
-static WANDER_TARGETS: Mutex<Option<HashMap<i32, [f64; 3]>>> = Mutex::new(None);
+struct WanderTarget {
+    position: [f64; 3],
+    started: u64,
+}
+static WANDER_TARGETS: Mutex<Option<HashMap<i32, WanderTarget>>> = Mutex::new(None);
 /// Last goal callback, in server ticks (shared across dimensions).
 static SEEN: Mutex<Option<HashMap<i32, u64>>> = Mutex::new(None);
 static SEED: AtomicU64 = AtomicU64::new(0x9E37_79B9_7F4A_7C15);
@@ -111,6 +115,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 | crate::roost::GOAL
                 | crate::taming::RIDE_OR_SIT
                 | crate::stun::GOAL
+                | crate::senses::RESCUE
         )
         && crate::roost::sleep_clip(mob.id()).is_some()
     {
@@ -138,6 +143,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::combat_nulljaw::COMBAT => crate::combat_nulljaw::combat(phase, world, mob),
         crate::nulljaw_pack::GOAL => crate::nulljaw_pack::goal(phase, world, mob),
         crate::nulljaw_pack::WANDER => crate::nulljaw_pack::wander(phase, world, mob),
+        crate::nulljaw_pack::TEMPT => crate::nulljaw_pack::tempt(phase, world, mob),
         crate::landing::RECOVERY => crate::landing::recovery(phase, world, mob),
         crate::taming::RIDE_OR_SIT => crate::taming::ride_or_sit(phase, world, mob),
         crate::taming::FOLLOW => crate::taming::follow(phase, world, mob),
@@ -351,7 +357,9 @@ fn ground_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let Some(body) = mob.body() else { return false };
             // DefaultRandomPos tries ten offsets per call. Reject unloaded, unsupported or
             // colliding destinations before giving them to the native navigator.
-            for _ in 0..attempts * 10 {
+            for _ in 0..attempts {
+                let mut best: Option<([f64; 3], u8)> = None;
+                for _ in 0..10 {
                 let mut target = [
                     (view.position[0] + offset(WANDER_HORIZONTAL)).floor() + 0.5,
                     (view.position[1] + offset(WANDER_VERTICAL)).floor(),
@@ -380,18 +388,39 @@ fn ground_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         crate::flight::offset(target, view.position),
                     )
                 {
-                    targets.insert(mob.id(), target);
+                    // TamableAnimal inherits Animal's grass/brightness preference.
+                    let mut state = [0];
+                    let grass = world.read(&[below], &mut state)
+                        && crate::CONTENT.get().and_then(|c| c.describe_state(state[0]))
+                            .is_some_and(|name| name == "minecraft:grass_block" || name.starts_with("minecraft:grass_block["));
+                    let score = if grass { 255 } else { world.raw_brightness(pos, 0).unwrap_or(0) };
+                    if best.is_none_or(|(_, old)| score > old) {
+                        best = Some((target, score));
+                    }
+                }
+                }
+                if let Some((target, _)) = best
+                    && crate::roost::allows_wander_target(world, mob, target)
+                {
+                    targets.insert(mob.id(), WanderTarget { position: target, started: 0 });
                     return true;
                 }
             }
             false
         }
-        goal_phase::CONTINUE => {
-            ai.navigating(mob) && mob.navigation_state().is_none_or(|state| !state.stuck)
-        }
+        goal_phase::CONTINUE => targets.get(&mob.id()).is_some_and(|target| {
+            // The host accepts a navigation request before the path is computed.
+            moddedmc_api::tick_count().saturating_sub(target.started) < 5
+                || (ai.navigating(mob) && mob.navigation_state().is_none_or(|state| {
+                    !state.stuck && state.path_found && state.can_reach && !state.done
+                }))
+        }),
         goal_phase::START => {
-            if let Some(target) = targets.get(&mob.id()) {
-                ai.walk_to(mob, *target, speed);
+            if let Some(target) = targets.get_mut(&mob.id()) {
+                target.started = moddedmc_api::tick_count();
+                if !ai.walk_to(mob, target.position, speed) {
+                    targets.remove(&mob.id());
+                }
             }
             false
         }

@@ -373,12 +373,12 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                     0,
                     goal_control::MOVE | goal_control::LOOK | goal_control::JUMP,
                 ),
-                (taming::FOLLOW, 2, goal_control::MOVE),
+                (taming::FOLLOW, if species.name == "nulljaw" { 1 } else { 2 }, goal_control::MOVE),
             ]
             .into_iter()
             .chain(crate::breed::breeds(species.name).then_some((
                 crate::breed::GOAL,
-                1,
+                if species.name == "nulljaw" { 3 } else { 1 },
                 goal_control::MOVE | goal_control::LOOK,
             )))
             .chain(
@@ -394,8 +394,13 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 goal_control::MOVE | goal_control::LOOK,
             )))
             .chain((species.name == "nulljaw").then_some((
-                crate::nulljaw_pack::GOAL,
+                crate::nulljaw_pack::TEMPT,
                 2,
+                goal_control::MOVE | goal_control::LOOK,
+            )))
+            .chain((species.name == "nulljaw").then_some((
+                crate::nulljaw_pack::GOAL,
+                4,
                 goal_control::MOVE | goal_control::LOOK,
             )))
             .chain((species.name == "nulljaw").then_some((
@@ -410,7 +415,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
             )))
             .chain(crate::family::speed(species.name).is_some().then_some((
                 crate::family::GOAL,
-                2,
+                if species.name == "nulljaw" { 0 } else { 2 },
                 goal_control::MOVE | goal_control::LOOK,
             )))
             .chain(crate::hunt::supported(species.name).then_some((

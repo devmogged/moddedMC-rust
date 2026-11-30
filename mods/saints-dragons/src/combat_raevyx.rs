@@ -1991,6 +1991,12 @@ pub fn rider_movement(mob: Entity<'_>) -> (bool, bool, bool, bool) {
     )
 }
 
+pub(crate) fn rescue_blocked(mob: Entity<'_>) -> bool {
+    let state = State::load(mob);
+    state.active.is_some() || state.flex_ticks > 0 || state.storm_age.is_some()
+        || state.landing_recovery_active(moddedmc_api::tick_count())
+}
+
 /// Operator command bridge for the custom rider key, which the stock client cannot send.
 pub fn storm_nodes(nodes: &mut Vec<moddedmc_api::commands::Node<'static>>) {
     let base = nodes.len() as u32;

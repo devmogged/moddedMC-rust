@@ -19,6 +19,11 @@ await 30 saintsdragons:nulljaw: spawned
 cmd tag @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},limit=1] add floating_wander
 await-cmd 90 Test passed && execute positioned 1025.5 105 1025.5 if entity @e[tag=floating_wander,distance=3..]
 await-cmd 10 Test passed && execute if entity @e[tag=floating_wander,nbt={NoGravity:1b}]
+# An offhand food item interrupts floating wander and attracts the same dragon.
+cmd tp tester 1043.5 105 1025.5
+cmd item replace entity tester weapon.offhand with minecraft:chorus_fruit
+await-cmd 90 Test passed && execute at tester if entity @e[tag=floating_wander,distance=..7]
+cmd item replace entity tester weapon.offhand with minecraft:air
 reject (?i)panic|panicked
 bot quit
 stop
