@@ -302,6 +302,50 @@ mod tests {
     use super::*;
 
     #[test]
+    fn direct_melee_multipliers_match_release_and_exclude_other_mobs() {
+        let damage = 8.0;
+        let dragons = [
+            "cindervane",
+            "raevyx",
+            "stegonaut",
+            "varasuchus",
+            "ignivorus",
+            "volitans",
+            "nulljaw",
+            "atroxiia",
+        ];
+        for tool in TOOLS.iter().filter(|tool| tool.path.starts_with("worldroot_")) {
+            let item = format!("saintsdragons:{}", tool.path);
+            for dragon in dragons {
+                assert_eq!(
+                    melee_damage(&item, &format!("saintsdragons:{dragon}"), damage),
+                    12.0
+                );
+            }
+            for control in [
+                "",
+                "minecraft:ravager",
+                "saintsdragons:mossback",
+                "saintsdragons:moop",
+            ] {
+                assert_eq!(melee_damage(&item, control, damage), damage);
+            }
+        }
+        for dragon in dragons {
+            let kind = format!("saintsdragons:{dragon}");
+            assert_eq!(
+                melee_damage(DRAGONLORD_SWORD, &kind, damage),
+                if dragon == "ignivorus" { 40.0 } else { damage },
+            );
+            assert_eq!(
+                melee_damage(BLOOD_TEMPEST_KATANA, &kind, damage),
+                if dragon == "raevyx" { 24.0 } else { damage },
+            );
+            assert_eq!(melee_damage("minecraft:diamond_sword", &kind, damage), damage);
+        }
+    }
+
+    #[test]
     fn successful_weapon_effects_are_exclusive() {
         let mut fire = None;
         let mut chains = 0;
