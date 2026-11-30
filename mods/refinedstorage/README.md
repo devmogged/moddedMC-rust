@@ -150,6 +150,17 @@ redstone requirement, and up to four consumed speed/stack upgrades.
 The network's automation tick index reconstructs from loaded block events
 after a clean restart.
 
+The **Destructor** follows v3.2.1's `BlockBreakDestructorStrategy`: every
+`20 - 2 × speed upgrades` ticks it breaks the block it faces with a diamond
+pickaxe, enchanted by its silk touch or highest fortune upgrade, but only when
+the network can store every drop. Its filter defaults to a deny-list of block
+items. With pickup on, it inserts the item entities touching the faced block.
+It saves up to nine filters, the redstone requirement, pickup and four upgrades
+(four speed, one each of silk touch and fortune I to III), which drop when it is
+mined. Its menu removes an upgrade by clicking it. The fortune and silk touch
+upgrades are crafted from an enchanted book; as in the v3.2.1 datagen, the silk
+touch recipe takes a book without silk touch.
+
 Each External Storage interface has its own saved stock menu for item
 allow/deny filters, highest-first priority, insertion and extraction
 permissions, and powered-only operation. A physical inventory exposed through
@@ -184,8 +195,12 @@ Source Refined Storage 2.x is a much larger system. In particular, the native
 port does not yet implement FE controller energy, fluid disks,
 full 3×3 native graphics and advanced filter variants,
 wireless item energy usage, security
-manager, interdimensional network bridges, disk interfaces, constructor/
-destructor operations, fuzzy ore normalization or multi-disk transactions.
+manager, interdimensional network bridges, disk interfaces, the Constructor,
+Destructor fluid pickup, fuzzy ore normalization or multi-disk transactions.
+The Constructor needs a block placement path without a connected player, which
+the engine lacks. The Destructor breaks through the host's `destroyBlock`, so it
+shows break particles that the source's `removeBlock` does not, and it runs no
+`playerWillDestroy` or break permission check for its fake player.
 Physical External Storage currently exposes the outside inventory to the
 Grid catalogue, while the safe atomic importer/exporter path operates between
 real physical slots. It cannot yet commit a physical↔virtual-disk transfer as
@@ -237,11 +252,11 @@ tests cover recursive plans, cycle detection, external iterations sent to a
 sink and intercepted child outputs. Processing-pattern
 tests cover the v3.2.1 and v1.12.4 encodings, unsupported fields and editor
 persistence of alternatives.
-All twenty-one `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
+All twenty-two `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
 `pack` profile server (2026-11-30): disk grid, crafting grid restart,
 datapack reload and multiplayer matrix, atomic external transfer, drive break, wireless grid,
 storage block, external priority, autocrafter restart, recursive
-autocrafting, processing autocrafting, processing alternatives, lock mode, request screen, autocrafting monitor, disk upgrade,
+autocrafting, processing autocrafting, processing alternatives, lock mode, request screen, autocrafting monitor, destructor, disk upgrade,
 pattern conflict,
 Polymorph selection, shaped pattern gaps and multiplayer stale grid. They
 use fixed waits, so run them on the `pack` build, not a debug server:

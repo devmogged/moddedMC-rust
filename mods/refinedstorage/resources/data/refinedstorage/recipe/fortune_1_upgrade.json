@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": "minecraft:bookshelf",
+    "E": "refinedstorage:quartz_enriched_iron",
+    "K": "minecraft:enchanted_book",
+    "U": "refinedstorage:upgrade"
+  },
+  "pattern": [
+    "EKE",
+    "BUB",
+    "EEE"
+  ],
+  "result": {
+    "id": "refinedstorage:fortune_1_upgrade"
+  }
+}
