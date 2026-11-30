@@ -10,7 +10,7 @@ use moddedmc_api::{
         ShapeBox, State, World, WorldExtension,
     },
     item_input::{self, ItemInput, Offer, Take},
-    services::create_heat::{self, Heat, HeatSources},
+    services::create_heat::{self, BoilerHeatSources, Heat, HeatSources},
     services::create_kinetics::{self, Drive, Kinetics},
     stacks::{self, ItemStacks},
     tags::{self, Tags},
@@ -42,6 +42,7 @@ const LEVELS: [&str; 5] = ["none", "smouldering", "fading", "kindled", "seething
 const AXES: [&str; 3] = ["x", "y", "z"];
 static KINETICS: OnceLock<Kinetics> = OnceLock::new();
 static HEAT_SOURCES: OnceLock<HeatSources> = OnceLock::new();
+static BOILER_HEAT: OnceLock<BoilerHeatSources> = OnceLock::new();
 static TAGS: OnceLock<Tags> = OnceLock::new();
 type Tag = HashMap<String, Value>;
 
@@ -220,6 +221,7 @@ pub fn wrench(content: Content, world: World<'_>, pos: Pos, face: u8) -> Option<
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = KINETICS.set(create_kinetics::require()?);
     let _ = HEAT_SOURCES.set(create_heat::require()?);
+    let _ = BOILER_HEAT.set(create_heat::require_boiler_heat()?);
     let _ = PHYSICS.set(block_physics::require()?);
     let _ = TAGS.set(tags::require()?);
     let automation = item_input::require()?;
@@ -401,9 +403,15 @@ pub fn register(
     let heat_sources = HEAT_SOURCES
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
+    let boiler_heat = BOILER_HEAT
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?;
     for level in 0..5 {
         let heat = Heat::from_raw(level).ok_or(RegistrationError::InvalidDefinition)?;
-        if !heat_sources.declare_state(&Kind::Heater(level).selector(), heat) {
+        let selector = Kind::Heater(level).selector();
+        if !heat_sources.declare_state(&selector, heat)
+            || !boiler_heat.declare_state(&selector, i32::from(level) - 1)
+        {
             return Err(RegistrationError::InvalidDefinition);
         }
     }
@@ -540,16 +548,8 @@ fn source_heat(content: Content, world: World<'_>, pos: Pos) -> f32 {
     world.read(&[relative(pos, 0)], &mut s);
     // The released New Age BoilerHeater returns the heat-level ordinal minus one.
     // Create's native burner instead collapses fading and kindled to one.
-    if let Some(Kind::Heater(level)) = kind(content, s[0]) {
-        return f32::from(level) - 1.;
-    }
-    if let Some(heat) = HEAT_SOURCES.get().and_then(|api| api.heat_for_state(s[0])) {
-        return match heat {
-            Heat::None => -1.,
-            Heat::Smouldering => 0.,
-            Heat::Fading | Heat::Kindled => 1.,
-            Heat::Seething => 2.,
-        };
+    if let Some(heat) = BOILER_HEAT.get().and_then(|api| api.heat_for_state(s[0])) {
+        return heat as f32;
     }
     let Some(desc) = content.describe_state(s[0]) else {
         return -1.;
