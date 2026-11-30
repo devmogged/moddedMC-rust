@@ -376,6 +376,9 @@ fn source_id(world: World<'_>, states: &StateIds, pos: Pos) -> Option<&'static s
     if states.switches.contains_key(&id) {
         return Some("create:fill_level");
     }
+    if states.observers.contains_key(&id) {
+        return Some("create:count_items");
+    }
     if crate::depot::is_depot(states, id)
         || matches!(states.kind(id), Some(crate::kinetics::Kind::Belt(_)))
     {
@@ -387,6 +390,25 @@ fn source_id(world: World<'_>, states: &StateIds, pos: Pos) -> Option<&'static s
         return Some("create:redstone_power");
     }
     None
+}
+
+// Choices retain their release source IDs; fill level's two modes share an ID.
+type SourceChoice = (&'static str, i32, &'static str);
+fn source_choices(source: &str) -> &'static [SourceChoice] {
+    match source {
+        "create:redstone_power" => &[("create:redstone_power", 0, "Redstone Power")],
+        "create:nixie_tube" => &[("create:nixie_tube", 0, "Nixie Tube")],
+        "create:item_names" => &[("create:item_names", 0, "Combine Item Names")],
+        "create:fill_level" => &[
+            ("create:fill_level", 0, "Fill Level - Percent"),
+            ("create:fill_level", 1, "Fill Level - Progress Bar"),
+        ],
+        "create:count_items" => &[
+            ("create:count_items", 0, "Count Items"),
+            ("create:count_fluids", 0, "Fluid Amount"),
+        ],
+        _ => &[],
+    }
 }
 fn depot_item_name(item: &Value, block_item: bool) -> Option<serde_json::Value> {
     if let Some(name) = crate::nixie_tube::name_component(item) {
@@ -515,7 +537,9 @@ fn source_text(
         return None;
     };
     let id = source_id_value.as_str();
-    if source_id(world, states, pos) != Some(id) {
+    if !source_id(world, states, pos)
+        .is_some_and(|primary| source_choices(primary).iter().any(|choice| choice.0 == id))
+    {
         return None;
     }
     match id {
@@ -542,6 +566,22 @@ fn source_text(
         }
         "create:nixie_tube" => crate::nixie_tube::source_text(world, pos),
         "create:item_names" => transported_names(world, states, kinetics, pos, direction),
+        "create:count_items" | "create:count_fluids" => {
+            let state = *states.observers.get(&read(world, pos))?;
+            let observer = kinetics.content_observers.get(&pos)?;
+            let value = if id == "create:count_items" {
+                observer.display_item_count(world, pos, state).to_string()
+            } else {
+                observer
+                    .display_fluid_amount(world, pos, state)
+                    .map_or_else(String::new, |amount| format!("{amount} mB"))
+            };
+            let label = match source.get("Label") {
+                Some(Value::String(label)) if !label.is_empty() => format!("{label} "),
+                _ => String::new(),
+            };
+            serde_json::to_string(&format!("{label}{value}")).ok()
+        }
         "create:fill_level" => {
             let level = kinetics.threshold_switches.get(&pos)?.fill_level();
             let (columns, scale) = if let Some(width) =
@@ -633,53 +673,38 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         },
     );
     drop(sessions);
-    let name = match source {
-        "create:redstone_power" => "Redstone Power",
-        "create:item_names" => "Combine Item Names",
-        "create:fill_level" => "Fill Level - Percent",
-        _ => "Nixie Tube",
-    };
     player.show_menu(&Menu {
         title: "Display Link".into(),
         body: "Select a source and target line".into(),
         buttons: (0..lines)
             .flat_map(|line| {
-                (0..if source == "create:fill_level" { 2 } else { 1 }).map(move |mode| MenuButton {
-                    label: if line == 0 {
-                        if mode == 1 {
-                            "Fill Level - Progress Bar".into()
-                        } else {
+                source_choices(source)
+                    .iter()
+                    .enumerate()
+                    .map(move |(choice, &(_, _, name))| MenuButton {
+                        label: if line == 0 {
                             name.into()
-                        }
-                    } else {
-                        format!(
-                            "{} - Line {}",
-                            if mode == 1 {
-                                "Fill Level - Progress Bar"
-                            } else {
-                                name
-                            },
-                            line + 1
-                        )
-                    },
-                    tooltip: format!("Write to line {}", line + 1),
-                    action: format!("{PREFIX}{nonce}/{line}/{mode}"),
-                })
+                        } else {
+                            format!("{name} - Line {}", line + 1)
+                        },
+                        tooltip: format!("Write to line {}", line + 1),
+                        action: format!("{PREFIX}{nonce}/{line}/{choice}"),
+                    })
             })
             .collect(),
     });
     Some(BlockUseResult::Success)
 }
 pub(crate) fn click(player: &Player<'_>, action: &str) {
-    let Some((nonce, line, mode)) = action
+    let Some((nonce, line, choice)) = action
         .strip_prefix(PREFIX)
         .and_then(|s| s.split_once('/'))
         .and_then(|(nonce, rest)| {
-            let (line, mode) = rest.split_once('/')?;
+            let (line, choice) = rest.split_once('/')?;
             Some((
                 nonce.parse::<u64>().ok()?,
                 line.parse::<i32>().ok()?,
-                mode.parse::<i32>().ok()?,
+                choice.parse::<usize>().ok()?,
             ))
         })
     else {
@@ -692,7 +717,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         if !sessions.get(player.name()).is_some_and(|s| {
             s.nonce == nonce
                 && (0..s.lines).contains(&line)
-                && (mode == 0 || (mode == 1 && s.source == "create:fill_level"))
+                && source_choices(s.source).get(choice).is_some()
                 && s.expires > moddedmc_api::tick_count()
         }) {
             return;
@@ -736,15 +761,16 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             return;
         }
         fields.insert("TargetLine".into(), Value::Int(line));
-        let mut source = HashMap::from([("Id".into(), Value::String(session.source.into()))]);
-        if session.source == "create:fill_level" {
+        let &(id, mode, _) = &source_choices(session.source)[choice];
+        let mut source = HashMap::from([("Id".into(), Value::String(id.into()))]);
+        if id == "create:fill_level" {
             source.insert("Mode".into(), Value::Int(mode));
-            if let Some(Value::Compound(previous)) = fields.get("Source")
-                && previous.get("Id") == Some(&Value::String(session.source.into()))
-                && let Some(Value::String(label)) = previous.get("Label")
-            {
-                source.insert("Label".into(), Value::String(label.clone()));
-            }
+        }
+        if let Some(Value::Compound(previous)) = fields.get("Source")
+            && previous.get("Id") == Some(&Value::String(id.into()))
+            && let Some(Value::String(label)) = previous.get("Label")
+        {
+            source.insert("Label".into(), Value::String(label.clone()));
         }
         fields.insert("Source".into(), Value::Compound(source));
         if fastnbt::to_bytes(&fields)
