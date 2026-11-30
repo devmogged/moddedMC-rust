@@ -16,25 +16,28 @@ wait 1
 cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0}
 wait 1
 cmd item replace entity alice hotbar.0 with minecraft:emerald 8
+wait 1
 bot hotbar 0
 bot use 1027 101 1025
+await 15 Recruited a recruits:recruit for 4 emeralds
 wait 1
 bot expect slot 36 minecraft:emerald 4
+await 10 \[bot\] did: expect slot 36 minecraft:emerald 4
 bot use 1027 101 1025
+await 15 Need one loaded, adult, unmounted villager within 4 blocks
 wait 1
 bot expect slot 36 minecraft:emerald 4
-cmd execute as alice run recruits status
-await 3 Your 1 loaded recruits
-cmd execute as alice run recruits follow
-await 3 Order follow: updated 1/1
+await 10 \[bot\] did: expect slot 36 minecraft:emerald 4
+bot cmd recruits status
+await 15 Your 1 loaded recruits
+bot cmd recruits follow
+await 15 Order follow: updated 1/1
 cmd tp alice 1033.5 101 1025.5
-wait 10
-cmd execute positioned 1033.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..3.5,limit=1] Pos
-await 3 has the following entity data: \[
-cmd execute as alice run recruits passive
-await 3 Order passive: updated 1/1
-cmd execute as alice run recruits hold
-await 3 Order hold: updated 1/1
+await-cmd 30 has the following entity data: \[ && execute positioned 1033.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..3.5,limit=1] Pos
+bot cmd recruits passive
+await 15 Order passive: updated 1/1
+bot cmd recruits hold
+await 15 Order hold: updated 1/1
 bot quit
 reject (?i)panic|panicked|duplicate.*uuid
 stop
