@@ -35,6 +35,7 @@ struct Fixture;
 impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         content::require()?;
+        moddedmc_api::entities::require()?;
         interaction::require()?.require_extension(InteractionExtension::PlayerDestroyed)
     }
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {

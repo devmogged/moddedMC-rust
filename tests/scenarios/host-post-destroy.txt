@@ -26,7 +26,9 @@ bot dig finish
 await post_destroy x=3101 creative=false valid=true wrote=true
 reject post_destroy x=3102
 bot expect block 3100 300 3100 minecraft:gold_block
+await \[bot\] expect block ok 3100 300 3100
 bot expect block 3101 300 3100 minecraft:iron_block
+await \[bot\] expect block ok 3101 300 3100
 bot expect block 3102 300 3100 minecraft:air
 await \[bot\] expect block ok 3102 300 3100
 stop
@@ -36,7 +38,9 @@ await 15 \[bot\] joined as tester
 cmd tp tester 3102.5 300 3102.5
 wait 4
 bot expect block 3100 300 3100 minecraft:gold_block
+await \[bot\] expect block ok 3100 300 3100
 bot expect block 3101 300 3100 minecraft:iron_block
+await \[bot\] expect block ok 3101 300 3100
 bot expect block 3102 300 3100 minecraft:air
 await \[bot\] expect block ok 3102 300 3100
 reject \[bot\] error
