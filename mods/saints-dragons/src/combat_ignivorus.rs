@@ -1007,6 +1007,10 @@ pub fn immune(mob: Entity<'_>, damage_type: &str) -> bool {
     ) && State::load(mob).attack == Some(Attack::Skyfall))
 }
 
+pub(crate) fn phase_two(mob: Entity<'_>) -> bool {
+    State::load(mob).phase_two
+}
+
 pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(ai), Some(view)) = (MOB_AI.get(), mob.view()) else {
         return false;
@@ -1145,7 +1149,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let (anchor, anchor_width) = crate::swim_route::ground_anchor(world, id, at, width);
             let movement_gap =
                 (length(sub(anchor, view.position)) - (own_width + anchor_width) * 0.5).max(0.0);
-            if movement_gap > stop_gap {
+            if movement_gap > stop_gap || observation.is_none() {
                 if now() % 5 == 0 || !ai.navigating(mob) {
                     ai.walk_to(mob, anchor, 1.75);
                 }

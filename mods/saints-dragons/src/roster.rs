@@ -386,6 +386,16 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 2,
                 goal_control::MOVE | goal_control::LOOK,
             )))
+            .chain((species.name == "nulljaw").then_some((
+                crate::nulljaw_pack::WANDER,
+                5,
+                goal_control::MOVE | goal_control::LOOK,
+            )))
+            .chain(crate::landing::recovery_supported(species.name).then_some((
+                crate::landing::RECOVERY,
+                0,
+                goal_control::MOVE | goal_control::LOOK,
+            )))
             .chain(crate::family::speed(species.name).is_some().then_some((
                 crate::family::GOAL,
                 2,
@@ -883,6 +893,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     if name == "nulljaw" {
+        crate::nulljaw_pack::hover(world, mob);
         crate::combat_nulljaw::rider_tick(world, mob);
     }
     let Some(species) = SPECIES.iter().find(|species| species.name == name) else {
