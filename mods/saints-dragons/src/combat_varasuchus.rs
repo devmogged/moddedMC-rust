@@ -1121,6 +1121,11 @@ fn start(world: World<'_>, mob: Entity<'_>, attack: Attack, phase_two: bool, wet
         effects.play_sound(world, view.position, sound, SOUND_NEUTRAL, 1.0, 1.0);
     }
 }
+/// Varasuchus.canSleepNow excludes an active ability or phase two.
+pub(crate) fn sleep_blocked(mob: Entity<'_>) -> bool {
+    Saved::load(mob).phase_two || clip(mob).is_some()
+}
+
 pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
     let s = snapshot(mob);
     if let Some(guard) = s.guard {

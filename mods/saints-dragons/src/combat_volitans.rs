@@ -238,6 +238,14 @@ pub fn forget(id: i32) {
         all.remove(&id);
     }
 }
+/// Volitans.canSeekSleepDepthNow excludes burrowing, breath and active abilities.
+pub(crate) fn sleep_blocked(mob: Entity<'_>) -> bool {
+    let lock = RUNTIME.lock().unwrap_or_else(PoisonError::into_inner);
+    lock.as_ref()
+        .and_then(|all| all.get(&mob.id()))
+        .is_some_and(|rt| rt.action.is_some() || rt.rider.action.is_some())
+}
+
 pub fn exit_invulnerable(mob: Entity<'_>) -> bool {
     with_runtime(mob, |rt| {
         rt.rider

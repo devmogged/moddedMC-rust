@@ -539,6 +539,18 @@ accumulation and rest rates, and saves pressure in entity NBT. Volitans seeks
 water ten blocks above its body using the released column search bounds; the
 async swimming controller is approximated by collision-checked motion.
 Repeated passive sounds from familiar sources attenuate sleep disturbance.
+Owner bed sleep clears reentry suppression, as in the released
+`DragonSleepComponent.handleTamedDragonSleep`. Cindervane cannot sleep while
+breathing fire or using an ability; Volitans cannot sleep or seek a sleep depth
+while using an ability; Varasuchus cannot sleep during phase two or an active
+ability, including at its roost. Immediate wake clears a saved command snapshot
+even after a restart has discarded the transient sleep state.
+[Phase-two sleep scenario](../tests/scenarios/w1-sd-sleep-phase.txt) awaits
+coordinator execution. Exact client transition timing, the released distinction
+between command and seated pose, and full native roost containment remain.
+Java saves the sleep command snapshot but resets sleep/transition/lock flags on
+load; it does not immediately restore the command from that snapshot. Exact
+restart behavior needs an upstream oracle.
 The tamed mounting interaction wakes the dragon immediately and allows the
 adult owner to ride without a saddle, subject to happiness. Varasuchus now
 handles rider ground/swim movement, double-tap dash, flex, phase shift,
