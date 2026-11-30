@@ -903,6 +903,27 @@ fn rider_fire_aura(world: World<'_>, mob: Entity<'_>) {
     }
 }
 
+/// DragonEntity.isAlly also protects village defenders from area effects.
+pub(crate) fn impact_ally(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
+    crate::allies::is_ally(world, mob, target) || village_defender(target.type_id())
+}
+
+fn village_defender(kind: &str) -> bool {
+    matches!(
+        kind.trim_start_matches("minecraft:"),
+        "iron_golem" | "villager" | "wandering_trader"
+    )
+}
+
+#[test]
+fn village_defenders_are_protected_from_dragon_impacts() {
+    assert!(village_defender("minecraft:iron_golem"));
+    assert!(village_defender("minecraft:villager"));
+    assert!(village_defender("wandering_trader"));
+    assert!(!village_defender("minecraft:pillager"));
+    assert!(!village_defender("minecraft:zombie_villager"));
+}
+
 pub(crate) fn fire_immune(entity: Entity<'_>) -> bool {
     crate::TAGS.get().is_some_and(|tags| {
         tags.contains(

@@ -57,8 +57,12 @@ wait 2
 
 cmd cindervane spawn 1025 120 1025
 await 10 spawned
+# Keep block fire out of the ally-damage probe; the blast itself must spare village defenders.
+cmd gamerule minecraft:mob_griefing false
 cmd summon minecraft:ravager 1025.5 120 1046.5 {NoAI:1b,Tags:["combat_target"]}
 await 10 Summoned new Ravager
+cmd summon minecraft:iron_golem 1030.5 120 1046.5 {NoAI:1b,Tags:["volley_ally"]}
+await 10 Summoned new Iron Golem
 wait 0.5
 cmd tp @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] 1025.5 120 1025.5 0 0
 wait 0.25
@@ -69,8 +73,10 @@ wait 0.5
 expect attack=magma-volley
 wait 3
 await-cmd 5 ^Ravager has the following entity data: (?:[0-9]{1,2})(?:\.[0-9]+)?f$ && data get entity @e[type=minecraft:ravager,tag=combat_target,sort=nearest,limit=1] Health
+await-cmd 5 ^Iron Golem has the following entity data: 100(?:\.0+)?f$ && data get entity @e[tag=volley_ally,limit=1] Health
 cmd damage @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] 1000 minecraft:generic
 cmd kill @e[type=minecraft:ravager,tag=combat_target,sort=nearest,limit=1]
+cmd kill @e[tag=volley_ally,limit=1]
 wait 2
 
 reject (?i)panic|panicked

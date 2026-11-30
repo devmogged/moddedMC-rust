@@ -158,7 +158,7 @@ impl Fireball {
         }
         owner.is_none_or(|id| {
             entities
-                .with_entity(world, id, |mob| !crate::allies::is_ally(world, mob, target))
+                .with_entity(world, id, |mob| !crate::abilities::impact_ally(world, mob, target))
                 .unwrap_or(true)
         })
     }
