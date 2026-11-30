@@ -37,12 +37,67 @@ struct Brain {
     last_hurt: Option<i32>,
     next_scan: u64,
     group: Option<GroupKey>,
-    bite: Option<(u64, Option<i32>)>,
+    bite: Option<Bite>,
     ready: u64,
     teleport_ready: u64,
     eat_until: u64,
     projectile: Option<i32>,
     next_projectile_scan: u64,
+}
+
+#[derive(Clone, Copy)]
+struct Bite {
+    start: u64,
+    applied: bool,
+}
+
+impl Brain {
+    fn begin_bite(&mut self, now: u64) -> bool {
+        if self.bite.is_some() || now < self.ready {
+            return false;
+        }
+        self.bite = Some(Bite {
+            start: now,
+            applied: false,
+        });
+        true
+    }
+
+    /// DragonAbility ticks independently of tactical combat. Finish the full
+    /// track even after a target change, and apply the active hit just once.
+    fn advance_bite(&mut self, now: u64) -> bool {
+        let Some(bite) = self.bite.as_mut() else {
+            return false;
+        };
+        let age = now.saturating_sub(bite.start);
+        if age >= BITE_DURATION {
+            self.ready = bite.start + BITE_DURATION + BITE_COOLDOWN;
+            self.bite = None;
+            return false;
+        }
+        if (BITE_STARTUP..BITE_STARTUP + 2).contains(&age) && !bite.applied {
+            bite.applied = true;
+            return true;
+        }
+        false
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum BiteVictims {
+    Direct(i32),
+    Sweep,
+    None,
+}
+
+/// NulljawBiteAbility.findTargets reads the passenger and target at the active
+/// section rather than retaining the target from startup.
+fn bite_victims(mounted: bool, target: Option<i32>) -> BiteVictims {
+    if mounted {
+        BiteVictims::Sweep
+    } else {
+        target.map_or(BiteVictims::None, BiteVictims::Direct)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -95,7 +150,7 @@ pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
         .and_then(|key| state.groups.get(&key))
         .and_then(|group| group.runs.get(&mob.id()));
     serde_json::json!({
-        "ability":brain.bite.map(|_|"bite"),"age":brain.bite.map(|(start,_)| now.saturating_sub(start)),
+        "ability":brain.bite.map(|_|"bite"),"age":brain.bite.map(|bite| now.saturating_sub(bite.start)),
         "cooldowns":{"bite":brain.ready.saturating_sub(now),"teleport":brain.teleport_ready.saturating_sub(now)},
         "decision":brain.next_scan.saturating_sub(now),"projectile":brain.projectile,
         "phase":run.map(|r| format!("{:?}",r.phase))
@@ -118,6 +173,9 @@ fn scale(v: Point, n: f64) -> Point {
 }
 fn distance2(a: Point, b: Point) -> f64 {
     flight::length_squared(flight::offset(a, b))
+}
+fn follow_range_squared(attribute: Option<f64>) -> f64 {
+    attribute.unwrap_or(FOLLOW).max(16.0).powi(2)
 }
 fn radial(angle: f64) -> Point {
     [angle.cos(), 0.0, angle.sin()]
@@ -390,16 +448,17 @@ pub fn rider_action(
         "saintsdragons:ability_primary" => forward_teleport(world, mob, player),
         "saintsdragons:ability_secondary" => toggle_cloak(world, mob, player),
         "moddedmc:mounted_attack" => {
-            start_bite(world, mob, None, tick_count());
+            start_bite(world, mob, tick_count());
         }
         _ => {}
     }
 }
 
-/// Mounted ability progression does not require an autonomous attack target.
-pub fn rider_tick(world: World<'_>, mob: Entity<'_>) {
+/// Ability progression is independent of movement goals, including after
+/// mounting, dismounting or losing an autonomous target during startup.
+pub fn ability_tick(world: World<'_>, mob: Entity<'_>) {
     cloak_tick(world, mob);
-    if brain(mob.id(), |b| matches!(b.bite, Some((_, None)))) {
+    if mob.flags() & ENTITY_ALIVE != 0 && brain(mob.id(), |b| b.bite.is_some()) {
         bite_tick(world, mob, tick_count());
     }
 }
@@ -568,11 +627,12 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         retaliate(world, mob, attacker, view.position);
     }
     if let Some(id) = ai.target(mob) {
+        let range = follow_range_squared(mob.attribute_value("minecraft:follow_range"));
         if entities
             .with_entity(world, id, |e| {
                 enemy(world, mob, e)
                     && e.view()
-                        .is_some_and(|v| distance2(v.position, view.position) <= FOLLOW * FOLLOW)
+                        .is_some_and(|v| distance2(v.position, view.position) <= range)
             })
             .unwrap_or(false)
         {
@@ -852,14 +912,8 @@ fn fly(world: World<'_>, mob: Entity<'_>, at: Point, waypoint: Point, speed: f64
     mob.reset_fall_distance();
 }
 
-fn start_bite(world: World<'_>, mob: Entity<'_>, target: Option<i32>, now: u64) -> bool {
-    let started = brain(mob.id(), |b| {
-        if b.bite.is_some() || now < b.ready {
-            return false;
-        }
-        b.bite = Some((now, target));
-        true
-    });
+fn start_bite(world: World<'_>, mob: Entity<'_>, now: u64) -> bool {
+    let started = brain(mob.id(), |b| b.begin_bite(now));
     if started {
         sound(
             world,
@@ -886,26 +940,23 @@ fn bite_bounds(at: Point, yaw: f32) -> (Point, Point) {
 }
 
 fn bite_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
-    let active = brain(mob.id(), |b| b.bite);
-    let Some((start, id)) = active else { return };
-    if now >= start + BITE_DURATION {
-        brain(mob.id(), |b| {
-            b.bite = None;
-            b.ready = start + BITE_DURATION + BITE_COOLDOWN;
-        });
-    } else if now == start + BITE_STARTUP {
+    if brain(mob.id(), |b| b.advance_bite(now)) {
         let (Some(ai), Some(entities), Some(view)) = (MOB_AI.get(), ENTITIES.get(), mob.view())
         else {
             return;
         };
-        let damage = 8.0 * hunger::melee_multiplier(mob);
-        let ids = if let Some(id) = id {
-            vec![id]
-        } else if MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty()) {
-            let (min, max) = bite_bounds(view.position, view.body_yaw);
-            entities.entities_in(world, min, max, mob.id())
-        } else {
-            Vec::new()
+        let damage = crate::dragon_config::damage("nulljaw", "bite", 8.0)
+            * hunger::melee_multiplier(mob);
+        let (ids, direct) = match bite_victims(
+            MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty()),
+            ai.target(mob),
+        ) {
+            BiteVictims::Direct(id) => (vec![id], true),
+            BiteVictims::Sweep => {
+                let (min, max) = bite_bounds(view.position, view.body_yaw);
+                (entities.entities_in(world, min, max, mob.id()), false)
+            }
+            BiteVictims::None => return,
         };
         for target in ids {
             let valid = entities
@@ -914,14 +965,14 @@ fn bite_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
                         return false;
                     };
                     enemy(world, mob, e)
-                        && (id.is_some()
+                        && (direct
                             || !matches!(
                                 e.type_id(),
                                 "minecraft:villager"
                                     | "minecraft:wandering_trader"
                                     | "minecraft:iron_golem"
                             ))
-                        && (id.is_none()
+                        && (!direct
                             || distance2(v.position, view.position)
                                 <= reach(2.75, body.max[0] - body.min[0]).powi(2))
                 })
@@ -975,11 +1026,12 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     } else {
         None
     };
+    let range = follow_range_squared(mob.attribute_value("minecraft:follow_range"));
     let target = ai.target(mob).and_then(|id| {
         entities
             .with_entity(world, id, |e| {
                 let (v, body) = (e.view()?, e.body()?);
-                (enemy(world, mob, e) && distance2(v.position, view.position) <= FOLLOW * FOLLOW)
+                (enemy(world, mob, e) && distance2(v.position, view.position) <= range)
                     .then_some((id, v, body))
             })
             .flatten()
@@ -994,20 +1046,11 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         goal_phase::STOP => {
-            state(|s| {
-                leave(s, mob.id());
-                let b = s.brains.entry(mob.id()).or_default();
-                if matches!(b.bite, Some((_, Some(_)))) {
-                    b.bite = None;
-                }
-            });
+            state(|s| leave(s, mob.id()));
             ai.stop(mob);
             false
         }
         goal_phase::TICK => {
-            if brain(mob.id(), |b| matches!(b.bite, Some((_, Some(_))))) {
-                bite_tick(world, mob, now);
-            }
             if let Some(id) = bullet {
                 state(|s| leave(s, mob.id()));
                 if let Some(Some((v, body))) =
@@ -1098,7 +1141,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 && distance2(view.position, v.position)
                     <= reach(1.5, body.max[0] - body.min[0]).powi(2)
                 && visible(world, flight::add(view.position, [0.0, 0.6, 0.0]), center)
-                && start_bite(world, mob, Some(id), now)
+                && start_bite(world, mob, now)
             {
                 state(|s| {
                     if let Some(run) = s
@@ -1127,6 +1170,40 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn bite_target_is_selected_at_active_section_and_cooldown_survives_transition() {
+        let mut brain = Brain::default();
+        assert_eq!(bite_victims(false, Some(1)), BiteVictims::Direct(1));
+        assert!(brain.begin_bite(100));
+        assert!(!brain.advance_bite(104));
+        assert!(!brain.begin_bite(104));
+        // Retarget before the hit: select the new current target, never the
+        // entity that was current when the startup animation began.
+        assert!(brain.advance_bite(105));
+        assert_eq!(bite_victims(false, Some(2)), BiteVictims::Direct(2));
+        assert_eq!(bite_victims(false, None), BiteVictims::None);
+        assert_eq!(bite_victims(true, Some(2)), BiteVictims::Sweep);
+        assert_eq!(bite_victims(true, None), BiteVictims::Sweep);
+        assert!(!brain.advance_bite(105));
+        assert!(!brain.advance_bite(106));
+        assert!(!brain.advance_bite(116));
+        assert!(brain.bite.is_some());
+        assert!(!brain.advance_bite(117));
+        assert!(brain.bite.is_none());
+        assert!(!brain.begin_bite(128));
+        assert!(brain.begin_bite(129));
+        assert!(brain.advance_bite(135));
+        assert!(!brain.advance_bite(135));
+    }
+
+    #[test]
+    fn target_retention_observes_live_follow_attribute_with_released_minimum() {
+        assert_eq!(follow_range_squared(None), 48.0 * 48.0);
+        assert_eq!(follow_range_squared(Some(8.0)), 16.0 * 16.0);
+        assert_eq!(follow_range_squared(Some(32.0)), 32.0 * 32.0);
+        assert_eq!(follow_range_squared(Some(96.0)), 96.0 * 96.0);
+    }
+
     #[test]
     fn last_chance_requires_close_approaching_bullet() {
         assert!(approaching_owner([8.0, 0.0, 0.0], [1.0, 0.0, 0.0]));
