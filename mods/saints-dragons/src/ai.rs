@@ -3,7 +3,7 @@
 //! their own goals.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     sync::{
         Mutex, PoisonError,
         atomic::{AtomicU64, Ordering},
@@ -39,13 +39,14 @@ struct Look {
     yaw: f32,
 }
 
-// shortcut: per-mob entries stay until the server stops; drop them on death once mods hear
-// about it (step 3).
 static LOOKS: Mutex<Option<HashMap<i32, Look>>> = Mutex::new(None);
 static WANDER_TARGETS: Mutex<Option<HashMap<i32, [f64; 3]>>> = Mutex::new(None);
-/// Mobs whose goals have run since the server started; `/cindervane find` reports it.
-static SEEN: Mutex<Option<HashSet<i32>>> = Mutex::new(None);
+/// Last goal callback, in server ticks (shared across dimensions).
+static SEEN: Mutex<Option<HashMap<i32, u64>>> = Mutex::new(None);
 static SEED: AtomicU64 = AtomicU64::new(0x9E37_79B9_7F4A_7C15);
+
+pub(crate) const STATE_LEASE: u64 = 400;
+pub(crate) const SWEEP_INTERVAL: u64 = 200;
 
 pub const HANDLER: GoalHandler = goal;
 
@@ -53,7 +54,27 @@ pub fn seen(id: i32) -> bool {
     SEEN.lock()
         .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
-        .is_some_and(|seen| seen.contains(&id))
+        .is_some_and(|seen| seen.contains_key(&id))
+}
+
+// Hold the cache lock before reading SEEN, so a goal that resumes while a sweep
+// runs can record its heartbeat before touching the cache.
+fn retain_seen<T>(cache: &Mutex<Option<HashMap<i32, T>>>) {
+    if let Some(cache) = cache.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
+        let seen = SEEN.lock().unwrap_or_else(PoisonError::into_inner);
+        cache.retain(|id, _| seen.as_ref().is_some_and(|seen| seen.contains_key(id)));
+    }
+}
+
+pub fn sweep(now: u64) {
+    if !now.is_multiple_of(SWEEP_INTERVAL) {
+        return;
+    }
+    if let Some(seen) = SEEN.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
+        seen.retain(|_, last| now.saturating_sub(*last) < STATE_LEASE);
+    }
+    retain_seen(&LOOKS);
+    retain_seen(&WANDER_TARGETS);
 }
 
 /// A random number below `bound` (xorshift; the dragon's own `RandomSource` in Java).
@@ -73,7 +94,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     SEEN.lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get_or_insert_default()
-        .insert(mob.id());
+        .insert(mob.id(), moddedmc_api::tick_count());
     if phase == goal_phase::START && matches!(key, AMBIENT | crate::roster::AMBIENT) {
         crate::roster::finalize_spawn(world, mob);
     }
@@ -351,5 +372,39 @@ fn ground_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sweep_releases_departed_mob_state_but_keeps_recent_goals() {
+        const DEPARTED: i32 = 1;
+        const ACTIVE: i32 = 2;
+        *SEEN.lock().unwrap() = Some(HashMap::from([(DEPARTED, 200), (ACTIVE, 599)]));
+        *LOOKS.lock().unwrap() = Some(HashMap::from([
+            (DEPARTED, Look::default()),
+            (ACTIVE, Look::default()),
+        ]));
+        *WANDER_TARGETS.lock().unwrap() = Some(HashMap::from([
+            (DEPARTED, [1.0; 3]),
+            (ACTIVE, [2.0; 3]),
+        ]));
+
+        sweep(599);
+        assert!(seen(DEPARTED));
+        sweep(600);
+        assert!(!seen(DEPARTED));
+        assert!(seen(ACTIVE));
+        assert_eq!(LOOKS.lock().unwrap().as_ref().unwrap().len(), 1);
+        assert!(LOOKS.lock().unwrap().as_ref().unwrap().contains_key(&ACTIVE));
+        assert_eq!(WANDER_TARGETS.lock().unwrap().as_ref().unwrap().len(), 1);
+        assert!(WANDER_TARGETS.lock().unwrap().as_ref().unwrap().contains_key(&ACTIVE));
+        sweep(1000);
+        assert!(!seen(ACTIVE));
+        assert!(LOOKS.lock().unwrap().as_ref().unwrap().is_empty());
+        assert!(WANDER_TARGETS.lock().unwrap().as_ref().unwrap().is_empty());
     }
 }

@@ -46,6 +46,7 @@ const REPATH_TICKS: i32 = 5;
 
 #[derive(Default)]
 struct Combat {
+    seen: u64,
     /// The last `getLastHurtByMobTimestamp` acted on.
     last_hurt: Option<i32>,
     decision: i32,
@@ -59,12 +60,21 @@ struct Combat {
     air: cinder_air::Course,
 }
 
-// shortcut: per-mob entries stay until the server stops, like ai.rs's.
 static COMBAT: Mutex<Option<HashMap<i32, Combat>>> = Mutex::new(None);
 
 fn with_combat<T>(mob: Entity<'_>, f: impl FnOnce(&mut Combat) -> T) -> T {
     let mut all = COMBAT.lock().unwrap_or_else(PoisonError::into_inner);
-    f(all.get_or_insert_default().entry(mob.id()).or_default())
+    let combat = all.get_or_insert_default().entry(mob.id()).or_default();
+    combat.seen = moddedmc_api::tick_count();
+    f(combat)
+}
+
+pub fn sweep(now: u64) {
+    if now.is_multiple_of(crate::ai::SWEEP_INTERVAL)
+        && let Some(all) = COMBAT.lock().unwrap_or_else(PoisonError::into_inner).as_mut()
+    {
+        all.retain(|_, combat| now.saturating_sub(combat.seen) < crate::ai::STATE_LEASE);
+    }
 }
 
 pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -> bool {
@@ -851,6 +861,25 @@ fn wrap(degrees: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sweep_releases_stale_combat_and_retains_active_state() {
+        *COMBAT.lock().unwrap() = Some(HashMap::from([
+            (1, Combat { seen: 200, ..Combat::default() }),
+            (2, Combat { seen: 599, decision: 6, ..Combat::default() }),
+        ]));
+        sweep(599);
+        assert_eq!(COMBAT.lock().unwrap().as_ref().unwrap().len(), 2);
+        sweep(600);
+        {
+            let all = COMBAT.lock().unwrap();
+            let all = all.as_ref().unwrap();
+            assert!(!all.contains_key(&1));
+            assert_eq!(all[&2].decision, 6);
+        }
+        sweep(1000);
+        assert!(COMBAT.lock().unwrap().as_ref().unwrap().is_empty());
+    }
 
     #[test]
     fn facing_and_wrap() {
