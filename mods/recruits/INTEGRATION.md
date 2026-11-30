@@ -1,10 +1,12 @@
 # Recruits 1.15.2 native port — integration handoff
 
-Upstream reference:
-`cache/recruits-upstream`, branch `origin/1.21.1`, commit
-`d9df864d927ea1795fa8cb02dcf04aef4188ceb5`, `gradle.properties mod_version=1.15.2`.
-Exact release-JAR source mapping has not been established. No licensed Java
-source or art is redistributed.
+Upstream reference for the integration audit: `cache/recruits-1.15.2-src`,
+the B18 / Piratestuff source project (Minecraft 1.21.1, NeoForge 21.1.219,
+`mod_version=1.15.2`). Its `RELEASE_BINARY_SHA256.txt` records
+`a09cbda1387cbb5bc7d527f0d84dce4ba994301692571eb83eaa4ded1f63c3fa`
+for `recruits-1.21.1-1.15.2-Piratestuff.jar`; the binary itself was not
+located in the local cache for independent hashing. No licensed Java source
+or art is redistributed.
 
 The source module contains:
 
@@ -93,6 +95,43 @@ Do not report any tests run until their actual output is inspected.
    a vehicle and refuses UUID collisions during restore. Cross-dimensional
    capture policy and durable entity/player transfer recovery still need
    explicit host support before final source-fidelity acceptance.
+
+## Integration audit: movement, combat and persistence
+
+- `AbstractRecruitEntity.shouldAttackOnNeutral` allows monsters; the port
+  searches visible monsters in neutral mode, while passive never attacks.
+  `RecruitRangedBowAttackGoal` and `RecruitMeleeAttackGoal` drop blocked
+  targets instead of pursuing them. The collision check remains a conservative
+  cell-based approximation to the source's ray, and targeting range and
+  deterministic closest-target selection differ from the source's area scan.
+- `RecruitEvents.canAttackRecruit` protects same-owner and same-group units.
+  The port enforces both, including when a controlled arrow hits an entity
+  other than its intended target. Ordinary unaffiliated villager cover remains
+  a stricter policy than the release's team-based impact permission.
+  Foreign-unit raid-only targeting and unconditional player protection remain
+  deliberate restrictions until faction diplomacy is available.
+- `RecruitFollowOwnerGoal` uses squared start/stop distances 9 and 7 and
+  rejects spectators. `RecruitWanderGoal` records its current origin on start,
+  uses a 20-block land restriction and chooses new destinations every 200–249
+  ticks. The port retains a separate transient wander origin and the saved
+  hold/return anchor. Its deterministic planar destinations are a fallback
+  for the source's terrain-aware random positions, and the 1.5-block hold
+  tolerance remains wider than the source's 0.3 squared distance threshold.
+- Equipment records encode full stack NBT, not just armor values; their six
+  slots and original-villager snapshot fit within the 64 KiB host state limit
+  (60,000 + 6 × 512 + 97 bytes). The crash scenario now verifies an equipped
+  item with a damage component can be returned intact after reloading.
+- Reproduction of the generic save barrier issue: on the integration base
+  `14e55057`, `recruits-recruit-crash-checkpoint.txt` confirmed recruitment,
+  emerald deduction and armor 6 before `save-all flush`. It immediately
+  crashed on the success message; after restart the player's payment was
+  saved but `/recruits status` returned zero and no recruit was found.
+  `pumpkin-core/src/command/commands/saveall.rs` registers ordinary and
+  flush forms with the same executor, while `world/mod.rs::save` snapshots
+  entity chunks and signals the asynchronous scheduler. The success reply
+  does not prove the entity region write was flushed to disk. Fix and verify
+  that generic durability barrier before declaring crash recovery complete;
+  do not add a delay before the crash in the scenario.
 
 Keep the module's Rust source and fixtures independent from unrelated
 workers; do not edit shared host code from this scope. Report exact Cargo

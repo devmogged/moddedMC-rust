@@ -6,6 +6,7 @@ start
 expect moddedmc: loaded recruits
 cmd forceload add 1020 1020 1032 1032
 wait 2
+cmd difficulty peaceful
 cmd fill 1020 101 1020 1032 108 1032 minecraft:air
 cmd fill 1020 100 1020 1032 100 1032 minecraft:stone
 cmd setblock 1027 101 1025 recruits:recruit_shield_block
@@ -14,23 +15,31 @@ wait 3
 cmd gamemode survival alice
 cmd tp alice 1024.5 101 1024.5
 wait 1
-cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:armorer",level:1},Xp:0}
+cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0,Tags:["crash_original"],VillagerData:{type:"minecraft:plains",profession:"minecraft:armorer",level:1},Xp:0}
 wait 1
 cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.6,limit=1] Age
 await 3 has the following entity data: 0
 cmd item replace entity alice hotbar.0 with minecraft:emerald 10
+wait 1
 bot hotbar 0
 bot use 1027 101 1025
+await 15 Recruited a recruits:recruit_shieldman for 10 emeralds
 wait 1
 bot expect slot 36 minecraft:air 0
-cmd item replace entity alice hotbar.0 with minecraft:iron_chestplate
+await 10 \[bot\] did: expect slot 36 minecraft:air 0
+cmd item replace entity alice hotbar.0 with minecraft:iron_chestplate[minecraft:damage=7]
+wait 1
 bot use-entity villager 1025.5 101 1025.5 main
+await 15 Equipped minecraft:iron_chestplate
 wait 1
 bot expect slot 36 minecraft:air 0
-cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.8,limit=1] attributes
-await 3 has the following entity data: .*minecraft:armor.*
+await 10 \[bot\] did: expect slot 36 minecraft:air 0
+cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit_shieldman"}}},limit=1] attributes
+await 15 has the following entity data: .*\{base: 6d, id: "minecraft:armor"\}
+bot cmd recruits status
+await 15 Your 1 loaded recruits
 cmd save-all flush
-await 4 Saved the game
+await 15 Saved the game
 crash
 start
 cmd forceload add 1020 1020 1032 1032
@@ -39,15 +48,28 @@ wait 3
 cmd tp alice 1024.5 101 1024.5
 wait 1
 bot expect slot 36 minecraft:air 0
-cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.8,limit=1] attributes
-await 3 has the following entity data: .*minecraft:armor.*
+await 10 \[bot\] did: expect slot 36 minecraft:air 0
+bot cmd recruits status
+await 15 Your 1 loaded recruits
+await-cmd 15 has the following entity data: .*\{base: 6d, id: "minecraft:armor"\} && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit_shieldman"}}},limit=1] attributes
+# Replacing the restored equipment returns the original stack, including its
+# component data, rather than reconstructing it from the armor attribute.
+cmd item replace entity alice hotbar.0 with minecraft:diamond_chestplate
+wait 1
+bot use-entity villager 1025.5 101 1025.5 main
+await 15 Equipped minecraft:diamond_chestplate
+await-cmd 15 has the following entity data: 7$ && data get entity alice Inventory[{id:"minecraft:iron_chestplate"}].components."minecraft:damage"
+await-cmd 15 has the following entity data: .*\{base: 8d, id: "minecraft:armor"\} && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit_shieldman"}}},limit=1] attributes
 cmd item replace entity alice hotbar.0 with minecraft:bell
+wait 1
 bot hotbar 0
 bot input sneak
 bot use-entity villager 1025.5 101 1025.5 main
+await 15 Unit dismissed; original villager restored
 bot input none
-wait 1
-cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.8,limit=1] Age
+bot cmd recruits status
+await 15 Your 0 loaded recruits
+cmd data get entity @e[type=minecraft:villager,tag=crash_original,limit=1] Age
 await 3 has the following entity data: 0
 bot quit
 reject (?i)panic|panicked|duplicate.*uuid|failed to restore

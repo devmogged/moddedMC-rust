@@ -27,7 +27,8 @@ const GUARD_TARGET: u64 = 2;
 const FIGHT: u64 = 3;
 const WANDER: u64 = 4;
 
-const PATROL_DISTANCE: f64 = 12.0;
+// RecruitWanderGoal restricts ground wandering to 20 blocks from goal start.
+const PATROL_DISTANCE: f64 = 20.0;
 // Java compares squared distance directly to 9 and 7.
 const FOLLOW_START_SQUARED: f64 = 9.0;
 const FOLLOW_STOP_SQUARED: f64 = 7.0;
@@ -36,7 +37,42 @@ const TARGET_RANGE: f64 = 18.0;
 const MAX_ATTACK_INTERVAL: u64 = 20;
 
 static LAST_ATTACK: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
-static WANDER_DEST: OnceLock<Mutex<HashMap<i32, [f64; 3]>>> = OnceLock::new();
+static WANDER_MEMORY: OnceLock<Mutex<HashMap<i32, WanderMemory>>> = OnceLock::new();
+
+struct WanderMemory {
+    home: [f64; 3],
+    next_move: u64,
+}
+
+impl WanderMemory {
+    fn new(home: [f64; 3], now: u64) -> Self {
+        Self {
+            home,
+            next_move: now,
+        }
+    }
+
+    fn next_target(&mut self, current: [f64; 3], id: i32, now: u64) -> Option<[f64; 3]> {
+        if now < self.next_move {
+            return None;
+        }
+        let seed = (id as i64 as u64)
+            .wrapping_mul(0x9E3779B97F4A7C15)
+            .wrapping_add(now);
+        // The source chooses a new ground destination every 200–249 ticks.
+        self.next_move = now.saturating_add(200 + seed % 50);
+        if !near(current, self.home, PATROL_DISTANCE) {
+            return Some(self.home);
+        }
+        let offset = |step: u32| ((seed.rotate_left(step) % 21) as i32 - 10) as f64;
+        let target = [current[0] + offset(17), current[1], current[2] + offset(33)];
+        Some(if near(target, self.home, PATROL_DISTANCE) {
+            target
+        } else {
+            self.home
+        })
+    }
+}
 
 pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), RegistrationError> {
     for (key, priority, controls) in [
@@ -64,7 +100,7 @@ pub fn clear(id: i32) {
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&id);
     }
-    if let Some(map) = WANDER_DEST.get() {
+    if let Some(map) = WANDER_MEMORY.get() {
         map.lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&id);
@@ -128,8 +164,22 @@ fn owner_position(world: World<'_>, owner: [u8; 16]) -> Option<[f64; 3]> {
     let mobs = MOBS.get()?;
     let entities = ENTITIES.get()?;
     entities.with_entity(world, mobs.by_uuid(world, &owner)?, |e| {
+        if e.flags() & ENTITY_ALIVE == 0 || mobs.game_mode(e) == Some(3) {
+            return None;
+        }
         e.view().map(|view| view.position)
     })?
+}
+
+fn can_attack_recruit(state: &Recruit, other: &Recruit) -> bool {
+    // RecruitEvents.canAttackRecruit protects the same owner and the same
+    // explicit group. Keep the conservative foreign-unit raid-only policy
+    // until faction diplomacy is available.
+    state.aggression == Aggression::Raid
+        && state.owner.is_some()
+        && other.owner.is_some()
+        && other.owner != state.owner
+        && !state.group.is_some_and(|group| other.group == Some(group))
 }
 
 pub(crate) fn can_attack(state: &Recruit, world: World<'_>, id: i32) -> bool {
@@ -156,9 +206,7 @@ pub(crate) fn can_attack(state: &Recruit, world: World<'_>, id: i32) -> bool {
                 if let Some(other) = mobs.state(enemy).and_then(|bytes| Recruit::decode(&bytes))
                     && other.class == recruit
                 {
-                    return other.owner.is_some()
-                        && other.owner != state.owner
-                        && state.aggression == Aggression::Raid;
+                    return can_attack_recruit(state, &other);
                 }
                 // Unowned and broken-state recruits are never considered enemy.
                 return false;
@@ -265,6 +313,24 @@ fn effective_ranged_damage(state: &Recruit) -> f32 {
         * state.attack_multiplier()
 }
 
+fn visible_target(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
+    let Some(mut eyes) = mob.view().map(|view| view.position) else {
+        return false;
+    };
+    eyes[1] += mob.eye_height().unwrap_or(1.62);
+    ENTITIES.get().is_some_and(|entities| {
+        entities
+            .with_entity(world, id, |enemy| {
+                let Some(mut target_eyes) = enemy.view().map(|view| view.position) else {
+                    return false;
+                };
+                target_eyes[1] += enemy.eye_height().unwrap_or(1.62);
+                line_of_sight(world, eyes, target_eyes)
+            })
+            .unwrap_or(false)
+    })
+}
+
 fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Option<i32> {
     let (Some(entities), Some(ai)) = (ENTITIES.get(), MOB_AI.get()) else {
         return None;
@@ -278,6 +344,7 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
     }
     if let Some((attacker, _)) = ai.last_hurt_by(mob)
         && can_attack(state, world, attacker)
+        && visible_target(world, mob, attacker)
     {
         return Some(attacker);
     }
@@ -288,12 +355,12 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
             .with_entity(world, owner_id, |e| ai.last_hurt_by(e).map(|(id, _)| id))
             .flatten()
         && can_attack(state, world, attacker)
+        && visible_target(world, mob, attacker)
     {
         return Some(attacker);
     }
-    if state.aggression == Aggression::Neutral && state.order != Order::Protect {
-        return None;
-    }
+    // Source AbstractRecruitEntity.shouldAttackOnNeutral includes monsters;
+    // neutral is not passive, even outside the Protect order.
     let search_center = if state.order == Order::Protect {
         state
             .owner
@@ -319,6 +386,7 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
                 .flatten()
         })
         .filter(|(_, pos)| near(search_center, *pos, radius))
+        .filter(|(id, _)| visible_target(world, mob, *id))
         .min_by(|(_, a), (_, b)| {
             let d = |pos: &[f64; 3]| {
                 pos.iter()
@@ -488,12 +556,20 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     eyes[1] += mob.eye_height().unwrap_or(1.62);
     let mut target_eyes = enemy;
     target_eyes[1] += enemy_eye;
-    let has_line_of_sight = !ranged || line_of_sight(world, eyes, target_eyes);
+    // Source bow, crossbow and melee goals drop occluded targets instead of
+    // chasing them or dealing melee damage through solid blocks.
+    if !line_of_sight(world, eyes, target_eyes) {
+        let _ = ai.set_target(world, mob, None);
+        if phase == goal_phase::TICK {
+            ai.stop(mob);
+        }
+        return false;
+    }
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => distance <= TARGET_RANGE * 2.,
         goal_phase::TICK => {
             ai.look_at(mob, enemy);
-            if ranged && distance <= attack_distance && distance > 2.5 && has_line_of_sight {
+            if ranged && distance <= attack_distance && distance > 2.5 {
                 ai.stop(mob);
                 let last = LAST_ATTACK.get_or_init(|| Mutex::new(HashMap::new()));
                 let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
@@ -505,7 +581,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     drop(last);
                     crate::ranged::fire(world, mob, target, state, effective_ranged_damage(state));
                 }
-            } else if distance > attack_distance || !has_line_of_sight {
+            } else if distance > attack_distance {
                 let _ = ai.walk_to(mob, enemy, if distance > 8. { 1.2 } else { 1.0 });
             } else {
                 ai.stop(mob);
@@ -547,7 +623,7 @@ fn wander(phase: u32, mob: Entity<'_>, state: &Recruit) -> bool {
         return false;
     };
     if phase == goal_phase::STOP {
-        if let Some(memory) = WANDER_DEST.get() {
+        if let Some(memory) = WANDER_MEMORY.get() {
             memory
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
@@ -565,26 +641,47 @@ fn wander(phase: u32, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(current) = mob.view().map(|view| view.position) else {
         return false;
     };
+    if state.order == Order::Wander {
+        return match phase {
+            goal_phase::CAN_START => tick_count().is_multiple_of(20),
+            goal_phase::CONTINUE => true,
+            goal_phase::START | goal_phase::TICK => {
+                let now = tick_count();
+                let target = {
+                    let memory = WANDER_MEMORY.get_or_init(|| Mutex::new(HashMap::new()));
+                    let mut memory = memory.lock().unwrap_or_else(PoisonError::into_inner);
+                    // Wander has its own transient origin, not the saved hold/return anchor.
+                    memory
+                        .entry(mob.id())
+                        .or_insert_with(|| WanderMemory::new(current, now))
+                        .next_target(current, mob.id(), now)
+                };
+                if let Some(target) = target {
+                    let _ = ai.walk_to(mob, target, 0.85);
+                }
+                false
+            }
+            _ => false,
+        };
+    }
     let home = state.anchor;
-    let leash = if state.order == Order::Wander {
-        PATROL_DISTANCE
-    } else {
-        HOLD_DISTANCE
-    };
     match phase {
-        goal_phase::CAN_START => {
-            if !near(current, home, leash) || state.order == Order::Return {
-                return true;
-            }
-            if state.order != Order::Wander {
-                return false;
-            }
-            tick_count().is_multiple_of(120)
+        goal_phase::CAN_START | goal_phase::CONTINUE => {
+            state.order == Order::Return
+                || !near(current, home, HOLD_DISTANCE)
+                || (phase == goal_phase::CONTINUE && ai.navigating(mob))
         }
-        goal_phase::CONTINUE => !near(current, home, leash) || ai.navigating(mob),
-        goal_phase::TICK => {
-            if !near(current, home, leash) {
-                let _ = ai.walk_to(mob, home, 1.0);
+        goal_phase::START | goal_phase::TICK => {
+            if let Some(memory) = WANDER_MEMORY.get() {
+                memory
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .remove(&mob.id());
+            }
+            if !near(current, home, HOLD_DISTANCE) {
+                if phase == goal_phase::START || tick_count().is_multiple_of(10) {
+                    let _ = ai.walk_to(mob, home, 1.0);
+                }
                 return false;
             }
             if state.order == Order::Return
@@ -594,22 +691,7 @@ fn wander(phase: u32, mob: Entity<'_>, state: &Recruit) -> bool {
                 next.order = Order::HoldHere;
                 let _ = mobs.set_state(mob, &next.encode());
             }
-            if state.order != Order::Wander {
-                ai.stop(mob);
-                return false;
-            }
-            let target = {
-                let memory = WANDER_DEST.get_or_init(|| Mutex::new(HashMap::new()));
-                let mut memory = memory.lock().unwrap_or_else(PoisonError::into_inner);
-                *memory.entry(mob.id()).or_insert_with(|| {
-                    let seed = (mob.id() as i64 as u64)
-                        .wrapping_mul(0x9E3779B97F4A7C15)
-                        .wrapping_add(tick_count());
-                    let offset = |step: u32| ((seed.rotate_left(step) % 16) as i32 - 8) as f64;
-                    [home[0] + offset(17), home[1], home[2] + offset(33)]
-                })
-            };
-            let _ = ai.walk_to(mob, target, 0.8);
+            ai.stop(mob);
             false
         }
         _ => false,
@@ -669,6 +751,26 @@ mod tests {
     }
 
     #[test]
+    fn raids_never_damage_same_owner_or_same_group_recruits() {
+        let mut shooter = Recruit::new(Class::Bowman, [0., 64., 0.]);
+        assert!(shooter.hire([1; 16], [0., 64., 0.]));
+        shooter.aggression = Aggression::Raid;
+        shooter.group = Some([3; 16]);
+        let mut other = Recruit::new(Class::Recruit, [0., 64., 0.]);
+        assert!(!can_attack_recruit(&shooter, &other));
+        other.owner = shooter.owner;
+        other.group = Some([4; 16]);
+        assert!(!can_attack_recruit(&shooter, &other));
+        other.owner = Some([2; 16]);
+        other.group = shooter.group;
+        assert!(!can_attack_recruit(&shooter, &other));
+        other.group = Some([4; 16]);
+        assert!(can_attack_recruit(&shooter, &other));
+        shooter.aggression = Aggression::Passive;
+        assert!(!can_attack_recruit(&shooter, &other));
+    }
+
+    #[test]
     fn goal_ranges_remain_finite_and_do_not_leak_across_dimensions() {
         assert!(near([0., 64., 0.], [4., 64., 0.], 4.));
         assert!(!near([0., 64., 0.], [4.1, 64., 0.], 4.));
@@ -678,6 +780,26 @@ mod tests {
             FOLLOW_START_SQUARED
         );
         assert!(distance_squared([0., 64., 0.], [2.5, 64., 0.]) < FOLLOW_STOP_SQUARED);
+    }
+
+    #[test]
+    fn wandering_starts_at_current_position_and_keeps_its_own_leash_and_cadence() {
+        let home = [100.5, 64.0, 100.5];
+        let mut memory = WanderMemory::new(home, 20);
+        let first = memory.next_target(home, 123, 20).unwrap();
+        assert!(near(first, home, PATROL_DISTANCE));
+        assert!((220..270).contains(&memory.next_move));
+        assert!(memory.next_target(first, 123, 219).is_none());
+
+        let outside = [121.5, 64.0, 100.5];
+        let due = memory.next_move;
+        assert_eq!(memory.next_target(outside, 123, due), Some(home));
+        let edge = [119.5, 64.0, 100.5];
+        for _ in 0..50 {
+            let due = memory.next_move;
+            let next = memory.next_target(edge, 123, due).unwrap();
+            assert!(near(next, home, PATROL_DISTANCE));
+        }
     }
 
     #[test]
