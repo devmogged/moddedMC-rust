@@ -158,7 +158,8 @@ pub fn state(content: Content, def: &Definition, face: u8, powered: bool) -> Opt
 fn placed(ctx: Placement<'_>) -> Option<u32> {
     let runtime = crate::RUNTIME.get()?;
     let def = kind(runtime.content, ctx.state)?.0;
-    state(runtime.content, &def, ctx.face, false)
+    let face = crate::network::placement_face(def.role, ctx.face, ctx.yaw, ctx.pitch)?;
+    state(runtime.content, &def, face, false)
 }
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {

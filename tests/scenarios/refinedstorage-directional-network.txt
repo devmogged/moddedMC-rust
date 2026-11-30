@@ -1,0 +1,90 @@
+# Two controllers are separated by the operating face of an importer.
+# Replacing the importer with a cable connects both and rejects the network.
+# A real placement against an ordinary block points the importer into it.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1022 100 1022 1033 105 1031 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1022 99 1022 1033 99 1031 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:controller
+await Changed the block
+cmd setblock 1026 100 1025 refinedstorage:importer[facing=east]
+await Changed the block
+cmd setblock 1027 100 1025 refinedstorage:controller
+await Changed the block
+cmd setblock 1025 100 1024 refinedstorage:grid[facing=north]
+await Changed the block
+cmd setblock 1025 100 1026 refinedstorage:1k_storage_block
+await Changed the block
+cmd setblock 1027 100 1024 refinedstorage:grid[facing=north]
+await Changed the block
+cmd setblock 1027 100 1026 refinedstorage:1k_storage_block
+await Changed the block
+cmd item replace entity tester hotbar.0 with minecraft:diamond 10
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1025 100 1024
+wait 0.5
+expect Stored 10 items
+cmd item replace entity tester hotbar.0 with minecraft:emerald 5
+await Replaced a slot on tester
+bot use 1027 100 1024
+wait 0.5
+expect Stored 5 items
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+bot use 1025 100 1024
+wait 0.5
+bot expect slot 0 minecraft:diamond 10
+bot expect slot 1 minecraft:air 0
+bot inventory-close
+bot use 1027 100 1024
+wait 0.5
+bot expect slot 0 minecraft:emerald 5
+bot expect slot 1 minecraft:air 0
+bot inventory-close
+cmd setblock 1026 100 1025 refinedstorage:cable
+await Changed the block
+bot use 1025 100 1024
+wait 0.5
+expect Grid unavailable: exactly one controller is required
+cmd setblock 1026 100 1025 refinedstorage:importer[facing=east]
+await Changed the block
+cmd setblock 1024 100 1024 minecraft:stone
+await Changed the block
+cmd item replace entity tester hotbar.0 with refinedstorage:importer 1
+await Replaced a slot on tester
+bot place 1024 100 1024 west
+wait 1
+cmd execute if block 1023 100 1024 refinedstorage:importer[facing=east]
+wait 0.5
+expect Test passed
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+bot use 1025 100 1024
+wait 0.5
+bot expect slot 0 minecraft:diamond 10
+bot inventory-close
+bot use 1027 100 1024
+wait 0.5
+bot expect slot 0 minecraft:emerald 5
+bot inventory-close
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

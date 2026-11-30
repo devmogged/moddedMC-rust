@@ -27,7 +27,7 @@ cmd setblock 1025 101 1025 refinedstorage:autocrafter[facing=up]
 await (Changed the block at 1025, 101, 1025|Could not set the block)
 cmd setblock 1024 100 1024 refinedstorage:cable
 await (Changed the block at 1024, 100, 1024|Could not set the block)
-cmd setblock 1024 101 1024 refinedstorage:autocrafting_monitor
+cmd setblock 1024 101 1024 refinedstorage:autocrafting_monitor[facing=north]
 await (Changed the block at 1024, 101, 1024|Could not set the block)
 cmd item replace entity tester hotbar.0 with refinedstorage:1k_storage_disk 1
 await Replaced a slot on tester
@@ -98,7 +98,7 @@ bot expect slot 48 minecraft:barrier 1
 bot expect slot 50 minecraft:tnt 1
 bot inventory-close
 # The Wireless Autocrafting Monitor shows them through a transmitter and cancels there.
-cmd setblock 1023 100 1024 refinedstorage:wireless_transmitter
+cmd setblock 1023 100 1024 refinedstorage:wireless_transmitter[facing=east]
 await (Changed the block at 1023, 100, 1024|Could not set the block)
 cmd item replace entity tester hotbar.0 with refinedstorage:range_upgrade 1
 await Replaced a slot on tester

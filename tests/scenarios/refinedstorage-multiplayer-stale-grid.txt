@@ -75,6 +75,9 @@ cmd gamemode survival alice
 cmd tp alice 1022.5 101 1026.5
 await Teleported alice
 wait 2
+# Alice may have collected her legitimate withdrawal before shutdown.
+# Select an empty hand so opening the Grid does not redeposit it.
+bot hotbar 8
 bot use 1026 100 1026
 wait 0.5
 bot expect slot 0 minecraft:air 0

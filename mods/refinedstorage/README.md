@@ -24,7 +24,13 @@ The registered blocks include `controller`, `cable`, `disk_drive`,
 `importer`, `exporter`, `wireless_transmitter`, `autocrafting_monitor`, and four
 `1k`/`4k`/`16k`/`64k` Storage Blocks. Network
 discovery uses the live loaded-world graph, caps nodes at 4096, rejects multiple
-controllers, and never silently connects across unloaded chunks. All connected
+controllers, and never silently connects across unloaded chunks. It checks the
+v3.2.1 directional connection strategy at both ends of every edge: operating
+faces do not carry a network connection, a Wireless Transmitter connects only
+through its support, a Detector excludes its output face, and Autocrafters can
+connect through their fronts to other Autocrafters. Placement points ports
+into their clicked support and faces screens towards the player (vertical roll
+is not represented by the six-state model). All connected
 digital Disk Drives appear in an accessible stock-client 54-slot Grid menu;
 external inventory connections are also listed with component-specific identity.
 
@@ -216,7 +222,8 @@ transmitter connection and player range at click time, including after restart.
 ## Current boundaries
 
 The host has no multi-stack container transaction, so an iteration is simulated one stack at a
-time. Autocrafters do not chain through each other as the source's do. Fluid ingredients and outputs are unsupported
+time. Autocrafters now connect through each other in the network graph; the
+source's chained pattern-slot expansion still needs implementation. Fluid ingredients and outputs are unsupported
 and rejected fail-closed. The view type and sorting are kept in memory, not saved across a
 restart like the source's client config. The preview is a flat list, not the source's tree view. The
 monitor shows up to 36 items of the current task and does not update while open;

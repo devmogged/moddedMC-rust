@@ -21,7 +21,7 @@ cmd setblock 1027 100 1025 refinedstorage:disk_drive
 await (Changed the block at 1027, 100, 1025|Could not set the block)
 cmd setblock 1026 100 1026 refinedstorage:grid
 await (Changed the block at 1026, 100, 1026|Could not set the block)
-cmd setblock 1025 100 1026 refinedstorage:wireless_transmitter
+cmd setblock 1025 100 1026 refinedstorage:wireless_transmitter[facing=north]
 await (Changed the block at 1025, 100, 1026|Could not set the block)
 cmd item replace entity tester hotbar.0 with refinedstorage:1k_storage_disk 1
 await Replaced a slot on tester
