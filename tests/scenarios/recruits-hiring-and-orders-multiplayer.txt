@@ -20,7 +20,7 @@ cmd gamemode survival bob
 cmd tp alice 1023.5 101 1023.5
 cmd tp bob 1032.5 101 1032.5
 wait 1
-cmd summon minecraft:villager 1026.5 101 1025.5 {NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:none",level:1},Xp:0}
+cmd summon minecraft:villager 1026.5 101 1025.5 {NoAI:1b,Age:0,Tags:["alice_original"],VillagerData:{type:"minecraft:plains",profession:"minecraft:none",level:1},Xp:0}
 cmd summon minecraft:villager 1029.5 101 1030.5 {NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:none",level:1},Xp:0}
 wait 1
 cmd execute positioned 1026.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.6,limit=1] Age
@@ -92,7 +92,8 @@ await 15 Equipped minecraft:iron_chestplate
 wait 1
 bot expect slot 36 minecraft:air 0
 await 10 \[bot\] did: expect slot 36 minecraft:air 0
-cmd execute positioned 1026.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.8,limit=1] attributes
+# Select the registered recruit class, not its starting block: HoldHere allows a 1.5-block leash.
+cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] attributes
 await 15 has the following entity data: .*\{base: 6d, id: "minecraft:armor"\}
 botselect alice
 bot input sneak
@@ -103,7 +104,11 @@ await 15 Unit dismissed; original villager restored
 bot input none
 bot cmd recruits status
 await 15 Your 0 loaded recruits
-cmd execute positioned 1026.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.0,limit=1] Age
+botselect bob
+bot cmd recruits status
+await 15 Your 1 loaded recruits
+botselect alice
+cmd data get entity @e[type=minecraft:villager,tag=alice_original,limit=1] Age
 await 3 has the following entity data: 0
 cmd save-all flush
 await 4 Saved the game
@@ -113,8 +118,8 @@ bot quit
 stop
 start
 cmd forceload add 1020 1020 1036 1036
-await-cmd 15 has the following entity data: .*\{base: 0d, id: "minecraft:armor"\} && execute positioned 1026.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.0,limit=1] attributes
-cmd execute positioned 1026.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.0,limit=1] Age
+await-cmd 15 has the following entity data: .*\{base: 0d, id: "minecraft:armor"\} && data get entity @e[type=minecraft:villager,tag=alice_original,limit=1] attributes
+cmd data get entity @e[type=minecraft:villager,tag=alice_original,limit=1] Age
 await 3 has the following entity data: 0
 reject (?i)panic|panicked|duplicate.*uuid
 stop
