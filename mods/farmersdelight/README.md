@@ -19,6 +19,8 @@ green foliage and red fruit are visible on the port's block carrier.
 - Straw, canvas, tree bark, rice panicles and raw rice.
 - Raw cabbage, tomato and onion can be eaten with their original hunger,
   saturation and consumption timing.
+- Fried Egg with the original furnace, smoker and campfire recipes, including
+  their recipe unlocks. It restores 4 hunger and 3.2 saturation.
 - Plant onions and cabbage seeds in farmland, rice in source water over soil,
   and tomato seeds in farmland. The crops use scheduled random ticks and raw
   light, with rice forming a second block and budding tomatoes becoming a
