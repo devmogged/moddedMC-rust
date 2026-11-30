@@ -52,7 +52,6 @@ pub struct Timing {
 
 impl Timing {
     pub fn for_quick_charge(level: u8) -> Self {
-        let level = level.min(3);
         let seconds = ((f32::from(NORMAL_STAGES) * STAGE_SECONDS
             - f32::from(level) * QUICK_CHARGE_REDUCTION)
             / f32::from(NORMAL_STAGES))
@@ -238,6 +237,20 @@ mod tests {
             enchantment_level(&Value::String("untrusted".into()), "minecraft:quick_charge"),
             0
         );
+    }
+
+    #[test]
+    fn overlevel_quick_charge_keeps_three_stages_and_minimum_duration() {
+        // GunItem.getLoadingDuration removes a stage only at exactly level III.
+        for level in [5, 10, 255] {
+            assert_eq!(
+                Timing::for_quick_charge(level),
+                Timing {
+                    stages: 3,
+                    stage_ticks: 5,
+                }
+            );
+        }
     }
 
     #[test]
