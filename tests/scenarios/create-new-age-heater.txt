@@ -1,0 +1,54 @@
+# New Age's five heater states feed actual Create basin processing and boiler heat.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1029.5 99 1026.5 90 45
+await-cmd 30 Test passed && execute if loaded 1021 98 1021 if loaded 1033 107 1032
+cmd fill 1021 99 1021 1033 108 1032 minecraft:air
+cmd fill 1021 98 1021 1033 98 1032 minecraft:stone
+cmd setblock 1027 99 1026 create_new_age:heater
+cmd setblock 1027 100 1026 create:basin
+cmd setblock 1027 102 1026 create:mechanical_mixer
+cmd setblock 1026 101 1026 create:creative_motor[facing=up]
+cmd setblock 1026 102 1026 create:cogwheel[axis=y,waterlogged=false]
+wait 0.5
+cmd kinetics 1026 101 1026 64
+cmd summon minecraft:item 1027.5 101.6 1026.5 {Item:{id:"minecraft:honey_block",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 1027.5 101.6 1026.5 {Item:{id:"minecraft:cobblestone",count:1},PickupDelay:32767s}
+wait 5
+cmd data get block 1027 100 1026 OutputTanks[0].TankContent.Fluid
+await 5 Found no elements matching OutputTanks
+# Inject heat into the actual New Age entity, leaving its tick to choose the state.
+cmd data merge block 1027 99 1026 {heat:499.0f}
+await-cmd 5 Test passed && execute if block 1027 99 1026 create_new_age:heater[blaze=kindled]
+# Sustain heat for the mixer, whose processing takes several ticks.
+cmd data merge block 1027 99 1026 {heat:9000.0f}
+await-cmd 15 has the following block data: 1000$ && data get block 1027 100 1026 OutputTanks[0].TankContent.Fluid.amount
+await-cmd 5 create:honey && data get block 1027 100 1026 OutputTanks[0].TankContent.Fluid.id
+await-cmd 15 minecraft:lava && data get block 1027 100 1026 OutputTanks[1].TankContent.Fluid.id
+await-cmd 5 has the following block data: 50$ && data get block 1027 100 1026 OutputTanks[1].TankContent.Fluid.amount
+cmd setblock 1031 99 1026 create_new_age:heater
+cmd fill 1031 100 1026 1031 103 1026 create:fluid_tank
+cmd setblock 1032 101 1026 create:steam_engine[face=wall,facing=east,waterlogged=false]
+await-cmd 10 has the following block data: 0$ && data get block 1031 100 1026 Boiler.ActiveHeat
+cmd data merge block 1031 99 1026 {heat:99.0f}
+await-cmd 5 has the following block data: 1b$ && data get block 1031 100 1026 Boiler.PassiveHeat
+cmd data merge block 1031 99 1026 {heat:499.0f}
+await-cmd 5 has the following block data: 1$ && data get block 1031 100 1026 Boiler.ActiveHeat
+cmd data merge block 1031 99 1026 {heat:9000.0f}
+await-cmd 10 has the following block data: 2$ && data get block 1031 100 1026 Boiler.ActiveHeat
+await-cmd 5 has the following block data: 0b$ && data get block 1031 100 1026 Boiler.PassiveHeat
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+await-cmd 10 has the following block data: 2$ && data get block 1031 100 1026 Boiler.ActiveHeat
+await-cmd 5 minecraft:lava && data get block 1027 100 1026 OutputTanks[1].TankContent.Fluid.id
+cmd data merge block 1031 99 1026 {heat:0.0f}
+await-cmd 10 has the following block data: 0$ && data get block 1031 100 1026 Boiler.ActiveHeat
+await-cmd 5 has the following block data: 0b$ && data get block 1031 100 1026 Boiler.PassiveHeat
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

@@ -10,6 +10,7 @@ use moddedmc_api::{
         ShapeBox, State, World,
     },
     item_input::{self, ItemInput, Offer, Take},
+    services::create_heat::{self, Heat, HeatSources},
     services::create_kinetics::{self, Drive, Kinetics},
     stacks::{self, ItemStacks},
     tags::{self, Tags},
@@ -37,6 +38,7 @@ const STIRLING: &str = "create_new_age:stirling_engine";
 const LEVELS: [&str; 5] = ["none", "smouldering", "fading", "kindled", "seething"];
 const AXES: [&str; 3] = ["x", "y", "z"];
 static KINETICS: OnceLock<Kinetics> = OnceLock::new();
+static HEAT_SOURCES: OnceLock<HeatSources> = OnceLock::new();
 static TAGS: OnceLock<Tags> = OnceLock::new();
 type Tag = HashMap<String, Value>;
 
@@ -131,6 +133,7 @@ pub fn is_block(content: Content, state: u32) -> bool {
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = KINETICS.set(create_kinetics::require()?);
+    let _ = HEAT_SOURCES.set(create_heat::require()?);
     let _ = PHYSICS.set(block_physics::require()?);
     let _ = TAGS.set(tags::require()?);
     let automation = item_input::require()?;
@@ -296,6 +299,15 @@ pub fn register(
                 map_color: None,
             },
         )?;
+    }
+    let heat_sources = HEAT_SOURCES
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?;
+    for level in 0..5 {
+        let heat = Heat::from_raw(level).ok_or(RegistrationError::InvalidDefinition)?;
+        if !heat_sources.declare_state(&Kind::Heater(level).selector(), heat) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
     }
     let physics = PHYSICS.get().ok_or(RegistrationError::InvalidDefinition)?;
     for (id, name, hardness) in [(CORIUM, "Corium", 70.), (SOLID_CORIUM, "Solid Corium", 50.)] {
