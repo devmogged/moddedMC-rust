@@ -478,6 +478,8 @@ mod layout {
         assert_eq!(offset_of!(BlockWorldV1, is_thundering), 168);
         assert_eq!(offset_of!(BlockWorldV1, in_biome), 264);
         assert_eq!(offset_of!(BlockWorldV1, can_see_sky), 280);
+        assert_eq!(offset_of!(BlockWorldV1, sky_light), 392);
+        assert_eq!(offset_of!(BlockWorldV1, sky_darken), 400);
         assert_eq!(
             offset_of!(EntitiesV1, players),
             offset_of!(EntitiesV1, has_scoreboard_tag) + 8
@@ -908,6 +910,11 @@ pub struct BlockWorldV1 {
     /// Read vanilla movement properties for the loaded block at this position.
     pub block_movement_properties:
         unsafe extern "C" fn(world: WorldRef, pos: Pos, out: *mut BlockMovementProperties) -> bool,
+    /// Raw sky-channel light (0..=15), independent of block light and time.
+    /// Returns -1 outside loaded build-height positions.
+    pub sky_light: unsafe extern "C" fn(world: WorldRef, pos: Pos) -> i32,
+    /// Current world sky darkening (0..=15), including weather; -1 for an invalid world.
+    pub sky_darken: unsafe extern "C" fn(world: WorldRef) -> i32,
 }
 
 pub const PISTON_REACTION_NORMAL: u8 = 0;
@@ -985,7 +992,9 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, playing_jukebox_nearby), 368);
         assert_eq!(offset_of!(BlockWorldV1, set_door_open), 376);
         assert_eq!(offset_of!(BlockWorldV1, block_movement_properties), 384);
-        assert_eq!(size_of::<BlockWorldV1>(), 392);
+        assert_eq!(offset_of!(BlockWorldV1, sky_light), 392);
+        assert_eq!(offset_of!(BlockWorldV1, sky_darken), 400);
+        assert_eq!(size_of::<BlockWorldV1>(), 408);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);
         assert_eq!(size_of::<DayTime>(), 16);

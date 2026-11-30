@@ -1,0 +1,37 @@
+# Build tests/fixtures/host-sky-light/Cargo.toml in dev; copy DLL to target/fixtures/.
+mods target\fixtures\host_sky_light_fixture.dll
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3000.5 300 3000.5
+wait 3
+cmd fill 2998 298 2998 3010 319 3002 minecraft:air
+cmd fill 3005 298 2998 3009 302 3002 minecraft:stone
+cmd setblock 3007 300 3000 minecraft:air
+cmd setblock 3007 299 3000 minecraft:glowstone
+cmd weather clear 100000
+cmd time set noon
+wait 5
+bot cmd abi_sky_day
+await abi sky tag=0 passed=true
+cmd time set midnight
+wait 2
+bot cmd abi_sky_night
+await abi sky tag=1 passed=true
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 3000.5 300 3000.5
+cmd weather clear 100000
+cmd time set noon
+wait 5
+bot cmd abi_sky_day
+await abi sky tag=0 passed=true
+cmd time set midnight
+wait 2
+bot cmd abi_sky_night
+await abi sky tag=1 passed=true
+stop
