@@ -45,6 +45,7 @@ wait 0.5
 bot use-entity ravager 1025.5 100 1025.5 off
 await 30 Dragon tamed
 await-cmd 30 following entity data: 1b$ && data get entity @e[tag=sense_dragon,limit=1] data.moddedmc.state[0]
+await-cmd 30 Test passed && execute if entity @a[name=tester,advancements={saintsdragons:tame_cindervane=true}]
 cmd item replace entity tester weapon.offhand with minecraft:air
 cmd item replace entity tester weapon.mainhand with minecraft:air
 bot input sneak

@@ -423,8 +423,8 @@ pub fn held_item(click: &UseMob<'_>) -> Option<String> {
 }
 
 fn apply_creative_meal(click: &UseMob<'_>) -> UseResult {
-    let (Some(player), Some(mob), Some(mobs), Some(ai)) =
-        (click.player, click.mob, MOBS.get(), MOB_AI.get())
+    let (Some(player), Some(mob), Some(mobs)) =
+        (click.player, click.mob, MOBS.get())
     else {
         return UseResult::Pass;
     };
@@ -452,22 +452,9 @@ fn apply_creative_meal(click: &UseMob<'_>) -> UseResult {
         mobs.message(player, message, true);
         return UseResult::Consume;
     }
-    let state = Tamed {
-        owner,
-        order: Order::Follow,
-        saddle: false,
-        chest: false,
-        regrowth: 0,
-        happiness: 100,
-        plucked: false,
-    };
-    if !mobs.set_state(mob, &state.encode()) {
+    if !tame_with_order(click.world, mob, owner, Order::Follow) {
         return UseResult::Fail;
     }
-    mobs.make_persistent(mob);
-    ai.stop(mob);
-    ai.set_target(click.world, mob, None);
-    crate::codex::remember(click.world, mob, None);
     mobs.message(player, "Dragon tamed.", true);
     UseResult::Success
 }
@@ -994,6 +981,7 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
         );
         ai.stop(mob);
         ai.set_target(click.world, mob, None);
+        crate::senses::clear_combat_memory(mob.id());
     }
     UseResult::Success
 }
@@ -1060,12 +1048,18 @@ fn attach_equipment(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
 
 /// A successful taming feed: owned, sitting, persistent and calm.
 pub fn tame(world: World<'_>, mob: Entity<'_>, owner: [u8; 16]) -> bool {
+    tame_with_order(world, mob, owner, Order::Sit)
+}
+
+/// DragonTameCommand and natural taming share ownership initialization and
+/// advancement awarding; the creative tool leaves the dragon standing.
+fn tame_with_order(world: World<'_>, mob: Entity<'_>, owner: [u8; 16], order: Order) -> bool {
     let (Some(mobs), Some(ai)) = (MOBS.get(), MOB_AI.get()) else {
         return false;
     };
     let state = Tamed {
         owner,
-        order: Order::Sit,
+        order,
         saddle: false,
         chest: false,
         regrowth: 0,
@@ -1078,6 +1072,7 @@ pub fn tame(world: World<'_>, mob: Entity<'_>, owner: [u8; 16]) -> bool {
     mobs.make_persistent(mob);
     ai.stop(mob);
     ai.set_target(world, mob, None);
+    crate::senses::clear_combat_memory(mob.id());
     crate::codex::remember(world, mob, None);
     if let Some(species) = mobs
         .kind(mob)

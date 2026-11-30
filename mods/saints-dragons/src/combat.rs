@@ -417,8 +417,10 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(entities) = ENTITIES.get() else {
         return false;
     };
-    if crate::eggs::is_juvenile(mob) {
-        if ai.target(mob).is_some() {
+    if !crate::senses::free(mob) {
+        // Slash-grab keeps its existing captive until the ability releases it,
+        // but a seated, sleeping or player-controlled dragon cannot retarget.
+        if ai.target(mob).is_some_and(|id| !holding(mob, id)) {
             ai.set_target(world, mob, None);
         }
         return false;

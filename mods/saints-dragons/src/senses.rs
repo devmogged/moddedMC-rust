@@ -160,6 +160,15 @@ struct Memory {
 }
 
 impl Memory {
+    fn clear_combat(&mut self) {
+        self.last_sight = None;
+        self.heard_target = None;
+        self.track = None;
+        self.investigation = None;
+        self.projectile_threat = None;
+        self.contacts.clear();
+    }
+
     /// DragonInvestigation.remember: preserve coalesced destinations and give
     /// stronger observations a 20-tick grace period.
     fn remember_track(&mut self, candidate: Track) {
@@ -365,6 +374,12 @@ pub fn forget(id: i32) {
     {
         all.remove(&id);
     }
+}
+
+/// Explicit ownership/rider transitions end autonomous pursuit. Keep ambient
+/// familiarity and consumed owner event timestamps, so old hits are not replayed.
+pub(crate) fn clear_combat_memory(id: i32) {
+    memory(id, Memory::clear_combat);
 }
 
 /// DragonVision.observeProjectileImpact: the impact itself is evidence even
@@ -1095,7 +1110,7 @@ fn uncertain(mut at: [f64; 3], radius: f64) -> [f64; 3] {
     at
 }
 
-fn free(mob: Entity<'_>) -> bool {
+pub(crate) fn free(mob: Entity<'_>) -> bool {
     mob.flags() & ENTITY_ALIVE != 0
         && !crate::eggs::is_juvenile(mob)
         && mob.vehicle().is_none()
@@ -1132,6 +1147,9 @@ pub fn owner_target(
     hurt: bool,
     valid: impl Fn(i32) -> bool,
 ) -> Option<i32> {
+    if !free(mob) {
+        return None;
+    }
     let (mobs, entities) = (MOBS.get()?, ENTITIES.get()?);
     let owner = taming::owner(mob)?;
     let id = mobs.by_uuid(world, &owner)?;
@@ -2148,6 +2166,36 @@ fn swept_catch(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rider_handoff_discards_pursuit_but_keeps_consumed_owner_events() {
+        let source = [2; 16];
+        let event = ([1; 16], 10, 12);
+        let mut m = Memory {
+            last_sight: Some((source, 10)),
+            heard_target: Some((source, 10, 20, 0.5)),
+            track: Some(Track {
+                source: Some(source),
+                at: [0.0; 3],
+                kind: None,
+                observed: 10,
+                expires: 250,
+                confidence: 1.0,
+                hostile: true,
+                assess_until: 10,
+            }),
+            projectile_threat: Some((source, 20)),
+            owner_attack: Some(event),
+            ..Default::default()
+        };
+        m.contacts.insert(source, Contact::default());
+        m.familiarity.insert(source, (10, 2, 30));
+        m.clear_combat();
+        assert!(m.track.is_none() && m.last_sight.is_none() && m.heard_target.is_none());
+        assert!(m.projectile_threat.is_none() && m.contacts.is_empty());
+        assert_eq!(m.owner_attack, Some(event));
+        assert_eq!(m.familiarity.get(&source), Some(&(10, 2, 30)));
+    }
+
     #[test]
     fn familiar_passive_sources_reduce_disturbance_and_forget() {
         let mut m = Memory::default();
