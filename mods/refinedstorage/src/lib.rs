@@ -125,7 +125,7 @@ struct Session {
     page: usize,
     remote: bool,
     requests: Vec<Request>,
-    /// Exact mod block NBT at open time for actions that configure storage.
+    /// Mod block NBT at open time; see `same_view`.
     snapshot: Vec<u8>,
 }
 
@@ -381,6 +381,19 @@ fn indicator(id: &str) -> Option<Vec<u8>> {
         ("count".to_owned(), fastnbt::Value::Int(1)),
     ]))
     .ok()
+}
+
+/// Whether the block still matches what its menu showed. A running Autocrafter
+/// rewrites its tasks and lock state every tick, so only its settings count;
+/// other menus need the exact NBT.
+fn same_view(role: Role, opened: &[u8], now: &[u8]) -> bool {
+    if role == Role::Autocrafter
+        && let (Some(opened), Some(now)) =
+            (autocrafting::from_nbt(opened), autocrafting::from_nbt(now))
+    {
+        return opened.same_settings(&now);
+    }
+    opened == now
 }
 
 fn current_block(api: Runtime, world: World<'_>, at: Pos, role: Role) -> bool {
@@ -1660,7 +1673,7 @@ fn action(ctx: Action<'_>) {
     };
     if snapshot.state != session.state
         || snapshot.incarnation != session.incarnation
-        || snapshot.nbt != session.snapshot
+        || !same_view(session.role, &session.snapshot, &snapshot.nbt)
         || !current_block(api, ctx.world, session.site, session.role)
     {
         return;
