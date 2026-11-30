@@ -1,0 +1,65 @@
+# Create clipboard copies page text/checkmarks, not source icons, and captures exact link frequencies.
+mods target\mods\create.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3002.5 105 3005.5
+wait 3
+cmd fill 2995 97 2995 3010 110 3015 minecraft:air
+cmd fill 2995 98 2995 3010 99 3015 minecraft:stone
+cmd tp tester 3002.5 100 3005.5
+cmd gamemode survival tester
+# Seed a written clipboard as the source; the release editor is not yet available.
+cmd item replace entity tester hotbar.0 with create:clipboard[minecraft:custom_data={"create:clipboard_content":{type:"written",pages:[[{text:"Existing",checked:0b,icon:{},item_amount:0},{text:"New",checked:1b,icon:{id:"minecraft:diamond",count:1},item_amount:5},{text:"New",checked:0b,icon:{},item_amount:0}]],read_only:0b,previously_opened_page:0}}]
+bot hotbar 0
+bot input sneak
+wait 0.5
+bot use 3000 99 3005 up
+wait 1
+bot input none
+await-cmd 5 following block data: "New" && data get block 3000 100 3005 Clipboard.components."minecraft:custom_data"."create:clipboard_content".pages[0][1].text
+cmd item replace entity tester hotbar.0 with create:clipboard[minecraft:custom_data={"create:clipboard_content":{type:"written",pages:[[{text:"Existing",checked:1b,icon:{},item_amount:0}]],read_only:0b,previously_opened_page:0}}]
+wait 0.5
+bot use 3000 100 3005 up
+await-cmd 5 following entity data: "New" && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".pages[0][2].text
+await-cmd 5 following entity data: 1b$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".pages[0][0].checked
+await-cmd 5 following entity data: 1b$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".pages[0][1].checked
+await-cmd 5 following entity data: 0b$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".pages[0][2].checked
+await-cmd 5 following entity data: 0$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".pages[0][1].item_amount
+await-cmd 5 following entity data: \{\}$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".pages[0][1].icon
+bot use 3000 100 3005 up
+wait 0.5
+await-cmd 5 Found no elements matching && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".pages[0][3]
+# Copy both release frequency slots with component identity preserved.
+cmd setblock 3000 100 3007 create:redstone_link[facing=up,powered=false,receiver=false]
+cmd item replace entity tester hotbar.1 with minecraft:iron_ingot[minecraft:custom_data={Marker:17}]
+bot hotbar 1
+wait 0.5
+bot use 3000 100 3007 up main 0.5 1 0.656
+await-cmd 5 following block data: "minecraft:iron_ingot" && data get block 3000 100 3007 FrequencyFirst.id
+cmd item replace entity tester hotbar.1 with minecraft:gold_ingot
+wait 0.5
+bot use 3000 100 3007 up main 0.5 1 0.344
+await-cmd 5 following block data: "minecraft:gold_ingot" && data get block 3000 100 3007 FrequencyLast.id
+bot hotbar 0
+wait 0.5
+bot use 3000 100 3007 up
+await-cmd 5 following entity data: "minecraft:iron_ingot" && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".copied_values.Frequencies.First.id
+await-cmd 5 following entity data: 17$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".copied_values.Frequencies.First.components."minecraft:custom_data".Marker
+await-cmd 5 following entity data: "minecraft:gold_ingot" && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".copied_values.Frequencies.Last.id
+bot input sneak
+wait 0.5
+bot use 3001 99 3005 up
+wait 1
+bot input none
+await-cmd 5 following block data: "minecraft:gold_ingot" && data get block 3001 100 3005 Clipboard.components."minecraft:custom_data"."create:clipboard_content".copied_values.Frequencies.Last.id
+stop
+start
+botstart tester
+wait 4
+await-cmd 5 following block data: "New" && data get block 3001 100 3005 Clipboard.components."minecraft:custom_data"."create:clipboard_content".pages[0][2].text
+await-cmd 5 following block data: 17$ && data get block 3001 100 3005 Clipboard.components."minecraft:custom_data"."create:clipboard_content".copied_values.Frequencies.First.components."minecraft:custom_data".Marker
+await-cmd 5 following block data: "minecraft:gold_ingot" && data get block 3001 100 3005 Clipboard.components."minecraft:custom_data"."create:clipboard_content".copied_values.Frequencies.Last.id
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop
