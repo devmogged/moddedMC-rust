@@ -343,6 +343,96 @@ const SOUL_SANDSTONE: [(BlockSpec, bool, bool, bool); 5] = [
     ),
 ];
 
+const fn copied_brick(
+    path: &'static str,
+    display_name: &'static str,
+    parent: &'static str,
+    map_color: &'static str,
+    hardness: f32,
+    blast_resistance: f32,
+) -> BlockSpec {
+    BlockSpec {
+        path,
+        display_name,
+        physical: parent,
+        material_template: parent,
+        sound_from: parent,
+        map_color,
+        hardness,
+        blast_resistance,
+        tool_required: true,
+        pillar: false,
+    }
+}
+
+// MoreBrickTypesModule copies these vanilla parents and requires a correct tool.
+const MORE_BRICKS: [BlockSpec; 8] = [
+    copied_brick(
+        "blue_nether_bricks",
+        "Blue Nether Bricks",
+        "minecraft:nether_bricks",
+        "nether",
+        2.0,
+        6.0,
+    ),
+    copied_brick(
+        "sandstone_bricks",
+        "Sandstone Bricks",
+        "minecraft:sandstone",
+        "sand",
+        0.8,
+        0.8,
+    ),
+    copied_brick(
+        "red_sandstone_bricks",
+        "Red Sandstone Bricks",
+        "minecraft:red_sandstone",
+        "color_orange",
+        0.8,
+        0.8,
+    ),
+    copied_brick(
+        "cobblestone_bricks",
+        "Cobblestone Bricks",
+        "minecraft:cobblestone",
+        "stone",
+        2.0,
+        6.0,
+    ),
+    copied_brick(
+        "mossy_cobblestone_bricks",
+        "Mossy Cobblestone Bricks",
+        "minecraft:mossy_cobblestone",
+        "stone",
+        2.0,
+        6.0,
+    ),
+    copied_brick(
+        "blackstone_bricks",
+        "Blackstone Bricks",
+        "minecraft:blackstone",
+        "color_black",
+        1.5,
+        6.0,
+    ),
+    copied_brick(
+        "dirt_bricks",
+        "Dirt Bricks",
+        "minecraft:dirt",
+        "dirt",
+        0.5,
+        0.5,
+    ),
+    copied_brick(
+        "netherrack_bricks",
+        "Netherrack Bricks",
+        "minecraft:netherrack",
+        "nether",
+        0.4,
+        0.4,
+    ),
+];
+
 pub(crate) fn register(
     content: Content,
     physics: BlockPhysics,
@@ -385,7 +475,7 @@ pub(crate) fn register(
         register_slab(content, physics, registry, &shape)?;
         register_stairs(content, physics, registry, &shape)?;
     }
-    for spec in &RAW_METAL_BRICKS {
+    for spec in RAW_METAL_BRICKS.iter().chain(&MORE_BRICKS) {
         let name = spec.display_name.trim_end_matches('s');
         let double_model = format!("quark:block/{}", spec.path);
         let shape = ShapeBase {
