@@ -3,7 +3,7 @@ mod ammo;
 mod seats;
 mod ship;
 
-use ammo::Ammo;
+use ammo::{Ammo, CannonData, next_velocity};
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     abi::{ENTITY_LIVING, EntityChange, PLAYER_INPUT_JUMP, PLAYER_INPUT_SNEAK, Pos, SET_YAW},
@@ -534,12 +534,6 @@ fn draw(api: &Interfaces, world: World<'_>, ship: &Ship, position: [f64; 3], liv
     }
 }
 
-#[derive(Default, serde::Serialize, serde::Deserialize)]
-struct CannonData {
-    installed: u8,
-    #[serde(default)]
-    next_fire: i64,
-}
 fn cannons(entity: Entity<'_>) -> CannonData {
     entity
         .data(CANNON_DATA)
@@ -549,6 +543,7 @@ fn cannons(entity: Entity<'_>) -> CannonData {
 struct Shot {
     dimension: &'static str,
     owner: i32,
+    owner_uuid: [u8; 16],
     ship: i32,
     velocity: [f64; 3],
     age: u16,
@@ -578,15 +573,11 @@ fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> bool {
             }
             let mut data = cannons(entity);
             if ctx.item == "smallships:cannon" {
-                if data.installed >= pr.cannons {
+                if !data.install(pr.cannons) {
                     return false;
                 }
-                data.installed += 1;
                 return fastnbt::to_bytes(&data)
                     .is_ok_and(|bytes| entity.set_data(CANNON_DATA, &bytes));
-            }
-            if data.installed == 0 {
-                return false;
             }
             let Some(ammo) = Ammo::from_item(ctx.item) else {
                 return false;
@@ -594,10 +585,14 @@ fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> bool {
             let Some(now) = ctx.world.game_time() else {
                 return false;
             };
-            if now < data.next_fire {
+            if !data.ready(pr.cannons, now) {
                 return false;
             }
-            let (Some(view), Some(dimension)) = (player.view(), ctx.world.dimension_id()) else {
+            let (Some(view), Some(dimension), Some(owner_uuid)) = (
+                player.view(),
+                ctx.world.dimension_id(),
+                api.mobs.uuid(player),
+            ) else {
                 return false;
             };
             let yaw = f64::from(view.yaw).to_radians();
@@ -633,7 +628,7 @@ fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> bool {
                 };
                 spawned.push((id, velocity));
             }
-            data.next_fire = now.saturating_add(75);
+            data.mark_fired(now);
             if !fastnbt::to_bytes(&data).is_ok_and(|bytes| entity.set_data(CANNON_DATA, &bytes)) {
                 for (id, _) in spawned {
                     api.entities.with_entity(ctx.world, id, |p| p.discard());
@@ -646,6 +641,7 @@ fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> bool {
                     Shot {
                         dimension,
                         owner: player.id(),
+                        owner_uuid,
                         ship: vehicle,
                         velocity,
                         age: 0,
@@ -668,11 +664,6 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
         }
         api.entities
             .with_entity(world, *id, |projectile| {
-                shot.age += 1;
-                if shot.age >= 100 {
-                    projectile.discard();
-                    return false;
-                }
                 let result =
                     api.mobs
                         .step_controlled_projectile_hit(projectile, shot.velocity, |e| {
@@ -681,13 +672,18 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                                 && e.vehicle() != Some(shot.ship)
                                 && e.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
                         });
-                if matches!(result, Some((ProjectileStep::Miss(_), _))) {
-                    shot.velocity = shot.velocity.map(|v| v * 0.99);
-                    shot.velocity[1] -= 0.06;
-                    return true;
+                if let Some((ProjectileStep::Miss(position), _)) = result {
+                    shot.age += 1;
+                    if !shot.ammo.expired(shot.age) {
+                        shot.velocity = next_velocity(shot.velocity, water(world, position));
+                        return true;
+                    }
                 }
                 if let Some((ProjectileStep::Entity(_), Some((target, _)))) = result {
                     api.entities.with_entity(world, shot.owner, |owner| {
+                        if api.mobs.uuid(owner) != Some(shot.owner_uuid) {
+                            return;
+                        }
                         api.entities.with_entity(world, target, |target| {
                             api.mobs.hurt_from(
                                 target,
