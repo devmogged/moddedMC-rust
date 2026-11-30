@@ -72,6 +72,64 @@ cmd kinetics 3096 100 3090
 cmd data get block 3096 99 3092 Items
 wait 0.5
 expect-all create:chain_conveyor.*Speed=64 && 3096, 99, 3092 has the following block data:.*Depot && 3096, 99, 3092 has the following block data:.*count: 17, id: "minecraft:diamond"
+cmd kinetics 3090 99 3090 8
+cmd tp tester 3090.5 100 3092.5 180 0
+cmd item replace entity tester hotbar.0 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Depot",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:11}}]}}]
+wait 0.5
+bot use 3090 100 3090 south main 0.5 0.5 1
+await-cmd 12 block data:.*minecraft:emerald && data get block 3090 100 3090 TravellingPackages
+cmd item replace entity tester hotbar.0 with create:wrench
+wait 0.5
+bot use 3090 100 3090 south main 0.5 0.5 1
+wait 0.5
+cmd tp tester 3096.5 100 3092.5 180 0
+wait 0.5
+bot use 3096 100 3090 south main 0.5 0.5 1
+wait 1
+cmd kinetics 3090 100 3090
+cmd kinetics 3096 100 3090
+cmd data get block 3090 100 3090 Connections
+cmd data get block 3096 100 3090 Connections
+cmd clear tester minecraft:iron_chain 0
+wait 0.5
+expect-all create:chain_conveyor.*Speed=8 && create:chain_conveyor.*Speed=0 && 3090, 100, 3090 has the following block data: \[\] && 3096, 100, 3090 has the following block data: \[\] && Found 2 matching item
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3090.5,y=100.5,z=3090.5,distance=..8,nbt={Item:{id:"create:cardboard_package_12x12"}}]
+cmd data get entity @e[type=minecraft:item,x=3090.5,y=100.5,z=3090.5,distance=..8,nbt={Item:{id:"create:cardboard_package_12x12"}},limit=1] Item
+wait 0.5
+expect Item has the following entity data:.*Depot.*count: 11, id: "minecraft:emerald".*count: 1, id: "create:cardboard_package_12x12"
+bot use 3096 100 3090 south main 0.5 0.5 1
+wait 0.5
+cmd tp tester 3090.5 100 3092.5 180 0
+wait 0.5
+bot use 3090 100 3090 south main 0.5 0.5 1
+wait 0.5
+cmd clear tester minecraft:iron_chain 0
+wait 0.5
+expect Found 2 matching item
+cmd save-all
+wait 1
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3090.5 100 3092.5 180 0
+wait 2
+cmd data get block 3090 100 3090 Connections
+cmd data get block 3096 100 3090 Connections
+cmd kinetics 3096 100 3090
+wait 0.5
+expect-all 3090, 100, 3090 has the following block data: \[\] && 3096, 100, 3090 has the following block data: \[\] && create:chain_conveyor.*Speed=0
+cmd item replace entity tester hotbar.0 with minecraft:iron_chain 2
+wait 0.5
+bot use 3090 100 3090 south main 0.5 0.5 1
+wait 0.5
+cmd tp tester 3096.5 100 3092.5 180 0
+wait 0.5
+bot use 3096 100 3090 south main 0.5 0.5 1
+wait 1
+cmd kinetics 3096 100 3090
+wait 0.5
+expect create:chain_conveyor.*Speed=8
 cmd setblock 3090 100 3090 minecraft:air
 wait 2
 cmd kinetics 3096 100 3090
