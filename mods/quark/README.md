@@ -274,6 +274,34 @@ MMC `4F1D05CE37CDCBBd13AE70176B1F56DD4E164859E8514086F689D912571FDB02`,
 scenario `46DDD6637153044FA8312FD5473487FBBBAC832FE0944F188187E722392B976A`,
 log `9CECC76920ADC5BBEF2B166F4F28D207EFE5782A7B7AE0BAF524E39B3F5D6004`.
 
+## Duskbound building blocks
+
+Four block items (88 states), six recipes and four loot tables follow
+DuskboundBlocksModule: full blocks, horizontal slabs, stairs and lanterns.
+The purpur material is retained, including hardness 1.5, blast resistance 6,
+map color and pickaxe requirement. The lantern uses the shroomlight physical
+template, whose full-cube flags, opacity, piston reaction and shape match
+purpur after the material tool flag is copied, with luminance 15. Actual
+light propagation and official-client appearance remain to be checked.
+
+Only the release's obsidian fallback recipe is enabled while Spiral Spires
+is unavailable. When that module is ported, enable its dusky-myalite recipe
+and honor the mutually exclusive module flags; vertical slabs need #293.
+All ten included JSON documents match the release semantically.
+Cumulative registered content: 231 block items and 606 recipes.
+
+Fresh/restart `quark-duskbound.txt` passed with mod base
+`ebb703651553a0cc6a539264f7c88221aed6e10a`, server engine
+`1d9ed1d862233c6bcedc4d81ab8bcfe987305d9f`: eight purpur plus obsidian
+yielded 16 blocks; eight blocks plus ender pearl yielded four lanterns;
+six slabs crafted, double slab loot returned two, wet stairs and lantern
+placement and loot worked, and states persisted on restart.
+
+SHA-256: DLL `C8FD6489BFC7B572ABA7C9F2D33D7BA0F618F8BDD34E77720AC233B6EBE5C63B`,
+MMC `8D92B8EE55409B99CFE4D6B2D8A68984F5C010513C2189D8C0877F4995935F55`,
+scenario `67018257D187E6C10C1B7F04C266AD25FD55AB6E15BFBA1B31D28E2D4EB45C94`,
+log `E6BD772E16B4459CDC2F66E1B2A8C2BA5AA35DDBB6C9824D3569085270657A29`.
+
 ## Assets and license
 
 Use the original release jar via `MODDEDMC_ASSET_JARS` (or the host's local asset lookup). Do not
