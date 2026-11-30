@@ -414,13 +414,17 @@ fn tick_flight(
     let heading = horizontal(view.motion, forward(view.body_yaw));
     let toward = horizontal(sub(focus, view.position), heading);
     let aligned = dot(forward(view.body_yaw), toward) >= 0.1;
+    let breath_shot = s.attack.is_none()
+        && visible
+        && breath_ready
+        && super::breath_shot_ready(world, mob, s, f.target);
     let mut start = None;
     let opening = |f: &mut Flight| {
         if !visible || now() < f.next_attack || !aligned {
             return None;
         }
         let breath =
-            breath_ready && gap >= 10.0 + expectation.spacing() && target_range <= FIRING_RANGE;
+            breath_shot && gap >= 10.0 + expectation.spacing() && target_range <= FIRING_RANGE;
         let fireball = fireball_ready && target_range <= 64.0;
         if !breath && !fireball {
             return None;
