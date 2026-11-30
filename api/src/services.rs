@@ -8,6 +8,7 @@ use crate::{
 
 pub mod create_bearings;
 pub mod create_fluid_pumps;
+pub mod create_heat;
 pub mod create_kinetics;
 pub mod create_polishing;
 

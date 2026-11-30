@@ -27,6 +27,7 @@ const FADING_TICKS: u32 = MAX_HEAT_CAPACITY / 80;
 const FACINGS: [u8; 4] = [3, 4, 2, 5];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+#[repr(u8)]
 pub enum Heat {
     None,
     Smouldering,
@@ -169,9 +170,23 @@ pub fn placed(args: &Placement<'_>) -> Option<u32> {
 pub fn heat_at(world: World<'_>, pos: Pos) -> Heat {
     let mut state = [content::UNLOADED_STATE];
     world.read(&[pos], &mut state);
+    heat_for_state(state[0]).unwrap_or(Heat::None)
+}
+
+pub(crate) fn heat_for_state(state: u32) -> Option<Heat> {
     states()
-        .and_then(|states| states.get(&state[0]))
-        .map_or(Heat::None, |state| state.0)
+        .and_then(|states| states.get(&state))
+        .map(|entry| entry.0)
+        .or_else(|| {
+            use moddedmc_api::services::create_heat::Heat as Shared;
+            Some(match crate::addon_heat::declared_heat(state)? {
+                Shared::None => Heat::None,
+                Shared::Smouldering => Heat::Smouldering,
+                Shared::Fading => Heat::Fading,
+                Shared::Kindled => Heat::Kindled,
+                Shared::Seething => Heat::Seething,
+            })
+        })
 }
 
 pub fn is_burner(state: u32) -> bool {

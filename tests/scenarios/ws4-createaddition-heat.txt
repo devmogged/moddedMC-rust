@@ -1,0 +1,63 @@
+# External heat sources drive the real Create mixer and steam boiler.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1029.5 99 1026.5 90 45
+await-cmd 30 Test passed && execute if loaded 1021 98 1021 if loaded 1033 107 1032
+cmd fill 1021 99 1021 1033 108 1032 minecraft:air
+cmd fill 1021 98 1021 1033 98 1032 minecraft:stone
+cmd setblock 1027 99 1026 createaddition:liquid_blaze_burner[blaze=smouldering,facing=north]
+cmd setblock 1027 100 1026 create:basin
+cmd setblock 1027 102 1026 create:mechanical_mixer
+cmd setblock 1026 101 1026 create:creative_motor[facing=up]
+cmd setblock 1026 102 1026 create:cogwheel[axis=y,waterlogged=false]
+wait 0.5
+cmd kinetics 1026 101 1026 64
+cmd summon minecraft:item 1027.5 101.6 1026.5 {Item:{id:"minecraft:honey_block",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 1027.5 101.6 1026.5 {Item:{id:"minecraft:cobblestone",count:1},PickupDelay:32767s}
+wait 5
+cmd data get block 1027 100 1026 OutputTanks[0].TankContent.Fluid
+await 5 Found no elements matching OutputTanks
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with minecraft:coal 1
+wait 0.5
+bot use 1027 99 1026
+await-cmd 8 Test passed && execute if block 1027 99 1026 createaddition:liquid_blaze_burner[blaze=kindled,facing=north]
+await-cmd 15 has the following block data: 1000$ && data get block 1027 100 1026 OutputTanks[0].TankContent.Fluid.amount
+await-cmd 5 create:honey && data get block 1027 100 1026 OutputTanks[0].TankContent.Fluid.id
+# Create 6.0.10 ships the superheated fuel data map, not the legacy tag
+# tested by the Additions release. Exercise its explicit creative heat control.
+cmd item replace entity tester weapon.mainhand with create:creative_blaze_cake
+wait 0.5
+bot use 1027 99 1026
+await-cmd 8 Test passed && execute if block 1027 99 1026 createaddition:liquid_blaze_burner[blaze=seething,facing=north]
+await-cmd 15 minecraft:lava && data get block 1027 100 1026 OutputTanks[1].TankContent.Fluid.id
+await-cmd 5 has the following block data: 50$ && data get block 1027 100 1026 OutputTanks[1].TankContent.Fluid.amount
+cmd gamemode creative tester
+cmd setblock 1031 99 1026 createaddition:liquid_blaze_burner[blaze=smouldering,facing=north]
+cmd fill 1031 100 1026 1031 103 1026 create:fluid_tank
+cmd setblock 1032 101 1026 create:steam_engine[face=wall,facing=east,waterlogged=false]
+await-cmd 10 has the following block data: 1b$ && data get block 1031 100 1026 Boiler.PassiveHeat
+cmd tp tester 1029.5 99 1026.5 -90 0
+cmd item replace entity tester weapon.mainhand with minecraft:coal 1
+wait 0.5
+bot use 1031 99 1026
+await-cmd 10 has the following block data: 1$ && data get block 1031 100 1026 Boiler.ActiveHeat
+await-cmd 10 has the following block data: 0b$ && data get block 1031 100 1026 Boiler.PassiveHeat
+cmd item replace entity tester weapon.mainhand with create:creative_blaze_cake
+wait 0.5
+bot use 1031 99 1026
+await-cmd 10 has the following block data: 2$ && data get block 1031 100 1026 Boiler.ActiveHeat
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+await-cmd 10 has the following block data: 2$ && data get block 1031 100 1026 Boiler.ActiveHeat
+await-cmd 5 minecraft:lava && data get block 1027 100 1026 OutputTanks[1].TankContent.Fluid.id
+cmd setblock 1031 99 1026 minecraft:stone
+await-cmd 10 has the following block data: 0$ && data get block 1031 100 1026 Boiler.ActiveHeat
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

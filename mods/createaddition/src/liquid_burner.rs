@@ -11,6 +11,7 @@ use moddedmc_api::{
     content::{self, Block, Content, ContentEvent, EntitySnapshot, ShapeBox, State, World},
     interaction::{self, BlockUseResult, InteractionExtension, UseBlock, UseOnBlock, UseResult},
     resources::{self, Resources},
+    services::create_heat::{self, HeatSources},
     stacks::{self, ItemStacks, StacksExtension},
     tags::{self, Tags},
 };
@@ -33,6 +34,7 @@ static CONTENT: OnceLock<Content> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static TAGS: OnceLock<Tags> = OnceLock::new();
 static RESOURCES: OnceLock<Resources> = OnceLock::new();
+static HEAT_SOURCES: OnceLock<HeatSources> = OnceLock::new();
 static STATES: OnceLock<HashMap<u32, Spec>> = OnceLock::new();
 #[derive(Default)]
 struct Live {
@@ -344,6 +346,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = STACKS.set(stacks);
     let _ = TAGS.set(tags::require()?);
     let _ = RESOURCES.set(resources::require()?);
+    let _ = HEAT_SOURCES.set(create_heat::require()?);
     Ok(())
 }
 
@@ -403,11 +406,22 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
     )?;
     for spec in specs {
-        api.set_comparator_output(
-            reg,
-            &format!("{ID}[{}]", spec.properties()),
-            (spec.heat as u8).saturating_sub(1),
-        )?;
+        let selector = format!("{ID}[{}]", spec.properties());
+        let heat = match spec.heat {
+            Heat::None => create_heat::Heat::None,
+            Heat::Smouldering => create_heat::Heat::Smouldering,
+            Heat::Fading => create_heat::Heat::Fading,
+            Heat::Kindled => create_heat::Heat::Kindled,
+            Heat::Seething => create_heat::Heat::Seething,
+        };
+        if !HEAT_SOURCES
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .declare_state(&selector, heat)
+        {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        api.set_comparator_output(reg, &selector, (spec.heat as u8).saturating_sub(1))?;
     }
     interaction::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
