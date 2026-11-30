@@ -328,11 +328,17 @@ Pending until the combined server can start: compare released models/orientation
 - Use a Wrench on the end of a straight Fluid Pipe and expect it to stay copper. Use the Wrench on the side and expect a glass pipe along the same axis. Wrench it again and expect the original pipe. Repeat underwater and expect the pipe to stay waterlogged through both conversions.
 - Wrench an elbow off-center on its top face and expect the glass pipe to follow the axis nearest the hit. Apply a Copper Casing to regular and glass pipes while pumping water between tanks. Expect the new casing appearance, the held casing to remain in the hotbar, and the water to reach the receiving tank. Restart and wrench the casing off. Expect the connections and the tank contents to hold. [Scenario](../tests/scenarios/create-pipe-wrench.txt)
 
-## Create Smart Fluid Pipe
+## Create Smart Fluid Pipe (`6f13471f`)
 
 - Craft a Smart Fluid Pipe from a Brass Sheet, Fluid Pipe, and Electron Tube. Place it between a pump and a tank. Try a straight run along each axis and a ceiling placement. Expect the pipe bore and filter plate to align with the line and its mounting face.
 - Pump water toward another tank and right-click the filter plate with a Lava Bucket. Expect the preview to show the bucket, the item to remain in your hand, and the destination tank to stay empty. Restart and expect the sample and blocked flow to persist. Replace it with a Water Bucket and expect the entire source volume to reach the destination. Install a List Filter in Survival and expect it to leave your inventory. Click the plate again with an empty hand and expect that filter back.
 - Place another pipe in source water and wrench it from above. Expect the filter plate to turn and the pipe to retain its water. Check the plate and pipe bounds from each side. [Scenario](../tests/scenarios/create-smart-fluid-pipe.txt)
+
+## Create mounted Smart Fluid Pipe
+
+- Attach a waterlogged Smart Fluid Pipe to the side of a Mechanical Bearing's support block and set a Lava Bucket sample. Start the bearing. Expect the pipe and sample to rotate with the support, with the source water left in place.
+- Restart while it is turning, then let it land after a quarter turn. Expect one sample at the rotated filter plate and the saved filter to stay active. [Scenario](../tests/scenarios/create-mounted-smart-fluid-pipe.txt)
+
 ## Create mounted fluid pipes (`abf8da7e`)
 
 - Glue a line of regular, glass and encased pipes to an upward Mechanical Bearing. Apply a bracket to the regular pipe and waterlog it. Start the bearing and expect the bracket to move with the pipe while the source water stays behind. Restart while it turns. Expect the glass window and bracket to return with the assembly. Check for stray bracket drops.

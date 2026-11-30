@@ -1,0 +1,58 @@
+# -Seed 20261126
+# A filled filter slot follows its waterlogged Smart Fluid Pipe on a bearing.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 10 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2792.5 281 2792.5 180 0
+await-cmd 20 ^Test passed$ && execute if loaded 2787 279 2786 if loaded 2795 286 2795
+cmd fill 2787 280 2786 2795 286 2795 minecraft:air
+cmd fill 2787 280 2786 2795 280 2795 minecraft:stone
+cmd setblock 2790 279 2790 create:creative_motor[facing=up]
+await-cmd 6 Speed=16 && kinetics 2790 279 2790
+cmd kinetics 2790 279 2790 0
+await-cmd 6 Speed=0 && kinetics 2790 279 2790
+cmd setblock 2790 280 2790 create:mechanical_bearing[facing=up]
+cmd setblock 2790 281 2790 minecraft:stone
+cmd setblock 2791 281 2790 create:smart_fluid_pipe[face=wall,facing=east,waterlogged=true]
+await-cmd 6 ^Test passed$ && execute if block 2791 281 2790 create:smart_fluid_pipe[face=wall,facing=east,waterlogged=true]
+cmd item replace entity tester weapon.mainhand with minecraft:lava_bucket
+await 6 Replaced a slot on tester with \[Lava Bucket\]
+bot use 2791 281 2790 east main 0.965 0.7125 0.5
+await-cmd 6 block data: "minecraft:lava_bucket"$ && data get block 2791 281 2790 Filter.id
+cmd kinetics 2790 279 2790 1
+await-cmd 6 ^Test passed$ && execute if block 2790 281 2790 minecraft:air if block 2791 281 2790 minecraft:water[level=0]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2790.5,y=281.5,z=2790.5,distance=..2,nbt={item:{id:"minecraft:lava_bucket"}}]
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2790.5,y=281.5,z=2790.5,distance=..2,nbt={item:{id:"minecraft:lava_bucket"}}]
+cmd kinetics 2790 279 2790 5
+await-cmd 12 block data: [5-8][0-9](?:\.[0-9]+)?f$ && data get block 2790 280 2790 Bearing.Angle
+cmd fill 2788 281 2787 2793 282 2793 minecraft:air replace minecraft:water
+cmd kinetics 2790 279 2790 0
+await-cmd 8 ^Test passed$ && execute if block 2790 281 2790 minecraft:stone if block 2790 281 2789 create:smart_fluid_pipe[face=wall,facing=north,waterlogged=false]
+await-cmd 6 block data: "minecraft:lava_bucket"$ && data get block 2790 281 2789 Filter.id
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2790.5,y=281.7,z=2789.05,distance=..0.3,nbt={item:{id:"minecraft:lava_bucket"}}]
+
+# Tilting a floor mount through 90 degrees turns its pipe axis vertical.
+cmd setblock 2792 281 2793 create:creative_motor[facing=east]
+await-cmd 6 Speed=16 && kinetics 2792 281 2793
+cmd kinetics 2792 281 2793 0
+await-cmd 6 Speed=0 && kinetics 2792 281 2793
+cmd setblock 2793 281 2793 create:mechanical_bearing[facing=east]
+cmd setblock 2794 281 2793 minecraft:stone
+cmd setblock 2794 282 2793 create:smart_fluid_pipe[face=floor,facing=south,waterlogged=false]
+await-cmd 6 ^Test passed$ && execute if block 2794 282 2793 create:smart_fluid_pipe[face=floor,facing=south]
+cmd kinetics 2792 281 2793 5
+await-cmd 6 ^Test passed$ && execute if block 2794 282 2793 minecraft:air
+await-cmd 12 block data: [5-8][0-9](?:\.[0-9]+)?f$ && data get block 2793 281 2793 Bearing.Angle
+cmd kinetics 2792 281 2793 0
+await-cmd 8 ^Test passed$ && execute if block 2794 281 2793 minecraft:stone if block 2794 281 2794 create:smart_fluid_pipe[face=wall,facing=south,waterlogged=false]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

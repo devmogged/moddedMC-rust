@@ -29,7 +29,7 @@ use crate::{
     drill::{self, BlockBreakingMovementBehaviour},
     fluids::{
         blocks::{ENCASED_PIPE, GLASS_PIPE, PIPE},
-        mounted_tank, tank_runtime,
+        mounted_tank, smart_pipe, tank_runtime,
     },
     glue::{self, GlueBox, GlueScan},
     harvester,
@@ -185,7 +185,7 @@ impl BlockMovementChecks {
             || crate::sail::is_sail(&entry.name)
             || decor::is_copper_roof(&entry.name)
             || decor::is_palette_partial(&entry.name)
-            || entry.vanilla_attachment_face().is_some()
+            || entry.brittle_attachment_face().is_some()
             || entry.is_vanilla_waterloggable_building_block()
             || entry.is_pane_or_bars()
             || train_trapdoor::is_trapdoor(&entry.name)
@@ -650,7 +650,7 @@ impl Blocks {
         Some([true, false].into_iter().flat_map(move |brittle| {
             self.block_list.iter().filter_map(move |block| {
                 let entry = &self.palette[block.palette_index()];
-                if entry.vanilla_attachment_face().is_some() != brittle {
+                if entry.brittle_attachment_face().is_some() != brittle {
                     return None;
                 }
                 let wet = entry.can_waterlog_on_placement()
@@ -771,7 +771,10 @@ impl Blocks {
             } else if entry.name == tank_runtime::ID {
                 block.nbt = Some(mounted_tank::capture(world, position, anchor)?);
             } else if entry.has_storage()
-                || matches!(entry.name.as_str(), PIPE | GLASS_PIPE | ENCASED_PIPE)
+                || matches!(
+                    entry.name.as_str(),
+                    PIPE | GLASS_PIPE | ENCASED_PIPE | smart_pipe::ID
+                )
                 || entry.name == saw::ID
                 || chassis::is_chassis(&entry.name)
                 || bogey::is_bogey(&entry.name)
@@ -852,7 +855,7 @@ impl Blocks {
                     BlockMovement::Unsupported(next) => (next, false),
                     BlockMovement::Air | BlockMovement::Immovable => continue,
                 };
-                let attached = next.vanilla_attachment_face();
+                let attached = next.brittle_attachment_face();
                 if glue.is_glued(world, pos, adjacent)
                     || attached == Some(face as u8)
                     || sticker::attachment(&next, adjacent) == Some(pos)
@@ -931,7 +934,7 @@ impl Blocks {
         // Restore support blocks before the faces they carry.
         targets.sort_by_key(|&(_, block)| {
             self.palette[block.palette_index()]
-                .vanilla_attachment_face()
+                .brittle_attachment_face()
                 .is_some()
         });
         let positions: Vec<_> = targets.iter().map(|&(position, _)| position).collect();
@@ -1001,7 +1004,7 @@ impl Blocks {
                     }
                 } else if matches!(
                     entry.name.as_str(),
-                    saw::ID | PIPE | GLASS_PIPE | ENCASED_PIPE
+                    saw::ID | PIPE | GLASS_PIPE | ENCASED_PIPE | smart_pipe::ID
                 ) {
                     flags |= content::UPDATE_MOVED;
                 }
@@ -1183,6 +1186,7 @@ pub struct ContraptionDisplays {
     belts: Option<Vec<(Chain, BeltInventory)>>,
     saw_blades: Option<Vec<(usize, saw::SawBlock, ModelDisplay)>>,
     brackets: Option<Vec<([i32; 3], crate::bracket::Attachment, ModelDisplay)>>,
+    pipe_filters: Option<Vec<smart_pipe::MountedFilter>>,
     encased_cogwheels: Option<
         Vec<(
             [i32; 3],
@@ -1534,6 +1538,11 @@ impl ContraptionDisplays {
                 display.clear(world);
             }
         }
+        if let Some(filters) = self.pipe_filters.take() {
+            for filter in filters {
+                filter.clear(world);
+            }
+        }
         if let Some(brackets) = self.brackets.take() {
             for (_, _, mut display) in brackets {
                 display.clear(world);
@@ -1770,6 +1779,22 @@ impl ContraptionDisplays {
         for (local, bracket, display) in brackets {
             crate::bracket::render_moved(world, *local, *bracket, display, transform, translation);
         }
+        let filters = self.pipe_filters.get_or_insert_with(|| {
+            blocks
+                .block_list
+                .iter()
+                .filter_map(|block| {
+                    smart_pipe::MountedFilter::capture(
+                        block.local_pos(),
+                        blocks.palette.get(block.palette_index())?,
+                        block.nbt.as_ref()?,
+                    )
+                })
+                .collect()
+        });
+        for filter in filters {
+            filter.show(world, transform, translation, interpolation);
+        }
         let cogs = self.encased_cogwheels.get_or_insert_with(|| {
             blocks
                 .block_list
@@ -1885,7 +1910,10 @@ pub struct PaletteEntry {
 }
 
 impl PaletteEntry {
-    fn vanilla_attachment_face(&self) -> Option<u8> {
+    fn brittle_attachment_face(&self) -> Option<u8> {
+        if self.name == smart_pipe::ID {
+            return smart_pipe::support_face(self);
+        }
         match self.name.strip_prefix("minecraft:")? {
             "torch" | "soul_torch" | "copper_torch" | "redstone_torch" => Some(1),
             "wall_torch"
@@ -1925,7 +1953,13 @@ impl PaletteEntry {
     fn can_waterlog_on_placement(&self) -> bool {
         matches!(
             self.name.as_str(),
-            BELT | drill::ID | harvester::ID | plough::ID | controls::ID | PIPE | GLASS_PIPE
+            BELT | drill::ID
+                | harvester::ID
+                | plough::ID
+                | controls::ID
+                | PIPE
+                | GLASS_PIPE
+                | smart_pipe::ID
         ) || seat::is_seat(&self.name)
             || bogey::is_bogey(&self.name)
             || decor::is_palette_partial(&self.name)
@@ -2187,6 +2221,9 @@ impl StructureTransform {
         }
         if entry.name == sticker::ID {
             return sticker::apply_rotation(entry, self).unwrap_or(rotated);
+        }
+        if let Some(pipe) = smart_pipe::transform(entry, self) {
+            return pipe;
         }
         if let Some(chain) = crate::chain_drive::transform(entry, self) {
             return chain;

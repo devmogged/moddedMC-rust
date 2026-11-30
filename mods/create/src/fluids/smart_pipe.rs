@@ -12,6 +12,7 @@ use super::{pipe_connection::FluidStack, pipe_states::OpenFaces, smart_tank};
 use crate::{
     AXES, DIRECTIONS, EFFECTS, WRENCH,
     belt_inventory::{self, TransportedItemStack},
+    contraption::{PaletteEntry, StructureTransform},
     directed_detector::orientation,
     filtering::{self, Filter},
     kinetics::{face_axis, positive},
@@ -89,6 +90,22 @@ impl PipeState {
         Self { mount, facing, wet }
     }
 
+    fn from_entry(entry: &PaletteEntry) -> Option<Self> {
+        if entry.name != ID {
+            return None;
+        }
+        let mount = match entry.properties.get("face")?.as_str() {
+            "floor" => Mount::Floor,
+            "wall" => Mount::Wall,
+            "ceiling" => Mount::Ceiling,
+            _ => return None,
+        };
+        let facing = entry.properties.get("facing")?;
+        let facing = DIRECTIONS[2..].iter().position(|name| *name == facing)? as u8 + 2;
+        let wet = entry.properties.get("waterlogged")?.as_str() == "true";
+        Some(Self { mount, facing, wet })
+    }
+
     fn yaw(self) -> i16 {
         match self.facing {
             2 => 180,
@@ -141,6 +158,24 @@ impl PipeState {
             Mount::Floor => (0, self.yaw()),
             Mount::Wall => (270, self.yaw()),
             Mount::Ceiling => (180, (self.yaw() + 180) % 360),
+        }
+    }
+
+    fn sample_pose(self, pos: [i32; 3], interpolation: i32) -> ItemDisplay {
+        let offset = self.filter_offset();
+        ItemDisplay {
+            position: std::array::from_fn(|i| f64::from(pos[i]) + f64::from(offset[i])),
+            rotation: orientation(
+                if self.mount == Mount::Ceiling {
+                    -45
+                } else {
+                    45
+                },
+                self.yaw() + if self.mount == Mount::Wall { 180 } else { 0 },
+            ),
+            scale: 0.25,
+            context: 0,
+            interpolation,
         }
     }
 
@@ -344,27 +379,84 @@ impl SmartPipe {
         if self.filter.stack.is_none() && self.display.is_none() {
             return changed;
         }
-        let state = self.state;
-        let [x, y, z] = state.filter_offset();
-        let shown = ItemDisplay {
-            position: [
-                f64::from(pos.x) + f64::from(x),
-                f64::from(pos.y) + f64::from(y),
-                f64::from(pos.z) + f64::from(z),
-            ],
-            rotation: orientation(
-                if state.mount == Mount::Ceiling {
-                    -45
-                } else {
-                    45
-                },
-                state.yaw() + if state.mount == Mount::Wall { 180 } else { 0 },
-            ),
-            scale: 0.25,
-            context: 0,
-            interpolation: 0,
-        };
+        let shown = self.state.sample_pose([pos.x, pos.y, pos.z], 0);
         filtering::render(world, self.filter.stack.as_ref(), &mut self.display, shown);
         changed
+    }
+}
+
+pub(crate) fn support_face(entry: &PaletteEntry) -> Option<u8> {
+    let state = PipeState::from_entry(entry)?;
+    Some(match state.mount {
+        Mount::Floor => 1,
+        Mount::Ceiling => 0,
+        Mount::Wall => state.facing,
+    })
+}
+
+pub(crate) fn transform(
+    entry: &PaletteEntry,
+    rotation: StructureTransform,
+) -> Option<PaletteEntry> {
+    let mut state = PipeState::from_entry(entry)?;
+    if rotation.axis == 1 {
+        state.facing = rotation.rotate_face(state.facing);
+    } else if state.mount != Mount::Wall || face_axis(state.facing) != rotation.axis {
+        let axis_z = rotation.axis == 2;
+        let forced = if axis_z { 4 } else { 3 };
+        for _ in 0..(4 - rotation.quarter_turns()) % 4 {
+            let facing = if state.mount == Mount::Ceiling {
+                forced
+            } else {
+                forced ^ 1
+            };
+            state.mount = match state.mount {
+                Mount::Wall if positive(state.facing) != axis_z => Mount::Floor,
+                Mount::Wall => Mount::Ceiling,
+                _ => Mount::Wall,
+            };
+            state.facing = facing;
+        }
+    }
+    Some(PaletteEntry::parse(&format!(
+        "{ID}[{}]",
+        state.properties()
+    )))
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct MountedFilter {
+    pos: [i32; 3],
+    state: PipeState,
+    sample: TransportedItemStack,
+}
+
+impl MountedFilter {
+    pub(crate) fn capture(
+        pos: [i32; 3],
+        entry: &PaletteEntry,
+        nbt: &filtering::Compound,
+    ) -> Option<Self> {
+        let state = PipeState::from_entry(entry)?;
+        let sample = TransportedItemStack::new(nbt.get("Filter")?.clone());
+        Some(Self { pos, state, sample })
+    }
+
+    pub(crate) fn show(
+        &mut self,
+        world: World<'_>,
+        transform: StructureTransform,
+        translation: [f32; 3],
+        interpolation: i32,
+    ) {
+        if let Some(&displays) = crate::DISPLAYS.get() {
+            let shown = transform
+                .item_display(self.state.sample_pose(self.pos, interpolation), translation);
+            belt_inventory::render_stack(world, displays, &mut self.sample, shown);
+        }
+    }
+
+    pub(crate) fn clear(self, world: World<'_>) {
+        belt_inventory::remove_display(world, &self.sample);
     }
 }
