@@ -7,7 +7,7 @@ use std::{
 
 use moddedmc_api::abi::{self, Reg, Str, code};
 use pumpkin_core::{
-    entity::{EntityBase, player::Player},
+    entity::{EntityBase, living::LivingEntity, player::Player},
     plugin::{
         BoxFuture, Cancellable, EventRwHandler,
         api::events::entity::entity_damage::EntityDamageEvent,
@@ -24,6 +24,7 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     on_weapon_hit,
     worn_armor,
     on_successful_weapon_hit,
+    living_armor,
 };
 
 #[derive(Clone, Copy)]
@@ -159,8 +160,8 @@ const ARMOR: [EquipmentSlot; 4] = [
     EquipmentSlot::FEET,
 ];
 
-fn armor_ids(player: &Player) -> [String; 4] {
-    let equipment = lock(&player.inventory().entity_equipment);
+fn armor_ids(living: &LivingEntity) -> [String; 4] {
+    let equipment = lock(&living.entity_equipment);
     ARMOR.map(|slot| {
         let stack = equipment.get(&slot);
         let key = if stack.is_empty() {
@@ -182,7 +183,20 @@ unsafe extern "C" fn worn_armor(raw: abi::EntityRef, out: abi::Sink) -> bool {
     else {
         return false;
     };
-    let ids = armor_ids(player).join("\n");
+    let ids = armor_ids(&player.living_entity).join("\n");
+    // SAFETY: the IDs live until the synchronous sink returns.
+    unsafe { (out.put)(out.ctx, 0, Str::new(ids.as_bytes())) };
+    true
+}
+
+unsafe extern "C" fn living_armor(raw: abi::EntityRef, out: abi::Sink) -> bool {
+    // SAFETY: the entity is borrowed for the active callback.
+    let Some(living) =
+        (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_living_entity)
+    else {
+        return false;
+    };
+    let ids = armor_ids(living).join("\n");
     // SAFETY: the IDs live until the synchronous sink returns.
     unsafe { (out.put)(out.ctx, 0, Str::new(ids.as_bytes())) };
     true
@@ -214,7 +228,7 @@ impl EventRwHandler<EntityDamageEvent> for WornHurtHandler {
                 else {
                     return;
                 };
-                let armor = armor_ids(&player);
+                let armor = armor_ids(&player.living_entity);
                 let mut worn: Vec<(String, abi::WornHurtFn)> = Vec::new();
                 for key in &armor {
                     if let Some(&callback) = hooks.worn.get(key)
