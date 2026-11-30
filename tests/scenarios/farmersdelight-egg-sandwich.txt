@@ -1,0 +1,61 @@
+# Cook the eggs, then make and eat the released Farmer's Delight sandwich in Survival.
+mods target\mods\farmersdelight.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+wait 2
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+wait 2
+cmd fill 1020 105 1020 1030 109 1030 minecraft:air
+cmd fill 1020 104 1020 1030 104 1030 minecraft:stone
+cmd setblock 1026 105 1025 minecraft:furnace
+cmd setblock 1025 105 1027 minecraft:crafting_table
+cmd item replace block 1026 105 1025 container.0 with minecraft:egg 2
+cmd item replace block 1026 105 1025 container.1 with minecraft:coal
+cmd tick sprint 420t
+await 90 commands\.tick\.sprint\.report
+await-cmd 5 has the following block data: "farmersdelight:fried_egg" && data get block 1026 105 1025 Items[{Slot:2b}].id
+await-cmd 5 has the following block data: 2$ && data get block 1026 105 1025 Items[{Slot:2b}].count
+bot use 1026 105 1025
+wait 0.5
+bot inventory-click 2 left
+wait 0.5
+bot inventory-click 30 left
+wait 0.5
+bot inventory-close
+cmd item replace entity tester hotbar.1 with minecraft:bread
+wait 0.5
+
+bot use 1025 105 1027
+wait 0.5
+bot inventory-click 37 left
+bot inventory-click 1 right
+bot inventory-click 37 left
+bot inventory-click 38 left
+bot inventory-click 4 left
+wait 0.5
+bot expect slot 0 minecraft:air 0
+await 5 \[bot\] expect inventory ok slot 0 air 0
+bot inventory-click 37 left
+bot inventory-click 8 left
+wait 0.5
+bot inventory-click 0 left
+bot inventory-click 37 left
+bot inventory-close
+wait 0.5
+await-cmd 5 tester has the following entity data: "farmersdelight:egg_sandwich" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 5 Found 1 matching item && clear tester farmersdelight:egg_sandwich 0
+await-cmd 5 No items were found on player tester && clear tester farmersdelight:fried_egg 0
+await-cmd 5 No items were found on player tester && clear tester minecraft:bread 0
+
+cmd effect give tester minecraft:hunger 5 255 true
+wait 5.5
+bot use-item main
+wait 2.5
+await-cmd 5 tester has the following entity data: 8$ && data get entity tester foodLevel
+# Java clamps restored saturation to the new hunger level when starting empty.
+await-cmd 5 tester has the following entity data: 8f$ && data get entity tester foodSaturationLevel
+await-cmd 5 No items were found on player tester && clear tester farmersdelight:egg_sandwich 0
+bot quit
+stop
