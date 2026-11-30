@@ -30,6 +30,64 @@ struct Entry {
     bearing: MechanicalBearing,
     pending_save: bool,
 }
+
+pub(crate) fn transfer_energy(
+    world: World<'_>,
+    target: Pos,
+    amount: i32,
+    receive: bool,
+    simulate: bool,
+) -> i32 {
+    let mut lock = ENTRIES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(entries) = lock.as_mut() else {
+        return 0;
+    };
+    let mut found = None;
+    for (&(id, pos), entry) in entries.iter_mut() {
+        if id != world.id()
+            || world
+                .entity_snapshot(pos)
+                .is_none_or(|s| s.incarnation != entry.incarnation)
+        {
+            continue;
+        }
+        if entry
+            .bearing
+            .data
+            .mounted_blocks()
+            .is_some_and(|body| crate::addon_mounted_energy::connected(body, world, target))
+        {
+            if found.is_some() {
+                return 0;
+            }
+            found = Some((id, pos));
+        }
+    }
+    let Some(key) = found else { return 0 };
+    let entry = entries.get_mut(&key).unwrap();
+    if entry.pending_save && !flush(world, key.1, entry) {
+        return 0;
+    }
+    let Some(body) = entry.bearing.data.mounted_blocks() else {
+        return 0;
+    };
+    if simulate {
+        return crate::addon_mounted_energy::transfer_body(
+            body, world, target, amount, receive, true,
+        );
+    }
+    let old = body.clone();
+    let moved =
+        crate::addon_mounted_energy::transfer_body(body, world, target, amount, receive, false);
+    if moved > 0 && !flush(world, key.1, entry) {
+        *entry.bearing.data.mounted_blocks().unwrap() = old;
+        entry.pending_save = false;
+        return 0;
+    }
+    moved
+}
 type Entries = HashMap<(usize, Pos), Entry>;
 static ENTRIES: Mutex<Option<Entries>> = Mutex::new(None);
 

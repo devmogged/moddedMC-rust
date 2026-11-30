@@ -325,7 +325,8 @@ impl Machines {
             return;
         }
         let accumulator = crate::accumulator::is_accumulator(world, to);
-        if !accumulator && !crate::tesla::is_coil(world, to) {
+        let portable = crate::portable_energy::is_interface(world, to);
+        if !accumulator && !portable && !crate::tesla::is_coil(world, to) {
             return;
         }
         let Some(source) = self.by_pos.get_mut(&from) else {
@@ -341,6 +342,8 @@ impl Machines {
         }
         let sent = if accumulator {
             crate::accumulator::transfer(world, to, available, true, false)
+        } else if portable {
+            crate::portable_energy::transfer(world, to, available, true, false)
         } else {
             crate::tesla::receive(world, to, available, false)
         };
@@ -407,6 +410,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     crate::rolling_runtime::require(api)?;
     crate::wire_runtime::require(api)?;
     crate::accumulator::require(api)?;
+    crate::portable_energy::require(api)?;
     crate::tesla::require(api)?;
     crate::barbed_wire::require(api)?;
     crate::liquid_burner::require(api)?;
@@ -483,6 +487,10 @@ fn placement(args: Placement<'_>) -> Option<u32> {
     }
     if crate::tesla::handles_state(args.state) {
         return crate::tesla::place(args);
+    }
+    if crate::portable_energy::handles(args.state) {
+        let look = looking(args.yaw, args.pitch);
+        return crate::portable_energy::place(args, look);
     }
     if crate::barbed_wire::handles_state(args.state) {
         return crate::barbed_wire::place(args);
@@ -872,6 +880,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     crate::rolling_runtime::register(registry, placement)?;
     crate::wire_runtime::register(registry, placement)?;
     crate::accumulator::register(registry)?;
+    crate::portable_energy::register(registry, placement)?;
     crate::tesla::register(registry, placement)?;
     crate::barbed_wire::register(registry, placement)?;
     crate::liquid_burner::register(registry)?;
@@ -1270,6 +1279,9 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
 // Stationary add-on FE adapter. Generic cross-mod FE remains a separate API
 // requirement. The callback never holds a wire lock while entering Create.
 pub(crate) fn connector_mode(world: World<'_>, pos: Pos) -> u8 {
+    if crate::portable_energy::is_interface(world, pos) {
+        return 1;
+    }
     if crate::tesla::is_coil(world, pos) {
         return 2;
     }
@@ -1288,6 +1300,9 @@ pub(crate) fn connector_mode(world: World<'_>, pos: Pos) -> u8 {
 }
 
 pub(crate) fn connector_extract(world: World<'_>, pos: Pos, amount: i32, simulate: bool) -> i32 {
+    if crate::portable_energy::is_interface(world, pos) {
+        return crate::portable_energy::transfer(world, pos, amount, false, simulate);
+    }
     if crate::accumulator::is_accumulator(world, pos) {
         return crate::accumulator::transfer(world, pos, amount, false, simulate);
     }
@@ -1315,6 +1330,9 @@ pub(crate) fn connector_extract(world: World<'_>, pos: Pos, amount: i32, simulat
 }
 
 pub(crate) fn connector_receive(world: World<'_>, pos: Pos, amount: i32, simulate: bool) -> i32 {
+    if crate::portable_energy::is_interface(world, pos) {
+        return crate::portable_energy::transfer(world, pos, amount, true, simulate);
+    }
     if crate::tesla::is_coil(world, pos) {
         return crate::tesla::receive(world, pos, amount, simulate);
     }

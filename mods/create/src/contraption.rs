@@ -181,6 +181,7 @@ impl BlockMovementChecks {
         }
         if chassis::is_chassis(&entry.name)
             || crate::addon_mounted_energy::registered(&entry.name)
+            || crate::addon_mounted_energy::interface(&entry.name)
             || seat::is_seat(&entry.name)
             || bogey::is_bogey(&entry.name)
             || crate::sail::is_sail(&entry.name)
@@ -353,6 +354,10 @@ pub struct Contraption {
 pub struct Blocks {
     pub palette: Vec<PaletteEntry>,
     pub block_list: Vec<StructureBlockInfo>,
+    #[serde(skip)]
+    pub(crate) dock_actors: Option<Vec<usize>>,
+    #[serde(skip)]
+    pub(crate) docks: HashMap<usize, crate::addon_mounted_energy::Dock>,
     #[serde(default, rename = "Superglue", skip_serializing_if = "Vec::is_empty")]
     superglue: Vec<GlueBox>,
     #[serde(skip)]
@@ -380,7 +385,7 @@ impl Blocks {
 
     pub fn tick_breakers(&mut self, world: World<'_>, before: Frame, after: Frame) -> bool {
         let mut breakers = std::mem::take(&mut self.breakers);
-        let mut stalled = false;
+        let mut stalled = crate::addon_mounted_energy::tick_docks(self, world, before, after);
         for actor in &mut breakers {
             match actor.tick(world, before, after) {
                 drill::Tick::Stalled => stalled = true,
@@ -493,6 +498,8 @@ impl Blocks {
     }
 
     pub fn append_at(&mut self, anchor: Pos, other_anchor: Pos, other: &Self) {
+        self.dock_actors = None;
+        self.docks.clear();
         let origin = Pos {
             x: anchor.x - other_anchor.x,
             y: anchor.y - other_anchor.y,
@@ -1990,7 +1997,7 @@ pub struct PaletteEntry {
 }
 
 impl PaletteEntry {
-    fn facing(&self) -> Option<u8> {
+    pub(crate) fn facing(&self) -> Option<u8> {
         let facing = self.properties.get("facing")?;
         DIRECTIONS
             .iter()

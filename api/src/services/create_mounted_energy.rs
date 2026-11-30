@@ -1,5 +1,5 @@
 //! Declarative mounted FE storage using Create's contraption ownership.
-use crate::{InterfaceUnavailable, abi, services};
+use crate::{InterfaceUnavailable, Pos, abi, content::World, services};
 
 pub const NAME: &str = "create:mounted_energy";
 pub const VERSION: u32 = 1;
@@ -19,6 +19,8 @@ pub struct StorageSpec {
 pub struct Table {
     pub size: usize,
     pub declare_storage: unsafe extern "C" fn(abi::Str, StorageSpec) -> bool,
+    pub declare_interface: unsafe extern "C" fn(abi::Str) -> bool,
+    pub transfer: unsafe extern "C" fn(abi::WorldRef, Pos, i32, bool, bool, *mut i32) -> bool,
 }
 
 #[derive(Clone, Copy)]
@@ -35,5 +37,31 @@ impl MountedEnergy {
     pub fn declare_storage(self, block: &str, spec: StorageSpec) -> bool {
         // SAFETY: the string is borrowed for this synchronous call.
         unsafe { (self.0.declare_storage)(abi::Str::from(block), spec) }
+    }
+
+    /// Declare a six-facing portable interface. Both ends must be the same block.
+    pub fn declare_interface(self, block: &str) -> bool {
+        unsafe { (self.0.declare_interface)(abi::Str::from(block)) }
+    }
+
+    /// Transfer from or into the live contraption at a connected stationary interface.
+    pub fn transfer(
+        self,
+        world: World<'_>,
+        pos: Pos,
+        amount: i32,
+        receive: bool,
+        simulate: bool,
+    ) -> i32 {
+        let mut moved = 0;
+        if amount > 0
+            && unsafe {
+                (self.0.transfer)(world.raw(), pos, amount, receive, simulate, &raw mut moved)
+            }
+        {
+            moved
+        } else {
+            0
+        }
     }
 }

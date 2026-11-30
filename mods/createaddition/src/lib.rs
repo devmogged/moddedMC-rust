@@ -11,6 +11,7 @@ pub mod electricity;
 pub mod energy_storage;
 mod liquid_burner;
 mod machines;
+mod portable_energy;
 pub mod rolling_mill;
 mod rolling_runtime;
 pub mod servo;

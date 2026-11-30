@@ -12,15 +12,266 @@ use moddedmc_api::{
     services::{self, create_mounted_energy::*},
 };
 
-use crate::contraption::{Blocks, StructureTransform};
+use crate::{
+    collider::Frame,
+    contraption::{Blocks, PaletteEntry, StructureTransform},
+};
 type Tag = HashMap<String, Value>;
 type Placements = HashMap<Pos, (u32, Vec<u8>)>;
 type PlacementPlan = Vec<(Pos, String, Tag, bool, bool)>;
 static TABLE: Table = Table {
     size: size_of::<Table>(),
     declare_storage,
+    declare_interface,
+    transfer,
 };
 static STORAGE: Mutex<Option<HashMap<String, StorageSpec>>> = Mutex::new(None);
+static INTERFACES: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+
+unsafe extern "C" fn declare_interface(id: abi::Str) -> bool {
+    catch_unwind(AssertUnwindSafe(|| {
+        if id.len > 256 {
+            return false;
+        }
+        // SAFETY: registration supplies the string for the duration of this call.
+        let id = unsafe { id.str() };
+        if !id.contains(':') || id.contains('[') {
+            return false;
+        }
+        INTERFACES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_or_insert_with(HashSet::new)
+            .insert(id.into())
+    }))
+    .unwrap_or(false)
+}
+
+pub(crate) fn interface(id: &str) -> bool {
+    INTERFACES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .is_some_and(|ids| ids.contains(id))
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Dock {
+    target: Pos,
+    incarnation: u64,
+    state: u32,
+    timer: u8,
+    tick: i64,
+}
+
+const DIRECTIONS: [[f64; 3]; 6] = [
+    [0., -1., 0.],
+    [0., 1., 0.],
+    [0., 0., -1.],
+    [0., 0., 1.],
+    [-1., 0., 0.],
+    [1., 0., 0.],
+];
+const TIMEOUT: u8 = 60;
+fn point(frame: Frame, local: [i32; 3], direction: [f64; 3]) -> [f64; 3] {
+    frame.to_world(std::array::from_fn(|i| {
+        f64::from(local[i]) + 0.5 + 1.85 * direction[i]
+    }))
+}
+fn distance2(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a.into_iter().zip(b).map(|(a, b)| (a - b) * (a - b)).sum()
+}
+fn nearest(v: [f64; 3]) -> Option<usize> {
+    DIRECTIONS.iter().position(|&d| distance2(d, v) <= 0.25)
+}
+
+fn dock_target(
+    world: World<'_>,
+    entry: &PaletteEntry,
+    local: [i32; 3],
+    frame: Frame,
+) -> Option<(Pos, u64, u32)> {
+    let facing = entry.facing()? as usize;
+    let center = frame.to_world(local.map(|n| f64::from(n) + 0.5));
+    let active = point(frame, local, DIRECTIONS[facing]);
+    let vector = std::array::from_fn(|i| (active[i] - center[i]) / 1.85);
+    let face = nearest(vector)?;
+    let base = pos(active.map(|n| n.floor() as i32));
+    for offset in [0, 1] {
+        let candidate = crate::offset(base, DIRECTIONS[face].map(|n| n as i32 * offset));
+        let Some(snap) = world.entity_snapshot(candidate) else {
+            continue;
+        };
+        let Some(state) = crate::CONTENT.get()?.describe_state(snap.state) else {
+            continue;
+        };
+        let other = PaletteEntry::parse(&state);
+        if other.name == entry.name
+            && other.facing() == Some((face ^ 1) as u8)
+            && !world.has_neighbor_signal(candidate)
+        {
+            return Some((candidate, snap.incarnation, snap.state));
+        }
+    }
+    None
+}
+
+pub(crate) fn tick_docks(
+    blocks: &mut Blocks,
+    world: World<'_>,
+    before: Frame,
+    after: Frame,
+) -> bool {
+    if blocks.dock_actors.is_none() {
+        blocks.dock_actors = Some(
+            blocks
+                .block_list
+                .iter()
+                .enumerate()
+                .filter_map(|(i, b)| {
+                    interface(&blocks.palette[b.palette_index()].name).then_some(i)
+                })
+                .collect(),
+        );
+    }
+    let Some(now) = world.game_time() else {
+        return false;
+    };
+    let mut stall = false;
+    for &i in blocks.dock_actors.as_ref().unwrap() {
+        let Some(block) = blocks.block_list.get(i) else {
+            continue;
+        };
+        let entry = &blocks.palette[block.palette_index()];
+        let local = block.local_pos();
+        let Some((target, incarnation, state)) = dock_target(world, entry, local, before) else {
+            blocks.docks.remove(&i);
+            continue;
+        };
+        let dock = blocks.docks.entry(i).or_insert(Dock {
+            target,
+            incarnation,
+            state,
+            timer: 14,
+            tick: now,
+        });
+        if dock.target != target || dock.incarnation != incarnation || dock.state != state {
+            *dock = Dock {
+                target,
+                incarnation,
+                state,
+                timer: 14,
+                tick: now,
+            };
+        } else if now > dock.tick {
+            dock.timer = dock.timer.saturating_sub((now - dock.tick).min(255) as u8);
+            dock.tick = now;
+        }
+        if dock.timer > 4 {
+            let direction = DIRECTIONS[entry.facing().unwrap() as usize];
+            let target_center = xyz(target).map(|n| f64::from(n) + 0.5);
+            stall |= distance2(point(before, local, direction), target_center)
+                < distance2(point(after, local, direction), target_center);
+        }
+    }
+    stall
+}
+
+pub(crate) fn connected(blocks: &Blocks, world: World<'_>, target: Pos) -> bool {
+    let Some(now) = world.game_time() else {
+        return false;
+    };
+    let Some(snapshot) = world.entity_snapshot(target) else {
+        return false;
+    };
+    !world.has_neighbor_signal(target)
+        && blocks.docks.values().any(|dock| {
+            dock.target == target
+                && dock.incarnation == snapshot.incarnation
+                && dock.state == snapshot.state
+                && (4..=TIMEOUT + 4).contains(&dock.timer)
+                && (0..=1).contains(&(now - dock.tick))
+        })
+}
+
+/// The only energy owner is the actual captured block NBT. Compute all changes
+/// before mutating any controller and preserve unrelated NBT fields.
+pub(crate) fn move_energy(blocks: &mut Blocks, amount: i32, receive: bool, simulate: bool) -> i32 {
+    let Some(mounted) = Mounted::read(blocks) else {
+        return 0;
+    };
+    let mut left = amount.clamp(0, 5000);
+    let initial = left;
+    let mut changes = HashMap::new();
+    for (root, _, _, mut group) in mounted.groups {
+        let moved = left.min(if receive {
+            group.capacity - group.energy
+        } else {
+            group.energy
+        });
+        if moved == 0 {
+            continue;
+        }
+        group.energy += if receive { moved } else { -moved };
+        changes.insert(root, group);
+        left -= moved;
+        if left == 0 {
+            break;
+        }
+    }
+    if !simulate {
+        for block in &mut blocks.block_list {
+            if let Some(group) = changes.get(&pos(block.local_pos())) {
+                group.write(block.nbt.as_mut().expect("validated controller"));
+            }
+        }
+    }
+    initial - left
+}
+
+pub(crate) fn transfer_body(
+    blocks: &mut Blocks,
+    world: World<'_>,
+    target: Pos,
+    amount: i32,
+    receive: bool,
+    simulate: bool,
+) -> i32 {
+    if !connected(blocks, world, target) {
+        return 0;
+    }
+    let moved = move_energy(blocks, amount, receive, simulate);
+    if moved > 0 && !simulate {
+        for dock in blocks
+            .docks
+            .values_mut()
+            .filter(|dock| dock.target == target)
+        {
+            dock.timer = TIMEOUT + 4;
+        }
+    }
+    moved
+}
+
+unsafe extern "C" fn transfer(
+    raw: abi::WorldRef,
+    target: Pos,
+    amount: i32,
+    receive: bool,
+    simulate: bool,
+    out: *mut i32,
+) -> bool {
+    if out.is_null() || amount <= 0 {
+        return false;
+    }
+    crate::addon_kinetics::guarded(raw, |world| {
+        let moved =
+            crate::addon_bearings::transfer_energy(world, target, amount, receive, simulate);
+        // SAFETY: caller supplies writable output for this call.
+        unsafe { out.write(moved) };
+        true
+    })
+}
 
 pub(crate) fn publish(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let host = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
@@ -415,6 +666,20 @@ mod tests {
         incomplete.block_list.pop();
         assert!(validate(&incomplete).is_none());
         assert!(plan(&blocks, transform, false, Some(root.0)).is_none());
+    }
+
+    #[test]
+    fn transfer_mutates_only_controller_and_caps_each_call() {
+        let mut blocks = fixture();
+        let energy = |b: &Blocks| Mounted::read(b).unwrap().groups[0].3.energy;
+        assert_eq!(move_energy(&mut blocks, 8000, true, true), 5000);
+        assert_eq!(energy(&blocks), 7_500_000);
+        assert_eq!(move_energy(&mut blocks, 8000, true, false), 5000);
+        assert_eq!(energy(&blocks), 7_505_000);
+        assert_eq!(move_energy(&mut blocks, 8000, false, false), 5000);
+        assert_eq!(energy(&blocks), 7_500_000);
+        blocks.block_list.pop();
+        assert_eq!(move_energy(&mut blocks, 1, false, false), 0);
     }
 
     #[test]

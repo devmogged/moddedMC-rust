@@ -156,6 +156,12 @@ original loud and periodic quiet zap sound packets passed the full-package
 fresh/restart scenario along with damage, energy and powered-state decay.
 Continuous client ambience, custom Shocking and charging remain pending.
 
+W1 portable energy: the mounted accumulator service now supports docking
+opposed interfaces on external bearings. The full-package scenario passed
+fresh charging to 2,000,000 FE and restart/disassembly with conserved capacity.
+The six interface states bring the total to 364/400; see the release ledger
+for artifact hashes and remaining acceptance work.
+
 ### M2 preparation: New Age generator coil (logic only)
 
 - Source: New Age `1.2.0+mc1.21.1` NeoForge release, public 1.21.1 source `GeneratorCoilBlockEntity`, `RelativeBlockPos` and `ServerConfig` at `57f66eb`. The generator `tick()` bytecode was cross-checked using `javap -c -p` directly on the released jar, including the float multiplication before applying the double `suToEnergy` conversion.

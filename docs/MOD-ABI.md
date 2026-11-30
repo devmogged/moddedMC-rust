@@ -945,7 +945,11 @@ Create captures the complete validated group, translates member pointers
 when joining contraptions, and restores one controller on upright rotation.
 A sideways placement splits into capacity-bounded single stores, preserving
 total FE. The add-on owns stationary topology and must ignore moved removal
-notifications. This interface does not yet expose a docking/transfer endpoint.
+notifications. The v1 table appends `declare_interface` and `transfer` for
+six-facing portable energy interfaces. Opposed matching interfaces dock to a
+live mounted body; redstone at the stationary end prevents transfer. Transfer
+is capped at 5,000 FE per call, supports simulation without mutation, and
+changes the captured controller NBT rather than creating a second store.
 
 ### Create transported processing v1
 
