@@ -314,6 +314,10 @@ fn release(ctx: &mut UseOnBlock<'_>) -> UseResult {
     let Ok(identity) = capsule::validate_mob(&mob) else {
         return UseResult::Fail;
     };
+    let Ok(payload) = capsule::restore_payload(&mob) else {
+        ctx.action_bar("Villager equipment data is damaged");
+        return UseResult::Fail;
+    };
     if runtime
         .mobs
         .is_some_and(|mobs| mobs.by_uuid(ctx.world, &uuid_bytes(identity)).is_some())
@@ -329,7 +333,7 @@ fn release(ctx: &mut UseOnBlock<'_>) -> UseResult {
     // actual entity initialization including profession, offers, XP and age.
     if runtime
         .storage
-        .restore(ctx.world, VILLAGER, &mob, at)
+        .restore(ctx.world, VILLAGER, &payload, at)
         .is_none()
     {
         ctx.action_bar("Cannot release villager at this position");

@@ -638,10 +638,11 @@ fn binding_curse(item: &[u8]) -> bool {
     let Some(Value::Compound(enchantments)) = components.get("minecraft:enchantments") else {
         return false;
     };
-    let Some(Value::Compound(levels)) = enchantments.get("levels") else {
-        return false;
+    let levels = match enchantments.get("levels") {
+        Some(Value::Compound(levels)) => levels,
+        _ => enchantments,
     };
-    levels.contains_key("minecraft:binding_curse")
+    levels.contains_key("minecraft:binding_curse") || levels.contains_key("binding_curse")
 }
 
 fn viewer_put(villager: &mut Vec<u8>, incoming: &[u8], limit: u32) -> u32 {
@@ -672,11 +673,11 @@ fn viewer_put(villager: &mut Vec<u8>, incoming: &[u8], limit: u32) -> u32 {
     received
 }
 
-fn viewer_take(villager: &mut Vec<u8>, selected: usize) -> Option<Vec<u8>> {
+fn viewer_take(villager: &mut Vec<u8>, selected: usize, creative: bool) -> Option<Vec<u8>> {
     if selected >= 8 {
         let mut armor = viewer_armor(villager)?;
         let item = armor.get(selected - 8)?.as_ref()?;
-        if binding_curse(item) {
+        if !creative && binding_curse(item) {
             return None;
         }
         let result = armor[selected - 8].take()?;
@@ -1727,7 +1728,7 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     let Some(villager) = machine.villagers[0].as_mut() else {
                         return BlockUseResult::Fail;
                     };
-                    let Some(item) = viewer_take(villager, machine.selected) else {
+                    let Some(item) = viewer_take(villager, machine.selected, ctx.creative) else {
                         ctx.action_bar("The selected villager inventory slot is empty");
                         return BlockUseResult::Success;
                     };
@@ -2577,10 +2578,10 @@ mod tests {
         );
         let checkpoint = viewer.write(POS).unwrap();
         let mut loaded = Machine::read(Kind::InventoryViewer, &checkpoint).unwrap();
-        let bread = viewer_take(loaded.villagers[0].as_mut().unwrap(), 2).unwrap();
+        let bread = viewer_take(loaded.villagers[0].as_mut().unwrap(), 2, false).unwrap();
         assert_eq!(stack_count(&bread), Some(3));
-        assert!(viewer_take(loaded.villagers[0].as_mut().unwrap(), 7).is_none());
-        let helmet = viewer_take(loaded.villagers[0].as_mut().unwrap(), 11).unwrap();
+        assert!(viewer_take(loaded.villagers[0].as_mut().unwrap(), 7, false).is_none());
+        let helmet = viewer_take(loaded.villagers[0].as_mut().unwrap(), 11, false).unwrap();
         assert_eq!(
             stack_id(&helmet).as_deref(),
             Some("minecraft:diamond_helmet")
@@ -2616,6 +2617,19 @@ mod tests {
             )])),
         );
         let cursed_bytes = fastnbt::to_bytes(&cursed).unwrap();
+        assert!(binding_curse(&cursed_bytes));
+        // Pumpkin serializes the enchantment levels directly in 26.3.
+        cursed.insert(
+            "components".into(),
+            Value::Compound(Compound::from([(
+                "minecraft:enchantments".into(),
+                Value::Compound(Compound::from([(
+                    "minecraft:binding_curse".into(),
+                    Value::Int(1),
+                )])),
+            )])),
+        );
+        let cursed_bytes = fastnbt::to_bytes(&cursed).unwrap();
         villager.insert(
             "ArmorItems".into(),
             Value::List(vec![
@@ -2627,9 +2641,12 @@ mod tests {
         );
         let mut mob = fastnbt::to_bytes(&villager).unwrap();
         let before = mob.clone();
-        assert!(viewer_take(&mut mob, 11).is_none());
+        assert!(viewer_take(&mut mob, 11, false).is_none());
         assert_eq!(mob, before);
         assert!(binding_curse(&cursed_bytes));
+        let mut creative = mob.clone();
+        assert!(viewer_take(&mut creative, 11, true).is_some());
+        assert!(viewer_preview(&creative).unwrap()[11].is_none());
         villager.insert(
             "Inventory".into(),
             Value::List(vec![Value::Compound(Compound::from([
