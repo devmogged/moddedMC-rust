@@ -1,0 +1,131 @@
+# Craft a knife, harvest straw from cultivated rice, and turn it into rope in Survival.
+mods target\mods\farmersdelight.mmc
+start
+expect Loaded built-in datapack 'mod/farmersdelight': 33 recipe\(s\), 15 loot table\(s\), 18 tag\(s\)
+cmd forceload add 1024 1024
+botstart tester
+wait 4
+cmd gamemode spectator tester
+cmd tp tester 1025.5 300 1024.5
+wait 3
+cmd gamerule minecraft:random_tick_speed 0
+cmd fill 1024 299 1024 1032 299 1032 minecraft:dirt
+cmd setblock 1025 300 1026 minecraft:crafting_table
+cmd gamemode survival tester
+wait 1
+cmd item replace entity tester hotbar.0 with minecraft:flint
+cmd item replace entity tester hotbar.1 with minecraft:stick
+wait 0.5
+bot use 1025 300 1026 north
+wait 0.5
+bot inventory-click 37 left
+bot inventory-click 1 left
+bot inventory-click 38 left
+bot inventory-click 4 left
+wait 0.5
+bot inventory-click 0 left
+bot inventory-click 37 left
+wait 0.5
+bot inventory-close
+cmd clear tester farmersdelight:flint_knife 0
+wait 0.5
+expect Found 1 matching item
+cmd clear tester minecraft:flint 0
+wait 0.5
+expect No items were found
+cmd clear tester minecraft:stick 0
+wait 0.5
+expect No items were found
+# A solid target incurs one use of the knife. Rice itself has zero hardness.
+cmd setblock 1025 300 1025 minecraft:white_wool
+bot hotbar 0
+bot look 0 10
+bot dig start 1025 300 1025 north
+wait 1
+bot dig finish
+await-cmd 5 Test passed && execute if block 1025 300 1025 minecraft:air
+await-cmd 5 has the following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+# Mature rice with a non-knife yields only the panicle.
+cmd setblock 1028 301 1027 farmersdelight:rice_panicles[age=3]
+cmd tp tester 1028.5 300 1025.5
+bot hotbar 8
+wait 0.5
+bot dig start 1028 301 1027 north
+await-cmd 5 Test passed && execute if block 1028 301 1027 minecraft:air
+bot dig finish
+cmd tp tester 1028.5 301 1027.5
+wait 2
+cmd clear tester farmersdelight:rice_panicle 0
+wait 0.5
+expect Found 1 matching item
+cmd clear tester farmersdelight:straw 0
+wait 0.5
+expect No items were found
+# An immature head produces no straw even with a knife.
+cmd setblock 1028 301 1029 farmersdelight:rice_panicles[age=2]
+cmd tp tester 1028.5 300 1027.5
+bot hotbar 0
+wait 0.5
+bot dig start 1028 301 1029 north
+await-cmd 5 Test passed && execute if block 1028 301 1029 minecraft:air
+bot dig finish
+cmd tp tester 1028.5 301 1029.5
+wait 2
+cmd clear tester farmersdelight:straw 0
+wait 0.5
+expect No items were found
+cmd clear tester minecraft:white_wool
+cmd clear tester farmersdelight:rice_panicle
+# Prime an inventory slot so the harvested straw stacks in a known place.
+cmd item replace entity tester hotbar.8 with farmersdelight:straw
+# The two ripe heads yield two rice and two straw, with no extra panicles.
+cmd setblock 1030 301 1027 farmersdelight:rice_panicles[age=3]
+cmd setblock 1030 301 1029 farmersdelight:rice_panicles[age=3]
+cmd tp tester 1030.5 300 1028.5
+wait 0.5
+bot dig start 1030 301 1027 south
+await-cmd 5 Test passed && execute if block 1030 301 1027 minecraft:air
+bot dig finish
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,x=1030.5,y=301,z=1027.5,distance=..1.4,nbt={Item:{id:"farmersdelight:straw"}}]
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,x=1030.5,y=301,z=1027.5,distance=..1.4,nbt={Item:{id:"farmersdelight:rice"}}]
+cmd execute as @e[type=minecraft:item,x=1030.5,y=301,z=1027.5,distance=..1.4] run tp @s tester
+wait 1
+bot dig start 1030 301 1029 north
+await-cmd 5 Test passed && execute if block 1030 301 1029 minecraft:air
+bot dig finish
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,x=1030.5,y=301,z=1029.5,distance=..1.4,nbt={Item:{id:"farmersdelight:straw"}}]
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,x=1030.5,y=301,z=1029.5,distance=..1.4,nbt={Item:{id:"farmersdelight:rice"}}]
+cmd execute as @e[type=minecraft:item,x=1030.5,y=301,z=1029.5,distance=..1.4] run tp @s tester
+wait 2
+cmd clear tester farmersdelight:rice 0
+wait 0.5
+expect Found 2 matching item\(s\)
+cmd clear tester farmersdelight:straw 1
+wait 0.5
+expect Removed 1
+cmd clear tester farmersdelight:straw 0
+wait 0.5
+expect Found 2 matching item\(s\)
+cmd clear tester farmersdelight:rice_panicle 0
+wait 0.5
+expect No items were found
+cmd tp tester 1025.5 300 1024.5
+wait 0.5
+bot use 1025 300 1026 north
+wait 0.5
+bot inventory-click 45 left
+bot inventory-click 1 right
+bot inventory-click 4 right
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+cmd clear tester farmersdelight:rope 0
+wait 0.5
+expect Found 4 matching item\(s\)
+cmd clear tester farmersdelight:straw 0
+wait 0.5
+expect No items were found
+reject (?i)unknown item|panicked|trapped|invalid definition|failed to load|\[bot\] error
+bot quit
+stop

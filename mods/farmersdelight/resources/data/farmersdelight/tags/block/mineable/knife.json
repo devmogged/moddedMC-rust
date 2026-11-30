@@ -1,0 +1,36 @@
+{
+  "values": [
+    "minecraft:cactus",
+    "minecraft:melon",
+    "minecraft:pumpkin",
+    "minecraft:carved_pumpkin",
+    "minecraft:jack_o_lantern",
+    "minecraft:cobweb",
+    "minecraft:cake",
+    "farmersdelight:rice_bag",
+    {
+      "id": "farmersdelight:apple_pie",
+      "required": false
+    },
+    {
+      "id": "farmersdelight:sweet_berry_cheesecake",
+      "required": false
+    },
+    {
+      "id": "farmersdelight:chocolate_pie",
+      "required": false
+    },
+    {
+      "id": "farmersdelight:pumpkin_pie",
+      "required": false
+    },
+    "#minecraft:wool_carpets",
+    "#minecraft:wool",
+    "#minecraft:candle_cakes",
+    {
+      "id": "#farmersdelight:straw_blocks",
+      "required": false
+    },
+    "#c:mineable/knife"
+  ]
+}

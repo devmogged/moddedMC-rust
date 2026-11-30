@@ -4,6 +4,7 @@
 mod crops;
 pub mod cutting;
 pub mod food_values;
+mod knives;
 
 use std::{collections::HashMap, sync::OnceLock};
 
@@ -155,6 +156,7 @@ impl Mod for FarmersDelight {
                 None,
             )?;
         }
+        knives::register(defaults, registry)?;
         crops::register(*content, registry)
     }
 }

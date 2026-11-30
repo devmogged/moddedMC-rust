@@ -48,6 +48,30 @@
         }
       ],
       "rolls": 1.0
+    },
+    {
+      "rolls": 1.0,
+      "conditions": [
+        {
+          "condition": "minecraft:match_tool",
+          "predicate": {
+            "items": "#farmersdelight:straw_harvesters"
+          }
+        },
+        {
+          "block": "farmersdelight:rice_panicles",
+          "condition": "minecraft:block_state_property",
+          "properties": {
+            "age": "3"
+          }
+        }
+      ],
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "farmersdelight:straw"
+        }
+      ]
     }
   ],
   "random_sequence": "farmersdelight:blocks/rice_panicles"
