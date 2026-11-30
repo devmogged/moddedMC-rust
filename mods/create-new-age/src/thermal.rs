@@ -1143,14 +1143,34 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
         {
             return true;
         }
-        let Some(me) = Saved::get(content, world, pos).filter(|s| {
-            s.snapshot.incarnation == entry.incarnation && entry.kind.same_type(s.kind)
-        }) else {
+        let Some(me) = Saved::get(content, world, pos) else {
             if entry.drive.is_some() {
                 kinetics.remove(world, pos);
             }
             return false;
         };
+        if me.snapshot.incarnation != entry.incarnation || !entry.kind.same_type(me.kind) {
+            if entry.drive.is_some() {
+                kinetics.remove(world, pos);
+            }
+            let phase = if matches!(me.kind, Kind::Pipe(_)) {
+                if matches!(entry.kind, Kind::Pipe(_)) {
+                    entry.phase
+                } else {
+                    next_pipe_phase(&mut PIPE_PHASE.lock().unwrap_or_else(PoisonError::into_inner))
+                }
+            } else {
+                0
+            };
+            *entry = Loaded {
+                kind: me.kind,
+                incarnation: me.snapshot.incarnation,
+                phase,
+                age: 0,
+                drive: None,
+                restore: false,
+            };
+        }
         // Only scheduled thermal ticks deserialize neighboring entities.
         process(content, world, me, entry, time, kinetics);
         true

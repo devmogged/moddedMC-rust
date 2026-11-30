@@ -1,9 +1,7 @@
 # Heated Stirling engine supplies actual rotation and cools after input is removed.
 mods target\mods\create.mmc target\mods\create-new-age.mmc
 start
-expect registered content block create_new_age:heat_pipe \(64 states\)
-expect registered content block create_new_age:heater \(5 states\)
-expect registered content block create_new_age:stirling_engine \(3 states\)
+expect-all registered content block create_new_age:heat_pipe \(64 states\) && registered content block create_new_age:heater \(5 states\) && registered content block create_new_age:stirling_engine \(3 states\)
 botstart tester
 wait 3
 cmd gamemode creative tester
@@ -37,5 +35,11 @@ wait 2
 cmd new_age_state 2450 101 2450
 wait 0.5
 expect new_age_kinetics 2450 101 2450 rpm=0(?:\.0)? .*overstressed=false
+# Reheat the isolated engine without any block or neighbor change.
+cmd data merge block 2450 101 2450 {heat:900.0f}
+wait 3
+cmd new_age_state 2450 101 2450
+wait 0.5
+expect new_age_kinetics 2450 101 2450 rpm=32(?:\.0)? .*overstressed=false
 reject (?i)panicked|trapped|ERROR
 stop

@@ -272,13 +272,23 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
         }
     }
     loaded.retain(|&pos, l| {
-        let Some(s) = world
+        let Some((s, k)) = world
             .entity_snapshot(pos)
-            .filter(|s| s.incarnation == l.incarnation && kind(content, s.state) == Some(l.kind))
+            .and_then(|s| kind(content, s.state).map(|k| (s, k)))
         else {
             kinetics.remove(world, pos);
             return false;
         };
+        if l.incarnation != s.incarnation || l.kind != k {
+            kinetics.remove(world, pos);
+            *l = Loaded {
+                kind: k,
+                incarnation: s.incarnation,
+                registered: false,
+                restore: false,
+                timeout: HeldTimeout::default(),
+            };
+        }
         if !l.registered {
             l.registered = kinetics.register(world, pos, l.kind.drive(), l.restore);
             return true;
