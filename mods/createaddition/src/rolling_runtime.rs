@@ -564,6 +564,10 @@ fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
     if servo != BlockUseResult::Pass {
         return servo;
     }
+    let machine = crate::machines::use_machine(args);
+    if machine != BlockUseResult::Pass {
+        return machine;
+    }
     let wire = crate::wire_runtime::use_block(args);
     if wire != BlockUseResult::Pass {
         return wire;
