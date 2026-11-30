@@ -288,6 +288,11 @@ fn write_state(mob: Entity<'_>, state: &Recruit) -> bool {
         .is_some_and(|mobs| mobs.set_state(mob, &state.encode()))
 }
 
+fn is_villager_type(id: &str) -> bool {
+    // The host exposes Pumpkin's resource name, which omits the vanilla namespace.
+    matches!(id, "villager" | "minecraft:villager")
+}
+
 fn is_adult_villager(data: &[u8]) -> bool {
     let Ok(fields) = fastnbt::from_bytes::<Nbt>(data) else {
         return false;
@@ -338,7 +343,7 @@ fn nearby_villager(world: World<'_>, pos: [f64; 3], exclude: i32) -> Option<(i32
         .filter_map(|id| {
             entities
                 .with_entity(world, id, |entity| {
-                    if entity.type_id() != "minecraft:villager"
+                    if !is_villager_type(entity.type_id())
                         || entity.flags() & ENTITY_ALIVE == 0
                         || mobs.kind(entity).is_some()
                         || !mobs.passengers(entity).is_empty()
@@ -482,7 +487,7 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     }
     let removed = entities
         .with_entity(ctx.world, source_id, |villager| {
-            villager.type_id() == "minecraft:villager" && villager.discard()
+            is_villager_type(villager.type_id()) && villager.discard()
         })
         .unwrap_or(false);
     if !removed {
@@ -843,6 +848,14 @@ mod tests {
         assert_eq!(banner_color("minecraft:red_banner"), Some(14));
         assert_eq!(banner_color("minecraft:cyan_banner"), Some(9));
         assert_eq!(banner_color("minecraft:written_book"), None);
+    }
+
+    #[test]
+    fn vanilla_villager_resource_names_match_with_or_without_namespace() {
+        assert!(is_villager_type("villager"));
+        assert!(is_villager_type("minecraft:villager"));
+        assert!(!is_villager_type("zombie_villager"));
+        assert!(!is_villager_type("other:villager"));
     }
 
     #[test]

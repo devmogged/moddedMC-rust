@@ -175,40 +175,40 @@ fn can_attack(state: &Recruit, world: World<'_>, id: i32) -> bool {
 
 fn hostile(id: &str) -> bool {
     matches!(
-        id,
-        "minecraft:zombie"
-            | "minecraft:husk"
-            | "minecraft:drowned"
-            | "minecraft:skeleton"
-            | "minecraft:stray"
-            | "minecraft:bogged"
-            | "minecraft:spider"
-            | "minecraft:cave_spider"
-            | "minecraft:creeper"
-            | "minecraft:pillager"
-            | "minecraft:vindicator"
-            | "minecraft:evoker"
-            | "minecraft:ravager"
-            | "minecraft:witch"
-            | "minecraft:phantom"
-            | "minecraft:endermite"
-            | "minecraft:silverfish"
-            | "minecraft:slime"
-            | "minecraft:magma_cube"
-            | "minecraft:blaze"
-            | "minecraft:breeze"
-            | "minecraft:ghast"
-            | "minecraft:piglin_brute"
-            | "minecraft:hoglin"
-            | "minecraft:zoglin"
-            | "minecraft:guardian"
-            | "minecraft:elder_guardian"
-            | "minecraft:shulker"
-            | "minecraft:warden"
-            | "minecraft:witherskeleton"
-            | "minecraft:wither_skeleton"
-            | "minecraft:ender_dragon"
-            | "minecraft:wither"
+        id.strip_prefix("minecraft:").unwrap_or(id),
+        "zombie"
+            | "husk"
+            | "drowned"
+            | "skeleton"
+            | "stray"
+            | "bogged"
+            | "spider"
+            | "cave_spider"
+            | "creeper"
+            | "pillager"
+            | "vindicator"
+            | "evoker"
+            | "ravager"
+            | "witch"
+            | "phantom"
+            | "endermite"
+            | "silverfish"
+            | "slime"
+            | "magma_cube"
+            | "blaze"
+            | "breeze"
+            | "ghast"
+            | "piglin_brute"
+            | "hoglin"
+            | "zoglin"
+            | "guardian"
+            | "elder_guardian"
+            | "shulker"
+            | "warden"
+            | "witherskeleton"
+            | "wither_skeleton"
+            | "ender_dragon"
+            | "wither"
     )
 }
 
@@ -641,6 +641,10 @@ mod tests {
             "minecraft:piglin",
         ] {
             assert!(!hostile(benign), "{benign}");
+            assert!(
+                !hostile(benign.strip_prefix("minecraft:").unwrap()),
+                "{benign}"
+            );
         }
         for hostile_name in [
             "minecraft:zombie",
@@ -650,7 +654,12 @@ mod tests {
             "minecraft:shulker",
         ] {
             assert!(hostile(hostile_name), "{hostile_name}");
+            assert!(
+                hostile(hostile_name.strip_prefix("minecraft:").unwrap()),
+                "{hostile_name}"
+            );
         }
+        assert!(!hostile("other:zombie"));
     }
 
     #[test]
