@@ -420,13 +420,13 @@ The combined server now starts after #192, and automated gameplay/restart scenar
 
 ## Create Crafts & Additions 1.7.2 (issue #67)
 
-Pending real-client acceptance with the companion and exact release assets: compare motor and alternator shaft direction, scroll control and powered animations; rolling mill item insertion/output and moving rollers; all connector orientations, relay modes, wire sag/preview and survival spool refunds; accumulator seams, capacity and comparator; electric pump placement, waterlogging and rotating partials; Tesla light, discharge and charging. Repeat after restart and on moving contraptions where supported. The diagnostic server scenarios validate stationary gameplay only; they do not verify rendering. Full production startup remains blocked by stock-client carrier exhaustion.
+Pending real-client acceptance with the companion and exact release assets: compare motor and alternator shaft direction, scroll control and powered animations; rolling mill item insertion/output and moving rollers; all connector orientations, relay modes, wire sag/preview and survival spool refunds; accumulator seams, capacity and comparator; electric pump placement, waterlogging and rotating partials; Tesla light, discharge and charging. Repeat after restart and on moving contraptions where supported. Full-package headless regression scenarios now pass after #192; they do not verify rendering.
 
 Also compare diamond grit sandpaper handheld and deployer animation, release
 and final-use breakage; biomass storage block appearance and furnace duration;
 barbed wire horizontal/vertical and wet/dry placement, contact damage and
-movement multipliers. Handheld sandpaper restart was verified only with the
-reduced-registration diagnostic; the remaining checks are pending.
+movement multipliers. Handheld sandpaper restart was verified with the full
+packages; the remaining checks are pending.
 
 Servo: place it facing each axis, use a wrench to rotate its facing and roll,
 and compare the four side settings and the rear RPM control to the release.
@@ -436,13 +436,21 @@ selected limit or on return according to movement mode. Assemble a nonaxial
 body empty-handed, restart while assembled, and disassemble it empty-handed.
 Check the body and disc move together, including negative facings, and compare
 sound, animations and collisions. Redstone-driven axial assembly/placement and
-manual assembly/restart/placement passed on the reduced-registration diagnostic;
-client checks and full-package acceptance remain pending.
+manual assembly/restart/placement passed with the full packages; client checks
+and the remaining controls are pending.
 
 Digital adapter: give and place the block, compare the released model and item
 icon, and break it with a pickaxe. Restart with an adapter placed. The bot
 verified registration, block identity, mining tag, loot and restart using the
-reduced Create diagnostic. Display Link and optional ComputerCraft interactions
+full packages. Display Link and optional ComputerCraft interactions
+remain pending.
+
+Liquid blaze burner: apply a straw to a regular blaze burner, preserving its
+facing. Feed coal and a lava bucket in survival; compare the heat-dependent
+model, light, comparator, goggles, sound and particle feedback to the release.
+Restart with fuel left and break the burner for the original burner and straw.
+The full-package bot verified conversion, consumption, bucket return, saved
+fuel and loot. Pipe filling, basin/boiler integration and real-client rendering
 remain pending.
 
 ## Create Enchantment Industry 2.5.4 (issue #69; pending)

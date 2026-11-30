@@ -1,0 +1,56 @@
+# Released straw conversion and liquid burning, using a real survival player.
+mods target\mods\create.mmc target\mods\createaddition.mmc
+start
+expect registered content block createaddition:liquid_blaze_burner \(20 states\)
+botstart tester
+wait 3
+cmd tp tester 2319.5 100 2317.5 0 0
+await-cmd 30 Test passed && execute if loaded 2316 99 2316 if loaded 2324 104 2324
+cmd fill 2316 99 2316 2324 99 2324 minecraft:stone
+cmd fill 2316 100 2316 2324 104 2324 minecraft:air
+cmd setblock 2319 100 2319 create:blaze_burner[blaze=kindled,facing=north]
+cmd setblock 2321 100 2319 create:blaze_burner[blaze=smouldering,facing=west]
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with createaddition:straw 2
+wait 1
+bot use 2319 100 2319 north
+await-cmd 8 Test passed && execute if block 2319 100 2319 createaddition:liquid_blaze_burner[blaze=smouldering,facing=north]
+bot use 2321 100 2319 north
+await-cmd 8 Test passed && execute if block 2321 100 2319 createaddition:liquid_blaze_burner[blaze=smouldering,facing=west]
+cmd clear tester createaddition:straw 0
+await 5 No items were found
+cmd item replace entity tester weapon.mainhand with minecraft:coal 1
+wait 0.5
+bot use 2319 100 2319 north
+await-cmd 8 Test passed && execute if block 2319 100 2319 createaddition:liquid_blaze_burner[blaze=kindled,facing=north]
+cmd clear tester minecraft:coal 0
+await 5 No items were found
+cmd item replace entity tester weapon.mainhand with minecraft:lava_bucket
+wait 0.5
+bot use 2321 100 2319 north
+await-cmd 8 Test passed && execute if block 2321 100 2319 createaddition:liquid_blaze_burner[blaze=kindled,facing=west]
+await-cmd 8 has the following block data: 400$ && data get block 2321 100 2319 TankContent.Fluid.amount
+cmd clear tester minecraft:bucket 0
+await 5 Found 1 matching item
+cmd clear tester minecraft:lava_bucket 0
+await 5 No items were found
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+await-cmd 8 Test passed && execute if block 2321 100 2319 createaddition:liquid_blaze_burner[blaze=kindled,facing=west]
+await-cmd 8 has the following block data: 400$ && data get block 2321 100 2319 TankContent.Fluid.amount
+await-cmd 8 has the following block data: 1$ && data get block 2321 100 2319 fuelLevel
+cmd clear tester minecraft:bucket 0
+await 5 Found 1 matching item
+cmd execute if block 2321 100 2319 #minecraft:mineable/pickaxe
+await 5 Test passed
+cmd loot give tester mine 2321 100 2319
+wait 0.5
+cmd clear tester create:blaze_burner 0
+await 5 Found 1 matching item
+cmd clear tester createaddition:straw 0
+await 5 Found 1 matching item
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

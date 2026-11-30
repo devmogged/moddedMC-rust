@@ -556,6 +556,10 @@ fn take(args: Take<'_>) -> Option<Vec<u8>> {
 }
 
 fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
+    let burner = crate::liquid_burner::use_block(args);
+    if burner != BlockUseResult::Pass {
+        return burner;
+    }
     let servo = crate::machines::use_servo(args);
     if servo != BlockUseResult::Pass {
         return servo;
