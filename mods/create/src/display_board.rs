@@ -447,6 +447,34 @@ fn update_line(world: World<'_>, pos: Pos, line: i32, text: Option<&str>, manual
         true
     })
 }
+fn import_clipboard(world: World<'_>, pos: Pos, start: i32, item: &Value) -> bool {
+    update_data(world, pos, |fields| {
+        let width = int(fields, "XSize", 1).clamp(1, MAX_DIM);
+        let height = int(fields, "YSize", 1).clamp(1, MAX_DIM);
+        if !flag(fields, "Controller")
+            || !flag(fields, "moddedmc:Running")
+            || !(0..height * 2).contains(&start)
+        {
+            return false;
+        }
+        let mut changed = false;
+        for (offset, text) in crate::clipboard::display_lines(item, (height * 2 - start) as usize)
+            .into_iter()
+            .enumerate()
+        {
+            let line = start + offset as i32;
+            let key = format!("Display{line}");
+            let marker_key = format!("CustomLine{line}");
+            let value = line_data(width, Some(&text));
+            if fields.get(&key) != Some(&value) || !flag(fields, &marker_key) {
+                fields.insert(key, value);
+                marker(fields, &marker_key, true);
+                changed = true;
+            }
+        }
+        changed
+    })
+}
 pub(crate) fn display_from_link(
     world: World<'_>,
     states: &StateIds,
@@ -536,10 +564,16 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         if !flag(&fields, "moddedmc:Running") {
             return None;
         }
+        if id == Some(crate::clipboard::ID) {
+            return Some(if import_clipboard(ctx.world, pos, line, item.as_ref()?) {
+                BlockUseResult::Success
+            } else {
+                BlockUseResult::Fail
+            });
+        }
         let text = match id {
             None => None,
             Some("minecraft:name_tag") => Some(crate::nixie_tube::name_component(item.as_ref()?)?),
-            Some(crate::clipboard::ID) => Some(crate::clipboard::first_text(item.as_ref()?)?),
             _ => return None,
         };
         update_line(ctx.world, pos, line, text.as_deref(), true)
