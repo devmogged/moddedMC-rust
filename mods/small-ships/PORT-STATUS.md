@@ -16,10 +16,13 @@ uses stock Minecraft item models and block displays, not upstream code or assets
   successful native actor creation. Hull state persists on the actor.
 * Stock-client boarding, first passenger as helm, jump edge or helm interaction
   to toggle sail, forward/back to adjust propulsion, left/right to steer.
-* Cannon installation using the held cannon while at the helm; a held solid ball
-  fires a controlled projectile. Installed count and reload deadline persist.
-  Swept living impacts use the source default living damage (37.5), muzzle
-  speed (2.6), drag (0.99), gravity (0.06), and reload time (75 ticks).
+* Cannon installation using the held cannon while at the helm; solid, chained
+  and grape ammunition fire controlled projectiles. Installed count and shared
+  reload deadline persist. Swept living impacts use the release's damage
+  (37.5, 25, 15 per pellet respectively), speeds (2.6, 1.95, 1.56),
+  drag (0.99), gravity (0.06) and reload time (75 ticks). Grape fires six
+  pellets with wider spread on the five secondary pellets.
+* Mounted cannons reduce maximum speed by 2.5% each, except on galleons.
 * Four stock block displays reconstruct the hull after load.
 
 ## Remaining parity
@@ -30,10 +33,14 @@ offset API; it also supports only 16 offsets while some hulls have more seats.
 The projectile sweep only targets living entities, preventing native actor hull
 damage. There are no companion models or custom key bindings yet. Hull dimensions
 and sampled collision are approximations, water-only placement omits vanilla
-land launch and full buoyancy; wind, biome/cargo/cannon speed penalties, automatic
+land launch and full buoyancy; wind, biome/cargo speed penalties, automatic
 mob boarding, fixed seats, seat switching, cargo menus, individual cannon stations,
-fuse timing, additional ammo types, explosions, sails/hull damage and repair,
+fuse timing, hull/mast-specific ammo impacts, block destruction, fine-grain powder,
+ground cannons, sail dyes/banners/shields, sails/hull damage and repair,
 leashing, ship upgrades, dockyard, recipes, loot, sounds and animations remain.
+The release mounts cannons through dockyard work; field installation is a
+temporary shortcut until that system exists. Dyeing an actor needs a held-stack
+interaction with the actual hand, which the native actor callback lacks.
 The hull health field is persisted but does not yet implement a damage system.
 
 No ABI fields or engine changes in this slice.
