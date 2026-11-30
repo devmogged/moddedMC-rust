@@ -1,0 +1,48 @@
+# -Seed 20261126
+# The two pipe axes orient the released cog and spin it again after restart.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 10 \[bot\] joined as tester
+cmd tp tester 2824.5 281 2818.5
+await-cmd 20 ^Test passed$ && execute if loaded 2817 279 2817 if loaded 2824 284 2819
+cmd fill 2817 281 2817 2824 284 2819 minecraft:air
+cmd fill 2817 280 2817 2824 280 2819 minecraft:stone
+cmd setblock 2817 280 2818 create:creative_motor[facing=up]
+cmd setblock 2817 281 2818 create:cogwheel[axis=y]
+cmd setblock 2818 281 2818 create:mechanical_pump[facing=up]
+cmd setblock 2821 281 2817 create:creative_motor[facing=east]
+cmd setblock 2822 281 2817 create:cogwheel[axis=x]
+cmd setblock 2822 281 2818 create:mechanical_pump[facing=east]
+await-cmd 6 ^create:mechanical_pump.* at 2818 281 2818 Speed=-16\b && kinetics 2818 281 2818
+await-cmd 6 ^create:mechanical_pump.* at 2822 281 2818 Speed=-16\b && kinetics 2822 281 2818
+await-cmd 6 entity data: "create:moddedmc/display/mechanical_pump/8"$ && data get entity @e[type=minecraft:item_display,x=2818.5,y=281.5,z=2818.5,distance=..0.05,limit=1] item.components."minecraft:item_model"
+await-cmd 6 entity data: -0\.707[0-9]*f$ && data get entity @e[type=minecraft:item_display,x=2818.5,y=281.5,z=2818.5,distance=..0.05,limit=1] transformation.right_rotation[0]
+await-cmd 6 entity data: -?0\.[0-9]*[1-9][0-9]*f$ && data get entity @e[type=minecraft:item_display,x=2818.5,y=281.5,z=2818.5,distance=..0.05,limit=1] transformation.left_rotation[1]
+await-cmd 6 entity data: "create:moddedmc/display/mechanical_pump/6"$ && data get entity @e[type=minecraft:item_display,x=2822.5,y=281.5,z=2818.5,distance=..0.05,limit=1] item.components."minecraft:item_model"
+await-cmd 6 entity data: 0\.707[0-9]*f$ && data get entity @e[type=minecraft:item_display,x=2822.5,y=281.5,z=2818.5,distance=..0.05,limit=1] transformation.right_rotation[1]
+await-cmd 6 entity data: -?0\.[0-9]*[1-9][0-9]*f$ && data get entity @e[type=minecraft:item_display,x=2822.5,y=281.5,z=2818.5,distance=..0.05,limit=1] transformation.left_rotation[0]
+bot expect entity minecraft:item_display near 2818.5 281.5 2818.5 within 0.05 count 1
+await 6 ^\[bot\] expect entity ok
+bot expect entity minecraft:item_display near 2822.5 281.5 2818.5 within 0.05 count 1
+await 6 ^\[bot\] expect entity ok
+cmd kinetics 2817 280 2818 0
+await-cmd 6 ^create:mechanical_pump.* at 2818 281 2818 Speed=0\b && kinetics 2818 281 2818
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2818.5,y=281.5,z=2818.5,distance=..0.05]
+cmd kinetics 2817 280 2818 16
+await-cmd 6 ^create:mechanical_pump.* at 2818 281 2818 Speed=-16\b && kinetics 2818 281 2818
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 8 ^create:mechanical_pump.* at 2818 281 2818 Speed=-16\b && kinetics 2818 281 2818
+await-cmd 8 ^create:mechanical_pump.* at 2822 281 2818 Speed=-16\b && kinetics 2822 281 2818
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2818.5,y=281.5,z=2818.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/display/mechanical_pump/8"}}}]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2822.5,y=281.5,z=2818.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/display/mechanical_pump/6"}}}]
+await-cmd 6 entity data: -?0\.[0-9]*[1-9][0-9]*f$ && data get entity @e[type=minecraft:item_display,x=2818.5,y=281.5,z=2818.5,distance=..0.05,limit=1] transformation.left_rotation[1]
+await-cmd 6 entity data: -?0\.[0-9]*[1-9][0-9]*f$ && data get entity @e[type=minecraft:item_display,x=2822.5,y=281.5,z=2818.5,distance=..0.05,limit=1] transformation.left_rotation[0]
+reject (?i)panicked|trapped|\[bot\] error
+bot quit
+stop

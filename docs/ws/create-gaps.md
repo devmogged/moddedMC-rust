@@ -27,7 +27,7 @@ Regular, glass and encased fluid pipes can move together on a contraption. Beari
 their rotated openings and captured brackets after restart. Regular and glass pipes leave
 source water behind and take on water at the destination. The restored line passed a
 tank-to-tank transfer. Regular and encased pipes still use simplified block models. Their
-multipart geometry and neighbor-dependent fittings need rendering work. Smart Fluid Pipes keep the filter and preview on contraptions and rotate their mounting face on landing.
+multipart geometry and neighbor-dependent fittings need rendering work. Smart Fluid Pipes keep the filter and preview on contraptions and rotate their mounting face on landing. Stationary Mechanical Pumps use the release's collision bounds, housing orientation and rotating cog.
 
 Encased Chain Drives and Adjustable Chain Gearshifts also move on contraptions. A quarter
 turn can reverse the end caps. A landed Gearshift reads power at its new position.

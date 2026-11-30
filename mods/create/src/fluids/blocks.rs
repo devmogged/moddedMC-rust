@@ -6,7 +6,7 @@ use moddedmc_api::{
     content::{Block, Content, Place, ShapeBox, State},
 };
 
-use crate::{DIRECTIONS, face_axis};
+use crate::{DIRECTIONS, face_axis, motor_orientation};
 
 pub(crate) const PIPE: &str = "create:fluid_pipe";
 pub(crate) const ENCASED_PIPE: &str = "create:encased_fluid_pipe";
@@ -85,6 +85,7 @@ struct RegisteredState {
     model: &'static str,
     x: i16,
     y: i16,
+    orientation: [f32; 4],
     shape: Vec<ShapeBox>,
 }
 
@@ -96,16 +97,21 @@ fn register_block(
     model: &'static str,
     rows: &[RegisteredState],
 ) -> Result<(), RegistrationError> {
+    let rotating_model = if id == PUMP {
+        "create:block/mechanical_pump/cog"
+    } else {
+        ""
+    };
     let states: Vec<_> = rows
         .iter()
         .map(|row| State {
             properties: &row.properties,
             physical: &row.physical,
             model: row.model,
-            rotating_model: "",
+            rotating_model,
             x: row.x,
             y: row.y,
-            orientation: IDENTITY,
+            orientation: row.orientation,
             shape: &row.shape,
         })
         .collect();
@@ -134,6 +140,7 @@ fn pipe_rows() -> Vec<RegisteredState> {
                     model: "create:block/fluid_pipe/core_y",
                     x: 0,
                     y: 0,
+                    orientation: IDENTITY,
                     shape: state.collision_shape(),
                 }
             })
@@ -149,6 +156,7 @@ fn encased_rows() -> Vec<RegisteredState> {
             model: "create:block/fluid_pipe/casing",
             x: 0,
             y: 0,
+            orientation: IDENTITY,
             shape: Vec::new(),
         })
         .collect()
@@ -169,6 +177,7 @@ fn glass_rows() -> Vec<RegisteredState> {
                 model: "create:block/fluid_pipe/window",
                 x,
                 y,
+                orientation: IDENTITY,
                 shape: vec![ShapeBox { min, max }],
             })
         })
@@ -178,12 +187,12 @@ fn glass_rows() -> Vec<RegisteredState> {
 
 fn pump_rows() -> Vec<RegisteredState> {
     [
-        (2, 0, 180),
-        (3, 0, 0),
-        (4, 0, 90),
-        (5, 0, 270),
-        (1, 270, 0),
-        (0, 90, 0),
+        (2, 90, 0),
+        (3, 90, 180),
+        (4, 90, 270),
+        (5, 90, 90),
+        (1, 0, 0),
+        (0, 180, 0),
     ]
     .into_iter()
     .flat_map(|(face, x, y)| {
@@ -193,6 +202,7 @@ fn pump_rows() -> Vec<RegisteredState> {
         let axis = usize::from(face_axis(face));
         min.swap(1, axis);
         max.swap(1, axis);
+        let orientation = motor_orientation(face);
         let face = DIRECTIONS[usize::from(face)];
         [false, true].map(move |wet| RegisteredState {
             properties: format!("facing={face},waterlogged={wet}"),
@@ -200,6 +210,7 @@ fn pump_rows() -> Vec<RegisteredState> {
             model: "create:block/mechanical_pump/block",
             x,
             y,
+            orientation,
             shape: vec![ShapeBox { min, max }],
         })
     })
