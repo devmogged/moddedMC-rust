@@ -16,6 +16,12 @@ cmd xp query tester levels
 await tester has 16 experience levels
 cmd xp query tester points
 await tester has 4 experience points
+bot cmd abi_xp_boundary
+await abi xp points tag=2 passed=true
+cmd xp query tester levels
+await tester has 275 experience levels
+cmd xp query tester points
+await tester has 0 experience points
 stop
 start
 botstart tester
