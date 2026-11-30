@@ -8,6 +8,7 @@ use moddedmc_api::{
 };
 
 use super::{
+    addon_tanks,
     basin_tanks::BasinTransfer,
     boiler::Boilers,
     hose_pulley::{self, HosePulleys, HoseTransfer},
@@ -33,6 +34,7 @@ pub(super) enum EndpointKind {
     Spout,
     Hose(u8),
     Basin,
+    Addon(u32),
 }
 
 impl EndpointKind {
@@ -43,6 +45,9 @@ impl EndpointKind {
             Self::CeiDrain(facing) => super::cei_drain::accessible(facing, face),
             Self::Spout => face != 0,
             Self::Hose(facing) => face == hose_pulley::pipe_side(facing),
+            Self::Addon(state) => {
+                addon_tanks::spec(state).is_some_and(|spec| spec.accessible(face))
+            }
         }
     }
 
@@ -54,6 +59,9 @@ impl EndpointKind {
             Self::Spout => spout::load_tank(world, pos),
             Self::Hose(_) => hose_pulley::load_tank(world, pos),
             Self::Basin => BasinTransfer::describe(world, pos),
+            Self::Addon(state) => {
+                addon_tanks::Snapshot::load(world, pos, state).map(|(_, tank)| tank)
+            }
         }
     }
 
@@ -61,7 +69,7 @@ impl EndpointKind {
         match self {
             Self::Tank => tank_runtime::save(world, pos, tank),
             Self::ItemDrain | Self::Spout | Self::CeiDrain(_) => smart_tank::save(world, pos, tank),
-            Self::Hose(_) | Self::Basin => false,
+            Self::Hose(_) | Self::Basin | Self::Addon(_) => false,
         }
     }
 }
@@ -335,6 +343,7 @@ impl NetworkTopology for Topology<'_> {
 
 enum Storage {
     Tank(Pos, EndpointKind),
+    Addon(Pos, EndpointKind, addon_tanks::Snapshot),
     Boiler(Pos),
     Open(OpenEnd),
     Hose(HoseTransfer),
@@ -343,7 +352,7 @@ enum Storage {
 
 impl Storage {
     fn save(
-        &self,
+        &mut self,
         world: World<'_>,
         tank: &TankInventory,
         pulleys: &mut HosePulleys,
@@ -351,6 +360,7 @@ impl Storage {
     ) -> bool {
         match self {
             Self::Tank(pos, kind) => kind.save(world, *pos, tank),
+            Self::Addon(_, _, snapshot) => snapshot.save(world, tank),
             Self::Boiler(pos) => boilers.receive(*pos, tank.amount()),
             Self::Open(end) => end.save(world, tank),
             Self::Hose(hose) => hose.save(world, tank, pulleys),
@@ -358,9 +368,10 @@ impl Storage {
         }
     }
 
-    fn refund(&self, world: World<'_>, tank: &TankInventory) -> bool {
+    fn refund(&mut self, world: World<'_>, tank: &TankInventory) -> bool {
         match self {
             Self::Tank(pos, kind) => kind.save(world, *pos, tank),
+            Self::Addon(_, _, snapshot) => snapshot.save(world, tank),
             Self::Boiler(_) => false,
             Self::Open(end) => end.refund(world, tank),
             Self::Hose(hose) => hose.refund(world, tank),
@@ -369,8 +380,11 @@ impl Storage {
     }
 
     fn update_cache(self, tanks: &mut Endpoints, tank: TankInventory) {
-        if let Self::Tank(pos, kind) = self {
-            tanks.insert(pos, (kind, tank));
+        match self {
+            Self::Tank(pos, kind) | Self::Addon(pos, kind, _) => {
+                tanks.insert(pos, (kind, tank));
+            }
+            _ => {}
         }
     }
 }
@@ -386,7 +400,7 @@ fn move_fluid(
 ) {
     let Some(fluid) = &graph.fluid else { return };
     let mut seen_tanks = HashSet::new();
-    let (source, mut updated_source) = if let Some(&owner) =
+    let (mut source, mut updated_source) = if let Some(&owner) =
         owners.get(&graph.start.connected_pos())
         && let Some((kind, tank)) = tanks.get(&owner)
     {
@@ -407,6 +421,13 @@ fn move_fluid(
                     return;
                 };
                 (Storage::Basin(basin), tank)
+            }
+            EndpointKind::Addon(state) => {
+                let Some((snapshot, tank)) = addon_tanks::Snapshot::load(world, owner, *state)
+                else {
+                    return;
+                };
+                (Storage::Addon(owner, *kind, snapshot), tank)
             }
             _ => (Storage::Tank(owner, *kind), tank.clone()),
         }
@@ -451,6 +472,10 @@ fn move_fluid(
                         let (basin, tank) = BasinTransfer::target(world, owner, fluid)?;
                         (Storage::Basin(basin), tank)
                     }
+                    EndpointKind::Addon(state) => {
+                        let (snapshot, tank) = addon_tanks::Snapshot::load(world, owner, *state)?;
+                        (Storage::Addon(owner, *kind, snapshot), tank)
+                    }
                     EndpointKind::Tank if boilers.active(owner) => {
                         if fluid.id != "minecraft:water" {
                             return None;
@@ -488,7 +513,7 @@ fn move_fluid(
 
     // The tick is synchronous. If a target's entity write fails, return its share.
     let mut returned = 0;
-    for (storage, before, tank) in targets {
+    for (mut storage, before, tank) in targets {
         let received = tank.amount() - before;
         if received > 0 {
             if storage.save(world, &tank, pulleys, boilers) {

@@ -77,6 +77,12 @@ impl StateIndex {
                 )
                 .chain(content.state(spout::ID).map(|id| (id, EndpointKind::Spout)))
                 .chain(super::cei_drain::states(content))
+                .chain(
+                    super::addon_tanks::states(content)
+                        .keys()
+                        .copied()
+                        .map(|state| (state, EndpointKind::Addon(state))),
+                )
                 .chain(hose_pulley::FACINGS.into_iter().filter_map(|facing| {
                     hose_pulley::state(content, facing).map(|id| (id, EndpointKind::Hose(facing)))
                 }))
@@ -213,7 +219,8 @@ pub fn use_item_on(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         EndpointKind::Spout
         | EndpointKind::Hose(_)
         | EndpointKind::Basin
-        | EndpointKind::CeiDrain(_) => return None,
+        | EndpointKind::CeiDrain(_)
+        | EndpointKind::Addon(_) => return None,
     })
 }
 

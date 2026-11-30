@@ -215,3 +215,19 @@ fixture uses the release's creative cake interaction. Log:
 seed 20261126. Create SHA-256 `aa6f09757dd10b243ae4271ce2c8e0188abf3b13529233d9d6de4dec465dae31`;
 Additions SHA-256 `d38c549a33a98ab7d9424291415f82cc010b32cca0645082f718b5dc63903777`.
 No new block states. Pipe filling and arm interaction remain pending.
+
+Pipe checkpoint: `create:fluid_tanks` v1 declares the burner tank on all six
+faces with its released 1000 mB capacity. Create performs guarded pipe network
+transfers directly on the saved tank. The full-package scenario
+`tests/scenarios/ws4-createaddition-liquid-pipes.txt` verified 1250 mB water
+split into 1000/250 mB, restart, reverse transfer restoring 1250 mB, then pumped
+1000 mB lava into the burner; 600 mB burned and 400 mB remained at kindled heat.
+Water remained unburned. The first fixture omitted the source tank's Size and
+Height; the corrected fixture checks its initial contents before pumping.
+Log: `run/additions-liquid-pipes-full-v3/scenario.log`, engine c5a70018b917,
+port 25610, seed 20261126. Create SHA-256
+`9434559b472f85b2ac0b0671c1b52158e41b67d915f0c4df5231635d2ebaf9d9`;
+Additions SHA-256
+`b0f1505eba2aeff9dc51ae754d7f7aea03144786ad3921234f1fb4401716469e`.
+Create 278 and Additions 54 library tests passed. No new states. Arm interaction
+and native seed oil/bioethanol registration remain pending.

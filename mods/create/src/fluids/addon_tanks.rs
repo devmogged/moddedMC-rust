@@ -1,0 +1,255 @@
+//! Root-compound, single-fluid tanks declared by dependent mods.
+use std::{
+    collections::{HashMap, hash_map::Entry},
+    panic::{AssertUnwindSafe, catch_unwind},
+    sync::{Mutex, OnceLock, PoisonError},
+};
+
+use fastnbt::Value;
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
+    content::{Content, EntitySnapshot, World},
+    services::{
+        self, Services,
+        create_fluid_tanks::{NAME, Table, VERSION},
+    },
+};
+
+use super::tank::TankInventory;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Spec {
+    capacity: u32,
+    faces: u8,
+    field: String,
+}
+
+impl Spec {
+    pub(super) fn accessible(&self, face: u8) -> bool {
+        face < 6 && self.faces & (1 << face) != 0
+    }
+
+    fn valid(&self) -> bool {
+        (1..=i32::MAX as u32).contains(&self.capacity)
+            && self.faces != 0
+            && self.faces & !0x3f == 0
+            && !matches!(
+                self.field.as_str(),
+                "id" | "x" | "y" | "z" | "PumpkinCustomData"
+            )
+            && !self.field.is_empty()
+            && self.field.len() <= 128
+            && self
+                .field
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || c == b'_')
+    }
+
+    fn load(&self, data: &Tag) -> Option<TankInventory> {
+        let mut tank = TankInventory::new(self.capacity, 1).ok()?;
+        if let Some(content) = data.get(&self.field) {
+            let Value::Compound(content_map) = content else {
+                return None;
+            };
+            if let Some(Value::Compound(fluid)) = content_map.get("Fluid")
+                && !matches!(fluid.get("amount"), Some(Value::Int(amount)) if *amount > 0 && (*amount as u32) <= self.capacity)
+            {
+                return None;
+            }
+            tank.read_content_nbt(content).ok()?;
+        }
+        Some(tank)
+    }
+
+    fn store(&self, data: &mut Tag, tank: &TankInventory) -> Option<()> {
+        if tank.capacity() != self.capacity {
+            return None;
+        }
+        let Value::Compound(mut next) = tank.content_nbt() else {
+            return None;
+        };
+        let Value::Compound(content) = data
+            .entry(self.field.clone())
+            .or_insert_with(|| Value::Compound(HashMap::new()))
+        else {
+            return None;
+        };
+        content.remove("Fluid");
+        if let Some(fluid) = next.remove("Fluid") {
+            content.insert("Fluid".into(), fluid);
+        }
+        Some(())
+    }
+}
+
+type Tag = HashMap<String, Value>;
+static HOST: OnceLock<Services> = OnceLock::new();
+static DECLARED: Mutex<Option<HashMap<String, Spec>>> = Mutex::new(None);
+static STATES: OnceLock<HashMap<u32, Spec>> = OnceLock::new();
+static TABLE: Table = Table {
+    size: std::mem::size_of::<Table>(),
+    declare_state,
+};
+
+pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    let _ = HOST.set(services::require_host()?);
+    Ok(())
+}
+
+pub(crate) fn publish(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
+    // SAFETY: immutable static table lives until process exit.
+    unsafe { host.publish(registry, NAME, VERSION, (&raw const TABLE).cast()) }
+}
+
+unsafe extern "C" fn declare_state(
+    selector: abi::Str,
+    capacity: u32,
+    faces: u8,
+    field: abi::Str,
+) -> bool {
+    catch_unwind(AssertUnwindSafe(|| {
+        if selector.len > 1024 || field.len > 128 {
+            return false;
+        }
+        // SAFETY: the caller lends both strings for this call.
+        let (selector, field) = unsafe { (selector.str(), field.str()) };
+        let spec = Spec {
+            capacity,
+            faces,
+            field: field.to_owned(),
+        };
+        if !spec.valid() || !selector.contains(':') || selector.is_empty() {
+            return false;
+        }
+        let mut declared = DECLARED.lock().unwrap_or_else(PoisonError::into_inner);
+        if STATES.get().is_some() {
+            return false;
+        }
+        match declared
+            .get_or_insert_with(HashMap::new)
+            .entry(selector.to_owned())
+        {
+            Entry::Vacant(entry) => {
+                entry.insert(spec);
+                true
+            }
+            Entry::Occupied(entry) => *entry.get() == spec,
+        }
+    }))
+    .unwrap_or(false)
+}
+
+pub(super) fn states(content: Content) -> &'static HashMap<u32, Spec> {
+    STATES.get_or_init(|| {
+        let declared = DECLARED.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut resolved: HashMap<u32, Option<Spec>> = HashMap::new();
+        for (selector, spec) in declared.iter().flat_map(|map| map.iter()) {
+            if let Some(state) = content.state(selector) {
+                resolved
+                    .entry(state)
+                    .and_modify(|old| {
+                        if old.as_ref() != Some(spec) {
+                            *old = None;
+                        }
+                    })
+                    .or_insert_with(|| Some(spec.clone()));
+            }
+        }
+        resolved
+            .into_iter()
+            .filter_map(|(id, spec)| Some((id, spec?)))
+            .collect()
+    })
+}
+
+pub(super) fn spec(state: u32) -> Option<&'static Spec> {
+    states(*crate::CONTENT.get()?).get(&state)
+}
+
+pub(super) struct Snapshot {
+    pos: Pos,
+    state: u32,
+    entity: EntitySnapshot,
+    data: Tag,
+}
+
+impl Snapshot {
+    pub(super) fn load(world: World<'_>, pos: Pos, state: u32) -> Option<(Self, TankInventory)> {
+        let entity = world.entity_snapshot(pos)?;
+        if entity.state != state {
+            return None;
+        }
+        let data = fastnbt::from_bytes(&entity.nbt).ok()?;
+        let tank = spec(state)?.load(&data)?;
+        Some((
+            Self {
+                pos,
+                state,
+                entity,
+                data,
+            },
+            tank,
+        ))
+    }
+
+    pub(super) fn save(&mut self, world: World<'_>, tank: &TankInventory) -> bool {
+        let mut data = self.data.clone();
+        if spec(self.state)
+            .and_then(|spec| spec.store(&mut data, tank))
+            .is_none()
+        {
+            return false;
+        }
+        let Ok(bytes) = fastnbt::to_bytes(&data) else {
+            return false;
+        };
+        if !world.compare_entity(self.pos, &self.entity, &bytes) {
+            return false;
+        }
+        // A source refund compares against the state just committed, not its
+        // original preimage. Full NBT equality is checked by the host.
+        self.entity.nbt = bytes;
+        self.data = data;
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fluids::{network::FluidHandler, pipe_connection::FluidStack};
+
+    #[test]
+    fn tank_codec_preserves_owner_fields_and_rejects_over_capacity() {
+        let spec = Spec {
+            capacity: 1000,
+            faces: 0x3f,
+            field: "TankContent".into(),
+        };
+        assert!(spec.valid());
+        assert!((0..6).all(|face| spec.accessible(face)));
+        assert!(!spec.accessible(6));
+        let mut data = Tag::from([("fuelLevel".into(), Value::Int(2))]);
+        let mut tank = spec.load(&data).unwrap();
+        let fluid = FluidStack {
+            id: "minecraft:lava".into(),
+            amount: 1250,
+            components: None,
+        };
+        assert_eq!(tank.fill(&fluid, true), 1000);
+        assert_eq!(tank.amount(), 0);
+        assert_eq!(tank.fill(&fluid, false), 1000);
+        spec.store(&mut data, &tank).unwrap();
+        assert_eq!(data.get("fuelLevel"), Some(&Value::Int(2)));
+        assert_eq!(spec.load(&data).unwrap().amount(), 1000);
+        let Value::Compound(content) = data.get_mut("TankContent").unwrap() else {
+            panic!()
+        };
+        let Value::Compound(fluid) = content.get_mut("Fluid").unwrap() else {
+            panic!()
+        };
+        fluid.insert("amount".into(), Value::Int(1001));
+        assert!(spec.load(&data).is_none());
+    }
+}

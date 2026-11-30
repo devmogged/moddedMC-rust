@@ -230,6 +230,7 @@ impl Mod for Create {
         addon_bearings::require()?;
         addon_heat::require()?;
         addon_pumps::require()?;
+        fluids::addon_tanks::require()?;
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
         content.require_extension(WorldExtension::ContentEntityReplacement)?;
         content.require_replaced()?;
@@ -315,6 +316,7 @@ impl Mod for Create {
         sandpaper::publish(registry)?;
         addon_polishing::publish(registry)?;
         addon_pumps::publish(registry)?;
+        fluids::addon_tanks::publish(registry)?;
         ITEMS
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?

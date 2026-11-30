@@ -11,6 +11,7 @@ use moddedmc_api::{
     content::{self, Block, Content, ContentEvent, EntitySnapshot, ShapeBox, State, World},
     interaction::{self, BlockUseResult, InteractionExtension, UseBlock, UseOnBlock, UseResult},
     resources::{self, Resources},
+    services::create_fluid_tanks::{self, Tanks},
     services::create_heat::{self, HeatSources},
     stacks::{self, ItemStacks, StacksExtension},
     tags::{self, Tags},
@@ -35,6 +36,7 @@ static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static TAGS: OnceLock<Tags> = OnceLock::new();
 static RESOURCES: OnceLock<Resources> = OnceLock::new();
 static HEAT_SOURCES: OnceLock<HeatSources> = OnceLock::new();
+static FLUID_TANKS: OnceLock<Tanks> = OnceLock::new();
 static STATES: OnceLock<HashMap<u32, Spec>> = OnceLock::new();
 #[derive(Default)]
 struct Live {
@@ -347,6 +349,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = TAGS.set(tags::require()?);
     let _ = RESOURCES.set(resources::require()?);
     let _ = HEAT_SOURCES.set(create_heat::require()?);
+    let _ = FLUID_TANKS.set(create_fluid_tanks::require()?);
     Ok(())
 }
 
@@ -422,6 +425,13 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             return Err(RegistrationError::InvalidDefinition);
         }
         api.set_comparator_output(reg, &selector, (spec.heat as u8).saturating_sub(1))?;
+        if !FLUID_TANKS
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .declare_state(&selector, CAPACITY as u32, 0x3f, "TankContent")
+        {
+            return Err(RegistrationError::InvalidDefinition);
+        }
     }
     interaction::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
