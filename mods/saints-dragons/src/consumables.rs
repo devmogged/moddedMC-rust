@@ -13,6 +13,7 @@ struct Food {
     nutrition: i32,
     saturation_modifier: f32,
     max_stack_size: i32,
+    player_edible: bool,
     effects: &'static [Effect],
 }
 
@@ -33,6 +34,7 @@ const FOODS: &[Food] = &[
         nutrition: 2,
         saturation_modifier: 0.1,
         max_stack_size: 64,
+        player_edible: true,
         effects: &[],
     },
     Food {
@@ -42,6 +44,7 @@ const FOODS: &[Food] = &[
         nutrition: 5,
         saturation_modifier: 0.6,
         max_stack_size: 64,
+        player_edible: true,
         effects: &[],
     },
     Food {
@@ -51,6 +54,7 @@ const FOODS: &[Food] = &[
         nutrition: 4,
         saturation_modifier: 0.3,
         max_stack_size: 64,
+        player_edible: true,
         effects: &[
             Effect("minecraft:poison", 200, 0),
             Effect("minecraft:nausea", 200, 0),
@@ -64,6 +68,7 @@ const FOODS: &[Food] = &[
         nutrition: 8,
         saturation_modifier: 0.5,
         max_stack_size: 64,
+        player_edible: true,
         effects: &[],
     },
     Food {
@@ -73,6 +78,7 @@ const FOODS: &[Food] = &[
         nutrition: 10,
         saturation_modifier: 1.2,
         max_stack_size: 16,
+        player_edible: false,
         effects: &[],
     },
 ];
@@ -121,11 +127,26 @@ fn effects(values: &[Effect]) -> Value {
     )
 }
 
-pub fn register(
-    defaults: ItemDefaults,
-    registry: &mut Registry<'_>,
-) -> Result<(), RegistrationError> {
-    for food in FOODS {
+fn food_defaults(food: &Food) -> (&str, Value) {
+    let mut components = std::collections::HashMap::from([
+        (
+            "minecraft:max_stack_size".to_owned(),
+            Value::Int(food.max_stack_size),
+        ),
+        (
+            "minecraft:food".to_owned(),
+            compound([
+                ("nutrition", Value::Int(food.nutrition)),
+                (
+                    "saturation",
+                    Value::Float(food.nutrition as f32 * food.saturation_modifier * 2.0),
+                ),
+            ]),
+        ),
+    ]);
+    // HeartyDragonMealItem.use always fails in 0.9.88. Keep its food
+    // metadata, but avoid inheriting a vanilla consumable from the carrier.
+    let carrier = if food.player_edible {
         let consumable_effects = if food.effects.is_empty() {
             Vec::new()
         } else {
@@ -135,34 +156,34 @@ pub fn register(
                 ("effects", effects(food.effects)),
             ])]
         };
-        let components = compound([
-            ("minecraft:max_stack_size", Value::Int(food.max_stack_size)),
-            (
-                "minecraft:food",
-                compound([
-                    ("nutrition", Value::Int(food.nutrition)),
-                    (
-                        "saturation",
-                        Value::Float(food.nutrition as f32 * food.saturation_modifier * 2.0),
-                    ),
-                ]),
-            ),
-            (
-                "minecraft:consumable",
-                compound([
-                    ("consume_seconds", Value::Float(1.6)),
-                    ("animation", Value::String("eat".into())),
-                    ("has_consume_particles", Value::Byte(1)),
-                    ("on_consume_effects", Value::List(consumable_effects)),
-                ]),
-            ),
-        ]);
+        components.insert(
+            "minecraft:consumable".into(),
+            compound([
+                ("consume_seconds", Value::Float(1.6)),
+                ("animation", Value::String("eat".into())),
+                ("has_consume_particles", Value::Byte(1)),
+                ("on_consume_effects", Value::List(consumable_effects)),
+            ]),
+        );
+        food.carrier
+    } else {
+        "minecraft:paper"
+    };
+    (carrier, Value::Compound(components))
+}
+
+pub fn register(
+    defaults: ItemDefaults,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    for food in FOODS {
+        let (carrier, components) = food_defaults(food);
         add(
             defaults,
             registry,
             food.name,
             food.display,
-            food.carrier,
+            carrier,
             food.carrier,
             components,
         )?;
@@ -232,4 +253,27 @@ fn add(
         },
         &stack,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hearty_meal_is_dragon_food_not_a_player_consumable() {
+        for food in FOODS {
+            let (carrier, Value::Compound(components)) = food_defaults(food) else {
+                panic!("expected item components");
+            };
+            if food.name == "hearty_dragon_meal" {
+                assert_eq!(carrier, "minecraft:paper");
+                assert_eq!(components["minecraft:max_stack_size"], Value::Int(16));
+                assert!(components.contains_key("minecraft:food"));
+                assert!(!components.contains_key("minecraft:consumable"));
+            } else {
+                assert_eq!(carrier, food.carrier);
+                assert!(components.contains_key("minecraft:consumable"));
+            }
+        }
+    }
 }

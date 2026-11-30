@@ -326,12 +326,13 @@ impl Mod for SaintsDragons {
         for piece in armor::DRAGONLORD.into_iter().chain(armor::BLOOD_TEMPEST) {
             equipment.on_worn_hurt(registry, piece, armor::worn_hurt)?;
         }
-        equipment.on_weapon_hit(registry, worldroot::DRAGONLORD_SWORD, worldroot::weapon_hit)?;
-        equipment.on_successful_weapon_hit(
-            registry,
-            "saintsdragons:blood_tempest_katana",
-            player_moves::successful_katana_hit,
-        )?;
+        for weapon in [worldroot::DRAGONLORD_SWORD, worldroot::BLOOD_TEMPEST_KATANA] {
+            equipment.on_successful_weapon_hit(
+                registry,
+                weapon,
+                worldroot::successful_weapon_hit,
+            )?;
+        }
         consumables::register(defaults, registry)?;
         discs::register(defaults, registry)?;
         let content = *CONTENT.get().ok_or(missing)?;

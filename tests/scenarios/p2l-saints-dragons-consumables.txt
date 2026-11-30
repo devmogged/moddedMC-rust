@@ -36,6 +36,11 @@ expect Attack Damage for entity tester is 10
 cmd effect clear tester
 cmd effect give tester minecraft:hunger 3 255 true
 wait 3.5
+cmd item replace entity tester hotbar.0 with saintsdragons:hearty_dragon_meal
+wait 0.5
+bot use-item main
+wait 2.5
+await-cmd 5 following entity data: "saintsdragons:hearty_dragon_meal" && data get entity tester Inventory[{Slot:0b}].id
 cmd item replace entity tester hotbar.0 with saintsdragons:raw_mossback
 wait 0.5
 bot use-item main
