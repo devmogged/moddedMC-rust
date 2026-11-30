@@ -46,18 +46,22 @@ impl FillingResult<'_> {
 pub enum ProcessingResult {
     Pass,
     Hold,
+    ReplaceHeld(Value),
     Convert {
+        consumed: i32,
         outputs: Vec<Value>,
         lock_belt_outputs: bool,
+        hold_remainder: bool,
     },
 }
 
-pub fn has_processor(kinetics: &Kinetics, pos: Pos) -> bool {
+pub fn has_processor(world: World<'_>, kinetics: &Kinetics, pos: Pos) -> bool {
     let above = crate::offset(pos, [0, 2, 0]);
     kinetics.spouts.contains_key(&above)
         || kinetics
             .get(above)
             .is_some_and(|be| be.press.is_some() || be.deployer.is_some())
+        || crate::addon_transport::present(world, above)
 }
 
 pub fn process_transported(
@@ -72,6 +76,11 @@ pub fn process_transported(
     }
     if kinetics.get(above).is_some_and(|be| be.deployer.is_some()) {
         return deployer::process(world, kinetics, above, item);
+    }
+    if !kinetics.get(above).is_some_and(|be| be.press.is_some())
+        && let Some(result) = crate::addon_transport::process(world, kinetics, above, item)
+    {
+        return result;
     }
     press::process_item(kinetics, pos, item)
 }

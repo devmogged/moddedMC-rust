@@ -466,8 +466,10 @@ pub fn process(
     }
     let outputs = recipe.finish();
     Convert {
+        consumed: 1,
         outputs,
         lock_belt_outputs: false,
+        hold_remainder: false,
     }
 }
 

@@ -153,7 +153,12 @@ impl TransportedItemStack {
     }
 
     pub fn resize(&mut self, world: World<'_>, count: i32) {
-        self.item = with_count(&self.item, count);
+        self.replace_item(world, with_count(&self.item, count));
+    }
+
+    pub(crate) fn replace_item(&mut self, world: World<'_>, value: Value) {
+        self.item = value;
+        self.block = None;
         if let (Some((id, _)), Some(&displays), Some(bytes)) =
             (self.display, DISPLAYS.get(), self.bytes())
             && !displays.set_item(world, id, &bytes)
@@ -499,8 +504,8 @@ impl BeltInventory {
                         changed = true;
                         continue;
                     }
-                    BeltProcessing::Held => {
-                        changed |= position != item.pos || locked != item.locked;
+                    BeltProcessing::Held(updated) => {
+                        changed |= updated || position != item.pos || locked != item.locked;
                         current = Some(item.pos);
                         continue;
                     }
@@ -659,7 +664,7 @@ impl BeltInventory {
 
 enum BeltProcessing {
     Pass,
-    Held,
+    Held(bool),
     Replace(Vec<TransportedItemStack>),
 }
 
@@ -695,26 +700,36 @@ fn belt_processing(
                 item.locked = false;
                 BeltProcessing::Pass
             }
-            ProcessingResult::Hold => BeltProcessing::Held,
+            ProcessingResult::Hold => BeltProcessing::Held(false),
+            ProcessingResult::ReplaceHeld(stack) => {
+                item.replace_item(world, stack);
+                BeltProcessing::Held(true)
+            }
             ProcessingResult::Convert {
+                consumed,
                 outputs,
                 lock_belt_outputs,
+                hold_remainder,
             } => {
                 let mut converted: Vec<_> = outputs
                     .into_iter()
                     .map(|value| {
                         let mut output = item.similar(value);
                         output.locked = lock_belt_outputs;
+                        if hold_remainder {
+                            output.pos = segment as f32 + 0.5 + 2.0 * side;
+                        }
                         output
                     })
                     .collect();
-                let rest = count(&item.item) - 1;
+                let rest = count(&item.item) - consumed;
                 if rest > 0 {
                     let mut remaining = item.clone();
                     remaining.clear_display();
-                    remaining.locked = false;
+                    remaining.locked = hold_remainder;
                     remaining.item = with_count(&item.item, rest);
-                    remaining.pos = segment as f32 + 0.5 - side;
+                    remaining.pos =
+                        segment as f32 + 0.5 + if hold_remainder { side } else { -side };
                     converted.insert(0, remaining);
                 }
                 BeltProcessing::Replace(converted)
@@ -723,7 +738,9 @@ fn belt_processing(
     }
     if no_movement
         || !positive && item.pos <= 0.5
-        || (kinetics.recipes.is_none() && kinetics.spouts.is_empty())
+        || (kinetics.recipes.is_none()
+            && kinetics.spouts.is_empty()
+            && !crate::addon_transport::enabled())
     {
         return BeltProcessing::Pass;
     }
@@ -738,7 +755,7 @@ fn belt_processing(
             break;
         }
         let pos = chain.position_for_offset(segment);
-        if processing_recipes::has_processor(kinetics, pos)
+        if processing_recipes::has_processor(world, kinetics, pos)
             && !press::is_blocked(world, pos)
             && matches!(
                 processing_recipes::process_transported(world, kinetics, pos, item),
@@ -747,7 +764,7 @@ fn belt_processing(
         {
             item.pos = center + side;
             item.locked = true;
-            return BeltProcessing::Held;
+            return BeltProcessing::Held(false);
         }
         segment += if positive { 1 } else { -1 };
     }

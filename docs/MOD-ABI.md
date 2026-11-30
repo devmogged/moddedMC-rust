@@ -931,6 +931,27 @@ heat units. `BoilerHeatSources::heat_for_state` returns `None` for an unknown
 heater. Without an override, the native burner mapping remains -1, 0, 1, 1, 2.
 The numeric declaration does not change the basin heat classification.
 
+### Create transported processing v1
+
+`moddedmc_api::services::create_transport` registers exact processor states
+above a Create belt or depot (two blocks above the transport). Require the
+service during start, then declare each state during registration using one
+dispatcher per add-on. The callback receives the processor's exact saved NBT,
+transported stack NBT, state, incarnation, position, world identity, signed
+RPM after overload handling, and whether the stack is already held.
+
+On arrival return Pass or Hold; on subsequent held ticks return Pass, Hold,
+Replace (same item and count, complete replacement stack and processor NBT)
+or Convert (count consumed, complete outputs and processor NBT). Remaining
+items stay held; outputs leave the belt processor. Create validates outputs
+and checks the machine's exact snapshot before changing the in-memory
+transport; failed comparisons retain the input. Both modified participants
+are marked for saving, but this is not a crash-atomic transaction across
+block entities. Do not reenter Create or mutate the world during a proposal.
+Output count and bytes are bounded, and output stacks are split at their
+effective stack limit. No custom recipe or sequenced-assembly registry is
+provided by this interface.
+
 ### Create fluid tanks v1
 
 The typed `moddedmc_api::services::create_fluid_tanks` service integrates an

@@ -241,8 +241,10 @@ pub fn process_item(
             .press(&item.item)
             .map_or(ProcessingResult::Pass, |outputs| {
                 ProcessingResult::Convert {
+                    consumed: 1,
                     outputs,
                     lock_belt_outputs: true,
+                    hold_remainder: false,
                 }
             });
     }
