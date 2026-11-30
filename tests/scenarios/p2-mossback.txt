@@ -15,12 +15,14 @@ cmd fill 1013 105 1013 1037 110 1037 minecraft:air
 await 30 Successfully filled|No blocks were filled
 cmd saintsdragons spawn mossback 1025 105 1027
 await 30 saintsdragons:mossback: spawned
-cmd tag @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"saintsdragons:mossback"}}},sort=nearest,limit=1] add test_mossback
+cmd tag @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"saintsdragons:mossback"}}},x=1025.5,y=105,z=1025.5,distance=..5,sort=nearest,limit=1] add test_mossback
 await 5 Added tag
 cmd damage @e[tag=test_mossback,limit=1] 4 minecraft:fall
+wait 2
+reject \[bot\] sound: saintsdragons:mossback_(toxin|hurt)
+await 10 Target is invulnerable to the given damage type
 cmd data get entity @e[tag=test_mossback,limit=1] Health
-wait 0.5
-expect has the following entity data: 10(\.0)?f
+await 10 has the following entity data: 10(\.0)?f
 bot hotbar 0
 cmd item replace entity tester weapon.mainhand with minecraft:air
 await 10 Replaced a slot on tester
@@ -30,22 +32,37 @@ bot use-entity wolf 1025.5 105 1027.5 main
 wait 1
 cmd data get entity tester Inventory[{Slot:0b}].id
 await 5 tester has the following entity data: "saintsdragons:mossback"
+# A nearby stationary living target must receive the actual landing toxin.
+cmd summon minecraft:villager 1025.5 105 1026.5 {NoAI:1b,Tags:["mossback_toxin_probe"]}
+await 10 Summoned new Villager
 bot look 0 80
 bot use-item main
-await 10 \[bot\] sound: saintsdragons:mossback_landed
-await 5 \[bot\] sound: saintsdragons:mossback_toxin
-cmd data get entity @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"saintsdragons:mossback"}}},sort=nearest,limit=1] Health
+# Sound packets can arrive in either order; assert both in one log window.
+wait 5
+expect-all \[bot\] sound: saintsdragons:mossback_landed && \[bot\] sound: saintsdragons:mossback_toxin
+cmd data get entity @e[tag=mossback_toxin_probe,limit=1] active_effects
+await 5 Villager has the following entity data: (?=.*minecraft:poison)(?=.*minecraft:nausea)(?=.*minecraft:blindness)
+cmd data get entity @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"saintsdragons:mossback"}}},x=1025.5,y=105,z=1025.5,distance=..5,sort=nearest,limit=1] Health
 await 5 Wolf has the following entity data: 10(\.0)?f
-cmd damage @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"saintsdragons:mossback"}}},sort=nearest,limit=1] 1 minecraft:generic
-await 5 \[bot\] sound: saintsdragons:mossback_toxin
-await 5 \[bot\] sound: saintsdragons:mossback_hurt
-cmd kill @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"saintsdragons:mossback"}}}]
-await 5 \[bot\] sound: saintsdragons:mossback_die
+cmd tag @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"saintsdragons:mossback"}}},x=1025.5,y=105,z=1025.5,distance=..5,sort=nearest,limit=1] add thrown_mossback
+await 10 Added tag
+cmd tp @e[tag=thrown_mossback,limit=1] 1025.5 105 1027.5
+await 10 Teleported Wolf
+cmd summon minecraft:villager 1026.5 105 1027.5 {NoAI:1b,Tags:["mossback_hurt_probe"]}
+await 10 Summoned new Villager
+cmd damage @e[tag=thrown_mossback,limit=1] 1 minecraft:generic
+wait 3
+expect-all \[bot\] sound: saintsdragons:mossback_toxin && \[bot\] sound: saintsdragons:mossback_hurt && Applied 1 damage to Wolf
+cmd data get entity @e[tag=mossback_hurt_probe,limit=1] active_effects
+await 5 Villager has the following entity data: (?=.*minecraft:poison)(?=.*minecraft:nausea)(?=.*minecraft:blindness)
+cmd kill @e[tag=thrown_mossback,limit=1]
+wait 3
+expect-all \[bot\] sound: saintsdragons:mossback_die && Killed Wolf
 cmd item replace entity tester hotbar.0 with saintsdragons:mossback[minecraft:custom_data={BabyMossback:1b}]
 await 5 Replaced a slot on tester
 bot use-item main
-await 10 \[bot\] sound: saintsdragons:mossback_landed
-await 5 \[bot\] sound: saintsdragons:mossback_die
+wait 5
+expect-all \[bot\] sound: saintsdragons:mossback_landed && \[bot\] sound: saintsdragons:mossback_die
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

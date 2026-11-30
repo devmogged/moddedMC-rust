@@ -98,7 +98,7 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
         });
     }
     if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some(crate::mossback::KIND) {
-        return crate::mossback::hurt(world, mob, damage_type, amount);
+        return crate::mossback::hurt(damage_type);
     }
     if kind == Some("saintsdragons:raevyx") && crate::combat_raevyx::immune(mob, damage_type) {
         return false;
@@ -227,6 +227,7 @@ pub fn damage_accepted(
         return;
     };
     if kind == crate::mossback::KIND {
+        crate::mossback::damage_accepted(world, mob, damage_type, amount);
         return;
     }
     if kind == crate::ivy::KIND {

@@ -5,7 +5,9 @@ use fastnbt::Value;
 use moddedmc_api::{
     content::World,
     effects::SOUND_NEUTRAL,
-    entities::{ENTITY_LIVING, Entity, EntityChange, EntityView, SET_MOTION, SET_YAW},
+    entities::{
+        ENTITY_ALIVE, ENTITY_LIVING, Entity, EntityChange, EntityView, SET_MOTION, SET_YAW,
+    },
     interaction::{UseItem, UseMob, UseResult},
     mob_ai::goal_phase,
 };
@@ -157,22 +159,26 @@ fn toxin(world: World<'_>, mob: Entity<'_>) {
     );
 }
 
-pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -> bool {
-    if damage_type == "minecraft:fall" {
-        return false;
+pub fn hurt(damage_type: &str) -> bool {
+    damage_type != "minecraft:fall"
+}
+
+/// Mossback.hurt releases toxin only after the native hit succeeds.
+pub fn damage_accepted(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) {
+    if amount <= 0.0 {
+        return;
     }
-    if damage_type == "minecraft:generic_kill" && baby(mob) && state(mob).landed > 0 {
-        return true;
+    let mut s = state(mob);
+    // A thrown baby already released toxin before its synthetic lethal hit.
+    if damage_type == "minecraft:generic_kill" && s.baby() && s.landed > 0 {
+        return;
     }
-    if amount > 0.0 {
-        // shortcut: host hook is before hurt acceptance; need post-hurt callback for exact timing.
-        toxin(world, mob);
-        let mut s = state(mob);
+    toxin(world, mob);
+    if mob.flags() & ENTITY_ALIVE != 0 {
         s.panic = 100;
         save(mob, s);
         crate::audio::hurt(world, mob, KIND);
     }
-    true
 }
 
 /// Mossback.tick, including landing toxin and age attributes.

@@ -11,23 +11,22 @@ cmd tp tester 1025.5 120 1025.5
 cmd forceload add 1025 1025
 wait 3
 cmd fill 1009 119 1009 1041 119 1041 minecraft:stone
+await 30 Successfully filled|No blocks were filled
 cmd fill 1009 120 1009 1041 132 1041 minecraft:air
+await 30 Successfully filled|No blocks were filled
 cmd summon minecraft:enderman 1025.5 120 1028.5 {NoAI:1b}
 cmd saintsdragons spawn latcher 1025 120 1025
 cmd saintsdragons spawn winged 1028 120 1025
 cmd saintsdragons spawn whettled 1031 120 1025
 wait 3
 cmd data get entity @e[type=minecraft:enderman,limit=1] Health
-wait 0.5
-expect Enderman has the following entity data: 40f$
+await 10 Enderman has the following entity data: 40f$
 cmd data get entity @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:latcher"}}},limit=1] Health
-wait 0.5
-expect Spider has the following entity data: 12f$
+await 10 Spider has the following entity data: 12f$
 cmd damage @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:latcher"}}},limit=1] 1 minecraft:mob_attack by @e[type=minecraft:enderman,limit=1]
 wait 2
 cmd data get entity @e[type=minecraft:enderman,limit=1] Health
-wait 0.5
-expect Enderman has the following entity data: 40f$
+await 10 Enderman has the following entity data: 40f$
 cmd kill @e[type=minecraft:spider]
 cmd kill @e[type=minecraft:ravager]
 cmd kill @e[type=minecraft:enderman]
@@ -37,8 +36,7 @@ cmd summon minecraft:iron_golem 1025.5 120 1028.5 {NoAI:1b,Tags:["p2aw_latcher_t
 cmd saintsdragons spawn latcher 1025 120 1025
 wait 2
 cmd data get entity @e[type=minecraft:iron_golem,tag=p2aw_latcher_target,limit=1] Health
-wait 0.5
-expect Iron Golem has the following entity data: (?:[0-9]{1,2})(?:\.[0-9]+)?f$
+await 10 Iron Golem has the following entity data: (?:[0-9]{1,2})(?:\.[0-9]+)?f$
 cmd kill @e[type=minecraft:spider]
 cmd kill @e[type=minecraft:iron_golem]
 wait 2
@@ -47,8 +45,7 @@ cmd summon minecraft:iron_golem 1025.5 120 1028.5 {NoAI:1b,Tags:["p2aw_winged_ta
 cmd saintsdragons spawn winged 1025 120 1025
 wait 7
 cmd data get entity @e[type=minecraft:iron_golem,tag=p2aw_winged_target,limit=1] Health
-wait 0.5
-expect Iron Golem has the following entity data: (?:[0-9]{1,2})(?:\.[0-9]+)?f$
+await 10 Iron Golem has the following entity data: (?:[0-9]{1,2})(?:\.[0-9]+)?f$
 cmd kill @e[type=minecraft:ravager]
 cmd kill @e[type=minecraft:iron_golem]
 wait 2
@@ -57,8 +54,7 @@ cmd summon minecraft:iron_golem 1025.5 120 1031.5 {NoAI:1b,Tags:["p2aw_whettled_
 cmd saintsdragons spawn whettled 1025 120 1025
 wait 4
 cmd data get entity @e[type=minecraft:iron_golem,tag=p2aw_whettled_target,limit=1] Health
-wait 0.5
-expect Iron Golem has the following entity data: (?:[0-9]{1,2})(?:\.[0-9]+)?f$
+await 10 Iron Golem has the following entity data: (?:[0-9]{1,2})(?:\.[0-9]+)?f$
 cmd kill @e[type=minecraft:ravager]
 cmd kill @e[type=minecraft:iron_golem]
 wait 2
@@ -75,13 +71,11 @@ wait 1
 cmd saintsdragons spawn latcher 1025 120 1025
 wait 5
 cmd data get entity tester Health
-wait 0.5
-expect tester has the following entity data: 20(?:\.0)?f$
+await 10 tester has the following entity data: 20(?:\.0)?f$
 cmd damage @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:latcher"}}},limit=1] 1 minecraft:player_attack by tester
 wait 5
 cmd data get entity tester Health
-wait 0.5
-expect tester has the following entity data: (?:[0-9]|1[0-9])(?:\.[0-9]+)?f$
+await 10 tester has the following entity data: (?:[0-9]|1[0-9])(?:\.[0-9]+)?f$
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop
