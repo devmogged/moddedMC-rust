@@ -433,6 +433,132 @@ const MORE_BRICKS: [BlockSpec; 8] = [
     ),
 ];
 
+const fn shingle(
+    path: &'static str,
+    display_name: &'static str,
+    material: &'static str,
+    map_color: &'static str,
+) -> BlockSpec {
+    BlockSpec {
+        path,
+        display_name,
+        physical: material,
+        material_template: material,
+        sound_from: "minecraft:stone",
+        map_color,
+        hardness: 1.25,
+        blast_resistance: 4.2,
+        tool_required: true,
+        pillar: false,
+    }
+}
+
+// ShinglesModule copies each of the seventeen terracotta blocks, with Zeta slab/stair variants.
+const SHINGLES: [BlockSpec; 17] = [
+    shingle(
+        "shingles",
+        "Terracotta Shingles",
+        "minecraft:terracotta",
+        "color_orange",
+    ),
+    shingle(
+        "white_shingles",
+        "White Terracotta Shingles",
+        "minecraft:white_terracotta",
+        "terracotta_white",
+    ),
+    shingle(
+        "orange_shingles",
+        "Orange Terracotta Shingles",
+        "minecraft:orange_terracotta",
+        "terracotta_orange",
+    ),
+    shingle(
+        "magenta_shingles",
+        "Magenta Terracotta Shingles",
+        "minecraft:magenta_terracotta",
+        "terracotta_magenta",
+    ),
+    shingle(
+        "light_blue_shingles",
+        "Light Blue Terracotta Shingles",
+        "minecraft:light_blue_terracotta",
+        "terracotta_light_blue",
+    ),
+    shingle(
+        "yellow_shingles",
+        "Yellow Terracotta Shingles",
+        "minecraft:yellow_terracotta",
+        "terracotta_yellow",
+    ),
+    shingle(
+        "lime_shingles",
+        "Lime Terracotta Shingles",
+        "minecraft:lime_terracotta",
+        "terracotta_light_green",
+    ),
+    shingle(
+        "pink_shingles",
+        "Pink Terracotta Shingles",
+        "minecraft:pink_terracotta",
+        "terracotta_pink",
+    ),
+    shingle(
+        "gray_shingles",
+        "Gray Terracotta Shingles",
+        "minecraft:gray_terracotta",
+        "terracotta_gray",
+    ),
+    shingle(
+        "light_gray_shingles",
+        "Light Gray Terracotta Shingles",
+        "minecraft:light_gray_terracotta",
+        "terracotta_light_gray",
+    ),
+    shingle(
+        "cyan_shingles",
+        "Cyan Terracotta Shingles",
+        "minecraft:cyan_terracotta",
+        "terracotta_cyan",
+    ),
+    shingle(
+        "purple_shingles",
+        "Purple Terracotta Shingles",
+        "minecraft:purple_terracotta",
+        "terracotta_purple",
+    ),
+    shingle(
+        "blue_shingles",
+        "Blue Terracotta Shingles",
+        "minecraft:blue_terracotta",
+        "terracotta_blue",
+    ),
+    shingle(
+        "brown_shingles",
+        "Brown Terracotta Shingles",
+        "minecraft:brown_terracotta",
+        "terracotta_brown",
+    ),
+    shingle(
+        "green_shingles",
+        "Green Terracotta Shingles",
+        "minecraft:green_terracotta",
+        "terracotta_green",
+    ),
+    shingle(
+        "red_shingles",
+        "Red Terracotta Shingles",
+        "minecraft:red_terracotta",
+        "terracotta_red",
+    ),
+    shingle(
+        "black_shingles",
+        "Black Terracotta Shingles",
+        "minecraft:black_terracotta",
+        "terracotta_black",
+    ),
+];
+
 pub(crate) fn register(
     content: Content,
     physics: BlockPhysics,
@@ -505,6 +631,17 @@ pub(crate) fn register(
         if *wall {
             register_wall(content, physics, registry, &shape)?;
         }
+    }
+    for spec in &SHINGLES {
+        let double_model = format!("quark:block/{}", spec.path);
+        let shape = ShapeBase {
+            material: spec,
+            name: spec.display_name.trim_end_matches('s'),
+            double_model: &double_model,
+        };
+        register_solid(content, physics, registry, spec)?;
+        register_slab(content, physics, registry, &shape)?;
+        register_stairs(content, physics, registry, &shape)?;
     }
     Ok(())
 }
