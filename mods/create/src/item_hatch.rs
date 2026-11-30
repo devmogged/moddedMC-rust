@@ -4,10 +4,11 @@ use std::collections::{HashMap, HashSet};
 use fastnbt::Value;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    containers::NO_FACE,
+    containers::{Container, NO_FACE},
     content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State, World},
     effects::SOUND_BLOCKS,
     interaction::{BlockUseResult, UseBlock},
+    player_transactions::{self, SlotEdit},
     stacks::ItemDisplay,
 };
 use serde::{Deserialize, Serialize};
@@ -243,6 +244,72 @@ fn owned_filter(item: &Value) -> bool {
     item_id(item)
         .is_some_and(|id| matches!(id, crate::list_filter::ID | crate::attribute_filter::ID))
 }
+
+/// Release shift-use deposits only the 27 main inventory slots, never the
+/// hotbar or equipment. Debit the exact live stack before inserting into the
+/// container; return failed insertions after the scan, as in ItemHatchBlock.
+fn deposit_bulk(context: &UseBlock<'_>, target: &Container<'_>, filter: &Filter) -> Option<bool> {
+    let player = context.player?;
+    let transactions = player_transactions::require().ok()?;
+    let mut inserted = false;
+    let mut failed = Vec::new();
+    for slot in 9..36 {
+        let Some(before) = player.player_inventory_stack(slot) else {
+            continue;
+        };
+        let Ok(item) = fastnbt::from_bytes::<Value>(&before) else {
+            continue;
+        };
+        if !eligible(&item) || !filter.matches(&item) {
+            continue;
+        }
+        let Some(rest) = target
+            .insert_stacked(&before, true)
+            .and_then(|b| remainder_count(&item, &b))
+        else {
+            continue;
+        };
+        let accepted = count(&item) - rest;
+        if accepted <= 0 {
+            continue;
+        }
+        let transfer = with_count(&item, accepted);
+        let Ok(bytes) = fastnbt::to_bytes(&transfer) else {
+            continue;
+        };
+        let after = if rest == 0 {
+            Vec::new()
+        } else if let Ok(bytes) = fastnbt::to_bytes(&with_count(&item, rest)) {
+            bytes
+        } else {
+            continue;
+        };
+        if !transactions.compare(
+            context.world,
+            player,
+            &[SlotEdit {
+                slot,
+                expected: &before,
+                replacement: &after,
+            }],
+            None,
+        ) {
+            continue;
+        }
+        let remaining = match target.insert_stacked(&bytes, false) {
+            None => accepted,
+            Some(rest) => remainder_count(&transfer, &rest).unwrap_or(0),
+        };
+        inserted |= remaining < accepted;
+        if remaining > 0 {
+            failed.push((transfer, remaining));
+        }
+    }
+    for (item, amount) in failed {
+        return_stack(context, &item, amount);
+    }
+    Some(inserted)
+}
 pub(crate) fn use_block(
     context: &mut UseBlock<'_>,
     state: Hatch,
@@ -290,39 +357,41 @@ pub(crate) fn use_block(
         return BlockUseResult::Fail;
     };
     if context.sneaking {
-        // Release uses slots 9..35; never pretend that transferring the held stack
-        // implements the non-hotbar operation without a live inventory mutation API.
-        context.action_bar("Bulk deposit needs player inventory support");
-        return BlockUseResult::Fail;
-    }
-    let Some(item) = held.filter(|item| eligible(item) && data.filter.matches(item)) else {
-        return BlockUseResult::Success;
-    };
-    let Ok(bytes) = fastnbt::to_bytes(&item) else {
-        return BlockUseResult::Fail;
-    };
-    let Some(rest) = target
-        .insert_stacked(&bytes, true)
-        .and_then(|b| remainder_count(&item, &b))
-    else {
-        return BlockUseResult::Fail;
-    };
-    let accepted = count(&item) - rest;
-    if accepted <= 0 {
-        return BlockUseResult::Success;
-    }
-    let transfer = with_count(&item, accepted);
-    let Ok(bytes) = fastnbt::to_bytes(&transfer) else {
-        return BlockUseResult::Fail;
-    };
-    context.stack.shrink(accepted as u32);
-    let remaining = match target.insert_stacked(&bytes, false) {
-        None => accepted, // host returns false before changing inventory
-        Some(rest) => remainder_count(&transfer, &rest).unwrap_or(0),
-    };
-    return_stack(context, &transfer, remaining);
-    if accepted == remaining {
-        return BlockUseResult::Success;
+        match deposit_bulk(context, &target, &data.filter) {
+            Some(true) => {}
+            Some(false) => return BlockUseResult::Success,
+            None => return BlockUseResult::Fail,
+        }
+    } else {
+        let Some(item) = held.filter(|item| eligible(item) && data.filter.matches(item)) else {
+            return BlockUseResult::Success;
+        };
+        let Ok(bytes) = fastnbt::to_bytes(&item) else {
+            return BlockUseResult::Fail;
+        };
+        let Some(rest) = target
+            .insert_stacked(&bytes, true)
+            .and_then(|b| remainder_count(&item, &b))
+        else {
+            return BlockUseResult::Fail;
+        };
+        let accepted = count(&item) - rest;
+        if accepted <= 0 {
+            return BlockUseResult::Success;
+        }
+        let transfer = with_count(&item, accepted);
+        let Ok(bytes) = fastnbt::to_bytes(&transfer) else {
+            return BlockUseResult::Fail;
+        };
+        context.stack.shrink(accepted as u32);
+        let remaining = match target.insert_stacked(&bytes, false) {
+            None => accepted, // host returns false before changing inventory
+            Some(rest) => remainder_count(&transfer, &rest).unwrap_or(0),
+        };
+        return_stack(context, &transfer, remaining);
+        if accepted == remaining {
+            return BlockUseResult::Success;
+        }
     }
     if !state.open {
         data.close_at = world.game_time().unwrap_or(0).saturating_add(OPEN_TICKS);
@@ -340,7 +409,11 @@ pub(crate) fn use_block(
             1.0,
         );
     }
-    context.action_bar("Deposited item");
+    context.action_bar(if context.sneaking {
+        "Deposited inventory"
+    } else {
+        "Deposited item"
+    });
     BlockUseResult::Success
 }
 pub(crate) fn event(
