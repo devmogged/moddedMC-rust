@@ -114,6 +114,31 @@ pub fn is_machine(content: Content, state: u32) -> bool {
     kind(content, state).is_some()
 }
 
+/// Both released generation blocks inherit Create's default wrench rotation.
+pub fn wrench(content: Content, world: World<'_>, pos: Pos, face: u8) -> Option<bool> {
+    let snapshot = world.entity_snapshot(pos)?;
+    let selector = match kind(content, snapshot.state)? {
+        Kind::Coil(axis) => format!(
+            "{COIL}[axis={}]",
+            AXES[usize::from(crate::thermal_model::wrench_axis(axis, face)?)]
+        ),
+        Kind::Brush(facing) => format!(
+            "{BRUSH}[facing={}]",
+            FACES[usize::from(crate::thermal_model::wrench_facing(facing, face)?)]
+        ),
+    };
+    let state = content.state(&selector)?;
+    if world.can_survive(pos, state) != Some(true) {
+        return None;
+    }
+    if state == snapshot.state {
+        return Some(false);
+    }
+    world
+        .compare_replace_entity(pos, &snapshot, state, Some(&snapshot.nbt))
+        .then_some(true)
+}
+
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = KINETICS.set(create_kinetics::require()?);
     let _ = TAGS.set(tags::require()?);
