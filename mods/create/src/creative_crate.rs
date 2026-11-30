@@ -136,10 +136,8 @@ pub(crate) fn extract_batch(
     supply(&tag, 0, amount, max, None).filter(|item| accepts.is_none_or(|test| test(item)))
 }
 
-// The host currently permits only one output registration per mod. Keep this
-// adapter ready for the shared multiple-output extension; native Create
-// transfers use extract_batch directly and do not re-enter host callbacks.
-#[allow(dead_code)]
+// Host automation probes and takes from the same bottomless sample. Native
+// Create transfers use extract_batch directly and do not re-enter host callbacks.
 pub(crate) fn extract(take: Take<'_>) -> Option<Vec<u8>> {
     if !is_at(take.world, take.position) {
         return None;

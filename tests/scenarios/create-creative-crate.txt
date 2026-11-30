@@ -37,6 +37,13 @@ expect block data: 5$
 cmd data get block 3000 100 3004 Items[{Slot:1b}].components."minecraft:damage"
 wait 0.5
 expect block data: 5$
+# Replace the chute with a vanilla hopper: both extract through their own paths.
+cmd setblock 3000 101 3004 minecraft:hopper[facing=down]
+cmd setblock 3000 100 3004 minecraft:air
+cmd setblock 3000 100 3004 minecraft:barrel
+await-cmd 8 following block data: 5$ && data get block 3000 100 3004 Items[{Slot:0b}].components."minecraft:damage"
+await-cmd 8 following block data: 5$ && data get block 3000 100 3004 Items[{Slot:1b}].components."minecraft:damage"
+await-cmd 5 following block data: 5$ && data get block 3000 102 3004 Filter.components."minecraft:damage"
 stop
 start
 botstart tester
@@ -63,6 +70,12 @@ wait 1
 cmd data get block 3000 102 3004 Filter
 wait 0.5
 expect Found no elements matching Filter
+cmd setblock 3000 101 3004 minecraft:air
+cmd setblock 3000 101 3004 minecraft:hopper[facing=down]
+cmd setblock 3000 100 3004 minecraft:air
+cmd setblock 3000 100 3004 minecraft:barrel
+wait 4
+await-cmd 5 following block data: \[\] && data get block 3000 100 3004 Items
 reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
 bot quit
 stop

@@ -432,6 +432,7 @@ impl Mod for Create {
             .register_outputs(
                 registry,
                 std::iter::once((item_vault::ID, item_vault::HOST_OUTPUT_SLOTS))
+                    .chain([(creative_crate::ID, 2)])
                     .chain(logistics_port::blocks().map(|block| (block, 18)))
                     .chain(toolbox::blocks().map(|block| (block, toolbox::SLOTS as u32))),
                 extract_item,
@@ -2619,6 +2620,8 @@ fn extract_item(take: item_input::Take<'_>) -> Option<Vec<u8>> {
     }
     if states().is_some_and(|states| states.vaults.contains_key(&take.state)) {
         item_vault::extract(take)
+    } else if states().is_some_and(|states| creative_crate::is_crate(states, take.state)) {
+        creative_crate::extract(take)
     } else {
         logistics_port::extract_item(take)
     }
