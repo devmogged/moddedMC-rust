@@ -373,7 +373,9 @@ fn source_id(world: World<'_>, states: &StateIds, pos: Pos) -> Option<&'static s
     if states.nixies.contains_key(&id) {
         return Some("create:nixie_tube");
     }
-    if crate::depot::is_depot(states, id) {
+    if crate::depot::is_depot(states, id)
+        || matches!(states.kind(id), Some(crate::kinetics::Kind::Belt(_)))
+    {
         return Some("create:item_names");
     }
     let content = *CONTENT.get()?;
@@ -413,26 +415,56 @@ struct DepotHeld {
     held_item: Option<crate::belt_inventory::TransportedItemStack>,
 }
 
-fn depot_names(world: World<'_>, states: &StateIds, mut pos: Pos, direction: u8) -> Option<String> {
+fn centered_belt_item(kinetics: &crate::kinetics::Kinetics, pos: Pos) -> Option<&Value> {
+    let segment = kinetics.get(pos)?;
+    let controller = kinetics.get(segment.controller?)?;
+    centered_name_item(&controller.inventory.as_ref()?.items, segment.belt_index)
+}
+
+fn centered_name_item(
+    items: &[crate::belt_inventory::TransportedItemStack],
+    index: i32,
+) -> Option<&Value> {
+    let center = index as f32 + 0.5;
+    items
+        .iter()
+        .rev()
+        .find(|stack| !stack.is_empty() && (stack.pos - center).abs() < 0.25)
+        .map(|stack| &stack.item)
+}
+
+fn transported_names(
+    world: World<'_>,
+    states: &StateIds,
+    kinetics: &crate::kinetics::Kinetics,
+    mut pos: Pos,
+    direction: u8,
+) -> Option<String> {
     let content = *CONTENT.get()?;
     let mut names = vec![serde_json::Value::String(String::new())];
     for _ in 0..32 {
-        if !crate::depot::is_depot(states, read(world, pos)) {
+        let state = read(world, pos);
+        let depot;
+        let item = if crate::depot::is_depot(states, state) {
+            depot = world
+                .entity(pos)
+                .and_then(|bytes| fastnbt::from_bytes::<DepotHeld>(&bytes).ok())
+                .and_then(|data| data.held_item)
+                .filter(|stack| !stack.is_empty() && 0.5 - stack.pos <= 0.25);
+            depot.as_ref().map(|stack| &stack.item)
+        } else if matches!(states.kind(state), Some(crate::kinetics::Kind::Belt(_))) {
+            centered_belt_item(kinetics, pos)
+        } else {
             break;
-        }
-        if let Some(stack) = world
-            .entity(pos)
-            .and_then(|bytes| fastnbt::from_bytes::<DepotHeld>(&bytes).ok())
-            .and_then(|data| data.held_item)
-            .filter(|stack| !stack.is_empty() && 0.5 - stack.pos <= 0.25)
-        {
-            let id = crate::processing_recipes::item_id(&stack.item)?;
+        };
+        if let Some(item) = item {
+            let id = crate::processing_recipes::item_id(item)?;
             let block_item = content
                 .state(id)
                 .and_then(|state| content.block_item(state))
                 .as_deref()
                 == Some(id);
-            if let Some(name) = depot_item_name(&stack.item, block_item) {
+            if let Some(name) = depot_item_name(item, block_item) {
                 names.push(name);
             }
         }
@@ -444,6 +476,7 @@ fn depot_names(world: World<'_>, states: &StateIds, mut pos: Pos, direction: u8)
 fn source_text(
     world: World<'_>,
     states: &StateIds,
+    kinetics: &crate::kinetics::Kinetics,
     pos: Pos,
     direction: u8,
     source: &str,
@@ -474,7 +507,7 @@ fn source_text(
             )
         }
         "create:nixie_tube" => crate::nixie_tube::source_text(world, pos),
-        "create:item_names" => depot_names(world, states, pos, direction),
+        "create:item_names" => transported_names(world, states, kinetics, pos, direction),
         _ => None,
     }
 }
@@ -651,7 +684,13 @@ impl Active {
             self.dirty.insert(event.position);
         }
     }
-    pub(crate) fn tick(&mut self, world: World<'_>, states: &StateIds, time: u64) {
+    pub(crate) fn tick(
+        &mut self,
+        world: World<'_>,
+        states: &StateIds,
+        kinetics: &crate::kinetics::Kinetics,
+        time: u64,
+    ) {
         let content = match CONTENT.get() {
             Some(c) => *c,
             None => return,
@@ -704,7 +743,8 @@ impl Active {
             {
                 continue;
             }
-            let Some(text) = source_text(world, states, source_pos, link.facing ^ 1, id) else {
+            let Some(text) = source_text(world, states, kinetics, source_pos, link.facing ^ 1, id)
+            else {
                 let mut fields = fields;
                 fields.remove("Source");
                 if let Ok(bytes) = fastnbt::to_bytes(&fields) {
@@ -725,6 +765,26 @@ impl Active {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn belt_name_uses_last_item_strictly_within_quarter_block() {
+        use crate::belt_inventory::TransportedItemStack;
+        let stack = |id: &str, pos: f32, count: i32| {
+            let mut stack = TransportedItemStack::new(fastnbt::nbt!({"id":id,"count":count}));
+            stack.pos = pos;
+            stack
+        };
+        let items = [
+            stack("minecraft:iron_ingot", 2.25, 1),
+            stack("minecraft:gold_ingot", 2.251, 1),
+            stack("minecraft:diamond", 2.749, 1),
+            stack("minecraft:coal", 2.75, 1),
+            stack("minecraft:emerald", 2.5, 0),
+        ];
+        assert_eq!(centered_name_item(&items, 2), Some(&items[2].item));
+        assert_eq!(centered_name_item(&items[..1], 2), None);
+        assert_eq!(centered_name_item(&items[3..], 2), None);
+        assert_eq!(centered_name_item(&items, 1), None);
+    }
     #[test]
     fn depot_item_names_keep_custom_and_default_components() {
         let named = fastnbt::nbt!({"id":"minecraft:iron_ingot", "count":1i32, "components":{"minecraft:custom_name":"{\"text\":\"First\",\"color\":\"gold\"}"}});

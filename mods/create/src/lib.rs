@@ -2494,7 +2494,9 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         kinetics.creative_crates.tick(world, states, time);
         kinetics.nixies.tick(world, states);
         display_board::tick(world, states, kinetics, time);
-        kinetics.display_links.tick(world, states, time);
+        let mut display_links = std::mem::take(&mut kinetics.display_links);
+        display_links.tick(world, states, kinetics, time);
+        kinetics.display_links = display_links;
         kinetics.clipboards.tick(world, states);
         kinetics.sliding_doors.tick(world, time);
         funnel::pull_from_depots(world, kinetics);
