@@ -6,7 +6,7 @@
 //! Rendering and bespoke Java GUIs need separate client capabilities.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{
         Mutex, OnceLock,
         atomic::{AtomicU64, Ordering},
@@ -429,7 +429,7 @@ fn set_age(bytes: &mut Vec<u8>, next: i32) -> bool {
     true
 }
 
-fn advance_age(bytes: &mut Vec<u8>, amount: i32) -> bool {
+pub(crate) fn advance_age(bytes: &mut Vec<u8>, amount: i32) -> bool {
     let Some(previous) = age(bytes) else {
         return false;
     };
@@ -851,8 +851,11 @@ impl Machine {
                 *entry = (!bytes.is_empty()).then_some(bytes);
             }
         }
+        let mut identities = HashSet::new();
         for stored in machine.villagers.iter().flatten() {
-            capsule::validate_mob(stored).ok()?;
+            if !identities.insert(capsule::validate_mob(stored).ok()?) {
+                return None;
+            }
         }
         for stored in machine.input.iter().chain(machine.output.iter()).flatten() {
             let (_, id, count) = stack_info(stored)?;
@@ -860,13 +863,11 @@ impl Machine {
                 if count != 1 {
                     return None;
                 }
-                capsule::decode_item(stored).ok()?;
+                let villager = capsule::decode_item(stored).ok()?;
+                if !identities.insert(capsule::validate_mob(&villager).ok()?) {
+                    return None;
+                }
             }
-        }
-        if let (Some(a), Some(b)) = (&machine.villagers[0], &machine.villagers[1])
-            && capsule::validate_mob(a).ok()? == capsule::validate_mob(b).ok()?
-        {
-            return None;
         }
         machine.seed = match fields.get("Seed") {
             None => None,
@@ -1151,7 +1152,13 @@ impl Machine {
 
     /// Advance one loaded interval in a cloned state; output and consumed inputs
     /// commit in the same NBT replacement. An operation that cannot fit waits.
-    fn tick(&mut self, pos: Pos, now: i64, biome: Option<&str>) -> bool {
+    fn tick(
+        &mut self,
+        pos: Pos,
+        now: i64,
+        biome: Option<&str>,
+        owner_online: impl FnOnce([u8; 16]) -> bool,
+    ) -> bool {
         if now < 0 || self.kind == Kind::InventoryViewer {
             return false;
         }
@@ -1189,7 +1196,7 @@ impl Machine {
         match self.kind {
             Kind::Breeder => changed |= self.breed(pos, now, biome),
             Kind::Incubator => changed |= self.incubate(elapsed as i32),
-            Kind::Converter => self.convert(elapsed),
+            Kind::Converter => self.convert(elapsed, owner_online),
             Kind::Farmer => self.farm(pos, now),
             Kind::IronFarm => self.iron(pos, now, elapsed),
             Kind::Trader => self.restock(now),
@@ -1285,7 +1292,7 @@ impl Machine {
         changed
     }
 
-    fn convert(&mut self, elapsed: i64) {
+    fn convert(&mut self, elapsed: i64, owner_online: impl FnOnce([u8; 16]) -> bool) {
         if self.villagers[0].is_none() {
             let Some((index, villager)) =
                 self.input.iter().enumerate().find_map(|(index, input)| {
@@ -1315,10 +1322,10 @@ impl Machine {
         let Some(villager) = self.villagers[0].as_deref() else {
             return;
         };
-        // The original converter awards a curing discount to its owner.
-        // A structure-placed block without a player owner must wait rather
-        // than silently producing a cured villager without that reputation.
-        let Some(owner) = self.owner else {
+        // The original converter finalizes only while the recorded owner is
+        // online (in any dimension). Keep the resident and finished timer
+        // intact while waiting; the ingredients were already consumed.
+        let Some(owner) = self.owner.filter(|owner| owner_online(*owner)) else {
             return;
         };
         let Some(updated) = add_cure_reputation(villager, owner) else {
@@ -1640,8 +1647,14 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         } else {
             None
         };
-        if machine.tick(pos, now, biome.as_deref())
-            && let Some(saved) = machine.write(pos)
+        if machine.tick(pos, now, biome.as_deref(), |owner| {
+            RUNTIME.get().is_some_and(|runtime| {
+                runtime
+                    .entities
+                    .with_entity_uuid(world, owner, |_, entity| entity.as_player().is_some())
+                    == Some(true)
+            })
+        }) && let Some(saved) = machine.write(pos)
         {
             let _ = world.compare_entity(pos, &snapshot, &saved);
         }
@@ -2054,7 +2067,7 @@ mod tests {
         for kind in Kind::all() {
             let mut empty = Machine::empty(kind);
             let before = empty.write(POS).unwrap();
-            assert!(!empty.tick(POS, 1200, None));
+            assert!(!empty.tick(POS, 1200, None, |_| false));
             assert_same_nbt(&before, &empty.write(POS).unwrap());
         }
         for kind in [Kind::Breeder, Kind::InventoryViewer] {
@@ -2063,7 +2076,7 @@ mod tests {
             villager.insert("Age".into(), Value::Int(0));
             adult.villagers[0] = Some(fastnbt::to_bytes(&villager).unwrap());
             let before = adult.write(POS).unwrap();
-            assert!(!adult.tick(POS, 6000, None));
+            assert!(!adult.tick(POS, 6000, None, |_| false));
             assert_same_nbt(&before, &adult.write(POS).unwrap());
         }
     }
@@ -2076,25 +2089,25 @@ mod tests {
         iron.villagers[0] = Some(fastnbt::to_bytes(&villager).unwrap());
         iron.output = std::array::from_fn(|_| make_stack("minecraft:stone", 64));
         iron.progress = IRON_TIME - 20;
-        assert!(iron.tick(POS, IRON_TIME, None));
+        assert!(iron.tick(POS, IRON_TIME, None, |_| false));
         assert_eq!(iron.progress, IRON_TIME);
         let before = iron.write(POS).unwrap();
-        assert!(!iron.tick(POS, IRON_TIME + 20, None));
+        assert!(!iron.tick(POS, IRON_TIME + 20, None, |_| false));
         assert_same_nbt(&before, &iron.write(POS).unwrap());
         iron.output[0] = None;
         iron.output[1] = None;
-        assert!(iron.tick(POS, IRON_TIME + 40, None));
+        assert!(iron.tick(POS, IRON_TIME + 40, None, |_| false));
         assert_eq!(iron.progress, 0);
         let mut incubator = Machine::empty(Kind::Incubator);
         let mut baby: Compound = fastnbt::from_bytes(&capsule::tests::sample()).unwrap();
         baby.insert("Age".into(), Value::Int(-40));
         let item = capsule::encode_item(&fastnbt::to_bytes(&baby).unwrap()).unwrap();
         assert_eq!(incubator.receive(&item, 1), 1);
-        assert!(incubator.tick(POS, 100, None));
+        assert!(incubator.tick(POS, 100, None, |_| false));
         assert_eq!(age(incubator.villagers[0].as_deref().unwrap()), Some(0));
-        assert!(incubator.tick(POS, 120, None));
+        assert!(incubator.tick(POS, 120, None, |_| false));
         assert_eq!(age(incubator.villagers[0].as_deref().unwrap()), Some(20));
-        assert!(incubator.tick(POS, 140, None));
+        assert!(incubator.tick(POS, 140, None, |_| false));
         assert!(incubator.villagers[0].is_none());
         assert_eq!(
             stack_id(incubator.output[0].as_deref().unwrap()).as_deref(),
@@ -2327,7 +2340,7 @@ mod tests {
         assert_eq!(machine.receive(&potion, 1), 1);
         let villager = capsule::encode_item(&capsule::tests::sample()).unwrap();
         assert_eq!(machine.receive(&villager, 1), 1);
-        machine.convert(20);
+        machine.convert(20, |_| false);
         assert_eq!(
             machine
                 .input
@@ -2337,7 +2350,15 @@ mod tests {
                 .count(),
             1
         );
-        machine.convert(CONVERSION_TIME);
+        machine.convert(CONVERSION_TIME, |_| false);
+        assert_eq!(machine.progress, CONVERSION_TIME);
+        assert!(machine.villagers[0].is_some());
+        assert!(machine.output.iter().all(Option::is_none));
+        // A restart while the recorded owner is offline must not consume
+        // ingredients twice or discard the pending cure.
+        let mut machine = Machine::read(Kind::Converter, &machine.write(POS).unwrap()).unwrap();
+        assert_eq!(machine.owner, Some(owner));
+        machine.convert(20, |candidate| candidate == owner);
         assert!(machine.villagers[0].is_none());
         let cured = capsule::decode_item(machine.output[0].as_deref().unwrap()).unwrap();
         let data: Compound = fastnbt::from_bytes(&cured).unwrap();
@@ -2369,11 +2390,11 @@ mod tests {
         let now = (1..1000)
             .find(|now| random_seed(POS, *now).is_multiple_of(10))
             .unwrap();
-        assert!(farmer.tick(POS, now, None));
+        assert!(farmer.tick(POS, now, None, |_| false));
         assert_eq!(farmer.crop_age, 1);
         farmer.crop_age = 7;
         farmer.last_tick = 0;
-        assert!(!farmer.tick(POS, now, None));
+        assert!(!farmer.tick(POS, now, None, |_| false));
         assert!(farmer.output.iter().all(Option::is_none));
     }
 
@@ -2497,6 +2518,14 @@ mod tests {
         let different = capsule::encode_item(&fastnbt::to_bytes(&different).unwrap()).unwrap();
         assert_eq!(incubator.receive(&different, 1), 1);
         assert_eq!(incubator.input.iter().flatten().count(), 2);
+
+        // A malformed persisted record must not reopen two copies of one
+        // UUID via the resident, input, or output paths after a restart.
+        incubator.output[0] = Some(original.clone());
+        assert!(Machine::read(Kind::Incubator, &incubator.write(POS).unwrap()).is_none());
+        incubator.output[0] = None;
+        incubator.villagers[0] = Some(capsule::tests::sample());
+        assert!(Machine::read(Kind::Incubator, &incubator.write(POS).unwrap()).is_none());
     }
 
     #[test]

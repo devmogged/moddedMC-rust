@@ -33,9 +33,28 @@ bot use 1026 101 1025
 wait 2
 cmd data get block 1026 101 1025 EasyVillagersUtility.Villagers
 await 3 following block data:
+# The Java converter waits for its recorded owner to be online at completion.
+bot quit
+await 5 alice left the game
+botstart bob
+wait 3
+cmd gamemode survival bob
+cmd tp bob 1023.5 101 1024.5
+wait 1
 cmd data merge block 1026 101 1025 {EasyVillagersUtility:{Progress:6160L}}
 await 3 Modified block data
 wait 3
+cmd data get block 1026 101 1025 EasyVillagersUtility.Progress
+await 3 following block data: 6180
+bot use 1026 101 1025
+wait 1
+cmd clear bob easy_villagers:villager 0
+await 3 No items were found
+bot quit
+botstart alice
+wait 3
+cmd tp alice 1023.5 101 1024.5
+wait 2
 cmd item replace entity alice hotbar.0 with minecraft:air
 bot use 1026 101 1025
 wait 1

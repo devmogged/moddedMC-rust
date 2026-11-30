@@ -31,7 +31,7 @@ Exact block-entity snapshot comparisons reject concurrent stale updates.
 | Trader | Install a villager and optional workstation in either order; a novice adopts the jobsite profession but experienced villagers keep their career. Deposit trade costs, cycle offer with clock, click empty-handed once to perform a **manual** trade at the full displayed price (including universal gossip discount), then again to collect output. Each successful manual trade adds vanilla trading gossip for the interacting player and advances career level at vanilla XP thresholds. The station chooses a new 1,200–3,600-tick restock interval and advances offer demand before resetting uses. A stock-client click workflow replaces the source's custom screen. |
 | Breeder | Install two different adult villagers, insert 24 nutrition points worth of bread, carrot, potato or beetroot, and receive a new baby capsule at roughly 1,200 loaded ticks. The newborn inherits the station biome's villager type when the optional worldgen lookup is available. |
 | Incubator | Insert a baby villager capsule. Baby age advances twice as fast; once age exceeds 20 adult ticks, the adult capsule moves to an available output slot. |
-| Converter | Insert villager capsule, one golden apple and a weakness potion; cure through 6,180 loaded ticks, adding major-positive gossip for the recorded placer/first user before returning the capsule. |
+| Converter | Insert villager capsule, one golden apple and a weakness potion; cure through 6,180 loaded ticks, then wait for the recorded placer/first user to be online before awarding the cure gossip and returning the capsule. |
 | Farmer | Install a seed to grow the internal crop, even without a villager. Harvests require an adult farmer; an unemployed villager can adopt the profession. |
 | Iron Farm | Install a villager; every 4,800 loaded ticks an internal golem cycle inserts 3–5 iron ingots and 0–2 poppies if output has space. |
 | Inventory Viewer | Install a villager to inspect its eight native inventory and four equipment slots through an 18-slot, read-only stock chest menu. Held items deposit into its own persistent villager inventory (armor equips in a matching empty slot), a clock cycles the 12 indexed slots, and holding a hopper item while right-clicking retrieves the selected item except armor with Curse of Binding. Sneak-empty-hand retrieves the original villager capsule, preserving any remaining items. |
@@ -58,8 +58,8 @@ relationship APIs; the host also rejects these for vanilla villagers.
 The empty-hand restriction, preserved original UUID, single block state per
 station (eight total), and waiting on full output slots are deliberate safety
 and stock-client compatibility deviations from the Java mod. Held-item
-pickup, dispenser release, exact GUI/rendering and the converter's online
-owner prerequisite are not yet reproduced. UUID lookup covers loaded entities,
+pickup, dispenser release and exact GUI/rendering are not yet reproduced.
+UUID lookup covers loaded entities,
 not an offline world-wide persistent UUID ledger. Captured-villager inventory
 transfers and entity removal span separate
 persistence systems, so forced process termination between them still

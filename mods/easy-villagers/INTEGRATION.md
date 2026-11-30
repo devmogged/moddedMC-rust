@@ -44,7 +44,12 @@ Target is Easy Villagers **1.1.49+26.3** with unmodified Java 26.3 clients.
 - `utility.rs` rejects a second capsule with a UUID already resident or queued
   in either item bank of the same station; newborn UUIDs are checked against
   all resident/queued villager identities before the food/output transaction.
-  Persisted stack counts are validated against `minecraft:max_stack_size`.
+  Persisted stack counts are validated against `minecraft:max_stack_size`,
+  and a saved duplicate UUID anywhere in those three storage locations is
+  rejected on reload.
+- The converter waits at its completed timer until the recorded owner is
+  online in any dimension, preserving its consumed ingredients and resident
+  snapshot while offline. Auto Traders age baby residents even when idle.
 - `trading.rs` rejects villager capsules as merchant inputs or results and
   rejects malformed/non-stackable-overflow output items before any trade
   mutates the staged inventory or villager NBT.

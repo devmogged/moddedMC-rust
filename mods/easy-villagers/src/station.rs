@@ -234,6 +234,22 @@ impl Station {
             .is_some_and(|profession| self.machine.profession().as_deref() == Some(profession))
     }
 
+    /// The source's common trader tick advances babies even when there are no
+    /// ingredients. Keep age, restock and automatic trade in the same CAS.
+    fn tick(&mut self, now: i64, pos: Pos, max_count: impl Fn(&[u8]) -> Option<u32>) -> bool {
+        if now < 0 || self.machine.villager.is_empty() {
+            return false;
+        }
+        let mut changed = crate::utility::advance_age(&mut self.machine.villager, INTERVAL as i32);
+        if self.can_restock() && now >= self.next_restock {
+            let _ = self.machine.restock();
+            self.next_restock = next_restock(now, pos);
+            changed = true;
+        }
+        changed |= self.machine.trade_once_with_limits(max_count).is_ok();
+        changed
+    }
+
     fn place_villager(&mut self, item: &[u8]) -> bool {
         if !self.machine.place_villager(item) {
             return false;
@@ -523,25 +539,12 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             continue;
         };
         let now = world.game_time().unwrap_or(-1);
-        let mut changed = false;
-        if now >= 0 && station.can_restock() && now >= station.next_restock {
-            let _ = station.machine.restock();
-            station.next_restock = next_restock(now, pos);
-            changed = true;
-        }
-        if station
-            .machine
-            .trade_once_with_limits(|saved| {
-                runtime
-                    .stacks
-                    .and_then(|stacks| stacks.info(saved))
-                    .map(|info| info.max_count)
-            })
-            .is_ok()
-        {
-            changed = true;
-        }
-        if !changed {
+        if !station.tick(now, pos, |saved| {
+            runtime
+                .stacks
+                .and_then(|stacks| stacks.info(saved))
+                .map(|info| info.max_count)
+        }) {
             continue;
         }
         if let Some(bytes) = station.write(pos) {
@@ -752,5 +755,21 @@ mod tests {
             .unwrap(),
         );
         assert!(station.write(Pos { x: 8, y: 64, z: -3 }).is_none());
+    }
+
+    #[test]
+    fn automatic_trader_ages_resident_even_without_inputs_and_persists_growth() {
+        let pos = Pos { x: 8, y: 64, z: -3 };
+        let mut station = Station::read(&empty()).unwrap();
+        station.machine.villager = crate::capsule::tests::sample();
+        assert!(station.tick(20, pos, |_| Some(64)));
+        let saved = station.write(pos).unwrap();
+        let mut station = Station::read(&saved).unwrap();
+        let fields: Compound = fastnbt::from_bytes(&station.machine.villager).unwrap();
+        assert_eq!(fields.get("Age"), Some(&Value::Int(-2380)));
+        assert!(station.tick(40, pos, |_| Some(64)));
+        let fields: Compound = fastnbt::from_bytes(&station.machine.villager).unwrap();
+        assert_eq!(fields.get("Age"), Some(&Value::Int(-2360)));
+        assert!(station.machine.output.iter().all(Option::is_none));
     }
 }

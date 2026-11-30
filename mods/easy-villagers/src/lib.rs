@@ -20,7 +20,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     content::{self, Content, WorldExtension},
-    entities::{self, ENTITY_ALIVE, EntitiesExtension},
+    entities::{self, ENTITY_ALIVE, Entities, EntitiesExtension},
     interaction::{self, Interaction, InteractionExtension, UseMob, UseOnBlock, UseResult},
     inventory_menu::{self, Menus},
     item_input::{self, ItemInput},
@@ -41,6 +41,7 @@ struct Runtime {
     input: ItemInput,
     stacks: Option<ItemStacks>,
     mobs: Option<Mobs>,
+    entities: Entities,
     menus: Menus,
     worldgen: Option<WorldgenLookup>,
 }
@@ -95,6 +96,7 @@ impl Mod for EasyVillagers {
         entities.require_extension(EntitiesExtension::Carriers)?;
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::Player)?;
+        entities.require_extension(EntitiesExtension::GlobalLookup)?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
         let runtime = Runtime {
@@ -105,6 +107,7 @@ impl Mod for EasyVillagers {
             input: item_input::require()?,
             stacks: Some(stacks::require()?),
             mobs: Some(mobs),
+            entities,
             menus: inventory_menu::require()?,
             worldgen: worldgen_lookup::require().ok(),
         };
