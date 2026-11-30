@@ -1,0 +1,88 @@
+# Released magnet assist: first replaceable ring position, then positive/negative coil search.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+botstart tester
+wait 3
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 2600.5 103 2602.5
+await-cmd 30 Test passed && execute if loaded 2594 98 2594 if loaded 2606 107 2607
+cmd fill 2594 97 2594 2606 97 2607 minecraft:stone
+cmd fill 2594 98 2594 2606 107 2607 minecraft:air
+cmd setblock 2600 100 2600 create_new_age:generator_coil[axis=x]
+cmd setblock 2601 100 2600 create_new_age:generator_coil[axis=x]
+cmd setblock 2599 100 2600 create_new_age:generator_coil[axis=x]
+cmd setblock 2600 102 2601 minecraft:stone
+cmd setblock 2600 101 2600 minecraft:grass_block
+cmd setblock 2600 102 2600 minecraft:short_grass
+cmd gamemode survival tester
+cmd tp tester 2600.5 98 2602.5
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_new_age:redstone_magnet 4
+wait 0.5
+bot hotbar 0
+bot use 2600 100 2600 south
+wait 0.5
+cmd execute if block 2600 102 2601 minecraft:stone if block 2600 102 2600 create_new_age:redstone_magnet if block 2600 100 2601 minecraft:air
+wait 0.5
+expect Test passed
+cmd clear tester create_new_age:redstone_magnet 0
+wait 0.5
+expect Found 3 matching item
+bot use 2600 100 2600 south
+wait 0.5
+cmd execute if block 2600 102 2599 create_new_age:redstone_magnet
+wait 0.5
+expect Test passed
+# Finish filling the clicked coil's ring with nonreplaceable stone.
+cmd setblock 2600 101 2598 minecraft:stone
+cmd setblock 2600 100 2598 minecraft:stone
+cmd setblock 2600 99 2598 minecraft:stone
+cmd setblock 2600 98 2599 minecraft:stone
+cmd setblock 2600 98 2600 minecraft:stone
+cmd setblock 2600 98 2601 minecraft:stone
+cmd setblock 2600 99 2602 minecraft:stone
+cmd setblock 2600 100 2602 minecraft:stone
+cmd setblock 2600 101 2602 minecraft:stone
+bot use 2600 100 2600 south
+wait 0.5
+cmd execute if block 2601 102 2601 create_new_age:redstone_magnet if block 2599 102 2601 minecraft:air
+wait 0.5
+expect Test passed
+cmd clear tester create_new_age:redstone_magnet 0
+wait 0.5
+expect Found 1 matching item
+# Sneak bypasses helper and places on the actual clicked face.
+bot input sneak
+wait 0.5
+bot use 2600 100 2600 south
+wait 0.5
+bot input none
+cmd execute if block 2600 100 2601 create_new_age:redstone_magnet if block 2601 102 2600 minecraft:air
+wait 0.5
+expect Test passed
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd execute if block 2600 102 2600 create_new_age:redstone_magnet if block 2600 102 2599 create_new_age:redstone_magnet if block 2601 102 2601 create_new_age:redstone_magnet if block 2600 100 2601 create_new_age:redstone_magnet
+wait 0.5
+expect Test passed
+# Tag includes a vanilla magnet; creative placement does not spend the held item.
+cmd gamemode creative tester
+cmd item replace entity tester hotbar.0 with minecraft:respawn_anchor 1
+wait 0.5
+bot hotbar 0
+bot use 2600 100 2600 up
+wait 0.5
+cmd execute if block 2601 102 2600 minecraft:respawn_anchor[charges=0]
+wait 0.5
+expect Test passed
+cmd clear tester minecraft:respawn_anchor 0
+wait 0.5
+expect Found 1 matching item
+reject (?i)panicked|trapped|failed to register
+bot quit
+stop

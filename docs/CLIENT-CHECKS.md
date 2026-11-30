@@ -350,6 +350,8 @@ The combined server now starts after #192, and automated gameplay/restart scenar
 
 - Kinetic wrench controls: headless rotation and restart passed for coil, brush and basic energiser (including 1234 FE retention and side-click no-op); survival pickup passed for those and basic motor/extension. Check remaining tiers, powered shaft reattachment, original wrench sounds, and creative pickup in a real client.
 
+- Magnet placement assistance: compare ghost/highlight and placement sound with released Java on all three coil axes, including occupied ring positions, neighbor order, replaceable plants, sneak bypass, creative and survival inventory. Server-side headless placement and restart passed; client preview remains unimplemented/unverified.
+
 ## Standalone Fabric companion (`8b75fdad`)
 
 - Create a clean Minecraft Java 26.3 profile with Fabric Loader 0.20.1 and the packaged companion as its only mod. Start the profile and expect it to reach the main menu. Join a server running Create, accept the server pack, and open Creative inventory. Expect a Server Mods tab populated with the server's registered items. [Issue #53](https://github.com/devmogged/moddedMC-rust/issues/53)
