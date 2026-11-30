@@ -6,6 +6,8 @@ use moddedmc_api::{
     content::{Block, Content, Place, ShapeBox, State},
 };
 
+use crate::{DIRECTIONS, face_axis};
+
 pub(crate) const PIPE: &str = "create:fluid_pipe";
 pub(crate) const ENCASED_PIPE: &str = "create:encased_fluid_pipe";
 pub(crate) const GLASS_PIPE: &str = "create:glass_fluid_pipe";
@@ -176,26 +178,29 @@ fn glass_rows() -> Vec<RegisteredState> {
 
 fn pump_rows() -> Vec<RegisteredState> {
     [
-        ("north", 0, 180),
-        ("south", 0, 0),
-        ("west", 0, 90),
-        ("east", 0, 270),
-        ("up", 270, 0),
-        ("down", 90, 0),
+        (2, 0, 180),
+        (3, 0, 0),
+        (4, 0, 90),
+        (5, 0, 270),
+        (1, 270, 0),
+        (0, 90, 0),
     ]
     .into_iter()
     .flat_map(|(face, x, y)| {
+        // AllShapes.PUMP is twelve voxels wide and spans its pipe axis.
+        let mut min = [2, 0, 2];
+        let mut max = [14, 16, 14];
+        let axis = usize::from(face_axis(face));
+        min.swap(1, axis);
+        max.swap(1, axis);
+        let face = DIRECTIONS[usize::from(face)];
         [false, true].map(move |wet| RegisteredState {
             properties: format!("facing={face},waterlogged={wet}"),
             physical: format!("minecraft:iron_chain[axis=y,waterlogged={wet}]"),
             model: "create:block/mechanical_pump/block",
             x,
             y,
-            // Accurate pump collision shapes require AllShapes.PUMP's geometry.
-            shape: vec![ShapeBox {
-                min: [0; 3],
-                max: [16; 3],
-            }],
+            shape: vec![ShapeBox { min, max }],
         })
     })
     .collect()

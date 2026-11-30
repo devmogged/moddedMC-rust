@@ -1,0 +1,33 @@
+# -Seed 20261126
+# The pump spans its pipe axis and leaves a two-pixel gap on the other axes.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 10 \[bot\] joined as tester
+cmd tp tester 2807.5 281 2800.5
+await-cmd 20 ^Test passed$ && execute if loaded 2799 280 2799 if loaded 2807 285 2801
+cmd fill 2799 281 2799 2807 285 2801 minecraft:air
+cmd fill 2799 280 2799 2807 280 2801 minecraft:stone
+cmd setblock 2800 281 2800 create:mechanical_pump[facing=up]
+cmd setblock 2804 281 2800 create:mechanical_pump[facing=east]
+await-cmd 6 ^Test passed$ && execute if block 2800 281 2800 create:mechanical_pump[facing=up] if block 2804 281 2800 create:mechanical_pump[facing=east]
+cmd summon minecraft:armor_stand 2801.2 284 2800.5 {Tags:["pump_gap"]}
+cmd summon minecraft:armor_stand 2805.2 284 2800.5 {Tags:["pump_end"]}
+await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 2801.2 281 2800.5 if entity @e[type=minecraft:armor_stand,tag=pump_gap,distance=..0.08]
+await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 2805.2 281.875 2800.5 if entity @e[type=minecraft:armor_stand,tag=pump_end,distance=..0.05]
+cmd kill @e[type=minecraft:armor_stand,tag=pump_gap]
+cmd kill @e[type=minecraft:armor_stand,tag=pump_end]
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 10 ^Test passed$ && execute if block 2800 281 2800 create:mechanical_pump[facing=up] if block 2804 281 2800 create:mechanical_pump[facing=east]
+cmd summon minecraft:armor_stand 2801.2 284 2800.5 {Tags:["pump_gap"]}
+cmd summon minecraft:armor_stand 2805.2 284 2800.5 {Tags:["pump_end"]}
+await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 2801.2 281 2800.5 if entity @e[type=minecraft:armor_stand,tag=pump_gap,distance=..0.08]
+await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 2805.2 281.875 2800.5 if entity @e[type=minecraft:armor_stand,tag=pump_end,distance=..0.05]
+reject (?i)panicked|trapped|\[bot\] error
+bot quit
+stop

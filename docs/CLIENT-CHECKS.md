@@ -339,6 +339,10 @@ Pending until the combined server can start: compare released models/orientation
 - Attach a waterlogged Smart Fluid Pipe to the side of a Mechanical Bearing's support block and set a Lava Bucket sample. Start the bearing. Expect the pipe and sample to rotate with the support, with the source water left in place.
 - Restart while it is turning, then let it land after a quarter turn. Expect one sample at the rotated filter plate and the saved filter to stay active. [Scenario](../tests/scenarios/create-mounted-smart-fluid-pipe.txt)
 
+## Create Mechanical Pump collision
+
+- Set a vertical Mechanical Pump beside a flat walkway. Walk past its outer edge and expect to pass when your feet overlap only the outer two pixels of the block. Place an east-facing pump and walk into that same space on its east end. Expect the pipe end to stop you. Restart and repeat both checks. [Scenario](../tests/scenarios/create-mechanical-pump-collision.txt)
+
 ## Create mounted fluid pipes (`abf8da7e`)
 
 - Glue a line of regular, glass and encased pipes to an upward Mechanical Bearing. Apply a bracket to the regular pipe and waterlog it. Start the bearing and expect the bracket to move with the pipe while the source water stays behind. Restart while it turns. Expect the glass window and bracket to return with the assembly. Check for stray bracket drops.
