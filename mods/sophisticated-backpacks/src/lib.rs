@@ -3,6 +3,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     content::{self, World},
+    crafting::{self, Finish, Finished},
     entities::{self, Entities, EntitiesExtension, Entity},
     interaction::{self, InteractionExtension, UseItem, UseResult},
     inventory_menu::{
@@ -22,6 +23,14 @@ const NS: &str = "sophisticatedbackpacks:";
 const PAGE_SIZE: usize = 45;
 const SLOTS: usize = 54;
 const UPGRADES: u8 = 3;
+const TIER_RECIPES: &[&str] = &[
+    "sophisticatedbackpacks:copper_backpack",
+    "sophisticatedbackpacks:iron_backpack",
+    "sophisticatedbackpacks:iron_backpack_from_copper",
+    "sophisticatedbackpacks:gold_backpack",
+    "sophisticatedbackpacks:diamond_backpack",
+];
+const INCEPTION: &str = "sophisticatedbackpacks:inception_upgrade";
 const TIERS: [(&str, &str, usize, usize); 6] = [
     ("backpack", "Backpack", 27, 1),
     ("copper_backpack", "Copper Backpack", 45, 1),
@@ -30,7 +39,7 @@ const TIERS: [(&str, &str, usize, usize); 6] = [
     ("diamond_backpack", "Diamond Backpack", 108, 5),
     ("netherite_backpack", "Netherite Backpack", 120, 7),
 ];
-// These item identities and installation slots are supported; their effects need further host support.
+// Most effects still require additional host support.
 const UPGRADE_ITEMS: &[&str] = &[
     "pickup_upgrade",
     "advanced_pickup_upgrade",
@@ -68,6 +77,9 @@ const UPGRADE_ITEMS: &[&str] = &[
     "stack_upgrade_tier_3",
     "stack_upgrade_tier_4",
     "stack_upgrade_omega_tier",
+    "stack_downgrade_tier_1",
+    "stack_downgrade_tier_2",
+    "stack_downgrade_tier_3",
     "jukebox_upgrade",
     "advanced_jukebox_upgrade",
     "tool_swapper_upgrade",
@@ -106,6 +118,24 @@ impl Bag {
             .get(usize::from(self.tier))
             .is_some_and(|t| self.items.len() == t.2 && self.upgrades.len() == t.3)
     }
+    fn grow(&mut self, tier: u8) -> bool {
+        if !self.valid() || tier < self.tier {
+            return false;
+        }
+        let Some((_, _, slots, upgrades)) = TIERS.get(usize::from(tier)) else {
+            return false;
+        };
+        self.items.resize(*slots, None);
+        self.upgrades.resize(*upgrades, None);
+        self.tier = tier;
+        true
+    }
+    fn has_inception(&self) -> bool {
+        self.upgrades
+            .iter()
+            .flatten()
+            .any(|s| item_id(s).as_deref() == Some(INCEPTION))
+    }
     fn count(&self, page: u8) -> usize {
         if page == UPGRADES {
             self.upgrades.len()
@@ -142,6 +172,72 @@ struct Store {
     next: u64,
     bags: BTreeMap<u64, Bag>,
 }
+impl Store {
+    fn nested(&self, id: u64) -> bool {
+        self.bags.values().any(|bag| {
+            bag.items
+                .iter()
+                .flatten()
+                .any(|s| stack_bag(s).is_some_and(|(child, _)| child == id))
+        })
+    }
+    fn valid_change(&self, ctx: Context, slots: &[Stack]) -> bool {
+        let Some(bag) = self.bags.get(&ctx.bag) else {
+            return false;
+        };
+        if self.nested(ctx.bag) || !bag.valid() || bag.tier != ctx.tier {
+            return false;
+        }
+        if ctx.page == UPGRADES {
+            return valid_upgrades(slots)
+                && (slots
+                    .iter()
+                    .flatten()
+                    .any(|s| item_id(s).as_deref() == Some(INCEPTION))
+                    || !bag
+                        .items
+                        .iter()
+                        .flatten()
+                        .any(|s| item_id(s).is_some_and(|id| tier(&id).is_some())));
+        }
+        let mut proposed = bag.clone();
+        if !proposed.replace_page(ctx.page, slots) {
+            return false;
+        }
+        let mut children = std::collections::HashSet::new();
+        for raw in proposed.items.iter().flatten() {
+            if !item_id(raw).is_some_and(|id| tier(&id).is_some()) {
+                continue;
+            }
+            if !bag.has_inception() {
+                return false;
+            }
+            // An unopened bag has no identity yet. An initialized child must be
+            // distinct, backed by saved data, and not itself an Inception bag.
+            if let Some((child, child_tier)) = stack_bag(raw) {
+                if child == ctx.bag
+                    || !children.insert(child)
+                    || !self
+                        .bags
+                        .get(&child)
+                        .is_some_and(|b| b.valid() && b.tier <= child_tier && !b.has_inception())
+                    || self.bags.iter().any(|(&id, b)| {
+                        id != ctx.bag
+                            && b.items
+                                .iter()
+                                .flatten()
+                                .any(|s| stack_bag(s).is_some_and(|(nested, _)| nested == child))
+                    })
+                {
+                    return false;
+                }
+            } else if custom_data(raw).is_some_and(|c| c.contains_key("moddedmc:data")) {
+                return false;
+            }
+        }
+        true
+    }
+}
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 struct Context {
     bag: u64,
@@ -150,6 +246,7 @@ struct Context {
     page: u8,
     menu: u64,
     slots: usize,
+    inception: bool,
 }
 struct Host {
     entities: Entities,
@@ -177,6 +274,35 @@ fn upgrade(id: &str) -> bool {
     id.strip_prefix(NS)
         .is_some_and(|id| UPGRADE_ITEMS.contains(&id))
 }
+fn valid_upgrades(slots: &[Stack]) -> bool {
+    let mut groups = [0; 5];
+    for stack in slots.iter().flatten() {
+        let Some(id) = item_id(stack) else {
+            return false;
+        };
+        let Some(id) = id.strip_prefix(NS) else {
+            return false;
+        };
+        let group = match id {
+            id if id.starts_with("stack_upgrade_") || id.starts_with("stack_downgrade_") => 0,
+            "smelting_upgrade"
+            | "auto_smelting_upgrade"
+            | "smoking_upgrade"
+            | "auto_smoking_upgrade"
+            | "blasting_upgrade"
+            | "auto_blasting_upgrade" => 1,
+            "jukebox_upgrade" | "advanced_jukebox_upgrade" => 2,
+            "inception_upgrade" => 3,
+            "everlasting_upgrade" => 4,
+            _ => continue,
+        };
+        groups[group] += 1;
+    }
+    groups
+        .into_iter()
+        .zip([3, 1, 1, 1, 1])
+        .all(|(count, max)| count <= max)
+}
 fn stack_fields(bytes: &[u8]) -> Option<HashMap<String, Value>> {
     fastnbt::from_bytes(bytes).ok()
 }
@@ -187,22 +313,54 @@ fn item_id(bytes: &[u8]) -> Option<String> {
     Some(id)
 }
 fn stack_bag(bytes: &[u8]) -> Option<(u64, u8)> {
-    let mut fields = stack_fields(bytes)?;
-    let Value::String(id) = fields.remove("id")? else {
-        return None;
-    };
-    let tier = tier(&id)?;
-    let Value::Compound(mut components) = fields.remove("components")? else {
-        return None;
-    };
-    let Value::Compound(mut custom) = components.remove("minecraft:custom_data")? else {
-        return None;
-    };
-    let Value::ByteArray(raw) = custom.remove("moddedmc:data")? else {
+    let tier = tier(&item_id(bytes)?)?;
+    let Value::ByteArray(raw) = custom_data(bytes)?.remove("moddedmc:data")? else {
         return None;
     };
     let data: Vec<u8> = raw.iter().map(|v| *v as u8).collect();
     Some((decode_id(&data)?, tier))
+}
+fn custom_data(bytes: &[u8]) -> Option<HashMap<String, Value>> {
+    let mut fields = stack_fields(bytes)?;
+    let Value::Compound(mut components) = fields.remove("components")? else {
+        return None;
+    };
+    let Value::Compound(custom) = components.remove("minecraft:custom_data")? else {
+        return None;
+    };
+    Some(custom)
+}
+// A recipe preview is pure: the bag grows only when the resulting carrier is opened.
+fn finish_tier(finish: &Finish<'_>) -> Option<Finished> {
+    let (old, new) = match finish.recipe.strip_prefix(NS)? {
+        "copper_backpack" => (0, 1),
+        "iron_backpack" => (0, 2),
+        "iron_backpack_from_copper" => (1, 2),
+        "gold_backpack" => (2, 3),
+        "diamond_backpack" => (3, 4),
+        _ => return None,
+    };
+    let mut inputs = finish
+        .grid
+        .iter()
+        .filter(|s| item_id(s).is_some_and(|id| tier(&id).is_some()));
+    let source = *inputs.next()?;
+    if inputs.next().is_some()
+        || tier(&item_id(source)?) != Some(old)
+        || tier(&item_id(finish.result)?) != Some(new)
+        || custom_data(source).is_some_and(|c| c.contains_key("moddedmc:data"))
+            && stack_bag(source).is_none()
+    {
+        return None;
+    }
+    let mut output = stack_fields(finish.result)?;
+    if let Some(components) = stack_fields(source)?.remove("components") {
+        output.insert("components".into(), components);
+    }
+    Some(Finished {
+        result: fastnbt::to_bytes(&output).ok()?,
+        remainders: Vec::new(),
+    })
 }
 fn decode_id(data: &[u8]) -> Option<u64> {
     let id = u64::from_le_bytes(data.try_into().ok()?);
@@ -291,7 +449,7 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
     if ctx.page == UPGRADES {
         upgrade(&id)
     } else {
-        tier(&id).is_none()
+        tier(&id).is_none() || ctx.inception
     }
 }
 fn route(context: &[u8], stack: &[u8]) -> u64 {
@@ -334,6 +492,9 @@ fn changed(mut event: ManagedChange<'_>) {
     let Some(mut store) = read(world) else {
         return;
     };
+    if !store.valid_change(ctx, &slots) {
+        return;
+    }
     let Some(bag) = store.bags.get_mut(&ctx.bag) else {
         return;
     };
@@ -358,10 +519,21 @@ fn open(world: World<'_>, entity: Entity<'_>, bag_id: u64, tier: u8, page: u8) -
     let Ok(store_lock) = STORE_LOCK.lock() else {
         return false;
     };
-    let Some(bag) = read(world).and_then(|s| s.bags.get(&bag_id).cloned()) else {
+    let Some(mut store) = read(world) else {
         return false;
     };
-    if !bag.valid() || bag.tier != tier || bag.count(page) == 0 {
+    if store.nested(bag_id) {
+        return false;
+    }
+    let Some(bag) = store.bags.get_mut(&bag_id) else {
+        return false;
+    };
+    let grew = bag.tier != tier;
+    if !bag.grow(tier) || bag.count(page) == 0 {
+        return false;
+    }
+    let bag = bag.clone();
+    if grew && !write(world, &store) {
         return false;
     }
     let Some(contents) = bag.page(page) else {
@@ -374,6 +546,7 @@ fn open(world: World<'_>, entity: Entity<'_>, bag_id: u64, tier: u8, page: u8) -
         page,
         menu: NEXT_MENU.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         slots: contents.len(),
+        inception: bag.has_inception(),
     };
     let Ok(context) = serde_json::to_vec(&ctx) else {
         return false;
@@ -575,6 +748,7 @@ struct Backpacks;
 impl Mod for Backpacks {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         content::require()?;
+        crafting::require()?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::Player)?;
@@ -602,6 +776,30 @@ impl Mod for Backpacks {
             items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
         let bag_defaults = defaults("minecraft:paper", true)?;
         let upgrade_defaults = defaults("minecraft:paper", false)?;
+        let base_defaults = fastnbt::to_bytes(&HashMap::from([
+            ("id", Value::String("minecraft:paper".into())),
+            (
+                "components",
+                Value::Compound(HashMap::from([(
+                    "minecraft:max_stack_size".into(),
+                    Value::Int(16),
+                )])),
+            ),
+        ]))
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+        item_defaults.add_item(
+            reg,
+            &Item {
+                id: "sophisticatedbackpacks:upgrade_base",
+                display_name: "Upgrade Base",
+                carrier: "minecraft:paper",
+                model: "minecraft:item/paper",
+            },
+            &base_defaults,
+        )?;
+        crafting::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .finish_recipes(reg, TIER_RECIPES, finish_tier)?;
         for (id, name, _, _) in TIERS {
             item_defaults.add_item(
                 reg,
@@ -686,6 +884,7 @@ mod tests {
             page: 0,
             menu: 1,
             slots: 27,
+            inception: false,
         };
         let bag = marker("sophisticatedbackpacks:backpack").unwrap();
         let upgrade = marker("sophisticatedbackpacks:pickup_upgrade").unwrap();
@@ -697,5 +896,90 @@ mod tests {
         assert!(accepts(&encoded, 0, &upgrade));
         assert!(!accepts(&encoded, 0, &stone));
         assert!(!accepts(&encoded, 1, &upgrade));
+    }
+    fn identified(id: &str, bag: u64) -> Vec<u8> {
+        let mut fields = stack_fields(&marker(id).unwrap()).unwrap();
+        fields.insert(
+            "components".into(),
+            Value::Compound(HashMap::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(HashMap::from([
+                    (
+                        "moddedmc:data".into(),
+                        Value::ByteArray(fastnbt::ByteArray::new(
+                            bag.to_le_bytes().map(|b| b as i8).to_vec(),
+                        )),
+                    ),
+                    ("other".into(), Value::Int(42)),
+                ])),
+            )])),
+        );
+        fastnbt::to_bytes(&fields).unwrap()
+    }
+    #[test]
+    fn tier_crafting_preserves_identity_and_components_and_grows_without_erasing() {
+        let source = identified("sophisticatedbackpacks:backpack", 42);
+        let output = marker("sophisticatedbackpacks:iron_backpack").unwrap();
+        let finished = finish_tier(&Finish {
+            recipe: TIER_RECIPES[1],
+            grid: vec![&source],
+            result: &output,
+        })
+        .unwrap();
+        assert_eq!(stack_bag(&finished.result), Some((42, 2)));
+        assert_eq!(custom_data(&finished.result), custom_data(&source));
+        assert!(finished.remainders.is_empty());
+        let mut bag = Bag::new(0);
+        bag.items[26] = marker("minecraft:diamond");
+        bag.upgrades[0] = marker(INCEPTION);
+        assert!(bag.grow(2));
+        assert_eq!((bag.items.len(), bag.upgrades.len()), (54, 2));
+        assert_eq!(bag.items[26], marker("minecraft:diamond"));
+        assert_eq!(bag.upgrades[0], marker(INCEPTION));
+        assert!(!bag.grow(0));
+        assert_eq!(bag.items.len(), 54);
+    }
+    #[test]
+    fn inception_requires_single_level_and_cannot_be_removed_with_children() {
+        let mut store = Store::default();
+        let mut parent = Bag::new(2);
+        parent.upgrades[0] = marker(INCEPTION);
+        store.bags.insert(1, parent);
+        store.bags.insert(2, Bag::new(0));
+        let mut ctx = Context {
+            bag: 1,
+            entity: 1,
+            tier: 2,
+            page: 0,
+            menu: 1,
+            slots: 45,
+            inception: true,
+        };
+        let mut slots = vec![None; 45];
+        slots[0] = Some(identified("sophisticatedbackpacks:backpack", 2));
+        assert!(store.valid_change(ctx, &slots));
+        slots[1] = slots[0].clone();
+        assert!(!store.valid_change(ctx, &slots));
+        slots[1] = None;
+        store.bags.get_mut(&2).unwrap().upgrades[0] = marker(INCEPTION);
+        assert!(!store.valid_change(ctx, &slots));
+        store.bags.get_mut(&2).unwrap().upgrades[0] = None;
+        assert!(store.bags.get_mut(&1).unwrap().replace_page(0, &slots));
+        assert!(store.nested(2));
+        ctx.page = UPGRADES;
+        ctx.slots = 2;
+        assert!(!store.valid_change(ctx, &[None, None]));
+        assert!(!store.valid_change(ctx, &[marker(INCEPTION), marker(INCEPTION)]));
+        assert!(store.valid_change(ctx, &[marker(INCEPTION), None]));
+    }
+    #[test]
+    fn default_upgrade_group_caps_apply_across_variants() {
+        let stack = marker("sophisticatedbackpacks:stack_upgrade_tier_1");
+        assert!(valid_upgrades(&vec![stack.clone(); 3]));
+        assert!(!valid_upgrades(&vec![stack; 4]));
+        assert!(!valid_upgrades(&[
+            marker("sophisticatedbackpacks:smelting_upgrade"),
+            marker("sophisticatedbackpacks:auto_blasting_upgrade"),
+        ]));
     }
 }
