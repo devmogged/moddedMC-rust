@@ -13,17 +13,25 @@ button for the upgrade slots. The tier capacities are 27/45/54/81/108/120
 storage slots and 1/1/2/3/5/7 upgrade slots respectively.
 
 Inventory edits commit through the managed menu transaction. Contents
-are stored by backpack identity in world saved data. Backpacks cannot
-be nested; upgrade slots only accept registered upgrade items.
+are stored by backpack identity in world saved data. With Inception installed,
+one level of backpacks can be stored; children cannot themselves have Inception,
+and the upgrade cannot be removed until the children have been taken out.
+Upgrade slots accept registered upgrades and enforce the release's default
+stack, cooking and jukebox group limits and unique Inception/Everlasting slots.
+Tier crafting retains the input components and identity; capacity expands
+when the upgraded carrier is next opened. Netherite uses the native smithing
+transform. Recipes use vanilla equivalents of loader tags.
 
-Limitations: upgrade items can be installed and removed, but their
-effects are not implemented. Stack upgrades need a host capability
-that raises the native stack maximum. Tier conversion crafting needs
-a safe component-preserving recipe transform; no lossy conversion is
-registered. Only the base backpack has a crafting recipe (using vanilla
-ingredients rather than loader tags). Worn backpack rendering and the
-dedicated companion screen are not implemented. No blocks are added.
+Limitations: Inception permits storage but does not expose nested inventories
+or run their upgrades. Other upgrade effects (pickup/filter/magnet, feeding,
+compacting/void, refill/restock/deposit, cooking and crafting tools, tank/pump,
+XP, battery, mob catcher, jukebox, everlasting, alchemy and infinity) are
+unimplemented. Stack upgrades need a host capability that raises the native
+stack maximum; stack conversion items, other upgrade recipes and dyeing are
+missing. Settings, linked storage, deduplication across players, worn
+rendering, the dedicated companion screen, placed backpacks, entity backpack
+spawns and loot are also missing. No blocks are added.
 The saved-data map is serialized as a whole, so large inventories may
 reach the host saved-data size limit; abandoned identities are retained.
 
-Scenario: `tests/scenarios/sophisticated-backpacks.txt`.
+Scenarios: `tests/scenarios/sophisticated-backpacks*.txt`.

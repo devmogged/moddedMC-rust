@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "CCC",
+    "CBC",
+    "CCC"
+  ],
+  "key": {
+    "B": "sophisticatedbackpacks:backpack",
+    "C": "minecraft:copper_ingot"
+  },
+  "result": {
+    "id": "sophisticatedbackpacks:copper_backpack",
+    "count": 1
+  }
+}

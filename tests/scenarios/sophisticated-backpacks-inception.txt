@@ -1,0 +1,57 @@
+# Inception allows a nested backpack, prevents removing its upgrade while occupied.
+mods target\mods\sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:iron_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:inception_upgrade
+cmd item replace entity tester hotbar.2 with sophisticatedbackpacks:backpack
+bot hotbar 0
+wait 0.5
+bot use-item main
+wait 1
+bot inventory-click 83 shift-left
+wait 0.5
+bot expect slot 0 minecraft:air 0
+wait 0.5
+expect expect inventory ok slot 0 air 0
+bot inventory-click 49 left
+wait 1
+bot inventory-click 82 shift-left
+wait 0.5
+bot expect slot 0 minecraft:paper 1
+wait 0.5
+expect expect inventory ok slot 0 paper 1
+bot inventory-click 45 left
+wait 1
+bot inventory-click 83 shift-left
+wait 0.5
+bot expect slot 0 minecraft:paper 1
+wait 0.5
+expect expect inventory ok slot 0 paper 1
+bot inventory-click 49 left
+wait 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot expect slot 0 minecraft:paper 1
+wait 0.5
+expect expect inventory ok slot 0 paper 1
+bot inventory-click 45 left
+wait 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot expect slot 0 minecraft:air 0
+wait 0.5
+expect expect inventory ok slot 0 air 0
+bot inventory-click 49 left
+wait 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot expect slot 0 minecraft:air 0
+wait 0.5
+expect expect inventory ok slot 0 air 0
+bot quit
+reject (?i)panicked|failed to register|\[bot\] error
+stop
