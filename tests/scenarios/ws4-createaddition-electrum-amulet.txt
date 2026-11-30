@@ -1,0 +1,38 @@
+# The amulet charges only the other hand; one source event requests 600 FE,
+# and a capacitor at 4950 FE accepts exactly 50 to reach 5000.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd item replace entity tester hotbar.1 with createaddition:electrum_amulet
+cmd item replace entity tester hotbar.0 with createaddition:capacitor[minecraft:custom_data={energy:4950,Marker:7},minecraft:max_stack_size=1]
+bot hotbar 0
+cmd tick sprint 2400t
+await 120 \[bot\].*commands.tick.sprint.report
+await-cmd 5 following entity data: 4950$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".energy
+# Offhand amulet charges the selected main hand, preserving unrelated NBT.
+cmd item replace entity tester weapon.offhand with createaddition:electrum_amulet
+cmd tick sprint 6000t
+await 120 \[bot\].*commands.tick.sprint.report
+await-cmd 5 following entity data: 5000$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".energy
+await-cmd 5 following entity data: 7$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+await-cmd 5 following entity data: "createaddition:electrum_amulet"$ && data get entity tester Inventory[{Slot:-106b}].id
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+await-cmd 5 following entity data: 5000$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".energy
+# Reverse the hands and verify the offhand capacitor is charged as well.
+cmd item replace entity tester hotbar.0 with createaddition:electrum_amulet
+cmd item replace entity tester weapon.offhand with createaddition:capacitor[minecraft:custom_data={energy:4950,Marker:9},minecraft:max_stack_size=1]
+bot hotbar 0
+cmd tick sprint 6000t
+await 120 \[bot\].*commands.tick.sprint.report
+await-cmd 5 following entity data: 5000$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data".energy
+await-cmd 5 following entity data: 9$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data".Marker
+await-cmd 5 following entity data: "createaddition:electrum_amulet"$ && data get entity tester Inventory[{Slot:0b}].id
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

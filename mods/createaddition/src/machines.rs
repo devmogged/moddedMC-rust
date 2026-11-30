@@ -1264,6 +1264,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     crate::wire_runtime::tick(world, tick, events);
     crate::tesla::tick(world, events);
     crate::liquid_burner::tick(world, events);
+    crate::amulet::tick(world, tick);
 }
 
 // Stationary add-on FE adapter. Generic cross-mod FE remains a separate API
