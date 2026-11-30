@@ -1,5 +1,6 @@
 //! Independent server-side implementation of Small Ships 2.0.2.
 mod ammo;
+mod seats;
 mod ship;
 
 use ammo::Ammo;
@@ -14,6 +15,7 @@ use moddedmc_api::{
     mobs::{self, Mobs, MobsExtension, ProjectileStep},
     native_entity::{self, ActorKind, Actors, Event, Phase, Spawn},
 };
+use seats::Seats;
 use ship::{Ship, TYPES, WOODS, parse_item, profile};
 use std::{
     collections::HashMap,
@@ -40,8 +42,9 @@ struct Live {
 }
 static LIVE: LazyLock<Mutex<HashMap<i32, Live>>> = LazyLock::new(Mutex::default);
 static SHOTS: LazyLock<Mutex<HashMap<i32, Shot>>> = LazyLock::new(Mutex::default);
-static CANNON_LOCK: Mutex<()> = Mutex::new(());
+static SHIP_ACTION_LOCK: Mutex<()> = Mutex::new(());
 const CANNON_DATA: &str = "smallships:cannons";
+const SEAT_DATA: &str = "smallships:seats";
 
 struct SmallShips;
 impl Mod for SmallShips {
@@ -326,6 +329,8 @@ fn actor_event(event: Event<'_>) -> bool {
         }
         return true;
     }
+    // A boarding request and a world tick can both change the saved helm and sail.
+    let _guard = SHIP_ACTION_LOCK.lock().unwrap();
     let Some(mut ship) = actor
         .data()
         .and_then(|data| serde_json::from_slice::<Ship>(&data).ok())
@@ -355,14 +360,21 @@ fn actor_event(event: Event<'_>) -> bool {
             return player
                 .with_entity_context(|_, rider| {
                     let passengers = api.mobs.passengers(actor.entity);
+                    let Some(uuid) = api.mobs.uuid(rider) else {
+                        return false;
+                    };
+                    let (mut seats, driver) =
+                        current_seats(api, event.world, actor.entity, &passengers);
                     if rider.vehicle() == Some(id) {
-                        if passengers.first() == Some(&rider.id()) {
+                        if driver == Some(rider.id()) {
                             ship.toggle_sail();
                             if let Ok(bytes) = serde_json::to_vec(&ship) {
                                 return actor.set_data(&bytes);
                             }
                         }
-                        return false;
+                        // The carrier has no clicked seat position. A guest can
+                        // deliberately take the vacant helm by using the ship again.
+                        return seats.assign_driver(uuid) && save_seats(actor.entity, &seats);
                     }
                     if rider.vehicle().is_some()
                         || passengers.len()
@@ -376,14 +388,23 @@ fn actor_event(event: Event<'_>) -> bool {
                     {
                         return false;
                     }
-                    rider.start_riding(id, true)
+                    if !rider.start_riding(id, true) {
+                        return false;
+                    }
+                    if seats.assign_driver(uuid) && !save_seats(actor.entity, &seats) {
+                        rider.stop_riding();
+                        return false;
+                    }
+                    true
                 })
                 .unwrap_or(false);
         }
         Phase::Tick => {
-            let input = api.mobs.passengers(actor.entity).first().and_then(|rider| {
+            let passengers = api.mobs.passengers(actor.entity);
+            let (_, driver) = current_seats(api, event.world, actor.entity, &passengers);
+            let input = driver.and_then(|rider| {
                 api.entities
-                    .with_entity(event.world, *rider, |p| api.mobs.player_input(p))
+                    .with_entity(event.world, rider, |p| api.mobs.player_input(p))
                     .flatten()
             });
             let jumping = input.is_some_and(|bits| bits & PLAYER_INPUT_JUMP != 0);
@@ -424,6 +445,45 @@ fn actor_event(event: Event<'_>) -> bool {
         }
     }
     true
+}
+
+fn saved_seats(entity: Entity<'_>) -> Seats {
+    entity
+        .data(SEAT_DATA)
+        .and_then(|data| fastnbt::from_bytes(&data).ok())
+        .unwrap_or_default()
+}
+
+fn save_seats(entity: Entity<'_>, seats: &Seats) -> bool {
+    fastnbt::to_bytes(seats).is_ok_and(|bytes| entity.set_data(SEAT_DATA, &bytes))
+}
+
+fn current_seats(
+    api: &Interfaces,
+    world: World<'_>,
+    entity: Entity<'_>,
+    passengers: &[i32],
+) -> (Seats, Option<i32>) {
+    let mut seats = saved_seats(entity);
+    let driver = if seats.vacant() {
+        None
+    } else {
+        passengers.iter().copied().find(|&id| {
+            api.entities
+                .with_entity(world, id, |rider| {
+                    rider.vehicle() == Some(entity.id())
+                        && api
+                            .mobs
+                            .uuid(rider)
+                            .is_some_and(|uuid| seats.is_driver(uuid))
+                })
+                .unwrap_or(false)
+        })
+    };
+    if seats.clear_absent_driver(driver.is_some()) {
+        save_seats(entity, &seats);
+    }
+    (seats, driver)
 }
 
 fn draw(api: &Interfaces, world: World<'_>, ship: &Ship, position: [f64; 3], live: &mut Live) {
@@ -505,12 +565,15 @@ fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> bool {
     let Some(pr) = profile(kind) else {
         return false;
     };
-    let _guard = CANNON_LOCK.lock().unwrap();
+    let _guard = SHIP_ACTION_LOCK.lock().unwrap();
     api.entities
         .with_entity(ctx.world, vehicle, |entity| {
-            if api.mobs.uuid(entity) != Some(uuid)
-                || api.mobs.passengers(entity).first() != Some(&player.id())
-            {
+            if api.mobs.uuid(entity) != Some(uuid) {
+                return false;
+            }
+            let passengers = api.mobs.passengers(entity);
+            let (_, driver) = current_seats(api, ctx.world, entity, &passengers);
+            if driver != Some(player.id()) {
                 return false;
             }
             let mut data = cannons(entity);
