@@ -1,5 +1,5 @@
 # Wireless Grid binds to one real Controller, opens only through a connected
-# range-upgraded transmitter, refuses foreign/distant access and survives restart.
+# range-upgraded transmitter (16 blocks plus 8 per upgrade), refuses foreign/distant access and survives restart.
 mods target\mods\refinedstorage.mmc
 start
 expect moddedmc: loaded refinedstorage
@@ -44,6 +44,14 @@ bot use 1025 100 1025
 wait 0.5
 expect Wireless Grid bound to this Controller
 cmd tp tester 1032.5 101 1025.5
+await Teleported tester
+wait 1
+bot use-item main
+wait 1
+bot expect slot 0 minecraft:diamond 7
+bot inventory-close
+# One range upgrade reaches 16 + 8 blocks from the transmitter.
+cmd tp tester 1045.5 101 1025.5
 await Teleported tester
 wait 1
 bot use-item main
