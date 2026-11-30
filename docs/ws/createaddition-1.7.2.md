@@ -169,4 +169,17 @@ passed registration, item grant, block identity, mining tag, exact loot and
 restart on the reduced Create diagnostic (SHA-256
 52fcf0b4b9343171f355777c5562da5d64516dc2ae7bc4c0931b4d1905691c4f).
 Log: run/additions-digital-diagnostic-v1/scenario.log, shared server tree
-fe0f15903b14, port 25610. Full-pack acceptance remains blocked by #170.
+fe0f15903b14, port 25610. At that checkpoint full-pack acceptance was blocked by #170.
+
+Full-package servo crafting checkpoint: the exact 1.7.2 JAR recipe uses a
+mechanical bearing, electric motor and electron tube. On a6e76c6c, the gated
+workspace library tests, Additions strict Clippy and development packaging passed.
+After the carrier fix (#192), the full packages booted and the survival bot
+crafted one servo motor and retained it through a graceful restart. No unknown
+recipe, panic, trap or bot error was observed. Scenario:
+tests/scenarios/ws4-createaddition-servo-crafting.txt; log:
+run/additions-servo-crafting-full-v1/scenario.log; shared engine 75ec520113e4,
+port 25610, seed 20261126. SHA-256: Additions
+fb87ec8e9f37fa335cd88b2cc4ddff000af27afdaad9bfbfc8bf3f9110873332,
+Create f3d100000028bd2af2d3b68de948fbc5b3c8e497251bd89def6ac51d211afb41.
+Other full-package gameplay regressions and client visuals remain pending.
