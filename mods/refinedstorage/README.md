@@ -107,9 +107,18 @@ An Autocrafter runs processing patterns as v3.2.1 external task patterns. Its
 sink is the container it faces: each iteration's inputs go in through the face
 touching the Autocrafter, round robin over every Autocrafter holding the same
 pattern. Outputs count when they enter the network through an Importer or
-from a player using a Grid. A child pattern's outputs are taken out of the source straight into the task,
-as the source's `beforeInsert` does, and a root pattern's outputs are counted
-once they reach storage.
+from a player using a Grid. A child pattern's outputs are taken out of the
+source straight into the task, as the source's `beforeInsert` does, and a root
+pattern's outputs are counted once they reach storage.
+
+The Autocrafter's lock mode button cycles the six v3.2.1 lock modes and
+glints while locked. A locked Autocrafter refuses iterations as `LOCKED`.
+It locks after an accepted iteration until a redstone pulse ends or until
+the iteration's outputs arrive, while the container it faces holds anything,
+or while the redstone signal is low or high. Lock state is saved with it, as
+the source's `lm`, `locked` and `wp` tags. The port also keeps its own
+powered toggle, standing in for the network activity the source gets from
+Controller energy, which is not ported yet.
 
 **Importers and exporters** transfer between real vanilla containers and
 connected External Storage faces. Their automation uses the new host
@@ -142,7 +151,7 @@ transmitter connection and player range at click time, including after restart.
 ## Current boundaries
 
 The host has no multi-stack container transaction, so an iteration is simulated one stack at a
-time. Lock modes are missing. Fluid ingredients and outputs are unsupported
+time. Autocrafters do not chain through each other as the source's do. Fluid ingredients and outputs are unsupported
 and rejected fail-closed. Tasks are requested from the Autocrafter, one
 craft per click, instead of the source's Grid request screen with an amount
 and preview; there is no Autocrafting Monitor or speed upgrades yet.
@@ -208,11 +217,11 @@ tests cover recursive plans, cycle detection, external iterations sent to a
 sink and intercepted child outputs. Processing-pattern
 tests cover the v3.2.1 and v1.12.4 encodings, unsupported fields and editor
 persistence of alternatives.
-All seventeen `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
+All eighteen `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
 `pack` profile server (2026-11-30): disk grid, crafting grid restart and
 datapack reload, atomic external transfer, drive break, wireless grid,
 storage block, external priority, autocrafter restart, recursive
-autocrafting, processing autocrafting, processing alternatives, disk upgrade, pattern conflict,
+autocrafting, processing autocrafting, processing alternatives, lock mode, disk upgrade, pattern conflict,
 Polymorph selection, shaped pattern gaps and multiplayer stale grid. They
 use fixed waits, so run them on the `pack` build, not a debug server:
 

@@ -257,6 +257,54 @@ impl Item {
     }
 }
 
+/// `LockMode`: when an Autocrafter refuses further iterations of external
+/// patterns. The position in `ALL` is the `LockModeSettings` id it saves.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LockMode {
+    #[default]
+    Never,
+    UntilRedstonePulseReceived,
+    UntilConnectedMachineIsEmpty,
+    UntilAllOutputsAreReceived,
+    UntilHighRedstoneSignal,
+    UntilLowRedstoneSignal,
+}
+
+impl LockMode {
+    pub const ALL: [Self; 6] = [
+        Self::Never,
+        Self::UntilRedstonePulseReceived,
+        Self::UntilConnectedMachineIsEmpty,
+        Self::UntilAllOutputsAreReceived,
+        Self::UntilHighRedstoneSignal,
+        Self::UntilLowRedstoneSignal,
+    ];
+    fn id(self) -> usize {
+        Self::ALL.iter().position(|mode| *mode == self).unwrap_or(0)
+    }
+    /// Unknown ids read as `Never`, as `LockModeSettings.getLockMode` does.
+    fn from_id(id: i32) -> Self {
+        usize::try_from(id)
+            .ok()
+            .and_then(|id| Self::ALL.get(id))
+            .copied()
+            .unwrap_or_default()
+    }
+    pub fn toggle(self) -> Self {
+        Self::ALL[(self.id() + 1) % Self::ALL.len()]
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Never => "Never",
+            Self::UntilRedstonePulseReceived => "Lock until redstone pulse is received",
+            Self::UntilConnectedMachineIsEmpty => "Lock until connected machine is empty",
+            Self::UntilAllOutputsAreReceived => "Lock until all outputs are received",
+            Self::UntilHighRedstoneSignal => "Lock until high redstone signal",
+            Self::UntilLowRedstoneSignal => "Lock until low redstone signal",
+        }
+    }
+}
+
 /// The Autocrafter's installed patterns and the tasks it owns, saved with it
 /// like the source's `tasks` tag.
 #[derive(Clone, Debug, Default)]
@@ -264,11 +312,71 @@ pub struct Autocrafter {
     pub patterns: Vec<Installed>,
     pub tasks: Vec<Task<Item>>,
     pub needs_signal: bool,
+    pub lock_mode: LockMode,
+    pub locked: bool,
+    pub was_powered: bool,
 }
 
 impl Autocrafter {
     pub fn enabled(&self, powered: bool) -> bool {
         !self.needs_signal || powered
+    }
+    /// `setLockMode`.
+    pub fn set_lock_mode(&mut self, mode: LockMode) {
+        self.lock_mode = mode;
+        self.locked = false;
+        self.was_powered = false;
+    }
+    /// `updateLocked`, every tick. `machine_empty` is `None` without a sink.
+    /// True when the saved lock state changed.
+    pub fn update_locked(
+        &mut self,
+        powered: bool,
+        machine_empty: impl FnOnce() -> Option<bool>,
+    ) -> bool {
+        let before = (self.locked, self.was_powered);
+        self.locked = match self.lock_mode {
+            LockMode::Never => false,
+            // `isLockedInPulseMode`: unlocks on the falling edge.
+            LockMode::UntilRedstonePulseReceived => {
+                if powered {
+                    self.was_powered = true;
+                    self.locked
+                } else if self.was_powered {
+                    self.was_powered = false;
+                    false
+                } else {
+                    self.locked
+                }
+            }
+            LockMode::UntilConnectedMachineIsEmpty => machine_empty() == Some(false),
+            LockMode::UntilAllOutputsAreReceived => self.locked,
+            LockMode::UntilHighRedstoneSignal => !powered,
+            LockMode::UntilLowRedstoneSignal => powered,
+        };
+        before != (self.locked, self.was_powered)
+    }
+    /// `updateLockedAfterAccept`, after a real insert into the sink was accepted.
+    pub fn accepted(&mut self, machine_empty: impl FnOnce() -> Option<bool>) -> bool {
+        let before = self.locked;
+        match self.lock_mode {
+            LockMode::UntilConnectedMachineIsEmpty => {
+                self.locked = machine_empty() == Some(false);
+            }
+            LockMode::UntilRedstonePulseReceived | LockMode::UntilAllOutputsAreReceived => {
+                self.locked = true;
+            }
+            _ => {}
+        }
+        before != self.locked
+    }
+    /// `receivedExternalIteration`.
+    pub fn received(&mut self) -> bool {
+        let unlock = self.lock_mode == LockMode::UntilAllOutputsAreReceived && self.locked;
+        if unlock {
+            self.locked = false;
+        }
+        unlock
     }
     pub fn install(&mut self, pattern: Installed) -> bool {
         if self.patterns.len() >= MAX_PATTERNS
@@ -362,10 +470,23 @@ impl Autocrafter {
             }
             _ => return None,
         };
+        let flag = |key| match saved.get(key) {
+            None => Some(false),
+            Some(Value::Byte(value)) => Some(*value != 0),
+            _ => None,
+        };
+        let lock_mode = match saved.get("lm") {
+            None => LockMode::Never,
+            Some(Value::Int(id)) => LockMode::from_id(*id),
+            _ => return None,
+        };
         let mut state = Self {
             patterns: Vec::new(),
             tasks,
             needs_signal,
+            lock_mode,
+            locked: flag("locked")?,
+            was_powered: flag("wp")?,
         };
         if patterns.len() > MAX_PATTERNS || !patterns.into_iter().all(|p| state.install(p)) {
             return None;
@@ -396,6 +517,9 @@ impl Autocrafter {
                 ),
                 ("patterns".into(), Value::List(patterns)),
                 ("tasks".into(), Value::List(tasks)),
+                ("lm".into(), Value::Int(self.lock_mode.id() as i32)),
+                ("locked".into(), Value::Byte(i8::from(self.locked))),
+                ("wp".into(), Value::Byte(i8::from(self.was_powered))),
             ])),
         );
         Some(())
@@ -906,5 +1030,34 @@ mod tests {
             saved.remove("needsSignal");
         }
         assert!(Autocrafter::decode(&old).unwrap().enabled(false));
+    }
+
+    #[test]
+    fn lock_modes_follow_the_source_transitions() {
+        let mut state = Autocrafter::default();
+        state.set_lock_mode(LockMode::UntilRedstonePulseReceived);
+        assert!(state.accepted(|| None));
+        state.update_locked(true, || None);
+        assert!(state.locked);
+        // The falling edge of the pulse unlocks, not the rising one.
+        assert!(state.update_locked(false, || None));
+        assert!(!state.locked);
+        state.set_lock_mode(LockMode::UntilAllOutputsAreReceived);
+        state.accepted(|| None);
+        state.update_locked(true, || None);
+        assert!(state.locked && state.received() && !state.locked);
+        state.set_lock_mode(LockMode::UntilConnectedMachineIsEmpty);
+        state.update_locked(false, || Some(false));
+        assert!(state.locked);
+        state.update_locked(false, || None);
+        assert!(!state.locked);
+        state.set_lock_mode(LockMode::UntilHighRedstoneSignal);
+        state.update_locked(false, || None);
+        let mut root = Compound::new();
+        state.encode(&mut root).unwrap();
+        let restored = Autocrafter::decode(&root).unwrap();
+        assert_eq!(restored.lock_mode, LockMode::UntilHighRedstoneSignal);
+        assert!(restored.locked);
+        assert_eq!(LockMode::UntilLowRedstoneSignal.toggle(), LockMode::Never);
     }
 }
