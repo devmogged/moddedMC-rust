@@ -161,6 +161,7 @@ impl Mod for CreateAddition {
         content.require_block_material()?;
         crate::machines::require(content)?;
         crate::amulet::require()?;
+        crate::shocking::require()?;
         let _ = CONTENT.set(content);
         let _ = ITEM_API.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
@@ -172,6 +173,7 @@ impl Mod for CreateAddition {
     }
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        crate::shocking::register(registry)?;
         let items = ITEM_API.get().ok_or(RegistrationError::InvalidDefinition)?;
         for &(id, display_name, carrier, model) in &ITEMS {
             // All source entries are plain Item::new with 64-stack defaults.

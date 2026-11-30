@@ -15,6 +15,7 @@ mod portable_energy;
 pub mod rolling_mill;
 mod rolling_runtime;
 pub mod servo;
+mod shocking;
 mod tesla;
 pub mod wire_graph;
 mod wire_runtime;

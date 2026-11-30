@@ -555,6 +555,12 @@ rotation stall, redstone disconnect and retraction to the release. Check both
 directions of FE transfer, then restart and disassemble without changing total
 stored energy. Rendering and other contraption types remain pending.
 
+Shocking: discharge a Tesla at a player and an unarmored mob; both should be
+immobilized briefly, while full chainmail prevents the effect. Hold an amulet
+opposite a partially charged capacitor and check the longer immobilization on
+charging. Compare particles, effect icon and input feedback against the release;
+native speed and expiry have passed the bot scenario.
+
 ## Create Enchantment Industry 2.5.4 (issue #69; pending)
 
 - With the exact release assets loaded, place a mechanical grindstone on each axis. Apply a second grindstone to an empty Create Item Drain from each horizontal direction. Expect the released drain model facing opposite the player, one grindstone consumed in survival, and the shaft connection only on its facing side. Power it, restart, and check the model and orientation again. Break the drain with a pickaxe and check that it drops the grindstone and Item Drain. The bot verifies conversion, consumption and kinetic persistence; rendering, loot and processing interactions need further checks.

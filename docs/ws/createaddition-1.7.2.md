@@ -253,3 +253,17 @@ Create SHA-256 `c30f6d44795eb56a036509f66a74b704e0ac212a5ceba0ace20e117d472c5463
 Additions SHA-256 `b788a89e578d930b11f78b4ff40517fdd57419e7782357dd25dbec7fc79c91b9`.
 Other contraption types, outgoing live transfer, real-client extension and
 crash atomicity remain unverified.
+
+Shocking checkpoint: registered the released harmful effect through #348, with
+the -100 multiply-total movement speed modifier and native duration handling.
+The Tesla applies 20 ticks to exposed living targets, and the amulet applies
+40 ticks after successful charging. Full-package scenario
+`tests/scenarios/ws4-createaddition-shocking.txt` passed: exposed zombie speed
+0, full chainmail immunity, expiry restoring 0.23 speed, then after restart
+amulet charging 4950 to 5000 FE, player speed 0 and expiry restoring 0.1.
+Shared engine ef77c87bc847, port 25610, seed 20261126; log
+`run/additions-shocking-v1/scenario.log`. Create SHA-256
+`c30f6d44795eb56a036509f66a74b704e0ac212a5ceba0ace20e117d472c5463`;
+Additions SHA-256 `8a2b7b990e3207db5450eecda5bcaa436942b4a4155fb579f2f775dc4f5ce5e5`.
+No added block states. Native effect icon and particle appearance require a
+real companion client check.

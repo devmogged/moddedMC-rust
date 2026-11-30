@@ -1,6 +1,5 @@
 //! Stationary 1.7.2 Tesla coil FE and redstone discharge.
-//! Released belt/depot charging and redstone discharge. The custom shocking
-//! status effect still needs its host interface.
+//! Released belt/depot charging and redstone discharge.
 use crate::energy_storage::EnergyStore;
 use fastnbt::Value;
 use moddedmc_api::{
@@ -354,8 +353,8 @@ fn discharge(world: World<'_>, p: Pos, face: u8) {
             if chainmail_protected(armor.each_ref().map(String::as_str)) {
                 return;
             }
-            // The released custom shocking effect still needs its host hook.
             e.hurt("createaddition:tesla_coil", if player { 2.0 } else { 3.0 });
+            e.add_effect(crate::shocking::ID, 20, 0, false, true);
             zapped = true;
         });
     }
