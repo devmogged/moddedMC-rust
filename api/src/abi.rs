@@ -2210,6 +2210,44 @@ pub struct ContainerTransferV1 {
     ) -> u32,
 }
 
+pub const PLAYER_ITEM_TRANSACTION: &str = "moddedmc:player_item_transaction";
+
+/// A physical player inventory slot, with full saved stack NBT on either
+/// side. Empty bytes denote an empty slot. Slots 0..=35 and 40 only.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct PlayerSlotEdit {
+    pub slot: u32,
+    pub expected: Str,
+    pub replacement: Str,
+}
+
+/// An optional custom block-entity participant, guarded by its loaded
+/// state, process-local incarnation and complete saved entity NBT.
+#[repr(C)]
+pub struct ContentEntityEdit {
+    pub position: Pos,
+    pub state: u32,
+    pub incarnation: u64,
+    pub expected: Str,
+    pub replacement: Str,
+}
+
+#[repr(C)]
+pub struct PlayerItemTransactionV1 {
+    pub size: usize,
+    /// Commit every player slot edit and, if non-null, the entity edit in
+    /// one live transaction. False means nothing changed. No cross-file
+    /// crash durability; the mod owns the interpretation of its entity NBT.
+    pub compare: unsafe extern "C" fn(
+        world: WorldRef,
+        player: EntityRef,
+        slots: *const PlayerSlotEdit,
+        count: usize,
+        entity: *const ContentEntityEdit,
+    ) -> bool,
+}
+
 /// Active structure-set membership, independent of a dimension's enabled placements.
 pub const WORLDGEN_STRUCTURE_GROUPS: &str = "moddedmc:worldgen_structure_groups";
 

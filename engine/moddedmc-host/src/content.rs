@@ -3099,7 +3099,7 @@ unsafe extern "C" fn write_entity(raw: WorldRef, pos: Pos, nbt: Str) -> bool {
 }
 
 /// Named-root Java NBT that fills the whole input.
-fn read_nbt(bytes: &[u8]) -> Option<pumpkin_nbt::compound::NbtCompound> {
+pub(crate) fn read_nbt(bytes: &[u8]) -> Option<pumpkin_nbt::compound::NbtCompound> {
     let mut reader = std::io::Cursor::new(bytes);
     let nbt = Nbt::read(&mut pumpkin_nbt::deserializer::NbtReadHelperJava::new(
         &mut reader,
