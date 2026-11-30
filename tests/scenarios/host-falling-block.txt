@@ -1,0 +1,25 @@
+# Restart while a custom-state block is in flight, then verify exact landing.
+mods target\fixtures\host_falling_block_fixture.dll
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3202.5 300 3202.5
+wait 4
+cmd fill 3200 221 3200 3200 300 3200 minecraft:air
+cmd fill 3199 220 3199 3202 220 3202 minecraft:stone
+cmd setblock 3201 221 3200 abi_fall:corium[phase=cold]
+cmd setblock 3200 300 3200 abi_fall:corium[phase=hot]
+await 30 Changed the block at 3200, 300, 3200
+bot cmd abi_fall_start
+await abi falling tag=0 passed=true
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+wait 12
+bot cmd abi_fall_check
+await abi falling tag=1 passed=true
+reject (?i)panicked|trapped|\[bot\] error
+stop
