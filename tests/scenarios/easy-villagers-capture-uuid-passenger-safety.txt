@@ -1,0 +1,112 @@
+# Passenger/mount capture refusal, live UUID release collision, and duplicate
+# villager UUID rejection when two players try to install copies in one breeder.
+# Uses only unmodified Java 26.3 clients. Requires the prime-owned runtime gate.
+mods target\mods\easy-villagers.mmc
+start
+expect moddedmc: loaded easy-villagers
+cmd forceload add 1020 1020 1034 1034
+wait 2
+cmd fill 1020 101 1020 1034 108 1034 minecraft:air
+cmd fill 1020 100 1020 1034 100 1034 minecraft:stone
+botstart alice
+wait 3
+botstart bob
+wait 3
+cmd gamemode survival alice
+cmd gamemode survival bob
+cmd tp alice 1023.5 101 1024.5
+cmd tp bob 1024.5 101 1027.5
+wait 1
+
+# A villager carrying a chicken must remain a complete passenger tree.
+cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Passengers:[{id:"minecraft:chicken",NoAI:1b}]}
+wait 1
+cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.6,limit=1] Passengers
+await 3 minecraft:chicken
+botselect alice
+bot hotbar 0
+bot input sneak
+bot use-entity villager 1025.5 101 1025.5 main
+bot input none
+wait 1
+cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.6,limit=1] Passengers
+await 3 minecraft:chicken
+cmd clear alice easy_villagers:villager 0
+await 3 No items were found on player alice
+
+# A villager riding a boat must also be rejected before MobStorage strips NBT.
+cmd summon minecraft:oak_boat 1027.5 101 1025.5 {Passengers:[{id:"minecraft:villager",NoAI:1b,UUID:[I;71,72,73,74]}]}
+wait 1
+cmd execute positioned 1027.5 101 1025.5 run data get entity @e[type=minecraft:oak_boat,distance=..0.6,limit=1] Passengers
+await 3 minecraft:villager
+cmd tp alice 1026.5 101 1024.5
+bot input sneak
+bot use-entity villager 1027.5 101 1025.5 main
+bot input none
+wait 1
+cmd execute positioned 1027.5 101 1025.5 run data get entity @e[type=minecraft:oak_boat,distance=..0.6,limit=1] Passengers
+await 3 minecraft:villager
+cmd clear alice easy_villagers:villager 0
+await 3 No items were found on player alice
+
+# A second copy of one capsule cannot release a second loaded entity with the
+# same UUID. The failed release must leave Bob's item untouched.
+cmd summon minecraft:villager 1029.5 101 1025.5 {UUID:[I;81,82,83,84],NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:librarian",level:4},Xp:144}
+wait 1
+cmd execute positioned 1029.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.6,limit=1] UUID
+await 3 \[I; 81, 82, 83, 84\]
+botselect alice
+cmd tp alice 1028.5 101 1024.5
+wait 1
+bot input sneak
+bot use-entity villager 1029.5 101 1025.5 main
+bot input none
+wait 1
+cmd clear alice easy_villagers:villager 0
+await 3 Found 1 matching item
+botselect bob
+cmd item replace entity bob hotbar.0 from entity alice hotbar.0
+bot hotbar 0
+botselect alice
+bot use 1030 100 1025 up
+wait 1
+cmd execute positioned 1030.5 101 1025.5 run data get entity @e[type=minecraft:villager,nbt={UUID:[I;81,82,83,84]},limit=1,distance=..1] UUID
+await 3 \[I; 81, 82, 83, 84\]
+botselect bob
+cmd tp bob 1031.5 101 1023.5
+bot use 1032 100 1025 up
+wait 1
+cmd clear bob easy_villagers:villager 0
+await 3 Found 1 matching item
+
+# The same UUID cannot be installed twice into one utility station, even when
+# two different players own duplicate copies of the capsule.
+cmd setblock 1025 101 1028 easy_villagers:breeder
+wait 1
+cmd tp alice 1024.5 101 1027.5
+cmd tp bob 1027.5 101 1027.5
+botselect alice
+cmd item replace entity alice hotbar.0 from entity bob hotbar.0
+bot use 1025 101 1028
+wait 1
+bot expect slot 36 minecraft:air 0
+botselect bob
+bot use 1025 101 1028
+wait 1
+cmd clear bob easy_villagers:villager 0
+await 3 Found 1 matching item
+cmd data get block 1025 101 1028 EasyVillagersUtility.Villagers
+await 3 following block data:
+cmd save-all flush
+await 4 Saved the game
+bot quit
+botselect alice
+bot quit
+stop
+start
+cmd forceload add 1020 1020 1034 1034
+wait 2
+cmd data get block 1025 101 1028 EasyVillagersUtility.Villagers
+await 3 following block data:
+reject (?i)panic|panicked|failed to refund
+stop

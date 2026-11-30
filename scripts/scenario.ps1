@@ -14,6 +14,7 @@
 #   await-cmd <seconds> <regex> && <query>  retry a read-only console query until acknowledged
 #   reject <regex>           fail if any log line since the previous expect/start matches
 #   stop                     send stop and wait for exit
+#   crash                    terminate the scenario server without a graceful shutdown
 #   botstart <name>          join with moddedmc-bot (its output goes into the log)
 #   botselect <name>         switch the active bot when multiple are connected
 #   measure <seconds>        log server memory and CPU use over a window
@@ -244,6 +245,18 @@ try {
                 $hits = @(Get-NewLines | Where-Object { $_ -match $arg })
                 if ($hits) { Write-Host "  FAIL: $($hits[0])" -ForegroundColor Red; $failures++ }
                 else { Write-Host "  ok: none" -ForegroundColor Green }
+            }
+            'crash' {
+                if (-not $script:p -or $script:p.HasExited) { throw 'cannot crash a stopped server' }
+                $script:p.Kill()
+                if (-not $script:p.WaitForExit(10000)) { throw 'crashed server did not exit' }
+                foreach ($bot in $bots.Values) {
+                    if (-not $bot.HasExited) { $bot.Kill() }
+                    if (-not $bot.WaitForExit(10000)) { throw 'disconnected bot did not exit' }
+                }
+                $bots.Clear()
+                $script:bot = $null
+                Get-NewLines | Out-Null
             }
             'stop' {
                 $script:p.StandardInput.WriteLine('stop')

@@ -1,0 +1,55 @@
+# Native Easy Villagers incubator; stock Java 26.3 client.
+# Begin in a fresh world with the module packaged by prime.
+# The source accelerates a baby by 2 ticks per world tick; output follows
+# after 20 further adult ticks. This tests an actual captured baby capsule.
+mods target\mods\easy-villagers.mmc
+start
+expect moddedmc: loaded easy-villagers
+cmd forceload add 1020 1020 1032 1032
+wait 2
+cmd fill 1020 101 1020 1032 108 1032 minecraft:air
+cmd fill 1020 100 1020 1032 100 1032 minecraft:stone
+cmd setblock 1027 101 1025 easy_villagers:incubator
+botstart alice
+wait 3
+cmd gamemode survival alice
+cmd tp alice 1023.5 101 1024.5
+wait 1
+cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:-40,VillagerData:{type:"minecraft:plains",profession:"minecraft:none",level:1}}
+wait 1
+cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.6,limit=1] Age
+await 3 Villager has the following entity data: -[0-9]+
+cmd item replace entity alice hotbar.0 with minecraft:air
+bot hotbar 0
+bot input sneak
+bot use-entity villager 1025.5 101 1025.5 main
+bot input none
+wait 1
+cmd clear alice easy_villagers:villager 0
+await 3 Found 1 matching item
+bot use 1027 101 1025
+wait 3
+bot expect slot 36 minecraft:air 0
+cmd data get block 1027 101 1025 EasyVillagersUtility.Output
+await 3 following block data:
+wait 2
+bot use 1027 101 1025
+wait 1
+cmd clear alice easy_villagers:villager 0
+await 3 Found 1 matching item
+cmd save-all flush
+await 4 Saved the game
+bot quit
+stop
+start
+cmd forceload add 1020 1020 1032 1032
+botstart alice
+wait 3
+cmd tp alice 1023.5 101 1024.5
+wait 1
+cmd clear alice easy_villagers:villager 0
+await 3 Found 1 matching item
+cmd item replace entity alice hotbar.0 with minecraft:air
+bot quit
+reject (?i)panic|panicked|\[bot\] error:
+stop

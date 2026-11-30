@@ -1,0 +1,39 @@
+# Ready to copy to tests/scenarios/ when prime grants runtime exclusivity.
+# Source behavior: 4 input + 4 output slots, 20-tick trading cooldown.
+# Cross-thread player and hopper clicks must not duplicate inputs or outputs.
+mods target\mods\easy-villagers.mmc
+start
+expect moddedmc: loaded easy-villagers
+cmd forceload add 1020 1020 1032 1032
+wait 2
+cmd fill 1020 101 1020 1032 108 1032 minecraft:air
+cmd fill 1020 100 1020 1032 100 1032 minecraft:stone
+cmd setblock 1025 101 1025 easy_villagers:auto_trader
+cmd data get block 1025 101 1025
+await 2 easy_villagers:auto_trader
+botstart alice
+wait 3
+cmd gamemode survival alice
+cmd tp alice 1023.5 101 1024.5
+wait 1
+cmd item replace entity alice hotbar.0 with minecraft:emerald 25
+bot hotbar 0
+bot use 1025 101 1025
+wait 1
+cmd clear alice minecraft:emerald 0
+await 3 No items were found on player alice
+cmd data get block 1025 101 1025 EasyVillagers.Input
+await 2 following block data:
+bot quit
+stop
+start
+cmd forceload add 1020 1020 1032 1032
+botstart alice
+wait 3
+cmd tp alice 1023.5 101 1024.5
+wait 1
+cmd data get block 1025 101 1025 EasyVillagers.Input
+await 2 following block data:
+bot quit
+reject (?i)panic|panicked|\[bot\] error:
+stop

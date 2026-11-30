@@ -2608,7 +2608,10 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
         && Block::from_state_id(old) != Block::from_state_id(state)
     {
         // SAFETY: the world and event are borrowed for this synchronous callback.
-        unsafe { callback(ptr::from_ref(world).cast(), &raw const event) };
+        let raw = ptr::from_ref(world).cast();
+        let previous = REPLACED_ENTITY.with(|current| current.replace(Some((raw, pos))));
+        unsafe { callback(raw, &raw const event) };
+        REPLACED_ENTITY.with(|current| current.set(previous));
     }
     let mut worlds = lock(&WORLDS);
     let w = worlds.entry(world.uuid).or_default();
@@ -2640,6 +2643,7 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
 thread_local! {
     static TICK_WORLD: Cell<WorldRef> = const { Cell::new(ptr::null()) };
     static TICK_OWNER: Cell<Option<usize>> = const { Cell::new(None) };
+    static REPLACED_ENTITY: Cell<Option<(WorldRef, BlockPos)>> = const { Cell::new(None) };
 }
 
 /// Whether this thread is dispatching the serial content tick for this world.
@@ -3095,7 +3099,21 @@ unsafe extern "C" fn read_block_entity(raw: WorldRef, pos: Pos, out: Sink) -> bo
     if world.get_block_state_id_if_loaded(&pos).is_none() {
         return false;
     }
-    let Some(nbt) = world.get_block_entity_nbt(&pos) else {
+    let nbt = world.get_block_entity_nbt(&pos).or_else(|| {
+        // After a state replacement, a saved but not yet instantiated entity
+        // cannot be loaded against the new state. Its pending NBT remains
+        // available until the synchronous replacement callback returns.
+        if !REPLACED_ENTITY.with(|current| current.get() == Some((raw, pos))) {
+            return None;
+        }
+        world
+            .level
+            .read_chunk_sync(&pos.chunk_position(), |chunk| {
+                world.get_block_entity_nbt_in_chunk(chunk, &pos)
+            })
+            .flatten()
+    });
+    let Some(nbt) = nbt else {
         return false;
     };
     let bytes = Nbt::from(nbt).write_canonical();
