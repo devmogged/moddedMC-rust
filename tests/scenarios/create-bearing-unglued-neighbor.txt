@@ -1,0 +1,31 @@
+# -Seed 20261126
+# An unrelated vanilla block beside the assembly must not stop the bearing.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 10 \[bot\] joined as tester
+cmd tp tester 2760.5 281 2763.5
+await-cmd 20 ^Test passed$ && execute if loaded 2758 279 2758 if loaded 2763 283 2764
+cmd fill 2758 280 2758 2763 283 2764 minecraft:air
+cmd fill 2758 280 2758 2763 280 2764 minecraft:stone
+cmd setblock 2760 279 2760 create:creative_motor[facing=up]
+await-cmd 6 Speed=16 && kinetics 2760 279 2760
+cmd kinetics 2760 279 2760 0
+cmd setblock 2760 280 2760 create:mechanical_bearing[facing=up]
+cmd setblock 2760 281 2760 minecraft:stone
+cmd setblock 2761 281 2760 minecraft:dirt
+cmd kinetics 2760 279 2760 1
+await-cmd 8 ^Test passed$ && execute if block 2760 281 2760 minecraft:air if block 2761 281 2760 minecraft:dirt
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:block_display,x=2760.5,y=281.5,z=2760.5,distance=..0.25]
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:block_display,x=2760.5,y=281.5,z=2760.5,distance=..0.25]
+cmd kinetics 2760 279 2760 0
+await-cmd 8 ^Test passed$ && execute if block 2760 281 2760 minecraft:stone if block 2761 281 2760 minecraft:dirt
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

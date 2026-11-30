@@ -48,6 +48,7 @@ pub const MAX_ASSEMBLY_DATA_BYTES: usize = (64 << 10) - 256;
 pub(crate) enum BlockMovement {
     Air,
     Immovable,
+    Unsupported(PaletteEntry),
     Movable(PaletteEntry),
 }
 
@@ -216,12 +217,18 @@ impl BlockMovementChecks {
                 || id.ends_with("_wool")
                 || entry.has_storage()
         });
-        (movable
-            && entry
-                .properties
-                .get("waterlogged")
-                .is_none_or(|value| value == "false"))
-        .then_some(BlockMovement::Movable(entry))
+        Some(
+            if movable
+                && entry
+                    .properties
+                    .get("waterlogged")
+                    .is_none_or(|value| value == "false")
+            {
+                BlockMovement::Movable(entry)
+            } else {
+                BlockMovement::Unsupported(entry)
+            },
+        )
     }
 
     pub fn state(&self, name: &str) -> Option<u32> {
@@ -799,7 +806,9 @@ impl Blocks {
                     match get(attached)? {
                         BlockMovement::Movable(next) => frontier.push_back((attached, next)),
                         BlockMovement::Air => {}
-                        BlockMovement::Immovable => return None,
+                        BlockMovement::Immovable | BlockMovement::Unsupported(_) => {
+                            return None;
+                        }
                     }
                 }
             }
@@ -812,19 +821,24 @@ impl Blocks {
                     glue.is_glued(world, pos, adjacent);
                     continue;
                 }
-                // Leave the world intact if an unknown neighbour might attach to this face.
-                if let BlockMovement::Movable(next) = get(adjacent)?
-                    && (glue.is_glued(world, pos, adjacent)
-                        || sticker::attachment(&next, adjacent) == Some(pos)
-                        || sliding_door::attaches_to(&next, face)
-                        || harvester::attached_facing(&next) == Some(face as u8)
-                        || next.bogey_axis() == Some(face_axis(face as u8))
-                        || crate::sail::plane(&next)
-                            .is_some_and(|axis| axis != face_axis(face as u8))
-                        || can_stick(&entry.name, &next.name)
-                            && !entry.is_not_supportive(face as u8)
-                            && !next.is_not_supportive(face as u8 ^ 1))
+                let (next, movable) = match get(adjacent)? {
+                    BlockMovement::Movable(next) => (next, true),
+                    BlockMovement::Unsupported(next) => (next, false),
+                    BlockMovement::Air | BlockMovement::Immovable => continue,
+                };
+                if glue.is_glued(world, pos, adjacent)
+                    || sticker::attachment(&next, adjacent) == Some(pos)
+                    || sliding_door::attaches_to(&next, face)
+                    || harvester::attached_facing(&next) == Some(face as u8)
+                    || next.bogey_axis() == Some(face_axis(face as u8))
+                    || crate::sail::plane(&next).is_some_and(|axis| axis != face_axis(face as u8))
+                    || can_stick(&entry.name, &next.name)
+                        && !entry.is_not_supportive(face as u8)
+                        && !next.is_not_supportive(face as u8 ^ 1)
                 {
+                    if !movable {
+                        return None;
+                    }
                     visited.insert(adjacent);
                     frontier.push_back((adjacent, next));
                 }
