@@ -2,6 +2,8 @@ package dev.moddedmc.companion;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.moddedmc.companion.mixin.OptionsAccessor;
+import dev.moddedmc.companion.mixin.KeyMappingAccessor;
+import dev.moddedmc.companion.mixin.KeyCategoryAccessor;
 import dev.moddedmc.companion.rig.DisplayRigs;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -68,7 +70,7 @@ public final class PlayerActions {
         ClientConfigurationConnectionEvents.INIT.register((listener, client) -> enabled = false);
         ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> {
             MultipartTargeting.clear();
-            active.clear();
+            clearBindings(client);
             resetMounted();
             boostTicks = 0;
             lastBoneReportTick = Integer.MIN_VALUE;
@@ -77,8 +79,7 @@ public final class PlayerActions {
         });
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> {
             MultipartTargeting.clear();
-            persist();
-            active.clear();
+            clearBindings(client);
             resetMounted();
             boostTicks = 0;
             enabled = false;
@@ -150,7 +151,7 @@ public final class PlayerActions {
     }
 
     private static void install(Minecraft client, List<Definition> definitions) {
-        active.clear();
+        clearBindings(client);
         resetMounted();
         var mappings = new ArrayList<>(Arrays.asList(client.options.keyMappings));
         for (var action : definitions) {
@@ -165,7 +166,7 @@ public final class PlayerActions {
             String keyName = ctrl ? action.key.substring(5) : action.key;
             var mapping = known.get(action.id);
             if (mapping == null) {
-                if (known.size() >= 512 || KeyMapping.get(action.translation) != null) continue;
+                if (KeyMapping.get(action.translation) != null) continue;
                 String namespace = action.id.substring(0, action.id.indexOf(':'));
                 var category = categories.computeIfAbsent(namespace, name ->
                         KeyMapping.Category.register(Identifier.fromNamespaceAndPath("moddedmc", "actions." + name)));
@@ -184,6 +185,22 @@ public final class PlayerActions {
             active.put(action.id, new Binding(action, mapping, ctrl));
         }
         ((OptionsAccessor) client.options).moddedmc$setKeyMappings(mappings.toArray(KeyMapping[]::new));
+        KeyMapping.resetMapping();
+    }
+
+    private static void clearBindings(Minecraft client) {
+        persist();
+        active.clear();
+        if (known.isEmpty() && categories.isEmpty()) return;
+        var mappings = new ArrayList<>(Arrays.asList(client.options.keyMappings));
+        mappings.removeAll(known.values());
+        ((OptionsAccessor) client.options).moddedmc$setKeyMappings(mappings.toArray(KeyMapping[]::new));
+        for (var mapping : known.values()) {
+            KeyMappingAccessor.moddedmc$getAll().remove(mapping.getName(), mapping);
+        }
+        KeyCategoryAccessor.moddedmc$getSortOrder().removeAll(categories.values());
+        known.clear();
+        categories.clear();
         KeyMapping.resetMapping();
     }
 
@@ -355,7 +372,9 @@ public final class PlayerActions {
         boolean dirty = false;
         for (var entry : known.entrySet()) {
             String key = entry.getValue().saveString();
-            if (!key.equals(saved.getProperty(entry.getKey()))) {
+            if (entry.getValue().isDefault()) {
+                dirty |= saved.remove(entry.getKey()) != null;
+            } else if (!key.equals(saved.getProperty(entry.getKey()))) {
                 saved.setProperty(entry.getKey(), key);
                 dirty = true;
             }

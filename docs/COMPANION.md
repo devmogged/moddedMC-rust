@@ -34,6 +34,8 @@ The game status JSON advertises `moddedmc: {"protocol": 1, "pack_url": "...", "m
 
 The companion caches `<gameDir>/moddedmc/manifest-<sha256>.json` and `<gameDir>/moddedmc/assets/<sha256>`. It verifies hashes and lengths before using cache entries or publishing replacements. The manifest is limited to 2 MiB and 10,000 paths. Each asset is limited to 8 MiB and the total to 256 MiB. The companion uses verified blobs to assemble the pack locally on vanilla's pack download worker, after vanilla's pack consent. An invalid or missing blob that cannot be repaired fails the required pack load.
 
+The companion keeps at most 512 MiB of cached manifests, blobs and old assembled packs after each download attempt, evicting the least recently used files. Newly assembled ZIPs use Minecraft's download directory and are retained while the resource pack manager references them (up to a separate 512 MiB); they are released after removal or cancellation. Abandoned ZIPs from an interrupted client run are handled by Minecraft's startup cache cleanup. Player action key bindings and categories are rebuilt for each server catalog and removed on disconnect; customized keys persist by action ID.
+
 ## Pack inventory screens (version 1)
 
 A mod opens an existing managed inventory menu with the title
