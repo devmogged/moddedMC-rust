@@ -63,6 +63,8 @@ const VIEW_TYPE: u64 = 508;
 const CRAFT_STACK: u64 = 509;
 const DESTRUCTOR_PICKUP: u64 = 510;
 const DETECTOR_MODE: u64 = 511;
+const SORTING_TYPE: u64 = 512;
+const SORTING_DIRECTION: u64 = 513;
 const REMOVE_UPGRADE: u64 = 1500;
 const DETECTOR_STEP: u64 = 1510;
 const EXTERNAL_ALLOW: u64 = 600;
@@ -125,6 +127,17 @@ fn view_type(player: &str) -> stack::ViewType {
         .lock()
         .ok()
         .and_then(|views| views.get(player).copied())
+        .unwrap_or_default()
+}
+/// The Grid sorting type and direction per player, also client config in the source.
+static SORTINGS: LazyLock<Mutex<HashMap<String, (stack::Sort, stack::Direction)>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn sorting(player: &str) -> (stack::Sort, stack::Direction) {
+    SORTINGS
+        .lock()
+        .ok()
+        .and_then(|sortings| sortings.get(player).copied())
         .unwrap_or_default()
 }
 /// Loaded automation sites; rebuilt from ordered block events each start.
@@ -1126,12 +1139,25 @@ fn show_view(
                         .any(|output| output.same_item(&record.sample)),
                 )
             });
-            stack::sort_requests(&mut requests, stack::Sort::Name, false);
+            let (sort, direction) = sorting(player.name());
+            stack::sort_requests(&mut requests, sort, direction);
             slots[50] = Stack::of(view.icon())
                 .and_then(|icon| decorated(&icon, Some(view.name()), &[], false));
             controls.push(Control {
                 slot: 50,
                 tag: VIEW_TYPE,
+            });
+            slots[51] = Stack::of(sort.icon())
+                .and_then(|icon| decorated(&icon, Some(sort.name()), &[], false));
+            slots[52] = Stack::of(direction.icon())
+                .and_then(|icon| decorated(&icon, Some(direction.name()), &[], false));
+            controls.push(Control {
+                slot: 51,
+                tag: SORTING_TYPE,
+            });
+            controls.push(Control {
+                slot: 52,
+                tag: SORTING_DIRECTION,
             });
             let processing_editor = if role == Role::PatternGrid {
                 let Some(editor) = processing::load_editor(world, site) else {
@@ -2320,6 +2346,19 @@ fn action(ctx: Action<'_>) {
                 if let Ok(mut views) = VIEW_TYPES.lock() {
                     let view = views.entry(ctx.player.name().to_owned()).or_default();
                     *view = view.toggle();
+                }
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
+                return;
+            }
+            if ctx.tag == SORTING_TYPE || ctx.tag == SORTING_DIRECTION {
+                if let Ok(mut sortings) = SORTINGS.lock() {
+                    let (sort, direction) =
+                        sortings.entry(ctx.player.name().to_owned()).or_default();
+                    if ctx.tag == SORTING_TYPE {
+                        *sort = sort.toggle();
+                    } else {
+                        *direction = direction.toggle();
+                    }
                 }
                 let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
                 return;
