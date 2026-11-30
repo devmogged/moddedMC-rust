@@ -2031,6 +2031,20 @@ pub struct CraftingV1 {
     /// Finish one of the mod's own datapack crafting recipes, by id, after it matches.
     /// The recipe id's namespace must be the mod id. Call during `register`.
     pub finish_recipe: unsafe extern "C" fn(Reg, recipe: Str, CraftingFinishFn) -> i32,
+    /// The stonecutter's results for one input stack, in the engine's recipe order. The sink's
+    /// key is the zero-based index and its value the saved result stack. Returns how many were
+    /// emitted, at most `limit`; zero for an empty or invalid input.
+    pub stonecutting_results:
+        unsafe extern "C" fn(world: WorldRef, input: Str, limit: u16, out: Sink) -> u16,
+    /// The smithing table's result for a template, base and addition, as saved stack NBT (key 0).
+    /// False when no transform or trim recipe applies.
+    pub smithing_result: unsafe extern "C" fn(
+        world: WorldRef,
+        template: Str,
+        base: Str,
+        addition: Str,
+        out: Sink,
+    ) -> bool,
 }
 
 /// Finishes a matched crafting recipe like a Java recipe overriding `assemble` and
