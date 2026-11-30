@@ -72,6 +72,7 @@ fn clear_body_with(
 struct Course {
     at: [f64; 3],
     until: u64,
+    returning: bool,
 }
 
 static COURSES: Mutex<Option<HashMap<i32, Course>>> = Mutex::new(None);
@@ -936,18 +937,27 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         forget_course(mob.id());
         return false;
     }
-    if phase == goal_phase::CAN_START && random(WANDER_INTERVAL) != 0 {
-        return false;
-    }
-    let (Some(view), Some(ai)) = (mob.view(), MOB_AI.get()) else {
+    let (Some(view), Some(ai), Some(member)) = (mob.view(), MOB_AI.get(), Member::of(mob)) else {
         return false;
     };
     if ai.target(mob).is_some() {
         return false;
     }
+    // AbstractDraconianSwarmEntity.tickNucleusLeash overrides idle wandering
+    // beyond 20 blocks with a flight back toward the encounter's center.
+    let leash =
+        crate::nucleus::combat_center(mob).filter(|&center| needs_return(view.position, center));
     let now = tick_count();
     if phase == goal_phase::CAN_START {
-        let Some(at) = destination(world, mob, view.position, view.yaw) else {
+        if leash.is_none() && random(WANDER_INTERVAL) != 0 {
+            return false;
+        }
+        let at = if let Some(center) = leash {
+            return_destination(world, mob, view.position, center)
+        } else {
+            destination(world, mob, view.position, view.yaw)
+        };
+        let Some(at) = at else {
             return false;
         };
         let mut locked = COURSES.lock().unwrap_or_else(PoisonError::into_inner);
@@ -958,6 +968,7 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             Course {
                 at,
                 until: now + 200,
+                returning: leash.is_some(),
             },
         );
         return true;
@@ -973,7 +984,7 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     let distance = length_squared(offset(course.at, view.position)).sqrt();
     if phase == goal_phase::CONTINUE {
-        return course.until > now && distance > ARRIVAL;
+        return course.until > now && distance > ARRIVAL && (leash.is_none() || course.returning);
     }
     if phase != goal_phase::TICK || distance <= ARRIVAL {
         return false;
@@ -989,11 +1000,14 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         });
         return false;
     }
-    let speed = match MOBS.get().and_then(|mobs| mobs.kind(mob)) {
-        Some("saintsdragons:latcher") => 0.34,
-        Some("saintsdragons:winged") => 0.43,
-        Some("saintsdragons:whettled") => 0.38,
-        _ => return false,
+    let speed = if course.returning {
+        member.speed() * 1.1
+    } else {
+        match member {
+            Member::Latcher => 0.34,
+            Member::Winged => 0.43,
+            Member::Whettled => 0.38,
+        }
     } * (distance / (ARRIVAL * 2.5)).clamp(0.25, 1.0);
     let motion = std::array::from_fn(|axis| {
         let weight = if axis == 1 { 0.12 } else { 0.16 };
@@ -1023,6 +1037,31 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         ..EntityChange::default()
     });
     true
+}
+
+fn needs_return(position: [f64; 3], center: [f64; 3]) -> bool {
+    length_squared(offset(position, center)) > 20.0_f64.powi(2)
+}
+
+fn return_point(center: [f64; 3], angle: f64, radius: f64, height: f64) -> [f64; 3] {
+    add(center, [angle.cos() * radius, height, angle.sin() * radius])
+}
+
+fn return_destination(
+    world: World<'_>,
+    mob: Entity<'_>,
+    from: [f64; 3],
+    center: [f64; 3],
+) -> Option<[f64; 3]> {
+    let body = mob.body()?;
+    let roll = || random(1 << 24) as f64 / (1 << 24) as f64;
+    let at = return_point(
+        center,
+        roll() * std::f64::consts::TAU,
+        10.0 + roll() * 6.0,
+        3.0 + roll() * 4.0,
+    );
+    clear_body(world, body, offset(at, from)).then_some(at)
 }
 
 fn destination(world: World<'_>, mob: Entity<'_>, from: [f64; 3], yaw: f32) -> Option<[f64; 3]> {
@@ -1115,5 +1154,19 @@ mod tests {
         release(-103);
         assert!(claim(-101, -102, 81));
         release(-101);
+    }
+
+    #[test]
+    fn encounter_return_uses_three_dimensional_leash_and_inner_orbit() {
+        let center = [100.5, 60.5, -10.5];
+        assert!(!needs_return(add(center, [20.0, 0.0, 0.0]), center));
+        assert!(needs_return(add(center, [20.0, 1.0, 0.0]), center));
+        assert!(needs_return(add(center, [0.0, 21.0, 0.0]), center));
+        for angle in [0.0, 1.0, std::f64::consts::PI] {
+            let at = return_point(center, angle, 16.0, 7.0);
+            assert!(!needs_return(at, center));
+            assert!((offset(at, center)[0].hypot(offset(at, center)[2]) - 16.0).abs() < 1e-9);
+            assert_eq!(at[1] - center[1], 7.0);
+        }
     }
 }
