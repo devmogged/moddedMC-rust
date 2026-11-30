@@ -21,6 +21,12 @@ stack, cooking and jukebox group limits and unique Inception/Everlasting slots.
 Tier crafting retains the input components and identity; capacity expands
 when the upgraded carrier is next opened. Netherite uses the native smithing
 transform. Recipes use vanilla equivalents of loader tags.
+The five shaped tier recipes use the mod ID namespace
+`sophisticated-backpacks:` required by the crafting finisher interface; item
+IDs retain the original `sophisticatedbackpacks:` namespace.
+External datapacks or commands that refer to the old five recipe IDs must
+use the new recipe namespace; existing backpack stacks and stored contents
+are unaffected.
 
 Limitations: Inception permits storage but does not expose nested inventories
 or run their upgrades. Other upgrade effects (pickup/filter/magnet, feeding,

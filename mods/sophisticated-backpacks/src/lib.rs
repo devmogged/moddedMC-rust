@@ -20,15 +20,17 @@ use std::{
 };
 
 const NS: &str = "sophisticatedbackpacks:";
+// The host authorizes crafting finishers by mod ID, not by item namespace.
+const RECIPE_NS: &str = "sophisticated-backpacks:";
 const PAGE_SIZE: usize = 45;
 const SLOTS: usize = 54;
 const UPGRADES: u8 = 3;
 const TIER_RECIPES: &[&str] = &[
-    "sophisticatedbackpacks:copper_backpack",
-    "sophisticatedbackpacks:iron_backpack",
-    "sophisticatedbackpacks:iron_backpack_from_copper",
-    "sophisticatedbackpacks:gold_backpack",
-    "sophisticatedbackpacks:diamond_backpack",
+    "sophisticated-backpacks:copper_backpack",
+    "sophisticated-backpacks:iron_backpack",
+    "sophisticated-backpacks:iron_backpack_from_copper",
+    "sophisticated-backpacks:gold_backpack",
+    "sophisticated-backpacks:diamond_backpack",
 ];
 const INCEPTION: &str = "sophisticatedbackpacks:inception_upgrade";
 const TIERS: [(&str, &str, usize, usize); 6] = [
@@ -332,7 +334,7 @@ fn custom_data(bytes: &[u8]) -> Option<HashMap<String, Value>> {
 }
 // A recipe preview is pure: the bag grows only when the resulting carrier is opened.
 fn finish_tier(finish: &Finish<'_>) -> Option<Finished> {
-    let (old, new) = match finish.recipe.strip_prefix(NS)? {
+    let (old, new) = match finish.recipe.strip_prefix(RECIPE_NS)? {
         "copper_backpack" => (0, 1),
         "iron_backpack" => (0, 2),
         "iron_backpack_from_copper" => (1, 2),
@@ -918,17 +920,33 @@ mod tests {
     }
     #[test]
     fn tier_crafting_preserves_identity_and_components_and_grows_without_erasing() {
-        let source = identified("sophisticatedbackpacks:backpack", 42);
-        let output = marker("sophisticatedbackpacks:iron_backpack").unwrap();
-        let finished = finish_tier(&Finish {
-            recipe: TIER_RECIPES[1],
-            grid: vec![&source],
-            result: &output,
-        })
-        .unwrap();
-        assert_eq!(stack_bag(&finished.result), Some((42, 2)));
-        assert_eq!(custom_data(&finished.result), custom_data(&source));
-        assert!(finished.remainders.is_empty());
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/data");
+        let transitions = [(0, 1), (0, 2), (1, 2), (2, 3), (3, 4)];
+        assert_eq!(TIER_RECIPES.len(), transitions.len());
+        for (&recipe, (old, new)) in TIER_RECIPES.iter().zip(transitions) {
+            let (namespace, name) = recipe.split_once(':').unwrap();
+            assert_eq!(namespace, env!("CARGO_PKG_NAME"));
+            let path = format!("recipe/{name}.json");
+            let json: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(data.join(namespace).join(&path)).unwrap())
+                    .unwrap();
+            assert!(!data.join(NS.trim_end_matches(':')).join(&path).exists());
+            let source_id = format!("{NS}{}", TIERS[old].0);
+            let output_id = format!("{NS}{}", TIERS[new].0);
+            assert_eq!(json["key"]["B"].as_str(), Some(source_id.as_str()));
+            assert_eq!(json["result"]["id"].as_str(), Some(output_id.as_str()));
+            let source = identified(&source_id, 42);
+            let output = marker(&output_id).unwrap();
+            let finished = finish_tier(&Finish {
+                recipe,
+                grid: vec![&source],
+                result: &output,
+            })
+            .unwrap();
+            assert_eq!(stack_bag(&finished.result), Some((42, new as u8)));
+            assert_eq!(custom_data(&finished.result), custom_data(&source));
+            assert!(finished.remainders.is_empty());
+        }
         let mut bag = Bag::new(0);
         let diamond = marker("minecraft:diamond");
         let inception = marker(INCEPTION);
