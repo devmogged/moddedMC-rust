@@ -4,7 +4,10 @@
 
 use crate::stack::Stack;
 use fastnbt::Value;
-use moddedmc_api::{Pos, content::World};
+use moddedmc_api::{
+    Pos,
+    content::{EntitySnapshot, World},
+};
 use std::collections::HashMap;
 
 type Compound = HashMap<String, Value>;
@@ -347,15 +350,26 @@ pub fn update<T>(
     pos: Pos,
     apply: impl FnOnce(&mut Drive) -> Option<T>,
 ) -> Option<T> {
+    let (snapshot, encoded, output) = prepare_update(world, pos, apply)?;
+    world
+        .compare_entity(pos, &snapshot, &encoded)
+        .then_some(output)
+}
+
+/// Prepare an exact entity edit without publishing it. The caller can combine
+/// it with a player inventory transaction instead of committing separately.
+pub fn prepare_update<T>(
+    world: World<'_>,
+    pos: Pos,
+    apply: impl FnOnce(&mut Drive) -> Option<T>,
+) -> Option<(EntitySnapshot, Vec<u8>, T)> {
     let snapshot = world.entity_snapshot(pos)?;
     let mut root: Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
     let mut drive = Drive::decode(&root)?;
     let output = apply(&mut drive)?;
     drive.encode(&mut root)?;
     let encoded = fastnbt::to_bytes(&root).ok()?;
-    world
-        .compare_entity(pos, &snapshot, &encoded)
-        .then_some(output)
+    Some((snapshot, encoded, output))
 }
 
 /// A disk item's private NBT carries its contents when moved between drives.
@@ -430,15 +444,25 @@ pub fn update_block<T>(
     tier: Tier,
     apply: impl FnOnce(&mut Disk) -> Option<T>,
 ) -> Option<T> {
+    let (snapshot, encoded, result) = prepare_block(world, site, tier, apply)?;
+    world
+        .compare_entity(site, &snapshot, &encoded)
+        .then_some(result)
+}
+
+pub fn prepare_block<T>(
+    world: World<'_>,
+    site: Pos,
+    tier: Tier,
+    apply: impl FnOnce(&mut Disk) -> Option<T>,
+) -> Option<(EntitySnapshot, Vec<u8>, T)> {
     let snapshot = world.entity_snapshot(site)?;
     let mut root: Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
     let mut disk = decode_block(&root, tier)?;
     let result = apply(&mut disk)?;
     root.insert(STORAGE_BLOCK_KEY.into(), Value::Compound(disk.encode()?));
     let encoded = fastnbt::to_bytes(&root).ok()?;
-    world
-        .compare_entity(site, &snapshot, &encoded)
-        .then_some(result)
+    Some((snapshot, encoded, result))
 }
 
 #[cfg(test)]

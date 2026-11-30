@@ -58,6 +58,8 @@ bot inventory-click 0 left
 wait 1
 expect Requested 10 minecraft:diamond
 bot inventory-close
+bot expect slot 36 minecraft:diamond 10
+bot hotbar 8
 bot use 1026 100 1026
 wait 1
 bot expect slot 0 minecraft:air 0

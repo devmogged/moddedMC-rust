@@ -52,10 +52,12 @@ bot inventory-click 0 left
 wait 0.5
 expect Requested 16 minecraft:diamond
 bot inventory-close
+bot expect slot 36 minecraft:diamond 16
 botselect bob
 bot inventory-click 0 left
 wait 0.5
 bot inventory-close
+bot expect slot 36 minecraft:air 0
 # Bob cannot receive a second stack from his stale Grid display.
 cmd execute positioned 1030.5 101 1026.5 unless entity @e[type=minecraft:item,distance=..2,nbt={Item:{id:"minecraft:diamond"}}]
 wait 0.5
@@ -75,7 +77,7 @@ cmd gamemode survival alice
 cmd tp alice 1022.5 101 1026.5
 await Teleported alice
 wait 2
-# Alice may have collected her legitimate withdrawal before shutdown.
+# Alice's legitimate withdrawal was delivered directly to her inventory.
 # Select an empty hand so opening the Grid does not redeposit it.
 bot hotbar 8
 bot use 1026 100 1026
