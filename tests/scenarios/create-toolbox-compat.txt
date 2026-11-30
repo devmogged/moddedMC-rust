@@ -1,0 +1,65 @@
+# Toolbox compartment compatibility without losing distinct item components. -Seed 20261126
+mods target\mods\create.mmc
+start
+expect registered content block create:brown_toolbox \(8 states\)
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3002.5 205 3005.5
+wait 3
+cmd fill 2994 197 2994 3009 210 3016 minecraft:air
+cmd fill 2994 198 2994 3009 199 3016 minecraft:stone
+await-cmd 8 Test passed && execute if block 3000 199 3004 minecraft:stone
+cmd setblock 3000 200 3004 create:brown_toolbox
+cmd setblock 3000 201 3004 minecraft:hopper[facing=down]
+cmd item replace block 3000 201 3004 container.0 with minecraft:diamond_pickaxe[minecraft:damage=7]
+await-cmd 8 following block data: 7$ && data get block 3000 200 3004 Items[{Slot:0}].components."minecraft:damage"
+cmd item replace block 3000 201 3004 container.0 with minecraft:diamond_pickaxe[minecraft:damage=12]
+await-cmd 8 following block data: 12$ && data get block 3000 200 3004 Items[{Slot:1}].components."minecraft:damage"
+cmd item replace block 3000 201 3004 container.0 with create:belt_connector[minecraft:custom_data={"moddedmc:data":[B;1b,0b,0b,0b,2b,0b,0b,0b,3b,0b,0b,0b],Marker:17}] 3
+await-cmd 8 following block data: 3$ && data get block 3000 200 3004 Items[{Slot:4}].count
+cmd item replace block 3000 201 3004 container.0 with create:belt_connector 5
+await-cmd 8 following block data: 5$ && data get block 3000 200 3004 Items[{Slot:5}].count
+cmd item replace block 3000 201 3004 container.0 with minecraft:shulker_box
+wait 2
+await-cmd 5 following block data: "minecraft:shulker_box" && data get block 3000 201 3004 Items[0].id
+cmd item replace block 3000 201 3004 container.0 with create:red_toolbox
+wait 2
+await-cmd 5 following block data: "create:red_toolbox" && data get block 3000 201 3004 Items[0].id
+cmd tp tester 3000.5 200 3005.5
+wait 2
+cmd gamemode survival tester
+wait 1
+bot hotbar 0
+bot input sneak
+wait 0.5
+bot use 3000 200 3004 south
+wait 0.5
+bot input none
+bot click-label Equip compartment 1 - minecraft:diamond_pickaxe
+await-cmd 8 following entity data: 12$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 5 following block data: 7$ && data get block 3000 200 3004 Items[{Slot:0}].components."minecraft:damage"
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe[minecraft:damage=18]
+wait 2
+bot hotbar 1
+bot input sneak
+wait 0.5
+bot use 3000 200 3004 south
+wait 0.5
+bot input none
+bot click-label Choose hotbar slot 1
+wait 0.5
+bot click-label Disconnect hotbar slot
+await-cmd 5 Found no elements matching Inventory && data get entity tester Inventory[{Slot:0b}]
+await-cmd 5 following block data: 18$ && data get block 3000 200 3004 Items[{Slot:1}].components."minecraft:damage"
+stop
+start
+botstart tester
+wait 4
+await-cmd 5 following block data: 7$ && data get block 3000 200 3004 Items[{Slot:0}].components."minecraft:damage"
+await-cmd 5 following block data: 18$ && data get block 3000 200 3004 Items[{Slot:1}].components."minecraft:damage"
+await-cmd 5 following block data: 17$ && data get block 3000 200 3004 Items[{Slot:4}].components."minecraft:custom_data".Marker
+await-cmd 5 following block data: 5$ && data get block 3000 200 3004 Items[{Slot:5}].count
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop
