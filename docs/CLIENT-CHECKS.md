@@ -41,6 +41,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 - In survival, craft iron, gold and copper brick blocks from four corresponding raw storage blocks and reverse each brick into nine raw ores. Compare slab/stair/wall crafting and stonecutter choices, textures, sounds, map colors and mining speed with Quark 4.1-489. Check harvest with wooden, stone and iron pickaxes (gold requires iron; copper and iron require stone), merge slabs and recover two, waterlog stairs, connect walls to vanilla blocks, and restart. Smelt and blast each full brick with release cooking times and XP, including restart midway. Bot verifies representative crafting, shape/drop behavior, tool-tag membership and furnace progress; actual client visuals, harvest/tool timing, XP and stonecutter UI remain pending. Vertical slabs depend on #293.
 
+## Quark soul sandstone (issue #270; pending manual execution)
+
+- Craft soul sandstone from soul sand, cut and chiseled variants, bricks from cut blocks, and smelt smooth soul sandstone. Compare the released slab/stair/wall and stonecutter outputs, textures, sounds, hardness, map colors and XP. Merge and mine two cut slabs, place wet upside-down smooth stairs and connect brick walls to mixed vanilla neighbors. Restart midway through smelting and check shape persistence and final output. Bot verifies representative recipes, shapes, drops and restart; official-client visuals/stonecutter UI, mining speed and XP remain pending. Vertical slabs depend on #293.
+
 ## Create logistics (issue #70; pending)
 
 - Place Packagers facing a chest from each of the six directions and power them.

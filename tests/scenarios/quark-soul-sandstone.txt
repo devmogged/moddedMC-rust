@@ -1,0 +1,177 @@
+# Quark 4.1-489 SoulSandstoneModule and MoreBrickTypesModule.
+mods target/mods/quark.mmc
+start
+expect-all registered content block quark:soul_sandstone \(1 states\) && registered content block quark:cut_soul_sandstone_slab \(6 states\) && registered content block quark:smooth_soul_sandstone_stairs \(80 states\) && registered content block quark:soul_sandstone_bricks_wall \(324 states\)
+botstart tester
+await 10 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 1028.5 105 1028.5 180 0
+await 10 \[bot\] teleported to .*1028\.5.*1028\.5
+wait 2
+cmd fill 1024 105 1024 1034 109 1034 minecraft:air
+cmd fill 1024 104 1024 1034 104 1034 minecraft:stone
+cmd setblock 1029 105 1030 minecraft:crafting_table
+cmd gamemode survival tester
+
+cmd recipe give tester quark:building/crafting/soul_sandstone
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:soul_sand 4
+wait 0.5
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:soul_sandstone 0
+await 5 Found 1 matching item
+cmd clear tester minecraft:soul_sand 0
+await 5 No items were found
+
+cmd recipe give tester quark:building/crafting/cut_soul_sandstone
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:soul_sandstone 4
+wait 0.5
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:cut_soul_sandstone 0
+await 5 Found 1 matching item
+cmd clear tester quark:soul_sandstone 0
+await 5 No items were found
+
+cmd recipe give tester quark:building/crafting/soul_sandstone_bricks
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:cut_soul_sandstone 4
+wait 0.5
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:soul_sandstone_bricks 0
+await 5 Found 4 matching item
+cmd clear tester quark:cut_soul_sandstone 0
+await 5 No items were found
+
+cmd recipe give tester quark:building/crafting/chiseled_soul_sandstone
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:soul_sandstone 2
+wait 0.5
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:chiseled_soul_sandstone 0
+await 5 Found 1 matching item
+cmd clear tester quark:soul_sandstone 0
+await 5 No items were found
+
+cmd recipe give tester quark:building/stonecutting/slabs/cut_soul_sandstone_slab_stonecutter2
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:building/stonecutting/soul_sandstone_bricks_cut_stonecutter
+await 5 Unlocked 1 recipe
+cmd tp tester 1029.5 105 1028.5 180 0
+cmd item replace entity tester hotbar.0 with quark:cut_soul_sandstone_slab 2
+wait 0.5
+bot place 1027 104 1026 up
+wait 0.5
+cmd execute if block 1027 105 1026 quark:cut_soul_sandstone_slab[type=bottom,waterlogged=false] if block 1027 105 1026 #minecraft:mineable/pickaxe
+await 5 Test passed
+bot place 1027 105 1026 up
+wait 0.5
+cmd execute if block 1027 105 1026 quark:cut_soul_sandstone_slab[type=double,waterlogged=false]
+await 5 Test passed
+cmd loot spawn 1030 107 1026 mine 1027 105 1026 minecraft:iron_pickaxe
+await 5 Dropped 2 .*Cut Soul Sandstone Slab
+cmd setblock 1031 106 1026 minecraft:stone
+cmd setblock 1030 106 1026 minecraft:water[level=0]
+cmd item replace entity tester hotbar.0 with quark:smooth_soul_sandstone_stairs
+wait 0.5
+bot place 1031 106 1026 west main 0.0 0.75 0.5
+wait 0.7
+cmd execute if block 1030 106 1026 quark:smooth_soul_sandstone_stairs[half=top,waterlogged=true] if block 1030 106 1026 #minecraft:stairs
+await 5 Test passed
+cmd tp tester 1028.5 105 1024.5 0 0
+cmd setblock 1027 105 1027 minecraft:cobblestone_wall
+cmd setblock 1029 105 1027 minecraft:stone
+cmd item replace entity tester hotbar.0 with quark:soul_sandstone_bricks_wall
+wait 0.5
+bot place 1028 104 1027 up
+wait 1
+cmd execute if block 1028 105 1027 quark:soul_sandstone_bricks_wall[east=low,west=low,north=none,south=none,up=false] if block 1028 105 1027 #minecraft:walls
+await 5 Test passed
+bot expect entity minecraft:item_display near 1028.5 105 1027.5 within 0.05 count 1
+await 5 \[bot\] expect entity ok minecraft:item_display
+
+# Partial smelting survives restart.
+cmd setblock 1029 105 1030 minecraft:furnace
+cmd item replace block 1029 105 1030 container.0 with quark:soul_sandstone
+cmd item replace block 1029 105 1030 container.1 with minecraft:coal
+cmd tick sprint 60t
+await 90 commands\.tick\.sprint\.report
+cmd data get block 1029 105 1030 Items[{Slot:2b}].id
+await 5 Found no elements matching
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+wait 2
+cmd execute if block 1027 105 1026 quark:cut_soul_sandstone_slab[type=double,waterlogged=false] if block 1030 106 1026 quark:smooth_soul_sandstone_stairs[half=top,waterlogged=true] if block 1028 105 1027 quark:soul_sandstone_bricks_wall[east=low,west=low,up=false]
+await 5 Test passed
+cmd tick sprint 220t
+await 90 commands\.tick\.sprint\.report
+await-cmd 5 block data: "quark:smooth_soul_sandstone" && data get block 1029 105 1030 Items[{Slot:2b}].id
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop
