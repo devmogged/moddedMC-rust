@@ -101,6 +101,9 @@ const TOOLS: &[Tool] = &[
 ];
 
 pub fn melee_damage(item: &str, target: &str, damage: f32) -> f32 {
+    if damage <= 0.0 {
+        return damage;
+    }
     let Some(kind) = target.strip_prefix("saintsdragons:") else {
         return damage;
     };
@@ -342,6 +345,19 @@ mod tests {
                 if dragon == "raevyx" { 24.0 } else { damage },
             );
             assert_eq!(melee_damage("minecraft:diamond_sword", &kind, damage), damage);
+        }
+    }
+
+    #[test]
+    fn direct_melee_preserves_nonpositive_damage() {
+        for (item, target) in [
+            ("saintsdragons:worldroot_sword", "saintsdragons:nulljaw"),
+            (DRAGONLORD_SWORD, "saintsdragons:ignivorus"),
+            (BLOOD_TEMPEST_KATANA, "saintsdragons:raevyx"),
+        ] {
+            for damage in [-8.0, 0.0] {
+                assert_eq!(melee_damage(item, target, damage), damage);
+            }
         }
     }
 
