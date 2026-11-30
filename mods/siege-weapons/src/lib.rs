@@ -1321,7 +1321,7 @@ fn tick_projectile(
     }
     let end = projectile.position;
     let block = block_hit(world, previous, end);
-    let block_t = block.map_or(f64::INFINITY, |(_, t)| t);
+    let block_t = block.map_or(f64::INFINITY, |contact| contact.fraction);
     let min = std::array::from_fn(|i| previous[i].min(end[i]) - 0.8);
     let max = std::array::from_fn(|i| previous[i].max(end[i]) + 0.8);
     let ids = runtime.apis.entities.entities_matching(
@@ -1419,9 +1419,17 @@ fn tick_projectile(
             return false;
         }
     }
-    if let Some((hit, t)) = block {
-        if projectile.ammunition == Ammunition::BallistaBolt && world.collision_shape(hit).is_some()
-        {
+    if let Some(contact) = block {
+        if !contact.loaded {
+            projectile.defer_step(previous, incoming);
+            if let Some(data) = encode_actor(&ActorData::Projectile(projectile.clone())) {
+                let _ = actor.set_data(&data);
+            }
+            return true;
+        }
+        let hit = contact.position;
+        let t = contact.fraction;
+        if projectile.ammunition == Ammunition::BallistaBolt {
             let impact = std::array::from_fn(|i| previous[i] + (end[i] - previous[i]) * t);
             projectile.embed([hit.x, hit.y, hit.z], impact, incoming);
             actor.entity.set_position(projectile.position);
@@ -1430,9 +1438,6 @@ fn tick_projectile(
             }
             return true;
         }
-        let in_water = world
-            .fluid_id(hit)
-            .is_some_and(|fluid| fluid == "minecraft:water");
         projectile_impact(runtime, world, hit, projectile, in_water);
         actor.entity.discard();
         return false;
@@ -1485,10 +1490,17 @@ fn recover_bolt(
         }).unwrap_or(false))
 }
 
-fn block_hit(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> Option<(Pos, f64)> {
+#[derive(Clone, Copy)]
+struct BlockContact {
+    position: Pos,
+    fraction: f64,
+    loaded: bool,
+}
+
+fn block_hit(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> Option<BlockContact> {
     let low: [i32; 3] = std::array::from_fn(|i| from[i].min(to[i]).floor() as i32);
     let high: [i32; 3] = std::array::from_fn(|i| from[i].max(to[i]).floor() as i32);
-    let mut nearest: Option<(Pos, f64)> = None;
+    let mut nearest: Option<BlockContact> = None;
     // Check only cells intersected by the segment; the bounding volume is bounded
     // by the validated projectile velocity. Test each actual shape analytically.
     for x in low[0]..=high[0] {
@@ -1500,10 +1512,12 @@ fn block_hit(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> Option<(Pos, f64
                 else {
                     continue;
                 };
-                if nearest.is_some_and(|(_, t)| cell_t >= t) {
+                if nearest.is_some_and(|contact| cell_t > contact.fraction) {
                     continue;
                 }
-                let hit = match world.collision_shape(pos) {
+                let shape = world.collision_shape(pos);
+                let loaded = shape.is_some();
+                let hit = match shape {
                     Some(shape) => shape
                         .iter()
                         .filter_map(|bounds| {
@@ -1514,8 +1528,16 @@ fn block_hit(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> Option<(Pos, f64
                         .min_by(f64::total_cmp),
                     None => Some(cell_t),
                 };
-                if let Some(t) = hit.filter(|t| nearest.is_none_or(|(_, old)| *t < old)) {
-                    nearest = Some((pos, t));
+                if let Some(t) = hit.filter(|t| {
+                    nearest.is_none_or(|old| {
+                        *t < old.fraction || (*t == old.fraction && loaded && !old.loaded)
+                    })
+                }) {
+                    nearest = Some(BlockContact {
+                        position: pos,
+                        fraction: t,
+                        loaded,
+                    });
                 }
             }
         }
@@ -1580,7 +1602,13 @@ fn projectile_impact(
             });
         }
     }
-    if projectile.blast_power > 0.0 {
+    if projectile.blast_power > 0.0
+        && runtime
+            .apis
+            .mobs
+            .boolean_gamerule(world, "minecraft:mob_griefing")
+            == Some(true)
+    {
         let blocks = projectile.blast_power.ceil() as i32;
         for dx in -blocks..=blocks {
             for dy in -blocks..=blocks {

@@ -768,6 +768,14 @@ impl Projectile {
             && self.velocity.iter().all(|v| v.is_finite())
     }
 
+    /// Retry a step into an unavailable chunk without losing its trajectory.
+    /// Retain age and successful hits, so repeated deferrals remain bounded
+    /// and cannot damage the same entity again.
+    pub fn defer_step(&mut self, position: [f64; 3], velocity: [f64; 3]) {
+        self.position = position;
+        self.velocity = velocity;
+    }
+
     pub fn embed(&mut self, block: [i32; 3], impact: [f64; 3], direction: [f64; 3]) {
         self.position = impact;
         let speed = direction.iter().map(|v| v * v).sum::<f64>().sqrt();
@@ -1146,6 +1154,35 @@ mod tests {
         assert_eq!(projectile.damage_for_next_hit(), 65.0);
         assert_eq!(projectile.damage_for_next_hit(), 32.5);
         assert_eq!(projectile.hit_count, 2);
+    }
+
+    #[test]
+    fn deferred_projectile_step_preserves_trajectory_and_prior_hits_across_restart() {
+        let mut projectile = Projectile::new(Shot {
+            ammunition: Ammunition::Cobble,
+            origin: [15.5, 5.0, 0.0],
+            velocity: [3.0, 1.0, 0.0],
+            owner: OWNER,
+            team_owner: OWNER,
+            pellet_index: 0,
+            pellet_count: 1,
+        })
+        .unwrap();
+        let position = projectile.position;
+        let velocity = projectile.velocity;
+        assert!(projectile.advance(false));
+        assert!(projectile.mark_hit([9; 16]));
+        assert_eq!(projectile.damage_for_next_hit(), 65.0);
+        projectile.defer_step(position, velocity);
+        projectile = Projectile::decode(&projectile.encode().unwrap()).unwrap();
+        assert_eq!(projectile.position, position);
+        assert_eq!(projectile.velocity, velocity);
+        assert_eq!(projectile.age, 1);
+        assert_eq!(projectile.damage, 32.5);
+        assert!(!projectile.mark_hit([9; 16]));
+        assert!(projectile.advance(false));
+        assert_eq!(projectile.position, [18.5, 6.0, 0.0]);
+        assert_eq!(projectile.age, 2);
     }
 
     #[test]
