@@ -5,6 +5,7 @@ mod autocrafting;
 mod blocks;
 mod craft;
 mod destructor;
+mod detector;
 mod disk;
 mod matrix;
 mod matrix_menu;
@@ -12,6 +13,7 @@ mod monitor;
 mod network;
 mod processing;
 mod request;
+mod settings;
 mod stack;
 
 mod task;
@@ -60,7 +62,9 @@ const CYCLE_RECIPE: u64 = 507;
 const VIEW_TYPE: u64 = 508;
 const CRAFT_STACK: u64 = 509;
 const DESTRUCTOR_PICKUP: u64 = 510;
+const DETECTOR_MODE: u64 = 511;
 const REMOVE_UPGRADE: u64 = 1500;
+const DETECTOR_STEP: u64 = 1510;
 const EXTERNAL_ALLOW: u64 = 600;
 const EXTERNAL_INSERT: u64 = 601;
 const EXTERNAL_EXTRACT: u64 = 602;
@@ -181,6 +185,8 @@ impl Mod for RefinedStorage {
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::PlayerWillDestroy)?;
         interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
+        interaction.require_extension(InteractionExtension::Redstone)?;
+        content.require_extension(WorldExtension::CompareState)?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::Movement)?;
@@ -383,6 +389,9 @@ impl Mod for RefinedStorage {
         early.interaction.on_use_block(reg, used)?;
         early.interaction.on_use_item(reg, use_wireless)?;
         early.interaction.on_player_will_destroy(reg, destroyed)?;
+        early
+            .interaction
+            .on_redstone(reg, redstone_signal, redstone_connects)?;
         early.content.on_tick(reg, tick)?;
         reg.add_command("refinedstorage", "Give a Refined Storage Controller", 0)?;
         RUNTIME
@@ -587,19 +596,19 @@ fn unique_recipe(
         .is_some_and(|recipe| pattern.matches(&recipe))
 }
 
-fn visible_stacks(api: Runtime, world: World<'_>, net: &Network) -> Option<Vec<Stack>> {
-    let mut result = Vec::new();
+/// Each stored item and its amount: drive disks, Storage Blocks, then the extractable
+/// External Storage slots. `visit` returns false to stop. `None` when part of the network
+/// can't be read.
+fn stored(
+    api: Runtime,
+    world: World<'_>,
+    net: &Network,
+    mut visit: impl FnMut(&Stack, u64) -> bool,
+) -> Option<()> {
     for &site in &net.drives {
         for item in disk::load(world, site)?.records() {
-            let mut left = item.count;
-            while left > 0 {
-                let amount = left.min(99 * 64) as u32;
-                let raw = item.sample.with_count(amount)?;
-                result.push(Stack::parse(&raw)?);
-                left -= u64::from(amount);
-                if result.len() > 5000 {
-                    return None;
-                }
+            if !visit(&item.sample, item.count) {
+                return Some(());
             }
         }
     }
@@ -612,15 +621,8 @@ fn visible_stacks(api: Runtime, world: World<'_>, net: &Network) -> Option<Vec<S
         let tier = disk::Tier::from_block(def.id)?;
         let storage = disk::load_block(world, site, tier)?;
         for item in &storage.items {
-            let mut left = item.count;
-            while left > 0 {
-                let amount = left.min(99 * 64) as u32;
-                let raw = item.sample.with_count(amount)?;
-                result.push(Stack::parse(&raw)?);
-                left -= u64::from(amount);
-                if result.len() > 5000 {
-                    return None;
-                }
+            if !visit(&item.sample, item.count) {
+                return Some(());
             }
         }
     }
@@ -641,17 +643,48 @@ fn visible_stacks(api: Runtime, world: World<'_>, net: &Network) -> Option<Vec<S
         for slot in 0..slots {
             if let Some(raw) = container.stack(slot) {
                 let item = Stack::parse(&raw)?;
-                if !policy.allows(&item) {
-                    continue;
-                }
-                result.push(item);
-                if result.len() > 5000 {
-                    return None;
+                if policy.allows(&item) && !visit(&item, u64::from(item.count)) {
+                    return Some(());
                 }
             }
         }
     }
-    Some(result)
+    Some(())
+}
+
+fn visible_stacks(api: Runtime, world: World<'_>, net: &Network) -> Option<Vec<Stack>> {
+    let mut result = Vec::new();
+    let mut complete = true;
+    stored(api, world, net, |sample, count| {
+        let mut left = count;
+        while left > 0 {
+            let amount = left.min(99 * 64) as u32;
+            let Some(stack) = sample.with_count(amount).and_then(|raw| Stack::parse(&raw)) else {
+                complete = false;
+                return false;
+            };
+            result.push(stack);
+            left -= u64::from(amount);
+            if result.len() > 5000 {
+                complete = false;
+                return false;
+            }
+        }
+        true
+    })?;
+    complete.then_some(result)
+}
+
+/// `RootStorage.get(resource)`: the network's amount of `item`.
+fn network_amount(api: Runtime, world: World<'_>, net: &Network, item: &Stack) -> Option<u64> {
+    let mut total = 0u64;
+    stored(api, world, net, |sample, count| {
+        if sample.same_item(item) {
+            total = total.saturating_add(count);
+        }
+        true
+    })?;
+    Some(total)
 }
 
 fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: bool) -> bool {
@@ -777,6 +810,44 @@ fn show_view(
                 definition.label,
                 if policy.allowlist { "Allow" } else { "Deny" },
                 policy.rate
+            )
+        }
+        Role::Detector => {
+            let Some(config) = detector::load(world, site) else {
+                return false;
+            };
+            if let Some(filter) = &config.filter {
+                slots[0] = filter.with_count(1);
+                controls.push(Control {
+                    slot: 0,
+                    tag: REMOVE_FILTER,
+                });
+            }
+            slots[45] = Stack::of("minecraft:comparator")
+                .and_then(|icon| decorated(&icon, Some(config.mode.name()), &[], false));
+            controls.push(Control {
+                slot: 45,
+                tag: DETECTOR_MODE,
+            });
+            for (index, step) in detector::STEPS.iter().enumerate() {
+                let slot = 47 + index;
+                let icon = if *step < 0 {
+                    "minecraft:red_stained_glass_pane"
+                } else {
+                    "minecraft:lime_stained_glass_pane"
+                };
+                slots[slot] = Stack::of(icon)
+                    .and_then(|icon| decorated(&icon, Some(&format!("{step:+}")), &[], false));
+                controls.push(Control {
+                    slot: slot as u8,
+                    tag: DETECTOR_STEP + index as u64,
+                });
+            }
+            format!(
+                "{} - {} {}",
+                definition.label,
+                config.mode.name(),
+                config.amount
             )
         }
         Role::Destructor => {
@@ -1569,6 +1640,23 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                         "Filter already present or full"
                     });
                 }
+                return BlockUseResult::Success;
+            }
+            if ctx.with_item {
+                return BlockUseResult::TryEmptyHand;
+            }
+            let _ = show(&player, ctx.world, ctx.position, 0, false);
+            BlockUseResult::Success
+        }
+        Role::Detector => {
+            if let Some(item) = held {
+                let set =
+                    detector::update(ctx.world, ctx.position, |config| config.set_filter(&item));
+                ctx.action_bar(if set {
+                    "Detector filter set"
+                } else {
+                    "Filter unchanged"
+                });
                 return BlockUseResult::Success;
             }
             if ctx.with_item {
@@ -2568,6 +2656,27 @@ fn action(ctx: Action<'_>) {
                 let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
             }
         }
+        Role::Detector => {
+            let changed = match ctx.tag {
+                DETECTOR_MODE => detector::update(ctx.world, session.site, |config| {
+                    config.mode = config.mode.next();
+                    true
+                }),
+                REMOVE_FILTER => detector::update(ctx.world, session.site, |config| {
+                    config.filter.take().is_some()
+                }),
+                tag if (DETECTOR_STEP..DETECTOR_STEP + detector::STEPS.len() as u64)
+                    .contains(&tag) =>
+                {
+                    let step = detector::STEPS[(tag - DETECTOR_STEP) as usize];
+                    detector::update(ctx.world, session.site, |config| config.step(step))
+                }
+                _ => false,
+            };
+            if changed {
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
+            }
+        }
         Role::Destructor => {
             let changed = match ctx.tag {
                 PORT_TOGGLE => destructor::update(ctx.world, session.site, |config| {
@@ -3325,6 +3434,42 @@ fn run_autocrafter(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
     }
 }
 
+/// `DetectorBlockEntity.updateActiveness`: the state follows `isActivated`, which is
+/// false without a network.
+fn refresh_detector(api: Runtime, world: World<'_>, site: Pos, state: u32, net: Option<&Network>) {
+    let Some((definition, face)) = blocks::kind(api.content, state) else {
+        return;
+    };
+    let powered = net
+        .zip(detector::load(world, site))
+        .is_some_and(|(net, config)| {
+            config
+                .filter
+                .as_ref()
+                .and_then(|item| network_amount(api, world, net, item))
+                .is_some_and(|stored| config.activated(stored))
+        });
+    if powered != blocks::powered(api.content, state)
+        && let Some(next) = blocks::state(api.content, &definition, face, powered)
+    {
+        world.compare_state(site, state, next);
+    }
+}
+
+/// `DetectorBlock.getSignal`: 15 on every side while powered, no direct signal.
+fn redstone_signal(query: &interaction::RedstoneQuery<'_>) -> u8 {
+    let powered = RUNTIME
+        .get()
+        .is_some_and(|api| blocks::powered(api.content, query.state));
+    if powered && !query.direct { 15 } else { 0 }
+}
+
+fn redstone_connects(state: u32, _direction: u8) -> bool {
+    RUNTIME.get().is_some_and(|api| {
+        blocks::node(api.content, state).is_some_and(|node| node.role == Role::Detector)
+    })
+}
+
 fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     let Some(api) = RUNTIME.get().copied() else {
         return;
@@ -3343,7 +3488,11 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
                 && blocks::node(api.content, event.state).is_some_and(|node| {
                     matches!(
                         node.role,
-                        Role::Importer | Role::Exporter | Role::Autocrafter | Role::Destructor
+                        Role::Importer
+                            | Role::Exporter
+                            | Role::Autocrafter
+                            | Role::Destructor
+                            | Role::Detector
                     )
                 })
             {
@@ -3378,7 +3527,7 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
         };
         if !matches!(
             definition.role,
-            Role::Importer | Role::Exporter | Role::Autocrafter | Role::Destructor
+            Role::Importer | Role::Exporter | Role::Autocrafter | Role::Destructor | Role::Detector
         ) {
             continue;
         }
@@ -3393,7 +3542,10 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
         } else {
             None
         };
-        let policy = if matches!(definition.role, Role::Autocrafter | Role::Destructor) {
+        let policy = if matches!(
+            definition.role,
+            Role::Autocrafter | Role::Destructor | Role::Detector
+        ) {
             None
         } else {
             let Some(policy) = transfer::load(world, site, definition.role == Role::Exporter)
@@ -3420,13 +3572,33 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
             } else {
                 *next = now.saturating_add(match &breaker {
                     Some(config) => config.work_tick_rate(),
-                    None if definition.role == Role::Autocrafter => 1,
+                    None if matches!(definition.role, Role::Autocrafter | Role::Detector) => 1,
                     None => 10,
                 });
                 true
             }
         };
         if !due {
+            continue;
+        }
+        if definition.role == Role::Detector {
+            let index = match networks
+                .iter()
+                .position(|net| net.nodes.contains_key(&site))
+            {
+                Some(index) => Some(index),
+                None => graph(api, world, site).ok().map(|net| {
+                    networks.push(net);
+                    networks.len() - 1
+                }),
+            };
+            refresh_detector(
+                api,
+                world,
+                site,
+                state[0],
+                index.map(|index| &networks[index]),
+            );
             continue;
         }
         let index = if let Some(index) = networks

@@ -1,0 +1,105 @@
+# v3.2.1 Detector: powered while the network's amount of its filter item is
+# under, equal to or above its amount, lighting a lamp beside it. The mode and
+# amount set from the menu survive a restart.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1031 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:controller
+await (Changed the block at 1025, 100, 1025|Could not set the block)
+cmd setblock 1024 100 1025 refinedstorage:disk_drive
+await (Changed the block at 1024, 100, 1025|Could not set the block)
+cmd setblock 1025 100 1024 refinedstorage:grid
+await (Changed the block at 1025, 100, 1024|Could not set the block)
+cmd setblock 1026 100 1025 refinedstorage:detector[facing=up,powered=false]
+await (Changed the block at 1026, 100, 1025|Could not set the block)
+cmd setblock 1027 100 1025 minecraft:redstone_lamp
+await (Changed the block at 1027, 100, 1025|Could not set the block)
+cmd item replace entity tester hotbar.0 with refinedstorage:1k_storage_disk 1
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1024 100 1025
+wait 0.5
+expect Storage disk installed
+
+# Without a filter it stays off.
+wait 1
+cmd execute if block 1026 100 1025 refinedstorage:detector[powered=false]
+wait 0.5
+expect Test passed
+
+# Equal to 0 cobblestone: powered, and the lamp lights.
+cmd item replace entity tester hotbar.0 with minecraft:cobblestone 5
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.5
+expect Detector filter set
+wait 1
+cmd execute if block 1026 100 1025 refinedstorage:detector[powered=true]
+wait 0.5
+expect Test passed
+cmd execute if block 1027 100 1025 minecraft:redstone_lamp[lit=true]
+wait 0.5
+expect Test passed
+
+# Five stored cobblestone no longer equal 0.
+bot use 1025 100 1024
+wait 0.5
+expect Stored 5 items
+wait 1
+cmd execute if block 1026 100 1025 refinedstorage:detector[powered=false]
+wait 0.5
+expect Test passed
+
+# Above, then above 10 from the menu.
+bot hotbar 8
+bot use 1026 100 1025
+wait 1
+bot inventory-click 45 left
+wait 1
+bot expect slot 45 minecraft:comparator 1
+bot inventory-close
+wait 1
+cmd execute if block 1026 100 1025 refinedstorage:detector[powered=true]
+wait 0.5
+expect Test passed
+bot use 1026 100 1025
+wait 1
+bot inventory-click 51 left
+wait 1
+bot inventory-close
+wait 1
+cmd execute if block 1026 100 1025 refinedstorage:detector[powered=false]
+wait 0.5
+expect Test passed
+cmd data get block 1026 100 1025 refinedstorage_detector
+wait 0.5
+expect amount: 10L
+cmd data get block 1026 100 1025 refinedstorage_detector.mode
+wait 0.5
+expect has the following block data: 2b
+bot quit
+stop
+
+start
+botstart tester
+wait 3
+cmd data get block 1026 100 1025 refinedstorage_detector
+wait 0.5
+expect amount: 10L
+cmd execute if block 1026 100 1025 refinedstorage:detector[powered=false]
+wait 0.5
+expect Test passed
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

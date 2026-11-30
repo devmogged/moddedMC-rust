@@ -5,6 +5,7 @@
 use super::{Runtime, network_accepts, network_insert};
 use crate::{
     network::{self, Network},
+    settings::{self, Compound, Settings},
     stack::Stack,
 };
 use fastnbt::Value;
@@ -13,9 +14,7 @@ use moddedmc_api::{
     content::World,
     entities::{ENTITY_ALIVE, ENTITY_ITEM},
 };
-use std::collections::HashMap;
 
-type Compound = HashMap<String, Value>;
 const KEY: &str = "refinedstorage_destructor";
 /// `ConstructorDestructorConstants.DEFAULT_WORK_TICK_RATE`.
 const DEFAULT_WORK_TICK_RATE: u64 = 20;
@@ -141,8 +140,10 @@ impl Destructor {
         }
         fastnbt::to_bytes(&tool).ok()
     }
+}
 
-    pub fn decode(root: &Compound) -> Option<Self> {
+impl Settings for Destructor {
+    fn decode(root: &Compound) -> Option<Self> {
         let Some(saved) = root.get(KEY) else {
             return Some(Self::default());
         };
@@ -188,7 +189,7 @@ impl Destructor {
         Some(decoded)
     }
 
-    pub fn encode(&self, root: &mut Compound) -> Option<()> {
+    fn encode(&self, root: &mut Compound) -> Option<()> {
         let filters = self
             .filters
             .iter()
@@ -218,28 +219,11 @@ impl Destructor {
 }
 
 pub fn load(world: World<'_>, site: Pos) -> Option<Destructor> {
-    let snapshot = world.entity_snapshot(site)?;
-    Destructor::decode(&fastnbt::from_bytes(&snapshot.nbt).ok()?)
+    settings::load(world, site)
 }
 
-/// Applies `change` and saves it unless the block changed meanwhile.
 pub fn update(world: World<'_>, site: Pos, change: impl FnOnce(&mut Destructor) -> bool) -> bool {
-    let Some(snapshot) = world.entity_snapshot(site) else {
-        return false;
-    };
-    let Ok(mut root) = fastnbt::from_bytes::<Compound>(&snapshot.nbt) else {
-        return false;
-    };
-    let Some(mut destructor) = Destructor::decode(&root) else {
-        return false;
-    };
-    if !change(&mut destructor) || destructor.encode(&mut root).is_none() {
-        return false;
-    }
-    let Ok(bytes) = fastnbt::to_bytes(&root) else {
-        return false;
-    };
-    world.compare_entity(site, &snapshot, &bytes)
+    settings::update(world, site, change)
 }
 
 /// `DestructorNetworkNode.doWork` with the source's strategy order: break the block,
