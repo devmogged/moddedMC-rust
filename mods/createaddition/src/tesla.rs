@@ -1,6 +1,6 @@
 //! Stationary 1.7.2 Tesla coil FE and redstone discharge.
-//! The released belt processing and custom shocking status effect need shared
-//! host interfaces. Do not substitute ground-item charging or vanilla effects.
+//! Released belt/depot charging and redstone discharge. The custom shocking
+//! status effect still needs its host interface.
 use crate::energy_storage::EnergyStore;
 use fastnbt::Value;
 use moddedmc_api::{
@@ -108,6 +108,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = EQUIPMENT.set(equipment);
     let _ = EFFECTS.set(effects::require()?);
     let _ = TRANSPORT.set(create_transport::require()?);
+    crate::charging::require()?;
     Ok(())
 }
 pub fn register(
@@ -219,13 +220,17 @@ fn process_transport(offer: Offer<'_>) -> Proposal {
         None => 1,
         _ => 0,
     };
-    if count <= 0 || stored < count {
+    if count <= 0 {
         return Proposal::Pass;
     }
     // NeoForge's energy capability charges the entire stack as one FE store.
-    let accepted = crate::capacitor::transfer(&mut stack, stored.min(5000), true, false);
+    let accepted = if stored >= count {
+        crate::capacitor::transfer(&mut stack, stored.min(5000), true, false)
+    } else {
+        0
+    };
     if accepted == 0 {
-        return Proposal::Pass;
+        return crate::charging::process(offer, tag, stack, stored);
     }
     tag.insert("energy".into(), Value::Int(stored - accepted));
     // Create commits machine and item together in its synchronous callback.
@@ -413,6 +418,7 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
             continue;
         };
         let charge_pulse = matches!(tag.remove("ChargePulse"), Some(Value::Byte(1)));
+        let recipe_zap = matches!(tag.remove("ChargeRecipeZap"), Some(Value::Byte(1)));
         let signal = world.has_neighbor_signal(p);
         let result = {
             let mut all = WORLDS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -434,12 +440,17 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         let Some((fire, powered, zap)) = result else {
             continue;
         };
-        if fire || charge_pulse {
+        if fire || charge_pulse || recipe_zap {
             if fire {
                 store.consume_internal(DISCHARGE);
             }
-            if save(world, p, &s, tag, store) && fire {
-                discharge(world, p, spec.face);
+            if save(world, p, &s, tag, store) {
+                if fire {
+                    discharge(world, p, spec.face);
+                }
+                if recipe_zap {
+                    play_zap(world, p, "createaddition:little_zap", 0.1);
+                }
             }
         }
         if zap {
