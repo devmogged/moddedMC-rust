@@ -1838,7 +1838,40 @@ pub struct EffectsV1 {
         protected: *const i32,
         protected_count: usize,
     ) -> bool,
+    /// Register a server-side status effect with native duration/attribute lifecycle.
+    pub register_custom_effect: unsafe extern "C" fn(
+        Reg,
+        Str,
+        u8,
+        u32,
+        *const EffectModifier,
+        usize,
+        CustomEffectTickFn,
+    ) -> i32,
+    /// Active duration (-1 infinite), amplifier and flags. False if absent.
+    pub effect_instance: unsafe extern "C" fn(EntityRef, Str, *mut EffectInstance) -> bool,
 }
+
+#[repr(C)]
+pub struct EffectModifier {
+    pub attribute: Str,
+    pub id: Str,
+    pub amount: f64,
+    pub operation: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct EffectInstance {
+    pub duration: i32,
+    pub amplifier: u8,
+    pub ambient: bool,
+    pub show_particles: bool,
+    pub show_icon: bool,
+}
+
+pub type CustomEffectTickFn =
+    unsafe extern "C" fn(WorldRef, EntityRef, Str, EffectInstance) -> bool;
 
 pub type ArrowTickFn = unsafe extern "C" fn(WorldRef, EntityRef, bool);
 pub type ArrowImpactFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef) -> bool;
@@ -1885,7 +1918,10 @@ fn effects_v1_layout() {
     assert_eq!(offset_of!(EffectsV1, arrow_lifecycle), 216);
     assert_eq!(offset_of!(EffectsV1, player_afterimage), 224);
     assert_eq!(offset_of!(EffectsV1, custom_explosion), 232);
-    assert_eq!(size_of::<EffectsV1>(), 240);
+    assert_eq!(offset_of!(EffectsV1, register_custom_effect), 240);
+    assert_eq!(offset_of!(EffectsV1, effect_instance), 248);
+    assert_eq!(size_of::<EffectsV1>(), 256);
+    assert_eq!(size_of::<EffectInstance>(), 8);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
     assert_eq!(offset_of!(ParticleOptions, block_state), 20);

@@ -1,0 +1,31 @@
+# Build the debug fixture, copy DLL to target/fixtures/.
+mods target\fixtures\host_custom_effects_fixture.dll
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+bot cmd abi_effect_start
+await abi effects tag=0 passed=true
+wait 1
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+wait 7
+bot cmd abi_effect_check
+await abi effects tag=1 passed=true
+bot cmd abi_effect_clear
+await abi effects tag=2 passed=true
+bot cmd abi_effect_short
+await abi effects tag=3 passed=true
+wait 2
+bot cmd abi_effect_expired
+await abi effects tag=4 passed=true
+bot cmd abi_effect_cure_start
+await abi effects tag=5 passed=true
+cmd effect clear tester
+wait 1
+bot cmd abi_effect_cured
+await abi effects tag=6 passed=true
+reject (?i)panicked|trapped|\[bot\] error
+stop

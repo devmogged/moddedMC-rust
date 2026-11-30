@@ -1359,6 +1359,8 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     arrow_lifecycle: crate::content::bind_arrow_lifecycle,
     player_afterimage,
     custom_explosion,
+    register_custom_effect: crate::custom_effects::register,
+    effect_instance: crate::custom_effects::instance,
 };
 
 #[cfg(test)]
