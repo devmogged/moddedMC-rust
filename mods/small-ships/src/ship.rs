@@ -120,19 +120,6 @@ impl Ship {
         if input.is_none() {
             self.sail = 0;
         }
-        if self.sail > 0 && self.sail_cooldown == 0 {
-            let next = if keys & FORWARD != 0 {
-                (self.sail + 1).min(4)
-            } else if keys & BACK != 0 {
-                self.sail.saturating_sub(1).max(1)
-            } else {
-                self.sail
-            };
-            if next != self.sail {
-                self.sail = next;
-                self.sail_cooldown = 30;
-            }
-        }
         // Each mounted gun costs 2.5% of maximum speed; galleons are exempt.
         let max_speed = if self.kind == 6 {
             p.speed
@@ -145,10 +132,10 @@ impl Ship {
             } else {
                 0.
             })
-        } else if keys & FORWARD != 0 {
-            (max_speed * p.oars).max(0.03)
         } else if keys & BACK != 0 {
             -0.03
+        } else if keys & FORWARD != 0 {
+            (max_speed * p.oars).max(0.03)
         } else {
             0.
         };
@@ -158,14 +145,34 @@ impl Ship {
             p.acceleration
         };
         self.speed += (target - self.speed).clamp(-accel, accel);
-        self.rudder -= self.rudder.clamp(-0.0175, 0.0175);
-        let turn = f64::from(i32::from(keys & RIGHT != 0) - i32::from(keys & LEFT != 0))
-            * p.rotation_acceleration;
-        self.rudder = (self.rudder + turn).clamp(-p.turn, p.turn);
+        // The release applies the turning penalty to the previous rudder,
+        // then changes the rudder, then changes the sail for the next tick.
         if keys & (LEFT | RIGHT) != 0 {
             self.speed *= 1. - self.rudder.abs() * 0.02;
         }
+        self.rudder -= self.rudder.clamp(-0.0175, 0.0175);
+        if keys & RIGHT != 0 {
+            self.rudder = (self.rudder + p.rotation_acceleration).min(p.turn);
+        }
+        if keys & LEFT != 0 {
+            self.rudder = (self.rudder - p.rotation_acceleration).max(-p.turn);
+        }
         self.yaw = (self.yaw + self.rudder as f32).rem_euclid(360.);
+        if self.sail > 0 && self.sail_cooldown == 0 {
+            // A saturated forward request does not consume the cooldown;
+            // backward can still reef the fully deployed sail that tick.
+            let next = if keys & FORWARD != 0 && self.sail < 4 {
+                self.sail + 1
+            } else if keys & BACK != 0 && self.sail > 1 {
+                self.sail - 1
+            } else {
+                self.sail
+            };
+            if next != self.sail {
+                self.sail = next;
+                self.sail_cooldown = 30;
+            }
+        }
         let yaw = f64::from(self.yaw).to_radians();
         [-yaw.sin() * self.speed, 0., yaw.cos() * self.speed]
     }
@@ -174,7 +181,7 @@ impl Ship {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use moddedmc_api::abi::PLAYER_INPUT_FORWARD;
+    use moddedmc_api::abi::{PLAYER_INPUT_BACKWARD, PLAYER_INPUT_FORWARD};
 
     #[test]
     fn item_ids_cover_the_release_and_reject_unknown_woods() {
@@ -205,6 +212,42 @@ mod tests {
             ship.advance(None, 0);
         }
         assert_eq!(ship.speed, 0.);
+    }
+
+    #[test]
+    fn sail_controls_preserve_stage_cooldown_and_reverse_priority_on_every_hull() {
+        let both = PLAYER_INPUT_FORWARD | PLAYER_INPUT_BACKWARD;
+        for kind in 0..TYPES.len() {
+            let mut ship = Ship::new(0, kind, 0.).unwrap();
+            for _ in 0..20 {
+                ship.advance(Some(both), 0);
+            }
+            assert!((ship.speed + 0.03).abs() < 1e-8);
+            ship.toggle_sail();
+            ship.advance(Some(PLAYER_INPUT_FORWARD), 0);
+            assert_eq!(ship.sail, 2);
+            for _ in 0..29 {
+                ship.advance(Some(PLAYER_INPUT_FORWARD), 0);
+                assert_eq!(ship.sail, 2);
+            }
+            ship.advance(Some(PLAYER_INPUT_FORWARD), 0);
+            assert_eq!(ship.sail, 3);
+            for _ in 0..30 {
+                ship.advance(Some(PLAYER_INPUT_FORWARD), 0);
+            }
+            assert_eq!(ship.sail, 4);
+            for _ in 0..30 {
+                ship.advance(Some(both), 0);
+            }
+            assert_eq!(ship.sail, 3);
+            for _ in 0..60 {
+                ship.advance(Some(PLAYER_INPUT_BACKWARD), 0);
+            }
+            assert_eq!(ship.sail, 1);
+            assert!(ship.speed > 0.);
+            ship.advance(None, 0);
+            assert_eq!(ship.sail, 0);
+        }
     }
 
     #[test]
