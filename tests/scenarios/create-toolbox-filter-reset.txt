@@ -1,0 +1,57 @@
+# Clearing an empty toolbox compartment resets its filter and disconnects bindings. -Seed 20261126
+mods target\mods\create.mmc
+start
+expect registered content block create:brown_toolbox \(8 states\)
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3002.5 205 3005.5
+wait 3
+cmd fill 2994 197 2994 3009 210 3016 minecraft:air
+cmd fill 2994 198 2994 3009 199 3016 minecraft:stone
+await-cmd 8 Test passed && execute if block 3000 199 3004 minecraft:stone
+cmd setblock 3000 200 3004 create:brown_toolbox
+cmd setblock 3000 201 3004 minecraft:hopper[facing=down]
+cmd item replace block 3000 201 3004 container.0 with minecraft:gold_ingot
+await-cmd 8 following block data: 1$ && data get block 3000 200 3004 Items[{Slot:0}].count
+cmd tp tester 3000.5 200 3005.5
+wait 2
+cmd gamemode survival tester
+wait 1
+bot hotbar 0
+bot input sneak
+wait 0.5
+bot use 3000 200 3004 south
+wait 0.5
+bot input none
+bot click-label Equip compartment 1 - minecraft:gold_ingot
+await-cmd 8 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 5 Found no elements matching Items && data get block 3000 200 3004 Items[{Slot:0}]
+await-cmd 5 following block data: "minecraft:gold_ingot" && data get block 3000 200 3004 Compartments[{Slot:0}].id
+bot hotbar 1
+bot input sneak
+wait 0.5
+bot use 3000 200 3004 south
+wait 0.5
+bot input none
+bot click-label Clear empty compartment 1
+await-cmd 5 Found no elements matching Compartments && data get block 3000 200 3004 Compartments[{Slot:0}]
+# Reinsert the old filter's item first. The disconnected player must not reclaim it.
+cmd item replace block 3000 201 3004 container.0 with minecraft:gold_ingot 3
+await-cmd 8 following block data: 3$ && data get block 3000 200 3004 Items[{Slot:0}].count
+wait 2
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+cmd item replace block 3000 201 3004 container.0 with minecraft:diamond 2
+await-cmd 8 following block data: 2$ && data get block 3000 200 3004 Items[{Slot:4}].count
+stop
+start
+botstart tester
+wait 4
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 5 following block data: 3$ && data get block 3000 200 3004 Items[{Slot:0}].count
+await-cmd 5 following block data: "minecraft:gold_ingot" && data get block 3000 200 3004 Compartments[{Slot:0}].id
+await-cmd 5 following block data: "minecraft:diamond" && data get block 3000 200 3004 Compartments[{Slot:1}].id
+await-cmd 5 following block data: 2$ && data get block 3000 200 3004 Items[{Slot:4}].count
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop
