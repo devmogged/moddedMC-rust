@@ -196,13 +196,12 @@ fn steer(
     speed: f64,
     turn: f64,
 ) {
-    let Some(body) = mob.body() else { return };
     if let Some(ai) = MOB_AI.get() {
         ai.stop(mob);
     }
-    let mut origin = v.position;
-    origin[1] += (body.max[1] - body.min[1]) * 0.18;
-    let delta = offset(target, origin);
+    // The planner sweeps the body from its feet anchor. Steering from a
+    // raised origin instead aims into the floor on low, level routes.
+    let delta = offset(target, v.position);
     let horizontal = delta[0].hypot(delta[2]);
     let target_yaw = delta[2].atan2(delta[0]).to_degrees() - 90.0;
     let yaw_delta = (target_yaw - f64::from(v.yaw) + 180.0).rem_euclid(360.0) - 180.0;
