@@ -21,6 +21,8 @@ green foliage and red fruit are visible on the port's block carrier.
   saturation and consumption timing.
 - Fried Egg with the original furnace, smoker and campfire recipes, including
   their recipe unlocks. It restores 4 hunger and 3.2 saturation.
+- Egg Sandwich made with bread and two Fried Eggs. It restores 8 hunger
+  and adds 12.8 saturation before the normal saturation cap.
 - Plant onions and cabbage seeds in farmland, rice in source water over soil,
   and tomato seeds in farmland. The crops use scheduled random ticks and raw
   light, with rice forming a second block and budding tomatoes becoming a

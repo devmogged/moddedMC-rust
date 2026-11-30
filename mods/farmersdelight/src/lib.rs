@@ -129,6 +129,7 @@ impl Mod for FarmersDelight {
             ("tomato", "Tomato", "TOMATO"),
             ("onion", "Onion", "ONION"),
             ("fried_egg", "Fried Egg", "FRIED_EGG"),
+            ("egg_sandwich", "Egg Sandwich", "EGG_SANDWICH"),
         ] {
             register_food(defaults, registry, name, display_name, profile)?;
         }

@@ -114,3 +114,9 @@ Release 1.21.1-1.3.4, upstream revision `dd8b9b0`. The native item defaults cove
 The official 1.21.1-1.3.4 Fried Egg uses a normal food item and restores 4 hunger and 3.2 saturation. The original item model, texture, furnace, smoker and campfire recipes, and their three unlock advancements all match the release bytes.
 
 The cooking scenario verified all three machines, then moved the furnace output into the hotbar and consumed it in Survival. It checked the native item ID, hunger, saturation and removal of the eaten item. In the Java 26.3 Fabric client, a Survival player placed an egg and coal in a furnace, collected the rendered Fried Egg and saw its unlocked recipe in the recipe book.
+
+## M2k Farmer's Delight Egg Sandwich
+
+Ported the original 1.21.1-1.3.4 Egg Sandwich and its shapeless recipe, unlock and cooked-egg tag. It restores 8 hunger and 12.8 saturation before the normal saturation cap. All five shipped asset and data files match the original release bytes.
+
+The Survival scenario cooked two eggs, confirmed bread and one Fried Egg were insufficient, then crafted and ate one sandwich. The inventory had no leftover bread or Fried Eggs. From empty hunger, the measured result was 8 hunger and 8 saturation after the cap. In the Fabric 26.3 client, two Fried Eggs and bread placed in the crafting table produced the rendered Egg Sandwich with the correct tooltip and consumed the ingredients.
