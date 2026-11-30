@@ -1,0 +1,87 @@
+# Smart Observer display counts use the observed inventory and filter without removing items.
+mods target\mods\create.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3001.5 205 3005.5
+wait 3
+cmd fill 2995 197 2995 3010 210 3015 minecraft:air
+cmd fill 2995 199 2995 3010 199 3015 minecraft:stone
+await-cmd 8 Test passed && execute if block 3000 199 3006 minecraft:stone
+cmd setblock 3001 200 3006 minecraft:hopper[facing=down]
+cmd setblock 3000 200 3006 create:content_observer[facing=east,powered=false,target=wall]
+cmd setblock 2997 200 3006 create:nixie_tube[double_face=floor,facing=north,waterlogged=false]
+cmd tp tester 2999.5 200 3004.5
+wait 2
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:display_link
+bot hotbar 0
+wait 0.5
+bot use 2997 200 3006 north
+wait 0.5
+bot use 3000 200 3006 north
+await-cmd 5 Test passed && execute if block 3000 200 3005 create:display_link[facing=north]
+bot hotbar 1
+wait 0.5
+bot use 3000 200 3005 north
+wait 0.5
+bot click-label Count Items
+await-cmd 8 following block data: "create:count_items" && data get block 3000 200 3005 Source.Id
+cmd item replace block 3001 200 3006 container.0 with minecraft:iron_ingot 64
+cmd item replace block 3001 200 3006 container.1 with minecraft:iron_ingot 17
+cmd item replace block 3001 200 3006 container.2 with minecraft:copper_ingot 12
+await-cmd 8 following block data: .*93.* && data get block 2997 200 3006 RawCustomText
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot
+bot hotbar 0
+wait 0.5
+bot use 3000 200 3006 west main 0 0.5 0.5
+await-cmd 8 following block data: "minecraft:iron_ingot" && data get block 3000 200 3006 Filter.id
+await-cmd 8 following block data: .*81.* && data get block 2997 200 3006 RawCustomText
+await-cmd 5 following block data: 64$ && data get block 3001 200 3006 Items[0].count
+await-cmd 5 following block data: 17$ && data get block 3001 200 3006 Items[1].count
+await-cmd 5 following block data: 12$ && data get block 3001 200 3006 Items[2].count
+stop
+start
+botstart tester
+wait 4
+await-cmd 8 following block data: .*81.* && data get block 2997 200 3006 RawCustomText
+cmd item replace block 3001 200 3006 container.1 with minecraft:iron_ingot 22
+await-cmd 8 following block data: .*86.* && data get block 2997 200 3006 RawCustomText
+cmd setblock 3001 200 3006 create:fluid_tank
+cmd gamemode creative tester
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+bot hotbar 0
+wait 0.5
+bot use 3001 200 3006 north
+wait 0.5
+await-cmd 5 Tank\(minecraft:water 1000/8000 mB\) && fluidpipe 3001 200 3006
+cmd gamemode survival tester
+bot hotbar 1
+wait 0.5
+bot use 3000 200 3005 north
+wait 0.5
+bot click-label Fluid Amount
+await-cmd 8 following block data: "create:count_fluids" && data get block 3000 200 3005 Source.Id
+await-cmd 8 following block data: .*0 mB.* && data get block 2997 200 3006 RawCustomText
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+bot hotbar 0
+wait 0.5
+bot use 3000 200 3006 west main 0 0.5 0.5
+await-cmd 8 following block data: "minecraft:water_bucket" && data get block 3000 200 3006 Filter.id
+await-cmd 8 following block data: .*1000 mB.* && data get block 2997 200 3006 RawCustomText
+stop
+start
+botstart tester
+wait 4
+await-cmd 8 following block data: .*1000 mB.* && data get block 2997 200 3006 RawCustomText
+cmd gamemode creative tester
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+bot hotbar 0
+wait 0.5
+bot use 3001 200 3006 north
+await-cmd 5 Tank\(minecraft:water 2000/8000 mB\) && fluidpipe 3001 200 3006
+cmd gamemode survival tester
+await-cmd 8 following block data: .*2000 mB.* && data get block 2997 200 3006 RawCustomText
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

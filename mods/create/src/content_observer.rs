@@ -161,6 +161,46 @@ impl Observer {
         }
     }
 
+    pub(crate) fn display_item_count(
+        &self,
+        world: World<'_>,
+        pos: Pos,
+        state: ObserverState,
+    ) -> i32 {
+        let target = shift(pos, state.mount.target);
+        // Smart Observer's InvManipulationBehaviour bypasses sidedness.
+        let Some(container) = crate::CONTAINERS
+            .get()
+            .and_then(|containers| containers.at(world, target, NO_FACE))
+        else {
+            return 0;
+        };
+        (0..container.slots().unwrap_or_default())
+            .filter_map(|slot| {
+                let stack = container.extract(slot, container.slot_limit(slot), true)?;
+                fastnbt::from_bytes::<Value>(&stack).ok()
+            })
+            .filter(|stack| self.data.filter.matches(stack))
+            .fold(0i32, |total, stack| {
+                total.saturating_add(belt_inventory::count(&stack).max(0))
+            })
+    }
+
+    pub(crate) fn display_fluid_amount(
+        &self,
+        world: World<'_>,
+        pos: Pos,
+        state: ObserverState,
+    ) -> Option<u32> {
+        let target = shift(pos, state.mount.target);
+        let tank = threshold_switch::fluid_tank(world, target, read(world, target))?;
+        Some(
+            tank.fluid()
+                .filter(|fluid| self.data.filter.matches_fluid(fluid))
+                .map_or(0, |fluid| fluid.amount),
+        )
+    }
+
     fn detects_block(&mut self, id: u32) -> bool {
         if self.data.filter.stack.is_none() {
             return false;
@@ -345,6 +385,9 @@ pub(crate) fn use_block(
         .stack
         .read()
         .and_then(|bytes| fastnbt::from_bytes(&bytes).ok());
+    if context.with_item && item.as_ref().and_then(item_id) == Some("create:display_link") {
+        return BlockUseResult::Pass;
+    }
     if item.as_ref().and_then(item_id) == Some(WRENCH) {
         let mount = state.mount.rotated(context.face);
         if mount != state.mount {
