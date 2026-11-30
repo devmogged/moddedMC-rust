@@ -103,6 +103,33 @@ pub fn neighbor(pos: Pos, face: u8) -> Option<Pos> {
     Some(Pos { x, y, z })
 }
 
+/// v3.2.1 getChainingRoot follows the operating face of each Autocrafter,
+/// with at most eight Autocrafters including the origin. A cycle or an
+/// overlong chain has no usable physical sink; refuse it without mutating
+/// any inventory. An unloaded block is not a usable sink either.
+pub fn chaining_root(
+    mut probe: impl FnMut(Pos) -> Result<Option<Node>, ()>,
+    origin: Pos,
+) -> Option<Pos> {
+    const MAX_CHAINED_AUTOCRAFTERS: usize = 8;
+    let mut site = origin;
+    let mut node = probe(site).ok()??;
+    for _ in 0..MAX_CHAINED_AUTOCRAFTERS {
+        if node.role != Role::Autocrafter {
+            return None;
+        }
+        let adjacent = neighbor(site, node.face)?;
+        match probe(adjacent).ok()? {
+            Some(next) if next.role == Role::Autocrafter => {
+                site = adjacent;
+                node = next;
+            }
+            _ => return Some(site),
+        }
+    }
+    None
+}
+
 /// Probe returns Err for an unloaded world region. An absent or ordinary
 /// vanilla block is Ok(None). Boundary failures do not widen the graph.
 pub fn discover(
@@ -317,5 +344,65 @@ mod tests {
         ]);
         let found = discover(|pos| Ok(blocks.get(&pos).copied()), p(3, 0)).unwrap();
         assert_eq!(found.nodes.len(), 4);
+    }
+
+    #[test]
+    fn chained_autocrafters_follow_each_facing_to_the_terminal_machine() {
+        let blocks = HashMap::from([
+            (p(0, 0), n(Role::Autocrafter)),
+            (
+                p(1, 0),
+                Node {
+                    role: Role::Autocrafter,
+                    face: 3,
+                },
+            ),
+            (p(1, 1), n(Role::Autocrafter)),
+        ]);
+        let probe = |pos| Ok(blocks.get(&pos).copied());
+        assert_eq!(chaining_root(probe, p(0, 0)), Some(p(1, 1)));
+        assert_eq!(chaining_root(probe, p(1, 0)), Some(p(1, 1)));
+        assert_eq!(chaining_root(probe, p(1, 1)), Some(p(1, 1)));
+        assert_eq!(chaining_root(probe, p(2, 0)), None);
+    }
+
+    #[test]
+    fn chaining_is_bounded_and_fails_closed_at_unloaded_or_cyclic_sinks() {
+        let mut blocks: HashMap<_, _> = (0..8).map(|x| (p(x, 0), n(Role::Autocrafter))).collect();
+        assert_eq!(
+            chaining_root(|pos| Ok(blocks.get(&pos).copied()), p(0, 0)),
+            Some(p(7, 0))
+        );
+        blocks.insert(p(8, 0), n(Role::Autocrafter));
+        assert_eq!(
+            chaining_root(|pos| Ok(blocks.get(&pos).copied()), p(0, 0)),
+            None
+        );
+        assert_eq!(
+            chaining_root(|pos| Ok(blocks.get(&pos).copied()), p(1, 0)),
+            Some(p(8, 0))
+        );
+        blocks.insert(
+            p(1, 0),
+            Node {
+                role: Role::Autocrafter,
+                face: 4,
+            },
+        );
+        assert_eq!(
+            chaining_root(|pos| Ok(blocks.get(&pos).copied()), p(0, 0)),
+            None
+        );
+        assert_eq!(
+            chaining_root(
+                |pos| if pos == p(1, 0) {
+                    Err(())
+                } else {
+                    Ok(blocks.get(&pos).copied())
+                },
+                p(0, 0)
+            ),
+            None
+        );
     }
 }
