@@ -27,10 +27,24 @@ cmd data get block 3002 100 3006 Items[0].count
 wait 0.5
 expect block data: 5$
 bot inventory-close
+# Recolor the loaded toolbox in survival. The release keeps the dye and contents.
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.1 with minecraft:red_dye 3
+bot hotbar 1
+wait 0.5
+bot use 3002 100 3006 north main 0.5 0.25 0.5
+await-cmd 5 Test passed && execute if block 3002 100 3006 create:red_toolbox[facing=north,waterlogged=false]
+await-cmd 5 following block data: 5$ && data get block 3002 100 3006 Items[0].count
+await-cmd 5 following block data: "minecraft:iron_ingot" && data get block 3002 100 3006 Compartments[0].id
+await-cmd 5 following entity data: 3$ && data get entity tester Inventory[{Slot:1b}].count
+bot hotbar 2
 stop
 start
 botstart tester
 wait 4
+await-cmd 5 Test passed && execute if block 3002 100 3006 create:red_toolbox[facing=north,waterlogged=false]
+bot hotbar 2
+wait 0.5
 bot use 3002 100 3006 north main 0.5 0.25 0.5
 wait 1
 bot expect slot 0 minecraft:iron_ingot 5

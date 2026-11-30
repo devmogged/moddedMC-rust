@@ -125,6 +125,51 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     let Some(player) = ctx.player.and_then(|e| e.as_player()) else {
         return Some(BlockUseResult::Fail);
     };
+    let dye = ctx
+        .stack
+        .read()
+        .and_then(|bytes| fastnbt::from_bytes::<Stack>(&bytes).ok())
+        .and_then(|stack| {
+            let color = crate::processing_recipes::item_id(&stack)?
+                .strip_prefix("minecraft:")?
+                .strip_suffix("_dye")?;
+            COLORS.iter().copied().find(|candidate| *candidate == color)
+        });
+    if let Some(color) = dye {
+        let content = *CONTENT.get()?;
+        let description = content.describe_state(ctx.state)?;
+        let (block, properties) = description.split_once('[')?;
+        if block != id(color) {
+            let target = content.state(&format!("{}[{properties}", id(color)))?;
+            let Some(before) = ctx.world.entity_snapshot(ctx.position) else {
+                return Some(BlockUseResult::Fail);
+            };
+            let Ok(mut saved) =
+                fastnbt::from_bytes::<std::collections::HashMap<String, Stack>>(&before.nbt)
+            else {
+                return Some(BlockUseResult::Fail);
+            };
+            saved.insert("id".into(), Stack::String(id(color).into()));
+            let Ok(replacement) = fastnbt::to_bytes(&saved) else {
+                return Some(BlockUseResult::Fail);
+            };
+            // The release changes color without consuming the dye or clearing the inventory.
+            return Some(
+                if before.state == ctx.state
+                    && ctx.world.compare_replace_entity(
+                        ctx.position,
+                        &before,
+                        target,
+                        Some(&replacement),
+                    )
+                {
+                    BlockUseResult::Success
+                } else {
+                    BlockUseResult::Fail
+                },
+            );
+        }
+    }
     let Some((menus, kind)) = crate::logistics_port::managed_menu() else {
         return Some(BlockUseResult::Fail);
     };
