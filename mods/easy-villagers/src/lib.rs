@@ -99,12 +99,14 @@ impl Mod for EasyVillagers {
         entities.require_extension(EntitiesExtension::GlobalLookup)?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
+        let input = item_input::require()?;
+        input.require_output()?;
         let runtime = Runtime {
             interaction,
             defaults: items::require_defaults()?,
             content,
             storage: mobs::require_storage()?,
-            input: item_input::require()?,
+            input,
             stacks: Some(stacks::require()?),
             mobs: Some(mobs),
             entities,
@@ -168,6 +170,19 @@ impl Mod for EasyVillagers {
             ],
             receive_station,
         )?;
+        runtime.input.register_outputs(
+            registry,
+            [
+                (station::BLOCK, 4),
+                (utility::BLOCKS[1], 4),
+                (utility::BLOCKS[2], 4),
+                (utility::BLOCKS[3], 4),
+                (utility::BLOCKS[4], 4),
+                (utility::BLOCKS[5], 4),
+                (utility::BLOCKS[6], 8),
+            ],
+            extract_station,
+        )?;
         Ok(())
     }
 }
@@ -201,6 +216,17 @@ fn receive_station(offer: item_input::Offer<'_>) -> u32 {
         station::receive(offer)
     } else {
         utility::receive(offer)
+    }
+}
+
+fn extract_station(take: item_input::Take<'_>) -> Option<Vec<u8>> {
+    if RUNTIME
+        .get()
+        .is_some_and(|runtime| runtime.content.state(station::BLOCK) == Some(take.state))
+    {
+        station::take(take)
+    } else {
+        utility::take(take)
     }
 }
 

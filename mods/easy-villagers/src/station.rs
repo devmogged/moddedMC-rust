@@ -12,7 +12,7 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, BlockMaterial, Content, ContentEvent, State, World},
     interaction::{BlockUseResult, UseBlock},
-    item_input::Offer,
+    item_input::{Offer, Take},
 };
 
 use crate::{RUNTIME, trading::Machine};
@@ -254,6 +254,7 @@ impl Station {
         if !self.machine.place_villager(item) {
             return false;
         }
+        self.next_restock = 0;
         if let Some(workstation) = self.workstation.as_deref() {
             let _ = crate::utility::assign_workstation(&mut self.machine.villager, workstation);
         }
@@ -607,6 +608,9 @@ pub fn receive(offer: Offer<'_>) -> u32 {
     let Some(snapshot) = offer.world.entity_snapshot(offer.position) else {
         return 0;
     };
+    if snapshot.state != offer.state {
+        return 0;
+    }
     let Some(mut station) = Station::read(&snapshot.nbt) else {
         return 0;
     };
@@ -631,6 +635,25 @@ pub fn receive(offer: Offer<'_>) -> u32 {
     } else {
         0
     }
+}
+
+pub fn take(take: Take<'_>) -> Option<Vec<u8>> {
+    let snapshot = take.world.entity_snapshot(take.position)?;
+    if snapshot.state != take.state || RUNTIME.get()?.content.state(BLOCK) != Some(take.state) {
+        return None;
+    }
+    let mut station = Station::read(&snapshot.nbt)?;
+    let result = crate::utility::take_automation_slot(
+        station.machine.output.get_mut(take.slot as usize)?,
+        take.expected,
+    )?;
+    if take.expected.is_some() {
+        let next = station.write(take.position)?;
+        if !take.world.compare_entity(take.position, &snapshot, &next) {
+            return None;
+        }
+    }
+    Some(result)
 }
 
 #[cfg(test)]
@@ -735,6 +758,9 @@ mod tests {
         let mut removed = reloaded;
         let villager = removed.machine.take_villager().unwrap();
         assert!(crate::capsule::decode_item(&villager).is_ok());
+        assert!(removed.place_villager(&villager));
+        assert_eq!(removed.next_restock, 0);
+        assert!(removed.machine.take_villager().is_some());
         assert_eq!(
             removed
                 .take_workstation()

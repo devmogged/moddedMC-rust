@@ -20,7 +20,7 @@ use moddedmc_api::{
     content::{self, Block, BlockMaterial, Content, ContentEvent, State, World},
     interaction::{BlockUseResult, UseBlock},
     inventory_menu::{self, Access, Change, MenuKind},
-    item_input::Offer,
+    item_input::{Offer, Take},
 };
 
 use crate::{RUNTIME, capsule};
@@ -230,7 +230,37 @@ fn same_item(left: &[u8], right: &[u8]) -> bool {
     };
     a.remove("count");
     b.remove("count");
+    // Pumpkin adds an empty components map when the peeked item is decoded
+    // and reserialized for a hopper commit. It is identical to no patch.
+    for fields in [&mut a, &mut b] {
+        if matches!(fields.get("components"), Some(Value::Compound(components)) if components.is_empty())
+        {
+            fields.remove("components");
+        }
+    }
     a == b
+}
+
+/// The native output ABI peeks with no expected stack, then commits exactly
+/// one item after the hopper has room. Never mutate on peek or a stale match.
+pub(crate) fn take_automation_slot(
+    slot: &mut Option<Vec<u8>>,
+    expected: Option<&[u8]>,
+) -> Option<Vec<u8>> {
+    let stored = slot.as_deref()?;
+    let one = with_count(stored, 1)?;
+    if let Some(expected) = expected {
+        if stack_count(expected) != Some(1) || !same_item(&one, expected) {
+            return None;
+        }
+        let count = stack_count(stored)?;
+        *slot = if count == 1 {
+            None
+        } else {
+            Some(with_count(stored, count - 1)?)
+        };
+    }
+    Some(one)
 }
 
 /// Accept at most maximum units; mutate the bank only after all slots decode.
@@ -659,6 +689,10 @@ fn viewer_put(villager: &mut Vec<u8>, incoming: &[u8], limit: u32) -> u32 {
             return 1;
         }
     }
+    viewer_put_inventory(villager, incoming, limit)
+}
+
+fn viewer_put_inventory(villager: &mut Vec<u8>, incoming: &[u8], limit: u32) -> u32 {
     let Some(mut slots) = viewer_items(villager) else {
         return 0;
     };
@@ -1118,6 +1152,37 @@ impl Machine {
         self.progress = 0;
         self.selected = 0;
         1
+    }
+
+    /// The source exposes only its input resource handler, not the manual
+    /// resident/workstation/seed controls. Viewer hoppers see eight inventory
+    /// slots, never the four armor slots.
+    fn receive_automation(&mut self, saved: &[u8], limit: u32) -> u32 {
+        match self.kind {
+            Kind::Breeder if stack_id(saved).as_deref() == Some(capsule::ITEM) => 0,
+            Kind::Breeder | Kind::Incubator | Kind::Converter => self.receive(saved, limit),
+            Kind::InventoryViewer if stack_id(saved).as_deref() != Some(capsule::ITEM) => self
+                .villagers[0]
+                .as_mut()
+                .map_or(0, |villager| viewer_put_inventory(villager, saved, limit)),
+            _ => 0,
+        }
+    }
+
+    fn take_automation(&mut self, index: usize, expected: Option<&[u8]>) -> Option<Vec<u8>> {
+        match self.kind {
+            Kind::Trader => None,
+            Kind::InventoryViewer => {
+                let villager = self.villagers[0].as_mut()?;
+                let mut slots = viewer_items(villager)?;
+                let result = take_automation_slot(slots.get_mut(index)?, expected)?;
+                if expected.is_some() {
+                    *villager = viewer_replace(villager, &slots)?;
+                }
+                Some(result)
+            }
+            _ => take_automation_slot(self.output.get_mut(index)?, expected),
+        }
     }
 
     fn extract(&mut self, sneaking: bool) -> Option<Vec<u8>> {
@@ -1915,6 +1980,9 @@ pub fn receive(offer: Offer<'_>) -> u32 {
     let Some(snapshot) = offer.world.entity_snapshot(offer.position) else {
         return 0;
     };
+    if snapshot.state != offer.state {
+        return 0;
+    }
     let Some(mut machine) = Machine::read(kind, &snapshot.nbt) else {
         return 0;
     };
@@ -1922,7 +1990,7 @@ pub fn receive(offer: Offer<'_>) -> u32 {
         .stacks
         .and_then(|stacks| stacks.info(offer.stack))
         .map_or(0, |info| info.max_count);
-    let accepted = machine.receive(offer.stack, maximum);
+    let accepted = machine.receive_automation(offer.stack, maximum);
     if accepted == 0 {
         return 0;
     }
@@ -1934,6 +2002,23 @@ pub fn receive(offer: Offer<'_>) -> u32 {
     } else {
         0
     }
+}
+
+pub fn take(take: Take<'_>) -> Option<Vec<u8>> {
+    let kind = from_state(take.state)?;
+    let snapshot = take.world.entity_snapshot(take.position)?;
+    if snapshot.state != take.state {
+        return None;
+    }
+    let mut machine = Machine::read(kind, &snapshot.nbt)?;
+    let result = machine.take_automation(take.slot as usize, take.expected)?;
+    if take.expected.is_some() {
+        let next = machine.write(take.position)?;
+        if !take.world.compare_entity(take.position, &snapshot, &next) {
+            return None;
+        }
+    }
+    Some(result)
 }
 
 pub fn replaced(world: World<'_>, event: &ContentEvent) {
@@ -2537,6 +2622,85 @@ mod tests {
         assert_eq!(viewer.receive(&overstacked_sword, 1), 0);
         assert_eq!(viewer.input, before.input);
         assert_eq!(viewer.villagers, before.villagers);
+    }
+
+    #[test]
+    fn automation_obeys_source_input_roles_and_viewer_excludes_armor() {
+        let capsule = capsule::encode_item(&capsule::tests::sample()).unwrap();
+        let bread = make_stack("minecraft:bread", 1).unwrap();
+        let helmet = make_stack("minecraft:iron_helmet", 1).unwrap();
+        for kind in [Kind::Trader, Kind::Farmer, Kind::IronFarm] {
+            let mut machine = Machine::empty(kind);
+            assert_eq!(machine.receive_automation(&capsule, 1), 0);
+            assert_eq!(machine.receive_automation(&bread, 64), 0);
+        }
+        let mut farmer = Machine::empty(Kind::Farmer);
+        let seed = make_stack("minecraft:wheat_seeds", 1).unwrap();
+        assert_eq!(farmer.receive_automation(&seed, 64), 0);
+        assert_eq!(farmer.receive(&seed, 64), 1);
+
+        let mut breeder = Machine::empty(Kind::Breeder);
+        assert_eq!(breeder.receive_automation(&capsule, 1), 0);
+        assert_eq!(breeder.receive_automation(&bread, 64), 1);
+        for kind in [Kind::Incubator, Kind::Converter] {
+            let mut machine = Machine::empty(kind);
+            assert_eq!(machine.receive_automation(&capsule, 1), 1);
+            assert_eq!(machine.receive_automation(&bread, 64), 0);
+        }
+
+        let mut viewer = Machine::empty(Kind::InventoryViewer);
+        assert_eq!(viewer.receive_automation(&capsule, 1), 0);
+        assert_eq!(viewer.receive(&capsule, 1), 1);
+        assert_eq!(viewer.receive_automation(&helmet, 1), 1);
+        let screen = viewer_preview(viewer.villagers[0].as_deref().unwrap()).unwrap();
+        assert_eq!(
+            stack_id(screen[0].as_deref().unwrap()).as_deref(),
+            Some("minecraft:iron_helmet")
+        );
+        assert!(screen[11].is_none());
+        let peek = viewer.take_automation(0, None).unwrap();
+        assert!(viewer.take_automation(8, None).is_none());
+        assert!(viewer.take_automation(0, Some(&peek)).is_some());
+        assert!(viewer.take_automation(0, None).is_none());
+    }
+
+    #[test]
+    fn hopper_peek_is_read_only_commit_matches_semantic_stack_and_withdraws_one() {
+        let mut farmer = Machine::empty(Kind::Farmer);
+        farmer.output[0] = make_stack("minecraft:wheat", 3);
+        let before = farmer.output.clone();
+        let peek = farmer.take_automation(0, None).unwrap();
+        assert_eq!(stack_count(&peek), Some(1));
+        assert_eq!(farmer.output, before);
+        let mut expected: Compound = fastnbt::from_bytes(&peek).unwrap();
+        // Native host re-encodes a bare generated stack with this empty map.
+        expected.insert("components".into(), Value::Compound(Compound::new()));
+        let expected = fastnbt::to_bytes(&expected).unwrap();
+        assert!(
+            farmer
+                .take_automation(0, Some(&make_stack("minecraft:carrot", 1).unwrap()))
+                .is_none()
+        );
+        assert!(
+            farmer
+                .take_automation(0, Some(&make_stack("minecraft:wheat", 2).unwrap()))
+                .is_none()
+        );
+        assert_eq!(farmer.output, before);
+        assert!(farmer.take_automation(0, Some(&expected)).is_some());
+        let mut farmer = Machine::read(Kind::Farmer, &farmer.write(POS).unwrap()).unwrap();
+        assert_eq!(stack_count(farmer.output[0].as_deref().unwrap()), Some(2));
+        assert!(farmer.take_automation(0, Some(&expected)).is_some());
+        assert!(farmer.take_automation(0, Some(&expected)).is_some());
+        assert!(farmer.take_automation(0, Some(&expected)).is_none());
+
+        let mut incubator = Machine::empty(Kind::Incubator);
+        let villager = capsule::tests::sample();
+        incubator.output[0] = Some(capsule::encode_item(&villager).unwrap());
+        let peek = incubator.take_automation(0, None).unwrap();
+        let taken = incubator.take_automation(0, Some(&peek)).unwrap();
+        assert_eq!(capsule::decode_item(&taken).unwrap(), villager);
+        assert!(incubator.take_automation(0, Some(&peek)).is_none());
     }
 
     #[test]

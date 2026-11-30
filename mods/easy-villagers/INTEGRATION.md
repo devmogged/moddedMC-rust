@@ -107,9 +107,12 @@ persisted contents and their one-shot withdrawal after restart.
   strips that field, so never remove the mod-side relationship check. A
   world-wide persistent UUID ledger (including unloaded chunks) and durable
   cross-dimensional capture policy remain host-level work.
-- **Output hopper operations:** `moddedmc:item_input` handles item arrival
-  and simulation. The source's output-only resource handlers need a generic
-  `item_output` read/extract transaction interface.
+- **Hopper operations:** The existing `moddedmc:item_input` output extension
+  now serves the source's output resource handlers. A read-only one-item peek
+  is followed by a semantic stack match and block-entity CAS. The manual
+  Trader has no resource handler; Farmer and Iron Farm reject inbound items;
+  Breeder accepts only food from automation; Inventory Viewer exposes its
+  eight inventory slots, excluding armor and villager installation.
 - **Merchant UI:** A custom merchant menu and fresh offer generation after
   level-up need generic host capabilities. Demand pricing, positive universal
   reputation, manual-player trading gossip, career-level XP thresholds and

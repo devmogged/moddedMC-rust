@@ -22,7 +22,10 @@ empty-handed to collect **one output stack**. Sneak-right-click empty-handed
 to retrieve its contained villager(s), unused inputs, seed and workstation.
 Breaking a station releases its stored contents. Four input and four output
 slots are persisted together with timers and captured villagers in the
-block entity. The inbound hopper interface uses the same source validation.
+block entity. Hopper inputs and outputs follow the source's separate resource
+handlers: Auto Trader, Breeder, Incubator and Converter accept their input
+items, Farmer and Iron Farm expose outputs only, and Inventory Viewer exposes
+only its eight inventory slots. Hoppers take one item at a time.
 Exact block-entity snapshot comparisons reject concurrent stale updates.
 
 | Station | Native behavior |
@@ -51,8 +54,8 @@ The host currently cannot expose the original interactive merchant GUI,
 or an editable Inventory Viewer inventory menu tied to the block entity,
 generate fresh villager merchant offers after level-up, apply Hero-of-the-Village
 player effects or the source's universal-reputation config toggle, resolve datapack loot
-tables for crop harvests or iron golems, or extract output items through
-hoppers. Farmer and iron-farm results use deterministic vanilla defaults.
+tables for crop harvests or iron golems. Farmer and iron-farm results use
+deterministic vanilla defaults.
 The mod rejects live riders and direct passengers using the entity/mob
 relationship APIs; the host also rejects these for vanilla villagers.
 The empty-hand restriction, preserved original UUID, single block state per
