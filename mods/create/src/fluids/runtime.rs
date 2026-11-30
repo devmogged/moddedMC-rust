@@ -559,6 +559,12 @@ pub(crate) fn event(world: World<'_>, kinetics: &mut Kinetics, event: &ContentEv
     }
 
     let pos = event.position;
+    if (matches!(previous, Some(Kind::Valve(_))) || matches!(current, Some(Kind::Valve(_))))
+        && (event.reason == content::UNLOADED || !matches!(current, Some(Kind::Valve(_))))
+        && let Some(pointer) = kinetics.valve_pointers.remove(&pos)
+    {
+        pointer.clear(world);
+    }
     let fittings = &mut kinetics.pipe_fittings;
     let has_axis_pipe =
         current.and_then(axis_pipe).is_some() || previous.and_then(axis_pipe).is_some();
@@ -1038,10 +1044,16 @@ pub fn tick_valves(world: World<'_>, kinetics: &mut Kinetics) -> bool {
         let pointer = be.valve.get_or_insert_with(Default::default);
         let previous = *pointer;
         let enabled = pointer.advance(rpm);
-        be.dirty |= *pointer != previous;
+        let pointer = *pointer;
+        be.dirty |= pointer != previous;
         let Some((_, Some(Kind::Valve(mut valve)))) = topology.read(pos) else {
             continue;
         };
+        kinetics
+            .valve_pointers
+            .entry(pos)
+            .or_default()
+            .show(world, pos, valve, pointer);
         let Some(enabled) = enabled.filter(|&enabled| enabled != valve.enabled) else {
             continue;
         };

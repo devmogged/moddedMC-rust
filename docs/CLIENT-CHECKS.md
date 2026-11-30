@@ -345,6 +345,11 @@ Pending until the combined server can start: compare released models/orientation
 - Drive a vertical pump and an east-facing pump from the side with matching cogwheels at 16 RPM. Expect each housing to line up with the pipe and its copper cog to turn around that pipe's axis. Disconnect power and expect the cog to stop while remaining visible. Restore power and restart. Expect one cog per pump, turning again. [Scenario](../tests/scenarios/create-mechanical-pump-display.txt)
 - Mount an upward, waterlogged pump on an east-facing Mechanical Bearing. Start the bearing and expect the pump and its idle cog to tilt together, leaving source water behind. Restart while moving, clear the source water and stop after a quarter turn. Expect a dry, south-facing pump with one cog. Mesh it with a Z-axis Cogwheel and expect it to turn around the new pipe axis. [Scenario](../tests/scenarios/create-mounted-mechanical-pump.txt)
 
+## Create Fluid Valve pointer
+
+- Place a Fluid Valve on a vertical pipe. Drive its shaft slowly in the positive direction and expect the pointer to turn a quarter turn on the valve face. Expect the housing and fluid flow to switch when it reaches the open position. Reverse the shaft and expect the pointer to return before flow stops.
+- Repeat with the valve facing up and down on a horizontal pipe. Check that the pointer lies against both faces of the housing and lines up with the pipe in the open position. Stop the shaft with the valve open and restart. Expect one pointer in the same position. Break the valve and expect the pointer to disappear. [Scenario](../tests/scenarios/create-fluid-valve.txt)
+
 ## Create mounted fluid pipes (`abf8da7e`)
 
 - Glue a line of regular, glass and encased pipes to an upward Mechanical Bearing. Apply a bracket to the regular pipe and waterlog it. Start the bearing and expect the bracket to move with the pipe while the source water stays behind. Restart while it turns. Expect the glass window and bracket to return with the assembly. Check for stray bracket drops.

@@ -1,14 +1,22 @@
 //! Create 6.0.10 FluidValveBlock and its kinetic pointer.
 
 use moddedmc_api::{
-    RegistrationError, Registry,
-    content::{Block, Content, ShapeBox, State},
+    Pos, RegistrationError, Registry,
+    content::{Block, Content, ShapeBox, State, World},
+    stacks::ItemDisplay,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{DIRECTIONS, face_axis, relay_orientation};
+use crate::{
+    DIRECTIONS,
+    belt::horizontal_angle,
+    display_model::ModelDisplay,
+    face_axis, relay_orientation,
+    steam_engine::{compose, spin},
+};
 
 pub const ID: &str = "create:fluid_valve";
+const POINTER_MODEL: &str = "create:moddedmc/parts/fluid_valve/pointer";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ValveState {
@@ -154,5 +162,48 @@ impl Pointer {
             1.0 => Some(true),
             _ => None,
         }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct PointerDisplay {
+    display: ModelDisplay,
+    previous: Option<(u8, bool, f32)>,
+}
+
+impl PointerDisplay {
+    pub(super) fn show(&mut self, world: World<'_>, pos: Pos, valve: ValveState, pointer: Pointer) {
+        let pose = (valve.facing, valve.along_first, pointer.value);
+        if self.previous == Some(pose) && self.display.entity_id().is_some() {
+            return;
+        }
+        let yaw = f32::from(horizontal_angle(valve.facing)).to_radians();
+        let pitch = match valve.facing {
+            0 => std::f32::consts::PI,
+            1 => 0.0,
+            _ => std::f32::consts::FRAC_PI_2,
+        };
+        let offset = if valve.pipe_axis() == 1 || valve.shaft_axis() == 0 {
+            std::f32::consts::FRAC_PI_2
+        } else {
+            0.0
+        };
+        let angle = offset - pointer.value * std::f32::consts::FRAC_PI_2;
+        self.display.show(
+            world,
+            POINTER_MODEL,
+            &ItemDisplay {
+                position: [pos.x, pos.y, pos.z].map(|coordinate| f64::from(coordinate) + 0.5),
+                rotation: compose(compose(spin(1, yaw), spin(0, pitch)), spin(1, angle)),
+                scale: 1.0,
+                context: 0,
+                interpolation: 0,
+            },
+        );
+        self.previous = Some(pose);
+    }
+
+    pub(super) fn clear(mut self, world: World<'_>) {
+        self.display.clear(world);
     }
 }

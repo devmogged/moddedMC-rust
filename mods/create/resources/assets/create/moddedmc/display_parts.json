@@ -20,6 +20,7 @@
   "arm/lower_claw_grip": "create:block/mechanical_arm/lower_claw_grip",
   "track/observer_overlay": "create:block/track_overlay/observer",
   "mechanical_pump/cog": "create:block/mechanical_pump/cog",
+  "fluid_valve/pointer": "create:block/fluid_valve/pointer",
   "fluid_pipe/rim/down": "create:block/fluid_pipe/rim/down",
   "fluid_pipe/rim/up": "create:block/fluid_pipe/rim/up",
   "fluid_pipe/rim/north": "create:block/fluid_pipe/rim/north",

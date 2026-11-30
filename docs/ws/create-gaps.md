@@ -28,7 +28,8 @@ their rotated openings and captured brackets after restart. Regular and glass pi
 source water behind and take on water at the destination. The restored line passed a
 tank-to-tank transfer. Regular and encased pipes still use simplified block models. Their
 multipart bodies and fittings need rendering work. Stationary Glass and Smart Fluid Pipes draw
-open rims and tank drains. Fluid Valves draw their tank drains. Glass and Smart Fluid Pipe
+open rims and tank drains. Stationary Fluid Valves draw their tank drains and the pointer
+that turns as the valve opens and closes. Mounted Fluid Valves remain. Glass and Smart Fluid Pipe
 fittings follow mounted pipes through restart. Smart Fluid Pipes also keep their filter and
 preview on contraptions and rotate their mounting face on landing. Mechanical
 Pumps carry the housing and idle cog on contraptions, rotate their facing on landing, and
