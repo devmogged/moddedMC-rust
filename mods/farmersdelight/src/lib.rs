@@ -3,6 +3,7 @@
 
 mod crops;
 pub mod cutting;
+mod drinks;
 pub mod food_values;
 mod knives;
 
@@ -103,6 +104,7 @@ impl Mod for FarmersDelight {
         let _ = ITEMS.set(items::require()?);
         let _ = ITEM_DEFAULTS.set(items::require_defaults()?);
         crops::start(content)?;
+        drinks::start()?;
         Ok(())
     }
 
@@ -162,6 +164,7 @@ impl Mod for FarmersDelight {
             )?;
         }
         knives::register(defaults, registry)?;
+        drinks::register(defaults, registry)?;
         crops::register(*content, registry)
     }
 }
