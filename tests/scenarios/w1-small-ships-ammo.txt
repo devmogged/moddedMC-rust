@@ -2,62 +2,111 @@
 mods target\mods\small-ships.mmc
 start
 botstart captain
-wait 3
+await 15 \[bot\] joined as captain
 cmd op captain
-cmd gamemode survival captain
+await 15 Made captain a server operator
+cmd gamemode creative captain
+await 15 Set captain's game mode to Creative Mode
+cmd tp captain 1025.5 303 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*303\.0.*1020\.5
 cmd forceload add 1008 1008
+await 15 Marked chunk \[63, 63\]
 cmd forceload add 1008 1024
+await 15 Marked chunk \[63, 64\]
 cmd forceload add 1024 1008
+await 15 Marked chunk \[64, 63\]
 cmd forceload add 1024 1024
-wait 2
+await 15 Marked chunk \[64, 64\]
+await-cmd 30 ^Test passed$ && execute if block 1016 300 1016 minecraft:air if block 1016 300 1035 minecraft:air if block 1035 300 1016 minecraft:air if block 1035 300 1035 minecraft:air
 cmd fill 1016 298 1016 1035 298 1035 minecraft:stone
+await 30 Successfully filled 400 block
 cmd fill 1016 299 1016 1035 299 1035 minecraft:water
+await 30 Successfully filled 400 block
 cmd setblock 1025 300 1020 minecraft:stone
+await 15 Changed the block at 1025, 300, 1020
 cmd tp captain 1025.5 301 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*301\.0.*1020\.5
+cmd gamemode survival captain
+await 15 Set captain's game mode to Survival Mode
 cmd item replace entity captain hotbar.0 with smallships:oak_cog 1
-wait 2
+await 15 Replaced a slot on captain with \[oak cog\]
+wait 1
 bot hotbar 0
+bot expect slot 36 minecraft:oak_boat 1
+await 15 \[bot\] expect inventory ok slot 36 oak_boat 1
 bot look 0 35
 bot use-item main
-wait 2
+await-cmd 15 No items were found on player captain && clear captain smallships:oak_cog 0
+wait 1
 bot expect entity minecraft:interaction near 1025.5 299.99 1024.3 within 1 count 1
-wait 1
-expect \[bot\] expect entity ok
+await 15 \[bot\] expect entity ok
+bot expect slot 36 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 36 air 0
 cmd tp captain 1025.5 300.1 1023.5
+await 15 \[bot\] teleported to .*1025\.5.*300\.1.*1023\.5
 cmd item replace entity captain hotbar.0 with smallships:chained_shot 2
+await 15 Replaced a slot on captain with \[Chained shot\]
 wait 1
+# The stock client receives iron_nugget carriers; clear with a zero limit
+# queries the authoritative custom item identity and count without removing it.
+bot use-item main
+wait 1
+bot expect slot 36 minecraft:iron_nugget 2
+await 15 \[bot\] expect inventory ok slot 36 iron_nugget 2
+cmd clear captain smallships:chained_shot 0
+await 15 Found 2 matching item
 bot use-entity interaction 1025.5 299.99 1024.3 main
 wait 1
+bot expect riding minecraft:interaction
+await 15 \[bot\] expect riding ok minecraft:interaction
+# Even the helmsman cannot spend ammunition before a cannon is installed.
 bot use-item main
 wait 1
-bot expect slot 36 smallships:chained_shot 2
-wait 1
-expect expect inventory ok
+bot expect slot 36 minecraft:iron_nugget 2
+await 15 \[bot\] expect inventory ok slot 36 iron_nugget 2
+cmd clear captain smallships:chained_shot 0
+await 15 Found 2 matching item
 cmd item replace entity captain hotbar.0 with smallships:cannon 1
+await 15 Replaced a slot on captain with \[Ship cannon\]
 wait 1
 bot use-item main
+await-cmd 15 No items were found on player captain && clear captain smallships:cannon 0
 wait 1
 bot expect slot 36 minecraft:air 0
-wait 1
-expect expect inventory ok
-cmd item replace entity captain hotbar.0 with smallships:chained_shot 2
+await 15 \[bot\] expect inventory ok slot 36 air 0
+# A vanilla carrier must not be accepted as ammunition.
+cmd item replace entity captain hotbar.0 with minecraft:iron_nugget 2
+await 15 Replaced a slot on captain with
 wait 1
 bot look 0 0
 bot use-item main
+wait 1
+bot expect slot 36 minecraft:iron_nugget 2
+await 15 \[bot\] expect inventory ok slot 36 iron_nugget 2
+cmd clear captain minecraft:iron_nugget 0
+await 15 Found 2 matching item
+cmd item replace entity captain hotbar.0 with smallships:chained_shot 2
+await 15 Replaced a slot on captain with \[Chained shot\]
+wait 1
+bot use-item main
 bot use-item main
 wait 1
-bot expect slot 36 smallships:chained_shot 1
-wait 1
-expect expect inventory ok
-wait 4
+bot expect slot 36 minecraft:iron_nugget 1
+await 15 \[bot\] expect inventory ok slot 36 iron_nugget 1
+cmd clear captain smallships:chained_shot 0
+await 15 Found 1 matching item
+# 75 game ticks of reload, allowing some margin for integration-server load.
+wait 6
 cmd item replace entity captain hotbar.0 with smallships:grape_shot 2
+await 15 Replaced a slot on captain with \[Grape shot\]
 wait 1
 bot use-item main
 bot use-item main
 wait 1
-bot expect slot 36 smallships:grape_shot 1
-wait 1
-expect expect inventory ok
+bot expect slot 36 minecraft:iron_nugget 1
+await 15 \[bot\] expect inventory ok slot 36 iron_nugget 1
+cmd clear captain smallships:grape_shot 0
+await 15 Found 1 matching item
 bot quit
 reject (?i)\[bot\] error:
 stop
