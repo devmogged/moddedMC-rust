@@ -21,7 +21,7 @@ bot hotbar 0
 bot use 1025 101 1025
 wait 1
 cmd clear alice minecraft:emerald 0
-expect Found 0 matching item
+await 3 No items were found on player alice
 cmd data get block 1025 101 1025 EasyVillagers.Input
 await 2 following block data:
 bot quit

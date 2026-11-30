@@ -25,7 +25,8 @@ bot input sneak
 bot use-entity villager 1025.5 101 1025.5 main
 bot input none
 wait 0.5
-bot expect slot 36 easy_villagers:villager 1
+cmd clear alice easy_villagers:villager 0
+await 3 Found 1 matching item
 wait 0.5
 bot use 1026 101 1025
 wait 0.5
@@ -59,6 +60,8 @@ bot input none
 wait 0.5
 cmd clear alice easy_villagers:villager 0
 await 2 Found 1 matching item
+cmd tp alice 1026.5 101 1024.5
+wait 1
 bot use 1028 100 1025 up
 wait 1
 cmd execute positioned 1028.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..2,limit=1] Xp

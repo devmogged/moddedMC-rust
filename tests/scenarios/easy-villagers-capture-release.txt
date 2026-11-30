@@ -24,7 +24,7 @@ bot use-entity villager 1025.5 101 1025.5 main
 bot input none
 wait 2
 cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.6,limit=1] UUID
-reject has the following entity data:
+await 3 No entity was found
 cmd save-all flush
 await 4 Saved the game
 bot quit
@@ -38,11 +38,13 @@ wait 1
 cmd data get entity alice Inventory
 await 3 has the following entity data: .*easy_villagers:villager.*
 cmd clear alice easy_villagers:villager 0
-expect Found 1 matching item
+await 3 Found 1 matching item
+cmd tp alice 1025.5 101 1024.5
+wait 1
 bot use 1027 100 1025 up
 wait 2
 cmd execute positioned 1027.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1,limit=1] UUID
-await 3 has the following entity data: [I; 123, 456, 789, 1011]
+await 3 has the following entity data: \[I; 123, 456, 789, 1011\]
 cmd execute positioned 1027.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1,limit=1] Xp
 await 3 has the following entity data: 144
 botstart bob
@@ -62,7 +64,7 @@ wait 3
 cmd tp alice 1023.5 101 1024.5
 wait 1
 cmd execute positioned 1027.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1,limit=1] UUID
-await 3 has the following entity data: [I; 123, 456, 789, 1011]
+await 3 has the following entity data: \[I; 123, 456, 789, 1011\]
 cmd execute positioned 1027.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1,limit=1] Xp
 await 3 has the following entity data: 144
 bot quit
