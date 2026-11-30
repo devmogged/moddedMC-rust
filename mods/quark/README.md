@@ -350,6 +350,33 @@ MMC `7827179387D7C8A617E84FD8A7E10BED740691B5CF297EFCD779E1BD37E5816B`,
 scenario `A44C94F991FE963E73C1E80B267A8B9FBE6BC84221B40BE95F1374A79CE686F2`,
 log `4C5C0951ED61161AB6373D3E2D2D78599AD04C13EA86EC13C48F2B196331672B`.
 
+## Paper lanterns
+
+Two JapanesePaletteModule lanterns (two block items/states, two recipes and
+two loot tables) use the released paper/bamboo/glowstone recipe and sapling
+decoration. All four JSON documents match the release semantically. The
+dry conduit physical template provides light 15 and normal piston reaction;
+the two explicit collision boxes reproduce the released post and lantern
+geometry. Wood material supplies hardness and resistance 1.5, wood sound,
+bass instrument and snow map color. Cumulative content: 240 block items,
+one standalone item and 622 recipes.
+
+Fresh/restart `quark-paper-lanterns.txt` passed with mod base
+`fe091061a1836ee8e8d36e8a9d788784d6b72dfa`, server engine
+`d293bd7a3f8c0b47ec6443c34f2d4ac15a18c084`: both crafting recipes,
+ingredient conservation, stacked placement, axe tag, loot and persistence.
+The generated resource pack contains both released models and their
+textures, distinct carrier variants, and both exact two-box collision
+descriptors, without missing-asset warnings. Manual visual/collision/light
+checks remain pending. Fire behavior (flammability 30, spread 60) needs
+#279; paper walls need #354, bamboo mats are a separate slice, and module
+configuration is not yet ported.
+
+SHA-256: DLL `48E1CA7F7FC1773099D7092307FC7DF7BD48C962FC1A605BE8D4DAE8C6ECD9D3`,
+MMC `5F4CE4FDA837103FB6A9F063C01766496771EB21A603CCBF8BDAB3F5BAA984B4`,
+scenario `D5680F85E7DC7BAF15E683130173361A39B65E623DBFBB01851427770A76D735`,
+log `C82F4B36801C0BA8A3A1D482EC3D90977DF4AE02E99D0DE8DDFE5A8E4EF525D4`.
+
 ## Assets and license
 
 Use the original release jar via `MODDEDMC_ASSET_JARS` (or the host's local asset lookup). Do not

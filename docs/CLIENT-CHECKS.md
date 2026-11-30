@@ -69,6 +69,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 - Smelt moss into moss paste (200 ticks, one XP per item), including restart mid-cook. Craft four blocks from four paste, then slabs, stairs and pillars; compare stonecutter results, map color, mining, note-block instrument and models with Quark 4.1-489. Place pillars on three axes, merge slabs and recover two, waterlog stairs and restart. Bot verified furnace output and extraction, representative crafting, placement, loot and persistence; official-client visuals, XP and stonecutter UI remain pending. Composting chance 0.5 needs #279; vertical slabs need #293.
 
+## Quark paper lanterns (issue #270; pending manual execution)
+
+- Craft a lantern from six paper, two bamboo and a glowstone dust; decorate with a sapling. Place singly and stacked, compare the paper textures, post/body collision, light level 15 and propagation, axe mining, bass note, snow map color and sound against Quark 4.1-489. Check drops and restart. Bot verified both recipes, placement, loot and persistence; generated pack includes the two exact collision boxes. Fire behavior needs #279, paper walls #354, and official-client visuals and light remain pending.
+
 ## Create logistics (issue #70; pending)
 
 - Place Packagers facing a chest from each of the six directions and power them.
