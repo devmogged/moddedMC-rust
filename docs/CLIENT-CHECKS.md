@@ -339,7 +339,7 @@ Pending until the combined server can start: compare released models/orientation
 - Attach a waterlogged Smart Fluid Pipe to the side of a Mechanical Bearing's support block and set a Lava Bucket sample. Start the bearing. Expect the pipe and sample to rotate with the support, with the source water left in place.
 - Restart while it is turning, then let it land after a quarter turn. Expect one sample at the rotated filter plate and the saved filter to stay active. [Scenario](../tests/scenarios/create-mounted-smart-fluid-pipe.txt)
 
-## Create Mechanical Pump (`6c42ddf3`, `0654976d`)
+## Create Mechanical Pump (`6c42ddf3`, `0654976d`, `8f98f7d9`)
 
 - Set a vertical Mechanical Pump beside a flat walkway. Walk past its outer edge and expect to pass when your feet overlap only the outer two pixels of the block. Place an east-facing pump and walk into that same space on its east end. Expect the pipe end to stop you. Restart and repeat both checks. [Scenario](../tests/scenarios/create-mechanical-pump-collision.txt)
 - Drive a vertical pump and an east-facing pump from the side with matching cogwheels at 16 RPM. Expect each housing to line up with the pipe and its copper cog to turn around that pipe's axis. Disconnect power and expect the cog to stop while remaining visible. Restore power and restart. Expect one cog per pump, turning again. [Scenario](../tests/scenarios/create-mechanical-pump-display.txt)
@@ -349,10 +349,11 @@ Pending until the combined server can start: compare released models/orientation
 
 - Glue a line of regular, glass and encased pipes to an upward Mechanical Bearing. Apply a bracket to the regular pipe and waterlog it. Start the bearing and expect the bracket to move with the pipe while the source water stays behind. Restart while it turns. Expect the glass window and bracket to return with the assembly. Check for stray bracket drops.
 
-## Create straight fluid pipe fittings
+## Create straight fluid pipe fittings (`b7bdb47c`)
 
 - Place a Glass Fluid Pipe with both ends open and expect a copper rim at each end. Attach a Fluid Tank to one end and point the front of a Mechanical Pump at the other. Expect a drain fitting beside the tank and a flush connection at the pump. Remove the tank and expect the open-end rim to return.
 - Join a Smart Fluid Pipe to a matching Glass Fluid Pipe. Expect their shared rim on the Smart Fluid Pipe side. Place a Fluid Valve with an open end and a tank at the other end. Expect a drain beside the tank. Restart and expect the same fittings. [Scenario](../tests/scenarios/create-straight-pipe-fittings.txt)
+- Put a Glass Fluid Pipe between a regular pipe and an encased pipe on a bearing. Expect a rim beside the encased pipe and a flush join beside the regular pipe. Start the bearing and restart while moving. Expect the rim to stay on the same end. Stop after a quarter turn and check that the rim follows the landed pipe. [Scenario](../tests/scenarios/create-mounted-pipes.txt)
 - Stop near a quarter turn. Expect the line and the regular pipe's bracket to land on the new axis. Stop a dry glass pipe in a water source and expect it to waterlog. Pump one bucket of water through the landed line and expect the input tank to empty and the output tank to gain one bucket. The bot verified these states and amounts. Regular and encased pipe models still use simplified geometry. [Scenario](../tests/scenarios/create-mounted-pipes.txt)
 
 ## Create mounted chain drives (`8c02fd19`)

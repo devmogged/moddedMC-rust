@@ -29,7 +29,7 @@ use crate::{
     drill::{self, BlockBreakingMovementBehaviour},
     fluids::{
         blocks::{ENCASED_PIPE, GLASS_PIPE, PIPE, PUMP},
-        mounted_tank, smart_pipe, tank_runtime,
+        fittings, mounted_tank, runtime, smart_pipe, tank_runtime,
     },
     glue::{self, GlueBox, GlueScan},
     harvester,
@@ -1188,6 +1188,7 @@ pub struct ContraptionDisplays {
     saw_blades: Option<Vec<(usize, saw::SawBlock, ModelDisplay)>>,
     brackets: Option<Vec<([i32; 3], crate::bracket::Attachment, ModelDisplay)>>,
     pipe_filters: Option<Vec<smart_pipe::MountedFilter>>,
+    pipe_fittings: Option<Vec<fittings::Mounted>>,
     pump_cogs: Option<Vec<([i32; 3], u8, ModelDisplay)>>,
     encased_cogwheels: Option<
         Vec<(
@@ -1545,6 +1546,11 @@ impl ContraptionDisplays {
                 filter.clear(world);
             }
         }
+        if let Some(fittings) = self.pipe_fittings.take() {
+            for fitting in fittings {
+                fitting.clear(world);
+            }
+        }
         if let Some(cogs) = self.pump_cogs.take() {
             for (_, _, mut display) in cogs {
                 display.clear(world);
@@ -1801,6 +1807,12 @@ impl ContraptionDisplays {
         });
         for filter in filters {
             filter.show(world, transform, translation, interpolation);
+        }
+        for fitting in self
+            .pipe_fittings
+            .get_or_insert_with(|| runtime::mounted_fittings(blocks))
+        {
+            fitting.show(world, transform, translation, interpolation);
         }
         let pump_cogs = self.pump_cogs.get_or_insert_with(|| {
             blocks

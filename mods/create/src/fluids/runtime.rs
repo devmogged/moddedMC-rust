@@ -26,7 +26,9 @@ use super::{
     valve::{self, ValveState},
 };
 use crate::{
-    CONTENT, COPPER_CASING, DIRECTIONS, EFFECTS, FACES, WRENCH, basin, face_axis,
+    CONTENT, COPPER_CASING, DIRECTIONS, EFFECTS, FACES, WRENCH, basin,
+    contraption::{Blocks, PaletteEntry},
+    face_axis,
     kinetics::{Kind as KineticKind, Kinetics},
     nearest_looking_direction, offset,
 };
@@ -625,25 +627,81 @@ fn refresh_fittings(
         fittings.clear(world, pos);
         return;
     };
-    let Some(axis) = axis_pipe(pipe) else {
-        fittings.clear(world, pos);
-        return;
-    };
-    for side in 0..6u8 {
-        let next = if face_axis(side) == axis {
-            let neighbor = topology.read(offset(pos, FACES[usize::from(side)]));
-            straight_fitting(
-                pipe,
-                axis,
-                side,
-                neighbor.and_then(|(_, kind)| kind),
-                neighbor.and_then(|(state, _)| topology.endpoint(state)),
-            )
-        } else {
-            None
-        };
-        fittings.set(world, pos, side, next);
+    let needed = fittings_for(pipe, |side| {
+        topology
+            .read(offset(pos, FACES[side]))
+            .map(|(state, kind)| (kind, topology.endpoint(state)))
+            .unwrap_or_default()
+    });
+    for (side, next) in needed.into_iter().enumerate() {
+        fittings.set(world, pos, side as u8, next);
     }
+}
+
+fn fittings_for(
+    pipe: Kind,
+    mut neighbor: impl FnMut(usize) -> (Option<Kind>, Option<EndpointKind>),
+) -> [Option<Fitting>; 6] {
+    let Some(axis) = axis_pipe(pipe) else {
+        return [None; 6];
+    };
+    std::array::from_fn(|side| {
+        if face_axis(side as u8) != axis {
+            return None;
+        }
+        let (other, endpoint) = neighbor(side);
+        straight_fitting(pipe, axis, side as u8, other, endpoint)
+    })
+}
+
+pub(crate) fn mounted_fittings(blocks: &Blocks) -> Vec<fittings::Mounted> {
+    let Some(ids) = index() else {
+        return Vec::new();
+    };
+    if !blocks.palette.iter().any(|entry| {
+        matches!(
+            entry.name.as_str(),
+            super::blocks::GLASS_PIPE | smart_pipe::ID | valve::ID
+        )
+    }) {
+        return Vec::new();
+    }
+    let palette: Vec<_> = blocks.palette.iter().map(PaletteEntry::state).collect();
+    let states: HashMap<_, _> = blocks
+        .block_list
+        .iter()
+        .filter_map(|block| Some((block.local_pos(), palette[block.palette_index()]?)))
+        .collect();
+    let mut result = Vec::new();
+    for block in &blocks.block_list {
+        let local = block.local_pos();
+        let Some(pipe) = palette[block.palette_index()].and_then(|state| ids.kinds.get(&state))
+        else {
+            continue;
+        };
+        let needed = fittings_for(*pipe, |side| {
+            let [dx, dy, dz] = FACES[side];
+            let [x, y, z] = local;
+            states
+                .get(&[x + dx, y + dy, z + dz])
+                .map(|state| {
+                    (
+                        ids.kinds.get(state).copied(),
+                        ids.endpoints.get(state).copied(),
+                    )
+                })
+                .unwrap_or_default()
+        });
+        result.extend(
+            needed
+                .into_iter()
+                .enumerate()
+                .filter_map(|(side, fitting)| {
+                    Some(fittings::Mounted::new(local, side as u8, fitting?))
+                }),
+        );
+    }
+    result
 }
 
 pub(crate) fn refresh_pipe(world: World<'_>, pos: Pos, state: u32) {

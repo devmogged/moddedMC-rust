@@ -32,6 +32,8 @@ bot use 2694 281 2690 south
 await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2692.5,y=281,z=2690.5,distance=..0.25]
 cmd kinetics 2690 279 2690 1
 await-cmd 8 ^Test passed$ && execute unless block 2690 281 2690 minecraft:stone if block 2691 281 2690 minecraft:water[level=0] unless block 2692 281 2690 create:glass_fluid_pipe unless block 2693 281 2690 create:encased_fluid_pipe
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2692.5,y=281.5,z=2690.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/fluid_pipe/rim/east"}}}]
+await-cmd 6 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=2692.5,y=281.5,z=2690.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/fluid_pipe/rim/west"}}}]
 await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2691.5,y=281.5,z=2690.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bracket/pipe/ground_wooden"}}}]
 await-cmd 6 ^Test passed && execute unless entity @e[type=minecraft:item,x=2691.5,y=281.5,z=2690.5,distance=..6,nbt={Item:{id:"create:wooden_bracket"}}]
 stop
@@ -39,6 +41,7 @@ stop
 start
 botstart tester
 await 10 \[bot\] joined as tester
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2692.5,y=281.5,z=2690.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/fluid_pipe/rim/east"}}}]
 await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2691.5,y=281.5,z=2690.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bracket/pipe/ground_wooden"}}}]
 cmd fill 2687 281 2683 2695 286 2694 minecraft:air replace minecraft:water
 cmd kinetics 2690 279 2690 15
@@ -46,6 +49,8 @@ await-cmd 8 block data: [5-8][0-9](?:\.[0-9]+)?f$ && data get block 2690 280 269
 cmd kinetics 2690 279 2690 0
 await-cmd 8 create:fluid_pipe\[down=false,up=false,north=true,south=true,west=false,east=false,waterlogged=false\] at 2690 281 2689 && fluidpipe 2690 281 2689
 await-cmd 6 create:glass_fluid_pipe\[axis=z,alt=true,waterlogged=false\] at 2690 281 2688 && fluidpipe 2690 281 2688
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2690.5,y=281.5,z=2688.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/fluid_pipe/rim/north"}}}]
+await-cmd 6 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=2690.5,y=281.5,z=2688.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/fluid_pipe/rim/east"}}}]
 await-cmd 6 create:encased_fluid_pipe\[down=false,up=false,north=true,south=true,west=false,east=false\] at 2690 281 2687 && fluidpipe 2690 281 2687
 await-cmd 6 block data: "create:wooden_bracket"$ && data get block 2690 281 2689 Bracket.Name
 await-cmd 6 block data: "false"$ && data get block 2690 281 2689 Bracket.Properties.axis_along_first

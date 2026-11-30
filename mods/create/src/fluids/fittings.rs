@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use moddedmc_api::{Pos, content::World, stacks::ItemDisplay};
 
-use crate::{DIRECTIONS, display_model::ModelDisplay};
+use crate::{DIRECTIONS, contraption::StructureTransform, display_model::ModelDisplay};
 
 use super::network_graph::BlockFace;
 
@@ -12,6 +12,27 @@ use super::network_graph::BlockFace;
 pub(super) enum Fitting {
     Rim,
     Drain,
+}
+
+impl Fitting {
+    fn model(self, side: u8) -> String {
+        let part = match self {
+            Self::Rim => "rim",
+            Self::Drain => "drain",
+        };
+        let side = DIRECTIONS[usize::from(side)];
+        format!("create:moddedmc/parts/fluid_pipe/{part}/{side}")
+    }
+}
+
+fn pose(position: [i32; 3], interpolation: i32) -> ItemDisplay {
+    ItemDisplay {
+        position: position.map(|value| f64::from(value) + 0.5),
+        rotation: [0.0, 0.0, 0.0, 1.0],
+        scale: 1.0,
+        context: 0,
+        interpolation,
+    }
 }
 
 #[derive(Default)]
@@ -33,23 +54,7 @@ impl Active {
         if *previous == next && display.entity_id().is_some() {
             return;
         }
-        let part = match next {
-            Fitting::Rim => "rim",
-            Fitting::Drain => "drain",
-        };
-        let side = DIRECTIONS[usize::from(side)];
-        let model = format!("create:moddedmc/parts/fluid_pipe/{part}/{side}");
-        display.show(
-            world,
-            &model,
-            &ItemDisplay {
-                position: [pos.x, pos.y, pos.z].map(|value| f64::from(value) + 0.5),
-                rotation: [0.0, 0.0, 0.0, 1.0],
-                scale: 1.0,
-                context: 0,
-                interpolation: 0,
-            },
-        );
+        display.show(world, &next.model(side), &pose([pos.x, pos.y, pos.z], 0));
         *previous = next;
     }
 
@@ -57,5 +62,37 @@ impl Active {
         for side in 0..6 {
             self.set(world, pos, side, None);
         }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Mounted {
+    local: [i32; 3],
+    model: String,
+    display: ModelDisplay,
+}
+
+impl Mounted {
+    pub(super) fn new(local: [i32; 3], side: u8, fitting: Fitting) -> Self {
+        Self {
+            local,
+            model: fitting.model(side),
+            display: ModelDisplay::default(),
+        }
+    }
+
+    pub(crate) fn show(
+        &mut self,
+        world: World<'_>,
+        transform: StructureTransform,
+        translation: [f32; 3],
+        interpolation: i32,
+    ) {
+        let shown = transform.item_display(pose(self.local, interpolation), translation);
+        self.display.show(world, &self.model, &shown);
+    }
+
+    pub(crate) fn clear(mut self, world: World<'_>) {
+        self.display.clear(world);
     }
 }
