@@ -197,13 +197,19 @@ fn swap(
     let Ok(old_bytes) = fastnbt::to_bytes(&old) else {
         return false;
     };
-    let Ok(new_data) = fastnbt::to_bytes(&std::collections::HashMap::from([(
-        "Controller".to_owned(),
-        held,
-    )])) else {
+    let Some(before) = world.entity_snapshot(pos) else {
         return false;
     };
-    let Some(before) = world.entity_snapshot(pos) else {
+    let Ok(mut fields) =
+        fastnbt::from_bytes::<std::collections::HashMap<String, fastnbt::Value>>(&before.nbt)
+    else {
+        return false;
+    };
+    if fields.get("Controller") != Some(&old) {
+        return false;
+    }
+    fields.insert("Controller".to_owned(), held);
+    let Ok(new_data) = fastnbt::to_bytes(&fields) else {
         return false;
     };
     if !world.compare_entity(pos, &before, &new_data) {
