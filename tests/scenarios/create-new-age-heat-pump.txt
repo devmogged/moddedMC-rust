@@ -1,4 +1,4 @@
-# Exact heat pump directional transfer and restart. Requires the full 384-state registration.
+# Exact heat pump directional transfer and restart.
 mods target\mods\create.mmc target\mods\create-new-age.mmc
 start
 expect registered content block create_new_age:heat_pump \(384 states\)
@@ -29,6 +29,15 @@ expect block data: 0(?:\.0)?f$
 cmd data get block 2501 100 2500 heat
 wait 0.5
 expect block data: 30(?:\.0)?f$
+cmd execute if block 2500 100 2500 #minecraft:mineable/pickaxe
+wait 0.5
+expect Test passed
+cmd recipe give tester create_new_age:shaped/heat_pump
+wait 0.5
+expect Unlocked 1 recipe
+cmd loot spawn 2504 101 2500 mine 2500 100 2500
+wait 0.5
+expect Dropped 1 .*Heat Pump
 cmd save-all flush
 bot quit
 stop
@@ -42,7 +51,7 @@ wait 0.5
 expect block data: 30(?:\.0)?f$
 cmd new_age_state 2501 100 2500
 wait 0.5
-expect new_age_state 2501 100 2500 create_new_age:heat_pump\[(?=.*facing=east).*\]
+expect new_age_state 2501 100 2500 create_new_age:heat_pump\[(?=.*facing=east)(?=.*west=true)(?=.*east=false).*\]
 reject (?i)panicked|trapped|failed to register
 bot quit
 stop

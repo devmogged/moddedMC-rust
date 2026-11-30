@@ -1,13 +1,13 @@
 //! Default-rate heat transport and thermal machines from the published 1.2.0 release.
-//! Heat pump registration requires 384 states, beyond the assigned state budget.
 use crate::machines::{FACES, face_axis, look_face, preferred, relative};
+use crate::thermal_model::{self, PumpState};
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     block_physics::{self, BlockPhysics},
     content::{
         self, Block, BlockMaterial, Content, ContentEvent, EntitySnapshot, Place, Placement,
-        ShapeBox, State, World,
+        ShapeBox, State, World, WorldExtension,
     },
     item_input::{self, ItemInput, Offer, Take},
     services::create_heat::{self, Heat, HeatSources},
@@ -35,6 +35,9 @@ static PHYSICS: OnceLock<BlockPhysics> = OnceLock::new();
 const PIPE: &str = "create_new_age:heat_pipe";
 const HEATER: &str = "create_new_age:heater";
 const STIRLING: &str = "create_new_age:stirling_engine";
+const PUMP: &str = "create_new_age:heat_pump";
+const BASIC_SOLAR: &str = "create_new_age:basic_solar_heating_plate";
+const ADVANCED_SOLAR: &str = "create_new_age:advanced_solar_heating_plate";
 const LEVELS: [&str; 5] = ["none", "smouldering", "fading", "kindled", "seething"];
 const AXES: [&str; 3] = ["x", "y", "z"];
 static KINETICS: OnceLock<Kinetics> = OnceLock::new();
@@ -50,6 +53,8 @@ enum Kind {
     Rod(u8, bool),
     Vent(u8),
     Fuel(u8),
+    Pump(PumpState),
+    Solar(bool),
 }
 
 impl Kind {
@@ -69,6 +74,13 @@ impl Kind {
             Self::Rod(axis, lit) => format!("{ROD}[axis={},lit={lit}]", AXES[usize::from(axis)]),
             Self::Vent(face) => format!("{VENT}[facing={}]", FACES[usize::from(face)]),
             Self::Fuel(face) => format!("{FUEL}[facing={}]", FACES[usize::from(face)]),
+            Self::Pump(pump) => pump.selector(),
+            Self::Solar(advanced) => if advanced {
+                ADVANCED_SOLAR
+            } else {
+                BASIC_SOLAR
+            }
+            .into(),
         }
     }
     // Source uses the direction from the accessing block to this block.
@@ -83,11 +95,26 @@ impl Kind {
             Self::Rod(_, _) => true,
             Self::Vent(face) => from != face,
             Self::Fuel(_) => false,
+            Self::Pump(pump) => pump.connects(from),
+            Self::Solar(_) => thermal_model::solar_accepts(from),
         }
     }
     // HeatBlockEntity.canAdd defaults to canConnect for these registered kinds.
     fn accepts(self, from: u8) -> bool {
-        self.connects(from)
+        match self {
+            Self::Pump(pump) => pump.accepts(from),
+            _ => self.connects(from),
+        }
+    }
+    fn phased(self) -> bool {
+        matches!(self, Self::Pipe(_) | Self::Pump(_) | Self::Solar(_))
+    }
+    fn max_heat(self) -> f32 {
+        if matches!(self, Self::Rod(_, _)) {
+            26000.
+        } else {
+            10000.
+        }
     }
     fn drive(self, rpm: f32) -> Option<Drive> {
         let Self::Stirling(axis) = self else {
@@ -116,6 +143,8 @@ fn kinds() -> impl Iterator<Item = Kind> {
         )
         .chain([2, 3, 4, 5, 1, 0].into_iter().map(Kind::Vent))
         .chain([2, 3, 4, 5, 1, 0].into_iter().map(Kind::Fuel))
+        .chain((0..384).filter_map(PumpState::from_index).map(Kind::Pump))
+        .chain([false, true].map(Kind::Solar))
 }
 fn kind(content: Content, state: u32) -> Option<Kind> {
     static STATES: OnceLock<HashMap<u32, Kind>> = OnceLock::new();
@@ -142,6 +171,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = STACKS.set(stacks::require()?);
     let content = content::require()?;
     content.require_random_tick()?;
+    content.require_extension(WorldExtension::SkyLight)?;
     let _ = CONTENT.set(content);
     Ok(())
 }
@@ -183,6 +213,9 @@ pub fn register(
         (ROD, "Reactor Rod", 3, 6.),
         (VENT, "Reactor Heat Vent", 4, 6.),
         (FUEL, "Reactor Fuel Acceptor", 5, 6.),
+        (PUMP, "Heat Pump", 6, 1.6),
+        (BASIC_SOLAR, "Basic Solar Heating Plate", 7, 4.),
+        (ADVANCED_SOLAR, "Advanced Solar Heating Plate", 8, 4.),
     ] {
         let variants: Vec<_> = kinds()
             .filter(|k| match group {
@@ -191,7 +224,10 @@ pub fn register(
                 2 => matches!(k, Kind::Stirling(_)),
                 3 => matches!(k, Kind::Rod(_, _)),
                 4 => matches!(k, Kind::Vent(_)),
-                _ => matches!(k, Kind::Fuel(_)),
+                5 => matches!(k, Kind::Fuel(_)),
+                6 => matches!(k, Kind::Pump(_)),
+                7 => matches!(k, Kind::Solar(false)),
+                _ => matches!(k, Kind::Solar(true)),
             })
             .collect();
         let props: Vec<_> = variants
@@ -199,9 +235,7 @@ pub fn register(
             .map(|k| {
                 k.selector()
                     .split_once('[')
-                    .unwrap()
-                    .1
-                    .trim_end_matches(']')
+                    .map_or("", |(_, p)| p.trim_end_matches(']'))
                     .to_owned()
             })
             .collect();
@@ -217,6 +251,11 @@ pub fn register(
                 ),
                 Kind::Vent(_) => "create_new_age:block/reactor_heat_vent".into(),
                 Kind::Fuel(_) => "create_new_age:block/reactor_fuel_acceptor".into(),
+                Kind::Pump(pump) => pump.model(),
+                Kind::Solar(advanced) => format!(
+                    "create_new_age:block/{}_solar_heating_plate",
+                    if *advanced { "advanced" } else { "basic" }
+                ),
             })
             .collect();
         let physical: Vec<_> = variants
@@ -249,6 +288,8 @@ pub fn register(
                     min: [2, 0, 0],
                     max: [14, 14, 16],
                 }],
+                Kind::Pump(pump) => pump.shape(),
+                Kind::Solar(_) => full.to_vec(),
             })
             .collect();
         let states: Vec<_> = variants
@@ -384,6 +425,11 @@ pub fn place(content: Content, context: Placement<'_>) -> Option<u32> {
         Kind::Rod(_, _) => Kind::Rod(face_axis(context.face), false),
         Kind::Vent(_) => Kind::Vent(context.face ^ 1),
         Kind::Fuel(_) => Kind::Fuel(context.face ^ 1),
+        Kind::Pump(_) => Kind::Pump(PumpState::placed(
+            context.face,
+            context.sneak,
+            pipe_mask(content, context.world, context.position, 0),
+        )?),
         k => k,
     };
     content.state(&k.selector())
@@ -749,6 +795,31 @@ fn commit_group(world: World<'_>, changes: Vec<(&Saved, Tag)>) -> bool {
     }
     true
 }
+fn pump_tick(content: Content, world: World<'_>, me: &Saved, pump: PumpState) {
+    let face = pump.facing();
+    let peer =
+        Saved::get(content, world, relative(me.pos, face)).filter(|peer| peer.kind.accepts(face));
+    let (heat, moved) = thermal_model::pump_transfer(
+        me.heat(),
+        peer.as_ref().map(|p| (p.heat(), p.kind.max_heat())),
+    );
+    let mut tag = me.tag.clone();
+    tag.insert("heat".into(), Value::Float(heat));
+    tag.insert("last".into(), Value::Float(moved));
+    let mut changes = vec![(me, tag)];
+    if let Some(peer) = &peer {
+        let mut tag = peer.tag.clone();
+        tag.insert("heat".into(), Value::Float(peer.heat() + moved));
+        changes.push((peer, tag));
+    }
+    if commit_group(world, changes)
+        && overheated(heat, 10000.)
+        && let Some(updated) = Saved::get(content, world, me.pos)
+        && let Some(lava) = content.state("minecraft:lava[level=0]")
+    {
+        world.compare_replace_entity(me.pos, &updated.snapshot, lava, None);
+    }
+}
 fn refill(content: Content, world: World<'_>, me: &Saved) {
     let rods = find_rods(content, world, me.pos);
     if rods.is_empty() {
@@ -1003,12 +1074,16 @@ fn process(
         loaded.restore = false;
         return;
     }
-    let phase = if matches!(me.kind, Kind::Pipe(_)) {
+    let phase = if me.kind.phased() {
         u64::from(loaded.phase)
     } else {
         0
     };
     if !(time + phase).is_multiple_of(20) {
+        return;
+    }
+    if let Kind::Pump(pump) = me.kind {
+        pump_tick(content, world, &me, pump);
         return;
     }
     let mut tag = me.tag.clone();
@@ -1032,6 +1107,26 @@ fn process(
     match me.kind {
         Kind::Pipe(old) => next = Kind::Pipe(pipe_mask(content, world, me.pos, old)),
         Kind::Rod(_, _) | Kind::Fuel(_) | Kind::Vent(_) => return,
+        Kind::Pump(_) => return,
+        Kind::Solar(advanced) => {
+            let (Some(sky), Some(dark)) =
+                (world.sky_light(relative(me.pos, 1)), world.sky_darken())
+            else {
+                return;
+            };
+            let config = crate::config::get();
+            let step = thermal_model::solar_step(
+                heat,
+                sky,
+                dark,
+                advanced,
+                config.solar_heat,
+                config.overheating,
+            );
+            heat = step.heat;
+            overheat = step.overheated;
+            tag.insert("last".into(), Value::Float(step.last));
+        }
         Kind::Heater(_) => {
             let (h, l) = heater_step(heat);
             heat = h;
@@ -1114,13 +1209,20 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
             }
             continue;
         };
-        if let Kind::Pipe(old) = me.kind {
-            let next = Kind::Pipe(pipe_mask(content, world, pos, old));
-            if next != me.kind
-                && let Some(state) = content.state(&next.selector())
-            {
-                world.compare_replace_entity(pos, &me.snapshot, state, Some(&me.snapshot.nbt));
-            }
+        let connected = match me.kind {
+            Kind::Pipe(old) => Some(Kind::Pipe(pipe_mask(content, world, pos, old))),
+            Kind::Pump(pump) => PumpState::new(
+                pump.facing(),
+                pipe_mask(content, world, pos, pump.connections()),
+            )
+            .map(Kind::Pump),
+            _ => None,
+        };
+        if let Some(next) = connected
+            && next != me.kind
+            && let Some(state) = content.state(&next.selector())
+        {
+            world.compare_replace_entity(pos, &me.snapshot, state, Some(&me.snapshot.nbt));
         }
         let Some(me) = Saved::get(content, world, pos) else {
             continue;
@@ -1132,11 +1234,18 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
         }) {
             continue;
         }
-        if loaded.remove(&k).is_some_and(|l| l.drive.is_some()) {
+        let previous = loaded.remove(&k);
+        if previous.as_ref().is_some_and(|l| l.drive.is_some()) {
             kinetics.remove(world, pos);
         }
-        let phase = if matches!(me.kind, Kind::Pipe(_)) {
-            next_pipe_phase(&mut PIPE_PHASE.lock().unwrap_or_else(PoisonError::into_inner))
+        let phase = if me.kind.phased() {
+            previous
+                .as_ref()
+                .filter(|entry| entry.kind.same_type(me.kind))
+                .map(|entry| entry.phase)
+                .unwrap_or_else(|| {
+                    next_pipe_phase(&mut PIPE_PHASE.lock().unwrap_or_else(PoisonError::into_inner))
+                })
         } else {
             0
         };
@@ -1158,7 +1267,7 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
     }
     loaded.retain(|&(x, y, z), entry| {
         let pos = Pos { x, y, z };
-        let phase = if matches!(entry.kind, Kind::Pipe(_) | Kind::Fuel(_) | Kind::Vent(_)) {
+        let phase = if entry.kind.phased() {
             u64::from(entry.phase)
         } else {
             0
@@ -1188,8 +1297,8 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
             if entry.drive.is_some() {
                 kinetics.remove(world, pos);
             }
-            let phase = if matches!(me.kind, Kind::Pipe(_)) {
-                if matches!(entry.kind, Kind::Pipe(_)) {
+            let phase = if me.kind.phased() {
+                if entry.kind.same_type(me.kind) {
                     entry.phase
                 } else {
                     next_pipe_phase(&mut PIPE_PHASE.lock().unwrap_or_else(PoisonError::into_inner))

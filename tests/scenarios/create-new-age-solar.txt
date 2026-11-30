@@ -1,10 +1,10 @@
-# Exact solar generation and persisted plate state; requires native plate registration and #139.
+# Exact solar generation and persisted plate state.
 mods target\mods\create.mmc target\mods\create-new-age.mmc
 start
-expect registered content block create_new_age:basic_solar_heating_plate
-expect registered content block create_new_age:advanced_solar_heating_plate
 botstart tester
 wait 3
+expect registered content block create_new_age:advanced_solar_heating_plate \(1 states\)
+expect registered content block create_new_age:basic_solar_heating_plate \(1 states\)
 cmd gamemode creative tester
 cmd tp tester 2480.5 112 2480.5
 wait 3
@@ -24,6 +24,18 @@ expect block data: 20(?:\.0)?f$
 cmd data get block 2483 100 2480 last
 wait 0.5
 expect block data: 60(?:\.0)?f$
+# Completely enclose the light sample above the basic plate. Block light must not generate heat.
+cmd fill 2479 101 2479 2481 103 2481 minecraft:stone
+cmd setblock 2480 101 2480 minecraft:glowstone
+wait 3
+cmd data get block 2480 100 2480 last
+wait 0.5
+expect block data: 0(?:\.0)?f$
+cmd fill 2479 101 2479 2481 103 2481 minecraft:air
+wait 3
+cmd data get block 2480 100 2480 last
+wait 0.5
+expect block data: 20(?:\.0)?f$
 cmd time set midnight
 wait 3
 cmd data get block 2480 100 2480 last
@@ -32,6 +44,24 @@ expect block data: 0(?:\.0)?f$
 cmd data get block 2483 100 2480 last
 wait 0.5
 expect block data: 0(?:\.0)?f$
+cmd execute if block 2480 100 2480 #minecraft:mineable/pickaxe
+wait 0.5
+expect Test passed
+cmd execute if block 2483 100 2480 #minecraft:mineable/pickaxe
+wait 0.5
+expect Test passed
+cmd recipe give tester create_new_age:shaped/basic_solar_heating_plate
+wait 0.5
+expect Unlocked 1 recipe
+cmd recipe give tester create_new_age:shaped/advanced_solar_heating_plate
+wait 0.5
+expect Unlocked 1 recipe
+cmd loot spawn 2486 101 2480 mine 2480 100 2480
+wait 0.5
+expect Dropped 1 .*Basic Solar Heating Plate
+cmd loot spawn 2486 101 2480 mine 2483 100 2480
+wait 0.5
+expect Dropped 1 .*Advanced Solar Heating Plate
 cmd save-all flush
 bot quit
 stop

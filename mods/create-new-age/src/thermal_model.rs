@@ -1,4 +1,4 @@
-//! Released heat arithmetic awaiting exact solar light queries and the expanded pump state budget.
+//! Released heat arithmetic and exact heat pump state space.
 //!
 //! Do not substitute block light for sky light or register a reduced pump state set.
 
@@ -146,6 +146,14 @@ impl PumpState {
 
     pub fn index(self) -> usize {
         usize::from(self.facing) * 64 + usize::from(self.connections)
+    }
+
+    pub fn facing(self) -> u8 {
+        self.facing
+    }
+
+    pub fn connections(self) -> u8 {
+        self.connections
     }
 
     /// Exact state selector and corresponding flattened resource, in the same
