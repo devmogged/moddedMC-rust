@@ -7,6 +7,7 @@ mod craft;
 mod disk;
 mod network;
 mod processing;
+mod request;
 mod stack;
 
 mod task;
@@ -127,6 +128,8 @@ struct Session {
     requests: Vec<Request>,
     /// Mod block NBT at open time; see `same_view`.
     snapshot: Vec<u8>,
+    /// The autocrafting request screen's resource and amount, over this site.
+    request: Option<(Stack, u64)>,
 }
 
 struct RefinedStorage;
@@ -348,7 +351,7 @@ fn alternative_tags(api: Runtime, input: &Stack) -> Vec<String> {
 }
 
 /// A menu copy of `item` with a name, or the glint that marks a choice.
-fn decorated(item: &Stack, name: Option<&str>, glint: bool) -> Option<Vec<u8>> {
+fn decorated(item: &Stack, name: Option<&str>, lore: &[String], glint: bool) -> Option<Vec<u8>> {
     let mut nbt = item.key.clone();
     nbt.insert(
         "count".to_owned(),
@@ -364,6 +367,12 @@ fn decorated(item: &Stack, name: Option<&str>, glint: bool) -> Option<Vec<u8>> {
         components.insert(
             "minecraft:custom_name".to_owned(),
             fastnbt::Value::String(name.into()),
+        );
+    }
+    if !lore.is_empty() {
+        components.insert(
+            "minecraft:lore".to_owned(),
+            fastnbt::Value::List(lore.iter().cloned().map(fastnbt::Value::String).collect()),
         );
     }
     if glint {
@@ -560,6 +569,18 @@ fn visible_stacks(api: Runtime, world: World<'_>, net: &Network) -> Option<Vec<S
 }
 
 fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: bool) -> bool {
+    show_view(player, world, site, page, remote, None)
+}
+
+/// `show`, or with `request` the autocrafting request screen over the same site.
+fn show_view(
+    player: &Player<'_>,
+    world: World<'_>,
+    site: Pos,
+    page: usize,
+    remote: bool,
+    request: Option<(Stack, u64)>,
+) -> bool {
     let Some(api) = RUNTIME.get().copied() else {
         return false;
     };
@@ -588,6 +609,23 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: b
     let mut requests = Vec::<Request>::new();
     let mut page = page;
     let title = match role {
+        _ if request.is_some() => {
+            let Some((resource, amount)) = &request else {
+                return false;
+            };
+            let Some(title) = request::build(
+                api,
+                world,
+                site,
+                resource,
+                *amount,
+                &mut slots,
+                &mut controls,
+            ) else {
+                return false;
+            };
+            title
+        }
         Role::Drive => {
             let Some(storage) = disk::load(world, site) else {
                 return false;
@@ -752,7 +790,7 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: b
                 autocrafting::LockMode::UntilLowRedstoneSignal => "minecraft:redstone",
             };
             slots[52] = Stack::of(icon)
-                .and_then(|icon| decorated(&icon, Some(state.lock_mode.name()), state.locked));
+                .and_then(|icon| decorated(&icon, Some(state.lock_mode.name()), &[], state.locked));
             controls.push(Control {
                 slot: 52,
                 tag: AUTO_LOCK_MODE,
@@ -803,6 +841,18 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: b
                 return false;
             };
             requests = stack::aggregate(stacks);
+            // The Grid also lists what the network's patterns make, stored or not.
+            for output in craftable(api, world, &net) {
+                if !requests
+                    .iter()
+                    .any(|record| record.sample.same_item(&output))
+                {
+                    requests.push(Request {
+                        sample: output,
+                        total: 0,
+                    });
+                }
+            }
             stack::sort_requests(&mut requests, stack::Sort::Name, false);
             let processing_editor = if role == Role::PatternGrid {
                 let Some(editor) = processing::load_editor(world, site) else {
@@ -839,7 +889,13 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: b
                 .enumerate()
             {
                 let slot = if processing_mode { 18 + index } else { index };
-                slots[slot] = record.sample.with_count(record.total.min(64) as u32);
+                slots[slot] = if record.total == 0 {
+                    let mut craftable = record.sample.clone();
+                    craftable.count = 1;
+                    decorated(&craftable, None, &[], true)
+                } else {
+                    record.sample.with_count(record.total.min(64) as u32)
+                };
                 controls.push(Control {
                     slot: slot as u8,
                     tag: REQUEST + index as u64,
@@ -866,7 +922,7 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: b
                 for (index, item) in editor.pattern.inputs.iter().enumerate() {
                     slots[index] = item.as_ref().and_then(|item| {
                         if editor.selected == Some(index) {
-                            decorated(item, None, true)
+                            decorated(item, None, &[], true)
                         } else {
                             Some(item.raw.clone())
                         }
@@ -902,6 +958,7 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: b
                         slots[18 + n] = decorated(
                             &member,
                             Some(&format!("#{tag}")),
+                            &[],
                             allowed.binary_search(tag).is_ok(),
                         );
                         controls.push(Control {
@@ -1003,6 +1060,7 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: b
         remote,
         requests,
         snapshot: snapshot.nbt,
+        request,
     };
     let Ok(mut sessions) = SESSIONS.lock() else {
         return false;
@@ -1678,6 +1736,35 @@ fn action(ctx: Action<'_>) {
     {
         return;
     }
+    if let Some((resource, amount)) = &session.request {
+        if ctx.tag == request::START {
+            match request::start(api, ctx.world, session.site, resource, *amount) {
+                Ok(()) => {
+                    ctx.player.action_bar("Autocrafting task started");
+                    let _ = show(
+                        &ctx.player,
+                        ctx.world,
+                        session.site,
+                        session.page,
+                        session.remote,
+                    );
+                }
+                Err(reason) => ctx.player.action_bar(reason),
+            }
+        } else if let Some(amount) =
+            request::amount(api, ctx.world, session.site, resource, *amount, ctx.tag)
+        {
+            let _ = show_view(
+                &ctx.player,
+                ctx.world,
+                session.site,
+                session.page,
+                session.remote,
+                Some((resource.clone(), amount)),
+            );
+        }
+        return;
+    }
     match session.role {
         Role::Drive => {
             let Some(index) = ctx
@@ -1957,6 +2044,18 @@ fn action(ctx: Action<'_>) {
             let Some(record) = session.requests.get(session.page * per_page + index) else {
                 return;
             };
+            // A craftable entry with nothing stored opens the request screen.
+            if record.total == 0 {
+                let _ = show_view(
+                    &ctx.player,
+                    ctx.world,
+                    session.site,
+                    session.page,
+                    session.remote,
+                    Some((record.sample.clone(), 1)),
+                );
+                return;
+            }
             let count = record.total.min(64) as u32;
             for drive in net.drives {
                 let withdrawn = disk::update(ctx.world, drive, |storage| {
@@ -2519,6 +2618,19 @@ fn pattern_layout(
     }
 }
 
+/// Every resource the network's patterns output, once each.
+fn craftable(api: Runtime, world: World<'_>, net: &Network) -> Vec<Stack> {
+    let mut outputs: Vec<Stack> = Vec::new();
+    for layout in patterns(api, world, net, true).layouts {
+        for (item, _) in layout.outputs {
+            if !outputs.iter().any(|output| output.same_item(&item.0)) {
+                outputs.push(item.0);
+            }
+        }
+    }
+    outputs
+}
+
 /// Builds the repository; `crafting` false skips crafting patterns, which only
 /// sink lookups do not need and whose recipe checks are not free.
 fn patterns<'a>(api: Runtime, world: World<'a>, net: &Network, crafting: bool) -> Patterns<'a> {
@@ -2717,25 +2829,8 @@ fn request_autocraft(
     let pattern = autocrafting::load(world, site)
         .and_then(|state| state.patterns.get(index).cloned())
         .ok_or(unavailable)?;
-    let net = graph(api, world, site).map_err(|_| unavailable)?;
-    let repository = patterns(api, world, &net, true);
-    let stored = Digital {
-        api,
-        world,
-        net: &net,
-    }
-    .stored()
-    .ok_or(unavailable)?;
     let result = pattern.result().ok_or(unavailable)?;
-    let resource = autocrafting::Item(result.clone());
-    let plan = task::calculate_plan(&repository, &stored, &resource, u64::from(result.count))
-        .ok_or("Missing resources for this craft")?;
-    let provider = repository.providers[plan.root_pattern];
-    let created = task::Task::new(&repository, plan);
-    autocrafting::update(world, provider, |state| {
-        state.add_task(created).then_some(())
-    })
-    .ok_or("Autocrafter task list is full")
+    request::start(api, world, site, result, u64::from(result.count))
 }
 
 /// `PatternProviderNetworkNode.doWork`: step this Autocrafter's tasks once.
