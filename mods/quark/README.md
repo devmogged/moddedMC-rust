@@ -68,6 +68,33 @@ in this slice have release-data coverage; they have not each been individually c
 Vertical slab parity is pending the native placement/replacement, directional shape and water
 behavior requested in #293.
 
+## More stone variants: granite, diorite and andesite
+
+The first `MoreStoneVariantsModule` slice registers the three vanilla polished-stone families:
+bricks, chiseled bricks, pillars, slabs, stairs and walls (18 block items, 1,245 states).
+The shape state spaces and model rotations follow the original blockstates, while native
+slab/stair/wall behavior matches the vanilla classes inherited through Zeta. All three
+families use the release's 1.5 hardness, 6 resistance, stone sound, correct-tool requirement
+and source map colors. The 57 original recipes and 18 loot tables are included, with the
+six vanilla slab/stair/wall tags; only trailing whitespace was removed from release recipes.
+There are now 151 recipe files and 48 block items in the package.
+
+`quark-stone-palette.txt` passed on base `85d7ca16e432dee63238f0733c42108387c9ab08`,
+engine tree `c5a70018b91726e8028cee7584e8f6a30aadddc9`: four polished granite to four
+bricks, three bricks to six slabs, two slabs to one chiseled brick, three-axis pillar
+placement, waterlogged slab merging and double drops, mixed vanilla stair corners,
+upside-down waterlogged stair placement, wall side-height updates, pane connections,
+waterlogging, drops, visible stock-client wall carrier/display and restart. Representative
+stonecutting recipes unlocked; the bot does not exercise stonecutter selection.
+SHA-256: DLL `38D0BACBFBBD4DEF7792422D39FD65C77F7948A90F77DC5D07A46650D167CDA1`,
+MMC `42A001C75E3245AACBEEAD7610C776CFA1AEAB02FF4AEC8F18FEB4F13C671BEE`, scenario
+`D5A2087514F5B3EAA79F9AFB0796ADC36A1E876D0471839F2599939D902A0C7B`, log
+`FECD86CEA82FD92C6CCC93C5FD09B4F3A80A04F003BB3964B6D5833CB70E60F0`.
+The first run's wall assertion was invalid because an earlier pillar was adjacent;
+the isolated setup in the passing run removes that pillar. Calcite/dripstone expansion,
+new stone families, vertical slabs, configuration flags and full-pack carrier coexistence
+remain outstanding. Official-client models, sounds and stonecutter UI need manual checks.
+
 ## Assets and license
 
 Use the original release jar via `MODDEDMC_ASSET_JARS` (or the host's local asset lookup). Do not

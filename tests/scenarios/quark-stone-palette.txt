@@ -1,0 +1,216 @@
+# Quark 4.1-489 MoreStoneVariantsModule: vanilla granite, diorite and andesite families.
+mods target/mods/quark.mmc
+start
+expect-all registered content block quark:granite_bricks \(1 states\) && registered content block quark:granite_bricks_slab \(6 states\) && registered content block quark:diorite_bricks_stairs \(80 states\) && registered content block quark:andesite_bricks_wall \(324 states\) && registered content block quark:andesite_pillar \(3 states\)
+botstart tester
+await 10 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 1028.5 105 1028.5 180 0
+await 10 \[bot\] teleported to .*1028\.5.*1028\.5
+wait 2
+cmd fill 1024 105 1024 1034 109 1034 minecraft:air
+cmd fill 1024 104 1024 1034 104 1034 minecraft:stone
+cmd setblock 1029 105 1030 minecraft:crafting_table
+cmd gamemode survival tester
+
+# Four polished granite make four bricks in the released recipe.
+cmd recipe give tester quark:building/crafting/stonevariants/granite_bricks
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:polished_granite 4
+wait 0.5
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:granite_bricks 0
+await 5 Found 4 matching item
+cmd clear tester minecraft:polished_granite 0
+await 5 No items were found
+
+# A row of three bricks makes six slabs. Two slabs make one chiseled brick.
+cmd recipe give tester quark:building/crafting/slabs/granite_bricks_slab
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:granite_bricks 3
+wait 0.5
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 3 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:granite_bricks_slab 0
+await 5 Found 6 matching item
+cmd recipe give tester quark:building/crafting/stonevariants/chiseled_granite_bricks
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:granite_bricks_slab 2
+wait 0.5
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:chiseled_granite_bricks 0
+await 5 Found 1 matching item
+cmd clear tester quark:granite_bricks_slab 0
+await 5 No items were found
+cmd recipe give tester quark:building/stonecutting/stonevariants/granite_bricks_slab_rough_stonecutting
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:building/stonecutting/stonevariants/diorite_bricks_stairs_polished_stonecutting
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:building/stonecutting/stonevariants/andesite_pillar_stonecutter
+await 5 Unlocked 1 recipe
+
+# Pillar placement follows the clicked face in all three axes.
+cmd clear tester
+cmd tp tester 1029.5 105 1029.5
+wait 0.5
+cmd item replace entity tester hotbar.0 with quark:andesite_pillar 3
+wait 0.5
+bot place 1027 104 1028 up
+wait 0.5
+bot place 1027 105 1028 east
+wait 0.5
+bot place 1027 105 1028 south
+wait 0.5
+cmd execute if block 1027 105 1028 quark:andesite_pillar[axis=y] if block 1028 105 1028 quark:andesite_pillar[axis=x] if block 1027 105 1029 quark:andesite_pillar[axis=z]
+await 5 Test passed
+cmd clear tester quark:andesite_pillar 0
+await 5 No items were found
+
+# Bottom slab, waterlogging, merging, and double-slab drops.
+cmd tp tester 1029.5 105 1028.5 180 0
+wait 0.5
+cmd item replace entity tester hotbar.0 with quark:granite_bricks_slab 2
+wait 0.5
+bot place 1027 104 1026 up
+wait 0.5
+cmd execute if block 1027 105 1026 quark:granite_bricks_slab[type=bottom,waterlogged=false] if block 1027 105 1026 #minecraft:slabs if block 1027 105 1026 #minecraft:mineable/pickaxe
+await 5 Test passed
+cmd tp tester 1027.5 106.1 1026.5
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+wait 0.5
+bot look 0 90
+wait 0.25
+bot use-item main
+wait 0.55
+cmd execute if block 1027 105 1026 quark:granite_bricks_slab[type=bottom,waterlogged=true]
+await 5 Test passed
+cmd tp tester 1029.5 105 1028.5
+cmd item replace entity tester hotbar.0 with quark:granite_bricks_slab 2
+wait 0.5
+bot place 1027 105 1026 up
+wait 0.5
+cmd execute if block 1027 105 1026 quark:granite_bricks_slab[type=double,waterlogged=false]
+await 5 Test passed
+cmd clear tester quark:granite_bricks_slab 0
+await 5 Found 1 matching item
+cmd loot spawn 1030 107 1026 mine 1027 105 1026 minecraft:iron_pickaxe
+await 5 Dropped 2 .*Granite Brick Slab
+
+# A vanilla neighbor updates a Quark stair, including the mixed outer corner.
+cmd tp tester 1029.5 105 1028.5 180 0
+cmd item replace entity tester hotbar.0 with quark:diorite_bricks_stairs
+wait 0.5
+bot place 1029 104 1026 up
+wait 0.7
+cmd execute if block 1029 105 1026 quark:diorite_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] if block 1029 105 1026 #minecraft:stairs
+await 5 Test passed
+cmd tp tester 1029.5 105 1028.5 -90 0
+cmd item replace entity tester hotbar.0 with minecraft:stone_stairs
+wait 0.5
+bot place 1029 104 1025 up
+wait 0.7
+cmd execute if block 1029 105 1026 quark:diorite_bricks_stairs[facing=north,half=bottom,shape=outer_right]
+await 5 Test passed
+cmd setblock 1029 105 1025 minecraft:air
+cmd execute if block 1029 105 1026 quark:diorite_bricks_stairs[shape=straight]
+await 5 Test passed
+cmd setblock 1031 106 1026 minecraft:stone
+cmd setblock 1030 106 1026 minecraft:water[level=0]
+cmd item replace entity tester hotbar.0 with quark:andesite_bricks_stairs
+wait 0.5
+bot place 1031 106 1026 west main 0.0 0.75 0.5
+wait 0.7
+cmd execute if block 1030 106 1026 quark:andesite_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+await 5 Test passed
+
+# Multipart wall geometry, vanilla connections, and the stock-client display.
+cmd tp tester 1028.5 105 1024.5 0 0
+# Remove the adjacent X-axis pillar after its placement assertion; the wall starts with no south neighbor.
+cmd setblock 1028 105 1028 minecraft:air
+cmd setblock 1027 105 1027 minecraft:cobblestone_wall
+cmd setblock 1029 105 1027 minecraft:stone
+cmd setblock 1028 106 1027 minecraft:stone_slab[type=bottom]
+cmd item replace entity tester hotbar.0 with quark:andesite_bricks_wall
+wait 0.5
+bot place 1028 104 1027 up
+wait 1
+cmd execute if block 1028 105 1027 quark:andesite_bricks_wall[east=tall,north=none,south=none,up=false,waterlogged=false,west=tall] if block 1027 105 1027 minecraft:cobblestone_wall[east=low] if block 1028 105 1027 #minecraft:walls
+await 5 Test passed
+bot expect block 1028 105 1027 minecraft:cobblestone_wall[east=tall,west=tall,up=false]
+await 5 \[bot\] expect block ok 1028 105 1027
+bot expect entity minecraft:item_display near 1028.5 105 1027.5 within 0.05 count 1
+await 5 \[bot\] expect entity ok minecraft:item_display
+cmd setblock 1028 106 1027 minecraft:stone_slab[type=top]
+cmd execute if block 1028 105 1027 quark:andesite_bricks_wall[east=low,west=low,up=false]
+await 5 Test passed
+cmd setblock 1028 105 1028 minecraft:glass_pane
+cmd execute if block 1028 105 1027 quark:andesite_bricks_wall[east=low,west=low,south=low,up=true]
+await 5 Test passed
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+wait 0.5
+bot look 0 16
+wait 0.25
+bot use-item main
+wait 1
+cmd execute if block 1028 105 1027 quark:andesite_bricks_wall[waterlogged=true]
+await 5 Test passed
+cmd loot spawn 1028 106 1027 mine 1028 105 1027 minecraft:iron_pickaxe
+await 5 Dropped 1 .*Andesite Brick Wall
+
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+wait 2
+cmd execute if block 1027 105 1026 quark:granite_bricks_slab[type=double,waterlogged=false] if block 1030 106 1026 quark:andesite_bricks_stairs[half=top,waterlogged=true] if block 1027 105 1028 quark:andesite_pillar[axis=y] if block 1027 105 1029 quark:andesite_pillar[axis=z] if block 1028 105 1027 quark:andesite_bricks_wall[east=low,west=low,south=low,up=true,waterlogged=true]
+await 5 Test passed
+bot expect entity minecraft:item_display near 1028.5 105 1027.5 within 0.05 count 1
+await 5 \[bot\] expect entity ok minecraft:item_display
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop
