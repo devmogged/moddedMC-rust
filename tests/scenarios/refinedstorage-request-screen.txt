@@ -1,0 +1,136 @@
+# v3.2.1 request screen: the Grid lists a craftable crafting table that is not
+# stored. Clicking it opens the request with its preview; increments, Max
+# and Start follow AutocraftingPreviewScreen.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1033 105 1031 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1033 99 1031 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:controller
+await (Changed the block at 1025, 100, 1025|Could not set the block)
+cmd setblock 1026 100 1025 refinedstorage:cable
+await (Changed the block at 1026, 100, 1025|Could not set the block)
+cmd setblock 1027 100 1025 refinedstorage:disk_drive
+await (Changed the block at 1027, 100, 1025|Could not set the block)
+cmd setblock 1025 100 1024 refinedstorage:grid
+await (Changed the block at 1025, 100, 1024|Could not set the block)
+cmd setblock 1026 100 1026 refinedstorage:pattern_grid
+await (Changed the block at 1026, 100, 1026|Could not set the block)
+cmd setblock 1025 100 1026 refinedstorage:autocrafter
+await (Changed the block at 1025, 100, 1026|Could not set the block)
+cmd item replace entity tester hotbar.0 with refinedstorage:1k_storage_disk 1
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1027 100 1025
+wait 0.5
+expect Storage disk installed
+cmd item replace entity tester hotbar.0 with minecraft:oak_log 2
+await Replaced a slot on tester
+bot use 1025 100 1024
+wait 0.5
+expect Stored 2 items
+# Planks pattern: one ghost log.
+cmd item replace entity tester hotbar.1 with minecraft:oak_log 1
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+bot use 1026 100 1026
+wait 0.5
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 36 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot expect slot 36 minecraft:oak_log 1
+bot inventory-close
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern 1
+await Replaced a slot on tester
+bot use 1026 100 1026
+wait 0.5
+expect Pattern encoded with actual recipe identity and output
+bot use 1025 100 1026
+wait 0.5
+expect Autocrafter Pattern installed
+# Crafting table pattern: clear the log, then four ghost planks.
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.1 with minecraft:oak_planks 1
+await Replaced a slot on tester
+bot use 1026 100 1026
+wait 0.5
+bot inventory-click 36 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 36 left
+wait 0.3
+bot inventory-click 37 left
+wait 0.3
+bot inventory-click 39 left
+wait 0.3
+bot inventory-click 40 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot expect slot 40 minecraft:oak_planks 1
+bot inventory-close
+cmd item replace entity tester hotbar.1 with minecraft:air
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern 1
+await Replaced a slot on tester
+bot use 1026 100 1026
+wait 0.5
+expect Pattern encoded with actual recipe identity and output
+bot use 1025 100 1026
+wait 0.5
+expect Autocrafter Pattern installed
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+# Sorted by id: the craftable table, the two logs, the craftable planks.
+bot use 1025 100 1024
+wait 0.5
+bot expect slot 0 minecraft:crafting_table 1
+bot expect slot 1 minecraft:oak_log 2
+bot expect slot 2 minecraft:oak_planks 1
+bot inventory-click 0 left
+wait 0.5
+bot expect slot 4 minecraft:crafting_table 1
+bot expect slot 9 minecraft:crafting_table 1
+bot expect slot 10 minecraft:oak_planks 4
+bot expect slot 11 minecraft:oak_log 1
+bot expect slot 49 minecraft:lime_dye 1
+bot inventory-click 6 left
+wait 0.5
+bot expect slot 10 minecraft:oak_planks 8
+bot expect slot 11 minecraft:oak_log 2
+bot inventory-click 6 left
+wait 0.5
+bot expect slot 4 minecraft:crafting_table 3
+bot expect slot 49 minecraft:barrier 1
+# Max finds the two tables the logs allow.
+bot inventory-click 45 left
+wait 0.5
+bot expect slot 4 minecraft:crafting_table 2
+bot expect slot 49 minecraft:lime_dye 1
+bot inventory-click 49 left
+wait 0.5
+expect Autocrafting task started
+bot inventory-close
+wait 3
+bot use 1025 100 1024
+wait 0.5
+bot expect slot 0 minecraft:crafting_table 2
+bot expect slot 1 minecraft:oak_planks 1
+bot inventory-close
+reject (?i)panicked|Autocrafter task progress could not be saved|\[bot\] error:
+bot quit
+stop

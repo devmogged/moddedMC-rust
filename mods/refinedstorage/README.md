@@ -74,7 +74,15 @@ items. Its patterns count only while their live recipe still matches, so
 datapack changes take effect at the next request.
 
 Autocrafting follows the v3.2.1 engine (`refinedstorage-autocrafting-api`).
-Clicking a pattern in the Autocrafter requests one craft of its result: the
+The Grid lists every resource the network's patterns make; one with nothing
+stored glints, and clicking it opens the request screen of
+`AutocraftingPreviewScreen`. Its amount moves by the source's increments
+(±1, ±10, ±64, never below one), Max fills in the most that can be crafted now
+(`binarySearchMaxAmount`), and the preview lists each resource as the
+calculation met it, with available, to-craft and missing amounts as lore;
+missing ones glint. Start is only offered when nothing is missing, and the
+source's messages explain why not. As a shortcut, clicking a pattern in the
+Autocrafter requests one craft of its result. Either way the
 calculator plans the whole tree up front, crafting missing ingredients from
 the network's other patterns, and refuses the request when resources are
 missing. The task belongs to the Autocrafter providing the root pattern and
@@ -152,9 +160,10 @@ transmitter connection and player range at click time, including after restart.
 
 The host has no multi-stack container transaction, so an iteration is simulated one stack at a
 time. Autocrafters do not chain through each other as the source's do. Fluid ingredients and outputs are unsupported
-and rejected fail-closed. Tasks are requested from the Autocrafter, one
-craft per click, instead of the source's Grid request screen with an amount
-and preview; there is no Autocrafting Monitor or speed upgrades yet.
+and rejected fail-closed. A resource that is stored and also craftable can only
+be requested from its Autocrafter, since the Grid has no view type toggle yet.
+The preview is a flat list, not the source's tree view. There is no
+Autocrafting Monitor or speed upgrades yet.
 The Crafting Grid matrix holds ghost copies, whereas the source Crafting Grid
 holds real items that it refills from the network. Pattern Grid modes other
 than crafting and processing (stonecutter, smithing table) and the crafting
@@ -217,11 +226,12 @@ tests cover recursive plans, cycle detection, external iterations sent to a
 sink and intercepted child outputs. Processing-pattern
 tests cover the v3.2.1 and v1.12.4 encodings, unsupported fields and editor
 persistence of alternatives.
-All eighteen `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
+All nineteen `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
 `pack` profile server (2026-11-30): disk grid, crafting grid restart and
 datapack reload, atomic external transfer, drive break, wireless grid,
 storage block, external priority, autocrafter restart, recursive
-autocrafting, processing autocrafting, processing alternatives, lock mode, disk upgrade, pattern conflict,
+autocrafting, processing autocrafting, processing alternatives, lock mode, request screen, disk upgrade,
+pattern conflict,
 Polymorph selection, shaped pattern gaps and multiplayer stale grid. They
 use fixed waits, so run them on the `pack` build, not a debug server:
 

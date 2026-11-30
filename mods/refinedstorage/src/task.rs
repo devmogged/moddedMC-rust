@@ -111,7 +111,7 @@ impl Amount {
 #[derive(Debug)]
 enum Abort {
     Overflow,
-    Cycle,
+    Cycle(usize),
 }
 
 #[derive(Clone)]
@@ -161,18 +161,68 @@ pub struct Plan<K> {
     pub initial_requirements: List<K>,
 }
 
-/// `MutableTaskPlan`, built by `TaskPlanCraftingCalculatorListener`.
+/// `PreviewType`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PreviewType {
+    Success,
+    MissingResources,
+    CycleDetected,
+    Overflow,
+    NotAvailable,
+}
+
+/// `PreviewItem`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PreviewItem<K> {
+    pub resource: K,
+    pub available: u64,
+    pub missing: u64,
+    pub to_craft: u64,
+}
+
+/// `Preview`: items in the order the calculation first met them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Preview<K> {
+    pub kind: PreviewType,
+    pub items: Vec<PreviewItem<K>>,
+    pub outputs_of_pattern_with_cycle: Vec<(K, u64)>,
+}
+
+/// `MutableTaskPlan` and `PreviewBuilder` in one: the calculation copies and
+/// adopts both at the same points, so one builder carries both listeners' data.
 #[derive(Clone)]
 struct PlanBuilder<K> {
     root: Option<(usize, K, u64)>,
     patterns: Vec<(usize, PatternPlan<K>)>,
     initial: List<K>,
     missing: bool,
+    preview: Vec<PreviewItem<K>>,
 }
 
 impl<K: Clone + PartialEq> PlanBuilder<K> {
+    fn item(&mut self, resource: &K) -> &mut PreviewItem<K> {
+        let index = match self
+            .preview
+            .iter()
+            .position(|item| item.resource == *resource)
+        {
+            Some(index) => index,
+            None => {
+                self.preview.push(PreviewItem {
+                    resource: resource.clone(),
+                    available: 0,
+                    missing: 0,
+                    to_craft: 0,
+                });
+                self.preview.len() - 1
+            }
+        };
+        &mut self.preview[index]
+    }
     fn child(&self, pattern: usize, resource: &K, total: u64, iterations: u64) -> Self {
         let mut copy = self.clone();
+        let item = copy.item(resource);
+        item.to_craft = item.to_craft.saturating_add(total);
         copy.root
             .get_or_insert_with(|| (pattern, resource.clone(), total));
         let root = copy
@@ -228,7 +278,7 @@ impl<K: Clone + PartialEq, R: Repository<K>> Calculation<'_, K, R> {
         plan: &mut PlanBuilder<K>,
     ) -> Result<bool, Abort> {
         if self.active.contains(&pattern) {
-            return Err(Abort::Cycle);
+            return Err(Abort::Cycle(pattern));
         }
         self.active.push(pattern);
         let layout = self.repository.layout(pattern);
@@ -283,6 +333,8 @@ impl<K: Clone + PartialEq, R: Repository<K>> Calculation<'_, K, R> {
                 let take = remaining.min(current.in_storage);
                 state.storage.remove(&current.resource, take);
                 plan.initial.add(&current.resource, take);
+                let item = plan.item(&current.resource);
+                item.available = item.available.saturating_add(take);
                 plan.used(pattern, index, &current.resource, take);
                 remaining -= take;
             }
@@ -326,7 +378,10 @@ impl<K: Clone + PartialEq, R: Repository<K>> Calculation<'_, K, R> {
         if children.is_empty() {
             let next = cycle();
             if next.is_none() {
+                // `ingredientsExhausted`.
                 plan.missing = true;
+                let item = plan.item(resource);
+                item.missing = item.missing.saturating_add(remaining);
             }
             return Ok(next);
         }
@@ -357,13 +412,14 @@ impl<K: Clone + PartialEq, R: Repository<K>> Calculation<'_, K, R> {
     }
 }
 
-/// `TaskPlanCraftingCalculatorListener.calculatePlan` over `CraftingCalculatorImpl`.
-pub fn calculate_plan<K: Clone + PartialEq, R: Repository<K>>(
+/// `CraftingCalculatorImpl.calculate`: the first root pattern that succeeds,
+/// else the last one tried. `None` when no pattern makes the resource.
+fn calculate<K: Clone + PartialEq, R: Repository<K>>(
     repository: &R,
     storage: &List<K>,
     resource: &K,
     amount: u64,
-) -> Option<Plan<K>> {
+) -> Result<Option<PlanBuilder<K>>, Abort> {
     let mut calculation = Calculation {
         repository,
         active: Vec::new(),
@@ -371,26 +427,111 @@ pub fn calculate_plan<K: Clone + PartialEq, R: Repository<K>>(
     };
     let mut last = None;
     for pattern in repository.by_output(resource) {
-        let pattern_amount = Amount::of(repository.layout(pattern), resource, amount)?;
-        let total = pattern_amount.total()?;
+        let Some(pattern_amount) = Amount::of(repository.layout(pattern), resource, amount) else {
+            return Ok(None);
+        };
+        let total = pattern_amount.total().ok_or(Abort::Overflow)?;
         let mut plan = PlanBuilder::<K> {
             root: None,
             patterns: Vec::new(),
             initial: List::default(),
             missing: false,
+            preview: Vec::new(),
         }
         .child(pattern, resource, total, pattern_amount.iterations);
         let mut state = CraftingState {
             storage: storage.clone(),
             internal: List::default(),
         };
-        match calculation.tree(pattern, pattern_amount, &mut state, &mut plan) {
-            Err(_) => return None,
-            Ok(true) => return plan.finish(),
-            Ok(false) => last = Some(plan),
+        if calculation.tree(pattern, pattern_amount, &mut state, &mut plan)? {
+            return Ok(Some(plan));
+        }
+        last = Some(plan);
+    }
+    Ok(last)
+}
+
+/// `TaskPlanCraftingCalculatorListener.calculatePlan`.
+pub fn calculate_plan<K: Clone + PartialEq, R: Repository<K>>(
+    repository: &R,
+    storage: &List<K>,
+    resource: &K,
+    amount: u64,
+) -> Option<Plan<K>> {
+    calculate(repository, storage, resource, amount)
+        .ok()
+        .flatten()?
+        .finish()
+}
+
+/// `PreviewCraftingCalculatorListener.calculatePreview`.
+pub fn calculate_preview<K: Clone + PartialEq, R: Repository<K>>(
+    repository: &R,
+    storage: &List<K>,
+    resource: &K,
+    amount: u64,
+) -> Preview<K> {
+    let empty = |kind| Preview {
+        kind,
+        items: Vec::new(),
+        outputs_of_pattern_with_cycle: Vec::new(),
+    };
+    match calculate(repository, storage, resource, amount) {
+        Err(Abort::Cycle(pattern)) => Preview {
+            outputs_of_pattern_with_cycle: repository.layout(pattern).outputs.clone(),
+            ..empty(PreviewType::CycleDetected)
+        },
+        Err(Abort::Overflow) => empty(PreviewType::Overflow),
+        Ok(None) => empty(PreviewType::NotAvailable),
+        Ok(Some(plan)) => Preview {
+            kind: if plan.missing {
+                PreviewType::MissingResources
+            } else {
+                PreviewType::Success
+            },
+            items: plan.preview,
+            outputs_of_pattern_with_cycle: Vec::new(),
+        },
+    }
+}
+
+/// `IsCraftableCraftingCalculatorListener.binarySearchMaxAmount`: 0 when not
+/// even one can be made or a calculation fails.
+pub fn max_amount<K: Clone + PartialEq, R: Repository<K>>(
+    repository: &R,
+    storage: &List<K>,
+    resource: &K,
+) -> u64 {
+    let craftable = |amount| match calculate(repository, storage, resource, amount) {
+        Ok(plan) => Some(plan.is_some_and(|plan| !plan.missing)),
+        Err(_) => None,
+    };
+    let (mut low, mut high) = (1u64, 1u64);
+    loop {
+        match craftable(high) {
+            None => return 0,
+            Some(false) => break,
+            Some(true) => {
+                low = high;
+                let Some(next) = high.checked_mul(2) else {
+                    return 0;
+                };
+                high = next;
+            }
         }
     }
-    last?.finish()
+    if low == high {
+        return 0;
+    }
+    while low < high {
+        let amount = low + (high - low).div_ceil(2);
+        match craftable(amount) {
+            None => return 0,
+            Some(true) => low = amount,
+            Some(false) => high = amount - 1,
+        }
+    }
+    low
 }
 
 /// The network's root storage as a task sees it. Inserts made through it must
@@ -883,6 +1024,37 @@ impl<K: Clone + PartialEq> Task<K> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_counts_available_missing_and_crafted_in_calculation_order() {
+        let repository = Patterns(vec![
+            layout(&[("ingot", 9)], &[("block", 1)], false),
+            layout(&[("nugget", 9)], &[("ingot", 1)], false),
+        ]);
+        let storage: List<_> = [("ingot", 9), ("nugget", 18)].into_iter().collect();
+        let preview = calculate_preview(&repository, &storage, &"block", 2);
+        assert_eq!(preview.kind, PreviewType::MissingResources);
+        let item = |resource, available, missing, to_craft| PreviewItem {
+            resource,
+            available,
+            missing,
+            to_craft,
+        };
+        assert_eq!(
+            preview.items,
+            [
+                item("block", 0, 0, 2),
+                item("ingot", 9, 0, 9),
+                item("nugget", 18, 63, 0),
+            ]
+        );
+        // 9 stored ingots and 2 more from the nuggets make one block, not two.
+        assert_eq!(max_amount(&repository, &storage, &"block"), 1);
+        let cyclic = Patterns(vec![layout(&[("block", 1)], &[("block", 2)], false)]);
+        let preview = calculate_preview(&cyclic, &List::default(), &"block", 1);
+        assert_eq!(preview.kind, PreviewType::CycleDetected);
+        assert_eq!(preview.outputs_of_pattern_with_cycle, [("block", 2)]);
+    }
 
     struct Patterns(Vec<Layout<&'static str>>);
 
