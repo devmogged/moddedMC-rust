@@ -186,8 +186,14 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   target and owner, and a stock-limited shopping basket. Owners select currency
   by clicking with an item and adjust its independent 1–100 quantity using
   an empty-hand sneak-use dialog. The released in-world price-tag interaction
-  and rendering remain pending. Payment/checkout depends on #306; creating a
-  basket does not debit currency or withdraw stock.
+  and rendering remain pending. Creating a basket does not debit currency
+  or withdraw stock. Checkout uses the #306 atomic player-slot/ticker
+  transaction, with exact component payments, a 27-slot persistent register
+  and addressed strict stock dispatch. The player and register commit together;
+  separate source inventories and packagers use in-process compensation, not a
+  cross-chunk crash journal. If publication cannot be fully retracted, the
+  payment is retained rather than permitting a free partial shipment. Payment
+  collection leaves overflow in the register instead of dropping it.
   Both `create-logistics-shop.txt` and `create-logistics-table.txt` passed
   fresh-world and restart checks on artifact
   `3BC73D45E322890A4ED3686B440633D0D55F6CF5FC1B80B8D17B7A9F0B5A4701`.

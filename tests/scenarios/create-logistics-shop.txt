@@ -122,6 +122,17 @@ expect-all 3220, 100, 3220 has the following block data:.*count: 3 && tester has
 cmd item replace entity tester hotbar.2 with minecraft:gold_ingot 1
 cmd item replace entity tester hotbar.3 with minecraft:gold_ingot[minecraft:custom_data={special:1}] 5
 wait 0.5
+# A stale basket cannot withdraw stock or debit the player.
+cmd item replace block 3220 100 3220 container.0 with minecraft:diamond 1
+wait 1
+bot use 3224 100 3224 south main 0.5 0.5 1
+await 5 Stock or payment changed; no purchase made
+cmd data get block 3220 100 3220 Items
+cmd data get entity tester Inventory
+wait 0.5
+expect-all 3220, 100, 3220 has the following block data:.*count: 1 && tester has the following entity data:.*count: 1, id: "minecraft:gold_ingot".*create:shopping_list.*count: 1, id: "minecraft:gold_ingot"
+cmd item replace block 3220 100 3220 container.0 with minecraft:diamond 3
+wait 1
 bot use 3224 100 3224 south main 0.5 0.5 1
 await 5 Shopping list purchased
 cmd data get block 3220 100 3220 Items
