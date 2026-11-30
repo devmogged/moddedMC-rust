@@ -59,6 +59,7 @@ const EXTERNAL_CLEAR: u64 = 606;
 const AUTO_QUEUE: u64 = 900;
 const AUTO_EJECT: u64 = 920;
 const AUTO_POWER: u64 = 950;
+const AUTO_LOCK_MODE: u64 = 951;
 const PATTERN_SELECT: u64 = 960;
 const AUTO_DEQUEUE: u64 = 980;
 const PROCESSING_INPUT_SELECT: u64 = 1300;
@@ -727,6 +728,21 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: b
             controls.push(Control {
                 slot: 53,
                 tag: AUTO_POWER,
+            });
+            // The lock mode's button, glinting while the Autocrafter is locked.
+            let icon = match state.lock_mode {
+                autocrafting::LockMode::Never => "minecraft:tripwire_hook",
+                autocrafting::LockMode::UntilRedstonePulseReceived => "minecraft:repeater",
+                autocrafting::LockMode::UntilConnectedMachineIsEmpty => "minecraft:hopper",
+                autocrafting::LockMode::UntilAllOutputsAreReceived => "minecraft:chest",
+                autocrafting::LockMode::UntilHighRedstoneSignal => "minecraft:redstone_block",
+                autocrafting::LockMode::UntilLowRedstoneSignal => "minecraft:redstone",
+            };
+            slots[52] = Stack::of(icon)
+                .and_then(|icon| decorated(&icon, Some(state.lock_mode.name()), state.locked));
+            controls.push(Control {
+                slot: 52,
+                tag: AUTO_LOCK_MODE,
             });
             for (index, pattern) in state.patterns.iter().enumerate() {
                 let Some(result) = pattern.result() else {
@@ -2010,9 +2026,13 @@ fn action(ctx: Action<'_>) {
                 .action_bar("Item is only in external storage; direct player transfer unavailable");
         }
         Role::Autocrafter => {
-            if ctx.tag == AUTO_POWER {
+            if matches!(ctx.tag, AUTO_POWER | AUTO_LOCK_MODE) {
                 if autocrafting::update(ctx.world, session.site, |state| {
-                    state.needs_signal = !state.needs_signal;
+                    if ctx.tag == AUTO_POWER {
+                        state.needs_signal = !state.needs_signal;
+                    } else {
+                        state.set_lock_mode(state.lock_mode.toggle());
+                    }
                     Some(())
                 })
                 .is_some()
@@ -2337,18 +2357,15 @@ impl task::Sinks<autocrafting::Item> for Patterns<'_> {
         let Some(site) = self.sink(layout, sink) else {
             return task::SinkResult::Skipped;
         };
-        let mut state = [content::UNLOADED_STATE];
-        if !self.world.read(&[site], &mut state) {
+        let Some(container) = sink_container(self.api, self.world, site) else {
             return task::SinkResult::Skipped;
+        };
+        let Some(mut autocrafter) = autocrafting::load(self.world, site) else {
+            return task::SinkResult::Skipped;
+        };
+        if autocrafter.locked {
+            return task::SinkResult::Locked;
         }
-        let Some(target) = blocks::kind(self.api.content, state[0])
-            .and_then(|(_, face)| transfer::endpoint(site, face))
-        else {
-            return task::SinkResult::Skipped;
-        };
-        let Some(container) = self.api.containers.at(self.world, target.pos, target.face) else {
-            return task::SinkResult::Skipped;
-        };
         let mut result = task::SinkResult::Accepted;
         for (item, amount) in resources {
             let mut left = *amount;
@@ -2369,12 +2386,66 @@ impl task::Sinks<autocrafting::Item> for Patterns<'_> {
                 break;
             }
         }
+        let (api, world) = (self.api, self.world);
+        if !simulate
+            && result == task::SinkResult::Accepted
+            && autocrafter.accepted(|| machine_empty(api, world, site))
+        {
+            save_lock(world, site, &autocrafter);
+        }
         result
     }
     fn id(&mut self, layout: &task::Layout<autocrafting::Item>, sink: usize) -> u64 {
         self.sink(layout, sink).map_or(0, sink_id)
     }
-    fn received(&mut self, _: &task::Layout<autocrafting::Item>, _: u64) {}
+    fn received(&mut self, layout: &task::Layout<autocrafting::Item>, sink: u64) {
+        let Some(site) = (0..self.count(layout))
+            .filter_map(|index| self.sink(layout, index))
+            .find(|site| sink_id(*site) == sink)
+        else {
+            return;
+        };
+        if let Some(mut autocrafter) = autocrafting::load(self.world, site)
+            && autocrafter.received()
+        {
+            save_lock(self.world, site, &autocrafter);
+        }
+    }
+}
+
+/// The container an Autocrafter faces, through the face touching it.
+fn sink_container<'w>(
+    api: Runtime,
+    world: World<'w>,
+    site: Pos,
+) -> Option<containers::Container<'w>> {
+    let mut state = [content::UNLOADED_STATE];
+    if !world.read(&[site], &mut state) {
+        return None;
+    }
+    let target =
+        blocks::kind(api.content, state[0]).and_then(|(_, face)| transfer::endpoint(site, face))?;
+    api.containers.at(world, target.pos, target.face)
+}
+
+/// `sink.isEmpty()`; `None` without a sink.
+fn machine_empty(api: Runtime, world: World<'_>, site: Pos) -> Option<bool> {
+    let container = sink_container(api, world, site)?;
+    Some((0..container.slots()?).all(|slot| container.stack(slot).is_none()))
+}
+
+/// Saves only the lock fields, so a task owner holding an older copy of the
+/// same Autocrafter keeps them when it saves its tasks.
+fn save_lock(world: World<'_>, site: Pos, state: &autocrafting::Autocrafter) {
+    if autocrafting::update(world, site, |saved| {
+        saved.locked = state.locked;
+        saved.was_powered = state.was_powered;
+        Some(())
+    })
+    .is_none()
+    {
+        moddedmc_api::error("refinedstorage: Autocrafter lock state could not be saved");
+    }
 }
 
 fn resource_list<'s>(stacks: impl Iterator<Item = &'s Stack>) -> Vec<(autocrafting::Item, u64)> {
@@ -2656,16 +2727,22 @@ fn request_autocraft(
 
 /// `PatternProviderNetworkNode.doWork`: step this Autocrafter's tasks once.
 fn run_autocrafter(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
-    let Some(state) = autocrafting::load(world, site) else {
+    let Some(mut state) = autocrafting::load(world, site) else {
         return;
     };
-    if state.tasks.is_empty() || !state.enabled(world.has_neighbor_signal(site)) {
+    let powered = world.has_neighbor_signal(site);
+    if state.update_locked(powered, || machine_empty(api, world, site)) {
+        save_lock(world, site, &state);
+    }
+    if state.tasks.is_empty() || !state.enabled(powered) {
         return;
     }
     let mut storage = Digital { api, world, net };
     let mut tasks = state.tasks;
+    // Sinks are needed to send an iteration or to report a received one.
     let sends = tasks.iter().flat_map(|task| &task.patterns).any(|pattern| {
-        matches!(&pattern.progress, task::Progress::External(external) if external.iterations_to_send > 0)
+        matches!(&pattern.progress, task::Progress::External(external)
+            if external.iterations_to_send > 0 || external.intercepted_iteration)
     });
     let mut machines = sends.then(|| patterns(api, world, net, false));
     let mut none = NoSinks;

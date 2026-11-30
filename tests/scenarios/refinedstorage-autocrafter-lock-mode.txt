@@ -1,0 +1,109 @@
+# v3.2.1 lock mode "Lock until connected machine is empty": of two requested
+# iterations, the second waits until the barrel the Autocrafter faces is
+# emptied.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1031 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:controller
+await (Changed the block at 1025, 100, 1025|Could not set the block)
+cmd setblock 1024 100 1025 refinedstorage:disk_drive
+await (Changed the block at 1024, 100, 1025|Could not set the block)
+cmd setblock 1025 100 1024 refinedstorage:grid
+await (Changed the block at 1025, 100, 1024|Could not set the block)
+cmd setblock 1026 100 1025 refinedstorage:pattern_grid
+await (Changed the block at 1026, 100, 1025|Could not set the block)
+cmd setblock 1025 101 1025 refinedstorage:autocrafter[facing=up]
+await (Changed the block at 1025, 101, 1025|Could not set the block)
+cmd setblock 1025 102 1025 minecraft:barrel
+await (Changed the block at 1025, 102, 1025|Could not set the block)
+cmd item replace entity tester hotbar.0 with refinedstorage:1k_storage_disk 1
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1024 100 1025
+wait 0.5
+expect Storage disk installed
+cmd item replace entity tester hotbar.0 with minecraft:cobblestone 2
+await Replaced a slot on tester
+bot use 1025 100 1024
+wait 0.5
+expect Stored 2 items
+# Processing pattern: one cobblestone in, one stone out.
+cmd item replace entity tester hotbar.1 with minecraft:cobblestone 1
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with minecraft:stone 1
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.5
+bot inventory-click 48 left
+wait 0.5
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 0 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 83 left
+wait 0.3
+bot inventory-click 9 left
+wait 0.3
+bot inventory-click 83 left
+wait 0.3
+bot inventory-close
+cmd item replace entity tester hotbar.1 with minecraft:air
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with minecraft:air
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern 1
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.5
+expect Refined Storage processing Pattern encoded
+bot use 1025 101 1025
+wait 0.5
+expect Autocrafter Pattern installed
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+bot use 1025 101 1025
+wait 0.5
+bot expect slot 52 minecraft:tripwire_hook 1
+bot inventory-click 52 left
+wait 0.5
+bot inventory-click 52 left
+wait 0.5
+bot expect slot 52 minecraft:hopper 1
+bot inventory-click 0 left
+wait 0.5
+bot inventory-close
+bot use 1025 101 1025
+wait 0.5
+bot inventory-click 0 left
+wait 0.5
+bot inventory-close
+wait 1
+cmd data get block 1025 102 1025 Items[0].count
+wait 0.5
+expect has the following block data: 1$
+cmd data get block 1025 101 1025 refinedstorage_autocrafting.locked
+wait 0.5
+expect has the following block data: 1b$
+# Emptying the barrel unlocks the Autocrafter for the second iteration.
+cmd item replace block 1025 102 1025 container.0 with minecraft:air
+wait 1
+cmd data get block 1025 102 1025 Items[0].count
+wait 0.5
+expect has the following block data: 1$
+reject (?i)panicked|lock state could not be saved|\[bot\] error:
+bot quit
+stop
