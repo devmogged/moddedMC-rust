@@ -65,6 +65,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 - Craft carved mud bricks, pillars and lattice using the released recipes; check all three stonecutter outputs, pillar axes, and mud-brick sound, mining speed, tool tier and map color. Place lattice in air and water, fill and drain it using buckets, check full collision, cutout texture, adjacent face culling, light/skylight and fluid overlays, then restart. Bot verified crafting, axes, waterlogged placement, bucket conservation, loot and persistence; official-client visual and light checks remain pending.
 
+## Quark Midori (issue #270; pending manual execution)
+
+- Smelt moss into moss paste (200 ticks, one XP per item), including restart mid-cook. Craft four blocks from four paste, then slabs, stairs and pillars; compare stonecutter results, map color, mining, note-block instrument and models with Quark 4.1-489. Place pillars on three axes, merge slabs and recover two, waterlog stairs and restart. Bot verified furnace output and extraction, representative crafting, placement, loot and persistence; official-client visuals, XP and stonecutter UI remain pending. Composting chance 0.5 needs #279; vertical slabs need #293.
+
 ## Create logistics (issue #70; pending)
 
 - Place Packagers facing a chest from each of the six directions and power them.

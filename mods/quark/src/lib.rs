@@ -13,12 +13,14 @@ use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     block_physics::{self, BlockPhysics},
     content::{self, Block, BlockMaterial, Content, Placement, State},
+    items::{self, Item, Items},
 };
 
 const IDENTITY: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static PHYSICS: OnceLock<BlockPhysics> = OnceLock::new();
+static ITEMS: OnceLock<Items> = OnceLock::new();
 
 const PILLAR_IDS: [&str; 4] = [
     "quark:sugar_cane_block",
@@ -285,8 +287,10 @@ impl Mod for Quark {
         content.require_block_material()?;
         content.require_extension(content::WorldExtension::FluidId)?;
         let physics = block_physics::require()?;
+        let items = items::require()?;
         let _ = CONTENT.set(content);
         let _ = PHYSICS.set(physics);
+        let _ = ITEMS.set(items);
         Ok(())
     }
 
@@ -299,6 +303,19 @@ impl Mod for Quark {
             .get()
             .copied()
             .ok_or(RegistrationError::InvalidDefinition)?;
+        ITEMS
+            .get()
+            .copied()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .add_item(
+                registry,
+                &Item {
+                    id: "quark:moss_paste",
+                    display_name: "Moss Paste",
+                    carrier: "minecraft:clay_ball",
+                    model: "quark:item/moss_paste",
+                },
+            )?;
 
         for spec in &BLOCKS {
             if spec.pillar {

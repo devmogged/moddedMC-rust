@@ -327,6 +327,29 @@ MMC `EF591993E995D75C567F2FAB92DE29412EF0893E6CB6C773A2EE4AB24DC9AFA5`,
 scenario `C8993397E092A50550D4F89F9DD0666C2140F3DC7A46C096A7B870F7A7211509`,
 log `0345202A2CFC599979288BC5AA3471DED65EC032C9FB9007A88AE5A23E744AD4`.
 
+## Midori
+
+MidoriModule adds moss paste and four block items (90 states): Midori blocks,
+pillars, horizontal slabs and stairs. The stone material supplies hardness
+1.5, blast resistance 6, pickaxe requirement, basedrum and light-green map
+color. All eight recipes and four loot tables match the release semantically,
+including the original unusual stairs recipe path. Cumulative registered
+content: 238 block items, one standalone item and 620 recipes.
+
+Fresh/restart `quark-midori.txt` passed with mod base
+`917adebcf7d84f441d060b226f604e655d5089b7`, server engine
+`2c9298cd430eaea843cc6d57543e57ef1b3294e6`: moss smelting across restart,
+four paste recovered from the furnace, four blocks crafted from four paste,
+six slabs crafted from three blocks, recipe unlocks, three pillar axes,
+slab merging and double loot, wet upside-down stairs and restart persistence.
+Composting chance 0.5 needs #279, vertical slabs need #293, and module
+configuration, furnace XP and official-client appearance remain pending.
+
+SHA-256: DLL `250A60F6C765D45895F87E26BE15616A5EE8246728FA773F7CE7FB8B420F90D0`,
+MMC `7827179387D7C8A617E84FD8A7E10BED740691B5CF297EFCD779E1BD37E5816B`,
+scenario `A44C94F991FE963E73C1E80B267A8B9FBE6BC84221B40BE95F1374A79CE686F2`,
+log `4C5C0951ED61161AB6373D3E2D2D78599AD04C13EA86EC13C48F2B196331672B`.
+
 ## Assets and license
 
 Use the original release jar via `MODDEDMC_ASSET_JARS` (or the host's local asset lookup). Do not
