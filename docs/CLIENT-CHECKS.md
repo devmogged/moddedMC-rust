@@ -333,10 +333,14 @@ Pending until the combined server can start: compare released models/orientation
 - Glue a line of regular, glass and encased pipes to an upward Mechanical Bearing. Apply a bracket to the regular pipe and waterlog it. Start the bearing and expect the bracket to move with the pipe while the source water stays behind. Restart while it turns. Expect the glass window and bracket to return with the assembly. Check for stray bracket drops.
 - Stop near a quarter turn. Expect the line and the regular pipe's bracket to land on the new axis. Stop a dry glass pipe in a water source and expect it to waterlog. Pump one bucket of water through the landed line and expect the input tank to empty and the output tank to gain one bucket. The bot verified these states and amounts. Regular and encased pipe models still use simplified geometry. [Scenario](../tests/scenarios/create-mounted-pipes.txt)
 
-## Create mounted chain drives
+## Create mounted chain drives (`8c02fd19`)
 
 - Glue two Encased Chain Drives and a powered Adjustable Chain Gearshift to an upward Mechanical Bearing. Start the bearing and restart the server while it turns. Expect all three casings to come back in the moving assembly.
 - Stop near a quarter turn and expect the caps to swap as the chain lands on the new axis. Connect a motor to the Gearshift and a shaft to the far drive. Expect the shaft to match the input speed until you power the Gearshift with a Redstone Block. It should then run at twice the input speed. [Scenario](../tests/scenarios/create-mounted-chain-drive.txt)
+
+## Create railway rebuild
+
+- Build a long straight railway and a separate short line. Make two cuts in the long line and run `/railwaybuild` at one of its remaining ends. Expect the command to report four graphs. Restart and expect trains and stations on the independent line and each surviving segment to still recognize their track. [Scenario](../tests/scenarios/create-railway-rebuild.txt)
 
 ## Create Encased Cogwheels
 

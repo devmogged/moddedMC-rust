@@ -151,10 +151,35 @@ where
         self.unknown.set(false);
         self.unsupported.set(false);
         let ends = self.initial_ends(pos)?;
+        self.discover(&ends)
+    }
+
+    /// A crossing carries independent branches that can share one rail block.
+    pub fn graphs_at(&self, pos: Pos) -> Result<Vec<TrackGraph>, GraphReadError> {
+        self.unknown.set(false);
+        self.unsupported.set(false);
+        let ends = self.initial_ends(pos)?;
+        let straight = ends
+            .iter()
+            .take_while(|end| end.direction.is_some())
+            .count();
+        if straight <= 2 {
+            return Ok(vec![self.discover(&ends)?]);
+        }
+        // connected_from_block emits two straight endpoints per axis, then curve endpoints.
+        ends[..straight]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|ends| self.discover(ends))
+            .collect()
+    }
+
+    fn discover(&self, ends: &[DiscoveredLocation]) -> Result<TrackGraph, GraphReadError> {
         if ends.is_empty() {
             return Err(GraphReadError::MissingRail);
         }
-        let graph = propagate::discover_graph(self, &ends).map_err(GraphReadError::Propagation)?;
+        let graph = propagate::discover_graph(self, ends).map_err(GraphReadError::Propagation)?;
         if self.unknown.get() {
             return Err(GraphReadError::UnknownWorldData);
         }
