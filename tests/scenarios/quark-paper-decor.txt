@@ -1,0 +1,180 @@
+# Quark 4.1-489 JapanesePaletteModule: lanterns and connecting paper walls.
+mods target/mods/quark.mmc
+start
+expect-all registered content block quark:paper_lantern \(1 states\) && registered content block quark:paper_lantern_sakura \(1 states\) && registered content block quark:paper_wall \(32 states\) && registered content block quark:paper_wall_big \(32 states\) && registered content block quark:paper_wall_sakura \(32 states\)
+botstart tester
+await 10 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 1028.5 105 1028.5 180 0
+await 10 \[bot\] teleported to .*1028\.5.*1028\.5
+wait 2
+cmd fill 1024 105 1024 1035 110 1035 minecraft:air
+cmd fill 1024 104 1024 1035 104 1035 minecraft:stone
+cmd setblock 1029 105 1030 minecraft:crafting_table
+cmd gamemode survival tester
+cmd recipe give tester quark:building/crafting/paper_lantern
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:paper 6
+cmd item replace entity tester hotbar.1 with minecraft:bamboo 2
+cmd item replace entity tester hotbar.2 with minecraft:glowstone_dust
+wait 0.5
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 3 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 6 right
+wait 0.25
+bot inventory-click 7 right
+wait 0.25
+bot inventory-click 9 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 8 right
+wait 0.25
+bot inventory-click 39 left
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:paper_lantern 0
+await 5 Found 1 matching item
+cmd clear tester minecraft:paper 0
+await 5 No items were found
+cmd clear tester minecraft:bamboo 0
+await 5 No items were found
+cmd clear tester minecraft:glowstone_dust 0
+await 5 No items were found
+
+cmd recipe give tester quark:building/crafting/paper_lantern_sakura
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:paper_lantern
+cmd item replace entity tester hotbar.1 with minecraft:cherry_sapling
+wait 0.5
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:paper_lantern_sakura 0
+await 5 Found 1 matching item
+
+cmd recipe give tester quark:building/crafting/panes/paper_wall
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:bamboo 6
+cmd item replace entity tester hotbar.1 with minecraft:paper 3
+wait 0.5
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 3 right
+wait 0.25
+bot inventory-click 7 right
+wait 0.25
+bot inventory-click 8 right
+wait 0.25
+bot inventory-click 9 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 6 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:paper_wall 0
+await 5 Found 6 matching item
+cmd recipe give tester quark:building/crafting/panes/paper_wall_big
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:building/crafting/panes/paper_wall_sakura
+await 5 Unlocked 1 recipe
+
+cmd clear tester
+cmd tp tester 1028.5 105 1028.5 180 0
+cmd item replace entity tester hotbar.0 with quark:paper_lantern
+wait 0.5
+bot place 1027 104 1028 up
+wait 0.5
+cmd execute if block 1027 105 1028 quark:paper_lantern if block 1027 105 1028 #minecraft:mineable/axe
+await 5 Test passed
+cmd item replace entity tester hotbar.0 with quark:paper_lantern_sakura
+wait 0.5
+bot place 1027 105 1028 up
+wait 0.5
+cmd execute if block 1027 106 1028 quark:paper_lantern_sakura
+await 5 Test passed
+cmd loot spawn 1027 108 1028 mine 1027 106 1028 minecraft:wooden_axe
+await 5 Dropped 1 .*Decorated Paper Lantern
+
+cmd tp tester 1028.5 105 1029.5 180 0
+cmd setblock 1026 105 1026 minecraft:stone
+cmd setblock 1028 105 1026 minecraft:glass_pane
+cmd item replace entity tester hotbar.0 with quark:paper_wall
+wait 0.5
+bot place 1027 104 1026 up
+wait 0.7
+cmd execute if block 1027 105 1026 quark:paper_wall[east=true,west=true,north=false,south=false,waterlogged=false] if block 1028 105 1026 minecraft:glass_pane[west=true]
+await 5 Test passed
+cmd item replace entity tester hotbar.0 with quark:paper_wall_big
+wait 0.5
+bot place 1027 105 1026 south
+wait 0.7
+cmd execute if block 1027 105 1026 quark:paper_wall[south=true] if block 1027 105 1027 quark:paper_wall_big[north=true]
+await 5 Test passed
+cmd setblock 1031 105 1026 minecraft:stone
+cmd setblock 1030 105 1026 minecraft:water[level=0]
+cmd item replace entity tester hotbar.0 with quark:paper_wall_sakura
+wait 0.5
+bot place 1031 105 1026 west
+wait 0.7
+cmd execute if block 1030 105 1026 quark:paper_wall_sakura[east=true,waterlogged=true]
+await 5 Test passed
+cmd loot spawn 1027 107 1026 mine 1027 105 1026 minecraft:wooden_axe
+await 5 Dropped 1 .*Paper Wall
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+wait 2
+cmd execute if block 1027 105 1028 quark:paper_lantern if block 1027 106 1028 quark:paper_lantern_sakura if block 1027 105 1026 quark:paper_wall[east=true,west=true,south=true] if block 1027 105 1027 quark:paper_wall_big[north=true] if block 1030 105 1026 quark:paper_wall_sakura[waterlogged=true]
+await 5 Test passed
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop
