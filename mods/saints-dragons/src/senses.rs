@@ -1487,10 +1487,13 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 m.track.is_some_and(|t| t.hostile && t.source == Some(uuid))
                     && !m.last_sight.is_some_and(|(seen, tick)| seen == uuid && now.saturating_sub(tick) < 8)
             })
-        }) && entities.with_entity(world, id, |target| occluded(world, mob, target))
-            == Some(true)
+        }) && entities.with_entity(world, id, |target| {
+            target.perception_state().is_some_and(|state| state.invisible)
+                || occluded(world, mob, target)
+        }) == Some(true)
         {
-            // Java keeps a target that is merely outside the view cone; only a blocked line of sight hands over to the search.
+            // An invisible or occluded target leaves a last-known position for
+            // investigation; a target merely outside the view cone is retained.
             ai_api.set_target(world, mob, None);
         }
     }
