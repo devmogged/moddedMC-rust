@@ -161,6 +161,13 @@ mined. Its menu removes an upgrade by clicking it. The fortune and silk touch
 upgrades are crafted from an enchanted book; as in the v3.2.1 datagen, the silk
 touch recipe takes a book without silk touch.
 
+The **Detector** follows `DetectorBlockEntity`: it is powered, giving 15 on every
+side, while the network's amount of its one filter item is under, equal to or
+above its amount (equal to 0 by default). Using it with an item sets the filter;
+its menu cycles the mode and steps the amount by 1, 10 or 64. Without a filter or
+a network it is off. Its stock-client carrier is a target block, so redstone dust
+connects to it.
+
 Each External Storage interface has its own saved stock menu for item
 allow/deny filters, highest-first priority, insertion and extraction
 permissions, and powered-only operation. A physical inventory exposed through
@@ -252,11 +259,11 @@ tests cover recursive plans, cycle detection, external iterations sent to a
 sink and intercepted child outputs. Processing-pattern
 tests cover the v3.2.1 and v1.12.4 encodings, unsupported fields and editor
 persistence of alternatives.
-All twenty-two `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
+All twenty-three `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
 `pack` profile server (2026-11-30): disk grid, crafting grid restart,
 datapack reload and multiplayer matrix, atomic external transfer, drive break, wireless grid,
 storage block, external priority, autocrafter restart, recursive
-autocrafting, processing autocrafting, processing alternatives, lock mode, request screen, autocrafting monitor, destructor, disk upgrade,
+autocrafting, processing autocrafting, processing alternatives, lock mode, request screen, autocrafting monitor, destructor, detector, disk upgrade,
 pattern conflict,
 Polymorph selection, shaped pattern gaps and multiplayer stale grid. They
 use fixed waits, so run them on the `pack` build, not a debug server:

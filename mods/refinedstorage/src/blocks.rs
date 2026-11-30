@@ -118,30 +118,70 @@ pub const BLOCKS: &[Definition] = &[
         role: Role::Destructor,
         model: "minecraft:block/dispenser",
     },
+    Definition {
+        id: "refinedstorage:detector",
+        label: "Detector",
+        role: Role::Detector,
+        model: "minecraft:block/target",
+    },
 ];
 const FACING: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
+
+/// Each state's properties, face and, for the Detector, `powered`.
+fn variants(def: &Definition) -> Vec<(String, u8, bool)> {
+    let detector = def.role == Role::Detector;
+    let powered: &[bool] = if detector { &[false, true] } else { &[false] };
+    FACING
+        .iter()
+        .zip(0u8..)
+        .flat_map(|(name, face)| {
+            powered.iter().map(move |&on| {
+                let properties = if detector {
+                    format!("facing={name},powered={on}")
+                } else {
+                    format!("facing={name}")
+                };
+                (properties, face, on)
+            })
+        })
+        .collect()
+}
+
+/// The state of `def` facing `face`; only a Detector can be powered.
+pub fn state(content: Content, def: &Definition, face: u8, powered: bool) -> Option<u32> {
+    let (properties, _, _) = variants(def)
+        .into_iter()
+        .find(|(_, at, on)| *at == face && *on == powered)?;
+    content.state(&format!("{}[{properties}]", def.id))
+}
 
 fn placed(ctx: Placement<'_>) -> Option<u32> {
     let runtime = crate::RUNTIME.get()?;
     let def = kind(runtime.content, ctx.state)?.0;
-    runtime.content.state(&format!(
-        "{}[facing={}]",
-        def.id,
-        FACING.get(ctx.face as usize)?
-    ))
+    state(runtime.content, &def, ctx.face, false)
 }
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for def in BLOCKS {
-        let properties: Vec<_> = FACING.iter().map(|f| format!("facing={f}")).collect();
-        let physical: Vec<_> = FACING
+        let variants = variants(def);
+        // A target is a client-side signal source, so dust connects to a Detector.
+        let physical: Vec<_> = variants
             .iter()
-            .map(|f| format!("minecraft:barrel[facing={f},open=false]"))
+            .map(|(_, face, on)| {
+                if def.role == Role::Detector {
+                    format!("minecraft:target[power={}]", if *on { 15 } else { 0 })
+                } else {
+                    format!(
+                        "minecraft:barrel[facing={},open=false]",
+                        FACING[usize::from(*face)]
+                    )
+                }
+            })
             .collect();
-        let states: Vec<_> = properties
+        let states: Vec<_> = variants
             .iter()
             .zip(physical.iter())
-            .map(|(properties, physical)| State {
+            .map(|((properties, _, _), physical)| State {
                 properties,
                 physical,
                 model: def.model,
@@ -191,28 +231,38 @@ struct Mapping {
     state: u32,
     def: Definition,
     face: u8,
+    powered: bool,
 }
 static STATES: OnceLock<Vec<Mapping>> = OnceLock::new();
 
-pub fn kind(content: Content, state: u32) -> Option<(Definition, u8)> {
+fn mapping(content: Content, state: u32) -> Option<&'static Mapping> {
     let mappings = STATES.get_or_init(|| {
         BLOCKS
             .iter()
             .flat_map(|def| {
-                FACING.iter().enumerate().filter_map(move |(face, name)| {
-                    Some(Mapping {
-                        state: content.state(&format!("{}[facing={}]", def.id, name))?,
-                        def: *def,
-                        face: face as u8,
+                variants(def)
+                    .into_iter()
+                    .filter_map(move |(properties, face, powered)| {
+                        Some(Mapping {
+                            state: content.state(&format!("{}[{properties}]", def.id))?,
+                            def: *def,
+                            face,
+                            powered,
+                        })
                     })
-                })
             })
             .collect()
     });
-    mappings
-        .iter()
-        .find(|mapping| mapping.state == state)
-        .map(|mapping| (mapping.def, mapping.face))
+    mappings.iter().find(|mapping| mapping.state == state)
+}
+
+pub fn kind(content: Content, state: u32) -> Option<(Definition, u8)> {
+    mapping(content, state).map(|mapping| (mapping.def, mapping.face))
+}
+
+/// Whether `state` is a powered Detector.
+pub fn powered(content: Content, state: u32) -> bool {
+    mapping(content, state).is_some_and(|mapping| mapping.powered)
 }
 
 pub fn node(content: Content, state: u32) -> Option<Node> {
