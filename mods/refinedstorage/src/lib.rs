@@ -5,6 +5,8 @@ mod autocrafting;
 mod blocks;
 mod craft;
 mod disk;
+mod matrix;
+mod matrix_menu;
 mod monitor;
 mod network;
 mod processing;
@@ -26,7 +28,10 @@ use moddedmc_api::{
         self, BlockUseResult, Interaction, InteractionExtension, PlayerWillDestroy, UseBlock,
         UseItem, UseResult,
     },
-    inventory_menu::{self, Access, Action, ActionSlots, Actions, Control, Cursor, MenuKind},
+    inventory_menu::{
+        self, Access, Action, ActionSlots, Actions, Control, Cursor, Managed, ManagedSlots,
+        MenuKind,
+    },
     items::{self, Item, Items},
     stacks::{self, ItemStacks},
     tags::{self, Tags},
@@ -52,6 +57,7 @@ const PORT_POWER: u64 = 505;
 const PORT_CLEAR: u64 = 506;
 const CYCLE_RECIPE: u64 = 507;
 const VIEW_TYPE: u64 = 508;
+const CRAFT_STACK: u64 = 509;
 const EXTERNAL_ALLOW: u64 = 600;
 const EXTERNAL_INSERT: u64 = 601;
 const EXTERNAL_EXTRACT: u64 = 602;
@@ -89,6 +95,10 @@ struct Runtime {
     /// Missing on a host without tag memberships; ingredients then take only their input.
     tags: Option<Tags>,
     kind: MenuKind,
+    interaction: Interaction,
+    managed: Managed,
+    /// The Crafting Grid's menus, whose matrix slots hold real items.
+    matrix_kind: MenuKind,
 }
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 // Menu-action callbacks currently fan out to every registered mod. Allocate a
@@ -124,6 +134,7 @@ struct Early {
     cursor: Cursor,
     stacks: ItemStacks,
     items: Items,
+    managed: Managed,
 }
 static EARLY: OnceLock<Early> = OnceLock::new();
 
@@ -145,6 +156,9 @@ struct Session {
     request: Option<(Stack, u64)>,
     /// The Autocrafting Monitor's tasks, in the order it listed them.
     tasks: Vec<monitor::Listed>,
+    /// A Crafting Grid view's matrix and slots as last shown.
+    matrix: Option<matrix::Matrix>,
+    shown: Vec<Option<Vec<u8>>>,
 }
 
 struct RefinedStorage;
@@ -170,6 +184,7 @@ impl Mod for RefinedStorage {
             cursor: inventory_menu::require_cursor()?,
             stacks: stacks::require()?,
             items: items::require()?,
+            managed: inventory_menu::require_managed()?,
         });
         Ok(())
     }
@@ -326,6 +341,14 @@ impl Mod for RefinedStorage {
         }
         let kind = early.menus.menus().register(reg, |_change| {})?;
         early.menus.on_action(reg, action)?;
+        let matrix_kind = early.managed.register(
+            reg,
+            matrix_menu::changed,
+            action,
+            matrix_menu::valid,
+            matrix_menu::accepts,
+            matrix_menu::route,
+        )?;
         early.interaction.on_use_block(reg, used)?;
         early.interaction.on_use_item(reg, use_wireless)?;
         early.interaction.on_player_will_destroy(reg, destroyed)?;
@@ -342,6 +365,9 @@ impl Mod for RefinedStorage {
                 stacks: early.stacks,
                 tags: tags::require().ok(),
                 kind,
+                interaction: early.interaction,
+                managed: early.managed,
+                matrix_kind,
             })
             .map_err(|_| RegistrationError::DuplicateId)?;
         Ok(())
@@ -411,6 +437,19 @@ fn indicator(id: &str) -> Option<Vec<u8>> {
 /// rewrites its tasks and lock state every tick, so only its settings count;
 /// other menus need the exact NBT.
 fn same_view(role: Role, opened: &[u8], now: &[u8]) -> bool {
+    // A Crafting Grid's matrix changes under its open views, which refresh it.
+    if role == Role::CraftingGrid {
+        let settings = |nbt: &[u8]| {
+            fastnbt::from_bytes::<HashMap<String, fastnbt::Value>>(nbt)
+                .ok()
+                .map(|mut root| {
+                    root.remove("refinedstorage_matrix");
+                    root.remove("refinedstorage_grid");
+                    root
+                })
+        };
+        return settings(opened).is_some() && settings(opened) == settings(now);
+    }
     if role == Role::Autocrafter
         && let (Some(opened), Some(now)) =
             (autocrafting::from_nbt(opened), autocrafting::from_nbt(now))
@@ -623,6 +662,7 @@ fn show_view(
     let mut controls = Vec::<Control>::new();
     let mut requests = Vec::<Request>::new();
     let mut tasks = Vec::new();
+    let mut shown_matrix = None;
     let mut page = page;
     let title = match role {
         _ if request.is_some() => {
@@ -1021,7 +1061,28 @@ fn show_view(
                     editor.pattern.inputs.iter().flatten().count(),
                     editor.pattern.outputs.iter().flatten().count(),
                 )
-            } else if matches!(role, Role::CraftingGrid | Role::PatternGrid) {
+            } else if role == Role::CraftingGrid {
+                let Some((saved, pattern)) = matrix::load(world, site) else {
+                    return false;
+                };
+                for (index, item) in saved.items.iter().enumerate() {
+                    slots[matrix_menu::FIRST + index] = item.as_ref().map(|item| item.raw.clone());
+                }
+                matrix_menu::result_slots(api, world, &pattern, &mut slots);
+                controls.extend(matrix_menu::controls());
+                slots[46] = indicator("minecraft:barrier");
+                controls.push(Control {
+                    slot: 46,
+                    tag: CLEAR_PATTERN,
+                });
+                shown_matrix = Some(saved);
+                format!(
+                    "{} - {} items / {} pages",
+                    definition.label,
+                    requests.len(),
+                    total_pages
+                )
+            } else if role == Role::PatternGrid {
                 let Some(pattern) = craft::load(world, site) else {
                     return false;
                 };
@@ -1040,12 +1101,6 @@ fn show_view(
                 if let Some(choices) = matching_recipes(api.crafting, world, &pattern) {
                     if let Some(recipe) = pattern.selected_recipe(&choices) {
                         slots[49] = Some(recipe.result.clone());
-                        if role == Role::CraftingGrid {
-                            controls.push(Control {
-                                slot: 49,
-                                tag: CRAFT_RECIPE,
-                            });
-                        }
                     }
                     if choices.len() > 1 {
                         slots[47] = indicator("minecraft:arrow");
@@ -1092,6 +1147,7 @@ fn show_view(
         _ => return false,
     };
     let id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
+    let is_matrix = shown_matrix.is_some();
     let session = Session {
         owner: player.name().into(),
         dimension: dim.into(),
@@ -1106,6 +1162,12 @@ fn show_view(
         snapshot: snapshot.nbt,
         request,
         tasks,
+        shown: if shown_matrix.is_some() {
+            slots.clone()
+        } else {
+            Vec::new()
+        },
+        matrix: shown_matrix,
     };
     let Ok(mut sessions) = SESSIONS.lock() else {
         return false;
@@ -1116,21 +1178,37 @@ fn show_view(
     });
     sessions.insert(id, session);
     drop(sessions);
-    let opened = api.menus.open(
-        player,
-        api.kind,
-        id,
-        &title,
-        ActionSlots {
-            world,
-            access: &[Access {
-                take: false,
-                insert: false,
-            }; MENU_SLOTS],
-            controls: &controls,
-        },
-        || Some(slots),
-    );
+    let opened = if is_matrix {
+        api.managed.open(
+            player,
+            api.matrix_kind,
+            id,
+            &title,
+            ManagedSlots {
+                world,
+                access: &matrix_menu::access(),
+                controls: &controls,
+                context: &matrix_menu::context(id),
+            },
+            || Some(slots),
+        )
+    } else {
+        api.menus.open(
+            player,
+            api.kind,
+            id,
+            &title,
+            ActionSlots {
+                world,
+                access: &[Access {
+                    take: false,
+                    insert: false,
+                }; MENU_SLOTS],
+                controls: &controls,
+            },
+            || Some(slots),
+        )
+    };
     if !opened {
         if let Ok(mut sessions) = SESSIONS.lock() {
             sessions.remove(&id);
@@ -1291,52 +1369,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     ctx.action_bar("Connect a single Controller and a Disk Drive");
                     return BlockUseResult::Success;
                 };
-                // RootStorageImpl.insert: waiting tasks take their child
-                // outputs first, then count root outputs that went in.
-                let mut waiting = waiting_tasks(ctx.world, &net);
-                let key = autocrafting::Item(item.clone());
-                let claimed = waiting.as_mut().map_or(0, |waiting| {
-                    waiting.notify(&key, u64::from(item.count), |task, item, left| {
-                        task.before_insert(item, left)
-                    })
-                });
-                let claimed = u32::try_from(claimed).unwrap_or(item.count);
-                let mut remainder = item.count - claimed;
-                for drive in net.drives {
-                    if remainder == 0 {
-                        break;
-                    }
-                    let accepted = disk::update(ctx.world, drive, |storage| {
-                        let moved = storage.insert(&item, remainder);
-                        (moved > 0).then_some(moved)
-                    })
-                    .unwrap_or(0);
-                    remainder -= accepted;
-                }
-                for at in net.storage_blocks {
-                    if remainder == 0 {
-                        break;
-                    }
-                    let Some(tier) = storage_block_tier(api, ctx.world, at) else {
-                        continue;
-                    };
-                    let accepted = disk::update_block(ctx.world, at, tier, |cell| {
-                        let moved = cell.insert(&item, remainder);
-                        (moved > 0).then_some(moved)
-                    })
-                    .unwrap_or(0);
-                    remainder -= accepted;
-                }
-                let accepted = item.count - remainder;
-                if let Some(mut waiting) = waiting {
-                    let stored = accepted - claimed;
-                    if stored > 0 {
-                        waiting.notify(&key, u64::from(stored), |task, item, left| {
-                            task.after_insert(item, left)
-                        });
-                    }
-                    waiting.save(ctx.world);
-                }
+                let accepted = network_insert(api, ctx.world, &net, &item);
                 if !ctx.creative {
                     ctx.stack.shrink(accepted);
                 }
@@ -1607,14 +1640,72 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
     let Some(role) = blocks::node(api.content, ctx.state).map(|node| node.role) else {
         return;
     };
-    if !matches!(role, Role::Drive | Role::Storage | Role::Autocrafter)
-        || !current_block(api, ctx.world, ctx.position, role)
+    if !matches!(
+        role,
+        Role::Drive | Role::Storage | Role::Autocrafter | Role::CraftingGrid
+    ) || !current_block(api, ctx.world, ctx.position, role)
     {
         return;
     }
     let Ok(_guard) = OPERATIONS.lock() else {
         return;
     };
+    if role == Role::CraftingGrid {
+        // `preRemoveSideEffects` drops the matrix.
+        let Some(before) = ctx.world.entity_snapshot(ctx.position) else {
+            return;
+        };
+        let Some((saved, _)) = matrix::decode(&before.nbt) else {
+            return;
+        };
+        if saved.is_empty() {
+            return;
+        }
+        let Some(bytes) = matrix::replacement(&before, &matrix::Matrix::default()) else {
+            return;
+        };
+        if !ctx.world.compare_entity(ctx.position, &before, &bytes) {
+            return;
+        }
+        // The block is about to go; whatever cannot drop stays saved for recovery.
+        let mut kept = matrix::Matrix::default();
+        for (cell, item) in kept.items.iter_mut().zip(&saved.items) {
+            let Some(item) = item else {
+                continue;
+            };
+            if api
+                .stacks
+                .spawn(
+                    ctx.world,
+                    [
+                        f64::from(ctx.position.x) + 0.5,
+                        f64::from(ctx.position.y) + 0.5,
+                        f64::from(ctx.position.z) + 0.5,
+                    ],
+                    [0.0, 0.05, 0.0],
+                    &item.raw,
+                )
+                .is_none()
+            {
+                *cell = Some(item.clone());
+            }
+        }
+        if !kept.is_empty()
+            && !ctx
+                .world
+                .entity_snapshot(ctx.position)
+                .is_some_and(|cleared| {
+                    matrix::replacement(&cleared, &kept).is_some_and(|bytes| {
+                        ctx.world.compare_entity(ctx.position, &cleared, &bytes)
+                    })
+                })
+        {
+            moddedmc_api::error(
+                "refinedstorage: Crafting Grid matrix could not be dropped or kept",
+            );
+        }
+        return;
+    }
     if role == Role::Autocrafter {
         // Like the source, breaking drops the patterns; its tasks go with it.
         let Some(patterns) = autocrafting::update(ctx.world, ctx.position, |state| {
@@ -1983,7 +2074,41 @@ fn action(ctx: Action<'_>) {
                     return;
                 }
             }
-            if matches!(session.role, Role::CraftingGrid | Role::PatternGrid)
+            if session.role == Role::CraftingGrid
+                && matches!(
+                    ctx.tag,
+                    CRAFT_RECIPE | CRAFT_STACK | CLEAR_PATTERN | CYCLE_RECIPE
+                )
+            {
+                let changed = match ctx.tag {
+                    CLEAR_PATTERN => matrix_menu::clear(api, ctx.world, session.site, &ctx.player),
+                    CYCLE_RECIPE => {
+                        matrix::load(ctx.world, session.site).is_some_and(|(_, pattern)| {
+                            matching_recipes(api.crafting, ctx.world, &pattern).is_some_and(
+                                |choices| {
+                                    craft::update(ctx.world, session.site, |saved| {
+                                        saved.cycle_recipe(&choices)
+                                    })
+                                },
+                            )
+                        })
+                    }
+                    tag => {
+                        matrix_menu::craft(
+                            api,
+                            ctx.world,
+                            session.site,
+                            &ctx.player,
+                            tag == CRAFT_STACK,
+                        ) > 0
+                    }
+                };
+                if changed {
+                    matrix_menu::refresh(api, ctx.world, &session.dimension, session.site);
+                }
+                return;
+            }
+            if session.role == Role::PatternGrid
                 && (PATTERN_SELECT..PATTERN_SELECT + 9).contains(&ctx.tag)
             {
                 let index = (ctx.tag - PATTERN_SELECT) as usize;
@@ -2002,9 +2127,7 @@ fn action(ctx: Action<'_>) {
                 }
                 return;
             }
-            if matches!(session.role, Role::CraftingGrid | Role::PatternGrid)
-                && ctx.tag == CYCLE_RECIPE
-            {
+            if session.role == Role::PatternGrid && ctx.tag == CYCLE_RECIPE {
                 let Some(pattern) = craft::load(ctx.world, session.site) else {
                     return;
                 };
@@ -2024,9 +2147,7 @@ fn action(ctx: Action<'_>) {
                 }
                 return;
             }
-            if matches!(session.role, Role::CraftingGrid | Role::PatternGrid)
-                && ctx.tag == CLEAR_PATTERN
-            {
+            if session.role == Role::PatternGrid && ctx.tag == CLEAR_PATTERN {
                 if craft::update(ctx.world, session.site, |pattern| {
                     pattern.clear();
                     true
@@ -2044,72 +2165,6 @@ fn action(ctx: Action<'_>) {
             let Ok(net) = graph(api, ctx.world, session.site) else {
                 return;
             };
-            if session.role == Role::CraftingGrid && ctx.tag == CRAFT_RECIPE {
-                let Some(pattern) = craft::load(ctx.world, session.site) else {
-                    return;
-                };
-                let Some(recipe) = selected_matching_recipe(api.crafting, ctx.world, &pattern)
-                else {
-                    ctx.player
-                        .action_bar("No live crafting recipe matches this pattern");
-                    return;
-                };
-                let Some(result) = Stack::parse(&recipe.result) else {
-                    return;
-                };
-                let Some(remainders) = pattern.remainders(|item| api.crafting.remainder(item))
-                else {
-                    return;
-                };
-                // All inputs and outputs are committed as a single drive NBT CAS.
-                // A recipe split across drives cannot safely be consumed until
-                // the host supplies an atomic multi-storage craft transaction.
-                for drive in net.drives {
-                    if disk::update(ctx.world, drive, |storage| {
-                        storage
-                            .craft(&pattern.slots, &result, &remainders)
-                            .then_some(())
-                    })
-                    .is_some()
-                    {
-                        ctx.player
-                            .action_bar("Crafted recipe using network disk ingredients");
-                        let _ = show(
-                            &ctx.player,
-                            ctx.world,
-                            session.site,
-                            session.page,
-                            session.remote,
-                        );
-                        return;
-                    }
-                }
-                for at in net.storage_blocks {
-                    let Some(tier) = storage_block_tier(api, ctx.world, at) else {
-                        continue;
-                    };
-                    if disk::update_block(ctx.world, at, tier, |cell| {
-                        cell.craft(&pattern.slots, &result, &remainders)
-                            .then_some(())
-                    })
-                    .is_some()
-                    {
-                        ctx.player
-                            .action_bar("Crafted recipe from a connected Storage Block");
-                        let _ = show(
-                            &ctx.player,
-                            ctx.world,
-                            session.site,
-                            session.page,
-                            session.remote,
-                        );
-                        return;
-                    }
-                }
-                ctx.player
-                    .action_bar("No single disk or Storage Block can atomically craft this recipe");
-                return;
-            }
             let Some(index) = ctx
                 .tag
                 .checked_sub(REQUEST)
@@ -2748,6 +2803,57 @@ fn patterns<'a>(api: Runtime, world: World<'a>, net: &Network, crafting: bool) -
     repository
 }
 
+/// `RootStorageImpl.insert` of a player's stack: waiting tasks take their
+/// child outputs first, then count root outputs that went in. Returns how many
+/// of the stack the network took.
+fn network_insert(api: Runtime, world: World<'_>, net: &Network, item: &Stack) -> u32 {
+    let mut waiting = waiting_tasks(world, net);
+    let key = autocrafting::Item(item.clone());
+    let claimed = waiting.as_mut().map_or(0, |waiting| {
+        waiting.notify(&key, u64::from(item.count), |task, item, left| {
+            task.before_insert(item, left)
+        })
+    });
+    let claimed = u32::try_from(claimed).unwrap_or(item.count);
+    let mut remainder = item.count - claimed;
+    for &drive in &net.drives {
+        if remainder == 0 {
+            break;
+        }
+        let accepted = disk::update(world, drive, |storage| {
+            let moved = storage.insert(item, remainder);
+            (moved > 0).then_some(moved)
+        })
+        .unwrap_or(0);
+        remainder -= accepted;
+    }
+    for &at in &net.storage_blocks {
+        if remainder == 0 {
+            break;
+        }
+        let Some(tier) = storage_block_tier(api, world, at) else {
+            continue;
+        };
+        let accepted = disk::update_block(world, at, tier, |cell| {
+            let moved = cell.insert(item, remainder);
+            (moved > 0).then_some(moved)
+        })
+        .unwrap_or(0);
+        remainder -= accepted;
+    }
+    let accepted = item.count - remainder;
+    if let Some(mut waiting) = waiting {
+        let stored = accepted - claimed;
+        if stored > 0 {
+            waiting.notify(&key, u64::from(stored), |task, item, left| {
+                task.after_insert(item, left)
+            });
+        }
+        waiting.save(world);
+    }
+    accepted
+}
+
 fn autocrafters(net: &Network) -> Vec<Pos> {
     let mut sites: Vec<Pos> = net
         .nodes
@@ -2973,6 +3079,7 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     let Some(dim) = world.dimension_id() else {
         return;
     };
+    matrix_menu::tick(api, world, dim);
     let sites = {
         let Ok(mut index) = PORTS.lock() else { return };
         let current = index.entry(dim.to_string()).or_default();

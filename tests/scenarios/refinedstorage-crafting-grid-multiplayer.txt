@@ -1,0 +1,71 @@
+# Two players with the same Crafting Grid open share its real matrix: what one
+# puts in shows in the other's view, and an item taken by one is gone for both.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart alice
+botstart bob
+wait 3
+cmd gamemode survival alice
+cmd gamemode survival bob
+cmd tp alice 1025.5 101 1027.5
+await Teleported alice
+cmd tp bob 1027.5 101 1027.5
+await Teleported bob
+wait 2
+cmd fill 1022 100 1022 1033 105 1031 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1022 99 1022 1033 99 1031 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:controller
+await (Changed the block at 1025, 100, 1025|Could not set the block)
+cmd setblock 1026 100 1025 refinedstorage:cable
+await (Changed the block at 1026, 100, 1025|Could not set the block)
+cmd setblock 1026 100 1026 refinedstorage:crafting_grid
+await (Changed the block at 1026, 100, 1026|Could not set the block)
+cmd item replace entity alice hotbar.1 with minecraft:oak_log 1
+await Replaced a slot on alice
+botselect bob
+bot hotbar 8
+bot use 1026 100 1026
+wait 0.5
+botselect alice
+bot hotbar 8
+bot use 1026 100 1026
+wait 0.5
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 40 left
+wait 1
+bot expect slot 40 minecraft:oak_log 1
+bot expect slot 49 minecraft:oak_planks 4
+# Bob's view, opened first, shows the log and lets him take it.
+botselect bob
+bot expect slot 40 minecraft:oak_log 1
+bot expect slot 49 minecraft:oak_planks 4
+bot inventory-click 40 left
+wait 1
+bot expect cursor minecraft:oak_log 1
+bot expect slot 49 minecraft:air 0
+botselect alice
+bot expect slot 40 minecraft:air 0
+bot expect slot 49 minecraft:air 0
+# Alice's stale click on the empty result crafts nothing.
+bot inventory-click 49 left
+wait 1
+bot inventory-close
+botselect bob
+bot inventory-close
+wait 0.5
+cmd clear alice minecraft:oak_planks 0
+wait 0.5
+expect No items were found on player alice
+cmd clear bob minecraft:oak_log 0
+wait 0.5
+expect Found 1 matching item
+reject (?i)panicked|could not be|\[bot\] error:
+botselect alice
+bot quit
+botselect bob
+bot quit
+stop

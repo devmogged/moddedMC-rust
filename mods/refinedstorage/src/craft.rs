@@ -1,6 +1,6 @@
-//! A Crafting Grid configures a real 3x3 recipe grid. Results come only from
-//! the world's recipe manager. Consuming ingredients and granting the result
-//! occurs inside one storage drive block-entity CAS.
+//! A 3x3 recipe grid of one-item copies: the Pattern Grid's ghost slots, and
+//! the mirror of a Crafting Grid's real matrix (see `matrix`). Results come
+//! only from the world's recipe manager.
 
 use crate::stack::Stack;
 use fastnbt::Value;

@@ -1,6 +1,6 @@
 # A Crafting Grid selection must revalidate after a datapack reload removes the
-# selected conflict. The live vanilla recipe becomes the result and consumes
-# the stored ingredient exactly once.
+# selected conflict. The live vanilla recipe becomes the result, consumes the
+# matrix stone exactly once and refills it from the network.
 mods target\mods\refinedstorage.mmc
 datapack tests\fixtures\polymorph-crafter-conflicts conflicts
 start
@@ -36,7 +36,7 @@ bot hotbar 0
 bot use 1027 100 1025
 wait 0.5
 expect Storage disk installed
-# Store one real stone, then configure a one-stone ghost recipe.
+# Store one real stone, then put another into the matrix.
 cmd item replace entity tester hotbar.0 with minecraft:stone 1
 await Replaced a slot on tester
 bot use 1026 100 1026
@@ -51,17 +51,8 @@ wait 0.5
 bot inventory-click 82 left
 wait 0.3
 bot inventory-click 36 left
-wait 0.3
-bot inventory-click 82 left
-wait 0.3
-bot expect slot 36 minecraft:stone 1
-bot inventory-close
-cmd item replace entity tester hotbar.1 with minecraft:air
-await Replaced a slot on tester
-cmd item replace entity tester hotbar.0 with minecraft:air
-await Replaced a slot on tester
-bot use 1026 100 1026
 wait 1
+bot expect slot 36 minecraft:stone 1
 bot expect slot 49 minecraft:stone_button 1
 bot inventory-click 47 left
 wait 0.5
@@ -72,15 +63,17 @@ bot expect slot 49 minecraft:emerald 1
 cmd datapack disable "file/conflicts"
 wait 2
 expect Disabling data pack \[file/conflicts\]
-# The selected recipe disappeared. Resolve the live vanilla recipe, consume
-# one stone exactly once and store the vanilla button in the digital disk.
+# The selected recipe disappeared. Resolve the live vanilla recipe; the
+# button goes to the player and the stored stone refills the matrix.
 bot inventory-click 49 left
-wait 0.5
-expect Crafted recipe using network disk ingredients
+wait 1
+bot expect slot 36 minecraft:stone 1
+bot expect slot 81 minecraft:stone_button 1
 bot inventory-close
+bot hotbar 8
 bot use 1025 100 1024
 wait 1
-bot expect slot 0 minecraft:stone_button 1
+bot expect slot 0 minecraft:air 0
 bot inventory-close
 reject (?i)panicked|\[bot\] error:
 bot quit
