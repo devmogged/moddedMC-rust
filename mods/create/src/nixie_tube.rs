@@ -366,6 +366,11 @@ pub(crate) fn source_text(world: World<'_>, pos: Pos) -> Option<String> {
     })
 }
 
+pub(crate) fn target_width(world: World<'_>, states: &StateIds, pos: Pos) -> Option<usize> {
+    let &nixie = states.nixies.get(&read(world, pos))?;
+    Some(row(world, states, pos, nixie).len() * 2)
+}
+
 pub(crate) fn display_from_link(world: World<'_>, states: &StateIds, pos: Pos, text: &str) {
     let Some(&nixie) = states.nixies.get(&read(world, pos)) else {
         return;

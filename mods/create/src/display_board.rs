@@ -491,6 +491,12 @@ pub(crate) fn target_lines(world: World<'_>, states: &StateIds, pos: Pos) -> Opt
     let fields = fastnbt::from_bytes::<Compound>(&world.entity(pos)?).ok()?;
     flag(&fields, "Controller").then(|| int(&fields, "YSize", 1).clamp(1, MAX_DIM) * 2)
 }
+pub(crate) fn target_width(world: World<'_>, states: &StateIds, pos: Pos) -> Option<usize> {
+    let pos = controller(world, states, pos)?;
+    let fields = fastnbt::from_bytes::<Compound>(&world.entity(pos)?).ok()?;
+    flag(&fields, "Controller")
+        .then(|| max_chars(int(&fields, "XSize", 1).clamp(1, MAX_DIM)) as usize)
+}
 pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     let states = crate::states()?;
     states.display_boards.get(&ctx.state)?;

@@ -373,6 +373,9 @@ fn source_id(world: World<'_>, states: &StateIds, pos: Pos) -> Option<&'static s
     if states.nixies.contains_key(&id) {
         return Some("create:nixie_tube");
     }
+    if states.switches.contains_key(&id) {
+        return Some("create:fill_level");
+    }
     if crate::depot::is_depot(states, id)
         || matches!(states.kind(id), Some(crate::kinetics::Kind::Belt(_)))
     {
@@ -473,18 +476,49 @@ fn transported_names(
     serde_json::to_string(&names).ok()
 }
 
+fn fill_text(level: f32, columns: usize, label: &str, mode: i32, scale: (usize, usize)) -> String {
+    let level = level.clamp(0.0, 1.0);
+    let prefix = if label.is_empty() {
+        String::new()
+    } else {
+        format!("{label} ")
+    };
+    if mode == 0 {
+        return format!("{prefix}{}%", (level * 100.0) as i32);
+    }
+    let length = columns
+        .saturating_sub(prefix.encode_utf16().count())
+        .min(128)
+        * scale.0
+        / scale.1;
+    if length == 0 {
+        return String::new();
+    }
+    let filled = (level * length as f32) as usize;
+    format!(
+        "{prefix}{}{}",
+        "█".repeat(filled),
+        "▒".repeat(length - filled)
+    )
+}
+
 fn source_text(
     world: World<'_>,
     states: &StateIds,
     kinetics: &crate::kinetics::Kinetics,
     pos: Pos,
     direction: u8,
-    source: &str,
+    source: &Compound,
+    dest: Pos,
 ) -> Option<String> {
-    if source_id(world, states, pos) != Some(source) {
+    let Value::String(source_id_value) = source.get("Id")? else {
+        return None;
+    };
+    let id = source_id_value.as_str();
+    if source_id(world, states, pos) != Some(id) {
         return None;
     }
-    match source {
+    match id {
         "create:redstone_power" => {
             let desc = CONTENT.get()?.describe_state(read(world, pos))?;
             let block_power = desc
@@ -508,6 +542,27 @@ fn source_text(
         }
         "create:nixie_tube" => crate::nixie_tube::source_text(world, pos),
         "create:item_names" => transported_names(world, states, kinetics, pos, direction),
+        "create:fill_level" => {
+            let level = kinetics.threshold_switches.get(&pos)?.fill_level();
+            let (columns, scale) = if let Some(width) =
+                crate::nixie_tube::target_width(world, states, dest)
+            {
+                (width, (1, 1))
+            } else if let Some(width) = crate::display_board::target_width(world, states, dest) {
+                (width, (7, 9))
+            } else {
+                (15, (6, 9))
+            };
+            let mode = match source.get("Mode") {
+                Some(Value::Int(mode)) => *mode,
+                _ => 0,
+            };
+            let label = match source.get("Label") {
+                Some(Value::String(label)) => label.as_str(),
+                _ => "",
+            };
+            serde_json::to_string(&fill_text(level, columns, label, mode, scale)).ok()
+        }
         _ => None,
     }
 }
@@ -581,30 +636,52 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     let name = match source {
         "create:redstone_power" => "Redstone Power",
         "create:item_names" => "Combine Item Names",
+        "create:fill_level" => "Fill Level - Percent",
         _ => "Nixie Tube",
     };
     player.show_menu(&Menu {
         title: "Display Link".into(),
         body: "Select a source and target line".into(),
         buttons: (0..lines)
-            .map(|line| MenuButton {
-                label: if line == 0 {
-                    name.into()
-                } else {
-                    format!("{name} - Line {}", line + 1)
-                },
-                tooltip: format!("Write to line {}", line + 1),
-                action: format!("{PREFIX}{nonce}/{line}"),
+            .flat_map(|line| {
+                (0..if source == "create:fill_level" { 2 } else { 1 }).map(move |mode| MenuButton {
+                    label: if line == 0 {
+                        if mode == 1 {
+                            "Fill Level - Progress Bar".into()
+                        } else {
+                            name.into()
+                        }
+                    } else {
+                        format!(
+                            "{} - Line {}",
+                            if mode == 1 {
+                                "Fill Level - Progress Bar"
+                            } else {
+                                name
+                            },
+                            line + 1
+                        )
+                    },
+                    tooltip: format!("Write to line {}", line + 1),
+                    action: format!("{PREFIX}{nonce}/{line}/{mode}"),
+                })
             })
             .collect(),
     });
     Some(BlockUseResult::Success)
 }
 pub(crate) fn click(player: &Player<'_>, action: &str) {
-    let Some((nonce, line)) = action
+    let Some((nonce, line, mode)) = action
         .strip_prefix(PREFIX)
         .and_then(|s| s.split_once('/'))
-        .and_then(|(nonce, line)| Some((nonce.parse::<u64>().ok()?, line.parse::<i32>().ok()?)))
+        .and_then(|(nonce, rest)| {
+            let (line, mode) = rest.split_once('/')?;
+            Some((
+                nonce.parse::<u64>().ok()?,
+                line.parse::<i32>().ok()?,
+                mode.parse::<i32>().ok()?,
+            ))
+        })
     else {
         return;
     };
@@ -615,6 +692,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         if !sessions.get(player.name()).is_some_and(|s| {
             s.nonce == nonce
                 && (0..s.lines).contains(&line)
+                && (mode == 0 || (mode == 1 && s.source == "create:fill_level"))
                 && s.expires > moddedmc_api::tick_count()
         }) {
             return;
@@ -658,13 +736,17 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             return;
         }
         fields.insert("TargetLine".into(), Value::Int(line));
-        fields.insert(
-            "Source".into(),
-            Value::Compound(HashMap::from([(
-                "Id".into(),
-                Value::String(session.source.into()),
-            )])),
-        );
+        let mut source = HashMap::from([("Id".into(), Value::String(session.source.into()))]);
+        if session.source == "create:fill_level" {
+            source.insert("Mode".into(), Value::Int(mode));
+            if let Some(Value::Compound(previous)) = fields.get("Source")
+                && previous.get("Id") == Some(&Value::String(session.source.into()))
+                && let Some(Value::String(label)) = previous.get("Label")
+            {
+                source.insert("Label".into(), Value::String(label.clone()));
+            }
+        }
+        fields.insert("Source".into(), Value::Compound(source));
         if fastnbt::to_bytes(&fields)
             .is_ok_and(|bytes| world.compare_entity(session.pos, &before, &bytes))
         {
@@ -734,7 +816,7 @@ impl Active {
             let Some(Value::Compound(source)) = fields.get("Source") else {
                 continue;
             };
-            let Some(Value::String(id)) = source.get("Id") else {
+            let Some(Value::String(_)) = source.get("Id") else {
                 continue;
             };
             let source_pos = shift(pos, link.facing ^ 1);
@@ -743,8 +825,15 @@ impl Active {
             {
                 continue;
             }
-            let Some(text) = source_text(world, states, kinetics, source_pos, link.facing ^ 1, id)
-            else {
+            let Some(text) = source_text(
+                world,
+                states,
+                kinetics,
+                source_pos,
+                link.facing ^ 1,
+                source,
+                dest,
+            ) else {
                 let mut fields = fields;
                 fields.remove("Source");
                 if let Ok(bytes) = fastnbt::to_bytes(&fields) {
@@ -765,6 +854,15 @@ impl Active {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn fill_level_formats_release_percent_and_target_scaled_bar() {
+        assert_eq!(fill_text(0.499, 10, "", 0, (1, 1)), "49%");
+        assert_eq!(fill_text(1.1, 10, "", 0, (1, 1)), "100%");
+        assert_eq!(fill_text(0.5, 4, "", 1, (1, 1)), "██▒▒");
+        assert_eq!(fill_text(0.5, 15, "", 1, (6, 9)), "█████▒▒▒▒▒");
+        assert_eq!(fill_text(0.5, 8, "A", 1, (7, 9)), "A ██▒▒");
+        assert_eq!(fill_text(0.5, 1, "A", 1, (1, 1)), "");
+    }
     #[test]
     fn belt_name_uses_last_item_strictly_within_quarter_block() {
         use crate::belt_inventory::TransportedItemStack;
