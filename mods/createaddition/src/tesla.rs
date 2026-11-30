@@ -10,6 +10,7 @@ use moddedmc_api::{
         State, World,
     },
     entities::{self, ENTITY_LIVING, ENTITY_PLAYER, Entities, EntitiesExtension},
+    equipment::{self, Equipment},
 };
 use std::{
     collections::HashMap,
@@ -31,6 +32,7 @@ const RECEIVE: i32 = 10_000;
 const DISCHARGE: i32 = 1_000;
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static ENTITIES: OnceLock<Entities> = OnceLock::new();
+static EQUIPMENT: OnceLock<Equipment> = OnceLock::new();
 static STATES: OnceLock<HashMap<u32, Spec>> = OnceLock::new();
 static WORLDS: Mutex<Option<HashMap<usize, HashMap<Pos, Live>>>> = Mutex::new(None);
 type Tag = HashMap<String, Value>;
@@ -94,9 +96,11 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let entities = entities::require()?;
     entities.require_extension(EntitiesExtension::Movement)?;
     entities.require_extension(EntitiesExtension::Damage)?;
-    entities.require_extension(EntitiesExtension::PlayerInventory)?;
+    let equipment = equipment::require()?;
+    equipment.require_living_armor()?;
     let _ = CONTENT.set(api);
     let _ = ENTITIES.set(entities);
+    let _ = EQUIPMENT.set(equipment);
     Ok(())
 }
 pub fn register(
@@ -229,7 +233,9 @@ struct Live {
     clock: DischargeClock,
 }
 fn discharge(world: World<'_>, p: Pos, face: u8) {
-    let Some(api) = ENTITIES.get() else { return };
+    let (Some(api), Some(equipment)) = (ENTITIES.get(), EQUIPMENT.get()) else {
+        return;
+    };
     let [x, y, z] = OFFSETS[(face ^ 1) as usize];
     let origin = [f64::from(p.x + x), f64::from(p.y + y), f64::from(p.z + z)];
     let min = origin.map(|n| n - 3.0);
@@ -241,26 +247,29 @@ fn discharge(world: World<'_>, p: Pos, face: u8) {
             if v.kind & ENTITY_LIVING == 0 && !player {
                 return;
             }
-            // Player armour is available through the SDK. Mob armour and the
-            // released custom shocking effect are not exposed by this host.
-            if player
-                && (36..40).all(|slot| {
-                    e.player_inventory_item(slot).is_some_and(|item| {
-                        matches!(
-                            item.as_str(),
-                            "minecraft:chainmail_boots"
-                                | "minecraft:chainmail_leggings"
-                                | "minecraft:chainmail_chestplate"
-                                | "minecraft:chainmail_helmet"
-                        )
-                    })
-                })
-            {
+            // The release checks every living entity's four armor slots.
+            let Some(armor) = equipment.living_armor(e) else {
+                return;
+            };
+            if chainmail_protected(armor.each_ref().map(String::as_str)) {
                 return;
             }
+            // The released custom shocking effect still needs its host hook.
             e.hurt("createaddition:tesla_coil", if player { 2.0 } else { 3.0 });
         });
     }
+}
+
+fn chainmail_protected(armor: [&str; 4]) -> bool {
+    armor.into_iter().all(|item| {
+        matches!(
+            item,
+            "minecraft:chainmail_boots"
+                | "minecraft:chainmail_leggings"
+                | "minecraft:chainmail_chestplate"
+                | "minecraft:chainmail_helmet"
+        )
+    })
 }
 pub fn tick(world: World<'_>, events: &[ContentEvent]) {
     // Store only transient source clocks. Actual energy remains authoritative
@@ -337,6 +346,20 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn immunity_requires_all_four_chainmail_pieces() {
+        let mut armor = [
+            "minecraft:chainmail_helmet",
+            "minecraft:chainmail_chestplate",
+            "minecraft:chainmail_leggings",
+            "minecraft:chainmail_boots",
+        ];
+        assert!(chainmail_protected(armor));
+        armor[2] = "minecraft:iron_leggings";
+        assert!(!chainmail_protected(armor));
+        armor[2] = "minecraft:air";
+        assert!(!chainmail_protected(armor));
+    }
     #[test]
     fn discharge_consumes_only_on_twentieth_ready_tick() {
         let mut c = DischargeClock::default();

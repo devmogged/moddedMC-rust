@@ -1,0 +1,46 @@
+# The released coil consumes one 1000 FE pulse and exempts full chainmail on any living entity.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty normal
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1025.5 101 1025.5
+await-cmd 30 Test passed && execute if loaded 1021 99 1021 if loaded 1033 108 1033
+cmd fill 1021 100 1021 1033 108 1033 minecraft:air
+cmd fill 1021 100 1021 1033 100 1033 minecraft:stone
+cmd fill 1021 106 1021 1033 106 1033 minecraft:stone
+cmd setblock 1027 101 1027 createaddition:tesla_coil[facing=north,powered=false]
+cmd summon minecraft:zombie 1026.5 101 1029.5 {NoAI:1b,PersistenceRequired:1b,Tags:["tesla_protected"]}
+cmd summon minecraft:zombie 1029.5 101 1029.5 {NoAI:1b,PersistenceRequired:1b,Tags:["tesla_exposed"]}
+cmd item replace entity @e[tag=tesla_protected,limit=1] armor.head with minecraft:chainmail_helmet
+cmd item replace entity @e[tag=tesla_protected,limit=1] armor.chest with minecraft:chainmail_chestplate
+cmd item replace entity @e[tag=tesla_protected,limit=1] armor.legs with minecraft:chainmail_leggings
+cmd item replace entity @e[tag=tesla_protected,limit=1] armor.feet with minecraft:chainmail_boots
+cmd item replace entity @e[tag=tesla_exposed,limit=1] armor.head with minecraft:air
+cmd item replace entity @e[tag=tesla_exposed,limit=1] armor.chest with minecraft:air
+cmd item replace entity @e[tag=tesla_exposed,limit=1] armor.legs with minecraft:air
+cmd item replace entity @e[tag=tesla_exposed,limit=1] armor.feet with minecraft:air
+cmd data merge block 1027 101 1027 {energy:1000}
+await-cmd 5 has the following block data: 1000$ && data get block 1027 101 1027 energy
+cmd setblock 1027 101 1026 minecraft:redstone_block
+await-cmd 5 has the following block data: 0$ && data get block 1027 101 1027 energy
+await-cmd 5 following entity data: 20(?:\.0)?f$ && data get entity @e[tag=tesla_protected,limit=1] Health
+await-cmd 5 following entity data: 1[789](?:\.[0-9]+)?f$ && data get entity @e[tag=tesla_exposed,limit=1] Health
+cmd setblock 1027 101 1026 minecraft:air
+cmd data merge block 1027 101 1027 {energy:1000}
+await-cmd 5 has the following block data: 1000$ && data get block 1027 101 1027 energy
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1025.5
+await-cmd 10 has the following block data: 1000$ && data get block 1027 101 1027 energy
+await-cmd 5 following entity data: 20(?:\.0)?f$ && data get entity @e[tag=tesla_protected,limit=1] Health
+cmd setblock 1027 101 1026 minecraft:redstone_block
+await-cmd 5 has the following block data: 0$ && data get block 1027 101 1027 energy
+await-cmd 5 following entity data: 20(?:\.0)?f$ && data get entity @e[tag=tesla_protected,limit=1] Health
+await-cmd 5 following entity data: 1[456](?:\.[0-9]+)?f$ && data get entity @e[tag=tesla_exposed,limit=1] Health
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop
