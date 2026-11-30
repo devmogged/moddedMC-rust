@@ -159,15 +159,7 @@ impl PumpState {
     /// Create IWrenchable rotates clockwise about the clicked face's axis.
     /// Both faces of an axis use the same rotation; connection flags stay put.
     pub fn wrenched(self, face: u8) -> Option<Self> {
-        if face >= 6 {
-            return None;
-        }
-        const CLOCKWISE: [[u8; 6]; 3] =
-            [[3, 2, 0, 1, 4, 5], [0, 1, 5, 4, 2, 3], [4, 5, 2, 3, 1, 0]];
-        Self::new(
-            CLOCKWISE[usize::from(crate::machines::face_axis(face))][usize::from(self.facing)],
-            self.connections,
-        )
+        Self::new(wrench_facing(self.facing, face)?, self.connections)
     }
 
     /// Exact state selector and corresponding flattened resource, in the same
@@ -211,6 +203,21 @@ impl PumpState {
     pub fn shape(self) -> Vec<moddedmc_api::content::ShapeBox> {
         crate::thermal::pipe_shape(self.shape_mask())
     }
+}
+
+pub fn wrench_facing(facing: u8, clicked: u8) -> Option<u8> {
+    const CLOCKWISE: [[u8; 6]; 3] = [[3, 2, 0, 1, 4, 5], [0, 1, 5, 4, 2, 3], [4, 5, 2, 3, 1, 0]];
+    if clicked >= 6 || facing >= 6 {
+        return None;
+    }
+    Some(CLOCKWISE[usize::from(crate::machines::face_axis(clicked))][usize::from(facing)])
+}
+
+pub fn wrench_axis(axis: u8, clicked: u8) -> Option<u8> {
+    let positive = *[5, 1, 3].get(usize::from(axis))?;
+    Some(crate::machines::face_axis(wrench_facing(
+        positive, clicked,
+    )?))
 }
 #[cfg(test)]
 mod tests {
