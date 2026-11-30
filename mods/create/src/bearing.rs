@@ -115,6 +115,10 @@ pub struct BearingData {
 }
 
 impl BearingData {
+    pub(crate) fn mounted_blocks(&mut self) -> Option<&mut crate::contraption::Blocks> {
+        self.running.then_some(())?;
+        Some(&mut self.contraption.as_mut()?.blocks)
+    }
     pub(crate) fn valid_external_body(&self) -> bool {
         self.running
             && self.angle.is_finite()

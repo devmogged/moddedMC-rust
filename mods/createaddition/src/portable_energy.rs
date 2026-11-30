@@ -1,0 +1,114 @@
+//! Six-facing portable interface. Create owns the moving energy stores.
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    content::{self, Block, Content, Placement, ShapeBox, State, World},
+    services::create_mounted_energy::{self, MountedEnergy},
+};
+use std::{collections::HashMap, sync::OnceLock};
+
+const ID: &str = "createaddition:portable_energy_interface";
+const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
+static CONTENT: OnceLock<Content> = OnceLock::new();
+static MOUNTED: OnceLock<MountedEnergy> = OnceLock::new();
+static STATES: OnceLock<HashMap<u32, u8>> = OnceLock::new();
+
+fn selector(face: u8) -> String {
+    format!("{ID}[facing={}]", FACES[face as usize])
+}
+fn states() -> &'static HashMap<u32, u8> {
+    STATES.get_or_init(|| {
+        (0..6)
+            .filter_map(|face| Some((CONTENT.get()?.state(&selector(face))?, face)))
+            .collect()
+    })
+}
+pub(crate) fn handles(state: u32) -> bool {
+    states().contains_key(&state)
+}
+pub(crate) fn is_interface(world: World<'_>, pos: Pos) -> bool {
+    let mut state = [content::UNLOADED_STATE];
+    world.read(&[pos], &mut state) && handles(state[0])
+}
+pub(crate) fn transfer(
+    world: World<'_>,
+    pos: Pos,
+    amount: i32,
+    receive: bool,
+    simulate: bool,
+) -> i32 {
+    MOUNTED
+        .get()
+        .map_or(0, |m| m.transfer(world, pos, amount, receive, simulate))
+}
+pub(crate) fn place(args: Placement<'_>, look: u8) -> Option<u32> {
+    CONTENT
+        .get()?
+        .state(&selector(if args.sneak { look } else { look ^ 1 }))
+}
+pub(crate) fn require(api: Content) -> Result<(), InterfaceUnavailable> {
+    let _ = CONTENT.set(api);
+    let _ = MOUNTED.set(create_mounted_energy::require()?);
+    Ok(())
+}
+fn shape(face: u8) -> ShapeBox {
+    let axis = match face {
+        0 | 1 => 1,
+        2 | 3 => 2,
+        _ => 0,
+    };
+    let mut min = [0; 3];
+    let mut max = [16; 3];
+    if face % 2 == 1 {
+        max[axis] = 14;
+    } else {
+        min[axis] = 2;
+    }
+    ShapeBox { min, max }
+}
+pub(crate) fn register(
+    reg: &mut Registry<'_>,
+    place: content::Place,
+) -> Result<(), RegistrationError> {
+    let api = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
+    let faces = [2u8, 0, 1, 3, 4, 5];
+    let props: Vec<_> = faces
+        .iter()
+        .map(|&f| format!("facing={}", FACES[f as usize]))
+        .collect();
+    let shapes: Vec<_> = faces.iter().map(|&f| [shape(f)]).collect();
+    let rotations = [(90, 0), (180, 0), (0, 0), (90, 180), (90, 270), (90, 90)];
+    let states: Vec<_> = props
+        .iter()
+        .zip(&shapes)
+        .zip(rotations)
+        .map(|((p, s), (x, y))| State {
+            properties: p,
+            physical: "minecraft:iron_block",
+            model: "createaddition:block/portable_energy_interface/block",
+            rotating_model: "",
+            x,
+            y,
+            orientation: [0., 0., 0., 1.],
+            shape: s,
+        })
+        .collect();
+    api.add_block(
+        reg,
+        &Block {
+            id: ID,
+            display_name: "Portable Energy Interface",
+            entity: ID,
+            item_model: "createaddition:item/portable_energy_interface",
+            states: &states,
+        },
+        Some(place),
+    )?;
+    if !MOUNTED
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .declare_interface(ID)
+    {
+        return Err(RegistrationError::InvalidDefinition);
+    }
+    Ok(())
+}

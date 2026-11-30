@@ -241,3 +241,15 @@ random 100–299 powered-tick intervals. The full-package bot scenario
 powered-state decay. Log `run/additions-tesla-audio-v1/scenario.log`, engine
 `c5a70018b917`, port 25610, seed 20261126. State count remains 358/400.
 Client playback, continuous client ambience, Shocking and charging remain open.
+
+Portable energy checkpoint (364/400 states): registered six released facings,
+crafting and loot. The full Create and Additions scenario docks a servo-mounted
+interface to its opposed stationary interface, charges a captured accumulator
+from 1,900,000 to 2,000,000 FE, restarts, disassembles and verifies the original
+capacity and both interface positions. Rebased code bd64c75a passed the root
+gate and fresh development packaging. Shared engine ef77c87bc847, port 25610,
+seed 20261126; log `run/additions-portable-energy-v3/scenario.log`.
+Create SHA-256 `c30f6d44795eb56a036509f66a74b704e0ac212a5ceba0ace20e117d472c5463`;
+Additions SHA-256 `b788a89e578d930b11f78b4ff40517fdd57419e7782357dd25dbec7fc79c91b9`.
+Other contraption types, outgoing live transfer, real-client extension and
+crash atomicity remain unverified.

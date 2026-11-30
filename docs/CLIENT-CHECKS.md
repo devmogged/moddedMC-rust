@@ -549,6 +549,12 @@ mixing and boiler heat across restart and removal. The pipe scenario verified
 bidirectional transfer, 1000 mB capacity, restart and pumped lava burning.
 Check pipe fittings, fluid rendering and visual heat feedback on a real client.
 
+Portable energy interface: place opposed interfaces on a powered servo body
+and a stationary energy network, one block apart. Compare extension, docking,
+rotation stall, redstone disconnect and retraction to the release. Check both
+directions of FE transfer, then restart and disassemble without changing total
+stored energy. Rendering and other contraption types remain pending.
+
 ## Create Enchantment Industry 2.5.4 (issue #69; pending)
 
 - With the exact release assets loaded, place a mechanical grindstone on each axis. Apply a second grindstone to an empty Create Item Drain from each horizontal direction. Expect the released drain model facing opposite the player, one grindstone consumed in survival, and the shaft connection only on its facing side. Power it, restart, and check the model and orientation again. Break the drain with a pickaxe and check that it drops the grindstone and Item Drain. The bot verifies conversion, consumption and kinetic persistence; rendering, loot and processing interactions need further checks.
