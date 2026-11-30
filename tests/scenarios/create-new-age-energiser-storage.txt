@@ -31,6 +31,9 @@ wait 2
 cmd data get block 2480 101 2480 Energy
 wait 0.5
 expect block data: 10000L$
+cmd new_age_state 2480 101 2480
+wait 0.5
+expect new_age_kinetics 2480 101 2480 rpm=-?32(?:\.0)? .*overstressed=false
 cmd save-all flush
 stop
 start
@@ -39,5 +42,8 @@ wait 3
 cmd data get block 2480 101 2480 Energy
 wait 0.5
 expect block data: 10000L$
+cmd new_age_state 2480 101 2480
+wait 0.5
+expect new_age_kinetics 2480 101 2480 rpm=-?32(?:\.0)? .*overstressed=false
 reject (?i)panicked|trapped|ERROR
 stop
