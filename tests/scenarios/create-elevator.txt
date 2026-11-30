@@ -41,10 +41,9 @@ botstart tester
 wait 3
 expect \[bot\] joined as tester
 bot expect block 2393 100 2390 minecraft:redstone_lamp[lit=false]
+await 6 ^\[bot\] expect block ok 2393 100 2390
 bot expect block 2393 104 2390 minecraft:redstone_lamp[lit=true]
-wait 0.5
-expect ^\[bot\] expect block ok 2393 100 2390
-expect ^\[bot\] expect block ok 2393 104 2390
+await 6 ^\[bot\] expect block ok 2393 104 2390
 bot expect entity minecraft:block_display near 2390.5 108.5 2389.5 within 0.05 count 2
 wait 0.3
 expect ^\[bot\] expect entity ok

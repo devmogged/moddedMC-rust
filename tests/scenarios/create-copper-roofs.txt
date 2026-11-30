@@ -82,8 +82,8 @@ cmd fill 1048 109 1040 1050 111 1042 minecraft:copper_block
 cmd setblock 1049 110 1041 create:exposed_copper_shingles
 cmd setblock 1040 110 1041 create:copper_tiles
 cmd setblock 1040 110 1042 create:waxed_copper_tiles
-cmd gamerule minecraft:random_tick_speed 16384
-wait 7
+cmd gamerule minecraft:random_tick_speed 4096
+await-cmd 35 ^Test passed$ && execute unless block 1040 110 1041 create:copper_tiles unless block 1040 110 1041 minecraft:air if block 1040 110 1042 create:waxed_copper_tiles if block 1049 110 1041 create:exposed_copper_shingles
 cmd gamerule minecraft:random_tick_speed 0
 cmd execute unless block 1040 110 1041 create:copper_tiles unless block 1040 110 1041 minecraft:air if block 1040 110 1042 create:waxed_copper_tiles if block 1049 110 1041 create:exposed_copper_shingles
 await 5 Test passed

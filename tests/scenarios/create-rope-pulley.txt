@@ -23,21 +23,18 @@ wait 0.25
 bot expect entity minecraft:block_display near 2390.5 105.5 2390.5 within 0.05 count 2
 wait 0.85
 expect ^\[bot\] expect entity ok
+await-cmd 12 ^Test passed$ && execute if block 2390 99 2390 create:pulley_magnet[waterlogged=false] if block 2391 98 2390 minecraft:cobblestone
 bot expect block 2391 98 2390 minecraft:cobblestone
+await 6 ^\[bot\] expect block ok 2391 98 2390
 bot expect block 2391 97 2390 minecraft:obsidian
-bot expect block 2390 99 2390 minecraft:note_block
-wait 0.5
-expect ^\[bot\] expect block ok 2391 98 2390
-expect ^\[bot\] expect block ok 2391 97 2390
-expect ^\[bot\] expect block ok 2390 99 2390
+await 6 ^\[bot\] expect block ok 2391 97 2390
 cmd kinetics 2389 105 2390 -128
-wait 1.7
+await-cmd 12 ^Test passed$ && execute if block 2391 104 2390 minecraft:cobblestone
 bot expect block 2391 104 2390 minecraft:cobblestone
+await 6 ^\[bot\] expect block ok 2391 104 2390
 bot expect block 2391 98 2390 minecraft:air
+await 6 ^\[bot\] expect block ok 2391 98 2390
 bot expect block 2390 103 2390 minecraft:air
-wait 0.5
-expect ^\[bot\] expect block ok 2391 104 2390
-expect ^\[bot\] expect block ok 2391 98 2390
-expect ^\[bot\] expect block ok 2390 103 2390
+await 6 ^\[bot\] expect block ok 2390 103 2390
 reject (?i)panicked|trapped|\[bot\] error
 stop
