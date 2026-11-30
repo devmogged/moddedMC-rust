@@ -925,7 +925,7 @@ fn show(
             action: "moddedmc:pack_screen".into(),
             tooltip: serde_json::json!({
                 "id": "saintsdragons:ivy_dialogue", "state": state, "actions": allowed,
-                "free_text_actions": free_text_actions,
+                "free_text_actions": free_text_actions, "close_action": format!("{ACTION}{nonce}/close"),
             })
             .to_string(),
         });
@@ -1036,6 +1036,23 @@ pub fn click(player: &Player<'_>, action: &str) -> bool {
     let (Some(nonce), Some(index)) = (parts.next(), parts.next()) else {
         return true;
     };
+    if index == "close" && parts.next().is_none() {
+        if let Ok(nonce) = nonce.parse::<u64>() {
+            player.with_entity_context(|_, viewer| {
+                let Some(owner) = MOBS.get().and_then(|mobs| mobs.uuid(viewer)) else {
+                    return;
+                };
+                let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
+                if sessions
+                    .get(&owner)
+                    .is_some_and(|session| session.nonce == nonce)
+                {
+                    sessions.remove(&owner);
+                }
+            });
+        }
+        return true;
+    }
     let typed = match parts.next() {
         None => None,
         Some(suffix) => match suffix.strip_prefix("name/") {
@@ -2766,7 +2783,7 @@ fn reactive_hurt(world: World<'_>, ivy: Entity<'_>, amount: f32) -> bool {
             ))
         };
         if recovering {
-            return false;
+            return blocked;
         }
         if !blocked && (amount <= 0.0 || !ready) {
             return false;

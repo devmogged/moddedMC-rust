@@ -7,8 +7,8 @@ use std::{
 
 use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
-use tokio::sync::{Mutex, mpsc};
+use tauri::{AppHandle, Emitter, Manager, State};
+use tokio::sync::{Mutex, mpsc, oneshot};
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::{agent::endpoint, devices::Tunnels, store::Store};
@@ -16,7 +16,13 @@ use crate::{agent::endpoint, devices::Tunnels, store::Store};
 #[derive(Default)]
 pub struct Consoles {
     next: AtomicU32,
-    open: Mutex<HashMap<u32, mpsc::UnboundedSender<String>>>,
+    open: Mutex<HashMap<u32, Stream>>,
+}
+
+struct Stream {
+    commands: mpsc::UnboundedSender<String>,
+    /// Lines flow only after the frontend's listener knows this id (`console_start`).
+    start: Option<oneshot::Sender<()>>,
 }
 
 #[derive(Serialize, Clone)]
@@ -45,9 +51,21 @@ pub async fn console_open(
         .map_err(|_| format!("Can't open the console on {name}."))?;
     let id = consoles.next.fetch_add(1, Ordering::Relaxed);
     let (tx, mut rx) = mpsc::unbounded_channel::<String>();
-    consoles.open.lock().await.insert(id, tx);
+    let (start, started) = oneshot::channel();
+    consoles.open.lock().await.insert(
+        id,
+        Stream {
+            commands: tx,
+            start: Some(start),
+        },
+    );
     let (mut sink, mut stream) = socket.split();
     tauri::async_runtime::spawn(async move {
+        // Until then the agent's replay waits in the socket instead of being emitted unseen.
+        if started.await.is_err() {
+            let _ = sink.close().await;
+            return;
+        }
         loop {
             tokio::select! {
                 message = stream.next() => match message {
@@ -71,9 +89,19 @@ pub async fn console_open(
                 },
             }
         }
+        app.state::<Consoles>().open.lock().await.remove(&id);
         let _ = app.emit("console", ConsoleEvent { id, line: None });
     });
     Ok(id)
+}
+
+#[tauri::command]
+pub async fn console_start(consoles: State<'_, Consoles>, id: u32) -> Result<(), String> {
+    let mut open = consoles.open.lock().await;
+    let start = open.get_mut(&id).and_then(|stream| stream.start.take());
+    start
+        .and_then(|start| start.send(()).ok())
+        .ok_or_else(|| "The console closed.".to_string())
 }
 
 #[tauri::command]
@@ -83,8 +111,11 @@ pub async fn console_send(
     line: String,
 ) -> Result<(), String> {
     let open = consoles.open.lock().await;
-    let tx = open.get(&id).ok_or("The console closed.")?;
-    tx.send(line).map_err(|_| "The console closed.".to_string())
+    let stream = open.get(&id).ok_or("The console closed.")?;
+    stream
+        .commands
+        .send(line)
+        .map_err(|_| "The console closed.".to_string())
 }
 
 #[tauri::command]

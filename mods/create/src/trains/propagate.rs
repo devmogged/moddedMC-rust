@@ -4,7 +4,7 @@
 use super::graph::{DiscoveredLocation, TrackGraph, TrackNodeLocation, is_valid_graph_node};
 use std::collections::{HashSet, VecDeque};
 
-const FRONTIER_LIMIT: usize = 1_000;
+pub(super) const FRONTIER_LIMIT: usize = 1_000;
 
 /// Same location key semantics as TrackNodeLocation/DiscoveredLocation.equals.
 pub(super) trait TrackWorld {

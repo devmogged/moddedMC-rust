@@ -90,7 +90,7 @@ fn dispatch_brewed_potion(player: &Player, stack: &ItemStack) {
     let callbacks = crate::lock(&BREWED_POTION_CALLBACKS).clone();
     let Some(saved) = stack
         .to_nbt()
-        .map(|nbt| pumpkin_nbt::Nbt::from(nbt).write())
+        .map(|nbt| pumpkin_nbt::Nbt::from(nbt).write_canonical())
     else {
         return;
     };
@@ -110,10 +110,13 @@ fn dispatch_brewed_potion(player: &Player, stack: &ItemStack) {
     }
 }
 
-pub static PLAYER_STACK_DATA: abi::PlayerStackDataV1 = abi::PlayerStackDataV1 {
-    size: size_of::<abi::PlayerStackDataV1>(),
-    compare: compare_player_stack_data,
-    compare_lodestone: compare_player_lodestone,
+pub static PLAYER_STACK_DATA: abi::PlayerStackDataV2 = abi::PlayerStackDataV2 {
+    base: abi::PlayerStackDataV1 {
+        size: size_of::<abi::PlayerStackDataV2>(),
+        compare: compare_player_stack_data,
+        compare_lodestone: compare_player_lodestone,
+    },
+    compare_lodestone_debit: compare_player_lodestone_debit,
 };
 
 unsafe extern "C" fn compare_player_stack_data(
@@ -124,7 +127,7 @@ unsafe extern "C" fn compare_player_stack_data(
     replace: bool,
 ) -> bool {
     // SAFETY: forwarding the borrowed ABI arguments.
-    unsafe { compare_player_stack_inner(player, item, expected, replacement, replace, None) }
+    unsafe { compare_player_stack_inner(player, item, expected, replacement, replace, None, 0) }
 }
 
 unsafe extern "C" fn compare_player_lodestone(
@@ -135,6 +138,21 @@ unsafe extern "C" fn compare_player_lodestone(
     dimension: Str,
     pos: abi::Pos,
 ) -> bool {
+    // SAFETY: forwarding the borrowed ABI arguments.
+    unsafe {
+        compare_player_lodestone_debit(player, item, expected, replacement, dimension, pos, 0)
+    }
+}
+
+unsafe extern "C" fn compare_player_lodestone_debit(
+    player: abi::PlayerRef,
+    item: Str,
+    expected: Str,
+    replacement: Str,
+    dimension: Str,
+    pos: abi::Pos,
+    levels: u8,
+) -> bool {
     if dimension.len > 256 {
         return false;
     }
@@ -143,7 +161,26 @@ unsafe extern "C" fn compare_player_lodestone(
         return false;
     };
     // SAFETY: forwarding the borrowed ABI arguments.
-    unsafe { compare_player_stack_inner(player, item, expected, replacement, true, Some(tracker)) }
+    unsafe {
+        compare_player_stack_inner(
+            player,
+            item,
+            expected,
+            replacement,
+            true,
+            Some(tracker),
+            levels,
+        )
+    }
+}
+
+/// A poisoned lock still yields its guard; only contention fails.
+fn try_guard<G>(result: Result<G, std::sync::TryLockError<G>>) -> Option<G> {
+    match result {
+        Ok(guard) => Some(guard),
+        Err(std::sync::TryLockError::Poisoned(error)) => Some(error.into_inner()),
+        Err(std::sync::TryLockError::WouldBlock) => None,
+    }
 }
 
 fn lodestone_tracker(dimension: &str, pos: abi::Pos) -> Option<LodestoneTrackerImpl> {
@@ -184,6 +221,7 @@ unsafe fn compare_player_stack_inner(
     replacement: Str,
     replace: bool,
     tracker: Option<LodestoneTrackerImpl>,
+    levels: u8,
 ) -> bool {
     if expected.len == 0
         || expected.len > abi::MAX_STACK_DATA
@@ -214,61 +252,82 @@ unsafe fn compare_player_stack_inner(
                             .all(|(a, b)| a.cast_unsigned() == *b)
                 })
     };
-    let inventory = player.inventory();
-    // Same lock order as PlayerInventory::swap_item.
-    let mut equipment = crate::lock(&inventory.entity_equipment);
-    let mut main = crate::write(&inventory.main_inventory);
-    let offslot = inventory.equipment_slots.get(&40);
-    let mut offhand = offslot.map(|slot| equipment.get(slot));
-    let mut indices = main
-        .iter()
-        .enumerate()
-        .filter_map(|(i, s)| matches(s).then_some(i));
-    let first = indices.next();
-    if indices.next().is_some() {
-        return false;
-    }
-    let off_matches = offhand.as_ref().is_some_and(matches);
-    let slot = match (first, off_matches) {
-        (Some(i), false) => i,
-        (None, true) => 40,
-        _ => return false,
-    };
-    if !replace {
-        return true;
-    }
-    let stack = if slot == 40 {
-        let Some(stack) = offhand.as_mut() else {
-            return false;
-        };
-        stack
+    let cost = if replace && !player.is_creative() {
+        i32::from(levels)
     } else {
-        &mut main[slot]
+        0
     };
-    // SAFETY: exclusive stack borrow and replacement data are live.
-    if !unsafe {
-        set_stack_data(
-            ptr::from_mut(stack).cast(),
-            replacement.ptr,
-            replacement.len,
-        )
-    } {
-        return false;
-    }
-    if let Some(tracker) = tracker {
-        update_lodestone_tracker(stack, tracker);
-    }
-    let updated = stack.clone();
-    if slot == 40 {
-        let Some(offslot) = offslot else {
-            return false;
+    // Some(None): matched without replacing. Some(Some(..)): replaced this slot.
+    let commit = |wait: bool| -> Option<Option<(usize, ItemStack)>> {
+        let inventory = player.inventory();
+        // Same lock order as PlayerInventory::swap_item. While paying, never wait: an
+        // enchanting or anvil menu may hold these while it takes levels.
+        let mut equipment = if wait {
+            crate::lock(&inventory.entity_equipment)
+        } else {
+            try_guard(inventory.entity_equipment.try_lock())?
         };
-        equipment.put(offslot, updated.clone());
+        let mut main = if wait {
+            crate::write(&inventory.main_inventory)
+        } else {
+            try_guard(inventory.main_inventory.try_write())?
+        };
+        let offslot = inventory.equipment_slots.get(&40);
+        let mut offhand = offslot.map(|slot| equipment.get(slot));
+        let mut indices = main
+            .iter()
+            .enumerate()
+            .filter_map(|(i, s)| matches(s).then_some(i));
+        let first = indices.next();
+        if indices.next().is_some() {
+            return None;
+        }
+        let off_matches = offhand.as_ref().is_some_and(matches);
+        let slot = match (first, off_matches) {
+            (Some(i), false) => i,
+            (None, true) => 40,
+            _ => return None,
+        };
+        if !replace {
+            return Some(None);
+        }
+        let stack = if slot == 40 {
+            offhand.as_mut()?
+        } else {
+            &mut main[slot]
+        };
+        // SAFETY: exclusive stack borrow and replacement data are live.
+        if !unsafe {
+            set_stack_data(
+                ptr::from_mut(stack).cast(),
+                replacement.ptr,
+                replacement.len,
+            )
+        } {
+            return None;
+        }
+        if let Some(tracker) = tracker {
+            update_lodestone_tracker(stack, tracker);
+        }
+        let updated = stack.clone();
+        if slot == 40 {
+            equipment.put(offslot?, updated.clone());
+        }
+        Some(Some((slot, updated)))
+    };
+    let committed = if cost == 0 {
+        commit(true)
+    } else {
+        player.try_with_experience_debit(cost, || commit(false))
+    };
+    match committed {
+        None => false,
+        Some(None) => true,
+        Some(Some((slot, updated))) => {
+            player.sync_hand_slot(slot, updated);
+            true
+        }
     }
-    drop(main);
-    drop(equipment);
-    player.sync_hand_slot(slot, updated);
-    true
 }
 
 unsafe extern "C" fn add_exhaustion(raw: abi::EntityRef, amount: f32) {
@@ -694,7 +753,7 @@ unsafe extern "C" fn stack_read(raw: abi::StackRef, out: abi::Sink) -> bool {
     let Some(saved) = unsafe { stack(raw) }.and_then(|stack| stack.to_nbt()) else {
         return false;
     };
-    let bytes = pumpkin_nbt::Nbt::from(saved).write();
+    let bytes = pumpkin_nbt::Nbt::from(saved).write_canonical();
     // SAFETY: the bytes are live until the synchronous sink returns.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true

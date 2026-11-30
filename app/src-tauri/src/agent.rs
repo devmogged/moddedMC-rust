@@ -8,6 +8,8 @@ use tauri::State;
 
 use crate::{devices::Tunnels, store::Store};
 
+pub const BACKUP_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+
 static HTTP: LazyLock<reqwest::Client> = LazyLock::new(|| {
     reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(3))
@@ -18,6 +20,24 @@ static HTTP: LazyLock<reqwest::Client> = LazyLock::new(|| {
 
 pub fn http() -> &'static reqwest::Client {
     &HTTP
+}
+
+/// A response body read until it passes `max` bytes: `None` when it is too large.
+pub async fn body_within(
+    mut response: reqwest::Response,
+    max: usize,
+) -> reqwest::Result<Option<Vec<u8>>> {
+    if response.content_length().is_some_and(|n| n > max as u64) {
+        return Ok(None);
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        if body.len() + chunk.len() > max {
+            return Ok(None);
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(Some(body))
 }
 
 /// The agent's `host:port` for a device, and the device's display name for errors.
@@ -52,6 +72,9 @@ pub async fn agent(
             let request = HTTP.post(&url).json(&body.unwrap_or(Value::Null));
             if path.starts_with("/v1/servers/") && path.ends_with("/playit") {
                 request.timeout(Duration::from_secs(120))
+            } else if path.starts_with("/v1/servers/") && path.contains("/backups") {
+                // Backing up or restoring a large world copies every file.
+                request.timeout(BACKUP_TIMEOUT)
             } else {
                 request
             }
@@ -64,6 +87,9 @@ pub async fn agent(
                 .is_some_and(|name| !name.contains('/'))
             {
                 request.timeout(Duration::from_secs(300))
+            } else if path.contains("/mods/") {
+                // The agent backs the server up before removing a mod.
+                request.timeout(BACKUP_TIMEOUT)
             } else {
                 request
             }

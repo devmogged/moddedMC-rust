@@ -1,0 +1,42 @@
+# -Seed 20261126
+# Glue ordinary vanilla cubes to a bearing, then restore their states after rotation and restart.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 10 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2791.5 281 2792.5 180 0
+await-cmd 20 ^Test passed$ && execute if loaded 2787 279 2786 if loaded 2795 286 2795
+cmd fill 2787 280 2786 2795 286 2795 minecraft:air
+cmd fill 2787 280 2786 2795 280 2795 minecraft:stone
+cmd setblock 2790 279 2790 create:creative_motor[facing=up]
+await-cmd 6 Speed=16 && kinetics 2790 279 2790
+cmd kinetics 2790 279 2790 0
+cmd setblock 2790 280 2790 create:mechanical_bearing[facing=up]
+cmd setblock 2790 281 2790 minecraft:dirt
+cmd setblock 2791 281 2790 minecraft:blue_concrete
+cmd setblock 2792 281 2790 minecraft:quartz_pillar[axis=x]
+cmd setblock 2793 281 2790 minecraft:furnace
+cmd item replace entity tester weapon.mainhand with create:super_glue
+await 6 Replaced a slot on tester with \[Super Glue\]
+bot use 2790 281 2790 south
+wait 0.4
+bot use 2792 281 2790 south
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2791.5,y=281,z=2790.5,distance=..0.25]
+cmd kinetics 2790 279 2790 1
+await-cmd 8 ^Test passed$ && execute if block 2790 281 2790 minecraft:air if block 2791 281 2790 minecraft:air if block 2792 281 2790 minecraft:air if block 2793 281 2790 minecraft:furnace
+await-cmd 6 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:block_display,x=2790.5,y=281.5,z=2790.5,distance=..3]
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 6 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:block_display,x=2790.5,y=281.5,z=2790.5,distance=..3]
+cmd kinetics 2790 279 2790 15
+await-cmd 8 block data: [5-8][0-9](?:\.[0-9]+)?f$ && data get block 2790 280 2790 Bearing.Angle
+cmd kinetics 2790 279 2790 0
+await-cmd 8 ^Test passed$ && execute if block 2790 281 2790 minecraft:dirt if block 2790 281 2789 minecraft:blue_concrete if block 2790 281 2788 minecraft:quartz_pillar[axis=z] if block 2793 281 2790 minecraft:furnace
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

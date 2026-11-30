@@ -267,7 +267,13 @@ impl Charged {
             })
             .unwrap_or(true);
         if matches!(self.kind, Kind::Ignivorus) {
+            if self.scale >= 8.0 || self.scale <= 4.01 {
+                crate::vfx::ignivorus_impact(world, point, self.scale, direct.id());
+            }
             abilities::terrain::ignivorus_destroy(world, point, self.scale);
+            if self.scale > 4.01 && self.scale < 8.0 {
+                crate::vfx::ignivorus_impact(world, point, self.scale, direct.id());
+            }
         }
         for id in entities.entities_in(
             world,

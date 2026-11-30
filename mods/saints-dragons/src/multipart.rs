@@ -576,7 +576,7 @@ impl Rig {
         Some(())
     }
 
-    fn bounds(
+    fn pose_transforms(
         &self,
         base: (&str, f64),
         triggers: [Option<(&str, f64)>; 5],
@@ -584,7 +584,7 @@ impl Rig {
         steering: &Steering,
         mounted: bool,
         wet: bool,
-    ) -> Option<(Vec<MultipartRegion>, Option<Vec3>)> {
+    ) -> Option<Vec<Transform>> {
         let mut pose: Vec<_> = self.bones.iter().map(|b| [b.rotation, ZERO, ONE]).collect();
         self.animate(&mut pose, base.0, base.1)?;
         let mut skyfall = false;
@@ -609,6 +609,19 @@ impl Rig {
                 bone.pivot, pose[i][0], pose[i][1], pose[i][2],
             )));
         }
+        Some(transforms)
+    }
+
+    fn bounds(
+        &self,
+        base: (&str, f64),
+        triggers: [Option<(&str, f64)>; 5],
+        view: EntityView,
+        steering: &Steering,
+        mounted: bool,
+        wet: bool,
+    ) -> Option<(Vec<MultipartRegion>, Option<Vec3>)> {
+        let transforms = self.pose_transforms(base, triggers, view, steering, mounted, wet)?;
         let mouth = self
             .indices
             .get("fireBone")
@@ -1234,13 +1247,21 @@ struct ControllerState {
 
 // IgnivorusCollisionState.CONTROLLERS order: movement, flight, action,
 // fast action, interaction. Each retains its own trigger clock.
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 struct Trigger {
     observed: Option<&'static str>,
     active: Option<(&'static str, u64)>,
 }
 
 impl Trigger {
+    fn fire(&mut self, clip: &'static str, now: u64, rig: &Rig) {
+        let name = animation_name(clip);
+        if rig.clips.contains_key(name) {
+            self.observed = Some(clip);
+            self.active = Some((name, now));
+        }
+    }
+
     fn observe(&mut self, clip: Option<&'static str>, now: u64, rig: Option<&Rig>) {
         let canonical = |s: &'static str| {
             let s = animation_name(s);
@@ -1325,19 +1346,58 @@ struct State {
     generation: u64,
     rig: Option<Rig>,
     clips: HashMap<(usize, i32), ControllerState>,
+    breath_events: HashMap<(usize, i32), (&'static str, u64)>,
 }
 
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| Mutex::new(State::default()));
 
-/// Last evaluated collision pose's mouth, relative to the current entity position.
+/// Explicit ability triggers replace the preceding trigger even between pose ticks.
+pub(crate) fn breath_trigger(world: World<'_>, mob: Entity<'_>, clip: &'static str) {
+    if !cfg!(feature = "original-assets") {
+        return;
+    }
+    STATE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .breath_events
+        .insert(
+            (world.id(), mob.id()),
+            (clip, crate::visuals::display_tick(world)),
+        );
+}
+
+/// Evaluate the animated mouth using current time, transform and pending breath trigger.
 pub(crate) fn fire_origin(world: World<'_>, mob: Entity<'_>) -> Option<Vec3> {
     let view = mob.view()?;
+    let now = crate::visuals::display_tick(world);
+    let mounted = !crate::MOBS.get()?.passengers(mob).is_empty();
+    let wet = matches!(
+        world
+            .fluid_id(crate::flight::cell(view.position))
+            .as_deref(),
+        Some("minecraft:water" | "minecraft:flowing_water")
+    );
     let state = STATE.lock().unwrap_or_else(PoisonError::into_inner);
-    let entry = state.clips.get(&(world.id(), mob.id()))?;
-    if crate::visuals::display_tick(world).saturating_sub(entry.seen) > 2 {
+    let key = (world.id(), mob.id());
+    let entry = state.clips.get(&key)?;
+    if now.saturating_sub(entry.seen) > 2 {
         return None;
     }
-    let mouth = entry.mouth?;
+    let rig = state.rig.as_ref()?;
+    let mut controllers = entry.controllers;
+    if let Some(&(clip, tick)) = state.breath_events.get(&key) {
+        controllers[2].fire(clip, tick, rig);
+    }
+    let transforms = rig.pose_transforms(
+        (entry.base.0, now.saturating_sub(entry.base.1) as f64 / 20.0),
+        std::array::from_fn(|i| controllers[i].sample(now, rig)),
+        view,
+        &entry.steering,
+        mounted,
+        wet,
+    )?;
+    let &i = rig.indices.get("fireBone")?;
+    let mouth = transforms[i].point(rig.bones[i].pivot);
     Some(std::array::from_fn(|i| view.position[i] + mouth[i]))
 }
 
@@ -1429,6 +1489,10 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
     state
         .clips
         .retain(|(w, _), entry| *w != id || now.saturating_sub(entry.seen) < 100);
+    state
+        .breath_events
+        .retain(|(w, _), (_, tick)| *w != id || now.saturating_sub(*tick) < 100);
+    let breath_event = state.breath_events.remove(&(id, mob.id()));
     let rest = crate::roost::sleep_clip(mob.id());
     let eating = crate::baby::eating_clip(mob.id());
     let bulldoze = matches!(base, "bulldozing" | "bulldozer_idle");
@@ -1492,6 +1556,11 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
     } else {
         for (controller, clip) in entry.controllers.iter_mut().zip(selected) {
             controller.observe(clip, now, rig.as_ref());
+        }
+        if let Some((clip, tick)) = breath_event
+            && let Some(rig) = rig.as_ref()
+        {
+            entry.controllers[2].fire(clip, tick, rig);
         }
     }
     if now != entry.seen {

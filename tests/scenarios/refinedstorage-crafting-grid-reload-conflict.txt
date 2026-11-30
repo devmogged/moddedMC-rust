@@ -1,0 +1,80 @@
+# A Crafting Grid selection must revalidate after a datapack reload removes the
+# selected conflict. The live vanilla recipe becomes the result, consumes the
+# matrix stone exactly once and refills it from the network.
+mods target\mods\refinedstorage.mmc
+datapack tests\fixtures\polymorph-crafter-conflicts conflicts
+start
+expect moddedmc: loaded refinedstorage
+cmd datapack enable "file/conflicts" last
+wait 1
+expect Loaded datapack 'conflicts'
+stop
+start
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1033 105 1031 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1033 99 1031 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:controller
+await (Changed the block at 1025, 100, 1025|Could not set the block)
+cmd setblock 1026 100 1025 refinedstorage:cable
+await (Changed the block at 1026, 100, 1025|Could not set the block)
+cmd setblock 1027 100 1025 refinedstorage:disk_drive
+await (Changed the block at 1027, 100, 1025|Could not set the block)
+cmd setblock 1025 100 1024 refinedstorage:grid
+await (Changed the block at 1025, 100, 1024|Could not set the block)
+cmd setblock 1026 100 1026 refinedstorage:crafting_grid
+await (Changed the block at 1026, 100, 1026|Could not set the block)
+cmd item replace entity tester hotbar.0 with refinedstorage:1k_storage_disk 1
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1027 100 1025
+wait 0.5
+expect Storage disk installed
+# Store one real stone, then put another into the matrix.
+cmd item replace entity tester hotbar.0 with minecraft:stone 1
+await Replaced a slot on tester
+bot use 1026 100 1026
+wait 0.5
+expect Stored 1 items
+cmd item replace entity tester hotbar.1 with minecraft:stone 1
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+bot use 1026 100 1026
+wait 0.5
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 36 left
+wait 1
+bot expect slot 36 minecraft:stone 1
+bot expect slot 49 minecraft:stone_button 1
+bot inventory-click 47 left
+wait 0.5
+bot expect slot 49 minecraft:diamond 1
+bot inventory-click 47 left
+wait 0.5
+bot expect slot 49 minecraft:emerald 1
+cmd datapack disable "file/conflicts"
+wait 2
+expect Disabling data pack \[file/conflicts\]
+# The selected recipe disappeared. Resolve the live vanilla recipe; the
+# button goes to the player and the stored stone refills the matrix.
+bot inventory-click 49 left
+wait 1
+bot expect slot 36 minecraft:stone 1
+bot expect slot 81 minecraft:stone_button 1
+bot inventory-close
+bot hotbar 8
+bot use 1025 100 1024
+wait 1
+bot expect slot 0 minecraft:air 0
+bot inventory-close
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

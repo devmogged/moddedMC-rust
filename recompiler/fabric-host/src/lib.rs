@@ -14,7 +14,9 @@ use std::{
     },
 };
 
-use moddedmc_api::{Command, Mod, Player, RegistrationError, Registry};
+use moddedmc_api::{
+    Command, InterfaceUnavailable, Mod, Player, RegistrationError, Registry, mobs::Mobs,
+};
 
 #[cfg(teavm)]
 unsafe extern "C" {
@@ -39,12 +41,16 @@ static JAVA: Mutex<()> = Mutex::new(());
 static CONFIG_DIR: OnceLock<String> = OnceLock::new();
 /// Never reuse a handle, even after the command that created it has ended.
 static NEXT_PLAYER_HANDLE: AtomicI32 = AtomicI32::new(1);
+/// Reads player UUIDs; `None` when the host lacks the mobs interface.
+static MOBS: OnceLock<Option<Mobs>> = OnceLock::new();
 
 /// What the `mmc_*` callbacks may touch during one call into Java. Everything in it is valid
 /// only while that call runs; [`enter`] clears it afterwards.
 #[derive(Default)]
 struct Call {
     registry: Option<*mut Registry<'static>>,
+    /// Set when the host rejected a command during `registry`'s registration.
+    registration_failed: bool,
     command: Option<*const Command<'static>>,
     player: Option<(i32, Player<'static>)>,
 }
@@ -91,7 +97,7 @@ const extern "C" fn mmc_never() -> i32 {
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn mmc_register_command(name: *const u8, len: i32) {
+unsafe extern "C" fn mmc_register_command(name: *const u8, len: i32, has_arguments: i32) {
     // SAFETY: Java passes a live UTF-8 byte array and its length.
     let name = unsafe { read(name, len) };
     let Some(registry) = CALL.with_borrow(|call| call.registry) else {
@@ -103,7 +109,12 @@ unsafe extern "C" fn mmc_register_command(name: *const u8, len: i32) {
     // shortcut: root literal only, so arguments never reach Brigadier; add a greedy tail when a corpus mod needs one.
     // SAFETY: set by `register` for exactly the duration of this call.
     if let Err(e) = unsafe { &mut *registry }.add_command(&name, "", 0) {
-        moddedmc_api::warn(&format!("fabric-host: command {name}: {e:?}"));
+        moddedmc_api::error(&format!("fabric-host: command {name}: {e:?}"));
+        CALL.with_borrow_mut(|call| call.registration_failed = true);
+    } else if has_arguments != 0 {
+        moddedmc_api::warn(&format!(
+            "fabric-host: /{name} has arguments or subcommands, which cannot reach the mod yet; only /{name} on its own runs"
+        ));
     }
 }
 
@@ -117,6 +128,7 @@ unsafe extern "C" fn mmc_text(op: i32, handle: i32, buffer: *mut u8, capacity: i
             .ok()
             .and_then(|i| moddedmc_api::dimensions().nth(i))
             .map(str::to_owned),
+        5 => player(handle).and_then(player_uuid),
         _ => None,
     };
     let Some(text) = text else {
@@ -167,16 +179,37 @@ unsafe extern "C" fn mmc_teleport(
     z: f64,
     yaw: f32,
     pitch: f32,
-) {
+) -> i32 {
     // SAFETY: Java passes a live UTF-8 byte array and its length.
     let dimension = unsafe { read(dimension, len) };
-    if let Some(p) = player(handle)
-        && !p.teleport(&dimension, x, y, z, Some((yaw, pitch)))
-    {
+    let Some(p) = player(handle) else {
+        return 0;
+    };
+    if p.teleport(&dimension, x, y, z, Some((yaw, pitch))) {
+        1
+    } else {
         moddedmc_api::warn(&format!(
             "fabric-host: cannot teleport to unknown world {dimension}"
         ));
+        0
     }
+}
+
+/// The player's UUID in Java's `UUID.toString` form.
+fn player_uuid(player: Player<'_>) -> Option<String> {
+    let mobs = (*MOBS.get()?)?;
+    let bytes = player
+        .with_entity_context(|_, entity| mobs.uuid(entity))
+        .flatten()?;
+    let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    Some(format!(
+        "{}-{}-{}-{}-{}",
+        &hex[..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..]
+    ))
 }
 
 #[unsafe(no_mangle)]
@@ -195,6 +228,15 @@ extern "C" fn mmc_world_count() -> i32 {
 struct FabricMod;
 
 impl Mod for FabricMod {
+    fn start(&self) -> Result<(), InterfaceUnavailable> {
+        // Optional: without them, Java's GameProfile is unsupported rather than wrong.
+        // Player::with_entity_context needs the entities and content tables loaded.
+        let context =
+            moddedmc_api::entities::require().is_ok() && moddedmc_api::content::require().is_ok();
+        let _ = MOBS.set(moddedmc_api::mobs::require().ok().filter(|_| context));
+        Ok(())
+    }
+
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         // A Fabric server always has config/, so mods may write into it without creating it.
         let data = moddedmc_api::data_dir();
@@ -207,13 +249,18 @@ impl Mod for FabricMod {
             registry: Some(std::ptr::from_mut(registry).cast()),
             ..Call::default()
         };
-        // SAFETY: called once, under the runtime lock; TeaVM's main ignores argv when argc is 0.
-        let status = enter(call, || unsafe { teavm_main(0, std::ptr::null()) });
-        if status == 0 {
-            Ok(())
-        } else {
+        let (status, failed) = enter(call, || {
+            // SAFETY: called once, under the runtime lock; TeaVM's main ignores argv when argc is 0.
+            let status = unsafe { teavm_main(0, std::ptr::null()) };
+            (status, CALL.with_borrow(|call| call.registration_failed))
+        });
+        if status != 0 {
             moddedmc_api::error(&format!("fabric-host: Java runtime exited with {status}"));
             Err(RegistrationError::InvalidDefinition)
+        } else if failed {
+            Err(RegistrationError::InvalidDefinition)
+        } else {
+            Ok(())
         }
     }
 
@@ -228,7 +275,6 @@ impl Mod for FabricMod {
             0
         };
         let call = Call {
-            registry: None,
             command: Some(std::ptr::from_ref(&command).cast()),
             // SAFETY: lifetime erasure only; `enter` clears `CALL` before `command` is dropped.
             player: command.player.map(|p| {
@@ -236,6 +282,7 @@ impl Mod for FabricMod {
                     std::mem::transmute::<Player<'_>, Player<'static>>(p)
                 })
             }),
+            ..Call::default()
         };
         let input = command.input;
         let len = i32::try_from(input.len()).unwrap_or(0);

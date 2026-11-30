@@ -1,0 +1,200 @@
+# v3.2.1 processing pattern as an external task: the Autocrafter above a
+# furnace inserts the raw iron through its top face, an Importer below pulls
+# the ingot into External Storage, and that insert completes the task.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1031 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:controller
+await (Changed the block at 1025, 100, 1025|Could not set the block)
+cmd setblock 1024 100 1025 refinedstorage:disk_drive
+await (Changed the block at 1024, 100, 1025|Could not set the block)
+cmd setblock 1025 100 1024 refinedstorage:grid
+await (Changed the block at 1025, 100, 1024|Could not set the block)
+cmd setblock 1026 100 1025 refinedstorage:pattern_grid
+await (Changed the block at 1026, 100, 1025|Could not set the block)
+cmd setblock 1025 100 1026 refinedstorage:external_storage[facing=south]
+await (Changed the block at 1025, 100, 1026|Could not set the block)
+cmd setblock 1025 100 1027 minecraft:barrel
+await (Changed the block at 1025, 100, 1027|Could not set the block)
+cmd setblock 1025 101 1025 refinedstorage:importer[facing=up]
+await (Changed the block at 1025, 101, 1025|Could not set the block)
+cmd setblock 1025 102 1025 minecraft:furnace
+await (Changed the block at 1025, 102, 1025|Could not set the block)
+cmd item replace block 1025 102 1025 container.1 with minecraft:coal 4
+cmd setblock 1025 103 1025 refinedstorage:autocrafter[facing=down]
+await (Changed the block at 1025, 103, 1025|Could not set the block)
+cmd setblock 1026 101 1025 refinedstorage:cable
+await (Changed the block at 1026, 101, 1025|Could not set the block)
+cmd setblock 1026 102 1025 refinedstorage:cable
+await (Changed the block at 1026, 102, 1025|Could not set the block)
+cmd setblock 1026 103 1025 refinedstorage:cable
+await (Changed the block at 1026, 103, 1025|Could not set the block)
+cmd item replace entity tester hotbar.0 with refinedstorage:1k_storage_disk 1
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1024 100 1025
+wait 0.5
+expect Storage disk installed
+cmd item replace entity tester hotbar.0 with minecraft:raw_iron 1
+await Replaced a slot on tester
+bot use 1025 100 1024
+wait 0.5
+expect Stored 1 items
+# Processing pattern: one raw iron in, one iron ingot out.
+cmd item replace entity tester hotbar.1 with minecraft:raw_iron 1
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with minecraft:iron_ingot 1
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.5
+bot inventory-click 48 left
+wait 0.5
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 0 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 83 left
+wait 0.3
+bot inventory-click 9 left
+wait 0.3
+bot inventory-click 83 left
+wait 0.3
+bot expect slot 0 minecraft:raw_iron 1
+bot expect slot 9 minecraft:iron_ingot 1
+bot inventory-close
+cmd item replace entity tester hotbar.1 with minecraft:air
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with minecraft:air
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern 1
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.5
+expect Refined Storage processing Pattern encoded
+bot use 1025 103 1025
+wait 0.5
+expect Autocrafter Pattern installed
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+bot use 1025 103 1025
+wait 0.5
+bot expect slot 0 minecraft:iron_ingot 1
+bot inventory-click 0 left
+wait 0.5
+expect Autocrafting task started
+bot inventory-close
+# Smelting takes ten seconds; the Importer then moves the ingot out.
+wait 14
+cmd data get block 1025 100 1027 Items[0].id
+wait 0.5
+expect minecraft:iron_ingot
+cmd data get block 1025 103 1025 refinedstorage_autocrafting.tasks
+wait 0.5
+expect has the following block data: \[\]$
+bot use 1025 100 1024
+wait 0.5
+bot expect slot 0 minecraft:iron_ingot 1
+bot inventory-close
+# A crafting pattern for nuggets over the processing pattern: the task smelts
+# its own ingot, takes it out of the furnace before it reaches storage, and
+# crafts the nuggets into the disk.
+cmd item replace entity tester hotbar.0 with minecraft:raw_iron 1
+await Replaced a slot on tester
+bot use 1025 100 1024
+wait 0.5
+expect Stored 1 items
+cmd item replace entity tester hotbar.1 with minecraft:iron_ingot 1
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.5
+bot inventory-click 48 left
+wait 0.5
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 36 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot expect slot 36 minecraft:iron_ingot 1
+bot inventory-close
+cmd item replace entity tester hotbar.1 with minecraft:air
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern 1
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.5
+expect Pattern encoded with actual recipe identity and output
+bot use 1025 103 1025
+wait 0.5
+expect Autocrafter Pattern installed
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+bot use 1025 103 1025
+wait 0.5
+bot expect slot 1 minecraft:iron_nugget 9
+bot inventory-click 1 left
+wait 0.5
+expect Autocrafting task started
+bot inventory-close
+wait 14
+cmd data get block 1025 100 1027 Items[0].count
+wait 0.5
+expect has the following block data: 1$
+cmd data get block 1025 103 1025 refinedstorage_autocrafting.tasks
+wait 0.5
+expect has the following block data: \[\]$
+cmd data get block 1024 100 1025
+wait 0.5
+expect iron_nugget
+# Without the Importer the player hands the ingot over through the Grid, and
+# the waiting nugget task takes it before it reaches storage.
+cmd setblock 1025 101 1025 minecraft:air
+await (Changed the block at 1025, 101, 1025|Could not set the block)
+cmd item replace entity tester hotbar.0 with minecraft:raw_iron 1
+await Replaced a slot on tester
+bot use 1025 100 1024
+wait 0.5
+expect Stored 1 items
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+bot use 1025 103 1025
+wait 0.5
+bot inventory-click 1 left
+wait 0.5
+expect Autocrafting task started
+bot inventory-close
+wait 12
+cmd data get block 1025 102 1025 Items[{Slot:2b}].id
+wait 0.5
+expect minecraft:iron_ingot
+cmd item replace block 1025 102 1025 container.2 with minecraft:air
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot 1
+await Replaced a slot on tester
+bot use 1025 100 1024
+wait 1
+expect Stored 1 items
+cmd data get block 1025 103 1025 refinedstorage_autocrafting.tasks
+wait 0.5
+expect has the following block data: \[\]$
+cmd data get block 1025 100 1027 Items[0].count
+wait 0.5
+expect has the following block data: 1$
+reject (?i)panicked|Autocrafter task progress could not be saved|intercepted autocrafting output changed|\[bot\] error:
+bot quit
+stop

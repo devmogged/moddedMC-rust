@@ -916,14 +916,80 @@ pub(crate) fn fire_immune(entity: Entity<'_>) -> bool {
 }
 
 fn fire_crash(world: World<'_>, mob: Entity<'_>, pos: [f64; 3]) {
-    // shortcut: the custom explosion resistance calculator is unavailable; use the explicit imprint.
+    let damage = crate::dragon_config::extra("cindervane", "fire_body_explosion_damage", 200.0)
+        .max(0.0) as f32;
+    let self_damage =
+        crate::dragon_config::extra("cindervane", "fire_body_self_damage_on_crash", 40.0).max(0.0)
+            as f32;
     if let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) {
+        if let Some(effects) = EFFECTS.get() {
+            for id in mobs.passengers(mob) {
+                entities.with_entity(world, id, |target| {
+                    effects.add_effect_with_flags(
+                        target,
+                        "minecraft:resistance",
+                        20,
+                        4,
+                        true,
+                        false,
+                        false,
+                    );
+                });
+            }
+            for id in
+                entities.entities_in(world, add(pos, [-19.0; 3]), add(pos, [19.0; 3]), mob.id())
+            {
+                entities.with_entity(world, id, |target| {
+                    if target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
+                        && target.flags() & ENTITY_ALIVE != 0
+                        && crate::allies::is_ally(world, mob, target)
+                    {
+                        effects.add_effect_with_flags(
+                            target,
+                            "minecraft:resistance",
+                            40,
+                            4,
+                            true,
+                            false,
+                            false,
+                        );
+                        effects.add_effect_with_flags(
+                            target,
+                            "minecraft:fire_resistance",
+                            200,
+                            0,
+                            true,
+                            false,
+                            false,
+                        );
+                        mobs.set_on_fire(target, 0);
+                    }
+                });
+            }
+        }
+        // The native explosion is performed before this additional direct damage pass.
+        terrain::crash_explosion(world, mob, pos);
+        let responsible = mobs
+            .passengers(mob)
+            .first()
+            .and_then(|&rider| {
+                entities
+                    .with_entity(world, rider, |entity| {
+                        entity.as_player()?;
+                        mobs.uuid(entity)
+                    })
+                    .flatten()
+            })
+            .or_else(|| taming::owner(mob));
+        if let Some(owner) = responsible {
+            crate::advancements::award_uuid(world, owner, "tactical_nuke", "tactical_nuke");
+        }
         for id in entities.entities_in(world, add(pos, [-17.5; 3]), add(pos, [17.5; 3]), mob.id()) {
             entities.with_entity(world, id, |target| {
                 if enemy(world, mob, target)
                     && !fire_immune(target)
                     && target
-                        .hurt_by(mob.id(), "minecraft:player_explosion", 200.0)
+                        .hurt_by(mob.id(), "minecraft:player_explosion", damage)
                         .unwrap_or(false)
                 {
                     mobs.set_on_fire(target, 160);
@@ -931,13 +997,20 @@ fn fire_crash(world: World<'_>, mob: Entity<'_>, pos: [f64; 3]) {
             });
         }
     }
-    mob.hurt_by(mob.id(), "minecraft:player_explosion", 40.0);
-    terrain::crash(world, pos);
-    if let Some(owner) = taming::owner(mob) {
-        crate::advancements::award_uuid(world, owner, "tactical_nuke", "tactical_nuke");
+    if self_damage > 0.0 {
+        mob.hurt_by(mob.id(), "minecraft:player_explosion", self_damage);
     }
+    terrain::crash(world, pos);
+    crate::vfx::cindervane_crash(world, pos, mob.id());
     if let Some(effects) = EFFECTS.get() {
-        effects.particles(world, "minecraft:explosion", pos, [2.0; 3], 0.0, 30);
+        effects.play_sound(
+            world,
+            pos,
+            "saintsdragons:cindervane_fire_body_explosion",
+            moddedmc_api::effects::SOUND_NEUTRAL,
+            2.0,
+            1.0,
+        );
     }
 }
 

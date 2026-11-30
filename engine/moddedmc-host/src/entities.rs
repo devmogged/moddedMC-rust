@@ -117,7 +117,7 @@ pub fn item_destroyed(
         return;
     }
     let Some(saved) = stack.to_nbt() else { return };
-    let bytes = Nbt::from(saved).write();
+    let bytes = Nbt::from(saved).write_canonical();
     let cause = match damage {
         Some(damage) => {
             let Some(server) = world.server.upgrade() else {
@@ -912,7 +912,7 @@ pub unsafe extern "C" fn player_inventory_stack(
     else {
         return false;
     };
-    let bytes = Nbt::from(saved).write();
+    let bytes = Nbt::from(saved).write_canonical();
     // SAFETY: the bytes live until the synchronous sink returns.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true
@@ -1641,7 +1641,7 @@ pub unsafe extern "C" fn data(raw: abi::EntityRef, key: Str, out: abi::Sink) -> 
     let Some(saved) = saved else {
         return false;
     };
-    let bytes = Nbt::from(saved).write();
+    let bytes = Nbt::from(saved).write_canonical();
     // SAFETY: the bytes are live until the synchronous sink returns.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true

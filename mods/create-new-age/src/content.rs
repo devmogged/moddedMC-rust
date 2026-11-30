@@ -241,10 +241,18 @@ impl Mod for CreateNewAge {
                 &id,
                 &BlockMaterial {
                     template: physical,
-                    hardness: Some(hardness),
+                    hardness: None,
                     map_color: None,
                 },
             )?;
+            // The released ReactorBlock and thorium registration use strength(f32),
+            // which assigns both hardness and blast resistance.
+            let sound = if name == "reactor_glass" {
+                "minecraft:glass"
+            } else {
+                "minecraft:stone"
+            };
+            physics.set(registry, &id, hardness, hardness, true, sound)?;
         }
         crate::wiring::register(*items, *content, registry)?;
         COMMANDS

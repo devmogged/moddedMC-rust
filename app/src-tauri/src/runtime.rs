@@ -203,10 +203,10 @@ async fn manifest() -> Result<Manifest, String> {
     if !response.status().is_success() {
         return Err(format!("GitHub answered {}.", response.status()));
     }
-    let bytes = response.bytes().await.map_err(|e| e.to_string())?;
-    if bytes.len() > MAX_MANIFEST {
-        return Err("The release list is too large.".into());
-    }
+    let bytes = crate::agent::body_within(response, MAX_MANIFEST)
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or("The release list is too large.")?;
     serde_json::from_slice(&bytes).map_err(|_| "The release list is damaged.".into())
 }
 

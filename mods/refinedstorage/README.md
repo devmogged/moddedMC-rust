@@ -1,0 +1,268 @@
+# Refined Storage — native prototype (2.0.9 baseline)
+
+This Rust mod is based on **Refined Storage 2.0.9** by Refined Mods, official
+MIT-licensed source
+[`refinedmods/refinedstorage2` at `v2.0.9`](https://github.com/refinedmods/refinedstorage2/tree/v2.0.9),
+commit `0dec63affe8147702b020843c22748483ef18c01`. The original license is in
+[`LICENSE.md`](LICENSE.md). Content identifiers and the 43 progression JSON
+recipes are copied from `refinedstorage-common/src/main/resources/data/refinedstorage/recipe/`
+at that exact revision. Fourteen additive `c:` item tags plus a
+`refinedstorage:grids` tag for supported variants make the commonly used
+ore, glass, redstone, silicon, quartz and ender-pearl ingredients available without another
+platform's Forge item tags. The custom block states use stock Java 26.3 vanilla
+carriers and models; no original texture binaries are distributed.
+
+**Target:** the newest release, [v3.2.1](https://github.com/refinedmods/refinedstorage2/tree/v3.2.1).
+Most behaviour below still follows v2.0.9 and is being moved to v3.2.1. The
+earlier v1.12.4 Crafter and Crafter Manager from the old BUJA jar set have been
+removed.
+
+## Implemented gameplay
+
+The registered blocks include `controller`, `cable`, `disk_drive`,
+`grid`, `crafting_grid`, `pattern_grid`, `autocrafter`, `external_storage`,
+`importer`, `exporter`, `wireless_transmitter`, `autocrafting_monitor`, and four
+`1k`/`4k`/`16k`/`64k` Storage Blocks. Network
+discovery uses the live loaded-world graph, caps nodes at 4096, rejects multiple
+controllers, and never silently connects across unloaded chunks. All connected
+digital Disk Drives appear in an accessible stock-client 54-slot Grid menu;
+external inventory connections are also listed with component-specific identity.
+
+The **Disk Drive has eight slots**, with source capacities of **1,024 / 4,096 /
+16,384 / 65,536 items** per `1k`/`4k`/`16k`/`64k` item disk. A real disk
+item can be installed from the player's hand. Ordinary held-item use on a Grid
+inserts as many items as available drive capacity, preserving accepted counts.
+The Grid lists component-distinct items and requests from digital disks.
+Individual disk contents, installed tier, counts, network filters, and crafting
+patterns are encoded in the original block entity's named-root NBT, committed
+with `World::compare_entity` so concurrent changes fail closed. An ejected disk
+retains its contents in the disk item's custom data. The six v3.2.1
+`storage_container_upgrade` recipes are shapeless datapack recipes here, with
+the source tiers as one ingredient, and a crafting finisher keeps the disk's
+contents and returns the source tier's storage part, as the source does. Mining
+a loaded Disk Drive in survival emits the installed disks with their contents.
+Storage Blocks act as directly mounted bounded digital storage cells. Their
+resources appear in the same Grid catalogue and can participate in one-block
+atomic crafting. They save their contents on every insert/extract and through
+restart. On survival mining, a nonempty Storage Block converts its digital
+contents into a filled, tier-matched storage disk item, alongside the host's
+ordinary empty block drop. A shared custom loot hook is needed to preserve
+contents in a single storage-block item without minting a separate disk.
+
+The **Crafting Grid** matrix holds real items, as in v3.2.1: players put
+their own items into its nine slots, the matrix is saved with the block and
+breaking the Grid drops it. It asks the host's live recipe
+enumerator for the ordered vanilla and datapack matches in the same 3×3 grid.
+When recipes conflict, the arrow cycles the actual results using the same
+choice list as Polymorph. The selected recipe identity survives restart and
+recipe-list reordering; if a datapack reload removes it, the live first match
+is used. Clicking the result crafts one into the player's inventory
+(`CraftingGridResultSlot.doTake`): each cell loses one item, a cell's last
+item is refilled from the network, and recipe remainders go back into the
+cell or to the player. The chest crafts up to a stack of the result, standing
+in for the source's shift-click, and the barrier clears the matrix into the
+network. Each player's view is its own, so a change is accepted only while the
+saved matrix still matches that view, and every open view of the Grid shows
+the saved matrix again on the next tick.
+
+The **Pattern Grid and Autocrafter** provide real, bounded recipe automation.
+The Pattern Grid records nine ghost ingredients the same way, lets the player choose among
+conflicting live recipes, and encodes the chosen recipe ID, serializer, exact
+output components/count and grid into one `refinedstorage:pattern` item's
+1,024-byte mod data. An Autocrafter holds up to nine installed Pattern
+items. Its patterns count only while their live recipe still matches, so
+datapack changes take effect at the next request.
+
+Autocrafting follows the v3.2.1 engine (`refinedstorage-autocrafting-api`).
+The Grid lists every resource the network's patterns make; one with nothing
+stored glints, and clicking it opens the request screen of
+`AutocraftingPreviewScreen`. Its amount moves by the source's increments
+(±1, ±10, ±64, never below one), Max fills in the most that can be crafted now
+(`binarySearchMaxAmount`), and the preview lists each resource as the
+calculation met it, with available, to-craft and missing amounts as lore;
+missing ones glint. Start is only offered when nothing is missing, and the
+source's messages explain why not. The Grid's view type button cycles
+`GridViewType` (all, autocraftable, non-autocraftable) per player. A server
+menu cannot see the Ctrl key the source uses to request a stored resource, so
+in the autocraftable view a click requests instead of taking items out. As a
+shortcut, clicking a pattern in the
+Autocrafter requests one craft of its result. Either way the
+calculator plans the whole tree up front, crafting missing ingredients from
+the network's other patterns, and refuses the request when resources are
+missing. The Autocrafting Monitor lists the network's tasks in provider order,
+each with its percentage (`TaskImpl.getStatus`'s weighting), state and running
+time as lore. The current task, the first unless another is clicked, glints,
+and its items show the source's extracting, stored, processing, scheduled and
+crafting amounts, glinting with the reason when no machine is found, the
+machine rejects the inputs or the Autocrafter is locked. Cancel and Cancel all
+return a task's internal storage to the network. The task belongs to the Autocrafter providing the root pattern and
+is saved with it. Each tick it extracts its initial resources, runs one
+iteration per pattern from its internal storage, and returns outputs,
+remainders and leftovers to the network's Drives and Storage Blocks. The red
+dye cancels the newest task for that pattern, which returns its internal
+storage. Like the source, breaking an Autocrafter drops its patterns, and its
+tasks are lost with it.
+
+### Processing pattern editor
+
+The Pattern Grid also has a processing editor with nine input and nine
+output ghost slots; clicking with a held stack copies it with its count.
+It writes the v3.2.1 `ProcessingPatternState` shape: nine `ingredients`,
+each an `input` with its `allowedAlternativeIds`, and nine `outputs`, and
+rejects unknown fields such as fluids. Patterns written in the v1.12.4
+named-slot encoding still load, without the old `Exact` flag. A 9×9 pattern
+of plain items fits the 1,024-byte item data limit; one whose items carry
+many components may not.
+
+The name tag cycles through the filled inputs. The selected input glints and
+its item tags replace the catalogue, each shown by a member other than the
+input; clicking a tag allows or disallows it, as `AlternativesScreen` does.
+Changing an input forgets its alternatives. An ingredient then accepts the
+input first and every member of its allowed tags after it, as
+`calculateInputsIncludingAlternatives` orders them.
+
+An Autocrafter runs processing patterns as v3.2.1 external task patterns. Its
+sink is the container it faces: each iteration's inputs go in through the face
+touching the Autocrafter, round robin over every Autocrafter holding the same
+pattern. Outputs count when they enter the network through an Importer or
+from a player using a Grid. A child pattern's outputs are taken out of the
+source straight into the task, as the source's `beforeInsert` does, and a root
+pattern's outputs are counted once they reach storage.
+
+The Autocrafter's lock mode button cycles the six v3.2.1 lock modes and
+glints while locked. A locked Autocrafter refuses iterations as `LOCKED`.
+It locks after an accepted iteration until a redstone pulse ends or until
+the iteration's outputs arrive, while the container it faces holds anything,
+or while the redstone signal is low or high. Lock state is saved with it, as
+the source's `lm`, `locked` and `wp` tags. The port also keeps its own
+powered toggle, standing in for the network activity the source gets from
+Controller energy, which is not ported yet.
+
+**Importers and exporters** transfer between real vanilla containers and
+connected External Storage faces. Their automation uses the new host
+`containers::require_transfers()`: each physical source-slot transfer supplies
+its **complete current source NBT as an exact preimage**, and re-reads after
+every partial destination acceptance. The host returns the real moved count;
+a rejected transfer leaves both slots alone. The source-facing inventory
+cannot be its own destination. Import filters default to a deny-list and
+exporters to an empty allow-list. Each port saves up to nine ghost filters,
+redstone requirement, and up to four consumed speed/stack upgrades.
+The network's automation tick index reconstructs from loaded block events
+after a clean restart.
+
+The **Destructor** follows v3.2.1's `BlockBreakDestructorStrategy`: every
+`20 - 2 × speed upgrades` ticks it breaks the block it faces with a diamond
+pickaxe, enchanted by its silk touch or highest fortune upgrade, but only when
+the network can store every drop. Its filter defaults to a deny-list of block
+items. With pickup on, it inserts the item entities touching the faced block.
+It saves up to nine filters, the redstone requirement, pickup and four upgrades
+(four speed, one each of silk touch and fortune I to III), which drop when it is
+mined. Its menu removes an upgrade by clicking it. The fortune and silk touch
+upgrades are crafted from an enchanted book; as in the v3.2.1 datagen, the silk
+touch recipe takes a book without silk touch.
+
+Each External Storage interface has its own saved stock menu for item
+allow/deny filters, highest-first priority, insertion and extraction
+permissions, and powered-only operation. A physical inventory exposed through
+multiple interfaces appears once in the network catalogue. The automation
+router checks both source extraction and destination insertion permissions
+before invoking the host transfer. An empty allow-list denies every item, while
+an empty deny-list permits every item. Tied priorities use stable coordinates;
+an unavailable or unpowered interface is not offered a transfer.
+
+The `wireless_grid` item binds to a specific Controller. A connected
+`wireless_transmitter` must have consumed one or more `range_upgrade` items;
+the port uses sixteen blocks of three-dimensional reach per upgrade, up to four.
+Binding stores the exact controller dimension and coordinates in the held
+item's saved data. Remote menu actions revalidate controller ownership,
+transmitter connection and player range at click time, including after restart.
+
+## Current boundaries
+
+The host has no multi-stack container transaction, so an iteration is simulated one stack at a
+time. Autocrafters do not chain through each other as the source's do. Fluid ingredients and outputs are unsupported
+and rejected fail-closed. The view type is kept in memory, not saved across a
+restart like the source's client config. The preview is a flat list, not the source's tree view. The
+monitor shows up to 36 items of the current task and does not update while open;
+clicking a task refreshes it. Processing items do not name the machine, and
+there is no Wireless Autocrafting Monitor or speed upgrades yet.
+The Crafting Grid result is a button, so crafted items go to the inventory
+rather than the cursor, and there is no clear-to-inventory. Pattern Grid modes other
+than crafting and processing (stonecutter, smithing table) and the crafting
+fuzzy mode are missing, as is the Grid sort control.
+
+Source Refined Storage 2.x is a much larger system. In particular, the native
+port does not yet implement FE controller energy, fluid disks,
+full 3×3 native graphics and advanced filter variants,
+wireless item energy usage, security
+manager, interdimensional network bridges, disk interfaces, the Constructor,
+Destructor fluid pickup, fuzzy ore normalization or multi-disk transactions.
+The Constructor needs a block placement path without a connected player, which
+the engine lacks. The Destructor breaks through the host's `destroyBlock`, so it
+shows break particles that the source's `removeBlock` does not, and it runs no
+`playerWillDestroy` or break permission check for its fake player.
+Physical External Storage currently exposes the outside inventory to the
+Grid catalogue, while the safe atomic importer/exporter path operates between
+real physical slots. It cannot yet commit a physical↔virtual-disk transfer as
+one atomic host transaction.
+Wireless range currently uses a fixed per-upgrade distance because source
+platform FE, permissions and configuration values are not exposed by the SDK.
+
+Also, **atomic live transfers are not crash durability**. The host's new
+transfer operation protects physical slot moves during a running session but
+cannot commit a digital disk CAS together with a player's stack debit, item
+entity delivery, or another drive's NBT in one durable journal. The digital
+Grid item deposit/withdraw and disk ejection paths must be treated as
+incomplete under a process kill at the exact crossing. No source data is
+fabricated if a recipe or machine callback fails.
+
+The SDK currently exposes item-level `Crafting::remainder(stack)`, not the
+recipe-level `getRemainingItems(crafting_grid)` behavior used by Refined
+Storage. The current Crafting Grid and Autocrafter preserve the
+host-provided item remainder for each occupied cell, including repeated
+ingredients, counts and components. Recipe-dependent remainders/byproducts
+that depend on the complete input grid remain unsupported until the host
+exposes a bounded recipe-grid remainder result. The current SDK also has no
+durable multi-block transaction for crafting inputs and outputs spread
+across separate storage entities.
+
+## Source and evidence
+
+Upstream 2.0.9 classes consulted include
+`ControllerBlockEntity`,
+`AbstractDiskDriveBlockEntity`, `ItemStorageDiskItem`, `ItemStorageVariant`,
+`AbstractExternalStorageBlockEntity`, `AbstractImporterBlockEntity`,
+`AbstractExporterBlockEntity` and `AbstractGridBlockEntity`.
+The native Storage Blocks follow `StorageBlockBlockEntity`, but persist
+inside their own block entity in lieu of source UUID-indexed storage repository
+support from the host.
+The exact `ItemStorageVariant` constants are `1k=1024`, `4k=4096`,
+`16k=16384` and `64k=65536`. The source progression JSONs are placed
+without rewriting their recipe definitions; the 14 fallback `c:` tags are
+separate additive compatibility resources.
+
+The crate contains pure tests for unique-controller topology, disk capacity
+and component-preserving persistence, content transfer on disk ejection and
+upgrade, atomic crafting refusal when inventory is missing/full, malformed
+saved NBT, 3×3 ghost patterns, empty allow-list behavior and exact-preimage
+host-transfer behavior.
+Autocrafter tests cover encoded Pattern identity, saved tasks, duplicate
+rejection, real recipe matching and ambiguous conflict prevention. Engine
+tests cover recursive plans, cycle detection, external iterations sent to a
+sink and intercepted child outputs. Processing-pattern
+tests cover the v3.2.1 and v1.12.4 encodings, unsupported fields and editor
+persistence of alternatives.
+All twenty-two `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
+`pack` profile server (2026-11-30): disk grid, crafting grid restart,
+datapack reload and multiplayer matrix, atomic external transfer, drive break, wireless grid,
+storage block, external priority, autocrafter restart, recursive
+autocrafting, processing autocrafting, processing alternatives, lock mode, request screen, autocrafting monitor, destructor, disk upgrade,
+pattern conflict,
+Polymorph selection, shaped pattern gaps and multiplayer stale grid. They
+use fixed waits, so run them on the `pack` build, not a debug server:
+
+```powershell
+cargo test -p refinedstorage --lib
+scripts\pack-mod.ps1 -Crate refinedstorage
+scripts\scenario.ps1 tests\scenarios\refinedstorage-shaped-pattern-gaps.txt
+```

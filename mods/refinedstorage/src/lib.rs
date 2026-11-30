@@ -1,0 +1,3514 @@
+//! Refined Storage v2.0.9-derived native prototype. Controller-owned networks,
+//! eight-slot persistent storage disks, real 3x3 crafting-grid recipe matching
+//! and host-mediated atomic external inventory automation.
+mod autocrafting;
+mod blocks;
+mod craft;
+mod destructor;
+mod disk;
+mod matrix;
+mod matrix_menu;
+mod monitor;
+mod network;
+mod processing;
+mod request;
+mod stack;
+
+mod task;
+mod transfer;
+mod upgrade;
+mod wireless;
+
+use moddedmc_api::{
+    InterfaceUnavailable, Mod, Player, Pos, RegistrationError, Registry,
+    containers::{self, Containers, Transfers},
+    content::{self, Content, ContentEvent, World, WorldExtension},
+    crafting::{self, Crafting, RecipeMatch},
+    entities::{self, Entities, EntitiesExtension},
+    interaction::{
+        self, BlockUseResult, Interaction, InteractionExtension, PlayerWillDestroy, UseBlock,
+        UseItem, UseResult,
+    },
+    inventory_menu::{
+        self, Access, Action, ActionSlots, Actions, Control, Cursor, Managed, ManagedSlots,
+        MenuKind,
+    },
+    items::{self, Item, Items},
+    stacks::{self, ItemStacks},
+    tags::{self, Tags},
+};
+use network::{Network, Role};
+use stack::{Request, Stack};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{
+        LazyLock, Mutex, OnceLock,
+        atomic::{AtomicU64, Ordering},
+    },
+};
+
+const MENU_SLOTS: usize = 54;
+const PER_PAGE: usize = 45;
+const PREVIOUS: u64 = 500;
+const NEXT: u64 = 501;
+const CLEAR_PATTERN: u64 = 502;
+const CRAFT_RECIPE: u64 = 503;
+const PORT_TOGGLE: u64 = 504;
+const PORT_POWER: u64 = 505;
+const PORT_CLEAR: u64 = 506;
+const CYCLE_RECIPE: u64 = 507;
+const VIEW_TYPE: u64 = 508;
+const CRAFT_STACK: u64 = 509;
+const DESTRUCTOR_PICKUP: u64 = 510;
+const REMOVE_UPGRADE: u64 = 1500;
+const EXTERNAL_ALLOW: u64 = 600;
+const EXTERNAL_INSERT: u64 = 601;
+const EXTERNAL_EXTRACT: u64 = 602;
+const EXTERNAL_PRIORITY_UP: u64 = 603;
+const EXTERNAL_PRIORITY_DOWN: u64 = 604;
+const EXTERNAL_POWER: u64 = 605;
+const EXTERNAL_CLEAR: u64 = 606;
+const AUTO_QUEUE: u64 = 900;
+const AUTO_EJECT: u64 = 920;
+const AUTO_POWER: u64 = 950;
+const AUTO_LOCK_MODE: u64 = 951;
+const PATTERN_SELECT: u64 = 960;
+const AUTO_DEQUEUE: u64 = 980;
+const PROCESSING_INPUT_SELECT: u64 = 1300;
+const PROCESSING_OUTPUT_SELECT: u64 = 1320;
+const PROCESSING_CLEAR_INPUTS: u64 = 1340;
+const PROCESSING_CLEAR_OUTPUTS: u64 = 1341;
+const PROCESSING_TOGGLE_MODE: u64 = 1342;
+const PROCESSING_ALTERNATIVES: u64 = 1343;
+const PROCESSING_ALTERNATIVE: u64 = 1350;
+const REMOVE_FILTER: u64 = 700;
+const EJECT_DISK: u64 = 800;
+const REQUEST: u64 = 1000;
+const SESSION_TTL: u64 = 20 * 60 * 5;
+
+#[derive(Clone, Copy)]
+struct Runtime {
+    content: Content,
+    containers: Containers,
+    transfers: Transfers,
+    crafting: Crafting,
+    menus: Actions,
+    cursor: Cursor,
+    stacks: ItemStacks,
+    /// Missing on a host without tag memberships; ingredients then take only their input.
+    tags: Option<Tags>,
+    kind: MenuKind,
+    interaction: Interaction,
+    managed: Managed,
+    entities: Entities,
+    /// The Crafting Grid's menus, whose matrix slots hold real items.
+    matrix_kind: MenuKind,
+}
+static RUNTIME: OnceLock<Runtime> = OnceLock::new();
+// Menu-action callbacks currently fan out to every registered mod. Allocate a
+// unique high-bit session namespace so another mod's stock menu cannot reuse
+// the same numeric inventory id and accidentally authorize an old action.
+static NEXT_SESSION: AtomicU64 = AtomicU64::new(0x5253_0000_0000_0001);
+static OPERATIONS: Mutex<()> = Mutex::new(());
+static SESSIONS: LazyLock<Mutex<HashMap<u64, Session>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+/// The Grid view type per player; the source keeps it in client config.
+static VIEW_TYPES: LazyLock<Mutex<HashMap<String, stack::ViewType>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn view_type(player: &str) -> stack::ViewType {
+    VIEW_TYPES
+        .lock()
+        .ok()
+        .and_then(|views| views.get(player).copied())
+        .unwrap_or_default()
+}
+/// Loaded automation sites; rebuilt from ordered block events each start.
+static PORTS: LazyLock<Mutex<HashMap<String, HashMap<Pos, u64>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[derive(Clone, Copy)]
+struct Early {
+    content: Content,
+    containers: Containers,
+    transfers: Transfers,
+    crafting: Crafting,
+    interaction: Interaction,
+    menus: Actions,
+    cursor: Cursor,
+    stacks: ItemStacks,
+    items: Items,
+    managed: Managed,
+    entities: Entities,
+}
+static EARLY: OnceLock<Early> = OnceLock::new();
+
+#[derive(Clone)]
+struct Session {
+    owner: String,
+    dimension: String,
+    site: Pos,
+    role: Role,
+    incarnation: u64,
+    state: u32,
+    created: u64,
+    page: usize,
+    remote: bool,
+    requests: Vec<Request>,
+    /// Mod block NBT at open time; see `same_view`.
+    snapshot: Vec<u8>,
+    /// The autocrafting request screen's resource and amount, over this site.
+    request: Option<(Stack, u64)>,
+    /// The Autocrafting Monitor's tasks, in the order it listed them.
+    tasks: Vec<monitor::Listed>,
+    /// A Crafting Grid view's matrix and slots as last shown.
+    matrix: Option<matrix::Matrix>,
+    shown: Vec<Option<Vec<u8>>>,
+}
+
+struct RefinedStorage;
+impl Mod for RefinedStorage {
+    fn start(&self) -> Result<(), InterfaceUnavailable> {
+        let content = content::require()?;
+        content.require_extension(WorldExtension::Dimension)?;
+        content.require_extension(WorldExtension::ContentEntityTransaction)?;
+        content.require_extension(WorldExtension::NeighborSignal)?;
+        content.require_block_material()?;
+        content.require_extension(WorldExtension::Destroy)?;
+        content.require_extension(WorldExtension::PlayerActorBlockDrops)?;
+        content.require_extension(WorldExtension::Survival)?;
+        let interaction = interaction::require()?;
+        interaction.require_extension(InteractionExtension::BlockUse)?;
+        interaction.require_extension(InteractionExtension::PlayerWillDestroy)?;
+        interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
+        let entities = entities::require()?;
+        entities.require_extension(EntitiesExtension::Player)?;
+        entities.require_extension(EntitiesExtension::Movement)?;
+        let _ = EARLY.set(Early {
+            content,
+            containers: containers::require()?,
+            transfers: containers::require_transfers()?,
+            crafting: crafting::require()?,
+            interaction,
+            menus: inventory_menu::require_actions()?,
+            cursor: inventory_menu::require_cursor()?,
+            stacks: stacks::require()?,
+            items: items::require()?,
+            managed: inventory_menu::require_managed()?,
+            entities,
+        });
+        Ok(())
+    }
+    fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        let early = *EARLY.get().ok_or(RegistrationError::InvalidDefinition)?;
+        blocks::register(early.content, reg)?;
+        early
+            .crafting
+            .finish_recipes(reg, &upgrade::RECIPES, upgrade::finish)?;
+        for (id, label, carrier) in [
+            (
+                "refinedstorage:1k_storage_disk",
+                "1k Storage Disk",
+                "minecraft:music_disc_13",
+            ),
+            (
+                "refinedstorage:4k_storage_disk",
+                "4k Storage Disk",
+                "minecraft:music_disc_cat",
+            ),
+            (
+                "refinedstorage:16k_storage_disk",
+                "16k Storage Disk",
+                "minecraft:music_disc_blocks",
+            ),
+            (
+                "refinedstorage:64k_storage_disk",
+                "64k Storage Disk",
+                "minecraft:music_disc_chirp",
+            ),
+            (
+                "refinedstorage:1k_storage_part",
+                "1k Storage Part",
+                "minecraft:quartz",
+            ),
+            (
+                "refinedstorage:4k_storage_part",
+                "4k Storage Part",
+                "minecraft:quartz",
+            ),
+            (
+                "refinedstorage:16k_storage_part",
+                "16k Storage Part",
+                "minecraft:quartz",
+            ),
+            (
+                "refinedstorage:64k_storage_part",
+                "64k Storage Part",
+                "minecraft:quartz",
+            ),
+            (
+                "refinedstorage:storage_housing",
+                "Storage Housing",
+                "minecraft:iron_nugget",
+            ),
+            (
+                "refinedstorage:quartz_enriched_iron",
+                "Quartz Enriched Iron",
+                "minecraft:iron_ingot",
+            ),
+            (
+                "refinedstorage:quartz_enriched_copper",
+                "Quartz Enriched Copper",
+                "minecraft:copper_ingot",
+            ),
+            ("refinedstorage:silicon", "Silicon", "minecraft:quartz"),
+            (
+                "refinedstorage:machine_casing",
+                "Machine Casing",
+                "minecraft:iron_block",
+            ),
+            (
+                "refinedstorage:processor_binding",
+                "Processor Binding",
+                "minecraft:slime_ball",
+            ),
+            (
+                "refinedstorage:raw_basic_processor",
+                "Raw Basic Processor",
+                "minecraft:repeater",
+            ),
+            (
+                "refinedstorage:raw_improved_processor",
+                "Raw Improved Processor",
+                "minecraft:repeater",
+            ),
+            (
+                "refinedstorage:raw_advanced_processor",
+                "Raw Advanced Processor",
+                "minecraft:repeater",
+            ),
+            (
+                "refinedstorage:basic_processor",
+                "Basic Processor",
+                "minecraft:comparator",
+            ),
+            (
+                "refinedstorage:improved_processor",
+                "Improved Processor",
+                "minecraft:comparator",
+            ),
+            (
+                "refinedstorage:advanced_processor",
+                "Advanced Processor",
+                "minecraft:comparator",
+            ),
+            (
+                "refinedstorage:construction_core",
+                "Construction Core",
+                "minecraft:glowstone_dust",
+            ),
+            (
+                "refinedstorage:destruction_core",
+                "Destruction Core",
+                "minecraft:redstone",
+            ),
+            ("refinedstorage:upgrade", "Upgrade", "minecraft:repeater"),
+            (
+                "refinedstorage:speed_upgrade",
+                "Speed Upgrade",
+                "minecraft:clock",
+            ),
+            (
+                "refinedstorage:stack_upgrade",
+                "Stack Upgrade",
+                "minecraft:hopper",
+            ),
+            ("refinedstorage:pattern", "Pattern", "minecraft:paper"),
+            (
+                "refinedstorage:network_card",
+                "Network Card",
+                "minecraft:map",
+            ),
+            (
+                "refinedstorage:wireless_grid",
+                "Wireless Grid",
+                "minecraft:compass",
+            ),
+            (
+                "refinedstorage:range_upgrade",
+                "Range Upgrade",
+                "minecraft:repeater",
+            ),
+            (
+                "refinedstorage:silk_touch_upgrade",
+                "Silk Touch Upgrade",
+                "minecraft:enchanted_book",
+            ),
+            (
+                "refinedstorage:fortune_1_upgrade",
+                "Fortune I Upgrade",
+                "minecraft:enchanted_book",
+            ),
+            (
+                "refinedstorage:fortune_2_upgrade",
+                "Fortune II Upgrade",
+                "minecraft:enchanted_book",
+            ),
+            (
+                "refinedstorage:fortune_3_upgrade",
+                "Fortune III Upgrade",
+                "minecraft:enchanted_book",
+            ),
+        ] {
+            early.items.add_item(
+                reg,
+                &Item {
+                    id,
+                    display_name: label,
+                    carrier,
+                    model: "minecraft:item/compass",
+                },
+            )?;
+        }
+        let kind = early.menus.menus().register(reg, |_change| {})?;
+        early.menus.on_action(reg, action)?;
+        let matrix_kind = early.managed.register(
+            reg,
+            matrix_menu::changed,
+            action,
+            matrix_menu::valid,
+            matrix_menu::accepts,
+            matrix_menu::route,
+        )?;
+        early.interaction.on_use_block(reg, used)?;
+        early.interaction.on_use_item(reg, use_wireless)?;
+        early.interaction.on_player_will_destroy(reg, destroyed)?;
+        early.content.on_tick(reg, tick)?;
+        reg.add_command("refinedstorage", "Give a Refined Storage Controller", 0)?;
+        RUNTIME
+            .set(Runtime {
+                content: early.content,
+                containers: early.containers,
+                transfers: early.transfers,
+                crafting: early.crafting,
+                menus: early.menus,
+                cursor: early.cursor,
+                stacks: early.stacks,
+                tags: tags::require().ok(),
+                kind,
+                interaction: early.interaction,
+                managed: early.managed,
+                entities: early.entities,
+                matrix_kind,
+            })
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        Ok(())
+    }
+    fn command(&self, _tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
+        command.player.map_or(0, |player| {
+            i32::from(player.give_block("refinedstorage:controller"))
+        })
+    }
+}
+
+/// The selected input's item tags offered as alternatives, one per catalogue slot.
+const ALTERNATIVE_SLOTS: usize = 27;
+
+fn alternative_tags(api: Runtime, input: &Stack) -> Vec<String> {
+    let mut tags = api
+        .tags
+        .and_then(|tags| tags.memberships("item", &input.id))
+        .unwrap_or_default();
+    tags.truncate(ALTERNATIVE_SLOTS);
+    tags
+}
+
+/// A menu copy of `item` with a name, or the glint that marks a choice.
+fn decorated(item: &Stack, name: Option<&str>, lore: &[String], glint: bool) -> Option<Vec<u8>> {
+    let mut nbt = item.key.clone();
+    nbt.insert(
+        "count".to_owned(),
+        fastnbt::Value::Int(i32::try_from(item.count).ok()?),
+    );
+    let fastnbt::Value::Compound(components) = nbt
+        .entry("components".to_owned())
+        .or_insert_with(|| fastnbt::Value::Compound(HashMap::new()))
+    else {
+        return None;
+    };
+    if let Some(name) = name {
+        components.insert(
+            "minecraft:custom_name".to_owned(),
+            fastnbt::Value::String(name.into()),
+        );
+    }
+    if !lore.is_empty() {
+        components.insert(
+            "minecraft:lore".to_owned(),
+            fastnbt::Value::List(lore.iter().cloned().map(fastnbt::Value::String).collect()),
+        );
+    }
+    if glint {
+        components.insert(
+            "minecraft:enchantment_glint_override".to_owned(),
+            fastnbt::Value::Byte(1),
+        );
+    }
+    fastnbt::to_bytes(&nbt).ok()
+}
+
+fn indicator(id: &str) -> Option<Vec<u8>> {
+    fastnbt::to_bytes(&HashMap::from([
+        ("id".to_owned(), fastnbt::Value::String(id.into())),
+        ("count".to_owned(), fastnbt::Value::Int(1)),
+    ]))
+    .ok()
+}
+
+/// Whether the block still matches what its menu showed. A running Autocrafter
+/// rewrites its tasks and lock state every tick, so only its settings count;
+/// other menus need the exact NBT.
+fn same_view(role: Role, opened: &[u8], now: &[u8]) -> bool {
+    // A Crafting Grid's matrix changes under its open views, which refresh it.
+    if role == Role::CraftingGrid {
+        let settings = |nbt: &[u8]| {
+            fastnbt::from_bytes::<HashMap<String, fastnbt::Value>>(nbt)
+                .ok()
+                .map(|mut root| {
+                    root.remove("refinedstorage_matrix");
+                    root.remove("refinedstorage_grid");
+                    root
+                })
+        };
+        return settings(opened).is_some() && settings(opened) == settings(now);
+    }
+    if role == Role::Autocrafter
+        && let (Some(opened), Some(now)) =
+            (autocrafting::from_nbt(opened), autocrafting::from_nbt(now))
+    {
+        return opened.same_settings(&now);
+    }
+    opened == now
+}
+
+fn current_block(api: Runtime, world: World<'_>, at: Pos, role: Role) -> bool {
+    let mut state = [content::UNLOADED_STATE];
+    world.read(&[at], &mut state)
+        && blocks::kind(api.content, state[0]).is_some_and(|(def, _)| def.role == role)
+}
+fn within_reach(player: &Player<'_>, dim: &str, at: Pos) -> bool {
+    if player.dimension() != dim {
+        return false;
+    }
+    let player = player.position();
+    let squared = (player.x - f64::from(at.x) - 0.5).powi(2)
+        + (player.y - f64::from(at.y) - 0.5).powi(2)
+        + (player.z - f64::from(at.z) - 0.5).powi(2);
+    squared.is_finite() && squared <= 64.0
+}
+fn graph(api: Runtime, world: World<'_>, start: Pos) -> Result<Network, network::Error> {
+    network::discover(
+        |at| {
+            let mut state = [content::UNLOADED_STATE];
+            if !world.read(&[at], &mut state) || state[0] == content::UNLOADED_STATE {
+                return Err(());
+            }
+            Ok(blocks::node(api.content, state[0]))
+        },
+        start,
+    )
+}
+
+fn wireless_access(api: Runtime, world: World<'_>, player: &Player<'_>, root: Pos) -> bool {
+    if world.dimension_id() != Some(player.dimension())
+        || !current_block(api, world, root, Role::Controller)
+    {
+        return false;
+    }
+    let Ok(net) = graph(api, world, root) else {
+        return false;
+    };
+    if net.controller != root {
+        return false;
+    }
+    let position = player.position();
+    net.transmitters.into_iter().any(|at| {
+        wireless::load(world, at).is_some_and(|transmitter| {
+            wireless::in_range(
+                [position.x, position.y, position.z],
+                at,
+                transmitter.range(),
+            )
+        })
+    })
+}
+/// Match each physical container at most once, even if two external storage
+/// interfaces face the same barrel.
+fn storage_block_tier(api: Runtime, world: World<'_>, at: Pos) -> Option<disk::Tier> {
+    let mut state = [content::UNLOADED_STATE];
+    if !world.read(&[at], &mut state) {
+        return None;
+    }
+    let (definition, _) = blocks::kind(api.content, state[0])?;
+    disk::Tier::from_block(definition.id)
+}
+
+fn matching_recipes(
+    crafting: Crafting,
+    world: World<'_>,
+    pattern: &craft::Pattern,
+) -> Option<Vec<RecipeMatch>> {
+    let choices = crafting.enumerate_recipes(world, 3, 3, &pattern.grid(), 64)?;
+    (!choices.truncated && !choices.matches.is_empty()).then_some(choices.matches)
+}
+
+fn selected_matching_recipe(
+    crafting: Crafting,
+    world: World<'_>,
+    pattern: &craft::Pattern,
+) -> Option<RecipeMatch> {
+    let choices = matching_recipes(crafting, world, pattern)?;
+    let selected = pattern.selected_recipe(&choices)?;
+    // RecipeMatch is a borrowed API payload, not a Clone type. Own only the
+    // fields needed after the choices vector is dropped.
+    Some(RecipeMatch {
+        result: selected.result.clone(),
+        id: selected.id.clone(),
+        serializer: selected.serializer.clone(),
+    })
+}
+
+fn unique_recipe(
+    crafting: Crafting,
+    world: World<'_>,
+    pattern: &autocrafting::RecipePattern,
+) -> bool {
+    selected_matching_recipe(crafting, world, &pattern.grid)
+        .is_some_and(|recipe| pattern.matches(&recipe))
+}
+
+fn visible_stacks(api: Runtime, world: World<'_>, net: &Network) -> Option<Vec<Stack>> {
+    let mut result = Vec::new();
+    for &site in &net.drives {
+        for item in disk::load(world, site)?.records() {
+            let mut left = item.count;
+            while left > 0 {
+                let amount = left.min(99 * 64) as u32;
+                let raw = item.sample.with_count(amount)?;
+                result.push(Stack::parse(&raw)?);
+                left -= u64::from(amount);
+                if result.len() > 5000 {
+                    return None;
+                }
+            }
+        }
+    }
+    for &site in &net.storage_blocks {
+        let mut state = [content::UNLOADED_STATE];
+        if !world.read(&[site], &mut state) {
+            return None;
+        }
+        let (def, _) = blocks::kind(api.content, state[0])?;
+        let tier = disk::Tier::from_block(def.id)?;
+        let storage = disk::load_block(world, site, tier)?;
+        for item in &storage.items {
+            let mut left = item.count;
+            while left > 0 {
+                let amount = left.min(99 * 64) as u32;
+                let raw = item.sample.with_count(amount)?;
+                result.push(Stack::parse(&raw)?);
+                left -= u64::from(amount);
+                if result.len() > 5000 {
+                    return None;
+                }
+            }
+        }
+    }
+    let mut seen = HashSet::new();
+    for (external, policy) in transfer::external_connections(world, net) {
+        if !policy.can_extract || !seen.insert(external.pos) {
+            continue;
+        }
+        let Some(container) = api.containers.at(world, external.pos, external.face) else {
+            continue;
+        };
+        let Some(slots) = container.slots() else {
+            continue;
+        };
+        if slots > 256 {
+            return None;
+        }
+        for slot in 0..slots {
+            if let Some(raw) = container.stack(slot) {
+                let item = Stack::parse(&raw)?;
+                if !policy.allows(&item) {
+                    continue;
+                }
+                result.push(item);
+                if result.len() > 5000 {
+                    return None;
+                }
+            }
+        }
+    }
+    Some(result)
+}
+
+fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: bool) -> bool {
+    show_view(player, world, site, page, remote, None)
+}
+
+/// `show`, or with `request` the autocrafting request screen over the same site.
+fn show_view(
+    player: &Player<'_>,
+    world: World<'_>,
+    site: Pos,
+    page: usize,
+    remote: bool,
+    request: Option<(Stack, u64)>,
+) -> bool {
+    let Some(api) = RUNTIME.get().copied() else {
+        return false;
+    };
+    let Some(dim) = world.dimension_id() else {
+        return false;
+    };
+    if !(if remote {
+        wireless_access(api, world, player, site)
+    } else {
+        within_reach(player, dim, site)
+    }) {
+        return false;
+    }
+    let Some(snapshot) = world.entity_snapshot(site) else {
+        return false;
+    };
+    let Some((definition, _)) = blocks::kind(api.content, snapshot.state) else {
+        return false;
+    };
+    let role = definition.role;
+    if remote && role != Role::Controller {
+        return false;
+    }
+    let mut slots = vec![None; MENU_SLOTS];
+    let mut controls = Vec::<Control>::new();
+    let mut requests = Vec::<Request>::new();
+    let mut tasks = Vec::new();
+    let mut shown_matrix = None;
+    let mut page = page;
+    let title = match role {
+        _ if request.is_some() => {
+            let Some((resource, amount)) = &request else {
+                return false;
+            };
+            let Some(title) = request::build(
+                api,
+                world,
+                site,
+                resource,
+                *amount,
+                &mut slots,
+                &mut controls,
+            ) else {
+                return false;
+            };
+            title
+        }
+        Role::Drive => {
+            let Some(storage) = disk::load(world, site) else {
+                return false;
+            };
+            for (index, disk) in storage.disks.iter().enumerate() {
+                if let Some(disk) = disk {
+                    // The menu only needs the disk tier icon. Serializing the
+                    // entire on-disk contents into a display stack can exceed
+                    // the host's per-slot item NBT bound for a full disk.
+                    slots[index] = indicator(disk.tier.item());
+                    controls.push(Control {
+                        slot: index as u8,
+                        tag: EJECT_DISK + index as u64,
+                    });
+                }
+            }
+            format!(
+                "Disk Drive - {} / {} items",
+                storage.used(),
+                storage.capacity()
+            )
+        }
+        Role::Importer | Role::Exporter => {
+            let Some(policy) = transfer::load(world, site, role == Role::Exporter) else {
+                return false;
+            };
+            for (index, item) in policy.filters.iter().enumerate() {
+                slots[index] = item.with_count(1);
+                controls.push(Control {
+                    slot: index as u8,
+                    tag: REMOVE_FILTER + index as u64,
+                });
+            }
+            slots[45] = indicator(if policy.allowlist {
+                "minecraft:lime_dye"
+            } else {
+                "minecraft:red_dye"
+            });
+            slots[49] = indicator(if policy.needs_signal {
+                "minecraft:redstone_torch"
+            } else {
+                "minecraft:lever"
+            });
+            slots[53] = indicator("minecraft:barrier");
+            controls.extend([
+                Control {
+                    slot: 45,
+                    tag: PORT_TOGGLE,
+                },
+                Control {
+                    slot: 49,
+                    tag: PORT_POWER,
+                },
+                Control {
+                    slot: 53,
+                    tag: PORT_CLEAR,
+                },
+            ]);
+            format!(
+                "{} - {} / {} items per pulse",
+                definition.label,
+                if policy.allowlist { "Allow" } else { "Deny" },
+                policy.rate
+            )
+        }
+        Role::Destructor => {
+            let Some(config) = destructor::load(world, site) else {
+                return false;
+            };
+            for (index, item) in config.filters.iter().enumerate() {
+                slots[index] = item.with_count(1);
+                controls.push(Control {
+                    slot: index as u8,
+                    tag: REMOVE_FILTER + index as u64,
+                });
+            }
+            for (index, upgrade) in config.upgrades.iter().enumerate() {
+                let slot = 18 + index;
+                slots[slot] = indicator(upgrade.id());
+                controls.push(Control {
+                    slot: slot as u8,
+                    tag: REMOVE_UPGRADE + index as u64,
+                });
+            }
+            slots[45] = indicator(if config.allowlist {
+                "minecraft:lime_dye"
+            } else {
+                "minecraft:red_dye"
+            });
+            slots[47] = indicator(if config.pickup {
+                "minecraft:hopper"
+            } else {
+                "minecraft:gray_dye"
+            });
+            slots[49] = indicator(if config.needs_signal {
+                "minecraft:redstone_torch"
+            } else {
+                "minecraft:lever"
+            });
+            slots[53] = indicator("minecraft:barrier");
+            controls.extend([
+                Control {
+                    slot: 45,
+                    tag: PORT_TOGGLE,
+                },
+                Control {
+                    slot: 47,
+                    tag: DESTRUCTOR_PICKUP,
+                },
+                Control {
+                    slot: 49,
+                    tag: PORT_POWER,
+                },
+                Control {
+                    slot: 53,
+                    tag: PORT_CLEAR,
+                },
+            ]);
+            format!(
+                "{} - {}{}",
+                definition.label,
+                if config.allowlist { "Allow" } else { "Deny" },
+                if config.pickup {
+                    " - Picks up items"
+                } else {
+                    ""
+                }
+            )
+        }
+        Role::External => {
+            let Some(policy) = transfer::load_external(world, site) else {
+                return false;
+            };
+            for (index, item) in policy.filters.iter().enumerate() {
+                slots[index] = item.with_count(1);
+                controls.push(Control {
+                    slot: index as u8,
+                    tag: REMOVE_FILTER + index as u64,
+                });
+            }
+            slots[45] = indicator(if policy.allowlist {
+                "minecraft:lime_dye"
+            } else {
+                "minecraft:red_dye"
+            });
+            slots[46] = indicator(if policy.can_insert {
+                "minecraft:hopper"
+            } else {
+                "minecraft:barrier"
+            });
+            slots[47] = indicator(if policy.can_extract {
+                "minecraft:dropper"
+            } else {
+                "minecraft:barrier"
+            });
+            slots[48] = indicator("minecraft:gold_nugget");
+            slots[49] = indicator("minecraft:iron_nugget");
+            slots[50] = indicator(if policy.needs_signal {
+                "minecraft:redstone_torch"
+            } else {
+                "minecraft:lever"
+            });
+            slots[53] = indicator("minecraft:barrier");
+            controls.extend([
+                Control {
+                    slot: 45,
+                    tag: EXTERNAL_ALLOW,
+                },
+                Control {
+                    slot: 46,
+                    tag: EXTERNAL_INSERT,
+                },
+                Control {
+                    slot: 47,
+                    tag: EXTERNAL_EXTRACT,
+                },
+                Control {
+                    slot: 48,
+                    tag: EXTERNAL_PRIORITY_UP,
+                },
+                Control {
+                    slot: 49,
+                    tag: EXTERNAL_PRIORITY_DOWN,
+                },
+                Control {
+                    slot: 50,
+                    tag: EXTERNAL_POWER,
+                },
+                Control {
+                    slot: 53,
+                    tag: EXTERNAL_CLEAR,
+                },
+            ]);
+            format!(
+                "External Storage P{} / {} / {} / {}",
+                policy.priority,
+                if policy.can_insert { "In" } else { "No In" },
+                if policy.can_extract { "Out" } else { "No Out" },
+                if policy.needs_signal {
+                    "Power"
+                } else {
+                    "Always"
+                },
+            )
+        }
+        Role::Autocrafter => {
+            let Some(state) = autocrafting::load(world, site) else {
+                return false;
+            };
+            slots[53] = indicator(if state.needs_signal {
+                "minecraft:redstone_torch"
+            } else {
+                "minecraft:lever"
+            });
+            controls.push(Control {
+                slot: 53,
+                tag: AUTO_POWER,
+            });
+            // The lock mode's button, glinting while the Autocrafter is locked.
+            let icon = match state.lock_mode {
+                autocrafting::LockMode::Never => "minecraft:tripwire_hook",
+                autocrafting::LockMode::UntilRedstonePulseReceived => "minecraft:repeater",
+                autocrafting::LockMode::UntilConnectedMachineIsEmpty => "minecraft:hopper",
+                autocrafting::LockMode::UntilAllOutputsAreReceived => "minecraft:chest",
+                autocrafting::LockMode::UntilHighRedstoneSignal => "minecraft:redstone_block",
+                autocrafting::LockMode::UntilLowRedstoneSignal => "minecraft:redstone",
+            };
+            slots[52] = Stack::of(icon)
+                .and_then(|icon| decorated(&icon, Some(state.lock_mode.name()), &[], state.locked));
+            controls.push(Control {
+                slot: 52,
+                tag: AUTO_LOCK_MODE,
+            });
+            for (index, pattern) in state.patterns.iter().enumerate() {
+                let Some(result) = pattern.result() else {
+                    continue;
+                };
+                let tasks = state.tasks_for(result);
+                slots[index] = result.with_count(result.count);
+                slots[18 + index] = indicator(if tasks > 0 {
+                    "minecraft:clock"
+                } else {
+                    "minecraft:barrier"
+                });
+                controls.push(Control {
+                    slot: index as u8,
+                    tag: AUTO_QUEUE + index as u64,
+                });
+                controls.push(Control {
+                    slot: (18 + index) as u8,
+                    tag: AUTO_EJECT + index as u64,
+                });
+                if tasks > 0 {
+                    slots[27 + index] = indicator("minecraft:red_dye");
+                    controls.push(Control {
+                        slot: (27 + index) as u8,
+                        tag: AUTO_DEQUEUE + index as u64,
+                    });
+                }
+            }
+            format!(
+                "Autocrafter - {} patterns / {} tasks / {}",
+                state.patterns.len(),
+                state.tasks.len(),
+                if state.needs_signal {
+                    "Powered"
+                } else {
+                    "Always"
+                }
+            )
+        }
+        Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Controller => {
+            let Ok(net) = graph(api, world, site) else {
+                return false;
+            };
+            let Some(stacks) = visible_stacks(api, world, &net) else {
+                return false;
+            };
+            requests = stack::aggregate(stacks);
+            // The Grid also lists what the network's patterns make, stored or not.
+            let craftable = craftable(api, world, &net);
+            for output in &craftable {
+                if !requests
+                    .iter()
+                    .any(|record| record.sample.same_item(output))
+                {
+                    requests.push(Request {
+                        sample: output.clone(),
+                        total: 0,
+                    });
+                }
+            }
+            let view = view_type(player.name());
+            requests.retain(|record| {
+                view.accepts(
+                    craftable
+                        .iter()
+                        .any(|output| output.same_item(&record.sample)),
+                )
+            });
+            stack::sort_requests(&mut requests, stack::Sort::Name, false);
+            slots[50] = Stack::of(view.icon())
+                .and_then(|icon| decorated(&icon, Some(view.name()), &[], false));
+            controls.push(Control {
+                slot: 50,
+                tag: VIEW_TYPE,
+            });
+            let processing_editor = if role == Role::PatternGrid {
+                let Some(editor) = processing::load_editor(world, site) else {
+                    return false;
+                };
+                Some(editor)
+            } else {
+                None
+            };
+            let processing_mode = processing_editor
+                .as_ref()
+                .is_some_and(|editor| editor.enabled);
+            let per_page = if processing_mode {
+                27
+            } else if matches!(role, Role::CraftingGrid | Role::PatternGrid) {
+                36
+            } else {
+                PER_PAGE
+            };
+            // The selected input's tags take the catalogue's place.
+            let alternatives_open = processing_editor
+                .as_ref()
+                .is_some_and(|editor| editor.enabled && editor.selected.is_some());
+            let total_pages = if alternatives_open {
+                1
+            } else {
+                requests.len().max(1).div_ceil(per_page)
+            };
+            page = page.min(total_pages - 1);
+            for (index, record) in requests
+                .iter()
+                .skip(page * per_page)
+                .take(if alternatives_open { 0 } else { per_page })
+                .enumerate()
+            {
+                let slot = if processing_mode { 18 + index } else { index };
+                slots[slot] = if record.total == 0 {
+                    let mut craftable = record.sample.clone();
+                    craftable.count = 1;
+                    decorated(&craftable, None, &[], true)
+                } else {
+                    record.sample.with_count(record.total.min(64) as u32)
+                };
+                controls.push(Control {
+                    slot: slot as u8,
+                    tag: REQUEST + index as u64,
+                });
+            }
+            if page > 0 {
+                slots[45] = indicator("minecraft:arrow");
+                controls.push(Control {
+                    slot: 45,
+                    tag: PREVIOUS,
+                });
+            }
+            if page + 1 < total_pages {
+                slots[53] = indicator("minecraft:arrow");
+                controls.push(Control {
+                    slot: 53,
+                    tag: NEXT,
+                });
+            }
+            if processing_mode {
+                let Some(editor) = processing_editor.as_ref() else {
+                    return false;
+                };
+                for (index, item) in editor.pattern.inputs.iter().enumerate() {
+                    slots[index] = item.as_ref().and_then(|item| {
+                        if editor.selected == Some(index) {
+                            decorated(item, None, &[], true)
+                        } else {
+                            Some(item.raw.clone())
+                        }
+                    });
+                    controls.push(Control {
+                        slot: index as u8,
+                        tag: PROCESSING_INPUT_SELECT + index as u64,
+                    });
+                }
+                for (index, item) in editor.pattern.outputs.iter().enumerate() {
+                    slots[9 + index] = item.as_ref().map(|item| item.raw.clone());
+                    controls.push(Control {
+                        slot: (9 + index) as u8,
+                        tag: PROCESSING_OUTPUT_SELECT + index as u64,
+                    });
+                }
+                slots[46] = indicator("minecraft:barrier");
+                slots[47] = indicator("minecraft:barrier");
+                slots[48] = indicator("minecraft:crafting_table");
+                slots[49] = indicator("minecraft:name_tag");
+                if let Some(index) = editor.selected
+                    && let Some(input) = &editor.pattern.inputs[index]
+                {
+                    let allowed = &editor.pattern.alternatives[index];
+                    for (n, tag) in alternative_tags(api, input).iter().enumerate() {
+                        // A member other than the input shows what the tag adds.
+                        let member = api
+                            .tags
+                            .and_then(|tags| tags.values("item", tag))
+                            .and_then(|ids| ids.into_iter().find(|id| *id != input.id))
+                            .and_then(|id| Stack::of(&id))
+                            .unwrap_or_else(|| input.clone());
+                        slots[18 + n] = decorated(
+                            &member,
+                            Some(&format!("#{tag}")),
+                            &[],
+                            allowed.binary_search(tag).is_ok(),
+                        );
+                        controls.push(Control {
+                            slot: (18 + n) as u8,
+                            tag: PROCESSING_ALTERNATIVE + n as u64,
+                        });
+                    }
+                }
+                controls.extend([
+                    Control {
+                        slot: 46,
+                        tag: PROCESSING_CLEAR_INPUTS,
+                    },
+                    Control {
+                        slot: 47,
+                        tag: PROCESSING_CLEAR_OUTPUTS,
+                    },
+                    Control {
+                        slot: 48,
+                        tag: PROCESSING_TOGGLE_MODE,
+                    },
+                    Control {
+                        slot: 49,
+                        tag: PROCESSING_ALTERNATIVES,
+                    },
+                ]);
+                format!(
+                    "Processing Pattern - {} input / {} output",
+                    editor.pattern.inputs.iter().flatten().count(),
+                    editor.pattern.outputs.iter().flatten().count(),
+                )
+            } else if role == Role::CraftingGrid {
+                let Some((saved, pattern)) = matrix::load(world, site) else {
+                    return false;
+                };
+                for (index, item) in saved.items.iter().enumerate() {
+                    slots[matrix_menu::FIRST + index] = item.as_ref().map(|item| item.raw.clone());
+                }
+                matrix_menu::result_slots(api, world, &pattern, &mut slots);
+                controls.extend(matrix_menu::controls());
+                slots[46] = indicator("minecraft:barrier");
+                controls.push(Control {
+                    slot: 46,
+                    tag: CLEAR_PATTERN,
+                });
+                shown_matrix = Some(saved);
+                format!(
+                    "{} - {} items / {} pages",
+                    definition.label,
+                    requests.len(),
+                    total_pages
+                )
+            } else if role == Role::PatternGrid {
+                let Some(pattern) = craft::load(world, site) else {
+                    return false;
+                };
+                for (index, item) in pattern.slots.iter().enumerate() {
+                    slots[36 + index] = item.as_ref().map(|item| item.raw.clone());
+                    controls.push(Control {
+                        slot: (36 + index) as u8,
+                        tag: PATTERN_SELECT + index as u64,
+                    });
+                }
+                slots[46] = indicator("minecraft:barrier");
+                controls.push(Control {
+                    slot: 46,
+                    tag: CLEAR_PATTERN,
+                });
+                if let Some(choices) = matching_recipes(api.crafting, world, &pattern) {
+                    if let Some(recipe) = pattern.selected_recipe(&choices) {
+                        slots[49] = Some(recipe.result.clone());
+                    }
+                    if choices.len() > 1 {
+                        slots[47] = indicator("minecraft:arrow");
+                        controls.push(Control {
+                            slot: 47,
+                            tag: CYCLE_RECIPE,
+                        });
+                    }
+                }
+                if role == Role::PatternGrid {
+                    slots[48] = indicator("minecraft:hopper");
+                    controls.push(Control {
+                        slot: 48,
+                        tag: PROCESSING_TOGGLE_MODE,
+                    });
+                }
+                format!(
+                    "{} - {} items / {} pages",
+                    definition.label,
+                    requests.len(),
+                    total_pages
+                )
+            } else {
+                format!(
+                    "Refined Storage - {} types / {} pages",
+                    requests.len(),
+                    total_pages
+                )
+            }
+        }
+        Role::Monitor => {
+            let (title, listed) = monitor::build(
+                api,
+                world,
+                site,
+                player.name(),
+                &mut page,
+                &mut slots,
+                &mut controls,
+            );
+            tasks = listed;
+            title
+        }
+        _ => return false,
+    };
+    let id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
+    let is_matrix = shown_matrix.is_some();
+    let session = Session {
+        owner: player.name().into(),
+        dimension: dim.into(),
+        site,
+        role,
+        incarnation: snapshot.incarnation,
+        state: snapshot.state,
+        created: moddedmc_api::tick_count(),
+        page,
+        remote,
+        requests,
+        snapshot: snapshot.nbt,
+        request,
+        tasks,
+        shown: if shown_matrix.is_some() {
+            slots.clone()
+        } else {
+            Vec::new()
+        },
+        matrix: shown_matrix,
+    };
+    let Ok(mut sessions) = SESSIONS.lock() else {
+        return false;
+    };
+    let now = moddedmc_api::tick_count();
+    sessions.retain(|_, existing| {
+        existing.owner != session.owner && now.saturating_sub(existing.created) <= SESSION_TTL
+    });
+    sessions.insert(id, session);
+    drop(sessions);
+    let opened = if is_matrix {
+        api.managed.open(
+            player,
+            api.matrix_kind,
+            id,
+            &title,
+            ManagedSlots {
+                world,
+                access: &matrix_menu::access(),
+                controls: &controls,
+                context: &matrix_menu::context(id),
+            },
+            || Some(slots),
+        )
+    } else {
+        api.menus.open(
+            player,
+            api.kind,
+            id,
+            &title,
+            ActionSlots {
+                world,
+                access: &[Access {
+                    take: false,
+                    insert: false,
+                }; MENU_SLOTS],
+                controls: &controls,
+            },
+            || Some(slots),
+        )
+    };
+    if !opened {
+        if let Ok(mut sessions) = SESSIONS.lock() {
+            sessions.remove(&id);
+        }
+        return false;
+    }
+    // Source ghost slots copy a held stack on click; the stock menu only fires on an empty cursor.
+    let ghost_slots = controls
+        .iter()
+        .filter(|control| {
+            (PATTERN_SELECT..PATTERN_SELECT + 9).contains(&control.tag)
+                || (PROCESSING_INPUT_SELECT..PROCESSING_OUTPUT_SELECT + 9).contains(&control.tag)
+        })
+        .fold(0u64, |mask, control| mask | 1 << control.slot);
+    if ghost_slots != 0 && !api.cursor.accept(player, api.kind, id, ghost_slots) {
+        moddedmc_api::error("refinedstorage: grid ghost slots could not accept cursor clicks");
+    }
+    true
+}
+
+/// The held stack for a ghost-slot click: None without an open view, Some(None) when empty-handed.
+fn cursor_ghost(api: &Runtime, ctx: &Action<'_>) -> Option<Option<Stack>> {
+    let raw = api.cursor.get(&ctx.player, api.kind, ctx.inventory)?;
+    if raw.is_empty() {
+        return Some(None);
+    }
+    Stack::parse(&raw).map(Some)
+}
+
+fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
+    let Some(api) = RUNTIME.get().copied() else {
+        return BlockUseResult::Fail;
+    };
+    if !ctx.main_hand {
+        return BlockUseResult::Pass;
+    }
+    let Some((definition, _)) = blocks::kind(api.content, ctx.state) else {
+        return BlockUseResult::Pass;
+    };
+    if !current_block(api, ctx.world, ctx.position, definition.role) {
+        return BlockUseResult::Fail;
+    }
+    let Some(player) = ctx.player.and_then(|entity| entity.as_player()) else {
+        return BlockUseResult::Fail;
+    };
+    let role = definition.role;
+    let held = if ctx.with_item && ctx.stack.count() > 0 {
+        ctx.stack.read().and_then(|bytes| Stack::parse(&bytes))
+    } else {
+        None
+    };
+    let Ok(_guard) = OPERATIONS.lock() else {
+        return BlockUseResult::Fail;
+    };
+    match role {
+        Role::Drive => {
+            if let Some(item) = held {
+                if disk::Tier::from_item(&item.id).is_some() {
+                    let Some(cartridge) = disk::load_cartridge(&item) else {
+                        ctx.action_bar("Invalid or damaged storage disk");
+                        return BlockUseResult::Success;
+                    };
+                    if disk::update(ctx.world, ctx.position, |drive| {
+                        drive.install(cartridge).then_some(())
+                    })
+                    .is_some()
+                    {
+                        if !ctx.creative {
+                            ctx.stack.shrink(1);
+                        }
+                        ctx.action_bar("Storage disk installed and contents mounted");
+                    } else {
+                        ctx.action_bar("Drive is full, missing or changed");
+                    }
+                    return BlockUseResult::Success;
+                }
+                return BlockUseResult::TryEmptyHand;
+            }
+            if ctx.sneaking {
+                // Ejection retains contents on the disk item itself. A failed
+                // hand delivery attempts to put the disk back into the drive.
+                let removed = disk::update(ctx.world, ctx.position, |drive| {
+                    let index = drive.disks.iter().rposition(Option::is_some)?;
+                    drive.eject(index)
+                });
+                if let Some(disk) = removed {
+                    let item = disk::cartridge_item(&disk);
+                    if !item.as_ref().is_some_and(|bytes| ctx.give(bytes)) {
+                        let _ = disk::update(ctx.world, ctx.position, |drive| {
+                            drive.install(disk).then_some(())
+                        });
+                        ctx.action_bar("Unable to deliver disk; restored to drive");
+                    } else {
+                        ctx.action_bar("Storage disk and contents ejected");
+                    }
+                } else {
+                    ctx.action_bar("No storage disk installed");
+                }
+                return BlockUseResult::Success;
+            }
+            let _ = show(&player, ctx.world, ctx.position, 0, false);
+            BlockUseResult::Success
+        }
+        Role::Grid | Role::CraftingGrid | Role::PatternGrid => {
+            if let Some(item) = held {
+                if role == Role::PatternGrid && item.id == "refinedstorage:pattern" && !ctx.sneaking
+                {
+                    if item.count != 1 {
+                        ctx.action_bar("Encode one blank Pattern at a time");
+                        return BlockUseResult::Success;
+                    }
+                    if processing::load_editor(ctx.world, ctx.position)
+                        .is_some_and(|editor| editor.enabled)
+                    {
+                        let Some(editor) = processing::load_editor(ctx.world, ctx.position) else {
+                            return BlockUseResult::Fail;
+                        };
+                        let Some(data) = editor.pattern.item_data() else {
+                            ctx.action_bar("Pattern needs a valid output");
+                            return BlockUseResult::Success;
+                        };
+                        if ctx.stack.set_data(&data) {
+                            ctx.action_bar("Refined Storage processing Pattern encoded");
+                        } else {
+                            ctx.action_bar("Processing Pattern data could not be saved");
+                        }
+                        return BlockUseResult::Success;
+                    }
+                    let Some(grid) = craft::load(ctx.world, ctx.position) else {
+                        return BlockUseResult::Fail;
+                    };
+                    let Some(recipe) = selected_matching_recipe(api.crafting, ctx.world, &grid)
+                    else {
+                        ctx.action_bar("No matching crafting recipe to encode");
+                        return BlockUseResult::Success;
+                    };
+                    let Some(record) = autocrafting::RecipePattern::from_live(grid, &recipe) else {
+                        return BlockUseResult::Fail;
+                    };
+                    let Some(data) = record.item_data() else {
+                        return BlockUseResult::Fail;
+                    };
+                    if ctx.stack.set_data(&data) {
+                        ctx.action_bar("Pattern encoded with actual recipe identity and output");
+                    } else {
+                        ctx.action_bar("Pattern encoding could not be persisted");
+                    }
+                    return BlockUseResult::Success;
+                }
+                if role == Role::PatternGrid {
+                    return BlockUseResult::TryEmptyHand;
+                }
+                if disk::Tier::from_item(&item.id).is_some() {
+                    ctx.action_bar("Install storage disks into a connected Disk Drive");
+                    return BlockUseResult::Success;
+                }
+                let Ok(net) = graph(api, ctx.world, ctx.position) else {
+                    ctx.action_bar("Connect a single Controller and a Disk Drive");
+                    return BlockUseResult::Success;
+                };
+                let accepted = network_insert(api, ctx.world, &net, &item);
+                if !ctx.creative {
+                    ctx.stack.shrink(accepted);
+                }
+                ctx.action_bar(&format!("Stored {accepted} items in network storage"));
+                return BlockUseResult::Success;
+            }
+            if ctx.with_item {
+                return BlockUseResult::TryEmptyHand;
+            }
+            if !show(&player, ctx.world, ctx.position, 0, false) {
+                ctx.action_bar("Grid unavailable: exactly one controller is required");
+            }
+            BlockUseResult::Success
+        }
+        Role::Autocrafter => {
+            if let Some(item) = held {
+                if item.id != "refinedstorage:pattern" {
+                    return BlockUseResult::TryEmptyHand;
+                }
+                if item.count != 1 {
+                    ctx.action_bar("Install one encoded Pattern at a time");
+                    return BlockUseResult::Success;
+                }
+                let Some(data) = ctx.stack.data() else {
+                    ctx.action_bar("This Pattern is blank; encode it at a Pattern Grid");
+                    return BlockUseResult::Success;
+                };
+                let Some(pattern) = autocrafting::Installed::from_item_data(&data) else {
+                    ctx.action_bar("Invalid saved Pattern recipe");
+                    return BlockUseResult::Success;
+                };
+                if let autocrafting::Installed::Crafting(recipe) = &pattern
+                    && !unique_recipe(api.crafting, ctx.world, recipe)
+                {
+                    ctx.action_bar("Pattern recipe is missing or has a conflicting definition");
+                    return BlockUseResult::Success;
+                }
+                let installed = autocrafting::update(ctx.world, ctx.position, |state| {
+                    state.install(pattern).then_some(())
+                })
+                .is_some();
+                if installed && !ctx.creative {
+                    ctx.stack.shrink(1);
+                }
+                ctx.action_bar(if installed {
+                    "Autocrafter Pattern installed"
+                } else {
+                    "Autocrafter is full or already has this Pattern"
+                });
+                return BlockUseResult::Success;
+            }
+            if ctx.with_item {
+                return BlockUseResult::TryEmptyHand;
+            }
+            if !show(&player, ctx.world, ctx.position, 0, false) {
+                ctx.action_bar("Autocrafter configuration unavailable");
+            }
+            BlockUseResult::Success
+        }
+        Role::Importer | Role::Exporter => {
+            if let Some(item) = held {
+                let exporter = role == Role::Exporter;
+                if ctx.sneaking {
+                    let result = transfer::update(ctx.world, ctx.position, exporter, |port| {
+                        let Some(index) =
+                            port.filters.iter().position(|entry| entry.same_item(&item))
+                        else {
+                            return false;
+                        };
+                        port.filters.remove(index);
+                        true
+                    });
+                    ctx.action_bar(if result {
+                        "Removed transfer filter"
+                    } else {
+                        "Filter unchanged"
+                    });
+                } else if item.id == "refinedstorage:stack_upgrade"
+                    || item.id == "refinedstorage:speed_upgrade"
+                {
+                    let Some(upgrade) = transfer::Upgrade::from_item(&item.id) else {
+                        return BlockUseResult::Fail;
+                    };
+                    let changed = transfer::update(ctx.world, ctx.position, exporter, |port| {
+                        port.install(upgrade)
+                    });
+                    if changed && !ctx.creative {
+                        ctx.stack.shrink(1);
+                    }
+                    ctx.action_bar(if changed {
+                        "Transfer speed upgraded"
+                    } else {
+                        "Already at maximum speed"
+                    });
+                } else {
+                    let changed =
+                        transfer::update(ctx.world, ctx.position, exporter, |port| port.add(&item));
+                    ctx.action_bar(if changed {
+                        "Filter ghost item configured"
+                    } else {
+                        "Filter already present or full"
+                    });
+                }
+                return BlockUseResult::Success;
+            }
+            if ctx.with_item {
+                return BlockUseResult::TryEmptyHand;
+            }
+            let _ = show(&player, ctx.world, ctx.position, 0, false);
+            BlockUseResult::Success
+        }
+        Role::Destructor => {
+            if let Some(item) = held {
+                if ctx.sneaking {
+                    let removed = destructor::update(ctx.world, ctx.position, |config| {
+                        let Some(index) = config
+                            .filters
+                            .iter()
+                            .position(|entry| entry.same_item(&item))
+                        else {
+                            return false;
+                        };
+                        config.filters.remove(index);
+                        true
+                    });
+                    ctx.action_bar(if removed {
+                        "Removed filter"
+                    } else {
+                        "Filter unchanged"
+                    });
+                } else if let Some(upgrade) = destructor::Upgrade::from_item(&item.id) {
+                    let installed = destructor::update(ctx.world, ctx.position, |config| {
+                        config.install(upgrade)
+                    });
+                    if installed && !ctx.creative {
+                        ctx.stack.shrink(1);
+                    }
+                    ctx.action_bar(if installed {
+                        "Upgrade installed"
+                    } else {
+                        "No room for this upgrade"
+                    });
+                } else {
+                    let added =
+                        destructor::update(ctx.world, ctx.position, |config| config.add(&item));
+                    ctx.action_bar(if added {
+                        "Filter ghost item configured"
+                    } else {
+                        "Filter already present or full"
+                    });
+                }
+                return BlockUseResult::Success;
+            }
+            if ctx.with_item {
+                return BlockUseResult::TryEmptyHand;
+            }
+            let _ = show(&player, ctx.world, ctx.position, 0, false);
+            BlockUseResult::Success
+        }
+        Role::Controller => {
+            if let Some(item) = held
+                && item.id == "refinedstorage:wireless_grid"
+            {
+                if item.count != 1 {
+                    ctx.action_bar("Bind one Wireless Grid at a time");
+                    return BlockUseResult::Success;
+                }
+                let Some(dim) = ctx.world.dimension_id() else {
+                    return BlockUseResult::Fail;
+                };
+                let Some(binding) = wireless::bind(dim, ctx.position) else {
+                    return BlockUseResult::Fail;
+                };
+                if ctx.stack.set_data(&binding) {
+                    ctx.action_bar("Wireless Grid bound to this Controller");
+                } else {
+                    ctx.action_bar("Wireless Grid binding unavailable");
+                }
+                return BlockUseResult::Success;
+            }
+            if !ctx.with_item {
+                if !show(&player, ctx.world, ctx.position, 0, false) {
+                    ctx.action_bar("Controller network incomplete or conflicting");
+                }
+                BlockUseResult::Success
+            } else {
+                BlockUseResult::Pass
+            }
+        }
+        Role::External => {
+            if let Some(item) = held {
+                let changed = transfer::update_external(ctx.world, ctx.position, |policy| {
+                    if ctx.sneaking {
+                        let Some(index) = policy
+                            .filters
+                            .iter()
+                            .position(|entry| entry.same_item(&item))
+                        else {
+                            return false;
+                        };
+                        policy.filters.remove(index);
+                        true
+                    } else {
+                        policy.add(&item)
+                    }
+                });
+                ctx.action_bar(if changed {
+                    "External Storage item filter changed"
+                } else {
+                    "External Storage item filter unchanged or full"
+                });
+                return BlockUseResult::Success;
+            }
+            if ctx.with_item {
+                return BlockUseResult::TryEmptyHand;
+            }
+            if !show(&player, ctx.world, ctx.position, 0, false) {
+                ctx.action_bar("External Storage configuration unavailable");
+            }
+            BlockUseResult::Success
+        }
+        Role::Storage => {
+            let Some(tier) = disk::Tier::from_block(definition.id) else {
+                return BlockUseResult::Fail;
+            };
+            if let Some(item) = held {
+                let accepted = disk::update_block(ctx.world, ctx.position, tier, |cell| {
+                    let moved = cell.insert(&item, item.count);
+                    (moved > 0).then_some(moved)
+                })
+                .unwrap_or(0);
+                if !ctx.creative {
+                    ctx.stack.shrink(accepted);
+                }
+                ctx.action_bar(&format!(
+                    "Stored {accepted} items inside this Storage Block"
+                ));
+                return BlockUseResult::Success;
+            }
+            let Some(cell) = disk::load_block(ctx.world, ctx.position, tier) else {
+                return BlockUseResult::Fail;
+            };
+            ctx.action_bar(&format!(
+                "{} / {} items inside Storage Block",
+                cell.used(),
+                tier.capacity()
+            ));
+            BlockUseResult::Success
+        }
+        Role::Wireless => {
+            if let Some(item) = held {
+                if item.id == "refinedstorage:range_upgrade" {
+                    let changed = wireless::update(ctx.world, ctx.position, |transmitter| {
+                        transmitter.install()
+                    });
+                    if changed && !ctx.creative {
+                        ctx.stack.shrink(1);
+                    }
+                    ctx.action_bar(if changed {
+                        "Wireless Transmitter range upgraded"
+                    } else {
+                        "Wireless Transmitter is at maximum range"
+                    });
+                    return BlockUseResult::Success;
+                }
+                return BlockUseResult::TryEmptyHand;
+            }
+            let range = wireless::load(ctx.world, ctx.position)
+                .map_or(0, |transmitter| transmitter.range());
+            ctx.action_bar(&format!("Wireless Transmitter range: {range} blocks"));
+            BlockUseResult::Success
+        }
+        Role::Monitor => {
+            let _ = show(&player, ctx.world, ctx.position, 0, false);
+            BlockUseResult::Success
+        }
+        Role::Cable => BlockUseResult::Pass,
+    }
+}
+
+fn use_wireless(ctx: &mut UseItem<'_>) -> UseResult {
+    if ctx.item != "refinedstorage:wireless_grid" {
+        return UseResult::Pass;
+    }
+    let Some(player) = ctx.player.and_then(|entity| entity.as_player()) else {
+        return UseResult::Fail;
+    };
+    let Some((dimension, root)) = ctx.stack.data().as_deref().and_then(wireless::bound) else {
+        moddedmc_api::info("refinedstorage: use Wireless Grid on a Controller to bind it");
+        return UseResult::Success;
+    };
+    if player.dimension() != dimension || ctx.world.dimension_id() != Some(dimension.as_str()) {
+        moddedmc_api::info("refinedstorage: Wireless Grid bound to a different dimension");
+        return UseResult::Success;
+    }
+    if show(&player, ctx.world, root, 0, true) {
+        UseResult::Consume
+    } else {
+        moddedmc_api::info(
+            "refinedstorage: controller unavailable or outside powered transmitter range",
+        );
+        UseResult::Success
+    }
+}
+
+/// Preserve each installed disk's item and full digital contents when a
+/// survival player mines a Drive or a built-in Storage Block. The block item
+/// itself is dropped by vanilla; only stored items need special recovery.
+fn destroyed(ctx: &PlayerWillDestroy<'_>) {
+    if ctx.creative {
+        return;
+    }
+    let Some(api) = RUNTIME.get().copied() else {
+        return;
+    };
+    let Some(role) = blocks::node(api.content, ctx.state).map(|node| node.role) else {
+        return;
+    };
+    if !matches!(
+        role,
+        Role::Drive | Role::Storage | Role::Autocrafter | Role::CraftingGrid | Role::Destructor
+    ) || !current_block(api, ctx.world, ctx.position, role)
+    {
+        return;
+    }
+    let Ok(_guard) = OPERATIONS.lock() else {
+        return;
+    };
+    if role == Role::CraftingGrid {
+        // `preRemoveSideEffects` drops the matrix.
+        let Some(before) = ctx.world.entity_snapshot(ctx.position) else {
+            return;
+        };
+        let Some((saved, _)) = matrix::decode(&before.nbt) else {
+            return;
+        };
+        if saved.is_empty() {
+            return;
+        }
+        let Some(bytes) = matrix::replacement(&before, &matrix::Matrix::default()) else {
+            return;
+        };
+        if !ctx.world.compare_entity(ctx.position, &before, &bytes) {
+            return;
+        }
+        // The block is about to go; whatever cannot drop stays saved for recovery.
+        let mut kept = matrix::Matrix::default();
+        for (cell, item) in kept.items.iter_mut().zip(&saved.items) {
+            let Some(item) = item else {
+                continue;
+            };
+            if api
+                .stacks
+                .spawn(
+                    ctx.world,
+                    [
+                        f64::from(ctx.position.x) + 0.5,
+                        f64::from(ctx.position.y) + 0.5,
+                        f64::from(ctx.position.z) + 0.5,
+                    ],
+                    [0.0, 0.05, 0.0],
+                    &item.raw,
+                )
+                .is_none()
+            {
+                *cell = Some(item.clone());
+            }
+        }
+        if !kept.is_empty()
+            && !ctx
+                .world
+                .entity_snapshot(ctx.position)
+                .is_some_and(|cleared| {
+                    matrix::replacement(&cleared, &kept).is_some_and(|bytes| {
+                        ctx.world.compare_entity(ctx.position, &cleared, &bytes)
+                    })
+                })
+        {
+            moddedmc_api::error(
+                "refinedstorage: Crafting Grid matrix could not be dropped or kept",
+            );
+        }
+        return;
+    }
+    if role == Role::Destructor {
+        // `preRemoveSideEffects` drops the upgrades.
+        let mut upgrades = Vec::new();
+        if !destructor::update(ctx.world, ctx.position, |config| {
+            upgrades = std::mem::take(&mut config.upgrades);
+            !upgrades.is_empty()
+        }) {
+            return;
+        }
+        for upgrade in upgrades {
+            let dropped = indicator(upgrade.id()).and_then(|bytes| {
+                api.stacks.spawn(
+                    ctx.world,
+                    [
+                        f64::from(ctx.position.x) + 0.5,
+                        f64::from(ctx.position.y) + 0.5,
+                        f64::from(ctx.position.z) + 0.5,
+                    ],
+                    [0.0, 0.05, 0.0],
+                    &bytes,
+                )
+            });
+            if dropped.is_none() {
+                moddedmc_api::error("refinedstorage: Destructor upgrade could not be dropped");
+            }
+        }
+        return;
+    }
+    if role == Role::Autocrafter {
+        // Like the source, breaking drops the patterns; its tasks go with it.
+        let Some(patterns) = autocrafting::update(ctx.world, ctx.position, |state| {
+            if state.patterns.is_empty() {
+                return None;
+            }
+            Some(std::mem::take(&mut state.patterns))
+        }) else {
+            return;
+        };
+        for pattern in patterns {
+            let Some(bytes) = pattern.item_stack() else {
+                moddedmc_api::error(
+                    "refinedstorage: could not encode Pattern during Autocrafter break",
+                );
+                continue;
+            };
+            if api
+                .stacks
+                .spawn(
+                    ctx.world,
+                    [
+                        f64::from(ctx.position.x) + 0.5,
+                        f64::from(ctx.position.y) + 0.7,
+                        f64::from(ctx.position.z) + 0.5,
+                    ],
+                    [0.0, 0.05, 0.0],
+                    &bytes,
+                )
+                .is_none()
+            {
+                // The block is about to be removed by vanilla. Preserve the
+                // original saved state for any external recovery system even
+                // though this callback cannot veto the break.
+                if autocrafting::update(ctx.world, ctx.position, |state| {
+                    state.install(pattern).then_some(())
+                })
+                .is_none()
+                {
+                    moddedmc_api::error(
+                        "refinedstorage: Autocrafter Pattern could not be restored after failed break drop",
+                    );
+                }
+            }
+        }
+        return;
+    }
+    if role == Role::Storage {
+        let Some(tier) = storage_block_tier(api, ctx.world, ctx.position) else {
+            return;
+        };
+        let Some(contents) = disk::update_block(ctx.world, ctx.position, tier, |cell| {
+            if cell.used() == 0 {
+                return None;
+            }
+            Some(std::mem::replace(cell, disk::Disk::empty(tier)))
+        }) else {
+            return;
+        };
+        let encoded = disk::cartridge_item(&contents);
+        let delivered = encoded.as_ref().is_some_and(|bytes| {
+            api.stacks
+                .spawn(
+                    ctx.world,
+                    [
+                        f64::from(ctx.position.x) + 0.5,
+                        f64::from(ctx.position.y) + 0.7,
+                        f64::from(ctx.position.z) + 0.5,
+                    ],
+                    [0.0, 0.05, 0.0],
+                    bytes,
+                )
+                .is_some()
+        });
+        if !delivered
+            && disk::update_block(ctx.world, ctx.position, tier, |cell| {
+                if cell.used() != 0 {
+                    return None;
+                }
+                *cell = contents;
+                Some(())
+            })
+            .is_none()
+        {
+            moddedmc_api::error(
+                "refinedstorage: Storage Block contents could not be restored after failed drop",
+            );
+        }
+        return;
+    }
+    for index in 0..disk::DRIVE_SLOTS {
+        let Some(disk) = disk::update(ctx.world, ctx.position, |drive| drive.eject(index)) else {
+            continue;
+        };
+        let Some(encoded) = disk::cartridge_item(&disk) else {
+            moddedmc_api::error("refinedstorage: disk content could not be encoded on break");
+            if disk::update(ctx.world, ctx.position, |drive| {
+                if !drive.disks.get(index).is_some_and(Option::is_none) {
+                    return None;
+                }
+                drive.disks[index] = Some(disk);
+                Some(())
+            })
+            .is_none()
+            {
+                moddedmc_api::error("refinedstorage: failed to restore unencoded break disk");
+            }
+            continue;
+        };
+        if api
+            .stacks
+            .spawn(
+                ctx.world,
+                [
+                    f64::from(ctx.position.x) + 0.5,
+                    f64::from(ctx.position.y) + 0.7,
+                    f64::from(ctx.position.z) + 0.5,
+                ],
+                [0.0, 0.05, 0.0],
+                &encoded,
+            )
+            .is_none()
+            && disk::update(ctx.world, ctx.position, |drive| {
+                if !drive.disks.get(index).is_some_and(Option::is_none) {
+                    return None;
+                }
+                drive.disks[index] = Some(disk);
+                Some(())
+            })
+            .is_none()
+        {
+            moddedmc_api::error("refinedstorage: could not restore disk after failed break drop");
+        }
+    }
+}
+
+fn action(ctx: Action<'_>) {
+    let Some(api) = RUNTIME.get().copied() else {
+        return;
+    };
+    let Some(session) = SESSIONS
+        .lock()
+        .ok()
+        .and_then(|all| all.get(&ctx.inventory).cloned())
+    else {
+        return;
+    };
+    if session.owner != ctx.player.name()
+        || moddedmc_api::tick_count().saturating_sub(session.created) > SESSION_TTL
+        || !(if session.remote {
+            wireless_access(api, ctx.world, &ctx.player, session.site)
+        } else {
+            within_reach(&ctx.player, &session.dimension, session.site)
+        })
+    {
+        return;
+    }
+    let Ok(_guard) = OPERATIONS.lock() else {
+        return;
+    };
+    let Some(snapshot) = ctx.world.entity_snapshot(session.site) else {
+        return;
+    };
+    if snapshot.state != session.state
+        || snapshot.incarnation != session.incarnation
+        || !same_view(session.role, &session.snapshot, &snapshot.nbt)
+        || !current_block(api, ctx.world, session.site, session.role)
+    {
+        return;
+    }
+    if let Some((resource, amount)) = &session.request {
+        if ctx.tag == request::START {
+            match request::start(api, ctx.world, session.site, resource, *amount) {
+                Ok(()) => {
+                    ctx.player.action_bar("Autocrafting task started");
+                    let _ = show(
+                        &ctx.player,
+                        ctx.world,
+                        session.site,
+                        session.page,
+                        session.remote,
+                    );
+                }
+                Err(reason) => ctx.player.action_bar(reason),
+            }
+        } else if let Some(amount) =
+            request::amount(api, ctx.world, session.site, resource, *amount, ctx.tag)
+        {
+            let _ = show_view(
+                &ctx.player,
+                ctx.world,
+                session.site,
+                session.page,
+                session.remote,
+                Some((resource.clone(), amount)),
+            );
+        }
+        return;
+    }
+    match session.role {
+        Role::Monitor => {
+            let page = match ctx.tag {
+                monitor::PREVIOUS => session.page.saturating_sub(1),
+                monitor::NEXT => session.page + 1,
+                monitor::CANCEL => {
+                    let current = monitor::current(ctx.player.name(), &session.tasks);
+                    monitor::cancel(ctx.world, current.as_slice());
+                    session.page
+                }
+                monitor::CANCEL_ALL => {
+                    let all = monitor::listed(api, ctx.world, session.site);
+                    monitor::cancel(ctx.world, &all);
+                    session.page
+                }
+                tag => {
+                    let Some(index) = tag
+                        .checked_sub(monitor::TASK)
+                        .and_then(|slot| usize::try_from(slot).ok())
+                        .filter(|slot| *slot < monitor::TASKS_PER_PAGE)
+                        .map(|slot| session.page * monitor::TASKS_PER_PAGE + slot)
+                    else {
+                        return;
+                    };
+                    let Some((_, id)) = session.tasks.get(index) else {
+                        return;
+                    };
+                    monitor::select(ctx.player.name(), *id);
+                    session.page
+                }
+            };
+            let _ = show(&ctx.player, ctx.world, session.site, page, session.remote);
+        }
+        Role::Drive => {
+            let Some(index) = ctx
+                .tag
+                .checked_sub(EJECT_DISK)
+                .and_then(|index| usize::try_from(index).ok())
+            else {
+                return;
+            };
+            if index >= disk::DRIVE_SLOTS {
+                return;
+            }
+            let removed = disk::update(ctx.world, session.site, |storage| storage.eject(index));
+            let Some(disk) = removed else { return };
+            let Some(item) = disk::cartridge_item(&disk) else {
+                moddedmc_api::error("refinedstorage: could not encode ejected storage disk");
+                return;
+            };
+            let pos = ctx.player.position();
+            if api
+                .stacks
+                .spawn(
+                    ctx.world,
+                    [pos.x, pos.y + 0.4, pos.z],
+                    [0.0, 0.07, 0.0],
+                    &item,
+                )
+                .is_none()
+            {
+                if disk::update(ctx.world, session.site, |drive| {
+                    if drive.disks.get(index).is_none_or(Option::is_some) {
+                        return None;
+                    }
+                    drive.disks[index] = Some(disk);
+                    Some(())
+                })
+                .is_none()
+                {
+                    moddedmc_api::error("refinedstorage: could not restore undelivered disk");
+                }
+                return;
+            }
+            ctx.player
+                .action_bar("Storage disk ejected with its full contents");
+            let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
+        }
+        Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Controller => {
+            if matches!(ctx.tag, PREVIOUS | NEXT) {
+                let page = if ctx.tag == PREVIOUS {
+                    session.page.saturating_sub(1)
+                } else {
+                    session.page + 1
+                };
+                let _ = show(&ctx.player, ctx.world, session.site, page, session.remote);
+                return;
+            }
+            if ctx.tag == VIEW_TYPE {
+                if let Ok(mut views) = VIEW_TYPES.lock() {
+                    let view = views.entry(ctx.player.name().to_owned()).or_default();
+                    *view = view.toggle();
+                }
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
+                return;
+            }
+            if session.role == Role::PatternGrid {
+                let changed = match ctx.tag {
+                    PROCESSING_TOGGLE_MODE => {
+                        processing::update_editor(ctx.world, session.site, |editor| {
+                            editor.enabled = !editor.enabled;
+                            Some(())
+                        })
+                        .is_some()
+                    }
+                    PROCESSING_ALTERNATIVES => {
+                        processing::update_editor(ctx.world, session.site, |editor| {
+                            editor.select_next();
+                            Some(())
+                        })
+                        .is_some()
+                    }
+                    tag if (PROCESSING_ALTERNATIVE
+                        ..PROCESSING_ALTERNATIVE + ALTERNATIVE_SLOTS as u64)
+                        .contains(&tag) =>
+                    {
+                        processing::update_editor(ctx.world, session.site, |editor| {
+                            let input = editor.pattern.inputs[editor.selected?].clone()?;
+                            let tag = alternative_tags(api, &input)
+                                .into_iter()
+                                .nth((tag - PROCESSING_ALTERNATIVE) as usize)?;
+                            editor.toggle_alternative(&tag).then_some(())
+                        })
+                        .is_some()
+                    }
+                    PROCESSING_CLEAR_INPUTS => {
+                        processing::update_editor(ctx.world, session.site, |editor| {
+                            editor.clear_inputs();
+                            Some(())
+                        })
+                        .is_some()
+                    }
+                    PROCESSING_CLEAR_OUTPUTS => {
+                        processing::update_editor(ctx.world, session.site, |editor| {
+                            editor.clear_outputs();
+                            Some(())
+                        })
+                        .is_some()
+                    }
+                    tag if (PROCESSING_INPUT_SELECT..PROCESSING_OUTPUT_SELECT + 9)
+                        .contains(&tag) =>
+                    {
+                        let output = tag >= PROCESSING_OUTPUT_SELECT;
+                        let index = (tag
+                            - if output {
+                                PROCESSING_OUTPUT_SELECT
+                            } else {
+                                PROCESSING_INPUT_SELECT
+                            }) as usize;
+                        cursor_ghost(&api, &ctx).is_some_and(|held| {
+                            processing::update_editor(ctx.world, session.site, |editor| {
+                                editor.set(output, index, held.as_ref()).then_some(())
+                            })
+                            .is_some()
+                        })
+                    }
+                    _ => false,
+                };
+                if changed {
+                    let _ = show(
+                        &ctx.player,
+                        ctx.world,
+                        session.site,
+                        session.page,
+                        session.remote,
+                    );
+                    return;
+                }
+            }
+            if session.role == Role::CraftingGrid
+                && matches!(
+                    ctx.tag,
+                    CRAFT_RECIPE | CRAFT_STACK | CLEAR_PATTERN | CYCLE_RECIPE
+                )
+            {
+                let changed = match ctx.tag {
+                    CLEAR_PATTERN => matrix_menu::clear(api, ctx.world, session.site, &ctx.player),
+                    CYCLE_RECIPE => {
+                        matrix::load(ctx.world, session.site).is_some_and(|(_, pattern)| {
+                            matching_recipes(api.crafting, ctx.world, &pattern).is_some_and(
+                                |choices| {
+                                    craft::update(ctx.world, session.site, |saved| {
+                                        saved.cycle_recipe(&choices)
+                                    })
+                                },
+                            )
+                        })
+                    }
+                    tag => {
+                        matrix_menu::craft(
+                            api,
+                            ctx.world,
+                            session.site,
+                            &ctx.player,
+                            tag == CRAFT_STACK,
+                        ) > 0
+                    }
+                };
+                if changed {
+                    matrix_menu::refresh(api, ctx.world, &session.dimension, session.site);
+                }
+                return;
+            }
+            if session.role == Role::PatternGrid
+                && (PATTERN_SELECT..PATTERN_SELECT + 9).contains(&ctx.tag)
+            {
+                let index = (ctx.tag - PATTERN_SELECT) as usize;
+                if cursor_ghost(&api, &ctx).is_some_and(|held| {
+                    craft::update(ctx.world, session.site, |pattern| {
+                        pattern.set(index, held.as_ref())
+                    })
+                }) {
+                    let _ = show(
+                        &ctx.player,
+                        ctx.world,
+                        session.site,
+                        session.page,
+                        session.remote,
+                    );
+                }
+                return;
+            }
+            if session.role == Role::PatternGrid && ctx.tag == CYCLE_RECIPE {
+                let Some(pattern) = craft::load(ctx.world, session.site) else {
+                    return;
+                };
+                let Some(choices) = matching_recipes(api.crafting, ctx.world, &pattern) else {
+                    return;
+                };
+                if craft::update(ctx.world, session.site, |saved| {
+                    saved.cycle_recipe(&choices)
+                }) {
+                    let _ = show(
+                        &ctx.player,
+                        ctx.world,
+                        session.site,
+                        session.page,
+                        session.remote,
+                    );
+                }
+                return;
+            }
+            if session.role == Role::PatternGrid && ctx.tag == CLEAR_PATTERN {
+                if craft::update(ctx.world, session.site, |pattern| {
+                    pattern.clear();
+                    true
+                }) {
+                    let _ = show(
+                        &ctx.player,
+                        ctx.world,
+                        session.site,
+                        session.page,
+                        session.remote,
+                    );
+                }
+                return;
+            }
+            let Ok(net) = graph(api, ctx.world, session.site) else {
+                return;
+            };
+            let Some(index) = ctx
+                .tag
+                .checked_sub(REQUEST)
+                .and_then(|index| usize::try_from(index).ok())
+            else {
+                return;
+            };
+            let processing_mode = session.role == Role::PatternGrid
+                && processing::load_editor(ctx.world, session.site)
+                    .is_some_and(|editor| editor.enabled);
+            let per_page = if processing_mode {
+                27
+            } else if matches!(session.role, Role::CraftingGrid | Role::PatternGrid) {
+                36
+            } else {
+                PER_PAGE
+            };
+            if index >= per_page {
+                return;
+            }
+            let Some(record) = session.requests.get(session.page * per_page + index) else {
+                return;
+            };
+            // A craftable entry with nothing stored opens the request screen, and
+            // so does any in the autocraftable view, standing in for the
+            // source's Ctrl+click, which a server menu cannot see.
+            if record.total == 0 || view_type(ctx.player.name()) == stack::ViewType::Autocraftable {
+                let _ = show_view(
+                    &ctx.player,
+                    ctx.world,
+                    session.site,
+                    session.page,
+                    session.remote,
+                    Some((record.sample.clone(), 1)),
+                );
+                return;
+            }
+            let count = record.total.min(64) as u32;
+            for drive in net.drives {
+                let withdrawn = disk::update(ctx.world, drive, |storage| {
+                    let taken = storage.withdraw(&record.sample, count);
+                    (taken > 0).then_some(taken)
+                });
+                let Some(taken) = withdrawn else { continue };
+                let Some(bytes) = record.sample.with_count(taken) else {
+                    return;
+                };
+                let p = ctx.player.position();
+                if api
+                    .stacks
+                    .spawn(ctx.world, [p.x, p.y + 0.4, p.z], [0., 0.07, 0.], &bytes)
+                    .is_none()
+                {
+                    if disk::update(ctx.world, drive, |storage| {
+                        (storage.insert(&record.sample, taken) == taken).then_some(())
+                    })
+                    .is_none()
+                    {
+                        moddedmc_api::error(
+                            "refinedstorage: could not restore failed Grid delivery",
+                        );
+                    }
+                    return;
+                }
+                ctx.player
+                    .action_bar(&format!("Requested {taken} {}", record.sample.id));
+                let _ = show(
+                    &ctx.player,
+                    ctx.world,
+                    session.site,
+                    session.page,
+                    session.remote,
+                );
+                return;
+            }
+            for at in net.storage_blocks {
+                let Some(tier) = storage_block_tier(api, ctx.world, at) else {
+                    continue;
+                };
+                let withdrawn = disk::update_block(ctx.world, at, tier, |cell| {
+                    let taken = cell.withdraw(&record.sample, count);
+                    (taken > 0).then_some(taken)
+                });
+                let Some(taken) = withdrawn else { continue };
+                let Some(bytes) = record.sample.with_count(taken) else {
+                    return;
+                };
+                let p = ctx.player.position();
+                if api
+                    .stacks
+                    .spawn(ctx.world, [p.x, p.y + 0.4, p.z], [0., 0.07, 0.], &bytes)
+                    .is_none()
+                {
+                    if disk::update_block(ctx.world, at, tier, |cell| {
+                        (cell.insert(&record.sample, taken) == taken).then_some(())
+                    })
+                    .is_none()
+                    {
+                        moddedmc_api::error(
+                            "refinedstorage: Storage Block request delivery could not be restored",
+                        );
+                    }
+                    return;
+                }
+                ctx.player
+                    .action_bar(&format!("Requested {taken} {}", record.sample.id));
+                let _ = show(
+                    &ctx.player,
+                    ctx.world,
+                    session.site,
+                    session.page,
+                    session.remote,
+                );
+                return;
+            }
+            ctx.player
+                .action_bar("Item is only in external storage; direct player transfer unavailable");
+        }
+        Role::Autocrafter => {
+            if matches!(ctx.tag, AUTO_POWER | AUTO_LOCK_MODE) {
+                if autocrafting::update(ctx.world, session.site, |state| {
+                    if ctx.tag == AUTO_POWER {
+                        state.needs_signal = !state.needs_signal;
+                    } else {
+                        state.set_lock_mode(state.lock_mode.toggle());
+                    }
+                    Some(())
+                })
+                .is_some()
+                {
+                    let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
+                }
+            } else if (AUTO_QUEUE..AUTO_QUEUE + 9).contains(&ctx.tag) {
+                let index = (ctx.tag - AUTO_QUEUE) as usize;
+                match request_autocraft(api, ctx.world, session.site, index) {
+                    Ok(()) => {
+                        ctx.player.action_bar("Autocrafting task started");
+                        let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
+                    }
+                    Err(reason) => ctx.player.action_bar(reason),
+                }
+            } else if (AUTO_DEQUEUE..AUTO_DEQUEUE + 9).contains(&ctx.tag) {
+                let index = (ctx.tag - AUTO_DEQUEUE) as usize;
+                if autocrafting::update(ctx.world, session.site, |state| {
+                    let result = state.patterns.get(index)?.result()?.clone();
+                    state.cancel_newest(&result).then_some(())
+                })
+                .is_some()
+                {
+                    ctx.player.action_bar("Autocrafting task cancelled");
+                    let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
+                }
+            } else if (AUTO_EJECT..AUTO_EJECT + 9).contains(&ctx.tag) {
+                let index = (ctx.tag - AUTO_EJECT) as usize;
+                let Some(pattern) = autocrafting::load(ctx.world, session.site)
+                    .and_then(|state| state.patterns.get(index).cloned())
+                else {
+                    return;
+                };
+                let Some(saved_item) = pattern.item_stack() else {
+                    ctx.player
+                        .action_bar("Pattern item data exceeds the host limit");
+                    return;
+                };
+                let removed = autocrafting::update(ctx.world, session.site, |state| {
+                    if !state.patterns.get(index)?.same(&pattern) {
+                        return None;
+                    }
+                    state.eject(index)
+                });
+                let Some(taken) = removed else { return };
+                let p = ctx.player.position();
+                if api
+                    .stacks
+                    .spawn(
+                        ctx.world,
+                        [p.x, p.y + 0.4, p.z],
+                        [0., 0.08, 0.],
+                        &saved_item,
+                    )
+                    .is_none()
+                {
+                    if autocrafting::update(ctx.world, session.site, |state| {
+                        state.install(taken).then_some(())
+                    })
+                    .is_none()
+                    {
+                        moddedmc_api::error(
+                            "refinedstorage: unable to restore undelivered Pattern after eject",
+                        );
+                    }
+                    return;
+                }
+                ctx.player.action_bar("Installed Pattern returned");
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
+            }
+        }
+        Role::Importer | Role::Exporter => {
+            let exporter = session.role == Role::Exporter;
+            let changed = match ctx.tag {
+                PORT_TOGGLE => transfer::update(ctx.world, session.site, exporter, |port| {
+                    port.allowlist = !port.allowlist;
+                    true
+                }),
+                PORT_POWER => transfer::update(ctx.world, session.site, exporter, |port| {
+                    port.needs_signal = !port.needs_signal;
+                    true
+                }),
+                PORT_CLEAR => transfer::update(ctx.world, session.site, exporter, |port| {
+                    if port.filters.is_empty() {
+                        return false;
+                    }
+                    port.filters.clear();
+                    true
+                }),
+                tag if (REMOVE_FILTER..REMOVE_FILTER + 9).contains(&tag) => {
+                    transfer::update(ctx.world, session.site, exporter, |port| {
+                        let index = (tag - REMOVE_FILTER) as usize;
+                        if index >= port.filters.len() {
+                            return false;
+                        }
+                        port.filters.remove(index);
+                        true
+                    })
+                }
+                _ => false,
+            };
+            if changed {
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
+            }
+        }
+        Role::Destructor => {
+            let changed = match ctx.tag {
+                PORT_TOGGLE => destructor::update(ctx.world, session.site, |config| {
+                    config.allowlist = !config.allowlist;
+                    true
+                }),
+                DESTRUCTOR_PICKUP => destructor::update(ctx.world, session.site, |config| {
+                    config.pickup = !config.pickup;
+                    true
+                }),
+                PORT_POWER => destructor::update(ctx.world, session.site, |config| {
+                    config.needs_signal = !config.needs_signal;
+                    true
+                }),
+                PORT_CLEAR => destructor::update(ctx.world, session.site, |config| {
+                    !std::mem::take(&mut config.filters).is_empty()
+                }),
+                tag if (REMOVE_FILTER..REMOVE_FILTER + 9).contains(&tag) => {
+                    destructor::update(ctx.world, session.site, |config| {
+                        let index = (tag - REMOVE_FILTER) as usize;
+                        if index >= config.filters.len() {
+                            return false;
+                        }
+                        config.filters.remove(index);
+                        true
+                    })
+                }
+                tag if (REMOVE_UPGRADE..REMOVE_UPGRADE + destructor::UPGRADE_SLOTS as u64)
+                    .contains(&tag) =>
+                {
+                    let mut removed = None;
+                    let changed = destructor::update(ctx.world, session.site, |config| {
+                        let index = (tag - REMOVE_UPGRADE) as usize;
+                        if index >= config.upgrades.len() {
+                            return false;
+                        }
+                        removed = Some(config.upgrades.remove(index));
+                        true
+                    });
+                    if let Some(bytes) = removed.and_then(|upgrade| indicator(upgrade.id()))
+                        && !ctx
+                            .player
+                            .with_entity_context(|_, entity| api.interaction.give(entity, &bytes))
+                            .unwrap_or(false)
+                    {
+                        moddedmc_api::error("refinedstorage: removed upgrade could not be given");
+                    }
+                    changed
+                }
+                _ => false,
+            };
+            if changed {
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
+            }
+        }
+        Role::External => {
+            let changed = match ctx.tag {
+                EXTERNAL_ALLOW => transfer::update_external(ctx.world, session.site, |policy| {
+                    policy.allowlist = !policy.allowlist;
+                    true
+                }),
+                EXTERNAL_INSERT => transfer::update_external(ctx.world, session.site, |policy| {
+                    policy.can_insert = !policy.can_insert;
+                    true
+                }),
+                EXTERNAL_EXTRACT => transfer::update_external(ctx.world, session.site, |policy| {
+                    policy.can_extract = !policy.can_extract;
+                    true
+                }),
+                EXTERNAL_PRIORITY_UP | EXTERNAL_PRIORITY_DOWN => {
+                    transfer::update_external(ctx.world, session.site, |policy| {
+                        let priority = if ctx.tag == EXTERNAL_PRIORITY_UP {
+                            policy.priority.saturating_add(1).min(1000)
+                        } else {
+                            policy.priority.saturating_sub(1).max(-1000)
+                        };
+                        if priority == policy.priority {
+                            return false;
+                        }
+                        policy.priority = priority;
+                        true
+                    })
+                }
+                EXTERNAL_POWER => transfer::update_external(ctx.world, session.site, |policy| {
+                    policy.needs_signal = !policy.needs_signal;
+                    true
+                }),
+                EXTERNAL_CLEAR => transfer::update_external(ctx.world, session.site, |policy| {
+                    if policy.filters.is_empty() {
+                        return false;
+                    }
+                    policy.filters.clear();
+                    true
+                }),
+                tag if (REMOVE_FILTER..REMOVE_FILTER + 9).contains(&tag) => {
+                    transfer::update_external(ctx.world, session.site, |policy| {
+                        let index = (tag - REMOVE_FILTER) as usize;
+                        if index >= policy.filters.len() {
+                            return false;
+                        }
+                        policy.filters.remove(index);
+                        true
+                    })
+                }
+                _ => false,
+            };
+            if changed {
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Process one real queued recipe per Autocrafter tick. The pending job is
+/// marked in-flight and saved *before* any storage change. This prevents an
+/// uncertain crash from automatically replaying an already-produced result.
+/// It is a conservative stop, not a cross-block crash-durable transaction.
+/// The network's digital storage (drives, then Storage Blocks) as the root
+/// storage autocrafting tasks extract from and insert into.
+struct Digital<'a> {
+    api: Runtime,
+    world: World<'a>,
+    net: &'a Network,
+}
+
+impl Digital<'_> {
+    fn change(&self, item: &Stack, amount: u64, insert: bool) -> u64 {
+        let mut done = 0u64;
+        for &drive in &self.net.drives {
+            while done < amount {
+                let want = u32::try_from(amount - done).unwrap_or(u32::MAX);
+                let moved = disk::update(self.world, drive, |storage| {
+                    let moved = if insert {
+                        storage.insert(item, want)
+                    } else {
+                        storage.withdraw(item, want)
+                    };
+                    (moved > 0).then_some(moved)
+                });
+                let Some(moved) = moved else { break };
+                done += u64::from(moved);
+            }
+        }
+        for &block in &self.net.storage_blocks {
+            let Some(tier) = storage_block_tier(self.api, self.world, block) else {
+                continue;
+            };
+            while done < amount {
+                let want = u32::try_from(amount - done).unwrap_or(u32::MAX);
+                let moved = disk::update_block(self.world, block, tier, |cell| {
+                    let moved = if insert {
+                        cell.insert(item, want)
+                    } else {
+                        cell.withdraw(item, want)
+                    };
+                    (moved > 0).then_some(moved)
+                });
+                let Some(moved) = moved else { break };
+                done += u64::from(moved);
+            }
+        }
+        done
+    }
+    fn stored(&self) -> Option<task::List<autocrafting::Item>> {
+        let mut list = task::List::default();
+        for &drive in &self.net.drives {
+            for record in disk::load(self.world, drive)?.records() {
+                list.add(&autocrafting::Item(record.sample.clone()), record.count);
+            }
+        }
+        for &block in &self.net.storage_blocks {
+            let tier = storage_block_tier(self.api, self.world, block)?;
+            for record in &disk::load_block(self.world, block, tier)?.items {
+                list.add(&autocrafting::Item(record.sample.clone()), record.count);
+            }
+        }
+        Some(list)
+    }
+}
+
+impl task::Storage<autocrafting::Item> for Digital<'_> {
+    fn extract(&mut self, resource: &autocrafting::Item, amount: u64) -> u64 {
+        self.change(&resource.0, amount, false)
+    }
+    fn insert(&mut self, resource: &autocrafting::Item, amount: u64) -> u64 {
+        self.change(&resource.0, amount, true)
+    }
+}
+
+/// Crafting patterns have no external sinks.
+struct NoSinks;
+
+impl task::Sinks<autocrafting::Item> for NoSinks {
+    fn count(&mut self, _: &task::Layout<autocrafting::Item>) -> usize {
+        0
+    }
+    fn insert(
+        &mut self,
+        _: &task::Layout<autocrafting::Item>,
+        _: usize,
+        _: &[(autocrafting::Item, u64)],
+        _: bool,
+    ) -> task::SinkResult {
+        task::SinkResult::Skipped
+    }
+    fn id(&mut self, _: &task::Layout<autocrafting::Item>, _: usize) -> u64 {
+        0
+    }
+    fn received(&mut self, _: &task::Layout<autocrafting::Item>, _: u64) {}
+}
+
+/// The network's `PatternRepository`: every Autocrafter's patterns (crafting
+/// ones only while their recipe still matches), with the Autocrafter providing
+/// each. It is also the `ExternalPatternSinkProvider`: a processing pattern's
+/// sinks are the containers its Autocrafters face.
+struct Patterns<'a> {
+    api: Runtime,
+    world: World<'a>,
+    layouts: Vec<task::Layout<autocrafting::Item>>,
+    providers: Vec<Pos>,
+}
+
+impl task::Repository<autocrafting::Item> for Patterns<'_> {
+    fn by_output(&self, resource: &autocrafting::Item) -> Vec<usize> {
+        (0..self.layouts.len())
+            .filter(|&index| {
+                self.layouts[index]
+                    .outputs
+                    .iter()
+                    .any(|(output, _)| output == resource)
+            })
+            .collect()
+    }
+    fn layout(&self, pattern: usize) -> &task::Layout<autocrafting::Item> {
+        &self.layouts[pattern]
+    }
+}
+
+impl Patterns<'_> {
+    fn sink(&self, layout: &task::Layout<autocrafting::Item>, sink: usize) -> Option<Pos> {
+        self.layouts
+            .iter()
+            .zip(&self.providers)
+            .filter(|(candidate, _)| *candidate == layout)
+            .nth(sink)
+            .map(|(_, site)| *site)
+    }
+}
+
+/// Packs an Autocrafter position into a sink id.
+fn sink_id(site: Pos) -> u64 {
+    (u64::from(site.x as u32) << 32) ^ (u64::from(site.y as u32) << 16) ^ u64::from(site.z as u32)
+}
+
+impl task::Sinks<autocrafting::Item> for Patterns<'_> {
+    fn count(&mut self, layout: &task::Layout<autocrafting::Item>) -> usize {
+        self.layouts
+            .iter()
+            .filter(|candidate| *candidate == layout)
+            .count()
+    }
+    /// The source inserts a whole iteration in one transaction; the host has no
+    /// multi-stack transaction, so each stack is simulated on its own.
+    fn insert(
+        &mut self,
+        layout: &task::Layout<autocrafting::Item>,
+        sink: usize,
+        resources: &[(autocrafting::Item, u64)],
+        simulate: bool,
+    ) -> task::SinkResult {
+        let Some(site) = self.sink(layout, sink) else {
+            return task::SinkResult::Skipped;
+        };
+        let Some(container) = sink_container(self.api, self.world, site) else {
+            return task::SinkResult::Skipped;
+        };
+        let Some(mut autocrafter) = autocrafting::load(self.world, site) else {
+            return task::SinkResult::Skipped;
+        };
+        if autocrafter.locked {
+            return task::SinkResult::Locked;
+        }
+        let mut result = task::SinkResult::Accepted;
+        for (item, amount) in resources {
+            let mut left = *amount;
+            while left > 0 {
+                let count = left.min(u64::from(STACK_CHUNK)) as u32;
+                let Some(stack) = item.0.with_count(count) else {
+                    return task::SinkResult::Rejected;
+                };
+                match container.insert_stacked(&stack, simulate) {
+                    Some(remainder) if remainder.is_empty() => left -= u64::from(count),
+                    _ => {
+                        result = task::SinkResult::Rejected;
+                        break;
+                    }
+                }
+            }
+            if result != task::SinkResult::Accepted {
+                break;
+            }
+        }
+        let (api, world) = (self.api, self.world);
+        if !simulate
+            && result == task::SinkResult::Accepted
+            && autocrafter.accepted(|| machine_empty(api, world, site))
+        {
+            save_lock(world, site, &autocrafter);
+        }
+        result
+    }
+    fn id(&mut self, layout: &task::Layout<autocrafting::Item>, sink: usize) -> u64 {
+        self.sink(layout, sink).map_or(0, sink_id)
+    }
+    fn received(&mut self, layout: &task::Layout<autocrafting::Item>, sink: u64) {
+        let Some(site) = (0..self.count(layout))
+            .filter_map(|index| self.sink(layout, index))
+            .find(|site| sink_id(*site) == sink)
+        else {
+            return;
+        };
+        if let Some(mut autocrafter) = autocrafting::load(self.world, site)
+            && autocrafter.received()
+        {
+            save_lock(self.world, site, &autocrafter);
+        }
+    }
+}
+
+/// The container an Autocrafter faces, through the face touching it.
+fn sink_container<'w>(
+    api: Runtime,
+    world: World<'w>,
+    site: Pos,
+) -> Option<containers::Container<'w>> {
+    let mut state = [content::UNLOADED_STATE];
+    if !world.read(&[site], &mut state) {
+        return None;
+    }
+    let target =
+        blocks::kind(api.content, state[0]).and_then(|(_, face)| transfer::endpoint(site, face))?;
+    api.containers.at(world, target.pos, target.face)
+}
+
+/// `sink.isEmpty()`; `None` without a sink.
+fn machine_empty(api: Runtime, world: World<'_>, site: Pos) -> Option<bool> {
+    let container = sink_container(api, world, site)?;
+    Some((0..container.slots()?).all(|slot| container.stack(slot).is_none()))
+}
+
+/// Saves only the lock fields, so a task owner holding an older copy of the
+/// same Autocrafter keeps them when it saves its tasks.
+fn save_lock(world: World<'_>, site: Pos, state: &autocrafting::Autocrafter) {
+    if autocrafting::update(world, site, |saved| {
+        saved.locked = state.locked;
+        saved.was_powered = state.was_powered;
+        Some(())
+    })
+    .is_none()
+    {
+        moddedmc_api::error("refinedstorage: Autocrafter lock state could not be saved");
+    }
+}
+
+fn resource_list<'s>(stacks: impl Iterator<Item = &'s Stack>) -> Vec<(autocrafting::Item, u64)> {
+    stacks
+        .map(|stack| (autocrafting::Item(stack.clone()), u64::from(stack.count)))
+        .collect::<task::List<_>>()
+        .entries()
+        .to_vec()
+}
+
+fn pattern_layout(
+    api: Runtime,
+    world: World<'_>,
+    pattern: &autocrafting::Installed,
+) -> Option<task::Layout<autocrafting::Item>> {
+    match pattern {
+        autocrafting::Installed::Crafting(pattern) => {
+            if !unique_recipe(api.crafting, world, pattern) {
+                return None;
+            }
+            let byproducts = pattern
+                .grid
+                .remainders(|ingredient| api.crafting.remainder(ingredient))?;
+            Some(task::Layout {
+                ingredients: pattern
+                    .grid
+                    .slots
+                    .iter()
+                    .flatten()
+                    .map(|slot| task::Ingredient {
+                        amount: 1,
+                        inputs: vec![autocrafting::Item(slot.clone())],
+                    })
+                    .collect(),
+                outputs: resource_list(std::iter::once(&pattern.result)),
+                byproducts: resource_list(byproducts.iter()),
+                external: false,
+            })
+        }
+        autocrafting::Installed::Processing(pattern) => Some(task::Layout {
+            ingredients: (0..pattern.inputs.len())
+                .filter_map(|index| {
+                    let input = pattern.inputs[index].as_ref()?;
+                    Some(task::Ingredient {
+                        amount: u64::from(input.count),
+                        inputs: pattern
+                            .ingredient_inputs(index, api.tags)
+                            .into_iter()
+                            .map(autocrafting::Item)
+                            .collect(),
+                    })
+                })
+                .collect(),
+            outputs: resource_list(pattern.outputs.iter().flatten()),
+            byproducts: Vec::new(),
+            external: true,
+        }),
+    }
+}
+
+/// Every resource the network's patterns output, once each.
+fn craftable(api: Runtime, world: World<'_>, net: &Network) -> Vec<Stack> {
+    let mut outputs: Vec<Stack> = Vec::new();
+    for layout in patterns(api, world, net, true).layouts {
+        for (item, _) in layout.outputs {
+            if !outputs.iter().any(|output| output.same_item(&item.0)) {
+                outputs.push(item.0);
+            }
+        }
+    }
+    outputs
+}
+
+/// Builds the repository; `crafting` false skips crafting patterns, which only
+/// sink lookups do not need and whose recipe checks are not free.
+fn patterns<'a>(api: Runtime, world: World<'a>, net: &Network, crafting: bool) -> Patterns<'a> {
+    let mut repository = Patterns {
+        api,
+        world,
+        layouts: Vec::new(),
+        providers: Vec::new(),
+    };
+    for site in autocrafters(net) {
+        let Some(state) = autocrafting::load(world, site) else {
+            continue;
+        };
+        for pattern in &state.patterns {
+            if !crafting && matches!(pattern, autocrafting::Installed::Crafting(_)) {
+                continue;
+            }
+            if let Some(layout) = pattern_layout(api, world, pattern) {
+                repository.layouts.push(layout);
+                repository.providers.push(site);
+            }
+        }
+    }
+    repository
+}
+
+/// `RootStorageImpl.insert` of a player's stack: waiting tasks take their
+/// child outputs first, then count root outputs that went in. Returns how many
+/// of the stack the network took.
+fn network_insert(api: Runtime, world: World<'_>, net: &Network, item: &Stack) -> u32 {
+    let mut waiting = waiting_tasks(world, net);
+    let key = autocrafting::Item(item.clone());
+    let claimed = waiting.as_mut().map_or(0, |waiting| {
+        waiting.notify(&key, u64::from(item.count), |task, item, left| {
+            task.before_insert(item, left)
+        })
+    });
+    let claimed = u32::try_from(claimed).unwrap_or(item.count);
+    let mut remainder = item.count - claimed;
+    for &drive in &net.drives {
+        if remainder == 0 {
+            break;
+        }
+        let accepted = disk::update(world, drive, |storage| {
+            let moved = storage.insert(item, remainder);
+            (moved > 0).then_some(moved)
+        })
+        .unwrap_or(0);
+        remainder -= accepted;
+    }
+    for &at in &net.storage_blocks {
+        if remainder == 0 {
+            break;
+        }
+        let Some(tier) = storage_block_tier(api, world, at) else {
+            continue;
+        };
+        let accepted = disk::update_block(world, at, tier, |cell| {
+            let moved = cell.insert(item, remainder);
+            (moved > 0).then_some(moved)
+        })
+        .unwrap_or(0);
+        remainder -= accepted;
+    }
+    let accepted = item.count - remainder;
+    if let Some(mut waiting) = waiting {
+        let stored = accepted - claimed;
+        if stored > 0 {
+            waiting.notify(&key, u64::from(stored), |task, item, left| {
+                task.after_insert(item, left)
+            });
+        }
+        waiting.save(world);
+    }
+    accepted
+}
+
+/// The source's `Action.SIMULATE` insert into the drives and storage blocks: whether
+/// they take all of `items`. Nothing is saved.
+fn network_accepts(api: Runtime, world: World<'_>, net: &Network, items: &[Stack]) -> bool {
+    let mut left: Vec<u32> = items.iter().map(|item| item.count).collect();
+    for &drive in &net.drives {
+        let _ = disk::update(world, drive, |storage| {
+            for (item, left) in items.iter().zip(left.iter_mut()) {
+                *left -= storage.insert(item, *left);
+            }
+            None::<()>
+        });
+    }
+    for &at in &net.storage_blocks {
+        let Some(tier) = storage_block_tier(api, world, at) else {
+            continue;
+        };
+        let _ = disk::update_block(world, at, tier, |cell| {
+            for (item, left) in items.iter().zip(left.iter_mut()) {
+                *left -= cell.insert(item, *left);
+            }
+            None::<()>
+        });
+    }
+    left.iter().all(|&left| left == 0)
+}
+
+fn autocrafters(net: &Network) -> Vec<Pos> {
+    let mut sites: Vec<Pos> = net
+        .nodes
+        .iter()
+        .filter(|(_, node)| node.role == Role::Autocrafter)
+        .map(|(&pos, _)| pos)
+        .collect();
+    sites.sort_by_key(|pos| (pos.x, pos.y, pos.z));
+    sites
+}
+
+/// Stacks handed to a sink are at most one vanilla stack.
+const STACK_CHUNK: u32 = 64;
+
+/// The network's Autocrafters whose tasks wait for external pattern outputs:
+/// the `RootStorageListener`s an insert into the network notifies.
+struct Waiting {
+    sites: Vec<Pos>,
+    states: Vec<autocrafting::Autocrafter>,
+    changed: Vec<bool>,
+}
+
+fn waiting_tasks(world: World<'_>, net: &Network) -> Option<Waiting> {
+    let mut waiting = Waiting {
+        sites: Vec::new(),
+        states: Vec::new(),
+        changed: Vec::new(),
+    };
+    for site in autocrafters(net) {
+        let Some(state) = autocrafting::load(world, site) else {
+            continue;
+        };
+        let waits = state.tasks.iter().flat_map(|task| &task.patterns).any(|pattern| {
+            matches!(&pattern.progress, task::Progress::External(external) if !external.expected_outputs.is_empty())
+        });
+        if waits {
+            waiting.sites.push(site);
+            waiting.states.push(state);
+            waiting.changed.push(false);
+        }
+    }
+    (!waiting.sites.is_empty()).then_some(waiting)
+}
+
+impl Waiting {
+    fn notify(
+        &mut self,
+        item: &autocrafting::Item,
+        amount: u64,
+        claim: impl Fn(&mut task::Task<autocrafting::Item>, &autocrafting::Item, u64) -> u64,
+    ) -> u64 {
+        let mut claimed = 0;
+        for (state, changed) in self.states.iter_mut().zip(&mut self.changed) {
+            for task in &mut state.tasks {
+                let got = claim(task, item, amount - claimed);
+                if got > 0 {
+                    *changed = true;
+                    claimed += got;
+                }
+                if claimed == amount {
+                    return claimed;
+                }
+            }
+        }
+        claimed
+    }
+    fn save(self, world: World<'_>) {
+        for ((site, state), changed) in self.sites.into_iter().zip(self.states).zip(self.changed) {
+            if changed
+                && autocrafting::update(world, site, |saved| {
+                    saved.tasks = state.tasks;
+                    Some(())
+                })
+                .is_none()
+            {
+                moddedmc_api::error("refinedstorage: Autocrafter task progress could not be saved");
+            }
+        }
+    }
+}
+
+/// An Importer's moves into the network, with `RootStorageImpl.insert`'s
+/// listeners: tasks first take outputs of their non-root external patterns
+/// straight from the source, then count root outputs that went in.
+struct Intercepting<'a, 'w> {
+    live: transfer::Live<'w>,
+    api: Runtime,
+    waiting: &'a mut Waiting,
+}
+
+impl transfer::Slots for Intercepting<'_, '_> {
+    fn size(&mut self, endpoint: transfer::Endpoint) -> Option<u32> {
+        self.live.size(endpoint)
+    }
+    fn stack(&mut self, endpoint: transfer::Endpoint, slot: u32) -> Option<Vec<u8>> {
+        self.live.stack(endpoint, slot)
+    }
+    fn transfer(
+        &mut self,
+        source: transfer::Endpoint,
+        slot: u32,
+        expected: &[u8],
+        target: transfer::Endpoint,
+        target_slot: u32,
+        amount: u32,
+    ) -> u32 {
+        let Some(stack) = Stack::parse(expected) else {
+            return 0;
+        };
+        let item = autocrafting::Item(stack);
+        let mut intercepted = 0;
+        if let Some(container) = self
+            .api
+            .containers
+            .at(self.live.world, source.pos, source.face)
+            && self.live.stack(source, slot).as_deref() == Some(expected)
+        {
+            let available = container
+                .extract(slot, amount, true)
+                .and_then(|taken| Stack::parse(&taken))
+                .filter(|taken| taken.same_item(&item.0))
+                .map_or(0, |taken| taken.count);
+            let claimed = self
+                .waiting
+                .notify(&item, u64::from(available), |task, item, left| {
+                    task.before_insert(item, left)
+                });
+            if claimed > 0 {
+                let claimed = u32::try_from(claimed).unwrap_or(u32::MAX);
+                intercepted = container
+                    .extract(slot, claimed, false)
+                    .and_then(|taken| Stack::parse(&taken))
+                    .map_or(0, |taken| taken.count);
+                if intercepted != claimed {
+                    moddedmc_api::error(
+                        "refinedstorage: intercepted autocrafting output changed while it was taken",
+                    );
+                }
+            }
+        }
+        let rest = amount.saturating_sub(intercepted);
+        if rest == 0 {
+            return intercepted;
+        }
+        let Some(current) = self.live.stack(source, slot) else {
+            return intercepted;
+        };
+        let moved = self
+            .live
+            .transfer(source, slot, &current, target, target_slot, rest);
+        if moved > 0 {
+            self.waiting
+                .notify(&item, u64::from(moved), |task, item, left| {
+                    task.after_insert(item, left)
+                });
+        }
+        intercepted + moved
+    }
+}
+
+/// Requests one craft of an installed pattern's result as a v3.2.1 task,
+/// owned by the Autocrafter that provides the chosen root pattern.
+fn request_autocraft(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    index: usize,
+) -> Result<(), &'static str> {
+    let unavailable = "Autocrafter unavailable";
+    let pattern = autocrafting::load(world, site)
+        .and_then(|state| state.patterns.get(index).cloned())
+        .ok_or(unavailable)?;
+    let result = pattern.result().ok_or(unavailable)?;
+    request::start(api, world, site, result, u64::from(result.count))
+}
+
+/// `PatternProviderNetworkNode.doWork`: step this Autocrafter's tasks once.
+fn run_autocrafter(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
+    let Some(mut state) = autocrafting::load(world, site) else {
+        return;
+    };
+    let powered = world.has_neighbor_signal(site);
+    if state.update_locked(powered, || machine_empty(api, world, site)) {
+        save_lock(world, site, &state);
+    }
+    if state.tasks.is_empty() || !state.enabled(powered) {
+        return;
+    }
+    let mut storage = Digital { api, world, net };
+    let mut tasks = state.tasks;
+    // Sinks are needed to send an iteration or to report a received one.
+    let sends = tasks.iter().flat_map(|task| &task.patterns).any(|pattern| {
+        matches!(&pattern.progress, task::Progress::External(external)
+            if external.iterations_to_send > 0 || external.intercepted_iteration)
+    });
+    let mut machines = sends.then(|| patterns(api, world, net, false));
+    let mut none = NoSinks;
+    let sinks: &mut dyn task::Sinks<autocrafting::Item> = match machines.as_mut() {
+        Some(machines) => machines,
+        None => &mut none,
+    };
+    let mut changed = false;
+    for task in &mut tasks {
+        changed |= task.step(&mut storage, sinks, &mut |_| 1);
+    }
+    let before = tasks.len();
+    tasks.retain(|task| task.state != task::TaskState::Completed);
+    if (changed || tasks.len() != before)
+        && autocrafting::update(world, site, |saved| {
+            saved.tasks = tasks;
+            Some(())
+        })
+        .is_none()
+    {
+        moddedmc_api::error("refinedstorage: Autocrafter task progress could not be saved");
+    }
+}
+
+fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
+    let Some(api) = RUNTIME.get().copied() else {
+        return;
+    };
+    let Some(dim) = world.dimension_id() else {
+        return;
+    };
+    matrix_menu::tick(api, world, dim);
+    let sites = {
+        let Ok(mut index) = PORTS.lock() else { return };
+        let current = index.entry(dim.to_string()).or_default();
+        for event in events {
+            current.remove(&event.position);
+            if event.reason != content::UNLOADED
+                && event.reason != content::MOVED_STATE_CHANGED
+                && blocks::node(api.content, event.state).is_some_and(|node| {
+                    matches!(
+                        node.role,
+                        Role::Importer | Role::Exporter | Role::Autocrafter | Role::Destructor
+                    )
+                })
+            {
+                current.insert(event.position, now);
+            }
+        }
+        if current.is_empty() {
+            return;
+        }
+        let mut positions: Vec<_> = current.keys().copied().collect();
+        positions.sort_by_key(|site| (site.x, site.y, site.z));
+        let start = ((now as usize).wrapping_mul(64)) % positions.len();
+        positions
+            .iter()
+            .cycle()
+            .skip(start)
+            .take(positions.len().min(64))
+            .copied()
+            .collect::<Vec<_>>()
+    };
+    let Ok(_guard) = OPERATIONS.try_lock() else {
+        return;
+    };
+    let mut networks = Vec::<Network>::new();
+    for site in sites {
+        let mut state = [content::UNLOADED_STATE];
+        if !world.read(&[site], &mut state) {
+            continue;
+        }
+        let Some((definition, face)) = blocks::kind(api.content, state[0]) else {
+            continue;
+        };
+        if !matches!(
+            definition.role,
+            Role::Importer | Role::Exporter | Role::Autocrafter | Role::Destructor
+        ) {
+            continue;
+        }
+        let breaker = if definition.role == Role::Destructor {
+            let Some(config) = destructor::load(world, site) else {
+                continue;
+            };
+            if config.needs_signal && !world.has_neighbor_signal(site) {
+                continue;
+            }
+            Some(config)
+        } else {
+            None
+        };
+        let policy = if matches!(definition.role, Role::Autocrafter | Role::Destructor) {
+            None
+        } else {
+            let Some(policy) = transfer::load(world, site, definition.role == Role::Exporter)
+            else {
+                continue;
+            };
+            if !policy.enabled(world.has_neighbor_signal(site)) {
+                continue;
+            }
+            Some(policy)
+        };
+        let due = {
+            let Ok(mut current) = PORTS.lock() else {
+                continue;
+            };
+            let Some(next) = current
+                .get_mut(dim)
+                .and_then(|positions| positions.get_mut(&site))
+            else {
+                continue;
+            };
+            if now < *next {
+                false
+            } else {
+                *next = now.saturating_add(match &breaker {
+                    Some(config) => config.work_tick_rate(),
+                    None if definition.role == Role::Autocrafter => 1,
+                    None => 10,
+                });
+                true
+            }
+        };
+        if !due {
+            continue;
+        }
+        let index = if let Some(index) = networks
+            .iter()
+            .position(|net| net.nodes.contains_key(&site))
+        {
+            index
+        } else {
+            let Ok(net) = graph(api, world, site) else {
+                continue;
+            };
+            networks.push(net);
+            networks.len() - 1
+        };
+        let net = &networks[index];
+        if definition.role == Role::Autocrafter {
+            run_autocrafter(api, world, site, net);
+            continue;
+        }
+        if let Some(config) = &breaker {
+            destructor::work(api, world, site, face, net, config);
+            // The broken block may have been part of a cached network.
+            networks.clear();
+            continue;
+        }
+        let Some(policy) = policy else {
+            continue;
+        };
+        let Some(attached) = transfer::endpoint(site, face) else {
+            continue;
+        };
+        let external = transfer::external_connections(world, net);
+        if external.is_empty() {
+            continue;
+        }
+        let mut io = transfer::Live {
+            containers: api.containers,
+            transactions: api.transfers,
+            world,
+        };
+        if definition.role == Role::Importer {
+            match waiting_tasks(world, net) {
+                None => {
+                    let _ = transfer::route_configured(&mut io, attached, &external, &policy, None);
+                }
+                Some(mut waiting) => {
+                    let mut io = Intercepting {
+                        live: io,
+                        api,
+                        waiting: &mut waiting,
+                    };
+                    let _ = transfer::route_configured(&mut io, attached, &external, &policy, None);
+                    waiting.save(world);
+                }
+            }
+        } else {
+            for (source, external_policy) in external {
+                if transfer::route_configured(
+                    &mut io,
+                    source,
+                    &[(attached, transfer::External::default())],
+                    &policy,
+                    Some(&external_policy),
+                ) > 0
+                {
+                    break;
+                }
+            }
+        }
+    }
+}
+
+moddedmc_api::export_mod!(RefinedStorage);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn stock_menus_keep_control_actions_outside_catalogue_pages() {
+        assert_eq!(MENU_SLOTS, 54);
+        const { assert!(PER_PAGE < MENU_SLOTS) };
+        const { assert!((REQUEST + 44) != CRAFT_RECIPE) };
+        const { assert!(EJECT_DISK + disk::DRIVE_SLOTS as u64 <= REQUEST) };
+    }
+}

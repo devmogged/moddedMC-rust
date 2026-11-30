@@ -1,0 +1,40 @@
+# -Seed 20261126
+# Cut a compressed rail edge twice and rebuild from one end before automatic reconciliation.
+mods target/mods/create.mmc
+datapack tests/fixtures/create-railway-rebuild create-railway-rebuild
+start
+botstart tester
+await 10 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2742.5 282 2743.5
+await-cmd 20 ^Test passed$ && execute if loaded 2735 280 2737 if loaded 2742 282 2750
+cmd fill 2735 280 2737 2742 280 2750 minecraft:stone
+cmd fill 2740 281 2737 2740 281 2750 create:track
+cmd fill 2736 281 2737 2736 281 2739 create:track
+await-cmd 10 Create railway: Graphs=2 Nodes=4 DirectedEdges=4 Curves=0$ && railway 2740 281 2738
+cmd function railway_test:split_and_rebuild
+await 8 Create railway: Graphs=4 Nodes=8 DirectedEdges=8 Curves=0$
+await-cmd 6 ^Test passed$ && execute if block 2740 281 2741 minecraft:air if block 2740 281 2746 minecraft:air
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 10 Create railway: Graphs=4 Nodes=8 DirectedEdges=8 Curves=0$ && railway 2740 281 2738
+cmd railwaybuild 2740 281 2743
+await 6 Create railway: Graphs=4 Nodes=8 DirectedEdges=8 Curves=0$
+
+# Rejoin the long line, then make both cuts without using the rebuild command.
+cmd fill 2740 281 2737 2740 281 2750 create:track
+await-cmd 10 Create railway: Graphs=2 Nodes=4 DirectedEdges=4 Curves=0$ && railway 2740 281 2738
+cmd function railway_test:split
+await-cmd 10 Create railway: Graphs=4 Nodes=8 DirectedEdges=8 Curves=0$ && railway 2740 281 2738
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 10 Create railway: Graphs=4 Nodes=8 DirectedEdges=8 Curves=0$ && railway 2740 281 2738
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

@@ -23,6 +23,7 @@ await 5 Replaced a slot
 cmd kinetics 2260 99 2260 5
 await-cmd 8 has the following block data: 1b$ && data get block 2260 100 2260 Bearing.Running
 await-cmd 8 ^Test passed && execute if block 2261 101 2260 minecraft:air if block 2262 101 2260 minecraft:air
+await-cmd 6 ^Test passed && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/chest/left"}}}] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/chest/right"}}}]
 await-cmd 12 has the following block data: [6-9][0-9](\.[0-9]+)?f$ && data get block 2260 100 2260 Bearing.Angle
 cmd kinetics 2260 99 2260 0
 await 5 at 2260 99 2260 Speed=0
@@ -42,6 +43,7 @@ cmd item replace block 2263 100 2264 container.26 with minecraft:gold_ingot 17
 await 5 Replaced a slot
 cmd kinetics 2262 100 2262 5
 await-cmd 8 has the following block data: 1b$ && data get block 2262 100 2263 Bearing.Running
+await-cmd 6 ^Test passed && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/trapped_chest/left"}}}] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/trapped_chest/right"}}}]
 await-cmd 12 has the following block data: [6-9][0-9](\.[0-9]+)?f$ && data get block 2262 100 2263 Bearing.Angle
 cmd kinetics 2262 100 2262 0
 await 5 at 2262 100 2262 Speed=0

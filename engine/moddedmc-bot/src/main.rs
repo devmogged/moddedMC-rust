@@ -32,7 +32,8 @@ use pumpkin_data::{
     packet::{
         CURRENT_MC_VERSION,
         clientbound::play::{
-            BOSS_EVENT, CHUNK_BATCH_FINISHED, CUSTOM_PAYLOAD, SOUND, SOUND_ENTITY, STOP_SOUND,
+            BOSS_EVENT, CHUNK_BATCH_FINISHED, CUSTOM_PAYLOAD, RESPAWN, SOUND, SOUND_ENTITY,
+            STOP_SOUND,
         },
     },
     sound::Sound,
@@ -48,7 +49,7 @@ use pumpkin_protocol::{
         packet_encoder::TCPNetworkEncoder,
         server::play::{
             SChatCommand, SChunkBatch, SCustomClickAction, SCustomPayload, SKeepAlive,
-            SPlayerAction, SUseItem, SUseItemOn, Status,
+            SPlayerAction, SPlayerLoaded, SUseItem, SUseItemOn, Status,
         },
     },
     packet::MultiVersionJavaPacket,
@@ -109,7 +110,10 @@ async fn main() -> Result<(), String> {
     let mut world_actions = WorldActions::default();
     while let Ok(Some(line)) = lines.next_line().await {
         let line = line.trim();
-        let (verb, rest) = line.split_once(' ').unwrap_or((line, ""));
+        // Any whitespace separates the action, as the harness parser accepts it.
+        let (verb, rest) = line
+            .split_once(char::is_whitespace)
+            .map_or((line, ""), |(verb, rest)| (verb, rest.trim_start()));
         let result = match verb {
             "bytes" => bytes_received.as_ref().map_or_else(
                 || Err("enable MODDEDMC_BOT_BENCH to read the byte count".into()),
@@ -137,6 +141,10 @@ async fn main() -> Result<(), String> {
             "screen-click" => {
                 let screen = menus.lock().await.screen.clone();
                 screen_click(&writer, screen.as_ref(), rest).await
+            }
+            "screen-close" => {
+                let screen = menus.lock().await.screen.clone();
+                screen_close(&writer, screen.as_ref()).await
             }
             "use" | "place" | "use-item" | "release-item" | "break" | "dig" | "swap-hands"
             | "drop-item" => world_actions.perform(&player, &writer, verb, rest).await,
@@ -243,7 +251,10 @@ async fn main() -> Result<(), String> {
 
 /// Exercise the same semantic action packet as the companion, including its play-channel hello.
 async fn companion_action(writer: &Writer, args: &str) -> Result<(), String> {
-    let (id, phase) = args.split_once(' ').ok_or("expected action ID and phase")?;
+    let (id, phase) = args
+        .split_once(char::is_whitespace)
+        .map(|(id, phase)| (id, phase.trim()))
+        .ok_or("expected action ID and phase")?;
     let phase = match phase {
         "pressed" => 1,
         "held" => 2,
@@ -356,6 +367,24 @@ async fn screen_click(
     .await
 }
 
+async fn screen_close(writer: &Writer, screen: Option<&serde_json::Value>) -> Result<(), String> {
+    let token = screen
+        .and_then(|screen| screen["token"].as_str())
+        .ok_or("missing screen token")?;
+    let mut data = vec![1, 3];
+    data.extend_from_slice(
+        &serde_json::to_vec(&serde_json::json!({"token": token})).map_err(|e| e.to_string())?,
+    );
+    send(
+        writer,
+        &SCustomPayload {
+            channel: SCREEN_CHANNEL,
+            data: &data,
+        },
+    )
+    .await
+}
+
 /// Answers keep-alives and teleports and prints what scenarios check (chat, dialogs).
 #[expect(
     clippy::print_stdout,
@@ -378,6 +407,7 @@ async fn pump(
     let show_dialog = CPlayShowDialog::to_id(CURRENT_MC_VERSION);
     let ack = CAcknowledgeBlockChange::to_id(CURRENT_MC_VERSION);
     let trace = std::env::var_os("MODDEDMC_BOT_TRACE").is_some();
+    let mut awaiting_load = false;
     loop {
         let Ok(packet) = reader.get_raw_packet().await else {
             println!("[bot] disconnected");
@@ -423,12 +453,18 @@ async fn pump(
                 },
             )
             .await;
+        } else if packet.id == RESPAWN.0 {
+            awaiting_load = true;
         } else if packet.id == position_id {
             match CPlayerPosition::read(&mut payload, &CURRENT_MC_VERSION) {
                 Ok(teleport) => {
                     let mut writer = writer.lock().await;
                     let confirm = player.lock().await.teleport(&teleport);
                     let _ = bot::send_framed_packet(&mut *writer, &confirm).await;
+                    if awaiting_load {
+                        let _ = bot::send_framed_packet(&mut *writer, &SPlayerLoaded).await;
+                        awaiting_load = false;
+                    }
                     println!("[bot] teleported to {:?}", confirm.position);
                 }
                 Err(error) => println!("[bot] error: bad teleport packet: {error}"),

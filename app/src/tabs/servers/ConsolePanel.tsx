@@ -43,7 +43,15 @@ export function ConsolePanel({ device, server }: { device: Device; server: Serve
         setLines([]);
         idRef.current = id;
         setConnected(true);
+        // The backlog flows only once the listener is registered and knows this id.
+        await unlisten;
+        await api.consoleStart(id);
       } catch {
+        if (idRef.current !== null) {
+          api.consoleClose(idRef.current);
+          idRef.current = null;
+          setConnected(false);
+        }
         if (alive) retry = window.setTimeout(open, 3000);
       }
     };

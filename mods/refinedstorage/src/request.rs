@@ -1,0 +1,171 @@
+//! The v3.2.1 autocrafting request screen (`AutocraftingPreviewScreen`): the
+//! amount with its increments, the calculated preview, Max and Start.
+
+use super::{Digital, Runtime, Stack, autocrafting, decorated, graph, patterns, task};
+use moddedmc_api::{Pos, content::World, inventory_menu::Control};
+
+/// `withIncrementsBottom(-1, -10, -64)` and `withIncrementsTop(1, 10, 64)`.
+const INCREMENTS: [(usize, i64); 6] = [(0, -64), (1, -10), (2, -1), (6, 1), (7, 10), (8, 64)];
+pub const AMOUNT: u64 = 1100;
+pub const MAX: u64 = 1110;
+pub const START: u64 = 1111;
+const RESOURCE_SLOT: usize = 4;
+const PREVIEW_SLOTS: std::ops::Range<usize> = 9..45;
+const MAX_SLOT: usize = 45;
+const START_SLOT: usize = 49;
+
+/// The network's view of a request: its patterns and what it stores.
+fn network<'w>(
+    api: Runtime,
+    world: World<'w>,
+    site: Pos,
+) -> Option<(super::Patterns<'w>, task::List<autocrafting::Item>)> {
+    let net = graph(api, world, site).ok()?;
+    let repository = patterns(api, world, &net, true);
+    let stored = Digital {
+        api,
+        world,
+        net: &net,
+    }
+    .stored()?;
+    Some((repository, stored))
+}
+
+fn shown(item: &Stack, count: u64, lore: &[String], glint: bool) -> Option<Vec<u8>> {
+    let mut item = item.clone();
+    item.count = u32::try_from(count.clamp(1, 64)).ok()?;
+    decorated(&item, None, lore, glint)
+}
+
+/// Fills the menu; the title is the screen's.
+pub fn build(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    resource: &Stack,
+    amount: u64,
+    slots: &mut [Option<Vec<u8>>],
+    controls: &mut Vec<Control>,
+) -> Option<String> {
+    let (repository, stored) = network(api, world, site)?;
+    let preview = task::calculate_preview(
+        &repository,
+        &stored,
+        &autocrafting::Item(resource.clone()),
+        amount,
+    );
+    for (n, (slot, step)) in INCREMENTS.iter().enumerate() {
+        let (pane, name) = if *step < 0 {
+            ("minecraft:red_stained_glass_pane", step.to_string())
+        } else {
+            ("minecraft:lime_stained_glass_pane", format!("+{step}"))
+        };
+        slots[*slot] = Stack::of(pane).and_then(|pane| decorated(&pane, Some(&name), &[], false));
+        controls.push(Control {
+            slot: *slot as u8,
+            tag: AMOUNT + n as u64,
+        });
+    }
+    slots[RESOURCE_SLOT] = shown(resource, amount, &[], false);
+    let listed: Vec<_> = match preview.kind {
+        task::PreviewType::CycleDetected => preview
+            .outputs_of_pattern_with_cycle
+            .iter()
+            .filter_map(|(item, count)| shown(&item.0, *count, &[], false))
+            .collect(),
+        _ => preview
+            .items
+            .iter()
+            .filter_map(|item| {
+                let lines: Vec<String> = [
+                    ("Available", item.available),
+                    ("To craft", item.to_craft),
+                    ("Missing", item.missing),
+                ]
+                .into_iter()
+                .filter(|(_, count)| *count > 0)
+                .map(|(label, count)| format!("{label}: {count}"))
+                .collect();
+                let count = item.to_craft.max(item.available).max(item.missing);
+                shown(&item.resource.0, count, &lines, item.missing > 0)
+            })
+            .collect(),
+    };
+    for (slot, item) in PREVIEW_SLOTS.zip(listed) {
+        slots[slot] = Some(item);
+    }
+    slots[MAX_SLOT] =
+        Stack::of("minecraft:hopper").and_then(|max| decorated(&max, Some("Max"), &[], false));
+    controls.push(Control {
+        slot: MAX_SLOT as u8,
+        tag: MAX,
+    });
+    let start = match preview.kind {
+        task::PreviewType::Success => None,
+        task::PreviewType::MissingResources => Some("There are missing resources."),
+        task::PreviewType::CycleDetected => Some("A pattern cycle was detected!"),
+        task::PreviewType::Overflow => Some("The request is too large to handle!"),
+        task::PreviewType::NotAvailable => {
+            Some("Autocrafting is currently handling other tasks. Please try again in a moment.")
+        }
+    };
+    slots[START_SLOT] =
+        match start {
+            None => Stack::of("minecraft:lime_dye")
+                .and_then(|go| decorated(&go, Some("Start"), &[], false)),
+            Some(reason) => Stack::of("minecraft:barrier")
+                .and_then(|no| decorated(&no, Some(reason), &[], false)),
+        };
+    if start.is_none() {
+        controls.push(Control {
+            slot: START_SLOT as u8,
+            tag: START,
+        });
+    }
+    Some(format!("Autocrafting - {amount}"))
+}
+
+/// The amount an increment or Max sets; `None` for other tags.
+pub fn amount(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    resource: &Stack,
+    amount: u64,
+    tag: u64,
+) -> Option<u64> {
+    if tag == MAX {
+        let (repository, stored) = network(api, world, site)?;
+        let max = task::max_amount(&repository, &stored, &autocrafting::Item(resource.clone()));
+        return Some(max.max(1));
+    }
+    let (_, step) = INCREMENTS.get(usize::try_from(tag.checked_sub(AMOUNT)?).ok()?)?;
+    // `getMinAmount` is one item; going below it stays at one.
+    Some(amount.saturating_add_signed(*step).max(1))
+}
+
+/// Starts the request as a task on the Autocrafter providing its root pattern.
+pub fn start(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    resource: &Stack,
+    amount: u64,
+) -> Result<(), &'static str> {
+    let (repository, stored) = network(api, world, site).ok_or("Autocrafter unavailable")?;
+    let plan = task::calculate_plan(
+        &repository,
+        &stored,
+        &autocrafting::Item(resource.clone()),
+        amount,
+    )
+    .ok_or("Missing resources for this craft")?;
+    let provider = repository.providers[plan.root_pattern];
+    let mut created = task::Task::new(&repository, plan);
+    created.id = autocrafting::new_task_id();
+    created.started = autocrafting::now_millis();
+    autocrafting::update(world, provider, |state| {
+        state.add_task(created).then_some(())
+    })
+    .ok_or("Autocrafter task list is full")
+}

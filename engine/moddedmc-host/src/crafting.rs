@@ -1,6 +1,9 @@
 //! The engine crafting matcher exposed to mods.
 
-use std::sync::RwLock;
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, PoisonError, RwLock},
+};
 
 use moddedmc_api::abi::{self, PlayerRef, Sink, Str, WorldRef};
 use pumpkin_data::{
@@ -12,7 +15,8 @@ use pumpkin_inventory::crafting::crafting_screen_handler::CraftingTableScreenHan
 use pumpkin_inventory::crafting::{
     crafting_inventory::CraftingInventory,
     crafting_screen_handler::{
-        crafting_recipe_identity, for_each_matching_crafting_recipe, match_crafting_recipe_with,
+        RecipeResult, crafting_recipe_identity, for_each_matching_crafting_recipe,
+        match_crafting_recipe_with,
     },
     recipe_provider::GenericRecipe,
 };
@@ -109,7 +113,7 @@ unsafe extern "C" fn match_recipe(
             let Some(saved) = result.to_item_stack().to_nbt() else {
                 return false;
             };
-            let data = Nbt::from(saved).write();
+            let data = Nbt::from(saved).write_canonical();
             if data.len() > abi::MAX_STACK_BYTES {
                 return false;
             }
@@ -147,14 +151,14 @@ unsafe extern "C" fn enumerate_recipes(
     ) else {
         return 0;
     };
-    emit_choices(&input, server.recipe_manager.as_ref(), limit, out)
+    emit_choices(&input, server.recipe_manager.as_ref(), limit, &out)
 }
 
 fn emit_choices(
     input: &CraftingInventory,
     provider: &dyn RecipeProvider,
     limit: u16,
-    out: Sink,
+    out: &Sink,
 ) -> u16 {
     let mut emitted: u16 = 0;
     let mut truncated = false;
@@ -168,7 +172,7 @@ fn emit_choices(
             invalid = true;
             return false;
         };
-        let data = Nbt::from(saved).write();
+        let data = Nbt::from(saved).write_canonical();
         if data.len() > abi::MAX_STACK_BYTES {
             invalid = true;
             return false;
@@ -178,8 +182,10 @@ fn emit_choices(
         // SAFETY: `put` is synchronous and borrows all arguments for this call.
         unsafe { (out.put)(out.ctx, base, Str::new(&data)) };
         if let Some(id) = &id {
+            // SAFETY: as above.
             unsafe { (out.put)(out.ctx, base + 1, Str::from(id.as_str())) };
         }
+        // SAFETY: as above.
         unsafe { (out.put)(out.ctx, base + 2, Str::from(serializer)) };
         emitted += 1;
         true
@@ -197,10 +203,9 @@ fn open_crafting_grid(player: &pumpkin_core::entity::player::Player) -> Option<C
     let (width, height, grid) =
         if let Some(table) = screen.as_any().downcast_ref::<CraftingTableScreenHandler>() {
             (3, 3, table.crafting_grid())
-        } else if let Some(inventory) = screen.as_any().downcast_ref::<PlayerScreenHandler>() {
-            (2, 2, inventory.crafting_grid())
         } else {
-            return None;
+            let inventory = screen.as_any().downcast_ref::<PlayerScreenHandler>()?;
+            (2, 2, inventory.crafting_grid())
         };
     if grid.len() != width * height {
         return None;
@@ -227,7 +232,7 @@ unsafe extern "C" fn current_choices(player: PlayerRef, limit: u16, out: Sink) -
     let Some(server) = world.server.upgrade() else {
         return 0;
     };
-    emit_choices(&input, server.recipe_manager.as_ref(), limit, out) | 0x4000
+    emit_choices(&input, server.recipe_manager.as_ref(), limit, &out) | 0x4000
 }
 
 unsafe extern "C" fn select_recipe(player: PlayerRef, index: u16) -> bool {
@@ -240,15 +245,13 @@ unsafe extern "C" fn select_recipe(player: PlayerRef, index: u16) -> bool {
     };
     let screen = crate::lock(&player.current_screen_handler).clone();
     let mut screen = crate::lock(&screen);
-    let changed = if let Some(table) = screen
-        .as_any_mut()
-        .downcast_mut::<CraftingTableScreenHandler>()
-    {
-        table.select_crafting_recipe(usize::from(index))
-    } else if let Some(inventory) = screen.as_any_mut().downcast_mut::<PlayerScreenHandler>() {
-        inventory.select_crafting_recipe(usize::from(index))
+    let menu = screen.as_any_mut();
+    let changed = if menu.is::<CraftingTableScreenHandler>() {
+        menu.downcast_mut::<CraftingTableScreenHandler>()
+            .is_some_and(|table| table.select_crafting_recipe(usize::from(index)))
     } else {
-        false
+        menu.downcast_mut::<PlayerScreenHandler>()
+            .is_some_and(|inventory| inventory.select_crafting_recipe(usize::from(index)))
     };
     if changed {
         // Send the result produced by the exact selected recipe, without
@@ -271,6 +274,7 @@ unsafe extern "C" fn current_machine_choices(player: PlayerRef, limit: u16, out:
     if !(1..=abi::MAX_CRAFTING_CHOICES).contains(&limit) {
         return 0;
     }
+    // SAFETY: the handle is live for this callback.
     let Some(player) = (unsafe { crate::native::player(player) }) else {
         return 0;
     };
@@ -288,13 +292,15 @@ unsafe extern "C" fn current_machine_choices(player: PlayerRef, limit: u16, out:
     for (slot, ingredient) in crafter.ingredient_snapshot().iter().enumerate() {
         inventory.set_stack(slot, ingredient.clone());
     }
-    emit_choices(&inventory, server.recipe_manager.as_ref(), limit, out) | 0x4000
+    emit_choices(&inventory, server.recipe_manager.as_ref(), limit, &out) | 0x4000
 }
 
+#[expect(clippy::too_many_lines, reason = "one validated transaction")]
 unsafe extern "C" fn select_machine_recipe(player: PlayerRef, index: u16) -> bool {
     if index >= abi::MAX_CRAFTING_CHOICES {
         return false;
     }
+    // SAFETY: the handle is live for this callback.
     let Some(player) = (unsafe { crate::native::player(player) }) else {
         return false;
     };
@@ -321,9 +327,9 @@ unsafe extern "C" fn select_machine_recipe(player: PlayerRef, index: u16) -> boo
         );
         return false;
     };
-    if !std::ptr::eq(
-        live_machine.as_any() as *const dyn std::any::Any as *const (),
-        crafter as *const CrafterBlockEntity as *const (),
+    if !std::ptr::addr_eq(
+        std::ptr::from_ref(live_machine.as_any()),
+        std::ptr::from_ref(crafter),
     ) {
         tracing::warn!(
             "polymorph machine selection rejected: stale block entity at {machine_position:?}"
@@ -353,9 +359,9 @@ unsafe extern "C" fn select_machine_recipe(player: PlayerRef, index: u16) -> boo
         tracing::warn!("polymorph machine selection rejected: entity removed during selection");
         return false;
     };
-    if !std::ptr::eq(
-        still_live.as_any() as *const dyn std::any::Any as *const (),
-        crafter as *const CrafterBlockEntity as *const (),
+    if !std::ptr::addr_eq(
+        std::ptr::from_ref(still_live.as_any()),
+        std::ptr::from_ref(crafter),
     ) {
         tracing::warn!("polymorph machine selection rejected: entity replaced during selection");
         return false;
@@ -415,7 +421,7 @@ unsafe extern "C" fn remainder(stack: Str, out: Sink) -> bool {
     else {
         return false;
     };
-    let data = Nbt::from(saved).write();
+    let data = Nbt::from(saved).write_canonical();
     // SAFETY: the remainder's bytes live until the synchronous sink returns.
     unsafe { (out.put)(out.ctx, 0, Str::new(&data)) };
     true
@@ -431,7 +437,99 @@ pub static CRAFTING: abi::CraftingV1 = abi::CraftingV1 {
     enable_result_cycle,
     current_machine_choices,
     select_machine_recipe,
+    finish_recipe,
 };
+
+type Finishers = HashMap<String, abi::CraftingFinishFn>;
+static FINISHERS: LazyLock<RwLock<Finishers>> = LazyLock::new(RwLock::default);
+
+unsafe extern "C" fn finish_recipe(
+    reg: abi::Reg,
+    recipe: Str,
+    callback: abi::CraftingFinishFn,
+) -> i32 {
+    // SAFETY: the registration and recipe id are borrowed during the mod's register call.
+    let (staging, recipe) = unsafe { (crate::native::staging(reg), recipe.str()) };
+    if recipe.is_empty() || staging.crafting_finishers.iter().any(|(id, _)| id == recipe) {
+        return abi::code::DUPLICATE_ID;
+    }
+    staging
+        .crafting_finishers
+        .push((recipe.to_owned(), callback));
+    abi::code::OK
+}
+
+/// Commits a mod's finishers, keeping only recipe ids in its own namespace.
+pub fn register_finishers(module: &str, finishers: Vec<(String, abi::CraftingFinishFn)>) {
+    if finishers.is_empty() {
+        return;
+    }
+    let _ = pumpkin_inventory::crafting::crafting_screen_handler::set_crafting_finisher(finish);
+    let mut table = FINISHERS.write().unwrap_or_else(PoisonError::into_inner);
+    for (recipe, callback) in finishers {
+        if recipe.split_once(':').is_some_and(|(namespace, _)| namespace == module) {
+            table.insert(recipe, callback);
+        } else {
+            tracing::error!("moddedmc: {module} cannot finish recipe {recipe} outside its namespace");
+        }
+    }
+}
+
+/// The engine's crafting finisher: hands a matched recipe to the mod that owns it.
+pub fn finish(recipe: &str, grid: &[ItemStack], result: &mut RecipeResult) -> bool {
+    let Some(callback) = FINISHERS
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(recipe)
+        .copied()
+    else {
+        return true;
+    };
+    let encode = |stack: &ItemStack| -> Option<bytes::Bytes> {
+        if stack.is_empty() {
+            return Some(bytes::Bytes::new());
+        }
+        let bytes = Nbt::from(stack.to_nbt()?).write_canonical();
+        (bytes.len() <= abi::MAX_STACK_BYTES).then_some(bytes)
+    };
+    let (Some(saved), Some(plain)) = (
+        grid.iter().map(encode).collect::<Option<Vec<_>>>(),
+        encode(&result.to_item_stack()),
+    ) else {
+        return false;
+    };
+    let views: Vec<_> = saved.iter().map(|bytes| Str::new(bytes)).collect();
+    let mut out = crate::native::Returned::new();
+    // SAFETY: every borrowed input outlives this synchronous call; the sink copies its output.
+    if !unsafe {
+        callback(
+            Str::new(recipe.as_bytes()),
+            views.as_ptr(),
+            views.len(),
+            Str::new(&plain),
+            crate::native::sink(&mut out),
+        )
+    } {
+        return false;
+    }
+    let mut finished = None;
+    let mut remainders = vec![None; grid.len()];
+    for (key, bytes) in out {
+        let stack = read_stack(Str::new(&bytes));
+        match key {
+            0 => finished = stack,
+            slot => match remainders.get_mut(usize::try_from(slot - 1).unwrap_or(usize::MAX)) {
+                Some(entry) if stack.is_some() => *entry = stack,
+                _ => return false,
+            },
+        }
+    }
+    let Some(finished) = finished.filter(|stack| !stack.is_empty()) else {
+        return false;
+    };
+    *result = RecipeResult::from_stack(finished, Some(remainders));
+    true
+}
 
 unsafe extern "C" fn enable_result_cycle() -> bool {
     pumpkin_inventory::crafting::crafting_screen_handler::enable_recipe_result_cycling();

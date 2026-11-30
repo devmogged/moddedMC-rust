@@ -26,6 +26,10 @@ pub struct Validated(&'static abi::InventoryMenuV1Validity);
 #[derive(Clone, Copy)]
 pub struct Managed(InterfacePrefix<abi::InventoryMenuV1Managed>);
 
+/// The cursor stack of a player's open menu view, for controls that take a held item.
+#[derive(Clone, Copy)]
+pub struct Cursor(InterfacePrefix<abi::InventoryMenuV1Managed>);
+
 #[derive(Clone, Copy)]
 pub struct MenuKind(u64);
 
@@ -174,6 +178,67 @@ pub fn require_managed() -> Result<Managed, InterfaceUnavailable> {
         )
     }
     .map(Managed)
+}
+
+pub fn require_cursor() -> Result<Cursor, InterfaceUnavailable> {
+    content::require()?;
+    // SAFETY: this is the named v1 table; the required final field covers the cursor extension.
+    unsafe {
+        InterfacePrefix::require(
+            abi::INVENTORY_MENU,
+            1,
+            std::mem::offset_of!(abi::InventoryMenuV1Managed, replace_cursor),
+        )
+    }
+    .map(Cursor)
+}
+
+impl Cursor {
+    fn table(self) -> Option<*const abi::InventoryMenuV1Managed> {
+        self.0.upto(std::mem::offset_of!(
+            abi::InventoryMenuV1Managed,
+            replace_cursor
+        ))
+    }
+
+    /// Lets these control slots (one bit per slot) fire while the cursor holds a stack.
+    /// Call after each open; a reopened view starts with none.
+    pub fn accept(self, player: &Player<'_>, kind: MenuKind, inventory: u64, slots: u64) -> bool {
+        // SAFETY: the checked table and borrowed player are live for this call.
+        self.table().is_some_and(|api| unsafe {
+            ((*api).accept_cursor)(player.raw, kind.0, inventory, slots)
+        })
+    }
+
+    /// The saved cursor stack, empty bytes for an empty cursor, or None without an open view.
+    pub fn get(self, player: &Player<'_>, kind: MenuKind, inventory: u64) -> Option<Vec<u8>> {
+        let api = self.table()?;
+        let mut out = Vec::new();
+        // SAFETY: the host writes into the borrowed sink before returning.
+        unsafe { ((*api).cursor)(player.raw, kind.0, inventory, content::sink(&mut out)) }
+            .then_some(out)
+    }
+
+    /// Replaces the cursor only while it still equals `expected`. Empty bytes are an empty stack.
+    pub fn replace(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        expected: &[u8],
+        replacement: &[u8],
+    ) -> bool {
+        // SAFETY: the checked table, player and stack bytes are borrowed for this call.
+        self.table().is_some_and(|api| unsafe {
+            ((*api).replace_cursor)(
+                player.raw,
+                kind.0,
+                inventory,
+                abi::Str::new(expected),
+                abi::Str::new(replacement),
+            )
+        })
+    }
 }
 
 impl Managed {

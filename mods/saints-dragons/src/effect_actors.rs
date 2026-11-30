@@ -326,9 +326,11 @@ pub fn fissure(world: World<'_>, player: Entity<'_>, position: [f64; 3]) {
     let Some((damage, radius, duration)) = crate::config::fissure_settings() else {
         return;
     };
-    spawn(
+    let at = snap(world, position, 0.0);
+    if spawn_with_uuid(
         world,
-        snap(world, position, 0.0),
+        uuid(),
+        at,
         1.0,
         0.1,
         Effect::Fissure(Fissure {
@@ -339,7 +341,15 @@ pub fn fissure(world: World<'_>, player: Entity<'_>, position: [f64; 3]) {
             damage,
             next: Vec::new(),
         }),
-    );
+    ) {
+        crate::vfx::fissure_decal(
+            world,
+            at,
+            player.view().map_or(0.0, |v| v.yaw),
+            radius as f32,
+            duration,
+        );
+    }
 }
 
 fn contact(at: [f64; 3], bounds: EntityBody, radius: f64) -> bool {
@@ -412,8 +422,11 @@ impl Fissure {
 
     fn particles(&self, world: World<'_>, at: [f64; 3]) {
         let Some(effects) = EFFECTS.get() else { return };
+        if self.radius <= 0.0 {
+            return;
+        }
+        let random = || crate::ai::random(1 << 24) as f64 / f64::from(1 << 24);
         let point = || {
-            let random = || crate::ai::random(1 << 24) as f64 / f64::from(1 << 24);
             let angle = crate::ai::random(12) as f64 * std::f64::consts::TAU / 12.0
                 + (random() - 0.5) * 0.24;
             let radius = 0.45 + random() * (self.radius - 0.45).max(0.1);
@@ -425,7 +438,18 @@ impl Fissure {
         };
         if self.age.is_multiple_of(2) {
             for _ in 0..3 {
-                effects.particles(world, "minecraft:flame", point(), [0.0, 0.3, 0.0], 1.0, 0);
+                effects.particles(
+                    world,
+                    "minecraft:flame",
+                    point(),
+                    [
+                        (random() - 0.5) * 0.035,
+                        0.18 + random() * 0.3,
+                        (random() - 0.5) * 0.035,
+                    ],
+                    1.0,
+                    0,
+                );
             }
         }
         if self.age.is_multiple_of(5) {
@@ -437,6 +461,21 @@ impl Fissure {
                 0.02,
                 1,
             );
+            if let Some(state) = crate::CONTENT
+                .get()
+                .and_then(|c| c.state("minecraft:magma_block"))
+            {
+                effects.particles_with_options(
+                    world,
+                    "minecraft:block",
+                    point(),
+                    [0.08, 0.12, 0.08],
+                    0.08,
+                    2,
+                    moddedmc_api::effects::ParticleOption::Block(state),
+                    None,
+                );
+            }
         }
         if self.age.is_multiple_of(10) {
             for _ in 0..2 {
@@ -446,7 +485,11 @@ impl Fissure {
                     world,
                     "minecraft:campfire_cosy_smoke",
                     at,
-                    [0.0, 0.06, 0.0],
+                    [
+                        (random() - 0.5) * 0.015,
+                        0.045 + random() * 0.035,
+                        (random() - 0.5) * 0.015,
+                    ],
                     1.0,
                     0,
                 );

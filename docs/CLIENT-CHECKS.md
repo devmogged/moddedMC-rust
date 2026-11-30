@@ -2,6 +2,15 @@
 
 Run these checks with the official client and the server resource pack.
 
+## Full-width runtime block states (issue #72)
+
+- On a disposable test world, reserve runtime state ID 425,981 in `world/moddedmc/registry.dat` before first startup (`{"blocks":{},"states":{"test:removed{}":425981},"items":{}}`). Load Create and accept the resource pack. Verify that newly registered state IDs are above 425,981, but every chunk palette and block-update packet still uses valid Java 26.3 vanilla carrier IDs. Never seed an existing production world.
+- Place Cut Andesite Walls next to vanilla walls, slabs and panes. Check all connections, matching models, waterlogging, collision and drops. Leave and re-enter tracking range, then restart the server. The same custom state and model must return, with no vanilla carrier blocks visibly replacing it.
+- Repeat with a running Draconic Crucible in a separate Saints Dragons world. Confirm that its inputs, active recipe, display and resulting items survive restart. Test an independent Create kinetic add-on for stress, rotation and axis changes across restart.
+- Open an unmodified existing vanilla world and an existing native-mod world without reseeding. Check that old blocks and properties are unchanged and that newly placed blocks persist normally.
+
+Automated stock-protocol checks have passed for a live Create wall world (runtime IDs 425,982–454,040), a Saints Dragons Crucible world (425,982–426,029) and a separate native kinetic add-on (425,982–454,045), including restart, as described in [STATE-IDS.md](STATE-IDS.md). The packet regression checks carrier projection explicitly. These bot and codec checks are not a visual inspection with the official client; the manual appearance and frame-timing checks above remain distinct. Combined Create/New Age startup is also constrained by the independent finite vanilla model-carrier allocator, not the runtime ID width.
+
 ## Create logistics (issue #70; pending)
 
 - Place Packagers facing a chest from each of the six directions and power them.
@@ -302,6 +311,53 @@ Pending until the combined server can start: compare released models/orientation
 - Close an open door by hand without changing the station setting. Expect it to stay closed across restart. Drive away and stop at another station set to All. Expect the doors to open on arrival.
 - Use an Elevator Contact to set its floor to None. Call the elevator to that floor and expect its doors to stay closed. Call it to a floor set to All with a stock door next to the doorway. Expect both the mounted door and the landing door to open when the elevator arrives. Restart and check that both floor settings persist. [Issue #66](https://github.com/devmogged/moddedMC-rust/issues/66)
 
+## Create Rotation Speed Controller bracket
+
+- Mount a horizontal Large Cogwheel on a Rotation Speed Controller on the X axis. Repeat on Z. Expect one stationary brass bracket in the cogwheel's block, aligned with the controller, while the shaft and cogwheel turn. Restart and expect the bracket to return in both orientations.
+- Remove the cogwheel and expect its bracket to disappear. Put a vertical Large Cogwheel above the controller and expect no bracket. Break the controller under a horizontal cogwheel and expect its bracket to disappear. [Scenario](../tests/scenarios/create-speed-controller.txt) [Issue #20](https://github.com/devmogged/moddedMC-rust/issues/20)
+
+## Create Wooden and Metal Brackets
+
+- Craft both bracket materials, then apply them to shafts, small and large cogwheels, straight Fluid Pipes and Glass Fluid Pipes on different axes. Expect the correct wall or ground model and material on the clicked side. Click the end of a shaft while looking across it and expect the bracket on the side facing you.
+- Replace a mounted bracket in Survival and expect the old one back. Use a plain Wrench and expect the bracket to come off while the shaft keeps its axis. Break a bracketed cogwheel and expect its bracket as a separate drop. In Creative, expect no item consumption or wrench refund.
+- Place a pipe beside the closed side of a bracketed pipe and expect the pair to stay disconnected. Wrench the bracket off and expect the two pipes to connect.
+- Mount a bracketed shaft on a Mechanical Bearing. Expect the bracket to move with the assembly and return after restart. Stop the bearing after a quarter turn and expect the restored bracket on the turned shaft, with one visible model. [Scenario](../tests/scenarios/create-brackets.txt)
+
+## Create Fluid Pipe wrench and casing
+
+- Use a Wrench on the end of a straight Fluid Pipe and expect it to stay copper. Use the Wrench on the side and expect a glass pipe along the same axis. Wrench it again and expect the original pipe. Repeat underwater and expect the pipe to stay waterlogged through both conversions.
+- Wrench an elbow off-center on its top face and expect the glass pipe to follow the axis nearest the hit. Apply a Copper Casing to regular and glass pipes while pumping water between tanks. Expect the new casing appearance, the held casing to remain in the hotbar, and the water to reach the receiving tank. Restart and wrench the casing off. Expect the connections and the tank contents to hold. [Scenario](../tests/scenarios/create-pipe-wrench.txt)
+
+## Create mounted fluid pipes (`abf8da7e`)
+
+- Glue a line of regular, glass and encased pipes to an upward Mechanical Bearing. Apply a bracket to the regular pipe and waterlog it. Start the bearing and expect the bracket to move with the pipe while the source water stays behind. Restart while it turns. Expect the glass window and bracket to return with the assembly. Check for stray bracket drops.
+- Stop near a quarter turn. Expect the line and the regular pipe's bracket to land on the new axis. Stop a dry glass pipe in a water source and expect it to waterlog. Pump one bucket of water through the landed line and expect the input tank to empty and the output tank to gain one bucket. The bot verified these states and amounts. Regular and encased pipe models still use simplified geometry. [Scenario](../tests/scenarios/create-mounted-pipes.txt)
+
+## Create mounted chain drives (`8c02fd19`)
+
+- Glue two Encased Chain Drives and a powered Adjustable Chain Gearshift to an upward Mechanical Bearing. Start the bearing and restart the server while it turns. Expect all three casings to come back in the moving assembly.
+- Stop near a quarter turn and expect the caps to swap as the chain lands on the new axis. Connect a motor to the Gearshift and a shaft to the far drive. Expect the shaft to match the input speed until you power the Gearshift with a Redstone Block. It should then run at twice the input speed. [Scenario](../tests/scenarios/create-mounted-chain-drive.txt)
+
+## Create railway rebuild (`fcab9695`, `07101c69`)
+
+- Build a long straight railway and a separate short line. Make two cuts in the long line and run `/railwaybuild` at one of its remaining ends. Expect the command to report four graphs. Restart and expect trains and stations on the independent line and each surviving segment to still recognize their track. [Scenario](../tests/scenarios/create-railway-rebuild.txt)
+- Rejoin the track, then make both cuts in the same tick without running `/railwaybuild`. Expect the surviving lines to stay usable immediately and after restart. [Scenario](../tests/scenarios/create-railway-rebuild.txt)
+
+## Create contraptions beside unrelated blocks (`7b328667`)
+
+- Put a stone block on a Mechanical Bearing and place dirt against its side. Start the bearing, restart while it is turning, and then stop it. Expect the stone to move and return while the dirt stays in place. [Scenario](../tests/scenarios/create-bearing-unglued-neighbor.txt)
+
+## Create contraptions built from vanilla cubes
+
+- Glue dirt, blue concrete and an X-axis quartz pillar together on an upward Mechanical Bearing. Leave a furnace beside the arm. Start the bearing and restart while it is turning. Expect all three blocks to appear in the moving assembly and the furnace to stay in place.
+- Stop near a quarter turn. Expect the arm to land on the new axis and the quartz pillar to face along it. [Scenario](../tests/scenarios/create-bearing-vanilla-blocks.txt)
+
+## Create Encased Cogwheels
+
+- Apply Andesite and Brass Casings to both sizes of cogwheel. Expect the casing plates to sit still while the gear and exposed shaft ends spin. Wrench an exposed end closed and expect that shaft to disappear and stop driving its neighbor while an adjacent meshed cog keeps turning.
+- Wrench a side to rotate the axis. Expect the exposed ends to follow the turn. Sneak-wrench to uncover the original cogwheel. Break a separate encased cogwheel and expect its matching uncased gear as the drop.
+- Put a brass encased large cogwheel with one visible shaft on a bearing. Expect the gear and shaft to travel with the casing and return after restart. Stop the bearing after a quarter turn and expect the shaft to emerge from the corresponding end. [Scenario](../tests/scenarios/create-encased-cogwheel.txt)
+
 ## Create Train Observer
 
 - Use a Train Observer item on a straight track and place it on a neighboring solid block. Expect the track marker to sit on the selected rail. Repeat on a slope and check that it follows the grade. Park a train across the selected point and expect the observer to change to its powered model and light an adjacent Redstone Lamp.
@@ -318,8 +374,9 @@ Pending until the combined server can start: compare released models/orientation
 
 ## Create mounted double chests
 
-- Put different items in the two halves of a double chest, glue one half to a train and assemble. Drive to another station, restart, then disassemble. Open the restored double chest and expect a 54-slot inventory with both items in their original halves.
+- The cargo changes landed in `8d41d8c1`. Put different items in the two halves of a double chest, glue one half to a train and assemble. Drive to another station, restart, then disassemble. Open the restored double chest and expect a 54-slot inventory with both items in their original halves.
 - Use a Train Observer to watch the destination track. Filter for the item from the half without glue and expect the Observer to power while the train sits over its watched rail. [Train scenario](../tests/scenarios/create-train-double-chest.txt)
+- Watch a regular and a trapped double chest while the train travels or the bearing turns. Expect both halves to stay joined and the latch to face outward. Expect the moving model to disappear when the chest is placed back in the world.
 - Rotate a double chest horizontally with a bearing and expect it to land as a double chest facing the new direction. Tip a trapped double chest so one half lands above the other and expect two single chests with their original contents. [Bearing scenario](../tests/scenarios/create-bearing-double-chest.txt)
 
 ## Create Crafts & Additions 1.7.2 (issue #67)
@@ -362,3 +419,29 @@ remain pending.
 - Pending manual Java 26.3 client check: as an operator, select a center, radius and circle shape, start a task and check the chat progress, pause, restart the server, continue and cancel. Repeat in a datapack-defined dimension, and check that a non-operator cannot administer tasks. Chunky has no custom client assets. The native console scenario verifies dimension generation, a placed-feature marker, saved-prefix resume and both cancellation paths; it does not verify client chat or permission behavior.
 
 - CEI automated drain polishing: bot verified full XP tank, counter-rotation, saved input/output across two restarts and exactly one free-air output. Real-client processing animation, sound, item rendering and advancement still require checking.
+
+## Carrier overflow (issue #170; pending)
+
+- Load Create and New Age together and place late-registered New Age blocks (carbon brushes, generator coil, energiser, magnets) in every facing. Expect the right model, rotation and selection box, and the block hidden by no stray jukebox or dispenser model. Push one with a contraption and check it still renders while moving.
+
+- Refined Storage ghost slots (#232): open a Pattern Grid, pick up oak planks, and click a 3x3 cell. Expect the cell to show one plank and the planks to stay on the cursor through the menu refresh, with no flicker of the stack returning to the inventory. Click the cell empty-handed and expect it to clear. Repeat in the processing editor (counts copy with the stack). The bot verifies the saved ghosts and cursor contents; client-side prediction and rendering need a real client.
+
+- Refined Storage disk upgrade: put a 1k Storage Disk holding items and a 4k Storage Part in a crafting table. Expect a 4k Storage Disk in the result slot; take it and check the 1k Storage Part stays in the grid, the recipe book shows the recipe, and the new disk shows the same items in a Grid. Bot verifies the contents, tier and returned part.
+
+- Refined Storage recursive autocrafting: with one oak log in storage, install planks and crafting table patterns in an Autocrafter and click the crafting table. Expect the action bar to say the task started and a crafting table to appear in the Grid within a second, with the log gone. Click it again and expect "Missing resources for this craft". Bot verifies the outcome; check the menu indicators (clock while a task runs, red dye to cancel) in a real client.
+
+- Refined Storage processing autocrafting: put an Autocrafter on top of a fuelled furnace and an Importer under it into External Storage. Encode a raw iron to iron ingot processing pattern, install it, store one raw iron and click the pattern. Expect the raw iron to appear in the furnace, then the ingot in the External Storage chest, and the clock indicator to clear. Bot verifies the items and the task state; check the menu and furnace visuals in a real client.
+
+- Refined Storage processing alternatives: in a Pattern Grid in processing mode, put a birch log in an input and charcoal in an output, then click the name tag. Expect the birch log to glint and its item tags to replace the catalogue, each named #tag and shown by another member (birch wood for #minecraft:birch_logs). Click #minecraft:birch_logs and expect it to glint; click the name tag again to return to the catalogue. Bot verifies the slots and that the task runs on stored birch wood; check names, glints and tooltips in a real client.
+
+- Refined Storage Autocrafter lock mode: open an Autocrafter and click the tripwire hook. Expect it to cycle through repeater, hopper, chest, redstone block, redstone and back, each named after a v3.2.1 lock mode, and to glint while the Autocrafter is locked (for example in the hopper mode while the container it faces holds items). Bot verifies the icons and lock state; check names and glint in a real client.
+
+- Refined Storage request screen: with patterns installed for something not stored, open a Grid and expect that item to glint. Click it and expect red and green panes around the item, a preview below with Available, To craft and Missing lines in each tooltip (missing ones glint), Max on the hopper, and Start on lime dye or a barrier whose name says why not. Bot verifies slots and counts; check tooltips, names and glints in a real client.
+
+- Refined Storage Grid view type: click the chest in slot 50 of a Grid. Expect it to become a crafting table named Autocraftable and the list to show only craftable items, then a barrel named Non-autocraftable showing only the rest. In the autocraftable view, clicking a stored item opens the request screen instead of taking it out. Bot verifies the slots; check the names in a real client.
+
+- Refined Storage Destructor: craft a Fortune I upgrade from a Fortune I enchanted book (top middle), bookshelves, quartz enriched iron and an upgrade; expect a Fortune II book not to match it. Craft the Silk Touch upgrade and expect it to need a book without silk touch, as in v3.2.1. Install fortune in a Destructor facing diamond ore and expect extra diamonds in the Grid over a few breaks. Expect the menu's upgrade slots to return an upgrade to your inventory when clicked. Bot verifies breaking, filters, silk touch, pickup and the upgrade drop.
+
+- Refined Storage Crafting Grid matrix: put real items into the 3x3 slots of a Crafting Grid (drag, right-click one at a time, shift-click from the inventory). Expect the result to appear within a tick, clicking it to add one craft to your inventory, the chest to craft a stack, and cells to stay filled while the network has more of the item. With two players on one Grid, expect each to see the other's changes. Bot verifies slots and counts; check dragging, shift-click and the cursor in a real client.
+
+- Refined Storage Autocrafting Monitor: start two crafts, then open an Autocrafting Monitor on the network. Expect each task in the top row with a percentage, state and "Running for mm:ss" in its tooltip, the first one glinting. Its items below have Extracting, Stored, Processing, Scheduled or Crafting lines; with nothing in front of a processing Autocrafter, the output glints with "No machine found". The barrier named Cancel cancels the glinting task and the TNT named Cancel all cancels the rest. Bot verifies slots and counts; check tooltips, names and glints in a real client.

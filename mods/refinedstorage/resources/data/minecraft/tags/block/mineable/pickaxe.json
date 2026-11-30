@@ -1,0 +1,21 @@
+{
+  "values": [
+    "refinedstorage:cable",
+    "refinedstorage:disk_drive",
+    "refinedstorage:grid",
+    "refinedstorage:crafting_grid",
+    "refinedstorage:pattern_grid",
+    "refinedstorage:controller",
+    "refinedstorage:1k_storage_block",
+    "refinedstorage:4k_storage_block",
+    "refinedstorage:16k_storage_block",
+    "refinedstorage:64k_storage_block",
+    "refinedstorage:importer",
+    "refinedstorage:exporter",
+    "refinedstorage:external_storage",
+    "refinedstorage:wireless_transmitter",
+    "refinedstorage:autocrafter",
+    "refinedstorage:autocrafting_monitor",
+    "refinedstorage:destructor"
+  ]
+}

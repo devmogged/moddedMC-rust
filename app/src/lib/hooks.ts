@@ -1,4 +1,24 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+
+/** State every mounted component shares, kept while none is mounted (work that outlives a tab). */
+export function sharedState<T>(initial: T) {
+  let value = initial;
+  const watchers = new Set<() => void>();
+  const subscribe = (watch: () => void) => {
+    watchers.add(watch);
+    return () => {
+      watchers.delete(watch);
+    };
+  };
+  return {
+    get: () => value,
+    set(next: T) {
+      value = next;
+      for (const watch of watchers) watch();
+    },
+    use: () => useSyncExternalStore(subscribe, () => value),
+  };
+}
 
 /** Load now and every `ms` while mounted; `refresh` reloads at once. A `null` loader idles. */
 export function usePoll<T>(load: (() => Promise<T>) | null, ms: number, deps: unknown[]) {

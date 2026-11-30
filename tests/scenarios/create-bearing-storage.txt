@@ -20,9 +20,10 @@ cmd item replace block 2291 101 2290 container.0 with minecraft:diamond 5
 cmd item replace block 2290 101 2289 container.2 with minecraft:iron_ingot 3
 cmd kinetics 2290 99 2290 1
 wait 0.7
-bot expect entity minecraft:block_display near 2290.5 101.5 2290.5 within 0.05 count 3
+bot expect entity minecraft:block_display near 2290.5 101.5 2290.5 within 0.05 count 2
 wait 0.5
-expect ^\[bot\] expect entity ok
+expect ^\[bot\] expect entity ok minecraft:block_display
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/chest/single"}}}]
 bot expect entity minecraft:item near 2290.5 101.5 2290.5 within 5 count 0
 wait 0.5
 expect ^\[bot\] expect entity ok
@@ -35,9 +36,10 @@ start
 botstart tester
 wait 2.5
 expect \[bot\] joined as tester
-bot expect entity minecraft:block_display near 2290.5 101.5 2290.5 within 0.05 count 3
+bot expect entity minecraft:block_display near 2290.5 101.5 2290.5 within 0.05 count 2
 wait 0.5
-expect ^\[bot\] expect entity ok
+expect ^\[bot\] expect entity ok minecraft:block_display
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/chest/single"}}}]
 
 # Turn the remaining quarter turn. The two containers must restore at their rotated positions.
 cmd kinetics 2290 99 2290 15

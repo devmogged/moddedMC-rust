@@ -63,17 +63,11 @@ cmd fill 2310 101 2310 2310 104 2310 minecraft:slime_block
 cmd tp tester 2312.5 100 2311.5 135 70
 wait 0.5
 bot place 2310 101 2310 east
-wait 0.5
-cmd execute if block 2311 101 2310 create:white_sail[facing=up]
-wait 0.5
-expect Test passed
+await-cmd 8 ^Test passed$ && execute if block 2311 101 2310 create:white_sail[facing=up]
 bot look 0 0
 wait 0.25
 bot use 2311 101 2310 up
-wait 0.5
-cmd execute if block 2311 101 2309 create:white_sail[facing=up]
-wait 0.5
-expect Test passed
+await-cmd 8 ^Test passed$ && execute if block 2311 101 2309 create:white_sail[facing=up]
 cmd clear tester create:white_sail 0
 wait 0.5
 expect Found 6 matching item

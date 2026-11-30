@@ -453,6 +453,8 @@ mod layout {
         assert_eq!(offset_of!(ItemsV1, size), 0);
         assert_eq!(offset_of!(ItemsV1, add_item), 8);
         assert_eq!(offset_of!(ContentItemDefinition, carrier), 32);
+        assert_eq!(ITEM_STACKS_V1_BASE_SIZE, 40);
+        assert_eq!(CRAFTING_V1_BASE_SIZE, 24);
         assert_eq!(
             offset_of!(ItemStacksV1Fuel, fuel),
             size_of::<ItemStacksV1>()
@@ -903,6 +905,23 @@ pub struct BlockWorldV1 {
         unsafe extern "C" fn(world: WorldRef, center: Pos, radius: i32) -> bool,
     /// Open or close a loaded door through its normal block behavior.
     pub set_door_open: unsafe extern "C" fn(world: WorldRef, pos: Pos, open: bool) -> bool,
+    /// Read vanilla movement properties for the loaded block at this position.
+    pub block_movement_properties:
+        unsafe extern "C" fn(world: WorldRef, pos: Pos, out: *mut BlockMovementProperties) -> bool,
+}
+
+pub const PISTON_REACTION_NORMAL: u8 = 0;
+pub const PISTON_REACTION_DESTROY: u8 = 1;
+pub const PISTON_REACTION_BLOCK: u8 = 2;
+pub const PISTON_REACTION_IGNORE: u8 = 3;
+pub const PISTON_REACTION_PUSH_ONLY: u8 = 4;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BlockMovementProperties {
+    pub piston_reaction: u8,
+    pub replaceable: bool,
+    pub has_block_entity: bool,
 }
 
 #[repr(C)]
@@ -965,7 +984,9 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, monster_spawn_dark), 360);
         assert_eq!(offset_of!(BlockWorldV1, playing_jukebox_nearby), 368);
         assert_eq!(offset_of!(BlockWorldV1, set_door_open), 376);
-        assert_eq!(size_of::<BlockWorldV1>(), 384);
+        assert_eq!(offset_of!(BlockWorldV1, block_movement_properties), 384);
+        assert_eq!(size_of::<BlockWorldV1>(), 392);
+        assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);
         assert_eq!(size_of::<DayTime>(), 16);
     }
@@ -1784,6 +1805,18 @@ pub struct EffectsV1 {
         origin: Vec3,
         destination: Vec3,
     ) -> bool,
+    /// Source-attributed explosion with zero resistance except immune block types
+    /// (identified by default state IDs), and damage immunity for listed entities.
+    pub custom_explosion: unsafe extern "C" fn(
+        source: EntityRef,
+        position: Vec3,
+        power: f32,
+        destroy: bool,
+        immune_states: *const u32,
+        immune_count: usize,
+        protected: *const i32,
+        protected_count: usize,
+    ) -> bool,
 }
 
 pub type ArrowTickFn = unsafe extern "C" fn(WorldRef, EntityRef, bool);
@@ -1830,7 +1863,8 @@ fn effects_v1_layout() {
     assert_eq!(offset_of!(EffectsV1, experience_orb_value), 208);
     assert_eq!(offset_of!(EffectsV1, arrow_lifecycle), 216);
     assert_eq!(offset_of!(EffectsV1, player_afterimage), 224);
-    assert_eq!(size_of::<EffectsV1>(), 232);
+    assert_eq!(offset_of!(EffectsV1, custom_explosion), 232);
+    assert_eq!(size_of::<EffectsV1>(), 240);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
     assert_eq!(offset_of!(ParticleOptions, block_state), 20);
@@ -1869,6 +1903,9 @@ pub struct ItemStacksV1 {
     /// component id or an unreadable stack.
     pub component: unsafe extern "C" fn(stack: Str, component: Str, out: Sink) -> bool,
 }
+
+/// Size of the item stack table before `component` was appended.
+pub const ITEM_STACKS_V1_BASE_SIZE: usize = std::mem::offset_of!(ItemStacksV1, component);
 
 #[repr(C)]
 pub struct ItemStacksV1Fuel {
@@ -1991,7 +2028,25 @@ pub struct CraftingV1 {
     /// Set this machine's durable recipe identity without consuming inputs.
     /// Invalid/stale grids and spectator menus fail closed.
     pub select_machine_recipe: unsafe extern "C" fn(player: PlayerRef, index: u16) -> bool,
+    /// Finish one of the mod's own datapack crafting recipes, by id, after it matches.
+    /// The recipe id's namespace must be the mod id. Call during `register`.
+    pub finish_recipe: unsafe extern "C" fn(Reg, recipe: Str, CraftingFinishFn) -> i32,
 }
+
+/// Finishes a matched crafting recipe like a Java recipe overriding `assemble` and
+/// `getRemainingItems`. `grid` holds `count` saved stacks in slot order (empty for an
+/// empty slot) and `result` the plain recipe result. Write the finished result to key 0
+/// and a remainder for slot `i` to key `1 + i`. Return false to reject the match.
+pub type CraftingFinishFn = unsafe extern "C" fn(
+    recipe: Str,
+    grid: *const Str,
+    count: usize,
+    result: Str,
+    out: Sink,
+) -> bool;
+
+/// Size of the crafting table before `enumerate_recipes` was appended.
+pub const CRAFTING_V1_BASE_SIZE: usize = std::mem::offset_of!(CraftingV1, enumerate_recipes);
 
 pub const RESOURCES: &str = "moddedmc:resources";
 
@@ -2110,6 +2165,26 @@ fn containers_v1_heat_layout() {
         offset_of!(ContainersV1, furnace_heat) + size_of::<usize>()
     );
     assert_eq!(size_of::<FurnaceHeat>(), 10);
+}
+
+pub const CONTAINER_TRANSFER: &str = "moddedmc:container_transfer";
+
+/// Live atomic transfer of an exact source-slot preimage into one destination slot.
+/// Zero means no mutation. Both endpoints must be supported loaded inventories.
+#[repr(C)]
+pub struct ContainerTransferV1 {
+    pub size: usize,
+    pub transfer: unsafe extern "C" fn(
+        world: WorldRef,
+        source: Pos,
+        source_face: u8,
+        source_slot: u32,
+        expected: Str,
+        destination: Pos,
+        destination_face: u8,
+        destination_slot: u32,
+        amount: u32,
+    ) -> u32,
 }
 
 /// Active structure-set membership, independent of a dimension's enabled placements.
@@ -3084,6 +3159,13 @@ pub struct InventoryMenuV1Managed {
     pub mutate: unsafe extern "C" fn(*const InventoryMenuMutation) -> bool,
     /// As open_managed, with one maximum stack count per container slot (0 = vanilla).
     pub open_limited: unsafe extern "C" fn(*const InventoryMenuManagedOpen, *const u8) -> bool,
+    /// Lets the listed control slots (one bit per slot) fire on a left click while the
+    /// cursor holds a stack, for the player's open view of this inventory.
+    pub accept_cursor: unsafe extern "C" fn(PlayerRef, u64, u64, u64) -> bool,
+    /// Writes the cursor stack of the player's open view to key 0; nothing when empty.
+    pub cursor: unsafe extern "C" fn(PlayerRef, u64, u64, Sink) -> bool,
+    /// Replaces the cursor only while it still equals `expected`. Empty bytes are an empty stack.
+    pub replace_cursor: unsafe extern "C" fn(PlayerRef, u64, u64, Str, Str) -> bool,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -3097,7 +3179,10 @@ fn inventory_menu_v1_managed_layout() {
     assert_eq!(offset_of!(InventoryMenuV1Managed, open_managed), 64);
     assert_eq!(offset_of!(InventoryMenuV1Managed, mutate), 72);
     assert_eq!(offset_of!(InventoryMenuV1Managed, open_limited), 80);
-    assert_eq!(size_of::<InventoryMenuV1Managed>(), 88);
+    assert_eq!(offset_of!(InventoryMenuV1Managed, accept_cursor), 88);
+    assert_eq!(offset_of!(InventoryMenuV1Managed, cursor), 96);
+    assert_eq!(offset_of!(InventoryMenuV1Managed, replace_cursor), 104);
+    assert_eq!(size_of::<InventoryMenuV1Managed>(), 112);
     assert_eq!(
         offset_of!(InventoryMenuManagedChange, context),
         size_of::<InventoryMenuChange>()
@@ -3235,6 +3320,17 @@ pub struct PlayerStackDataV1 {
     pub compare: unsafe extern "C" fn(PlayerRef, Str, Str, Str, bool) -> bool,
     /// Atomically update mod data and an untracked lodestone target. Empty dimension clears it.
     pub compare_lodestone: unsafe extern "C" fn(PlayerRef, Str, Str, Str, Str, Pos) -> bool,
+}
+
+/// Appended to `PlayerStackDataV1`; check `size` before use.
+#[repr(C)]
+pub struct PlayerStackDataV2 {
+    pub base: PlayerStackDataV1,
+    /// `compare_lodestone` that also takes this many levels in the same step. A failed
+    /// comparison, too few levels or lock contention changes neither the stack nor the levels.
+    /// Creative players pay nothing.
+    pub compare_lodestone_debit:
+        unsafe extern "C" fn(PlayerRef, Str, Str, Str, Str, Pos, u8) -> bool,
 }
 
 #[repr(C)]

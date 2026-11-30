@@ -11,7 +11,7 @@ use crate::{deploy::put_mod, devices::Tunnels, store::Store};
 
 const INDEX_URL: &str = "https://raw.githubusercontent.com/devmogged/mods/main/index.toml";
 const MAX_INDEX: usize = 4 << 20;
-const MAX_MOD: u64 = 64 << 20;
+const MAX_MOD: usize = 64 << 20;
 
 /// One entry of `index.toml` (format: devmogged/mods README).
 #[derive(Serialize, Deserialize, Clone)]
@@ -63,10 +63,10 @@ pub async fn mods_index() -> Result<Vec<Mod>, String> {
     if !response.status().is_success() {
         return Err(offline());
     }
-    let bytes = response.bytes().await.map_err(|_| offline())?;
-    if bytes.len() > MAX_INDEX {
-        return Err("The mod list is too large.".into());
-    }
+    let bytes = crate::agent::body_within(response, MAX_INDEX)
+        .await
+        .map_err(|_| offline())?
+        .ok_or("The mod list is too large.")?;
     let text = std::str::from_utf8(&bytes).map_err(|_| "The mod list is damaged.".to_string())?;
     let index: Index = toml::from_str(text).map_err(|_| "The mod list is damaged.".to_string())?;
     Ok(index.mods)
@@ -101,19 +101,18 @@ pub async fn mod_install(
             stack.extend(entry.dependencies.iter().map(|d| (d.as_str(), false)));
         }
     }
+    // Every download is verified before the server changes, so a bad one leaves it as it was.
+    let mut files = Vec::with_capacity(order.len());
     for entry in order {
-        install_one(&store, &tunnels, &device, &server, entry).await?;
+        files.push((format!("{}.mmc", entry.id), download(entry).await?));
+    }
+    for (file, bytes) in files {
+        put_mod(&store, &tunnels, &device, &server, &file, bytes).await?;
     }
     Ok(())
 }
 
-async fn install_one(
-    store: &Store,
-    tunnels: &Tunnels,
-    device: &str,
-    server: &str,
-    entry: &Mod,
-) -> Result<(), String> {
+async fn download(entry: &Mod) -> Result<Vec<u8>, String> {
     let (Some(url), Some(sha256)) = (entry.download.as_deref(), entry.sha256.as_deref()) else {
         return Err(format!("{} can't be installed on its own.", entry.name));
     };
@@ -124,16 +123,10 @@ async fn install_one(
         .await
         .and_then(reqwest::Response::error_for_status)
         .map_err(|e| format!("Downloading {}: {e}", entry.name))?;
-    if response.content_length().is_some_and(|n| n > MAX_MOD) {
-        return Err(format!("{} is too large.", entry.name));
-    }
-    let bytes = response
-        .bytes()
+    let bytes = crate::agent::body_within(response, MAX_MOD)
         .await
-        .map_err(|e| format!("Downloading {}: {e}", entry.name))?;
-    if bytes.len() as u64 > MAX_MOD {
-        return Err(format!("{} is too large.", entry.name));
-    }
+        .map_err(|e| format!("Downloading {}: {e}", entry.name))?
+        .ok_or_else(|| format!("{} is too large.", entry.name))?;
     let digest: String = Sha256::digest(&bytes)
         .iter()
         .map(|b| format!("{b:02x}"))
@@ -144,6 +137,5 @@ async fn install_one(
             entry.name
         ));
     }
-    let file = format!("{}.mmc", entry.id);
-    put_mod(store, tunnels, device, server, &file, bytes.to_vec()).await
+    Ok(bytes)
 }

@@ -37,7 +37,9 @@ fn refresh(sources: &mut (u64, u64, Vec<Json>)) -> Option<()> {
                 bytes.hash(&mut fingerprint);
                 let parsed = bytes
                     .and_then(|bytes| serde_json::from_slice::<Json>(&bytes).ok())
-                    .filter(|root| valid_source(root, crate::dragon_loot::known_item));
+                    .filter(|root| {
+                        valid_source(root, crate::dragon_loot::known_item, known_enchantment)
+                    });
                 if parsed.is_none() {
                     moddedmc_api::warn(&format!("Saint's Dragons: invalid Ivy trade file {id}"));
                 }
@@ -65,17 +67,49 @@ pub fn roll() -> Option<Vec<u8>> {
     .ok()
 }
 
-fn valid_source(root: &Json, item_exists: impl Fn(&str) -> bool) -> bool {
+// Check the host registry through its existing enchantment component decoder.
+fn known_enchantment(id: &str) -> bool {
+    let Some(stacks) = crate::STACKS.get() else {
+        return false;
+    };
+    let probe = Value::Compound(
+        [
+            ("id".to_owned(), Value::String("minecraft:book".to_owned())),
+            ("count".to_owned(), Value::Int(1)),
+            (
+                "components".to_owned(),
+                Value::Compound(
+                    [(
+                        "minecraft:enchantments".to_owned(),
+                        Value::Compound([(id.to_owned(), Value::Int(1))].into()),
+                    )]
+                    .into(),
+                ),
+            ),
+        ]
+        .into(),
+    );
+    fastnbt::to_bytes(&probe)
+        .ok()
+        .is_some_and(|bytes| stacks.component(&bytes, "minecraft:enchantments").is_some())
+}
+
+fn valid_source(
+    root: &Json,
+    item_exists: impl Fn(&str) -> bool,
+    enchantment_exists: impl Fn(&str) -> bool,
+) -> bool {
     let valid_stack = |spec: &Json| {
         crate::dragon_loot::id(spec.get("item").unwrap_or(&Json::Null))
             .is_some_and(|id| item_exists(&id))
             && spec.get("enchantments").is_none_or(|entries| {
                 entries.as_array().is_some_and(|entries| {
                     entries.iter().all(|entry| {
-                        crate::dragon_loot::id(entry.get("id").unwrap_or(&Json::Null)).is_some()
-                            && entry.get("level").is_none_or(|v| {
-                                v.as_i64().and_then(|v| i32::try_from(v).ok()).is_some()
-                            })
+                        crate::dragon_loot::id(entry.get("id").unwrap_or(&Json::Null))
+                            .is_some_and(|id| enchantment_exists(&id))
+                            && entry
+                                .get("level")
+                                .is_none_or(|v| crate::dragon_loot::integer(v).is_some())
                             && entry.get("chance").is_none_or(|v| v.as_f64().is_some())
                     })
                 })
@@ -85,6 +119,15 @@ fn valid_source(root: &Json, item_exists: impl Fn(&str) -> bool) -> bool {
     let valid_trade = |trade: &Json| {
         trade.get("cost_a").is_some_and(&valid_stack)
             && trade.get("cost_b").is_none_or(&valid_stack)
+            && trade
+                .get("max_uses")
+                .is_none_or(|v| crate::dragon_loot::integer(v).is_some())
+            && trade
+                .get("xp")
+                .is_none_or(|v| crate::dragon_loot::integer(v).is_some())
+            && trade
+                .get("price_multiplier")
+                .is_none_or(|v| v.as_f64().is_some())
             && if let Some(results) = trade.get("results") {
                 results.as_array().is_some_and(|entries| {
                     !entries.is_empty()
@@ -109,8 +152,10 @@ fn valid_source(root: &Json, item_exists: impl Fn(&str) -> bool) -> bool {
             pool.get("entries")
                 .and_then(Json::as_array)
                 .is_some_and(|entries| {
-                    let rolls = pool.get("rolls").map_or(Some(1), Json::as_u64);
-                    rolls.is_some_and(|rolls| rolls > 0 && rolls <= entries.len() as u64)
+                    let rolls = pool
+                        .get("rolls")
+                        .map_or(Some(1), crate::dragon_loot::integer);
+                    rolls.is_some_and(|rolls| rolls > 0 && rolls as usize <= entries.len())
                         && entries.iter().all(|entry| {
                             valid_weight(entry) && valid_trade(entry.get("trade").unwrap_or(entry))
                         })
@@ -119,11 +164,14 @@ fn valid_source(root: &Json, item_exists: impl Fn(&str) -> bool) -> bool {
 }
 
 fn valid_weight(entry: &Json) -> bool {
-    entry.get("weight").is_none_or(|weight| {
-        weight
-            .as_u64()
-            .is_some_and(|w| (1..=i32::MAX as u64).contains(&w))
-    })
+    weight(entry).is_some()
+}
+
+fn weight(entry: &Json) -> Option<u64> {
+    let value = entry
+        .get("weight")
+        .map_or(Some(1), crate::dragon_loot::integer)?;
+    (value > 0).then_some(value as u64)
 }
 
 fn roll_from(root: &Json, rng: &mut dyn FnMut(u64) -> u64) -> Option<Vec<Value>> {
@@ -142,11 +190,12 @@ fn roll_from(root: &Json, rng: &mut dyn FnMut(u64) -> u64) -> Option<Vec<Value>>
         .into_iter()
         .flatten()
     {
-        let rolls = pool.get("rolls").and_then(Json::as_u64).unwrap_or(1);
+        let rolls = pool
+            .get("rolls")
+            .map_or(Some(1), crate::dragon_loot::integer)?;
         let mut entries: Vec<&Json> = pool.get("entries")?.as_array()?.iter().collect();
         for _ in 0..rolls {
-            let weight = |entry: &Json| entry.get("weight").and_then(Json::as_u64).unwrap_or(1);
-            let total: u64 = entries.iter().map(|entry| weight(entry)).sum();
+            let total: u64 = entries.iter().map(|entry| weight(entry).unwrap_or(0)).sum();
             if total == 0 {
                 break;
             }
@@ -154,7 +203,7 @@ fn roll_from(root: &Json, rng: &mut dyn FnMut(u64) -> u64) -> Option<Vec<Value>>
             let index = entries
                 .iter()
                 .position(|entry| {
-                    let w = weight(entry);
+                    let w = weight(entry).unwrap_or(0);
                     let hit = left < w;
                     left = left.saturating_sub(w);
                     hit
@@ -168,18 +217,28 @@ fn roll_from(root: &Json, rng: &mut dyn FnMut(u64) -> u64) -> Option<Vec<Value>>
 }
 
 fn offer(trade: &Json, rng: &mut dyn FnMut(u64) -> u64) -> Option<Value> {
-    let mut recipe = vec![("buy".to_owned(), stack(trade.get("cost_a")?, rng)?)];
+    let mut recipe = Vec::new();
+    // Java creates the optional second stack first and omits it when empty.
     if let Some(cost_b) = trade.get("cost_b") {
-        recipe.push(("buyB".to_owned(), stack(cost_b, rng)?));
+        let stack = stack(cost_b, rng)?;
+        if !matches!(&stack, Value::Compound(fields) if fields.get("count") == Some(&Value::Int(0))
+            || matches!(fields.get("id"), Some(Value::String(id)) if id == "minecraft:air"))
+        {
+            recipe.push(("buyB".to_owned(), stack));
+        }
     }
+    recipe.push(("buy".to_owned(), stack(trade.get("cost_a")?, rng)?));
     let sell = match trade.get("results").and_then(Json::as_array) {
         Some(results) => {
-            let weight = |entry: &Json| entry.get("weight").and_then(Json::as_u64).unwrap_or(1);
-            let mut left = rng(results.iter().map(weight).sum::<u64>().max(1));
+            let mut left = rng(results
+                .iter()
+                .map(|entry| weight(entry).unwrap_or(0))
+                .sum::<u64>()
+                .max(1));
             let pick = results
                 .iter()
                 .find(|entry| {
-                    let w = weight(entry);
+                    let w = weight(entry).unwrap_or(0);
                     let hit = left < w;
                     left = left.saturating_sub(w);
                     hit
@@ -189,10 +248,15 @@ fn offer(trade: &Json, rng: &mut dyn FnMut(u64) -> u64) -> Option<Value> {
         }
         None => stack(trade.get("result")?, rng)?,
     };
-    let int = |key: &str, default: i64| trade.get(key).and_then(Json::as_i64).unwrap_or(default);
+    let int = |key: &str, default: i32| {
+        trade
+            .get(key)
+            .and_then(crate::dragon_loot::integer)
+            .unwrap_or(default)
+    };
     recipe.extend([
         ("sell".to_owned(), sell),
-        ("maxUses".to_owned(), Value::Int(int("max_uses", 5) as i32)),
+        ("maxUses".to_owned(), Value::Int(int("max_uses", 5))),
         ("uses".to_owned(), Value::Int(0)),
         // Ivy has no trade levels and `rewardTradeXp` does nothing.
         ("xp".to_owned(), Value::Int(0)),
@@ -219,18 +283,26 @@ fn stack(spec: &Json, rng: &mut dyn FnMut(u64) -> u64) -> Option<Value> {
     let count = match spec.get("count") {
         None => 1,
         Some(Json::Object(range)) => {
-            let min = range.get("min").map_or(Some(1), Json::as_u64)?;
-            let max = range.get("max").map_or(Some(min), Json::as_u64)?;
-            if min == 0 || max < min || max > i32::MAX as u64 {
+            let min = range
+                .get("min")
+                .map_or(Some(1), crate::dragon_loot::integer)?;
+            let max = range
+                .get("max")
+                .map_or(Some(min), crate::dragon_loot::integer)?;
+            if min < 0 || max < min {
                 return None;
             }
-            min + rng(max - min + 1)
+            if min == max {
+                min
+            } else {
+                min + rng((i64::from(max) - i64::from(min) + 1) as u64) as i32
+            }
         }
-        Some(count) => count.as_u64().filter(|count| *count > 0)?,
+        Some(count) => crate::dragon_loot::integer(count).filter(|count| *count >= 0)?,
     };
     let mut item = vec![
         ("id".to_owned(), Value::String(id)),
-        ("count".to_owned(), Value::Int(i32::try_from(count).ok()?)),
+        ("count".to_owned(), Value::Int(count)),
     ];
     let levels: Vec<(String, Value)> = spec
         .get("enchantments")
@@ -242,12 +314,18 @@ fn stack(spec: &Json, rng: &mut dyn FnMut(u64) -> u64) -> Option<Value> {
                 .get("chance")
                 .and_then(Json::as_f64)
                 .unwrap_or(1.0);
-            (rng(1_000_000) as f64) < chance * 1_000_000.0
+            // RandomSource.nextFloat uses 24 bits, and Java includes equality.
+            (rng(1 << 24) as f32) / ((1 << 24) as f32) <= chance as f32
         })
         .filter_map(|enchantment| {
             Some((
                 crate::dragon_loot::id(enchantment.get("id")?)?,
-                Value::Int(enchantment.get("level").and_then(Json::as_i64).unwrap_or(1) as i32),
+                Value::Int(
+                    enchantment
+                        .get("level")
+                        .and_then(crate::dragon_loot::integer)
+                        .unwrap_or(1),
+                ),
             ))
         })
         .collect();
@@ -280,12 +358,42 @@ mod tests {
                 {"item": "minecraft:coal", "weight": u64::MAX}
             ]
         }]});
-        assert!(!valid_source(&root, |_| true));
+        assert!(!valid_source(&root, |_| true, |_| true));
         root["trades"][0]["results"][1]["weight"] = serde_json::json!(1);
-        assert!(valid_source(&root, |_| true));
-        assert!(!valid_source(&root, |id| id != "minecraft:coal"));
+        assert!(valid_source(&root, |_| true, |_| true));
+        assert!(!valid_source(&root, |id| id != "minecraft:coal", |_| true));
         root["trades"][0]["results"][1]["count"] = serde_json::json!(0);
-        assert!(!valid_source(&root, |_| true));
+        assert!(valid_source(&root, |_| true, |_| true));
+        root["trades"][0]["results"][1]["count"] = serde_json::json!(-1);
+        assert!(!valid_source(&root, |_| true, |_| true));
+    }
+
+    #[test]
+    fn optional_zero_cost_and_numeric_fields_follow_release() {
+        let mut root = serde_json::json!({"trades": [{
+            "cost_a": {"item": "minecraft:egg", "count": 2.9},
+            "cost_b": {"item": "minecraft:coal", "count": {"min": 0, "max": 0}},
+            "result": {"item": "minecraft:book", "enchantments": [{"id": "minecraft:mending"}]},
+            "max_uses": 7.9
+        }]});
+        assert!(valid_source(
+            &root,
+            |_| true,
+            |id| id == "minecraft:mending"
+        ));
+        assert!(!valid_source(&root, |_| true, |_| false));
+        let recipes = roll_from(&root, &mut |_| 0).unwrap();
+        let Value::Compound(recipe) = &recipes[0] else {
+            panic!()
+        };
+        assert!(!recipe.contains_key("buyB"));
+        assert_eq!(recipe["maxUses"], Value::Int(7));
+        let Value::Compound(buy) = &recipe["buy"] else {
+            panic!()
+        };
+        assert_eq!(buy["count"], Value::Int(2));
+        root["trades"][0]["max_uses"] = serde_json::json!("7");
+        assert!(!valid_source(&root, |_| true, |_| true));
     }
 
     #[test]

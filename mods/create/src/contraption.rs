@@ -8,6 +8,7 @@ use std::{
 use fastnbt::{IntArray, Value};
 use moddedmc_api::{
     Pos,
+    abi::{PISTON_REACTION_BLOCK, PISTON_REACTION_NORMAL},
     content::{self, BlockUpdate, Content, UNLOADED_STATE, World},
     effects::SOUND_BLOCKS,
     stacks::ItemDisplay,
@@ -26,7 +27,10 @@ use crate::{
     display_model::ModelDisplay,
     door_control::DoorControl,
     drill::{self, BlockBreakingMovementBehaviour},
-    fluids::{mounted_tank, tank_runtime},
+    fluids::{
+        blocks::{ENCASED_PIPE, GLASS_PIPE, PIPE},
+        mounted_tank, tank_runtime,
+    },
     glue::{self, GlueBox, GlueScan},
     harvester,
     kinetics::{FACES, Kind, Kinetics, Part, face_axis, offset, packed, positive},
@@ -45,6 +49,7 @@ pub const MAX_ASSEMBLY_DATA_BYTES: usize = (64 << 10) - 256;
 pub(crate) enum BlockMovement {
     Air,
     Immovable,
+    Unsupported(PaletteEntry),
     Movable(PaletteEntry),
 }
 
@@ -70,6 +75,7 @@ impl BlockMovementChecks {
             "minecraft:slime_block",
             "minecraft:honey_block",
             "minecraft:iron_block",
+            "minecraft:redstone_block",
         ]
         .into_iter()
         .map(|name| (name, BlockMovement::Movable(PaletteEntry::parse(name))));
@@ -184,6 +190,8 @@ impl BlockMovementChecks {
             || train_trapdoor::is_trapdoor(&entry.name)
             || sliding_door::is_door(&entry.name)
             || entry.is_mounted_chest()
+            || crate::encased_cogwheel::is_encased_cogwheel(&entry.name)
+            || crate::chain_drive::is_chain_drive(&entry.name)
             || matches!(
                 entry.name.as_str(),
                 BELT | sticker::ID
@@ -194,6 +202,9 @@ impl BlockMovementChecks {
                     | plough::ID
                     | controls::ID
                     | tank_runtime::ID
+                    | PIPE
+                    | GLASS_PIPE
+                    | ENCASED_PIPE
             )
         {
             return Some(BlockMovement::Movable(entry));
@@ -207,12 +218,38 @@ impl BlockMovementChecks {
                 || id.ends_with("_wool")
                 || entry.has_storage()
         });
-        (movable
-            && entry
-                .properties
-                .get("waterlogged")
-                .is_none_or(|value| value == "false"))
-        .then_some(BlockMovement::Movable(entry))
+        let dry = entry
+            .properties
+            .get("waterlogged")
+            .is_none_or(|value| value == "false");
+        if movable && dry {
+            return Some(BlockMovement::Movable(entry));
+        }
+        if entry.name.starts_with("minecraft:") {
+            let properties = world.block_movement_properties(pos)?;
+            if properties.piston_reaction == PISTON_REACTION_BLOCK
+                || world.destroy_speed(pos)? < 0.0
+                || TAGS.get().is_some_and(|tags| {
+                    ["c:relocation_not_supported", "create:non_movable"]
+                        .iter()
+                        .any(|tag| tags.contains("block", tag, &entry.name))
+                })
+            {
+                return Some(BlockMovement::Immovable);
+            }
+            if dry
+                && properties.piston_reaction == PISTON_REACTION_NORMAL
+                && !properties.replaceable
+                && !properties.has_block_entity
+                && matches!(
+                    world.collision_shape(pos)?.as_slice(),
+                    [shape] if Collider::from_shape(*shape) == Collider::BLOCK
+                )
+            {
+                return Some(BlockMovement::Movable(entry));
+            }
+        }
+        Some(BlockMovement::Unsupported(entry))
     }
 
     pub fn state(&self, name: &str) -> Option<u32> {
@@ -729,9 +766,11 @@ impl Blocks {
             } else if entry.name == tank_runtime::ID {
                 block.nbt = Some(mounted_tank::capture(world, position, anchor)?);
             } else if entry.has_storage()
+                || matches!(entry.name.as_str(), PIPE | GLASS_PIPE | ENCASED_PIPE)
                 || entry.name == saw::ID
                 || chassis::is_chassis(&entry.name)
                 || bogey::is_bogey(&entry.name)
+                || kinetics.brackets.contains(position)
             {
                 let bytes = world.block_entity(position)?;
                 let mut data: HashMap<String, Value> = fastnbt::from_bytes(&bytes).ok()?;
@@ -788,7 +827,9 @@ impl Blocks {
                     match get(attached)? {
                         BlockMovement::Movable(next) => frontier.push_back((attached, next)),
                         BlockMovement::Air => {}
-                        BlockMovement::Immovable => return None,
+                        BlockMovement::Immovable | BlockMovement::Unsupported(_) => {
+                            return None;
+                        }
                     }
                 }
             }
@@ -801,19 +842,24 @@ impl Blocks {
                     glue.is_glued(world, pos, adjacent);
                     continue;
                 }
-                // Leave the world intact if an unknown neighbour might attach to this face.
-                if let BlockMovement::Movable(next) = get(adjacent)?
-                    && (glue.is_glued(world, pos, adjacent)
-                        || sticker::attachment(&next, adjacent) == Some(pos)
-                        || sliding_door::attaches_to(&next, face)
-                        || harvester::attached_facing(&next) == Some(face as u8)
-                        || next.bogey_axis() == Some(face_axis(face as u8))
-                        || crate::sail::plane(&next)
-                            .is_some_and(|axis| axis != face_axis(face as u8))
-                        || can_stick(&entry.name, &next.name)
-                            && !entry.is_not_supportive(face as u8)
-                            && !next.is_not_supportive(face as u8 ^ 1))
+                let (next, movable) = match get(adjacent)? {
+                    BlockMovement::Movable(next) => (next, true),
+                    BlockMovement::Unsupported(next) => (next, false),
+                    BlockMovement::Air | BlockMovement::Immovable => continue,
+                };
+                if glue.is_glued(world, pos, adjacent)
+                    || sticker::attachment(&next, adjacent) == Some(pos)
+                    || sliding_door::attaches_to(&next, face)
+                    || harvester::attached_facing(&next) == Some(face as u8)
+                    || next.bogey_axis() == Some(face_axis(face as u8))
+                    || crate::sail::plane(&next).is_some_and(|axis| axis != face_axis(face as u8))
+                    || can_stick(&entry.name, &next.name)
+                        && !entry.is_not_supportive(face as u8)
+                        && !next.is_not_supportive(face as u8 ^ 1)
                 {
+                    if !movable {
+                        return None;
+                    }
                     visited.insert(adjacent);
                     frontier.push_back((adjacent, next));
                 }
@@ -939,7 +985,10 @@ impl Blocks {
                         flags |= content::UPDATE_KNOWN_SHAPE;
                         tilted_doors.push(position);
                     }
-                } else if entry.name == saw::ID {
+                } else if matches!(
+                    entry.name.as_str(),
+                    saw::ID | PIPE | GLASS_PIPE | ENCASED_PIPE
+                ) {
                     flags |= content::UPDATE_MOVED;
                 }
                 if entry.name.ends_with("_stairs")
@@ -956,7 +1005,12 @@ impl Blocks {
                     },
                     (
                         entry.name.as_str(),
-                        block.nbt.as_ref().map(fastnbt::to_bytes).transpose().ok()?,
+                        block
+                            .nbt
+                            .as_ref()
+                            .map(|nbt| crate::bracket::moved_nbt(&entry.name, nbt, transform))
+                            .transpose()
+                            .ok()?,
                     ),
                 ))
             })
@@ -1113,6 +1167,14 @@ pub struct ContraptionDisplays {
     shaped: Option<HashMap<usize, ShapedBlockDisplay>>,
     belts: Option<Vec<(Chain, BeltInventory)>>,
     saw_blades: Option<Vec<(usize, saw::SawBlock, ModelDisplay)>>,
+    brackets: Option<Vec<([i32; 3], crate::bracket::Attachment, ModelDisplay)>>,
+    encased_cogwheels: Option<
+        Vec<(
+            [i32; 3],
+            crate::encased_cogwheel::Cogwheel,
+            crate::encased_cogwheel::Parts,
+        )>,
+    >,
     windmill_timing: Option<WindmillDisplayTiming>,
     door_panels: Option<Vec<MountedDoor>>,
 }
@@ -1195,11 +1257,15 @@ impl MountedDoor {
 struct ShapedBlockDisplay {
     model: String,
     item: Vec<u8>,
+    rotation: [f32; 4],
     display: ModelDisplay,
 }
 
 impl ShapedBlockDisplay {
     fn new(entry: &PaletteEntry) -> Option<Self> {
+        if entry.is_mounted_chest() {
+            return Self::chest(entry);
+        }
         let path = entry.name.strip_prefix("create:")?;
         if decor::is_display_pane(path) || decor::uses_bar_display(path) {
             let kind = if path.ends_with("_bars") {
@@ -1222,6 +1288,7 @@ impl ShapedBlockDisplay {
             return Some(Self {
                 model,
                 item: fastnbt::to_bytes(&stack).ok()?,
+                rotation: [0.0, 0.0, 0.0, 1.0],
                 display: ModelDisplay::default(),
             });
         }
@@ -1245,6 +1312,32 @@ impl ShapedBlockDisplay {
         Some(Self {
             model,
             item: fastnbt::to_bytes(&stack).ok()?,
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            display: ModelDisplay::default(),
+        })
+    }
+
+    fn chest(entry: &PaletteEntry) -> Option<Self> {
+        let material = entry.name.strip_prefix("minecraft:")?;
+        let half = entry.properties.get("type")?;
+        let angle: f32 = match entry.properties.get("facing")?.as_str() {
+            "north" => 180.0,
+            "west" => -90.0,
+            "east" => 90.0,
+            _ => 0.0,
+        };
+        let (sin, cos) = (angle.to_radians() / 2.0).sin_cos();
+        let model = format!("create:moddedmc/parts/{material}/{half}");
+        let item = fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": "minecraft:paper",
+            "count": 1i32,
+            "components": {"minecraft:item_model": &model},
+        }))
+        .ok()?;
+        Some(Self {
+            model,
+            item,
+            rotation: [0.0, sin, 0.0, cos],
             display: ModelDisplay::default(),
         })
     }
@@ -1426,6 +1519,16 @@ impl ContraptionDisplays {
                 display.clear(world);
             }
         }
+        if let Some(brackets) = self.brackets.take() {
+            for (_, _, mut display) in brackets {
+                display.clear(world);
+            }
+        }
+        if let Some(cogs) = self.encased_cogwheels.take() {
+            for (_, _, mut parts) in cogs {
+                parts.clear(world);
+            }
+        }
         if let Some(belts) = self.belts.take() {
             for (_, inventory) in belts {
                 belt_inventory::remove_displays(world, &inventory);
@@ -1593,7 +1696,7 @@ impl ContraptionDisplays {
             if let Some(part) = shaped.get_mut(&i) {
                 let shown = ItemDisplay {
                     position: block.local_pos().map(|coord| f64::from(coord) + 0.5),
-                    rotation: [0.0, 0.0, 0.0, 1.0],
+                    rotation: part.rotation,
                     scale: 1.0,
                     context: 0,
                     interpolation: 1,
@@ -1639,6 +1742,50 @@ impl ContraptionDisplays {
         }
 
         self.show_door_panels(world, blocks, transform, translation, true);
+        let brackets = self.brackets.get_or_insert_with(|| {
+            blocks
+                .block_list
+                .iter()
+                .filter_map(|block| {
+                    let bracket = crate::bracket::Attachment::saved(block.nbt.as_ref()?)?;
+                    Some((block.local_pos(), bracket, ModelDisplay::default()))
+                })
+                .collect()
+        });
+        for (local, bracket, display) in brackets {
+            crate::bracket::render_moved(world, *local, *bracket, display, transform, translation);
+        }
+        let cogs = self.encased_cogwheels.get_or_insert_with(|| {
+            blocks
+                .block_list
+                .iter()
+                .filter_map(|block| {
+                    let cog = crate::encased_cogwheel::from_palette(
+                        blocks.palette.get(block.palette_index())?,
+                    )?;
+                    Some((
+                        block.local_pos(),
+                        cog,
+                        crate::encased_cogwheel::Parts::default(),
+                    ))
+                })
+                .collect()
+        });
+        for (local, cog, parts) in cogs {
+            parts.show(
+                world,
+                *cog,
+                ItemDisplay {
+                    position: local.map(|coord| f64::from(coord) + 0.5),
+                    rotation: [0.0, 0.0, 0.0, 1.0],
+                    scale: 1.0,
+                    context: 0,
+                    interpolation: 1,
+                },
+                0.0,
+                |shown| transform.item_display(shown, translation),
+            );
+        }
         if !self.clickable.is_empty() {
             self.frame = Some(
                 Frame::rotating(transform.anchor, transform.axis, transform.angle)
@@ -1742,7 +1889,7 @@ impl PaletteEntry {
     fn can_waterlog_on_placement(&self) -> bool {
         matches!(
             self.name.as_str(),
-            BELT | drill::ID | harvester::ID | plough::ID | controls::ID
+            BELT | drill::ID | harvester::ID | plough::ID | controls::ID | PIPE | GLASS_PIPE
         ) || seat::is_seat(&self.name)
             || bogey::is_bogey(&self.name)
             || decor::is_palette_partial(&self.name)
@@ -1966,7 +2113,7 @@ impl StructureTransform {
         shown
     }
 
-    fn quarter_turns(self) -> i32 {
+    pub(crate) fn quarter_turns(self) -> i32 {
         ((self.angle / 90.0 + 0.5).floor() as i32).rem_euclid(4)
     }
 
@@ -2006,6 +2153,18 @@ impl StructureTransform {
         }
         if let Some(chain) = crate::chain_drive::transform(entry, self) {
             return chain;
+        }
+        if let Some(cog) = crate::encased_cogwheel::transform(entry, self) {
+            return cog;
+        }
+        if matches!(entry.name.as_str(), PIPE | ENCASED_PIPE) {
+            for (face, direction) in DIRECTIONS.into_iter().enumerate() {
+                if let Some(open) = entry.properties.get(direction) {
+                    let target = DIRECTIONS[usize::from(self.rotate_face(face as u8))];
+                    rotated.properties.insert(target.into(), open.clone());
+                }
+            }
+            return rotated;
         }
         if entry.name == BELT {
             return crate::belt::transform(rotated, self, turns).unwrap_or_else(|| entry.clone());
@@ -2196,6 +2355,24 @@ mod tests {
             transform.block_state(&stairs),
             PaletteEntry::parse(
                 "minecraft:oak_stairs[facing=north,half=top,shape=straight,waterlogged=false]"
+            )
+        );
+    }
+
+    #[test]
+    fn horizontal_quarter_turn_rotates_pipe_openings_and_keeps_waterlogging() {
+        let transform = StructureTransform {
+            anchor: p(0, 0, 0),
+            axis: 2,
+            angle: 90.0,
+        };
+        let pipe = PaletteEntry::parse(
+            "create:fluid_pipe[down=true,up=true,north=false,south=false,west=false,east=false,waterlogged=true]",
+        );
+        assert_eq!(
+            transform.block_state(&pipe),
+            PaletteEntry::parse(
+                "create:fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true,waterlogged=true]",
             )
         );
     }

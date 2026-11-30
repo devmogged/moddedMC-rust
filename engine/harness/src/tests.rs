@@ -27,3 +27,13 @@ fn scenario_keeps_source_lines_and_requires_allow_reasons() {
         .is_err()
     );
 }
+
+#[test]
+fn resource_tags_are_arguments_not_comments() {
+    let source = "seed 12\narea -1 70 0 1 72 0\nstart\ncmd execute if block 0 70 0 #minecraft:logs # trailing note\nsnapshot ready\nstop\n";
+    let scenario = crate::scenario::parse(source).unwrap();
+    assert!(matches!(
+        &scenario.steps[1].action,
+        crate::scenario::Action::Command(command) if command == "execute if block 0 70 0 #minecraft:logs"
+    ));
+}

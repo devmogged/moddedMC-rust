@@ -10,14 +10,19 @@ Unfinished work from the November 27 agents is saved as one untested snapshot: b
 verify it, and land it in that job's own PR. Never merge the snapshot as a whole.
 
 ~~0. **Companion build (#60).** `gradlew test` failed to resolve the floating Loom marker; pinned to 1.19.6, with the companion build and all 13 tests passing.~~
-1. **Shared host APIs.** The container transfer API (#50) and atomic player-stack replacement
-   with an XP debit (#51). Take the `api/` and `engine/moddedmc-host/` parts from the snapshot,
-   keep them additive, test them and land them.
-2. **Compass and Refined Storage.** Rebase draft PRs #45 and #49 once job 1 is on `main`, make
-   them compile and pass their scenarios, and land them. #49 is a prototype: finish the parity
-   gaps its README lists before closing #46.
+~~1. **Shared host APIs.** Container transfer (#226) and the player-stack XP debit (#227).~~
+2. **Refined Storage.** ~~Compass (#228).~~ ~~Stage 1 (#232): ghost-slot clicks, 1.12.4 Crafter removed, v3.2.1 recipes.~~ ~~Stage 2 (#234): disk and Storage Block upgrade recipes.~~ ~~Stage 3a (#235): v3.2.1 autocrafting engine, recursive crafting tasks.~~ ~~Stage 3b: processing
+   patterns as external tasks.~~
+   ~~Grid inserts claimed (#237).~~ ~~v3.2.1 processing format with allowed alternatives (#238).~~
+   ~~Lock modes (#239).~~ ~~Request screen (#241).~~ ~~Grid view type (#242).~~ ~~Autocrafting Monitor (#243).~~ ~~Real-item Crafting Grid (#244).~~ ~~Destructor.~~ Next, newest release v3.2.1:
+   the README gaps (energy, fluids, Constructor, security) before closing #46.
+   The Constructor needs engine work first: Pumpkin's `OnPlaceArgs` requires a connected
+   `Player` and there is no fake player, so `BlockItem.place` from a block has no path.
 3. **Finish the merged ports.** Lootr, Legendary Monsters and Polymorph have unlanded
-   changes in the snapshot. ~~Chunky (#160).~~ One mod per PR.
+   changes in the snapshot. ~~Chunky (#160).~~ One mod per PR. As of 2026-11-30:
+   Lootr's snapshot is crash-recovery work waiting on a host checkpoint fix; Legendary
+   Monsters has W9's uncommitted edits in `.wt/q3-merged-ports` (#35); Polymorph is in
+   `N:/mmc-wt/63-polymorph` (#63).
 4. **Block-state budget.** With Create loaded, only 4,730 of the 65,536 runtime block-state IDs
    are free (docs/ws/create-gaps.md), and the big ports still need thousands. Measure what each
    remaining BUJA port needs and write `docs/STATE-IDS.md` with the options and their costs.

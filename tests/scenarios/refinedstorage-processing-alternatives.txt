@@ -1,0 +1,99 @@
+# v3.2.1 allowed alternatives: a processing ingredient of birch log that
+# allows #minecraft:birch_logs runs on stored birch wood, which goes into the
+# barrel the Autocrafter faces.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1031 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:controller
+await (Changed the block at 1025, 100, 1025|Could not set the block)
+cmd setblock 1024 100 1025 refinedstorage:disk_drive
+await (Changed the block at 1024, 100, 1025|Could not set the block)
+cmd setblock 1025 100 1024 refinedstorage:grid
+await (Changed the block at 1025, 100, 1024|Could not set the block)
+cmd setblock 1026 100 1025 refinedstorage:pattern_grid
+await (Changed the block at 1026, 100, 1025|Could not set the block)
+cmd setblock 1025 101 1025 refinedstorage:autocrafter[facing=up]
+await (Changed the block at 1025, 101, 1025|Could not set the block)
+cmd setblock 1025 102 1025 minecraft:barrel
+await (Changed the block at 1025, 102, 1025|Could not set the block)
+cmd item replace entity tester hotbar.0 with refinedstorage:1k_storage_disk 1
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1024 100 1025
+wait 0.5
+expect Storage disk installed
+cmd item replace entity tester hotbar.0 with minecraft:birch_wood 1
+await Replaced a slot on tester
+bot use 1025 100 1024
+wait 0.5
+expect Stored 1 items
+# Birch log in, charcoal out, then allow the birch_logs tag on the input.
+cmd item replace entity tester hotbar.1 with minecraft:birch_log 1
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with minecraft:charcoal 1
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.5
+bot inventory-click 48 left
+wait 0.5
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 0 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 83 left
+wait 0.3
+bot inventory-click 9 left
+wait 0.3
+bot inventory-click 83 left
+wait 0.3
+bot inventory-click 49 left
+wait 0.5
+# Slot 20 is #minecraft:birch_logs, shown by its member birch wood.
+bot expect slot 20 minecraft:birch_wood 1
+bot inventory-click 20 left
+wait 0.5
+bot inventory-click 49 left
+wait 0.5
+bot inventory-close
+cmd item replace entity tester hotbar.1 with minecraft:air
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with minecraft:air
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern 1
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.5
+expect Refined Storage processing Pattern encoded
+bot use 1025 101 1025
+wait 0.5
+expect Autocrafter Pattern installed
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+bot use 1025 101 1025
+wait 0.5
+bot expect slot 0 minecraft:charcoal 1
+bot inventory-click 0 left
+wait 0.5
+expect Autocrafting task started
+bot inventory-close
+wait 3
+cmd data get block 1025 102 1025 Items[0].id
+wait 0.5
+expect minecraft:birch_wood
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

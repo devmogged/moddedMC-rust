@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::{agent, devices::Tunnels, store::Store};
@@ -22,8 +22,14 @@ pub struct Build {
     path: String,
 }
 
+/// One entry of the agent's `/v1/builds`.
+#[derive(Deserialize)]
+struct Uploaded {
+    id: String,
+}
+
 /// Reads a build folder: `pack.lock`, `.build-key` and the pack server must be there.
-fn read_build(dir: &Path) -> Result<Build, String> {
+pub(crate) fn read_build(dir: &Path) -> Result<Build, String> {
     let not_a_build = || format!("{} isn't a pack build folder.", dir.display());
     let lock = std::fs::read_to_string(dir.join("pack.lock")).map_err(|_| not_a_build())?;
     let lock: toml::Table = lock.parse().map_err(|_| not_a_build())?;
@@ -39,6 +45,14 @@ fn read_build(dir: &Path) -> Result<Build, String> {
     let key: String = key.trim().chars().take(12).collect();
     if key.len() < 12 || !key.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err(not_a_build());
+    }
+    // The server binary has an .exe suffix only in Windows builds.
+    let server = format!("pack-{id}");
+    if ![server.clone(), format!("{server}.exe")]
+        .iter()
+        .any(|name| dir.join(name).is_file())
+    {
+        return Err(format!("{} has no {server} server binary.", dir.display()));
     }
     Ok(Build {
         id: format!("{id}-{key}"),
@@ -131,22 +145,38 @@ pub async fn deploy(
     let (endpoint, name) = agent::endpoint(&store, &tunnels, &device).await?;
     let unreachable = |_| format!("Can't reach {name}. Is the agent running there?");
 
-    let zipped = tauri::async_runtime::spawn_blocking(move || zip_dir(&dir))
-        .await
-        .map_err(|e| e.to_string())??;
-    let response = agent::http()
-        .post(format!("http://{endpoint}/v1/builds/{}", build.id))
-        .timeout(Duration::from_secs(600))
-        .body(zipped)
+    // The id hashes the pack's lock and target, so a listed id is this exact build.
+    let uploaded = match agent::http()
+        .get(format!("http://{endpoint}/v1/builds"))
         .send()
         .await
-        .map_err(unreachable)?;
-    if !response.status().is_success() {
-        return Err(response.text().await.unwrap_or_default());
+    {
+        Ok(response) if response.status().is_success() => response
+            .json::<Vec<Uploaded>>()
+            .await
+            .is_ok_and(|builds| builds.iter().any(|uploaded| uploaded.id == build.id)),
+        _ => false,
+    };
+    if !uploaded {
+        let zipped = tauri::async_runtime::spawn_blocking(move || zip_dir(&dir))
+            .await
+            .map_err(|e| e.to_string())??;
+        let response = agent::http()
+            .post(format!("http://{endpoint}/v1/builds/{}", build.id))
+            .timeout(Duration::from_secs(600))
+            .body(zipped)
+            .send()
+            .await
+            .map_err(unreachable)?;
+        if !response.status().is_success() {
+            return Err(response.text().await.unwrap_or_default());
+        }
     }
 
     let response = agent::http()
         .post(format!("http://{endpoint}/v1/servers/{server}/deploy"))
+        // The agent backs the server up before replacing its mods.
+        .timeout(agent::BACKUP_TIMEOUT)
         .json(&serde_json::json!({ "build": build.id }))
         .send()
         .await
@@ -194,9 +224,16 @@ pub async fn put_mod(
         return Err("bad server or file name".into());
     }
     let (endpoint, name) = agent::endpoint(store, tunnels, device).await?;
+    // Each segment is percent-encoded once, so a literal "%20" in a file name stays literal.
+    let mut url = reqwest::Url::parse(&format!("http://{endpoint}/")).map_err(|e| e.to_string())?;
+    url.path_segments_mut()
+        .map_err(|()| "bad device endpoint".to_string())?
+        .pop_if_empty()
+        .extend(["v1", "servers", server, "mods", file]);
     let response = agent::http()
-        .put(format!("http://{endpoint}/v1/servers/{server}/mods/{file}"))
-        .timeout(Duration::from_secs(120))
+        .put(url)
+        // The agent backs the server up before adding the mod.
+        .timeout(agent::BACKUP_TIMEOUT)
         .body(bytes)
         .send()
         .await
@@ -211,6 +248,20 @@ pub async fn put_mod(
 mod tests {
     use super::*;
     use std::io::Read;
+
+    #[test]
+    fn a_build_needs_its_server_binary() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("pack.lock"),
+            "[pack]\nid = \"example\"\nversion = \"1\"\n",
+        )
+        .unwrap();
+        fs::write(dir.path().join(".build-key"), "0123456789abcdef").unwrap();
+        assert!(read_build(dir.path()).is_err_and(|e| e.contains("pack-example")));
+        fs::write(dir.path().join("pack-example"), b"elf").unwrap();
+        assert_eq!(read_build(dir.path()).unwrap().id, "example-0123456789ab");
+    }
 
     #[test]
     fn archives_regular_nested_files_and_skips_hidden_entries() {

@@ -1,13 +1,17 @@
 //! Rotation Speed Controller placement, adjustment and the large-cog connection.
 
+use std::{collections::HashMap, f32::consts::FRAC_1_SQRT_2};
+
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    content::{Block, Content, ShapeBox, State},
+    content::{Block, Content, ContentEvent, ShapeBox, State, UNLOADED, World},
     interaction::{BlockUseResult, UseBlock},
+    stacks::ItemDisplay,
 };
 
 use crate::{
     AXES, LARGE, MAX_SPEED, StateIds, WorldLevel,
+    display_model::ModelDisplay,
     kinetics::{Be, FACES, Kind, face_axis, offset},
     processing_recipes, relay_orientation, with_world,
 };
@@ -65,16 +69,82 @@ pub(crate) fn add_states(content: Content, states: &mut StateIds) {
 
 pub(crate) fn placed(states: &StateIds, above: u32, preferred: u8) -> Option<u32> {
     let axis = match states.kind(above) {
-        Some(Kind::Large(axis)) if axis != 1 => axis ^ 2,
+        Some(cog) if cog.large_cog() && cog.axis() != 1 => cog.axis() ^ 2,
         _ => preferred,
     };
     states.lookup(&format!("{ID}[axis={}]", AXES[usize::from(axis)]))
 }
 
+pub(crate) fn bracket_event(
+    world: World<'_>,
+    states: &StateIds,
+    displays: &mut HashMap<Pos, (u8, ModelDisplay)>,
+    event: &ContentEvent,
+    before: Option<Kind>,
+    after: Option<Kind>,
+) {
+    let controller = |kind| matches!(kind, Some(Kind::SpeedController(_)));
+    let horizontal_cog = |kind| matches!(kind, Some(Kind::Large(0 | 2)));
+    let pos = if controller(before) || controller(after) {
+        if event.reason == UNLOADED {
+            if let Some((_, mut display)) = displays.remove(&event.position) {
+                display.clear(world);
+            }
+            return;
+        }
+        event.position
+    } else if horizontal_cog(before) != horizontal_cog(after) && event.reason != UNLOADED {
+        offset(event.position, FACES[0])
+    } else {
+        return;
+    };
+
+    let above = offset(pos, FACES[1]);
+    let mut ids = [0; 2];
+    // SpeedControllerBlockEntity.isCogwheelPresent is independent of kinetic coupling.
+    let axis = match world.read(&[pos, above], &mut ids) {
+        true if horizontal_cog(states.kind(ids[1])) => match states.kind(ids[0]) {
+            Some(Kind::SpeedController(axis)) => Some(axis),
+            _ => None,
+        },
+        _ => None,
+    };
+    let Some(axis) = axis else {
+        if let Some((_, mut display)) = displays.remove(&pos) {
+            display.clear(world);
+        }
+        return;
+    };
+    if displays
+        .get(&pos)
+        .is_some_and(|(old, display)| *old == axis && display.entity_id().is_some())
+    {
+        return;
+    }
+    let (last_axis, display) = displays.entry(pos).or_default();
+    display.show(
+        world,
+        "create:moddedmc/parts/rotation_speed_controller/bracket",
+        &ItemDisplay {
+            position: [above.x, above.y, above.z].map(|value| f64::from(value) + 0.5),
+            rotation: if axis == 0 {
+                [0.0, 1.0, 0.0, 0.0]
+            } else {
+                [0.0, FRAC_1_SQRT_2, 0.0, FRAC_1_SQRT_2]
+            },
+            scale: 1.0,
+            context: 0,
+            interpolation: 0,
+        },
+    );
+    *last_axis = axis;
+}
+
 /// RotationPropagator.isLargeCogToSpeedController.
 pub(crate) fn is_pair(wheel_pos: Pos, wheel: Kind, pos: Pos, controller: Kind) -> bool {
-    matches!((wheel, controller), (Kind::Large(wheel), Kind::SpeedController(axis))
-        if wheel != 1 && wheel != axis)
+    wheel.large_cog()
+        && wheel.axis() != 1
+        && matches!(controller, Kind::SpeedController(axis) if wheel.axis() != axis)
         && wheel_pos.x == pos.x
         && wheel_pos.y - 1 == pos.y
         && wheel_pos.z == pos.z
@@ -135,12 +205,7 @@ pub(crate) fn use_block(
         let mut ids = [0; 7];
         if !context.world.read(&positions, &mut ids)
             || !states.replaceable.contains(&ids[6])
-            || (0..6_u8).any(|face| {
-                let side_axis = face_axis(face);
-                side_axis != axis ^ 2
-                    && matches!(states.kind(ids[usize::from(face)]),
-                        Some(Kind::Small(cog_axis) | Kind::Large(cog_axis)) if side_axis != cog_axis)
-            })
+            || !crate::encased_cogwheel::valid_position(states, &ids, true, axis ^ 2)
         {
             // Consume the click so ordinary placement cannot put the cog beside the controller.
             return BlockUseResult::Consume;

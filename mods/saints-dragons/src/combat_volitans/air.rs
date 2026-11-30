@@ -115,7 +115,7 @@ impl Course {
                 view,
                 add(view.position, [0.0, 8.0, 0.0]),
                 center,
-                SPEED,
+                f::flight_speed(mob, "volitans", SPEED),
                 30.0,
             );
             return;
@@ -151,7 +151,7 @@ impl Course {
                 view,
                 dest,
                 if visible { center } else { feet },
-                speed,
+                speed * f::flight_speed(mob, "volitans", SPEED) / SPEED,
                 30.0,
             );
         };

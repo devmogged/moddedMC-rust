@@ -1077,7 +1077,8 @@ unsafe extern "C" fn collect_event(
 
 impl crate::Player<'_> {
     /// Borrow the current world and player entity while handling a player callback.
-    /// Requires `EntitiesExtension::Player`.
+    /// Requires `EntitiesExtension::Player`, and `None` until both [`require`] and
+    /// [`crate::content::require`] have succeeded.
     pub fn with_entity_context<F, T>(&self, visit: F) -> Option<T>
     where
         F: FnOnce(World<'_>, Entity<'_>) -> T,

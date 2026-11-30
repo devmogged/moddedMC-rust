@@ -45,6 +45,7 @@ mod belt_inventory;
 mod belt_movement;
 mod belt_tunnel;
 mod blaze_burner;
+mod bracket;
 mod brass_diodes;
 mod brass_tunnel;
 mod chain_drive;
@@ -66,6 +67,7 @@ mod display_model;
 mod door_control;
 mod drill;
 mod elevator;
+mod encased_cogwheel;
 mod experience_materials;
 mod fan;
 mod filtering;
@@ -238,6 +240,7 @@ impl Mod for Create {
         content.require_extension(WorldExtension::Destroy)?;
         content.require_extension(WorldExtension::FaceSturdy)?;
         content.require_extension(WorldExtension::CollisionShape)?;
+        content.require_extension(WorldExtension::MovementProperties)?;
         content.require_extension(WorldExtension::DescribeState)?;
         content.require_extension(WorldExtension::FluidId)?;
         content.require_extension(WorldExtension::BlockEntities)?;
@@ -353,6 +356,7 @@ impl Mod for Create {
         large_water_wheel::register(*content, registry)?;
         hand_crank::register(*content, registry)?;
         speed_controller::register(*content, registry)?;
+        encased_cogwheel::register(*content, registry)?;
         chain_drive::register(*content, registry)?;
         register_casings(content, registry)?;
         zinc::register(*content, registry)?;
@@ -440,6 +444,7 @@ impl Mod for Create {
         blaze_burner::register(*content, registry)?;
         // WS-2 Create fluids
         fluids::blocks::register(*content, registry)?;
+        bracket::register(*content, registry)?;
         fluids::tank_runtime::register(*content, registry)?;
         fluids::tank_connectivity::register(registry)?;
         content.on_replaced(registry, content_replaced)?;
@@ -1271,6 +1276,7 @@ fn states() -> Option<&'static StateIds> {
         large_water_wheel::add_states(content, &mut ids);
         hand_crank::add_states(content, &mut ids);
         speed_controller::add_states(content, &mut ids);
+        encased_cogwheel::add_states(content, &mut ids);
         chain_drive::add_states(content, &mut ids);
         deployer::add_states(content, &mut ids);
         basin::add_states(content, &mut ids);
@@ -1661,8 +1667,8 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
             let against = states.kind(ids[usize::from(args.face ^ 1)]);
             let axis = if args.sneak {
                 clicked_axis
-            } else if let Some(Kind::Small(axis)) = against {
-                axis
+            } else if let Some(cog) = against.filter(|kind| kind.small_cog()) {
+                cog.axis()
             } else {
                 preferred.unwrap_or(clicked_axis)
             };
@@ -1671,6 +1677,9 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
                 placed.block,
                 AXES[usize::from(axis)]
             )
+        }
+        Some(Kind::EncasedCogwheel(cog)) => {
+            return encased_cogwheel::placed(cog, states, &ids, args.face, pillar_axis);
         }
         Some(Kind::Wheel(_)) => {
             for face in 0..6u8 {
@@ -1744,6 +1753,8 @@ fn nearest_looking_direction(yaw: f32, pitch: f32) -> u8 {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct KineticData {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bracket: Option<contraption::PaletteEntry>,
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
     conveyor: Option<logistics_chain::Data>,
     #[serde(default)]
@@ -2169,6 +2180,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             }
 
             // WS-2: recalculate fluid pipe faces when adjacent blocks change.
+            kinetics.brackets.event(world, states, event);
             fluids::runtime::event(world, event);
             fluids::item_drain::event(world, &mut kinetics.item_drains, event);
             fluids::hose_pulley::event(world, &mut kinetics.hose_pulleys, event);
@@ -2192,6 +2204,17 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             }
             let pos = event.position;
             let (before, after) = (states.kind(event.previous), states.kind(event.state));
+            kinetics
+                .encased_cogwheel_visuals
+                .event(world, pos, before, after);
+            speed_controller::bracket_event(
+                world,
+                states,
+                &mut kinetics.speed_controller_brackets,
+                event,
+                before,
+                after,
+            );
             if (event.reason == content::UNLOADED || !matches!(after, Some(Kind::Saw(_))))
                 && let Some(mut display) = kinetics.saw_blades.remove(&pos)
             {
@@ -2313,6 +2336,11 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                     {
                         kinetics.reconfigure_chain(&mut level, pos, drive);
                     }
+                    (Some(before), Some(after @ Kind::EncasedCogwheel(_)))
+                        if before.same_block(after) && !before.equivalent(after) =>
+                    {
+                        kinetics.reconfigure(&mut level, pos, after);
+                    }
                     (Some(before), Some(after)) if before.equivalent(after) => {
                         kinetics.set_kind(pos, after);
                     }
@@ -2358,6 +2386,9 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             gantry::refresh_lines(world, &mut level, kinetics);
         }
         kinetics.tick(&mut level);
+        let mut encased_cogwheel_visuals = std::mem::take(&mut kinetics.encased_cogwheel_visuals);
+        encased_cogwheel_visuals.tick(world, time, kinetics);
+        kinetics.encased_cogwheel_visuals = encased_cogwheel_visuals;
         logistics_chain::tick(world, kinetics);
         water_wheel::tick(world, time, events, states, kinetics, &mut level);
         if let Some(&content) = CONTENT.get() {
@@ -2490,6 +2521,9 @@ fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
 }
 
 fn content_replaced(world: World<'_>, event: &ContentEvent) {
+    if let Some(states) = states() {
+        bracket::replaced(world, states, event);
+    }
     logistics_factory::replaced(world, event);
     logistics_packager::replaced(world, event);
     logistics_port::replaced(world, event);
@@ -2607,6 +2641,19 @@ fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
 }
 
 fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
+    if let Some(states) = states()
+        && let Some(result) = bracket::use_on_block(context, states)
+    {
+        return result;
+    }
+    if let Some(result) = fluids::runtime::use_on_pipe(context) {
+        return result;
+    }
+    if let Some(states) = states()
+        && let Some(result) = encased_cogwheel::use_on_block(context, states)
+    {
+        return result;
+    }
     if context.item == linked_controller::ID
         && let Some(result) = linked_controller::bind(context)
     {
@@ -3065,6 +3112,7 @@ fn flush(world: World<'_>, kinetics: &mut Kinetics) {
             continue;
         }
         let mut data = save(pos, &be);
+        data.bracket = kinetics.brackets.saved(pos);
         if matches!(be.kind, Kind::Belt(_))
             && let Some(states) = states()
         {

@@ -447,6 +447,8 @@ struct Bot {
     process: Process,
     sequence: usize,
     packets: packets::Decoder,
+    /// Teleport confirmations that arrived while waiting for something else.
+    teleports: usize,
 }
 
 impl Bot {
@@ -470,10 +472,13 @@ impl Bot {
             process,
             sequence: 0,
             packets: packets::Decoder::default(),
+            teleports: 0,
         };
         // The ordered acknowledgement proves the server processed the join teleport.
         bot.fence()
             .map_err(|e| format!("waiting for {name} to load: {e}"))?;
+        // The join teleport belongs to the join, not to a later await-teleport.
+        bot.teleports = 0;
         Ok(bot)
     }
 
@@ -495,8 +500,7 @@ impl Bot {
             ));
         }
         let ack = format!("[bot] {marker}");
-        self.process
-            .until("client packet fence", BOT_TIMEOUT, |line| line == ack)?;
+        self.until("client packet fence", |line| line == ack)?;
         let path = server.dir.join(format!("bot-{name}.packets"));
         let bytes = fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         self.packets
@@ -506,10 +510,12 @@ impl Bot {
 
     fn action(&mut self, input: &str) -> Result<(), String> {
         if input == "await-teleport" {
-            self.process
-                .until("teleport confirmation", BOT_TIMEOUT, |line| {
-                    line.starts_with("[bot] teleported to ")
-                })?;
+            if self.teleports > 0 {
+                self.teleports -= 1;
+            } else {
+                self.process
+                    .until("teleport confirmation", BOT_TIMEOUT, is_teleport)?;
+            }
             return Ok(());
         }
         let verb = input.split_whitespace().next().unwrap_or_default();
@@ -561,7 +567,7 @@ impl Bot {
         self.process.send(input)?;
         let (mut received_ack, mut received_sent) = (ack.is_none(), false);
         let mut failure = None;
-        self.process.until(input, BOT_TIMEOUT, |line| {
+        self.until(input, |line| {
             if line.starts_with("[bot] error:") {
                 failure = Some(line.to_owned());
                 return true;
@@ -572,6 +578,17 @@ impl Bot {
         })?;
         failure.map_or(Ok(()), Err)
     }
+
+    /// Waits for `done`, counting the teleports confirmed in between.
+    fn until(&mut self, label: &str, done: impl FnMut(&str) -> bool) -> Result<(), String> {
+        let skipped = self.process.until(label, BOT_TIMEOUT, done)?;
+        self.teleports += skipped.iter().filter(|line| is_teleport(line)).count();
+        Ok(())
+    }
+}
+
+fn is_teleport(line: &str) -> bool {
+    line.starts_with("[bot] teleported to ")
 }
 
 #[cfg(test)]

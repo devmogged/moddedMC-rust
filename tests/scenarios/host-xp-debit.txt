@@ -1,0 +1,25 @@
+# Build tests/fixtures/host-xp-debit/Cargo.toml in dev; copy the DLL to target/fixtures/.
+# A stack change paid in levels happens whole or not at all; creative players pay nothing.
+mods target\fixtures\host_xp_debit_fixture.dll
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+wait 2
+cmd gamemode survival tester
+cmd clear tester
+cmd give tester minecraft:compass[minecraft:custom_data={"moddedmc:data":[B;1B,2B,3B]}] 1
+cmd xp set tester 5 levels
+wait 1
+bot cmd abi_debit_survival
+await abi debit tag=0 passed=true
+cmd xp query tester levels
+await tester has 2 experience levels
+cmd gamemode creative tester
+wait 1
+bot cmd abi_debit_creative
+await abi debit tag=1 passed=true
+cmd xp query tester levels
+await tester has 2 experience levels
+reject (?i)panic|deadlock
+stop

@@ -159,6 +159,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     monster_spawn_dark,
     playing_jukebox_nearby,
     set_door_open,
+    block_movement_properties,
 };
 
 unsafe extern "C" fn set_door_open(raw: WorldRef, pos: Pos, open: bool) -> bool {
@@ -242,6 +243,35 @@ unsafe extern "C" fn block_solid(raw: WorldRef, pos: Pos) -> i32 {
         .map_or(-1, |id| i32::from(BlockState::from_id(id).is_solid()))
 }
 
+unsafe extern "C" fn block_movement_properties(
+    raw: WorldRef,
+    pos: Pos,
+    out: *mut abi::BlockMovementProperties,
+) -> bool {
+    use pumpkin_data::block_state::PistonBehavior;
+
+    // SAFETY: the world and output are borrowed for this call.
+    let (Some(world), Some(out)) = (unsafe { world(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    let Some(id) = world.get_block_state_id_if_loaded(&block_pos(pos)) else {
+        return false;
+    };
+    let state = BlockState::from_id(id);
+    *out = abi::BlockMovementProperties {
+        piston_reaction: match state.piston_behavior {
+            PistonBehavior::Normal => abi::PISTON_REACTION_NORMAL,
+            PistonBehavior::Destroy => abi::PISTON_REACTION_DESTROY,
+            PistonBehavior::Block => abi::PISTON_REACTION_BLOCK,
+            PistonBehavior::Ignore => abi::PISTON_REACTION_IGNORE,
+            PistonBehavior::PushOnly => abi::PISTON_REACTION_PUSH_ONLY,
+        },
+        replaceable: state.replaceable(),
+        has_block_entity: state.has_block_entity(),
+    };
+    true
+}
+
 unsafe extern "C" fn lightning_interact(
     raw: WorldRef,
     positions: *const Pos,
@@ -311,12 +341,8 @@ unsafe extern "C" fn compare_state(raw: WorldRef, pos: Pos, expected: u32, next:
         return false;
     };
     let (Some(expected), Some(next)) = (
-        u16::try_from(expected)
-            .ok()
-            .and_then(BlockStateId::from_runtime_id),
-        u16::try_from(next)
-            .ok()
-            .and_then(BlockStateId::from_runtime_id),
+        BlockStateId::from_runtime_id(expected),
+        BlockStateId::from_runtime_id(next),
     ) else {
         return false;
     };
@@ -584,7 +610,7 @@ struct RuntimeBlock {
 
 struct Runtime {
     blocks: HashMap<u16, RuntimeBlock>,
-    overlays: HashMap<u16, content_pack::OverlayModel>,
+    overlays: HashMap<u32, content_pack::OverlayModel>,
     ticks: BTreeMap<usize, abi::ContentTick>,
     replaced: BTreeMap<usize, abi::ContentReplaced>,
     entity_inside: BTreeMap<usize, abi::EntityInside>,
@@ -1423,7 +1449,7 @@ unsafe extern "C" fn state(text: Str) -> u32 {
     } else {
         physical(text).map(|state| state.id)
     };
-    state.map_or(abi::UNLOADED_STATE, |state| u32::from(state.as_u16()))
+    state.map_or(abi::UNLOADED_STATE, BlockStateId::as_u32)
 }
 
 pub fn register(
@@ -1589,7 +1615,25 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     let hives = [&Block::BEEHIVE, &Block::BEE_NEST]
         .into_iter()
         .flat_map(|block| reserve_variants(block, "honey_level", &["1", "2", "3", "4"], "0"));
-    let mut carriers = notes.chain(targets).chain(hives);
+    // A triggered dispenser or dropper and a jukebox holding a record draw the same model as the
+    // idle block. New pools go last so earlier looks keep their carriers.
+    let triggered = [&Block::DISPENSER, &Block::DROPPER]
+        .into_iter()
+        .flat_map(|block| reserve_variants(block, "triggered", &["true"], "false"));
+    let records = reserve_variants(&Block::JUKEBOX, "has_record", &["true"], "false");
+    let mut carriers: Vec<_> = notes
+        .chain(targets)
+        .chain(hives)
+        .chain(triggered)
+        .chain(records)
+        .collect();
+    // Once the pool runs out, the remaining looks share this carrier and draw their model with a
+    // static display entity, as half slabs without a slab carrier do.
+    let overflow = carriers
+        .pop()
+        .ok_or_else(|| io::Error::other("no stock block carriers"))?;
+    let mut carriers = carriers.into_iter();
+    let mut overflowed = 0usize;
     let mut dry_leaves = reserve_dry_leaves();
     let mut pane_carriers = content_panes::CARRIERS.into_iter();
     let mut ladder_carriers = crate::content_ladders::CARRIERS.into_iter();
@@ -1727,9 +1771,16 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                         } else {
                             carriers.next()
                         };
-                        *entry.insert(carrier.ok_or_else(|| {
-                            io::Error::other("custom block carrier slots exhausted")
-                        })?)
+                        if let Some(carrier) = carrier {
+                            *entry.insert(carrier)
+                        } else {
+                            if visual.rotating_model.is_empty() {
+                                visual.rotating_model = std::mem::take(&mut visual.model);
+                                visual.bounded = true;
+                            }
+                            overflowed += 1;
+                            overflow
+                        }
                     }
                 }
             };
@@ -1751,6 +1802,11 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             material: block.material.take(),
             states,
         });
+    }
+    if overflowed > 0 {
+        tracing::warn!(
+            "moddedmc: {overflowed} custom block states exceed the stock carrier pool and are drawn with display entities"
+        );
     }
     Ok(definitions)
 }
@@ -2003,14 +2059,14 @@ fn propose_container_conversion(
     let Some(runtime) = RUNTIME.get() else {
         return Proposal::Pass;
     };
-    let bytes = Nbt::from(source.clone()).write();
+    let bytes = Nbt::from(source.clone()).write_canonical();
     if bytes.len() > abi::MAX_BLOCK_ENTITY_BYTES {
         return Proposal::Pass;
     }
     let candidate = abi::ConversionCandidate {
         world: ptr::from_ref(world).cast(),
         position: abi_pos(pos),
-        state: u32::from(state.as_u16()),
+        state: state.as_u32(),
         nbt: Str::new(&bytes),
     };
     for (&owner, callback) in &runtime.conversion {
@@ -2043,7 +2099,7 @@ unsafe extern "C" fn collect_container_conversion(ctx: *mut c_void, key: u64, by
         *output = Err(());
         return;
     }
-    let state = u16::try_from(key)
+    let state = u32::try_from(key)
         .ok()
         .and_then(BlockStateId::from_runtime_id);
     // SAFETY: the mod lends the replacement NBT to the sink for this call.
@@ -2126,7 +2182,7 @@ impl BlockBehaviour for Behaviour {
             callback(
                 ptr::from_ref(args.world.as_ref()).cast(),
                 abi_pos(*args.position),
-                u32::from(state.as_u16()),
+                state.as_u32(),
             );
         }
     }
@@ -2145,7 +2201,7 @@ impl BlockBehaviour for Behaviour {
         ) else {
             return 0;
         };
-        let bytes = Nbt::from(saved).write();
+        let bytes = Nbt::from(saved).write_canonical();
         if bytes.len() > abi::MAX_STACK_BYTES {
             return 0;
         }
@@ -2154,7 +2210,7 @@ impl BlockBehaviour for Behaviour {
             receive(
                 ptr::from_ref(args.world).cast(),
                 abi_pos(args.position),
-                u32::from(args.state.as_u16()),
+                args.state.as_u32(),
                 args.face.to_index(),
                 Str::new(&bytes),
                 args.simulate,
@@ -2178,7 +2234,7 @@ impl BlockBehaviour for Behaviour {
             return None;
         }
         let expected = match args.expected {
-            Some(stack) => Nbt::from(stack.to_nbt()?).write(),
+            Some(stack) => Nbt::from(stack.to_nbt()?).write_canonical(),
             None => bytes::Bytes::new(),
         };
         if expected.len() > abi::MAX_STACK_BYTES {
@@ -2194,7 +2250,7 @@ impl BlockBehaviour for Behaviour {
             take(
                 ptr::from_ref(args.world).cast(),
                 abi_pos(args.position),
-                u32::from(args.state.as_u16()),
+                args.state.as_u32(),
                 args.face.to_index(),
                 args.slot,
                 Str::new(&expected),
@@ -2244,7 +2300,7 @@ impl BlockBehaviour for Behaviour {
             return LadderBlock.get_state_for_neighbor_update(args);
         }
         if block.scaffolding {
-            return crate::content_scaffolding::neighbor_update(args);
+            return crate::content_scaffolding::neighbor_update(&args);
         }
         if block.sliding_door {
             return content_doors::neighbor_shape(&args);
@@ -2270,7 +2326,7 @@ impl BlockBehaviour for Behaviour {
         }
         let Some(callback) = block.placement else {
             if block.scaffolding {
-                return crate::content_scaffolding::on_place(args);
+                return crate::content_scaffolding::on_place(&args);
             }
             if block.trapdoor {
                 return crate::content_trapdoors::on_place(&args);
@@ -2294,7 +2350,7 @@ impl BlockBehaviour for Behaviour {
         let entity = args.player.get_entity();
         let placement = abi::Placement {
             world: ptr::from_ref(args.world).cast(),
-            state: u32::from(default.as_u16()),
+            state: default.as_u32(),
             position: abi_pos(*args.position),
             face: args.direction as u8,
             sneak: entity.is_sneaking(),
@@ -2303,9 +2359,7 @@ impl BlockBehaviour for Behaviour {
         };
         // SAFETY: arguments live through the callback and the library stays loaded.
         let selected = unsafe { callback(&raw const placement) };
-        u16::try_from(selected)
-            .ok()
-            .and_then(BlockStateId::from_runtime_id)
+        BlockStateId::from_runtime_id(selected)
             .filter(|id| id.to_block().id == args.block.id)
             .unwrap_or_else(|| {
                 if block.ladder {
@@ -2347,7 +2401,7 @@ impl BlockBehaviour for Behaviour {
                 ptr::from_ref(args.world.as_ref()).cast(),
                 ptr::from_ref(&player).cast(),
                 abi_pos(*args.position),
-                u32::from(args.state_id.as_u16()),
+                args.state_id.as_u32(),
             );
         }
     }
@@ -2367,7 +2421,7 @@ impl BlockBehaviour for Behaviour {
             callback(
                 ptr::from_ref(args.world.as_ref()).cast(),
                 abi_pos(*args.position),
-                u32::from(args.state.id.as_u16()),
+                args.state.id.as_u32(),
                 ptr::from_ref(&entity).cast(),
             );
         }
@@ -2376,7 +2430,7 @@ impl BlockBehaviour for Behaviour {
     fn emits_redstone_power(&self, args: EmitsRedstonePowerArgs<'_>) -> bool {
         redstone_callbacks(args.block).is_some_and(|(_, connects)| {
             // SAFETY: a pure callback with plain arguments.
-            unsafe { connects(u32::from(args.state.id.as_u16()), args.direction.to_index()) }
+            unsafe { connects(args.state.id.as_u32(), args.direction.to_index()) }
         })
     }
 
@@ -2389,7 +2443,7 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn get_comparator_output(&self, args: GetComparatorOutputArgs<'_>) -> Option<u8> {
-        content::state(args.state.id.as_u16())?.comparator_output
+        content::state(args.state.id.as_u32())?.comparator_output
     }
 
     fn player_will_destroy(&self, args: PlayerWillDestroyArgs<'_>) {
@@ -2410,7 +2464,7 @@ impl BlockBehaviour for Behaviour {
                 ptr::from_ref(world).cast(),
                 ptr::from_ref(&entity).cast(),
                 abi_pos(*args.position),
-                u32::from(args.state.id.as_u16()),
+                args.state.id.as_u32(),
                 args.player.is_creative(),
             );
         }
@@ -2527,15 +2581,15 @@ fn observe(world: &World, pos: BlockPos, change: Change) {
 }
 
 fn owner(id: BlockStateId) -> Option<usize> {
-    let entry = content::state(id.as_u16())?;
+    let entry = content::state(id.as_u32())?;
     Some(RUNTIME.get()?.blocks.get(&entry.block.id.as_u16())?.owner)
 }
 
-fn event(pos: BlockPos, old: BlockStateId, state: BlockStateId, reason: u8) -> ContentEvent {
+const fn event(pos: BlockPos, old: BlockStateId, state: BlockStateId, reason: u8) -> ContentEvent {
     ContentEvent {
         position: abi_pos(pos),
-        previous: u32::from(old.as_u16()),
-        state: u32::from(state.as_u16()),
+        previous: old.as_u32(),
+        state: state.as_u32(),
         reason,
     }
 }
@@ -2701,7 +2755,7 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
         keep
     });
     for (pos, state) in blocks {
-        let Some(model) = runtime.overlays.get(&state.as_u16()) else {
+        let Some(model) = runtime.overlays.get(&state.as_u32()) else {
             continue;
         };
         let overlay = displays.entry(pos).or_insert_with(|| {
@@ -2795,7 +2849,7 @@ unsafe extern "C" fn read(raw: WorldRef, pos: *const Pos, out: *mut u32, count: 
         unsafe {
             *out.add(i) = world
                 .get_block_state_id_if_loaded(&block_pos(*pos.add(i)))
-                .map_or(abi::UNLOADED_STATE, |id| u32::from(id.as_u16()));
+                .map_or(abi::UNLOADED_STATE, BlockStateId::as_u32);
         }
     }
     true
@@ -2826,7 +2880,7 @@ unsafe extern "C" fn write(raw: WorldRef, updates: *const BlockUpdate, count: us
         .iter()
         .map(|update| {
             let pos = block_pos(update.position);
-            let state = BlockStateId::from_runtime_id(u16::try_from(update.state).ok()?)?;
+            let state = BlockStateId::from_runtime_id(update.state)?;
             if update.flags
                 & !(abi::UPDATE_ALL
                     | abi::UPDATE_MOVED
@@ -2884,7 +2938,7 @@ unsafe extern "C" fn read_entity(raw: WorldRef, pos: Pos, out: Sink) -> bool {
     let Some(nbt) = world.get_block_entity_nbt(&pos) else {
         return false;
     };
-    let bytes = Nbt::from(nbt).write();
+    let bytes = Nbt::from(nbt).write_canonical();
     // SAFETY: bytes are valid until the synchronous sink returns.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true
@@ -2920,11 +2974,11 @@ unsafe extern "C" fn content_entity_snapshot(
     let Some((current, identity, nbt)) = world.content_entity_snapshot(&block_pos(pos)) else {
         return false;
     };
-    let bytes = Nbt::from(nbt).write();
+    let bytes = Nbt::from(nbt).write_canonical();
     if bytes.len() > abi::MAX_BLOCK_ENTITY_BYTES {
         return false;
     }
-    *state = u32::from(current.as_u16());
+    *state = current.as_u32();
     *incarnation = identity;
     // SAFETY: bytes and the sink are live until the synchronous call returns.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
@@ -2950,9 +3004,7 @@ unsafe extern "C" fn compare_content_entity(
             read_nbt(replacement.bytes()),
         )
     };
-    let state = u16::try_from(state)
-        .ok()
-        .and_then(BlockStateId::from_runtime_id);
+    let state = BlockStateId::from_runtime_id(state);
     match (world, state, expected, replacement) {
         (Some(world), Some(state), Some(expected), Some(replacement)) => world
             .compare_content_entity(&block_pos(pos), state, incarnation, &expected, &replacement),
@@ -2974,12 +3026,8 @@ unsafe extern "C" fn compare_replace_content_entity(
     }
     // SAFETY: the caller borrows the world and both NBT inputs for this call.
     let (world, expected) = unsafe { (world(raw), read_nbt(expected.bytes())) };
-    let state = u16::try_from(expected_state)
-        .ok()
-        .and_then(BlockStateId::from_runtime_id);
-    let destination = u16::try_from(destination)
-        .ok()
-        .and_then(BlockStateId::from_runtime_id);
+    let state = BlockStateId::from_runtime_id(expected_state);
+    let destination = BlockStateId::from_runtime_id(destination);
     let (Some(world), Some(state), Some(expected), Some(destination)) =
         (world.and_then(shared), state, expected, destination)
     else {
@@ -3050,7 +3098,7 @@ unsafe extern "C" fn read_block_entity(raw: WorldRef, pos: Pos, out: Sink) -> bo
     let Some(nbt) = world.get_block_entity_nbt(&pos) else {
         return false;
     };
-    let bytes = Nbt::from(nbt).write();
+    let bytes = Nbt::from(nbt).write_canonical();
     // SAFETY: bytes are valid until the synchronous sink returns.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true
@@ -3161,7 +3209,7 @@ fn collect_block_drops(
     let drops = pumpkin_core::block::collect_loot(world, Block::from_state_id(id), &pos, &params);
     for (index, stack) in (0u64..).zip(drops) {
         if let Some(saved) = stack.to_nbt() {
-            let bytes = Nbt::from(saved).write();
+            let bytes = Nbt::from(saved).write_canonical();
             // SAFETY: bytes are valid until the synchronous sink returns.
             unsafe { (out.put)(out.ctx, index, Str::new(&bytes)) };
         }
@@ -3216,7 +3264,7 @@ unsafe extern "C" fn rotate(raw: WorldRef, pos: Pos, axis: u8, rpm: f32) -> bool
     if !w.blocks.get(&pos).is_some_and(|state| {
         RUNTIME
             .get()
-            .and_then(|runtime| runtime.overlays.get(&state.as_u16()))
+            .and_then(|runtime| runtime.overlays.get(&state.as_u32()))
             .is_some_and(|model| !model.bounded)
     }) {
         return false;
@@ -3241,7 +3289,7 @@ pub unsafe extern "C" fn block_animation(raw: WorldRef, pos: Pos, clip: Str) -> 
     if !w.blocks.get(&pos).is_some_and(|state| {
         RUNTIME
             .get()
-            .is_some_and(|runtime| runtime.overlays.contains_key(&state.as_u16()))
+            .is_some_and(|runtime| runtime.overlays.contains_key(&state.as_u32()))
     }) {
         return false;
     }
@@ -3377,13 +3425,10 @@ unsafe extern "C" fn collision_shape(
 /// Writes the selector `state` parses back: content properties in their stored order, vanilla
 /// ones in the block's definition order.
 unsafe extern "C" fn describe_state(state: u32, out: Sink) -> bool {
-    let Some(id) = u16::try_from(state)
-        .ok()
-        .and_then(BlockStateId::from_runtime_id)
-    else {
+    let Some(id) = BlockStateId::from_runtime_id(state) else {
         return false;
     };
-    let (name, properties): (&str, Vec<(&str, &str)>) = content::state(id.as_u16()).map_or_else(
+    let (name, properties): (&str, Vec<(&str, &str)>) = content::state(id.as_u32()).map_or_else(
         || {
             let block = Block::from_state_id(id);
             let properties = block.properties(id).map_or_else(Vec::new, |props| {
@@ -3466,10 +3511,7 @@ unsafe extern "C" fn can_survive(raw: WorldRef, pos: Pos, state: u32) -> i32 {
     let Some(world) = (unsafe { world(raw) }) else {
         return -1;
     };
-    let Some(id) = u16::try_from(state)
-        .ok()
-        .and_then(BlockStateId::from_runtime_id)
-    else {
+    let Some(id) = BlockStateId::from_runtime_id(state) else {
         return -1;
     };
     let pos = block_pos(pos);
@@ -3492,10 +3534,7 @@ unsafe extern "C" fn can_survive(raw: WorldRef, pos: Pos, state: u32) -> i32 {
 }
 
 unsafe extern "C" fn block_item(state: u32, out: Sink) -> bool {
-    let Some(id) = u16::try_from(state)
-        .ok()
-        .and_then(BlockStateId::from_runtime_id)
-    else {
+    let Some(id) = BlockStateId::from_runtime_id(state) else {
         return false;
     };
     let block = Block::from_state_id(id);
@@ -3773,7 +3812,7 @@ fn use_context(
 ) -> abi::UseBlock {
     abi::UseBlock {
         position: abi_pos(position),
-        state: u32::from(world.get_block_state_id(&position).as_u16()),
+        state: world.get_block_state_id(&position).as_u32(),
         face: hit.face.to_index(),
         hit: [hit.cursor_pos.x, hit.cursor_pos.y, hit.cursor_pos.z],
         sneaking: player.get_entity().is_sneaking(),
@@ -3801,7 +3840,7 @@ fn redstone_signal(args: &GetRedstonePowerArgs<'_>, direct: bool) -> u8 {
         signal(
             ptr::from_ref(world).cast(),
             abi_pos(*args.position),
-            u32::from(args.state.id.as_u16()),
+            args.state.id.as_u32(),
             args.direction.to_index(),
             direct,
         )
@@ -4040,7 +4079,7 @@ mod tests {
                     ctx: (&raw mut text).cast(),
                     put: collect,
                 };
-                let id = u32::from(block_state.id.as_u16());
+                let id = block_state.id.as_u32();
                 // SAFETY: the sink writes into `text` for the call.
                 assert!(unsafe { describe_state(id, out) });
                 // SAFETY: the selector is borrowed for the call.
@@ -4065,10 +4104,86 @@ mod tests {
                 ctx: (&raw mut text).cast(),
                 put: collect,
             };
-            let id = u32::from(block.default_state.id.as_u16());
+            let id = block.default_state.id.as_u32();
             // SAFETY: the sink writes into `text` for the call.
             assert!(unsafe { block_item(id, out) });
             assert_eq!(text, item, "{}", block.name);
         }
+    }
+
+    /// More distinct cube looks than the stock pool holds still register (#170): the first looks
+    /// keep their own carriers and the rest share one carrier and draw a static display.
+    #[test]
+    fn looks_beyond_the_carrier_pool_fall_back_to_displays() -> std::io::Result<()> {
+        let mut blocks: Vec<_> = (0..2000)
+            .map(|index| {
+                let state = super::RegisteredState {
+                    properties: std::collections::BTreeMap::new(),
+                    comparator_output: None,
+                    physical: Block::STONE.default_state,
+                    shape: Vec::new(),
+                    visual: crate::content_pack::StateAssets {
+                        model: format!("test:block/cube_{index}"),
+                        rotating_model: String::new(),
+                        x: 0,
+                        y: 0,
+                        orientation: [0.0, 0.0, 0.0, 1.0],
+                        bounded: false,
+                        uvlock: false,
+                        straight_stair_display: false,
+                        block_display_carrier: None,
+                        scaffolding: None,
+                        trapdoor: false,
+                        wall: None,
+                        pane: false,
+                    },
+                };
+                let registration = super::Registration {
+                    id: format!("test:cube_{index:04}"),
+                    name: String::new(),
+                    entity: "test:cube".into(),
+                    default_entity: false,
+                    item_model: String::new(),
+                    states: vec![state],
+                    material: None,
+                    placement: None,
+                    item_input: None,
+                    item_output: None,
+                    random_tick: None,
+                    physics: None,
+                    copper_stage: None,
+                    copper_ids: None,
+                };
+                (0, registration)
+            })
+            .collect();
+        let definitions = super::block_definitions(&mut blocks)?;
+        let carriers: Vec<_> = definitions
+            .iter()
+            .map(|block| block.states[0].carrier)
+            .collect();
+        let displays: Vec<_> = blocks
+            .iter()
+            .zip(&carriers)
+            .filter(|((_, block), _)| block.states[0].visual.bounded)
+            .collect();
+        assert!(!displays.is_empty(), "the test should overflow the pool");
+        let overflow = *displays[0].1;
+        for ((_, block), carrier) in &displays {
+            let visual = &block.states[0].visual;
+            assert_eq!(**carrier, overflow);
+            assert!(visual.model.is_empty() && visual.rotating_model.starts_with("test:block/"));
+        }
+        let own: Vec<_> = carriers
+            .iter()
+            .filter(|&&carrier| carrier != overflow)
+            .collect();
+        assert_eq!(own.len() + displays.len(), blocks.len());
+        assert_eq!(
+            own.iter().collect::<std::collections::HashSet<_>>().len(),
+            own.len(),
+            "looks below the pool keep distinct carriers"
+        );
+        Ok(())
     }
 }

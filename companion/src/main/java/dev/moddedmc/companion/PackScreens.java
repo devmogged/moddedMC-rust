@@ -41,6 +41,7 @@ final class PackScreens {
                     if (replyTo != null) {
                         if (context.client().gui.screen() instanceof StandalonePackScreen current
                                 && current.matches(id) && current.hasToken(replyTo)) current.update(token, state);
+                        else close(token);
                     } else {
                         var layout = StandaloneLayout.load(context.client(), id);
                         if (layout == null) return;
@@ -52,18 +53,28 @@ final class PackScreens {
     }
 
     static void click(String token, String action, String text) {
-        var connection = net.minecraft.client.Minecraft.getInstance().getConnection();
-        if (!Companion.negotiated() || connection == null) return;
         var body = new JsonObject();
         body.addProperty("token", token);
         body.addProperty("action", action);
         body.addProperty("text", text);
+        send(2, body);
+    }
+
+    static void close(String token) {
+        var body = new JsonObject();
+        body.addProperty("token", token);
+        send(3, body);
+    }
+
+    private static void send(int opcode, JsonObject body) {
+        var connection = net.minecraft.client.Minecraft.getInstance().getConnection();
+        if (!Companion.negotiated() || connection == null) return;
         byte[] json = GSON.toJson(body).getBytes(StandardCharsets.UTF_8);
         if (json.length > 1022) return;
         byte[] bytes = Arrays.copyOf(json, json.length + 2);
         System.arraycopy(bytes, 0, bytes, 2, json.length);
         bytes[0] = 1;
-        bytes[1] = 2;
+        bytes[1] = (byte) opcode;
         connection.send(new ServerboundCustomPayloadPacket(new Packet(bytes)));
     }
 

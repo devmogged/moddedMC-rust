@@ -147,14 +147,45 @@ pub(crate) fn damage_accepted(world: World<'_>, mob: Entity<'_>) {
     if !eggs::is_juvenile(mob) {
         return;
     }
-    let (Some(ai), Some(entities), Some(mobs)) = (MOB_AI.get(), ENTITIES.get(), MOBS.get()) else { return; };
-    let Some((causing, _)) = ai.damage_source() else { return; };
-    if let Some(uuid) = entities.with_entity(world, causing, |source| {
-        source.view().filter(|v| v.kind & (moddedmc_api::entities::ENTITY_LIVING | moddedmc_api::entities::ENTITY_PLAYER) != 0)?;
-        mobs.uuid(source)
-    }).flatten() {
-        DAMAGERS.lock().unwrap_or_else(PoisonError::into_inner)
-            .insert(mob.id(), (uuid, world.game_time().unwrap_or(tick_count() as i64)));
+    let (Some(ai), Some(entities), Some(mobs)) = (MOB_AI.get(), ENTITIES.get(), MOBS.get()) else {
+        return;
+    };
+    let Some((causing, direct)) = ai.damage_source() else {
+        return;
+    };
+    let living_uuid = |id| {
+        entities
+            .with_entity(world, id, |source| {
+                source.view().filter(|v| {
+                    v.kind
+                        & (moddedmc_api::entities::ENTITY_LIVING
+                            | moddedmc_api::entities::ENTITY_PLAYER)
+                        != 0
+                })?;
+                mobs.uuid(source)
+            })
+            .flatten()
+    };
+    let attacker = living_uuid(causing)
+        .or_else(|| living_uuid(direct))
+        .or_else(|| {
+            let owner = entities
+                .with_entity(world, direct, |source| {
+                    (source.is_projectile() == Some(true))
+                        .then(|| source.projectile_owner())
+                        .flatten()
+                })
+                .flatten()?;
+            living_uuid(owner)
+        });
+    if let Some(uuid) = attacker {
+        DAMAGERS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(
+                mob.id(),
+                (uuid, world.game_time().unwrap_or(tick_count() as i64)),
+            );
     }
 }
 

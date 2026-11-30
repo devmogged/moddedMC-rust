@@ -1,0 +1,117 @@
+# -Seed 20261126
+# Attach, replace, wrench and break brackets, lock a pipe, and move a bracket through restart.
+mods target\mods\create.mmc
+start
+expect-all registered content block create:wooden_bracket \(36 states\) && registered content block create:metal_bracket \(36 states\)
+cmd difficulty peaceful
+botstart tester
+await 8 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2501.5 280 2497.5 0 0
+await-cmd 30 ^Test passed && execute if loaded 2496 279 2495 if loaded 2507 282 2505
+cmd fill 2496 280 2495 2507 285 2505 minecraft:air
+cmd fill 2496 279 2495 2507 279 2505 minecraft:stone
+cmd gamemode survival tester
+cmd recipe give tester create:crafting/kinetics/wooden_bracket
+await 8 Unlocked 1 recipe
+cmd recipe give tester create:crafting/kinetics/metal_bracket
+await 8 Unlocked 1 recipe
+cmd setblock 2500 280 2500 create:shaft[axis=x,waterlogged=false]
+cmd item replace entity tester weapon.mainhand with create:wooden_bracket 2
+await 6 Replaced a slot on tester with \[Wooden Bracket\]
+bot use 2500 280 2500 up
+await-cmd 6 block data: "create:wooden_bracket"$ && data get block 2500 280 2500 Bracket.Name
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2500.5,y=280.5,z=2500.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bracket/shaft/ground_wooden"}}}]
+bot use 2500 280 2500 up
+wait 0.5
+cmd clear tester create:wooden_bracket 0
+expect Found 1 matching item
+
+cmd item replace entity tester hotbar.1 with create:metal_bracket
+bot hotbar 1
+wait 0.5
+# The shaft end is an invalid mount. The player's opposite look direction is north here.
+bot use 2500 280 2500 east
+await-cmd 6 block data: "create:metal_bracket"$ && data get block 2500 280 2500 Bracket.Name
+await-cmd 6 block data: "north"$ && data get block 2500 280 2500 Bracket.Properties.facing
+cmd clear tester create:wooden_bracket 0
+expect Found 2 matching item
+cmd clear tester create:metal_bracket 0
+expect No items were found
+cmd item replace entity tester weapon.mainhand with create:wrench
+wait 0.5
+bot use 2500 280 2500 up
+await-cmd 6 ^Test passed && execute if block 2500 280 2500 create:shaft[axis=x,waterlogged=false] unless entity @e[type=minecraft:item_display,x=2500.5,y=280.5,z=2500.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bracket/shaft/wall_metal"}}}]
+cmd clear tester create:metal_bracket 0
+expect Found 1 matching item
+
+# A bracket locks the two open faces in place. The next pipe cannot connect to a blocked face.
+cmd setblock 2503 280 2500 create:fluid_pipe[down=false,east=true,north=false,south=false,up=false,west=true,waterlogged=false]
+cmd item replace entity tester weapon.mainhand with create:wooden_bracket
+wait 0.5
+bot use 2503 280 2500 up
+await-cmd 6 block data: "pipe"$ && data get block 2503 280 2500 Bracket.Properties.type
+cmd setblock 2503 280 2501 create:fluid_pipe[down=false,east=true,north=false,south=false,up=false,west=true,waterlogged=false]
+await-cmd 6 ^Test passed && execute if block 2503 280 2500 create:fluid_pipe[south=false,west=true] if block 2503 280 2501 create:fluid_pipe[north=false,west=true]
+
+# A stationary cog and a bracket on the bearing's shaft rebuild their displays after restart.
+cmd setblock 2501 280 2500 create:cogwheel[axis=z,waterlogged=false]
+cmd item replace entity tester weapon.mainhand with create:metal_bracket
+wait 0.5
+bot use 2501 280 2500 up
+await-cmd 6 block data: "cog"$ && data get block 2501 280 2500 Bracket.Properties.type
+cmd setblock 2500 279 2499 create:creative_motor[facing=up]
+await-cmd 6 create:creative_motor\[facing=up\] at 2500 279 2499 && kinetics 2500 279 2499
+cmd kinetics 2500 279 2499 0
+cmd setblock 2500 280 2499 create:mechanical_bearing[facing=up]
+cmd setblock 2500 281 2499 create:shaft[axis=x,waterlogged=false]
+cmd item replace entity tester weapon.mainhand with create:wooden_bracket
+wait 0.5
+bot use 2500 281 2499 up
+await-cmd 6 block data: "shaft"$ && data get block 2500 281 2499 Bracket.Properties.type
+cmd kinetics 2500 279 2499 1
+await-cmd 8 ^Test passed && execute if block 2500 281 2499 minecraft:air if entity @e[type=minecraft:item_display,x=2500.5,y=281.5,z=2499.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bracket/shaft/ground_wooden"}}}]
+await-cmd 6 ^Test passed && execute unless entity @e[type=minecraft:item,distance=..8,x=2500,y=280,z=2500]
+stop
+
+start
+botstart tester
+await 8 \[bot\] joined as tester
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2500.5,y=281.5,z=2499.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bracket/shaft/ground_wooden"}}}]
+await-cmd 8 block data: "create:metal_bracket"$ && data get block 2501 280 2500 Bracket.Name
+await-cmd 8 block data: "create:wooden_bracket"$ && data get block 2503 280 2500 Bracket.Name
+cmd kinetics 2500 279 2499 15
+await-cmd 8 block data: -?[5-8][0-9](?:\.[0-9]+)?f$ && data get block 2500 280 2499 Bearing.Angle
+cmd kinetics 2500 279 2499 0
+await-cmd 8 block data: "create:wooden_bracket"$ && data get block 2500 281 2499 Bracket.Name
+await-cmd 6 block data: "false"$ && data get block 2500 281 2499 Bracket.Properties.axis_along_first
+await-cmd 6 ^Test passed && execute if block 2500 281 2499 create:shaft[axis=z,waterlogged=false]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2500.5,y=281.5,z=2499.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bracket/shaft/ground_wooden"}}}]
+
+cmd item replace entity tester weapon.mainhand with create:wrench
+wait 0.5
+bot use 2503 280 2500 up
+await-cmd 8 ^Test passed && execute if block 2503 280 2500 create:fluid_pipe[south=true] if block 2503 280 2501 create:fluid_pipe[north=true]
+cmd setblock 2501 280 2500 minecraft:air destroy
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2501.5,y=280.5,z=2500.5,distance=..2,nbt={Item:{id:"create:metal_bracket",count:1}}]
+await-cmd 6 ^Test passed && execute unless entity @e[type=minecraft:item_display,x=2501.5,y=280.5,z=2500.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bracket/cog/ground_metal"}}}]
+
+# Creative keeps the held bracket and receives no refund. A wrench leaves glass intact on its first click.
+cmd gamemode creative tester
+await 6 Set tester's game mode to Creative Mode
+cmd clear tester create:wooden_bracket
+cmd setblock 2504 280 2498 create:glass_fluid_pipe[axis=z,waterlogged=false]
+await-cmd 6 ^Test passed && execute if block 2504 280 2498 create:glass_fluid_pipe[axis=z]
+cmd item replace entity tester weapon.mainhand with create:wooden_bracket
+await 6 Replaced a slot on tester with \[Wooden Bracket\]
+bot use 2504 280 2498 west
+await-cmd 6 block data: "pipe"$ && data get block 2504 280 2498 Bracket.Properties.type
+await-cmd 6 Found 1 matching item && clear tester create:wooden_bracket 0
+cmd item replace entity tester weapon.mainhand with create:wrench
+await 6 Replaced a slot on tester with \[Wrench\]
+bot use 2504 280 2498 west
+await-cmd 6 ^Test passed && execute if block 2504 280 2498 create:glass_fluid_pipe[axis=z] unless entity @e[type=minecraft:item_display,x=2504.5,y=280.5,z=2498.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bracket/pipe/wall_wooden"}}}]
+await-cmd 6 No items were found && clear tester create:wooden_bracket 0
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

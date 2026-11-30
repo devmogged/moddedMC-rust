@@ -1,6 +1,7 @@
 package net.minecraft.server.level;
 
 import java.util.Set;
+import java.util.UUID;
 
 import com.mojang.authlib.GameProfile;
 
@@ -21,7 +22,11 @@ public class ServerPlayer {
     }
 
     public GameProfile getGameProfile() {
-        return new GameProfile(null, Host.text(Host.TEXT_PLAYER_NAME, handle));
+        String id = Host.text(Host.TEXT_PLAYER_UUID, handle);
+        if (id == null) {
+            throw new UnsupportedOperationException("this server does not expose player UUIDs to Fabric mods");
+        }
+        return new GameProfile(UUID.fromString(id), Host.text(Host.TEXT_PLAYER_NAME, handle));
     }
 
     public ServerLevel level() {
@@ -52,10 +57,29 @@ public class ServerPlayer {
         Host.sendMessage(handle, message.getString());
     }
 
-    /** shortcut: absolute moves only; relative flags are ignored until a corpus mod passes some. */
+    /** Relative position and rotation resolve as in PositionMoveRotation.calculateAbsolute. */
     public boolean teleportTo(ServerLevel level, double x, double y, double z, Set<Relative> relatives, float yaw,
             float pitch, boolean resetCamera) {
-        Host.teleport(handle, level.dimension().identifier().toString(), x, y, z, yaw, pitch);
-        return true;
+        // shortcut: the host teleport always clears velocity, so flags that keep it cannot be honoured.
+        if (relatives.contains(Relative.DELTA_X) || relatives.contains(Relative.DELTA_Y)
+                || relatives.contains(Relative.DELTA_Z)) {
+            throw new UnsupportedOperationException("teleportTo cannot keep the player's velocity on this server");
+        }
+        if (relatives.contains(Relative.X)) {
+            x += getX();
+        }
+        if (relatives.contains(Relative.Y)) {
+            y += getY();
+        }
+        if (relatives.contains(Relative.Z)) {
+            z += getZ();
+        }
+        if (relatives.contains(Relative.Y_ROT)) {
+            yaw += getYRot();
+        }
+        if (relatives.contains(Relative.X_ROT)) {
+            pitch += getXRot();
+        }
+        return Host.teleport(handle, level.dimension().identifier().toString(), x, y, z, yaw, pitch);
     }
 }

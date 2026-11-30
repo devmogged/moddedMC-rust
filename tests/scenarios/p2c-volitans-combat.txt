@@ -91,6 +91,12 @@ cmd data get entity @e[tag=orb_probe,limit=1] active_effects
 wait 0.5
 expect has the following entity data: "?poison_ball"?
 expect following entity data: .*minecraft:poison
+# Companion manual extension: mount an adult, aim above/below the horizon and
+# charge/release the poison ball. It should originate at the animated mouth and
+# the charge/release sounds should follow the moving dragon.
+# Burrow on dirt and sand: stay stationary (idle clip, no movement particles),
+# then move (move clip, dirt/sandstone fragments following the trail). Exit into
+# water without a damaging burst; on dry ground the burst hits attackable targets.
 reject (?i)panic|panicked
 bot quit
 stop

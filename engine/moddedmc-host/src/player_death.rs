@@ -50,7 +50,7 @@ fn dispatch(
 
     let Some(saved): Option<Vec<_>> = drops
         .iter()
-        .map(|drop| drop.stack.to_nbt().map(|stack| Nbt::from(stack).write()))
+        .map(|drop| drop.stack.to_nbt().map(|stack| Nbt::from(stack).write_canonical()))
         .collect()
     else {
         return false;

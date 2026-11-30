@@ -119,7 +119,7 @@ impl Course {
                 view,
                 add(view.position, [0.0, 8.0, 0.0]),
                 center,
-                0.60,
+                air::flight_speed(mob, "cindervane", 0.60),
                 30.0,
             );
             return true;
@@ -186,14 +186,17 @@ impl Course {
             air::hold(mob);
             return true;
         };
-        air::steer(
+        let diving = visible && !surface && gap > 5.75 && air::dive(view, feet);
+        air::steer_flight(
             world,
             mob,
             view,
             dest,
-            if visible { center } else { dest },
-            speed,
+            visible.then_some(center),
+            speed * air::flight_speed(mob, "cindervane", 0.60) / 0.60,
             30.0,
+            !diving,
+            diving,
         );
         true
     }

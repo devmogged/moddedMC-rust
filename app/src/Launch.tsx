@@ -89,7 +89,8 @@ async function run(
 ): Promise<LaunchResult> {
   if (!inTauri) return { runtime: null, notice: null };
 
-  if (getSettings().autoUpdate) {
+  const autoUpdate = getSettings().autoUpdate;
+  if (autoUpdate) {
     setStep("Checking for updates");
     try {
       const { check } = await import("@tauri-apps/plugin-updater");
@@ -120,7 +121,8 @@ async function run(
   try {
     const status = await api.runtimeStatus();
     runtime = status.installed;
-    if (status.latest && status.latest !== status.installed) {
+    // A first install always runs; updating an existing one follows the launch-update setting.
+    if (status.latest && status.latest !== status.installed && (autoUpdate || !status.installed)) {
       setStep(status.installed ? `Updating server files to ${status.latest}` : "Installing server files");
       const off = await api.onRuntimeProgress((e) => {
         setStep(

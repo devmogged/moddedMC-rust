@@ -81,6 +81,9 @@ pub static INVENTORY_MENU: abi::InventoryMenuV1Managed = abi::InventoryMenuV1Man
     open_managed: managed::open,
     mutate: managed::mutate,
     open_limited: managed::open_limited,
+    accept_cursor,
+    cursor,
+    replace_cursor,
 };
 
 unsafe extern "C" fn stage_kind(
@@ -168,81 +171,6 @@ pub fn register(owner: &'static str, registration: Registration) {
     }
 }
 
-#[cfg(test)]
-mod registration_tests {
-    use super::*;
-
-    unsafe extern "C" fn legacy(_: *const abi::InventoryMenuChange) {}
-    unsafe extern "C" fn managed(_: *const abi::InventoryMenuManagedChange) {}
-    unsafe extern "C" fn legacy_action(_: *const abi::InventoryMenuAction) {}
-    unsafe extern "C" fn managed_action(_: *const abi::InventoryMenuAction) {}
-
-    #[test]
-    fn legacy_and_managed_menus_have_distinct_registrations() {
-        let registry = crate::Registry::default();
-        let mut staging = crate::Staging {
-            registry: &registry,
-            mod_idx: 0,
-            entity_types: Vec::new(),
-            blocks: Vec::new(),
-            commands: Vec::new(),
-            command_trees: Vec::new(),
-            on_stopping: None,
-            content: Vec::new(),
-            content_items: Vec::new(),
-            content_hooks: Default::default(),
-            mobs: Vec::new(),
-            mob_ai: Default::default(),
-            saved_keys: Vec::new(),
-            player_death: None,
-            brewed_potion: None,
-            projectile_impact: None,
-            inventory_menu: Registration::default(),
-            native_actor: None,
-            services: Vec::new(),
-            player_actions: Vec::new(),
-            equipment: Vec::new(),
-            item_destroyed: None,
-            disabled_structure_sets: Vec::new(),
-            loot_pools: None,
-        };
-        let reg = (&raw mut staging).cast();
-        let mut legacy_id = 0;
-        let mut managed_id = 0;
-        // SAFETY: reg points to the live staging record and outputs are writable.
-        unsafe {
-            assert_eq!(stage_action(reg, legacy_action), code::INVALID_DEFINITION);
-            assert_eq!(stage_kind(reg, legacy, &raw mut legacy_id), code::OK);
-            assert_eq!(stage_action(reg, legacy_action), code::OK);
-            assert_eq!(stage_managed(reg, managed, &raw mut managed_id), code::OK);
-            assert_eq!(stage_action(reg, managed_action), code::OK);
-            assert_eq!(
-                stage_kind(reg, legacy, &raw mut legacy_id),
-                code::DUPLICATE_ID
-            );
-            assert_eq!(
-                stage_managed(reg, managed, &raw mut managed_id),
-                code::DUPLICATE_ID
-            );
-        }
-        assert_ne!(legacy_id, managed_id);
-        register("test:mixed_menu", staging.inventory_menu);
-        let mut kinds = lock(&KINDS);
-        let legacy_kind = kinds.remove(&legacy_id).unwrap();
-        let managed_kind = kinds.remove(&managed_id).unwrap();
-        assert!(legacy_kind.callback.is_some() && legacy_kind.managed.is_none());
-        assert!(managed_kind.callback.is_none() && managed_kind.managed.is_some());
-        assert!(std::ptr::fn_addr_eq(
-            legacy_kind.action.unwrap(),
-            legacy_action as abi::InventoryMenuActionCallback
-        ));
-        assert!(std::ptr::fn_addr_eq(
-            managed_kind.action.unwrap(),
-            managed_action as abi::InventoryMenuActionCallback
-        ));
-    }
-}
-
 const fn decode_access(access: u8) -> Option<SlotAccess> {
     if access & !(abi::MENU_TAKE | abi::MENU_INSERT) != 0 {
         return None;
@@ -291,10 +219,12 @@ unsafe extern "C" fn open_validated(
     let Some(request) = (unsafe { request.as_ref() }) else {
         return false;
     };
+    // SAFETY: as above.
     let context = unsafe { context.bytes() }.to_vec();
     open_menu(request, Some(world), &[], Some((context, callback)))
 }
 
+#[expect(clippy::too_many_lines, reason = "one checked open transaction")]
 fn open_menu(
     request: &abi::InventoryMenuOpen,
     expected_world: Option<abi::WorldRef>,
@@ -413,8 +343,19 @@ fn open_menu(
     }
     // SAFETY: the title bytes are borrowed from the caller through this call.
     let title = TextComponent::text(unsafe { request.title.str() }.to_owned());
+    carry_cursor(player, &mut menu);
     player.open_handled_screen_direct(Arc::new(Mutex::new(menu)), &title);
     true
+}
+
+/// Mods refresh a view by reopening it, where source mods update it in place, so the held
+/// stack moves to the new view instead of dropping back into the inventory on close.
+fn carry_cursor(player: &Player, menu: &mut NativeMenu) {
+    let handler = lock(&player.current_screen_handler).clone();
+    let mut handler = lock(&handler);
+    if let Some(previous) = handler.as_any_mut().downcast_mut::<NativeMenu>() {
+        menu.set_cursor(previous.take_cursor());
+    }
 }
 
 fn initialize_inventory(request: &abi::InventoryMenuOpen) -> Option<MenuInventory> {
@@ -501,6 +442,29 @@ unsafe extern "C" fn restore_matching(
     if !(1..=54).contains(&count) || targets.is_null() {
         return false;
     }
+    // SAFETY: the caller borrows the non-null array of validated length through this call.
+    let targets: Vec<_> = unsafe { std::slice::from_raw_parts(targets, count) }
+        .iter()
+        .map(|target| {
+            (
+                usize::from(target.menu_slot),
+                (target.player_slot != abi::MENU_ANY_SLOT)
+                    .then_some(usize::from(target.player_slot)),
+            )
+        })
+        .collect();
+    with_open_view(player, kind, inventory, |menu| {
+        menu.restore_matching(player, &targets)
+    })
+}
+
+/// Runs `call` on the player's open screen when it is a view of this registered inventory.
+fn with_open_view(
+    player: &Player,
+    kind: u64,
+    inventory: u64,
+    call: impl FnOnce(&mut NativeMenu) -> bool,
+) -> bool {
     let id = (player.world().uuid, kind, inventory);
     let Some(view) = lock(&INVENTORIES).get(&id).and_then(Weak::upgrade) else {
         return false;
@@ -513,21 +477,89 @@ unsafe extern "C" fn restore_matching(
     };
     let handler = lock(&player.current_screen_handler).clone();
     let mut handler = lock(&handler);
-    let Some(menu) = handler.as_any_mut().downcast_mut::<NativeMenu>() else {
+    handler
+        .as_any_mut()
+        .downcast_mut::<NativeMenu>()
+        .is_some_and(|menu| menu.is_view_of(&inventory) && call(menu))
+}
+
+fn open_player<'a>(player: abi::PlayerRef) -> Option<&'a Player> {
+    if IN_CALLBACK.get() {
+        return None;
+    }
+    // SAFETY: the caller borrows the player for this call.
+    unsafe { player.0.cast::<Player>().as_ref() }
+}
+
+unsafe extern "C" fn accept_cursor(
+    player: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    slots: u64,
+) -> bool {
+    open_player(player).is_some_and(|player| {
+        with_open_view(player, kind, inventory, |menu| {
+            menu.accept_cursor_clicks(slots)
+        })
+    })
+}
+
+unsafe extern "C" fn cursor(
+    player: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    out: abi::Sink,
+) -> bool {
+    let Some(player) = open_player(player) else {
         return false;
     };
-    // SAFETY: the caller borrows the non-null array of validated length through this call.
-    let targets: Vec<_> = unsafe { std::slice::from_raw_parts(targets, count) }
-        .iter()
-        .map(|target| {
-            (
-                usize::from(target.menu_slot),
-                (target.player_slot != abi::MENU_ANY_SLOT)
-                    .then_some(usize::from(target.player_slot)),
-            )
-        })
-        .collect();
-    menu.is_view_of(&inventory) && menu.restore_matching(player, &targets)
+    let mut stack = None;
+    if !with_open_view(player, kind, inventory, |menu| {
+        stack = Some(menu.cursor_stack());
+        true
+    }) {
+        return false;
+    }
+    let Some(stack) = stack.filter(|stack| !stack.is_empty()) else {
+        return true;
+    };
+    let Some(nbt) = stack.to_nbt() else {
+        return false;
+    };
+    let bytes = Nbt::from(nbt).write_canonical();
+    if bytes.len() > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    // SAFETY: the sink copies the borrowed bytes before returning.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
+fn stack_or_empty(stack: Str) -> Option<ItemStack> {
+    if stack.len == 0 {
+        Some(ItemStack::EMPTY.clone())
+    } else {
+        stacks::read_stack(stack)
+    }
+}
+
+unsafe extern "C" fn replace_cursor(
+    player: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    expected: Str,
+    replacement: Str,
+) -> bool {
+    let (Some(player), Some(expected), Some(replacement)) = (
+        open_player(player),
+        stack_or_empty(expected),
+        stack_or_empty(replacement),
+    ) else {
+        return false;
+    };
+    with_open_view(player, kind, inventory, |menu| {
+        menu.replace_cursor(&expected, replacement)
+    })
 }
 
 fn encode(stacks: &[ItemStack]) -> Option<Vec<Option<bytes::Bytes>>> {
@@ -537,7 +569,7 @@ fn encode(stacks: &[ItemStack]) -> Option<Vec<Option<bytes::Bytes>>> {
             if stack.is_empty() {
                 Some(None)
             } else {
-                let bytes = Nbt::from(stack.to_nbt()?).write();
+                let bytes = Nbt::from(stack.to_nbt()?).write_canonical();
                 (bytes.len() <= abi::MAX_STACK_BYTES).then_some(Some(bytes))
             }
         })
@@ -589,4 +621,78 @@ fn persist(
     // SAFETY: the world, trial stacks and transaction live through this synchronous callback.
     invoke_callback(|| unsafe { callback(&raw const change) });
     transaction.committed
+}
+
+#[cfg(test)]
+mod registration_tests {
+    use super::*;
+
+    unsafe extern "C" fn legacy(_: *const abi::InventoryMenuChange) {}
+    unsafe extern "C" fn managed(_: *const abi::InventoryMenuManagedChange) {}
+    unsafe extern "C" fn legacy_action(_: *const abi::InventoryMenuAction) {}
+    unsafe extern "C" fn managed_action(_: *const abi::InventoryMenuAction) {}
+
+    #[test]
+    fn legacy_and_managed_menus_have_distinct_registrations() {
+        let registry = crate::Registry::default();
+        let mut staging = crate::Staging {
+            registry: &registry,
+            mod_idx: 0,
+            entity_types: Vec::new(),
+            blocks: Vec::new(),
+            commands: Vec::new(),
+            command_trees: Vec::new(),
+            on_stopping: None,
+            content: Vec::new(),
+            content_items: Vec::new(),
+            content_hooks: crate::content::Hooks::default(),
+            mobs: Vec::new(),
+            mob_ai: std::collections::BTreeMap::default(),
+            saved_keys: Vec::new(),
+            player_death: None,
+            brewed_potion: None,
+            projectile_impact: None,
+            inventory_menu: Registration::default(),
+            native_actor: None,
+            services: Vec::new(),
+            player_actions: Vec::new(),
+            equipment: Vec::new(),
+            item_destroyed: None,
+            disabled_structure_sets: Vec::new(),
+            loot_pools: None,
+            crafting_finishers: Vec::new(),
+        };
+        let reg = (&raw mut staging).cast();
+        let mut legacy_id = 0;
+        let mut managed_id = 0;
+        // SAFETY: reg points to the live staging record and outputs are writable.
+        unsafe {
+            assert_eq!(stage_action(reg, legacy_action), code::INVALID_DEFINITION);
+            assert_eq!(stage_kind(reg, legacy, &raw mut legacy_id), code::OK);
+            assert_eq!(stage_action(reg, legacy_action), code::OK);
+            assert_eq!(stage_managed(reg, managed, &raw mut managed_id), code::OK);
+            assert_eq!(stage_action(reg, managed_action), code::OK);
+            assert_eq!(
+                stage_kind(reg, legacy, &raw mut legacy_id),
+                code::DUPLICATE_ID
+            );
+            assert_eq!(
+                stage_managed(reg, managed, &raw mut managed_id),
+                code::DUPLICATE_ID
+            );
+        };
+        assert_ne!(legacy_id, managed_id);
+        register("test:mixed_menu", staging.inventory_menu);
+        let mut kinds = lock(&KINDS);
+        let acts = |action: Option<abi::InventoryMenuActionCallback>,
+                    expected: abi::InventoryMenuActionCallback| {
+            action.is_some_and(|action| std::ptr::fn_addr_eq(action, expected))
+        };
+        assert!(kinds.remove(&legacy_id).is_some_and(|kind| {
+            kind.callback.is_some() && kind.managed.is_none() && acts(kind.action, legacy_action)
+        }));
+        assert!(kinds.remove(&managed_id).is_some_and(|kind| {
+            kind.callback.is_none() && kind.managed.is_some() && acts(kind.action, managed_action)
+        }));
+    }
 }

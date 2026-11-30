@@ -8,7 +8,7 @@ use std::{
     collections::HashMap,
     ffi::c_void,
     fs,
-    io::{Cursor, Write},
+    io::{Cursor, Read, Write},
     path::{Path, PathBuf},
     sync::{
         LazyLock, Mutex, MutexGuard, PoisonError,
@@ -191,8 +191,17 @@ fn decode(bytes: &[u8]) -> Result<HashMap<String, Vec<u8>>, String> {
     Ok(values)
 }
 
+/// Reads at most one byte past the limit, so an oversized file is rejected without loading it.
+fn read_bounded(path: &Path) -> std::io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    fs::File::open(path)?
+        .take(MAX_TOTAL_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
 fn load(path: &Path) -> Loaded {
-    match fs::read(path) {
+    match read_bounded(path) {
         Ok(bytes) => match decode(&bytes) {
             Ok(values) => Loaded::Ready(Save {
                 values,
@@ -339,7 +348,7 @@ fn encode(values: &HashMap<String, Vec<u8>>) -> Vec<u8> {
             NbtTag::ByteArray(bytes.iter().map(|&b| b as i8).collect::<Vec<_>>().into()),
         );
     }
-    Nbt::from(compound).write().to_vec()
+    Nbt::from(compound).write_canonical().to_vec()
 }
 
 fn persist(path: &Path, values: &HashMap<String, Vec<u8>>) -> std::io::Result<()> {

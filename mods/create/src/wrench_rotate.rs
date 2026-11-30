@@ -45,8 +45,7 @@ enum Rule {
     Pass,
 }
 
-/// Blocks that use `IWrenchable`'s default rotation unchanged. Shafts and cogwheels only add
-/// bracket removal, which the port has no brackets for yet.
+/// Blocks that use `IWrenchable`'s default rotation after bracket removal is checked.
 const DEFAULT: [&str; 73] = [
     "create:andesite_encased_shaft",
     "create:andesite_scaffolding",
@@ -463,7 +462,7 @@ fn deployer_front(state: &Described, hit: [f32; 3]) -> bool {
 
 /// `IWrenchable.playRotateSound`: WRENCH_ROTATE plays the wooden trapdoor close at a quarter
 /// volume and 1.25 times a random pitch from 0.5 to 1.5.
-fn play_rotate_sound(context: &UseOnBlock<'_>) {
+pub(crate) fn play_rotate_sound(context: &UseOnBlock<'_>) {
     let Some(effects) = EFFECTS.get() else {
         return;
     };

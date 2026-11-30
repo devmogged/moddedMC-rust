@@ -136,7 +136,8 @@ pub async fn get(State(app): State<Arc<App>>, UrlPath(name): UrlPath<String>) ->
     if let Some(response) = bad_name(&name) {
         return response;
     }
-    match app.servers.backlog(&name).await {
+    // Only the running process can have a task; a previous run's lines would show a stale one.
+    match app.servers.run_backlog(&name).await {
         Some(lines) => Json(parse(&lines)).into_response(),
         None => error(StatusCode::NOT_FOUND, format!("no server named {name}")),
     }
@@ -160,6 +161,11 @@ pub async fn start(
             "radius or center out of range".into(),
         );
     }
+    // Chunky's settings are global, so one request's settings and start must not interleave with another's.
+    let _busy = match crate::backups::Busy::claim(&name) {
+        Ok(busy) => busy,
+        Err((status, message)) => return error(status, message),
+    };
     let shape = if body.circle { "circle" } else { "square" };
     for line in [
         format!("chunky center {} {}", body.center_x, body.center_z),

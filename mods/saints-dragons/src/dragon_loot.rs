@@ -49,19 +49,26 @@ pub(crate) fn known_item(item: &str) -> bool {
         .is_some_and(|bytes| stacks.info(&bytes).is_some())
 }
 
-fn number(value: &Value) -> Option<f64> {
-    value.as_f64().or_else(|| value.as_str()?.parse().ok())
+/// GsonHelper's numeric getters accept JSON numbers, including fractional integers.
+pub(crate) fn integer(value: &Value) -> Option<i32> {
+    if let Some(value) = value.as_i64() {
+        return Some(value as i32);
+    }
+    if let Some(value) = value.as_u64() {
+        return Some(value as i32);
+    }
+    Some(value.as_f64()?.trunc().rem_euclid(4_294_967_296.0) as u32 as i32)
 }
 
 fn entry(value: &Value) -> Option<Entry> {
     let table = id(value.get("loot_table")?)?;
     let item = id(value.get("item")?)?;
     let count = match value.get("count") {
-        Some(value) => (number(value)? as i32).max(1) as u32,
+        Some(value) => integer(value)?.max(1) as u32,
         None => 1,
     };
     let chance = match value.get("chance") {
-        Some(value) => number(value)?.clamp(0.0, 1.0),
+        Some(value) => value.as_f64()?.clamp(0.0, 1.0),
         None => 1.0,
     };
     let dragon = match value.get("dragon_id") {
@@ -170,6 +177,18 @@ pub fn pools(table: &str) -> Vec<LootPool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn count_uses_java_integer_conversion() {
+        let mut value = serde_json::json!({
+            "loot_table": "minecraft:test", "item": "minecraft:coal",
+            "count": 4.9, "chance": 0.5
+        });
+        assert_eq!(entry(&value).unwrap().count, 4);
+        value["count"] = serde_json::json!(4_294_967_298_u64);
+        assert_eq!(entry(&value).unwrap().count, 2);
+        value["count"] = serde_json::json!("4");
+        assert!(entry(&value).is_none());
+    }
     #[test]
     fn replace_only_suppresses_default_file() {
         let source = |name: &str, item: &str, replace: bool| {

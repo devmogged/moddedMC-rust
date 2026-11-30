@@ -518,11 +518,13 @@ pub(crate) fn land(world: World<'_>, mob: Entity<'_>, view: EntityView, target: 
 
 /// FlightMotionPolicy and AsyncFlightMovementExecutor: braking, turn speed,
 /// horizontal/vertical interpolation, and bounded acceleration.
-pub(crate) fn flight_velocity(
+#[allow(clippy::too_many_arguments)]
+fn flight_velocity(
     current: Point,
     delta: Point,
+    steering: Point,
     speed: f64,
-    arrival: bool,
+    arrival: Option<f64>,
     pass_through: bool,
     takeoff: bool,
     diving: bool,
@@ -533,8 +535,8 @@ pub(crate) fn flight_velocity(
     }
     let direction = unit(delta);
     let mut speed = if takeoff { speed.min(1.0) } else { speed };
-    if arrival {
-        speed = speed.min(((speed * 0.3).powi(2) + 0.24 * (distance - 0.1).max(0.0)).sqrt());
+    if let Some(tolerance) = arrival {
+        speed = speed.min(((speed * 0.3).powi(2) + 0.24 * (distance - tolerance).max(0.0)).sqrt());
     }
     if diving && !takeoff {
         speed *= 1.0 + 0.8 * (-direction[1] / 55_f64.to_radians().sin()).clamp(0.0, 1.0);
@@ -553,13 +555,13 @@ pub(crate) fn flight_velocity(
         }
     }
     let mut target = [
-        direction[0] * speed,
+        steering[0] * speed,
         if delta[1].abs() < 0.1 {
             0.0
         } else {
             direction[1] * vertical_speed
         },
-        direction[2] * speed,
+        steering[2] * speed,
     ];
     if takeoff {
         target[1] = target[1]
@@ -575,10 +577,11 @@ pub(crate) fn flight_velocity(
                     0.18
                 }
     });
-    if !takeoff && dh > 1e-8 {
+    if !takeoff {
         let horizontal_speed = h + (target[0].hypot(target[2]) - h) * 0.18;
-        desired[0] = direction[0] / dh * horizontal_speed;
-        desired[2] = direction[2] / dh * horizontal_speed;
+        let heading = horizontal(steering, [0.0; 3]);
+        desired[0] = heading[0] * horizontal_speed;
+        desired[2] = heading[2] * horizontal_speed;
     }
     let acceleration = if !pass_through || takeoff {
         0.12
@@ -603,6 +606,112 @@ pub(crate) fn flight_velocity(
         desired[1] = 0.0;
     }
     desired
+}
+
+/// DragonFlightSteering.turnToward: turn the velocity heading, not just the model.
+fn turn_direction(direction: Point, motion: Point, yaw: f32, width: f64) -> Point {
+    let horizontal = direction[0].hypot(direction[2]);
+    if horizontal < 1.0e-4 {
+        return direction;
+    }
+    let wanted = (-direction[0]).atan2(direction[2]).to_degrees() as f32;
+    let current = if motion[0].hypot(motion[2]) > 0.1 {
+        (-motion[0]).atan2(motion[2]).to_degrees() as f32
+    } else {
+        yaw
+    };
+    let agility = (2.0 / width.max(1.0).sqrt()).clamp(0.6, 1.25);
+    let limit = (9.0 * agility / length(motion).max(1.0)).clamp(2.0, 10.0) as f32;
+    let heading = forward(current + super::wrap(wanted - current).clamp(-limit, limit));
+    [
+        heading[0] * horizontal,
+        direction[1],
+        heading[2] * horizontal,
+    ]
+}
+
+/// Shared executor for idle, combat and landing approach. Only an explicit dive
+/// request gets the released overdrive; an ordinary descent keeps cruise thrust.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn route_motion(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    dest: Point,
+    speed: f64,
+    brake: bool,
+    diving: bool,
+) -> (Point, bool) {
+    let Some(body) = mob.body() else {
+        return ([0.0; 3], false);
+    };
+    let waypoint = flight_route::waypoint(world, mob, view.position, dest, false);
+    if flight_route::exhausted(mob.id(), dest) {
+        return ([0.0; 3], false);
+    }
+    let width = body.max[0] - body.min[0];
+    let tolerance = 1.5 * (width * 2.0).sqrt().max(1.0);
+    let final_leg = length(offset(waypoint, dest)) < 0.1;
+    let delta = offset(waypoint, view.position);
+    let clear = |motion| flight_route::motion_clear(world, mob, body, view.position, motion);
+    let direction = unit(delta);
+    let taking_off = view.on_ground;
+    let diving = diving && !taking_off;
+    // Match the released controller's bounded lookahead, including while the
+    // async search is pending. Do not fly blindly into an unconfirmed corridor.
+    let lookahead = (6.0 + length(view.motion) * 8.0).clamp(6.0, 24.0);
+    let direct = scale(
+        direction,
+        (length(delta) - if final_leg { tolerance } else { 0.0 })
+            .max(0.0)
+            .min(lookahead),
+    );
+    let direct_clear = length_squared(direct) < 1.0e-6 || clear(direct);
+    let desired = if (final_leg && length(delta) <= tolerance && !taking_off) || !direct_clear {
+        scale(view.motion, 0.85)
+    } else {
+        let mut steering = direction;
+        if !taking_off {
+            let turned = turn_direction(direction, view.motion, view.yaw, width);
+            if clear(scale(turned, (length(view.motion) * 4.0).max(2.0))) {
+                steering = turned;
+            }
+        }
+        flight_velocity(
+            view.motion,
+            delta,
+            steering,
+            speed,
+            (brake && final_leg).then_some(tolerance),
+            !brake,
+            taking_off,
+            diving,
+        )
+    };
+    // DragonFlightSteering.checkedVelocity tries shorter movements before stopping.
+    for factor in [1.0, 0.5, 0.25] {
+        let motion = scale(desired, factor);
+        if clear(motion) {
+            if !direct_clear {
+                flight_route::blocked(mob.id());
+            }
+            return (motion, direct_clear);
+        }
+    }
+    flight_route::blocked(mob.id());
+    ([0.0; 3], false)
+}
+
+/// Java getFlightSpeed reads the current attribute, including hunger effects.
+pub(crate) fn flight_speed(mob: Entity<'_>, species: &str, fallback: f64) -> f64 {
+    let base = mob
+        .attribute_value("minecraft:flying_speed")
+        .unwrap_or(fallback);
+    if matches!(species, "raevyx" | "volitans") {
+        base * crate::dragon_config::wild_flight_multiplier(species, mob)
+    } else {
+        base
+    }
 }
 
 /// Match the executor's gradual native pitch, including the dive rate.
@@ -670,53 +779,52 @@ pub(crate) fn steer_request(
     turn: f32,
     brake: bool,
 ) -> bool {
+    steer_flight(world, mob, view, dest, Some(aim), speed, turn, brake, false)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn steer_flight(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    dest: Point,
+    aim: Option<Point>,
+    speed: f64,
+    turn: f32,
+    brake: bool,
+    diving: bool,
+) -> bool {
     if let Some(ai) = MOB_AI.get() {
         ai.stop(mob);
     }
     if let Some(mobs) = MOBS.get() {
         mobs.set_no_gravity(mob, true);
     }
-    let Some(body) = mob.body() else { return false };
-    let exhausted = flight_route::exhausted(mob.id(), dest);
-    let waypoint = flight_route::waypoint(world, mob, view.position, dest, false);
-    let exhausted = exhausted || flight_route::exhausted(mob.id(), dest);
-    let d = offset(waypoint, view.position);
-    let desired = flight_velocity(
-        view.motion,
-        d,
-        speed,
-        brake && length(offset(waypoint, dest)) < 0.1,
-        !brake,
-        view.on_ground,
-        !view.on_ground && d[1] < -7.0,
+    let (motion, clear) = route_motion(world, mob, view, dest, speed, brake, diving);
+    let heading = horizontal(
+        aim.map_or(motion, |p| offset(p, view.position)),
+        forward(view.body_yaw),
     );
-    let clear = !exhausted && flight_route::motion_clear(world, mob, body, view.position, desired);
-    if !clear && !exhausted {
-        flight_route::blocked(mob.id());
-    }
-    let heading = horizontal(offset(aim, view.position), forward(view.body_yaw));
     let yaw = (-heading[0]).atan2(heading[2]).to_degrees() as f32;
     let turn = turn.min(12.0);
     let yaw = view.body_yaw + super::wrap(yaw - view.body_yaw).clamp(-turn, turn);
-    let direction = offset(aim, view.position);
-    let pitch = -direction[1].atan2(direction[0].hypot(direction[2])).to_degrees() as f32;
-    let pitch_delta = super::wrap(pitch - view.pitch);
-    if pitch_delta.abs() >= 3.5 {
-        let step = if dive(view, dest) { 7.0 } else { 2.5 };
-        mob.set_pitch(view.pitch + pitch_delta.clamp(-step, step));
-    }
     mob.reset_fall_distance();
     mob.change(&EntityChange {
         mask: SET_MOTION | SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
-        motion: if clear { desired } else { [0.0; 3] },
+        motion,
         yaw,
         body_yaw: yaw,
         head_yaw: yaw,
         ..Default::default()
     });
-    if clear {
-        update_pitch(mob, view, desired, !view.on_ground && d[1] < -7.0);
-    }
+    // Active combat aim owns pitch; otherwise use actual velocity. Never write
+    // pitch twice in a tick (the latter write previously erased combat aim).
+    update_pitch(
+        mob,
+        view,
+        aim.map_or(motion, |p| offset(p, view.position)),
+        diving && !view.on_ground,
+    );
     clear
 }
 
@@ -737,20 +845,49 @@ mod tests {
 
     #[test]
     fn flight_velocity_limits_acceleration_and_brakes() {
-        let initial = flight_velocity([0.0; 3], [100.0, 0.0, 0.0], 5.0, true, false, false, false);
+        let initial = flight_velocity(
+            [0.0; 3],
+            [100.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            5.0,
+            Some(1.5),
+            false,
+            false,
+            false,
+        );
         assert!((length(initial) - 0.12).abs() < 1e-9);
         let braking = flight_velocity(
             [0.5, 0.0, 0.0],
             [0.01, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
             5.0,
-            true,
+            Some(1.5),
             false,
             false,
             false,
         );
         assert!(length(braking) < 0.5);
-        let launch = flight_velocity([0.0; 3], [0.0, 8.0, 0.0], 5.0, true, false, true, false);
+        let launch = flight_velocity(
+            [0.0; 3],
+            [0.0, 8.0, 0.0],
+            [0.0, 1.0, 0.0],
+            5.0,
+            Some(1.5),
+            false,
+            true,
+            false,
+        );
         assert!(launch[1] > 0.0 && launch[1] <= 0.12);
+    }
+
+    #[test]
+    fn steering_turn_is_limited_by_speed_and_body_width() {
+        let d = [1.0, 0.0, 0.0];
+        let slow = turn_direction(d, [0.0, 0.0, 0.5], 0.0, 1.0);
+        let fast = turn_direction(d, [0.0, 0.0, 3.0], 0.0, 9.0);
+        assert!((slow[0] - 10_f64.to_radians().sin()).abs() < 1e-6);
+        assert!((fast[0] - 2_f64.to_radians().sin()).abs() < 1e-6);
+        assert!(fast[2] > slow[2]);
     }
 }
 /// Braking melee approach: keep the requested horizontal offset from the target.

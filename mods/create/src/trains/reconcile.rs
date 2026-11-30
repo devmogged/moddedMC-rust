@@ -8,10 +8,11 @@ use super::{
     world_graph::{GraphReadError, RailCell, RailWorld},
 };
 use moddedmc_api::Pos;
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum ReconcileError {
+    MissingRail,
     Unloaded,
     Unsupported,
     Traversal,
@@ -71,6 +72,142 @@ fn intersects(a: &TrackGraph, b: &TrackGraph) -> bool {
     a.nodes.keys().any(|loc| b.nodes.contains_key(loc))
 }
 
+fn discovery_error(error: GraphReadError) -> ReconcileError {
+    match error {
+        GraphReadError::MissingRail => ReconcileError::MissingRail,
+        GraphReadError::UnknownWorldData => ReconcileError::Unloaded,
+        GraphReadError::UnsupportedTurnOrPortal => ReconcileError::Unsupported,
+        GraphReadError::Propagation(_) => ReconcileError::Traversal,
+    }
+}
+
+/// A straight edge can span several rails without a saved node at each one.
+/// Probe the rail centers so a fragment between two cuts is discoverable.
+fn rail_positions(
+    graph: &TrackGraph,
+    dimension: &str,
+    mut visit: impl FnMut(Pos),
+) -> Result<(), ReconcileError> {
+    for edge in graph.connections.values().flat_map(|edges| edges.values()) {
+        if edge.from >= edge.to
+            || (edge.from.dimension != dimension && edge.to.dimension != dimension)
+        {
+            continue;
+        }
+        if edge.from.dimension != edge.to.dimension {
+            return Err(ReconcileError::Unsupported);
+        }
+        if let Some(turn) = &edge.turn {
+            for [x, y, z] in turn.record.block_positions {
+                visit(Pos { x, y, z });
+            }
+            continue;
+        }
+        let steps = edge
+            .from
+            .x
+            .abs_diff(edge.to.x)
+            .max(edge.from.z.abs_diff(edge.to.z))
+            .div_ceil(2)
+            .max(1);
+        if steps as usize > super::propagate::FRONTIER_LIMIT {
+            return Err(ReconcileError::Traversal);
+        }
+        let from = edge.from.world();
+        let delta = edge.to.world().minus(from);
+        for step in 0..steps {
+            let p = from.plus(delta.scale((f64::from(step) + 0.5) / f64::from(steps)));
+            visit(Pos {
+                x: p.x.floor() as i32,
+                y: p.y.floor() as i32,
+                z: p.z.floor() as i32,
+            });
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn rebuild<F>(
+    data: &mut RailwayData,
+    world: &RailWorld<'_, F>,
+    seed: Pos,
+) -> Result<(), ReconcileError>
+where
+    F: Fn(Pos) -> RailCell,
+{
+    let mut rebuilt = world.graphs_at(seed).map_err(discovery_error)?;
+    let mut touched = touched_graphs(data, world.dimension, seed, &rebuilt);
+    discover_saved_components(data, world, &mut touched, &mut rebuilt)?;
+    replace_graphs(data, rebuilt, &touched)
+}
+
+fn touched_graphs(
+    data: &RailwayData,
+    dimension: &str,
+    changed: Pos,
+    rebuilt: &[TrackGraph],
+) -> HashSet<usize> {
+    data.graphs
+        .iter()
+        .enumerate()
+        .filter(|(_, old)| {
+            graph_touches_change(&old.graph, dimension, changed)
+                || rebuilt.iter().any(|new| intersects(&old.graph, new))
+        })
+        .map(|(index, _)| index)
+        .collect()
+}
+
+fn discover_saved_components<F>(
+    data: &RailwayData,
+    world: &RailWorld<'_, F>,
+    touched: &mut HashSet<usize>,
+    rebuilt: &mut Vec<TrackGraph>,
+) -> Result<(), ReconcileError>
+where
+    F: Fn(Pos) -> RailCell,
+{
+    // Simultaneous cuts can leave live track between the changed blocks that
+    // neither one-hop neighborhood nor an old graph node reaches.
+    let mut pending = VecDeque::new();
+    for &index in touched.iter() {
+        rail_positions(&data.graphs[index].graph, world.dimension, |pos| {
+            pending.push_back(pos);
+        })?;
+    }
+    let mut seen_positions = HashSet::new();
+    for graph in rebuilt.iter() {
+        rail_positions(graph, world.dimension, |pos| {
+            seen_positions.insert(pos);
+        })?;
+    }
+    while let Some(pos) = pending.pop_front() {
+        if !seen_positions.insert(pos) {
+            continue;
+        }
+        let graphs = match world.graphs_at(pos) {
+            Ok(graphs) => graphs,
+            Err(GraphReadError::MissingRail) => continue,
+            Err(error) => return Err(discovery_error(error)),
+        };
+        for graph in graphs {
+            if rebuilt.iter().any(|other| intersects(other, &graph)) {
+                continue;
+            }
+            rail_positions(&graph, world.dimension, |pos| {
+                seen_positions.insert(pos);
+            })?;
+            for (index, saved) in data.graphs.iter().enumerate() {
+                if intersects(&saved.graph, &graph) && touched.insert(index) {
+                    rail_positions(&saved.graph, world.dimension, |pos| pending.push_back(pos))?;
+                }
+            }
+            rebuilt.push(graph);
+        }
+    }
+    Ok(())
+}
+
 /// One geometry-only reconciliation. Build and validate all replacement
 /// components *before* touching the saved snapshot: unknown chunks, portals,
 /// malformed saved curves and traversal failures preserve the old graphs.
@@ -108,52 +245,21 @@ where
         }
     }
 
-    // Removing an endpoint can split a graph beyond the local rail neighborhood.
-    for saved in &data.graphs {
-        for edge in saved
-            .graph
-            .connections
-            .values()
-            .flat_map(|edges| edges.values())
-        {
-            if let Some(turn) = &edge.turn
-                && edge.from.dimension == world.dimension
-                && turn.record.block_positions[0] == [changed.x, changed.y, changed.z]
-            {
-                let [x, y, z] = turn.record.block_positions[1];
-                let peer = Pos { x, y, z };
-                if !candidate_positions.contains(&peer) {
-                    candidate_positions.push(peer);
-                }
-            }
-        }
-    }
     let mut rebuilt = Vec::<TrackGraph>::new();
     for pos in candidate_positions {
-        let graph = match world.graph_at(pos) {
-            Ok(graph) => graph,
-            Err(GraphReadError::UnknownWorldData) => return Err(ReconcileError::Unloaded),
+        let graphs = match world.graphs_at(pos) {
+            Ok(graphs) => graphs,
             Err(GraphReadError::MissingRail) => continue,
-            Err(GraphReadError::UnsupportedTurnOrPortal) => {
-                return Err(ReconcileError::Unsupported);
-            }
-            Err(GraphReadError::Propagation(_)) => return Err(ReconcileError::Traversal),
+            Err(error) => return Err(discovery_error(error)),
         };
-        if !rebuilt.iter().any(|other| intersects(other, &graph)) {
-            rebuilt.push(graph);
+        for graph in graphs {
+            if !rebuilt.iter().any(|other| intersects(other, &graph)) {
+                rebuilt.push(graph);
+            }
         }
     }
 
-    let touched_old: HashSet<usize> = data
-        .graphs
-        .iter()
-        .enumerate()
-        .filter(|(_, old)| {
-            graph_touches_change(&old.graph, world.dimension, changed)
-                || rebuilt.iter().any(|new| intersects(&old.graph, new))
-        })
-        .map(|(index, _)| index)
-        .collect();
+    let mut touched_old = touched_graphs(data, world.dimension, changed, &rebuilt);
 
     let changed_is_rail = matches!(world.cell(changed), RailCell::Rail(..));
     rebuilt.retain(|graph| {
@@ -163,18 +269,30 @@ where
                 .any(|&index| intersects(&data.graphs[index].graph, graph))
     });
 
+    discover_saved_components(data, world, &mut touched_old, &mut rebuilt)?;
+    replace_graphs(data, rebuilt, &touched_old)
+}
+
+fn replace_graphs(
+    data: &mut RailwayData,
+    rebuilt: Vec<TrackGraph>,
+    touched_old: &HashSet<usize>,
+) -> Result<(), ReconcileError> {
     if rebuilt.is_empty() && touched_old.is_empty() {
         return Ok(());
     }
-
     let old_ids: HashSet<[i32; 4]> = data.graphs.iter().map(|g| g.uuid).collect();
     let mut used_ids = HashSet::new();
     let mut replacements = Vec::with_capacity(rebuilt.len());
     for graph in rebuilt {
-        let reuse = touched_old.iter().copied().find(|index| {
-            let old = &data.graphs[*index];
-            !used_ids.contains(&old.uuid) && intersects(&old.graph, &graph)
-        });
+        let reuse = touched_old
+            .iter()
+            .copied()
+            .filter(|&index| {
+                let old = &data.graphs[index];
+                !used_ids.contains(&old.uuid) && intersects(&old.graph, &graph)
+            })
+            .min();
         let (uuid, color) = if let Some(index) = reuse {
             (data.graphs[index].uuid, data.graphs[index].color)
         } else {
@@ -220,6 +338,83 @@ mod tests {
         data.get(&[pos.x, pos.y, pos.z])
             .copied()
             .map_or(RailCell::Other, |shape| RailCell::Rail(shape, Vec::new()))
+    }
+
+    #[test]
+    fn rebuild_from_one_end_keeps_a_fragment_with_no_old_node() {
+        let mut cells = HashMap::new();
+        for x in 1..=14 {
+            cells.insert([x, 70, 0], TrackShape::XOrtho);
+        }
+        for x in 1..=3 {
+            cells.insert([x, 70, 7], TrackShape::XOrtho);
+        }
+        let dimension = "minecraft:overworld";
+        let seed = p(2, 70, 0);
+        let unrelated = p(2, 70, 7);
+        let world = RailWorld::new(dimension, |pos| reader(&cells, pos));
+        let original = world.graph_at(seed).unwrap();
+        assert_eq!(original.nodes.len(), 2);
+        let mut saved = RailwayData {
+            graphs: vec![
+                RailwayGraph {
+                    uuid: [7; 4],
+                    color: 23,
+                    graph: original,
+                },
+                RailwayGraph {
+                    uuid: [8; 4],
+                    color: 29,
+                    graph: world.graph_at(unrelated).unwrap(),
+                },
+            ],
+        };
+        cells.remove(&[5, 70, 0]);
+        cells.remove(&[10, 70, 0]);
+
+        let missing = RailWorld::new(dimension, |pos| {
+            if pos == p(8, 70, 0) {
+                RailCell::Unloaded
+            } else {
+                reader(&cells, pos)
+            }
+        });
+        assert_eq!(
+            rebuild(&mut saved, &missing, seed),
+            Err(ReconcileError::Unloaded)
+        );
+        assert_eq!(saved.graphs.len(), 2);
+        assert!(graph_touches_change(
+            &saved.graphs[0].graph,
+            dimension,
+            p(5, 70, 0)
+        ));
+
+        let world = RailWorld::new(dimension, |pos| reader(&cells, pos));
+        let mut automatic = RailwayData::from_nbt(&saved.to_nbt().unwrap()).unwrap();
+        reconcile(&mut automatic, &world, p(5, 70, 0)).unwrap();
+        assert_eq!(automatic.graphs.len(), 4);
+        assert_eq!(automatic.total_directed_edges(), 8);
+
+        rebuild(&mut saved, &world, seed).unwrap();
+        let roundtrip = RailwayData::from_nbt(&saved.to_nbt().unwrap()).unwrap();
+        assert_eq!(roundtrip.graphs.len(), 4);
+        assert_eq!(roundtrip.total_directed_edges(), 8);
+        for (pos, preserved) in [
+            (seed, Some(([7; 4], 23))),
+            (p(8, 70, 0), None),
+            (p(13, 70, 0), None),
+            (unrelated, Some(([8; 4], 29))),
+        ] {
+            let graph = roundtrip
+                .graphs
+                .iter()
+                .find(|entry| graph_touches_change(&entry.graph, dimension, pos))
+                .unwrap();
+            if let Some((uuid, color)) = preserved {
+                assert_eq!((graph.uuid, graph.color), (uuid, color));
+            }
+        }
     }
 
     #[test]
@@ -338,6 +533,14 @@ mod tests {
                 .sum::<usize>(),
             2
         );
+
+        for z in 1..=3 {
+            cells.remove(&[2, 64, z]);
+        }
+        let world = RailWorld::new("minecraft:overworld", |pos| reader(&cells, pos));
+        rebuild(&mut saved, &world, p(2, 64, 0)).unwrap();
+        assert_eq!(saved.graphs.len(), 2);
+        assert_eq!(saved.total_directed_edges(), 4);
     }
 
     #[test]

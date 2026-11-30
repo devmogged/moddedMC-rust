@@ -2,8 +2,8 @@
 use super::{
     curve,
     graph::TrackNodeLocation,
-    reconcile::{ReconcileError, graph_touches_change, reconcile},
-    save::{RailwayData, RailwayGraph},
+    reconcile::{ReconcileError, graph_touches_change, rebuild, reconcile},
+    save::RailwayData,
     visual,
     world_graph::{RailCell, RailWorld},
 };
@@ -96,42 +96,13 @@ pub(crate) fn rebuild_at(
         .ok_or("command source has no known dimension")?;
     let tracks = RailWorld::new(dimension, |pos| rail_cell(*world, content, pos));
 
-    let graph = tracks
-        .graph_at(position)
-        .map_err(|err| format!("railway graph traversal incomplete: {err:?}"))?;
-    let mut railway = read(world)?;
-    // Preserve graph ID and color when updating a known network. Remove all
-    // old networks intersecting the replacement, but never unrelated graphs.
-    let mut preserved = None;
-    railway.graphs.retain(|prior| {
-        let overlap = prior
-            .graph
-            .nodes
-            .keys()
-            .any(|location| graph.nodes.contains_key(location));
-        if overlap {
-            if preserved.is_none() {
-                preserved = Some((prior.uuid, prior.color));
-            }
-            false
-        } else {
-            true
-        }
-    });
-    let (uuid, color) = match preserved {
-        Some(previous) => previous,
-        None => (
-            new_uuid(&graph.nodes.keys().collect::<Vec<_>>(), &railway)?,
-            0x9c9c9c,
-        ),
-    };
-    railway.graphs.push(RailwayGraph { uuid, color, graph });
-    let bytes = railway.to_nbt()?;
-    let (saved, key) = table()?;
-    if !saved.write(world, key, &bytes) {
-        return Err("host refused create_tracks saved-data write".into());
-    }
-    summary(world)
+    crate::with_world(*world, |_| {
+        let mut railway = read(world)?;
+        rebuild(&mut railway, &tracks, position)
+            .map_err(|err| format!("railway graph traversal incomplete: {err:?}"))?;
+        write(world, &railway)?;
+        summary(world)
+    })
 }
 
 fn rail_cell(world: World<'_>, content: Content, pos: Pos) -> RailCell {
@@ -352,7 +323,7 @@ impl RailUpdates {
             time
         };
         let changed = !applied.is_empty();
-        let saved = changed && write(&world, &data);
+        let saved = changed && write(&world, &data).is_ok();
         if changed && !saved {
             retry.extend(applied);
         }
@@ -363,15 +334,14 @@ impl RailUpdates {
     }
 }
 
-fn write(world: &World<'_>, data: &RailwayData) -> bool {
-    let (Ok((saved, key)), Ok(bytes)) = (table(), data.to_nbt()) else {
-        return false;
-    };
+fn write(world: &World<'_>, data: &RailwayData) -> Result<(), String> {
+    let (saved, key) = table()?;
+    let bytes = data.to_nbt()?;
     if saved.write(world, key, &bytes) {
         REVISION.fetch_add(1, Ordering::Relaxed);
-        true
+        Ok(())
     } else {
-        false
+        Err("host refused create_tracks saved-data write".into())
     }
 }
 
@@ -410,6 +380,7 @@ pub(super) fn new_uuid(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::trains::save::RailwayGraph;
     #[test]
     fn new_graph_uuid_is_version_four_form_and_unique_in_a_snapshot() {
         let a = TrackNodeLocation::from_world(

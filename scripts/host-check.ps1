@@ -2,10 +2,15 @@
 # host console shuts everything down.
 #   scripts\host-check.ps1                  # local only
 #   scripts\host-check.ps1 -Tunnel playit   # the bot joins through the account's public playit address
-# Needs: cargo build -p moddedmc --release, scripts\engine.ps1 build, and the debug moddedmc-bot.
-param([ValidateSet('none', 'playit')] [string]$Tunnel = 'none')
+# Needs: cargo build -p moddedmc --release and scripts\engine.ps1 build (the server and moddedmc-bot).
+param(
+    [ValidateSet('none', 'playit')] [string]$Tunnel = 'none',
+    # The server scripts\engine.ps1 build produces.
+    [string]$Exe = 'engine\target\pack\pack-dev.exe'
+)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+$server = if ([IO.Path]::IsPathRooted($Exe)) { $Exe } else { Join-Path $root $Exe }
 $dir = Join-Path $root "run\host-$Tunnel"
 if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
 New-Item -ItemType Directory -Force $dir | Out-Null
@@ -60,7 +65,7 @@ $app = $null; $bot = $null
 try {
     $t0 = Get-Date
     $app = Start-Logged (Join-Path $root 'target\release\moddedmc.exe') `
-        "run --dir `"$dir`" --server `"$root\engine\target\release\pumpkin.exe`" --tunnel $Tunnel"
+        "run --dir `"$dir`" --server `"$server`" --tunnel $Tunnel"
     $address = '127.0.0.1:25565'
     if ($Tunnel -eq 'playit') {
         $m = [regex]::Match((Wait-For 'players join' 30), 'players join (\S+) \(or [0-9.]+:([0-9]+)\)')
@@ -74,7 +79,7 @@ try {
         if ($agent) { Write-Host "== playit agent: $([int]($agent.WorkingSet64 / 1MB)) MB working set" }
     }
     Write-Host "== bot dials $address"
-    $bot = Start-Logged (Join-Path $root 'engine\target\debug\moddedmc-bot.exe') "$address hostbot"
+    $bot = Start-Logged (Join-Path $root 'engine\target\pack\moddedmc-bot.exe') "$address hostbot"
     Wait-For '\[bot\] joined as hostbot' 60 | Out-Null
     Wait-For 'hostbot joined the game' 10 | Out-Null
     $bot.StandardInput.WriteLine('quit'); Start-Sleep -Seconds 2

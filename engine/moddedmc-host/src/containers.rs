@@ -17,7 +17,7 @@ use pumpkin_data::{
     Block, BlockDirection, BlockStateId, block_properties::FurnaceLikeProperties, item::Item,
     item_stack::ItemStack,
 };
-use pumpkin_inventory::inventory::Inventory;
+use pumpkin_inventory::{double::DoubleInventory, inventory::Inventory};
 use pumpkin_nbt::Nbt;
 use pumpkin_util::math::position::BlockPos;
 
@@ -195,6 +195,15 @@ impl Handler {
 
     /// How many of `stack` fit in `current`: the shared arithmetic of `insertItem`.
     fn fits(&self, slot: usize, current: &ItemStack, stack: &ItemStack) -> u8 {
+        let room = self.room(slot, current, stack);
+        if room > 0 && self.can_place(slot, stack) {
+            room
+        } else {
+            0
+        }
+    }
+
+    fn room(&self, slot: usize, current: &ItemStack, stack: &ItemStack) -> u8 {
         let limit = self.slot_limit(slot);
         let room = if current.is_empty() {
             let furnace = self.is::<FurnaceBlockEntity>()
@@ -217,11 +226,7 @@ impl Handler {
                 .min(limit)
                 .saturating_sub(current.item_count)
         };
-        if self.can_place(slot, stack) {
-            room.min(stack.item_count)
-        } else {
-            0
-        }
+        room.min(stack.item_count)
     }
 
     /// `insertItem`, returning the remainder.
@@ -321,10 +326,207 @@ impl Handler {
     }
 }
 
+fn same_stack(a: &ItemStack, b: &ItemStack) -> bool {
+    (a.is_empty() && b.is_empty())
+        || (a.item_count == b.item_count && a.are_items_and_components_equal(b))
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "one checked two-inventory transaction"
+)]
+fn transfer_exact(
+    source: &Handler,
+    source_slot: u32,
+    expected: &ItemStack,
+    destination: &Handler,
+    destination_slot: u32,
+    amount: u32,
+) -> u32 {
+    let (Some(src), Some(dst)) = (source.slot(source_slot), destination.slot(destination_slot))
+    else {
+        return 0;
+    };
+    // Hopper discovery can return independent wrappers over identical chest
+    // halves. Resolve both slots before acquiring any physical inventory lock.
+    let resolve = |handler: &Handler, slot: usize| {
+        handler
+            .container
+            .as_any()
+            .downcast_ref::<DoubleInventory>()
+            .map_or_else(
+                || {
+                    let container = handler.container.clone();
+                    Some((
+                        Handler {
+                            container,
+                            side: handler.side,
+                        },
+                        slot,
+                    ))
+                },
+                |double| {
+                    double.physical_slot(slot).map(|(container, slot)| {
+                        (
+                            Handler {
+                                container,
+                                side: None,
+                            },
+                            slot,
+                        )
+                    })
+                },
+            )
+    };
+    let (Some((source, src)), Some((destination, dst))) =
+        (resolve(source, src), resolve(destination, dst))
+    else {
+        return 0;
+    };
+    let alias = Arc::ptr_eq(&source.container, &destination.container);
+    if expected.is_empty() || amount == 0 || (alias && src == dst) {
+        return 0;
+    }
+    let amount = u8::try_from(amount)
+        .unwrap_or(u8::MAX)
+        .min(expected.item_count);
+    let candidate = expected.copy_with_count(amount);
+    let hopper = destination
+        .container
+        .as_any()
+        .downcast_ref::<HopperBlockEntity>();
+    let mut was_empty = false;
+    let moved = std::cell::Cell::new(0u8);
+    let can_take = |current: &ItemStack| {
+        same_stack(current, expected)
+            && source.face().is_none_or(|side| {
+                source
+                    .container
+                    .can_take_item_through_face(src, current, side)
+            })
+    };
+    let mut insert = |before: &[ItemStack], trial: &mut [ItemStack]| {
+        // canPlaceItemThroughFace is canPlaceItem for every inventory with transactions; the
+        // composter, the only override, has none and fails closed.
+        if !destination
+            .container
+            .is_valid_slot_for_inventory(dst, &candidate, before)
+        {
+            return false;
+        }
+        let Some(target) = trial.get_mut(dst) else {
+            return false;
+        };
+        let count = destination.room(dst, target, &candidate);
+        if count == 0 {
+            return false;
+        }
+        if target.is_empty() {
+            *target = candidate.copy_with_count(count);
+        } else {
+            target.increment(count);
+        }
+        moved.set(count);
+        was_empty = hopper.is_some() && before.iter().all(ItemStack::is_empty);
+        true
+    };
+    let changed = if alias {
+        source.container.try_update_inventory(&mut |before, trial| {
+            if !before.get(src).is_some_and(can_take) || !insert(before, trial) {
+                return false;
+            }
+            // The insertion closure records the amount; compute it from the
+            // target delta to avoid borrowing its captured state here.
+            let count = trial[dst].item_count
+                - if before[dst].is_empty() {
+                    0
+                } else {
+                    before[dst].item_count
+                };
+            trial[src].decrement(count);
+            true
+        })
+    } else if Arc::as_ptr(&source.container).cast::<()>()
+        < Arc::as_ptr(&destination.container).cast::<()>()
+    {
+        source.container.try_update_inventory(&mut |before, trial| {
+            if !before.get(src).is_some_and(can_take) {
+                return false;
+            }
+            if !destination.container.try_update_inventory(&mut insert) {
+                return false;
+            }
+            let count = moved.get();
+            trial[src].decrement(count);
+            true
+        })
+    } else {
+        destination
+            .container
+            .try_update_inventory(&mut |before, trial| {
+                if !insert(before, trial) {
+                    return false;
+                }
+                source
+                    .container
+                    .try_update_inventory(&mut |source_before, source_trial| {
+                        if !source_before.get(src).is_some_and(can_take) {
+                            return false;
+                        }
+                        source_trial[src].decrement(moved.get());
+                        true
+                    })
+            })
+    };
+    if !changed {
+        return 0;
+    }
+    source.container.mark_dirty();
+    destination.container.mark_dirty();
+    if let (Some(hopper), true) = (hopper, was_empty) {
+        hopper.set_cooldown_after_outside_insert();
+    }
+    u32::from(moved.get())
+}
+unsafe extern "C" fn transfer(
+    raw: WorldRef,
+    source: Pos,
+    source_face: u8,
+    source_slot: u32,
+    expected: Str,
+    destination: Pos,
+    destination_face: u8,
+    destination_slot: u32,
+    amount: u32,
+) -> u32 {
+    let Some(expected) = read_stack(expected).filter(|stack| !stack.is_empty() && amount > 0)
+    else {
+        return 0;
+    };
+    let (Some(source), Some(destination)) = (
+        handler(raw, source, source_face),
+        handler(raw, destination, destination_face),
+    ) else {
+        return 0;
+    };
+    transfer_exact(
+        &source,
+        source_slot,
+        &expected,
+        &destination,
+        destination_slot,
+        amount,
+    )
+}
+pub static TRANSFER: abi::ContainerTransferV1 = abi::ContainerTransferV1 {
+    size: std::mem::size_of::<abi::ContainerTransferV1>(),
+    transfer,
+};
+
 /// Sends a stack to the sink as saved NBT; an empty stack sends nothing.
 fn put(stack: &ItemStack, out: &Sink) {
     if let Some(saved) = stack.to_nbt() {
-        let bytes = Nbt::from(saved).write();
+        let bytes = Nbt::from(saved).write_canonical();
         // SAFETY: the bytes are live until the synchronous sink returns.
         unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     }
@@ -639,5 +841,98 @@ mod tests {
             .downcast_ref::<HopperBlockEntity>()
             .map(|hopper| hopper.cooldown_time.load(Ordering::Relaxed));
         assert_eq!(hopper, Some(8));
+    }
+
+    #[test]
+    fn exact_transfer_conserves_and_rejects_stale_preimages() {
+        let source = handler(HopperBlockEntity::new(BlockPos::new(0, 64, 0)), None);
+        let destination = handler(HopperBlockEntity::new(BlockPos::new(1, 64, 0)), None);
+        source
+            .container
+            .set_stack(0, ItemStack::new(12, &Item::IRON_INGOT));
+        destination
+            .container
+            .set_stack(0, ItemStack::new(60, &Item::IRON_INGOT));
+        let expected = source.container.get_stack(0);
+        assert_eq!(transfer_exact(&source, 0, &expected, &destination, 0, 8), 4);
+        assert_eq!(source.container.get_stack(0).item_count, 8);
+        assert_eq!(destination.container.get_stack(0).item_count, 64);
+        assert_eq!(transfer_exact(&source, 0, &expected, &destination, 1, 8), 0);
+        assert!(destination.container.get_stack(1).is_empty());
+        let expected = source.container.get_stack(0);
+        assert_eq!(transfer_exact(&source, 0, &expected, &source, 0, 8), 0);
+        assert_eq!(transfer_exact(&source, 0, &expected, &source, 1, 8), 8);
+        assert!(source.container.get_stack(0).is_empty());
+        assert_eq!(source.container.get_stack(1).item_count, 8);
+        assert_eq!(transfer_exact(&source, 1, &expected, &destination, 1, 8), 8);
+        assert!(source.container.get_stack(1).is_empty());
+        assert_eq!(destination.container.get_stack(1).item_count, 8);
+    }
+
+    #[test]
+    fn independent_double_wrappers_resolve_overlapping_physical_slots() {
+        let first = handler(HopperBlockEntity::new(BlockPos::new(0, 64, 0)), None);
+        let second = handler(HopperBlockEntity::new(BlockPos::new(1, 64, 0)), None);
+        first
+            .container
+            .set_stack(0, ItemStack::new(12, &Item::IRON_INGOT));
+        let a = Handler {
+            container: DoubleInventory::new(first.container.clone(), second.container.clone()),
+            side: None,
+        };
+        let b = Handler {
+            container: DoubleInventory::new(second.container.clone(), first.container.clone()),
+            side: None,
+        };
+        let expected = first.container.get_stack(0);
+        let offset = second.container.size() as u32;
+        assert_eq!(transfer_exact(&a, 0, &expected, &b, offset, 12), 0);
+        assert_eq!(transfer_exact(&a, 0, &expected, &b, offset + 1, 5), 5);
+        assert_eq!(first.container.get_stack(0).item_count, 7);
+        assert_eq!(first.container.get_stack(1).item_count, 5);
+        let expected = first.container.get_stack(0);
+        assert_eq!(transfer_exact(&a, 0, &expected, &b, 0, 7), 7);
+        assert!(first.container.get_stack(0).is_empty());
+        assert_eq!(second.container.get_stack(0).item_count, 7);
+    }
+
+    #[test]
+    fn opposing_transfers_conserve_items_and_contention_is_retryable() {
+        let a = handler(HopperBlockEntity::new(BlockPos::new(0, 64, 0)), None);
+        let b = handler(HopperBlockEntity::new(BlockPos::new(1, 64, 0)), None);
+        a.container
+            .set_stack(0, ItemStack::new(32, &Item::IRON_INGOT));
+        b.container
+            .set_stack(0, ItemStack::new(32, &Item::IRON_INGOT));
+        let barrier = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            for (source, destination) in [(&a, &b), (&b, &a)] {
+                let barrier = &barrier;
+                scope.spawn(move || {
+                    barrier.wait();
+                    for _ in 0..128 {
+                        let expected = source.container.get_stack(0);
+                        transfer_exact(source, 0, &expected, destination, 0, 1);
+                    }
+                });
+            }
+        });
+        let total = u16::from(a.container.get_stack(0).item_count)
+            + u16::from(b.container.get_stack(0).item_count);
+        assert_eq!(total, 64);
+        let (source, destination) = if a.container.get_stack(0).is_empty() {
+            (&b, &a)
+        } else {
+            (&a, &b)
+        };
+        let expected = source.container.get_stack(0);
+        let before = destination.container.get_stack(1);
+        assert!(!destination.container.try_update_inventory(&mut |_, _| {
+            assert_eq!(transfer_exact(source, 0, &expected, destination, 1, 1), 0);
+            false
+        }));
+        assert!(same_stack(&source.container.get_stack(0), &expected));
+        assert!(same_stack(&destination.container.get_stack(1), &before));
+        assert_eq!(transfer_exact(source, 0, &expected, destination, 1, 1), 1);
     }
 }

@@ -54,6 +54,7 @@ export function BackupsPanel({ device, server }: { device: Device; server: Serve
         <div className="ml-auto flex items-center gap-2 text-sm">
           <span className="text-muted-foreground">Automatic</span>
           <Select
+            disabled={busy}
             value={String(schedule.value?.every_minutes ?? "off")}
             onValueChange={(v) => setEvery(v === "off" ? null : Number(v))}
           >

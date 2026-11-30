@@ -100,6 +100,7 @@ wait 0.5
 bot use 2451 100 2450
 await-cmd 10 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
 await-cmd 8 ^Test passed && execute if block 2451 101 2449 minecraft:water unless block 2452 101 2449 minecraft:chest
+await-cmd 6 ^Test passed && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/chest/left"}}}] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/chest/right"}}}]
 bot input none
 wait 0.5
 bot use 2451 100 2450
@@ -128,6 +129,7 @@ start
 botstart tester
 await 12 \[bot\] joined as tester
 await-cmd 20 ^Test passed && execute if block 2440 100 2448 create:track_observer[powered=true]
+await-cmd 6 ^Test passed && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/chest/left"}}}] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/chest/right"}}}]
 cmd item replace entity tester weapon.mainhand with minecraft:air
 cmd tp tester 2440.5 101 2452.5 180 35
 await 5 \[bot\] teleported to .*2440\.5.*2452\.5
@@ -139,5 +141,6 @@ await-cmd 8 minecraft:iron_ingot && data get block 2441 101 2449 Items[{Slot:0b}
 await-cmd 8 block data: 3$ && data get block 2441 101 2449 Items[{Slot:0b}].count
 await-cmd 8 minecraft:diamond && data get block 2442 101 2449 Items[{Slot:26b}].id
 await-cmd 8 block data: 7$ && data get block 2442 101 2449 Items[{Slot:26b}].count
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/chest/left"}}}] unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/chest/right"}}}]
 reject (?i)panicked|trapped|could not save|\[bot\] error
 stop

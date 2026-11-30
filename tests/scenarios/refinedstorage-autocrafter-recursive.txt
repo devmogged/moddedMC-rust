@@ -1,0 +1,121 @@
+# v3.2.1 autocrafting calculates sub-crafts: with one oak log stored and
+# patterns for planks and a crafting table, requesting the table first crafts
+# the planks from the log, then the table, and leaves nothing behind.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1033 105 1031 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1033 99 1031 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:controller
+await (Changed the block at 1025, 100, 1025|Could not set the block)
+cmd setblock 1026 100 1025 refinedstorage:cable
+await (Changed the block at 1026, 100, 1025|Could not set the block)
+cmd setblock 1027 100 1025 refinedstorage:disk_drive
+await (Changed the block at 1027, 100, 1025|Could not set the block)
+cmd setblock 1025 100 1024 refinedstorage:grid
+await (Changed the block at 1025, 100, 1024|Could not set the block)
+cmd setblock 1026 100 1026 refinedstorage:pattern_grid
+await (Changed the block at 1026, 100, 1026|Could not set the block)
+cmd setblock 1025 100 1026 refinedstorage:autocrafter
+await (Changed the block at 1025, 100, 1026|Could not set the block)
+cmd item replace entity tester hotbar.0 with refinedstorage:1k_storage_disk 1
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1027 100 1025
+wait 0.5
+expect Storage disk installed
+cmd item replace entity tester hotbar.0 with minecraft:oak_log 1
+await Replaced a slot on tester
+bot use 1025 100 1024
+wait 0.5
+expect Stored 1 items
+# Planks pattern: one ghost log.
+cmd item replace entity tester hotbar.1 with minecraft:oak_log 1
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+bot use 1026 100 1026
+wait 0.5
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 36 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot expect slot 36 minecraft:oak_log 1
+bot inventory-close
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern 1
+await Replaced a slot on tester
+bot use 1026 100 1026
+wait 0.5
+expect Pattern encoded with actual recipe identity and output
+bot use 1025 100 1026
+wait 0.5
+expect Autocrafter Pattern installed
+# Crafting table pattern: clear the log, then four ghost planks.
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.1 with minecraft:oak_planks 1
+await Replaced a slot on tester
+bot use 1026 100 1026
+wait 0.5
+bot inventory-click 36 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 36 left
+wait 0.3
+bot inventory-click 37 left
+wait 0.3
+bot inventory-click 39 left
+wait 0.3
+bot inventory-click 40 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot expect slot 40 minecraft:oak_planks 1
+bot inventory-close
+cmd item replace entity tester hotbar.1 with minecraft:air
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern 1
+await Replaced a slot on tester
+bot use 1026 100 1026
+wait 0.5
+expect Pattern encoded with actual recipe identity and output
+bot use 1025 100 1026
+wait 0.5
+expect Autocrafter Pattern installed
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+bot use 1025 100 1026
+wait 0.5
+bot expect slot 1 minecraft:crafting_table 1
+bot inventory-click 1 left
+wait 0.5
+expect Autocrafting task started
+bot inventory-close
+wait 3
+bot use 1025 100 1024
+wait 0.5
+bot expect slot 0 minecraft:crafting_table 1
+# No planks are left; the planks pattern keeps them listed as craftable.
+bot expect slot 1 minecraft:oak_planks 1
+bot expect slot 2 minecraft:air 0
+bot inventory-close
+bot use 1025 100 1026
+wait 0.5
+bot inventory-click 1 left
+wait 0.5
+expect Missing resources for this craft
+bot inventory-close
+reject (?i)panicked|Autocrafter task progress could not be saved|\[bot\] error:
+bot quit
+stop

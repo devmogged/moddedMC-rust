@@ -295,22 +295,6 @@ unsafe extern "C" fn last_hurt_by_mob(raw: EntityRef, timestamp: *mut i64) -> i3
     id
 }
 
-#[cfg(test)]
-mod combat_history_tests {
-    use super::*;
-
-    #[test]
-    fn absent_entity_does_not_write_combat_history_timestamp() {
-        let mut timestamp = 123;
-        // SAFETY: null is the absent entity handle; the timestamp is writable.
-        unsafe {
-            assert_eq!(last_hurt_mob(ptr::null(), &raw mut timestamp), -1);
-            assert_eq!(last_hurt_by_mob(ptr::null(), &raw mut timestamp), -1);
-        }
-        assert_eq!(timestamp, 123);
-    }
-}
-
 unsafe extern "C" fn kill_credit(raw: EntityRef) -> i32 {
     // SAFETY: the entity is borrowed for this call.
     unsafe { entity(raw) }
@@ -508,7 +492,7 @@ unsafe extern "C" fn save_mob(raw: EntityRef, out: Sink) -> bool {
     let mut saved = NbtCompound::new();
     base.write_nbt(&mut saved);
     saved.child_tags.remove("Passengers");
-    let bytes = Nbt::from(saved).write();
+    let bytes = Nbt::from(saved).write_canonical();
     if bytes.len() > abi::MAX_STACK_BYTES {
         return false;
     }
@@ -1168,7 +1152,7 @@ fn load_structure_mob(world: &Arc<World>, nbt: &NbtCompound) -> Option<Arc<dyn E
         living.set_health(health.min(living.get_max_health()));
     }
     if let Some(init) = init {
-        let bytes = Nbt::from(nbt.clone()).write();
+        let bytes = Nbt::from(nbt.clone()).write_canonical();
         if bytes.len() <= MAX_STATE_BYTES {
             let entity = mob.as_ref();
             // SAFETY: the borrowed entity and the NBT bytes outlive the synchronous call.
@@ -1614,4 +1598,20 @@ unsafe extern "C" fn make_persistent(raw: EntityRef) -> bool {
     };
     mob.get_mob_entity().set_persistence_required();
     true
+}
+
+#[cfg(test)]
+mod combat_history_tests {
+    use super::*;
+
+    #[test]
+    fn absent_entity_does_not_write_combat_history_timestamp() {
+        let mut timestamp = 123;
+        // SAFETY: null is the absent entity handle; the timestamp is writable.
+        unsafe {
+            assert_eq!(last_hurt_mob(ptr::null(), &raw mut timestamp), -1);
+            assert_eq!(last_hurt_by_mob(ptr::null(), &raw mut timestamp), -1);
+        };
+        assert_eq!(timestamp, 123);
+    }
 }
