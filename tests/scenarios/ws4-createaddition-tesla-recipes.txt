@@ -1,0 +1,71 @@
+# Exact recipe rates, per-item conversion, starvation, restart and belt delivery.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2162.5 101 2152.5
+await-cmd 30 ^Test passed && execute if loaded 2156 99 2148 if loaded 2168 104 2159
+cmd fill 2156 99 2148 2168 99 2159 minecraft:stone
+cmd fill 2156 100 2148 2168 104 2159 minecraft:air
+cmd setblock 2161 100 2152 create:depot
+cmd setblock 2161 102 2152 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2161 102 2152 {energy:8001}
+cmd summon minecraft:item 2161.5 101.5 2152.5 {Item:{id:"minecraft:gold_nugget",count:2},PickupDelay:32767s}
+await-cmd 15 block data: "createaddition:electrum_nugget"$ && data get block 2161 100 2152 HeldItem.Item.id
+await-cmd 5 block data: "createaddition:electrum_nugget"$ && data get block 2161 100 2152 OutputBuffer.Items[0].id
+await-cmd 5 block data: 1$ && data get block 2161 102 2152 energy
+# With insufficient power the copper remains held. Progress is transient like Java.
+cmd setblock 2163 100 2152 create:depot
+cmd setblock 2163 102 2152 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2163 102 2152 {energy:1000}
+cmd summon minecraft:item 2163.5 101.5 2152.5 {Item:{id:"minecraft:exposed_copper",count:1},PickupDelay:32767s}
+await-cmd 10 block data: 1000$ && data get block 2163 102 2152 ChargingProgress.Paid
+await-cmd 5 block data: 0$ && data get block 2163 102 2152 energy
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 2162.5 101 2152.5
+await-cmd 10 block data: 0$ && data get block 2163 102 2152 ChargingProgress.Paid
+cmd data merge block 2163 102 2152 {energy:4001}
+await-cmd 15 block data: "minecraft:copper_block"$ && data get block 2163 100 2152 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2163 102 2152 energy
+# Belt conversion releases the first result and holds the remainder.
+cmd setblock 2164 100 2150 create:creative_motor[facing=east]
+cmd setblock 2165 100 2150 create:shaft[axis=x,waterlogged=false]
+cmd setblock 2165 100 2154 create:shaft[axis=x,waterlogged=false]
+cmd setblock 2165 100 2155 create:depot
+cmd setblock 2165 102 2153 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2165 102 2153 {energy:8000}
+cmd tp tester 2166.5 100 2152.5
+cmd item replace entity tester hotbar.1 with create:belt_connector
+bot hotbar 1
+wait 0.5
+bot use 2165 100 2150
+cmd tick sprint 10t
+await 8 \[bot\].*commands.tick.sprint.report
+bot use 2165 100 2154
+await-cmd 12 ^Test passed && execute if block 2165 100 2152 create:belt
+cmd kinetics 2164 100 2150 128
+cmd summon minecraft:item 2165.5 101.1 2152.5 {Item:{id:"minecraft:gold_nugget",count:2},PickupDelay:32767s}
+await-cmd 15 block data: "createaddition:electrum_nugget"$ && data get block 2165 100 2155 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2165 100 2155 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2165 102 2153 energy
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.1 with minecraft:air
+cmd tp tester 2166.5 100 2154.5
+wait 0.5
+bot use 2165 100 2155
+await-cmd 8 Found 1 matching item && clear tester createaddition:electrum_nugget 0
+await-cmd 10 block data: "createaddition:electrum_nugget"$ && data get block 2165 100 2155 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2165 100 2155 HeldItem.Item.count
+cmd item replace entity tester hotbar.1 with minecraft:air
+wait 0.5
+bot use 2165 100 2155
+await-cmd 8 Found 1 matching item && clear tester createaddition:electrum_nugget 0
+await-cmd 5 Found no elements matching && data get block 2165 100 2155 HeldItem.Item
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop
