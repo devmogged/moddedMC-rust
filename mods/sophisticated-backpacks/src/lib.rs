@@ -930,12 +930,15 @@ mod tests {
         assert_eq!(custom_data(&finished.result), custom_data(&source));
         assert!(finished.remainders.is_empty());
         let mut bag = Bag::new(0);
-        bag.items[26] = marker("minecraft:diamond");
-        bag.upgrades[0] = marker(INCEPTION);
+        let diamond = marker("minecraft:diamond");
+        let inception = marker(INCEPTION);
+        bag.items[26] = diamond.clone();
+        bag.upgrades[0] = inception.clone();
         assert!(bag.grow(2));
         assert_eq!((bag.items.len(), bag.upgrades.len()), (54, 2));
-        assert_eq!(bag.items[26], marker("minecraft:diamond"));
-        assert_eq!(bag.upgrades[0], marker(INCEPTION));
+        // Compare the original bytes: independently serialized NBT compounds may order keys differently.
+        assert_eq!(bag.items[26], diamond);
+        assert_eq!(bag.upgrades[0], inception);
         assert!(!bag.grow(0));
         assert_eq!(bag.items.len(), 54);
     }
