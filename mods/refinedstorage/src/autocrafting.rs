@@ -11,7 +11,11 @@ use crate::{
     },
 };
 use fastnbt::{ByteArray, Value};
-use moddedmc_api::{Pos, content::World, crafting::RecipeMatch};
+use moddedmc_api::{
+    Pos,
+    content::{EntitySnapshot, World},
+    crafting::RecipeMatch,
+};
 use std::{
     collections::HashMap,
     sync::{
@@ -960,13 +964,22 @@ pub fn update<T>(
     site: Pos,
     mutate: impl FnOnce(&mut Autocrafter) -> Option<T>,
 ) -> Option<T> {
+    let (snapshot, bytes, out) = prepare_update(world, site, mutate)?;
+    world.compare_entity(site, &snapshot, &bytes).then_some(out)
+}
+
+pub fn prepare_update<T>(
+    world: World<'_>,
+    site: Pos,
+    mutate: impl FnOnce(&mut Autocrafter) -> Option<T>,
+) -> Option<(EntitySnapshot, Vec<u8>, T)> {
     let snapshot = world.entity_snapshot(site)?;
     let mut root: Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
     let mut autocrafter = Autocrafter::decode(&root)?;
     let out = mutate(&mut autocrafter)?;
     autocrafter.encode(&mut root)?;
     let bytes = fastnbt::to_bytes(&root).ok()?;
-    world.compare_entity(site, &snapshot, &bytes).then_some(out)
+    Some((snapshot, bytes, out))
 }
 
 #[cfg(test)]
