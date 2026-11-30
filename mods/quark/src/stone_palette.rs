@@ -293,6 +293,56 @@ const fn raw_metal(
     }
 }
 
+const fn soul_sandstone(path: &'static str, display_name: &'static str, bricks: bool) -> BlockSpec {
+    BlockSpec {
+        path,
+        display_name,
+        physical: "minecraft:sandstone",
+        material_template: "minecraft:sandstone",
+        sound_from: "minecraft:stone",
+        // MoreBrickTypesModule copies vanilla sandstone, unlike SoulSandstoneModule.
+        map_color: if bricks { "sand" } else { "color_brown" },
+        hardness: 0.8,
+        blast_resistance: 0.8,
+        tool_required: true,
+        pillar: false,
+    }
+}
+
+// Solid, slab, stair, wall flags follow SoulSandstoneModule/MoreBrickTypesModule.
+const SOUL_SANDSTONE: [(BlockSpec, bool, bool, bool); 5] = [
+    (
+        soul_sandstone("soul_sandstone", "Soul Sandstone", false),
+        true,
+        true,
+        true,
+    ),
+    (
+        soul_sandstone("chiseled_soul_sandstone", "Chiseled Soul Sandstone", false),
+        false,
+        false,
+        false,
+    ),
+    (
+        soul_sandstone("cut_soul_sandstone", "Cut Soul Sandstone", false),
+        true,
+        false,
+        false,
+    ),
+    (
+        soul_sandstone("smooth_soul_sandstone", "Smooth Soul Sandstone", false),
+        true,
+        true,
+        false,
+    ),
+    (
+        soul_sandstone("soul_sandstone_bricks", "Soul Sandstone Bricks", true),
+        true,
+        true,
+        true,
+    ),
+];
+
 pub(crate) fn register(
     content: Content,
     physics: BlockPhysics,
@@ -347,6 +397,24 @@ pub(crate) fn register(
         register_slab(content, physics, registry, &shape)?;
         register_stairs(content, physics, registry, &shape)?;
         register_wall(content, physics, registry, &shape)?;
+    }
+    for (spec, slab, stairs, wall) in &SOUL_SANDSTONE {
+        let double_model = format!("quark:block/{}", spec.path);
+        let shape = ShapeBase {
+            material: spec,
+            name: spec.display_name.trim_end_matches('s'),
+            double_model: &double_model,
+        };
+        register_solid(content, physics, registry, spec)?;
+        if *slab {
+            register_slab(content, physics, registry, &shape)?;
+        }
+        if *stairs {
+            register_stairs(content, physics, registry, &shape)?;
+        }
+        if *wall {
+            register_wall(content, physics, registry, &shape)?;
+        }
     }
     Ok(())
 }

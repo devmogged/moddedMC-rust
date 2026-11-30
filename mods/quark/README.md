@@ -166,6 +166,30 @@ MMC `A5733E289D1F7C0FDA72D1D8015AD85934F298BE46692675548C2461D950785A`, scenario
 `831066A58409524389BF7FCE542CBA13EF97EB0014359B6533C3CD6A07C1C5EF`, log
 `770FE68A16503756F32C3B778D00122B5D9284E4D4A8D5916EFCE2C95CAE0729`.
 
+## Soul sandstone
+
+SoulSandstoneModule and the dependent MoreBrickTypesModule family add 14 block
+items (917 states), 28 release recipes and 14 loot tables. Raw, chiseled, cut
+and smooth soul sandstone inherit the source's stone instrument, brown map
+color and 0.8 hardness/resistance; the brick family instead inherits vanilla
+sandstone's sand map color as specified by MoreBrickTypesModule. Raw and brick
+families have slabs, stairs and walls; cut has slabs; smooth has slabs and stairs.
+The cumulative package has 137 block items and 374 recipe files.
+
+Fresh/restart scenario `quark-soul-sandstone.txt` passed on base
+`3259c06219c9ad17c16165b7dc67966996635066`, engine tree
+`c5a70018b91726e8028cee7584e8f6a30aadddc9`: actual soul sand crafting, cut,
+chiseled and brick crafting, cut slab merging/drops, wet upside-down smooth
+stairs, mixed brick walls and display, shape persistence and partial smelting
+across restart. Stonecutting recipe unlocks passed; actual client stonecutter
+UI, visuals, sound, mining speed, map color and XP remain manual checks.
+Vertical slab behavior remains dependent on #293.
+
+SHA-256: DLL `B09FA4D7CA3FC28DEE17FB2089F0A50C804B2A104AD66D7D812F0F7E4771FC91`,
+MMC `942B4503D467B9DCD6E147CDD7C4F3B32F6D80A7A91601500B13A6BF6264503A`, scenario
+`D2D71BBED386C13A7C7DF2B632E7FB761717BCCD87128496F94DC1FEF4C0023E`, log
+`BA66A619448AA3092571AA8FBA31486E8DDDC915A17C4C7F24E61AA49CF97A1F`.
+
 ## Assets and license
 
 Use the original release jar via `MODDEDMC_ASSET_JARS` (or the host's local asset lookup). Do not
