@@ -828,6 +828,37 @@ pub(crate) fn steer_flight(
     clear
 }
 
+/// Braking melee approach: keep the requested horizontal offset from the target.
+pub(crate) fn melee(view: EntityView, at: Point) -> Point {
+    add(
+        at,
+        scale(
+            horizontal(offset(view.position, at), forward(view.body_yaw)),
+            3.5,
+        ),
+    )
+}
+/// Java generic ground/air preference scores for a visible dry target.
+/// The current route gets a 10-point bonus, and failed ground routes favor flight.
+pub(crate) fn prefers_air(
+    aerial: bool,
+    target_air: bool,
+    distance: f64,
+    ground_failed: bool,
+) -> bool {
+    let ground = if target_air || ground_failed {
+        0
+    } else {
+        55 + if !aerial { 15 } else { 0 } + if distance <= 16.0 { 10 } else { 0 }
+    };
+    let air = 50
+        + if target_air { 30 } else { 0 }
+        + if ground_failed { 35 } else { 0 }
+        + if aerial { 10 } else { 0 }
+        + if distance >= 16.0 { 10 } else { 0 };
+    air > ground
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -889,34 +920,4 @@ mod tests {
         assert!((fast[0] - 2_f64.to_radians().sin()).abs() < 1e-6);
         assert!(fast[2] > slow[2]);
     }
-}
-/// Braking melee approach: keep the requested horizontal offset from the target.
-pub(crate) fn melee(view: EntityView, at: Point) -> Point {
-    add(
-        at,
-        scale(
-            horizontal(offset(view.position, at), forward(view.body_yaw)),
-            3.5,
-        ),
-    )
-}
-/// Java generic ground/air preference scores for a visible dry target.
-/// The current route gets a 10-point bonus, and failed ground routes favor flight.
-pub(crate) fn prefers_air(
-    aerial: bool,
-    target_air: bool,
-    distance: f64,
-    ground_failed: bool,
-) -> bool {
-    let ground = if target_air || ground_failed {
-        0
-    } else {
-        55 + if !aerial { 15 } else { 0 } + if distance <= 16.0 { 10 } else { 0 }
-    };
-    let air = 50
-        + if target_air { 30 } else { 0 }
-        + if ground_failed { 35 } else { 0 }
-        + if aerial { 10 } else { 0 }
-        + if distance >= 16.0 { 10 } else { 0 };
-    air > ground
 }

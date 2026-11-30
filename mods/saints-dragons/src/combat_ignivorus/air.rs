@@ -61,10 +61,9 @@ pub(super) fn reset(mob: Entity<'_>) {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .as_mut()
+        && all.remove(&mob.id()).is_some_and(|f| f.flying)
     {
-        if all.remove(&mob.id()).is_some_and(|f| f.flying) {
-            shared::stop(mob);
-        }
+        shared::stop(mob);
     }
 }
 

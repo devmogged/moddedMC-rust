@@ -198,12 +198,16 @@ fn idle_look(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(view), Some(eye_height)) = (mob.view(), mob.eye_height()) else {
         return false;
     };
-    let dragon = kind.and_then(|k| k.strip_prefix("saintsdragons:"))
+    let dragon = kind
+        .and_then(|k| k.strip_prefix("saintsdragons:"))
         .is_some_and(|name| wander_profile(name).is_some() || name == "nulljaw");
     if ai.target(mob).is_some()
-        || (dragon && (crate::taming::order_name(mob) == "stay"
-            || crate::MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty())
-            || crate::senses::has_attention(mob.id())))
+        || (dragon
+            && (crate::taming::order_name(mob) == "stay"
+                || crate::MOBS
+                    .get()
+                    .is_some_and(|m| !m.passengers(mob).is_empty())
+                || crate::senses::has_attention(mob.id())))
     {
         return false;
     }
@@ -228,13 +232,18 @@ fn idle_look(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             .filter_map(|id| {
                 entities.with_entity(world, id, |e| {
                     let v = e.view()?;
-                    (v.kind & ENTITY_PLAYER != 0 && near(v.position)
+                    (v.kind & ENTITY_PLAYER != 0
+                        && near(v.position)
                         && (!dragon || crate::senses::visible(world, mob, e)))
-                        .then_some((id, v.position))
+                    .then_some((id, v.position))
                 })?
             })
             .min_by(|(_, a), (_, b)| {
-                let d = |p: &[f64; 3]| (0..3).map(|i| (p[i] - view.position[i]).powi(2)).sum::<f64>();
+                let d = |p: &[f64; 3]| {
+                    (0..3)
+                        .map(|i| (p[i] - view.position[i]).powi(2))
+                        .sum::<f64>()
+                };
                 d(a).total_cmp(&d(b))
             })
             .map(|(id, _)| id);
@@ -244,8 +253,11 @@ fn idle_look(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let player = look.player.and_then(|id| {
         entities.with_entity(world, id, |e| {
             let v = e.view()?;
-            (near(v.position) && (!dragon || crate::senses::visible(world, mob, e)))
-                .then_some([v.position[0], v.position[1] + e.eye_height().unwrap_or(1.62), v.position[2]])
+            (near(v.position) && (!dragon || crate::senses::visible(world, mob, e))).then_some([
+                v.position[0],
+                v.position[1] + e.eye_height().unwrap_or(1.62),
+                v.position[2],
+            ])
         })?
     });
     let at = player.unwrap_or_else(|| {
@@ -278,21 +290,25 @@ fn wander_profile(name: &str) -> Option<(f64, u64, usize)> {
 fn ground_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(ai) = MOB_AI.get() else { return false };
     let kind = crate::MOBS.get().and_then(|m| m.kind(mob));
-    let name = kind.and_then(|k| k.strip_prefix("saintsdragons:")).unwrap_or("");
+    let name = kind
+        .and_then(|k| k.strip_prefix("saintsdragons:"))
+        .unwrap_or("");
     let profile = wander_profile(name);
     let (speed, interval, attempts) = profile.unwrap_or((WANDER_SPEED, WANDER_INTERVAL, 1));
-    if profile.is_some() && matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
-        if ai.target(mob).is_some()
+    if profile.is_some()
+        && matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
+        && (ai.target(mob).is_some()
             || crate::taming::order_name(mob) != "wander"
             || mob.vehicle().is_some()
-            || crate::MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty())
+            || crate::MOBS
+                .get()
+                .is_some_and(|m| !m.passengers(mob).is_empty())
             || crate::breed::in_love(mob)
             || crate::flight::active(mob.id())
             || mob.water_contact().is_some_and(|(water, _, _)| water)
-            || crate::roost::suspends_wandering(world, mob)
-        {
-            return false;
-        }
+            || crate::roost::suspends_wandering(world, mob))
+    {
+        return false;
     }
     let mut targets = WANDER_TARGETS
         .lock()
@@ -322,12 +338,20 @@ fn ground_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     target[1] += 1.0;
                 }
                 let pos = crate::flight::cell(target);
-                let below = moddedmc_api::Pos { y: pos.y - 1, ..pos };
+                let below = moddedmc_api::Pos {
+                    y: pos.y - 1,
+                    ..pos
+                };
                 if world.face_sturdy(below, 1)
                     && world.fluid_id(pos).as_deref() == Some("minecraft:empty")
                     && crate::roost::allows_wander_target(world, mob, target)
-                    && crate::flight_route::box_clear(world, mob, body, view.position,
-                        crate::flight::offset(target, view.position))
+                    && crate::flight_route::box_clear(
+                        world,
+                        mob,
+                        body,
+                        view.position,
+                        crate::flight::offset(target, view.position),
+                    )
                 {
                     targets.insert(mob.id(), target);
                     return true;
@@ -335,8 +359,9 @@ fn ground_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             }
             false
         }
-        goal_phase::CONTINUE => ai.navigating(mob)
-            && mob.navigation_state().is_none_or(|state| !state.stuck),
+        goal_phase::CONTINUE => {
+            ai.navigating(mob) && mob.navigation_state().is_none_or(|state| !state.stuck)
+        }
         goal_phase::START => {
             if let Some(target) = targets.get(&mob.id()) {
                 ai.walk_to(mob, *target, speed);

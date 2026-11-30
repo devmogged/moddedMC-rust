@@ -170,7 +170,9 @@ fn tamed(mob: Entity<'_>) -> Option<Tamed> {
 }
 
 pub(crate) fn visual_equipment(mob: Entity<'_>) -> u8 {
-    tamed(mob).map_or(0, |state| u8::from(state.saddle) | (u8::from(state.chest) << 1))
+    tamed(mob).map_or(0, |state| {
+        u8::from(state.saddle) | (u8::from(state.chest) << 1)
+    })
 }
 
 pub fn rescue_eligible(mob: Entity<'_>) -> bool {

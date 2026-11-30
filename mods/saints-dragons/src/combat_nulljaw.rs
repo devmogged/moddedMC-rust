@@ -83,10 +83,17 @@ static STATE: Mutex<Option<State>> = Mutex::new(None);
 
 pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
     let state = STATE.lock().unwrap_or_else(PoisonError::into_inner);
-    let Some(state) = state.as_ref() else { return serde_json::Value::Null };
-    let Some(brain) = state.brains.get(&mob.id()) else { return serde_json::Value::Null };
+    let Some(state) = state.as_ref() else {
+        return serde_json::Value::Null;
+    };
+    let Some(brain) = state.brains.get(&mob.id()) else {
+        return serde_json::Value::Null;
+    };
     let now = moddedmc_api::tick_count();
-    let run = brain.group.and_then(|key| state.groups.get(&key)).and_then(|group| group.runs.get(&mob.id()));
+    let run = brain
+        .group
+        .and_then(|key| state.groups.get(&key))
+        .and_then(|group| group.runs.get(&mob.id()));
     serde_json::json!({
         "ability":brain.bite.map(|_|"bite"),"age":brain.bite.map(|(start,_)| now.saturating_sub(start)),
         "cooldowns":{"bite":brain.ready.saturating_sub(now),"teleport":brain.teleport_ready.saturating_sub(now)},
@@ -337,13 +344,21 @@ fn forward_teleport(world: World<'_>, mob: Entity<'_>, player: Entity<'_>) {
             let random = || crate::ai::random(1 << 24) as f64 / (1 << 24) as f64;
             let at = flight::add(
                 flight::add(view.position, scale(delta, progress)),
-                [(random() - 0.5) * width * 2.0, random() * height, (random() - 0.5) * width * 2.0],
+                [
+                    (random() - 0.5) * width * 2.0,
+                    random() * height,
+                    (random() - 0.5) * width * 2.0,
+                ],
             );
             effects.particles(
                 world,
                 "minecraft:portal",
                 at,
-                [(random() - 0.5) * 0.2, (random() - 0.5) * 0.2, (random() - 0.5) * 0.2],
+                [
+                    (random() - 0.5) * 0.2,
+                    (random() - 0.5) * 0.2,
+                    (random() - 0.5) * 0.2,
+                ],
                 1.0,
                 0,
             );
@@ -519,9 +534,12 @@ pub fn damage_accepted(world: World<'_>, mob: Entity<'_>) {
     let Some((attacker, _)) = ai.damage_source() else {
         return;
     };
-    if attacker < 0 || entities.with_entity(world, attacker, |e| {
-        e.view().is_some_and(|v| v.kind & moddedmc_api::entities::ENTITY_LIVING != 0)
-    }) != Some(true) {
+    if attacker < 0
+        || entities.with_entity(world, attacker, |e| {
+            e.view()
+                .is_some_and(|v| v.kind & moddedmc_api::entities::ENTITY_LIVING != 0)
+        }) != Some(true)
+    {
         return;
     }
     if let Some((_, timestamp)) = ai.last_hurt_by(mob) {

@@ -322,8 +322,16 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
             || cfg!(feature = "original-assets")
         {
             ai.on_hurt(registry, &kind, crate::combat::hurt)?;
-            crate::ENTITIES.get().ok_or(missing)?.on_damage_accepted(registry, &kind, crate::combat::damage_accepted)?;
-            crate::ENTITIES.get().ok_or(missing)?.on_damage_observed(registry, &kind, crate::combat::damage_observed)?;
+            crate::ENTITIES.get().ok_or(missing)?.on_damage_accepted(
+                registry,
+                &kind,
+                crate::combat::damage_accepted,
+            )?;
+            crate::ENTITIES.get().ok_or(missing)?.on_damage_observed(
+                registry,
+                &kind,
+                crate::combat::damage_observed,
+            )?;
         }
         if matches!(
             species.name,
@@ -333,7 +341,11 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         }
         if species.name == crate::ivy::SPECIES {
             ai.on_heal(registry, &kind, crate::ivy::heal)?;
-            crate::ENTITIES.get().ok_or(missing)?.on_damage_rejected(registry, &kind, crate::ivy::damage_rejected)?;
+            crate::ENTITIES.get().ok_or(missing)?.on_damage_rejected(
+                registry,
+                &kind,
+                crate::ivy::damage_rejected,
+            )?;
             ai.on_armor_wear(registry, &kind, crate::ivy::wear_armor)?;
         }
         if stun {
@@ -888,11 +900,11 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(species) = SPECIES.iter().find(|species| species.name == name) else {
         return false;
     };
-    if matches!(name, "volitans" | "varasuchus")
-        && crate::combat::air::water(world, view.position)
+    if matches!(name, "volitans" | "varasuchus") && crate::combat::air::water(world, view.position)
     {
         mob.set_air_supply(300);
-    } else if name == "raevyx" && !crate::combat::air::water(world, view.position)
+    } else if name == "raevyx"
+        && !crate::combat::air::water(world, view.position)
         && let Some(air) = mob.air_supply().filter(|&air| air < 3600)
     {
         mob.set_air_supply(air.saturating_add(50).min(3600));

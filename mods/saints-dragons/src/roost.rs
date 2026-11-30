@@ -609,9 +609,13 @@ pub(crate) fn allows_wander_target(world: World<'_>, mob: Entity<'_>, target: [f
     if world.dimension_id() != Some("minecraft:overworld") || taming::is_tamed(mob) {
         return true;
     }
-    let Some((roost, profile)) = mob.data(DATA)
+    let Some((roost, profile)) = mob
+        .data(DATA)
         .and_then(|nbt| fastnbt::from_bytes::<Roost>(&nbt).ok())
-        .zip(Profile::for_mob(mob)) else { return true };
+        .zip(Profile::for_mob(mob))
+    else {
+        return true;
+    };
     let radius = if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:ignivorus") {
         56.0
     } else {
@@ -941,13 +945,14 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             }
             let remaining =
                 flight::length_squared(flight::offset(view.position, destination)).sqrt();
-            if let Some((started, initial)) = state.ground_attempt {
-                if !ai.navigating(mob) && now.saturating_sub(started) >= 5 {
-                    state.ground_attempt = None;
-                    if initial - remaining < 2.0 {
-                        state.water_entry = Some(crate::combat_volitans::water::Entry::roost());
-                        return false;
-                    }
+            if let Some((started, initial)) = state.ground_attempt
+                && !ai.navigating(mob)
+                && now.saturating_sub(started) >= 5
+            {
+                state.ground_attempt = None;
+                if initial - remaining < 2.0 {
+                    state.water_entry = Some(crate::combat_volitans::water::Entry::roost());
+                    return false;
                 }
             }
             if state.ground_attempt.is_none() && now >= state.next_path {

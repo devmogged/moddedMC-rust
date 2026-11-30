@@ -4,13 +4,13 @@ use std::{
     sync::{LazyLock, Mutex, PoisonError},
 };
 
+use crate::{MOB_AI, MOBS, eggs, flight, ivy, roost};
 use moddedmc_api::{
     Pos,
     content::World,
     entities::{ENTITY_ALIVE, Entity, EntityChange, SET_MOTION},
     tick_count,
 };
-use crate::{MOB_AI, MOBS, eggs, flight, ivy, roost};
 
 const RANGE: i32 = 16;
 const INTERVAL: u64 = 10;

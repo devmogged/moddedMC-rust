@@ -22,7 +22,15 @@ pub const SPINE: &str = "saintsdragons:volitans_spine_display";
 pub const VENOM_ARROW: &str = "saintsdragons:arrow_of_venom_display";
 
 pub fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    for id in [MAGMA, AMETHYST, ARC, FIREBALL, POISON_ORB, SPINE, VENOM_ARROW] {
+    for id in [
+        MAGMA,
+        AMETHYST,
+        ARC,
+        FIREBALL,
+        POISON_ORB,
+        SPINE,
+        VENOM_ARROW,
+    ] {
         items.add_item(
             registry,
             &Item {
@@ -193,7 +201,12 @@ pub fn sonic_ring(world: World<'_>, origin: [f64; 3], yaw: f64, pitch: f64, scal
         HashMap::from([(
             "moddedmc:oriented_ring".to_owned(),
             Value::Compound(HashMap::from([
-                ("texture".to_owned(), Value::String("saintsdragons:textures/particle/shared/rings/sonic_ring.png".to_owned())),
+                (
+                    "texture".to_owned(),
+                    Value::String(
+                        "saintsdragons:textures/particle/shared/rings/sonic_ring.png".to_owned(),
+                    ),
+                ),
                 ("yaw".to_owned(), Value::Float(yaw as f32)),
                 ("pitch".to_owned(), Value::Float(pitch as f32)),
                 ("scale".to_owned(), Value::Float(scale as f32)),
@@ -224,7 +237,13 @@ struct Ribbon {
     scroll: [f32; 3],
 }
 
-fn ribbon_stack(delta: [f64; 3], lifetime: i32, flat: bool, source: i32, styles: &[Ribbon]) -> Vec<u8> {
+fn ribbon_stack(
+    delta: [f64; 3],
+    lifetime: i32,
+    flat: bool,
+    source: i32,
+    styles: &[Ribbon],
+) -> Vec<u8> {
     let layers = styles
         .iter()
         .map(|style| {

@@ -433,7 +433,13 @@ fn escape_roam_target(world: World<'_>, mob: Entity<'_>, position: Point) -> Opt
         for dy in (-8..=32).rev() {
             let target = [x, position[1].floor() + f64::from(dy) + 0.5, z];
             if wet(world, target)
-                && crate::flight_route::box_clear(world, mob, body, position, offset(target, position))
+                && crate::flight_route::box_clear(
+                    world,
+                    mob,
+                    body,
+                    position,
+                    offset(target, position),
+                )
             {
                 return Some(target);
             }
@@ -452,7 +458,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     else {
         return false;
     };
-    let water = mob.water_contact().map_or_else(|| wet(world, v.position), |(water, _, _)| water);
+    let water = mob
+        .water_contact()
+        .map_or_else(|| wet(world, v.position), |(water, _, _)| water);
     let eligible = mobs.passengers(mob).is_empty()
         && crate::taming::order_name(mob) != "stay"
         && !crate::flight::active(mob.id());
@@ -521,8 +529,10 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     }
                 } else {
                     let now = tick_count();
-                    if c.started == 0 || now.saturating_sub(c.started) > 60
-                        || c.roam.is_some_and(|p| length_squared(offset(p, v.position)) < 16.0)
+                    if c.started == 0
+                        || now.saturating_sub(c.started) > 60
+                        || c.roam
+                            .is_some_and(|p| length_squared(offset(p, v.position)) < 16.0)
                     {
                         c.started = now;
                         c.roam = escape_roam_target(world, mob, v.position);

@@ -352,7 +352,10 @@ pub fn click(player: &Player<'_>, action: &str) {
 mod tests {
     #[test]
     fn every_spawn_egg_has_a_tinted_model() {
-        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/resources/assets/saintsdragons");
+        let root = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/resources/assets/saintsdragons"
+        );
         for (name, _) in crate::roster::egg_names() {
             for path in [
                 format!("{root}/models/item/spawn_egg/{name}.json"),
