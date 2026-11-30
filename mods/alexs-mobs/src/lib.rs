@@ -1,4 +1,5 @@
-//! First vertical slice of Alex's Mobs 1.22.9: the savanna gazelle.
+//! Alex's Mobs 1.22.9: savanna and desert species.
+mod desert;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
     commands::{self, Argument, Node},
@@ -106,6 +107,9 @@ fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if matches!(key, desert::COMBAT | desert::FEATHERS) {
+        return desert::goal(phase, key, world, mob);
+    }
     let (Ok(ai), Ok(entities), Ok(health)) = (
         mob_ai::require(),
         entities::require(),
@@ -178,7 +182,10 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
-fn spawn_rule(_: World<'_>, _: &SpawnCheck<'_>) -> bool {
+fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
+    if matches!(check.kind, desert::ROADRUNNER | desert::RATTLESNAKE) {
+        return desert::spawn_rule(world, check);
+    }
     // Animal.checkAnimalSpawnRules is supplied by the sheep carrier. Gazelle's
     // default config roll is zero, so it adds no random rejection.
     true
@@ -202,6 +209,7 @@ impl Mod for AlexsMobs {
         entities.require_extension(EntitiesExtension::Carriers)?;
         entities.require_extension(EntitiesExtension::DamageAccepted)?;
         commands::require()?;
+        desert::require()?;
         Ok(())
     }
 
@@ -260,6 +268,7 @@ impl Mod for AlexsMobs {
         }
         let ai = mob_ai::require().map_err(missing)?;
         ai.on_goal(goal)?;
+        desert::register(reg)?;
         ai.add_goal(
             reg,
             &Goal {
@@ -281,22 +290,29 @@ impl Mod for AlexsMobs {
         entities::require()
             .map_err(missing)?
             .on_damage_accepted(reg, GAZELLE, hurt)?;
-        let mut nodes = vec![Node {
-            parent: None,
-            name: "gazelle",
-            argument: Argument::Literal,
-            tag: None,
-        }];
-        for (i, name) in ["x", "y", "z"].into_iter().enumerate() {
+        let mut nodes = Vec::new();
+        for (index, species) in ["gazelle", "roadrunner", "rattlesnake"]
+            .into_iter()
+            .enumerate()
+        {
+            let base = nodes.len() as u32;
             nodes.push(Node {
-                parent: Some(i as u32),
-                name,
-                argument: Argument::Integer {
-                    min: -30_000_000,
-                    max: 30_000_000,
-                },
-                tag: (i == 2).then_some(1),
+                parent: None,
+                name: species,
+                argument: Argument::Literal,
+                tag: None,
             });
+            for (i, name) in ["x", "y", "z"].into_iter().enumerate() {
+                nodes.push(Node {
+                    parent: Some(base + i as u32),
+                    name,
+                    argument: Argument::Integer {
+                        min: -30_000_000,
+                        max: 30_000_000,
+                    },
+                    tag: (i == 2).then_some(index as u64 + 1),
+                });
+            }
         }
         commands::require().map_err(missing)?.add(
             reg,
@@ -309,9 +325,12 @@ impl Mod for AlexsMobs {
     }
 
     fn command(&self, tag: u64, cmd: Command<'_>) -> i32 {
-        if tag != 1 {
-            return 0;
-        }
+        let (kind, name) = match tag {
+            1 => (GAZELLE, "Gazelle"),
+            2 => (desert::ROADRUNNER, "Roadrunner"),
+            3 => (desert::RATTLESNAKE, "Rattlesnake"),
+            _ => return 0,
+        };
         let (Ok(commands), Ok(content), Ok(mobs)) =
             (commands::require(), content::require(), mobs::require())
         else {
@@ -325,8 +344,8 @@ impl Mod for AlexsMobs {
         ) else {
             return 0;
         };
-        if let Some(id) = mobs.spawn(world, GAZELLE, [x as f64 + 0.5, y as f64, z as f64 + 0.5]) {
-            cmd.reply(&format!("Gazelle spawned: {id}"));
+        if let Some(id) = mobs.spawn(world, kind, [x as f64 + 0.5, y as f64, z as f64 + 0.5]) {
+            cmd.reply(&format!("{name} spawned: {id}"));
             1
         } else {
             0

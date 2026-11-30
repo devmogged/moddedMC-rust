@@ -15,6 +15,7 @@ dependencies = [
 name = "alexs-mobs"
 version = "0.1.0"
 dependencies = [
+ "fastnbt",
  "moddedmc-api",
 ]
 
