@@ -271,6 +271,7 @@ impl Mod for Create {
         let _ = ITEMS.set(items::require()?);
         experience_materials::require()?;
         linked_controller::require()?;
+        toolbox::require()?;
         logistics_package::require()?;
         logistics_config::require()?;
         logistics_network::require()?;
@@ -624,6 +625,7 @@ impl Mod for Create {
     fn menu_click(&self, player: moddedmc_api::Player<'_>, action: &str) {
         door_control::click(&player, action);
         linked_controller::click(&player, action);
+        toolbox::click(&player, action);
         display_link::click(&player, action);
         logistics_config::click(&player, action);
         logistics_stock::click(&player, action);
@@ -2158,6 +2160,7 @@ impl Level for WorldLevel<'_> {
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     let Some(states) = states() else { return };
+    toolbox::tick(world);
     logistics_stock::tick(world, time, events);
     logistics_factory::tick(world, events);
     logistics_packager::tick(world, time, events);
