@@ -40,6 +40,7 @@ struct FlightState {
     retry: u64,
     last_landing: u64,
     pending: Option<raevyx::Cruise>,
+    cindervane_weather: Option<(bool, bool)>,
 }
 
 static FLIGHTS: Mutex<Option<HashMap<i32, FlightState>>> = Mutex::new(None);
@@ -140,6 +141,17 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(ai), Some(mobs), Some(view)) = (MOB_AI.get(), MOBS.get(), mob.view()) else {
         return false;
     };
+    // AutonomousFlightBehaviour.canUse/ContinueAutonomousFlight. Check before
+    // acquiring the flight state lock: sleep goals also consult flight state.
+    if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
+        && !released_active(mob.id())
+        && mobs.kind(mob) == Some("saintsdragons:cindervane")
+        && (crate::breed::in_love(mob)
+            || taming::order_name(mob) == "stay"
+            || crate::roost::sleep_clip(mob.id()).is_some())
+    {
+        return false;
+    }
     if phase == goal_phase::CAN_START
         && !released_active(mob.id())
         && matches!(
