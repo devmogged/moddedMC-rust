@@ -33,13 +33,15 @@ coordinator owns packaging and live scenario execution.
   penalties, armor piercing, silver undead damage, flame laceration, halberd
   dismount, lance charge and ranged draw/velocity behavior require additional
   generic combat and held-stack APIs. They are not represented as completed.
-- Imported standard shaped and blasting recipes are available as local
-  datapack resources. Smithing, dye and custom heraldry/decoration serializers
-  are omitted pending support; no custom blocks are added.
+- Imported standard shaped, blasting and smithing transform recipes are available
+  as local datapack resources. Tag ingredients use the object format accepted by
+  Pumpkin's dynamic recipe loader. Dye and custom heraldry/decoration serializers
+  remain omitted pending support; no custom blocks are added.
 - Eight source loot tables are available by their own namespaced IDs. Vanilla
   chest injection needs a weighted pool API supporting mutually exclusive
   entries and variable rolls; the existing independent-chance append interface
   cannot express these pools faithfully.
 
 Live verification is delegated to the coordinator via
-`tests/scenarios/w1-epic-knights.txt`.
+`tests/scenarios/w1-epic-knights.txt` and
+`tests/scenarios/w1-epic-knights-smithing.txt`.

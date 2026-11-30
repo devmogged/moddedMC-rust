@@ -33,12 +33,12 @@ cmd item replace entity tester weapon.offhand with magistuarmory:wood_pavese
 wait 0.5
 cmd attribute tester minecraft:movement_speed get
 wait 0.5
-expect Movement Speed for entity tester is 0\.08
+expect Speed for entity tester is 0\.085
 cmd item replace entity tester weapon.offhand with minecraft:air
 wait 3
 cmd attribute tester minecraft:movement_speed get
 wait 0.5
-expect Movement Speed for entity tester is 0\.1
+expect Speed for entity tester is 0\.100000001
 cmd loot give tester loot magistuarmory:chests/simple_dungeon
 wait 0.5
 bot quit

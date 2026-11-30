@@ -41,6 +41,22 @@ def strings(value):
             yield from strings(child)
 
 
+def normalize_recipe_tags(recipe):
+    # Pumpkin's dynamic recipe loader accepts tag ingredients in object form.
+    def ingredient(value):
+        if isinstance(value, str) and value.startswith("#"):
+            return {"tag": value[1:]}
+        return value
+
+    if "key" in recipe:
+        recipe["key"] = {key: ingredient(value) for key, value in recipe["key"].items()}
+    if "ingredients" in recipe:
+        recipe["ingredients"] = [ingredient(value) for value in recipe["ingredients"]]
+    for key in ("ingredient", "template", "base", "addition"):
+        if key in recipe:
+            recipe[key] = ingredient(recipe[key])
+
+
 def main(jar):
     if hashlib.sha1(jar.read_bytes()).hexdigest() != SHA1:
         raise SystemExit("Expected the exact NeoForge 26.3 Epic Knights 10.18 jar")
@@ -58,7 +74,7 @@ def main(jar):
                     if not any(s.startswith("magistuarmory:") and s not in known for s in strings(value))
                 ]
             elif "/recipe/" in entry:
-                if data.get("type") not in {"minecraft:crafting_shaped", "minecraft:crafting_shapeless", "minecraft:blasting", "minecraft:smelting"}:
+                if data.get("type") not in {"minecraft:crafting_shaped", "minecraft:crafting_shapeless", "minecraft:blasting", "minecraft:smelting", "minecraft:smithing_transform"}:
                     continue
                 if "neoforge:conditions" in data or "fabric:load_conditions" in data:
                     continue
@@ -87,6 +103,8 @@ def main(jar):
             for s in strings(resources[entry])
         ):
             del resources[entry]
+        elif "/recipe/" in entry:
+            normalize_recipe_tags(resources[entry])
     for entry, data in resources.items():
         dest = output / entry
         dest.parent.mkdir(parents=True, exist_ok=True)
