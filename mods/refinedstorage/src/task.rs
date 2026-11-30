@@ -582,6 +582,8 @@ pub struct External<K> {
     pub last_sink_result: Option<SinkResult>,
     pub pending_sinks: Vec<u64>,
     pub sink_index: usize,
+    /// One iteration's inputs, fixed when the task starts, for its status.
+    pub simulated_inputs: List<K>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -615,6 +617,7 @@ impl<K: Clone + PartialEq> TaskPattern<K> {
                 last_sink_result: None,
                 pending_sinks: Vec::new(),
                 sink_index: 0,
+                simulated_inputs: List::default(),
             })
         } else {
             Progress::Internal {
@@ -622,16 +625,82 @@ impl<K: Clone + PartialEq> TaskPattern<K> {
                 remaining: plan.iterations,
             }
         };
-        Self {
+        let mut pattern = Self {
             layout,
             root: plan.root,
             ingredients: plan.ingredients,
             progress,
+        };
+        let simulated = pattern.iteration_inputs(false).unwrap_or_default();
+        if let Progress::External(state) = &mut pattern.progress {
+            state.simulated_inputs = simulated;
+        }
+        pattern
+    }
+
+    /// `appendStatus`.
+    fn append_status(&self, status: &mut StatusBuilder<K>) {
+        match &self.progress {
+            Progress::Internal { remaining, .. } => {
+                for (output, amount) in &self.layout.outputs {
+                    if *remaining > 0 {
+                        status.get(output).crafting += amount.saturating_mul(*remaining);
+                    }
+                }
+            }
+            Progress::External(state) => {
+                for (output, amount) in &self.layout.outputs {
+                    if state.iterations_to_send > 0 {
+                        status.get(output).scheduled +=
+                            amount.saturating_mul(state.iterations_to_send);
+                    }
+                }
+                let sent = state
+                    .original_iterations
+                    .saturating_sub(state.iterations_to_send);
+                let processing = sent.saturating_sub(state.iterations_received);
+                if processing > 0 {
+                    for (input, amount) in state.simulated_inputs.entries() {
+                        status.get(input).processing += amount.saturating_mul(processing);
+                    }
+                }
+                let kind = match state.last_sink_result {
+                    Some(SinkResult::Rejected) => ItemType::Rejected,
+                    Some(SinkResult::Skipped) => ItemType::NoneFound,
+                    Some(SinkResult::Locked) => ItemType::Locked,
+                    Some(SinkResult::Accepted) | None => return,
+                };
+                for (output, _) in &self.layout.outputs {
+                    status.get(output).kind = kind;
+                }
+            }
         }
     }
 
+    /// `getWeight`: an external pattern weighs what it has left to send.
+    fn weight(&self) -> u64 {
+        match &self.progress {
+            Progress::Internal { original, .. } => *original,
+            Progress::External(state) => state.iterations_to_send,
+        }
+    }
+
+    fn percentage_completed(&self) -> f64 {
+        let (done, of) = match &self.progress {
+            Progress::Internal {
+                original,
+                remaining,
+            } => (original.saturating_sub(*remaining), *original),
+            Progress::External(state) => (state.iterations_received, state.original_iterations),
+        };
+        if of == 0 {
+            return 0.0;
+        }
+        done as f64 / of as f64
+    }
+
     /// `AbstractTaskPattern.calculateIterationInputs`.
-    fn iteration_inputs(&mut self, execute: bool) -> Option<List<K>> {
+    pub(crate) fn iteration_inputs(&mut self, execute: bool) -> Option<List<K>> {
         let mut inputs = List::default();
         for (index, possibilities) in &mut self.ingredients {
             let mut needed = self.layout.ingredients.get(*index)?.amount;
@@ -872,9 +941,99 @@ pub struct Task<K> {
     pub internal: List<K>,
     pub state: TaskState,
     pub cancelled: bool,
+    /// The source's `TaskId`.
+    pub id: u64,
+    /// Unix milliseconds, as `startTime`.
+    pub started: u64,
+    /// The summed weight of completed patterns, which the source keeps as
+    /// `completedPatterns` for the percentage.
+    pub completed_weight: u64,
+}
+
+/// `TaskStatus.ItemType`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ItemType {
+    Normal,
+    Rejected,
+    NoneFound,
+    Locked,
+}
+
+/// `TaskStatus.Item`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StatusItem<K> {
+    pub resource: K,
+    pub kind: ItemType,
+    pub stored: u64,
+    pub extracting: u64,
+    pub processing: u64,
+    pub scheduled: u64,
+    pub crafting: u64,
+}
+
+/// `TaskStatus`; items keep the order they were first reported in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TaskStatus<K> {
+    pub state: TaskState,
+    pub percentage_completed: f64,
+    pub items: Vec<StatusItem<K>>,
+}
+
+/// `TaskStatusBuilder`.
+struct StatusBuilder<K>(Vec<StatusItem<K>>);
+
+impl<K: Clone + PartialEq> StatusBuilder<K> {
+    fn get(&mut self, resource: &K) -> &mut StatusItem<K> {
+        let index = match self.0.iter().position(|item| item.resource == *resource) {
+            Some(index) => index,
+            None => {
+                self.0.push(StatusItem {
+                    resource: resource.clone(),
+                    kind: ItemType::Normal,
+                    stored: 0,
+                    extracting: 0,
+                    processing: 0,
+                    scheduled: 0,
+                    crafting: 0,
+                });
+                self.0.len() - 1
+            }
+        };
+        &mut self.0[index]
+    }
 }
 
 impl<K: Clone + PartialEq> Task<K> {
+    /// `TaskImpl.getStatus`.
+    pub fn status(&self) -> TaskStatus<K> {
+        let mut status = StatusBuilder(Vec::new());
+        for (resource, amount) in self.initial_requirements.entries() {
+            if *amount > 0 {
+                status.get(resource).extracting += amount;
+            }
+        }
+        let mut weighted = 0.0;
+        let mut total = 0.0;
+        for pattern in &self.patterns {
+            pattern.append_status(&mut status);
+            let weight = pattern.weight() as f64;
+            weighted += pattern.percentage_completed() * weight;
+            total += weight;
+        }
+        weighted += self.completed_weight as f64;
+        total += self.completed_weight as f64;
+        for (resource, amount) in self.internal.entries() {
+            if *amount > 0 {
+                status.get(resource).stored += amount;
+            }
+        }
+        TaskStatus {
+            state: self.state,
+            percentage_completed: if total == 0.0 { 0.0 } else { weighted / total },
+            items: status.0,
+        }
+    }
+
     pub fn new<R: Repository<K>>(repository: &R, plan: Plan<K>) -> Self {
         Self {
             resource: plan.resource,
@@ -890,6 +1049,9 @@ impl<K: Clone + PartialEq> Task<K> {
             internal: List::default(),
             state: TaskState::Ready,
             cancelled: false,
+            id: 0,
+            started: 0,
+            completed_weight: 0,
         }
     }
 
@@ -959,7 +1121,8 @@ impl<K: Clone + PartialEq> Task<K> {
             }
             changed |= result != Step::Idle;
             if result == Step::Completed {
-                self.patterns.remove(index);
+                let weight = self.patterns.remove(index).weight();
+                self.completed_weight = self.completed_weight.saturating_add(weight);
             } else {
                 index += 1;
             }
@@ -1225,5 +1388,50 @@ mod tests {
         assert_eq!(task.state, TaskState::Completed);
         assert_eq!(network.stored.get(&"plate"), 1);
         assert!(task.internal.is_empty());
+    }
+
+    #[test]
+    fn status_reports_each_stage_and_keeps_completed_pattern_weight() {
+        let patterns = Patterns(vec![
+            layout(&[("ore", 1)], &[("ingot", 1)], true),
+            layout(&[("ingot", 2)], &[("plate", 1)], false),
+        ]);
+        let mut network = Network {
+            stored: List::from_iter([("ore", 2)]),
+        };
+        let plan = calculate_plan(&patterns, &network.stored, &"plate", 1).unwrap();
+        let mut task = Task::new(&patterns, plan);
+        let item = |status: &TaskStatus<&'static str>, resource: &str| {
+            status
+                .items
+                .iter()
+                .find(|item| item.resource == resource)
+                .cloned()
+                .unwrap()
+        };
+        let status = task.status();
+        assert_eq!(item(&status, "ore").extracting, 2);
+        assert_eq!(item(&status, "ingot").scheduled, 2);
+        assert_eq!(item(&status, "plate").crafting, 1);
+        let mut furnace = Furnace::default();
+        let mut one = |_: &Layout<&'static str>| 1;
+        task.step(&mut network, &mut furnace, &mut one);
+        task.step(&mut network, &mut furnace, &mut one);
+        let status = task.status();
+        assert_eq!(item(&status, "ore").stored, 2);
+        assert_eq!(item(&status, "ingot").kind, ItemType::Rejected);
+        furnace.accepts = true;
+        task.step(&mut network, &mut furnace, &mut one);
+        task.step(&mut network, &mut furnace, &mut one);
+        let status = task.status();
+        assert_eq!(item(&status, "ore").processing, 2);
+        assert!(status.items.iter().all(|item| item.resource != "ingot"));
+        // An external pattern weighs what it has left to send, so only the plate counts.
+        assert_eq!(status.percentage_completed, 0.0);
+        assert_eq!(task.before_insert(&"ingot", 2), 2);
+        task.step(&mut network, &mut furnace, &mut one);
+        assert!(task.patterns.is_empty());
+        assert_eq!(task.completed_weight, 1);
+        assert_eq!(task.status().percentage_completed, 1.0);
     }
 }

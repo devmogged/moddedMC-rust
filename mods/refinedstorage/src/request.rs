@@ -161,7 +161,9 @@ pub fn start(
     )
     .ok_or("Missing resources for this craft")?;
     let provider = repository.providers[plan.root_pattern];
-    let created = task::Task::new(&repository, plan);
+    let mut created = task::Task::new(&repository, plan);
+    created.id = autocrafting::new_task_id();
+    created.started = autocrafting::now_millis();
     autocrafting::update(world, provider, |state| {
         state.add_task(created).then_some(())
     })

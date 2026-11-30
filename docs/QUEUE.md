@@ -14,8 +14,8 @@ verify it, and land it in that job's own PR. Never merge the snapshot as a whole
 2. **Refined Storage.** ~~Compass (#228).~~ ~~Stage 1 (#232): ghost-slot clicks, 1.12.4 Crafter removed, v3.2.1 recipes.~~ ~~Stage 2 (#234): disk and Storage Block upgrade recipes.~~ ~~Stage 3a (#235): v3.2.1 autocrafting engine, recursive crafting tasks.~~ ~~Stage 3b: processing
    patterns as external tasks.~~
    ~~Grid inserts claimed (#237).~~ ~~v3.2.1 processing format with allowed alternatives (#238).~~
-   ~~Lock modes (#239).~~ ~~Request screen (#241).~~ ~~Grid view type.~~ Next stages, newest release v3.2.1:
-   Autocrafting Monitor, real-item Crafting Grid, then the README gaps (energy, fluids,
+   ~~Lock modes (#239).~~ ~~Request screen (#241).~~ ~~Grid view type (#242).~~ ~~Autocrafting Monitor.~~ Next stages, newest release v3.2.1:
+   real-item Crafting Grid, then the README gaps (energy, fluids,
    constructor/destructor, security) before closing #46.
 3. **Finish the merged ports.** Lootr, Legendary Monsters and Polymorph have unlanded
    changes in the snapshot. ~~Chunky (#160).~~ One mod per PR.
