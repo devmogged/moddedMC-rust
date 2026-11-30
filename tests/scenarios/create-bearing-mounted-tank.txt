@@ -1,33 +1,35 @@
+# -Seed 20261126
 # Yawing a filled 2x2 tank moves the controller to the new minimum corner.
 mods target\mods\create.mmc
 start
 expect registered content block create:mechanical_bearing
 botstart tester
 await 12 \[bot\] joined as tester
-cmd tp tester 2263.5 100 2263.5 135 30
-await-cmd 30 ^Test passed && execute if loaded 2256 98 2257 if loaded 2266 98 2265
-cmd fill 2256 98 2257 2266 98 2265 minecraft:stone
-cmd fill 2256 99 2257 2266 105 2265 minecraft:air
-cmd setblock 2260 99 2260 create:creative_motor[facing=up]
-wait 0.5
-cmd kinetics 2260 99 2260 0
-cmd setblock 2260 100 2260 create:mechanical_bearing[facing=up]
-cmd setblock 2260 101 2260 minecraft:slime_block
-cmd fill 2261 101 2260 2262 101 2261 create:fluid_tank
-await-cmd 8 Tank\(empty 0/32000 mB\) && fluidpipe 2262 101 2261
+cmd tp tester 2263.5 280 2263.5 135 30
+await-cmd 30 ^Test passed && execute if loaded 2256 278 2257 if loaded 2266 278 2265
+cmd fill 2256 278 2257 2266 278 2265 minecraft:stone
+cmd fill 2256 279 2257 2266 285 2265 minecraft:air
+cmd setblock 2260 279 2260 create:creative_motor[facing=up]
+await-cmd 8 Speed=16 && kinetics 2260 279 2260
+cmd kinetics 2260 279 2260 0
+await-cmd 8 Speed=0 && kinetics 2260 279 2260
+cmd setblock 2260 280 2260 create:mechanical_bearing[facing=up]
+cmd setblock 2260 281 2260 minecraft:slime_block
+cmd fill 2261 281 2260 2262 281 2261 create:fluid_tank
+await-cmd 8 Tank\(empty 0/32000 mB\) && fluidpipe 2262 281 2261
 
 # Seed exact component-bearing fluid to exercise tank NBT independently of potion processing.
-cmd data merge block 2261 101 2260 {TankContent:{Fluid:{id:"create:potion",amount:9123,components:{"minecraft:potion_contents":{potion:"minecraft:healing"}}}}}
-await-cmd 8 Tank\(create:potion 9123/32000 mB\) && fluidpipe 2262 101 2261
-cmd kinetics 2260 99 2260 5
-await-cmd 8 has the following block data: 1b$ && data get block 2260 100 2260 Bearing.Running
-await-cmd 8 ^Test passed && execute if block 2261 101 2260 minecraft:air if block 2262 101 2261 minecraft:air
-await-cmd 12 has the following block data: [6-9][0-9](\.[0-9]+)?f$ && data get block 2260 100 2260 Bearing.Angle
-cmd kinetics 2260 99 2260 0
-await 5 at 2260 99 2260 Speed=0
-await-cmd 8 Tank\(create:potion 9123/32000 mB\) && fluidpipe 2261 101 2259
-await-cmd 8 \[I; 2260, 101, 2258\] && data get block 2261 101 2259 Controller
-await-cmd 8 minecraft:healing && data get block 2260 101 2258 TankContent.Fluid.components
+cmd data merge block 2261 281 2260 {TankContent:{Fluid:{id:"create:potion",amount:9123,components:{"minecraft:potion_contents":{potion:"minecraft:healing"}}}}}
+await-cmd 8 Tank\(create:potion 9123/32000 mB\) && fluidpipe 2262 281 2261
+cmd kinetics 2260 279 2260 5
+await-cmd 8 has the following block data: 1b$ && data get block 2260 280 2260 Bearing.Running
+await-cmd 8 ^Test passed && execute if block 2261 281 2260 minecraft:air if block 2262 281 2261 minecraft:air
+await-cmd 12 has the following block data: [6-9][0-9](\.[0-9]+)?f$ && data get block 2260 280 2260 Bearing.Angle
+cmd kinetics 2260 279 2260 0
+await 5 at 2260 279 2260 Speed=0
+await-cmd 8 Tank\(create:potion 9123/32000 mB\) && fluidpipe 2261 281 2259
+await-cmd 8 \[I; 2260, 281, 2258\] && data get block 2261 281 2259 Controller
+await-cmd 8 minecraft:healing && data get block 2260 281 2258 TankContent.Fluid.components
 cmd save-all flush
 await 10 Saved the game
 stop
@@ -35,25 +37,26 @@ stop
 start
 botstart tester
 await 12 \[bot\] joined as tester
-await-cmd 20 Tank\(create:potion 9123/32000 mB\) && fluidpipe 2261 101 2259
-await-cmd 8 minecraft:healing && data get block 2260 101 2258 TankContent.Fluid.components
+await-cmd 20 Tank\(create:potion 9123/32000 mB\) && fluidpipe 2261 281 2259
+await-cmd 8 minecraft:healing && data get block 2260 281 2258 TankContent.Fluid.components
 
 # A sideways column splits and conserves the overflow above one tank's capacity.
-cmd setblock 2259 100 2262 create:creative_motor[facing=east]
-wait 0.5
-cmd kinetics 2259 100 2262 0
-cmd setblock 2260 100 2262 create:mechanical_bearing[facing=east]
-cmd fill 2261 100 2262 2261 101 2262 create:fluid_tank
-await-cmd 8 Tank\(empty 0/16000 mB\) && fluidpipe 2261 101 2262
-cmd data merge block 2261 100 2262 {TankContent:{Fluid:{id:"create:potion",amount:9123,components:{"minecraft:potion_contents":{potion:"minecraft:healing"}}}}}
-await-cmd 8 Tank\(create:potion 9123/16000 mB\) && fluidpipe 2261 101 2262
-cmd kinetics 2259 100 2262 5
-await-cmd 8 has the following block data: 1b$ && data get block 2260 100 2262 Bearing.Running
-await-cmd 12 has the following block data: [6-9][0-9](\.[0-9]+)?f$ && data get block 2260 100 2262 Bearing.Angle
-cmd kinetics 2259 100 2262 0
-await 5 at 2259 100 2262 Speed=0
-await-cmd 8 Tank\(create:potion 8000/8000 mB\) && fluidpipe 2261 100 2262
-await-cmd 8 Tank\(create:potion 1123/8000 mB\) && fluidpipe 2261 100 2263
-await-cmd 8 minecraft:healing && data get block 2261 100 2263 TankContent.Fluid.components
+cmd setblock 2259 280 2262 create:creative_motor[facing=east]
+await-cmd 8 Speed=16 && kinetics 2259 280 2262
+cmd kinetics 2259 280 2262 0
+await-cmd 8 Speed=0 && kinetics 2259 280 2262
+cmd setblock 2260 280 2262 create:mechanical_bearing[facing=east]
+cmd fill 2261 280 2262 2261 281 2262 create:fluid_tank
+await-cmd 8 Tank\(empty 0/16000 mB\) && fluidpipe 2261 281 2262
+cmd data merge block 2261 280 2262 {TankContent:{Fluid:{id:"create:potion",amount:9123,components:{"minecraft:potion_contents":{potion:"minecraft:healing"}}}}}
+await-cmd 8 Tank\(create:potion 9123/16000 mB\) && fluidpipe 2261 281 2262
+cmd kinetics 2259 280 2262 5
+await-cmd 8 has the following block data: 1b$ && data get block 2260 280 2262 Bearing.Running
+await-cmd 12 has the following block data: [6-9][0-9](\.[0-9]+)?f$ && data get block 2260 280 2262 Bearing.Angle
+cmd kinetics 2259 280 2262 0
+await 5 at 2259 280 2262 Speed=0
+await-cmd 8 Tank\(create:potion 8000/8000 mB\) && fluidpipe 2261 280 2262
+await-cmd 8 Tank\(create:potion 1123/8000 mB\) && fluidpipe 2261 280 2263
+await-cmd 8 minecraft:healing && data get block 2261 280 2263 TankContent.Fluid.components
 reject (?i)panicked|trapped|could not save|\[bot\] error
 stop
