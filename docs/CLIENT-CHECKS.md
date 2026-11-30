@@ -352,6 +352,8 @@ The combined server now starts after #192, and automated gameplay/restart scenar
 
 - Magnet placement assistance: compare ghost/highlight and placement sound with released Java on all three coil axes, including occupied ring positions, neighbor order, replaceable plants, sneak bypass, creative and survival inventory. Server-side headless placement and restart passed; client preview remains unimplemented/unverified.
 
+- Wiring controls: test mode indicator and sound when toggling a connected electrical connector, street-light normal wrench no-op, lamp-post arm toggling and sneak pickup of all three. Verify wire refund once and visible link removal. Headless fresh/restart checks passed; real-client wire rendering remains pending.
+
 ## Standalone Fabric companion (`8b75fdad`)
 
 - Create a clean Minecraft Java 26.3 profile with Fabric Loader 0.20.1 and the packaged companion as its only mod. Start the profile and expect it to reach the main menu. Join a server running Create, accept the server pack, and open Creative inventory. Expect a Server Mods tab populated with the server's registered items. [Issue #53](https://github.com/devmogged/moddedMC-rust/issues/53)
