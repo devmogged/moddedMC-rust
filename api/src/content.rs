@@ -108,6 +108,25 @@ mod extension_tests {
             ..api
         }));
     }
+
+    #[test]
+    fn falling_block_requires_appended_field() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::BlockWorldV1, fall_block),
+        };
+        let world = World {
+            raw: std::ptr::null(),
+            api,
+            scope: PhantomData,
+        };
+        assert!(!WorldExtension::FallingBlock.available(api));
+        assert_eq!(world.fall_block(Pos::default(), 0), None);
+        assert!(WorldExtension::FallingBlock.available(InterfacePrefix {
+            size: size_of::<abi::BlockWorldV1>(),
+            ..api
+        }));
+    }
 }
 
 /// The state, process-local identity and complete saved NBT of a custom block entity.
@@ -190,6 +209,7 @@ pub enum WorldExtension {
     SkyLight,
     BlastResistance,
     TntExplosion,
+    FallingBlock,
 }
 
 impl WorldExtension {
@@ -338,6 +358,10 @@ impl WorldExtension {
             Self::TntExplosion => (
                 std::mem::offset_of!(abi::BlockWorldV1, tnt_explosion),
                 "moddedmc:block_world.tnt_explosion",
+            ),
+            Self::FallingBlock => (
+                std::mem::offset_of!(abi::BlockWorldV1, fall_block),
+                "moddedmc:block_world.fall_block",
             ),
         }
     }
@@ -1264,6 +1288,19 @@ impl World<'_> {
         Some(unsafe {
             ((&raw const (*api).tnt_explosion).read())(self.raw, abi::Vec3(center), power, fire)
         })
+    }
+
+    /// Convert an exact unsupported block to a native falling entity, retaining
+    /// its state through landing and saving. None if unavailable, cancelled,
+    /// supported, unloaded, stale, air, liquid, a vanilla block entity, or a
+    /// custom block with nonempty saved data.
+    pub fn fall_block(self, pos: Pos, expected: u32) -> Option<i32> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, fall_block))?;
+        // SAFETY: the appended field is size checked; world is borrowed.
+        let id = unsafe { ((&raw const (*api).fall_block).read())(self.raw, pos, expected) };
+        (id >= 0).then_some(id)
     }
 
     pub fn is_thundering(self) -> bool {

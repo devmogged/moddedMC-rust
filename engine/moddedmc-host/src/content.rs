@@ -164,6 +164,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     sky_darken,
     blast_resistance,
     tnt_explosion,
+    fall_block,
 };
 
 unsafe extern "C" fn set_door_open(raw: WorldRef, pos: Pos, open: bool) -> bool {
@@ -3604,6 +3605,19 @@ unsafe extern "C" fn tnt_explosion(
     .with_fire(fire);
     world.run_explosion(&blast);
     true
+}
+
+unsafe extern "C" fn fall_block(raw: WorldRef, pos: Pos, expected: u32) -> i32 {
+    use pumpkin_core::entity::falling::FallingEntity;
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
+        return -1;
+    };
+    let Some(expected) = BlockStateId::from_runtime_id(expected) else {
+        return -1;
+    };
+    FallingEntity::fall_exact(&world, block_pos(pos), expected)
+        .map_or(-1, |entity| entity.get_entity().entity_id)
 }
 
 unsafe extern "C" fn can_survive(raw: WorldRef, pos: Pos, state: u32) -> i32 {
