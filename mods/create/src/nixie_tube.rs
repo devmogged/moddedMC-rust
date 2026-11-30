@@ -295,7 +295,7 @@ impl Data {
 
 // Keep the complete component, including styling. Dynamic score/selector resolution
 // and the release's font renderer require the shared text interface.
-fn name_component(item: &Value) -> Option<String> {
+pub(crate) fn name_component(item: &Value) -> Option<String> {
     let components = compound(compound(item)?.get("components")?)?;
     let name = components.get("minecraft:custom_name")?;
     match name {
