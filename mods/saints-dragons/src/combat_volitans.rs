@@ -190,6 +190,13 @@ const DASH_CLIPS: [&str; 4] = [
 ];
 static RUNTIME: Mutex<Option<HashMap<i32, Runtime>>> = Mutex::new(None);
 
+pub(crate) fn rescue_blocked(mob: Entity<'_>) -> bool {
+    with_runtime(mob, |r| {
+        r.action.is_some() || r.rider.action.is_some() || r.rider.dash.is_some()
+            || tick_count() < r.rider.takeoff_block
+    })
+}
+
 pub fn debug_snapshot(world: World<'_>, mob: Entity<'_>) -> serde_json::Value {
     let s = saved(mob);
     let time = now(world);

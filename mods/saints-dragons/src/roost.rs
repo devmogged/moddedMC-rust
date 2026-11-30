@@ -942,9 +942,13 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let remaining =
                 flight::length_squared(flight::offset(view.position, destination)).sqrt();
             if let Some((started, initial)) = state.ground_attempt {
-                if !ai.navigating(mob) && now.saturating_sub(started) >= 5 {
+                let failed = mob.navigation_state().is_some_and(|nav| {
+                    nav.stuck || (nav.path_found && !nav.can_reach)
+                });
+                if (failed || !ai.navigating(mob)) && now.saturating_sub(started) >= 5 {
                     state.ground_attempt = None;
-                    if initial - remaining < 2.0 {
+                    if failed || initial - remaining < 2.0 {
+                        ai.stop(mob);
                         state.water_entry = Some(crate::combat_volitans::water::Entry::roost());
                         return false;
                     }
