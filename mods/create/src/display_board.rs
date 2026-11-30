@@ -458,6 +458,11 @@ pub(crate) fn display_from_link(
         update_line(world, pos, line, Some(text), false);
     }
 }
+pub(crate) fn target_lines(world: World<'_>, states: &StateIds, pos: Pos) -> Option<i32> {
+    let pos = controller(world, states, pos)?;
+    let fields = fastnbt::from_bytes::<Compound>(&world.entity(pos)?).ok()?;
+    flag(&fields, "Controller").then(|| int(&fields, "YSize", 1).clamp(1, MAX_DIM) * 2)
+}
 pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     let states = crate::states()?;
     states.display_boards.get(&ctx.state)?;
