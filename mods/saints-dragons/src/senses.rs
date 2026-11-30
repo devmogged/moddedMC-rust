@@ -342,10 +342,34 @@ fn projectile_source(
     };
     entities
         .with_entity(world, owner, |e| {
-            if !abilities::enemy(world, mob, e) {
+            let living = e.view().is_some_and(|view| view.kind & moddedmc_api::entities::ENTITY_LIVING != 0);
+            if owner == mob.id()
+                || mob.has_indirect_passenger(owner)
+                || e.has_indirect_passenger(mob.id())
+                || (mob.vehicle().is_some() && mob.vehicle() == e.vehicle())
+                || abilities::impact_ally(world, mob, e)
+                || (living && !abilities::enemy(world, mob, e))
+            {
                 return None;
             }
-            Some(recognizes(mob, e).then(|| mobs.uuid(e)).flatten())
+            let kind = mobs.kind(mob).unwrap_or_default();
+            let species = kind.trim_start_matches("saintsdragons:");
+            if matches!(species, "stegonaut" | "raevyx") {
+                if crate::eggs::is_juvenile(mob)
+                    || (species == "stegonaut" && mobs.kind(e) == Some(kind))
+                {
+                    return None;
+                }
+                if e.as_player().is_some()
+                    && !taming::is_tamed(mob)
+                    && !crate::dragon_config::aggressive_wild(species)
+                    && !mobs.last_hurt_by_mob(mob).is_some_and(|(id, _)| id == owner)
+                    && MOB_AI.get().and_then(|ai| ai.target(mob)) != Some(owner)
+                {
+                    return None;
+                }
+            }
+            Some((living && recognizes(mob, e)).then(|| mobs.uuid(e)).flatten())
         })
         .unwrap_or(Some(None))
 }

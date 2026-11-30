@@ -2674,7 +2674,14 @@ fn clear_friendly_reaction(world: World<'_>, ivy: Entity<'_>, attacker: i32) {
             entities.with_entity(world, id, |target| enemy(world, ivy, target))
         }) != Some(true)
     });
+    // Consume the native hurt timestamp even when a different hostile target
+    // remains valid. Friendly damage must never become a deferred retaliation.
+    let self_hurt = MOBS.get().and_then(|mobs| mobs.last_hurt_by_mob(ivy))
+        .filter(|(id, _)| *id == attacker);
     let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
+    if self_hurt.is_some() {
+        states.entry(ivy.id()).or_default().self_hurt = self_hurt;
+    }
     if invalid && let Some(state) = states.get_mut(&ivy.id()) && state.stance {
         state.move_ = None;
         state.retreat = None;
@@ -2695,6 +2702,8 @@ fn clear_friendly_reaction(world: World<'_>, ivy: Entity<'_>, attacker: i32) {
         state.dodging = false;
         state.dash_read = DashRead::default();
         state.sword_damage = None;
+        drop(states);
+        ai.stop(ivy);
     }
 }
 
@@ -2783,7 +2792,9 @@ fn reactive_hurt(world: World<'_>, ivy: Entity<'_>, amount: f32) -> bool {
             ))
         };
         if recovering {
-            return blocked;
+            // Java excludes boxing recovery from both blocked-hit immunity
+            // and reactive dodges.
+            return false;
         }
         if !blocked && (amount <= 0.0 || !ready) {
             return false;
