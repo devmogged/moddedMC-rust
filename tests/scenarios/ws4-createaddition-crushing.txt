@@ -1,0 +1,44 @@
+# Release diamond grit and the Additions override of Create tuff crushing.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2221.5 100 2227.5 0 0
+await-cmd 30 Test passed && execute if loaded 2217 98 2222 if loaded 2226 104 2235
+cmd fill 2217 98 2222 2226 98 2235 minecraft:stone
+cmd fill 2217 99 2222 2226 104 2235 minecraft:air
+cmd setblock 2220 101 2228 create:crushing_wheel[axis=z]
+cmd setblock 2222 101 2228 create:crushing_wheel[axis=z]
+cmd setblock 2220 101 2227 create:creative_motor[facing=south]
+cmd setblock 2222 101 2227 create:creative_motor[facing=south]
+cmd setblock 2221 100 2228 create:depot
+cmd setblock 2224 100 2228 createaddition:servo_motor[facing=up,powered=false]
+cmd setblock 2224 100 2229 createaddition:portable_energy_interface[facing=west]
+cmd setblock 2224 100 2230 createaddition:biomass_pellet_block
+await-cmd 5 Test passed && execute if block 2224 100 2228 #minecraft:mineable/pickaxe if block 2224 100 2229 #minecraft:mineable/pickaxe if block 2224 100 2230 #minecraft:mineable/hoe
+await-cmd 8 at 2220 101 2227 Speed= && kinetics 2220 101 2227
+await-cmd 8 at 2222 101 2227 Speed= && kinetics 2222 101 2227
+cmd kinetics 2220 101 2227 -128
+cmd kinetics 2222 101 2227 128
+await-cmd 8 at 2220 101 2227 Speed=-128 && kinetics 2220 101 2227
+await-cmd 8 at 2222 101 2227 Speed=128 && kinetics 2222 101 2227
+await-cmd 8 Test passed && execute if block 2221 101 2228 create:crushing_wheel_controller[facing=down,valid=true]
+cmd gamemode survival tester
+cmd summon minecraft:item 2221.5 103 2228.5 {Item:{id:"minecraft:diamond",count:2},PickupDelay:32767s}
+wait 5
+bot use 2221 100 2228
+await-cmd 8 Found 2 matching && clear tester createaddition:diamond_grit 0
+cmd summon minecraft:item 2221.5 103 2228.5 {Item:{id:"minecraft:tuff",count:64},PickupDelay:32767s}
+await-cmd 15 following block data: .*createaddition:electrum_nugget && data get block 2221 101 2228 Inventory.Items
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 2221.5 100 2227.5
+await-cmd 5 Found 2 matching && clear tester createaddition:diamond_grit 0
+await-cmd 10 following block data: .*createaddition:electrum_nugget && data get block 2221 101 2228 Inventory.Items
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop
