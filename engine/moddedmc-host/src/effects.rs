@@ -570,6 +570,11 @@ fn finite(abi::Vec3([x, y, z]): abi::Vec3) -> Option<Vector3<f64>> {
     (x.is_finite() && y.is_finite() && z.is_finite()).then(|| Vector3::new(x, y, z))
 }
 
+fn particle_spread(abi::Vec3([x, y, z]): abi::Vec3) -> Option<Vector3<f32>> {
+    let spread = Vector3::new(x as f32, y as f32, z as f32);
+    (spread.x.is_finite() && spread.y.is_finite() && spread.z.is_finite()).then_some(spread)
+}
+
 fn sound_event(name: &str) -> IdOr<SoundEvent> {
     let vanilla = name
         .strip_prefix("minecraft:")
@@ -793,12 +798,14 @@ unsafe extern "C" fn particles(
     let (Some(particle), Some(position), Some(spread), true) = (
         Particle::from_name(name.strip_prefix("minecraft:").unwrap_or(name)),
         finite(position),
-        finite(spread),
+        particle_spread(spread),
         speed.is_finite(),
     ) else {
         return false;
     };
-    let spread = Vector3::new(spread.x as f32, spread.y as f32, spread.z as f32);
+    if !simple_particle(particle) {
+        return false;
+    }
     world.spawn_particle(
         position,
         spread,
@@ -807,6 +814,35 @@ unsafe extern "C" fn particles(
         particle,
     );
     true
+}
+
+// Option-bearing particles cannot be sent with the legacy option-free API.
+fn simple_particle(particle: Particle) -> bool {
+    !matches!(
+        particle,
+        Particle::Block
+            | Particle::BlockMarker
+            | Particle::Geyser
+            | Particle::GeyserBase
+            | Particle::GeyserPoof
+            | Particle::GeyserPlume
+            | Particle::DragonBreath
+            | Particle::Dust
+            | Particle::DustColorTransition
+            | Particle::Effect
+            | Particle::EntityEffect
+            | Particle::FallingDust
+            | Particle::TintedLeaves
+            | Particle::SculkCharge
+            | Particle::Flash
+            | Particle::InstantEffect
+            | Particle::Item
+            | Particle::Vibration
+            | Particle::Trail
+            | Particle::Shriek
+            | Particle::DustPillar
+            | Particle::BlockCrumble
+    )
 }
 
 fn particle_payload(particle: Particle, options: abi::ParticleOptions) -> Option<Vec<u8>> {
@@ -838,32 +874,7 @@ fn particle_payload(particle: Particle, options: abi::ParticleOptions) -> Option
         }
         // 26.3 ParticleTypes registers these as option-bearing particle types.
         // Never send an empty payload for them.
-        (_, abi::PARTICLE_SIMPLE)
-            if !matches!(
-                particle,
-                Particle::Block
-                    | Particle::BlockMarker
-                    | Particle::Geyser
-                    | Particle::GeyserBase
-                    | Particle::GeyserPoof
-                    | Particle::GeyserPlume
-                    | Particle::DragonBreath
-                    | Particle::Dust
-                    | Particle::DustColorTransition
-                    | Particle::Effect
-                    | Particle::EntityEffect
-                    | Particle::FallingDust
-                    | Particle::TintedLeaves
-                    | Particle::SculkCharge
-                    | Particle::Flash
-                    | Particle::InstantEffect
-                    | Particle::Item
-                    | Particle::Vibration
-                    | Particle::Trail
-                    | Particle::Shriek
-                    | Particle::DustPillar
-                    | Particle::BlockCrumble
-            ) => {}
+        (_, abi::PARTICLE_SIMPLE) if simple_particle(particle) => {}
         _ => return None,
     }
     Some(data)
@@ -886,15 +897,11 @@ unsafe extern "C" fn particles_with_options(
     let (Some(particle), Some(position), Some(spread), true) = (
         Particle::from_name(name.strip_prefix("minecraft:").unwrap_or(name)),
         finite(position),
-        finite(spread),
+        particle_spread(spread),
         speed.is_finite(),
     ) else {
         return false;
     };
-    let spread = Vector3::new(spread.x as f32, spread.y as f32, spread.z as f32);
-    if !spread.x.is_finite() || !spread.y.is_finite() || !spread.z.is_finite() {
-        return false;
-    }
     let Some(data) = particle_payload(particle, options) else {
         return false;
     };
@@ -1421,6 +1428,23 @@ mod tests {
             particle_payload(Particle::FallingDust, options(abi::PARTICLE_BLOCK)),
             Some(vec![1])
         );
+    }
+
+    #[test]
+    fn legacy_particles_accept_only_option_free_types() {
+        assert!(simple_particle(Particle::Heart));
+        assert!(!simple_particle(Particle::Item));
+        assert!(!simple_particle(Particle::Dust));
+        assert!(!simple_particle(Particle::Block));
+    }
+
+    #[test]
+    fn particle_spread_must_fit_packet_floats() {
+        let spread = particle_spread(abi::Vec3([0.25, 1.0, -0.5])).unwrap();
+        assert_eq!((spread.x, spread.y, spread.z), (0.25, 1.0, -0.5));
+        assert!(particle_spread(abi::Vec3([f64::MAX, 0.0, 0.0])).is_none());
+        assert!(particle_spread(abi::Vec3([0.0, f64::NAN, 0.0])).is_none());
+        assert!(particle_spread(abi::Vec3([0.0, 0.0, f64::NEG_INFINITY])).is_none());
     }
 
     #[test]
