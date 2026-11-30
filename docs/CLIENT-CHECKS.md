@@ -61,6 +61,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 - With Spiral Spires disabled, craft 16 Duskbound blocks from eight Purpur and one obsidian; craft four lanterns from eight Duskbound blocks and one ender pearl. Compare the slab and stair crafting/stonecutter choices, appearance, hardness, mining, collision, sounds and map colors with Quark 4.1-489. Check lantern light level 15 and adjacent light propagation, merge slabs and recover two, waterlog upside-down stairs and restart. The bot verifies representative crafting, placement, loot and persistence. Real-client appearance, light measurement and stonecutter UI are pending. The enabled-Spiral-Spires Myalite recipe and module flags remain unimplemented; vertical slabs need #293.
 
+## Quark more mud blocks (issue #270; pending manual execution)
+
+- Craft carved mud bricks, pillars and lattice using the released recipes; check all three stonecutter outputs, pillar axes, and mud-brick sound, mining speed, tool tier and map color. Place lattice in air and water, fill and drain it using buckets, check full collision, cutout texture, adjacent face culling, light/skylight and fluid overlays, then restart. Bot verified crafting, axes, waterlogged placement, bucket conservation, loot and persistence; official-client visual and light checks remain pending.
+
 ## Create logistics (issue #70; pending)
 
 - Place Packagers facing a chest from each of the six directions and power them.

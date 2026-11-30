@@ -7,9 +7,9 @@ use moddedmc_api::{
     content::{Block, Content, State},
 };
 
-use crate::{BlockSpec, IDENTITY, configure_block, register_pillar, register_solid};
+use crate::{BlockSpec, IDENTITY, configure_block, place_block, register_pillar, register_solid};
 
-pub(crate) const PILLAR_IDS: [&str; 9] = [
+pub(crate) const PILLAR_IDS: [&str; 10] = [
     "quark:granite_pillar",
     "quark:diorite_pillar",
     "quark:andesite_pillar",
@@ -19,6 +19,7 @@ pub(crate) const PILLAR_IDS: [&str; 9] = [
     "quark:jasper_pillar",
     "quark:shale_pillar",
     "quark:iron_pillar",
+    "quark:mud_pillar",
 ];
 
 struct Family {
@@ -599,6 +600,32 @@ const DUSKBOUND_LANTERN: BlockSpec = BlockSpec {
     ..DUSKBOUND
 };
 
+const CARVED_MUD: BlockSpec = BlockSpec {
+    path: "carved_mud_bricks",
+    display_name: "Carved Mud Bricks",
+    physical: "minecraft:mud_bricks",
+    material_template: "minecraft:mud_bricks",
+    sound_from: "minecraft:mud_bricks",
+    map_color: "terracotta_light_gray",
+    hardness: 1.5,
+    blast_resistance: 3.0,
+    tool_required: true,
+    pillar: false,
+};
+const MUD_PILLAR: BlockSpec = BlockSpec {
+    path: "mud_pillar",
+    display_name: "Mud Pillar",
+    physical: "minecraft:quartz_pillar",
+    pillar: true,
+    ..CARVED_MUD
+};
+const MUD_LATTICE: BlockSpec = BlockSpec {
+    path: "mud_brick_lattice",
+    display_name: "Mud Brick Lattice",
+    physical: "minecraft:waxed_copper_grate",
+    ..CARVED_MUD
+};
+
 pub(crate) fn register(
     content: Content,
     physics: BlockPhysics,
@@ -693,6 +720,42 @@ pub(crate) fn register(
     register_slab(content, physics, registry, &shape)?;
     register_stairs(content, physics, registry, &shape)?;
     register_solid(content, physics, registry, &DUSKBOUND_LANTERN)?;
+    register_solid(content, physics, registry, &CARVED_MUD)?;
+    register_pillar(content, physics, registry, &MUD_PILLAR)?;
+    let states = [
+        state(
+            "waterlogged=false",
+            "minecraft:waxed_copper_grate[waterlogged=false]",
+            "quark:block/mud_brick_lattice",
+            0,
+            0,
+        ),
+        state(
+            "waterlogged=true",
+            "minecraft:waxed_copper_grate[waterlogged=true]",
+            "quark:block/mud_brick_lattice",
+            0,
+            0,
+        ),
+    ];
+    content.add_block(
+        registry,
+        &Block {
+            id: "quark:mud_brick_lattice",
+            display_name: MUD_LATTICE.display_name,
+            entity: "",
+            item_model: "quark:item/mud_brick_lattice",
+            states: &states,
+        },
+        Some(place_block),
+    )?;
+    configure_block(
+        content,
+        physics,
+        registry,
+        "quark:mud_brick_lattice",
+        &MUD_LATTICE,
+    )?;
     Ok(())
 }
 
@@ -886,5 +949,6 @@ mod tests {
             assert_eq!(format!("quark:{}", family.pillar.path), id);
         }
         assert_eq!(format!("quark:{}", IRON_PILLAR.path), PILLAR_IDS[8]);
+        assert_eq!(format!("quark:{}", MUD_PILLAR.path), PILLAR_IDS[9]);
     }
 }
