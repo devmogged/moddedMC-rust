@@ -1,0 +1,58 @@
+# Stock-client value adjustments, live machine output, bounds and restart.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2530.5 101 2528.5
+await-cmd 30 Test passed && execute if loaded 2526 99 2526 if loaded 2536 104 2536
+cmd fill 2526 99 2526 2536 99 2536 minecraft:stone
+cmd fill 2526 100 2526 2536 104 2536 minecraft:air
+cmd setblock 2530 100 2530 create_new_age:basic_motor[facing=east]
+cmd setblock 2531 100 2530 create:shaft[axis=x]
+cmd setblock 2529 100 2530 create_new_age:basic_motor_extension[facing=east]
+cmd setblock 2532 100 2532 create_new_age:advanced_motor_extension[facing=east]
+cmd setblock 2530 100 2533 create_new_age:street_light
+wait 0.5
+cmd data merge block 2530 100 2530 {energy:80000L}
+cmd data merge block 2530 100 2533 {energy:10000L}
+await-cmd 5 new_age_kinetics 2530 100 2530 rpm=16(?:\.0)? .*capacity=512(?:\.0)? overstressed=false && new_age_state 2530 100 2530
+bot use 2530 100 2530 north main 0.2 0.5 0
+await-cmd 5 new_age_kinetics 2530 100 2530 rpm=17(?:\.0)? .*capacity=512(?:\.0)? overstressed=false && new_age_state 2530 100 2530
+bot use 2529 100 2530 north main 0.2 0.5 0
+await-cmd 5 has the following block data: 101$ && data get block 2529 100 2530 ScrollValue
+await-cmd 5 has the following block data: 518(?:\.0)?f$ && data get block 2530 100 2530 actualStress
+bot input sneak
+wait 0.5
+bot use 2530 100 2530 north main 0.8 0.5 0
+wait 0.5
+bot use 2530 100 2530 north main 0.8 0.5 0
+wait 0.5
+bot input none
+await-cmd 5 new_age_kinetics 2530 100 2530 rpm=-15(?:\.0)? .*overstressed=false && new_age_state 2530 100 2530
+cmd tp tester 2532.5 101 2530.5
+wait 0.5
+bot use 2532 100 2532 north main 0.2 0.5 0
+await-cmd 5 has the following block data: 108$ && data get block 2532 100 2532 ScrollValue
+cmd tp tester 2530.5 101 2531.5
+wait 0.5
+bot use 2530 100 2533 north main 0.8 0.5 0
+await-cmd 5 has the following block data: 14$ && data get block 2530 100 2533 ScrollValue
+await-cmd 5 new_age_state 2530 100 2533 create_new_age:street_light\[.*light_level=14(?:,|\]) && new_age_state 2530 100 2533
+bot use 2530 100 2533 north main 0.2 0.5 0
+bot use 2530 100 2533 north main 0.2 0.5 0
+await-cmd 5 has the following block data: 15$ && data get block 2530 100 2533 ScrollValue
+bot use 2530 100 2533 north main 0.8 0.5 0
+await-cmd 5 has the following block data: 14$ && data get block 2530 100 2533 ScrollValue
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+await-cmd 5 has the following block data: 101$ && data get block 2529 100 2530 ScrollValue
+await-cmd 5 has the following block data: 108$ && data get block 2532 100 2532 ScrollValue
+await-cmd 5 new_age_kinetics 2530 100 2530 rpm=-15(?:\.0)? .*overstressed=false && new_age_state 2530 100 2530
+await-cmd 5 has the following block data: 14$ && data get block 2530 100 2533 ScrollValue
+await-cmd 5 new_age_state 2530 100 2533 create_new_age:street_light\[.*light_level=14(?:,|\]) && new_age_state 2530 100 2533
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop
