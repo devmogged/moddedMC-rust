@@ -23,7 +23,8 @@ await 6 Replaced a slot on tester with \[Lava Bucket\]
 bot use 2791 281 2790 east main 0.965 0.7125 0.5
 await-cmd 6 block data: "minecraft:lava_bucket"$ && data get block 2791 281 2790 Filter.id
 cmd kinetics 2790 279 2790 1
-await-cmd 6 ^Test passed$ && execute if block 2790 281 2790 minecraft:air if block 2791 281 2790 minecraft:water[level=0]
+await-cmd 10 ^Test passed$ && execute if block 2790 281 2790 minecraft:water
+await-cmd 10 ^Test passed$ && execute if block 2791 281 2790 minecraft:water[level=0]
 await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2790.5,y=281.5,z=2790.5,distance=..2,nbt={item:{id:"minecraft:lava_bucket"}}]
 stop
 

@@ -11,7 +11,7 @@ use crate::{DIRECTIONS, face_axis, motor_orientation};
 pub(crate) const PIPE: &str = "create:fluid_pipe";
 pub(crate) const ENCASED_PIPE: &str = "create:encased_fluid_pipe";
 pub(crate) const GLASS_PIPE: &str = "create:glass_fluid_pipe";
-const PUMP: &str = "create:mechanical_pump";
+pub(crate) const PUMP: &str = "create:mechanical_pump";
 
 const IDENTITY: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 const PIPE_CORE: ShapeBox = ShapeBox {

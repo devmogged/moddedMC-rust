@@ -1,0 +1,42 @@
+# -Seed 20261126
+# A horizontal bearing tilts a pump, preserves its cog and reconnects the landed pipe axis.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 10 \[bot\] joined as tester
+cmd tp tester 2864.5 281 2861.5
+await-cmd 20 ^Test passed$ && execute if loaded 2858 280 2858 if loaded 2865 284 2864
+cmd fill 2858 281 2858 2865 284 2864 minecraft:air
+cmd fill 2858 280 2858 2865 280 2864 minecraft:stone
+cmd setblock 2859 281 2860 create:creative_motor[facing=east]
+await-cmd 6 Speed=16 && kinetics 2859 281 2860
+cmd kinetics 2859 281 2860 0
+await-cmd 6 Speed=0 && kinetics 2859 281 2860
+cmd setblock 2860 281 2860 create:mechanical_bearing[facing=east]
+cmd setblock 2861 281 2860 create:mechanical_pump[facing=up,waterlogged=true]
+await-cmd 6 ^Test passed$ && execute if block 2861 281 2860 create:mechanical_pump[facing=up,waterlogged=true]
+cmd kinetics 2859 281 2860 1
+await-cmd 6 ^Test passed$ && execute if block 2861 281 2860 minecraft:water[level=0]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2861.5,y=281.5,z=2860.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/mechanical_pump/cog"}}}]
+bot expect entity minecraft:item_display near 2861.5 281.5 2860.5 within 0.05 count 1
+await 6 ^\[bot\] expect entity ok
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2861.5,y=281.5,z=2860.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/mechanical_pump/cog"}}}]
+cmd kinetics 2859 281 2860 5
+await-cmd 12 block data: [5-8][0-9](?:\.[0-9]+)?f$ && data get block 2860 281 2860 Bearing.Angle
+cmd setblock 2861 281 2860 minecraft:air
+cmd kinetics 2859 281 2860 0
+await-cmd 6 ^Test passed$ && execute if block 2861 281 2860 create:mechanical_pump[facing=south,waterlogged=false]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2861.5,y=281.5,z=2860.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/display/mechanical_pump/2"}}}]
+await-cmd 6 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=2861.5,y=281.5,z=2860.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/mechanical_pump/cog"}}}]
+cmd setblock 2862 281 2859 create:creative_motor[facing=south]
+cmd setblock 2862 281 2860 create:cogwheel[axis=z]
+await-cmd 6 ^create:mechanical_pump.* at 2861 281 2860 Speed=-16\b && kinetics 2861 281 2860
+reject (?i)panicked|trapped|\[bot\] error
+bot quit
+stop

@@ -339,10 +339,11 @@ Pending until the combined server can start: compare released models/orientation
 - Attach a waterlogged Smart Fluid Pipe to the side of a Mechanical Bearing's support block and set a Lava Bucket sample. Start the bearing. Expect the pipe and sample to rotate with the support, with the source water left in place.
 - Restart while it is turning, then let it land after a quarter turn. Expect one sample at the rotated filter plate and the saved filter to stay active. [Scenario](../tests/scenarios/create-mounted-smart-fluid-pipe.txt)
 
-## Create Mechanical Pump (`6c42ddf3` collision)
+## Create Mechanical Pump (`6c42ddf3`, `0654976d`)
 
 - Set a vertical Mechanical Pump beside a flat walkway. Walk past its outer edge and expect to pass when your feet overlap only the outer two pixels of the block. Place an east-facing pump and walk into that same space on its east end. Expect the pipe end to stop you. Restart and repeat both checks. [Scenario](../tests/scenarios/create-mechanical-pump-collision.txt)
 - Drive a vertical pump and an east-facing pump from the side with matching cogwheels at 16 RPM. Expect each housing to line up with the pipe and its copper cog to turn around that pipe's axis. Disconnect power and expect the cog to stop while remaining visible. Restore power and restart. Expect one cog per pump, turning again. [Scenario](../tests/scenarios/create-mechanical-pump-display.txt)
+- Mount an upward, waterlogged pump on an east-facing Mechanical Bearing. Start the bearing and expect the pump and its idle cog to tilt together, leaving source water behind. Restart while moving, clear the source water and stop after a quarter turn. Expect a dry, south-facing pump with one cog. Mesh it with a Z-axis Cogwheel and expect it to turn around the new pipe axis. [Scenario](../tests/scenarios/create-mounted-mechanical-pump.txt)
 
 ## Create mounted fluid pipes (`abf8da7e`)
 

@@ -28,13 +28,13 @@ use crate::{
     door_control::DoorControl,
     drill::{self, BlockBreakingMovementBehaviour},
     fluids::{
-        blocks::{ENCASED_PIPE, GLASS_PIPE, PIPE},
+        blocks::{ENCASED_PIPE, GLASS_PIPE, PIPE, PUMP},
         mounted_tank, smart_pipe, tank_runtime,
     },
     glue::{self, GlueBox, GlueScan},
     harvester,
     kinetics::{FACES, Kind, Kinetics, Part, face_axis, offset, packed, positive},
-    plough, saw, seat, sliding_door,
+    motor_orientation, plough, saw, seat, sliding_door,
     sliding_door_visual::{DoorPose, DoorVisual},
     states, sticker, train_trapdoor,
     trains::{bogey, controls},
@@ -206,6 +206,7 @@ impl BlockMovementChecks {
                     | PIPE
                     | GLASS_PIPE
                     | ENCASED_PIPE
+                    | PUMP
             )
         {
             return Some(BlockMovement::Movable(entry));
@@ -773,7 +774,7 @@ impl Blocks {
             } else if entry.has_storage()
                 || matches!(
                     entry.name.as_str(),
-                    PIPE | GLASS_PIPE | ENCASED_PIPE | smart_pipe::ID
+                    PIPE | GLASS_PIPE | ENCASED_PIPE | PUMP | smart_pipe::ID
                 )
                 || entry.name == saw::ID
                 || chassis::is_chassis(&entry.name)
@@ -1004,7 +1005,7 @@ impl Blocks {
                     }
                 } else if matches!(
                     entry.name.as_str(),
-                    saw::ID | PIPE | GLASS_PIPE | ENCASED_PIPE | smart_pipe::ID
+                    saw::ID | PIPE | GLASS_PIPE | ENCASED_PIPE | PUMP | smart_pipe::ID
                 ) {
                     flags |= content::UPDATE_MOVED;
                 }
@@ -1187,6 +1188,7 @@ pub struct ContraptionDisplays {
     saw_blades: Option<Vec<(usize, saw::SawBlock, ModelDisplay)>>,
     brackets: Option<Vec<([i32; 3], crate::bracket::Attachment, ModelDisplay)>>,
     pipe_filters: Option<Vec<smart_pipe::MountedFilter>>,
+    pump_cogs: Option<Vec<([i32; 3], u8, ModelDisplay)>>,
     encased_cogwheels: Option<
         Vec<(
             [i32; 3],
@@ -1543,6 +1545,11 @@ impl ContraptionDisplays {
                 filter.clear(world);
             }
         }
+        if let Some(cogs) = self.pump_cogs.take() {
+            for (_, _, mut display) in cogs {
+                display.clear(world);
+            }
+        }
         if let Some(brackets) = self.brackets.take() {
             for (_, _, mut display) in brackets {
                 display.clear(world);
@@ -1795,6 +1802,31 @@ impl ContraptionDisplays {
         for filter in filters {
             filter.show(world, transform, translation, interpolation);
         }
+        let pump_cogs = self.pump_cogs.get_or_insert_with(|| {
+            blocks
+                .block_list
+                .iter()
+                .filter_map(|block| {
+                    let entry = &blocks.palette[block.palette_index()];
+                    (entry.name == PUMP).then_some(())?;
+                    Some((block.local_pos(), entry.facing()?, ModelDisplay::default()))
+                })
+                .collect()
+        });
+        for (local, face, display) in pump_cogs {
+            let cog = ItemDisplay {
+                position: local.map(|coord| f64::from(coord) + 0.5),
+                rotation: motor_orientation(*face),
+                scale: 1.0,
+                context: 0,
+                interpolation,
+            };
+            display.show(
+                world,
+                "create:moddedmc/parts/mechanical_pump/cog",
+                &transform.item_display(cog, translation),
+            );
+        }
         let cogs = self.encased_cogwheels.get_or_insert_with(|| {
             blocks
                 .block_list
@@ -1910,6 +1942,14 @@ pub struct PaletteEntry {
 }
 
 impl PaletteEntry {
+    fn facing(&self) -> Option<u8> {
+        let facing = self.properties.get("facing")?;
+        DIRECTIONS
+            .iter()
+            .position(|name| *name == facing)
+            .map(|face| face as u8)
+    }
+
     fn brittle_attachment_face(&self) -> Option<u8> {
         if self.name == smart_pipe::ID {
             return smart_pipe::support_face(self);
@@ -1959,6 +1999,7 @@ impl PaletteEntry {
                 | controls::ID
                 | PIPE
                 | GLASS_PIPE
+                | PUMP
                 | smart_pipe::ID
         ) || seat::is_seat(&self.name)
             || bogey::is_bogey(&self.name)
@@ -2263,16 +2304,13 @@ impl StructureTransform {
                 _ => {}
             }
         }
-        let Some(mut face) = rotated
-            .properties
-            .get("facing")
-            .and_then(|value| DIRECTIONS.iter().position(|name| *name == value))
-            .map(|face| face as u8)
-        else {
+        let Some(mut face) = entry.facing() else {
             return rotated;
         };
         let stair = entry.name.ends_with("_stairs");
-        if self.axis == 1 || (turns == 2 && !stair) {
+        if entry.name == PUMP {
+            face = self.rotate_face(face);
+        } else if self.axis == 1 || (turns == 2 && !stair) {
             if self.axis == 1 || face_axis(face) != self.axis {
                 let rotated_face =
                     StructureTransform { axis: 1, ..self }.rotate(FACES[usize::from(face)]);
