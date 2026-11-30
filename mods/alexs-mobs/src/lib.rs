@@ -1,7 +1,7 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
 mod desert;
 use moddedmc_api::{
-    Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
+    Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
     content::{self, World, WorldExtension},
     entities::{self, EntitiesExtension, Entity},
@@ -32,6 +32,15 @@ fn random(bound: u64) -> u64 {
     }
 }
 
+type MobNbt = std::collections::HashMap<String, fastnbt::Value>;
+
+fn mob_nbt(mob: Entity<'_>) -> Option<MobNbt> {
+    mobs::require_storage()
+        .ok()
+        .and_then(|storage| storage.save(mob))
+        .and_then(|bytes| fastnbt::from_bytes(&bytes).ok())
+}
+
 // The released hurt override chooses 100..249 ticks and tells the nearby herd.
 #[derive(Clone, Copy)]
 struct PanicState {
@@ -41,6 +50,26 @@ struct PanicState {
 }
 
 impl PanicState {
+    fn refresh(
+        now: i64,
+        until: i64,
+        attacker: Option<(i32, [u8; 16])>,
+        previous: Option<Self>,
+    ) -> Self {
+        let (attacker, attacker_uuid) = attacker
+            .or_else(|| {
+                previous
+                    .filter(|state| state.until > now && state.attacker >= 0)
+                    .map(|state| (state.attacker, state.attacker_uuid))
+            })
+            .unwrap_or((-1, [0; 16]));
+        Self {
+            until,
+            attacker,
+            attacker_uuid,
+        }
+    }
+
     fn encode(self) -> [u8; 28] {
         let mut bytes = [0; 28];
         bytes[..8].copy_from_slice(&self.until.to_le_bytes());
@@ -74,21 +103,28 @@ fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
     ) else {
         return;
     };
-    let attacker = ai
-        .damage_source()
+    let attacker = [ai.damage_source(), ai.last_hurt_by(mob)]
+        .into_iter()
+        .flatten()
         .map(|(id, _)| id)
-        .or_else(|| ai.last_hurt_by(mob).map(|(id, _)| id))
-        .unwrap_or(-1);
-    let state = PanicState {
-        until: now + 100 + random(150) as i64,
-        attacker,
-        attacker_uuid: entities
-            .with_entity(world, attacker, |e| mobs.uuid(e))
-            .flatten()
-            .unwrap_or_default(),
-    };
+        .filter(|id| *id >= 0)
+        .find_map(|id| {
+            entities
+                .with_entity(world, id, |e| {
+                    if e.view()?.kind & entities::ENTITY_LIVING == 0 {
+                        return None;
+                    }
+                    mobs.uuid(e).map(|uuid| (id, uuid))
+                })
+                .flatten()
+        });
+    let until = now + 100 + random(150) as i64;
     let mark = |animal: Entity<'_>| {
         if mobs.kind(animal) == Some(GAZELLE) {
+            let previous = mobs
+                .state(animal)
+                .and_then(|bytes| PanicState::decode(&bytes));
+            let state = PanicState::refresh(now, until, attacker, previous);
             mobs.set_state(animal, &state.encode());
             health.set_attribute(animal, "minecraft:movement_speed", RUN);
         }
@@ -106,8 +142,41 @@ fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
     }
 }
 
+// AnimalAIHerdPanic searches five blocks horizontally and four vertically for
+// the nearest water before selecting a flee position when the gazelle burns.
+fn closest_water(origin: Pos, mut is_water: impl FnMut(Pos) -> bool) -> Option<Pos> {
+    let mut best = None;
+    let mut distance = i32::MAX;
+    for dx in -5..=5 {
+        for dy in -4..=4 {
+            for dz in -5..=5 {
+                let d = dx * dx + dy * dy + dz * dz;
+                if d >= distance {
+                    continue;
+                }
+                let at = Pos {
+                    x: origin.x + dx,
+                    y: origin.y + dy,
+                    z: origin.z + dz,
+                };
+                if is_water(at) {
+                    best = Some(at);
+                    distance = d;
+                }
+            }
+        }
+    }
+    best
+}
+
+fn burning(mob: Entity<'_>) -> bool {
+    mob_nbt(mob).is_some_and(
+        |nbt| matches!(nbt.get("Fire"), Some(fastnbt::Value::Short(ticks)) if *ticks > 0),
+    )
+}
+
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
-    if matches!(key, desert::COMBAT | desert::FEATHERS) {
+    if matches!(key, desert::COMBAT | desert::FEATHERS | desert::CURL) {
         return desert::goal(phase, key, world, mob);
     }
     let (Ok(ai), Ok(entities), Ok(health)) = (
@@ -151,6 +220,25 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 return false;
             };
             let [x, y, z] = view.position;
+            if burning(mob) {
+                let origin = Pos {
+                    x: x.floor() as i32,
+                    y: y.floor() as i32,
+                    z: z.floor() as i32,
+                };
+                if let Some(water) = closest_water(origin, |at| {
+                    world.fluid_id(at).is_some_and(|id| {
+                        matches!(id.as_str(), "minecraft:water" | "minecraft:flowing_water")
+                    })
+                }) {
+                    ai.walk_to(
+                        mob,
+                        [f64::from(water.x), f64::from(water.y), f64::from(water.z)],
+                        1.1,
+                    );
+                    return false;
+                }
+            }
             let dx = x - threat[0];
             let dz = z - threat[2];
             let angle = if dx.hypot(dz) > 0.001 {
@@ -198,6 +286,7 @@ impl Mod for AlexsMobs {
         items::require()?;
         let content = content::require()?;
         content.require_extension(WorldExtension::GameTime)?;
+        content.require_extension(WorldExtension::FluidId)?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::NaturalSpawns)?;
         mobs.require_extension(MobsExtension::Taming)?;
@@ -370,5 +459,51 @@ mod tests {
         assert_eq!((decoded.until, decoded.attacker), (249, 123));
         assert_eq!(decoded.attacker_uuid, [5; 16]);
         assert!(PanicState::decode(&bytes[..11]).is_none());
+    }
+
+    #[test]
+    fn environmental_damage_keeps_active_herd_threat() {
+        let previous = PanicState {
+            until: 249,
+            attacker: 123,
+            attacker_uuid: [5; 16],
+        };
+        let refreshed = PanicState::refresh(100, 300, None, Some(previous));
+        assert_eq!(refreshed.until, 300);
+        assert_eq!(refreshed.attacker, 123);
+        assert_eq!(refreshed.attacker_uuid, [5; 16]);
+        assert_eq!(
+            PanicState::refresh(250, 400, None, Some(previous)).attacker,
+            -1
+        );
+        assert_eq!(
+            PanicState::refresh(100, 300, Some((9, [2; 16])), Some(previous)).attacker,
+            9
+        );
+    }
+
+    #[test]
+    fn burning_gazelle_chooses_nearest_water_in_source_bounds() {
+        let origin = Pos {
+            x: 10,
+            y: 20,
+            z: 30,
+        };
+        let near = Pos {
+            x: 11,
+            y: 21,
+            z: 30,
+        };
+        let far = Pos { x: 5, y: 20, z: 30 };
+        let outside = Pos {
+            x: 10,
+            y: 25,
+            z: 30,
+        };
+        assert_eq!(
+            closest_water(origin, |at| at == near || at == far || at == outside),
+            Some(near)
+        );
+        assert_eq!(closest_water(origin, |at| at == outside), None);
     }
 }

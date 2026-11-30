@@ -1,5 +1,5 @@
 //! Desert species from Alex's Mobs 1.22.9.
-use super::random;
+use super::{MobNbt, mob_nbt, random};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{self, World, WorldExtension},
@@ -15,7 +15,11 @@ pub const ROADRUNNER: &str = "alexsmobs:roadrunner";
 pub const RATTLESNAKE: &str = "alexsmobs:rattlesnake";
 pub const COMBAT: u64 = 3;
 pub const FEATHERS: u64 = 4;
+pub const CURL: u64 = 5;
 const FEATHER: &str = "alexsmobs:roadrunner_feather";
+const ROAD_SPEED: f64 = 0.45_f32 as f64;
+const MEEP_SPEED: f64 = 1.;
+const PASSIVE_SAMPLE_TICKS: i64 = 20;
 const BIOMES: &[&str] = &[
     "#minecraft:is_badlands",
     "minecraft:desert",
@@ -63,21 +67,22 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
         return false;
     };
     let block = state.split('[').next().unwrap_or(&state);
-    let valid_floor = block == "minecraft:mud"
-        || ["minecraft:sand", "minecraft:red_sand", "minecraft:gravel"].contains(&block)
-        || [
-            "minecraft:base_stone_overworld",
-            "minecraft:dirt",
-            "minecraft:terracotta",
-            "forge:sand",
-            "forge:gravel",
-        ]
-        .iter()
-        .any(|tag| tags.contains("block", tag, block));
+    let Some(tag) = spawn_floor_tag(check.kind) else {
+        return false;
+    };
+    let valid_floor = tags.contains("block", tag, block);
     valid_floor
         && world
             .raw_brightness(check.position, 0)
             .is_some_and(|light| light > 8)
+}
+
+fn spawn_floor_tag(kind: &str) -> Option<&'static str> {
+    match kind {
+        ROADRUNNER => Some("alexsmobs:roadrunner_spawns"),
+        RATTLESNAKE => Some("alexsmobs:rattlesnake_spawns"),
+        _ => None,
+    }
 }
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -110,15 +115,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     // shortcut: the carriers provide basic movement/idle goals; geometry, baby
     // behavior, native food/temptation and the chicken's egg logic need dedicated host support.
     for (kind, carrier, speed, attack, weight, min_count, max_count) in [
-        (
-            ROADRUNNER,
-            "minecraft:chicken",
-            0.45_f32 as f64,
-            1.,
-            9,
-            2,
-            2,
-        ),
+        (ROADRUNNER, "minecraft:chicken", ROAD_SPEED, 1., 9, 2, 2),
         (
             RATTLESNAKE,
             "minecraft:rabbit",
@@ -182,6 +179,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             controls: 0,
         },
     )?;
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: RATTLESNAKE,
+            key: CURL,
+            priority: 2,
+            controls: goal_control::MOVE | goal_control::LOOK,
+        },
+    )?;
     ai.on_hurt(reg, ROADRUNNER, |_, _, damage, _| {
         !roadrunner_immune(damage)
     })?;
@@ -204,37 +210,57 @@ fn distance_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
 }
 
-fn target_kind(
-    kind: &str,
-    other: Option<&str>,
-    carrier: &str,
+#[derive(Clone, Copy, Default)]
+struct TargetSearch {
+    prey: bool,
+    jerboa: bool,
     player: bool,
-    distance: f64,
-) -> bool {
-    if kind == ROADRUNNER {
-        return other == Some(RATTLESNAKE);
-    }
-    (other.is_none() && carrier == "minecraft:rabbit")
-        || other == Some("alexsmobs:jerboa")
-        || (player && distance < 4.)
+    retaliator: Option<i32>,
 }
 
-fn choose_target(world: World<'_>, mob: Entity<'_>, kind: &str) -> Option<i32> {
+impl TargetSearch {
+    fn priority(
+        self,
+        kind: &str,
+        other: Option<&str>,
+        carrier: &str,
+        player: bool,
+        distance: f64,
+        id: i32,
+    ) -> Option<u8> {
+        if kind == ROADRUNNER {
+            if other == Some(RATTLESNAKE) {
+                return self.prey.then_some(1);
+            }
+            // HurtByTargetGoal excludes rattlesnakes and players in the release.
+            return (carrier != "minecraft:player" && self.retaliator == Some(id)).then_some(2);
+        }
+        if self.prey && other.is_none() && carrier == "minecraft:rabbit" {
+            Some(1)
+        } else if self.jerboa && other == Some("alexsmobs:jerboa") {
+            Some(2)
+        } else if self.retaliator == Some(id) {
+            Some(3)
+        } else if self.player && player && distance < 4. {
+            Some(4)
+        } else {
+            None
+        }
+    }
+}
+
+fn choose_target(
+    world: World<'_>,
+    mob: Entity<'_>,
+    kind: &str,
+    search: TargetSearch,
+) -> Option<i32> {
     let (Ok(mobs), Ok(entities), Some(view)) = (mobs::require(), entities::require(), mob.view())
     else {
         return None;
     };
     let [x, y, z] = view.position;
     let range = if kind == ROADRUNNER { 10. } else { 16. };
-    let retaliator = if kind == RATTLESNAKE {
-        mob_ai::require()
-            .ok()
-            .and_then(|ai| ai.last_hurt_by(mob))
-            .filter(|(_, hit)| mob.age().is_some_and(|age| age.saturating_sub(*hit) < 100))
-            .map(|(id, _)| id)
-    } else {
-        None
-    };
     let mut best = None;
     let mut best_dist = range * range;
     let mut best_priority = u8::MAX;
@@ -249,22 +275,20 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, kind: &str) -> Option<i32> {
             .with_entity(world, id, |target| {
                 let other = target.view()?;
                 let dist = distance_sq(view.position, other.position);
-                let player = matches!(mobs.game_mode(target), Some(0 | 2));
+                let mode = mobs.game_mode(target);
+                if matches!(mode, Some(1 | 3)) {
+                    return None;
+                }
+                let player = matches!(mode, Some(0 | 2));
                 let other_kind = mobs.kind(target);
                 if target.is_attackable() != Some(true) {
                     return None;
                 }
-                let priority = if target_kind(kind, other_kind, target.type_id(), player, dist) {
-                    match (kind, other_kind) {
-                        (ROADRUNNER, _) | (RATTLESNAKE, None) if !player => 1,
-                        (RATTLESNAKE, Some("alexsmobs:jerboa")) => 2,
-                        _ => 4,
-                    }
-                } else if retaliator == Some(id) {
-                    3
-                } else {
+                let priority =
+                    search.priority(kind, other_kind, target.type_id(), player, dist, id)?;
+                if priority == 4 && baby(mob) {
                     return None;
-                };
+                }
                 let mut from = view.position;
                 from[1] += mob.eye_height()?;
                 let mut to = other.position;
@@ -291,23 +315,105 @@ struct State {
     feathers: u32,
     attack_at: i64,
     next_attack: i64,
+    pending_target: Option<i32>,
+    passive_sample_at: i64,
+    juvenile_ticks: u32,
+    meep: bool,
+    curl: CurlState,
+}
+
+// Warning keeps the snake curled; after the threat leaves it remains curled
+// for the rest of the selected interval. No target survives goal stop/start.
+#[derive(Clone, Copy, Default)]
+struct CurlState {
+    mode: u8,
+    until: i64,
+    target: Option<i32>,
+    duration: u32,
+}
+
+const CURLED: u8 = 1;
+const WARNING: u8 = 2;
+
+impl CurlState {
+    fn warn(&mut self, target: i32, now: i64) {
+        self.duration = if self.duration == 0 {
+            75
+        } else {
+            self.duration
+        };
+        self.mode = WARNING;
+        self.target = Some(target);
+        self.until = now + i64::from(self.duration);
+    }
+
+    fn idle(&mut self, now: i64, duration: u32) {
+        self.duration = duration;
+        self.mode = CURLED;
+        self.target = None;
+        self.until = now + i64::from(duration);
+    }
+
+    fn update_warning(&mut self, now: i64, threat_present: bool) {
+        if self.mode != WARNING {
+            return;
+        }
+        if threat_present {
+            self.until = now + i64::from(self.duration);
+        } else {
+            self.mode = CURLED;
+            self.target = None;
+        }
+    }
 }
 impl State {
     fn decode(bytes: &[u8]) -> Self {
-        if bytes.len() != 20 {
+        if !matches!(bytes.len(), 20 | 24 | 37 | 54) {
             return Self::default();
         }
         Self {
             feathers: u32::from_le_bytes(bytes[..4].try_into().unwrap()),
             attack_at: i64::from_le_bytes(bytes[4..12].try_into().unwrap()),
-            next_attack: i64::from_le_bytes(bytes[12..].try_into().unwrap()),
+            next_attack: i64::from_le_bytes(bytes[12..20].try_into().unwrap()),
+            pending_target: bytes
+                .get(20..24)
+                .map(|id| i32::from_le_bytes(id.try_into().unwrap()))
+                .filter(|id| *id >= 0),
+            passive_sample_at: bytes
+                .get(24..32)
+                .map_or(0, |at| i64::from_le_bytes(at.try_into().unwrap())),
+            juvenile_ticks: bytes
+                .get(32..36)
+                .map_or(0, |ticks| u32::from_le_bytes(ticks.try_into().unwrap())),
+            meep: bytes.get(36) == Some(&1),
+            curl: CurlState {
+                mode: bytes.get(37).copied().unwrap_or(0),
+                until: bytes
+                    .get(38..46)
+                    .map_or(0, |v| i64::from_le_bytes(v.try_into().unwrap())),
+                target: bytes
+                    .get(46..50)
+                    .map(|v| i32::from_le_bytes(v.try_into().unwrap()))
+                    .filter(|id| *id >= 0),
+                duration: bytes
+                    .get(50..54)
+                    .map_or(0, |v| u32::from_le_bytes(v.try_into().unwrap())),
+            },
         }
     }
-    fn encode(self) -> [u8; 20] {
-        let mut bytes = [0; 20];
+    fn encode(self) -> [u8; 54] {
+        let mut bytes = [0; 54];
         bytes[..4].copy_from_slice(&self.feathers.to_le_bytes());
         bytes[4..12].copy_from_slice(&self.attack_at.to_le_bytes());
-        bytes[12..].copy_from_slice(&self.next_attack.to_le_bytes());
+        bytes[12..20].copy_from_slice(&self.next_attack.to_le_bytes());
+        bytes[20..24].copy_from_slice(&self.pending_target.unwrap_or(-1).to_le_bytes());
+        bytes[24..32].copy_from_slice(&self.passive_sample_at.to_le_bytes());
+        bytes[32..36].copy_from_slice(&self.juvenile_ticks.to_le_bytes());
+        bytes[36] = u8::from(self.meep);
+        bytes[37] = self.curl.mode;
+        bytes[38..46].copy_from_slice(&self.curl.until.to_le_bytes());
+        bytes[46..50].copy_from_slice(&self.curl.target.unwrap_or(-1).to_le_bytes());
+        bytes[50..54].copy_from_slice(&self.curl.duration.to_le_bytes());
         bytes
     }
 }
@@ -321,55 +427,264 @@ fn feather_interval() -> u32 {
     24000 + random(24000) as u32
 }
 
+fn is_baby(nbt: &MobNbt) -> bool {
+    juvenile_ticks(nbt) > 0
+}
+
+fn juvenile_ticks(nbt: &MobNbt) -> u32 {
+    match nbt.get("Age") {
+        Some(fastnbt::Value::Int(age)) if *age < 0 => age.unsigned_abs(),
+        _ => 0,
+    }
+}
+
+fn append_name(component: &fastnbt::Value, text: &mut String) {
+    use fastnbt::Value;
+    match component {
+        Value::String(value) => text.push_str(value),
+        Value::List(values) => {
+            for value in values {
+                append_name(value, text);
+            }
+        }
+        Value::Compound(value) => {
+            if let Some(literal) = value.get("text") {
+                append_name(literal, text);
+            }
+            if let Some(extra) = value.get("extra") {
+                append_name(extra, text);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn meep_name(nbt: &MobNbt) -> bool {
+    let mut name = String::new();
+    if let Some(component) = nbt.get("CustomName") {
+        append_name(component, &mut name);
+    }
+    let mut chars = name.chars();
+    let mut plain = String::new();
+    while let Some(ch) = chars.next() {
+        if ch == '§' {
+            chars.next();
+        } else {
+            plain.push(ch);
+        }
+    }
+    plain.to_lowercase().contains("meep")
+}
+
 fn baby(mob: Entity<'_>) -> bool {
-    // Only read full carrier NBT when a drop or bite needs age. No host ABI change.
-    mobs::require_storage()
-        .ok()
-        .and_then(|storage| storage.save(mob))
-        .and_then(|bytes| {
-            fastnbt::from_bytes::<std::collections::HashMap<String, fastnbt::Value>>(&bytes).ok()
-        })
-        .and_then(|nbt| match nbt.get("Age") {
-            Some(fastnbt::Value::Int(age)) => Some(*age < 0),
+    mob_nbt(mob).as_ref().is_some_and(is_baby)
+}
+
+// The release reads the base attack attribute, not its effective value with
+// Strength/Weakness modifiers. The storage interface already exposes this NBT.
+fn attack_base(nbt: &MobNbt) -> Option<f32> {
+    let fastnbt::Value::List(attributes) = nbt.get("attributes")? else {
+        return None;
+    };
+    attributes.iter().find_map(|entry| {
+        let fastnbt::Value::Compound(attribute) = entry else {
+            return None;
+        };
+        if !matches!(attribute.get("id"), Some(fastnbt::Value::String(id)) if id == "minecraft:attack_damage") {
+            return None;
+        }
+        match attribute.get("base") {
+            Some(fastnbt::Value::Double(value)) if value.is_finite() && *value >= 0. => {
+                Some(*value as f32)
+            }
             _ => None,
-        })
-        .unwrap_or(false)
+        }
+    })
+}
+
+fn feather_due(state: &mut State) -> bool {
+    if state.feathers == 0 {
+        state.feathers = feather_interval();
+    }
+    if state.juvenile_ticks > 0 {
+        state.juvenile_ticks -= 1;
+        return false;
+    }
+    state.feathers -= 1;
+    state.feathers == 0
 }
 
 fn feather_tick(world: World<'_>, mob: Entity<'_>, mobs: mobs::Mobs) {
     let mut state = read_state(mobs, mob);
-    if state.feathers == 0 {
-        state.feathers = feather_interval();
-    }
-    state.feathers -= 1;
-    if state.feathers == 0 {
-        if baby(mob) {
-            state.feathers = 20;
-        } else {
-            let stack = std::collections::HashMap::from([
-                ("id", fastnbt::Value::String(FEATHER.to_owned())),
-                ("count", fastnbt::Value::Int(1)),
-            ]);
-            if let (Ok(api), Ok(bytes), Some(view)) =
-                (stacks::require(), fastnbt::to_bytes(&stack), mob.view())
-            {
-                api.spawn(world, view.position, [0.; 3], &bytes);
-            }
-            state.feathers = feather_interval();
+    let Some(now) = world.game_time() else {
+        return;
+    };
+    // The host has no cheap juvenile-age or name reader. Sample the existing
+    // saved snapshot once per second; count the natural remaining baby ticks
+    // locally, preserving the feather timer across maturity.
+    // shortcut: external age/name changes are observed within 20 ticks until
+    // direct native age/name reads are available.
+    if state.passive_sample_at <= now || state.passive_sample_at > now + PASSIVE_SAMPLE_TICKS {
+        let Some(nbt) = mob_nbt(mob) else {
+            return;
+        };
+        state.passive_sample_at = now + PASSIVE_SAMPLE_TICKS;
+        state.juvenile_ticks = juvenile_ticks(&nbt);
+        let meep = meep_name(&nbt);
+        if meep != state.meep
+            && let Ok(health) = mobs::require_health()
+            && health.set_attribute(
+                mob,
+                "minecraft:movement_speed",
+                if meep { MEEP_SPEED } else { ROAD_SPEED },
+            )
+        {
+            state.meep = meep;
         }
+    }
+    if feather_due(&mut state) {
+        let stack = std::collections::HashMap::from([
+            ("id", fastnbt::Value::String(FEATHER.to_owned())),
+            ("count", fastnbt::Value::Int(1)),
+        ]);
+        if let (Ok(api), Ok(bytes), Some(view)) =
+            (stacks::require(), fastnbt::to_bytes(&stack), mob.view())
+        {
+            api.spawn(world, view.position, [0.; 3], &bytes);
+        }
+        state.feathers = feather_interval();
     }
     mobs.set_state(mob, &state.encode());
 }
 
-fn bite(kind: &str, target_kind: Option<&str>, baby: bool) -> (f32, Option<u8>) {
+fn bite(kind: &str, target_kind: Option<&str>, baby: bool, base: f32) -> (f32, Option<u8>) {
     if kind == ROADRUNNER {
         (2., None)
     } else if target_kind == Some(ROADRUNNER) {
         (1., None)
     } else if baby {
-        (4., Some(4))
+        (base * 2., Some(4))
     } else {
-        (2., Some(2))
+        (base, Some(2))
+    }
+}
+
+fn warnable(kind: Option<&str>, mode: Option<i32>) -> bool {
+    kind == Some(ROADRUNNER) || matches!(mode, Some(0 | 2))
+}
+
+fn warning_position(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<[f64; 3]> {
+    let (Ok(mobs), Ok(entities), Some(view)) = (mobs::require(), entities::require(), mob.view())
+    else {
+        return None;
+    };
+    entities
+        .with_entity(world, id, |target| {
+            if target.is_attackable() != Some(true)
+                || !warnable(mobs.kind(target), mobs.game_mode(target))
+            {
+                return None;
+            }
+            let position = target.view()?.position;
+            (distance_sq(view.position, position) < 25.).then_some(position)
+        })
+        .flatten()
+}
+
+fn nearest_warning(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
+    let (Ok(entities), Some(view)) = (entities::require(), mob.view()) else {
+        return None;
+    };
+    let [x, y, z] = view.position;
+    entities
+        .entities_matching(
+            world,
+            [x - 5., y - 5., z - 5.],
+            [x + 5., y + 5., z + 5.],
+            mob.id(),
+            0,
+        )
+        .into_iter()
+        .filter_map(|id| {
+            let position = warning_position(world, mob, id)?;
+            Some((id, distance_sq(view.position, position)))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(id, _)| id)
+}
+
+fn curl_goal(
+    phase: u32,
+    world: World<'_>,
+    mob: Entity<'_>,
+    mobs: mobs::Mobs,
+    ai: mob_ai::MobAi,
+) -> bool {
+    let Some(now) = world.game_time() else {
+        return false;
+    };
+    let mut state = read_state(mobs, mob);
+    match phase {
+        goal_phase::CAN_START => {
+            if ai.target(mob).is_some() {
+                return false;
+            }
+            if random(20) == 0
+                && let Some(target) = nearest_warning(world, mob)
+            {
+                state.curl.warn(target, now);
+            } else if random(250) == 0 {
+                // The Java idle roll is 1/500 per tick; this selector starts
+                // goals every other tick.
+                state.curl.idle(now, 300 + random(250) as u32);
+            } else {
+                return false;
+            }
+            mobs.set_state(mob, &state.encode());
+            true
+        }
+        goal_phase::CONTINUE => {
+            ai.target(mob).is_none()
+                && state.curl.mode != 0
+                && (now < state.curl.until
+                    || state
+                        .curl
+                        .target
+                        .and_then(|id| warning_position(world, mob, id))
+                        .is_some())
+        }
+        goal_phase::START => {
+            ai.stop(mob);
+            false
+        }
+        goal_phase::TICK => {
+            let threat = state
+                .curl
+                .target
+                .and_then(|id| warning_position(world, mob, id));
+            state.curl.update_warning(now, threat.is_some());
+            if let Some(position) = threat {
+                ai.look_at(mob, position);
+            } else if now % 2 == 0
+                && random(20) == 0
+                && let Some(target) = nearest_warning(world, mob)
+            {
+                state.curl.warn(target, now);
+            }
+            mobs.set_state(mob, &state.encode());
+            false
+        }
+        goal_phase::STOP => {
+            if now >= state.curl.until {
+                state.curl.duration = 75 + random(50) as u32;
+            }
+            state.curl.mode = 0;
+            state.curl.target = None;
+            state.curl.until = 0;
+            mobs.set_state(mob, &state.encode());
+            false
+        }
+        _ => false,
     }
 }
 
@@ -388,14 +703,36 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
     }
+    if key == CURL {
+        return curl_goal(phase, world, mob, mobs, ai);
+    }
     let mut state = read_state(mobs, mob);
     if phase == goal_phase::CAN_START {
-        // Source target selection uses a random interval, not a scan every tick.
-        let interval = if kind == ROADRUNNER { 55 } else { 3 };
-        return random(interval) == 0 && choose_target(world, mob, kind).is_some();
+        // Java's NearestAttackableTargetGoal reduces its configured delay by half
+        // because the selector evaluates new goals every other tick.
+        let search = TargetSearch {
+            prey: random(if kind == ROADRUNNER { 28 } else { 8 }) == 0,
+            jerboa: kind == RATTLESNAKE && random(8) == 0,
+            player: kind == RATTLESNAKE && random(2) == 0,
+            retaliator: ai
+                .last_hurt_by(mob)
+                .filter(|(_, hit)| mob.age().is_some_and(|age| age.saturating_sub(*hit) < 100))
+                .map(|(id, _)| id),
+        };
+        if !search.prey && !search.jerboa && !search.player && search.retaliator.is_none() {
+            return false;
+        }
+        let Some(target) = choose_target(world, mob, kind, search) else {
+            return false;
+        };
+        // START uses the candidate selected by this evaluation, so a second
+        // ungated search cannot change which target won.
+        state.pending_target = Some(target);
+        mobs.set_state(mob, &state.encode());
+        return true;
     }
     if phase == goal_phase::START {
-        ai.set_target(world, mob, choose_target(world, mob, kind));
+        ai.set_target(world, mob, state.pending_target.take());
         state.attack_at = 0;
         state.next_attack = 0;
         mobs.set_state(mob, &state.encode());
@@ -405,6 +742,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         ai.stop(mob);
         ai.set_target(world, mob, None);
         state.attack_at = 0;
+        state.pending_target = None;
         mobs.set_state(mob, &state.encode());
         return false;
     }
@@ -451,7 +789,10 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         state.attack_at = 0;
         mobs.set_state(mob, &state.encode());
         if dist < reach * reach {
-            let (damage, poison) = bite(kind, target_kind, kind == RATTLESNAKE && baby(mob));
+            let nbt = (kind == RATTLESNAKE).then(|| mob_nbt(mob)).flatten();
+            let juvenile = nbt.as_ref().is_some_and(is_baby);
+            let base = nbt.as_ref().and_then(attack_base).unwrap_or(2.);
+            let (damage, poison) = bite(kind, target_kind, juvenile, base);
             ai.attack(world, mob, id, damage);
             if let Some(amplifier) = poison {
                 entities.with_entity(world, id, |target| {
@@ -468,45 +809,120 @@ mod tests {
     use super::*;
     #[test]
     fn desert_combat_matches_release_exceptions() {
-        assert_eq!(bite(ROADRUNNER, Some(RATTLESNAKE), false), (2., None));
-        assert_eq!(bite(RATTLESNAKE, Some(ROADRUNNER), true), (1., None));
-        assert_eq!(bite(RATTLESNAKE, None, false), (2., Some(2)));
-        assert_eq!(bite(RATTLESNAKE, None, true), (4., Some(4)));
-        assert!(target_kind(
-            ROADRUNNER,
-            Some(RATTLESNAKE),
-            "minecraft:rabbit",
-            false,
-            10.
-        ));
-        assert!(!target_kind(
-            ROADRUNNER,
-            None,
-            "minecraft:rabbit",
-            false,
-            1.
-        ));
-        assert!(!target_kind(
-            RATTLESNAKE,
-            Some(RATTLESNAKE),
-            "minecraft:rabbit",
-            false,
-            1.
-        ));
-        assert!(!target_kind(
-            RATTLESNAKE,
-            None,
-            "minecraft:player",
-            true,
-            4.
-        ));
-        assert!(target_kind(
-            RATTLESNAKE,
-            None,
-            "minecraft:player",
-            true,
-            3.99
-        ));
+        assert_eq!(bite(ROADRUNNER, Some(RATTLESNAKE), false, 9.), (2., None));
+        assert_eq!(bite(RATTLESNAKE, Some(ROADRUNNER), true, 9.), (1., None));
+        assert_eq!(bite(RATTLESNAKE, None, false, 2.), (2., Some(2)));
+        assert_eq!(bite(RATTLESNAKE, None, true, 2.), (4., Some(4)));
+        assert_eq!(bite(RATTLESNAKE, None, false, 5.), (5., Some(2)));
+        assert_eq!(bite(RATTLESNAKE, None, true, 5.), (10., Some(4)));
+    }
+    #[test]
+    fn target_search_preserves_release_priorities_and_species() {
+        let search = TargetSearch {
+            prey: true,
+            jerboa: true,
+            player: true,
+            retaliator: Some(7),
+        };
+        assert_eq!(
+            search.priority(
+                ROADRUNNER,
+                Some(RATTLESNAKE),
+                "minecraft:rabbit",
+                false,
+                10.,
+                7
+            ),
+            Some(1)
+        );
+        assert_eq!(
+            search.priority(ROADRUNNER, None, "minecraft:rabbit", false, 1., 8),
+            None
+        );
+        assert_eq!(
+            search.priority(ROADRUNNER, None, "minecraft:zombie", false, 1., 7),
+            Some(2)
+        );
+        assert_eq!(
+            search.priority(ROADRUNNER, None, "minecraft:player", true, 1., 7),
+            None
+        );
+        assert_eq!(
+            search.priority(
+                RATTLESNAKE,
+                Some(RATTLESNAKE),
+                "minecraft:rabbit",
+                false,
+                1.,
+                8
+            ),
+            None
+        );
+        assert_eq!(
+            search.priority(RATTLESNAKE, None, "minecraft:rabbit", false, 1., 7),
+            Some(1)
+        );
+        assert_eq!(
+            search.priority(
+                RATTLESNAKE,
+                Some("alexsmobs:jerboa"),
+                "minecraft:rabbit",
+                false,
+                1.,
+                7
+            ),
+            Some(2)
+        );
+        assert_eq!(
+            search.priority(RATTLESNAKE, None, "minecraft:player", true, 4., 8),
+            None
+        );
+        assert_eq!(
+            search.priority(RATTLESNAKE, None, "minecraft:player", true, 3.99, 8),
+            Some(4)
+        );
+        assert_eq!(
+            search.priority(RATTLESNAKE, None, "minecraft:player", true, 3.99, 7),
+            Some(3)
+        );
+        let player_only = TargetSearch {
+            player: true,
+            ..TargetSearch::default()
+        };
+        assert_eq!(
+            player_only.priority(RATTLESNAKE, None, "minecraft:rabbit", false, 1., 8),
+            None
+        );
+        assert_eq!(
+            player_only.priority(RATTLESNAKE, None, "minecraft:player", true, 1., 8),
+            Some(4)
+        );
+    }
+    #[test]
+    fn bite_uses_saved_base_attribute_and_baby_age() {
+        use fastnbt::Value;
+        let attribute = Value::Compound(MobNbt::from([
+            ("id".into(), Value::String("minecraft:attack_damage".into())),
+            ("base".into(), Value::Double(5.)),
+            (
+                "modifiers".into(),
+                Value::List(vec![Value::Compound(MobNbt::from([
+                    ("amount".into(), Value::Double(10.)),
+                    ("operation".into(), Value::String("add_value".into())),
+                ]))]),
+            ),
+        ]));
+        let nbt = MobNbt::from([
+            ("Age".into(), Value::Int(-200)),
+            ("attributes".into(), Value::List(vec![attribute])),
+        ]);
+        assert!(is_baby(&nbt));
+        assert_eq!(attack_base(&nbt), Some(5.));
+        assert_eq!(
+            bite(RATTLESNAKE, None, is_baby(&nbt), attack_base(&nbt).unwrap()),
+            (10., Some(4))
+        );
+        assert_eq!(attack_base(&MobNbt::new()), None);
     }
     #[test]
     fn state_and_feather_range() {
@@ -514,9 +930,31 @@ mod tests {
             feathers: 47999,
             attack_at: 123,
             next_attack: 140,
+            pending_target: Some(91),
+            passive_sample_at: 200,
+            juvenile_ticks: 25,
+            meep: true,
+            curl: CurlState {
+                mode: WARNING,
+                until: 400,
+                target: Some(7),
+                duration: 75,
+            },
         };
         assert_eq!(State::decode(&state.encode()).encode(), state.encode());
-        assert_eq!(State::decode(&[1, 2]).encode(), [0; 20]);
+        let legacy = State::decode(&state.encode()[..20]);
+        assert_eq!(legacy.feathers, 47999);
+        assert_eq!(legacy.attack_at, 123);
+        assert_eq!(legacy.next_attack, 140);
+        assert_eq!(legacy.pending_target, None);
+        let prior = State::decode(&state.encode()[..24]);
+        assert_eq!(prior.pending_target, Some(91));
+        assert_eq!(prior.juvenile_ticks, 0);
+        assert!(!prior.meep);
+        let prior = State::decode(&state.encode()[..37]);
+        assert!(prior.meep);
+        assert_eq!(prior.curl.mode, 0);
+        assert_eq!(State::decode(&[1, 2]).encode(), State::default().encode());
         for _ in 0..1000 {
             assert!((24000..48000).contains(&feather_interval()));
         }
@@ -524,5 +962,70 @@ mod tests {
         assert!(roadrunner_immune("minecraft:falling_anvil"));
         assert!(roadrunner_immune("minecraft:fall"));
         assert!(!roadrunner_immune("minecraft:mob_attack"));
+    }
+
+    #[test]
+    fn juvenile_feather_timer_pauses_and_resumes() {
+        let mut state = State {
+            feathers: 2,
+            juvenile_ticks: 3,
+            ..State::default()
+        };
+        for _ in 0..3 {
+            assert!(!feather_due(&mut state));
+            assert_eq!(state.feathers, 2);
+        }
+        assert!(!feather_due(&mut state));
+        assert_eq!(state.feathers, 1);
+        assert!(feather_due(&mut state));
+    }
+
+    #[test]
+    fn meep_name_matches_literal_and_styled_components() {
+        use fastnbt::Value;
+        let named = |name| MobNbt::from([("CustomName".into(), name)]);
+        assert!(meep_name(&named(Value::String("§aMEEP".into()))));
+        assert!(meep_name(&named(Value::Compound(MobNbt::from([
+            ("text".into(), Value::String("Me".into())),
+            (
+                "extra".into(),
+                Value::List(vec![Value::String("ep!".into())])
+            ),
+        ])))));
+        assert!(!meep_name(&named(Value::String("Roadrunner".into()))));
+        assert!(!meep_name(&MobNbt::new()));
+    }
+
+    #[test]
+    fn rattlesnake_warning_keeps_curl_until_threat_leaves() {
+        let mut curl = CurlState::default();
+        curl.warn(7, 100);
+        assert_eq!(curl.mode, WARNING);
+        assert_eq!(curl.until, 175);
+        curl.update_warning(150, true);
+        assert_eq!(curl.until, 225);
+        curl.update_warning(151, false);
+        assert_eq!(curl.mode, CURLED);
+        assert_eq!(curl.target, None);
+        assert_eq!(curl.until, 225);
+        assert!(warnable(Some(ROADRUNNER), None));
+        assert!(warnable(None, Some(0)));
+        assert!(warnable(None, Some(2)));
+        assert!(!warnable(None, Some(1)));
+        assert!(!warnable(None, Some(3)));
+        assert!(!warnable(Some(RATTLESNAKE), None));
+    }
+
+    #[test]
+    fn desert_spawn_floor_uses_the_released_species_tags() {
+        assert_eq!(
+            spawn_floor_tag(ROADRUNNER),
+            Some("alexsmobs:roadrunner_spawns")
+        );
+        assert_eq!(
+            spawn_floor_tag(RATTLESNAKE),
+            Some("alexsmobs:rattlesnake_spawns")
+        );
+        assert_eq!(spawn_floor_tag("alexsmobs:gazelle"), None);
     }
 }

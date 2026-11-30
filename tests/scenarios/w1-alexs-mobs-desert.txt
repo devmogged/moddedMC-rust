@@ -8,8 +8,13 @@ cmd gamerule minecraft:spawn_mobs false
 cmd tp tester 1025.5 105 1025.5
 cmd forceload add 1025 1025
 wait 3
+cmd fill 1017 103 1017 1033 103 1033 minecraft:sandstone
+await 15 Successfully filled|No blocks were filled
 cmd fill 1017 104 1017 1033 104 1033 minecraft:sand
+await 15 Successfully filled|No blocks were filled
 cmd fill 1017 105 1017 1033 110 1033 minecraft:air
+await 15 Successfully filled|No blocks were filled
+await-cmd 5 Test passed && execute if block 1023 104 1023 minecraft:sand if block 1031 104 1031 minecraft:sand
 cmd alexsmobs roadrunner 1023 105 1023
 cmd alexsmobs rattlesnake 1031 105 1031
 wait 1
@@ -22,12 +27,11 @@ cmd data merge entity @e[tag=snake,limit=1] {NoAI:1b}
 cmd attribute @e[tag=road,limit=1] minecraft:max_health base get
 wait 0.5
 expect is 8
+# Java registers f32 literals; the host prints the exact widened doubles.
 cmd attribute @e[tag=road,limit=1] minecraft:movement_speed base get
-wait 0.5
-expect is 0.45
+await 15 Speed for entity Chicken is 0\.(?:45(?:0+)?|44999998807907104)$
 cmd attribute @e[tag=snake,limit=1] minecraft:movement_speed base get
-wait 0.5
-expect is 0.28
+await 15 Speed for entity Rabbit is 0\.(?:28(?:0+)?|2800000011920929)$
 cmd damage @e[tag=road,limit=1] 20 minecraft:cactus
 cmd damage @e[tag=road,limit=1] 20 minecraft:falling_anvil
 cmd damage @e[tag=road,limit=1] 20 minecraft:fall
