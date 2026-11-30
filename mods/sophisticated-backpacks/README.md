@@ -17,8 +17,10 @@ Inventory edits commit through the managed menu transaction. Contents
 are stored by backpack identity in world saved data. With Inception installed,
 one level of backpacks can be stored; children cannot themselves have Inception,
 and the upgrade cannot be removed until the children have been taken out.
-Upgrade slots accept registered upgrades and enforce the release's default
-stack, cooking and jukebox group limits and unique Inception/Everlasting slots.
+Storage rejects vanilla shulker boxes by default. Upgrade slots accept registered
+upgrades and enforce the release's default stack, cooking and jukebox group limits
+and unique Inception, Everlasting, tool-swapper and mob-catcher families. Previously
+stored shulker boxes and excess upgrades can be removed without being trapped.
 Tier crafting retains the input components and identity; capacity expands
 when the upgraded carrier is next opened. Netherite uses the native smithing
 transform. Recipes use vanilla equivalents of loader tags.

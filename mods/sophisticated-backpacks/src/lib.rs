@@ -190,8 +190,26 @@ impl Store {
         if self.nested(ctx.bag) || !bag.valid() || bag.tier != ctx.tier {
             return false;
         }
+        let Some(previous) = bag.page(ctx.page) else {
+            return false;
+        };
+        if slots.len() != ctx.slots
+            || previous.len() != slots.len()
+            || slots
+                .iter()
+                .zip(previous)
+                .enumerate()
+                .any(|(i, (new, old))| {
+                    new != old
+                        && new
+                            .as_ref()
+                            .is_some_and(|stack| !accepts_item(ctx, i as u8, stack))
+                })
+        {
+            return false;
+        }
         if ctx.page == UPGRADES {
-            return valid_upgrades(slots)
+            return valid_upgrades(previous, slots)
                 && (slots
                     .iter()
                     .flatten()
@@ -276,15 +294,14 @@ fn upgrade(id: &str) -> bool {
     id.strip_prefix(NS)
         .is_some_and(|id| UPGRADE_ITEMS.contains(&id))
 }
-fn valid_upgrades(slots: &[Stack]) -> bool {
-    let mut groups = [0; 5];
+fn upgrade_counts(slots: &[Stack]) -> Option<[usize; 7]> {
+    let mut groups = [0; 7];
     for stack in slots.iter().flatten() {
-        let Some(id) = item_id(stack) else {
-            return false;
-        };
-        let Some(id) = id.strip_prefix(NS) else {
-            return false;
-        };
+        let id = item_id(stack)?;
+        let id = id.strip_prefix(NS)?;
+        if !UPGRADE_ITEMS.contains(&id) {
+            return None;
+        }
         let group = match id {
             id if id.starts_with("stack_upgrade_") || id.starts_with("stack_downgrade_") => 0,
             "smelting_upgrade"
@@ -296,14 +313,24 @@ fn valid_upgrades(slots: &[Stack]) -> bool {
             "jukebox_upgrade" | "advanced_jukebox_upgrade" => 2,
             "inception_upgrade" => 3,
             "everlasting_upgrade" => 4,
+            "tool_swapper_upgrade" | "advanced_tool_swapper_upgrade" => 5,
+            "mob_catcher_upgrade" | "advanced_mob_catcher_upgrade" => 6,
             _ => continue,
         };
         groups[group] += 1;
     }
-    groups
-        .into_iter()
-        .zip([3, 1, 1, 1, 1])
-        .all(|(count, max)| count <= max)
+    Some(groups)
+}
+fn valid_upgrades(previous: &[Stack], slots: &[Stack]) -> bool {
+    let (Some(old), Some(new)) = (upgrade_counts(previous), upgrade_counts(slots)) else {
+        return false;
+    };
+    // Existing worlds may contain upgrades installed before all conflicts were enforced.
+    // Allow taking them out, but never increase an over-limit group.
+    new.into_iter()
+        .zip(old)
+        .zip([3, 1, 1, 1, 1, 1, 1])
+        .all(|((count, previous), max)| count <= max.max(previous))
 }
 fn stack_fields(bytes: &[u8]) -> Option<HashMap<String, Value>> {
     fastnbt::from_bytes(bytes).ok()
@@ -442,6 +469,9 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
     let Ok(ctx) = serde_json::from_slice::<Context>(context) else {
         return false;
     };
+    accepts_item(ctx, slot, stack)
+}
+fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     if usize::from(slot) >= ctx.slots {
         return false;
     }
@@ -451,7 +481,12 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
     if ctx.page == UPGRADES {
         upgrade(&id)
     } else {
-        tier(&id).is_none() || ctx.inception
+        // The release disallows container items that cannot fit inside containers
+        // by default. Vanilla shulker boxes are such items; backpacks are the
+        // explicit exception governed by Inception.
+        !id.strip_prefix("minecraft:")
+            .is_some_and(|id| id == "shulker_box" || id.ends_with("_shulker_box"))
+            && (tier(&id).is_none() || ctx.inception)
     }
 }
 fn route(context: &[u8], stack: &[u8]) -> u64 {
@@ -478,12 +513,6 @@ fn changed(mut event: ManagedChange<'_>) {
         .iter()
         .map(|s| s.map(<[u8]>::to_vec))
         .collect();
-    if slots.iter().enumerate().any(|(i, s)| {
-        s.as_ref()
-            .is_some_and(|bytes| !accepts(event.context, i as u8, bytes))
-    }) {
-        return;
-    }
     let Ok(_lock) = STORE_LOCK.lock() else {
         return;
     };
@@ -1019,11 +1048,106 @@ mod tests {
     #[test]
     fn default_upgrade_group_caps_apply_across_variants() {
         let stack = marker("sophisticatedbackpacks:stack_upgrade_tier_1");
-        assert!(valid_upgrades(&vec![stack.clone(); 3]));
-        assert!(!valid_upgrades(&vec![stack; 4]));
-        assert!(!valid_upgrades(&[
-            marker("sophisticatedbackpacks:smelting_upgrade"),
-            marker("sophisticatedbackpacks:auto_blasting_upgrade"),
-        ]));
+        assert!(valid_upgrades(&[], &vec![stack.clone(); 3]));
+        assert!(!valid_upgrades(&[], &vec![stack; 4]));
+        for (basic, advanced) in [
+            ("smelting_upgrade", "auto_blasting_upgrade"),
+            ("jukebox_upgrade", "advanced_jukebox_upgrade"),
+            ("tool_swapper_upgrade", "advanced_tool_swapper_upgrade"),
+            ("mob_catcher_upgrade", "advanced_mob_catcher_upgrade"),
+            ("inception_upgrade", "inception_upgrade"),
+            ("everlasting_upgrade", "everlasting_upgrade"),
+        ] {
+            let first = marker(&format!("{NS}{basic}"));
+            let second = marker(&format!("{NS}{advanced}"));
+            let old = [first.clone(), second.clone()];
+            assert!(valid_upgrades(&[], std::slice::from_ref(&first)));
+            assert!(!valid_upgrades(&[], &old));
+            assert!(valid_upgrades(&old, &[second]));
+            assert!(!valid_upgrades(
+                &old,
+                &[first.clone(), first.clone(), first]
+            ));
+        }
+    }
+    #[test]
+    fn storage_rejects_shulker_boxes_but_legacy_contents_can_be_removed() {
+        let mut store = Store::default();
+        let mut bag = Bag::new(0);
+        let shulker = marker("minecraft:shulker_box");
+        let colored = marker("minecraft:red_shulker_box");
+        bag.items[0] = shulker.clone();
+        bag.items[1] = colored.clone();
+        let mut proposed = bag.items.clone();
+        store.bags.insert(1, bag);
+        let ctx = Context {
+            bag: 1,
+            entity: 1,
+            tier: 0,
+            page: 0,
+            menu: 1,
+            slots: 27,
+            inception: false,
+        };
+        assert!(!accepts_item(ctx, 2, shulker.as_deref().unwrap()));
+        assert!(!accepts_item(ctx, 2, colored.as_deref().unwrap()));
+        proposed[2] = colored;
+        assert!(!store.valid_change(ctx, &proposed));
+        proposed[2] = marker("minecraft:diamond");
+        assert!(store.valid_change(ctx, &proposed));
+        proposed[0] = None;
+        assert!(store.valid_change(ctx, &proposed));
+    }
+    #[test]
+    fn nested_identity_is_unique_across_pages_and_parents_after_reload() {
+        let mut store = Store::default();
+        let mut parent = Bag::new(3);
+        parent.upgrades[0] = marker(INCEPTION);
+        let child = identified("sophisticatedbackpacks:backpack", 2);
+        parent.items[0] = Some(child.clone());
+        let mut other_parent = Bag::new(0);
+        other_parent.upgrades[0] = marker(INCEPTION);
+        other_parent.items[0] = Some(identified("sophisticatedbackpacks:backpack", 4));
+        let mut child_bag = Bag::new(0);
+        let diamond = marker("minecraft:diamond");
+        child_bag.items[0] = diamond.clone();
+        store.bags.insert(1, parent);
+        store.bags.insert(2, child_bag);
+        store.bags.insert(3, other_parent);
+        store.bags.insert(4, Bag::new(0));
+        let bytes = serde_json::to_vec(&store).unwrap();
+        let mut store: Store = serde_json::from_slice(&bytes).unwrap();
+        let ctx = Context {
+            bag: 1,
+            entity: 1,
+            tier: 3,
+            page: 1,
+            menu: 1,
+            slots: 36,
+            inception: true,
+        };
+        let mut proposed = vec![None; 36];
+        proposed[0] = Some(child.clone());
+        assert!(!store.valid_change(ctx, &proposed));
+        proposed[0] = Some(identified("sophisticatedbackpacks:backpack", 4));
+        assert!(!store.valid_change(ctx, &proposed));
+        proposed[0] = Some(identified("sophisticatedbackpacks:gold_backpack", 1));
+        assert!(!store.valid_change(ctx, &proposed));
+        proposed[0] = marker("sophisticatedbackpacks:backpack");
+        assert!(store.valid_change(ctx, &proposed));
+        assert!(store.nested(2));
+        let mut first_page = store.bags[&1].page(0).unwrap().to_vec();
+        first_page[0] = None;
+        assert!(store.valid_change(
+            Context {
+                page: 0,
+                slots: 45,
+                ..ctx
+            },
+            &first_page
+        ));
+        assert!(store.bags.get_mut(&1).unwrap().replace_page(0, &first_page));
+        assert!(!store.nested(2));
+        assert_eq!(store.bags[&2].items[0], diamond);
     }
 }

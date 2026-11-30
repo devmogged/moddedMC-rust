@@ -1,0 +1,81 @@
+# Release defaults reject shulker boxes and duplicate tool-swapper/mob-catcher families.
+mods target\mods\sophisticated-backpacks.mmc
+start
+reject cannot finish recipe
+expect sophisticated_backpacks ready
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:tool_swapper_upgrade
+cmd item replace entity tester hotbar.2 with sophisticatedbackpacks:advanced_tool_swapper_upgrade
+cmd item replace entity tester hotbar.3 with sophisticatedbackpacks:mob_catcher_upgrade
+cmd item replace entity tester hotbar.4 with sophisticatedbackpacks:advanced_mob_catcher_upgrade
+cmd item replace entity tester hotbar.5 with minecraft:shulker_box
+cmd item replace entity tester hotbar.6 with minecraft:red_shulker_box
+cmd item replace entity tester hotbar.7 with minecraft:diamond 7
+bot hotbar 0
+wait 0.5
+bot use-item main
+wait 1
+bot inventory-click 86 shift-left
+wait 0.5
+bot inventory-click 87 shift-left
+wait 0.5
+bot expect slot 0 minecraft:air 0
+bot expect slot 86 minecraft:shulker_box 1
+bot expect slot 87 minecraft:red_shulker_box 1
+wait 0.5
+bot inventory-click 88 shift-left
+wait 0.5
+bot expect slot 0 minecraft:diamond 7
+wait 0.5
+bot inventory-click 49 left
+wait 1
+bot inventory-click 82 shift-left
+wait 0.5
+bot inventory-click 83 shift-left
+wait 0.5
+bot inventory-click 84 shift-left
+wait 0.5
+bot inventory-click 85 shift-left
+wait 0.5
+bot expect slot 0 minecraft:paper 1
+bot expect slot 1 minecraft:paper 1
+bot expect slot 2 minecraft:air 0
+bot expect slot 83 minecraft:paper 1
+bot expect slot 85 minecraft:paper 1
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester sophisticatedbackpacks:tool_swapper_upgrade 0
+await 5 No items were found on player tester
+cmd clear tester sophisticatedbackpacks:advanced_tool_swapper_upgrade 0
+await 5 Found 1 matching item
+cmd clear tester sophisticatedbackpacks:mob_catcher_upgrade 0
+await 5 No items were found on player tester
+cmd clear tester sophisticatedbackpacks:advanced_mob_catcher_upgrade 0
+await 5 Found 1 matching item
+bot use-item main
+wait 1
+bot inventory-click 49 left
+wait 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot expect slot 0 minecraft:air 0
+wait 0.5
+bot inventory-click 83 shift-left
+wait 0.5
+bot expect slot 0 minecraft:paper 1
+bot expect slot 1 minecraft:paper 1
+bot expect slot 2 minecraft:air 0
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester sophisticatedbackpacks:tool_swapper_upgrade 0
+await 5 Found 1 matching item
+cmd clear tester sophisticatedbackpacks:advanced_tool_swapper_upgrade 0
+await 5 No items were found on player tester
+bot quit
+reject (?i)panicked|failed to register|cannot finish recipe|\[bot\] error
+stop
