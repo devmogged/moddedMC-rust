@@ -3250,7 +3250,10 @@ impl task::Sinks<autocrafting::Item> for Patterns<'_> {
         resources: &[(autocrafting::Item, u64)],
         simulate: bool,
     ) -> task::SinkResult {
-        let Some(site) = self.sink(layout, sink) else {
+        let Some(site) = self
+            .sink(layout, sink)
+            .and_then(|provider| chaining_root(self.api, self.world, provider))
+        else {
             return task::SinkResult::Skipped;
         };
         let Some(container) = sink_container(self.api, self.world, site) else {
@@ -3301,12 +3304,29 @@ impl task::Sinks<autocrafting::Item> for Patterns<'_> {
         else {
             return;
         };
-        if let Some(mut autocrafter) = autocrafting::load(self.world, site)
+        if let Some(site) = chaining_root(self.api, self.world, site)
+            && let Some(mut autocrafter) = autocrafting::load(self.world, site)
             && autocrafter.received()
         {
             save_lock(self.world, site, &autocrafter);
         }
     }
+}
+
+/// Resolve the live machine-side Autocrafter rather than the pattern owner.
+/// The provider remains the owner of its patterns, speed, tasks and saved
+/// sink id; accepts and completion notifications delegate to the root.
+fn chaining_root(api: Runtime, world: World<'_>, provider: Pos) -> Option<Pos> {
+    network::chaining_root(
+        |at| {
+            let mut state = [content::UNLOADED_STATE];
+            if !world.read(&[at], &mut state) || state[0] == content::UNLOADED_STATE {
+                return Err(());
+            }
+            Ok(blocks::node(api.content, state[0]))
+        },
+        provider,
+    )
 }
 
 /// The container an Autocrafter faces, through the face touching it.

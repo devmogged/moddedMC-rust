@@ -151,9 +151,12 @@ them against the current recipes each time, like `PatternResolver`: a
 pattern whose recipe no longer gives the saved result does not craft.
 
 An Autocrafter runs processing patterns as v3.2.1 external task patterns. Its
-sink is the container it faces: each iteration's inputs go in through the face
-touching the Autocrafter, round robin over every Autocrafter holding the same
-pattern. Outputs count when they enter the network through an Importer or
+sink is the container faced by the machine-side root of up to eight chained
+Autocrafters, following each operating face. Each iteration's inputs go in
+through the face touching the root, round robin over the pattern providers.
+Patterns, tasks and speed remain with their original providers, while machine
+locks and completion notifications delegate to the root. Cyclic, overlong or
+unloaded routes refuse physical transfers. Outputs count when they enter the network through an Importer or
 from a player using a Grid. A child pattern's outputs are taken out of the
 source straight into the task, as the source's `beforeInsert` does, and a root
 pattern's outputs are counted once they reach storage.
@@ -222,8 +225,9 @@ transmitter connection and player range at click time, including after restart.
 ## Current boundaries
 
 The host has no multi-stack container transaction, so an iteration is simulated one stack at a
-time. Autocrafters now connect through each other in the network graph; the
-source's chained pattern-slot expansion still needs implementation. Fluid ingredients and outputs are unsupported
+time. Chained Autocrafters route processing to their shared machine and its
+lock, but the source's chain-aware names and menu indicators are not yet
+represented. Fluid ingredients and outputs are unsupported
 and rejected fail-closed. The view type and sorting are kept in memory, not saved across a
 restart like the source's client config. The preview is a flat list, not the source's tree view. The
 monitor shows up to 36 items of the current task and does not update while open;
@@ -299,7 +303,10 @@ datapack reload and multiplayer matrix, atomic external transfer, drive break, w
 storage block, external priority, autocrafter restart, recursive
 autocrafting, processing autocrafting, processing alternatives, lock mode, request screen, autocrafting monitor, destructor, detector, disk upgrade,
 pattern conflict, port upgrade drops, grid sorting, autocrafter speed, pattern types,
-Polymorph selection, shaped pattern gaps and multiplayer stale grid. They
+Polymorph selection, shaped pattern gaps and multiplayer stale grid. The
+additional directional-network and chained-autocrafter scenarios verify
+controller isolation and machine-side locking, respectively, across restart.
+They
 use fixed waits, so run them on the `pack` build, not a debug server:
 
 ```powershell
