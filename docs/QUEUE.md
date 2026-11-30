@@ -14,7 +14,7 @@ verify it, and land it in that job's own PR. Never merge the snapshot as a whole
 2. **Refined Storage.** ~~Compass (#228).~~ ~~Stage 1 (#232): ghost-slot clicks, 1.12.4 Crafter removed, v3.2.1 recipes.~~ ~~Stage 2 (#234): disk and Storage Block upgrade recipes.~~ ~~Stage 3a (#235): v3.2.1 autocrafting engine, recursive crafting tasks.~~ ~~Stage 3b: processing
    patterns as external tasks.~~
    ~~Grid inserts claimed (#237).~~ ~~v3.2.1 processing format with allowed alternatives (#238).~~
-   ~~Lock modes (#239).~~ ~~Request screen (#241).~~ ~~Grid view type (#242).~~ ~~Autocrafting Monitor (#243).~~ ~~Real-item Crafting Grid (#244).~~ ~~Destructor (#245).~~ ~~Detector (#255).~~ ~~Wireless Autocrafting Monitor (#258).~~ ~~Grid sorting (#260).~~ ~~Autocrafter speed upgrades.~~ Next, newest release v3.2.1:
+   ~~Lock modes (#239).~~ ~~Request screen (#241).~~ ~~Grid view type (#242).~~ ~~Autocrafting Monitor (#243).~~ ~~Real-item Crafting Grid (#244).~~ ~~Destructor (#245).~~ ~~Detector (#255).~~ ~~Wireless Autocrafting Monitor (#258).~~ ~~Grid sorting (#260).~~ ~~Autocrafter speed upgrades (#262).~~ ~~Stonecutter and smithing table patterns.~~ Next, newest release v3.2.1:
    the README gaps (energy, fluids, Constructor, security, ID and last-modified Grid
    sorting) before closing #46.
    The Constructor needs engine work first: Pumpkin's `OnPlaceArgs` requires a connected

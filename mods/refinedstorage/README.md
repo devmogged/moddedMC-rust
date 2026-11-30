@@ -129,6 +129,21 @@ Changing an input forgets its alternatives. An ingredient then accepts the
 input first and every member of its allowed tags after it, as
 `calculateInputsIncludingAlternatives` orders them.
 
+### Stonecutter and smithing table patterns
+
+The Pattern Grid's type button (slot 48, showing the next type) cycles
+crafting, processing, stonecutter and smithing table, as `PatternTypeButton`
+does. The stonecutter editor takes one ghost input in slot 0 and lists its
+stonecutter results in slots 1 to 17; clicking one selects it. The smithing
+table editor takes a template, base and addition in slots 0 to 2 and shows
+the result in slot 4. Both read the engine's own stonecutter and smithing
+table recipes, datapack ones included, through the host. Encoding a blank
+Pattern writes `StonecutterPatternState` (input and selected output) or
+`SmithingTablePatternState` (template, base and addition) with the result.
+An Autocrafter crafts them internally from one of each input, and resolves
+them against the current recipes each time, like `PatternResolver`: a
+pattern whose recipe no longer gives the saved result does not craft.
+
 An Autocrafter runs processing patterns as v3.2.1 external task patterns. Its
 sink is the container it faces: each iteration's inputs go in through the face
 touching the Autocrafter, round robin over every Autocrafter holding the same
@@ -203,9 +218,8 @@ restart like the source's client config. The preview is a flat list, not the sou
 monitor shows up to 36 items of the current task and does not update while open;
 clicking a task refreshes it. Processing items do not name the machine.
 The Crafting Grid result is a button, so crafted items go to the inventory
-rather than the cursor, and there is no clear-to-inventory. Pattern Grid modes other
-than crafting and processing (stonecutter, smithing table) and the crafting
-fuzzy mode are missing.
+rather than the cursor, and there is no clear-to-inventory. The crafting
+fuzzy mode is missing.
 
 Source Refined Storage 2.x is a much larger system. In particular, the native
 port does not yet implement FE controller energy, fluid disks,
@@ -268,12 +282,12 @@ tests cover recursive plans, cycle detection, external iterations sent to a
 sink and intercepted child outputs. Processing-pattern
 tests cover the v3.2.1 and v1.12.4 encodings, unsupported fields and editor
 persistence of alternatives.
-All twenty-six `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
+All twenty-seven `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
 `pack` profile server (2026-11-30): disk grid, crafting grid restart,
 datapack reload and multiplayer matrix, atomic external transfer, drive break, wireless grid,
 storage block, external priority, autocrafter restart, recursive
 autocrafting, processing autocrafting, processing alternatives, lock mode, request screen, autocrafting monitor, destructor, detector, disk upgrade,
-pattern conflict, port upgrade drops, grid sorting, autocrafter speed,
+pattern conflict, port upgrade drops, grid sorting, autocrafter speed, pattern types,
 Polymorph selection, shaped pattern gaps and multiplayer stale grid. They
 use fixed waits, so run them on the `pack` build, not a debug server:
 

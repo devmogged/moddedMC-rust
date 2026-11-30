@@ -110,6 +110,15 @@ unsafe extern "C" fn matched(ctx: *mut std::ffi::c_void, key: u64, value: abi::S
     }
 }
 
+/// Collects results delivered in index order.
+unsafe extern "C" fn indexed(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
+    // SAFETY: ctx is the caller's local Vec and value is live until this sink returns.
+    let (results, value) = unsafe { (&mut *ctx.cast::<Vec<Vec<u8>>>(), value.bytes()) };
+    if usize::try_from(key).is_ok_and(|index| index == results.len()) {
+        results.push(value.to_vec());
+    }
+}
+
 unsafe extern "C" fn matched_choice(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
     let Ok(index) = usize::try_from(key / 3) else {
         return;
@@ -356,6 +365,62 @@ impl Crafting {
         };
         // SAFETY: host must validate the player's live menu and machine identity.
         unsafe { ((&raw const (*table).select_machine_recipe).read())(player.raw, index) }
+    }
+
+    /// The stonecutter's results for an input stack, in the engine's recipe order.
+    /// `None` when the host predates this capability.
+    pub fn stonecutting_results(
+        self,
+        world: World<'_>,
+        input: &[u8],
+        limit: u16,
+    ) -> Option<Vec<Vec<u8>>> {
+        let table = self
+            .0
+            .upto(offset_of!(abi::CraftingV1, stonecutting_results))?;
+        let mut results: Vec<Vec<u8>> = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut results).cast(),
+            put: indexed,
+        };
+        // SAFETY: the size check covers the field; the world, input and sink live for the call.
+        unsafe {
+            ((&raw const (*table).stonecutting_results).read())(
+                world.raw(),
+                abi::Str::new(input),
+                limit,
+                sink,
+            )
+        };
+        Some(results)
+    }
+
+    /// The smithing table's result for a template, base and addition, as saved NBT.
+    /// `None` when no recipe applies or the host predates this capability.
+    pub fn smithing_result(
+        self,
+        world: World<'_>,
+        template: &[u8],
+        base: &[u8],
+        addition: &[u8],
+    ) -> Option<Vec<u8>> {
+        let table = self.0.upto(offset_of!(abi::CraftingV1, smithing_result))?;
+        let mut data = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut data).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the size check covers the field; the stacks and sink live for the call.
+        unsafe {
+            ((&raw const (*table).smithing_result).read())(
+                world.raw(),
+                abi::Str::new(template),
+                abi::Str::new(base),
+                abi::Str::new(addition),
+                sink,
+            )
+        }
+        .then_some(data)
     }
 
     /// The stack returned to the grid when this ingredient is consumed, as saved NBT.

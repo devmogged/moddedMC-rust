@@ -123,7 +123,14 @@ cmd item replace entity tester hotbar.0 with minecraft:air
 await Replaced a slot on tester
 bot use 1026 100 1025
 wait 0.5
+# Back to crafting through the stonecutter and smithing table types.
 bot inventory-click 48 left
+wait 0.5
+bot inventory-click 48 left
+wait 0.5
+bot inventory-click 48 left
+wait 0.5
+bot expect slot 48 minecraft:hopper 1
 wait 0.5
 bot inventory-click 82 left
 wait 0.3

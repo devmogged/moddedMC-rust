@@ -20,6 +20,7 @@ use pumpkin_inventory::crafting::{
     },
     recipe_provider::GenericRecipe,
 };
+use pumpkin_inventory::stonecutter_screen_handler::get_stonecutter_recipes;
 use pumpkin_inventory::{
     crafting::recipe_provider::RecipeProvider, player::player_screen_handler::PlayerScreenHandler,
 };
@@ -427,6 +428,66 @@ unsafe extern "C" fn remainder(stack: Str, out: Sink) -> bool {
     true
 }
 
+/// Saved stack NBT within the ABI's stack limit.
+fn saved_stack(stack: &ItemStack) -> Option<Vec<u8>> {
+    let data = Nbt::from(stack.to_nbt()?).write_canonical();
+    (data.len() <= abi::MAX_STACK_BYTES).then(|| data.to_vec())
+}
+
+unsafe extern "C" fn stonecutting_results(raw: WorldRef, input: Str, limit: u16, out: Sink) -> u16 {
+    // SAFETY: the caller borrows the world and input stack for this call.
+    let (Some(server), Some(input)) = (
+        unsafe { world(raw) }.and_then(|world| world.server.upgrade()),
+        read_stack(input),
+    ) else {
+        return 0;
+    };
+    let mut emitted = 0;
+    for choice in get_stonecutter_recipes(&input, Some(server.recipe_manager.as_ref())) {
+        if emitted == limit {
+            break;
+        }
+        let Some(data) = saved_stack(&choice.assemble()) else {
+            continue;
+        };
+        // SAFETY: the sink is synchronous and the bytes are borrowed for the call.
+        unsafe { (out.put)(out.ctx, u64::from(emitted), Str::new(&data)) };
+        emitted += 1;
+    }
+    emitted
+}
+
+unsafe extern "C" fn smithing_result(
+    raw: WorldRef,
+    template: Str,
+    base: Str,
+    addition: Str,
+    out: Sink,
+) -> bool {
+    // SAFETY: the caller borrows the world and the three stacks for this call.
+    let (Some(server), Some(template), Some(base), Some(addition)) = (
+        unsafe { world(raw) }.and_then(|world| world.server.upgrade()),
+        read_stack(template),
+        read_stack(base),
+        read_stack(addition),
+    ) else {
+        return false;
+    };
+    let Some(data) = pumpkin_inventory::smithing_table_screen_handler::smithing_result(
+        &template,
+        &base,
+        &addition,
+        Some(server.recipe_manager.as_ref()),
+    )
+    .filter(|result| !result.is_empty())
+    .and_then(|result| saved_stack(&result)) else {
+        return false;
+    };
+    // SAFETY: the sink is synchronous and the bytes are borrowed for the call.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&data)) };
+    true
+}
+
 pub static CRAFTING: abi::CraftingV1 = abi::CraftingV1 {
     size: size_of::<abi::CraftingV1>(),
     match_recipe,
@@ -438,6 +499,8 @@ pub static CRAFTING: abi::CraftingV1 = abi::CraftingV1 {
     current_machine_choices,
     select_machine_recipe,
     finish_recipe,
+    stonecutting_results,
+    smithing_result,
 };
 
 type Finishers = HashMap<String, abi::CraftingFinishFn>;
