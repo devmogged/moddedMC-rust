@@ -3,7 +3,7 @@
 //! controller domains. The loaded-world graph is rebuilt on demand.
 
 use moddedmc_api::Pos;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 
 const LIMIT: usize = 4096;
 
@@ -30,6 +30,46 @@ pub enum Role {
 pub struct Node {
     pub role: Role,
     pub face: u8,
+}
+
+impl Node {
+    /// Released v3.2.1 connection strategies, evaluated at both ends.
+    /// The uncoloured blocks in this port share one colour domain.
+    fn permits(self, side: u8, other: Option<Role>) -> bool {
+        match self.role {
+            Role::Controller | Role::Cable | Role::Storage => true,
+            Role::Wireless => side == self.face,
+            Role::Detector => side != (self.face ^ 1),
+            Role::Autocrafter => {
+                side != self.face || other.is_none() || other == Some(Role::Autocrafter)
+            }
+            _ => side != self.face,
+        }
+    }
+}
+
+/// FACE_CLICKED devices point into the clicked support. The host's placement
+/// face already points towards that support (opposite the packet hit face).
+/// Oriented screens face the player; the six-state model omits vertical roll.
+pub fn placement_face(role: Role, support: u8, yaw: f32, pitch: f32) -> Option<u8> {
+    if support >= 6 {
+        return None;
+    }
+    Some(match role {
+        Role::Drive | Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Monitor => {
+            if !yaw.is_finite() || !pitch.is_finite() {
+                return None;
+            }
+            if pitch > 65.0 {
+                1
+            } else if pitch < -65.0 {
+                0
+            } else {
+                [2, 5, 3, 4][((yaw / 90.0 + 0.5).floor() as i32).rem_euclid(4) as usize]
+            }
+        }
+        _ => support,
+    })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -69,21 +109,15 @@ pub fn discover(
     mut probe: impl FnMut(Pos) -> Result<Option<Node>, ()>,
     origin: Pos,
 ) -> Result<Network, Error> {
-    let initial = probe(origin).map_err(|_| Error::Unloaded)?;
-    if initial.is_none() {
-        return Err(Error::MissingController);
-    }
-    let mut nodes = HashMap::new();
-    let mut queued = HashSet::from([origin]);
+    let initial = probe(origin)
+        .map_err(|_| Error::Unloaded)?
+        .ok_or(Error::MissingController)?;
+    let mut nodes = HashMap::from([(origin, initial)]);
+    let mut probes = HashMap::new();
     let mut queue = VecDeque::from([origin]);
     let mut controller = None;
     while let Some(pos) = queue.pop_front() {
-        let Some(node) = probe(pos).map_err(|_| Error::Unloaded)? else {
-            continue;
-        };
-        if nodes.insert(pos, node).is_some() {
-            continue;
-        }
+        let node = nodes[&pos];
         if nodes.len() > LIMIT {
             return Err(Error::TooLarge);
         }
@@ -91,10 +125,29 @@ pub fn discover(
             return Err(Error::MultipleControllers);
         }
         for face in 0..6 {
+            if !node.permits(face, None) {
+                continue;
+            }
             let Some(adjacent) = neighbor(pos, face) else {
                 continue;
             };
-            if queued.insert(adjacent) {
+            if nodes.contains_key(&adjacent) {
+                continue;
+            }
+            let other = match probes.entry(adjacent) {
+                std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
+                std::collections::hash_map::Entry::Vacant(entry) => {
+                    *entry.insert(probe(adjacent).map_err(|_| Error::Unloaded)?)
+                }
+            };
+            if let Some(other) = other
+                && node.permits(face, Some(other.role))
+                && other.permits(face ^ 1, Some(node.role))
+            {
+                nodes.insert(adjacent, other);
+                if nodes.len() > LIMIT {
+                    return Err(Error::TooLarge);
+                }
                 queue.push_back(adjacent);
             }
         }
@@ -182,5 +235,87 @@ mod tests {
         assert_eq!(neighbor(p(1, 2), 0).unwrap().y, 79);
         assert_eq!(neighbor(p(1, 2), 5), Some(p(2, 2)));
         assert!(neighbor(p(1, 2), 7).is_none());
+    }
+
+    #[test]
+    fn placement_uses_source_clicked_face_and_oriented_screen_rules() {
+        for role in [
+            Role::Importer,
+            Role::Exporter,
+            Role::External,
+            Role::Destructor,
+            Role::Detector,
+            Role::Wireless,
+            Role::Autocrafter,
+        ] {
+            for clicked in 0..6 {
+                assert_eq!(placement_face(role, clicked, 0.0, 0.0), Some(clicked));
+            }
+        }
+        for role in [
+            Role::Grid,
+            Role::Drive,
+            Role::CraftingGrid,
+            Role::PatternGrid,
+            Role::Monitor,
+        ] {
+            for (yaw, expected) in [(0., 2), (90., 5), (180., 3), (-90., 4)] {
+                assert_eq!(placement_face(role, 1, yaw, 65.), Some(expected));
+            }
+            assert_eq!(placement_face(role, 2, 0., 66.), Some(1));
+            assert_eq!(placement_face(role, 2, 0., -66.), Some(0));
+        }
+    }
+
+    #[test]
+    fn operating_faces_and_transmitter_sides_do_not_bridge_networks() {
+        for role in [
+            Role::Drive,
+            Role::Grid,
+            Role::CraftingGrid,
+            Role::PatternGrid,
+            Role::Monitor,
+            Role::Importer,
+            Role::Exporter,
+            Role::External,
+            Role::Destructor,
+            Role::Autocrafter,
+            Role::Wireless,
+            Role::Detector,
+        ] {
+            let face = if matches!(role, Role::Wireless | Role::Detector) {
+                4
+            } else {
+                5
+            };
+            let blocks = HashMap::from([
+                (p(0, 0), n(Role::Controller)),
+                (p(1, 0), Node { role, face }),
+                (p(2, 0), n(Role::Controller)),
+            ]);
+            let found = discover(|pos| Ok(blocks.get(&pos).copied()), p(0, 0)).unwrap();
+            assert!(found.nodes.contains_key(&p(1, 0)), "{role:?}");
+            assert!(!found.nodes.contains_key(&p(2, 0)), "{role:?}");
+            let isolated = discover(|pos| Ok(blocks.get(&pos).copied()), p(2, 0)).unwrap();
+            assert_eq!(isolated.nodes.len(), 1, "{role:?}");
+        }
+    }
+
+    #[test]
+    fn autocrafter_front_can_connect_to_another_autocrafter() {
+        let blocks = HashMap::from([
+            (p(0, 0), n(Role::Controller)),
+            (p(1, 0), n(Role::Autocrafter)),
+            (
+                p(2, 0),
+                Node {
+                    role: Role::Autocrafter,
+                    face: 4,
+                },
+            ),
+            (p(3, 0), n(Role::Cable)),
+        ]);
+        let found = discover(|pos| Ok(blocks.get(&pos).copied()), p(3, 0)).unwrap();
+        assert_eq!(found.nodes.len(), 4);
     }
 }
