@@ -49,6 +49,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 - Craft all eight brick families, including the cobblestone-dependent dirt, blackstone and netherrack recipes, both mossy conversions, and nether bricks plus warped wart block. Compare slab/stair/wall outputs, stonecutter selection, map colors, sounds, collision and textures against Quark 4.1-489. Merge slabs, check two drops, waterlog upside-down stairs, connect mixed walls and restart. Compare shovel and pickaxe harvest for dirt full blocks and shapes: the host currently incorrectly inherits the pickaxe tag on stone-carrier dirt shapes (#317); full blocks match shovel only. Bot verifies representative crafting, shape/drop behavior, intended shovel membership and restart. Vertical slabs depend on #293; official-client checks remain pending.
 
+## Quark terracotta shingles (issue #270; pending manual execution)
+
+- Craft uncolored and all sixteen dyed terracotta shingles from the corresponding terracotta, and dye eight uncolored shingles with each dye. Compare slab and stair crafting, stonecutter results, roof textures, UV alignment, collision, mining speed, sounds and map colors against Quark 4.1-489. Merge slabs and recover two items, place wet upside-down and mixed vanilla stair corners, then restart and check the states. The protocol bot verifies representative crafting, dyeing, shape placement, drops and restart; official-client visuals, stonecutter UI and harvest timing remain pending. Vertical slabs require #293.
+
 ## Create logistics (issue #70; pending)
 
 - Place Packagers facing a chest from each of the six directions and power them.

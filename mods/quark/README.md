@@ -220,6 +220,36 @@ MMC `DF222E692F1319E2431D8D2A5DA7C700B5390B4C3A93A2C642992BD536834DC7`, scenario
 `F091FD3BC7D3A2B23D5A2E1C3E519F1CF322E616D1E8A0692EB1157860F0D4B6`, log
 `428C8D20F0EAA8577D347A7704B87FF10BA40BF0219F7EA4A5CAF8AAC684E831`.
 
+## Terracotta shingles
+
+ShinglesModule copies the corresponding vanilla terracotta material for all
+seventeen colors (including uncolored). The full blocks and horizontal slab
+and stair variants add 51 block items, 1,479 states, 152 release recipes and
+51 loot tables. Hardness 1.25, blast resistance 4.2, stone sound, map colors
+and pickaxe requirements follow the original. The existing release tags
+already cover all these variants. Cumulative content is 220 block items
+and 587 recipes. Vertical slabs still require #293.
+
+Fresh/restart scenario `quark-shingles.txt` passed on base
+`21715a7aae114f3d1878b7d6f6984521da753caf`, engine tree
+`c5a70018b91726e8028cee7584e8f6a30aadddc9`: actual crafting of uncolored
+shingles, dyeing eight with a red dye, crafting six slabs, merging and
+two-item loot, wet upside-down stairs, pickaxe membership, and restart.
+Stonecutter recipe unlocks passed; official-client stonecutter UI, appearance,
+sounds and mining speed remain pending. All 203 copied JSON documents were
+compared semantically with the verified release jar.
+
+The first run failed registration because the lime terracotta map color uses
+`terracotta_light_green`, not `terracotta_lime`. The corrected package passed
+the same scenario. Failed run `run/quark-shingles-01/scenario.log` SHA-256:
+`6334E076C0AA800A6B8A2AF033A9F471058D00C0E1249E0280FA0829B0836CD6`;
+failed MMC `0E3ED469DD243736C409F27270999778DCDA73829676C44355F9AA393D6BABA7`.
+Passing run SHA-256: DLL
+`6441DD257A6A5AE0FC2315C8B16945A162516EB6A17652A854605D8C6310C42E`,
+MMC `03CD9E4106D8A92814A2D6A57454EC508A0C5C417AAD2EF49ABDD3AEE5946032`,
+scenario `F644FD288AEB289DBB12438904E7046DEAA98A5218AF7AA16C7BAB76FB53AD00`,
+log `9DB389FE8E1D530ACFAC8DEF954033905DC2F855B7B15C1E5781FEDC0E1FE700`.
+
 ## Assets and license
 
 Use the original release jar via `MODDEDMC_ASSET_JARS` (or the host's local asset lookup). Do not
