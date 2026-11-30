@@ -56,22 +56,20 @@ wait 2
 
 cmd cindervane spawn 1025 120 1025
 await 10 spawned
-cmd summon minecraft:iron_golem 1025.5 120 1046.5 {NoAI:1b,Tags:["combat_target"]}
-await 10 Summoned new Iron Golem
+# Fireballs spare Iron Golems, so use a non-allied target for the volley.
+cmd summon minecraft:pillager 1025.5 120 1046.5 {NoAI:1b,Tags:["combat_target"],attributes:[{id:"minecraft:max_health",base:100.0d}],Health:100.0f}
+await 10 Summoned new Pillager
 wait 0.5
 cmd tp @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] 1025.5 120 1025.5 0 0
 wait 0.25
-cmd damage @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] 1 minecraft:mob_attack by @e[type=minecraft:iron_golem,tag=combat_target,sort=nearest,limit=1]
+cmd damage @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] 1 minecraft:mob_attack by @e[type=minecraft:pillager,tag=combat_target,sort=nearest,limit=1]
 wait 1
 cmd cindervane find 1025 120 1025
 wait 0.5
 expect attack=magma-volley
-wait 3
-cmd data get entity @e[type=minecraft:iron_golem,tag=combat_target,sort=nearest,limit=1] Health
-wait 0.5
-expect Iron Golem has the following entity data: (?:[0-9]{1,2})(?:\.[0-9]+)?f
+await-cmd 15 ^Pillager has the following entity data: [0-9]{1,2}(?:\.[0-9]+)?f$ && data get entity @e[type=minecraft:pillager,tag=combat_target,sort=nearest,limit=1] Health
 cmd damage @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] 1000 minecraft:generic
-cmd kill @e[type=minecraft:iron_golem,tag=combat_target,sort=nearest,limit=1]
+cmd kill @e[type=minecraft:pillager,tag=combat_target,sort=nearest,limit=1]
 wait 2
 
 reject (?i)panic|panicked
