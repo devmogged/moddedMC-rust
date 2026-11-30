@@ -100,6 +100,7 @@ mod list_filter;
 mod logistics_address;
 mod logistics_chain;
 mod logistics_chain_routes;
+mod logistics_checkout;
 mod logistics_config;
 mod logistics_factory;
 mod logistics_network;
@@ -276,6 +277,7 @@ impl Mod for Create {
         logistics_package::require()?;
         logistics_config::require()?;
         logistics_network::require()?;
+        logistics_checkout::require()?;
         logistics_port::require(content)?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Player)?;
@@ -2590,6 +2592,7 @@ fn content_replaced(world: World<'_>, event: &ContentEvent) {
     logistics_factory::replaced(world, event);
     logistics_packager::replaced(world, event);
     logistics_port::replaced(world, event);
+    logistics_stock::replaced(world, event);
     logistics_table::replaced(world, event);
     fluids::tank_connectivity::replaced(world, event);
     basin::replaced(world, event);

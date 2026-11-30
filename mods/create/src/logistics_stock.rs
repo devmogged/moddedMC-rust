@@ -529,6 +529,45 @@ pub(crate) fn issue(
     partial: bool,
     limit: usize,
 ) -> bool {
+    issue_with(
+        world,
+        freq,
+        order,
+        address,
+        partial,
+        limit,
+        (|| true, || {}),
+    )
+}
+
+pub(crate) fn issue_authorized(
+    world: World<'_>,
+    freq: Frequency,
+    order: &Order,
+    address: &str,
+    authorize: impl FnOnce() -> bool,
+    compensate: impl FnOnce(),
+) -> bool {
+    issue_with(
+        world,
+        freq,
+        order,
+        address,
+        false,
+        50,
+        (authorize, compensate),
+    )
+}
+
+fn issue_with(
+    world: World<'_>,
+    freq: Frequency,
+    order: &Order,
+    address: &str,
+    partial: bool,
+    limit: usize,
+    (authorize, compensate): (impl FnOnce() -> bool, impl FnOnce()),
+) -> bool {
     let requests: Vec<_> = order
         .ordered_stacks
         .entries
@@ -542,7 +581,7 @@ pub(crate) fn issue(
         return false;
     };
     let id = order_id();
-    packager::request_stock(
+    packager::request_stock_authorized(
         world,
         &sources(world, freq),
         packager::StockRequest {
@@ -553,6 +592,8 @@ pub(crate) fn issue(
             allow_partial: partial,
             queue_limit: limit,
         },
+        authorize,
+        compensate,
     )
 }
 fn text_field<'a>(fields: &'a Compound, key: &str) -> &'a str {
@@ -672,6 +713,7 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     for pos in sampled {
         let _ = sample_packager(world, pos);
     }
+    crate::logistics_checkout::tick(world);
 }
 
 pub(crate) fn player_placed(
@@ -778,6 +820,25 @@ pub(crate) fn shop_ticker(world: World<'_>, pos: Pos) -> Option<Frequency> {
         return None;
     }
     frequency(&fields)
+}
+pub(crate) fn ticker_snapshot(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, Compound)> {
+    let (before, state, fields) = snapshot(world, pos)?;
+    (state.block == TICKER).then_some((before, fields))
+}
+
+pub(crate) fn replaced(world: World<'_>, event: &ContentEvent) {
+    if event.reason != content::STATE_CHANGED
+        || !state(event.previous).is_some_and(|s| s.block == TICKER)
+        || state(event.state).is_some_and(|s| s.block == TICKER)
+    {
+        return;
+    }
+    if let Some(fields) = world
+        .entity(event.position)
+        .and_then(|bytes| fastnbt::from_bytes::<Compound>(&bytes).ok())
+    {
+        crate::logistics_checkout::drop_payments(world, event.position, &fields);
+    }
 }
 static NONCE: AtomicU64 = AtomicU64::new(1);
 struct ShopProgram {
@@ -1264,6 +1325,17 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     }
     if let Some(result) = tune_item(ctx, freq) {
         return Some(result);
+    }
+    if s.block == TICKER {
+        let held = ctx
+            .stack
+            .read()
+            .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok());
+        if let Some(result) =
+            crate::logistics_checkout::enqueue(ctx, &before, &fields, freq, held.as_ref())
+        {
+            return Some(result);
+        }
     }
     if s.block == TICKER || s.block == REQUESTER {
         if s.block == TICKER && !keeper(ctx.world, ctx.position) {
