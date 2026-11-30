@@ -43,6 +43,7 @@ pub mod mobs;
 pub mod native_entity;
 pub mod player_actions;
 pub mod player_death;
+pub mod player_transactions;
 pub mod resources;
 pub mod saved_data;
 pub mod services;

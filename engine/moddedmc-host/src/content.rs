@@ -564,7 +564,7 @@ unsafe extern "C" fn sky_light(raw: WorldRef, position: Pos) -> i32 {
 
 unsafe extern "C" fn sky_darken(raw: WorldRef) -> i32 {
     // SAFETY: the host owns the borrowed world for the duration of the callback.
-    unsafe { world(raw) }.map_or(-1, |world| world.get_sky_darken())
+    unsafe { world(raw) }.map_or(-1, World::get_sky_darken)
 }
 
 const MAX_BATCH: usize = 4096;
@@ -3099,7 +3099,7 @@ unsafe extern "C" fn write_entity(raw: WorldRef, pos: Pos, nbt: Str) -> bool {
 }
 
 /// Named-root Java NBT that fills the whole input.
-fn read_nbt(bytes: &[u8]) -> Option<pumpkin_nbt::compound::NbtCompound> {
+pub fn read_nbt(bytes: &[u8]) -> Option<pumpkin_nbt::compound::NbtCompound> {
     let mut reader = std::io::Cursor::new(bytes);
     let nbt = Nbt::read(&mut pumpkin_nbt::deserializer::NbtReadHelperJava::new(
         &mut reader,

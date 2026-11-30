@@ -40,6 +40,7 @@ mod native_entity;
 mod pack_screen;
 mod player_actions;
 mod player_death;
+mod player_transactions;
 mod resources;
 mod saved_data;
 mod services;
