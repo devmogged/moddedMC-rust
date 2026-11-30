@@ -1,0 +1,55 @@
+# Threshold switch measured capacity drives both display modes. -Seed 20261126
+mods target\mods\create.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3001.5 205 3005.5
+wait 3
+cmd fill 2995 197 2995 3010 210 3015 minecraft:air
+cmd fill 2995 199 2995 3010 199 3015 minecraft:stone
+await-cmd 8 Test passed && execute if block 3000 199 3006 minecraft:stone
+cmd setblock 3001 200 3006 minecraft:hopper[facing=down]
+cmd setblock 3000 200 3006 create:stockpile_switch[facing=east,level=0,powered=false,target=wall]
+cmd setblock 2997 200 3006 create:nixie_tube[double_face=floor,facing=north,waterlogged=false]
+cmd setblock 2997 200 3007 create:nixie_tube[double_face=floor,facing=north,waterlogged=false]
+cmd tp tester 2999.5 200 3004.5
+wait 2
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:display_link
+bot hotbar 0
+wait 0.5
+bot use 2997 200 3006 north
+wait 0.5
+bot use 3000 200 3006 north
+await-cmd 5 Test passed && execute if block 3000 200 3005 create:display_link[facing=north]
+bot hotbar 1
+wait 0.5
+bot use 3000 200 3005 north
+wait 0.5
+bot click-label Fill Level - Percent
+await-cmd 8 following block data: "create:fill_level" && data get block 3000 200 3005 Source.Id
+await-cmd 8 following block data: .*0%.* && data get block 2997 200 3006 RawCustomText
+cmd item replace block 3001 200 3006 container.0 with minecraft:iron_ingot 64
+cmd item replace block 3001 200 3006 container.1 with minecraft:iron_ingot 64
+cmd item replace block 3001 200 3006 container.2 with minecraft:iron_ingot 32
+await-cmd 8 following block data: 160$ && data get block 3000 200 3006 CurrentAmount
+await-cmd 8 following block data: .*50%.* && data get block 2997 200 3006 RawCustomText
+bot use 3000 200 3005 north
+wait 0.5
+bot click-label Fill Level - Progress Bar
+await-cmd 8 following block data: 1$ && data get block 3000 200 3005 Source.Mode
+await-cmd 8 following block data: .*\u2588\u2588\u2592\u2592.* && data get block 2997 200 3006 RawCustomText
+await-cmd 8 following block data: .*\u2588\u2588\u2592\u2592.* && data get block 2997 200 3007 RawCustomText
+stop
+start
+botstart tester
+wait 4
+await-cmd 8 following block data: .*\u2588\u2588\u2592\u2592.* && data get block 2997 200 3006 RawCustomText
+cmd item replace block 3001 200 3006 container.2 with minecraft:iron_ingot 64
+cmd item replace block 3001 200 3006 container.3 with minecraft:iron_ingot 64
+cmd item replace block 3001 200 3006 container.4 with minecraft:iron_ingot 64
+await-cmd 8 following block data: 320$ && data get block 3000 200 3006 CurrentAmount
+await-cmd 8 following block data: .*\u2588\u2588\u2588\u2588.* && data get block 2997 200 3006 RawCustomText
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

@@ -172,6 +172,13 @@ pub(crate) struct Switch {
 }
 
 impl Switch {
+    pub(crate) fn fill_level(&self) -> f32 {
+        if self.data.current_max_amount <= 0 {
+            return 0.0;
+        }
+        (self.data.current_amount as f32 / self.data.current_max_amount as f32).clamp(0.0, 1.0)
+    }
+
     pub(crate) fn load(world: World<'_>, pos: Pos) -> Self {
         let mut data = world
             .entity(pos)
@@ -435,6 +442,10 @@ pub(crate) fn use_block(
         .stack
         .read()
         .and_then(|bytes| fastnbt::from_bytes(&bytes).ok());
+    // A selected Display Link needs normal item placement on this source.
+    if context.with_item && item.as_ref().and_then(item_id) == Some("create:display_link") {
+        return BlockUseResult::Pass;
+    }
     let (x, y) = state.mount.coordinates(context.face, context.hit);
     let front = context.face == state.mount.target ^ 1;
     let world = context.world;
