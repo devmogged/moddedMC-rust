@@ -27,7 +27,8 @@ const GUARD_TARGET: u64 = 2;
 const FIGHT: u64 = 3;
 const WANDER: u64 = 4;
 
-const PATROL_DISTANCE: f64 = 12.0;
+// RecruitWanderGoal restricts ground wandering to 20 blocks from goal start.
+const PATROL_DISTANCE: f64 = 20.0;
 // Java compares squared distance directly to 9 and 7.
 const FOLLOW_START_SQUARED: f64 = 9.0;
 const FOLLOW_STOP_SQUARED: f64 = 7.0;
@@ -36,7 +37,42 @@ const TARGET_RANGE: f64 = 18.0;
 const MAX_ATTACK_INTERVAL: u64 = 20;
 
 static LAST_ATTACK: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
-static WANDER_DEST: OnceLock<Mutex<HashMap<i32, [f64; 3]>>> = OnceLock::new();
+static WANDER_MEMORY: OnceLock<Mutex<HashMap<i32, WanderMemory>>> = OnceLock::new();
+
+struct WanderMemory {
+    home: [f64; 3],
+    next_move: u64,
+}
+
+impl WanderMemory {
+    fn new(home: [f64; 3], now: u64) -> Self {
+        Self {
+            home,
+            next_move: now,
+        }
+    }
+
+    fn next_target(&mut self, current: [f64; 3], id: i32, now: u64) -> Option<[f64; 3]> {
+        if now < self.next_move {
+            return None;
+        }
+        let seed = (id as i64 as u64)
+            .wrapping_mul(0x9E3779B97F4A7C15)
+            .wrapping_add(now);
+        // The source chooses a new ground destination every 200–249 ticks.
+        self.next_move = now.saturating_add(200 + seed % 50);
+        if !near(current, self.home, PATROL_DISTANCE) {
+            return Some(self.home);
+        }
+        let offset = |step: u32| ((seed.rotate_left(step) % 21) as i32 - 10) as f64;
+        let target = [current[0] + offset(17), current[1], current[2] + offset(33)];
+        Some(if near(target, self.home, PATROL_DISTANCE) {
+            target
+        } else {
+            self.home
+        })
+    }
+}
 
 pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), RegistrationError> {
     for (key, priority, controls) in [
@@ -64,7 +100,7 @@ pub fn clear(id: i32) {
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&id);
     }
-    if let Some(map) = WANDER_DEST.get() {
+    if let Some(map) = WANDER_MEMORY.get() {
         map.lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&id);
@@ -578,7 +614,7 @@ fn wander(phase: u32, mob: Entity<'_>, state: &Recruit) -> bool {
         return false;
     };
     if phase == goal_phase::STOP {
-        if let Some(memory) = WANDER_DEST.get() {
+        if let Some(memory) = WANDER_MEMORY.get() {
             memory
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
@@ -596,26 +632,47 @@ fn wander(phase: u32, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(current) = mob.view().map(|view| view.position) else {
         return false;
     };
+    if state.order == Order::Wander {
+        return match phase {
+            goal_phase::CAN_START => tick_count().is_multiple_of(20),
+            goal_phase::CONTINUE => true,
+            goal_phase::START | goal_phase::TICK => {
+                let now = tick_count();
+                let target = {
+                    let memory = WANDER_MEMORY.get_or_init(|| Mutex::new(HashMap::new()));
+                    let mut memory = memory.lock().unwrap_or_else(PoisonError::into_inner);
+                    // Wander has its own transient origin, not the saved hold/return anchor.
+                    memory
+                        .entry(mob.id())
+                        .or_insert_with(|| WanderMemory::new(current, now))
+                        .next_target(current, mob.id(), now)
+                };
+                if let Some(target) = target {
+                    let _ = ai.walk_to(mob, target, 0.85);
+                }
+                false
+            }
+            _ => false,
+        };
+    }
     let home = state.anchor;
-    let leash = if state.order == Order::Wander {
-        PATROL_DISTANCE
-    } else {
-        HOLD_DISTANCE
-    };
     match phase {
-        goal_phase::CAN_START => {
-            if !near(current, home, leash) || state.order == Order::Return {
-                return true;
-            }
-            if state.order != Order::Wander {
-                return false;
-            }
-            tick_count().is_multiple_of(120)
+        goal_phase::CAN_START | goal_phase::CONTINUE => {
+            state.order == Order::Return
+                || !near(current, home, HOLD_DISTANCE)
+                || (phase == goal_phase::CONTINUE && ai.navigating(mob))
         }
-        goal_phase::CONTINUE => !near(current, home, leash) || ai.navigating(mob),
-        goal_phase::TICK => {
-            if !near(current, home, leash) {
-                let _ = ai.walk_to(mob, home, 1.0);
+        goal_phase::START | goal_phase::TICK => {
+            if let Some(memory) = WANDER_MEMORY.get() {
+                memory
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .remove(&mob.id());
+            }
+            if !near(current, home, HOLD_DISTANCE) {
+                if phase == goal_phase::START || tick_count().is_multiple_of(10) {
+                    let _ = ai.walk_to(mob, home, 1.0);
+                }
                 return false;
             }
             if state.order == Order::Return
@@ -625,22 +682,7 @@ fn wander(phase: u32, mob: Entity<'_>, state: &Recruit) -> bool {
                 next.order = Order::HoldHere;
                 let _ = mobs.set_state(mob, &next.encode());
             }
-            if state.order != Order::Wander {
-                ai.stop(mob);
-                return false;
-            }
-            let target = {
-                let memory = WANDER_DEST.get_or_init(|| Mutex::new(HashMap::new()));
-                let mut memory = memory.lock().unwrap_or_else(PoisonError::into_inner);
-                *memory.entry(mob.id()).or_insert_with(|| {
-                    let seed = (mob.id() as i64 as u64)
-                        .wrapping_mul(0x9E3779B97F4A7C15)
-                        .wrapping_add(tick_count());
-                    let offset = |step: u32| ((seed.rotate_left(step) % 16) as i32 - 8) as f64;
-                    [home[0] + offset(17), home[1], home[2] + offset(33)]
-                })
-            };
-            let _ = ai.walk_to(mob, target, 0.8);
+            ai.stop(mob);
             false
         }
         _ => false,
@@ -709,6 +751,26 @@ mod tests {
             FOLLOW_START_SQUARED
         );
         assert!(distance_squared([0., 64., 0.], [2.5, 64., 0.]) < FOLLOW_STOP_SQUARED);
+    }
+
+    #[test]
+    fn wandering_starts_at_current_position_and_keeps_its_own_leash_and_cadence() {
+        let home = [100.5, 64.0, 100.5];
+        let mut memory = WanderMemory::new(home, 20);
+        let first = memory.next_target(home, 123, 20).unwrap();
+        assert!(near(first, home, PATROL_DISTANCE));
+        assert!((220..270).contains(&memory.next_move));
+        assert!(memory.next_target(first, 123, 219).is_none());
+
+        let outside = [121.5, 64.0, 100.5];
+        let due = memory.next_move;
+        assert_eq!(memory.next_target(outside, 123, due), Some(home));
+        let edge = [119.5, 64.0, 100.5];
+        for _ in 0..50 {
+            let due = memory.next_move;
+            let next = memory.next_target(edge, 123, due).unwrap();
+            assert!(near(next, home, PATROL_DISTANCE));
+        }
     }
 
     #[test]
