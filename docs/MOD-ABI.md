@@ -933,6 +933,19 @@ heat units. `BoilerHeatSources::heat_for_state` returns `None` for an unknown
 heater. Without an override, the native burner mapping remains -1, 0, 1, 1, 2.
 The numeric declaration does not change the basin heat classification.
 
+### Create mounted energy v1
+
+`moddedmc_api::services::create_mounted_energy` declares an upright,
+square energy multiblock with a per-block capacity and bounded width/height.
+The exact registered states have `bottom` and `top` boolean properties.
+Controllers own `Size`, `Height`, `EnergyCapacity` and
+`EnergyContent.energy`; member `Controller` coordinates use int[3].
+Create captures the complete validated group, translates member pointers
+when joining contraptions, and restores one controller on upright rotation.
+A sideways placement splits into capacity-bounded single stores, preserving
+total FE. The add-on owns stationary topology and must ignore moved removal
+notifications. This interface does not yet expose a docking/transfer endpoint.
+
 ### Create transported processing v1
 
 `moddedmc_api::services::create_transport` registers exact processor states

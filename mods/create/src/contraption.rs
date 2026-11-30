@@ -180,6 +180,7 @@ impl BlockMovementChecks {
             return Some(BlockMovement::Immovable);
         }
         if chassis::is_chassis(&entry.name)
+            || crate::addon_mounted_energy::registered(&entry.name)
             || seat::is_seat(&entry.name)
             || bogey::is_bogey(&entry.name)
             || crate::sail::is_sail(&entry.name)
@@ -290,6 +291,13 @@ impl BlockMovementChecks {
         attached.extend(entry.connected_chest(pos));
         if entry.name == tank_runtime::ID {
             attached.extend(mounted_tank::attachments(world, pos)?);
+        }
+        if crate::addon_mounted_energy::registered(&entry.name) {
+            attached.extend(crate::addon_mounted_energy::attachments(
+                world,
+                pos,
+                &entry.name,
+            )?);
         }
         if let Some(axis) = entry.bogey_axis() {
             attached.extend(
@@ -507,7 +515,8 @@ impl Blocks {
                 z: pos.z - anchor.z,
             };
             let entry = other.palette[block.palette_index()].clone();
-            let tank = entry.name == tank_runtime::ID;
+            let tank = entry.name == tank_runtime::ID
+                || crate::addon_mounted_energy::registered(&entry.name);
             let inserted = self.push(local, entry, &mut palette);
             inserted.nbt.clone_from(&block.nbt);
             if tank && let Some(tag) = &mut inserted.nbt {
@@ -771,6 +780,13 @@ impl Blocks {
                 block.nbt = Some(fastnbt::from_bytes(&fastnbt::to_bytes(&data).ok()?).ok()?);
             } else if entry.name == tank_runtime::ID {
                 block.nbt = Some(mounted_tank::capture(world, position, anchor)?);
+            } else if crate::addon_mounted_energy::registered(&entry.name) {
+                block.nbt = Some(crate::addon_mounted_energy::capture(
+                    world,
+                    position,
+                    anchor,
+                    &entry.name,
+                )?);
             } else if entry.has_storage()
                 || matches!(
                     entry.name.as_str(),
@@ -792,7 +808,8 @@ impl Blocks {
         for (index, entry, shape) in moving_doors {
             self.set_palette_and_collider(index, entry, shape);
         }
-        mounted_tank::validate(self)
+        mounted_tank::validate(self)?;
+        crate::addon_mounted_energy::validate(self)
     }
 
     pub fn push(
@@ -945,6 +962,11 @@ impl Blocks {
         let Some(mut tanks) = mounted_tank::placements(self, transform, tilted, controller) else {
             return false;
         };
+        let Some(mut energy) =
+            crate::addon_mounted_energy::placements(self, transform, tilted, controller)
+        else {
+            return false;
+        };
         let mut tilted_doors = Vec::new();
         let Some((place, saved_entities)) = targets
             .into_iter()
@@ -962,6 +984,17 @@ impl Blocks {
                 }
                 if entry.name == tank_runtime::ID {
                     let (state, data) = tanks.remove(&position)?;
+                    return Some((
+                        BlockUpdate {
+                            position,
+                            state,
+                            flags: content::UPDATE_ALL | content::UPDATE_MOVED,
+                        },
+                        (entry.name.as_str(), Some(data)),
+                    ));
+                }
+                if crate::addon_mounted_energy::registered(&entry.name) {
+                    let (state, data) = energy.remove(&position)?;
                     return Some((
                         BlockUpdate {
                             position,
@@ -1058,6 +1091,9 @@ impl Blocks {
                 && !match name {
                     BELT => crate::restore_moved_belt(world, update.position, &saved),
                     tank_runtime::ID => world.set_entity(update.position, &saved),
+                    name if crate::addon_mounted_energy::registered(name) => {
+                        world.set_entity(update.position, &saved)
+                    }
                     _ => world.restore_block_entity(update.position, &saved),
                 }
             {

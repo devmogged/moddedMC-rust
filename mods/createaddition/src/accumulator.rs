@@ -26,6 +26,8 @@ type Tag = HashMap<String, Value>;
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static STATES: OnceLock<HashSet<u32>> = OnceLock::new();
 static DATA: OnceLock<SavedData> = OnceLock::new();
+static MOUNTED: OnceLock<moddedmc_api::services::create_mounted_energy::MountedEnergy> =
+    OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
 static WORLDS: Mutex<Option<HashMap<usize, Runtime>>> = Mutex::new(None);
 
@@ -207,6 +209,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     api.require_extension(content::WorldExtension::Dimension)?;
     let _ = CONTENT.set(api);
     let _ = DATA.set(saved_data::require()?);
+    let _ = MOUNTED.set(moddedmc_api::services::create_mounted_energy::require()?);
     Ok(())
 }
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -250,6 +253,20 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         None,
     )?;
+    if !MOUNTED
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .declare_storage(
+            ID,
+            moddedmc_api::services::create_mounted_energy::StorageSpec {
+                capacity_per_block: CAPACITY,
+                max_width: MAX_WIDTH,
+                max_height: MAX_HEIGHT,
+            },
+        )
+    {
+        return Err(RegistrationError::InvalidDefinition);
+    }
     let key = DATA
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?

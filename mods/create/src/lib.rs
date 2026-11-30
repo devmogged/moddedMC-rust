@@ -33,6 +33,7 @@ mod addon_bearings;
 mod addon_heat;
 mod addon_item_input;
 mod addon_kinetics;
+mod addon_mounted_energy;
 mod addon_pumps;
 mod addon_transport;
 mod analog_lever;
@@ -315,6 +316,7 @@ impl Mod for Create {
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let content = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
         addon_kinetics::publish(registry)?;
+        addon_mounted_energy::publish(registry)?;
         addon_bearings::publish(registry)?;
         addon_heat::publish(registry)?;
         sandpaper::publish(registry)?;
