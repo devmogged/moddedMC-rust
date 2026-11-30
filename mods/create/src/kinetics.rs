@@ -108,6 +108,7 @@ pub enum Kind {
     LargeWaterWheel(u8),
     HandCrank(u8),
     Crafter(crate::crafter::CrafterBlock),
+    DisplayBoard(u8),
     Gearbox(u8),
     SpeedController(u8),
     ChainDrive(Drive),
@@ -280,6 +281,7 @@ impl Kind {
                 along_first,
             } => directional_shaft_axis(facing, along_first),
             Self::Pump(facing) => face_axis(facing),
+            Self::DisplayBoard(facing) => face_axis(facing),
             Self::Saw(block) => block.axis(),
             Self::Crafter(crafter) => face_axis(crafter.facing),
             Self::HosePulley(facing) => face_axis(crate::fluids::hose_pulley::shaft_side(facing)),
@@ -316,7 +318,11 @@ impl Kind {
             Self::Addon { shaft_faces, .. } => shaft_faces & (1 << face) != 0,
             Self::EncasedCogwheel(cog) => cog.has_shaft(face),
             Self::Motor(facing) => facing == face,
-            Self::Pump(_) | Self::Mixer | Self::Crafter(_) | Self::Arm(_) => false,
+            Self::Pump(_)
+            | Self::Mixer
+            | Self::Crafter(_)
+            | Self::DisplayBoard(_)
+            | Self::Arm(_) => false,
             Self::HosePulley(facing) => crate::fluids::hose_pulley::shaft_side(facing) == face,
             Self::HandCrank(facing)
             | Self::Fan(facing)
@@ -340,6 +346,7 @@ impl Kind {
                 | Self::Millstone
                 | Self::Mixer
                 | Self::Crafter(_)
+                | Self::DisplayBoard(_)
                 | Self::Arm(_)
         ) || matches!(self, Self::EncasedCogwheel(cog) if !cog.large())
     }
@@ -774,6 +781,7 @@ pub struct Kinetics {
     pub(crate) creative_crates: crate::creative_crate::Visuals,
     pub(crate) nixies: crate::nixie_tube::Active,
     pub(crate) display_links: crate::display_link::Active,
+    pub(crate) display_boards: crate::display_board::Active,
     pub(crate) clipboards: crate::clipboard::Active,
     pub(crate) sliding_doors: crate::sliding_door_visual::StationaryDoors,
     pub item_drains: HashMap<Pos, crate::fluids::item_drain::ItemDrain>,

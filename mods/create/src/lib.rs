@@ -64,6 +64,7 @@ mod deployer;
 mod depot;
 mod desk_bell;
 mod directed_detector;
+mod display_board;
 mod display_link;
 mod display_model;
 mod door_control;
@@ -408,6 +409,7 @@ impl Mod for Create {
         placard::register(*content, registry)?;
         nixie_tube::register(*content, registry)?;
         display_link::register(*content, registry)?;
+        display_board::register(*content, registry)?;
         logistics_packager::register(*content, registry)?;
         logistics_port::register(*content, registry)?;
         logistics_chain::register(*content, registry)?;
@@ -1099,6 +1101,7 @@ struct StateIds {
     placards: HashMap<u32, placard::Placard>,
     nixies: HashMap<u32, nixie_tube::Nixie>,
     display_links: HashMap<u32, display_link::Link>,
+    display_boards: HashMap<u32, display_board::Board>,
     clipboards: HashMap<u32, clipboard::Clipboard>,
     sliding_doors: HashMap<u32, sliding_door_visual::StationaryState>,
     crusher_controllers: HashMap<u32, (u8, bool)>,
@@ -1273,6 +1276,7 @@ fn states() -> Option<&'static StateIds> {
         placard::add_states(content, &mut ids);
         nixie_tube::add_states(content, &mut ids);
         display_link::add_states(content, &mut ids);
+        display_board::add_states(content, &mut ids);
         logistics_packager::add_states(content, &mut ids);
         logistics_port::add_states(content, &mut ids);
         logistics_chain::add_states(content, &mut ids);
@@ -1426,6 +1430,9 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
     }
     if states.display_links.contains_key(&args.state) {
         return display_link::place(args);
+    }
+    if states.display_boards.contains_key(&args.state) {
+        return display_board::place(args, states);
     }
     if states.clipboards.contains_key(&args.state) {
         return clipboard::place(args, states);
@@ -1730,7 +1737,7 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
             format!("{}[waterlogged={}]", depot::ID, states.wet(ids[6]))
         }
         Some(Kind::Turntable | Kind::Belt(_) | Kind::Press(_) | Kind::Pump(_) | Kind::Valve(_))
-        | Some(Kind::Millstone | Kind::Mixer | Kind::ChainConveyor)
+        | Some(Kind::Millstone | Kind::Mixer | Kind::ChainConveyor | Kind::DisplayBoard(_))
         | Some(Kind::Addon { .. })
         | None => {
             return Some(args.state);
@@ -1865,10 +1872,13 @@ fn is_zero(value: &f32) -> bool {
 
 fn load(world: World<'_>, pos: Pos, kind: Kind) -> Be {
     let mut be = Be::new(kind);
-    let Some(data) = world
-        .entity(pos)
-        .and_then(|bytes| fastnbt::from_bytes::<KineticData>(&bytes).ok())
-    else {
+    let Some(data) = world.entity(pos).and_then(|bytes| {
+        if matches!(kind, Kind::DisplayBoard(_)) {
+            display_board::load_kinetics(&bytes)
+        } else {
+            fastnbt::from_bytes::<KineticData>(&bytes).ok()
+        }
+    }) else {
         return be;
     };
     if kind.fluid_wheel() {
@@ -2182,6 +2192,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             kinetics.creative_crates.event(world, states, event);
             kinetics.nixies.event(states, event);
             kinetics.display_links.event(states, event);
+            kinetics.display_boards.event(states, event);
             kinetics.clipboards.event(states, event);
             kinetics.sliding_doors.event(world, states, event);
             if states.switches.contains_key(&event.state)
@@ -2460,6 +2471,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         item_hatch::tick(world, states, &mut kinetics.hatches);
         kinetics.creative_crates.tick(world, states, time);
         kinetics.nixies.tick(world, states);
+        display_board::tick(world, states, kinetics, time);
         kinetics.display_links.tick(world, states, time);
         kinetics.clipboards.tick(world, states);
         kinetics.sliding_doors.tick(world, time);
@@ -2791,6 +2803,9 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 
 /// `useItemOn` for the mod's blocks.
 fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
+    if let Some(result) = display_board::use_block(context) {
+        return result;
+    }
     if let Some(result) = display_link::use_block(context) {
         return result;
     }
@@ -3156,6 +3171,8 @@ fn flush(world: World<'_>, kinetics: &mut Kinetics) {
         }
         let saved = if matches!(be.kind, Kind::HosePulley(_)) {
             fluids::hose_pulley::save_kinetics(world, pos, &data)
+        } else if matches!(be.kind, Kind::DisplayBoard(_)) {
+            display_board::save_kinetics(world, pos, &data)
         } else {
             fastnbt::to_bytes(&data).is_ok_and(|bytes| world.set_entity(pos, &bytes))
         };

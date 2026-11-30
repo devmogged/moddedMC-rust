@@ -519,6 +519,11 @@ impl Active {
                 continue;
             };
             crate::nixie_tube::display_from_link(world, states, dest, &text);
+            let line = match fields.get("TargetLine") {
+                Some(Value::Int(line)) => *line,
+                _ => 0,
+            };
+            crate::display_board::display_from_link(world, states, dest, line, &text);
         }
     }
 }
