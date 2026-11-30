@@ -25,6 +25,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 - In survival, use the player crafting grid for bent bread, cookies and paper; compare output counts and mirrored layouts with Quark 4.1-489. Craft the released dispenser upgrades, log and bamboo sticks, hopper, chest boats, minecarts and coral dyes using the recipe book and manual slots. Check both coral and fan ingredients. Smelt bone into three bone meal and raw metal blocks in both furnace types; compare cooking duration and XP, and restart mid-cook. Bot checks cover representative recipes and cooking across restart; official client recipe book presentation and the other individual recipes remain pending. Quark woodsets, stone-tool materials, log-to-chest recipes, raw ore bricks and the utility module's fuel, compost and remainder changes are still open.
 
+## Quark vanilla stone families (issue #270; pending manual execution)
+
+- Craft granite, diorite and andesite bricks, their slabs, stairs, walls, chiseled blocks and pillars. Use both raw and polished inputs in a stonecutter and confirm the released outputs and quantities. Place pillars on each axis; place slabs on top/bottom faces, merge wet halves, and verify two drops. Compare stair straight/inner/outer corners, upside-down shapes, mixed vanilla connections, and wall posts, low/tall arms and pane connections against Quark 4.1-489. Check waterlogging, collision, textures, UV rotations, map colors, sounds and restart. The bot validates representative crafting, three-axis placement, slab/stair/wall behavior, drops and stock-protocol wall display presence; official-client model rendering and stonecutter selection remain pending.
+
 ## Create logistics (issue #70; pending)
 
 - Place Packagers facing a chest from each of the six directions and power them.

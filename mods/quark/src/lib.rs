@@ -6,6 +6,7 @@
 
 use std::sync::OnceLock;
 
+mod stone_palette;
 mod vertical_planks;
 
 use moddedmc_api::{
@@ -305,7 +306,8 @@ impl Mod for Quark {
                 register_solid(content, physics, registry, spec)?;
             }
         }
-        vertical_planks::register(content, registry)
+        vertical_planks::register(content, registry)?;
+        stone_palette::register(content, physics, registry)
     }
 }
 
@@ -426,7 +428,7 @@ fn configure_block(
 fn place_pillar(placement: Placement<'_>) -> Option<u32> {
     let content = *CONTENT.get()?;
     let axis = axis_for_face(placement.face)?;
-    for id in PILLAR_IDS {
+    for id in PILLAR_IDS.into_iter().chain(stone_palette::PILLAR_IDS) {
         let default_state = format!("{id}[axis=y]");
         if content.state(&default_state) == Some(placement.state) {
             let selected_state = format!("{id}[axis={axis}]");
