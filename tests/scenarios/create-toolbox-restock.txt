@@ -1,0 +1,56 @@
+# Equip a filtered compartment to the selected hotbar slot using the stock-client menu.
+# The release radial keybind is not yet available on stock Java.
+mods target\mods\create.mmc
+start
+expect registered content block create:brown_toolbox \(8 states\)
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3002.5 105 3005.5
+wait 3
+cmd fill 2994 97 2994 3018 110 3016 minecraft:air
+cmd fill 2994 98 2994 3018 99 3016 minecraft:stone
+cmd setblock 3000 100 3004 create:brown_toolbox
+cmd setblock 3000 101 3004 minecraft:hopper[facing=down]
+cmd item replace block 3000 101 3004 container.0 with minecraft:iron_ingot[minecraft:custom_data={Marker:42}] 40
+await-cmd 22 following block data: 40$ && data get block 3000 100 3004 Items[0].count
+cmd tp tester 3002.5 100 3005.5
+cmd gamemode survival tester
+bot hotbar 0
+bot input sneak
+wait 0.5
+bot use 3000 100 3004 south
+wait 0.5
+bot input none
+bot click-label Equip compartment 1 - minecraft:iron_ingot
+await-cmd 8 following entity data: 32$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 5 following entity data: 42$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+await-cmd 5 following block data: 8$ && data get block 3000 100 3004 Items[0].count
+# Surplus returns to the same compartment; deficient stacks replenish only nearby.
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={Marker:42}] 48
+await-cmd 5 following entity data: 32$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 5 following block data: 24$ && data get block 3000 100 3004 Items[0].count
+cmd tp tester 3015.5 100 3005.5
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={Marker:42}] 20
+wait 2
+await-cmd 5 following entity data: 20$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 5 following block data: 24$ && data get block 3000 100 3004 Items[0].count
+stop
+start
+botstart tester
+wait 4
+await-cmd 5 following entity data: 20$ && data get entity tester Inventory[{Slot:0b}].count
+cmd tp tester 3002.5 100 3005.5
+await-cmd 8 following entity data: 32$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 5 following block data: 12$ && data get block 3000 100 3004 Items[0].count
+# An incompatible item breaks the connection rather than being overwritten.
+cmd item replace entity tester hotbar.0 with minecraft:gold_ingot 3
+wait 1
+await-cmd 5 following entity data: "minecraft:gold_ingot" && data get entity tester Inventory[{Slot:0b}].id
+cmd item replace entity tester hotbar.0 with minecraft:air
+wait 2
+await-cmd 5 Found no elements matching Inventory && data get entity tester Inventory[{Slot:0b}]
+await-cmd 5 following block data: 12$ && data get block 3000 100 3004 Items[0].count
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

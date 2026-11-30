@@ -1,14 +1,216 @@
 //! Toolbox block states and compartment layout from Create 6.0.10.
 use moddedmc_api::{
-    RegistrationError, Registry,
-    content::{Block, Content, Placement, ShapeBox, State},
+    InterfaceUnavailable, Menu, MenuButton, Player, Pos, RegistrationError, Registry,
+    content::{self, Block, Content, Placement, ShapeBox, State, World},
+    entities::Entity,
     interaction::{BlockUseResult, UseBlock},
     inventory_menu::{Access, ManagedChange, ManagedSlots, Validity},
+    player_transactions::{self, BlockEntityEdit, SlotEdit, Transactions},
+    saved_data::{self, Key, SavedData},
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashMap,
+    sync::{
+        LazyLock, Mutex, OnceLock, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use crate::{CONTENT, DIRECTIONS, StateIds};
 
 const MENU_SLOTS: usize = 36;
+const RESTOCK_RANGE: f64 = 10.0;
+const PREFIX: &str = "create:toolbox_equip/";
+static SAVED: OnceLock<(SavedData, Key)> = OnceLock::new();
+static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
+static BINDING_LOCK: Mutex<()> = Mutex::new(());
+static NONCE: AtomicU64 = AtomicU64::new(1);
+static SESSIONS: LazyLock<Mutex<HashMap<[i32; 4], EquipSession>>> = LazyLock::new(Mutex::default);
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Binding {
+    player: [i32; 4],
+    hotbar: u32,
+    dimension: String,
+    position: [i32; 3],
+    compartment: usize,
+}
+struct EquipSession {
+    nonce: u64,
+    dimension: String,
+    pos: Pos,
+    incarnation: u64,
+    hotbar: u32,
+    expires: u64,
+}
+pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    let _ = TRANSACTIONS.set(player_transactions::require()?);
+    Ok(())
+}
+fn bindings(world: World<'_>) -> Option<Vec<Binding>> {
+    let &(api, key) = SAVED.get()?;
+    match api.read(&world, key) {
+        Some(bytes) => serde_json::from_slice(&bytes).ok(),
+        None => Some(Vec::new()),
+    }
+}
+fn save_bindings(world: World<'_>, bindings: &[Binding]) -> bool {
+    SAVED.get().is_some_and(|(api, key)| {
+        serde_json::to_vec(bindings).is_ok_and(|bytes| api.write(&world, *key, &bytes))
+    })
+}
+fn within_range(player: Entity<'_>, pos: Pos) -> bool {
+    player.view().is_some_and(|view| {
+        let [x, y, z] = view.position;
+        (x - f64::from(pos.x) - 0.5).powi(2)
+            + (y - f64::from(pos.y)).powi(2)
+            + (z - f64::from(pos.z) - 0.5).powi(2)
+            < RESTOCK_RANGE.powi(2)
+    })
+}
+fn open_equip(world: World<'_>, entity: Entity<'_>, pos: Pos) -> Option<()> {
+    let player = entity.as_player()?;
+    let uuid = crate::logistics_network::player_uuid(entity)?;
+    let hotbar = entity.player_selected_slot().filter(|slot| *slot < 9)?;
+    let before = world.entity_snapshot(pos)?;
+    if !is_toolbox(before.state) || !within_range(entity, pos) {
+        return None;
+    }
+    let inventory = Inventory::load(&fastnbt::from_bytes(&before.nbt).ok()?)?;
+    let nonce = NONCE.fetch_add(1, Ordering::Relaxed);
+    let now = moddedmc_api::tick_count();
+    let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
+    sessions.retain(|_, session| session.expires > now);
+    sessions.insert(
+        uuid,
+        EquipSession {
+            nonce,
+            dimension: world.dimension_id()?.into(),
+            pos,
+            incarnation: before.incarnation,
+            hotbar,
+            expires: now.saturating_add(1200),
+        },
+    );
+    drop(sessions);
+    let mut buttons: Vec<_> = inventory
+        .filters
+        .iter()
+        .enumerate()
+        .filter_map(|(i, item)| {
+            let id = crate::processing_recipes::item_id(item.as_ref()?)?;
+            Some(MenuButton {
+                label: format!("Equip compartment {} - {id}", i + 1),
+                tooltip: format!("Restock hotbar slot {}", hotbar + 1),
+                action: format!("{PREFIX}{nonce}/{i}"),
+            })
+        })
+        .collect();
+    buttons.push(MenuButton {
+        label: "Disconnect hotbar slot".into(),
+        tooltip: "Stop automatic replenishment".into(),
+        action: format!("{PREFIX}{nonce}/8"),
+    });
+    player.show_menu(&Menu {
+        title: "Toolbox Equip".into(),
+        body: format!("Selected hotbar slot {}", hotbar + 1),
+        buttons,
+    });
+    Some(())
+}
+pub(crate) fn click(player: &Player<'_>, action: &str) {
+    let Some((nonce, compartment)) = action
+        .strip_prefix(PREFIX)
+        .and_then(|s| s.split_once('/'))
+        .and_then(|(n, c)| Some((n.parse::<u64>().ok()?, c.parse::<usize>().ok()?)))
+    else {
+        return;
+    };
+    if compartment > COMPARTMENTS {
+        return;
+    }
+    player.with_entity_context(|world, entity| {
+        let Some(uuid) = crate::logistics_network::player_uuid(entity) else {
+            return;
+        };
+        let session = {
+            let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
+            if !sessions
+                .get(&uuid)
+                .is_some_and(|s| s.nonce == nonce && s.expires > moddedmc_api::tick_count())
+            {
+                return;
+            }
+            let Some(session) = sessions.remove(&uuid) else {
+                return;
+            };
+            session
+        };
+        if world.dimension_id() != Some(session.dimension.as_str())
+            || !within_range(entity, session.pos)
+            || entity.player_selected_slot() != Some(session.hotbar)
+        {
+            return;
+        }
+        let Some(before) = world
+            .entity_snapshot(session.pos)
+            .filter(|s| s.incarnation == session.incarnation && is_toolbox(s.state))
+        else {
+            return;
+        };
+        let Some(inventory) = fastnbt::from_bytes(&before.nbt)
+            .ok()
+            .and_then(|tag| Inventory::load(&tag))
+        else {
+            return;
+        };
+        if compartment < COMPARTMENTS {
+            let Some(filter) = inventory.filters[compartment].as_ref() else {
+                return;
+            };
+            if entity
+                .player_inventory_stack(session.hotbar)
+                .is_some_and(|bytes| {
+                    fastnbt::from_bytes::<Stack>(&bytes)
+                        .ok()
+                        .is_none_or(|stack| !crate::filtering::same_item(&stack, filter, true))
+                })
+            {
+                player
+                    .action_bar("Clear the selected hotbar slot before equipping this compartment");
+                return;
+            }
+        }
+        let _guard = BINDING_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(mut all) = bindings(world) else {
+            return;
+        };
+        all.retain(|b| {
+            b.player != uuid
+                || (b.hotbar != session.hotbar
+                    && !(b.dimension == session.dimension
+                        && b.position == [session.pos.x, session.pos.y, session.pos.z]
+                        && b.compartment == compartment))
+        });
+        if compartment < COMPARTMENTS {
+            all.push(Binding {
+                player: uuid,
+                hotbar: session.hotbar,
+                dimension: session.dimension,
+                position: [session.pos.x, session.pos.y, session.pos.z],
+                compartment,
+            });
+        }
+        if save_bindings(world, &all) {
+            player.action_bar(if compartment < COMPARTMENTS {
+                "Toolbox equipped"
+            } else {
+                "Toolbox disconnected"
+            });
+        }
+    });
+}
 const ACCESS: [Access; MENU_SLOTS] = {
     let mut slots = [Access {
         take: false,
@@ -119,8 +321,24 @@ pub(crate) fn menu_changed(mut event: ManagedChange<'_>) {
 }
 
 pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
-    if !is_toolbox(ctx.state) || ctx.sneaking || !ctx.main_hand {
+    if !is_toolbox(ctx.state) || !ctx.main_hand {
         return None;
+    }
+    if ctx.sneaking {
+        if ctx.stack.count() != 0 {
+            return None;
+        }
+        return Some(
+            if ctx
+                .player
+                .and_then(|player| open_equip(ctx.world, player, ctx.position))
+                .is_some()
+            {
+                BlockUseResult::Success
+            } else {
+                BlockUseResult::Fail
+            },
+        );
     }
     let Some(player) = ctx.player.and_then(|e| e.as_player()) else {
         return Some(BlockUseResult::Fail);
@@ -241,6 +459,126 @@ fn mutate(
     menus.mutate(world, kind, before.incarnation, &ACCESS, &slots, || {
         world.compare_entity(pos, before, &bytes)
     })
+}
+
+// A binding is persisted independently of loaded chunks. The stock-client
+// fallback uses a server menu instead of the release's radial keybind UI.
+pub(crate) fn tick(world: World<'_>) {
+    let (Some(api), Some(transactions), Some(dimension)) = (
+        crate::ENTITIES.get(),
+        TRANSACTIONS.get(),
+        world.dimension_id(),
+    ) else {
+        return;
+    };
+    let players = api.players(world);
+    if players.is_empty() {
+        return;
+    }
+    let _guard = BINDING_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(mut all) = bindings(world) else {
+        return;
+    };
+    if all.is_empty() {
+        return;
+    }
+    let old_len = all.len();
+    for player_id in players {
+        api.with_entity(world, player_id, |player| {
+            let Some(uuid) = crate::logistics_network::player_uuid(player) else {
+                return;
+            };
+            all.retain(|binding| {
+                if binding.player != uuid || binding.dimension != dimension {
+                    return true;
+                }
+                let [x, y, z] = binding.position;
+                let pos = Pos { x, y, z };
+                let state = crate::belt_tunnel::read(world, pos);
+                if state == content::UNLOADED_STATE {
+                    return true;
+                }
+                if !is_toolbox(state) || binding.hotbar >= 9 || binding.compartment >= COMPARTMENTS
+                {
+                    return false;
+                }
+                if !within_range(player, pos) {
+                    return true;
+                }
+                let Some(before) = world.entity_snapshot(pos) else {
+                    return true;
+                };
+                let Ok(mut tag) = fastnbt::from_bytes(&before.nbt) else {
+                    return true;
+                };
+                let Some(mut inventory) = Inventory::load(&tag) else {
+                    return true;
+                };
+                let Some(filter) = inventory.filters[binding.compartment].clone() else {
+                    return false;
+                };
+                let Some(max) = fastnbt::to_bytes(&filter)
+                    .ok()
+                    .and_then(|bytes| crate::STACKS.get()?.info(&bytes))
+                    .map(|info| info.max_count as i32)
+                    .filter(|&max| max > 0)
+                else {
+                    return true;
+                };
+                let held = player
+                    .player_inventory_stack(binding.hotbar)
+                    .unwrap_or_default();
+                let item = if held.is_empty() {
+                    None
+                } else {
+                    let Ok(item) = fastnbt::from_bytes::<Stack>(&held) else {
+                        return true;
+                    };
+                    if !crate::filtering::same_item(&item, &filter, true) {
+                        return false;
+                    }
+                    Some(item)
+                };
+                let Some(replacement) = inventory.balance(binding.compartment, item.as_ref(), max)
+                else {
+                    return true;
+                };
+                let Ok(after) = fastnbt::to_bytes(&replacement) else {
+                    return true;
+                };
+                inventory.save(&mut tag);
+                let Ok(bytes) = fastnbt::to_bytes(&tag) else {
+                    return true;
+                };
+                let Some((menus, kind)) = crate::logistics_port::managed_menu() else {
+                    return true;
+                };
+                let Some(slots) = inventory.menu_bytes() else {
+                    return true;
+                };
+                menus.mutate(world, kind, before.incarnation, &ACCESS, &slots, || {
+                    transactions.compare(
+                        world,
+                        player,
+                        &[SlotEdit {
+                            slot: binding.hotbar,
+                            expected: &held,
+                            replacement: &after,
+                        }],
+                        Some(BlockEntityEdit {
+                            position: pos,
+                            expected: &before,
+                            replacement: &bytes,
+                        }),
+                    )
+                });
+                true
+            });
+        });
+    }
+    if all.len() != old_len {
+        save_bindings(world, &all);
+    }
 }
 
 pub(crate) fn receive(offer: moddedmc_api::item_input::Offer<'_>) -> u32 {
@@ -451,6 +789,56 @@ impl Inventory {
         Some(result)
     }
 
+    /// Move only the difference from half of the item's maximum stack size.
+    /// The caller commits both changed inventories together, or neither.
+    fn balance(&mut self, compartment: usize, held: Option<&Stack>, max: i32) -> Option<Stack> {
+        use crate::belt_inventory::{count, with_count};
+        let reference = self.filters.get(compartment)?.as_ref()?.clone();
+        if max <= 0 || held.is_some_and(|item| !crate::filtering::same_item(item, &reference, true))
+        {
+            return None;
+        }
+        let have = held.map_or(0, count);
+        let target = (max + 1) / 2;
+        let start = compartment * STACKS_PER_COMPARTMENT;
+        if have < target {
+            let mut moved = 0;
+            let mut template = None;
+            for slot in (start..start + STACKS_PER_COMPARTMENT).rev() {
+                if self.items[slot]
+                    .as_ref()
+                    .is_some_and(|item| !crate::filtering::same_item(item, &reference, true))
+                {
+                    continue;
+                }
+                if let Some(stack) = self.extract(slot, target - have - moved) {
+                    moved += count(&stack);
+                    template = Some(stack);
+                }
+                if have + moved == target {
+                    break;
+                }
+            }
+            if moved == 0 {
+                return None;
+            }
+            self.settle(compartment, max);
+            Some(with_count(held.or(template.as_ref())?, have + moved))
+        } else if have > target {
+            let held = held?;
+            let mut moved = 0;
+            for slot in (start..start + STACKS_PER_COMPARTMENT).rev() {
+                moved += self.insert(slot, &with_count(held, have - target - moved), max);
+                if have - moved == target {
+                    break;
+                }
+            }
+            (moved > 0).then(|| with_count(held, have - moved))
+        } else {
+            None
+        }
+    }
+
     // Preserve individual component-bearing stacks; only combine identical stacks.
     fn settle(&mut self, compartment: usize, max: i32) {
         use crate::belt_inventory::{count, with_count};
@@ -504,6 +892,11 @@ pub(crate) fn register(
     content: Content,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    let saved = saved_data::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let key = saved.register(registry, "create_toolbox_bindings")?;
+    SAVED
+        .set((saved, key))
+        .map_err(|_| RegistrationError::DuplicateId)?;
     for color in COLORS {
         let block_id = id(color);
         let model = format!("create:block/{color}_toolbox");
@@ -644,5 +1037,26 @@ mod tests {
         };
         items.push(items[0].clone());
         assert!(Inventory::load(&tag).is_none());
+    }
+
+    #[test]
+    fn restock_balances_half_stack_without_crossing_compartments() {
+        let mut inv = Inventory::default();
+        let iron = stack("minecraft:iron_ingot", 40);
+        let gold = stack("minecraft:gold_ingot", 64);
+        assert_eq!(inv.insert(0, &iron, 64), 40);
+        assert_eq!(inv.insert(4, &gold, 64), 64);
+        let held = inv.balance(0, None, 64).unwrap();
+        assert_eq!(count(&held), 32);
+        assert_eq!(count(inv.items[0].as_ref().unwrap()), 8);
+        let extra = crate::belt_inventory::with_count(&held, 48);
+        assert_eq!(count(&inv.balance(0, Some(&extra), 64).unwrap()), 32);
+        assert_eq!(count(inv.items[0].as_ref().unwrap()), 24);
+        assert!(inv.balance(0, Some(&gold), 64).is_none());
+        assert_eq!(count(inv.items[4].as_ref().unwrap()), 64);
+        assert!(inv.balance(0, Some(&held), 64).is_none());
+        let empty = inv.balance(0, None, 64).unwrap();
+        assert_eq!(count(&empty), 24);
+        assert!(inv.balance(0, Some(&empty), 64).is_none());
     }
 }
