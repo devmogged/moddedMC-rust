@@ -187,6 +187,13 @@ impl WeaponKind {
             Self::Ballista => BALLISTA_HEALTH,
         }
     }
+
+    pub const fn dimensions(self) -> (f32, f32) {
+        match self {
+            Self::Catapult => (4.0, 4.0),
+            Self::Ballista => (2.0, 2.0),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -649,6 +656,8 @@ pub struct Projectile {
     pub owner: [u8; 16],
     #[serde(default)]
     pub team_owner: Option<[u8; 16]>,
+    #[serde(default)]
+    pub source_machine: Option<[u8; 16]>,
     pub position: [f64; 3],
     pub velocity: [f64; 3],
     pub age: u16,
@@ -669,6 +678,7 @@ impl Projectile {
             ammunition: shot.ammunition,
             owner: shot.owner,
             team_owner: Some(shot.team_owner),
+            source_machine: None,
             position: shot.origin,
             velocity: shot.velocity,
             age: 0,
@@ -686,6 +696,7 @@ impl Projectile {
         self.version == STATE_VERSION
             && self.owner != [0; 16]
             && self.team_owner.is_none_or(|owner| owner != [0; 16])
+            && self.source_machine.is_none_or(|source| source != [0; 16])
             && self.position.iter().all(|v| v.is_finite())
             && self
                 .velocity
@@ -712,7 +723,7 @@ impl Projectile {
     }
 
     pub fn decode(bytes: &[u8]) -> Option<Self> {
-        if bytes.is_empty() || bytes.len() > 2048 {
+        if bytes.is_empty() || bytes.len() > 16 * 1024 {
             return None;
         }
         let state: Self = serde_json::from_slice(bytes).ok()?;
