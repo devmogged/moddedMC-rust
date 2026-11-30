@@ -21,6 +21,7 @@ use moddedmc_api::{
     inventory_menu::{self, Actions, MenuKind},
     mobs::{self, Mobs, MobsExtension},
     native_entity::{self, Actor, ActorKind, Actors, Event, Model, Phase, SleepingVisual, Spawn},
+    player_actions::{self, ACTION_PRESSED, PlayerActions},
     player_death::{self, Death, PlayerDeaths},
     saved_data::{self, Key, SavedData},
     stacks::{self, ItemStacks},
@@ -33,6 +34,7 @@ use rules::Lifetime;
 use settings::{now_millis, settings};
 
 const NEVER_EMPTY: u32 = u32::MAX;
+const DEATH_HISTORY_ACTION: &str = "corpse:death_history";
 /// History is trimmed past this, leaving room in the saved-data key for the new death itself.
 const ARCHIVE_BUDGET: usize = moddedmc_api::abi::MAX_SAVED_DATA_BYTES / 4 * 3;
 
@@ -43,6 +45,7 @@ struct Interfaces {
     entities: Entities,
     mobs: Mobs,
     menus: Actions,
+    player_actions: Option<PlayerActions>,
     death: PlayerDeaths,
     saved: SavedData,
     stacks: ItemStacks,
@@ -82,6 +85,7 @@ impl Mod for Corpse {
             entities,
             mobs,
             menus: inventory_menu::require_actions()?,
+            player_actions: player_actions::require().ok(),
             death: player_death::require()?,
             saved: saved_data::require()?,
             stacks: stacks::require()?,
@@ -110,6 +114,16 @@ impl Mod for Corpse {
             0,
         )?;
         registry.add_command("deathhistory", "Open your death history", 1)?;
+        if let Some(actions) = interfaces.player_actions {
+            actions.add(
+                registry,
+                DEATH_HISTORY_ACTION,
+                "key.corpse.death_history",
+                "key.keyboard.u",
+                ACTION_PRESSED,
+                history_key,
+            )?;
+        }
         let _ = RUNTIME.set(Runtime {
             interfaces,
             key,
@@ -124,19 +138,18 @@ impl Mod for Corpse {
         let (Some(&runtime), Some(player)) = (RUNTIME.get(), command.player) else {
             return 0;
         };
+        if tag == 1 {
+            return i32::from(
+                player.with_entity_context(|world, _| history::personal(runtime, world, &player))
+                    == Some(true),
+            );
+        }
         let Some(profile) = runtime.interfaces.actors.player_profile(&player) else {
             return 0;
         };
         let Some(uuid) = profile_uuid(&profile) else {
             return 0;
         };
-        if tag == 1 {
-            return i32::from(
-                player.with_entity_context(|world, _| {
-                    history::show(runtime, world, &player, &uuid, None)
-                }) == Some(true),
-            );
-        }
         i32::from(
             player.with_entity_context(|world, _| {
                 let Some(dimension) = world.dimension_id() else {
@@ -170,6 +183,15 @@ impl Mod for Corpse {
 
     fn menu_click(&self, player: Player<'_>, action: &str) {
         history::click(player, action);
+    }
+}
+
+fn history_key(world: World<'_>, entity: entities::Entity<'_>, action: &str, phase: u8) {
+    if action == DEATH_HISTORY_ACTION
+        && phase == ACTION_PRESSED
+        && let (Some(&runtime), Some(player)) = (RUNTIME.get(), entity.as_player())
+    {
+        history::personal(runtime, world, &player);
     }
 }
 

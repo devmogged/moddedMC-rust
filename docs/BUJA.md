@@ -199,6 +199,7 @@ Before starting a port, read docs/PORTS.md, docs/MOD-ABI.md, the current main br
 - Read first: [current release](https://modrinth.com/mod/corpse), death/revive/item-drop code and docs/MOD-ABI.md. Installed content is 1.0.23, latest tracked 26.3 NeoForge 1.1.22.
 - Owns: mods/corpse, tests/scenarios/corpse-*.txt, docs/ws/corpse.md; branch ws/buja-corpse.
 - Milestones: M0 read full death flow and request engine hooks; M1 spawn a corpse holding its actual inventory, no duplication; M2 save/reload and retrieve with all rules around despawn, dimensions and permissions; M3 original-mod death/recovery scenario and performance. ARR art cannot be committed.
+- The Fabric companion's rebindable **Open Player Death History** control defaults to **U**. It opens the same personal history as `/deathhistory`. The 26.3 Fabric client recovered gear from a saved corpse and then opened the original inventory in the read-only Survival history. The `corpse-history` scenario checks the same action after a server restart. [Verification and artifact hashes](https://github.com/devmogged/moddedMC-rust/issues/31)
 
 ### WS-1c: Nature's Compass
 - Read first: [current release](https://modrinth.com/mod/natures-compass), biome enumeration, search order, radius, failure conditions and needle update code. Current official release covers Java 26.3.
