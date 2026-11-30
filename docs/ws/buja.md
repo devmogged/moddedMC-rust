@@ -108,3 +108,9 @@ Release 1.21.1-1.3.4, upstream revision `dd8b9b0`. The native item defaults cove
 **Scenario verified.** `farmersdelight-knives-straw`, `farmersdelight-tomato-ropes` and `farmersdelight-crop-growth` passed on Pumpkin `bc754a208`. The `.mmc` SHA-256 is `2AED171243E902FDA21B0D281EF273E55B261838019133E5441D11A723792D00`. The three log directories start with `run/issue18-final-` in the Farmer's Delight worktree. An earlier server run confirmed iron crafting, Netherite smithing with damage preserved, and iron and gold recycling with direct furnace placement. [Furnace shift-click issue](https://github.com/devmogged/moddedMC-rust/issues/251)
 
 **Client verified.** Minecraft Java 26.3 with Fabric Loader 0.20.1 and the standalone companion showed all five knife models. A Survival player broke two ripe rice heads with a flint knife, collected two rice and two straw, and crafted four rope at the table. The final inventory held exactly four rope, two rice and zero straw. Logs live in `run/issue18-final-fabric-delayed/`. The companion SHA-256 is `D2F3124E7E03B011F4255F63AE38304E5C47A5B6FCEBBD3E057818296D2C1A45`. [Engine integration](https://github.com/devmogged/moddedMC-rust/pull/252)
+
+## M2j Farmer's Delight Fried Egg
+
+The official 1.21.1-1.3.4 Fried Egg uses a normal food item and restores 4 hunger and 3.2 saturation. The original item model, texture, furnace, smoker and campfire recipes, and their three unlock advancements all match the release bytes.
+
+The cooking scenario verified all three machines, then moved the furnace output into the hotbar and consumed it in Survival. It checked the native item ID, hunger, saturation and removal of the eaten item. In the Java 26.3 Fabric client, a Survival player placed an egg and coal in a furnace, collected the rendered Fried Egg and saw its unlocked recipe in the recipe book.

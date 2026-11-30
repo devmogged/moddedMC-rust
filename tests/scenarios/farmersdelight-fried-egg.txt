@@ -1,0 +1,54 @@
+# Farmer's Delight 1.3.4 cooks the same egg in the furnace, smoker and campfire.
+mods target\mods\farmersdelight.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+wait 2
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+wait 2
+cmd fill 1020 105 1020 1030 109 1030 minecraft:air
+cmd fill 1020 104 1020 1030 104 1030 minecraft:stone
+cmd setblock 1026 105 1025 minecraft:furnace
+cmd setblock 1026 105 1027 minecraft:smoker
+cmd item replace block 1026 105 1025 container.0 with minecraft:egg
+cmd item replace block 1026 105 1025 container.1 with minecraft:coal
+cmd item replace block 1026 105 1027 container.0 with minecraft:egg
+cmd item replace block 1026 105 1027 container.1 with minecraft:coal
+cmd tick sprint 220t
+await 90 commands\.tick\.sprint\.report
+await-cmd 5 1026.*105.*1025.*has the following block data: "farmersdelight:fried_egg" && data get block 1026 105 1025 Items[{Slot:2b}].id
+await-cmd 5 1026.*105.*1027.*has the following block data: "farmersdelight:fried_egg" && data get block 1026 105 1027 Items[{Slot:2b}].id
+
+cmd setblock 1027 105 1025 minecraft:campfire[lit=true]
+cmd item replace entity tester hotbar.0 with minecraft:egg
+wait 0.5
+bot use 1027 105 1025 up
+await-cmd 5 has the following block data: "minecraft:egg" && data get block 1027 105 1025 Items[0].id
+# Wait away from the campfire so the bot does not pick up its output.
+cmd tp tester 1021.5 105 1025.5
+cmd tick sprint 620t
+await 90 commands\.tick\.sprint\.report
+await-cmd 5 has the following entity data: "farmersdelight:fried_egg" && data get entity @e[type=minecraft:item,x=1027,y=105,z=1025,distance=..4,nbt={Item:{id:"farmersdelight:fried_egg"}},limit=1] Item.id
+
+# Take the furnace output and eat it from empty hunger.
+cmd tp tester 1025.5 105 1025.5
+wait 0.5
+bot use 1026 105 1025
+wait 0.5
+bot inventory-click 2 left
+wait 0.5
+bot inventory-click 30 left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 5 tester has the following entity data: "farmersdelight:fried_egg" && data get entity tester Inventory[{Slot:0b}].id
+cmd effect give tester minecraft:hunger 5 255 true
+wait 5.5
+bot use-item main
+wait 2.5
+await-cmd 5 tester has the following entity data: 4$ && data get entity tester foodLevel
+await-cmd 5 tester has the following entity data: 3\.2f$ && data get entity tester foodSaturationLevel
+await-cmd 5 No items were found on player tester && clear tester farmersdelight:fried_egg 0
+bot quit
+stop

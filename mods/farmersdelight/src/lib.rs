@@ -1,4 +1,4 @@
-//! Farmer's Delight 1.3.4 crops, raw food, ingredients and storage crates.
+//! Farmer's Delight 1.3.4 crops, food, ingredients and storage crates.
 //! Source: ModBlocks and ModItems in vectorwing/FarmersDelight branch 1.21.
 
 mod crops;
@@ -40,7 +40,7 @@ const INGREDIENTS: [(&str, &str); 7] = [
     ("rotten_tomato", "Rotten Tomato"),
 ];
 
-fn register_raw_food(
+fn register_food(
     defaults: ItemDefaults,
     registry: &mut Registry<'_>,
     name: &str,
@@ -128,8 +128,9 @@ impl Mod for FarmersDelight {
             ("cabbage", "Cabbage", "CABBAGE"),
             ("tomato", "Tomato", "TOMATO"),
             ("onion", "Onion", "ONION"),
+            ("fried_egg", "Fried Egg", "FRIED_EGG"),
         ] {
-            register_raw_food(defaults, registry, name, display_name, profile)?;
+            register_food(defaults, registry, name, display_name, profile)?;
         }
         for (name, display_name, physical) in STORAGE_BLOCKS {
             let id = format!("farmersdelight:{name}");
