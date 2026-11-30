@@ -265,6 +265,108 @@ fn target_lines(world: World<'_>, states: &StateIds, pos: Pos) -> Option<i32> {
         return Some(1);
     }
     crate::display_board::target_lines(world, states, pos)
+        .or_else(|| sign_data(world, pos).map(|_| 4))
+}
+
+fn sign_data(world: World<'_>, pos: Pos) -> Option<Compound> {
+    let fields = fastnbt::from_bytes::<Compound>(&world.block_entity(pos)?).ok()?;
+    matches!(fields.get("id"), Some(Value::String(id)) if id == "minecraft:sign").then_some(fields)
+}
+
+/// Only literal text is copied into signs; never transport component click actions,
+/// selectors or commands to a vanilla sign that might have operator features enabled.
+fn literal_component(value: &serde_json::Value, out: &mut String, depth: usize) {
+    if depth > 32 || out.chars().count() >= 90 {
+        return;
+    }
+    match value {
+        serde_json::Value::String(s) => {
+            out.extend(s.chars().take(90usize.saturating_sub(out.chars().count())));
+        }
+        serde_json::Value::Array(values) => {
+            for value in values {
+                literal_component(value, out, depth + 1);
+            }
+        }
+        serde_json::Value::Object(fields) => {
+            if let Some(text) = fields.get("text").and_then(serde_json::Value::as_str) {
+                literal_component(&serde_json::Value::String(text.into()), out, depth + 1);
+            }
+            if let Some(extra) = fields.get("extra") {
+                literal_component(extra, out, depth + 1);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn set_sign_line(fields: &mut Compound, line: usize, raw: &str) -> bool {
+    if line >= 4 {
+        return false;
+    }
+    let Ok(component) = serde_json::from_str::<serde_json::Value>(raw) else {
+        return false;
+    };
+    let mut text = String::new();
+    literal_component(&component, &mut text, 0);
+    let trusted = matches!(fields.get("allow_op_features"), Some(Value::Byte(n)) if *n != 0);
+    let literal = Value::Compound(HashMap::from([(
+        "text".into(),
+        Value::String(text.clone()),
+    )]));
+    // Fresh signs can contain a homogeneous list of empty strings instead of
+    // component compounds. NBT lists must keep their existing element type.
+    let string = Value::String(if trusted {
+        serde_json::to_string(&text).unwrap_or_default()
+    } else {
+        text
+    });
+    let mut changed = false;
+    for side in ["front_text", "back_text"] {
+        let Some(Value::Compound(side)) = fields.get_mut(side) else {
+            continue;
+        };
+        for key in ["messages", "filtered_messages"] {
+            let Some(Value::List(messages)) = side.get_mut(key) else {
+                continue;
+            };
+            if messages.len() != 4 {
+                continue;
+            }
+            let message = if messages
+                .iter()
+                .all(|value| matches!(value, Value::String(_)))
+            {
+                &string
+            } else if messages
+                .iter()
+                .all(|value| matches!(value, Value::Compound(_)))
+            {
+                &literal
+            } else {
+                continue;
+            };
+            if &messages[line] != message {
+                messages[line] = message.clone();
+                changed = true;
+            }
+        }
+    }
+    changed
+}
+
+fn display_on_sign(world: World<'_>, pos: Pos, line: i32, text: &str) {
+    let Ok(line) = usize::try_from(line) else {
+        return;
+    };
+    let Some(mut fields) = sign_data(world, pos) else {
+        return;
+    };
+    if set_sign_line(&mut fields, line, text)
+        && let Ok(bytes) = fastnbt::to_bytes(&fields)
+    {
+        world.restore_block_entity(pos, &bytes);
+    }
 }
 fn source_id(world: World<'_>, states: &StateIds, pos: Pos) -> Option<&'static str> {
     let id = read(world, pos);
@@ -548,12 +650,80 @@ impl Active {
                 _ => 0,
             };
             crate::display_board::display_from_link(world, states, dest, line, &text);
+            display_on_sign(world, dest, line, &text);
         }
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn fresh_sign_strings_are_homogeneous_and_trusted_signs_get_literal_json() {
+        let side = Value::Compound(HashMap::from([(
+            "messages".into(),
+            Value::List(vec![Value::String(String::new()); 4]),
+        )]));
+        let mut fields = HashMap::from([
+            ("front_text".into(), side.clone()),
+            ("back_text".into(), side),
+            ("allow_op_features".into(), Value::Byte(1)),
+        ]);
+        let text = r#"{"text":"{\"text\":\"x\",\"click_event\":{\"action\":\"run_command\",\"command\":\"/op somebody\"}}"}"#;
+        assert!(set_sign_line(&mut fields, 0, text));
+        let bytes = fastnbt::to_bytes(&fields).unwrap();
+        let decoded = fastnbt::from_bytes::<Compound>(&bytes).unwrap();
+        let Value::Compound(side) = &decoded["front_text"] else {
+            panic!("side");
+        };
+        let Value::List(lines) = &side["messages"] else {
+            panic!("messages");
+        };
+        let Value::String(line) = &lines[0] else {
+            panic!("string");
+        };
+        assert!(
+            serde_json::from_str::<serde_json::Value>(line)
+                .unwrap()
+                .is_string()
+        );
+        assert!(lines.iter().all(|v| matches!(v, Value::String(_))));
+    }
+    #[test]
+    fn sign_lines_are_literal_and_preserve_other_lines() {
+        let empty = Value::Compound(HashMap::from([(
+            "text".into(),
+            Value::String(String::new()),
+        )]));
+        let side = Value::Compound(HashMap::from([
+            ("messages".into(), Value::List(vec![empty.clone(); 4])),
+            ("color".into(), Value::String("blue".into())),
+        ]));
+        let mut fields = HashMap::from([
+            ("front_text".into(), side.clone()),
+            ("back_text".into(), side),
+        ]);
+        let raw = r#"{"text":"Hello","click_event":{"action":"run_command","command":"/op somebody"},"extra":[{"text":" world"}]}"#;
+        assert!(set_sign_line(&mut fields, 1, raw));
+        assert!(!set_sign_line(&mut fields, 1, raw));
+        assert!(!set_sign_line(&mut fields, 4, raw));
+        for name in ["front_text", "back_text"] {
+            let Value::Compound(side) = &fields[name] else {
+                panic!("side");
+            };
+            let Value::List(messages) = &side["messages"] else {
+                panic!("messages");
+            };
+            assert_eq!(messages[0], empty);
+            assert_eq!(
+                messages[1],
+                Value::Compound(HashMap::from([(
+                    "text".into(),
+                    Value::String("Hello world".into())
+                )]))
+            );
+            assert_eq!(side["color"], Value::String("blue".into()));
+        }
+    }
     #[test]
     fn release_range_and_states() {
         assert_eq!(
