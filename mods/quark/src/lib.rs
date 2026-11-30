@@ -283,6 +283,7 @@ impl Mod for Quark {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         let content = content::require()?;
         content.require_block_material()?;
+        content.require_extension(content::WorldExtension::FluidId)?;
         let physics = block_physics::require()?;
         let _ = CONTENT.set(content);
         let _ = PHYSICS.set(physics);
@@ -395,7 +396,7 @@ fn register_pillar(
         states: &states,
     };
 
-    content.add_block(registry, &block, Some(place_pillar))?;
+    content.add_block(registry, &block, Some(place_block))?;
     configure_block(content, physics, registry, &id, spec)
 }
 
@@ -425,8 +426,12 @@ fn configure_block(
     )
 }
 
-fn place_pillar(placement: Placement<'_>) -> Option<u32> {
+fn place_block(placement: Placement<'_>) -> Option<u32> {
     let content = *CONTENT.get()?;
+    if content.state("quark:mud_brick_lattice[waterlogged=false]") == Some(placement.state) {
+        let wet = placement.world.fluid_id(placement.position)? == "minecraft:water";
+        return content.state(&format!("quark:mud_brick_lattice[waterlogged={wet}]"));
+    }
     let axis = axis_for_face(placement.face)?;
     for id in PILLAR_IDS.into_iter().chain(stone_palette::PILLAR_IDS) {
         let default_state = format!("{id}[axis=y]");

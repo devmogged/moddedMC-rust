@@ -302,6 +302,31 @@ MMC `8D92B8EE55409B99CFE4D6B2D8A68984F5C010513C2189D8C0877F4995935F55`,
 scenario `67018257D187E6C10C1B7F04C266AD25FD55AB6E15BFBA1B31D28E2D4EB45C94`,
 log `E6BD772E16B4459CDC2F66E1B2A8C2BA5AA35DDBB6C9824D3569085270657A29`.
 
+## More mud blocks
+
+MoreMudBlocksModule adds carved mud bricks, mud pillars and mud brick
+lattice (three block items, six states, six recipes and three loot tables;
+cumulative 234 block items and 612 recipes). All nine data files match the
+release semantically. Vanilla mud brick material supplies hardness 1.5,
+blast resistance 3, map color, tool requirement and sound. Lattice uses the
+two transparent, full-cube waxed copper grate states, with the mud brick
+material; placement detects a source water fluid and native bucket handling
+switches the waterlogged property. The shared placement callback also
+handles all pillar axes.
+
+Fresh/restart `quark-mud-bricks.txt` passed with mod base
+`29f25d98eb7bb5755afadbfcb346ea06836bca80`, server engine
+`2c9298cd430eaea843cc6d57543e57ef1b3294e6`: all three crafting yields,
+stonecutter recipe unlocks, pillar axes, dry and wet lattice placement,
+bucket filling and draining, item conservation, loot and restart.
+Real-client cutout appearance, adjacent face culling, light/skylight,
+fluid overlays, mining and stonecutter UI remain pending.
+
+SHA-256: DLL `4DF47B209D20219ED6A0731E285A8828C02C9440781DBBA9536B6C9C9F643CB1`,
+MMC `EF591993E995D75C567F2FAB92DE29412EF0893E6CB6C773A2EE4AB24DC9AFA5`,
+scenario `C8993397E092A50550D4F89F9DD0666C2140F3DC7A46C096A7B870F7A7211509`,
+log `0345202A2CFC599979288BC5AA3471DED65EC032C9FB9007A88AE5A23E744AD4`.
+
 ## Assets and license
 
 Use the original release jar via `MODDEDMC_ASSET_JARS` (or the host's local asset lookup). Do not

@@ -1,0 +1,153 @@
+# Quark 4.1-489 MoreMudBlocksModule: carving, pillars and waterlogged lattice.
+mods target/mods/quark.mmc
+start
+expect-all registered content block quark:carved_mud_bricks \(1 states\) && registered content block quark:mud_pillar \(3 states\) && registered content block quark:mud_brick_lattice \(2 states\)
+botstart tester
+await 10 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 1028.5 105 1028.5 180 0
+await 10 \[bot\] teleported to .*1028\.5.*1028\.5
+wait 2
+cmd fill 1024 105 1024 1034 109 1034 minecraft:air
+cmd fill 1024 104 1024 1034 104 1034 minecraft:stone
+cmd setblock 1029 105 1030 minecraft:crafting_table
+cmd gamemode survival tester
+
+cmd recipe give tester quark:building/crafting/carved_mud_bricks
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:mud_brick_slab 4
+wait 0.5
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:carved_mud_bricks 0
+await 5 Found 2 matching item
+cmd clear tester minecraft:mud_brick_slab 0
+await 5 No items were found
+
+cmd recipe give tester quark:building/crafting/mud_pillar
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:mud_brick_slab 2
+wait 0.5
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:mud_pillar 0
+await 5 Found 1 matching item
+
+cmd recipe give tester quark:building/crafting/mud_brick_lattice
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:mud_bricks 4
+wait 0.5
+bot use 1029 105 1030 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 6 right
+wait 0.25
+bot inventory-click 8 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:mud_brick_lattice 0
+await 5 Found 4 matching item
+cmd clear tester minecraft:mud_bricks 0
+await 5 No items were found
+
+cmd recipe give tester quark:building/stonecutting/carved_mud_bricks_stonecutter
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:building/stonecutting/mud_pillar_stonecutter
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:building/stonecutting/mud_brick_lattice_stonecutter
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd tp tester 1029.5 105 1029.5
+wait 0.5
+cmd item replace entity tester hotbar.0 with quark:mud_pillar 3
+wait 0.5
+bot place 1027 104 1028 up
+wait 0.5
+bot place 1027 105 1028 east
+wait 0.5
+bot place 1027 105 1028 south
+wait 0.5
+cmd execute if block 1027 105 1028 quark:mud_pillar[axis=y] if block 1028 105 1028 quark:mud_pillar[axis=x] if block 1027 105 1029 quark:mud_pillar[axis=z]
+await 5 Test passed
+
+cmd tp tester 1029.5 105 1028.5
+cmd item replace entity tester hotbar.0 with quark:mud_brick_lattice 2
+wait 0.5
+bot place 1027 104 1026 up
+wait 0.5
+cmd execute if block 1027 105 1026 quark:mud_brick_lattice[waterlogged=false] if block 1027 105 1026 #minecraft:mineable/pickaxe
+await 5 Test passed
+cmd setblock 1031 106 1026 minecraft:stone
+cmd setblock 1030 106 1026 minecraft:water[level=0]
+bot place 1031 106 1026 west
+wait 0.7
+cmd execute if block 1030 106 1026 quark:mud_brick_lattice[waterlogged=true]
+await 5 Test passed
+cmd tp tester 1027.5 106.1 1026.5
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+wait 0.5
+bot look 0 90
+wait 0.25
+bot use-item main
+wait 0.7
+cmd execute if block 1027 105 1026 quark:mud_brick_lattice[waterlogged=true]
+await 5 Test passed
+cmd clear tester minecraft:bucket 0
+await 5 Found 1 matching item
+bot use-item main
+wait 0.7
+cmd execute if block 1027 105 1026 quark:mud_brick_lattice[waterlogged=false]
+await 5 Test passed
+cmd clear tester minecraft:water_bucket 0
+await 5 Found 1 matching item
+cmd loot spawn 1027 107 1026 mine 1027 105 1026 minecraft:iron_pickaxe
+await 5 Dropped 1 .*Mud Brick Lattice
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+wait 2
+cmd execute if block 1027 105 1026 quark:mud_brick_lattice[waterlogged=false] if block 1030 106 1026 quark:mud_brick_lattice[waterlogged=true] if block 1027 105 1028 quark:mud_pillar[axis=y] if block 1028 105 1028 quark:mud_pillar[axis=x] if block 1027 105 1029 quark:mud_pillar[axis=z]
+await 5 Test passed
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop
