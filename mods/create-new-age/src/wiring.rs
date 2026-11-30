@@ -168,6 +168,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     content.require_replaced()?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
+    interaction.require_extension(InteractionExtension::PlaceHeldBlock)?;
     interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
     entities::require()?.require_extension(entities::EntitiesExtension::MayBuild)?;
     let _ = CONTENT.set(content);
@@ -881,10 +882,18 @@ fn wrench(context: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(info) = STACKS.get().and_then(|stacks| stacks.info(&stack)) else {
         return BlockUseResult::Pass;
     };
-    // The wrench is a Create item; it is not a New Age registration.
     let Ok(tag) = fastnbt::from_bytes::<Tag>(&stack) else {
         return BlockUseResult::Pass;
     };
+    if generator
+        && info.block
+        && info.count > 0
+        && let Some(Value::String(id)) = tag.get("id")
+        && let Some(result) = crate::machines::magnet_place(content, context, id)
+    {
+        return result;
+    }
+    // The wrench is a Create item; it is not a New Age registration.
     if !matches!(tag.get("id"), Some(Value::String(id)) if id == "create:wrench") || info.count == 0
     {
         return BlockUseResult::Pass;

@@ -8,6 +8,8 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{self, Block, BlockMaterial, Content, ContentEvent, Place, Placement, State, World},
+    fluid_world::{self, FluidWorld},
+    interaction::{BlockUseResult, UseBlock},
     services::create_kinetics::{self, Drive, Kinetics},
     tags::{self, Tags},
 };
@@ -31,6 +33,7 @@ const ROTATIONS: [(i16, i16); 6] = [(180, 0), (0, 0), (90, 0), (90, 180), (90, 2
 const HALF: f32 = std::f32::consts::FRAC_1_SQRT_2;
 static KINETICS: OnceLock<Kinetics> = OnceLock::new();
 static TAGS: OnceLock<Tags> = OnceLock::new();
+static FLUID_WORLD: OnceLock<FluidWorld> = OnceLock::new();
 static WORLDS: LazyLock<Mutex<HashMap<usize, HashMap<Pos, Machine>>>> =
     LazyLock::new(Mutex::default);
 
@@ -142,7 +145,98 @@ pub fn wrench(content: Content, world: World<'_>, pos: Pos, face: u8) -> Option<
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = KINETICS.set(create_kinetics::require()?);
     let _ = TAGS.set(tags::require()?);
+    let _ = FLUID_WORLD.set(fluid_world::require()?);
     Ok(())
+}
+
+fn magnet_axis(axis: u8) -> Axis {
+    match axis {
+        0 => Axis::X,
+        1 => Axis::Y,
+        _ => Axis::Z,
+    }
+}
+
+/// Search the clicked ring first, then positive and negative coils at each
+/// distance below maxCoils. Each candidate uses its own ring orientation.
+fn magnet_target(
+    origin: Pos,
+    axis: u8,
+    limit: usize,
+    mut coil_axis: impl FnMut(Pos) -> Option<u8>,
+    mut replaceable: impl FnMut(Pos) -> bool,
+) -> Option<Pos> {
+    let mut ring = |pos, axis| {
+        magnet_offsets(magnet_axis(axis))
+            .into_iter()
+            .map(|delta| offset(pos, delta))
+            .find(|&p| replaceable(p))
+    };
+    if let Some(target) = ring(origin, axis) {
+        return Some(target);
+    }
+    for distance in 1..limit {
+        let distance = i32::try_from(distance).ok()?;
+        for signed in [distance, -distance] {
+            let mut pos = origin;
+            let coord = match axis {
+                0 => &mut pos.x,
+                1 => &mut pos.y,
+                _ => &mut pos.z,
+            };
+            let Some(value) = coord.checked_add(signed) else {
+                continue;
+            };
+            *coord = value;
+            if let Some(axis) = coil_axis(pos)
+                && let Some(target) = ring(pos, axis)
+            {
+                return Some(target);
+            }
+        }
+    }
+    None
+}
+
+pub fn magnet_place(
+    content: Content,
+    context: &mut UseBlock<'_>,
+    id: &str,
+) -> Option<BlockUseResult> {
+    let Kind::Coil(axis) = kind(content, context.state)? else {
+        return None;
+    };
+    if context.sneaking || !TAGS.get()?.contains("item", "create_new_age:magnet", id) {
+        return None;
+    }
+    if !context.player.is_some_and(|player| player.may_build()) {
+        return None;
+    }
+    let world = context.world;
+    let fluid = *FLUID_WORLD.get()?;
+    let target = magnet_target(
+        context.position,
+        axis,
+        crate::config::get().max_coils,
+        |pos| match kind(content, world.entity_snapshot(pos)?.state)? {
+            Kind::Coil(axis) => Some(axis),
+            _ => None,
+        },
+        |pos| {
+            fluid
+                .inspect(world, pos)
+                .is_some_and(|cell| cell.replaceable)
+        },
+    )?;
+    // Use the host's actual placement path for collision, permission, events
+    // and inventory semantics. The callback owns decrement on success.
+    if !context.place_held_block(target, context.face) {
+        return Some(BlockUseResult::Fail);
+    }
+    if !context.creative {
+        context.stack.shrink(1);
+    }
+    Some(BlockUseResult::Success)
 }
 
 pub fn register(
@@ -307,11 +401,7 @@ fn strength(tags: Tags, id: &str) -> f32 {
 }
 
 fn coil_stress(content: Content, world: World<'_>, pos: Pos, axis: u8) -> f32 {
-    let axis = match axis {
-        0 => Axis::X,
-        1 => Axis::Y,
-        _ => Axis::Z,
-    };
+    let axis = magnet_axis(axis);
     let positions = magnet_offsets(axis).map(|delta| offset(pos, delta));
     let mut states = [content::UNLOADED_STATE; 12];
     world.read(&positions, &mut states);
@@ -562,6 +652,43 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn magnet_assist_orders_ring_and_neighbor_coils() {
+        let p = Pos { x: 0, y: 0, z: 0 };
+        let first = offset(p, [0, 2, 1]);
+        let second = offset(p, [0, 2, 0]);
+        let positive = offset(p, [1, 0, 0]);
+        let negative = offset(p, [-1, 0, 0]);
+        let positive_ring = offset(positive, [-1, 2, 0]);
+        let negative_ring = offset(negative, [0, 2, 1]);
+        let coil = |q| {
+            if q == positive {
+                Some(2)
+            } else if q == negative {
+                Some(0)
+            } else {
+                None
+            }
+        };
+        assert_eq!(
+            magnet_target(p, 0, 8, coil, |q| q == first || q == second),
+            Some(first)
+        );
+        assert_eq!(magnet_target(p, 0, 0, coil, |q| q == second), Some(second));
+        // The positive Z-axis coil's first ring point lies in the original
+        // ring, so choose its next free point outside the clicked ring.
+        let positive_ring = offset(positive_ring, [1, 0, 0]);
+        assert_eq!(
+            magnet_target(p, 0, 8, coil, |q| q == positive_ring || q == negative_ring),
+            Some(positive_ring)
+        );
+        assert_eq!(
+            magnet_target(p, 0, 8, coil, |q| q == negative_ring),
+            Some(negative_ring)
+        );
+        assert_eq!(magnet_target(p, 0, 1, coil, |q| q == negative_ring), None);
+        assert_eq!(magnet_target(p, 0, 8, coil, |_| false), None);
+    }
     #[test]
     fn shafts_and_source_look_directions() {
         for face in 0..6 {
