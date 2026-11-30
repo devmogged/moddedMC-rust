@@ -705,6 +705,66 @@ fn burrow_movement_particles(world: World<'_>, mob: Entity<'_>, p: [f64; 3], del
     );
 }
 
+/// Released exit dust column, radial block debris/trails, and late dust ring.
+/// The custom dragon dust is represented by vanilla cloud, as for movement dust.
+fn burrow_exit_particles(
+    late: bool,
+    mut random: impl FnMut() -> f64,
+    mut emit: impl FnMut(bool, [f64; 3], [f64; 3]),
+) {
+    let radial = |angle: f64| [angle.cos(), 0.0, angle.sin()];
+    if late {
+        for _ in 0..42 {
+            let dir = radial(random() * std::f64::consts::TAU);
+            let radius = random() * 4.2;
+            let y = 0.08 + random() * 0.28;
+            let speed = 0.04 + random() * 0.18;
+            emit(false, [dir[0] * radius, y, dir[2] * radius],
+                [dir[0] * speed, 0.04 + random() * 0.12, dir[2] * speed]);
+        }
+        return;
+    }
+    for step in 0..10 {
+        let progress = f64::from(step) / 9.0;
+        for _ in 0..5 {
+            let dir = radial(random() * std::f64::consts::TAU);
+            let radius = random() * (0.18 + progress * 0.75);
+            emit(false, [dir[0] * radius, progress * 6.0, dir[2] * radius],
+                [dir[0] * 0.035, 0.32 + random() * 0.18, dir[2] * 0.035]);
+        }
+    }
+    for _ in 0..120 {
+        let dir = radial(random() * std::f64::consts::TAU);
+        let radius = random() * 2.8;
+        let speed = 0.12 + random() * 0.24;
+        emit(true, [dir[0] * radius, 0.12 + random() * 0.35, dir[2] * radius],
+            [dir[0] * speed, 0.03 + random() * 0.05, dir[2] * speed]);
+    }
+    for _ in 0..96 {
+        let dir = radial(random() * std::f64::consts::TAU);
+        let radius = 0.35 + random() * 5.2;
+        let jitter = (random() - 0.5) * 0.55;
+        let y = 0.04 + random() * 0.14;
+        let speed = 0.02 + random() * 0.07;
+        emit(true, [dir[0] * radius - dir[2] * jitter, y, dir[2] * radius + dir[0] * jitter],
+            [dir[0] * speed, 0.015 + random() * 0.035, dir[2] * speed]);
+    }
+}
+
+fn emit_burrow_exit(world: World<'_>, mob: Entity<'_>, p: [f64; 3], late: bool) {
+    let (Some(e), Some((center, state))) = (EFFECTS.get(), burrow_ground(world, mob, p)) else { return };
+    burrow_exit_particles(late, || crate::ai::random(1 << 24) as f64 / (1 << 24) as f64,
+        |block, at, velocity| {
+            let at = add(center, at);
+            if block {
+                e.particles_with_options(world, "minecraft:block", at, velocity, 1.0, 0,
+                    ParticleOption::Block(state), None);
+            } else {
+                e.particles(world, "minecraft:cloud", at, velocity, 1.0, 0);
+            }
+        });
+}
+
 /// AI melee ranges and the ground/water/air pacing from the respective Java behaviours.
 fn melee_choice(m: Medium, gap: f64, prey: bool, retreat: bool, roll: u64) -> Option<Attack> {
     if gap > if m == Medium::Air { 6.0 } else { 6.2 } {
@@ -1416,8 +1476,10 @@ fn run_action(
                     gap <= 4.75 && m == Medium::Ground
                 };
                 let timed_out = age >= 314;
-                let aborted = m == Medium::Water
-                    || (!a.rider && (target.is_none() || tick_count() - a.burrow_progress >= 50));
+                let aborted = mob.water_contact().map_or(m == Medium::Water, |(wet, eyes, _)| wet || eyes)
+                    || (!a.rider
+                        && (target.is_none()
+                            || tick_count() - a.burrow_progress >= 50));
                 if let Some(previous) = a.burrow_particle_pos.replace(v.position) {
                     let delta = offset(v.position, previous);
                     if delta[0] * delta[0] + delta[2] * delta[2] >= 0.015 {
@@ -1439,7 +1501,7 @@ fn run_action(
             if let Some((exit, burst)) = a.exit {
                 let elapsed = tick_count() - exit;
                 if elapsed == 28 && burst {
-                    particle(world, "minecraft:cloud", v.position, 3.0, 120);
+                    emit_burrow_exit(world, mob, v.position, false);
                     for_near(world, mob, v.position, 12.0, true, |t| {
                         if t.is_attackable() != Some(true) {
                             return;
@@ -1463,7 +1525,7 @@ fn run_action(
                     });
                 }
                 if elapsed == 50 {
-                    particle(world, "minecraft:cloud", v.position, 2.0, 42);
+                    emit_burrow_exit(world, mob, v.position, true);
                 }
                 return elapsed < 52;
             }
@@ -1536,7 +1598,7 @@ pub fn rider_input(world: World<'_>, mob: Entity<'_>, player: Entity<'_>, action
         .as_ref()
         .is_some_and(|a| rider_locked(a, tick_count()));
     match action {
-        action if pressed && action.starts_with("moddedmc:double_tap/") => {
+        action if pressed && !locked && action.starts_with("moddedmc:double_tap/") => {
             if let Some(i) = ["forward", "back", "left", "right"]
                 .iter()
                 .position(|d| action.strip_prefix("moddedmc:double_tap/") == Some(*d))
@@ -1546,7 +1608,7 @@ pub fn rider_input(world: World<'_>, mob: Entity<'_>, player: Entity<'_>, action
         }
         "saintsdragons:ascend" => rt.rider.ascend = !released,
         "saintsdragons:descend" => rt.rider.descend = !released,
-        "saintsdragons:accelerate" => rt.rider.accelerate = !released,
+        "saintsdragons:accelerate" => rt.rider.accelerate = !released && active != Some(Attack::Burrow),
         "saintsdragons:ability_primary" if pressed && !locked => {
             rt.rider.primary = Some(Instant::now());
         }
@@ -1651,7 +1713,7 @@ fn rider_locked(a: &Action, tick: u64) -> bool {
 }
 
 fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack, v: EntityView) {
-    if rt.rider.action.is_some() || rt.rider.dash.is_some() {
+    if rt.rider.action.is_some() {
         return;
     }
     let m = medium(world, v);
@@ -1671,6 +1733,7 @@ fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack
         }
     }
     if matches!(kind, Attack::Burrow | Attack::Flex) && m != Medium::Ground
+        || kind == Attack::Burrow && mob.water_contact().is_some_and(|(wet, eyes, _)| wet || eyes)
         || kind == Attack::Ultimate && m != Medium::Air
     {
         return;
@@ -2070,9 +2133,8 @@ pub fn ride(
         let active = rt.rider.action.as_ref();
         let m = medium(world, v);
         let burrowing = active.is_some_and(|a| a.kind == Attack::Burrow);
-        let takeoff_allowed = !burrowing
-            && tick_count() >= rt.rider.takeoff_block
-            && !active.is_some_and(|a| a.kind == Attack::Orb && a.released);
+        let takeoff_allowed = tick_count() >= rt.rider.takeoff_block
+            && active.is_none_or(|a| a.kind == Attack::Orb);
         let up = takeoff_allowed && (rt.rider.ascend || keys & PLAYER_INPUT_JUMP != 0);
         let down = !burrowing && rt.rider.descend;
         let sprint = !burrowing && (rt.rider.accelerate || keys & PLAYER_INPUT_SPRINT != 0);
@@ -2461,6 +2523,27 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn burrow_exit_visuals_match_release_counts_and_geometry() {
+        let mut dust = Vec::new();
+        let mut debris = Vec::new();
+        burrow_exit_particles(false, || 0.5, |block, at, velocity| {
+            if block { debris.push((at, velocity)); } else { dust.push((at, velocity)); }
+        });
+        assert_eq!(dust.len(), 50);
+        assert_eq!(debris.len(), 216);
+        assert_eq!(dust.first().unwrap().0[1], 0.0);
+        assert_eq!(dust.last().unwrap().0[1], 6.0);
+        assert!(debris[..120].iter().all(|(p, _)| p[0].hypot(p[2]) <= 2.8));
+        assert!(debris[120..].iter().all(|(p, _)| p[0].hypot(p[2]) > 2.8));
+        dust.clear();
+        burrow_exit_particles(true, || 0.5, |block, at, velocity| {
+            assert!(!block);
+            dust.push((at, velocity));
+        });
+        assert_eq!(dust.len(), 42);
+        assert!(dust.iter().all(|(p, _)| p[0].hypot(p[2]) <= 4.2));
+    }
     #[test]
     fn dual_key_thresholds_match_release() {
         let start = Instant::now();

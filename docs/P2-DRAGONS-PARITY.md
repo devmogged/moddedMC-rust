@@ -850,6 +850,10 @@ Raevyx rider abilities include storm tap, ground rend hold, beam, roar, flex and
 
 Volitans rider input and medium-specific movement are ported.
 
+Volitans burrow exit now emits the release's rising dust column, radial terrain debris, trails and late dust at the corresponding recovery ticks; native body/eye water contact suppresses the damaging exit. Mounted dash admission respects ability movement locks, while compatible attacks can start during a dash. [Burrow scenario](../tests/scenarios/w1-sd-volitans-burrow.txt) (coordinator run pending).
+
+Issue #196 remaining differences against 0.9.88: Volitans still uses vanilla cloud dust and lacks the animated mound, ground chunks, falling block renderer and simultaneous animation layers. Ignivorus melee uses the body sweep but still lacks exact animated multipart collision and knockback parity. Raevyx beam uses the available mouth locator/fallback rather than the original client animation transform; exact key-pitch flight control remains pending. Nulljaw teleport lacks the release's dedicated mounted teleport packet and exact native passenger positioning. Non-movement ability sound keys still use server timing instead of the original animation callbacks.
+
 Varasuchus rider combat and movement are ported.
 
 Nulljaw rider combat, cloak and teleport controls are ported.
