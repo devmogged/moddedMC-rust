@@ -963,7 +963,6 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 }
             });
             ai.stop(mob);
-            mobs.set_no_gravity(mob, false);
             false
         }
         goal_phase::TICK => {

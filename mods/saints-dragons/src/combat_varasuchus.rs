@@ -1217,21 +1217,21 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let (anchor, anchor_width) = crate::swim_route::ground_anchor(world, id, p, width);
             let movement_gap =
                 (dist(view.position, anchor) - (own_width + anchor_width) * 0.5).max(0.0);
-            if movement_gap > stop {
-                if !crate::swim_route::chase_varasuchus(
+            let visible = has_line_of_sight(world, mob, id);
+            if !crate::swim_route::chase_varasuchus(
                     world,
                     mob,
                     view,
                     anchor,
                     id,
-                    has_line_of_sight(world, mob, id),
+                    visible,
                     0.30 * crate::dragon_config::extra("varasuchus", "swim_speed", 1.45).max(0.0),
-                ) && (now.is_multiple_of(5) || !ai.navigating(mob))
-                {
+                ) {
+                if (movement_gap > stop || !visible) && (now.is_multiple_of(5) || !ai.navigating(mob)) {
                     ai.walk_to(mob, anchor, 1.5);
+                } else if movement_gap <= stop && visible {
+                    ai.stop(mob);
                 }
-            } else {
-                ai.stop(mob);
             }
             if now >= s.next
                 && gap <= 5.0

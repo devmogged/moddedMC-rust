@@ -115,6 +115,7 @@ struct Memory {
     cursor: u64,
     seen: u64,
     heard: Option<(u64, f64)>,
+    heard_target: Option<([u8; 16], u64, f64)>,
     track: Option<Track>,
     investigation: Option<Investigation>,
     searched: Vec<([f64; 3], u64, u64)>,
@@ -904,10 +905,10 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             if ignored {
                 continue;
             }
-            let blocked = world
-                .raycast(ear, event.position, Some(mob.id()))
-                .is_none_or(|(block, _)| block.is_some());
             let d = distance(ear, event.position);
+            let blocked = d > 0.75 && world
+                .raycast(ear, flight::add(ear, flight::offset(event.position, ear).map(|v| v * (d - 0.75) / d)), Some(mob.id()))
+                .is_none_or(|(block, _)| block.is_some());
             let c = confidence(
                 loudness,
                 range,
@@ -918,7 +919,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             if c < 0.08 {
                 continue;
             }
-            if !memory(mob.id(), |m| {
+            let ambient_accepted = memory(mob.id(), |m| {
                 if m.heard
                     .is_some_and(|(at, old)| now.saturating_sub(at) < 10 && old > c)
                 {
@@ -926,9 +927,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 }
                 m.heard = Some((now, c));
                 true
-            }) {
-                continue;
-            }
+            });
             let wet = mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0;
             let alert = if !player {
                 sound.dangerous() && c >= 0.12
@@ -989,7 +988,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                     threatening,
                 )
             });
-            let disturbed = sleeping
+            let disturbed = ambient_accepted && sleeping
                 && !alert
                 && memory(mob.id(), |m| {
                     let amount = sound.disturbance(c, wet) * multiplier;
@@ -1005,26 +1004,34 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                     m.disturbance = (m.disturbance + amount).min(100.0);
                     m.disturbance >= 40.0
                 });
-            if alert || disturbed {
+            if (ambient_accepted && alert) || disturbed {
                 roost::wake(mob, false, 400);
             }
             let at = uncertain(event.position, (1.0 - c) * 5.0);
             let hostile = source.is_some_and(|(id, _)| ai_api.target(mob) == Some(id))
                 || (player && aggressive(name, mob));
             memory(mob.id(), |m| {
-                m.remember_attention(sound, source_uuid, at, c, threatening, now);
+                if ambient_accepted {
+                    m.remember_attention(sound, source_uuid, at, c, threatening, now);
+                }
                 if remembered_origin { return; }
+                let target_source = source.filter(|(id, _)| ai_api.target(mob) == Some(*id)).and(source_uuid);
+                let target_accepted = target_source.is_some_and(|uuid| {
+                    if m.heard_target.is_some_and(|(old_uuid, time, old)| old_uuid == uuid && now.saturating_sub(time) < 10 && old > c) {
+                        return false;
+                    }
+                    m.heard_target = Some((uuid, now, c));
+                    true
+                });
                 if let Some(track) = m
                     .track
                     .as_mut()
-                    .filter(|t| source_uuid.is_some() && t.source == source_uuid
-                        && ai_api.target(mob).is_some())
+                    .filter(|t| target_accepted && t.source == target_source && now > t.observed)
                 {
                     track.at = at;
                     track.confidence = (track.confidence * 0.65).max(c);
-                    if !track.hostile {
-                        track.expires = now + 240;
-                    }
+                    track.observed = now;
+                    track.expires = track.expires.max(now + 240);
                 } else if investigate
                     && c >= 0.15
                     && ai_api.target(mob).is_none()
