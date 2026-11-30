@@ -1,0 +1,40 @@
+# A worksite cannot conscript an existing recruit; owner commands drive navigation.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1036 1036
+wait 2
+cmd difficulty peaceful
+cmd fill 1020 101 1020 1036 108 1036 minecraft:air
+cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
+cmd setblock 1027 101 1025 recruits:recruit_block
+botstart alice
+wait 3
+cmd gamemode survival alice
+cmd tp alice 1024.5 101 1024.5
+wait 1
+cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0}
+wait 1
+cmd item replace entity alice hotbar.0 with minecraft:emerald 8
+bot hotbar 0
+bot use 1027 101 1025
+wait 1
+bot expect slot 36 minecraft:emerald 4
+bot use 1027 101 1025
+wait 1
+bot expect slot 36 minecraft:emerald 4
+cmd execute as alice run recruits status
+await 3 Your 1 loaded recruits
+cmd execute as alice run recruits follow
+await 3 Order follow: updated 1/1
+cmd tp alice 1033.5 101 1025.5
+wait 10
+cmd execute positioned 1033.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..3.5,limit=1] Pos
+await 3 has the following entity data: \[
+cmd execute as alice run recruits passive
+await 3 Order passive: updated 1/1
+cmd execute as alice run recruits hold
+await 3 Order hold: updated 1/1
+bot quit
+reject (?i)panic|panicked|duplicate.*uuid
+stop
