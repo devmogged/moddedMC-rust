@@ -1,7 +1,7 @@
 # Alex's Mobs 1.22.9 parity
 Source: release 1.22.9, Java source commit `4733c6f`; original assets withheld pending license verification.
 
-- Gazelle: savanna spawn pools, herd panic and recovery, mutton/horn loot.
+- Gazelle: savanna spawn pools, herd panic and recovery, retained living threat across environmental hits, burning herd members seek the nearest water, mutton/horn loot. Exact LandRandomPos path scoring and native sprint animation are still host/carrier limits.
 - Roadrunner and rattlesnake: desert/badlands spawn pools and floor/light checks, attributes, loot, timed melee and species-specific bite damage/poison; roadrunner periodic feathers (paused for juveniles), named Meep speed and environmental damage immunity, rattlesnake poison veto and warning/idle curl timing.
 - Roadrunner passive behavior uses the existing saved entity snapshot for age/name once per 20 ticks because the host does not expose cheap native readers. Natural juvenile countdown is tracked between samples; external age/name changes may take up to one second to apply. The release's April Fools and super-secret configuration mode are not implemented.
 - Rattlesnake warning/curl owns movement and look controls while curled, releases them for combat, and holds its curl after a predator leaves. The rabbit carrier does not provide the original travel override, model, rattle sound, or game event.

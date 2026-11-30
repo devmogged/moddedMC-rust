@@ -1,5 +1,5 @@
 //! Desert species from Alex's Mobs 1.22.9.
-use super::random;
+use super::{MobNbt, mob_nbt, random};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{self, World, WorldExtension},
@@ -425,15 +425,6 @@ fn read_state(mobs: mobs::Mobs, mob: Entity<'_>) -> State {
 
 fn feather_interval() -> u32 {
     24000 + random(24000) as u32
-}
-
-type MobNbt = std::collections::HashMap<String, fastnbt::Value>;
-
-fn mob_nbt(mob: Entity<'_>) -> Option<MobNbt> {
-    mobs::require_storage()
-        .ok()
-        .and_then(|storage| storage.save(mob))
-        .and_then(|bytes| fastnbt::from_bytes(&bytes).ok())
 }
 
 fn is_baby(nbt: &MobNbt) -> bool {
