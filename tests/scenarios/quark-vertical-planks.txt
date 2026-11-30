@@ -1,0 +1,92 @@
+# Quark 4.1-489: vertical plank recipes, survival placement, tags, loot and restart.
+mods target/mods/quark.mmc
+start
+expect-all registered content block quark:vertical_oak_planks \(1 states\) && registered content block quark:vertical_crimson_planks \(1 states\) && registered content block quark:vertical_cherry_planks \(1 states\)
+botstart tester
+await 10 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 2710.5 105 2705.5 0 0
+await 10 \[bot\] teleported to .*2710\.5.*2705\.5
+wait 2
+cmd fill 2706 104 2701 2715 104 2711 minecraft:stone
+cmd fill 2706 105 2701 2715 110 2711 minecraft:air
+cmd tp tester 2710.5 105 2705.5 0 0
+await 10 \[bot\] teleported to .*2710\.5.*2705\.5
+cmd setblock 2710 105 2707 minecraft:crafting_table
+cmd gamemode survival tester
+cmd recipe give tester quark:building/crafting/vertplanks/vertical_oak_planks
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:building/crafting/vertplanks/vertical_oak_planks_revert
+await 5 Unlocked 1 recipe
+cmd item replace entity tester hotbar.0 with minecraft:oak_planks 3
+await 5 Replaced a slot on tester with .*Oak Planks
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 7 right
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:vertical_oak_planks 0
+await 5 Found 3 matching item
+cmd clear tester minecraft:oak_planks 0
+await 5 No items were found
+cmd clear tester quark:vertical_oak_planks
+cmd item replace entity tester hotbar.0 with quark:vertical_oak_planks
+await 5 Replaced a slot on tester with .*Vertical Oak Planks
+bot place 2709 104 2707 up
+wait 0.75
+cmd execute if block 2709 105 2707 quark:vertical_oak_planks if block 2709 105 2707 #minecraft:planks if block 2709 105 2707 #minecraft:mineable/axe
+await 5 Test passed
+cmd clear tester quark:vertical_oak_planks 0
+await 5 No items were found
+cmd loot give tester mine 2709 105 2707 minecraft:iron_axe
+wait 0.5
+cmd clear tester quark:vertical_oak_planks 0
+await 5 Found 1 matching item
+cmd clear tester quark:vertical_oak_planks
+cmd item replace entity tester hotbar.0 with quark:vertical_crimson_planks
+await 5 Replaced a slot on tester with .*Vertical Crimson Planks
+bot place 2711 104 2707 up
+wait 0.75
+# The source's non_flammable_wood block tag is not recognized by the current host.
+# This verifies identity and plank membership, not fire immunity (tracked in #279).
+cmd execute if block 2711 105 2707 quark:vertical_crimson_planks if block 2711 105 2707 #minecraft:planks
+await 5 Test passed
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+wait 2
+cmd execute if block 2709 105 2707 quark:vertical_oak_planks if block 2711 105 2707 quark:vertical_crimson_planks
+await 5 Test passed
+cmd item replace entity tester hotbar.0 with quark:vertical_oak_planks
+await 5 Replaced a slot on tester with .*Vertical Oak Planks
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 left
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:oak_planks 0
+await 5 Found 1 matching item
+cmd clear tester quark:vertical_oak_planks 0
+await 5 No items were found
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

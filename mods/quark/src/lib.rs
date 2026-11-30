@@ -1,10 +1,12 @@
-//! Native port of Quark 4.1-489's CompressedBlocksModule.
+//! Native port of Quark 4.1-489.
 //!
 //! The original block and item models remain in the local Quark jar. The data files under
 //! `resources/data` are copied from that release; the
 //! bonded-leather recipe uses the vanilla leather item.
 
 use std::sync::OnceLock;
+
+mod vertical_planks;
 
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
@@ -303,7 +305,7 @@ impl Mod for Quark {
                 register_solid(content, physics, registry, spec)?;
             }
         }
-        Ok(())
+        vertical_planks::register(content, registry)
     }
 }
 
