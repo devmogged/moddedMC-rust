@@ -434,22 +434,23 @@ fn stirling_step(heat: f32) -> (f32, f32) {
 fn source_heat(content: Content, world: World<'_>, pos: Pos) -> f32 {
     let mut s = [content::UNLOADED_STATE];
     world.read(&[relative(pos, 0)], &mut s);
+    // The released New Age BoilerHeater returns the heat-level ordinal minus one.
+    // Create's native burner instead collapses fading and kindled to one.
+    if let Some(Kind::Heater(level)) = kind(content, s[0]) {
+        return f32::from(level) - 1.;
+    }
+    if let Some(heat) = HEAT_SOURCES.get().and_then(|api| api.heat_for_state(s[0])) {
+        return match heat {
+            Heat::None => -1.,
+            Heat::Smouldering => 0.,
+            Heat::Fading | Heat::Kindled => 1.,
+            Heat::Seething => 2.,
+        };
+    }
     let Some(desc) = content.describe_state(s[0]) else {
         return -1.;
     };
     let id = desc.split('[').next().unwrap_or("");
-    if id == "create:blaze_burner" || id == HEATER {
-        if desc.contains("blaze=seething") {
-            return 2.;
-        }
-        if desc.contains("blaze=kindled") || desc.contains("blaze=fading") {
-            return 1.;
-        }
-        if desc.contains("blaze=smouldering") {
-            return 0.;
-        }
-        return -1.;
-    }
     if TAGS
         .get()
         .is_some_and(|t| t.contains("block", "create:passive_boiler_heaters", id))

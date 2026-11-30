@@ -1,0 +1,24 @@
+# Heat pipe reads the released New Age boiler heat ordinal, not the basin category.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2520.5 102 2520.5
+await-cmd 30 Test passed && execute if loaded 2518 98 2518 if loaded 2524 105 2524
+cmd fill 2518 99 2518 2524 105 2524 minecraft:air
+cmd setblock 2520 100 2520 create_new_age:heater
+cmd setblock 2520 101 2520 create_new_age:heat_pipe
+await-cmd 10 has the following block data: -1(?:\.0)?f$ && data get block 2520 101 2520 generating
+cmd data merge block 2520 100 2520 {heat:9000.0f}
+await-cmd 10 has the following block data: 59(?:\.0)?f$ && data get block 2520 101 2520 generating
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+await-cmd 10 has the following block data: 59(?:\.0)?f$ && data get block 2520 101 2520 generating
+cmd setblock 2520 100 2520 minecraft:air
+await-cmd 10 has the following block data: -1(?:\.0)?f$ && data get block 2520 101 2520 generating
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop
