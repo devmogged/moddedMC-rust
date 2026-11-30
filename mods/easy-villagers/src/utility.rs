@@ -568,50 +568,59 @@ fn viewer_replace(villager: &[u8], slots: &[Option<Vec<u8>>]) -> Option<Vec<u8>>
     Some(updated)
 }
 
+/// Inventory Viewer armor slots follow the vanilla boots-to-head order.
+const ARMOR_KEYS: [&str; 4] = ["feet", "legs", "chest", "head"];
+
 fn viewer_armor(villager: &[u8]) -> Option<[Option<Vec<u8>>; 4]> {
     let data: Compound = fastnbt::from_bytes(villager).ok()?;
-    let Some(saved) = data.get("ArmorItems") else {
-        return Some([None, None, None, None]);
+    let saved = match data.get("equipment") {
+        Some(Value::Compound(equipment)) => ARMOR_KEYS.map(|key| equipment.get(key)),
+        Some(_) => return None,
+        None => match data.get("ArmorItems") {
+            Some(Value::List(items)) if items.len() == 4 => {
+                std::array::from_fn(|index| items.get(index))
+            }
+            Some(_) => return None,
+            None => [None; 4],
+        },
     };
-    let Value::List(items) = saved else {
-        return None;
-    };
-    if items.len() != 4 {
-        return None;
-    }
-    let mut armor: [Option<Vec<u8>>; 4] = [None, None, None, None];
-    for (slot, value) in armor.iter_mut().zip(items) {
+    let mut armor = [None, None, None, None];
+    for (slot, value) in armor.iter_mut().zip(saved) {
+        let Some(value) = value else { continue };
         let Value::Compound(fields) = value else {
             return None;
         };
-        if fields.is_empty() {
-            continue;
+        if !fields.is_empty() {
+            let encoded = fastnbt::to_bytes(fields).ok()?;
+            stack_info(&encoded)?;
+            *slot = Some(encoded);
         }
-        let encoded = fastnbt::to_bytes(fields).ok()?;
-        stack_info(&encoded)?;
-        *slot = Some(encoded);
     }
     Some(armor)
 }
 
 fn viewer_replace_armor(villager: &[u8], armor: &[Option<Vec<u8>>; 4]) -> Option<Vec<u8>> {
     let mut data: Compound = fastnbt::from_bytes(villager).ok()?;
-    let items = armor
-        .iter()
-        .map(|slot| match slot {
-            Some(bytes) => fastnbt::from_bytes::<Compound>(bytes)
-                .ok()
-                .map(Value::Compound),
-            None => Some(Value::Compound(Compound::new())),
-        })
-        .collect::<Option<Vec<_>>>()?;
-    data.insert("ArmorItems".into(), Value::List(items));
+    let mut equipment = match data.remove("equipment") {
+        Some(Value::Compound(equipment)) => equipment,
+        Some(_) => return None,
+        None => Compound::new(),
+    };
+    for (key, item) in ARMOR_KEYS.into_iter().zip(armor) {
+        if let Some(bytes) = item {
+            let fields: Compound = fastnbt::from_bytes(bytes).ok()?;
+            equipment.insert(key.into(), Value::Compound(fields));
+        } else {
+            equipment.remove(key);
+        }
+    }
+    data.remove("ArmorItems");
+    data.insert("equipment".into(), Value::Compound(equipment));
     let updated = fastnbt::to_bytes(&data).ok()?;
     capsule::validate_mob(&updated).ok()?;
     Some(updated)
 }
 
-/// Vanilla equipment order in serialized ArmorItems: boots, legs, chest, head.
 fn armor_slot(id: &str) -> Option<usize> {
     if id.ends_with("_boots") {
         Some(0)
@@ -2541,9 +2550,12 @@ mod tests {
                 ),
             ]),
         );
+        let held_item = Value::Compound(
+            fastnbt::from_bytes(&make_stack("minecraft:stick", 1).unwrap()).unwrap(),
+        );
         villager.insert(
-            "ArmorItems".into(),
-            Value::List(vec![Value::Compound(Compound::new()); 4]),
+            "equipment".into(),
+            Value::Compound(Compound::from([("mainhand".into(), held_item.clone())])),
         );
         let original = fastnbt::to_bytes(&villager).unwrap();
         let mut viewer = Machine::empty(Kind::InventoryViewer);
@@ -2595,6 +2607,14 @@ mod tests {
         assert_eq!(stack_count(restored_slots[1].as_deref().unwrap()), Some(2));
         assert!(restored_slots[2].is_none());
         assert!(restored_slots[11].is_none());
+        let data: Compound = fastnbt::from_bytes(&restored).unwrap();
+        assert_eq!(
+            data.get("equipment"),
+            Some(&Value::Compound(Compound::from([(
+                "mainhand".into(),
+                held_item,
+            )])))
+        );
     }
 
     #[test]

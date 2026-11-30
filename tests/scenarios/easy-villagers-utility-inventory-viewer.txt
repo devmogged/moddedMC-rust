@@ -14,7 +14,7 @@ wait 3
 cmd gamemode survival alice
 cmd tp alice 1023.5 101 1024.5
 wait 1
-cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:2},Xp:32,Inventory:[{id:"minecraft:diamond",count:7},{id:"minecraft:carrot",count:2}],ArmorItems:[{},{},{},{id:"minecraft:iron_helmet",count:1}]}
+cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:2},Xp:32,Inventory:[{id:"minecraft:diamond",count:7},{id:"minecraft:carrot",count:2}],equipment:{head:{id:"minecraft:iron_helmet",count:1}}}
 wait 1
 cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.6,limit=1] Inventory
 await 3 minecraft:diamond
