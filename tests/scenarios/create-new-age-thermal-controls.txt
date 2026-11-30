@@ -1,0 +1,90 @@
+# Released normal/sneaking placement and wrench behavior, with NBT retained on rotation.
+mods target\mods\create.mmc target\mods\create-new-age.mmc
+start
+botstart tester
+wait 3
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 2522.5 104 2522.5
+wait 3
+cmd fill 2518 100 2518 2526 108 2526 minecraft:air
+cmd fill 2518 99 2518 2526 99 2526 minecraft:stone
+cmd tp tester 2522.5 100 2522.5
+cmd item replace entity tester hotbar.0 with create_new_age:heat_pump 2
+wait 0.5
+bot hotbar 0
+bot use 2521 99 2520 up
+wait 1
+cmd new_age_state 2521 100 2520
+wait 0.5
+expect new_age_state 2521 100 2520 create_new_age:heat_pump\[.*facing=down.*\]
+bot input sneak
+wait 0.5
+bot use 2524 99 2520 up
+wait 1
+bot input none
+cmd new_age_state 2524 100 2520
+wait 0.5
+expect new_age_state 2524 100 2520 create_new_age:heat_pump\[.*facing=up.*\]
+cmd data merge block 2521 100 2520 {heat:30.0f}
+cmd setblock 2520 100 2520 create_new_age:heat_pump[facing=west]
+cmd item replace entity tester hotbar.0 with create:wrench
+wait 1
+bot use 2521 100 2520 east
+wait 1
+cmd new_age_state 2521 100 2520
+wait 0.5
+expect new_age_state 2521 100 2520 create_new_age:heat_pump\[(?=.*facing=south)(?=.*west=true).*\]
+cmd data get block 2521 100 2520 heat
+wait 0.5
+expect block data: 30(?:\.0)?f$
+# Clicking the axis of the output is consumed but makes no change.
+bot use 2521 100 2520 south
+wait 1
+cmd new_age_state 2521 100 2520
+wait 0.5
+expect new_age_state 2521 100 2520 create_new_age:heat_pump\[.*facing=south.*\]
+cmd setblock 2524 100 2524 create_new_age:stirling_engine[axis=x]
+cmd data merge block 2524 100 2524 {heat:30.0f}
+wait 1
+bot use 2524 100 2524 west
+wait 1
+cmd new_age_state 2524 100 2524
+wait 0.5
+expect new_age_state 2524 100 2524 create_new_age:stirling_engine\[axis=z\]
+cmd data get block 2524 100 2524 heat
+wait 0.5
+expect block data: 30(?:\.0)?f$
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd new_age_state 2521 100 2520
+wait 0.5
+expect new_age_state 2521 100 2520 create_new_age:heat_pump\[(?=.*facing=south)(?=.*west=true).*\]
+cmd data get block 2521 100 2520 heat
+wait 0.5
+expect block data: 30(?:\.0)?f$
+cmd new_age_state 2524 100 2524
+wait 0.5
+expect new_age_state 2524 100 2524 create_new_age:stirling_engine\[axis=z\]
+cmd gamemode survival tester
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create:wrench
+wait 0.5
+bot input sneak
+wait 0.5
+bot use 2521 100 2520 south
+wait 1
+bot input none
+cmd execute if block 2521 100 2520 minecraft:air
+wait 0.5
+expect Test passed
+cmd clear tester create_new_age:heat_pump 0
+wait 0.5
+expect Found 1 matching item
+reject (?i)panicked|trapped|failed to register
+bot quit
+stop

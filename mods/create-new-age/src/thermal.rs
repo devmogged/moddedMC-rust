@@ -160,6 +160,36 @@ fn kind(content: Content, state: u32) -> Option<Kind> {
 pub fn is_block(content: Content, state: u32) -> bool {
     kind(content, state).is_some()
 }
+
+pub fn is_wrenchable(content: Content, state: u32) -> bool {
+    matches!(
+        kind(content, state),
+        Some(Kind::Pipe(_) | Kind::Heater(_) | Kind::Stirling(_) | Kind::Pump(_) | Kind::Solar(_))
+    )
+}
+
+/// Normal wrench use. The released Stirling override toggles X/Z regardless
+/// of the clicked side; the pump uses IWrenchable's default directional turn.
+/// Preserve the heat entity's NBT across the state change.
+pub fn wrench(content: Content, world: World<'_>, pos: Pos, face: u8) -> Option<bool> {
+    let me = Saved::get(content, world, pos)?;
+    let next = match me.kind {
+        Kind::Pump(pump) => Kind::Pump(pump.wrenched(face)?),
+        Kind::Stirling(axis) => Kind::Stirling(if axis == 0 { 2 } else { 0 }),
+        Kind::Pipe(_) | Kind::Heater(_) | Kind::Solar(_) => return Some(false),
+        _ => return None,
+    };
+    let state = content.state(&next.selector())?;
+    if world.can_survive(pos, state) != Some(true) {
+        return None;
+    }
+    if next == me.kind {
+        return Some(false);
+    }
+    world
+        .compare_replace_entity(pos, &me.snapshot, state, Some(&me.snapshot.nbt))
+        .then_some(true)
+}
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = KINETICS.set(create_kinetics::require()?);
     let _ = HEAT_SOURCES.set(create_heat::require()?);
@@ -426,7 +456,8 @@ pub fn place(content: Content, context: Placement<'_>) -> Option<u32> {
         Kind::Vent(_) => Kind::Vent(context.face ^ 1),
         Kind::Fuel(_) => Kind::Fuel(context.face ^ 1),
         Kind::Pump(_) => Kind::Pump(PumpState::placed(
-            context.face,
+            // Placement's face points back toward the clicked block.
+            context.face ^ 1,
             context.sneak,
             pipe_mask(content, context.world, context.position, 0),
         )?),
