@@ -364,6 +364,15 @@ fn show_equip(player: &Player<'_>, session: &EquipSession, inventory: &Inventory
         tooltip: "Stop automatic replenishment".into(),
         action: format!("{PREFIX}{nonce}/8"),
     });
+    for (i, filter) in inventory.filters.iter().enumerate() {
+        if filter.is_some() && inventory.compartment_empty(i) {
+            buttons.push(MenuButton {
+                label: format!("Clear empty compartment {}", i + 1),
+                tooltip: "Remove the filter without moving any items".into(),
+                action: format!("{PREFIX}{nonce}/{}", 18 + i),
+            });
+        }
+    }
     // Stock clients cannot open the release radial menu with a keybind. Let a
     // player opening this menu with an empty hand target any hotbar slot.
     for slot in 0..9 {
@@ -389,7 +398,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
     else {
         return;
     };
-    if compartment >= 18 {
+    if compartment >= 18 + COMPARTMENTS {
         return;
     }
     player.with_entity_context(|world, entity| {
@@ -420,12 +429,37 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         else {
             return;
         };
-        let Some(inventory) = fastnbt::from_bytes(&before.nbt)
-            .ok()
-            .and_then(|tag| Inventory::load(&tag))
-        else {
+        let Ok(mut tag) = fastnbt::from_bytes(&before.nbt) else {
             return;
         };
+        let Some(mut inventory) = Inventory::load(&tag) else {
+            return;
+        };
+        if compartment >= 18 {
+            let compartment = compartment - 18;
+            if !entity.may_build()
+                || !inventory.compartment_empty(compartment)
+                || inventory.filters[compartment].is_none()
+            {
+                return;
+            }
+            let _guard = BINDING_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+            let Some(mut all) = bindings(world) else {
+                return;
+            };
+            inventory.filters[compartment] = None;
+            inventory.save(&mut tag);
+            if mutate(world, session.pos, &before, &inventory, &tag) {
+                all.retain(|b| {
+                    b.dimension != session.dimension
+                        || b.position != [session.pos.x, session.pos.y, session.pos.z]
+                        || b.compartment != compartment
+                });
+                save_bindings(world, &all);
+                player.action_bar("Toolbox compartment filter cleared");
+            }
+            return;
+        }
         if compartment >= 9 {
             session.hotbar = (compartment - 9) as u32;
             session.nonce = NONCE.fetch_add(1, Ordering::Relaxed);
@@ -1211,6 +1245,12 @@ impl Default for Inventory {
 }
 
 impl Inventory {
+    fn compartment_empty(&self, compartment: usize) -> bool {
+        let start = compartment * STACKS_PER_COMPARTMENT;
+        self.items[start..start + STACKS_PER_COMPARTMENT]
+            .iter()
+            .all(Option::is_none)
+    }
     fn menu_bytes(&self) -> Option<Vec<Option<Vec<u8>>>> {
         let mut slots = self
             .items
