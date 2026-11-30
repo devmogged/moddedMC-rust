@@ -478,6 +478,11 @@ The combined server now starts after #192, and automated gameplay/restart scenar
 
 Pending real-client acceptance with the companion and exact release assets: compare motor and alternator shaft direction, scroll control and powered animations; rolling mill item insertion/output and moving rollers; all connector orientations, relay modes, wire sag/preview and survival spool refunds; accumulator seams, capacity and comparator; electric pump placement, waterlogging and rotating partials; Tesla light, discharge and charging. Repeat after restart and on moving contraptions where supported. Full-package headless regression scenarios now pass after #192; they do not verify rendering.
 
+Tesla audio: hear one loud zap per pulse with an exposed living target and
+occasional little zaps during sustained power; compare volume and the released
+audio assets. The bot verified both event packets and restart; audible playback
+and continuous client ambience remain pending.
+
 Also compare diamond grit sandpaper handheld and deployer animation, release
 and final-use breakage; biomass storage block appearance and furnace duration;
 barbed wire horizontal/vertical and wet/dry placement, contact damage and

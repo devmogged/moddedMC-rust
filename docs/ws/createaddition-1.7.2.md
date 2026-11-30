@@ -231,3 +231,13 @@ Additions SHA-256
 `b0f1505eba2aeff9dc51ae754d7f7aea03144786ad3921234f1fb4401716469e`.
 Create 278 and Additions 54 library tests passed. No new states. Arm interaction
 and native seed oil/bioethanol registration remain pending.
+
+Tesla checkpoint: #316 moved the chainmail check to the shared living armor
+query. The subsequent audio slice emits one released `loud_zap` per discharge
+with an eligible target and a `little_zap` after 200 powered ticks, then at
+random 100–299 powered-tick intervals. The full-package bot scenario
+`ws4-createaddition-tesla-armor.txt` verified both sound event packets,
+1000 FE per pulse, full chainmail immunity, exposed mob damage, restart and
+powered-state decay. Log `run/additions-tesla-audio-v1/scenario.log`, engine
+`c5a70018b917`, port 25610, seed 20261126. State count remains 358/400.
+Client playback, continuous client ambience, Shocking and charging remain open.

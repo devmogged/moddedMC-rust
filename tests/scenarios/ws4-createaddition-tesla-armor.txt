@@ -24,6 +24,7 @@ cmd item replace entity @e[tag=tesla_exposed,limit=1] armor.feet with minecraft:
 cmd data merge block 1027 101 1027 {energy:1000}
 await-cmd 5 has the following block data: 1000$ && data get block 1027 101 1027 energy
 cmd setblock 1027 101 1026 minecraft:redstone_block
+await 5 \[bot\] sound: createaddition:loud_zap
 await-cmd 5 has the following block data: 0$ && data get block 1027 101 1027 energy
 await-cmd 5 following entity data: 20(?:\.0)?f$ && data get entity @e[tag=tesla_protected,limit=1] Health
 await-cmd 5 following entity data: 1[789](?:\.[0-9]+)?f$ && data get entity @e[tag=tesla_exposed,limit=1] Health
@@ -39,8 +40,15 @@ cmd tp tester 1025.5 101 1025.5
 await-cmd 10 has the following block data: 1000$ && data get block 1027 101 1027 energy
 await-cmd 5 following entity data: 20(?:\.0)?f$ && data get entity @e[tag=tesla_protected,limit=1] Health
 cmd setblock 1027 101 1026 minecraft:redstone_block
+await 5 \[bot\] sound: createaddition:loud_zap
 await-cmd 5 has the following block data: 0$ && data get block 1027 101 1027 energy
 await-cmd 5 following entity data: 20(?:\.0)?f$ && data get entity @e[tag=tesla_protected,limit=1] Health
 await-cmd 5 following entity data: 1[456](?:\.[0-9]+)?f$ && data get entity @e[tag=tesla_exposed,limit=1] Health
+# Sustained power gives the original quiet spark after 200 powered ticks.
+cmd setblock 1026 101 1027 createaddition:creative_energy
+await 20 \[bot\] sound: createaddition:little_zap
+await-cmd 5 Test passed && execute if block 1027 101 1027 createaddition:tesla_coil[facing=north,powered=true]
+cmd setblock 1027 101 1026 minecraft:air
+await-cmd 5 Test passed && execute if block 1027 101 1027 createaddition:tesla_coil[facing=north,powered=false]
 reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
 stop
