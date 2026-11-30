@@ -535,8 +535,10 @@ impl Machine {
                                 origin,
                                 self.yaw,
                                 self.pitch,
-                                CATAPULT_MIN_SPEED + 2.0 * f64::from(*range) * 0.01,
-                                0.875,
+                                CATAPULT_MIN_SPEED
+                                    + (CATAPULT_MAX_SPEED - CATAPULT_MIN_SPEED)
+                                        * f64::from(*range)
+                                        * 0.01,
                             )
                         });
                     }
@@ -567,7 +569,6 @@ impl Machine {
                             self.yaw,
                             self.pitch,
                             BALLISTA_SPEED,
-                            0.0,
                         );
                     }
                 }
@@ -830,40 +831,40 @@ fn make_shots(
     yaw: f32,
     pitch: f32,
     speed: f64,
-    vertical_offset: f64,
 ) -> Vec<Shot> {
     let yaw = f64::from(yaw).to_radians();
     let pitch = f64::from(pitch).to_radians();
-    let horizontal = pitch.cos() * speed;
+    let vertical_offset = if ammunition == Ammunition::BallistaBolt {
+        0.0
+    } else {
+        0.875
+    };
+    // The release adds catapult elevation to the unit look vector before
+    // vanilla Projectile.shoot normalizes, applies spread and scales by speed.
+    let horizontal = pitch.cos();
     let mut base = [
         -yaw.sin() * horizontal,
-        -pitch.sin() * speed + vertical_offset,
+        -pitch.sin() + vertical_offset,
         yaw.cos() * horizontal,
     ];
     let magnitude = (base[0] * base[0] + base[1] * base[1] + base[2] * base[2]).sqrt();
     if magnitude > f64::EPSILON {
         for component in &mut base {
-            *component *= speed / magnitude;
+            *component /= magnitude;
         }
     }
     let count = ammunition.pellets();
     (0..count)
         .map(|index| {
             let mut velocity = base;
-            let deviation = ammunition.accuracy() * 0.0075;
+            let deviation = ammunition.accuracy() * 0.017_227_5;
             if deviation > 0.0 {
                 for component in &mut velocity {
-                    *component += gaussian() * deviation;
+                    *component += deviation * (rand::random::<f64>() - rand::random::<f64>());
                 }
-                let magnitude = (velocity[0] * velocity[0]
-                    + velocity[1] * velocity[1]
-                    + velocity[2] * velocity[2])
-                    .sqrt();
-                if magnitude > f64::EPSILON {
-                    for component in &mut velocity {
-                        *component *= speed / magnitude;
-                    }
-                }
+            }
+            for component in &mut velocity {
+                *component *= speed;
             }
             Shot {
                 ammunition,
@@ -876,12 +877,6 @@ fn make_shots(
             }
         })
         .collect()
-}
-
-fn gaussian() -> f64 {
-    let first = rand::random_range(f64::MIN_POSITIVE..1.0);
-    let second = rand::random_range(0.0..std::f64::consts::TAU);
-    (-2.0 * first.ln()).sqrt() * second.cos()
 }
 
 #[cfg(test)]
@@ -970,6 +965,53 @@ mod tests {
                 .iter()
                 .all(|shot| shot.velocity.iter().all(|v| v.is_finite()))
         );
+    }
+
+    #[test]
+    fn all_catapult_ammunition_uses_unit_aim_spread_and_preserves_impact_state() {
+        let normalizer = (1.0_f64 + 0.875_f64.powi(2)).sqrt();
+        let direction = [0.0, 0.875 / normalizer, 1.0 / normalizer];
+        for (range, speed) in [(0.0, CATAPULT_MIN_SPEED), (100.0, CATAPULT_MAX_SPEED)] {
+            for ammunition in [
+                Ammunition::Cobble,
+                Ammunition::Cluster,
+                Ammunition::FirePot,
+                Ammunition::ExplosivePot,
+            ] {
+                let mut machine = Machine::new(WeaponKind::Catapult, OWNER, 0.0).unwrap();
+                let _ = machine.set_range(range);
+                assert!(machine.load_ammunition(ammunition));
+                let shots = (0..7)
+                    .map(|_| machine.tick(true, [0.0, 3.75, 0.0], OWNER))
+                    .find(|shots| !shots.is_empty())
+                    .expect("catapult fires");
+                assert_eq!(shots.len(), ammunition.pellets());
+                for (index, shot) in shots.into_iter().enumerate() {
+                    assert_eq!(usize::from(shot.pellet_index), index);
+                    let bound = 0.017_227_5 * ammunition.accuracy() + 1e-12;
+                    for (actual, nominal) in shot.velocity.into_iter().zip(direction) {
+                        assert!((actual / speed - nominal).abs() <= bound);
+                    }
+                    let mut projectile = Projectile::new(shot).unwrap();
+                    assert_eq!(projectile.impact_damage(speed), ammunition.damage());
+                    assert!(projectile.advance(false));
+                    assert_eq!(projectile.damage_for_next_hit(), ammunition.damage());
+                    let restored = Projectile::decode(&projectile.encode().unwrap()).unwrap();
+                    for (actual, expected) in restored.position.into_iter().zip(projectile.position)
+                    {
+                        assert!((actual - expected).abs() < 1e-12);
+                    }
+                    for (actual, expected) in restored.velocity.into_iter().zip(projectile.velocity)
+                    {
+                        assert!((actual - expected).abs() < 1e-12);
+                    }
+                    assert_eq!(restored.hit_count, 1);
+                    assert_eq!(restored.damage, ammunition.damage() * 0.5);
+                    assert_eq!(restored.blast_power, ammunition.blast_power() * 0.5);
+                    assert_eq!(restored.fire_radius, ammunition.fire_radius());
+                }
+            }
+        }
     }
 
     #[test]
