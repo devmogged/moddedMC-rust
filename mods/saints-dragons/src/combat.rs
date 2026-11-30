@@ -240,6 +240,9 @@ pub fn damage_accepted(
     if kind == "saintsdragons:nulljaw" {
         crate::combat_nulljaw::damage_accepted(world, mob);
     }
+    if matches!(kind, "saintsdragons:winged" | "saintsdragons:whettled") {
+        crate::swarm::damage_accepted(mob);
+    }
     if amount > 0.0 && mob.flags() & ENTITY_ALIVE != 0 {
         crate::audio::hurt(world, mob, kind);
     }

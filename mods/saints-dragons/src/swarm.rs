@@ -378,7 +378,7 @@ struct Fight {
     target: Option<i32>,
     last_hurt: Option<i32>,
     unseen_since: Option<u64>,
-    reacted_hurt: Option<i32>,
+    retreat_requested: bool,
     action: Option<Action>,
     next_melee: u64,
     next_charge: u64,
@@ -401,6 +401,30 @@ fn with_fight<T>(id: i32, f: impl FnOnce(&mut Fight) -> T) -> T {
         .get_or_insert_default()
         .entry(id)
         .or_default())
+}
+
+/// Winged and Whettled retreat after any accepted hit they survive, including
+/// environmental damage that does not set the native last-attacker memory.
+pub fn damage_accepted(mob: Entity<'_>) {
+    if matches!(Member::of(mob), Some(Member::Winged | Member::Whettled))
+        && mob.flags() & ENTITY_ALIVE != 0
+    {
+        request_retreat(mob.id());
+    }
+}
+
+fn request_retreat(id: i32) {
+    release(id);
+    with_fight(id, |f| f.retreat_requested = true);
+}
+
+fn restore_fight(id: i32, mut fight: Fight) {
+    with_fight(id, |state| {
+        // Native damage callbacks can arrive while a fight tick has its state
+        // checked out. Do not overwrite a newly queued retreat.
+        fight.retreat_requested |= state.retreat_requested;
+        *state = fight;
+    });
 }
 
 /// DraconianSwarmCoordinator: one attacker per target, reservation expires after 80 ticks.
@@ -633,14 +657,12 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         orbit(&mut f, member, now);
     }
     ai.look_at(mob, target.center);
-    let hurt = ai.last_hurt_by(mob).map(|(_, stamp)| stamp);
-    if member != Member::Latcher && hurt.is_some() && f.reacted_hurt != hurt {
-        f.reacted_hurt = hurt;
+    if std::mem::take(&mut f.retreat_requested) {
         release(mob.id());
         retreat(&mut f, member, view, target, now);
     }
     tick_fight(world, mob, member, view, id, target, now, &mut f);
-    with_fight(mob.id(), |state| *state = f);
+    restore_fight(mob.id(), f);
     false
 }
 
@@ -1168,5 +1190,23 @@ mod tests {
             assert!((offset(at, center)[0].hypot(offset(at, center)[2]) - 16.0).abs() < 1e-9);
             assert_eq!(at[1] - center[1], 7.0);
         }
+    }
+
+    #[test]
+    fn accepted_hit_releases_reservation_and_survives_fight_writeback() {
+        let attacker = -201;
+        let target = -202;
+        let other = -203;
+        assert!(claim(attacker, target, 0));
+        let fight = with_fight(attacker, std::mem::take);
+        request_retreat(attacker);
+        assert!(claim(other, target, 1));
+        restore_fight(attacker, fight);
+        assert!(with_fight(attacker, |f| std::mem::take(
+            &mut f.retreat_requested
+        )));
+        assert!(!with_fight(attacker, |f| f.retreat_requested));
+        release(other);
+        forget(attacker);
     }
 }
