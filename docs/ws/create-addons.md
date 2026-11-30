@@ -95,7 +95,7 @@ Fresh/restart diagnostic scenarios passed for motor signed RPM, stress overload 
 alternator FE, rolling copper rods, survival spool linking/unlinking and refunds,
 electric pump fluid transfer, and accumulator formation, charge persistence and split.
 Post-rebase validation on 94a3f6a9 passed 224 Create and 41 Additions tests and strict Clippy.
-Full Create plus Additions startup remains blocked by stock-client carrier exhaustion.
+At that checkpoint, full Create plus Additions startup was blocked by stock-client carrier exhaustion.
 Live diagnostic runs used an uncommitted reduced-registration Create package retaining
 the actual kinetic and fluid networks, with the complete Additions package. They do not
 establish full-pack coexistence or real-client rendering. See [release inventory](createaddition-1.7.2.md)
@@ -124,6 +124,13 @@ entity with the original loot and mining tag (338/400 total). The reduced
 Create diagnostic passed registration, identity, loot and graceful restart.
 ComputerCraft is absent from the pack, so its conditional recipe and peripheral
 are not enabled; Display Link integration and client visuals remain pending.
+
+W1 full-package crafting follow-up: #192 resolved the carrier startup blocker.
+The exact release servo motor recipe is now included; the full Create and
+Additions packages passed survival crafting and inventory persistence after
+restart on shared server 75ec520113e4 (port 25610, seed 20261126).
+This establishes full-package startup and servo crafting, not yet full-package
+acceptance of every earlier diagnostic scenario or real-client visuals.
 
 ### M2 preparation: New Age generator coil (logic only)
 

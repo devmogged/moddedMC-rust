@@ -1,0 +1,48 @@
+# Create Crafts & Additions 1.7.2: craft the servo from the released three ingredients.
+mods target\mods\create.mmc target\mods\createaddition.mmc
+start
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd tp tester 2319.5 101 2317.5 0 0
+await-cmd 30 Test passed && execute if loaded 2316 99 2316 if loaded 2324 104 2324
+cmd fill 2316 99 2316 2324 99 2324 minecraft:stone
+cmd fill 2316 100 2316 2324 104 2324 minecraft:air
+cmd setblock 2319 100 2319 minecraft:crafting_table
+cmd gamemode survival tester
+cmd recipe give tester createaddition:crafting/servo_motor
+await 5 Unlocked 1 recipe
+cmd item replace entity tester hotbar.0 with create:mechanical_bearing 1
+cmd item replace entity tester hotbar.1 with createaddition:electric_motor 1
+cmd item replace entity tester hotbar.2 with create:electron_tube 1
+wait 1
+bot use 2319 100 2319 north
+wait 1
+bot inventory-click 37 left
+wait 0.5
+bot inventory-click 1 left
+wait 0.5
+bot inventory-click 38 left
+wait 0.5
+bot inventory-click 2 left
+wait 0.5
+bot inventory-click 39 left
+wait 0.5
+bot inventory-click 3 left
+wait 1
+bot inventory-click 0 shift-left
+wait 1
+bot inventory-close
+wait 1
+cmd clear tester createaddition:servo_motor 0
+await 5 Found 1 matching
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd clear tester createaddition:servo_motor 0
+await 5 Found 1 matching
+reject (?i)panicked|trapped|Unknown recipe|\[bot\] error
+stop
