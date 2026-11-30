@@ -100,12 +100,16 @@ and its items show the source's extracting, stored, processing, scheduled and
 crafting amounts, glinting with the reason when no machine is found, the
 machine rejects the inputs or the Autocrafter is locked. Cancel and Cancel all
 return a task's internal storage to the network. The task belongs to the Autocrafter providing the root pattern and
-is saved with it. Each tick it extracts its initial resources, runs one
-iteration per pattern from its internal storage, and returns outputs,
+is saved with it. Each tick it extracts its initial resources, runs a
+pattern's iterations from its internal storage, and returns outputs,
 remainders and leftovers to the network's Drives and Storage Blocks. The red
 dye cancels the newest task for that pattern, which returns its internal
-storage. Like the source, breaking an Autocrafter drops its patterns, and its
-tasks are lost with it.
+storage. A pattern steps when the server tick is a multiple of its providing
+Autocrafter's tick rate (10 ticks, down to 2 with four speed upgrades), running
+one iteration plus one per upgrade. Using a speed upgrade on an Autocrafter
+installs it; its menu lists them in the bottom row and clicking one takes it
+back. Like the source, breaking an Autocrafter drops its patterns and upgrades,
+and its tasks are lost with it.
 
 ### Processing pattern editor
 
@@ -197,8 +201,7 @@ time. Autocrafters do not chain through each other as the source's do. Fluid ing
 and rejected fail-closed. The view type and sorting are kept in memory, not saved across a
 restart like the source's client config. The preview is a flat list, not the source's tree view. The
 monitor shows up to 36 items of the current task and does not update while open;
-clicking a task refreshes it. Processing items do not name the machine, and
-there are no Autocrafter speed upgrades yet.
+clicking a task refreshes it. Processing items do not name the machine.
 The Crafting Grid result is a button, so crafted items go to the inventory
 rather than the cursor, and there is no clear-to-inventory. Pattern Grid modes other
 than crafting and processing (stonecutter, smithing table) and the crafting
@@ -265,12 +268,12 @@ tests cover recursive plans, cycle detection, external iterations sent to a
 sink and intercepted child outputs. Processing-pattern
 tests cover the v3.2.1 and v1.12.4 encodings, unsupported fields and editor
 persistence of alternatives.
-All twenty-five `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
+All twenty-six `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
 `pack` profile server (2026-11-30): disk grid, crafting grid restart,
 datapack reload and multiplayer matrix, atomic external transfer, drive break, wireless grid,
 storage block, external priority, autocrafter restart, recursive
 autocrafting, processing autocrafting, processing alternatives, lock mode, request screen, autocrafting monitor, destructor, detector, disk upgrade,
-pattern conflict, port upgrade drops, grid sorting,
+pattern conflict, port upgrade drops, grid sorting, autocrafter speed,
 Polymorph selection, shaped pattern gaps and multiplayer stale grid. They
 use fixed waits, so run them on the `pack` build, not a debug server:
 

@@ -78,6 +78,7 @@ const AUTO_QUEUE: u64 = 900;
 const AUTO_EJECT: u64 = 920;
 const AUTO_POWER: u64 = 950;
 const AUTO_LOCK_MODE: u64 = 951;
+const AUTO_REMOVE_UPGRADE: u64 = 952;
 const PATTERN_SELECT: u64 = 960;
 const AUTO_DEQUEUE: u64 = 980;
 const PROCESSING_INPUT_SELECT: u64 = 1300;
@@ -1072,6 +1073,17 @@ fn show_view(
                 slot: 52,
                 tag: AUTO_LOCK_MODE,
             });
+            for (slot, upgrade) in slots[45..]
+                .iter_mut()
+                .take(usize::from(state.speed_upgrades))
+                .enumerate()
+            {
+                *upgrade = indicator("refinedstorage:speed_upgrade");
+                controls.push(Control {
+                    slot: 45 + slot as u8,
+                    tag: AUTO_REMOVE_UPGRADE,
+                });
+            }
             for (index, pattern) in state.patterns.iter().enumerate() {
                 let Some(result) = pattern.result() else {
                     continue;
@@ -1621,6 +1633,23 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         }
         Role::Autocrafter => {
             if let Some(item) = held {
+                if item.id == "refinedstorage:speed_upgrade" {
+                    let installed = autocrafting::update(ctx.world, ctx.position, |state| {
+                        (state.speed_upgrades < autocrafting::MAX_SPEED_UPGRADES).then(|| {
+                            state.speed_upgrades += 1;
+                        })
+                    })
+                    .is_some();
+                    if installed && !ctx.creative {
+                        ctx.stack.shrink(1);
+                    }
+                    ctx.action_bar(if installed {
+                        "Upgrade installed"
+                    } else {
+                        "Autocrafter already has four speed upgrades"
+                    });
+                    return BlockUseResult::Success;
+                }
                 if item.id != "refinedstorage:pattern" {
                     return BlockUseResult::TryEmptyHand;
                 }
@@ -2056,15 +2085,36 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
         return;
     }
     if role == Role::Autocrafter {
-        // Like the source, breaking drops the patterns; its tasks go with it.
-        let Some(patterns) = autocrafting::update(ctx.world, ctx.position, |state| {
-            if state.patterns.is_empty() {
+        // Like the source, breaking drops the patterns and upgrades; its tasks
+        // go with it.
+        let Some((patterns, upgrades)) = autocrafting::update(ctx.world, ctx.position, |state| {
+            if state.patterns.is_empty() && state.speed_upgrades == 0 {
                 return None;
             }
-            Some(std::mem::take(&mut state.patterns))
+            Some((
+                std::mem::take(&mut state.patterns),
+                std::mem::take(&mut state.speed_upgrades),
+            ))
         }) else {
             return;
         };
+        for _ in 0..upgrades {
+            let dropped = indicator("refinedstorage:speed_upgrade").and_then(|bytes| {
+                api.stacks.spawn(
+                    ctx.world,
+                    [
+                        f64::from(ctx.position.x) + 0.5,
+                        f64::from(ctx.position.y) + 0.5,
+                        f64::from(ctx.position.z) + 0.5,
+                    ],
+                    [0.0, 0.05, 0.0],
+                    &bytes,
+                )
+            });
+            if dropped.is_none() {
+                moddedmc_api::error("refinedstorage: upgrade could not be dropped");
+            }
+        }
         for pattern in patterns {
             let Some(bytes) = pattern.item_stack() else {
                 moddedmc_api::error(
@@ -2646,7 +2696,23 @@ fn action(ctx: Action<'_>) {
                 .action_bar("Item is only in external storage; direct player transfer unavailable");
         }
         Role::Autocrafter => {
-            if matches!(ctx.tag, AUTO_POWER | AUTO_LOCK_MODE) {
+            if ctx.tag == AUTO_REMOVE_UPGRADE {
+                let removed = autocrafting::update(ctx.world, session.site, |state| {
+                    state.speed_upgrades = state.speed_upgrades.checked_sub(1)?;
+                    Some(())
+                })
+                .is_some();
+                if removed {
+                    if !indicator("refinedstorage:speed_upgrade").is_some_and(|bytes| {
+                        ctx.player
+                            .with_entity_context(|_, entity| api.interaction.give(entity, &bytes))
+                            .unwrap_or(false)
+                    }) {
+                        moddedmc_api::error("refinedstorage: removed upgrade could not be given");
+                    }
+                    let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
+                }
+            } else if matches!(ctx.tag, AUTO_POWER | AUTO_LOCK_MODE) {
                 if autocrafting::update(ctx.world, session.site, |state| {
                     if ctx.tag == AUTO_POWER {
                         state.needs_signal = !state.needs_signal;
@@ -3000,6 +3066,8 @@ struct Patterns<'a> {
     world: World<'a>,
     layouts: Vec<task::Layout<autocrafting::Item>>,
     providers: Vec<Pos>,
+    /// Each provider's `getTickRate` and `getSteps`.
+    speeds: Vec<(u64, u32)>,
 }
 
 impl task::Repository<autocrafting::Item> for Patterns<'_> {
@@ -3019,6 +3087,21 @@ impl task::Repository<autocrafting::Item> for Patterns<'_> {
 }
 
 impl Patterns<'_> {
+    /// `AutocrafterBlockEntity.canStep` and `getSteps` for the pattern's
+    /// provider: it steps every `getTickRate` ticks. The source counts each
+    /// provider's own unsaved ticks; the server tick stands in for that count.
+    fn steps(&self, layout: &task::Layout<autocrafting::Item>, tick: u64) -> u32 {
+        self.layouts
+            .iter()
+            .zip(&self.speeds)
+            .find(|(candidate, _)| *candidate == layout)
+            .map_or(
+                0,
+                |(_, &(rate, steps))| {
+                    if tick.is_multiple_of(rate) { steps } else { 0 }
+                },
+            )
+    }
     fn sink(&self, layout: &task::Layout<autocrafting::Item>, sink: usize) -> Option<Pos> {
         self.layouts
             .iter()
@@ -3223,6 +3306,7 @@ fn patterns<'a>(api: Runtime, world: World<'a>, net: &Network, crafting: bool) -
         world,
         layouts: Vec::new(),
         providers: Vec::new(),
+        speeds: Vec::new(),
     };
     for site in autocrafters(net) {
         let Some(state) = autocrafting::load(world, site) else {
@@ -3235,6 +3319,7 @@ fn patterns<'a>(api: Runtime, world: World<'a>, net: &Network, crafting: bool) -
             if let Some(layout) = pattern_layout(api, world, pattern) {
                 repository.layouts.push(layout);
                 repository.providers.push(site);
+                repository.speeds.push((state.tick_rate(), state.steps()));
             }
         }
     }
@@ -3519,9 +3604,20 @@ fn run_autocrafter(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
         Some(machines) => machines,
         None => &mut none,
     };
+    let tick = moddedmc_api::tick_count();
+    let mut providers = None;
+    let mut steps = |layout: &task::Layout<autocrafting::Item>| {
+        // Every `getTickRate` is even, so odd ticks never step.
+        if !tick.is_multiple_of(2) {
+            return 0;
+        }
+        providers
+            .get_or_insert_with(|| patterns(api, world, net, true))
+            .steps(layout, tick)
+    };
     let mut changed = false;
     for task in &mut tasks {
-        changed |= task.step(&mut storage, sinks, &mut |_| 1);
+        changed |= task.step(&mut storage, sinks, &mut steps);
     }
     let before = tasks.len();
     tasks.retain(|task| task.state != task::TaskState::Completed);
