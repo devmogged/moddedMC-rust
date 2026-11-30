@@ -531,10 +531,7 @@ pub(crate) fn menu_accepts(ctx: &[u8], slot: u8, bytes: &[u8]) -> bool {
         && usize::from(slot) < SLOTS
         && fastnbt::from_bytes::<Stack>(bytes)
             .ok()
-            .is_some_and(|item| {
-                crate::processing_recipes::item_id(&item)
-                    .is_some_and(|id| id != "minecraft:air" && !blocks().any(|b| b == id))
-            })
+            .is_some_and(|item| containable(&item))
 }
 
 pub(crate) fn menu_changed(mut event: ManagedChange<'_>) {
@@ -808,7 +805,7 @@ fn return_bound(world: World<'_>, player: Entity<'_>, binding: &Binding) -> bool
     let Some(held) = player.player_inventory_stack(binding.hotbar) else {
         return true;
     };
-    let Ok(item) = fastnbt::from_bytes::<Stack>(&held) else {
+    let Ok(mut item) = fastnbt::from_bytes::<Stack>(&held) else {
         return false;
     };
     let Some(max) = crate::STACKS
@@ -818,6 +815,7 @@ fn return_bound(world: World<'_>, player: Entity<'_>, binding: &Binding) -> bool
     else {
         return false;
     };
+    clean_belt_selection(&mut item);
     let moved = inv.distribute(binding.compartment, &item, max);
     if moved == 0 {
         return true;
@@ -853,7 +851,7 @@ fn relocate(
         return Some(true);
     };
     let item = fastnbt::from_bytes::<Stack>(&held).ok()?;
-    if crate::filtering::same_item(&item, filter, true) {
+    if share_compartment(&item, filter) {
         return Some(true);
     }
     let max = crate::STACKS.get()?.info(&held)?.max_count as i32;
@@ -1010,7 +1008,7 @@ pub(crate) fn tick(world: World<'_>) {
                     let Ok(item) = fastnbt::from_bytes::<Stack>(&held) else {
                         return true;
                     };
-                    if !crate::filtering::same_item(&item, &filter, true) {
+                    if !share_compartment(&item, &filter) {
                         return false;
                     }
                     Some(item)
@@ -1150,6 +1148,53 @@ pub(crate) const SLOTS: usize = COMPARTMENTS * STACKS_PER_COMPARTMENT;
 
 type Stack = fastnbt::Value;
 
+fn containable(item: &Stack) -> bool {
+    crate::processing_recipes::item_id(item).is_some_and(|id| {
+        id != "minecraft:air"
+            && !blocks().any(|block| block == id)
+            && !(id.starts_with("minecraft:") && id.ends_with("shulker_box"))
+    })
+}
+
+fn damageable(item: &Stack) -> bool {
+    let Some((api, bytes)) = crate::STACKS.get().zip(fastnbt::to_bytes(item).ok()) else {
+        return false;
+    };
+    api.info(&bytes).is_some_and(|info| info.max_count == 1)
+        && api.component(&bytes, "minecraft:max_damage").is_some()
+        && api.component(&bytes, "minecraft:damage").is_some()
+        && api.component(&bytes, "minecraft:unbreakable").is_none()
+}
+
+fn share_compartment(a: &Stack, b: &Stack) -> bool {
+    use crate::processing_recipes::item_id;
+    crate::filtering::same_item(a, b, true)
+        || item_id(a).is_some_and(|id| {
+            item_id(b) == Some(id)
+                && (id == crate::belt::BELT_CONNECTOR || (damageable(a) && damageable(b)))
+        })
+}
+
+fn clean_belt_selection(item: &mut Stack) {
+    if crate::processing_recipes::item_id(item) != Some(crate::belt::BELT_CONNECTOR) {
+        return;
+    }
+    let Stack::Compound(fields) = item else {
+        return;
+    };
+    if let Some(Stack::Compound(components)) = fields.get_mut("components") {
+        if let Some(Stack::Compound(custom)) = components.get_mut("minecraft:custom_data") {
+            custom.remove("moddedmc:data");
+            if custom.is_empty() {
+                components.remove("minecraft:custom_data");
+            }
+        }
+        if components.is_empty() {
+            fields.remove("components");
+        }
+    }
+}
+
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 struct Inventory {
     items: Vec<Option<Stack>>,
@@ -1227,9 +1272,10 @@ impl Inventory {
 
     fn accepts(&self, slot: usize, item: &Stack) -> bool {
         slot < SLOTS
+            && containable(item)
             && self.filters[slot / STACKS_PER_COMPARTMENT]
                 .as_ref()
-                .is_none_or(|filter| crate::filtering::same_item(filter, item, true))
+                .is_none_or(|filter| share_compartment(filter, item))
     }
 
     fn insert(&mut self, slot: usize, item: &Stack, max: i32) -> i32 {
@@ -1286,8 +1332,7 @@ impl Inventory {
     fn balance(&mut self, compartment: usize, held: Option<&Stack>, max: i32) -> Option<Stack> {
         use crate::belt_inventory::{count, with_count};
         let reference = self.filters.get(compartment)?.as_ref()?.clone();
-        if max <= 0 || held.is_some_and(|item| !crate::filtering::same_item(item, &reference, true))
-        {
+        if max <= 0 || held.is_some_and(|item| !share_compartment(item, &reference)) {
             return None;
         }
         let have = held.map_or(0, count);
@@ -1297,10 +1342,12 @@ impl Inventory {
             let mut moved = 0;
             let mut template = None;
             for slot in (start..start + STACKS_PER_COMPARTMENT).rev() {
-                if self.items[slot]
-                    .as_ref()
-                    .is_some_and(|item| !crate::filtering::same_item(item, &reference, true))
-                {
+                if self.items[slot].as_ref().is_some_and(|item| {
+                    !share_compartment(item, &reference)
+                        || held.or(template.as_ref()).is_some_and(|existing| {
+                            !crate::filtering::same_item(existing, item, true)
+                        })
+                }) {
                     continue;
                 }
                 if let Some(stack) = self.extract(slot, target - have - moved) {
@@ -1564,5 +1611,27 @@ mod tests {
         let empty = inv.balance(0, None, 64).unwrap();
         assert_eq!(count(&empty), 24);
         assert!(inv.balance(0, Some(&empty), 64).is_none());
+    }
+
+    #[test]
+    fn belt_compatibility_does_not_merge_distinct_components() {
+        let mut selected = fastnbt::nbt!({"id":"create:belt_connector","count":3i32,"components":{"minecraft:custom_data":{"moddedmc:data":fastnbt::ByteArray::new(vec![1;12]),"Marker":17i32}}});
+        let plain = stack("create:belt_connector", 5);
+        let mut inv = Inventory::default();
+        assert!(share_compartment(&plain, &selected));
+        assert_eq!(inv.insert(0, &selected, 64), 3);
+        assert_eq!(inv.insert(0, &plain, 64), 0);
+        assert_eq!(inv.insert(1, &plain, 64), 5);
+        assert_eq!(inv.balance(0, None, 64), Some(plain));
+        clean_belt_selection(&mut selected);
+        assert_eq!(
+            selected,
+            fastnbt::nbt!({"id":"create:belt_connector","count":3i32,"components":{"minecraft:custom_data":{"Marker":17i32}}})
+        );
+        assert_eq!(inv.insert(1, &selected, 64), 3);
+        assert_eq!(count(inv.items[0].as_ref().unwrap()), 3);
+        assert_eq!(count(inv.items[1].as_ref().unwrap()), 3);
+        assert!(!containable(&stack("minecraft:shulker_box", 1)));
+        assert!(!containable(&stack("create:brown_toolbox", 1)));
     }
 }
