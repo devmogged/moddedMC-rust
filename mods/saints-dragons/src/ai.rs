@@ -449,7 +449,7 @@ mod tests {
             (ACTIVE, Look::default()),
         ]));
         *WANDER_TARGETS.lock().unwrap() =
-            Some(HashMap::from([(DEPARTED, [1.0; 3]), (ACTIVE, [2.0; 3])]));
+            Some(HashMap::from([(DEPARTED, WanderTarget { position: [1.0; 3], started: 200 }), (ACTIVE, WanderTarget { position: [2.0; 3], started: 599 })]));
 
         sweep(599);
         assert!(seen(DEPARTED));
