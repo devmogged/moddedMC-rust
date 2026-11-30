@@ -1,0 +1,43 @@
+# Build fixture and copy DLL to target/fixtures/.
+mods target\fixtures\host_post_destroy_fixture.dll
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3102.5 300 3102.5
+wait 4
+cmd fill 3098 299 3098 3106 299 3106 minecraft:stone
+cmd fill 3098 300 3098 3106 304 3106 minecraft:air
+cmd setblock 3100 300 3100 abi_destroy:reactor
+cmd setblock 3101 300 3100 abi_destroy:reactor
+cmd setblock 3102 300 3100 abi_destroy:reactor
+cmd setblock 3102 300 3100 minecraft:air
+await 30 Changed the block at 3102, 300, 3100
+wait 1
+bot break 3100 300 3100
+await post_destroy x=3100 creative=true valid=true wrote=true
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:diamond_shovel
+wait 1
+bot dig start 3101 300 3100 south
+wait 2
+bot dig finish
+await post_destroy x=3101 creative=false valid=true wrote=true
+reject post_destroy x=3102
+bot expect block 3100 300 3100 minecraft:gold_block
+bot expect block 3101 300 3100 minecraft:iron_block
+bot expect block 3102 300 3100 minecraft:air
+await \[bot\] expect block ok 3102 300 3100
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 3102.5 300 3102.5
+wait 4
+bot expect block 3100 300 3100 minecraft:gold_block
+bot expect block 3101 300 3100 minecraft:iron_block
+bot expect block 3102 300 3100 minecraft:air
+await \[bot\] expect block ok 3102 300 3100
+reject \[bot\] error
+stop

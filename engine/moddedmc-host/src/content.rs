@@ -13,7 +13,7 @@ use moddedmc_api::abi::{self, BlockUpdate, ContentEvent, Pos, Reg, Sink, Str, Wo
 use pumpkin_config::AdvancedConfiguration;
 use pumpkin_core::{
     block::{
-        BlockBehaviour, BlockHitResult, CanPlaceAtArgs, CanUpdateAtArgs, EmitsRedstonePowerArgs,
+        BlockBehaviour, BlockHitResult, BrokenArgs, CanPlaceAtArgs, CanUpdateAtArgs, EmitsRedstonePowerArgs,
         ExplodeArgs, GetComparatorOutputArgs, GetRedstonePowerArgs, GetStateForNeighborUpdateArgs,
         ItemInputArgs, ItemOutputArgs, NormalUseArgs, OnEntityCollisionArgs, OnNeighborUpdateArgs,
         OnPlaceArgs, OnScheduledTickArgs, PathComputationType, PlacedArgs, PlayerPlacedArgs,
@@ -648,6 +648,7 @@ struct Runtime {
     use_block: BTreeMap<usize, abi::UseBlockFn>,
     conversion: BTreeMap<usize, abi::ContainerConversionFn>,
     player_will_destroy: BTreeMap<usize, abi::PlayerWillDestroyFn>,
+    player_destroyed: BTreeMap<usize, abi::PlayerWillDestroyFn>,
     redstone: BTreeMap<usize, (abi::RedstoneSignalFn, abi::RedstoneConnectsFn)>,
     /// Owning mod of each content item, block items included.
     item_owners: HashMap<u16, usize>,
@@ -669,6 +670,7 @@ pub struct Hooks {
     pub use_block: Option<abi::UseBlockFn>,
     conversion: Option<abi::ContainerConversionFn>,
     pub player_will_destroy: Option<abi::PlayerWillDestroyFn>,
+    pub player_destroyed: Option<abi::PlayerWillDestroyFn>,
     pub redstone: Option<(abi::RedstoneSignalFn, abi::RedstoneConnectsFn)>,
 }
 
@@ -689,6 +691,7 @@ struct Pending {
     use_block: BTreeMap<usize, abi::UseBlockFn>,
     conversion: BTreeMap<usize, abi::ContainerConversionFn>,
     player_will_destroy: BTreeMap<usize, abi::PlayerWillDestroyFn>,
+    player_destroyed: BTreeMap<usize, abi::PlayerWillDestroyFn>,
     redstone: BTreeMap<usize, (abi::RedstoneSignalFn, abi::RedstoneConnectsFn)>,
 }
 static PENDING: Mutex<Pending> = Mutex::new(Pending {
@@ -707,6 +710,7 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
     use_block: BTreeMap::new(),
     conversion: BTreeMap::new(),
     player_will_destroy: BTreeMap::new(),
+    player_destroyed: BTreeMap::new(),
     redstone: BTreeMap::new(),
 });
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
@@ -1528,6 +1532,9 @@ pub fn register(
     if let Some(callback) = hooks.player_will_destroy {
         pending.player_will_destroy.insert(owner, callback);
     }
+    if let Some(callback) = hooks.player_destroyed {
+        pending.player_destroyed.insert(owner, callback);
+    }
     if let Some(callbacks) = hooks.redstone {
         pending.redstone.insert(owner, callbacks);
     }
@@ -1931,6 +1938,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         use_block,
         conversion,
         player_will_destroy,
+        player_destroyed,
         redstone,
     } = std::mem::take(&mut *lock(&PENDING));
     blocks.sort_by(|(_, a), (_, b)| a.id.cmp(&b.id));
@@ -1978,6 +1986,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         use_block,
         conversion,
         player_will_destroy,
+        player_destroyed,
         redstone,
         item_owners: HashMap::new(),
     };
@@ -2477,6 +2486,27 @@ impl BlockBehaviour for Behaviour {
         let Some(callback) = RUNTIME.get().and_then(|runtime| {
             let owner = runtime.blocks.get(&args.block.id.as_u16())?.owner;
             runtime.player_will_destroy.get(&owner).copied()
+        }) else {
+            return;
+        };
+        let world: &World = args.world;
+        let entity: &dyn EntityBase = args.player.as_ref();
+        // SAFETY: the world and player outlive this synchronous callback.
+        unsafe {
+            callback(
+                ptr::from_ref(world).cast(),
+                ptr::from_ref(&entity).cast(),
+                abi_pos(*args.position),
+                args.state.id.as_u32(),
+                args.player.is_creative(),
+            );
+        }
+    }
+
+    fn broken(&self, args: BrokenArgs<'_>) {
+        let Some(callback) = RUNTIME.get().and_then(|runtime| {
+            let owner = runtime.blocks.get(&args.block.id.as_u16())?.owner;
+            runtime.player_destroyed.get(&owner).copied()
         }) else {
             return;
         };
@@ -3946,6 +3976,24 @@ pub unsafe extern "C" fn on_player_will_destroy(
     let slot = &mut unsafe { native::staging(reg) }
         .content_hooks
         .player_will_destroy;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
+pub unsafe extern "C" fn on_player_destroyed(
+    reg: Reg,
+    callback: abi::PlayerWillDestroyFn,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration is live for the call.
+    let slot = &mut unsafe { native::staging(reg) }
+        .content_hooks
+        .player_destroyed;
     if slot.is_some() {
         return code::DUPLICATE_ID;
     }
