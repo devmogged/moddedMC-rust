@@ -260,6 +260,12 @@ fn offset(fields: &Compound) -> Option<[i32; 3]> {
     let offset: [i32; 3] = (&a[..]).try_into().ok()?;
     within(offset).then_some(offset)
 }
+fn target_lines(world: World<'_>, states: &StateIds, pos: Pos) -> Option<i32> {
+    if states.nixies.contains_key(&read(world, pos)) {
+        return Some(1);
+    }
+    crate::display_board::target_lines(world, states, pos)
+}
 fn source_id(world: World<'_>, states: &StateIds, pos: Pos) -> Option<&'static str> {
     let id = read(world, pos);
     if states.nixies.contains_key(&id) {
@@ -308,6 +314,7 @@ struct Session {
     pos: Pos,
     incarnation: u64,
     source: &'static str,
+    lines: i32,
     expires: u64,
 }
 static SESSIONS: LazyLock<Mutex<HashMap<String, Session>>> = LazyLock::new(Mutex::default);
@@ -337,10 +344,14 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     };
     let before = ctx.world.entity_snapshot(ctx.position)?;
     let fields = fastnbt::from_bytes::<Compound>(&before.nbt).ok()?;
-    if offset(&fields).is_none() {
+    let Some(dest) = offset(&fields).and_then(|o| target(ctx.position, o)) else {
         player.action_bar("Display Link has no target");
         return Some(BlockUseResult::Success);
-    }
+    };
+    let Some(lines) = target_lines(ctx.world, states, dest) else {
+        player.action_bar("No supported Display Target");
+        return Some(BlockUseResult::Success);
+    };
     let Some(source) = source_id(ctx.world, states, shift(ctx.position, link.facing ^ 1)) else {
         player.action_bar("No supported Display Source");
         return Some(BlockUseResult::Success);
@@ -359,30 +370,38 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
             pos: ctx.position,
             incarnation: before.incarnation,
             source,
+            lines,
             expires: now.saturating_add(1200),
         },
     );
     drop(sessions);
+    let name = if source == "create:redstone_power" {
+        "Redstone Power"
+    } else {
+        "Nixie Tube"
+    };
     player.show_menu(&Menu {
         title: "Display Link".into(),
-        body: "Select a source".into(),
-        buttons: vec![MenuButton {
-            label: if source == "create:redstone_power" {
-                "Redstone Power"
-            } else {
-                "Nixie Tube"
-            }
-            .into(),
-            tooltip: String::new(),
-            action: format!("{PREFIX}{nonce}"),
-        }],
+        body: "Select a source and target line".into(),
+        buttons: (0..lines)
+            .map(|line| MenuButton {
+                label: if line == 0 {
+                    name.into()
+                } else {
+                    format!("{name} - Line {}", line + 1)
+                },
+                tooltip: format!("Write to line {}", line + 1),
+                action: format!("{PREFIX}{nonce}/{line}"),
+            })
+            .collect(),
     });
     Some(BlockUseResult::Success)
 }
 pub(crate) fn click(player: &Player<'_>, action: &str) {
-    let Some(nonce) = action
+    let Some((nonce, line)) = action
         .strip_prefix(PREFIX)
-        .and_then(|s| s.parse::<u64>().ok())
+        .and_then(|s| s.split_once('/'))
+        .and_then(|(nonce, line)| Some((nonce.parse::<u64>().ok()?, line.parse::<i32>().ok()?)))
     else {
         return;
     };
@@ -390,10 +409,11 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         let mut sessions = SESSIONS
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if !sessions
-            .get(player.name())
-            .is_some_and(|s| s.nonce == nonce && s.expires > moddedmc_api::tick_count())
-        {
+        if !sessions.get(player.name()).is_some_and(|s| {
+            s.nonce == nonce
+                && (0..s.lines).contains(&line)
+                && s.expires > moddedmc_api::tick_count()
+        }) {
             return;
         }
         sessions.remove(player.name()).unwrap()
@@ -428,9 +448,13 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         let Ok(mut fields) = fastnbt::from_bytes::<Compound>(&before.nbt) else {
             return;
         };
-        if offset(&fields).is_none() {
+        let Some(dest) = offset(&fields).and_then(|o| target(session.pos, o)) else {
+            return;
+        };
+        if !target_lines(world, states, dest).is_some_and(|lines| (0..lines).contains(&line)) {
             return;
         }
+        fields.insert("TargetLine".into(), Value::Int(line));
         fields.insert(
             "Source".into(),
             Value::Compound(HashMap::from([(
