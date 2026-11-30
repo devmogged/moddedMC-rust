@@ -146,6 +146,11 @@ boiler passive/active heat; the full-package scenario verified restart and
 removal. The New Age heater can declare its existing five states using the same
 SDK. No additional block states. Generic pipe filling remains pending.
 
+W1 liquid burner pipe integration: `create:fluid_tanks` v1 declares exact
+single-tank states and sided access with guarded NBT updates. The full-package
+scenario passed capacity, bidirectional water flow, restart and pumped lava
+burning (600 mB consumed, 400 mB retained). No additional states.
+
 ### M2 preparation: New Age generator coil (logic only)
 
 - Source: New Age `1.2.0+mc1.21.1` NeoForge release, public 1.21.1 source `GeneratorCoilBlockEntity`, `RelativeBlockPos` and `ServerConfig` at `57f66eb`. The generator `tick()` bytecode was cross-checked using `javap -c -p` directly on the released jar, including the float multiplication before applying the double `suToEnergy` conversion.

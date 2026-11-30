@@ -921,6 +921,18 @@ cold heater (`Some(Heat::None)`). The C wire values are 0–4 for none, smoulder
 fading, kindled and seething; 255 means unrecognized. The service does not grant
 native blaze-burner item interactions or arm fueling to other blocks.
 
+### Create fluid tanks v1
+
+The typed `moddedmc_api::services::create_fluid_tanks` service integrates an
+add-on's single-fluid block entity tank with Create's pipe network. Require it
+during startup; during registration declare each exact state, capacity in mB,
+face mask (bits down, up, north, south, west, east), and the root NBT tank field.
+The field holds `{Fluid:{id,amount,components?}}`; absent or empty means an empty
+tank. Declared faces allow insertion and extraction. Create guards writes against
+the entity state, incarnation and saved preimage and preserves other owner fields.
+This is a single-tank storage contract, not a general item-fluid capability or
+multi-tank callback interface.
+
 ### Create kinetics v1
 
 The SDK table `moddedmc_api::services::create_kinetics` is provided by Create.

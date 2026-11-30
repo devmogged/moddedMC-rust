@@ -480,8 +480,9 @@ model, light, comparator, goggles, sound and particle feedback to the release.
 Restart with fuel left and break the burner for the original burner and straw.
 The full-package bot verified conversion, consumption, bucket return, saved
 fuel and loot. The full-package heat scenario also verified heated/superheated
-mixing and boiler heat across restart and removal. Pipe filling, visual heat
-feedback and real-client rendering remain pending.
+mixing and boiler heat across restart and removal. The pipe scenario verified
+bidirectional transfer, 1000 mB capacity, restart and pumped lava burning.
+Check pipe fittings, fluid rendering and visual heat feedback on a real client.
 
 ## Create Enchantment Industry 2.5.4 (issue #69; pending)
 
