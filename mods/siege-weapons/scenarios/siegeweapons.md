@@ -10,7 +10,7 @@ These scenarios are the dedicated acceptance set for the native port. Run them o
 4. Mount a catapult and hold jump. Verify it enters the loaded state, accepts one compatible ammunition item, rejects ballista bolts, and consumes ammunition only after a successful load.
 5. Release jump while the catapult is drawing. Verify the arm pauses at its current angle; hold jump again to resume drawing until the loaded transition.
 6. Hold jump again. Verify the arm returns through its shooting phase, fires once, enters the post-shot state and applies the cooldown before another shot can occur.
-7. Use W/S while mounted. Verify the weapon moves along its facing direction and collides with solid blocks. Use sneak + W/S and verify catapult range changes by 0.5 per tick and stays between 0 and 100.
+7. Use W/S while mounted. Verify the weapon moves along its facing direction and collides with solid blocks. Use A/D and verify catapult range changes by 0.5 per tick and stays between 0 and 100 without dismounting.
 8. Mount a ballista and hold jump for 99 ticks. Verify it remains unloaded. On tick 100 it becomes loaded; load one ballista bolt and fire. Verify one straight bolt is emitted and the machine returns to its unloaded state.
 
 ## Projectile collision and damage

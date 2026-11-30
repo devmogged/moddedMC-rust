@@ -294,7 +294,7 @@ fn on_actor(event: Event<'_>) -> bool {
                                 })
                                 .unwrap_or(false);
                         if mounted {
-                            player.action_bar("Mounted. W/S moves; hold jump to draw/fire; use ammo on the weapon to load. Sneak + W/S adjusts catapult range.");
+                            player.action_bar("Mounted. W/S moves; look to aim; hold jump to draw/fire; use ammo to load. A/D adjusts catapult range.");
                         }
                     }
                 }
@@ -403,14 +403,23 @@ fn on_actor(event: Event<'_>) -> bool {
                         let (trigger, shooter) = if let Some((yaw, pitch, flags, shooter)) = control
                         {
                             let _ = machine.set_aim(yaw, pitch);
-                            if flags & PLAYER_INPUT_SNEAK != 0 {
-                                if flags & PLAYER_INPUT_FORWARD != 0 {
-                                    let _ = machine.adjust_range(0.5);
+                            if flags & PLAYER_INPUT_SNEAK == 0 {
+                                if let Some(range) = machine.adjust_range_from_input(flags)
+                                    && range.fract() == 0.0
+                                    && let Some(driver) = driver
+                                {
+                                    let _ = runtime.apis.entities.with_entity(
+                                        event.world,
+                                        driver,
+                                        |rider| {
+                                            runtime.apis.mobs.message(
+                                                rider,
+                                                &format!("Catapult range: {range:.0}%"),
+                                                true,
+                                            )
+                                        },
+                                    );
                                 }
-                                if flags & PLAYER_INPUT_BACKWARD != 0 {
-                                    let _ = machine.adjust_range(-0.5);
-                                }
-                            } else {
                                 let direction = match (
                                     flags & PLAYER_INPUT_FORWARD != 0,
                                     flags & PLAYER_INPUT_BACKWARD != 0,

@@ -605,16 +605,27 @@ impl Machine {
         true
     }
 
-    pub fn adjust_range(&mut self, delta: f32) -> bool {
-        let Weapon::Catapult { range, .. } = &mut self.weapon else {
-            return false;
+    /// Stock clients use lateral input for range because sneak dismounts
+    /// the rider and the release's scroll-wheel packet is not available.
+    pub fn adjust_range_from_input(&mut self, flags: i32) -> Option<f32> {
+        let delta = match (
+            flags & crate::PLAYER_INPUT_LEFT != 0,
+            flags & crate::PLAYER_INPUT_RIGHT != 0,
+        ) {
+            (true, false) => -0.5,
+            (false, true) => 0.5,
+            _ => return None,
         };
-        if !delta.is_finite() {
-            return false;
+        let Weapon::Catapult { range, .. } = &mut self.weapon else {
+            return None;
+        };
+        let next = (*range + delta).clamp(0.0, 100.0);
+        if next == *range {
+            return None;
         }
-        *range = (*range + delta).clamp(0.0, 100.0);
+        *range = next;
         self.revision = self.revision.saturating_add(1);
-        true
+        Some(next)
     }
 
     pub fn damage(&mut self, amount: f32) -> bool {
@@ -1074,6 +1085,37 @@ mod tests {
         assert_eq!((machine.yaw, machine.pitch), (270.0, -40.0));
         assert!(!machine.set_aim(0.0, f32::NAN));
         assert_eq!((machine.yaw, machine.pitch), (270.0, -40.0));
+    }
+
+    #[test]
+    fn mounted_catapult_range_input_is_bounded_and_persistent() {
+        use crate::{PLAYER_INPUT_FORWARD, PLAYER_INPUT_LEFT, PLAYER_INPUT_RIGHT};
+        let mut machine = Machine::new(WeaponKind::Catapult, OWNER, 0.0).unwrap();
+        let revision = machine.revision;
+        assert_eq!(machine.adjust_range_from_input(PLAYER_INPUT_RIGHT), None);
+        assert_eq!(machine.adjust_range_from_input(PLAYER_INPUT_FORWARD), None);
+        assert_eq!(
+            machine.adjust_range_from_input(PLAYER_INPUT_LEFT | PLAYER_INPUT_RIGHT),
+            None
+        );
+        assert_eq!(machine.revision, revision);
+        assert_eq!(
+            machine.adjust_range_from_input(PLAYER_INPUT_LEFT | PLAYER_INPUT_FORWARD),
+            Some(99.5)
+        );
+        let mut machine = Machine::decode(&machine.encode().unwrap()).unwrap();
+        assert_eq!(
+            machine.adjust_range_from_input(PLAYER_INPUT_RIGHT),
+            Some(100.0)
+        );
+        assert!(machine.set_range(0.5));
+        assert_eq!(
+            machine.adjust_range_from_input(PLAYER_INPUT_LEFT),
+            Some(0.0)
+        );
+        assert_eq!(machine.adjust_range_from_input(PLAYER_INPUT_LEFT), None);
+        let mut ballista = Machine::new(WeaponKind::Ballista, OWNER, 0.0).unwrap();
+        assert_eq!(ballista.adjust_range_from_input(PLAYER_INPUT_LEFT), None);
     }
 
     #[test]
