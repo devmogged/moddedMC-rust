@@ -1,0 +1,61 @@
+# Both Farmer's Delight cookies craft in batches of eight from two wheat.
+mods target\mods\farmersdelight.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+wait 2
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+wait 2
+cmd fill 1020 105 1020 1030 109 1030 minecraft:air
+cmd fill 1020 104 1020 1030 104 1030 minecraft:stone
+cmd setblock 1025 105 1027 minecraft:crafting_table
+cmd item replace entity tester hotbar.0 with minecraft:wheat 4
+cmd item replace entity tester hotbar.1 with minecraft:sweet_berries
+cmd item replace entity tester hotbar.2 with minecraft:honey_bottle
+wait 0.5
+bot use 1025 105 1027
+wait 0.5
+bot inventory-click 37 left
+bot inventory-click 1 right
+bot inventory-click 2 right
+bot inventory-click 37 left
+bot inventory-click 38 left
+bot inventory-click 4 left
+wait 0.5
+bot inventory-click 0 left
+bot inventory-click 38 left
+bot inventory-close
+await-cmd 5 Found 8 matching item && clear tester farmersdelight:sweet_berry_cookie 0
+await-cmd 5 No items were found on player tester && clear tester minecraft:sweet_berries 0
+await-cmd 5 Found 2 matching item && clear tester minecraft:wheat 0
+
+bot use 1025 105 1027
+wait 0.5
+bot inventory-click 37 left
+bot inventory-click 1 right
+bot inventory-click 2 left
+bot inventory-click 39 left
+bot inventory-click 4 left
+wait 0.5
+bot inventory-click 0 left
+bot inventory-click 39 left
+bot inventory-close
+await-cmd 5 Found 8 matching item && clear tester farmersdelight:honey_cookie 0
+await-cmd 5 No items were found on player tester && clear tester minecraft:honey_bottle 0
+await-cmd 5 No items were found on player tester && clear tester minecraft:wheat 0
+await-cmd 5 Found 1 matching item && clear tester minecraft:glass_bottle 0
+
+cmd effect give tester minecraft:hunger 30 255 true
+await-cmd 25 tester has the following entity data: 0$ && data get entity tester foodLevel
+cmd effect clear tester minecraft:hunger
+wait 1
+bot hotbar 1
+wait 0.5
+bot use-item main
+wait 2
+await-cmd 5 tester has the following entity data: 2$ && data get entity tester foodLevel
+await-cmd 5 tester has the following entity data: 0\.4f$ && data get entity tester foodSaturationLevel
+await-cmd 5 Found 7 matching item && clear tester farmersdelight:sweet_berry_cookie 0
+bot quit
+stop

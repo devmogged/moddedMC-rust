@@ -62,6 +62,7 @@ fn register_food(
             Value::Float(nutrition as f32 * modifier * 2.0),
         ),
     ]));
+    let consume_seconds = if profile.fast == Some(true) { 0.8 } else { 1.6 };
     let carrier = "minecraft:paper";
     let stack = Value::Compound(HashMap::from([
         ("id".into(), Value::String(carrier.into())),
@@ -72,7 +73,7 @@ fn register_food(
                 (
                     "minecraft:consumable".into(),
                     Value::Compound(HashMap::from([
-                        ("consume_seconds".into(), Value::Float(1.6)),
+                        ("consume_seconds".into(), Value::Float(consume_seconds)),
                         ("animation".into(), Value::String("eat".into())),
                         ("has_consume_particles".into(), Value::Byte(1)),
                     ])),
@@ -130,6 +131,8 @@ impl Mod for FarmersDelight {
             ("onion", "Onion", "ONION"),
             ("fried_egg", "Fried Egg", "FRIED_EGG"),
             ("egg_sandwich", "Egg Sandwich", "EGG_SANDWICH"),
+            ("honey_cookie", "Honey Cookie", "COOKIES"),
+            ("sweet_berry_cookie", "Sweet Berry Cookie", "COOKIES"),
         ] {
             register_food(defaults, registry, name, display_name, profile)?;
         }

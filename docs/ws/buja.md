@@ -120,3 +120,9 @@ The cooking scenario verified all three machines, then moved the furnace output 
 Ported the original 1.21.1-1.3.4 Egg Sandwich and its shapeless recipe, unlock and cooked-egg tag. It restores 8 hunger and 12.8 saturation before the normal saturation cap. All five shipped asset and data files match the original release bytes.
 
 The Survival scenario cooked two eggs, confirmed bread and one Fried Egg were insufficient, then crafted and ate one sandwich. The inventory had no leftover bread or Fried Eggs. From empty hunger, the measured result was 8 hunger and 8 saturation after the cap. In the Fabric 26.3 client, two Fried Eggs and bread placed in the crafting table produced the rendered Egg Sandwich with the correct tooltip and consumed the ingredients.
+
+## M2l Farmer's Delight cookies
+
+The released 1.21.1-1.3.4 Honey Cookie and Sweet Berry Cookie recipes produce eight items each. Both use the original shared food profile of 2 hunger and 0.4 saturation. The 1.21.1 food builder uses 0.8 seconds for its fast setting and 1.6 seconds for ordinary foods. The shipped models, textures, recipes, unlocks and cookie tag match the release bytes.
+
+The Survival scenario confirmed exact wheat and flavor ingredient consumption, the glass bottle remainder and the Sweet Berry Cookie food values. In Fabric 26.3, manual crafting showed both named cookie textures and their eight-item stacks. The honey craft left an empty bottle in the grid that could be moved to the player inventory.
