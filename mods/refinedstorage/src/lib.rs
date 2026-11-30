@@ -1717,10 +1717,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     ctx.action_bar("Connect a single Controller and a Disk Drive");
                     return BlockUseResult::Success;
                 };
-                let accepted = network_insert(api, ctx.world, &net, &item);
-                if !ctx.creative {
-                    ctx.stack.shrink(accepted);
-                }
+                let accepted = network_insert_held(api, ctx, &net, &item);
                 ctx.action_bar(&format!("Stored {accepted} items in network storage"));
                 return BlockUseResult::Success;
             }
@@ -3613,7 +3610,91 @@ fn patterns<'a>(api: Runtime, world: World<'a>, net: &Network, crafting: bool) -
     repository
 }
 
-/// `RootStorageImpl.insert` of a player's stack: waiting tasks take their
+/// Held-player insertion follows RootStorageImpl's before/after listener
+/// ordering. Each child task claim or physical digital storage write commits
+/// with the selected player slot. A later rejected participant cannot debit
+/// the remainder of the original stack.
+fn network_insert_held(api: Runtime, ctx: &UseBlock<'_>, net: &Network, item: &Stack) -> u32 {
+    let Some(mut held) = player_storage::HeldDebit::new(ctx, item) else {
+        return 0;
+    };
+    let world = ctx.world;
+    let key = autocrafting::Item(item.clone());
+    let mut stored = 0;
+    'transfer: {
+        for site in autocrafters(net) {
+            let amount = u64::from(held.remaining());
+            if amount == 0 {
+                break 'transfer;
+            }
+            let Some((snapshot, replacement, claimed)) =
+                autocrafting::prepare_update(world, site, |state| {
+                    let mut claimed = 0;
+                    for task in &mut state.tasks {
+                        claimed += task.before_insert(&key, amount - claimed);
+                        if claimed == amount {
+                            break;
+                        }
+                    }
+                    (claimed > 0).then_some(claimed as u32)
+                })
+            else {
+                continue;
+            };
+            if !held.commit(api, site, &snapshot, &replacement, claimed) {
+                break 'transfer;
+            }
+        }
+        for &site in &net.drives {
+            if held.remaining() == 0 {
+                break 'transfer;
+            }
+            let Some((snapshot, replacement, moved)) = disk::prepare_update(world, site, |drive| {
+                let moved = drive.insert(item, held.remaining());
+                (moved > 0).then_some(moved)
+            }) else {
+                continue;
+            };
+            if !held.commit(api, site, &snapshot, &replacement, moved) {
+                break 'transfer;
+            }
+            stored += moved;
+        }
+        for &site in &net.storage_blocks {
+            if held.remaining() == 0 {
+                break 'transfer;
+            }
+            let Some(tier) = storage_block_tier(api, world, site) else {
+                continue;
+            };
+            let Some((snapshot, replacement, moved)) =
+                disk::prepare_block(world, site, tier, |cell| {
+                    let moved = cell.insert(item, held.remaining());
+                    (moved > 0).then_some(moved)
+                })
+            else {
+                continue;
+            };
+            if !held.commit(api, site, &snapshot, &replacement, moved) {
+                break 'transfer;
+            }
+            stored += moved;
+        }
+    }
+    // Root output notifications acknowledge only items already in storage.
+    // This is task bookkeeping, not another transfer of ownership.
+    if stored > 0
+        && let Some(mut waiting) = waiting_tasks(world, net)
+    {
+        waiting.notify(&key, u64::from(stored), |task, item, left| {
+            task.after_insert(item, left)
+        });
+        waiting.save(world);
+    }
+    item.count - held.remaining()
+}
+
+/// `RootStorageImpl.insert` of a non-player-owned stack: waiting tasks take their
 /// child outputs first, then count root outputs that went in. Returns how many
 /// of the stack the network took.
 fn network_insert(api: Runtime, world: World<'_>, net: &Network, item: &Stack) -> u32 {

@@ -258,9 +258,11 @@ not read.
 
 Also, **atomic live transfers are not crash durability**. The host's new
 transfer operation protects physical slot moves during a running session.
-The player inventory transaction protects digital Grid withdrawals and Drive
-installation and ejections during a running session; held-item Grid deposits
-still use separate operations. No host API commits these paths or multi-drive
+The player inventory transaction protects digital Grid deposits and withdrawals,
+including child-task output interception, and Drive installation and ejections
+during a running session. Deposits spanning multiple entities are a sequence
+of individually atomic transfers; root-task output bookkeeping follows the
+accepted storage writes. No host API commits these paths or multi-drive
 updates in one durable journal. All remain incomplete under a process kill
 at the exact crossing. No source data is
 fabricated if a recipe or machine callback fails.
