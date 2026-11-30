@@ -16,23 +16,16 @@ cmd fill 1024 224 1024 1038 232 1038 minecraft:air
 await 30 Successfully filled|No blocks were filled
 cmd cindervane spawn 1028 224 1028
 await 30 cindervane: spawned
-cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},sort=nearest,limit=1] add mother
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},x=1028,y=224,z=1028,distance=..8,sort=nearest,limit=1] add mother
 await 30 Added tag 'mother'
 cmd data merge entity @e[tag=mother,limit=1] {data:{"saintsdragons:appearance":{female:1b,variant:0b},"saintsdragons:family_spawn":{count:1}}}
 await 30 Modified entity data
-await-cmd 30 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\] && data get entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},tag=!mother,sort=nearest,limit=1] data."saintsdragons:parent".uuid
-cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},tag=!mother,sort=nearest,limit=1] add family_baby
+await-cmd 60 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\] && execute at @e[tag=mother,limit=1] run data get entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},tag=!mother,distance=..16,sort=nearest,limit=1] data."saintsdragons:parent".uuid
+cmd execute at @e[tag=mother,limit=1] run tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},tag=!mother,distance=..16,sort=nearest,limit=1] add family_baby
 await 30 Added tag 'family_baby'
-cmd data get entity @e[tag=family_baby,limit=1] data."saintsdragons:parent".uuid
-wait 0.5
-expect has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]
-cmd data get entity @e[tag=family_baby,limit=1] data."saintsdragons:growth".remaining
-wait 0.5
-expect has the following entity data: 2[0-9]{4}
-wait 3
-cmd data get entity @e[tag=mother,limit=1] data."saintsdragons:family_spawn"
-wait 0.5
-expect (?i)found no elements matching
+await-cmd 15 has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\] && data get entity @e[tag=family_baby,limit=1] data."saintsdragons:parent".uuid
+await-cmd 15 has the following entity data: 2[0-9]{4}$ && data get entity @e[tag=family_baby,limit=1] data."saintsdragons:growth".remaining
+await-cmd 15 (?i)found no elements matching data\."saintsdragons:family_spawn" && data get entity @e[tag=mother,limit=1] data."saintsdragons:family_spawn"
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

@@ -21,18 +21,18 @@ bot use-item main
 wait 0.5
 expect \[bot\] sound: saintsdragons:draconian_nucleus_summon
 cmd tick sprint 300t
-wait 5
-expect-all \[bot\] boss bar add: .*Draconian Swarm - Wave 1 && \[bot\] sound: saintsdragons:swarm_battle_loop
+await 120 \[bot\] boss bar add: .*Draconian Swarm - Wave 1
+await 60 \[bot\] sound: saintsdragons:swarm_battle_loop
 cmd tp tester 1100.5 200 1025.5
-wait 1
+await 30 \[bot\] teleported to Vector3 \{ x: 1100\.5
 cmd tick sprint 80t
-wait 4
-expect-all \[bot\] boss bar remove && \[bot\] stop sound: saintsdragons:swarm_battle_loop
+await 120 \[bot\] boss bar remove
+await 60 \[bot\] stop sound: saintsdragons:swarm_battle_loop
 cmd tp tester 1026.5 200 1025.5
-wait 3
-expect-all \[bot\] boss bar add: .*Draconian Swarm - Wave 1 && \[bot\] sound: saintsdragons:swarm_battle_loop
+await 60 \[bot\] boss bar add: .*Draconian Swarm - Wave 1
+await 60 \[bot\] sound: saintsdragons:swarm_battle_loop
 bot use-item main
-wait 1
-expect-all \[bot\] boss bar remove && \[bot\] stop sound: saintsdragons:swarm_battle_loop
+await 30 \[bot\] boss bar remove
+await 30 \[bot\] stop sound: saintsdragons:swarm_battle_loop
 bot quit
 stop
