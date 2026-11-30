@@ -779,6 +779,7 @@ pub struct Kinetics {
     pub hose_pulleys: crate::fluids::hose_pulley::HosePulleys,
     pub spouts: HashMap<Pos, crate::fluids::spout::Spout>,
     pub fluid_tanks: crate::fluids::tank_connectivity::Connectivity,
+    pub(crate) smart_pipes: HashMap<Pos, crate::fluids::smart_pipe::SmartPipe>,
     pub(crate) boilers: crate::fluids::boiler::Boilers,
     pub(crate) steam_engines: HashMap<Pos, crate::steam_engine::Engine>,
     pub(crate) steam_displays: HashMap<Pos, crate::steam_engine::SteamDisplays>,

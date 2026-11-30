@@ -20,6 +20,7 @@ use super::{
     open_end_runtime::open_cell,
     pipe_states::{OpenFaces, straight_pipe_axis, update_block_state},
     pump_graph::{PumpTopology, distribute_pressure},
+    smart_pipe::{self, SmartPipe},
     spout, tank_runtime,
     valve::{self, ValveState},
 };
@@ -36,6 +37,7 @@ enum Kind {
     Glass { axis: u8, alt: bool, wet: bool },
     Pump { facing: u8, wet: bool },
     Valve(ValveState),
+    Smart(smart_pipe::PipeState),
 }
 
 struct StateIndex {
@@ -140,6 +142,11 @@ impl StateIndex {
                 result.kinds.insert(id, Kind::Valve(valve));
             }
         }
+        for pipe in smart_pipe::variants() {
+            if let Some(id) = content.state(&format!("{}[{}]", smart_pipe::ID, pipe.properties())) {
+                result.kinds.insert(id, Kind::Smart(pipe));
+            }
+        }
         for (&state, placement) in crate::addon_pumps::states(content) {
             result.kinds.entry(state).or_insert(Kind::Pump {
                 facing: placement.facing,
@@ -183,6 +190,15 @@ impl StateIndex {
     }
 }
 
+pub(crate) fn use_smart_pipe(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
+    let Kind::Smart(pipe) = *index()?.kinds.get(&context.state)? else {
+        return None;
+    };
+    Some(crate::with_world(context.world, |kinetics| {
+        SmartPipe::configure(&mut kinetics.smart_pipes, context, pipe)
+    }))
+}
+
 pub fn use_item_on(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     Some(match index()?.endpoints.get(&context.state)? {
         EndpointKind::Tank => crate::with_world(context.world, |kinetics| {
@@ -219,6 +235,7 @@ fn can_connect_to(kind: Kind, direction: u8) -> bool {
         Kind::Glass { axis, .. } => face_axis(direction) == axis,
         Kind::Pump { facing, .. } => face_axis(direction) == face_axis(facing),
         Kind::Valve(valve) => face_axis(direction) == valve.pipe_axis(),
+        Kind::Smart(pipe) => face_axis(direction) == pipe.axis(),
     }
 }
 
@@ -412,7 +429,11 @@ pub fn placed_state(args: &Placement<'_>) -> Option<u32> {
     let ids = index()?;
     let kind = *ids.kinds.get(&args.state)?;
     let look = nearest_looking_direction(args.yaw, args.pitch);
-    let wet = current_water(args.world, ids, args.position)?;
+    let wet = if matches!(kind, Kind::Smart(_)) {
+        args.world.fluid_id(args.position)? == "minecraft:water"
+    } else {
+        current_water(args.world, ids, args.position)?
+    };
     match kind {
         Kind::Normal(_) => {
             let neighbors = neighbor_connections(args.world, ids, args.position)?;
@@ -456,6 +477,13 @@ pub fn placed_state(args: &Placement<'_>) -> Option<u32> {
             CONTENT
                 .get()?
                 .state(&format!("{}[{}]", valve::ID, valve.properties()))
+        }
+        Kind::Smart(_) => {
+            let connected = neighbor_connections(args.world, ids, args.position)?;
+            let pipe = smart_pipe::PipeState::placed(args.yaw, look, connected, wet);
+            CONTENT
+                .get()?
+                .state(&format!("{}[{}]", smart_pipe::ID, pipe.properties()))
         }
         Kind::Encased(_) => Some(args.state),
     }
@@ -510,7 +538,14 @@ fn pump_facing(look: u8, sneak: bool, connected: OpenFaces) -> u8 {
 /// FluidPipeBlock.updateShape-like recomputation for a loaded neighbor event.
 /// Content V1 does not identify the triggering face; unlike Java updateShape,
 /// we must check all six faces (ignore=None).
-pub fn event(world: World<'_>, event: &ContentEvent) {
+pub(crate) fn event(world: World<'_>, pipes: &mut HashMap<Pos, SmartPipe>, event: &ContentEvent) {
+    if let Some(ids) = index() {
+        match ids.kinds.get(&event.state).copied() {
+            Some(Kind::Smart(pipe)) => SmartPipe::event(pipes, world, event, Some(pipe)),
+            _ if pipes.contains_key(&event.position) => SmartPipe::event(pipes, world, event, None),
+            _ => {}
+        }
+    }
     if !matches!(
         event.reason,
         content::NEIGHBOR_CHANGED | content::MOVED_STATE_CHANGED
@@ -575,6 +610,7 @@ fn describe(kind: Kind) -> String {
             DIRECTIONS[usize::from(facing)]
         ),
         Kind::Valve(valve) => format!("{}[{}]", valve::ID, valve.properties()),
+        Kind::Smart(pipe) => format!("{}[{}]", smart_pipe::ID, pipe.properties()),
     }
 }
 
@@ -639,12 +675,20 @@ pub(crate) fn completed_inbound(
 }
 
 /// Read-only block topology from the currently loaded server world.
-struct LoadedTopology<'a> {
-    world: World<'a>,
+pub(super) struct LoadedTopology<'a> {
+    pub(super) world: World<'a>,
     states: &'static StateIndex,
 }
 
 impl LoadedTopology<'_> {
+    pub(super) fn endpoint(&self, state: u32) -> Option<EndpointKind> {
+        self.states.endpoints.get(&state).copied()
+    }
+
+    pub(super) fn is_transport(&self, state: u32) -> bool {
+        self.states.kinds.contains_key(&state)
+    }
+
     fn read(&self, pos: Pos) -> Option<(u32, Option<Kind>)> {
         let mut current = [content::UNLOADED_STATE];
         if !self.world.read(&[pos], &mut current) || current[0] == content::UNLOADED_STATE {
@@ -666,6 +710,9 @@ fn pipe_faces(kind: Kind) -> Option<OpenFaces> {
         Kind::Pump { .. } => None,
         Kind::Valve(valve) => Some(std::array::from_fn(|face| {
             face_axis(face as u8) == valve.pipe_axis()
+        })),
+        Kind::Smart(pipe) => Some(std::array::from_fn(|face| {
+            face_axis(face as u8) == pipe.axis()
         })),
     }
 }
@@ -783,6 +830,11 @@ pub fn pressure_tick(
         }
         faces
     });
+    let refreshed_filters: Vec<_> = kinetics
+        .smart_pipes
+        .iter_mut()
+        .filter_map(|(&pos, pipe)| pipe.tick(world, pos).then_some(pos))
+        .collect();
     let mut cache = PRESSURES.lock().unwrap_or_else(PoisonError::into_inner);
     let pressure = cache
         .get_or_insert_with(HashMap::new)
@@ -814,13 +866,15 @@ pub fn pressure_tick(
         pressure.pumps = pumps;
         pressure.faces = faces;
     }
+    for position in refreshed_filters {
+        pressure.flow.reset_filter(position);
+    }
     pressure.flow.tick(
-        world,
-        &states.endpoints,
+        &topology,
         &kinetics.fluid_tanks,
         &mut kinetics.hose_pulleys,
         &mut kinetics.boilers,
-        |state| states.kinds.contains_key(&state),
+        &kinetics.smart_pipes,
     );
 }
 

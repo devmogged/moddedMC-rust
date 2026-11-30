@@ -328,6 +328,11 @@ Pending until the combined server can start: compare released models/orientation
 - Use a Wrench on the end of a straight Fluid Pipe and expect it to stay copper. Use the Wrench on the side and expect a glass pipe along the same axis. Wrench it again and expect the original pipe. Repeat underwater and expect the pipe to stay waterlogged through both conversions.
 - Wrench an elbow off-center on its top face and expect the glass pipe to follow the axis nearest the hit. Apply a Copper Casing to regular and glass pipes while pumping water between tanks. Expect the new casing appearance, the held casing to remain in the hotbar, and the water to reach the receiving tank. Restart and wrench the casing off. Expect the connections and the tank contents to hold. [Scenario](../tests/scenarios/create-pipe-wrench.txt)
 
+## Create Smart Fluid Pipe
+
+- Craft a Smart Fluid Pipe from a Brass Sheet, Fluid Pipe, and Electron Tube. Place it between a pump and a tank. Try a straight run along each axis and a ceiling placement. Expect the pipe bore and filter plate to align with the line and its mounting face.
+- Pump water toward another tank and right-click the filter plate with a Lava Bucket. Expect the preview to show the bucket, the item to remain in your hand, and the destination tank to stay empty. Restart and expect the sample and blocked flow to persist. Replace it with a Water Bucket and expect the entire source volume to reach the destination. Install a List Filter in Survival and expect it to leave your inventory. Click the plate again with an empty hand and expect that filter back.
+- Place another pipe in source water and wrench it from above. Expect the filter plate to turn and the pipe to retain its water. Check the plate and pipe bounds from each side. [Scenario](../tests/scenarios/create-smart-fluid-pipe.txt)
 ## Create mounted fluid pipes (`abf8da7e`)
 
 - Glue a line of regular, glass and encased pipes to an upward Mechanical Bearing. Apply a bracket to the regular pipe and waterlog it. Start the bearing and expect the bracket to move with the pipe while the source water stays behind. Restart while it turns. Expect the glass window and bracket to return with the assembly. Check for stray bracket drops.
@@ -357,7 +362,7 @@ Pending until the combined server can start: compare released models/orientation
 - Mount a waterlogged Oak Slab, waterlogged Stone Brick Stairs and an Oak Fence on an upward Mechanical Bearing. Start the bearing and expect the source water to stay behind. Restart while it is turning and expect all three moving shapes to return.
 - Stop at a quarter turn with dry destinations. Expect the landed stair to face along its rotated axis and both partial blocks to be dry. Put an Oak Fence beside the landing cell and expect the pair to connect. Turn a single waterlogged slab and stop before the first quarter turn. Expect it to land back in its source water. [Scenario](../tests/scenarios/create-bearing-vanilla-partials.txt)
 
-## Create contraptions with torches and ladders
+## Create contraptions with torches and ladders (`192e7842`)
 
 - Put a Torch on top of the block above a Mechanical Bearing, attach a Soul Wall Torch and a waterlogged Ladder to its sides, and place a Copper Wall Torch against a stationary block nearby. Start the bearing without glue. Expect the first three attachments to move, the ladder's source water to stay, and the Copper Wall Torch to remain in place. Expect no dropped Torch or Ladder items.
 - Restart while the bearing is turning and expect the attachments to remain visible. Remove the stationary torch from the landing cell and stop the bearing after a quarter turn. Expect the wall torch and ladder to return against the rotated sides of their supporting block. [Scenario](../tests/scenarios/create-bearing-vanilla-attachments.txt)

@@ -1,0 +1,94 @@
+# -Seed 20261126
+# A Smart Fluid Pipe filters a pressurized line and restores its sample after restart.
+mods target/mods/create.mmc
+start
+expect registered content block create:smart_fluid_pipe \(24 states\)
+cmd difficulty peaceful
+botstart tester
+await 10 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2604.5 280 2600.5 0 75
+await-cmd 25 ^Test passed && execute if loaded 2597 279 2598 if loaded 2608 287 2606
+cmd fill 2597 280 2598 2608 287 2606 minecraft:air
+cmd fill 2597 279 2598 2608 279 2606 minecraft:stone
+cmd recipe give tester create:crafting/kinetics/smart_fluid_pipe
+await 6 Unlocked 1 recipe
+cmd setblock 2603 280 2601 create:fluid_tank
+cmd setblock 2603 281 2601 create:fluid_pipe[down=true,up=true,north=false,south=false,west=false,east=false,waterlogged=false]
+cmd setblock 2603 282 2601 create:mechanical_pump[facing=up,waterlogged=false]
+cmd setblock 2603 284 2601 create:fluid_tank
+cmd item replace entity tester weapon.mainhand with create:smart_fluid_pipe
+await 6 Replaced a slot on tester with \[Smart Fluid Pipe\]
+bot use 2603 282 2601 up
+await-cmd 6 ^Test passed && execute if block 2603 283 2601 create:smart_fluid_pipe[face=wall,facing=north,waterlogged=false]
+cmd item replace entity tester weapon.mainhand with minecraft:water_bucket
+await 6 Replaced a slot on tester with \[Water Bucket\]
+bot use 2603 280 2601 east
+await-cmd 6 Tank\(minecraft:water 1000/8000 mB\) && fluidpipe 2603 280 2601
+cmd gamemode survival tester
+await 6 Set tester's game mode to Survival Mode
+cmd item replace entity tester weapon.mainhand with minecraft:lava_bucket
+await 6 Replaced a slot on tester with \[Lava Bucket\]
+bot use 2603 283 2601 north main 0.5 0.7125 0.035
+await-cmd 6 block data: "minecraft:lava_bucket"$ && data get block 2603 283 2601 Filter.id
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2603.5,y=283.7,z=2601.05,distance=..0.75,nbt={item:{id:"minecraft:lava_bucket"}}]
+await-cmd 6 Found 1 matching item && clear tester minecraft:lava_bucket 0
+cmd setblock 2601 280 2600 create:creative_motor[facing=up]
+cmd setblock 2601 281 2600 create:shaft[axis=y,waterlogged=false]
+cmd setblock 2601 282 2600 create:large_cogwheel[axis=y,waterlogged=false]
+cmd setblock 2602 282 2601 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 8 Speed=16 && kinetics 2601 280 2600
+cmd kinetics 2601 280 2600 64
+await-cmd 8 ^create:mechanical_pump.* at 2603 282 2601 Speed=[1-9][0-9]* && kinetics 2603 282 2601
+wait 4
+await-cmd 6 Tank\(minecraft:water 1000/8000 mB\) && fluidpipe 2603 280 2601
+await-cmd 6 Tank\(empty 0/8000 mB\) && fluidpipe 2603 284 2601
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 6 block data: "minecraft:lava_bucket"$ && data get block 2603 283 2601 Filter.id
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2603.5,y=283.7,z=2601.05,distance=..0.75,nbt={item:{id:"minecraft:lava_bucket"}}]
+await-cmd 8 ^create:mechanical_pump.* at 2603 282 2601 Speed=[1-9][0-9]* && kinetics 2603 282 2601
+wait 4
+await-cmd 6 Tank\(minecraft:water 1000/8000 mB\) && fluidpipe 2603 280 2601
+await-cmd 6 Tank\(empty 0/8000 mB\) && fluidpipe 2603 284 2601
+cmd item replace entity tester weapon.mainhand with minecraft:water_bucket
+await 6 Replaced a slot on tester with \[Water Bucket\]
+bot use 2603 283 2601 north main 0.5 0.7125 0.035
+await-cmd 6 block data: "minecraft:water_bucket"$ && data get block 2603 283 2601 Filter.id
+await-cmd 12 Tank\(minecraft:water 1000/8000 mB\) && fluidpipe 2603 284 2601
+await-cmd 6 Tank\(empty 0/8000 mB\) && fluidpipe 2603 280 2601
+await-cmd 6 Found 1 matching item && clear tester minecraft:water_bucket 0
+# A real List Filter stays installed until a normal empty-hand click returns it.
+cmd item replace entity tester weapon.mainhand with create:filter
+await 6 Replaced a slot on tester with \[List Filter\]
+bot use 2603 283 2601 north main 0.5 0.7125 0.035
+await-cmd 6 block data: "create:filter"$ && data get block 2603 283 2601 Filter.id
+await-cmd 6 No items were found on player tester && clear tester create:filter 0
+bot use 2603 283 2601 north main 0.5 0.7125 0.035
+await-cmd 6 Found no elements matching Filter && data get block 2603 283 2601 Filter.id
+await-cmd 6 Found 1 matching item && clear tester create:filter 0
+
+# Waterlogged placement and wrench rotation keep the correct carrier physics state.
+cmd tp tester 2607.5 281 2605.5 0 75
+await 6 \[bot\] teleported to .*2607\.5.*2605\.5
+cmd setblock 2606 280 2603 minecraft:stone
+cmd setblock 2608 280 2603 minecraft:stone
+cmd setblock 2607 280 2602 minecraft:stone
+cmd setblock 2607 280 2604 minecraft:stone
+cmd setblock 2607 280 2603 minecraft:water[level=0]
+cmd item replace entity tester weapon.mainhand with create:smart_fluid_pipe
+await 6 Replaced a slot on tester with \[Smart Fluid Pipe\]
+bot use 2607 279 2603 up
+await-cmd 6 ^Test passed && execute if block 2607 280 2603 create:smart_fluid_pipe[face=floor,facing=south,waterlogged=true]
+cmd item replace entity tester weapon.mainhand with create:wrench
+await 6 Replaced a slot on tester with \[Wrench\]
+bot use 2607 280 2603 up
+await-cmd 6 ^Test passed && execute if block 2607 280 2603 create:smart_fluid_pipe[face=floor,facing=west,waterlogged=true]
+cmd loot spawn 2603 284 2601 loot create:blocks/smart_fluid_pipe
+await 6 Dropped 1 .*Smart Fluid Pipe
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

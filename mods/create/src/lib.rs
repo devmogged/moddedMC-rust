@@ -2181,7 +2181,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
 
             // WS-2: recalculate fluid pipe faces when adjacent blocks change.
             kinetics.brackets.event(world, states, event);
-            fluids::runtime::event(world, event);
+            fluids::runtime::event(world, &mut kinetics.smart_pipes, event);
             fluids::item_drain::event(world, &mut kinetics.item_drains, event);
             fluids::hose_pulley::event(world, &mut kinetics.hose_pulleys, event);
             blaze_burner::event(world, &mut kinetics.blaze_burners, event);
@@ -2910,6 +2910,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         return with_world(context.world, |kinetics| {
             chute::use_item_on(context.world, &mut kinetics.chutes, context)
         });
+    }
+    if let Some(result) = fluids::runtime::use_smart_pipe(context) {
+        return result;
     }
     if !context.with_item {
         if let Some(states) = states()

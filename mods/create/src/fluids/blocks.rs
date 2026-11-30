@@ -235,7 +235,8 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
         "Mechanical Pump",
         "create:item/mechanical_pump",
         &pump_rows(),
-    )
+    )?;
+    super::smart_pipe::register(content, registry)
 }
 
 #[cfg(test)]

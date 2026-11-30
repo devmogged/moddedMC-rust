@@ -16,6 +16,8 @@ use super::{
     network_graph::{BlockFace, FluidNetworkGraph, NetworkTopology, Source},
     open_end_runtime::{OpenEnd, open_cell},
     pipe_connection::{FluidStack, PipeConnection},
+    runtime::LoadedTopology,
+    smart_pipe::SmartPipe,
     smart_tank, spout,
     tank::TankInventory,
     tank_connectivity::Connectivity,
@@ -117,15 +119,25 @@ impl FlowRuntime {
         self.networks.clear();
     }
 
-    pub fn tick(
+    pub(super) fn reset_filter(&mut self, pos: Pos) {
+        if let Some(pipe) = self.pipes.get_mut(&pos) {
+            pipe.phase = super::transport::UpdatePhase::WaitForPumps;
+            for connection in pipe.connections.iter_mut().flatten() {
+                connection.flow = None;
+            }
+            self.networks.clear();
+        }
+    }
+
+    pub(super) fn tick(
         &mut self,
-        world: World<'_>,
-        endpoint_states: &HashMap<u32, EndpointKind>,
+        loaded: &LoadedTopology<'_>,
         connectivity: &Connectivity,
         pulleys: &mut HosePulleys,
         boilers: &mut Boilers,
-        is_transport: impl Fn(u32) -> bool,
+        smart_pipes: &HashMap<Pos, SmartPipe>,
     ) {
+        let world = loaded.world;
         if self.pipes.is_empty() {
             return;
         }
@@ -135,6 +147,7 @@ impl FlowRuntime {
         let mut open = HashSet::new();
         let mut provided = Vec::with_capacity(self.pipes.len());
         for (&pos, pipe) in &self.pipes {
+            let filter = smart_pipes.get(&pos);
             provided.push((
                 pos,
                 std::array::from_fn(|side| {
@@ -158,7 +171,7 @@ impl FlowRuntime {
                             state[0] = moddedmc_api::content::UNLOADED_STATE;
                         }
                         entry.insert(state[0]);
-                        if let Some(&kind) = endpoint_states.get(&state[0]) {
+                        if let Some(kind) = loaded.endpoint(state[0]) {
                             let (owner, tag) = if kind == EndpointKind::Tank {
                                 let tag = tank_runtime::read_tag(world, adjacent.pos)?;
                                 let owner = tank_runtime::controller_from_tag(&tag, adjacent.pos)?;
@@ -198,7 +211,7 @@ impl FlowRuntime {
                         });
                     }
                     let state = checked[&adjacent.pos];
-                    if endpoint_states.contains_key(&state) || is_transport(state) {
+                    if loaded.endpoint(state).is_some() || loaded.is_transport(state) {
                         return None;
                     }
                     let cell = open_cell(world, face)?;
@@ -207,7 +220,8 @@ impl FlowRuntime {
                         return None;
                     }
                     OpenEnd::source(world, face, &cell)?.1.fluid().cloned()
-                }),
+                })
+                .map(|fluid| fluid.filter(|stack| filter.is_none_or(|pipe| pipe.can_pull(stack)))),
             ));
         }
         for (pos, provided) in provided {
