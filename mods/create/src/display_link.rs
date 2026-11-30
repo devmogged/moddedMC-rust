@@ -373,6 +373,9 @@ fn source_id(world: World<'_>, states: &StateIds, pos: Pos) -> Option<&'static s
     if states.nixies.contains_key(&id) {
         return Some("create:nixie_tube");
     }
+    if crate::depot::is_depot(states, id) {
+        return Some("create:item_names");
+    }
     let content = *CONTENT.get()?;
     let desc = content.describe_state(id)?;
     if desc.split('[').next() == Some("minecraft:target") {
@@ -380,7 +383,71 @@ fn source_id(world: World<'_>, states: &StateIds, pos: Pos) -> Option<&'static s
     }
     None
 }
-fn source_text(world: World<'_>, states: &StateIds, pos: Pos, source: &str) -> Option<String> {
+fn depot_item_name(item: &Value, block_item: bool) -> Option<serde_json::Value> {
+    if let Some(name) = crate::nixie_tube::name_component(item) {
+        return serde_json::from_str(&name).ok();
+    }
+    if let Some(name) = crate::filtering::compound(item)
+        .and_then(|fields| crate::filtering::compound(fields.get("components")?))
+        .and_then(|components| components.get("minecraft:item_name"))
+    {
+        return match name {
+            Value::String(text) => Some(
+                serde_json::from_str(text)
+                    .unwrap_or_else(|_| serde_json::Value::String(text.clone())),
+            ),
+            _ => serde_json::to_value(name).ok(),
+        };
+    }
+    let id = crate::processing_recipes::item_id(item)?;
+    let (namespace, path) = id.split_once(':')?;
+    let kind = if block_item { "block" } else { "item" };
+    // Preserve the translation key for displays that render components. The
+    // literal-only sign bridge cannot localize it without a server language table.
+    Some(serde_json::json!({"translate": format!("{kind}.{namespace}.{}", path.replace('/', "."))}))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct DepotHeld {
+    held_item: Option<crate::belt_inventory::TransportedItemStack>,
+}
+
+fn depot_names(world: World<'_>, states: &StateIds, mut pos: Pos, direction: u8) -> Option<String> {
+    let content = *CONTENT.get()?;
+    let mut names = vec![serde_json::Value::String(String::new())];
+    for _ in 0..32 {
+        if !crate::depot::is_depot(states, read(world, pos)) {
+            break;
+        }
+        if let Some(stack) = world
+            .entity(pos)
+            .and_then(|bytes| fastnbt::from_bytes::<DepotHeld>(&bytes).ok())
+            .and_then(|data| data.held_item)
+            .filter(|stack| !stack.is_empty() && 0.5 - stack.pos <= 0.25)
+        {
+            let id = crate::processing_recipes::item_id(&stack.item)?;
+            let block_item = content
+                .state(id)
+                .and_then(|state| content.block_item(state))
+                .as_deref()
+                == Some(id);
+            if let Some(name) = depot_item_name(&stack.item, block_item) {
+                names.push(name);
+            }
+        }
+        pos = shift(pos, direction);
+    }
+    serde_json::to_string(&names).ok()
+}
+
+fn source_text(
+    world: World<'_>,
+    states: &StateIds,
+    pos: Pos,
+    direction: u8,
+    source: &str,
+) -> Option<String> {
     if source_id(world, states, pos) != Some(source) {
         return None;
     }
@@ -407,6 +474,7 @@ fn source_text(world: World<'_>, states: &StateIds, pos: Pos, source: &str) -> O
             )
         }
         "create:nixie_tube" => crate::nixie_tube::source_text(world, pos),
+        "create:item_names" => depot_names(world, states, pos, direction),
         _ => None,
     }
 }
@@ -477,10 +545,10 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         },
     );
     drop(sessions);
-    let name = if source == "create:redstone_power" {
-        "Redstone Power"
-    } else {
-        "Nixie Tube"
+    let name = match source {
+        "create:redstone_power" => "Redstone Power",
+        "create:item_names" => "Combine Item Names",
+        _ => "Nixie Tube",
     };
     player.show_menu(&Menu {
         title: "Display Link".into(),
@@ -636,7 +704,7 @@ impl Active {
             {
                 continue;
             }
-            let Some(text) = source_text(world, states, source_pos, id) else {
+            let Some(text) = source_text(world, states, source_pos, link.facing ^ 1, id) else {
                 let mut fields = fields;
                 fields.remove("Source");
                 if let Ok(bytes) = fastnbt::to_bytes(&fields) {
@@ -657,6 +725,24 @@ impl Active {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn depot_item_names_keep_custom_and_default_components() {
+        let named = fastnbt::nbt!({"id":"minecraft:iron_ingot", "count":1i32, "components":{"minecraft:custom_name":"{\"text\":\"First\",\"color\":\"gold\"}"}});
+        assert_eq!(
+            depot_item_name(&named, false),
+            Some(serde_json::json!({"text":"First", "color":"gold"}))
+        );
+        let item = fastnbt::nbt!({"id":"minecraft:iron_ingot", "count":1i32});
+        assert_eq!(
+            depot_item_name(&item, false),
+            Some(serde_json::json!({"translate":"item.minecraft.iron_ingot"}))
+        );
+        let block = fastnbt::nbt!({"id":"minecraft:stone", "count":1i32});
+        assert_eq!(
+            depot_item_name(&block, true),
+            Some(serde_json::json!({"translate":"block.minecraft.stone"}))
+        );
+    }
     #[test]
     fn fresh_sign_strings_are_homogeneous_and_trusted_signs_get_literal_json() {
         let side = Value::Compound(HashMap::from([(
