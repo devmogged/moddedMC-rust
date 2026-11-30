@@ -24,6 +24,7 @@ mod content_stairs;
 mod content_trapdoors;
 mod content_walls;
 mod crafting;
+mod custom_effects;
 mod effects;
 mod entities;
 mod equipment;
@@ -176,6 +177,7 @@ pub struct Staging<'a> {
     disabled_structure_sets: Vec<String>,
     loot_pools: Option<abi::LootPoolsFn>,
     crafting_finishers: Vec<(String, abi::CraftingFinishFn)>,
+    custom_effects: Vec<custom_effects::Registration>,
 }
 
 /// Occupied tick phases only, so a long interval costs nothing for phases nobody uses.
@@ -249,6 +251,7 @@ pub fn attach(server: &Arc<Server>) {
     player_actions::attach(server);
     let _ = pumpkin_core::entity::item::install_item_destroyed_hook(entities::item_destroyed);
     let _ = pumpkin_core::entity::living::install_armor_wear_hook(mob_ai::armor_wear);
+    let _ = pumpkin_core::entity::effect::install_custom_effect_tick(custom_effects::tick);
     let _ = pumpkin_core::entity::install_death_name_hook(mobs::death_name);
     let _ = pumpkin_core::block::registry::install_block_placed_hook(block_placed);
     pack_screen::attach(server);
@@ -578,6 +581,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         disabled_structure_sets,
         loot_pools,
         crafting_finishers,
+        custom_effects,
     ) = {
         let registry = read(&HOST.registry);
         let mut staging = Staging {
@@ -606,6 +610,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             disabled_structure_sets: Vec::new(),
             loot_pools: None,
             crafting_finishers: Vec::new(),
+            custom_effects: Vec::new(),
         };
         let result = module.register(&mut staging);
         (
@@ -633,10 +638,12 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.disabled_structure_sets,
             staging.loot_pools,
             staging.crafting_finishers,
+            staging.custom_effects,
         )
     };
     let result = match result {
         code::OK if !services::available(&services) => code::DUPLICATE_ID,
+        code::OK if !custom_effects::available(&custom_effects) => code::DUPLICATE_ID,
         result => result,
     };
     if result != code::OK {
@@ -681,6 +688,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     }
     container_loot::register(loot_pools);
     crafting::register_finishers(module.id, crafting_finishers);
+    custom_effects::commit(custom_effects);
     lock(&HOST.commands).push(PendingCommands {
         module,
         legacy: commands,

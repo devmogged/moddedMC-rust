@@ -327,7 +327,7 @@ pub unsafe extern "C" fn remove_effect(raw: abi::EntityRef, effect: Str) -> bool
     let (Some(base), name) = (unsafe { entity(raw) }, unsafe { effect.str() }) else {
         return false;
     };
-    let Some(effect) = StatusEffect::from_name(name.strip_prefix("minecraft:").unwrap_or(name))
+    let Some(effect) = pumpkin_core::entity::effect::resolve_status_effect(name)
     else {
         return false;
     };
@@ -1324,7 +1324,7 @@ pub unsafe extern "C" fn add_effect_with_flags(
         return false;
     };
     let Some(effect_type) =
-        StatusEffect::from_name(name.strip_prefix("minecraft:").unwrap_or(name))
+        pumpkin_core::entity::effect::resolve_status_effect(name)
     else {
         return false;
     };
@@ -1352,7 +1352,7 @@ pub unsafe extern "C" fn has_effect(raw: abi::EntityRef, effect: Str) -> bool {
     let (Some(base), name) = (unsafe { entity(raw) }, unsafe { effect.str() }) else {
         return false;
     };
-    let Some(effect) = StatusEffect::from_name(name.strip_prefix("minecraft:").unwrap_or(name))
+    let Some(effect) = pumpkin_core::entity::effect::resolve_status_effect(name)
     else {
         return false;
     };

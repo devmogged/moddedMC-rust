@@ -71,6 +71,127 @@ pub use abi::{
 #[derive(Clone, Copy)]
 pub struct Effects(InterfacePrefix<abi::EffectsV1>);
 
+pub use abi::EffectInstance;
+
+#[derive(Clone, Copy)]
+#[repr(u8)]
+pub enum EffectCategory {
+    Beneficial = 0,
+    Harmful = 1,
+    Neutral = 2,
+}
+
+#[derive(Clone, Copy)]
+#[repr(u8)]
+pub enum EffectModifierOperation {
+    AddValue = 0,
+    AddMultipliedBase = 1,
+    AddMultipliedTotal = 2,
+}
+
+pub struct EffectModifier<'a> {
+    pub attribute: &'a str,
+    pub id: &'a str,
+    pub amount: f64,
+    pub operation: EffectModifierOperation,
+}
+
+pub type CustomEffectTick = fn(World<'_>, Entity<'_>, EffectInstance) -> bool;
+static CUSTOM_EFFECT_TICKS: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::BTreeMap<String, CustomEffectTick>>,
+> = std::sync::LazyLock::new(Default::default);
+
+unsafe extern "C" fn custom_effect_tick(
+    world: abi::WorldRef,
+    entity: abi::EntityRef,
+    id: abi::Str,
+    instance: EffectInstance,
+) -> bool {
+    guard("custom effect tick", false, || {
+        // SAFETY: the effect id is borrowed for this callback.
+        let id = unsafe { id.str() };
+        let callback = CUSTOM_EFFECT_TICKS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(id)
+            .copied();
+        match (callback, World::borrowed(world), Entity::borrowed(entity)) {
+            (Some(callback), Some(world), Some(entity)) => callback(world, entity, instance),
+            _ => false,
+        }
+    })
+}
+
+impl Effects {
+    pub fn require_custom_effects(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, effect_instance))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.custom_effects",
+                version: 1,
+            })?;
+        // Content negotiation requests registration before world/entity loading.
+        crate::content::require()?;
+        crate::entities::require()?;
+        Ok(())
+    }
+
+    /// Register an actual server-side effect. Require content and entities in Mod::start
+    /// for callback handles. Stock clients see attribute changes and particles, not a
+    /// new effect-registry id or inventory icon. Return false from tick to end the effect.
+    pub fn register_custom_effect(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+        category: EffectCategory,
+        color: u32,
+        modifiers: &[EffectModifier<'_>],
+        tick: CustomEffectTick,
+    ) -> Result<(), RegistrationError> {
+        self.require_custom_effects()
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        let raw_modifiers: Vec<_> = modifiers
+            .iter()
+            .map(|m| abi::EffectModifier {
+                attribute: s(m.attribute),
+                id: s(m.id),
+                amount: m.amount,
+                operation: m.operation as u8,
+            })
+            .collect();
+        let mut callbacks = CUSTOM_EFFECT_TICKS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if callbacks.contains_key(id) {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: the prefix is checked, and definition strings and modifier array are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).register_custom_effect).read())(
+                reg.reg,
+                s(id),
+                category as u8,
+                color,
+                raw_modifiers.as_ptr(),
+                raw_modifiers.len(),
+                custom_effect_tick,
+            )
+        })?;
+        callbacks.insert(id.to_owned(), tick);
+        Ok(())
+    }
+
+    /// Query either a vanilla or registered custom active effect.
+    pub fn effect_instance(self, entity: Entity<'_>, id: &str) -> Option<EffectInstance> {
+        let api = self.0.upto(offset_of!(abi::EffectsV1, effect_instance))?;
+        let mut out = EffectInstance::default();
+        // SAFETY: the prefix, entity, id and output are valid for the call.
+        unsafe { ((&raw const (*api).effect_instance).read())(entity.raw(), s(id), &mut out) }
+            .then_some(out)
+    }
+}
+
 impl Effects {
     pub fn require_arrow_lifecycle(self) -> Result<(), InterfaceUnavailable> {
         self.0
@@ -818,5 +939,14 @@ mod tests {
         });
         assert!(effects.require_entity_audio().is_ok());
         assert!(effects.require_effect_flags().is_err());
+    }
+
+    #[test]
+    fn old_effect_table_rejects_custom_effect_registration() {
+        let effects = Effects(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: offset_of!(abi::EffectsV1, register_custom_effect),
+        });
+        assert!(effects.require_custom_effects().is_err());
     }
 }
