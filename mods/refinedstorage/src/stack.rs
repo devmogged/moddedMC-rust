@@ -84,6 +84,47 @@ pub struct Request {
     pub total: u64,
 }
 
+/// `GridViewType`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ViewType {
+    #[default]
+    All,
+    Autocraftable,
+    NonAutocraftable,
+}
+
+impl ViewType {
+    pub fn accepts(self, autocraftable: bool) -> bool {
+        match self {
+            Self::All => true,
+            Self::Autocraftable => autocraftable,
+            Self::NonAutocraftable => !autocraftable,
+        }
+    }
+    /// `ViewTypeSideButtonWidget`'s order.
+    pub fn toggle(self) -> Self {
+        match self {
+            Self::All => Self::Autocraftable,
+            Self::Autocraftable => Self::NonAutocraftable,
+            Self::NonAutocraftable => Self::All,
+        }
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::All => "All",
+            Self::Autocraftable => "Autocraftable",
+            Self::NonAutocraftable => "Non-autocraftable",
+        }
+    }
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::All => "minecraft:chest",
+            Self::Autocraftable => "minecraft:crafting_table",
+            Self::NonAutocraftable => "minecraft:barrel",
+        }
+    }
+}
+
 /// The original UI cycles AMOUNT -> NAME -> MOD, with a separate downwards toggle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(
