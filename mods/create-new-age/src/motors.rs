@@ -387,12 +387,25 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
         }
     }
     motors.retain(|&pos, motor| {
-        let Some(snapshot) = world.entity_snapshot(pos).filter(|s| {
-            s.incarnation == motor.incarnation && kind(content, s.state) == Some(motor.kind)
-        }) else {
+        let Some((snapshot, current_kind)) = world
+            .entity_snapshot(pos)
+            .and_then(|s| kind(content, s.state).filter(|k| k.motor()).map(|k| (s, k)))
+        else {
             kinetics.remove(world, pos);
             return false;
         };
+        // A block-entity NBT reload can replace the entity without changing
+        // its block state. Retire the stale kinetic node and adopt the new
+        // incarnation rather than dropping the still-present motor forever.
+        if snapshot.incarnation != motor.incarnation || current_kind != motor.kind {
+            kinetics.remove(world, pos);
+            *motor = Motor {
+                kind: current_kind,
+                incarnation: snapshot.incarnation,
+                drive: None,
+                restore: false,
+            };
+        }
         let Ok(mut tag) = fastnbt::from_bytes::<Tag>(&snapshot.nbt) else {
             return true;
         };

@@ -1,9 +1,7 @@
 # Real hopper input feeds a contiguous rod and vent; check persisted heat/fuel.
 mods target\mods\create.mmc target\mods\create-new-age.mmc
 start
-expect registered content block create_new_age:reactor_rod \(6 states\)
-expect registered content block create_new_age:reactor_fuel_acceptor \(6 states\)
-expect registered content block create_new_age:reactor_heat_vent \(6 states\)
+expect-all registered content block create_new_age:reactor_rod \(6 states\) && registered content block create_new_age:reactor_fuel_acceptor \(6 states\) && registered content block create_new_age:reactor_heat_vent \(6 states\)
 botstart tester
 wait 3
 cmd gamemode creative tester
