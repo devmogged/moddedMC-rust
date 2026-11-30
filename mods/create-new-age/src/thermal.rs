@@ -9,6 +9,7 @@ use moddedmc_api::{
         self, Block, BlockMaterial, Content, ContentEvent, EntitySnapshot, Place, Placement,
         ShapeBox, State, World, WorldExtension,
     },
+    interaction::{self, Interaction, InteractionExtension, PlayerDestroyed},
     item_input::{self, ItemInput, Offer, Take},
     services::create_heat::{self, BoilerHeatSources, Heat, HeatSources},
     services::create_kinetics::{self, Drive, Kinetics},
@@ -32,6 +33,7 @@ static AUTOMATION: OnceLock<ItemInput> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static PHYSICS: OnceLock<BlockPhysics> = OnceLock::new();
+static INTERACTION: OnceLock<Interaction> = OnceLock::new();
 const PIPE: &str = "create_new_age:heat_pipe";
 const HEATER: &str = "create_new_age:heater";
 const STIRLING: &str = "create_new_age:stirling_engine";
@@ -231,6 +233,11 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     let content = content::require()?;
     content.require_random_tick()?;
     content.require_extension(WorldExtension::SkyLight)?;
+    content.require_extension(WorldExtension::BlastResistance)?;
+    content.require_extension(WorldExtension::TntExplosion)?;
+    let interaction = interaction::require()?;
+    interaction.require_extension(InteractionExtension::PlayerDestroyed)?;
+    let _ = INTERACTION.set(interaction);
     let _ = CONTENT.set(content);
     Ok(())
 }
@@ -454,6 +461,10 @@ pub fn register(
         physics.set(registry, id, hardness, hardness, true, "minecraft:stone")?;
     }
     content.on_random_tick(registry, &[CORIUM, SOLID_CORIUM], corium_tick)?;
+    INTERACTION
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .on_player_destroyed(registry, rod_destroyed)?;
     let automation = AUTOMATION
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
@@ -591,8 +602,7 @@ impl Saved {
             .is_ok_and(|bytes| world.compare_entity(self.pos, &self.snapshot, &bytes))
     }
 }
-// Thermal and solidification portions of the released random tick. Native
-// falling-block, resistance queries and radiation are separate host gaps.
+// Falling-block transitions and radiation are separate host gaps.
 fn corium_tick(world: World<'_>, pos: Pos, state: u32) {
     let Some(&content) = CONTENT.get() else {
         return;
@@ -616,13 +626,25 @@ fn corium_tick(world: World<'_>, pos: Pos, state: u32) {
         );
         peer.save(world, &tag);
     }
-    if crate::thermal_model::corium_change(molten, || rng.random(), || None)
-        == crate::thermal_model::CoriumChange::Solidify
-        && let Some(solid) = content.state(SOLID_CORIUM)
+    let below = relative(pos, 0);
+    // Draw the resistance roll only if solidification failed, like Java.
+    let solidify_roll = if molten { rng.random() } else { 0. };
+    let change = thermal_model::corium_change(
+        molten,
+        || solidify_roll,
+        || Some((world.blast_resistance(below)?, rng.random_range(2..12))),
+    );
+    let target = match change {
+        thermal_model::CoriumChange::Solidify => Some((pos, SOLID_CORIUM)),
+        thermal_model::CoriumChange::ErodeBelow => Some((below, "minecraft:air")),
+        thermal_model::CoriumChange::None => None,
+    };
+    if let Some((position, id)) = target
+        && let Some(state) = content.state(id)
     {
         world.write(&[content::BlockUpdate {
-            position: pos,
-            state: solid,
+            position,
+            state,
             flags: content::UPDATE_ALL,
         }]);
     }
@@ -967,17 +989,70 @@ fn rod_step(fuel: i32, heat: f32) -> (i32, f32) {
         },
     )
 }
+/// The release removes the rod before dispatching a TNT blast, then places
+/// corium even when explosions are disabled. A player break has already
+/// removed it; overheating must first remove the exact saved incarnation.
+fn meltdown(
+    content: Content,
+    world: World<'_>,
+    pos: Pos,
+    overheated: bool,
+    snapshot: Option<&EntitySnapshot>,
+) {
+    let Some(plan) = thermal_model::rod_meltdown(true, overheated, crate::config::get()) else {
+        return;
+    };
+    let (Some(air), Some(corium)) = (content.state("minecraft:air"), content.state(CORIUM)) else {
+        return;
+    };
+    if let Some(snapshot) = snapshot {
+        if !world.compare_replace_entity(pos, snapshot, air, None) {
+            return;
+        }
+    } else {
+        let mut state = [0];
+        if !world.read(&[pos], &mut state) || state[0] != air {
+            return;
+        }
+    }
+    if let Some((power, fire)) = plan.blast {
+        // The generic host bounds TNT power to 64; never silently clamp it.
+        if world.tnt_explosion(
+            [
+                f64::from(pos.x) + 0.5,
+                f64::from(pos.y) + 0.5,
+                f64::from(pos.z) + 0.5,
+            ],
+            power,
+            fire,
+        ) != Some(true)
+        {
+            moddedmc_api::warn("new-age: reactor blast could not be dispatched");
+        }
+    }
+    world.write(&[content::BlockUpdate {
+        position: pos,
+        state: corium,
+        flags: content::UPDATE_ALL,
+    }]);
+}
+
+fn rod_destroyed(ctx: &PlayerDestroyed<'_>) {
+    if let Some(&content) = CONTENT.get()
+        && matches!(kind(content, ctx.state), Some(Kind::Rod(_, true)))
+    {
+        meltdown(content, ctx.world, ctx.position, false, None);
+    }
+}
+
 fn rod_tick(content: Content, world: World<'_>, mut me: Saved, loaded: &mut Loaded) {
-    // Radiation pulses and TNT explosion effects need a generic host ABI.
-    // Preserve the corium transition while recording that effects gap.
+    // Radiation pulses still require a filtered outline trace.
     let Kind::Rod(axis, lit) = me.kind else {
         return;
     };
     let mut heat = rod_loss(me.heat());
     if overheated(heat, 26000.) && lit {
-        if let Some(corium) = content.state(CORIUM) {
-            world.compare_replace_entity(me.pos, &me.snapshot, corium, None);
-        }
+        meltdown(content, world, me.pos, true, Some(&me.snapshot));
         return;
     }
     loaded.age = loaded.age.wrapping_add(1);
