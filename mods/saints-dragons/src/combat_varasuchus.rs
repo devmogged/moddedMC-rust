@@ -247,10 +247,15 @@ fn snapshot(mob: Entity<'_>) -> State {
 }
 pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
     let all = STATES.lock().unwrap_or_else(PoisonError::into_inner);
-    let Some(s) = all.as_ref().and_then(|all| all.get(&mob.id())) else { return serde_json::Value::Null };
+    let Some(s) = all.as_ref().and_then(|all| all.get(&mob.id())) else {
+        return serde_json::Value::Null;
+    };
     let now = moddedmc_api::tick_count();
-    let names = ["bite","bite2","horn","claw","tail","barrage","shift"];
-    let cooldowns: std::collections::BTreeMap<_, _> = names.into_iter().zip(s.ready.map(|t| t.saturating_sub(now))).collect();
+    let names = ["bite", "bite2", "horn", "claw", "tail", "barrage", "shift"];
+    let cooldowns: std::collections::BTreeMap<_, _> = names
+        .into_iter()
+        .zip(s.ready.map(|t| t.saturating_sub(now)))
+        .collect();
     serde_json::json!({
         "ability":s.active.map(|a| a.clip),"age":s.active.map(|a| now.saturating_sub(a.start)),
         "cooldowns":cooldowns,"decision":s.next.saturating_sub(now),"guard":s.guard.map(|g| format!("{g:?}")),
@@ -971,7 +976,11 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if found.is_none()
         && let Some((id, stamp)) = ai.last_hurt_by(mob)
         && s.last_hurt != Some(stamp)
-        && (!defending_roost || (stamp > 0 && mob.age().is_some_and(|now| (0..600).contains(&now.saturating_sub(stamp)))))
+        && (!defending_roost
+            || (stamp > 0
+                && mob
+                    .age()
+                    .is_some_and(|now| (0..600).contains(&now.saturating_sub(stamp)))))
     {
         state(mob, |s| s.last_hurt = Some(stamp));
         if found.is_none() {
@@ -981,7 +990,11 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if let Some(id) = found {
         ai.set_target(world, mob, Some(id));
         state(mob, |s| s.committed = true);
-    } else if !defending_roost && !protecting && ai.target(mob).is_none() && (tick_count() + mob.id() as u64).is_multiple_of(10) {
+    } else if !defending_roost
+        && !protecting
+        && ai.target(mob).is_none()
+        && (tick_count() + mob.id() as u64).is_multiple_of(10)
+    {
         let at = view.position;
         if found.is_none() && hunger::level(mob) <= 60 && (tick_count() / 10).is_multiple_of(8) {
             found = nearest(world, mob, at, 32.0, is_prey);

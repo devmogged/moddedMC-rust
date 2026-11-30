@@ -161,8 +161,11 @@ pub fn enemy(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
 
 impl Abilities {
     pub fn debug_snapshot(&self, now: u64) -> serde_json::Value {
-        let cooldowns: std::collections::BTreeMap<_, _> = ATTACKS.iter().enumerate()
-            .map(|(i, attack)| (attack.name(), self.cooldown[i].saturating_sub(now))).collect();
+        let cooldowns: std::collections::BTreeMap<_, _> = ATTACKS
+            .iter()
+            .enumerate()
+            .map(|(i, attack)| (attack.name(), self.cooldown[i].saturating_sub(now)))
+            .collect();
         serde_json::json!({
             "ability":self.running.as_ref().map(|a| a.kind.name()),
             "age":self.running.as_ref().map(|a| now.saturating_sub(a.start)),
@@ -746,7 +749,9 @@ fn tick_slash(world: World<'_>, mob: Entity<'_>, action: &mut Running, age: u64)
         action.held = false;
     }
     if (mount..dismount).contains(&age) {
-        if !action.held && let Some(id) = rider_grab_candidate(world, mob) {
+        if !action.held
+            && let Some(id) = rider_grab_candidate(world, mob)
+        {
             action.target = id;
             action.held = true;
         }
@@ -775,7 +780,9 @@ fn tick_slash(world: World<'_>, mob: Entity<'_>, action: &mut Running, age: u64)
             primary,
             configured_damage("slash_grab_hit2", 7.0),
         );
-        if action.held && let Some(entities) = ENTITIES.get() {
+        if action.held
+            && let Some(entities) = ENTITIES.get()
+        {
             entities.with_entity(world, primary, |target| {
                 target.change(&EntityChange {
                     mask: SET_MOTION,

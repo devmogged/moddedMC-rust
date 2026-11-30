@@ -1339,10 +1339,16 @@ fn tick_attack(
                     for id in entities.entities_in(world, min, max, mob.id()) {
                         if let Some(Some(distance)) = entities.with_entity(world, id, |e| {
                             let b = e.body()?;
-                            Some((0..3).map(|i| {
-                                let d = (b.min[i] - origin[i]).max(origin[i] - b.max[i]).max(0.0);
-                                d * d
-                            }).sum::<f64>())
+                            Some(
+                                (0..3)
+                                    .map(|i| {
+                                        let d = (b.min[i] - origin[i])
+                                            .max(origin[i] - b.max[i])
+                                            .max(0.0);
+                                        d * d
+                                    })
+                                    .sum::<f64>(),
+                            )
                         }) {
                             targets.push((id, distance));
                         }
@@ -2216,7 +2222,10 @@ mod tests {
     use super::*;
     #[test]
     fn breath_energy_and_shot_grace_bound_ai_attacks() {
-        let mut s = State { breath_used: 144.0, ..Default::default() };
+        let mut s = State {
+            breath_used: 144.0,
+            ..Default::default()
+        };
         assert!(s.can_start_ai_breath());
         s.breath_used = 144.1;
         assert!(!s.can_start_ai_breath());

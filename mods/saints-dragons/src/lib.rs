@@ -353,8 +353,16 @@ impl Mod for SaintsDragons {
         ai.on_goal(ai::HANDLER)?;
         ai.replace_goals(registry, CINDERVANE)?;
         ai.on_hurt(registry, CINDERVANE, combat::hurt)?;
-        ENTITIES.get().ok_or(missing)?.on_damage_accepted(registry, CINDERVANE, combat::damage_accepted)?;
-        ENTITIES.get().ok_or(missing)?.on_damage_observed(registry, CINDERVANE, combat::damage_observed)?;
+        ENTITIES.get().ok_or(missing)?.on_damage_accepted(
+            registry,
+            CINDERVANE,
+            combat::damage_accepted,
+        )?;
+        ENTITIES.get().ok_or(missing)?.on_damage_observed(
+            registry,
+            CINDERVANE,
+            combat::damage_observed,
+        )?;
         MOBS.get()
             .ok_or(missing)?
             .on_death(registry, CINDERVANE, taming::death)?;

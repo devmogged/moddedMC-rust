@@ -158,6 +158,7 @@ fn valid(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn site(
     world: World<'_>,
     mob: Entity<'_>,

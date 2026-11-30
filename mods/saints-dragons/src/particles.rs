@@ -43,7 +43,11 @@ pub fn dive_sonic_ring(world: World<'_>, mob: Entity<'_>, view: EntityView, dire
     let width = body.max[0] - body.min[0];
     let height = body.max[1] - body.min[1];
     let origin = flight::add(
-        [view.position[0], view.position[1] + height * 0.52, view.position[2]],
+        [
+            view.position[0],
+            view.position[1] + height * 0.52,
+            view.position[2],
+        ],
         direction.map(|d| d * (width * 0.6).max(1.6)),
     );
     let yaw = direction[0].atan2(direction[2]);
@@ -64,7 +68,14 @@ pub fn dive_sonic_ring(world: World<'_>, mob: Entity<'_>, view: EntityView, dire
             radius * s * cp,
             radius * (-c * sy + s * cy * sp),
         ];
-        effects.particles(world, "minecraft:cloud", flight::add(origin, offset), [0.0; 3], 0.0, 1);
+        effects.particles(
+            world,
+            "minecraft:cloud",
+            flight::add(origin, offset),
+            [0.0; 3],
+            0.0,
+            1,
+        );
     }
 }
 
