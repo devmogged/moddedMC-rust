@@ -203,8 +203,9 @@ an unavailable or unpowered interface is not offered a transfer.
 
 The `wireless_grid` and `wireless_autocrafting_monitor` items bind to a specific
 Controller; the monitor opens the Autocrafting Monitor view of that network. A connected
-`wireless_transmitter` must have consumed one or more `range_upgrade` items;
-the port uses sixteen blocks of three-dimensional reach per upgrade, up to four.
+`wireless_transmitter` reaches 16 blocks from its position plus 8 per consumed
+`range_upgrade`, up to four, the source's default config. The creative range
+upgrade is not ported.
 Binding stores the exact controller dimension and coordinates in the held
 item's saved data. Remote menu actions revalidate controller ownership,
 transmitter connection and player range at click time, including after restart.
@@ -235,8 +236,8 @@ Physical External Storage currently exposes the outside inventory to the
 Grid catalogue, while the safe atomic importer/exporter path operates between
 real physical slots. It cannot yet commit a physical↔virtual-disk transfer as
 one atomic host transaction.
-Wireless range currently uses a fixed per-upgrade distance because source
-platform FE, permissions and configuration values are not exposed by the SDK.
+Wireless range uses the source's default config values; its config file is
+not read.
 
 Also, **atomic live transfers are not crash durability**. The host's new
 transfer operation protects physical slot moves during a running session but

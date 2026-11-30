@@ -1,6 +1,6 @@
 //! Wireless Grid controller binding and installed transmitter range, saved in
 //! named-root stack/block NBT. A transmitter must be in the same connected
-//! controller graph and hold at least one consumed range upgrade.
+//! controller graph.
 
 use fastnbt::Value;
 use moddedmc_api::{Pos, content::World};
@@ -9,15 +9,18 @@ use std::collections::HashMap;
 type Compound = HashMap<String, Value>;
 const KEY: &str = "refinedstorage_wireless";
 const MAX_UPGRADES: u8 = 4;
-const RANGE_PER_UPGRADE: u32 = 16;
+/// The source's `DefaultEnergyUsage` config defaults.
+const WIRELESS_TRANSMITTER_BASE_RANGE: u32 = 16;
+const RANGE_UPGRADE_RANGE: u32 = 8;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Transmitter {
     pub upgrades: u8,
 }
 impl Transmitter {
+    /// `getRange`: the base range, then `RANGE_UPGRADE_RANGE` per range upgrade.
     pub fn range(self) -> u32 {
-        u32::from(self.upgrades) * RANGE_PER_UPGRADE
+        WIRELESS_TRANSMITTER_BASE_RANGE + u32::from(self.upgrades) * RANGE_UPGRADE_RANGE
     }
     pub fn install(&mut self) -> bool {
         if self.upgrades >= MAX_UPGRADES {
@@ -121,13 +124,15 @@ pub fn bound(data: &[u8]) -> Option<(String, Pos)> {
     ))
 }
 
+/// `WirelessTransmitterNetworkNodeContainer.isValid`: distance from the block
+/// position, not its centre.
 pub fn in_range(player: [f64; 3], at: Pos, range: u32) -> bool {
-    if range == 0 || player.iter().any(|value| !value.is_finite()) {
+    if player.iter().any(|value| !value.is_finite()) {
         return false;
     }
-    let square = (player[0] - (f64::from(at.x) + 0.5)).powi(2)
-        + (player[1] - (f64::from(at.y) + 0.5)).powi(2)
-        + (player[2] - (f64::from(at.z) + 0.5)).powi(2);
+    let square = (player[0] - f64::from(at.x)).powi(2)
+        + (player[1] - f64::from(at.y)).powi(2)
+        + (player[2] - f64::from(at.z)).powi(2);
     square.is_finite() && square <= f64::from(range).powi(2)
 }
 
@@ -149,25 +154,15 @@ mod tests {
         assert!(bind("", Pos { x: 0, y: 0, z: 0 }).is_none());
     }
     #[test]
-    fn upgrades_and_range_are_real_saved_requirements() {
+    fn range_is_the_base_plus_eight_per_upgrade_from_the_block_position() {
+        let at = Pos { x: 1, y: 80, z: 1 };
         let mut transmitter = Transmitter::default();
-        assert!(!in_range(
-            [1.5, 80.5, 1.5],
-            Pos { x: 1, y: 80, z: 1 },
-            transmitter.range()
-        ));
+        // Without upgrades the source's 16-block base range applies.
+        assert!(in_range([1.0, 80.0, 17.0], at, transmitter.range()));
+        assert!(!in_range([1.0, 80.0, 17.5], at, transmitter.range()));
         assert!(transmitter.install());
-        assert_eq!(transmitter.range(), 16);
-        assert!(in_range(
-            [1.5, 80.5, 16.5],
-            Pos { x: 1, y: 80, z: 1 },
-            transmitter.range()
-        ));
-        assert!(!in_range(
-            [1.5, 80.5, 18.5],
-            Pos { x: 1, y: 80, z: 1 },
-            transmitter.range()
-        ));
+        assert!(in_range([1.0, 80.0, 25.0], at, transmitter.range()));
+        assert!(!in_range([1.0, 80.0, 25.5], at, transmitter.range()));
         for _ in 0..3 {
             assert!(transmitter.install());
         }
