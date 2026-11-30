@@ -9,7 +9,7 @@ use moddedmc_api::{
 
 use crate::{BlockSpec, IDENTITY, configure_block, place_block, register_pillar, register_solid};
 
-pub(crate) const PILLAR_IDS: [&str; 10] = [
+pub(crate) const PILLAR_IDS: [&str; 11] = [
     "quark:granite_pillar",
     "quark:diorite_pillar",
     "quark:andesite_pillar",
@@ -20,6 +20,7 @@ pub(crate) const PILLAR_IDS: [&str; 10] = [
     "quark:shale_pillar",
     "quark:iron_pillar",
     "quark:mud_pillar",
+    "quark:midori_pillar",
 ];
 
 struct Family {
@@ -626,6 +627,9 @@ const MUD_LATTICE: BlockSpec = BlockSpec {
     ..CARVED_MUD
 };
 
+const MIDORI: BlockSpec = stone("midori_block", "Midori Block", "color_light_green", false);
+const MIDORI_PILLAR: BlockSpec = stone("midori_pillar", "Midori Pillar", "color_light_green", true);
+
 pub(crate) fn register(
     content: Content,
     physics: BlockPhysics,
@@ -756,6 +760,15 @@ pub(crate) fn register(
         "quark:mud_brick_lattice",
         &MUD_LATTICE,
     )?;
+    register_solid(content, physics, registry, &MIDORI)?;
+    register_pillar(content, physics, registry, &MIDORI_PILLAR)?;
+    let shape = ShapeBase {
+        material: &MIDORI,
+        name: "Midori",
+        double_model: "quark:block/midori_block",
+    };
+    register_slab(content, physics, registry, &shape)?;
+    register_stairs(content, physics, registry, &shape)?;
     Ok(())
 }
 
@@ -950,5 +963,6 @@ mod tests {
         }
         assert_eq!(format!("quark:{}", IRON_PILLAR.path), PILLAR_IDS[8]);
         assert_eq!(format!("quark:{}", MUD_PILLAR.path), PILLAR_IDS[9]);
+        assert_eq!(format!("quark:{}", MIDORI_PILLAR.path), PILLAR_IDS[10]);
     }
 }
