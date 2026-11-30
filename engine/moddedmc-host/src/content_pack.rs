@@ -107,10 +107,12 @@ pub fn configure(
     blocks: &[BlockAssets],
     items: &[ItemAssets],
 ) -> io::Result<HashMap<u32, OverlayModel>> {
-    if blocks.is_empty() && items.is_empty() {
+    let mut pack = Pack::default();
+    pack.action_translations();
+    if blocks.is_empty() && items.is_empty() && pack.files.is_empty() {
         return Ok(HashMap::new());
     }
-    let (pack, display_models) = build_pack(blocks, items)?;
+    let (pack, display_models) = build_pack(pack, blocks, items)?;
     let bytes = pack.zip()?;
     let zip_sha1: [u8; 20] = Sha1::digest(&bytes).into();
     let pack_version = hex(&Sha256::digest(&bytes));
@@ -186,10 +188,10 @@ pub fn hex(bytes: &[u8]) -> String {
 }
 
 fn build_pack(
+    mut pack: Pack,
     blocks: &[BlockAssets],
     items: &[ItemAssets],
 ) -> io::Result<(Pack, HashMap<u32, OverlayModel>)> {
-    let mut pack = Pack::default();
     pack.json(
         "pack.mcmeta",
         &json!({"pack": {
@@ -203,7 +205,6 @@ fn build_pack(
     let mut carrier_variants = CarrierVariants::new();
     let mut display_models = HashMap::new();
     pack.namespace_assets(blocks, items)?;
-    pack.action_translations();
     pack.standalone_items(items)?;
     for block in blocks {
         let Some(registered) = Block::from_name(&block.id) else {

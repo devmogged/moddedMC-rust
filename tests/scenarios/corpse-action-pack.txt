@@ -1,0 +1,9 @@
+# A mod with translated key bindings needs a pack even without item or block registrations.
+start
+reject moddedmc: serving resource pack
+stop
+mods target\mods\corpse.mmc
+start
+expect moddedmc: registered player action corpse:death_history
+expect moddedmc: serving resource pack
+stop
