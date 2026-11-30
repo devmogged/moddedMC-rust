@@ -1,10 +1,12 @@
 # Breeder production and Farmer harvesting through stock Java 26.3 clicks.
-# /tick sprint executes a fixed number of world ticks independently of TPS.
+# Sprint until observable output is present; stop before releasing the baby
+# so ordinary entity movement and bot interactions run at normal tick rate.
 # Compare with vanilla/upstream semantics before calling the mod source-faithful.
 mods target\mods\easy-villagers.mmc
 start
 expect moddedmc: loaded easy-villagers
 cmd forceload add 1020 1020 1033 1033
+cmd difficulty peaceful
 wait 2
 cmd fill 1020 101 1020 1033 108 1033 minecraft:air
 cmd fill 1020 100 1020 1033 100 1033 minecraft:stone
@@ -44,11 +46,10 @@ wait 1
 bot expect slot 36 minecraft:air 0
 cmd data get block 1027 101 1025 EasyVillagersUtility.Input
 await 3 following block data:
-cmd tick sprint 8000t
-await 180 commands.tick.sprint.report
+cmd tick sprint 2400t
+await-cmd 180 1027, 101, 1025 has the following block data: \[B; 10b && data get block 1027 101 1025 EasyVillagersUtility.Output[0]
+cmd tick sprint stop
 wait 1
-cmd data get block 1027 101 1025 EasyVillagersUtility.Output
-await 3 following block data:
 bot use 1027 101 1025
 wait 1
 cmd clear alice easy_villagers:villager 0
@@ -56,9 +57,9 @@ await 3 Found 1 matching item
 cmd tp alice 1026.5 101 1024.5
 wait 1
 bot use 1028 100 1025 up
-wait 2
-cmd execute positioned 1028.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1,limit=1] Age
-await 3 Villager has the following entity data: -[0-9]+
+await-cmd 15 Villager has the following entity data: -[0-9]+ && execute positioned 1028.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..6,sort=nearest,limit=1] Age
+cmd clear alice easy_villagers:villager 0
+await 10 No items were found on player alice
 # Fresh unemployed, untrained adult is assigned the farmer profession.
 cmd tp alice 1027.5 101 1027.5
 wait 1
@@ -81,10 +82,9 @@ bot expect slot 36 minecraft:air 0
 cmd data get block 1030 101 1028 EasyVillagersUtility.Seed
 await 3 minecraft:wheat_seeds
 cmd tick sprint 10000t
-await 180 commands.tick.sprint.report
+await-cmd 180 1030, 101, 1028 has the following block data: \[B; 10b && data get block 1030 101 1028 EasyVillagersUtility.Output[0]
+cmd tick sprint stop
 wait 1
-cmd data get block 1030 101 1028 EasyVillagersUtility.Output
-await 3 following block data:
 bot use 1030 101 1028
 wait 1
 cmd clear alice minecraft:wheat 0
