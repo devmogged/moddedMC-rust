@@ -2,6 +2,7 @@
 //! include every component; two swords with different damage or enchantments never merge.
 
 use fastnbt::Value;
+use std::cmp::Reverse;
 use std::collections::HashMap;
 
 type Compound = HashMap<String, Value>;
@@ -50,6 +51,35 @@ impl Stack {
             count,
             key,
         })
+    }
+
+    /// `GridResource.getSortName`: the hover name. A plain-text custom name is used as is;
+    /// otherwise the item path in title case stands in for the client's translated name.
+    pub fn sort_name(&self) -> String {
+        if let Some(Value::Compound(components)) = self.key.get("components") {
+            match components.get("minecraft:custom_name") {
+                Some(Value::String(text)) => return text.clone(),
+                Some(Value::Compound(text)) => {
+                    if let Some(Value::String(text)) = text.get("text") {
+                        return text.clone();
+                    }
+                }
+                _ => {}
+            }
+        }
+        let path = self
+            .id
+            .split_once(':')
+            .map_or(self.id.as_str(), |(_, path)| path);
+        path.split('_')
+            .map(|word| {
+                let mut chars = word.chars();
+                chars.next().map_or_else(String::new, |first| {
+                    first.to_uppercase().chain(chars).collect()
+                })
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
     }
 
     /// One of a plain item with default components, as a tag member resolves to.
@@ -125,52 +155,84 @@ impl ViewType {
     }
 }
 
-/// The original UI cycles AMOUNT -> NAME -> MOD, with a separate downwards toggle.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the grid has no sort control yet")
-)]
+/// `GridSortingTypes` in `SortingTypeSideButtonWidget`'s order, defaulting to quantity
+/// as the config does. ID and LAST_MODIFIED are not ported: the host exposes no item
+/// registry id and storage keeps no per-resource change time.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Sort {
-    Amount,
+    #[default]
+    Quantity,
     Name,
-    Mod,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the grid has no sort control yet")
-)]
 impl Sort {
-    pub fn next(self) -> Self {
+    pub fn toggle(self) -> Self {
         match self {
-            Self::Amount => Self::Name,
-            Self::Name => Self::Mod,
-            Self::Mod => Self::Amount,
+            Self::Quantity => Self::Name,
+            Self::Name => Self::Quantity,
+        }
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Quantity => "Sort by quantity",
+            Self::Name => "Sort by name",
+        }
+    }
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::Quantity => "minecraft:hopper",
+            Self::Name => "minecraft:name_tag",
         }
     }
 }
 
-pub fn sort_requests(requests: &mut [Request], mode: Sort, downwards: bool) {
-    requests.sort_by(|a, b| {
-        let ordering = match mode {
-            Sort::Amount => a.total.cmp(&b.total),
-            Sort::Name => a.sample.id.cmp(&b.sample.id),
-            Sort::Mod => namespace(&a.sample.id).cmp(namespace(&b.sample.id)),
-        };
-        let ordering = if downwards {
-            ordering.reverse()
-        } else {
-            ordering
-        };
-        ordering
-            .then_with(|| a.sample.id.cmp(&b.sample.id))
-            .then_with(|| a.sample.raw.cmp(&b.sample.raw))
-    });
+/// `SortingDirection`; the config default is ascending.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Direction {
+    #[default]
+    Ascending,
+    Descending,
 }
 
-fn namespace(id: &str) -> &str {
-    id.split_once(':').map_or(id, |(namespace, _)| namespace)
+impl Direction {
+    pub fn toggle(self) -> Self {
+        match self {
+            Self::Ascending => Self::Descending,
+            Self::Descending => Self::Ascending,
+        }
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Ascending => "Ascending",
+            Self::Descending => "Descending",
+        }
+    }
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::Ascending => "minecraft:lime_dye",
+            Self::Descending => "minecraft:red_dye",
+        }
+    }
+}
+
+/// `ResourceRepositoryImpl.createSort`: the sorting type, then the name, the whole order
+/// reversed when descending. The stack bytes only break remaining ties deterministically.
+pub fn sort_requests(requests: &mut [Request], sort: Sort, direction: Direction) {
+    let key = |request: &Request| {
+        (
+            if sort == Sort::Quantity {
+                request.total
+            } else {
+                0
+            },
+            request.sample.sort_name(),
+            request.sample.raw.clone(),
+        )
+    };
+    match direction {
+        Direction::Ascending => requests.sort_by_cached_key(key),
+        Direction::Descending => requests.sort_by_cached_key(|request| Reverse(key(request))),
+    }
 }
 
 /// Item identity groups preserve component distinctions. Sorted output is stable independent of
@@ -243,18 +305,33 @@ mod tests {
     }
 
     #[test]
-    fn all_three_source_sort_modes_have_deterministic_tie_breakers() {
-        let a = Stack::parse(&encoded("alpha:copper", 1, 0)).unwrap();
-        let b = Stack::parse(&encoded("beta:iron", 7, 0)).unwrap();
-        let c = Stack::parse(&encoded("alpha:diamond", 3, 0)).unwrap();
-        let mut requests = aggregate([a, b, c]);
-        sort_requests(&mut requests, Sort::Amount, true);
-        assert_eq!(requests[0].sample.id, "beta:iron");
-        sort_requests(&mut requests, Sort::Name, false);
-        assert_eq!(requests[0].sample.id, "alpha:copper");
-        sort_requests(&mut requests, Sort::Mod, false);
-        assert!(requests[0].sample.id.starts_with("alpha:"));
-        assert!(requests[1].sample.id.starts_with("alpha:"));
-        assert_eq!(Sort::Mod.next(), Sort::Amount);
+    fn quantity_ties_fall_back_to_the_name_and_descending_reverses_both() {
+        let iron = Stack::parse(&encoded("beta:iron_ingot", 3, 0)).unwrap();
+        let copper = Stack::parse(&encoded("alpha:copper_ingot", 3, 0)).unwrap();
+        let diamond = Stack::parse(&encoded("alpha:diamond", 7, 0)).unwrap();
+        let mut requests = aggregate([iron, copper, diamond]);
+        let ids = |requests: &[Request]| {
+            requests
+                .iter()
+                .map(|request| request.sample.id.clone())
+                .collect::<Vec<_>>()
+        };
+        sort_requests(&mut requests, Sort::Quantity, Direction::Ascending);
+        assert_eq!(
+            ids(&requests),
+            ["alpha:copper_ingot", "beta:iron_ingot", "alpha:diamond"]
+        );
+        sort_requests(&mut requests, Sort::Quantity, Direction::Descending);
+        assert_eq!(
+            ids(&requests),
+            ["alpha:diamond", "beta:iron_ingot", "alpha:copper_ingot"]
+        );
+        // The namespace does not take part in the name.
+        sort_requests(&mut requests, Sort::Name, Direction::Ascending);
+        assert_eq!(
+            ids(&requests),
+            ["alpha:copper_ingot", "alpha:diamond", "beta:iron_ingot"]
+        );
+        assert_eq!(requests[0].sample.sort_name(), "Copper Ingot");
     }
 }

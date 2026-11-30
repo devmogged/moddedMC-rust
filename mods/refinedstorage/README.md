@@ -82,7 +82,11 @@ stored glints, and clicking it opens the request screen of
 calculation met it, with available, to-craft and missing amounts as lore;
 missing ones glint. Start is only offered when nothing is missing, and the
 source's messages explain why not. The Grid's view type button cycles
-`GridViewType` (all, autocraftable, non-autocraftable) per player. A server
+`GridViewType` (all, autocraftable, non-autocraftable) per player, and its
+sorting buttons cycle the type (quantity, name) and direction (ascending by
+default). Name sorting uses a plain custom name, else the item path in title
+case, because the server has no client translations; ID and last-modified
+sorting need a host item registry id and per-resource change times. A server
 menu cannot see the Ctrl key the source uses to request a stored resource, so
 in the autocraftable view a click requests instead of taking items out. As a
 shortcut, clicking a pattern in the
@@ -190,7 +194,7 @@ transmitter connection and player range at click time, including after restart.
 
 The host has no multi-stack container transaction, so an iteration is simulated one stack at a
 time. Autocrafters do not chain through each other as the source's do. Fluid ingredients and outputs are unsupported
-and rejected fail-closed. The view type is kept in memory, not saved across a
+and rejected fail-closed. The view type and sorting are kept in memory, not saved across a
 restart like the source's client config. The preview is a flat list, not the source's tree view. The
 monitor shows up to 36 items of the current task and does not update while open;
 clicking a task refreshes it. Processing items do not name the machine, and
@@ -198,7 +202,7 @@ there are no Autocrafter speed upgrades yet.
 The Crafting Grid result is a button, so crafted items go to the inventory
 rather than the cursor, and there is no clear-to-inventory. Pattern Grid modes other
 than crafting and processing (stonecutter, smithing table) and the crafting
-fuzzy mode are missing, as is the Grid sort control.
+fuzzy mode are missing.
 
 Source Refined Storage 2.x is a much larger system. In particular, the native
 port does not yet implement FE controller energy, fluid disks,
@@ -261,12 +265,12 @@ tests cover recursive plans, cycle detection, external iterations sent to a
 sink and intercepted child outputs. Processing-pattern
 tests cover the v3.2.1 and v1.12.4 encodings, unsupported fields and editor
 persistence of alternatives.
-All twenty-four `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
+All twenty-five `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
 `pack` profile server (2026-11-30): disk grid, crafting grid restart,
 datapack reload and multiplayer matrix, atomic external transfer, drive break, wireless grid,
 storage block, external priority, autocrafter restart, recursive
 autocrafting, processing autocrafting, processing alternatives, lock mode, request screen, autocrafting monitor, destructor, detector, disk upgrade,
-pattern conflict, port upgrade drops,
+pattern conflict, port upgrade drops, grid sorting,
 Polymorph selection, shaped pattern gaps and multiplayer stale grid. They
 use fixed waits, so run them on the `pack` build, not a debug server:
 

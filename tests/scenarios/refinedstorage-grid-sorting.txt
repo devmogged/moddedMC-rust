@@ -1,0 +1,69 @@
+# v3.2.1 Grid sorting: quantity ascending by default, then the direction and
+# type side buttons (slots 52 and 51) reorder the stored items.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1031 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:controller
+await (Changed the block at 1025, 100, 1025|Could not set the block)
+cmd setblock 1024 100 1025 refinedstorage:disk_drive
+await (Changed the block at 1024, 100, 1025|Could not set the block)
+cmd setblock 1025 100 1024 refinedstorage:grid
+await (Changed the block at 1025, 100, 1024|Could not set the block)
+cmd item replace entity tester hotbar.0 with refinedstorage:1k_storage_disk 1
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1024 100 1025
+wait 0.5
+expect Storage disk installed
+cmd item replace entity tester hotbar.0 with minecraft:cobblestone 5
+await Replaced a slot on tester
+bot use 1025 100 1024
+wait 0.5
+expect Stored 5 items
+cmd item replace entity tester hotbar.0 with minecraft:dirt 2
+await Replaced a slot on tester
+bot use 1025 100 1024
+wait 0.5
+expect Stored 2 items
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+bot use 1025 100 1024
+wait 0.5
+bot expect slot 0 minecraft:dirt 2
+bot expect slot 1 minecraft:cobblestone 5
+bot expect slot 51 minecraft:hopper 1
+bot expect slot 52 minecraft:lime_dye 1
+bot inventory-click 52 left
+wait 0.5
+bot expect slot 0 minecraft:cobblestone 5
+bot expect slot 1 minecraft:dirt 2
+bot expect slot 52 minecraft:red_dye 1
+bot inventory-click 51 left
+wait 0.5
+bot expect slot 0 minecraft:dirt 2
+bot expect slot 1 minecraft:cobblestone 5
+bot expect slot 51 minecraft:name_tag 1
+bot inventory-click 52 left
+wait 0.5
+bot expect slot 0 minecraft:cobblestone 5
+bot expect slot 1 minecraft:dirt 2
+bot inventory-close
+# The choice is kept for the player's next Grid.
+bot use 1025 100 1024
+wait 0.5
+bot expect slot 51 minecraft:name_tag 1
+bot expect slot 0 minecraft:cobblestone 5
+bot inventory-close
+reject (?i)panicked|could not be saved|\[bot\] error:
+bot quit
+stop
