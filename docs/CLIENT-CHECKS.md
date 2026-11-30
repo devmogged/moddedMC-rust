@@ -343,9 +343,14 @@ Pending until the combined server can start: compare released models/orientation
 - Build a long straight railway and a separate short line. Make two cuts in the long line and run `/railwaybuild` at one of its remaining ends. Expect the command to report four graphs. Restart and expect trains and stations on the independent line and each surviving segment to still recognize their track. [Scenario](../tests/scenarios/create-railway-rebuild.txt)
 - Rejoin the track, then make both cuts in the same tick without running `/railwaybuild`. Expect the surviving lines to stay usable immediately and after restart. [Scenario](../tests/scenarios/create-railway-rebuild.txt)
 
-## Create contraptions beside unrelated blocks
+## Create contraptions beside unrelated blocks (`7b328667`)
 
 - Put a stone block on a Mechanical Bearing and place dirt against its side. Start the bearing, restart while it is turning, and then stop it. Expect the stone to move and return while the dirt stays in place. [Scenario](../tests/scenarios/create-bearing-unglued-neighbor.txt)
+
+## Create contraptions built from vanilla cubes
+
+- Glue dirt, blue concrete and an X-axis quartz pillar together on an upward Mechanical Bearing. Leave a furnace beside the arm. Start the bearing and restart while it is turning. Expect all three blocks to appear in the moving assembly and the furnace to stay in place.
+- Stop near a quarter turn. Expect the arm to land on the new axis and the quartz pillar to face along it. [Scenario](../tests/scenarios/create-bearing-vanilla-blocks.txt)
 
 ## Create Encased Cogwheels
 

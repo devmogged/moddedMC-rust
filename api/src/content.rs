@@ -127,6 +127,7 @@ pub enum WorldExtension {
     MonsterSpawnDark,
     PlayingJukebox,
     DoorOpen,
+    MovementProperties,
 }
 
 impl WorldExtension {
@@ -259,6 +260,10 @@ impl WorldExtension {
             Self::PlayingJukebox => (
                 std::mem::offset_of!(abi::BlockWorldV1, playing_jukebox_nearby),
                 "moddedmc:block_world.playing_jukebox_nearby",
+            ),
+            Self::MovementProperties => (
+                std::mem::offset_of!(abi::BlockWorldV1, block_movement_properties),
+                "moddedmc:block_world.block_movement_properties",
             ),
         }
     }
@@ -1084,6 +1089,24 @@ impl World<'_> {
             1 => Some(true),
             _ => None,
         }
+    }
+
+    /// Piston reaction, replaceability and block-entity presence for the loaded block.
+    pub fn block_movement_properties(self, pos: Pos) -> Option<abi::BlockMovementProperties> {
+        let api = self.api.upto(std::mem::offset_of!(
+            abi::BlockWorldV1,
+            block_movement_properties
+        ))?;
+        let mut properties = abi::BlockMovementProperties::default();
+        // SAFETY: the appended field is size checked and the result is borrowed for the call.
+        unsafe {
+            ((&raw const (*api).block_movement_properties).read())(
+                self.raw,
+                pos,
+                &raw mut properties,
+            )
+        }
+        .then_some(properties)
     }
 
     /// Vanilla `canSurvive` for `state` placed at `pos`, without placing it. `None` for an unknown

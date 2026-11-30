@@ -159,6 +159,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     monster_spawn_dark,
     playing_jukebox_nearby,
     set_door_open,
+    block_movement_properties,
 };
 
 unsafe extern "C" fn set_door_open(raw: WorldRef, pos: Pos, open: bool) -> bool {
@@ -240,6 +241,35 @@ unsafe extern "C" fn block_solid(raw: WorldRef, pos: Pos) -> i32 {
     world
         .get_block_state_id_if_loaded(&block_pos(pos))
         .map_or(-1, |id| i32::from(BlockState::from_id(id).is_solid()))
+}
+
+unsafe extern "C" fn block_movement_properties(
+    raw: WorldRef,
+    pos: Pos,
+    out: *mut abi::BlockMovementProperties,
+) -> bool {
+    use pumpkin_data::block_state::PistonBehavior;
+
+    // SAFETY: the world and output are borrowed for this call.
+    let (Some(world), Some(out)) = (unsafe { world(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    let Some(id) = world.get_block_state_id_if_loaded(&block_pos(pos)) else {
+        return false;
+    };
+    let state = BlockState::from_id(id);
+    *out = abi::BlockMovementProperties {
+        piston_reaction: match state.piston_behavior {
+            PistonBehavior::Normal => abi::PISTON_REACTION_NORMAL,
+            PistonBehavior::Destroy => abi::PISTON_REACTION_DESTROY,
+            PistonBehavior::Block => abi::PISTON_REACTION_BLOCK,
+            PistonBehavior::Ignore => abi::PISTON_REACTION_IGNORE,
+            PistonBehavior::PushOnly => abi::PISTON_REACTION_PUSH_ONLY,
+        },
+        replaceable: state.replaceable(),
+        has_block_entity: state.has_block_entity(),
+    };
+    true
 }
 
 unsafe extern "C" fn lightning_interact(

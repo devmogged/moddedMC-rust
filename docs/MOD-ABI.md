@@ -202,6 +202,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | | `block_solid(world, position)` | Byte 352. Native block-state solidity, -1 unloaded, 0 false, 1 true. Require `WorldExtension::BlockSolid`. |
 | | `monster_spawn_dark(world, position)` | Byte 360. Native hostile-spawn difficulty and darkness, without requiring a valid floor. Require `WorldExtension::MonsterSpawnDark`. |
 | | `playing_jukebox_nearby(world, center, radius)` | Byte 368. Loaded block-entity index and live playback state, inclusive cube with radius 0..=32. Require `WorldExtension::PlayingJukebox`. |
+| | `block_movement_properties(world, pos, out)` | Byte 384. Loaded block's vanilla piston reaction, replaceability and block-entity flag. Returns false for an unloaded position. Require `WorldExtension::MovementProperties`. |
 | | `collision_shape(world, position, out, capacity)` | Vanilla `BlockState.getCollisionShape(level, pos)` with an empty context, as f64 boxes relative to the block (random offset included); returns the box count, -1 when unloaded. Appended: require `WorldExtension::CollisionShape`. |
 | | `describe_state(state, out)` | The full `namespace:block[key=value,...]` selector `Content::state` reads back, every property included. False for an unknown state. Appended: require `WorldExtension::DescribeState`. |
 | | `fluid_id(world, position, out)` | Vanilla `FluidState.getType()` registry id, the source id for waterlogged and aquatic blocks, `minecraft:empty` for none. False when unloaded. Appended: require `WorldExtension::FluidId`. |

@@ -905,6 +905,23 @@ pub struct BlockWorldV1 {
         unsafe extern "C" fn(world: WorldRef, center: Pos, radius: i32) -> bool,
     /// Open or close a loaded door through its normal block behavior.
     pub set_door_open: unsafe extern "C" fn(world: WorldRef, pos: Pos, open: bool) -> bool,
+    /// Read vanilla movement properties for the loaded block at this position.
+    pub block_movement_properties:
+        unsafe extern "C" fn(world: WorldRef, pos: Pos, out: *mut BlockMovementProperties) -> bool,
+}
+
+pub const PISTON_REACTION_NORMAL: u8 = 0;
+pub const PISTON_REACTION_DESTROY: u8 = 1;
+pub const PISTON_REACTION_BLOCK: u8 = 2;
+pub const PISTON_REACTION_IGNORE: u8 = 3;
+pub const PISTON_REACTION_PUSH_ONLY: u8 = 4;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BlockMovementProperties {
+    pub piston_reaction: u8,
+    pub replaceable: bool,
+    pub has_block_entity: bool,
 }
 
 #[repr(C)]
@@ -967,7 +984,9 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, monster_spawn_dark), 360);
         assert_eq!(offset_of!(BlockWorldV1, playing_jukebox_nearby), 368);
         assert_eq!(offset_of!(BlockWorldV1, set_door_open), 376);
-        assert_eq!(size_of::<BlockWorldV1>(), 384);
+        assert_eq!(offset_of!(BlockWorldV1, block_movement_properties), 384);
+        assert_eq!(size_of::<BlockWorldV1>(), 392);
+        assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);
         assert_eq!(size_of::<DayTime>(), 16);
     }

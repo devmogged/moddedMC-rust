@@ -8,6 +8,7 @@ use std::{
 use fastnbt::{IntArray, Value};
 use moddedmc_api::{
     Pos,
+    abi::{PISTON_REACTION_BLOCK, PISTON_REACTION_NORMAL},
     content::{self, BlockUpdate, Content, UNLOADED_STATE, World},
     effects::SOUND_BLOCKS,
     stacks::ItemDisplay,
@@ -217,18 +218,38 @@ impl BlockMovementChecks {
                 || id.ends_with("_wool")
                 || entry.has_storage()
         });
-        Some(
-            if movable
-                && entry
-                    .properties
-                    .get("waterlogged")
-                    .is_none_or(|value| value == "false")
+        let dry = entry
+            .properties
+            .get("waterlogged")
+            .is_none_or(|value| value == "false");
+        if movable && dry {
+            return Some(BlockMovement::Movable(entry));
+        }
+        if entry.name.starts_with("minecraft:") {
+            let properties = world.block_movement_properties(pos)?;
+            if properties.piston_reaction == PISTON_REACTION_BLOCK
+                || world.destroy_speed(pos)? < 0.0
+                || TAGS.get().is_some_and(|tags| {
+                    ["c:relocation_not_supported", "create:non_movable"]
+                        .iter()
+                        .any(|tag| tags.contains("block", tag, &entry.name))
+                })
             {
-                BlockMovement::Movable(entry)
-            } else {
-                BlockMovement::Unsupported(entry)
-            },
-        )
+                return Some(BlockMovement::Immovable);
+            }
+            if dry
+                && properties.piston_reaction == PISTON_REACTION_NORMAL
+                && !properties.replaceable
+                && !properties.has_block_entity
+                && matches!(
+                    world.collision_shape(pos)?.as_slice(),
+                    [shape] if Collider::from_shape(*shape) == Collider::BLOCK
+                )
+            {
+                return Some(BlockMovement::Movable(entry));
+            }
+        }
+        Some(BlockMovement::Unsupported(entry))
     }
 
     pub fn state(&self, name: &str) -> Option<u32> {
