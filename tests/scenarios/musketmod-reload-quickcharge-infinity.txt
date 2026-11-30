@@ -10,21 +10,19 @@ cmd gamemode survival marksman
 cmd item replace entity marksman hotbar.0 with musketmod:pistol[minecraft:enchantments={"minecraft:quick_charge":3}]
 cmd item replace entity marksman weapon.offhand with musketmod:cartridge 2
 bot hotbar 0
+await 10 \[bot\] did: hotbar 0
 bot use-item main
-wait 1.05
-cmd clear marksman musketmod:cartridge 0
-await 3 Found 1 matching item
-cmd data get entity marksman Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
-await 3 following entity data: \[B; 1B\]
+# GunItem's Quick Charge calculation is in reload::Timing's tick-based tests;
+# the integration fixture waits for the actual completed use, not wall-clock TPS.
+await-cmd 30 Found 1 matching item && clear marksman musketmod:cartridge 0
+await-cmd 15 following entity data: \[B; 1B\] && data get entity marksman Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
 cmd item replace entity marksman hotbar.1 with musketmod:musket[minecraft:enchantments={"minecraft:infinity":1}]
 cmd item replace entity marksman weapon.offhand with minecraft:air
 bot hotbar 1
+await 10 \[bot\] did: hotbar 1
 bot use-item main
-wait 2.2
-cmd data get entity marksman Inventory[{Slot:1b}].components."minecraft:custom_data"."moddedmc:data"
-await 3 following entity data: \[B; 1B\]
-cmd clear marksman musketmod:cartridge 0
-await 3 No items were found
+await-cmd 30 following entity data: \[B; 1B\] && data get entity marksman Inventory[{Slot:1b}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 15 No items were found && clear marksman musketmod:cartridge 0
 reject (?i)panic|panicked|\[bot\] error:
 bot quit
 stop
