@@ -16,6 +16,9 @@ pub const RATTLESNAKE: &str = "alexsmobs:rattlesnake";
 pub const COMBAT: u64 = 3;
 pub const FEATHERS: u64 = 4;
 const FEATHER: &str = "alexsmobs:roadrunner_feather";
+const ROAD_SPEED: f64 = 0.45_f32 as f64;
+const MEEP_SPEED: f64 = 1.;
+const PASSIVE_SAMPLE_TICKS: i64 = 20;
 const BIOMES: &[&str] = &[
     "#minecraft:is_badlands",
     "minecraft:desert",
@@ -110,15 +113,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     // shortcut: the carriers provide basic movement/idle goals; geometry, baby
     // behavior, native food/temptation and the chicken's egg logic need dedicated host support.
     for (kind, carrier, speed, attack, weight, min_count, max_count) in [
-        (
-            ROADRUNNER,
-            "minecraft:chicken",
-            0.45_f32 as f64,
-            1.,
-            9,
-            2,
-            2,
-        ),
+        (ROADRUNNER, "minecraft:chicken", ROAD_SPEED, 1., 9, 2, 2),
         (
             RATTLESNAKE,
             "minecraft:rabbit",
@@ -310,10 +305,13 @@ struct State {
     attack_at: i64,
     next_attack: i64,
     pending_target: Option<i32>,
+    passive_sample_at: i64,
+    juvenile_ticks: u32,
+    meep: bool,
 }
 impl State {
     fn decode(bytes: &[u8]) -> Self {
-        if !matches!(bytes.len(), 20 | 24) {
+        if !matches!(bytes.len(), 20 | 24 | 37) {
             return Self::default();
         }
         Self {
@@ -324,14 +322,24 @@ impl State {
                 .get(20..24)
                 .map(|id| i32::from_le_bytes(id.try_into().unwrap()))
                 .filter(|id| *id >= 0),
+            passive_sample_at: bytes
+                .get(24..32)
+                .map_or(0, |at| i64::from_le_bytes(at.try_into().unwrap())),
+            juvenile_ticks: bytes
+                .get(32..36)
+                .map_or(0, |ticks| u32::from_le_bytes(ticks.try_into().unwrap())),
+            meep: bytes.get(36) == Some(&1),
         }
     }
-    fn encode(self) -> [u8; 24] {
-        let mut bytes = [0; 24];
+    fn encode(self) -> [u8; 37] {
+        let mut bytes = [0; 37];
         bytes[..4].copy_from_slice(&self.feathers.to_le_bytes());
         bytes[4..12].copy_from_slice(&self.attack_at.to_le_bytes());
         bytes[12..20].copy_from_slice(&self.next_attack.to_le_bytes());
-        bytes[20..].copy_from_slice(&self.pending_target.unwrap_or(-1).to_le_bytes());
+        bytes[20..24].copy_from_slice(&self.pending_target.unwrap_or(-1).to_le_bytes());
+        bytes[24..32].copy_from_slice(&self.passive_sample_at.to_le_bytes());
+        bytes[32..36].copy_from_slice(&self.juvenile_ticks.to_le_bytes());
+        bytes[36] = u8::from(self.meep);
         bytes
     }
 }
@@ -355,7 +363,52 @@ fn mob_nbt(mob: Entity<'_>) -> Option<MobNbt> {
 }
 
 fn is_baby(nbt: &MobNbt) -> bool {
-    matches!(nbt.get("Age"), Some(fastnbt::Value::Int(age)) if *age < 0)
+    juvenile_ticks(nbt) > 0
+}
+
+fn juvenile_ticks(nbt: &MobNbt) -> u32 {
+    match nbt.get("Age") {
+        Some(fastnbt::Value::Int(age)) if *age < 0 => age.unsigned_abs(),
+        _ => 0,
+    }
+}
+
+fn append_name(component: &fastnbt::Value, text: &mut String) {
+    use fastnbt::Value;
+    match component {
+        Value::String(value) => text.push_str(value),
+        Value::List(values) => {
+            for value in values {
+                append_name(value, text);
+            }
+        }
+        Value::Compound(value) => {
+            if let Some(literal) = value.get("text") {
+                append_name(literal, text);
+            }
+            if let Some(extra) = value.get("extra") {
+                append_name(extra, text);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn meep_name(nbt: &MobNbt) -> bool {
+    let mut name = String::new();
+    if let Some(component) = nbt.get("CustomName") {
+        append_name(component, &mut name);
+    }
+    let mut chars = name.chars();
+    let mut plain = String::new();
+    while let Some(ch) = chars.next() {
+        if ch == '§' {
+            chars.next();
+        } else {
+            plain.push(ch);
+        }
+    }
+    plain.to_lowercase().contains("meep")
 }
 
 fn baby(mob: Entity<'_>) -> bool {
@@ -384,27 +437,57 @@ fn attack_base(nbt: &MobNbt) -> Option<f32> {
     })
 }
 
-fn feather_tick(world: World<'_>, mob: Entity<'_>, mobs: mobs::Mobs) {
-    let mut state = read_state(mobs, mob);
+fn feather_due(state: &mut State) -> bool {
     if state.feathers == 0 {
         state.feathers = feather_interval();
     }
+    if state.juvenile_ticks > 0 {
+        state.juvenile_ticks -= 1;
+        return false;
+    }
     state.feathers -= 1;
-    if state.feathers == 0 {
-        if baby(mob) {
-            state.feathers = 20;
-        } else {
-            let stack = std::collections::HashMap::from([
-                ("id", fastnbt::Value::String(FEATHER.to_owned())),
-                ("count", fastnbt::Value::Int(1)),
-            ]);
-            if let (Ok(api), Ok(bytes), Some(view)) =
-                (stacks::require(), fastnbt::to_bytes(&stack), mob.view())
-            {
-                api.spawn(world, view.position, [0.; 3], &bytes);
-            }
-            state.feathers = feather_interval();
+    state.feathers == 0
+}
+
+fn feather_tick(world: World<'_>, mob: Entity<'_>, mobs: mobs::Mobs) {
+    let mut state = read_state(mobs, mob);
+    let Some(now) = world.game_time() else {
+        return;
+    };
+    // The host has no cheap juvenile-age or name reader. Sample the existing
+    // saved snapshot once per second; count the natural remaining baby ticks
+    // locally, preserving the feather timer across maturity.
+    // shortcut: external age/name changes are observed within 20 ticks until
+    // direct native age/name reads are available.
+    if state.passive_sample_at <= now || state.passive_sample_at > now + PASSIVE_SAMPLE_TICKS {
+        let Some(nbt) = mob_nbt(mob) else {
+            return;
+        };
+        state.passive_sample_at = now + PASSIVE_SAMPLE_TICKS;
+        state.juvenile_ticks = juvenile_ticks(&nbt);
+        let meep = meep_name(&nbt);
+        if meep != state.meep
+            && let Ok(health) = mobs::require_health()
+            && health.set_attribute(
+                mob,
+                "minecraft:movement_speed",
+                if meep { MEEP_SPEED } else { ROAD_SPEED },
+            )
+        {
+            state.meep = meep;
         }
+    }
+    if feather_due(&mut state) {
+        let stack = std::collections::HashMap::from([
+            ("id", fastnbt::Value::String(FEATHER.to_owned())),
+            ("count", fastnbt::Value::Int(1)),
+        ]);
+        if let (Ok(api), Ok(bytes), Some(view)) =
+            (stacks::require(), fastnbt::to_bytes(&stack), mob.view())
+        {
+            api.spawn(world, view.position, [0.; 3], &bytes);
+        }
+        state.feathers = feather_interval();
     }
     mobs.set_state(mob, &state.encode());
 }
@@ -661,6 +744,9 @@ mod tests {
             attack_at: 123,
             next_attack: 140,
             pending_target: Some(91),
+            passive_sample_at: 200,
+            juvenile_ticks: 25,
+            meep: true,
         };
         assert_eq!(State::decode(&state.encode()).encode(), state.encode());
         let legacy = State::decode(&state.encode()[..20]);
@@ -668,6 +754,10 @@ mod tests {
         assert_eq!(legacy.attack_at, 123);
         assert_eq!(legacy.next_attack, 140);
         assert_eq!(legacy.pending_target, None);
+        let prior = State::decode(&state.encode()[..24]);
+        assert_eq!(prior.pending_target, Some(91));
+        assert_eq!(prior.juvenile_ticks, 0);
+        assert!(!prior.meep);
         assert_eq!(State::decode(&[1, 2]).encode(), State::default().encode());
         for _ in 0..1000 {
             assert!((24000..48000).contains(&feather_interval()));
@@ -676,5 +766,37 @@ mod tests {
         assert!(roadrunner_immune("minecraft:falling_anvil"));
         assert!(roadrunner_immune("minecraft:fall"));
         assert!(!roadrunner_immune("minecraft:mob_attack"));
+    }
+
+    #[test]
+    fn juvenile_feather_timer_pauses_and_resumes() {
+        let mut state = State {
+            feathers: 2,
+            juvenile_ticks: 3,
+            ..State::default()
+        };
+        for _ in 0..3 {
+            assert!(!feather_due(&mut state));
+            assert_eq!(state.feathers, 2);
+        }
+        assert!(!feather_due(&mut state));
+        assert_eq!(state.feathers, 1);
+        assert!(feather_due(&mut state));
+    }
+
+    #[test]
+    fn meep_name_matches_literal_and_styled_components() {
+        use fastnbt::Value;
+        let named = |name| MobNbt::from([("CustomName".into(), name)]);
+        assert!(meep_name(&named(Value::String("§aMEEP".into()))));
+        assert!(meep_name(&named(Value::Compound(MobNbt::from([
+            ("text".into(), Value::String("Me".into())),
+            (
+                "extra".into(),
+                Value::List(vec![Value::String("ep!".into())])
+            ),
+        ])))));
+        assert!(!meep_name(&named(Value::String("Roadrunner".into()))));
+        assert!(!meep_name(&MobNbt::new()));
     }
 }

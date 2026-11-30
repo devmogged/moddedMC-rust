@@ -1,0 +1,43 @@
+# Released feather timer pauses in juveniles; a Meep name temporarily increases speed.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+await 15 Set tester's game mode to Creative Mode
+cmd gamerule minecraft:spawn_mobs false
+await 15 Game rule spawn_mobs is now set to false
+cmd tp tester 1025.5 105 1025.5
+await 15 \[bot\] teleported to .*1025\.5.*105\.0.*1025\.5
+cmd forceload add 1025 1025
+await 15 Marked chunk
+wait 3
+cmd fill 1017 104 1017 1033 104 1033 minecraft:sandstone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1017 105 1017 1033 110 1033 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd alexsmobs roadrunner 1030 105 1030
+await 15 Roadrunner spawned:
+cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}},limit=1] add feather_probe
+await 15 Added tag 'feather_probe'
+cmd data merge entity @e[tag=feather_probe,limit=1] {NoAI:1b,Age:-24000}
+await 15 Modified entity data of Chicken
+# Seed the legacy 20-byte state with two adult ticks remaining; no need to wait 20 minutes.
+cmd data modify entity @e[tag=feather_probe,limit=1] data.moddedmc.state set value [B;2b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b,0b]
+await 15 Modified entity data of Chicken
+cmd data merge entity @e[tag=feather_probe,limit=1] {NoAI:0b}
+await 15 Modified entity data of Chicken
+wait 2
+cmd data get entity @e[tag=feather_probe,limit=1] data.moddedmc.state[0]
+await 15 following entity data: 2b$
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexsmobs:roadrunner_feather"}}]
+cmd data merge entity @e[tag=feather_probe,limit=1] {Age:0,CustomName:"Meep"}
+await 15 Modified entity data of (?:Chicken|Meep)
+await-cmd 5 Speed for entity .* is 1(?:\.0+)?$ && attribute @e[tag=feather_probe,limit=1] minecraft:movement_speed base get
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexsmobs:roadrunner_feather",count:1}}]
+cmd data merge entity @e[tag=feather_probe,limit=1] {CustomName:"Roadrunner"}
+await 15 Modified entity data of (?:Chicken|Meep|Roadrunner)
+await-cmd 5 Speed for entity .* is 0\.(?:45(?:0+)?|44999998807907104)$ && attribute @e[tag=feather_probe,limit=1] minecraft:movement_speed base get
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
