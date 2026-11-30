@@ -11,7 +11,14 @@ use crate::{
 };
 use fastnbt::{ByteArray, Value};
 use moddedmc_api::{Pos, content::World, crafting::RecipeMatch};
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    sync::{
+        LazyLock,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 type Compound = HashMap<String, Value>;
 const KEY: &str = "refinedstorage_autocrafting";
@@ -542,6 +549,21 @@ impl Autocrafter {
     }
 }
 
+pub fn now_millis() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|elapsed| u64::try_from(elapsed.as_millis()).ok())
+        .unwrap_or(0)
+}
+
+/// A fresh `TaskId`, unique across the server's tasks and saved as a Long.
+pub fn new_task_id() -> u64 {
+    static NEXT: LazyLock<AtomicU64> =
+        LazyLock::new(|| AtomicU64::new(now_millis().wrapping_mul(1_000_003)));
+    NEXT.fetch_add(1, Ordering::Relaxed) & i64::MAX.unsigned_abs()
+}
+
 fn long(value: u64) -> Option<Value> {
     i64::try_from(value).ok().map(Value::Long)
 }
@@ -699,6 +721,7 @@ fn encode_task(task: &Task<Item>) -> Option<Value> {
                         "sinkIndex".into(),
                         Value::Int(i32::try_from(state.sink_index).ok()?),
                     ),
+                    ("simulated".into(), encode_list(&state.simulated_inputs)?),
                 ]),
             };
             Some(Value::Compound(Compound::from([
@@ -717,6 +740,9 @@ fn encode_task(task: &Task<Item>) -> Option<Value> {
         ("internal".into(), encode_list(&task.internal)?),
         ("state".into(), Value::Byte(task_state_id(task.state))),
         ("cancelled".into(), Value::Byte(i8::from(task.cancelled))),
+        ("id".into(), long(task.id)?),
+        ("started".into(), long(task.started)?),
+        ("completedWeight".into(), long(task.completed_weight)?),
     ])))
 }
 
@@ -739,6 +765,7 @@ fn decode_task(value: &Value) -> Option<Task<Item>> {
                 ingredients.insert(index, decode_list(used, "resources")?);
             }
             let progress = compound(entry.get("progress")?)?;
+            let saved_simulated = progress.contains_key("simulated");
             let progress = if layout.external {
                 let Value::Byte(last) = progress.get("lastSinkResult")? else {
                     return None;
@@ -765,6 +792,11 @@ fn decode_task(value: &Value) -> Option<Task<Item>> {
                         })
                         .collect::<Option<Vec<_>>>()?,
                     sink_index: usize::try_from(*sink_index).ok()?,
+                    simulated_inputs: if progress.contains_key("simulated") {
+                        decode_list(progress, "simulated")?
+                    } else {
+                        List::default()
+                    },
                 })
             } else {
                 Progress::Internal {
@@ -772,12 +804,20 @@ fn decode_task(value: &Value) -> Option<Task<Item>> {
                     remaining: get_long(progress, "remaining")?,
                 }
             };
-            Some(TaskPattern {
+            let mut pattern = TaskPattern {
                 layout,
                 root: get_flag(entry, "root")?,
                 ingredients,
                 progress,
-            })
+            };
+            // Saved before the monitor: the next iteration's inputs stand in.
+            if !saved_simulated {
+                let simulated = pattern.iteration_inputs(false).unwrap_or_default();
+                if let Progress::External(state) = &mut pattern.progress {
+                    state.simulated_inputs = simulated;
+                }
+            }
+            Some(pattern)
         })
         .collect::<Option<Vec<_>>>()?;
     let Value::Byte(state) = fields.get("state")? else {
@@ -791,6 +831,9 @@ fn decode_task(value: &Value) -> Option<Task<Item>> {
         internal: decode_list(fields, "internal")?,
         state: task_state(*state)?,
         cancelled: get_flag(fields, "cancelled")?,
+        id: get_long(fields, "id").unwrap_or_else(new_task_id),
+        started: get_long(fields, "started").unwrap_or_else(now_millis),
+        completed_weight: get_long(fields, "completedWeight").unwrap_or(0),
     })
 }
 
@@ -975,11 +1018,18 @@ mod tests {
         }
         task.step(&mut Shelf(&mut stored), &mut None_, &mut |_| 1);
         task.step(&mut Shelf(&mut stored), &mut None_, &mut |_| 1);
+        task.id = 7;
+        task.started = 9;
         let mut spent = Autocrafter::default();
         assert!(spent.add_task(task));
         let mut saved = Compound::new();
         spent.encode(&mut saved).unwrap();
         let mut resumed = Autocrafter::decode(&saved).unwrap();
+        let (a, b) = (&resumed.tasks[0], &spent.tasks[0]);
+        assert_eq!(
+            (a.id, a.started, a.completed_weight),
+            (b.id, b.started, b.completed_weight)
+        );
         resumed.tasks[0].step(&mut Shelf(&mut stored), &mut None_, &mut |_| 1);
         assert_eq!(resumed.tasks[0].state, TaskState::Completed);
         assert_eq!(stored.get(&block), 2);

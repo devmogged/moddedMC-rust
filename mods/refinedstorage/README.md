@@ -21,7 +21,7 @@ removed.
 
 The registered blocks include `controller`, `cable`, `disk_drive`,
 `grid`, `crafting_grid`, `pattern_grid`, `autocrafter`, `external_storage`,
-`importer`, `exporter`, `wireless_transmitter`, and four
+`importer`, `exporter`, `wireless_transmitter`, `autocrafting_monitor`, and four
 `1k`/`4k`/`16k`/`64k` Storage Blocks. Network
 discovery uses the live loaded-world graph, caps nodes at 4096, rejects multiple
 controllers, and never silently connects across unloaded chunks. All connected
@@ -89,7 +89,13 @@ shortcut, clicking a pattern in the
 Autocrafter requests one craft of its result. Either way the
 calculator plans the whole tree up front, crafting missing ingredients from
 the network's other patterns, and refuses the request when resources are
-missing. The task belongs to the Autocrafter providing the root pattern and
+missing. The Autocrafting Monitor lists the network's tasks in provider order,
+each with its percentage (`TaskImpl.getStatus`'s weighting), state and running
+time as lore. The current task, the first unless another is clicked, glints,
+and its items show the source's extracting, stored, processing, scheduled and
+crafting amounts, glinting with the reason when no machine is found, the
+machine rejects the inputs or the Autocrafter is locked. Cancel and Cancel all
+return a task's internal storage to the network. The task belongs to the Autocrafter providing the root pattern and
 is saved with it. Each tick it extracts its initial resources, runs one
 iteration per pattern from its internal storage, and returns outputs,
 remainders and leftovers to the network's Drives and Storage Blocks. The red
@@ -165,8 +171,10 @@ transmitter connection and player range at click time, including after restart.
 The host has no multi-stack container transaction, so an iteration is simulated one stack at a
 time. Autocrafters do not chain through each other as the source's do. Fluid ingredients and outputs are unsupported
 and rejected fail-closed. The view type is kept in memory, not saved across a
-restart like the source's client config. The preview is a flat list, not the source's tree view. There is no
-Autocrafting Monitor or speed upgrades yet.
+restart like the source's client config. The preview is a flat list, not the source's tree view. The
+monitor shows up to 36 items of the current task and does not update while open;
+clicking a task refreshes it. Processing items do not name the machine, and
+there is no Wireless Autocrafting Monitor or speed upgrades yet.
 The Crafting Grid matrix holds ghost copies, whereas the source Crafting Grid
 holds real items that it refills from the network. Pattern Grid modes other
 than crafting and processing (stonecutter, smithing table) and the crafting
@@ -229,11 +237,11 @@ tests cover recursive plans, cycle detection, external iterations sent to a
 sink and intercepted child outputs. Processing-pattern
 tests cover the v3.2.1 and v1.12.4 encodings, unsupported fields and editor
 persistence of alternatives.
-All nineteen `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
+All twenty `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
 `pack` profile server (2026-11-30): disk grid, crafting grid restart and
 datapack reload, atomic external transfer, drive break, wireless grid,
 storage block, external priority, autocrafter restart, recursive
-autocrafting, processing autocrafting, processing alternatives, lock mode, request screen, disk upgrade,
+autocrafting, processing autocrafting, processing alternatives, lock mode, request screen, autocrafting monitor, disk upgrade,
 pattern conflict,
 Polymorph selection, shaped pattern gaps and multiplayer stale grid. They
 use fixed waits, so run them on the `pack` build, not a debug server:

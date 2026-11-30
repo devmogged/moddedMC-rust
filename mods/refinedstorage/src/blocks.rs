@@ -106,6 +106,12 @@ pub const BLOCKS: &[Definition] = &[
         role: Role::Wireless,
         model: "minecraft:block/amethyst_block",
     },
+    Definition {
+        id: "refinedstorage:autocrafting_monitor",
+        label: "Autocrafting Monitor",
+        role: Role::Monitor,
+        model: "minecraft:block/observer",
+    },
 ];
 const FACING: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 

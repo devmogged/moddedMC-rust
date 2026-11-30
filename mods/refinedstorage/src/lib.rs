@@ -5,6 +5,7 @@ mod autocrafting;
 mod blocks;
 mod craft;
 mod disk;
+mod monitor;
 mod network;
 mod processing;
 mod request;
@@ -142,6 +143,8 @@ struct Session {
     snapshot: Vec<u8>,
     /// The autocrafting request screen's resource and amount, over this site.
     request: Option<(Stack, u64)>,
+    /// The Autocrafting Monitor's tasks, in the order it listed them.
+    tasks: Vec<monitor::Listed>,
 }
 
 struct RefinedStorage;
@@ -619,6 +622,7 @@ fn show_view(
     let mut slots = vec![None; MENU_SLOTS];
     let mut controls = Vec::<Control>::new();
     let mut requests = Vec::<Request>::new();
+    let mut tasks = Vec::new();
     let mut page = page;
     let title = match role {
         _ if request.is_some() => {
@@ -1072,6 +1076,19 @@ fn show_view(
                 )
             }
         }
+        Role::Monitor => {
+            let (title, listed) = monitor::build(
+                api,
+                world,
+                site,
+                player.name(),
+                &mut page,
+                &mut slots,
+                &mut controls,
+            );
+            tasks = listed;
+            title
+        }
         _ => return false,
     };
     let id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
@@ -1088,6 +1105,7 @@ fn show_view(
         requests,
         snapshot: snapshot.nbt,
         request,
+        tasks,
     };
     let Ok(mut sessions) = SESSIONS.lock() else {
         return false;
@@ -1543,6 +1561,10 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             ctx.action_bar(&format!("Wireless Transmitter range: {range} blocks"));
             BlockUseResult::Success
         }
+        Role::Monitor => {
+            let _ = show(&player, ctx.world, ctx.position, 0, false);
+            BlockUseResult::Success
+        }
         Role::Cable => BlockUseResult::Pass,
     }
 }
@@ -1793,6 +1815,38 @@ fn action(ctx: Action<'_>) {
         return;
     }
     match session.role {
+        Role::Monitor => {
+            let page = match ctx.tag {
+                monitor::PREVIOUS => session.page.saturating_sub(1),
+                monitor::NEXT => session.page + 1,
+                monitor::CANCEL => {
+                    let current = monitor::current(ctx.player.name(), &session.tasks);
+                    monitor::cancel(ctx.world, current.as_slice());
+                    session.page
+                }
+                monitor::CANCEL_ALL => {
+                    let all = monitor::listed(api, ctx.world, session.site);
+                    monitor::cancel(ctx.world, &all);
+                    session.page
+                }
+                tag => {
+                    let Some(index) = tag
+                        .checked_sub(monitor::TASK)
+                        .and_then(|slot| usize::try_from(slot).ok())
+                        .filter(|slot| *slot < monitor::TASKS_PER_PAGE)
+                        .map(|slot| session.page * monitor::TASKS_PER_PAGE + slot)
+                    else {
+                        return;
+                    };
+                    let Some((_, id)) = session.tasks.get(index) else {
+                        return;
+                    };
+                    monitor::select(ctx.player.name(), *id);
+                    session.page
+                }
+            };
+            let _ = show(&ctx.player, ctx.world, session.site, page, session.remote);
+        }
         Role::Drive => {
             let Some(index) = ctx
                 .tag

@@ -21,6 +21,7 @@ pub enum Role {
     Importer,
     Exporter,
     Wireless,
+    Monitor,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
