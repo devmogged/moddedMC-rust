@@ -1,0 +1,101 @@
+# Released reactor wrench rotation, preserved NBT and safe pickup of unconditional reactor blocks.
+mods target\mods\create.mmc target\mods\create-new-age.mmc
+start
+botstart tester
+wait 3
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 2542.5 104 2542.5
+wait 3
+cmd fill 2538 100 2538 2546 108 2546 minecraft:air
+cmd fill 2538 99 2538 2546 99 2546 minecraft:stone
+cmd tp tester 2542.5 100 2542.5
+cmd setblock 2541 100 2540 create_new_age:reactor_rod[axis=x,lit=false]
+cmd setblock 2544 100 2540 create_new_age:reactor_heat_vent[facing=east]
+cmd setblock 2544 100 2544 create_new_age:reactor_fuel_acceptor[facing=north]
+cmd data merge block 2541 100 2540 {heat:30.0f}
+cmd data merge block 2544 100 2540 {heat:40.0f}
+cmd setblock 2544 101 2544 minecraft:hopper[facing=down]
+cmd item replace block 2544 101 2544 container.0 with create_new_age:nuclear_fuel 2
+await-cmd 8 has the following block data: 2$ && data get block 2544 100 2544 contents[0].count
+cmd setblock 2544 101 2544 minecraft:air
+cmd item replace entity tester hotbar.0 with create:wrench
+wait 0.5
+bot hotbar 0
+bot use 2541 100 2540 up
+wait 1
+cmd new_age_state 2541 100 2540
+wait 0.5
+expect new_age_state 2541 100 2540 create_new_age:reactor_rod\[(?=.*axis=z)(?=.*lit=false).*\]
+bot use 2544 100 2540 up
+wait 1
+cmd new_age_state 2544 100 2540
+wait 0.5
+expect new_age_state 2544 100 2540 create_new_age:reactor_heat_vent\[facing=south\]
+bot use 2544 100 2544 east
+wait 1
+cmd new_age_state 2544 100 2544
+wait 0.5
+expect new_age_state 2544 100 2544 create_new_age:reactor_fuel_acceptor\[facing=down\]
+cmd data get block 2544 100 2544 contents[0].count
+wait 0.5
+expect block data: 2$
+cmd data get block 2541 100 2540 heat
+wait 0.5
+expect block data: 30(?:\.0)?f$
+cmd data get block 2544 100 2540 heat
+wait 0.5
+expect block data: 40(?:\.0)?f$
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd new_age_state 2541 100 2540
+wait 0.5
+expect new_age_state 2541 100 2540 create_new_age:reactor_rod\[(?=.*axis=z)(?=.*lit=false).*\]
+cmd new_age_state 2544 100 2540
+wait 0.5
+expect new_age_state 2544 100 2540 create_new_age:reactor_heat_vent\[facing=south\]
+cmd new_age_state 2544 100 2544
+wait 0.5
+expect new_age_state 2544 100 2544 create_new_age:reactor_fuel_acceptor\[facing=down\]
+cmd data get block 2544 100 2544 contents[0].count
+wait 0.5
+expect block data: 2$
+# Active rods must not be picked up with a sneaking wrench.
+cmd data merge block 2541 100 2540 {fuel:1000}
+await-cmd 5 Test passed && execute if block 2541 100 2540 create_new_age:reactor_rod[axis=z,lit=true]
+cmd setblock 2540 100 2544 create_new_age:reactor_casing
+cmd setblock 2541 100 2544 create_new_age:reactor_glass
+cmd gamemode survival tester
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create:wrench
+wait 0.5
+bot input sneak
+wait 0.5
+bot use 2541 100 2540 south
+wait 0.5
+bot use 2544 100 2540 south
+wait 0.5
+bot use 2540 100 2544 north
+wait 0.5
+bot use 2541 100 2544 north
+wait 0.5
+bot input none
+cmd execute if block 2541 100 2540 create_new_age:reactor_rod[lit=true] if block 2544 100 2540 minecraft:air if block 2540 100 2544 minecraft:air if block 2541 100 2544 minecraft:air
+wait 0.5
+expect Test passed
+cmd clear tester create_new_age:reactor_heat_vent 0
+wait 0.5
+expect Found 1 matching item
+cmd clear tester create_new_age:reactor_casing 0
+wait 0.5
+expect Found 1 matching item
+cmd clear tester create_new_age:reactor_glass 0
+wait 0.5
+expect Found 1 matching item
+reject (?i)panicked|trapped|failed to register
+bot quit
+stop

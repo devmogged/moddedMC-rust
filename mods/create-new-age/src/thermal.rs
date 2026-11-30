@@ -164,20 +164,47 @@ pub fn is_block(content: Content, state: u32) -> bool {
 pub fn is_wrenchable(content: Content, state: u32) -> bool {
     matches!(
         kind(content, state),
-        Some(Kind::Pipe(_) | Kind::Heater(_) | Kind::Stirling(_) | Kind::Pump(_) | Kind::Solar(_))
-    )
+        Some(
+            Kind::Pipe(_)
+                | Kind::Heater(_)
+                | Kind::Stirling(_)
+                | Kind::Pump(_)
+                | Kind::Solar(_)
+                | Kind::Rod(_, _)
+                | Kind::Vent(_)
+                | Kind::Fuel(_)
+        )
+    ) || [
+        "create_new_age:reactor_casing",
+        "create_new_age:reactor_glass",
+    ]
+    .into_iter()
+    .any(|id| content.state(id) == Some(state))
 }
 
 /// Normal wrench use. The released Stirling override toggles X/Z regardless
 /// of the clicked side; the pump uses IWrenchable's default directional turn.
 /// Preserve the heat entity's NBT across the state change.
 pub fn wrench(content: Content, world: World<'_>, pos: Pos, face: u8) -> Option<bool> {
+    let mut states = [content::UNLOADED_STATE];
+    world.read(&[pos], &mut states);
+    if [
+        "create_new_age:reactor_casing",
+        "create_new_age:reactor_glass",
+    ]
+    .into_iter()
+    .any(|id| content.state(id) == Some(states[0]))
+    {
+        return Some(false);
+    }
     let me = Saved::get(content, world, pos)?;
     let next = match me.kind {
         Kind::Pump(pump) => Kind::Pump(pump.wrenched(face)?),
         Kind::Stirling(axis) => Kind::Stirling(if axis == 0 { 2 } else { 0 }),
+        Kind::Rod(axis, lit) => Kind::Rod(thermal_model::wrench_axis(axis, face)?, lit),
+        Kind::Vent(facing) => Kind::Vent(thermal_model::wrench_facing(facing, face)?),
+        Kind::Fuel(facing) => Kind::Fuel(thermal_model::wrench_facing(facing, face)?),
         Kind::Pipe(_) | Kind::Heater(_) | Kind::Solar(_) => return Some(false),
-        _ => return None,
     };
     let state = content.state(&next.selector())?;
     if world.can_survive(pos, state) != Some(true) {
