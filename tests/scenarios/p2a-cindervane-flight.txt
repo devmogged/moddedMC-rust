@@ -58,7 +58,8 @@ await 5 \[bot\] expect entity ok item_display.*\(5 visible\)
 cmd damage @e[tag=cindervane_flight,limit=1] 1000 minecraft:generic
 await 10 Applied 1000 damage
 # The 0.9.88 death clip lasts 50 ticks; wait for the actual server cleanup.
-await-cmd 15 ^Test passed && execute unless entity @e[type=minecraft:item_display]
+# Scope cleanup to the observed arena: other loaded dragons may have displays.
+await-cmd 15 ^Test passed && execute unless entity @e[tag=cindervane_flight] unless entity @e[type=minecraft:item_display,x=1025.5,y=120,z=1025.5,distance=..32]
 wait 1
 bot expect entity item_display near 1025.5 120 1025.5 within 32 count 0
 await 5 \[bot\] expect entity ok item_display.*\(0 visible\)
