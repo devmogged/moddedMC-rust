@@ -26,6 +26,8 @@ const VERSION: i32 = 2;
 const MAX_PATTERNS: usize = 9;
 const MAX_TASKS: usize = 32;
 const MAX_ENTRIES: usize = 1024;
+/// `UpgradeDestinations.AUTOCRAFTER` takes four speed upgrades.
+pub const MAX_SPEED_UPGRADES: u8 = 4;
 const PROCESSING: &str = "processing";
 
 #[derive(Clone, Debug)]
@@ -326,9 +328,24 @@ pub struct Autocrafter {
     pub lock_mode: LockMode,
     pub locked: bool,
     pub was_powered: bool,
+    pub speed_upgrades: u8,
 }
 
 impl Autocrafter {
+    /// `getTickRate`: ticks between steps of this Autocrafter's patterns.
+    pub fn tick_rate(&self) -> u64 {
+        match self.speed_upgrades {
+            0 => 10,
+            1 => 8,
+            2 => 6,
+            3 => 4,
+            _ => 2,
+        }
+    }
+    /// `getSteps`: how many times a pattern steps when it may.
+    pub fn steps(&self) -> u32 {
+        u32::from(self.speed_upgrades.min(MAX_SPEED_UPGRADES)) + 1
+    }
     pub fn enabled(&self, powered: bool) -> bool {
         !self.needs_signal || powered
     }
@@ -394,6 +411,7 @@ impl Autocrafter {
     pub fn same_settings(&self, other: &Self) -> bool {
         self.needs_signal == other.needs_signal
             && self.lock_mode == other.lock_mode
+            && self.speed_upgrades == other.speed_upgrades
             && self.patterns.len() == other.patterns.len()
             && self
                 .patterns
@@ -503,6 +521,13 @@ impl Autocrafter {
             Some(Value::Int(id)) => LockMode::from_id(*id),
             _ => return None,
         };
+        let speed_upgrades = match saved.get("speedUpgrades") {
+            None => 0,
+            Some(Value::Byte(count)) => u8::try_from(*count)
+                .ok()
+                .filter(|count| *count <= MAX_SPEED_UPGRADES)?,
+            _ => return None,
+        };
         let mut state = Self {
             patterns: Vec::new(),
             tasks,
@@ -510,6 +535,7 @@ impl Autocrafter {
             lock_mode,
             locked: flag("locked")?,
             was_powered: flag("wp")?,
+            speed_upgrades,
         };
         if patterns.len() > MAX_PATTERNS || !patterns.into_iter().all(|p| state.install(p)) {
             return None;
@@ -543,6 +569,10 @@ impl Autocrafter {
                 ("lm".into(), Value::Int(self.lock_mode.id() as i32)),
                 ("locked".into(), Value::Byte(i8::from(self.locked))),
                 ("wp".into(), Value::Byte(i8::from(self.was_powered))),
+                (
+                    "speedUpgrades".into(),
+                    Value::Byte(i8::try_from(self.speed_upgrades).ok()?),
+                ),
             ])),
         );
         Some(())
@@ -1094,6 +1124,26 @@ mod tests {
             saved.remove("needsSignal");
         }
         assert!(Autocrafter::decode(&old).unwrap().enabled(false));
+    }
+
+    #[test]
+    fn speed_upgrades_are_saved_and_bounded() {
+        let state = Autocrafter {
+            speed_upgrades: 3,
+            ..Autocrafter::default()
+        };
+        let mut root = Compound::new();
+        state.encode(&mut root).unwrap();
+        assert_eq!(Autocrafter::decode(&root).unwrap().speed_upgrades, 3);
+        let Some(Value::Compound(saved)) = root.get_mut(KEY) else {
+            unreachable!("encode writes the compound");
+        };
+        saved.insert("speedUpgrades".into(), Value::Byte(5));
+        assert!(Autocrafter::decode(&root).is_none());
+        if let Some(Value::Compound(saved)) = root.get_mut(KEY) {
+            saved.remove("speedUpgrades");
+        }
+        assert_eq!(Autocrafter::decode(&root).unwrap().speed_upgrades, 0);
     }
 
     #[test]
