@@ -107,6 +107,37 @@ bot expect slot 36 minecraft:iron_nugget 1
 await 15 \[bot\] expect inventory ok slot 36 iron_nugget 1
 cmd clear captain smallships:grape_shot 0
 await 15 Found 1 matching item
+# A restart must preserve the installed cannon and the remaining custom round.
+bot quit
+stop
+start
+botstart captain
+await 15 \[bot\] joined as captain
+cmd forceload add 1024 1024
+wait 2
+cmd tp captain 1025.5 301 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*301\.0.*1020\.5
+wait 2
+bot expect entity minecraft:interaction near 1025.5 299.99 1024.3 within 1 count 1
+await 15 \[bot\] expect entity ok
+bot hotbar 0
+bot expect slot 36 minecraft:iron_nugget 1
+await 15 \[bot\] expect inventory ok slot 36 iron_nugget 1
+cmd clear captain smallships:grape_shot 0
+await 15 Found 1 matching item
+cmd tp captain 1025.5 300.1 1023.5
+await 15 \[bot\] teleported to .*1025\.5.*300\.1.*1023\.5
+bot use-entity interaction 1025.5 299.99 1024.3 main
+wait 1
+bot expect riding minecraft:interaction
+await 15 \[bot\] expect riding ok minecraft:interaction
+wait 6
+bot look 0 0
+bot use-item main
+await-cmd 15 No items were found on player captain && clear captain smallships:grape_shot 0
+wait 1
+bot expect slot 36 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 36 air 0
 bot quit
 reject (?i)\[bot\] error:
 stop
