@@ -1,0 +1,105 @@
+# Released kinetic wrench rules and survival pickup for the generation and motor families.
+mods target\mods\create.mmc target\mods\create-new-age.mmc
+start
+botstart tester
+wait 3
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 2582.5 104 2582.5
+wait 3
+cmd fill 2578 100 2578 2586 108 2586 minecraft:air
+cmd fill 2578 99 2578 2586 99 2586 minecraft:stone
+cmd tp tester 2582.5 100 2582.5
+cmd setblock 2581 100 2580 create_new_age:generator_coil[axis=x]
+cmd setblock 2583 100 2580 create_new_age:carbon_brushes[facing=east]
+cmd setblock 2584 100 2584 create_new_age:basic_energiser[facing=north]
+cmd setblock 2580 100 2584 create_new_age:basic_motor_extension[facing=west]
+cmd setblock 2582 100 2585 create_new_age:basic_motor[facing=north]
+cmd data merge block 2584 100 2584 {Energy:1234L}
+cmd item replace entity tester hotbar.0 with create:wrench
+wait 1
+bot hotbar 0
+bot use 2581 100 2580 up
+wait 1
+cmd new_age_state 2581 100 2580
+wait 0.5
+expect new_age_state 2581 100 2580 create_new_age:generator_coil\[axis=z\]
+bot use 2583 100 2580 up
+wait 1
+cmd new_age_state 2583 100 2580
+wait 0.5
+expect new_age_state 2583 100 2580 create_new_age:carbon_brushes\[facing=south\]
+bot use 2584 100 2584 west
+wait 1
+cmd new_age_state 2584 100 2584
+wait 0.5
+expect new_age_state 2584 100 2584 create_new_age:basic_energiser\[facing=north\]
+bot use 2584 100 2584 up
+wait 1
+cmd new_age_state 2584 100 2584
+wait 0.5
+expect new_age_state 2584 100 2584 create_new_age:basic_energiser\[facing=east\]
+bot use 2580 100 2584 up
+wait 1
+cmd new_age_state 2580 100 2584
+wait 0.5
+expect new_age_state 2580 100 2584 create_new_age:basic_motor_extension\[facing=west\]
+cmd data get block 2584 100 2584 Energy
+wait 0.5
+expect block data: 1234L$
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd new_age_state 2581 100 2580
+wait 0.5
+expect new_age_state 2581 100 2580 create_new_age:generator_coil\[axis=z\]
+cmd new_age_state 2583 100 2580
+wait 0.5
+expect new_age_state 2583 100 2580 create_new_age:carbon_brushes\[facing=south\]
+cmd new_age_state 2584 100 2584
+wait 0.5
+expect new_age_state 2584 100 2584 create_new_age:basic_energiser\[facing=east\]
+cmd data get block 2584 100 2584 Energy
+wait 0.5
+expect block data: 1234L$
+cmd gamemode survival tester
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create:wrench
+wait 0.5
+bot input sneak
+wait 0.5
+bot use 2581 100 2580 south
+wait 0.5
+bot use 2583 100 2580 south
+wait 0.5
+bot use 2584 100 2584 north
+wait 0.5
+bot use 2580 100 2584 north
+wait 0.5
+bot use 2582 100 2585 north
+wait 0.5
+bot input none
+cmd execute if block 2581 100 2580 minecraft:air if block 2583 100 2580 minecraft:air if block 2584 100 2584 minecraft:air if block 2580 100 2584 minecraft:air if block 2582 100 2585 minecraft:air
+wait 0.5
+expect Test passed
+cmd clear tester create_new_age:generator_coil 0
+wait 0.5
+expect Found 1 matching item
+cmd clear tester create_new_age:carbon_brushes 0
+wait 0.5
+expect Found 1 matching item
+cmd clear tester create_new_age:basic_energiser 0
+wait 0.5
+expect Found 1 matching item
+cmd clear tester create_new_age:basic_motor_extension 0
+wait 0.5
+expect Found 1 matching item
+cmd clear tester create_new_age:basic_motor 0
+wait 0.5
+expect Found 1 matching item
+reject (?i)panicked|trapped|failed to register
+bot quit
+stop

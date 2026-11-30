@@ -61,6 +61,26 @@ fn kind(content: Content, state: u32) -> Option<Kind> {
 pub fn is_block(content: Content, state: u32) -> bool {
     kind(content, state).is_some()
 }
+
+/// HorizontalKineticBlock rotates only about the vertical axis.
+pub fn wrench(content: Content, world: World<'_>, pos: Pos, face: u8) -> Option<bool> {
+    let snapshot = world.entity_snapshot(pos)?;
+    let mut k = kind(content, snapshot.state)?;
+    if face >= 6 {
+        return None;
+    }
+    if face >= 2 {
+        return Some(false);
+    }
+    k.face = crate::thermal_model::wrench_facing(k.face, face)?;
+    let state = content.state(&k.selector())?;
+    if world.can_survive(pos, state) != Some(true) {
+        return None;
+    }
+    world
+        .compare_replace_entity(pos, &snapshot, state, Some(&snapshot.nbt))
+        .then_some(true)
+}
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = KINETICS.set(create_kinetics::require()?);
     Ok(())

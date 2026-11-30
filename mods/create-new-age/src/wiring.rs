@@ -867,9 +867,12 @@ fn wrench(context: &mut UseBlock<'_>) -> BlockUseResult {
     };
     let post = crate::lamp_post::is_post(content, context.state);
     let motor = crate::motors::is_motor(content, context.state);
+    let motor_block = crate::motors::is_block(content, context.state);
     let thermal = crate::thermal::is_wrenchable(content, context.state);
+    let generator = crate::machines::is_machine(content, context.state);
+    let energiser = crate::energising::is_block(content, context.state);
     let state = selector(context.state);
-    if !post && !motor && !thermal && state.is_none() {
+    if !post && !motor_block && !thermal && !generator && !energiser && state.is_none() {
         return BlockUseResult::Pass;
     }
     let Some(stack) = context.stack.read() else {
@@ -909,13 +912,28 @@ fn wrench(context: &mut UseBlock<'_>) -> BlockUseResult {
             BlockUseResult::Fail
         };
     }
-    if thermal {
+    // The released extension override fails normal wrench use: its entity is
+    // not a MotorBlockEntity. Sneak pickup uses the shared tag.
+    if motor_block {
+        return if context.sneaking {
+            BlockUseResult::Pass
+        } else {
+            BlockUseResult::Fail
+        };
+    }
+    if thermal || generator || energiser {
         // Sneak pickup is handled by Create's shared wrench_pickup tag.
         if context.sneaking || !context.player.is_some_and(|player| player.may_build()) {
             return BlockUseResult::Pass;
         }
-        return match crate::thermal::wrench(content, context.world, context.position, context.face)
-        {
+        let result = if generator {
+            crate::machines::wrench(content, context.world, context.position, context.face)
+        } else if energiser {
+            crate::energising::wrench(content, context.world, context.position, context.face)
+        } else {
+            crate::thermal::wrench(content, context.world, context.position, context.face)
+        };
+        return match result {
             Some(changed) => {
                 if changed && let Some(effects) = EFFECTS.get() {
                     let pos = context.position;

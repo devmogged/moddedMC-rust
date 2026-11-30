@@ -10,6 +10,16 @@
     "create_new_age:reactor_casing",
     "create_new_age:reactor_glass",
     "create_new_age:reactor_heat_vent",
-    "create_new_age:reactor_fuel_acceptor"
+    "create_new_age:reactor_fuel_acceptor",
+    "create_new_age:generator_coil",
+    "create_new_age:carbon_brushes",
+    "create_new_age:basic_energiser",
+    "create_new_age:advanced_energiser",
+    "create_new_age:reinforced_energiser",
+    "create_new_age:basic_motor",
+    "create_new_age:advanced_motor",
+    "create_new_age:reinforced_motor",
+    "create_new_age:basic_motor_extension",
+    "create_new_age:advanced_motor_extension"
   ]
 }
