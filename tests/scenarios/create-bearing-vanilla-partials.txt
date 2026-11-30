@@ -1,0 +1,50 @@
+# -Seed 20261126
+# Move vanilla waterloggable building blocks through a restart and rebuild fence connections on landing.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 10 \[bot\] joined as tester
+cmd tp tester 2791.5 281 2792.5 180 0
+await-cmd 20 ^Test passed$ && execute if loaded 2787 279 2786 if loaded 2795 286 2795
+cmd fill 2787 280 2786 2795 286 2795 minecraft:air
+cmd fill 2787 280 2786 2795 280 2795 minecraft:stone
+cmd setblock 2790 279 2790 create:creative_motor[facing=up]
+await-cmd 6 Speed=16 && kinetics 2790 279 2790
+cmd kinetics 2790 279 2790 0
+await-cmd 6 Speed=0 && kinetics 2790 279 2790
+cmd setblock 2790 280 2790 create:mechanical_bearing[facing=up]
+cmd setblock 2790 281 2790 minecraft:slime_block
+cmd setblock 2791 281 2790 minecraft:oak_slab[type=bottom,waterlogged=true] strict
+cmd setblock 2789 281 2790 minecraft:stone_brick_stairs[facing=east,half=top,shape=straight,waterlogged=true] strict
+cmd setblock 2790 281 2789 minecraft:oak_fence
+cmd setblock 2788 281 2790 minecraft:oak_fence
+await-cmd 6 ^Test passed$ && execute if block 2791 281 2790 minecraft:oak_slab[waterlogged=true] if block 2789 281 2790 minecraft:stone_brick_stairs[waterlogged=true] if block 2790 281 2789 minecraft:oak_fence
+cmd kinetics 2790 279 2790 1
+await-cmd 6 ^Test passed\. Count: 4$ && execute if entity @e[type=minecraft:block_display,x=2790.5,y=281.5,z=2790.5,distance=..2]
+await-cmd 6 ^Test passed$ && execute if block 2791 281 2790 minecraft:water[level=0] if block 2789 281 2790 minecraft:water[level=0] if block 2788 281 2790 minecraft:oak_fence
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 6 ^Test passed\. Count: 4$ && execute if entity @e[type=minecraft:block_display,x=2790.5,y=281.5,z=2790.5,distance=..2]
+cmd kinetics 2790 279 2790 5
+await-cmd 12 block data: [5-8][0-9](?:\.[0-9]+)?f$ && data get block 2790 280 2790 Bearing.Angle
+cmd fill 2788 281 2787 2793 282 2793 minecraft:air replace minecraft:water
+cmd kinetics 2790 279 2790 0
+await-cmd 8 ^Test passed$ && execute if block 2790 281 2789 minecraft:oak_slab[type=bottom,waterlogged=false] if block 2790 281 2791 minecraft:stone_brick_stairs[facing=north,half=top,shape=straight,waterlogged=false] if block 2789 281 2790 minecraft:oak_fence[west=true] if block 2788 281 2790 minecraft:oak_fence[east=true]
+
+# Land a single slab back into its own source water before a full turn.
+cmd setblock 2790 281 2789 minecraft:stone
+cmd setblock 2790 281 2791 minecraft:stone
+cmd setblock 2789 281 2790 minecraft:stone
+cmd setblock 2791 281 2790 minecraft:stone
+cmd setblock 2790 281 2790 minecraft:oak_slab[type=top,waterlogged=true] strict
+cmd kinetics 2790 279 2790 1
+await-cmd 6 ^Test passed$ && execute if block 2790 281 2790 minecraft:water[level=0]
+cmd kinetics 2790 279 2790 0
+await-cmd 6 ^Test passed$ && execute if block 2790 281 2790 minecraft:oak_slab[type=top,waterlogged=true]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

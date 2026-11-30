@@ -185,7 +185,7 @@ impl BlockMovementChecks {
             || crate::sail::is_sail(&entry.name)
             || decor::is_copper_roof(&entry.name)
             || decor::is_palette_partial(&entry.name)
-            || entry.is_vanilla_wall()
+            || entry.is_vanilla_waterloggable_building_block()
             || entry.is_pane_or_bars()
             || train_trapdoor::is_trapdoor(&entry.name)
             || sliding_door::is_door(&entry.name)
@@ -212,12 +212,10 @@ impl BlockMovementChecks {
         let movable = matches!(
             entry.name.as_str(),
             SHAFT | ENCASED_SHAFT | BRASS_ENCASED_SHAFT
-        ) || entry.name.strip_prefix("minecraft:").is_some_and(|id| {
-            id.ends_with("_log")
-                || id.ends_with("_stairs")
-                || id.ends_with("_wool")
-                || entry.has_storage()
-        });
+        ) || entry
+            .name
+            .strip_prefix("minecraft:")
+            .is_some_and(|id| id.ends_with("_log") || id.ends_with("_wool") || entry.has_storage());
         let dry = entry
             .properties
             .get("waterlogged")
@@ -991,7 +989,8 @@ impl Blocks {
                 ) {
                     flags |= content::UPDATE_MOVED;
                 }
-                if entry.name.ends_with("_stairs")
+                if entry.is_vanilla_waterloggable_building_block()
+                    || entry.name.ends_with("_stairs")
                     || entry.name.ends_with("_wall")
                     || entry.is_pane_or_bars()
                 {
@@ -1870,8 +1869,11 @@ pub struct PaletteEntry {
 }
 
 impl PaletteEntry {
-    fn is_vanilla_wall(&self) -> bool {
-        self.name.starts_with("minecraft:") && self.name.ends_with("_wall")
+    fn is_vanilla_waterloggable_building_block(&self) -> bool {
+        self.name
+            .strip_prefix("minecraft:")
+            .and_then(|path| path.rsplit_once('_'))
+            .is_some_and(|(_, suffix)| matches!(suffix, "slab" | "stairs" | "wall" | "fence"))
     }
 
     fn is_pane_or_bars(&self) -> bool {
@@ -1893,7 +1895,7 @@ impl PaletteEntry {
         ) || seat::is_seat(&self.name)
             || bogey::is_bogey(&self.name)
             || decor::is_palette_partial(&self.name)
-            || self.is_vanilla_wall()
+            || self.is_vanilla_waterloggable_building_block()
             || self.is_pane_or_bars()
             || train_trapdoor::is_trapdoor(&self.name)
             || self.is_mounted_chest()

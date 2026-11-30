@@ -347,10 +347,15 @@ Pending until the combined server can start: compare released models/orientation
 
 - Put a stone block on a Mechanical Bearing and place dirt against its side. Start the bearing, restart while it is turning, and then stop it. Expect the stone to move and return while the dirt stays in place. [Scenario](../tests/scenarios/create-bearing-unglued-neighbor.txt)
 
-## Create contraptions built from vanilla cubes
+## Create contraptions built from vanilla cubes (`bcbd3d7b`)
 
 - Glue dirt, blue concrete and an X-axis quartz pillar together on an upward Mechanical Bearing. Leave a furnace beside the arm. Start the bearing and restart while it is turning. Expect all three blocks to appear in the moving assembly and the furnace to stay in place.
 - Stop near a quarter turn. Expect the arm to land on the new axis and the quartz pillar to face along it. [Scenario](../tests/scenarios/create-bearing-vanilla-blocks.txt)
+
+## Create contraptions with vanilla slabs, stairs and fences
+
+- Mount a waterlogged Oak Slab, waterlogged Stone Brick Stairs and an Oak Fence on an upward Mechanical Bearing. Start the bearing and expect the source water to stay behind. Restart while it is turning and expect all three moving shapes to return.
+- Stop at a quarter turn with dry destinations. Expect the landed stair to face along its rotated axis and both partial blocks to be dry. Put an Oak Fence beside the landing cell and expect the pair to connect. Turn a single waterlogged slab and stop before the first quarter turn. Expect it to land back in its source water. [Scenario](../tests/scenarios/create-bearing-vanilla-partials.txt)
 
 ## Create Encased Cogwheels
 
