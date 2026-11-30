@@ -172,6 +172,11 @@ overrides, material/tool tags and servo loot are included. Full-package gameplay
 yielded two grit from two diamonds, electrum from tuff, and retained outputs
 through restart. No new states; see the release ledger for evidence and limits.
 
+W1 stationary wrench: inherited motor/alternator directional rotation and
+pump facing reversal, with shared survival pickup. Full-package bot scenario
+verified actual signed motor speed, retained pump RPM, restart and one-item
+pickup of each machine. No new states; exact audio and visual checks pending.
+
 ### M2 preparation: New Age generator coil (logic only)
 
 - Source: New Age `1.2.0+mc1.21.1` NeoForge release, public 1.21.1 source `GeneratorCoilBlockEntity`, `RelativeBlockPos` and `ServerConfig` at `57f66eb`. The generator `tick()` bytecode was cross-checked using `javap -c -p` directly on the released jar, including the float multiplication before applying the double `suToEnergy` conversion.

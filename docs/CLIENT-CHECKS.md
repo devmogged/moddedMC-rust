@@ -563,6 +563,11 @@ opposite a partially charged capacitor and check the longer immobilization on
 charging. Compare particles, effect icon and input feedback against the release;
 native speed and expiry have passed the bot scenario.
 
+Stationary wrench: rotate a motor and alternator around each clicked axis,
+reverse a wet and dry electric pump, and verify the correct shaft/pipe model,
+sound, live pressure direction, and survival sneak pickup. The bot verified
+dry rotation, signed motor speed, pump RPM, restart and item counts.
+
 ## Create Enchantment Industry 2.5.4 (issue #69; pending)
 
 - With the exact release assets loaded, place a mechanical grindstone on each axis. Apply a second grindstone to an empty Create Item Drain from each horizontal direction. Expect the released drain model facing opposite the player, one grindstone consumed in survival, and the shaft connection only on its facing side. Power it, restart, and check the model and orientation again. Break the drain with a pickaxe and check that it drops the grindstone and Item Drain. The bot verifies conversion, consumption and kinetic persistence; rendering, loot and processing interactions need further checks.

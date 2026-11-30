@@ -15,7 +15,7 @@ pub fn top_face(facing: u8, roll: u8) -> u8 {
 }
 
 /// Vanilla clockwise rotation around the axis of the clicked face.
-fn clockwise(direction: u8, axis_face: u8) -> u8 {
+pub(crate) fn clockwise(direction: u8, axis_face: u8) -> u8 {
     const ROTATIONS: [[u8; 6]; 3] = [
         [0, 1, 5, 4, 2, 3], // Y
         [4, 5, 2, 3, 1, 0], // Z

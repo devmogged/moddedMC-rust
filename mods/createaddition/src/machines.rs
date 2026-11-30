@@ -64,6 +64,34 @@ enum Kind {
 }
 
 impl Kind {
+    /// DirectionalKineticBlock uses IWrenchable's axis rotation. PumpBlock
+    /// overrides it with an unconditional facing reversal.
+    fn wrenched(self, face: u8) -> Option<Self> {
+        if face > 5 {
+            return None;
+        }
+        let rotate = |facing| crate::servo::clockwise(facing, face);
+        match self {
+            Self::Motor { facing, powered } => Some(Self::Motor {
+                facing: rotate(facing),
+                powered,
+            }),
+            Self::Alternator { facing } => Some(Self::Alternator {
+                facing: rotate(facing),
+            }),
+            Self::Pump {
+                facing,
+                powered,
+                wet,
+            } => Some(Self::Pump {
+                facing: facing ^ 1,
+                powered,
+                wet,
+            }),
+            _ => None,
+        }
+    }
+
     fn same_block(self, other: Self) -> bool {
         matches!(
             (self, other),
@@ -985,6 +1013,46 @@ fn attach(world: World<'_>, machines: &mut Machines, pos: Pos, kind: Kind, resto
     machines.by_pos.insert(pos, machine);
 }
 
+/// Stationary machine wrench handling. The state-change event reattaches the
+/// existing energy owner and changes its kinetic/pipe connections.
+pub(crate) fn use_machine(
+    args: &mut moddedmc_api::interaction::UseBlock<'_>,
+) -> moddedmc_api::interaction::BlockUseResult {
+    use moddedmc_api::interaction::BlockUseResult;
+    let Some(next) = states()
+        .get(&args.state)
+        .and_then(|kind| kind.wrenched(args.face))
+    else {
+        return BlockUseResult::Pass;
+    };
+    if args.sneaking || !args.with_item || !args.player.is_some_and(|p| p.may_build()) {
+        return BlockUseResult::Pass;
+    }
+    let wrench = args
+        .stack
+        .read()
+        .and_then(|raw| fastnbt::from_bytes::<HashMap<String, Value>>(&raw).ok())
+        .is_some_and(
+            |data| matches!(data.get("id"), Some(Value::String(id)) if id == "create:wrench"),
+        );
+    if !wrench {
+        return BlockUseResult::Pass;
+    }
+    let Some(state) = CONTENT.get().and_then(|c| c.state(&next.selector())) else {
+        return BlockUseResult::Fail;
+    };
+    if state != args.state
+        && args.world.write(&[BlockUpdate {
+            position: args.position,
+            state,
+            flags: content::UPDATE_ALL,
+        }]) != 1
+    {
+        return BlockUseResult::Fail;
+    }
+    BlockUseResult::Success
+}
+
 /// Shared block-use dispatcher for the servo. Running structures retain their
 /// original rotation axis until successfully placed.
 pub(crate) fn use_servo(
@@ -1420,6 +1488,39 @@ pub fn command(tag: u64, command: Command<'_>) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stationary_wrench_keeps_non_directional_properties() {
+        let motor = Kind::Motor {
+            facing: 2,
+            powered: true,
+        };
+        assert_eq!(
+            motor.wrenched(1),
+            Some(Kind::Motor {
+                facing: 5,
+                powered: true
+            })
+        );
+        assert_eq!(motor.wrenched(2), Some(motor));
+        assert_eq!(
+            Kind::Alternator { facing: 5 }.wrenched(1),
+            Some(Kind::Alternator { facing: 3 })
+        );
+        assert_eq!(
+            Kind::Pump {
+                facing: 2,
+                powered: true,
+                wet: true
+            }
+            .wrenched(1),
+            Some(Kind::Pump {
+                facing: 3,
+                powered: true,
+                wet: true
+            })
+        );
+    }
 
     #[test]
     fn pump_has_no_shaft_and_preserves_released_active_key() {
