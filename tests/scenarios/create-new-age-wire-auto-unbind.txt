@@ -1,0 +1,49 @@
+# Selected spool cleanup uses exact slot preimages and preserves other components.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2650.5 101 2648.5
+await-cmd 30 Test passed && execute if loaded 2646 99 2646 if loaded 2658 104 2658
+cmd fill 2646 99 2646 2658 99 2658 minecraft:stone
+cmd fill 2646 100 2646 2658 104 2658 minecraft:air
+cmd setblock 2650 100 2650 create_new_age:electrical_connector[facing=up,mode=inert]
+cmd setblock 2652 100 2650 create_new_age:street_light
+cmd item replace entity tester hotbar.0 with create_new_age:copper_wire[minecraft:custom_data={Marker:7}] 3
+cmd item replace entity tester hotbar.1 with minecraft:stone
+wait 0.5
+bot hotbar 0
+bot use 2650 100 2650 up
+await-cmd 5 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot hotbar 1
+wait 0.5
+cmd setblock 2650 100 2650 minecraft:air
+wait 0.5
+await-cmd 5 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot hotbar 0
+await-cmd 5 Found no elements matching && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 5 following entity data: 7$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+await-cmd 5 following entity data: 3$ && data get entity tester Inventory[{Slot:0b}].count
+bot use 2652 100 2650 up
+await-cmd 5 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2681.5 101 2650.5
+await-cmd 5 Found no elements matching && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 5 following entity data: 7$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+await-cmd 5 following entity data: 3$ && data get entity tester Inventory[{Slot:0b}].count
+cmd tp tester 2650.5 101 2648.5
+wait 1
+bot use 2652 100 2650 up
+await-cmd 5 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+await-cmd 5 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd setblock 2652 100 2650 minecraft:air
+await-cmd 5 Found no elements matching && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 5 following entity data: 7$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+await-cmd 5 following entity data: 3$ && data get entity tester Inventory[{Slot:0b}].count
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop
