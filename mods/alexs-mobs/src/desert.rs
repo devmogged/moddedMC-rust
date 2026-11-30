@@ -67,21 +67,22 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
         return false;
     };
     let block = state.split('[').next().unwrap_or(&state);
-    let valid_floor = block == "minecraft:mud"
-        || ["minecraft:sand", "minecraft:red_sand", "minecraft:gravel"].contains(&block)
-        || [
-            "minecraft:base_stone_overworld",
-            "minecraft:dirt",
-            "minecraft:terracotta",
-            "forge:sand",
-            "forge:gravel",
-        ]
-        .iter()
-        .any(|tag| tags.contains("block", tag, block));
+    let Some(tag) = spawn_floor_tag(check.kind) else {
+        return false;
+    };
+    let valid_floor = tags.contains("block", tag, block);
     valid_floor
         && world
             .raw_brightness(check.position, 0)
             .is_some_and(|light| light > 8)
+}
+
+fn spawn_floor_tag(kind: &str) -> Option<&'static str> {
+    match kind {
+        ROADRUNNER => Some("alexsmobs:roadrunner_spawns"),
+        RATTLESNAKE => Some("alexsmobs:rattlesnake_spawns"),
+        _ => None,
+    }
 }
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -1022,5 +1023,18 @@ mod tests {
         assert!(!warnable(None, Some(1)));
         assert!(!warnable(None, Some(3)));
         assert!(!warnable(Some(RATTLESNAKE), None));
+    }
+
+    #[test]
+    fn desert_spawn_floor_uses_the_released_species_tags() {
+        assert_eq!(
+            spawn_floor_tag(ROADRUNNER),
+            Some("alexsmobs:roadrunner_spawns")
+        );
+        assert_eq!(
+            spawn_floor_tag(RATTLESNAKE),
+            Some("alexsmobs:rattlesnake_spawns")
+        );
+        assert_eq!(spawn_floor_tag("alexsmobs:gazelle"), None);
     }
 }
