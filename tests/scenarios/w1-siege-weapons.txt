@@ -17,9 +17,10 @@ cmd forceload add 1030 1020
 await 15 Marked chunk \[64, 63\]
 cmd forceload add 1030 1030
 await 15 Marked chunk \[64, 64\]
-await-cmd 30 ^Test passed$ && execute if block 1020 300 1020 minecraft:air if block 1020 300 1030 minecraft:air if block 1030 300 1020 minecraft:air if block 1030 300 1030 minecraft:air
+await-cmd 60 ^Test passed$ && execute if loaded 1020 299 1020 if loaded 1020 299 1030 if loaded 1030 299 1020 if loaded 1030 299 1030
 cmd fill 1020 299 1020 1030 299 1030 minecraft:stone
-await 30 Successfully filled
+await 30 Successfully filled|No blocks were filled
+await-cmd 15 ^Test passed$ && execute if block 1020 299 1020 minecraft:stone if block 1020 299 1030 minecraft:stone if block 1030 299 1020 minecraft:stone if block 1030 299 1030 minecraft:stone if block 1025 299 1025 minecraft:stone if block 1025 299 1027 minecraft:stone
 cmd fill 1020 300 1020 1030 306 1030 minecraft:air
 await 30 Successfully filled|No blocks were filled
 cmd tp tester 1025.5 300 1027.5 180 40
@@ -30,6 +31,7 @@ cmd item replace entity tester weapon.mainhand with siegeweapons:catapult_item 2
 await 15 Replaced a slot on tester with \[Catapult\]
 wait 1
 bot use 1025 299 1025 up
+await 15 Siege vehicle placed
 await-cmd 15 Found 1 matching item && clear tester siegeweapons:catapult_item 0
 bot expect entity minecraft:interaction near 1025.5 300 1025.5 within 0.5 count 1
 await 15 \[bot\] expect entity ok

@@ -1,34 +1,62 @@
 # Ordered swept hit, shielded target, embedded bolt restart and survival pickup.
 mods target\mods\siege-weapons.mmc
 start
-cmd forceload add 1024 1024
 botstart tester
-wait 4
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+await 15 Set tester's game mode to Creative Mode
+cmd tp tester 1025.5 302 1023.5 0 40
+await 15 \[bot\] teleported to .*1025\.5.*302\.0.*1023\.5
+cmd forceload add 1020 1020
+await 15 Marked chunk \[63, 63\]
+cmd forceload add 1020 1030
+await 15 Marked chunk \[63, 64\]
+cmd forceload add 1030 1020
+await 15 Marked chunk \[64, 63\]
+cmd forceload add 1030 1030
+await 15 Marked chunk \[64, 64\]
+await-cmd 60 ^Test passed$ && execute if loaded 1020 299 1020 if loaded 1020 299 1030 if loaded 1030 299 1020 if loaded 1030 299 1030
 cmd fill 1020 299 1020 1030 299 1030 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+await-cmd 15 ^Test passed$ && execute if block 1020 299 1020 minecraft:stone if block 1020 299 1030 minecraft:stone if block 1030 299 1020 minecraft:stone if block 1030 299 1030 minecraft:stone if block 1025 299 1025 minecraft:stone if block 1025 299 1023 minecraft:stone
 cmd fill 1020 300 1020 1030 306 1030 minecraft:air
+await 30 Successfully filled|No blocks were filled
 cmd tp tester 1025.5 300 1023.5 0 40
+await 15 \[bot\] teleported to .*1025\.5.*300\.0.*1023\.5
 cmd gamemode survival tester
+await 15 Set tester's game mode to Survival Mode
 cmd item replace entity tester weapon.mainhand with siegeweapons:ballista_item
+await 15 Replaced a slot on tester with \[Ballista\]
 wait 1
 bot use 1025 299 1025 up
-wait 1
+await 15 Siege vehicle placed
+await-cmd 15 No items were found && clear tester siegeweapons:ballista_item 0
 bot use-entity interaction 1025.5 300 1025.5 main
-wait 0.5
+await 15 Mounted\.
 bot look 0 0
-bot input jump
-wait 6
-bot input none
+# Placement starts already drawn in the pinned release.
 cmd item replace entity tester weapon.mainhand with siegeweapons:ballista_projectile_item
+await 15 Replaced a slot on tester with \[Ballista Bolt\]
 wait 0.5
 bot use-item main
-wait 1
+await 15 Ammunition loaded\.
+await-cmd 15 No items were found && clear tester siegeweapons:ballista_projectile_item 0
 cmd fill 1025 300 1028 1025 302 1028 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+await-cmd 15 ^Test passed$ && execute if block 1025 300 1028 minecraft:stone if block 1025 301 1028 minecraft:stone if block 1025 302 1028 minecraft:stone
 cmd summon minecraft:cow 1025.5 300 1027 {NoAI:1b,PersistenceRequired:1b}
+await 15 Summoned new Cow
 cmd summon minecraft:cow 1025.5 300 1029.5 {NoAI:1b,PersistenceRequired:1b}
+await 15 Summoned new Cow
 wait 0.5
+bot expect entity minecraft:cow near 1025.5 300 1027 within 0.5 count 1
+await 15 \[bot\] expect entity ok
+bot expect entity minecraft:cow near 1025.5 300 1029.5 within 0.5 count 1
+await 15 \[bot\] expect entity ok
 bot look 0 0
 bot input jump
-wait 0.5
+# Keep the trigger held until the first shot has time to finish.
+wait 3
 bot input none
 wait 2
 bot expect entity minecraft:cow near 1025.5 300 1027 within 0.5 count 0
@@ -40,6 +68,10 @@ expect \[bot\] expect entity ok
 bot expect entity minecraft:interaction near 1025.5 301.3 1027.95 within 0.5 count 1
 wait 0.5
 expect \[bot\] expect entity ok
+# A fired weapon must redraw for 100 authoritative ticks before another bolt.
+bot input jump
+await 30 Siege weapon ready for ammunition\.
+bot input none
 bot quit
 stop
 start
@@ -51,10 +83,10 @@ wait 1
 bot expect entity minecraft:interaction near 1025.5 301.3 1027.95 within 0.5 count 1
 wait 0.5
 expect \[bot\] expect entity ok
+await-cmd 15 No items were found && clear tester siegeweapons:ballista_projectile_item 0
 cmd tp tester 1025.5 300 1027.5
-wait 1
-cmd clear tester siegeweapons:ballista_projectile_item 0
-await 5 Found 1 matching item
+await 15 \[bot\] teleported to .*1025\.5.*300\.0.*1027\.5
+await-cmd 15 Found 1 matching item && clear tester siegeweapons:ballista_projectile_item 0
 bot expect entity minecraft:interaction near 1025.5 301.3 1027.95 within 0.5 count 0
 wait 0.5
 expect \[bot\] expect entity ok

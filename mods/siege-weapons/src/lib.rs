@@ -294,7 +294,7 @@ fn on_actor(event: Event<'_>) -> bool {
                                 })
                                 .unwrap_or(false);
                         if mounted {
-                            player.action_bar("Mounted. W/S moves; hold jump to draw/fire; use ammo on the weapon to load. Sneak + W/S adjusts catapult range.");
+                            player.action_bar("Mounted. W/S moves; look to aim; hold jump to draw/fire; use ammo to load. A/D adjusts catapult range.");
                         }
                     }
                 }
@@ -403,14 +403,23 @@ fn on_actor(event: Event<'_>) -> bool {
                         let (trigger, shooter) = if let Some((yaw, pitch, flags, shooter)) = control
                         {
                             let _ = machine.set_aim(yaw, pitch);
-                            if flags & PLAYER_INPUT_SNEAK != 0 {
-                                if flags & PLAYER_INPUT_FORWARD != 0 {
-                                    let _ = machine.adjust_range(0.5);
+                            if flags & PLAYER_INPUT_SNEAK == 0 {
+                                if let Some(range) = machine.adjust_range_from_input(flags)
+                                    && range.fract() == 0.0
+                                    && let Some(driver) = driver
+                                {
+                                    let _ = runtime.apis.entities.with_entity(
+                                        event.world,
+                                        driver,
+                                        |rider| {
+                                            runtime.apis.mobs.message(
+                                                rider,
+                                                &format!("Catapult range: {range:.0}%"),
+                                                true,
+                                            )
+                                        },
+                                    );
                                 }
-                                if flags & PLAYER_INPUT_BACKWARD != 0 {
-                                    let _ = machine.adjust_range(-0.5);
-                                }
-                            } else {
                                 let direction = match (
                                     flags & PLAYER_INPUT_FORWARD != 0,
                                     flags & PLAYER_INPUT_BACKWARD != 0,
@@ -444,7 +453,9 @@ fn on_actor(event: Event<'_>) -> bool {
                             1.3
                         };
                         let origin = [position[0], position[1] + launch_height, position[2]];
+                        let was_ready = machine.ready_for_ammunition();
                         let shots = machine.tick_with_input(trigger, origin, shooter);
+                        let draw_finished = !was_ready && machine.ready_for_ammunition();
                         let record = MachineRecord {
                             dimension,
                             position,
@@ -456,6 +467,19 @@ fn on_actor(event: Event<'_>) -> bool {
                         }
                         if let Some(data) = encode_actor(&ActorData::Machine(machine)) {
                             let _ = event.actor.set_data(&data);
+                        }
+                        if draw_finished && let Some(driver) = driver {
+                            let _ =
+                                runtime
+                                    .apis
+                                    .entities
+                                    .with_entity(event.world, driver, |rider| {
+                                        runtime.apis.mobs.message(
+                                            rider,
+                                            "Siege weapon ready for ammunition.",
+                                            true,
+                                        )
+                                    });
                         }
                         if let Some(record) = cache_get(&key) {
                             draw_machine(
@@ -580,8 +604,14 @@ fn on_actor(event: Event<'_>) -> bool {
 
 fn place_weapon(ctx: &mut UseOnBlock<'_>) -> UseResult {
     let placement = match ctx.item {
-        CATAPULT_ITEM => (Some(WeaponKind::Catapult), None, 1.7, 2.2),
-        BALLISTA_ITEM => (Some(WeaponKind::Ballista), None, 1.1, 1.7),
+        CATAPULT_ITEM => {
+            let (width, height) = WeaponKind::Catapult.dimensions();
+            (Some(WeaponKind::Catapult), None, width, height)
+        }
+        BALLISTA_ITEM => {
+            let (width, height) = WeaponKind::Ballista.dimensions();
+            (Some(WeaponKind::Ballista), None, width, height)
+        }
         TRANSPORT_CART_ITEM => (None, Some(CartKind::Transport), 3.0, 3.0),
         SMALL_HORSE_CART_ITEM => (None, Some(CartKind::SmallHorse), 2.5, 1.5),
         _ => return UseResult::Pass,
@@ -602,12 +632,7 @@ fn place_weapon(ctx: &mut UseOnBlock<'_>) -> UseResult {
     {
         return UseResult::Fail;
     }
-    let clearance_height =
-        if placement.0 == Some(WeaponKind::Catapult) || placement.1 == Some(CartKind::Transport) {
-            3
-        } else {
-            2
-        };
+    let clearance_height = placement.3.ceil() as i32;
     for offset in 1..=clearance_height {
         let space = Pos {
             x: ctx.position.x,
@@ -632,7 +657,8 @@ fn place_weapon(ctx: &mut UseOnBlock<'_>) -> UseResult {
         f64::from(ctx.position.z) + 0.5,
     ];
     let actor_data = if let Some(kind) = placement.0 {
-        Machine::new(kind, owner, view.yaw).map(ActorData::Machine)
+        // Both release placement items deploy a drawn weapon rotated 90 degrees.
+        Machine::new(kind, owner, view.yaw + 90.0).map(ActorData::Machine)
     } else {
         placement
             .1
@@ -1304,10 +1330,7 @@ fn tick_projectile(
     }
     let end = projectile.position;
     let block = block_hit(world, previous, end);
-    let machine = first_machine_hit(world, previous, end);
-    let block_t = block.map_or(f64::INFINITY, |(_, t)| t);
-    let machine_t = machine.as_ref().map_or(f64::INFINITY, |(_, t)| *t);
-    let terminal_t = block_t.min(machine_t);
+    let block_t = block.map_or(f64::INFINITY, |contact| contact.fraction);
     let min = std::array::from_fn(|i| previous[i].min(end[i]) - 0.8);
     let max = std::array::from_fn(|i| previous[i].max(end[i]) + 0.8);
     let ids = runtime.apis.entities.entities_matching(
@@ -1317,7 +1340,23 @@ fn tick_projectile(
         actor.entity.id(),
         ENTITY_NO_PHYSICS | ENTITY_PUSH_IGNORED,
     );
-    let mut hits = Vec::new();
+    let dimension = world.dimension_id().unwrap_or("minecraft:overworld");
+    let machine_hits = machine_hits(
+        &MACHINE_CACHE
+            .get_or_init(|| Mutex::new(BTreeMap::new()))
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()),
+        dimension,
+        projectile,
+        previous,
+        end,
+        block_t,
+    );
+    let mut hits = machine_hits
+        .into_iter()
+        .filter(|(_, uuid, _)| runtime.apis.mobs.by_uuid(world, uuid).is_some())
+        .map(|(t, uuid, key)| (t, uuid, ProjectileTarget::Machine(key)))
+        .collect::<Vec<_>>();
     for id in ids {
         if let Some(Some((t, target_id))) = runtime.apis.entities.with_entity(world, id, |target| {
             let view = target.view()?;
@@ -1336,40 +1375,43 @@ fn tick_projectile(
             }
             let body = target.body()?;
             let t = segment_aabb_hit(previous, end, body.min, body.max, 0.15)?;
-            (t < terminal_t).then_some((t, target_id))
+            (t < block_t).then_some((t, target_id))
         }) {
-            hits.push((t, id, target_id));
+            hits.push((t, target_id, ProjectileTarget::Living(id)));
         }
     }
     // Collision order must depend on geometry, not the host's entity iteration order.
     hits.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
     let shooter = runtime.apis.mobs.by_uuid(world, &projectile.owner);
-    for (_, id, target_id) in hits {
+    for (_, target_id, target) in hits {
         let damage = projectile.impact_damage(speed);
         let damage_type = if projectile.ammunition == Ammunition::BallistaBolt {
             "minecraft:arrow"
         } else {
             "minecraft:mob_projectile"
         };
-        let hurt = shooter.is_some_and(|shooter| {
-            runtime
-                .apis
-                .entities
-                .with_entity(world, shooter, |owner| {
-                    runtime
-                        .apis
-                        .entities
-                        .with_entity(world, id, |target| {
-                            runtime
-                                .apis
-                                .mobs
-                                .hurt_from(target, actor.entity, owner, damage_type, damage)
-                                .unwrap_or(false)
-                        })
-                        .unwrap_or(false)
-                })
-                .unwrap_or(false)
-        });
+        let hurt = match target {
+            ProjectileTarget::Machine(key) => damage_machine_direct(runtime, world, &key, damage),
+            ProjectileTarget::Living(id) => shooter.is_some_and(|shooter| {
+                runtime
+                    .apis
+                    .entities
+                    .with_entity(world, shooter, |owner| {
+                        runtime
+                            .apis
+                            .entities
+                            .with_entity(world, id, |target| {
+                                runtime
+                                    .apis
+                                    .mobs
+                                    .hurt_from(target, actor.entity, owner, damage_type, damage)
+                                    .unwrap_or(false)
+                            })
+                            .unwrap_or(false)
+                    })
+                    .unwrap_or(false)
+            }),
+        };
         if !hurt {
             continue;
         }
@@ -1386,9 +1428,17 @@ fn tick_projectile(
             return false;
         }
     }
-    if let Some((hit, t)) = block.filter(|_| block_t <= machine_t) {
-        if projectile.ammunition == Ammunition::BallistaBolt && world.collision_shape(hit).is_some()
-        {
+    if let Some(contact) = block {
+        if !contact.loaded {
+            projectile.defer_step(previous, incoming);
+            if let Some(data) = encode_actor(&ActorData::Projectile(projectile.clone())) {
+                let _ = actor.set_data(&data);
+            }
+            return true;
+        }
+        let hit = contact.position;
+        let t = contact.fraction;
+        if projectile.ammunition == Ammunition::BallistaBolt {
             let impact = std::array::from_fn(|i| previous[i] + (end[i] - previous[i]) * t);
             projectile.embed([hit.x, hit.y, hit.z], impact, incoming);
             actor.entity.set_position(projectile.position);
@@ -1397,15 +1447,7 @@ fn tick_projectile(
             }
             return true;
         }
-        let in_water = world
-            .fluid_id(hit)
-            .is_some_and(|fluid| fluid == "minecraft:water");
         projectile_impact(runtime, world, hit, projectile, in_water);
-        actor.entity.discard();
-        return false;
-    }
-    if let Some((key, _)) = machine {
-        damage_machine_direct(runtime, world, &key, projectile.impact_damage(speed));
         actor.entity.discard();
         return false;
     }
@@ -1457,10 +1499,17 @@ fn recover_bolt(
         }).unwrap_or(false))
 }
 
-fn block_hit(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> Option<(Pos, f64)> {
+#[derive(Clone, Copy)]
+struct BlockContact {
+    position: Pos,
+    fraction: f64,
+    loaded: bool,
+}
+
+fn block_hit(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> Option<BlockContact> {
     let low: [i32; 3] = std::array::from_fn(|i| from[i].min(to[i]).floor() as i32);
     let high: [i32; 3] = std::array::from_fn(|i| from[i].max(to[i]).floor() as i32);
-    let mut nearest: Option<(Pos, f64)> = None;
+    let mut nearest: Option<BlockContact> = None;
     // Check only cells intersected by the segment; the bounding volume is bounded
     // by the validated projectile velocity. Test each actual shape analytically.
     for x in low[0]..=high[0] {
@@ -1472,10 +1521,12 @@ fn block_hit(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> Option<(Pos, f64
                 else {
                     continue;
                 };
-                if nearest.is_some_and(|(_, t)| cell_t >= t) {
+                if nearest.is_some_and(|contact| cell_t > contact.fraction) {
                     continue;
                 }
-                let hit = match world.collision_shape(pos) {
+                let shape = world.collision_shape(pos);
+                let loaded = shape.is_some();
+                let hit = match shape {
                     Some(shape) => shape
                         .iter()
                         .filter_map(|bounds| {
@@ -1486,8 +1537,16 @@ fn block_hit(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> Option<(Pos, f64
                         .min_by(f64::total_cmp),
                     None => Some(cell_t),
                 };
-                if let Some(t) = hit.filter(|t| nearest.is_none_or(|(_, old)| *t < old)) {
-                    nearest = Some((pos, t));
+                if let Some(t) = hit.filter(|t| {
+                    nearest.is_none_or(|old| {
+                        *t < old.fraction || (*t == old.fraction && loaded && !old.loaded)
+                    })
+                }) {
+                    nearest = Some(BlockContact {
+                        position: pos,
+                        fraction: t,
+                        loaded,
+                    });
                 }
             }
         }
@@ -1552,7 +1611,13 @@ fn projectile_impact(
             });
         }
     }
-    if projectile.blast_power > 0.0 {
+    if projectile.blast_power > 0.0
+        && runtime
+            .apis
+            .mobs
+            .boolean_gamerule(world, "minecraft:mob_griefing")
+            == Some(true)
+    {
         let blocks = projectile.blast_power.ceil() as i32;
         for dx in -blocks..=blocks {
             for dy in -blocks..=blocks {
@@ -1654,31 +1719,60 @@ fn damage_nearby_machines(
     }
 }
 
-fn first_machine_hit(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> Option<(String, f64)> {
-    let dimension = world.dimension_id().unwrap_or("minecraft:overworld");
-    MACHINE_CACHE
-        .get_or_init(|| Mutex::new(BTreeMap::new()))
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+enum ProjectileTarget {
+    Living(i32),
+    Machine(String),
+}
+
+fn machine_hits(
+    records: &BTreeMap<String, MachineRecord>,
+    dimension: &str,
+    projectile: &Projectile,
+    from: [f64; 3],
+    to: [f64; 3],
+    block_t: f64,
+) -> Vec<(f64, [u8; 16], String)> {
+    records
         .iter()
         .filter(|(_, record)| record.dimension == dimension && record.machine.health > 0.0)
         .filter_map(|(key, record)| {
-            segment_sphere_hit(from, to, record.position, 0.9).map(|t| (key, t))
+            let uuid = u128::from_str_radix(key, 16).ok()?.to_be_bytes();
+            if projectile.source_machine == Some(uuid) || projectile.hit_entities.contains(&uuid) {
+                return None;
+            }
+            let (width, height) = record.machine.kind().dimensions();
+            let half = f64::from(width) / 2.0;
+            let [x, y, z] = record.position;
+            let t = segment_aabb_hit(
+                from,
+                to,
+                [x - half, y, z - half],
+                [x + half, y + f64::from(height), z + half],
+                0.15,
+            )?;
+            // Old saved projectiles lack a launcher identity. Avoid a retroactive
+            // self-hit if one was saved inside the launching weapon.
+            (t < block_t && (t > 0.0 || projectile.source_machine.is_some()))
+                .then(|| (t, uuid, key.clone()))
         })
-        .min_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(key, t)| (key.clone(), t))
+        .collect()
 }
 
-fn damage_machine_direct(runtime: Runtime, world: World<'_>, key: &str, damage: f32) {
+fn damage_machine_direct(runtime: Runtime, world: World<'_>, key: &str, damage: f32) -> bool {
     let mut records = cache_snapshot();
     let Some(record) = records.get_mut(key) else {
-        return;
+        return false;
     };
+    let before = record.machine.health;
     let _ = record.machine.damage(damage);
+    if record.machine.health == before {
+        return false;
+    }
     cache_replace(records.clone());
     if !write_machines(runtime, world, &records) {
         moddedmc_api::warn("siegeweapons: failed to persist direct weapon damage to the index");
     }
+    true
 }
 
 /// Return the first intersection fraction along the closed segment.
@@ -1711,30 +1805,11 @@ fn segment_aabb_hit(
     Some(enter)
 }
 
-fn segment_sphere_hit(from: [f64; 3], to: [f64; 3], center: [f64; 3], radius: f64) -> Option<f64> {
-    let offset: [f64; 3] = std::array::from_fn(|i| from[i] - center[i]);
-    let delta: [f64; 3] = std::array::from_fn(|i| to[i] - from[i]);
-    let a = delta.iter().map(|v| v * v).sum::<f64>();
-    let c = offset.iter().map(|v| v * v).sum::<f64>() - radius * radius;
-    if c <= 0.0 {
-        return Some(0.0);
-    }
-    if a == 0.0 {
-        return None;
-    }
-    let b = offset.iter().zip(delta).map(|(o, d)| o * d).sum::<f64>();
-    let discriminant = b * b - a * c;
-    if discriminant < 0.0 {
-        return None;
-    }
-    let t = (-b - discriminant.sqrt()) / a;
-    (0.0..=1.0).contains(&t).then_some(t)
-}
-
 fn spawn_projectile(runtime: Runtime, world: World<'_>, shot: Shot, parent: [u8; 16], index: u64) {
-    let Some(projectile) = Projectile::new(shot) else {
+    let Some(mut projectile) = Projectile::new(shot) else {
         return;
     };
+    projectile.source_machine = Some(parent);
     let Some(data) = encode_actor(&ActorData::Projectile(projectile)) else {
         return;
     };
@@ -2001,7 +2076,68 @@ mod tests {
             segment_aabb_hit(to, from, [0.9, -0.5, -0.5], [1.0, 0.5, 0.5], 0.0),
             Some(0.5)
         );
-        assert!(segment_sphere_hit(from, to, [1.8, 0.0, 0.0], 0.2).unwrap() > hit(1.2));
-        assert!(segment_sphere_hit(from, to, [1.0, 1.0, 0.0], 0.9).is_none());
+    }
+
+    #[test]
+    fn machine_sweep_uses_release_height_excludes_launcher_and_respects_blocks() {
+        let launcher = [1; 16];
+        let near = [2; 16];
+        let far = [3; 16];
+        let owner = [7; 16];
+        let dimension = "minecraft:overworld";
+        let mut records = BTreeMap::new();
+        for (uuid, kind, position) in [
+            (launcher, WeaponKind::Ballista, [0.0, 0.0, 0.0]),
+            (near, WeaponKind::Ballista, [0.0, 0.0, 3.0]),
+            (far, WeaponKind::Catapult, [0.0, 0.0, 7.0]),
+        ] {
+            records.insert(
+                uuid_key(&uuid),
+                MachineRecord {
+                    dimension: dimension.into(),
+                    position,
+                    machine: Machine::new(kind, owner, 0.0).unwrap(),
+                },
+            );
+        }
+        let mut projectile = Projectile::new(Shot {
+            ammunition: Ammunition::BallistaBolt,
+            origin: [0.0, 1.3, 0.0],
+            velocity: [0.0, 0.0, 3.5],
+            owner,
+            team_owner: owner,
+            pellet_index: 0,
+            pellet_count: 1,
+        })
+        .unwrap();
+        projectile.source_machine = Some(launcher);
+        projectile = Projectile::decode(&projectile.encode().unwrap()).unwrap();
+        assert_eq!(projectile.source_machine, Some(launcher));
+        let from = projectile.position;
+        let end = [0.0, 1.3, 8.0];
+        let mut hits = machine_hits(&records, dimension, &projectile, from, end, 1.0);
+        hits.sort_by(|a, b| a.0.total_cmp(&b.0));
+        assert_eq!(
+            hits.iter().map(|hit| hit.1).collect::<Vec<_>>(),
+            [near, far]
+        );
+        assert_eq!(
+            machine_hits(&records, dimension, &projectile, from, end, 0.5).len(),
+            1
+        );
+        assert!(projectile.mark_hit(near));
+        let hits = machine_hits(&records, dimension, &projectile, from, end, 1.0);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].1, far);
+        let high = machine_hits(
+            &records,
+            dimension,
+            &projectile,
+            [0.0, 3.75, 0.0],
+            [0.0, 3.75, 8.0],
+            1.0,
+        );
+        assert_eq!(high.len(), 1);
+        assert_eq!(high[0].1, far);
     }
 }
