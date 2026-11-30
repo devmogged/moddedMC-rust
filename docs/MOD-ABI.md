@@ -921,6 +921,14 @@ cold heater (`Some(Heat::None)`). The C wire values are 0–4 for none, smoulder
 fading, kindled and seething; 255 means unrecognized. The service does not grant
 native blaze-burner item interactions or arm fueling to other blocks.
 
+The append-only boiler extension is available through `require_boiler_heat()`.
+Older providers remain usable through the original `require()` prefix. Register
+an exact state with `BoilerHeatSources::declare_state` when its numeric boiler
+heat differs from its basin heat: -1 is cold, 0 is passive and 1–18 are active
+heat units. `BoilerHeatSources::heat_for_state` returns `None` for an unknown
+heater. Without an override, the native burner mapping remains -1, 0, 1, 1, 2.
+The numeric declaration does not change the basin heat classification.
+
 ### Create fluid tanks v1
 
 The typed `moddedmc_api::services::create_fluid_tanks` service integrates an
