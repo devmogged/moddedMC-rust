@@ -29,6 +29,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 - Craft granite, diorite and andesite bricks, their slabs, stairs, walls, chiseled blocks and pillars. Use both raw and polished inputs in a stonecutter and confirm the released outputs and quantities. Place pillars on each axis; place slabs on top/bottom faces, merge wet halves, and verify two drops. Compare stair straight/inner/outer corners, upside-down shapes, mixed vanilla connections, and wall posts, low/tall arms and pane connections against Quark 4.1-489. Check waterlogging, collision, textures, UV rotations, map colors, sounds and restart. The bot validates representative crafting, three-axis placement, slab/stair/wall behavior, drops and stock-protocol wall display presence; official-client model rendering and stonecutter selection remain pending.
 
+## Quark calcite and dripstone (issue #270; pending manual execution)
+
+- Craft the polished blocks from the vanilla raw material and craft their bricks, chiseled blocks and pillars. Check the raw, polished and brick slabs and stairs, and raw/brick walls. Compare stonecutter choices with Quark 4.1-489, raw double-slab textures with vanilla calcite/dripstone, and the original mining speed, sound and map colors. Place and merge slabs, waterlog stairs, connect walls to vanilla neighbors, and place pillars horizontally and vertically. Restart and confirm their states and models persist. Representative crafting, shape behavior and restart passed via the protocol bot; real-client visuals and stonecutter UI remain pending.
+
 ## Create logistics (issue #70; pending)
 
 - Place Packagers facing a chest from each of the six directions and power them.
