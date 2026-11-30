@@ -1,0 +1,54 @@
+# The released fuel acceptor has one filtered inventory slot and drops its contents.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2490.5 101 2488.5
+await-cmd 30 Test passed && execute if loaded 2486 98 2486 if loaded 2496 105 2496
+cmd fill 2486 98 2486 2496 105 2496 minecraft:air
+cmd fill 2486 98 2486 2496 98 2496 minecraft:stone
+cmd setblock 2490 100 2490 create_new_age:reactor_fuel_acceptor[facing=east]
+cmd setblock 2490 101 2490 minecraft:hopper[facing=down]
+cmd item replace block 2490 101 2490 container.0 with minecraft:dirt 3
+wait 2
+await-cmd 5 has the following block data: 3$ && data get block 2490 101 2490 Items[0].count
+cmd item replace block 2490 101 2490 container.0 with create_new_age:nuclear_fuel 3
+await-cmd 8 has the following block data: 3$ && data get block 2490 100 2490 contents[0].count
+await-cmd 5 has the following block data: \[\] && data get block 2490 101 2490 Items
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+await-cmd 5 has the following block data: 3$ && data get block 2490 100 2490 contents[0].count
+cmd setblock 2490 101 2490 minecraft:air
+cmd setblock 2490 99 2490 minecraft:hopper[facing=east]
+cmd setblock 2491 99 2490 minecraft:barrel
+await-cmd 10 has the following block data: 3$ && data get block 2491 99 2490 Items[0].count
+await-cmd 5 create_new_age:nuclear_fuel && data get block 2491 99 2490 Items[0].id
+await-cmd 5 has the following block data: \[\] && data get block 2490 100 2490 contents
+# Refill the isolated acceptor, break it, and recover the exact remaining fuel.
+cmd setblock 2490 99 2490 minecraft:stone
+cmd setblock 2490 101 2490 minecraft:hopper[facing=down]
+cmd item replace block 2490 101 2490 container.0 with create_new_age:nuclear_fuel 2
+await-cmd 8 has the following block data: 2$ && data get block 2490 100 2490 contents[0].count
+cmd setblock 2490 101 2490 minecraft:air
+cmd clear tester
+cmd setblock 2490 100 2490 minecraft:air
+cmd tp tester 2490.5 100 2490.5
+wait 3
+cmd clear tester create_new_age:nuclear_fuel 0
+await 5 Found 2 matching item
+# Inactive rod has loot; the active rod has none, independent of its missing explosion hook.
+cmd setblock 2493 100 2490 create_new_age:reactor_rod[axis=x,lit=false]
+cmd loot give tester mine 2493 100 2490
+cmd clear tester create_new_age:reactor_rod 0
+await 5 Found 1 matching item
+cmd data merge block 2493 100 2490 {fuel:1000,heat:0.0f}
+await-cmd 5 Test passed && execute if block 2493 100 2490 create_new_age:reactor_rod[axis=x,lit=true]
+cmd loot give tester mine 2493 100 2490
+cmd clear tester create_new_age:reactor_rod 0
+await 5 Found 1 matching item
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop
