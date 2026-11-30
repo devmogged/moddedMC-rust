@@ -232,6 +232,8 @@ pub enum InteractionExtension {
     HeldTracker,
     BrewedPotion,
     PreBlockUse,
+    /// `Interaction::on_player_destroyed`.
+    PlayerDestroyed,
 }
 
 /// Vanilla Item.use, with the held stack and the look reported by this action.
@@ -545,6 +547,39 @@ unsafe extern "C" fn player_will_destroy(
         });
     });
 }
+/// A successful player break, after removal, with the original block state.
+pub struct PlayerDestroyed<'a> {
+    pub world: World<'a>,
+    pub player: Option<Entity<'a>>,
+    pub position: Pos,
+    pub state: u32,
+    pub creative: bool,
+}
+
+pub type PlayerDestroyedCallback = fn(&PlayerDestroyed<'_>);
+static PLAYER_DESTROYED: OnceLock<PlayerDestroyedCallback> = OnceLock::new();
+
+unsafe extern "C" fn player_destroyed(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    position: Pos,
+    state: u32,
+    creative: bool,
+) {
+    guard("player_destroyed", (), || {
+        let (Some(callback), Some(world)) = (PLAYER_DESTROYED.get(), World::borrowed(world)) else {
+            return;
+        };
+        callback(&PlayerDestroyed {
+            world,
+            player: Entity::borrowed(player),
+            position,
+            state,
+            creative,
+        });
+    });
+}
+
 static USE_BLOCK: OnceLock<UseBlockCallback> = OnceLock::new();
 
 unsafe extern "C" fn use_block(
@@ -879,6 +914,10 @@ impl Interaction {
                 std::mem::offset_of!(abi::InteractionV1, on_pre_use_on_block),
                 "moddedmc:interaction.pre_block_use",
             ),
+            InteractionExtension::PlayerDestroyed => (
+                std::mem::offset_of!(abi::InteractionV1, on_player_destroyed),
+                "moddedmc:interaction.player_destroyed",
+            ),
             InteractionExtension::ImmediateItemUse => (
                 std::mem::offset_of!(abi::InteractionV1, on_use_item),
                 "moddedmc:interaction.use_item",
@@ -929,6 +968,24 @@ impl Interaction {
         // SAFETY: the extension was required; registration is live and the trampoline static.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).on_player_will_destroy).read())(reg.reg, player_will_destroy)
+        })
+    }
+
+    /// Vanilla `Block.destroy` after a successful player break, with the old state.
+    /// Does not run for ordinary replacement or explosions.
+    pub fn on_player_destroyed(
+        self,
+        reg: &mut Registry<'_>,
+        callback: PlayerDestroyedCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::PlayerDestroyed)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        if PLAYER_DESTROYED.set(callback).is_err() {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: the extension was required; registration is live and the trampoline static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_player_destroyed).read())(reg.reg, player_destroyed)
         })
     }
 
@@ -1330,5 +1387,22 @@ mod tests {
             Err(RegistrationError::InvalidDefinition)
         );
         assert!(PRE_USE.get().is_none());
+    }
+
+    #[test]
+    fn previous_interaction_table_rejects_post_destroy_registration() {
+        let interaction = Interaction(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::InteractionV1, on_player_destroyed),
+        });
+        let mut reg = Registry {
+            reg: std::ptr::null_mut(),
+            _call: PhantomData,
+        };
+        assert_eq!(
+            interaction.on_player_destroyed(&mut reg, |_| {}),
+            Err(RegistrationError::InvalidDefinition)
+        );
+        assert!(PLAYER_DESTROYED.get().is_none());
     }
 }
