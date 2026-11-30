@@ -1,7 +1,7 @@
 //! Toolbox block states and compartment layout from Create 6.0.10.
 use moddedmc_api::{
     InterfaceUnavailable, Menu, MenuButton, Player, Pos, RegistrationError, Registry,
-    content::{self, Block, Content, Placement, ShapeBox, State, World},
+    content::{self, Block, Content, EntitySnapshot, Placement, ShapeBox, State, World},
     entities::Entity,
     interaction::{BlockUseResult, UseBlock},
     inventory_menu::{Access, ManagedChange, ManagedSlots, Validity},
@@ -36,6 +36,7 @@ struct Binding {
     position: [i32; 3],
     compartment: usize,
 }
+#[derive(Clone)]
 struct EquipSession {
     nonce: u64,
     dimension: String,
@@ -82,18 +83,22 @@ fn open_equip(world: World<'_>, entity: Entity<'_>, pos: Pos) -> Option<()> {
     let now = moddedmc_api::tick_count();
     let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
     sessions.retain(|_, session| session.expires > now);
-    sessions.insert(
-        uuid,
-        EquipSession {
-            nonce,
-            dimension: world.dimension_id()?.into(),
-            pos,
-            incarnation: before.incarnation,
-            hotbar,
-            expires: now.saturating_add(1200),
-        },
-    );
+    let session = EquipSession {
+        nonce,
+        dimension: world.dimension_id()?.into(),
+        pos,
+        incarnation: before.incarnation,
+        hotbar,
+        expires: now.saturating_add(1200),
+    };
+    sessions.insert(uuid, session.clone());
     drop(sessions);
+    show_equip(&player, &session, &inventory);
+    Some(())
+}
+
+fn show_equip(player: &Player<'_>, session: &EquipSession, inventory: &Inventory) {
+    let EquipSession { nonce, hotbar, .. } = *session;
     let mut buttons: Vec<_> = inventory
         .filters
         .iter()
@@ -112,12 +117,22 @@ fn open_equip(world: World<'_>, entity: Entity<'_>, pos: Pos) -> Option<()> {
         tooltip: "Stop automatic replenishment".into(),
         action: format!("{PREFIX}{nonce}/8"),
     });
+    // Stock clients cannot open the release radial menu with a keybind. Let a
+    // player opening this menu with an empty hand target any hotbar slot.
+    for slot in 0..9 {
+        if slot != hotbar {
+            buttons.push(MenuButton {
+                label: format!("Choose hotbar slot {}", slot + 1),
+                tooltip: "Select a different slot to equip or disconnect".into(),
+                action: format!("{PREFIX}{nonce}/{}", 9 + slot),
+            });
+        }
+    }
     player.show_menu(&Menu {
         title: "Toolbox Equip".into(),
         body: format!("Selected hotbar slot {}", hotbar + 1),
         buttons,
     });
-    Some(())
 }
 pub(crate) fn click(player: &Player<'_>, action: &str) {
     let Some((nonce, compartment)) = action
@@ -127,14 +142,14 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
     else {
         return;
     };
-    if compartment > COMPARTMENTS {
+    if compartment >= 18 {
         return;
     }
     player.with_entity_context(|world, entity| {
         let Some(uuid) = crate::logistics_network::player_uuid(entity) else {
             return;
         };
-        let session = {
+        let mut session = {
             let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
             if !sessions
                 .get(&uuid)
@@ -149,7 +164,6 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         };
         if world.dimension_id() != Some(session.dimension.as_str())
             || !within_range(entity, session.pos)
-            || entity.player_selected_slot() != Some(session.hotbar)
         {
             return;
         }
@@ -165,35 +179,43 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         else {
             return;
         };
-        if compartment < COMPARTMENTS {
-            let Some(filter) = inventory.filters[compartment].as_ref() else {
-                return;
-            };
-            if entity
-                .player_inventory_stack(session.hotbar)
-                .is_some_and(|bytes| {
-                    fastnbt::from_bytes::<Stack>(&bytes)
-                        .ok()
-                        .is_none_or(|stack| !crate::filtering::same_item(&stack, filter, true))
-                })
-            {
-                player
-                    .action_bar("Clear the selected hotbar slot before equipping this compartment");
-                return;
-            }
+        if compartment >= 9 {
+            session.hotbar = (compartment - 9) as u32;
+            session.nonce = NONCE.fetch_add(1, Ordering::Relaxed);
+            SESSIONS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(uuid, session.clone());
+            show_equip(player, &session, &inventory);
+            return;
+        }
+        if compartment < COMPARTMENTS && inventory.filters[compartment].is_none() {
+            return;
         }
         let _guard = BINDING_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(mut all) = bindings(world) else {
             return;
         };
-        all.retain(|b| {
-            b.player != uuid
-                || (b.hotbar != session.hotbar
-                    && !(b.dimension == session.dimension
+        let matches = |b: &Binding| {
+            b.player == uuid
+                && (b.hotbar == session.hotbar
+                    || (b.dimension == session.dimension
                         && b.position == [session.pos.x, session.pos.y, session.pos.z]
                         && b.compartment == compartment))
-        });
+        };
+        for old in all.iter().filter(|b| matches(b)) {
+            if !return_bound(world, entity, old) {
+                player.action_bar("Toolbox changed; retry the operation");
+                return;
+            }
+        }
+        all.retain(|b| !matches(b));
         if compartment < COMPARTMENTS {
+            if relocate(world, entity, session.pos, session.hotbar, compartment) != Some(true) {
+                save_bindings(world, &all);
+                player.action_bar("Not enough room to equip this compartment");
+                return;
+            }
             all.push(Binding {
                 player: uuid,
                 hotbar: session.hotbar,
@@ -459,6 +481,213 @@ fn mutate(
     menus.mutate(world, kind, before.incarnation, &ACCESS, &slots, || {
         world.compare_entity(pos, before, &bytes)
     })
+}
+
+type OwnedEdit = (u32, Vec<u8>, Vec<u8>);
+
+fn commit_slots(
+    world: World<'_>,
+    player: Entity<'_>,
+    edits: &[OwnedEdit],
+    toolbox: Option<(Pos, &EntitySnapshot, &Inventory, &HashMap<String, Stack>)>,
+) -> bool {
+    let Some(transactions) = TRANSACTIONS.get() else {
+        return false;
+    };
+    let edits: Vec<_> = edits
+        .iter()
+        .map(|(slot, before, after)| SlotEdit {
+            slot: *slot,
+            expected: before,
+            replacement: after,
+        })
+        .collect();
+    let Some((pos, before, inv, tag)) = toolbox else {
+        return transactions.compare(world, player, &edits, None);
+    };
+    let Some((menus, kind)) = crate::logistics_port::managed_menu() else {
+        return false;
+    };
+    let Some(slots) = inv.menu_bytes() else {
+        return false;
+    };
+    let Ok(bytes) = fastnbt::to_bytes(tag) else {
+        return false;
+    };
+    menus.mutate(world, kind, before.incarnation, &ACCESS, &slots, || {
+        transactions.compare(
+            world,
+            player,
+            &edits,
+            Some(BlockEntityEdit {
+                position: pos,
+                expected: before,
+                replacement: &bytes,
+            }),
+        )
+    })
+}
+
+fn stack_bytes(item: &Stack, amount: i32) -> Option<Vec<u8>> {
+    if amount == 0 {
+        Some(Vec::new())
+    } else {
+        fastnbt::to_bytes(&crate::belt_inventory::with_count(item, amount)).ok()
+    }
+}
+
+/// Return a bound stack before disconnecting. The release leaves it alone if
+/// the player is out of range, the toolbox is gone or the compartment is full.
+fn return_bound(world: World<'_>, player: Entity<'_>, binding: &Binding) -> bool {
+    use crate::belt_inventory::count;
+    let [x, y, z] = binding.position;
+    let pos = Pos { x, y, z };
+    if world.dimension_id() != Some(binding.dimension.as_str())
+        || !within_range(player, pos)
+        || binding.hotbar >= 9
+        || binding.compartment >= COMPARTMENTS
+    {
+        return true;
+    }
+    let Some(before) = world.entity_snapshot(pos).filter(|s| is_toolbox(s.state)) else {
+        return true;
+    };
+    let Ok(mut tag) = fastnbt::from_bytes(&before.nbt) else {
+        return false;
+    };
+    let Some(mut inv) = Inventory::load(&tag) else {
+        return false;
+    };
+    let Some(held) = player.player_inventory_stack(binding.hotbar) else {
+        return true;
+    };
+    let Ok(item) = fastnbt::from_bytes::<Stack>(&held) else {
+        return false;
+    };
+    let Some(max) = crate::STACKS
+        .get()
+        .and_then(|s| s.info(&held))
+        .map(|i| i.max_count as i32)
+    else {
+        return false;
+    };
+    let moved = inv.distribute(binding.compartment, &item, max);
+    if moved == 0 {
+        return true;
+    }
+    let Some(after) = stack_bytes(&item, count(&item) - moved) else {
+        return false;
+    };
+    inv.save(&mut tag);
+    commit_slots(
+        world,
+        player,
+        &[(binding.hotbar, held, after)],
+        Some((pos, &before, &inv, &tag)),
+    )
+}
+
+/// Release limited-mode insertion first fills matching filtered toolbox slots,
+/// then the player's main inventory excluding the hotbar. All edited stacks
+/// and the toolbox entity are committed together with exact preimages.
+fn relocate(
+    world: World<'_>,
+    player: Entity<'_>,
+    pos: Pos,
+    hotbar: u32,
+    compartment: usize,
+) -> Option<bool> {
+    use crate::belt_inventory::{count, with_count};
+    let before = world.entity_snapshot(pos).filter(|s| is_toolbox(s.state))?;
+    let mut tag = fastnbt::from_bytes(&before.nbt).ok()?;
+    let mut inv = Inventory::load(&tag)?;
+    let filter = inv.filters.get(compartment)?.as_ref()?;
+    let Some(held) = player.player_inventory_stack(hotbar) else {
+        return Some(true);
+    };
+    let item = fastnbt::from_bytes::<Stack>(&held).ok()?;
+    if crate::filtering::same_item(&item, filter, true) {
+        return Some(true);
+    }
+    let max = crate::STACKS.get()?.info(&held)?.max_count as i32;
+    if max <= 0 {
+        return None;
+    }
+    let mut remaining = count(&item);
+    let original = remaining;
+    // ItemHandlerHelper.insertItemStacked: existing stacks before empty slots.
+    for empty in [false, true] {
+        for slot in 0..SLOTS {
+            if inv.items[slot].is_none() != empty
+                || inv.filters[slot / STACKS_PER_COMPARTMENT].is_none()
+            {
+                continue;
+            }
+            remaining -= inv.insert(slot, &with_count(&item, remaining), max);
+            if remaining == 0 {
+                break;
+            }
+        }
+        if remaining == 0 {
+            break;
+        }
+    }
+    let toolbox_changed = original != remaining;
+    let mut edits = Vec::new();
+    if remaining > 0 {
+        let player_slots: Vec<_> = (9..36)
+            .map(|slot| {
+                (
+                    slot,
+                    player.player_inventory_stack(slot).unwrap_or_default(),
+                )
+            })
+            .collect();
+        for empty in [false, true] {
+            for (slot, bytes) in &player_slots {
+                if bytes.is_empty() != empty {
+                    continue;
+                }
+                let existing = if empty {
+                    0
+                } else {
+                    let Some(stack) = fastnbt::from_bytes::<Stack>(bytes)
+                        .ok()
+                        .filter(|s| crate::filtering::same_item(s, &item, true))
+                    else {
+                        continue;
+                    };
+                    count(&stack)
+                };
+                let moved = remaining.min((max - existing).max(0));
+                if moved == 0 {
+                    continue;
+                }
+                edits.push((*slot, bytes.clone(), stack_bytes(&item, existing + moved)?));
+                remaining -= moved;
+                if remaining == 0 {
+                    break;
+                }
+            }
+            if remaining == 0 {
+                break;
+            }
+        }
+    }
+    if remaining == original {
+        return Some(false);
+    }
+    edits.push((hotbar, held, stack_bytes(&item, remaining)?));
+    inv.save(&mut tag);
+    if !commit_slots(
+        world,
+        player,
+        &edits,
+        toolbox_changed.then_some((pos, &before, &inv, &tag)),
+    ) {
+        return None;
+    }
+    Some(remaining == 0)
 }
 
 // A binding is persisted independently of loaded chunks. The stock-client
@@ -787,6 +1016,22 @@ impl Inventory {
         let remaining = count(stack) - taken;
         *entry = (remaining > 0).then(|| with_count(stack, remaining));
         Some(result)
+    }
+
+    fn distribute(&mut self, compartment: usize, item: &Stack, max: i32) -> i32 {
+        use crate::belt_inventory::{count, with_count};
+        if self.filters.get(compartment).is_none_or(Option::is_none) {
+            return 0;
+        }
+        let start = compartment * STACKS_PER_COMPARTMENT;
+        let mut moved = 0;
+        for slot in (start..start + STACKS_PER_COMPARTMENT).rev() {
+            moved += self.insert(slot, &with_count(item, count(item) - moved), max);
+            if moved == count(item) {
+                break;
+            }
+        }
+        moved
     }
 
     /// Move only the difference from half of the item's maximum stack size.
