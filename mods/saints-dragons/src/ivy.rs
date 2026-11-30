@@ -2677,11 +2677,15 @@ fn clear_friendly_reaction(world: World<'_>, ivy: Entity<'_>, attacker: i32) {
             entities.with_entity(world, id, |target| enemy(world, ivy, target))
         }) != Some(true)
     });
+    // Consume the native hurt timestamp even when a different hostile target
+    // remains valid. Friendly damage must never become a deferred retaliation.
+    let self_hurt = MOBS.get().and_then(|mobs| mobs.last_hurt_by_mob(ivy))
+        .filter(|(id, _)| *id == attacker);
     let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
-    if invalid
-        && let Some(state) = states.get_mut(&ivy.id())
-        && state.stance
-    {
+    if self_hurt.is_some() {
+        states.entry(ivy.id()).or_default().self_hurt = self_hurt;
+    }
+    if invalid && let Some(state) = states.get_mut(&ivy.id()) && state.stance {
         state.move_ = None;
         state.retreat = None;
         state.stance = false;
@@ -2701,6 +2705,8 @@ fn clear_friendly_reaction(world: World<'_>, ivy: Entity<'_>, attacker: i32) {
         state.dodging = false;
         state.dash_read = DashRead::default();
         state.sword_damage = None;
+        drop(states);
+        ai.stop(ivy);
     }
 }
 
@@ -2800,68 +2806,50 @@ fn blocks_hostile(kind: &str) -> bool {
 
 /// Pre-hit vetoes must occur before mitigation; friendly reactions run after it.
 fn reactive_hurt(world: World<'_>, ivy: Entity<'_>, amount: f32) -> bool {
-    let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) else {
-        return false;
-    };
-    let Some((causing, _)) = ai.damage_source() else {
-        return false;
-    };
-    entities
-        .with_entity(world, causing, |attacker| {
-            if attacker
-                .view()
-                .is_none_or(|v| v.kind & moddedmc_api::entities::ENTITY_LIVING == 0)
-            {
-                return false;
-            }
-            if attacker.as_player().is_some() || friendly(world, ivy, attacker) {
-                return false;
-            }
-            let now = moddedmc_api::tick_count();
-            let blocked = blocks_hostile(attacker.type_id());
-            let (recovering, ready) = {
-                let states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
-                states.get(&ivy.id()).map_or((false, true), |state| {
-                    (
-                        state.retreat.as_ref().is_some_and(|r| r.start.is_some()),
-                        now >= state.dodge_ready
-                            && state.move_.is_none()
-                            && now >= state.entering_until,
-                    )
-                })
-            };
-            if recovering {
-                return blocked;
-            }
-            if !blocked && (amount <= 0.0 || !ready) {
-                return false;
-            }
-            if downed_state(ivy).active() {
-                return blocked;
-            }
-            let Some(target) = reactive_target(world, ivy, attacker) else {
-                return blocked;
-            };
-            begin_reactive_stance(world, ivy, target, now);
-            let Some(at) = target_position(world, ivy, target) else {
-                return blocked;
-            };
-            ai.look_at(ivy, at);
-            let (entering, dodging) = {
-                let states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
-                let state = &states[&ivy.id()];
-                (
-                    now < state.entering_until,
-                    state.dodging && state.move_.is_some(),
-                )
-            };
-            if entering || (blocked && dodging) {
-                return blocked;
-            }
-            start_reactive_dodge(world, ivy, at, now, if blocked { 55 } else { 45 });
-            true
-        })
-        .unwrap_or(false)
+    let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) else { return false };
+    let Some((causing, _)) = ai.damage_source() else { return false };
+    entities.with_entity(world, causing, |attacker| {
+        if attacker.view().is_none_or(|v| v.kind & moddedmc_api::entities::ENTITY_LIVING == 0) {
+            return false;
+        }
+        if attacker.as_player().is_some() || friendly(world, ivy, attacker) {
+            return false;
+        }
+        let now = moddedmc_api::tick_count();
+        let blocked = blocks_hostile(attacker.type_id());
+        let (recovering, ready) = {
+            let states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
+            states.get(&ivy.id()).map_or((false, true), |state| (
+                state.retreat.as_ref().is_some_and(|r| r.start.is_some()),
+                now >= state.dodge_ready && state.move_.is_none() && now >= state.entering_until,
+            ))
+        };
+        if recovering {
+            // Java excludes boxing recovery from both blocked-hit immunity
+            // and reactive dodges.
+            return false;
+        }
+        if !blocked && (amount <= 0.0 || !ready) {
+            return false;
+        }
+        if downed_state(ivy).active() {
+            return blocked;
+        }
+        let Some(target) = reactive_target(world, ivy, attacker) else { return blocked };
+        begin_reactive_stance(world, ivy, target, now);
+        let Some(at) = target_position(world, ivy, target) else { return blocked };
+        ai.look_at(ivy, at);
+        let (entering, dodging) = {
+            let states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
+            let state = &states[&ivy.id()];
+            (now < state.entering_until, state.dodging && state.move_.is_some())
+        };
+        if entering || (blocked && dodging) {
+            return blocked;
+        }
+        start_reactive_dodge(world, ivy, at, now, if blocked { 55 } else { 45 });
+        true
+    }).unwrap_or(false)
 }
 
 fn start_reactive_dodge(world: World<'_>, ivy: Entity<'_>, at: [f64; 3], now: u64, chance: u64) {

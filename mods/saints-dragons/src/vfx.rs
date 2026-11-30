@@ -394,6 +394,19 @@ fn above(at: [f64; 3], height: f64) -> [f64; 3] {
     [at[0], at[1] + height, at[2]]
 }
 
+/// CindervaneFireballEntity.spawnImpactEffects: two airborne sprites and a
+/// separate ground sprite only if the downward collision ray hits.
+pub fn cindervane_fireball_impact(world: World<'_>, at: [f64; 3], source: i32) {
+    impact_layer(world, above(at, 1.2), FIRE_EXPLOSION, 4.375, 7, 1.0, (false, false));
+    impact_layer(world, above(at, 0.6), SMALL_EXPLOSION, 2.75, 5, 1.0, (false, false));
+    if let Some(ground) = impact_ground(world, at, 0.5, 6.0, source) {
+        impact_layer(world, above(ground, 0.04), GROUND_IMPACT, 6.75, 6, 2.0, (true, false));
+    }
+    if let Some(effects) = crate::EFFECTS.get() {
+        effects.particles(world, "minecraft:flame", above(at, 0.4), [0.12, 0.08, 0.12], 0.0, 24);
+    }
+}
+
 fn impact_ground(
     world: World<'_>,
     at: [f64; 3],
@@ -401,10 +414,38 @@ fn impact_ground(
     depth: f64,
     except: i32,
 ) -> Option<[f64; 3]> {
-    // The public raycast returns the hit block, so its upper face is the anchor.
+    // Recover the exact vertical hit from the collision boxes of the hit block.
     let (block, _) = world.raycast(above(at, top), above(at, -depth), Some(except))?;
     let block = block?;
-    Some([at[0], f64::from(block.y) + 1.0, at[2]])
+    let base = [f64::from(block.x), f64::from(block.y), f64::from(block.z)];
+    let local = [at[0] - base[0], at[1] - base[1], at[2] - base[2]];
+    let height = world.collision_shape(block)
+        .and_then(|shape| impact_height(&shape, local, top, depth))
+        .unwrap_or(1.0);
+    Some([at[0], base[1] + height, at[2]])
+}
+
+fn impact_height(shape: &[moddedmc_api::abi::CollisionBox], at: [f64; 3], top: f64, depth: f64) -> Option<f64> {
+    let start = at[1] + top;
+    let end = at[1] - depth;
+    shape.iter()
+        .filter(|b| (b.min[0]..=b.max[0]).contains(&at[0])
+            && (b.min[2]..=b.max[2]).contains(&at[2])
+            && b.min[1] <= start && b.max[1] >= end)
+        .map(|b| b.max[1].min(start))
+        .reduce(f64::max)
+}
+
+#[test]
+fn ground_impact_uses_collision_surface_at_hit_position() {
+    use moddedmc_api::abi::CollisionBox;
+    let stairs = [
+        CollisionBox { min: [0.0; 3], max: [1.0, 0.5, 1.0] },
+        CollisionBox { min: [0.5, 0.5, 0.0], max: [1.0; 3] },
+    ];
+    assert_eq!(impact_height(&stairs, [0.25, 2.0, 0.5], 0.5, 6.0), Some(0.5));
+    assert_eq!(impact_height(&stairs, [0.75, 2.0, 0.5], 0.5, 6.0), Some(1.0));
+    assert_eq!(impact_height(&stairs, [0.25, 2.0, 0.5], 0.5, 1.0), None);
 }
 
 pub fn cindervane_crash(world: World<'_>, at: [f64; 3], source: i32) {

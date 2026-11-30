@@ -26,6 +26,10 @@ cmd kill @e[tag=blocked_attacker]
 cmd damage @e[tag=ivy_final,limit=1] 1 minecraft:player_attack by tester
 await 5 Applied 1 damage
 # Friendly hits rejected by immunity still reach Ivy's post-hit reaction.
+# Manual combat check: repeat while Ivy has a valid hostile target; a friendly
+# hit must neither redirect nor cancel that fight. If no hostile remains,
+# verify stance and navigation clear. A hostile hit during boxing recovery
+# must apply damage rather than trigger the blocked-hit reaction.
 cmd summon minecraft:iron_golem 1030.5 224 1026.5 {NoAI:1b,Tags:["friendly_attacker"]}
 cmd data merge entity @e[tag=ivy_final,limit=1] {Invulnerable:1b}
 cmd damage @e[tag=ivy_final,limit=1] 1 minecraft:mob_attack by @e[tag=friendly_attacker,limit=1]
