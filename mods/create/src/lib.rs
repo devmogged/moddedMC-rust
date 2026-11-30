@@ -75,6 +75,7 @@ mod funnel;
 mod item_hatch;
 mod item_vault;
 mod large_bells;
+mod lectern_controller;
 mod linked_controller;
 mod nixie_tube;
 mod placard;
@@ -276,6 +277,7 @@ impl Mod for Create {
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::ItemUse)?;
         interaction.require_extension(InteractionExtension::VanillaItemUse)?;
+        interaction.require_extension(InteractionExtension::PreBlockUse)?;
         interaction.require_extension(InteractionExtension::PlaceHeldBlock)?;
         interaction.require_extension(InteractionExtension::Exhaustion)?;
         interaction.require_extension(InteractionExtension::Redstone)?;
@@ -389,6 +391,7 @@ impl Mod for Create {
         threshold_switch::register(*content, registry)?;
         content_observer::register(*content, registry)?;
         redstone_link::register(*content, registry)?;
+        lectern_controller::register(*content, registry)?;
         analog_lever::register(*content, registry)?;
         brass_diodes::register(*content, registry)?;
         desk_bell::register(*content, registry)?;
@@ -498,6 +501,7 @@ impl Mod for Create {
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?;
         interaction.on_use_on_block(registry, use_on_block)?;
+        interaction.on_pre_use_on_block(registry, lectern_controller::pre_use)?;
         interaction.on_item_use(registry, item_use)?;
         sandpaper::register(registry)?;
         list_filter::register(registry)?;
@@ -1249,6 +1253,7 @@ fn states() -> Option<&'static StateIds> {
         threshold_switch::add_states(content, &mut ids);
         content_observer::add_states(content, &mut ids);
         redstone_link::add_states(content, &mut ids);
+        lectern_controller::add_states(content, &mut ids);
         analog_lever::add_states(content, &mut ids);
         brass_diodes::add_states(content, &mut ids);
         desk_bell::add_states(content, &mut ids);
@@ -2524,6 +2529,7 @@ fn content_replaced(world: World<'_>, event: &ContentEvent) {
     if let Some(states) = states() {
         bracket::replaced(world, states, event);
     }
+    lectern_controller::replaced(world, event);
     logistics_factory::replaced(world, event);
     logistics_packager::replaced(world, event);
     logistics_port::replaced(world, event);
@@ -2765,6 +2771,9 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 /// `useItemOn` for the mod's blocks.
 fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
     if let Some(result) = toolbox::use_block(context) {
+        return result;
+    }
+    if let Some(result) = lectern_controller::use_block(context) {
         return result;
     }
     if let Some(result) = logistics_factory::use_block(context) {
