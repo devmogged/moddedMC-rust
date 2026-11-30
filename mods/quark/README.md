@@ -116,6 +116,30 @@ MMC `85B7F1257C9A6D9D750924482B401E1793E220C560F8E0B49DCB78579981EDDE`, scenario
 `304B46604A7BAA709D164F6296923E7A3D0DCA8CE8F79EB0949CD99B457E7125`, log
 `79322CC8F2A012094EE959FBF477A31772E378FAD35DC7D0855E049371F10231`.
 
+## New stone types: limestone, jasper and shale
+
+NewStoneTypesModule and MoreStoneVariantsModule supply thirteen block items per
+material (raw, polished, bricks, chiseled, pillar and their released shape variants).
+The 39 block items have 2,739 states, 99 release recipes and 39 loot tables, bringing
+the cumulative port to 111 block items and 316 recipes. All three use stone sounds,
+hardness 1.5, resistance 6, and their release map colors. Raw double slabs use the
+native raw block models.
+
+The fresh/restart scenario `quark-native-stones.txt` passed on base
+`44bad486249002e81d182b85dcd60f581f2ef5e7`, engine tree
+`c5a70018b91726e8028cee7584e8f6a30aadddc9`: actual limestone polishing and brick
+crafting, jasper slab crafting, limestone slab merge and drops, wet upside-down
+jasper stairs, mixed wall connections/display, shale pillar axes and persistence.
+Raw material acquisition currently requires commands/creative: natural generation
+(#302) and mason trade registration (#303) remain open. Myalite's position-dependent
+tint requires #304; vertical slabs depend on #293. Official-client rendering and
+stonecutter UI remain pending.
+
+SHA-256: DLL `DC6AAFEC29538DA1A5A95C27BE9DC03E6849E1A313DA1259BAEA37D895D92095`,
+MMC `804A46042DCEC5B79BB0A39971F83377A94750E354FE5844100BB030777981D6`, scenario
+`188B95220DDCD98E82F041CC3A98E10D8A1A8AD626291BE8D3CBB8F8437B6B75`, log
+`57297AB7779D46584BB5BE2658F54C836AF5924BAF2D7B17DBEA7D6F67B7CC64`.
+
 ## Assets and license
 
 Use the original release jar via `MODDEDMC_ASSET_JARS` (or the host's local asset lookup). Do not

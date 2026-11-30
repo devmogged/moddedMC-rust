@@ -33,6 +33,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 - Craft the polished blocks from the vanilla raw material and craft their bricks, chiseled blocks and pillars. Check the raw, polished and brick slabs and stairs, and raw/brick walls. Compare stonecutter choices with Quark 4.1-489, raw double-slab textures with vanilla calcite/dripstone, and the original mining speed, sound and map colors. Place and merge slabs, waterlog stairs, connect walls to vanilla neighbors, and place pillars horizontally and vertically. Restart and confirm their states and models persist. Representative crafting, shape behavior and restart passed via the protocol bot; real-client visuals and stonecutter UI remain pending.
 
+## Quark limestone, jasper and shale (issue #270; pending manual execution)
+
+- Obtain each raw material through commands/creative for now. Craft polished blocks, bricks, chiseled bricks, pillars, slabs, stairs and walls; compare stonecutter results, texture alignment, collision, mining speed, sound and map colors against Quark 4.1-489. Merge slabs and recover two items, place upside-down wet stairs, connect walls to vanilla walls and full blocks, and place pillars on three axes. Restart and check retained states and appearance. Representative crafting, shape placement, drops, wall display and restart passed via the protocol bot. Natural deposits (#302), mason acquisition (#303), Myalite tint (#304), vertical slabs (#293) and actual client rendering/stonecutter UI remain pending.
+
 ## Create logistics (issue #70; pending)
 
 - Place Packagers facing a chest from each of the six directions and power them.

@@ -9,12 +9,15 @@ use moddedmc_api::{
 
 use crate::{BlockSpec, IDENTITY, configure_block, register_pillar, register_solid};
 
-pub(crate) const PILLAR_IDS: [&str; 5] = [
+pub(crate) const PILLAR_IDS: [&str; 8] = [
     "quark:granite_pillar",
     "quark:diorite_pillar",
     "quark:andesite_pillar",
     "quark:calcite_pillar",
     "quark:dripstone_pillar",
+    "quark:limestone_pillar",
+    "quark:jasper_pillar",
+    "quark:shale_pillar",
 ];
 
 struct Family {
@@ -101,7 +104,7 @@ const fn stone(
     }
 }
 
-const FAMILIES: [Family; 5] = [
+const FAMILIES: [Family; 8] = [
     Family {
         name: "Granite",
         bricks: stone("granite_bricks", "Granite Bricks", "dirt", false),
@@ -190,6 +193,62 @@ const FAMILIES: [Family; 5] = [
             )
         },
     },
+    Family {
+        name: "Limestone",
+        bricks: stone("limestone_bricks", "Limestone Bricks", "stone", false),
+        chiseled: stone(
+            "chiseled_limestone_bricks",
+            "Chiseled Limestone Bricks",
+            "stone",
+            false,
+        ),
+        pillar: stone("limestone_pillar", "Limestone Pillar", "stone", true),
+    },
+    Family {
+        name: "Jasper",
+        bricks: stone("jasper_bricks", "Jasper Bricks", "terracotta_red", false),
+        chiseled: stone(
+            "chiseled_jasper_bricks",
+            "Chiseled Jasper Bricks",
+            "terracotta_red",
+            false,
+        ),
+        pillar: stone("jasper_pillar", "Jasper Pillar", "terracotta_red", true),
+    },
+    Family {
+        name: "Shale",
+        bricks: stone("shale_bricks", "Shale Bricks", "ice", false),
+        chiseled: stone(
+            "chiseled_shale_bricks",
+            "Chiseled Shale Bricks",
+            "ice",
+            false,
+        ),
+        pillar: stone("shale_pillar", "Shale Pillar", "ice", true),
+    },
+];
+
+const NATIVE_EXPANSIONS: [(BlockSpec, BlockSpec, &str); 3] = [
+    (
+        stone("limestone", "Limestone", "stone", false),
+        stone("polished_limestone", "Polished Limestone", "stone", false),
+        "quark:block/limestone",
+    ),
+    (
+        stone("jasper", "Jasper", "terracotta_red", false),
+        stone(
+            "polished_jasper",
+            "Polished Jasper",
+            "terracotta_red",
+            false,
+        ),
+        "quark:block/jasper",
+    ),
+    (
+        stone("shale", "Shale", "ice", false),
+        stone("polished_shale", "Polished Shale", "ice", false),
+        "quark:block/shale",
+    ),
 ];
 
 pub(crate) fn register(
@@ -212,7 +271,10 @@ pub(crate) fn register(
         register_solid(content, physics, registry, &family.chiseled)?;
         register_pillar(content, physics, registry, &family.pillar)?;
     }
-    for (raw, polished, raw_model) in &EXPANSIONS {
+    for (raw, _, _) in &NATIVE_EXPANSIONS {
+        register_solid(content, physics, registry, raw)?;
+    }
+    for (raw, polished, raw_model) in EXPANSIONS.iter().chain(&NATIVE_EXPANSIONS) {
         let shape = ShapeBase {
             material: raw,
             name: raw.display_name,
