@@ -112,6 +112,12 @@ pub const BLOCKS: &[Definition] = &[
         role: Role::Monitor,
         model: "minecraft:block/observer",
     },
+    Definition {
+        id: "refinedstorage:destructor",
+        label: "Destructor",
+        role: Role::Destructor,
+        model: "minecraft:block/dispenser",
+    },
 ];
 const FACING: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 

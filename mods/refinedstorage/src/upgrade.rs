@@ -2,6 +2,8 @@
 //! a higher-tier storage part gives the higher tier, keeps the disk's contents and returns
 //! the source's own storage part in its slot. The datapack declares these as shapeless
 //! recipes with the source ingredients, because the host only loads vanilla recipe types.
+//! `UpgradeWithEnchantedBookRecipe` is declared as its shaped pattern, and the finisher
+//! checks the book's enchantment level.
 
 use crate::{
     disk::{self, Tier},
@@ -11,16 +13,59 @@ use fastnbt::Value;
 use moddedmc_api::crafting::{Finish, Finished};
 use std::collections::HashMap;
 
-pub const RECIPES: [&str; 6] = [
+pub const RECIPES: [&str; 10] = [
     "refinedstorage:4k_storage_disk_upgrade",
     "refinedstorage:16k_storage_disk_upgrade",
     "refinedstorage:64k_storage_disk_upgrade",
     "refinedstorage:4k_storage_block_upgrade",
     "refinedstorage:16k_storage_block_upgrade",
     "refinedstorage:64k_storage_block_upgrade",
+    "refinedstorage:fortune_1_upgrade",
+    "refinedstorage:fortune_2_upgrade",
+    "refinedstorage:fortune_3_upgrade",
+    "refinedstorage:silk_touch_upgrade",
 ];
 
+/// The datagen's `UpgradeWithEnchantedBookRecipe` arguments. Silk touch really is level 0
+/// there, so it takes a book without silk touch; kept as released.
+fn enchanted_book_upgrade(recipe: &str) -> Option<(&'static str, i64)> {
+    Some(match recipe {
+        "refinedstorage:fortune_1_upgrade" => ("minecraft:fortune", 1),
+        "refinedstorage:fortune_2_upgrade" => ("minecraft:fortune", 2),
+        "refinedstorage:fortune_3_upgrade" => ("minecraft:fortune", 3),
+        "refinedstorage:silk_touch_upgrade" => ("minecraft:silk_touch", 0),
+        _ => return None,
+    })
+}
+
+/// `EnchantmentHelper.getEnchantmentsForCrafting(book).getLevel(enchantment)`.
+fn stored_level(book: &Stack, enchantment: &str) -> i64 {
+    let Some(Value::Compound(components)) = book.key.get("components") else {
+        return 0;
+    };
+    let Some(Value::Compound(stored)) = components.get("minecraft:stored_enchantments") else {
+        return 0;
+    };
+    match stored.get(enchantment) {
+        Some(Value::Int(level)) => i64::from(*level),
+        Some(Value::Short(level)) => i64::from(*level),
+        Some(Value::Byte(level)) => i64::from(*level),
+        _ => 0,
+    }
+}
+
 pub fn finish(finish: &Finish<'_>) -> Option<Finished> {
+    if let Some((enchantment, level)) = enchanted_book_upgrade(finish.recipe) {
+        let book = finish
+            .grid
+            .iter()
+            .filter_map(|raw| Stack::parse(raw))
+            .find(|stack| stack.id == "minecraft:enchanted_book")?;
+        return (stored_level(&book, enchantment) == level).then(|| Finished {
+            result: finish.result.to_vec(),
+            remainders: Vec::new(),
+        });
+    }
     let result = Stack::parse(finish.result)?;
     let (slot, source, tier) = finish.grid.iter().enumerate().find_map(|(slot, raw)| {
         let stack = Stack::parse(raw)?;

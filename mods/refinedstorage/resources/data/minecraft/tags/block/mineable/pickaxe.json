@@ -15,6 +15,7 @@
     "refinedstorage:external_storage",
     "refinedstorage:wireless_transmitter",
     "refinedstorage:autocrafter",
-    "refinedstorage:autocrafting_monitor"
+    "refinedstorage:autocrafting_monitor",
+    "refinedstorage:destructor"
   ]
 }

@@ -4,6 +4,7 @@
 mod autocrafting;
 mod blocks;
 mod craft;
+mod destructor;
 mod disk;
 mod matrix;
 mod matrix_menu;
@@ -23,7 +24,7 @@ use moddedmc_api::{
     containers::{self, Containers, Transfers},
     content::{self, Content, ContentEvent, World, WorldExtension},
     crafting::{self, Crafting, RecipeMatch},
-    entities::{self, EntitiesExtension},
+    entities::{self, Entities, EntitiesExtension},
     interaction::{
         self, BlockUseResult, Interaction, InteractionExtension, PlayerWillDestroy, UseBlock,
         UseItem, UseResult,
@@ -58,6 +59,8 @@ const PORT_CLEAR: u64 = 506;
 const CYCLE_RECIPE: u64 = 507;
 const VIEW_TYPE: u64 = 508;
 const CRAFT_STACK: u64 = 509;
+const DESTRUCTOR_PICKUP: u64 = 510;
+const REMOVE_UPGRADE: u64 = 1500;
 const EXTERNAL_ALLOW: u64 = 600;
 const EXTERNAL_INSERT: u64 = 601;
 const EXTERNAL_EXTRACT: u64 = 602;
@@ -97,6 +100,7 @@ struct Runtime {
     kind: MenuKind,
     interaction: Interaction,
     managed: Managed,
+    entities: Entities,
     /// The Crafting Grid's menus, whose matrix slots hold real items.
     matrix_kind: MenuKind,
 }
@@ -135,6 +139,7 @@ struct Early {
     stacks: ItemStacks,
     items: Items,
     managed: Managed,
+    entities: Entities,
 }
 static EARLY: OnceLock<Early> = OnceLock::new();
 
@@ -169,11 +174,16 @@ impl Mod for RefinedStorage {
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
         content.require_extension(WorldExtension::NeighborSignal)?;
         content.require_block_material()?;
+        content.require_extension(WorldExtension::Destroy)?;
+        content.require_extension(WorldExtension::PlayerActorBlockDrops)?;
+        content.require_extension(WorldExtension::Survival)?;
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::PlayerWillDestroy)?;
         interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
-        entities::require()?.require_extension(EntitiesExtension::Player)?;
+        let entities = entities::require()?;
+        entities.require_extension(EntitiesExtension::Player)?;
+        entities.require_extension(EntitiesExtension::Movement)?;
         let _ = EARLY.set(Early {
             content,
             containers: containers::require()?,
@@ -185,6 +195,7 @@ impl Mod for RefinedStorage {
             stacks: stacks::require()?,
             items: items::require()?,
             managed: inventory_menu::require_managed()?,
+            entities,
         });
         Ok(())
     }
@@ -328,6 +339,26 @@ impl Mod for RefinedStorage {
                 "Range Upgrade",
                 "minecraft:repeater",
             ),
+            (
+                "refinedstorage:silk_touch_upgrade",
+                "Silk Touch Upgrade",
+                "minecraft:enchanted_book",
+            ),
+            (
+                "refinedstorage:fortune_1_upgrade",
+                "Fortune I Upgrade",
+                "minecraft:enchanted_book",
+            ),
+            (
+                "refinedstorage:fortune_2_upgrade",
+                "Fortune II Upgrade",
+                "minecraft:enchanted_book",
+            ),
+            (
+                "refinedstorage:fortune_3_upgrade",
+                "Fortune III Upgrade",
+                "minecraft:enchanted_book",
+            ),
         ] {
             early.items.add_item(
                 reg,
@@ -367,6 +398,7 @@ impl Mod for RefinedStorage {
                 kind,
                 interaction: early.interaction,
                 managed: early.managed,
+                entities: early.entities,
                 matrix_kind,
             })
             .map_err(|_| RegistrationError::DuplicateId)?;
@@ -745,6 +777,70 @@ fn show_view(
                 definition.label,
                 if policy.allowlist { "Allow" } else { "Deny" },
                 policy.rate
+            )
+        }
+        Role::Destructor => {
+            let Some(config) = destructor::load(world, site) else {
+                return false;
+            };
+            for (index, item) in config.filters.iter().enumerate() {
+                slots[index] = item.with_count(1);
+                controls.push(Control {
+                    slot: index as u8,
+                    tag: REMOVE_FILTER + index as u64,
+                });
+            }
+            for (index, upgrade) in config.upgrades.iter().enumerate() {
+                let slot = 18 + index;
+                slots[slot] = indicator(upgrade.id());
+                controls.push(Control {
+                    slot: slot as u8,
+                    tag: REMOVE_UPGRADE + index as u64,
+                });
+            }
+            slots[45] = indicator(if config.allowlist {
+                "minecraft:lime_dye"
+            } else {
+                "minecraft:red_dye"
+            });
+            slots[47] = indicator(if config.pickup {
+                "minecraft:hopper"
+            } else {
+                "minecraft:gray_dye"
+            });
+            slots[49] = indicator(if config.needs_signal {
+                "minecraft:redstone_torch"
+            } else {
+                "minecraft:lever"
+            });
+            slots[53] = indicator("minecraft:barrier");
+            controls.extend([
+                Control {
+                    slot: 45,
+                    tag: PORT_TOGGLE,
+                },
+                Control {
+                    slot: 47,
+                    tag: DESTRUCTOR_PICKUP,
+                },
+                Control {
+                    slot: 49,
+                    tag: PORT_POWER,
+                },
+                Control {
+                    slot: 53,
+                    tag: PORT_CLEAR,
+                },
+            ]);
+            format!(
+                "{} - {}{}",
+                definition.label,
+                if config.allowlist { "Allow" } else { "Deny" },
+                if config.pickup {
+                    " - Picks up items"
+                } else {
+                    ""
+                }
             )
         }
         Role::External => {
@@ -1481,6 +1577,54 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             let _ = show(&player, ctx.world, ctx.position, 0, false);
             BlockUseResult::Success
         }
+        Role::Destructor => {
+            if let Some(item) = held {
+                if ctx.sneaking {
+                    let removed = destructor::update(ctx.world, ctx.position, |config| {
+                        let Some(index) = config
+                            .filters
+                            .iter()
+                            .position(|entry| entry.same_item(&item))
+                        else {
+                            return false;
+                        };
+                        config.filters.remove(index);
+                        true
+                    });
+                    ctx.action_bar(if removed {
+                        "Removed filter"
+                    } else {
+                        "Filter unchanged"
+                    });
+                } else if let Some(upgrade) = destructor::Upgrade::from_item(&item.id) {
+                    let installed = destructor::update(ctx.world, ctx.position, |config| {
+                        config.install(upgrade)
+                    });
+                    if installed && !ctx.creative {
+                        ctx.stack.shrink(1);
+                    }
+                    ctx.action_bar(if installed {
+                        "Upgrade installed"
+                    } else {
+                        "No room for this upgrade"
+                    });
+                } else {
+                    let added =
+                        destructor::update(ctx.world, ctx.position, |config| config.add(&item));
+                    ctx.action_bar(if added {
+                        "Filter ghost item configured"
+                    } else {
+                        "Filter already present or full"
+                    });
+                }
+                return BlockUseResult::Success;
+            }
+            if ctx.with_item {
+                return BlockUseResult::TryEmptyHand;
+            }
+            let _ = show(&player, ctx.world, ctx.position, 0, false);
+            BlockUseResult::Success
+        }
         Role::Controller => {
             if let Some(item) = held
                 && item.id == "refinedstorage:wireless_grid"
@@ -1642,7 +1786,7 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
     };
     if !matches!(
         role,
-        Role::Drive | Role::Storage | Role::Autocrafter | Role::CraftingGrid
+        Role::Drive | Role::Storage | Role::Autocrafter | Role::CraftingGrid | Role::Destructor
     ) || !current_block(api, ctx.world, ctx.position, role)
     {
         return;
@@ -1703,6 +1847,34 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
             moddedmc_api::error(
                 "refinedstorage: Crafting Grid matrix could not be dropped or kept",
             );
+        }
+        return;
+    }
+    if role == Role::Destructor {
+        // `preRemoveSideEffects` drops the upgrades.
+        let mut upgrades = Vec::new();
+        if !destructor::update(ctx.world, ctx.position, |config| {
+            upgrades = std::mem::take(&mut config.upgrades);
+            !upgrades.is_empty()
+        }) {
+            return;
+        }
+        for upgrade in upgrades {
+            let dropped = indicator(upgrade.id()).and_then(|bytes| {
+                api.stacks.spawn(
+                    ctx.world,
+                    [
+                        f64::from(ctx.position.x) + 0.5,
+                        f64::from(ctx.position.y) + 0.5,
+                        f64::from(ctx.position.z) + 0.5,
+                    ],
+                    [0.0, 0.05, 0.0],
+                    &bytes,
+                )
+            });
+            if dropped.is_none() {
+                moddedmc_api::error("refinedstorage: Destructor upgrade could not be dropped");
+            }
         }
         return;
     }
@@ -2396,6 +2568,61 @@ fn action(ctx: Action<'_>) {
                 let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
             }
         }
+        Role::Destructor => {
+            let changed = match ctx.tag {
+                PORT_TOGGLE => destructor::update(ctx.world, session.site, |config| {
+                    config.allowlist = !config.allowlist;
+                    true
+                }),
+                DESTRUCTOR_PICKUP => destructor::update(ctx.world, session.site, |config| {
+                    config.pickup = !config.pickup;
+                    true
+                }),
+                PORT_POWER => destructor::update(ctx.world, session.site, |config| {
+                    config.needs_signal = !config.needs_signal;
+                    true
+                }),
+                PORT_CLEAR => destructor::update(ctx.world, session.site, |config| {
+                    !std::mem::take(&mut config.filters).is_empty()
+                }),
+                tag if (REMOVE_FILTER..REMOVE_FILTER + 9).contains(&tag) => {
+                    destructor::update(ctx.world, session.site, |config| {
+                        let index = (tag - REMOVE_FILTER) as usize;
+                        if index >= config.filters.len() {
+                            return false;
+                        }
+                        config.filters.remove(index);
+                        true
+                    })
+                }
+                tag if (REMOVE_UPGRADE..REMOVE_UPGRADE + destructor::UPGRADE_SLOTS as u64)
+                    .contains(&tag) =>
+                {
+                    let mut removed = None;
+                    let changed = destructor::update(ctx.world, session.site, |config| {
+                        let index = (tag - REMOVE_UPGRADE) as usize;
+                        if index >= config.upgrades.len() {
+                            return false;
+                        }
+                        removed = Some(config.upgrades.remove(index));
+                        true
+                    });
+                    if let Some(bytes) = removed.and_then(|upgrade| indicator(upgrade.id()))
+                        && !ctx
+                            .player
+                            .with_entity_context(|_, entity| api.interaction.give(entity, &bytes))
+                            .unwrap_or(false)
+                    {
+                        moddedmc_api::error("refinedstorage: removed upgrade could not be given");
+                    }
+                    changed
+                }
+                _ => false,
+            };
+            if changed {
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
+            }
+        }
         Role::External => {
             let changed = match ctx.tag {
                 EXTERNAL_ALLOW => transfer::update_external(ctx.world, session.site, |policy| {
@@ -2854,6 +3081,32 @@ fn network_insert(api: Runtime, world: World<'_>, net: &Network, item: &Stack) -
     accepted
 }
 
+/// The source's `Action.SIMULATE` insert into the drives and storage blocks: whether
+/// they take all of `items`. Nothing is saved.
+fn network_accepts(api: Runtime, world: World<'_>, net: &Network, items: &[Stack]) -> bool {
+    let mut left: Vec<u32> = items.iter().map(|item| item.count).collect();
+    for &drive in &net.drives {
+        let _ = disk::update(world, drive, |storage| {
+            for (item, left) in items.iter().zip(left.iter_mut()) {
+                *left -= storage.insert(item, *left);
+            }
+            None::<()>
+        });
+    }
+    for &at in &net.storage_blocks {
+        let Some(tier) = storage_block_tier(api, world, at) else {
+            continue;
+        };
+        let _ = disk::update_block(world, at, tier, |cell| {
+            for (item, left) in items.iter().zip(left.iter_mut()) {
+                *left -= cell.insert(item, *left);
+            }
+            None::<()>
+        });
+    }
+    left.iter().all(|&left| left == 0)
+}
+
 fn autocrafters(net: &Network) -> Vec<Pos> {
     let mut sites: Vec<Pos> = net
         .nodes
@@ -3090,7 +3343,7 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
                 && blocks::node(api.content, event.state).is_some_and(|node| {
                     matches!(
                         node.role,
-                        Role::Importer | Role::Exporter | Role::Autocrafter
+                        Role::Importer | Role::Exporter | Role::Autocrafter | Role::Destructor
                     )
                 })
             {
@@ -3125,11 +3378,22 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
         };
         if !matches!(
             definition.role,
-            Role::Importer | Role::Exporter | Role::Autocrafter
+            Role::Importer | Role::Exporter | Role::Autocrafter | Role::Destructor
         ) {
             continue;
         }
-        let policy = if matches!(definition.role, Role::Autocrafter) {
+        let breaker = if definition.role == Role::Destructor {
+            let Some(config) = destructor::load(world, site) else {
+                continue;
+            };
+            if config.needs_signal && !world.has_neighbor_signal(site) {
+                continue;
+            }
+            Some(config)
+        } else {
+            None
+        };
+        let policy = if matches!(definition.role, Role::Autocrafter | Role::Destructor) {
             None
         } else {
             let Some(policy) = transfer::load(world, site, definition.role == Role::Exporter)
@@ -3154,10 +3418,10 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
             if now < *next {
                 false
             } else {
-                *next = now.saturating_add(if definition.role == Role::Autocrafter {
-                    1
-                } else {
-                    10
+                *next = now.saturating_add(match &breaker {
+                    Some(config) => config.work_tick_rate(),
+                    None if definition.role == Role::Autocrafter => 1,
+                    None => 10,
                 });
                 true
             }
@@ -3180,6 +3444,12 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
         let net = &networks[index];
         if definition.role == Role::Autocrafter {
             run_autocrafter(api, world, site, net);
+            continue;
+        }
+        if let Some(config) = &breaker {
+            destructor::work(api, world, site, face, net, config);
+            // The broken block may have been part of a cached network.
+            networks.clear();
             continue;
         }
         let Some(policy) = policy else {
