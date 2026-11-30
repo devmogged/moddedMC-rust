@@ -1,0 +1,88 @@
+# Survival kit placement against water, duplicate rejection, and persistent actor reload.
+mods target\mods\small-ships.mmc
+start
+botstart captain
+wait 3
+cmd op captain
+cmd gamemode survival captain
+cmd forceload add 1008 1008
+cmd forceload add 1008 1024
+cmd forceload add 1024 1008
+cmd forceload add 1024 1024
+wait 2
+cmd fill 1016 298 1016 1035 298 1035 minecraft:stone
+cmd fill 1016 299 1016 1035 299 1035 minecraft:water
+cmd setblock 1025 300 1020 minecraft:stone
+cmd tp captain 1025.5 301 1020.5
+cmd item replace entity captain hotbar.0 with smallships:oak_cog 1
+wait 2
+bot hotbar 0
+bot look 0 35
+bot use-item main
+wait 2
+bot expect entity minecraft:interaction near 1025.5 299.99 1024.3 within 1 count 1
+wait 1
+expect \[bot\] expect entity ok
+bot expect slot 36 minecraft:air 0
+wait 1
+expect expect inventory ok
+cmd item replace entity captain hotbar.0 with smallships:oak_cog 1
+wait 1
+bot use-item main
+wait 1
+bot expect slot 36 smallships:oak_cog 1
+wait 1
+expect expect inventory ok
+bot expect entity minecraft:interaction near 1025.5 299.99 1024.3 within 2 count 1
+wait 1
+expect \[bot\] expect entity ok
+bot quit
+stop
+start
+botstart captain
+wait 3
+cmd forceload add 1024 1024
+wait 2
+cmd tp captain 1025.5 301 1020.5
+wait 2
+bot expect entity minecraft:interaction near 1025.5 299.99 1024.3 within 1 count 1
+wait 1
+expect \[bot\] expect entity ok
+bot expect entity minecraft:block_display near 1025.5 299.99 1024.3 within 1 count 4
+wait 1
+expect \[bot\] expect entity ok
+# Boarding must precede cannon installation; consumption proves the held
+# item handler recognizes the rider as this ship's helmsman.
+cmd tp captain 1025.5 300.1 1023.5
+cmd item replace entity captain hotbar.0 with smallships:cannon 1
+wait 1
+bot use-entity interaction 1025.5 299.99 1024.3 main
+wait 1
+bot use-item main
+wait 1
+bot expect slot 36 minecraft:air 0
+wait 1
+expect expect inventory ok
+cmd item replace entity captain hotbar.0 with smallships:cannon_ball 1
+wait 1
+bot look 0 0
+bot use-item main
+wait 1
+bot expect slot 36 minecraft:air 0
+wait 1
+expect expect inventory ok
+# The actual movement is driven by the pilot's input packets.
+bot input jump
+wait 1
+bot input forward
+wait 3
+bot input none
+bot expect entity minecraft:interaction near 1025.5 299.99 1024.3 within 1 count 0
+wait 1
+expect \[bot\] expect entity ok
+bot expect entity minecraft:interaction near 1025.5 299.99 1030 within 8 count 1
+wait 1
+expect \[bot\] expect entity ok
+bot quit
+reject (?i)\[bot\] error:
+stop
