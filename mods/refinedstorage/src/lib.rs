@@ -866,10 +866,11 @@ fn show_view(
                 },
             ]);
             format!(
-                "{} - {} / {} items per pulse",
+                "{} - {} / {} items per {} ticks",
                 definition.label,
                 if policy.allowlist { "Allow" } else { "Deny" },
-                policy.rate
+                policy.rate(),
+                policy.work_tick_rate()
             )
         }
         Role::Detector => {
@@ -2143,7 +2144,6 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
             })
         } else {
             transfer::update(ctx.world, ctx.position, role == Role::Exporter, |port| {
-                port.rate = transfer::Port::defaults(role == Role::Exporter).rate;
                 upgrades = std::mem::take(&mut port.upgrades)
                     .into_iter()
                     .map(transfer::Upgrade::id)
@@ -4031,7 +4031,7 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
                 *next = now.saturating_add(match &breaker {
                     Some(config) => config.work_tick_rate(),
                     None if matches!(definition.role, Role::Autocrafter | Role::Detector) => 1,
-                    None => 10,
+                    None => policy.as_ref().map_or(9, transfer::Port::work_tick_rate),
                 });
                 true
             }

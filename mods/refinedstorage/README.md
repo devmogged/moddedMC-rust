@@ -170,7 +170,10 @@ a rejected transfer leaves both slots alone. The source-facing inventory
 cannot be its own destination. Import filters default to a deny-list and
 exporters to an empty allow-list. Each port saves up to nine ghost filters,
 redstone requirement, and up to four consumed speed/stack upgrades, which
-drop when the port is mined.
+drop when the port is mined. As in v3.2.1, the item quota is one per operation
+(64 with a stack upgrade), with a default nine-tick interval shortened by
+two ticks per speed upgrade. Valid prototype rates migrate to the new quota
+without changing the installed upgrades.
 The network's automation tick index reconstructs from loaded block events
 after a clean restart.
 

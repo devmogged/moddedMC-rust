@@ -172,7 +172,6 @@ pub struct Port {
     pub allowlist: bool,
     pub filters: Vec<Stack>,
     pub needs_signal: bool,
-    pub rate: u32,
     pub upgrades: Vec<Upgrade>,
 }
 
@@ -203,7 +202,6 @@ impl Port {
             allowlist: exporter,
             filters: Vec::new(),
             needs_signal: false,
-            rate: 4,
             upgrades: Vec::new(),
         }
     }
@@ -214,19 +212,25 @@ impl Port {
             return false;
         }
         self.upgrades.push(upgrade);
-        self.rate = if self.upgrades.contains(&Upgrade::Stack) {
+        true
+    }
+    fn speed_count(&self) -> u32 {
+        self.upgrades
+            .iter()
+            .filter(|&&u| u == Upgrade::Speed)
+            .count() as u32
+    }
+    /// UpgradeContainer's default work interval in v3.2.1 is nine ticks.
+    pub fn work_tick_rate(&self) -> u64 {
+        9 - 2 * u64::from(self.speed_count())
+    }
+    /// The item transfer quota is independent of speed upgrades.
+    pub fn rate(&self) -> u32 {
+        if self.upgrades.contains(&Upgrade::Stack) {
             64
         } else {
-            4u32.saturating_mul(
-                1 + self
-                    .upgrades
-                    .iter()
-                    .filter(|&&u| u == Upgrade::Speed)
-                    .count() as u32,
-            )
-            .min(64)
-        };
-        true
+            1
+        }
     }
     pub fn allows(&self, item: &Stack) -> bool {
         let found = self.filters.iter().any(|pattern| pattern.same_item(item));
@@ -295,17 +299,20 @@ impl Port {
                 upgrades.push(upgrade);
             }
         }
-        // The transfer rate must be fully explained by consumed upgrades.
-        // A malformed saved rate cannot silently grant free throughput.
-        let expected_rate = if upgrades.contains(&Upgrade::Stack) {
+        // Migrate valid prototype rates, but derive the actual quota solely
+        // from paid upgrades. Never accept an unexplained saved rate.
+        let mut port = Self {
+            allowlist: *allow != 0,
+            filters: Vec::new(),
+            needs_signal: *signal != 0,
+            upgrades,
+        };
+        let legacy_rate = if port.rate() == 64 {
             64
         } else {
-            4 * (1 + upgrades
-                .iter()
-                .filter(|&&upgrade| upgrade == Upgrade::Speed)
-                .count() as u32)
+            4 * (1 + port.speed_count())
         };
-        if rate != expected_rate {
+        if rate != port.rate() && rate != legacy_rate {
             return None;
         }
         let mut filters = Vec::with_capacity(items.len());
@@ -319,16 +326,11 @@ impl Port {
             }
             filters.push(item);
         }
-        Some(Self {
-            allowlist: *allow != 0,
-            filters,
-            needs_signal: *signal != 0,
-            rate,
-            upgrades,
-        })
+        port.filters = filters;
+        Some(port)
     }
     pub fn encode(&self, root: &mut Compound) -> Option<()> {
-        if self.filters.len() > 9 || !(1..=64).contains(&self.rate) {
+        if self.filters.len() > 9 || self.upgrades.len() > 4 {
             return None;
         }
         let filters = self
@@ -345,7 +347,7 @@ impl Port {
             Value::Compound(Compound::from([
                 ("allow".into(), Value::Byte(i8::from(self.allowlist))),
                 ("signal".into(), Value::Byte(i8::from(self.needs_signal))),
-                ("rate".into(), Value::Int(i32::try_from(self.rate).ok()?)),
+                ("rate".into(), Value::Int(i32::try_from(self.rate()).ok()?)),
                 (
                     "upgrades".into(),
                     Value::List(
@@ -538,22 +540,16 @@ pub fn route_configured(
         {
             continue;
         }
+        let quota = port.rate().min(item.count);
         let mut moved = 0u32;
         for (target, policy) in destinations {
-            if moved >= port.rate {
+            if moved >= quota {
                 break;
             }
             if !policy.can_insert || !policy.allows(&item) {
                 continue;
             }
-            moved += move_to(
-                io,
-                source,
-                slot,
-                *target,
-                &item,
-                port.rate.min(item.count) - moved,
-            );
+            moved += move_to(io, source, slot, *target, &item, quota - moved);
         }
         if moved > 0 {
             return moved;
@@ -690,13 +686,10 @@ mod tests {
         );
         let source = Endpoint { pos: p(1), face: 5 };
         let target = Endpoint { pos: p(2), face: 4 };
-        assert_eq!(route(&mut f, source, &[target], &Port::defaults(false)), 4);
-        assert_eq!(
-            Stack::parse(f.bins[&p(1)][0].as_deref().unwrap())
-                .unwrap()
-                .count,
-            6
-        );
+        let mut port = Port::defaults(false);
+        assert!(port.install(Upgrade::Stack));
+        assert_eq!(route(&mut f, source, &[target], &port), 10);
+        assert!(f.bins[&p(1)][0].is_none());
         assert_eq!(
             Stack::parse(f.bins[&p(2)][1].as_deref().unwrap())
                 .unwrap()
@@ -707,7 +700,7 @@ mod tests {
             Stack::parse(f.bins[&p(2)][2].as_deref().unwrap())
                 .unwrap()
                 .count,
-            3
+            9
         );
     }
     #[test]
@@ -748,17 +741,18 @@ mod tests {
     #[test]
     fn upgrades_are_real_paid_items_with_persisted_rate() {
         let mut port = Port::defaults(false);
+        assert_eq!((port.rate(), port.work_tick_rate()), (1, 9));
         assert!(port.install(Upgrade::Speed));
-        assert_eq!(port.rate, 8);
+        assert_eq!((port.rate(), port.work_tick_rate()), (1, 7));
         assert!(port.install(Upgrade::Speed));
-        assert_eq!(port.rate, 12);
+        assert_eq!((port.rate(), port.work_tick_rate()), (1, 5));
         assert!(port.install(Upgrade::Stack));
-        assert_eq!(port.rate, 64);
+        assert_eq!((port.rate(), port.work_tick_rate()), (64, 5));
         assert!(!port.install(Upgrade::Stack));
         let mut root = Compound::new();
         port.encode(&mut root).unwrap();
         let restored = Port::decode(&root, false).unwrap();
-        assert_eq!(restored.rate, 64);
+        assert_eq!((restored.rate(), restored.work_tick_rate()), (64, 5));
         assert_eq!(
             restored.upgrades,
             vec![Upgrade::Speed, Upgrade::Speed, Upgrade::Stack]
@@ -767,6 +761,28 @@ mod tests {
             saved.insert("rate".into(), Value::Int(4));
         }
         assert!(Port::decode(&root, false).is_none());
+    }
+
+    #[test]
+    fn legacy_speed_rate_migrates_and_four_speed_upgrades_tick_every_tick() {
+        let mut port = Port::defaults(false);
+        let mut root = Compound::new();
+        for interval in [7, 5, 3, 1] {
+            assert!(port.install(Upgrade::Speed));
+            assert_eq!((port.rate(), port.work_tick_rate()), (1, interval));
+        }
+        assert!(!port.install(Upgrade::Stack));
+        port.encode(&mut root).unwrap();
+        if let Some(Value::Compound(saved)) = root.get_mut(POLICY) {
+            saved.insert("rate".into(), Value::Int(20));
+        }
+        let restored = Port::decode(&root, false).unwrap();
+        assert_eq!((restored.rate(), restored.work_tick_rate()), (1, 1));
+        restored.encode(&mut root).unwrap();
+        let Value::Compound(saved) = &root[POLICY] else {
+            panic!("missing policy")
+        };
+        assert_eq!(saved["rate"], Value::Int(1));
     }
 
     #[test]
@@ -893,19 +909,19 @@ mod tests {
                 &importer,
                 Some(&source_policy),
             ),
-            4
+            1
         );
         assert_eq!(
             Stack::parse(storage.bins[&p(1)][0].as_deref().unwrap())
                 .unwrap()
                 .count,
-            4,
+            7,
         );
         assert_eq!(
             Stack::parse(storage.bins[&p(2)][0].as_deref().unwrap())
                 .unwrap()
                 .count,
-            4,
+            1,
         );
     }
 
