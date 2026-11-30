@@ -140,6 +140,32 @@ MMC `804A46042DCEC5B79BB0A39971F83377A94750E354FE5844100BB030777981D6`, scenario
 `188B95220DDCD98E82F041CC3A98E10D8A1A8AD626291BE8D3CBB8F8437B6B75`, log
 `57297AB7779D46584BB5BE2658F54C836AF5924BAF2D7B17DBEA7D6F67B7CC64`.
 
+## Raw metal bricks
+
+RawMetalBricksModule adds raw iron, gold and copper bricks, slabs, stairs and
+walls (12 block items, 1,233 states, 30 release recipes, 12 loot tables).
+Properties inherit the corresponding raw storage blocks: hardness 5, resistance
+6, sounds and map color. Release conventional tool-tier requirements are
+mapped to native Minecraft tags, including the wall variants. Crafting converts
+four raw storage blocks to four brick blocks and a single brick block back into
+nine raw ores. UtilityRecipesModule supplies the six raw brick furnace/blast
+furnace recipes (1,800/900 ticks, release XP values).
+Cumulative content is 123 block items and 346 recipe files.
+
+Fresh/restart scenario `quark-raw-metal-bricks.txt` passed on base
+`9fd5f2002a4e81243f08d23e816b8d2a77d8a2a6`, engine tree
+`c5a70018b91726e8028cee7584e8f6a30aadddc9`. Tested survival crafting/reversal,
+copper slab crafting and merging, double slab drops, wet upside-down gold stairs,
+iron wall connections and display, tool-tier tag membership, shape persistence
+and furnace/blast furnace progression across restart. Actual tool-speed/harvest
+behavior, visual/sound parity, and stonecutter selection remain manual checks.
+Vertical slabs remain dependent on #293.
+
+SHA-256: DLL `B136EE7DBE5CFA82057A3860B3E844AB27FC385EF880453A42CC759BA3CF9661`,
+MMC `A5733E289D1F7C0FDA72D1D8015AD85934F298BE46692675548C2461D950785A`, scenario
+`831066A58409524389BF7FCE542CBA13EF97EB0014359B6533C3CD6A07C1C5EF`, log
+`770FE68A16503756F32C3B778D00122B5D9284E4D4A8D5916EFCE2C95CAE0729`.
+
 ## Assets and license
 
 Use the original release jar via `MODDEDMC_ASSET_JARS` (or the host's local asset lookup). Do not
