@@ -1163,9 +1163,13 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let target = ai
         .target(mob)
         .and_then(|id| target_at(world, mob, id).map(|loc| (id, loc)));
-    let valid =
-        eligible(mob) && target.is_some_and(|(_, (p, _, _))| dist(view.position, p) <= 32.0);
     let s = snapshot(mob);
+    // The upstream brain runs pursuit independently of its 32-block attack
+    // behaviour. Keep moving while a committed target remains retained.
+    let valid = eligible(mob)
+        && target.is_some_and(|(_, (p, _, _))| {
+            dist(view.position, p) <= if s.committed { 64.0 } else { 32.0 }
+        });
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => {
             valid || (eligible(mob) && s.active.is_some_and(|r| r.attack == Attack::Shift))
