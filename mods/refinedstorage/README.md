@@ -81,7 +81,11 @@ stored glints, and clicking it opens the request screen of
 (`binarySearchMaxAmount`), and the preview lists each resource as the
 calculation met it, with available, to-craft and missing amounts as lore;
 missing ones glint. Start is only offered when nothing is missing, and the
-source's messages explain why not. As a shortcut, clicking a pattern in the
+source's messages explain why not. The Grid's view type button cycles
+`GridViewType` (all, autocraftable, non-autocraftable) per player. A server
+menu cannot see the Ctrl key the source uses to request a stored resource, so
+in the autocraftable view a click requests instead of taking items out. As a
+shortcut, clicking a pattern in the
 Autocrafter requests one craft of its result. Either way the
 calculator plans the whole tree up front, crafting missing ingredients from
 the network's other patterns, and refuses the request when resources are
@@ -160,9 +164,8 @@ transmitter connection and player range at click time, including after restart.
 
 The host has no multi-stack container transaction, so an iteration is simulated one stack at a
 time. Autocrafters do not chain through each other as the source's do. Fluid ingredients and outputs are unsupported
-and rejected fail-closed. A resource that is stored and also craftable can only
-be requested from its Autocrafter, since the Grid has no view type toggle yet.
-The preview is a flat list, not the source's tree view. There is no
+and rejected fail-closed. The view type is kept in memory, not saved across a
+restart like the source's client config. The preview is a flat list, not the source's tree view. There is no
 Autocrafting Monitor or speed upgrades yet.
 The Crafting Grid matrix holds ghost copies, whereas the source Crafting Grid
 holds real items that it refills from the network. Pattern Grid modes other

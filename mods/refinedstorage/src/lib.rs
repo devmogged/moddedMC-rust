@@ -50,6 +50,7 @@ const PORT_TOGGLE: u64 = 504;
 const PORT_POWER: u64 = 505;
 const PORT_CLEAR: u64 = 506;
 const CYCLE_RECIPE: u64 = 507;
+const VIEW_TYPE: u64 = 508;
 const EXTERNAL_ALLOW: u64 = 600;
 const EXTERNAL_INSERT: u64 = 601;
 const EXTERNAL_EXTRACT: u64 = 602;
@@ -96,6 +97,17 @@ static NEXT_SESSION: AtomicU64 = AtomicU64::new(0x5253_0000_0000_0001);
 static OPERATIONS: Mutex<()> = Mutex::new(());
 static SESSIONS: LazyLock<Mutex<HashMap<u64, Session>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+/// The Grid view type per player; the source keeps it in client config.
+static VIEW_TYPES: LazyLock<Mutex<HashMap<String, stack::ViewType>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn view_type(player: &str) -> stack::ViewType {
+    VIEW_TYPES
+        .lock()
+        .ok()
+        .and_then(|views| views.get(player).copied())
+        .unwrap_or_default()
+}
 /// Loaded automation sites; rebuilt from ordered block events each start.
 static PORTS: LazyLock<Mutex<HashMap<String, HashMap<Pos, u64>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -842,18 +854,33 @@ fn show_view(
             };
             requests = stack::aggregate(stacks);
             // The Grid also lists what the network's patterns make, stored or not.
-            for output in craftable(api, world, &net) {
+            let craftable = craftable(api, world, &net);
+            for output in &craftable {
                 if !requests
                     .iter()
-                    .any(|record| record.sample.same_item(&output))
+                    .any(|record| record.sample.same_item(output))
                 {
                     requests.push(Request {
-                        sample: output,
+                        sample: output.clone(),
                         total: 0,
                     });
                 }
             }
+            let view = view_type(player.name());
+            requests.retain(|record| {
+                view.accepts(
+                    craftable
+                        .iter()
+                        .any(|output| output.same_item(&record.sample)),
+                )
+            });
             stack::sort_requests(&mut requests, stack::Sort::Name, false);
+            slots[50] = Stack::of(view.icon())
+                .and_then(|icon| decorated(&icon, Some(view.name()), &[], false));
+            controls.push(Control {
+                slot: 50,
+                tag: VIEW_TYPE,
+            });
             let processing_editor = if role == Role::PatternGrid {
                 let Some(editor) = processing::load_editor(world, site) else {
                     return false;
@@ -1821,6 +1848,14 @@ fn action(ctx: Action<'_>) {
                 let _ = show(&ctx.player, ctx.world, session.site, page, session.remote);
                 return;
             }
+            if ctx.tag == VIEW_TYPE {
+                if let Ok(mut views) = VIEW_TYPES.lock() {
+                    let view = views.entry(ctx.player.name().to_owned()).or_default();
+                    *view = view.toggle();
+                }
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
+                return;
+            }
             if session.role == Role::PatternGrid {
                 let changed = match ctx.tag {
                     PROCESSING_TOGGLE_MODE => {
@@ -2044,8 +2079,10 @@ fn action(ctx: Action<'_>) {
             let Some(record) = session.requests.get(session.page * per_page + index) else {
                 return;
             };
-            // A craftable entry with nothing stored opens the request screen.
-            if record.total == 0 {
+            // A craftable entry with nothing stored opens the request screen, and
+            // so does any in the autocraftable view, standing in for the
+            // source's Ctrl+click, which a server menu cannot see.
+            if record.total == 0 || view_type(ctx.player.name()) == stack::ViewType::Autocraftable {
                 let _ = show_view(
                     &ctx.player,
                     ctx.world,
