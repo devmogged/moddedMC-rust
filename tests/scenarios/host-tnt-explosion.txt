@@ -1,0 +1,27 @@
+# Build the fixture in dev and copy DLL to target/fixtures/.
+mods target\fixtures\host_tnt_explosion_fixture.dll
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3020.5 305 3000.5
+wait 4
+cmd weather clear
+cmd fill 2994 299 2994 3006 299 3006 minecraft:obsidian
+cmd fill 3034 299 2994 3046 299 3006 minecraft:obsidian
+cmd fill 2994 300 2994 3006 307 3006 minecraft:air
+cmd fill 3034 300 2994 3046 307 3006 minecraft:air
+cmd setblock 3000 300 3000 minecraft:glass
+cmd setblock 3040 300 3000 minecraft:glass
+bot cmd abi_tnt_test
+await abi tnt tag=0 passed=true
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 3020.5 305 3000.5
+wait 4
+bot cmd abi_tnt_persisted
+await abi tnt tag=1 passed=true
+stop

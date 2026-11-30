@@ -918,6 +918,10 @@ pub struct BlockWorldV1 {
     /// The loaded block's explosion resistance (without fluid resistance).
     /// False for an unloaded/out-of-height position or invalid handle.
     pub blast_resistance: unsafe extern "C" fn(world: WorldRef, pos: Pos, out: *mut f32) -> bool,
+    /// Dispatch a source-less TNT-style explosion in the loaded world, with optional fire.
+    /// False for invalid coordinates, unloaded center, or power outside (0, 64].
+    pub tnt_explosion:
+        unsafe extern "C" fn(world: WorldRef, center: Vec3, power: f32, fire: bool) -> bool,
 }
 
 pub const PISTON_REACTION_NORMAL: u8 = 0;
@@ -998,7 +1002,8 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, sky_light), 392);
         assert_eq!(offset_of!(BlockWorldV1, sky_darken), 400);
         assert_eq!(offset_of!(BlockWorldV1, blast_resistance), 408);
-        assert_eq!(size_of::<BlockWorldV1>(), 416);
+        assert_eq!(offset_of!(BlockWorldV1, tnt_explosion), 416);
+        assert_eq!(size_of::<BlockWorldV1>(), 424);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);
         assert_eq!(size_of::<DayTime>(), 16);
