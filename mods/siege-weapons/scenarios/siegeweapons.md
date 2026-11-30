@@ -7,11 +7,11 @@ These scenarios are the dedicated acceptance set for the native port. Run them o
 1. In survival, craft a siege table and a catapult. Place the catapult on the top face of a solid block. Verify the kit is consumed exactly once, the actor appears at the clicked block, and the weapon survives a chunk unload/reload.
 2. Place a ballista beside the catapult. Verify both actors keep distinct UUIDs and owners, and that a second player can see and mount each weapon.
 3. Have two players right-click the same weapon simultaneously. Verify only one becomes its rider; both players can mount separate weapons.
-4. Mount a catapult and hold jump. Verify it enters the loaded state, accepts one compatible ammunition item, rejects ballista bolts, and consumes ammunition only after a successful load.
-5. Release jump while the catapult is drawing. Verify the arm pauses at its current angle; hold jump again to resume drawing until the loaded transition.
-6. Hold jump again. Verify the arm returns through its shooting phase, fires once, enters the post-shot state and applies the cooldown before another shot can occur.
+4. Mount a newly placed catapult. Verify it is already drawn, accepts one compatible ammunition item, rejects ballista bolts, and consumes ammunition only after a successful load.
+5. Hold jump. Verify the arm returns through its shooting phase, fires once, enters the post-shot state and applies the cooldown before another shot can occur.
+6. After the cooldown, release jump while the catapult is drawing again. Verify the arm pauses at its current angle; hold jump again to resume drawing until the loaded transition.
 7. Use W/S while mounted. Verify the weapon moves along its facing direction and collides with solid blocks. Use A/D and verify catapult range changes by 0.5 per tick and stays between 0 and 100 without dismounting.
-8. Mount a ballista and hold jump for 99 ticks. Verify it remains unloaded. On tick 100 it becomes loaded; load one ballista bolt and fire. Verify one straight bolt is emitted and the machine returns to its unloaded state.
+8. Mount a newly placed ballista, load one bolt immediately and fire. Verify one straight bolt is emitted and the machine returns to its unloaded state. After the firing cooldown, hold jump through 99 redraw ticks and verify ammunition is rejected. On redraw tick 100 it becomes loaded; load and fire a second bolt.
 
 ## Projectile collision and damage
 
