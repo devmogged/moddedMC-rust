@@ -119,6 +119,29 @@ pub static PLAYER_STACK_DATA: abi::PlayerStackDataV2 = abi::PlayerStackDataV2 {
     compare_lodestone_debit: compare_player_lodestone_debit,
 };
 
+pub static PLAYER_EXPERIENCE: abi::PlayerExperienceV1 = abi::PlayerExperienceV1 {
+    size: size_of::<abi::PlayerExperienceV1>(),
+    balance: experience_balance,
+    compare: compare_experience_balance,
+};
+
+unsafe extern "C" fn experience_balance(player: abi::PlayerRef) -> i32 {
+    // SAFETY: the player reference is borrowed for this call.
+    unsafe { crate::native::player(player) }
+        .and_then(Player::experience_balance)
+        .unwrap_or(-1)
+}
+
+unsafe extern "C" fn compare_experience_balance(
+    player: abi::PlayerRef,
+    expected: i32,
+    delta: i32,
+) -> bool {
+    // SAFETY: the player reference is borrowed for this call.
+    unsafe { crate::native::player(player) }
+        .is_some_and(|player| player.compare_experience_balance(expected, delta))
+}
+
 unsafe extern "C" fn compare_player_stack_data(
     player: abi::PlayerRef,
     item: Str,

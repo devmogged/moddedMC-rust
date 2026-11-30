@@ -10,6 +10,33 @@ use crate::{
 
 pub use abi::MAX_STACK_DATA;
 
+/// Direct point exchange with the player's live experience balance.
+#[derive(Clone, Copy)]
+pub struct PlayerExperience(&'static abi::PlayerExperienceV1);
+
+pub fn require_player_experience() -> Result<PlayerExperience, InterfaceUnavailable> {
+    // SAFETY: require the entire published v1 table.
+    unsafe { crate::require_interface(abi::PLAYER_EXPERIENCE, 1) }.map(PlayerExperience)
+}
+
+impl PlayerExperience {
+    pub fn balance(self, player: &crate::Player<'_>) -> Option<i32> {
+        // SAFETY: the player is borrowed for the synchronous call.
+        let balance = unsafe { (self.0.balance)(player.raw) };
+        (balance >= 0).then_some(balance)
+    }
+
+    /// Exact signed point change; no automatic Mending or creative exemption.
+    /// This is a live player-only CAS, not a durable multi-participant transaction.
+    pub fn compare(self, player: &crate::Player<'_>, expected: i32, delta: i32) -> bool {
+        if expected < 0 {
+            return false;
+        }
+        // SAFETY: the player is borrowed for the synchronous call.
+        unsafe { (self.0.compare)(player.raw, expected, delta) }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct PlayerStackData(&'static abi::PlayerStackDataV1);
 
