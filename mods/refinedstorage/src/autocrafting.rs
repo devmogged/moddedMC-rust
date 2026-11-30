@@ -305,6 +305,10 @@ impl LockMode {
     }
 }
 
+pub fn from_nbt(nbt: &[u8]) -> Option<Autocrafter> {
+    Autocrafter::decode(&fastnbt::from_bytes(nbt).ok()?)
+}
+
 /// The Autocrafter's installed patterns and the tasks it owns, saved with it
 /// like the source's `tasks` tag.
 #[derive(Clone, Debug, Default)]
@@ -377,6 +381,18 @@ impl Autocrafter {
             self.locked = false;
         }
         unlock
+    }
+    /// Same patterns and settings, ignoring tasks and lock state, which change
+    /// as tasks run. Patterns compare decoded: their saved bytes are not stable.
+    pub fn same_settings(&self, other: &Self) -> bool {
+        self.needs_signal == other.needs_signal
+            && self.lock_mode == other.lock_mode
+            && self.patterns.len() == other.patterns.len()
+            && self
+                .patterns
+                .iter()
+                .zip(&other.patterns)
+                .all(|(a, b)| a.same(b))
     }
     pub fn install(&mut self, pattern: Installed) -> bool {
         if self.patterns.len() >= MAX_PATTERNS
@@ -813,9 +829,7 @@ fn sink_result(id: i8) -> Option<SinkResult> {
 }
 
 pub fn load(world: World<'_>, site: Pos) -> Option<Autocrafter> {
-    let snapshot = world.entity_snapshot(site)?;
-    let root: Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
-    Autocrafter::decode(&root)
+    from_nbt(&world.entity_snapshot(site)?.nbt)
 }
 pub fn update<T>(
     world: World<'_>,

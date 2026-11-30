@@ -83,10 +83,8 @@ wait 0.5
 bot inventory-click 52 left
 wait 0.5
 bot expect slot 52 minecraft:hopper 1
+# The second click lands while the first task is changing the Autocrafter.
 bot inventory-click 0 left
-wait 0.5
-bot inventory-close
-bot use 1025 101 1025
 wait 0.5
 bot inventory-click 0 left
 wait 0.5
