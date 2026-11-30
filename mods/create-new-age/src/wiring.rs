@@ -163,12 +163,13 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::DescribeState)?;
     content.require_extension(WorldExtension::ContentEntityTransaction)?;
     content.require_extension(WorldExtension::ContentEntityReplacement)?;
+    content.require_extension(WorldExtension::Survival)?;
     content.require_block_material()?;
     content.require_replaced()?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
     interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
-    entities::require()?;
+    entities::require()?.require_extension(entities::EntitiesExtension::MayBuild)?;
     let _ = CONTENT.set(content);
     let _ = INTERACTION.set(interaction);
     let _ = STACKS.set(stacks::require()?);
@@ -866,8 +867,9 @@ fn wrench(context: &mut UseBlock<'_>) -> BlockUseResult {
     };
     let post = crate::lamp_post::is_post(content, context.state);
     let motor = crate::motors::is_motor(content, context.state);
+    let thermal = crate::thermal::is_wrenchable(content, context.state);
     let state = selector(context.state);
-    if !post && !motor && state.is_none() {
+    if !post && !motor && !thermal && state.is_none() {
         return BlockUseResult::Pass;
     }
     let Some(stack) = context.stack.read() else {
@@ -905,6 +907,30 @@ fn wrench(context: &mut UseBlock<'_>) -> BlockUseResult {
             BlockUseResult::Success
         } else {
             BlockUseResult::Fail
+        };
+    }
+    if thermal {
+        // Sneak pickup is handled by Create's shared wrench_pickup tag.
+        if context.sneaking || !context.player.is_some_and(|player| player.may_build()) {
+            return BlockUseResult::Pass;
+        }
+        return match crate::thermal::wrench(content, context.world, context.position, context.face)
+        {
+            Some(changed) => {
+                if changed && let Some(effects) = EFFECTS.get() {
+                    let pos = context.position;
+                    effects.play_sound(
+                        context.world,
+                        [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5),
+                        "minecraft:block.wooden_trapdoor.close",
+                        effects::SOUND_BLOCKS,
+                        0.25,
+                        1.25,
+                    );
+                }
+                BlockUseResult::Success
+            }
+            None => BlockUseResult::Pass,
         };
     }
     let Some(state) = state else {

@@ -156,6 +156,20 @@ impl PumpState {
         self.connections
     }
 
+    /// Create IWrenchable rotates clockwise about the clicked face's axis.
+    /// Both faces of an axis use the same rotation; connection flags stay put.
+    pub fn wrenched(self, face: u8) -> Option<Self> {
+        if face >= 6 {
+            return None;
+        }
+        const CLOCKWISE: [[u8; 6]; 3] =
+            [[3, 2, 0, 1, 4, 5], [0, 1, 5, 4, 2, 3], [4, 5, 2, 3, 1, 0]];
+        Self::new(
+            CLOCKWISE[usize::from(crate::machines::face_axis(face))][usize::from(self.facing)],
+            self.connections,
+        )
+    }
+
     /// Exact state selector and corresponding flattened resource, in the same
     /// face order as the released multipart model generator.
     pub fn selector(self) -> String {
@@ -259,6 +273,30 @@ mod tests {
         assert_eq!(PumpState::placed(0, false, 0), PumpState::new(1, 0));
         assert_eq!(PumpState::placed(0, true, 0), PumpState::new(0, 0));
         assert_eq!(PumpState::placed(6, false, 0), None);
+    }
+    #[test]
+    fn pump_wrench_rotation_keeps_connections_and_cycles_about_axis() {
+        for facing in 0..6 {
+            let state = PumpState::new(facing, 37).unwrap();
+            for face in 0..6 {
+                let rotated = state.wrenched(face).unwrap();
+                assert_eq!(rotated.connections(), 37);
+                assert_eq!(Some(rotated), state.wrenched(face ^ 1));
+                assert_eq!(
+                    rotated == state,
+                    crate::machines::face_axis(facing) == crate::machines::face_axis(face)
+                );
+                assert_eq!((0..4).fold(state, |s, _| s.wrenched(face).unwrap()), state);
+            }
+        }
+        assert_eq!(
+            PumpState::new(5, 0).unwrap().wrenched(1),
+            PumpState::new(3, 0)
+        );
+        assert_eq!(
+            PumpState::new(2, 0).unwrap().wrenched(5),
+            PumpState::new(0, 0)
+        );
     }
     #[test]
     fn active_rod_meltdown_respects_explosion_configuration() {
