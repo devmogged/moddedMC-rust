@@ -1,0 +1,26 @@
+# Build tests/fixtures/host-xp-points/Cargo.toml in dev; copy DLL to target/fixtures/.
+mods target\fixtures\host_xp_points_fixture.dll
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+wait 2
+cmd gamemode survival tester
+cmd xp set tester 0 levels
+cmd xp set tester 0 points
+cmd xp add tester 350 points
+wait 1
+bot cmd abi_xp_points
+await abi xp points tag=0 passed=true
+cmd xp query tester levels
+await tester has 16 experience levels
+cmd xp query tester points
+await tester has 4 experience points
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+wait 2
+bot cmd abi_xp_verify
+await abi xp points tag=1 passed=true
+stop

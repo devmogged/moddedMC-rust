@@ -3347,6 +3347,19 @@ pub struct PlayerStackDataV2 {
         unsafe extern "C" fn(PlayerRef, Str, Str, Str, Str, Pos, u8) -> bool,
 }
 
+pub const PLAYER_EXPERIENCE: &str = "moddedmc:player_experience";
+
+/// Direct spendable XP balance; distinct from XP orb pickup and level charges.
+#[repr(C)]
+pub struct PlayerExperienceV1 {
+    pub size: usize,
+    /// Current total spendable points, or -1 when unavailable.
+    pub balance: unsafe extern "C" fn(PlayerRef) -> i32,
+    /// Apply exactly delta points if the current balance equals expected. False
+    /// leaves the balance unchanged. No creative exemption or Mending.
+    pub compare: unsafe extern "C" fn(PlayerRef, i32, i32) -> bool,
+}
+
 #[repr(C)]
 pub struct WorldgenStructuresV1 {
     pub size: usize,
