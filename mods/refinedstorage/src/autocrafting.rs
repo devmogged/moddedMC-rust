@@ -238,16 +238,8 @@ impl Installed {
 pub struct Item(pub Stack);
 
 impl PartialEq for Item {
-    /// Saved stacks may omit an empty `components`, so it does not count.
     fn eq(&self, other: &Self) -> bool {
-        let identity = |stack: &Stack| {
-            let mut key = stack.key.clone();
-            if matches!(key.get("components"), Some(Value::Compound(parts)) if parts.is_empty()) {
-                key.remove("components");
-            }
-            key
-        };
-        self.0.same_item(&other.0) || identity(&self.0) == identity(&other.0)
+        self.0.same_item(&other.0)
     }
 }
 

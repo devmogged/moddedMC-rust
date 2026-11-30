@@ -27,6 +27,7 @@ use moddedmc_api::{
     inventory_menu::{self, Access, Action, ActionSlots, Actions, Control, Cursor, MenuKind},
     items::{self, Item, Items},
     stacks::{self, ItemStacks},
+    tags::{self, Tags},
 };
 use network::{Network, Role};
 use stack::{Request, Stack};
@@ -65,7 +66,8 @@ const PROCESSING_OUTPUT_SELECT: u64 = 1320;
 const PROCESSING_CLEAR_INPUTS: u64 = 1340;
 const PROCESSING_CLEAR_OUTPUTS: u64 = 1341;
 const PROCESSING_TOGGLE_MODE: u64 = 1342;
-const PROCESSING_TOGGLE_EXACT: u64 = 1343;
+const PROCESSING_ALTERNATIVES: u64 = 1343;
+const PROCESSING_ALTERNATIVE: u64 = 1350;
 const REMOVE_FILTER: u64 = 700;
 const EJECT_DISK: u64 = 800;
 const REQUEST: u64 = 1000;
@@ -80,6 +82,8 @@ struct Runtime {
     menus: Actions,
     cursor: Cursor,
     stacks: ItemStacks,
+    /// Missing on a host without tag memberships; ingredients then take only their input.
+    tags: Option<Tags>,
     kind: MenuKind,
 }
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
@@ -317,6 +321,7 @@ impl Mod for RefinedStorage {
                 menus: early.menus,
                 cursor: early.cursor,
                 stacks: early.stacks,
+                tags: tags::require().ok(),
                 kind,
             })
             .map_err(|_| RegistrationError::DuplicateId)?;
@@ -327,6 +332,46 @@ impl Mod for RefinedStorage {
             i32::from(player.give_block("refinedstorage:controller"))
         })
     }
+}
+
+/// The selected input's item tags offered as alternatives, one per catalogue slot.
+const ALTERNATIVE_SLOTS: usize = 27;
+
+fn alternative_tags(api: Runtime, input: &Stack) -> Vec<String> {
+    let mut tags = api
+        .tags
+        .and_then(|tags| tags.memberships("item", &input.id))
+        .unwrap_or_default();
+    tags.truncate(ALTERNATIVE_SLOTS);
+    tags
+}
+
+/// A menu copy of `item` with a name, or the glint that marks a choice.
+fn decorated(item: &Stack, name: Option<&str>, glint: bool) -> Option<Vec<u8>> {
+    let mut nbt = item.key.clone();
+    nbt.insert(
+        "count".to_owned(),
+        fastnbt::Value::Int(i32::try_from(item.count).ok()?),
+    );
+    let fastnbt::Value::Compound(components) = nbt
+        .entry("components".to_owned())
+        .or_insert_with(|| fastnbt::Value::Compound(HashMap::new()))
+    else {
+        return None;
+    };
+    if let Some(name) = name {
+        components.insert(
+            "minecraft:custom_name".to_owned(),
+            fastnbt::Value::String(name.into()),
+        );
+    }
+    if glint {
+        components.insert(
+            "minecraft:enchantment_glint_override".to_owned(),
+            fastnbt::Value::Byte(1),
+        );
+    }
+    fastnbt::to_bytes(&nbt).ok()
 }
 
 fn indicator(id: &str) -> Option<Vec<u8>> {
@@ -748,12 +793,20 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: b
             } else {
                 PER_PAGE
             };
-            let total_pages = requests.len().max(1).div_ceil(per_page);
+            // The selected input's tags take the catalogue's place.
+            let alternatives_open = processing_editor
+                .as_ref()
+                .is_some_and(|editor| editor.enabled && editor.selected.is_some());
+            let total_pages = if alternatives_open {
+                1
+            } else {
+                requests.len().max(1).div_ceil(per_page)
+            };
             page = page.min(total_pages - 1);
             for (index, record) in requests
                 .iter()
                 .skip(page * per_page)
-                .take(per_page)
+                .take(if alternatives_open { 0 } else { per_page })
                 .enumerate()
             {
                 let slot = if processing_mode { 18 + index } else { index };
@@ -782,7 +835,13 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: b
                     return false;
                 };
                 for (index, item) in editor.pattern.inputs.iter().enumerate() {
-                    slots[index] = item.as_ref().map(|item| item.raw.clone());
+                    slots[index] = item.as_ref().and_then(|item| {
+                        if editor.selected == Some(index) {
+                            decorated(item, None, true)
+                        } else {
+                            Some(item.raw.clone())
+                        }
+                    });
                     controls.push(Control {
                         slot: index as u8,
                         tag: PROCESSING_INPUT_SELECT + index as u64,
@@ -798,11 +857,30 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: b
                 slots[46] = indicator("minecraft:barrier");
                 slots[47] = indicator("minecraft:barrier");
                 slots[48] = indicator("minecraft:crafting_table");
-                slots[49] = indicator(if editor.pattern.exact {
-                    "minecraft:enchanted_book"
-                } else {
-                    "minecraft:book"
-                });
+                slots[49] = indicator("minecraft:name_tag");
+                if let Some(index) = editor.selected
+                    && let Some(input) = &editor.pattern.inputs[index]
+                {
+                    let allowed = &editor.pattern.alternatives[index];
+                    for (n, tag) in alternative_tags(api, input).iter().enumerate() {
+                        // A member other than the input shows what the tag adds.
+                        let member = api
+                            .tags
+                            .and_then(|tags| tags.values("item", tag))
+                            .and_then(|ids| ids.into_iter().find(|id| *id != input.id))
+                            .and_then(|id| Stack::of(&id))
+                            .unwrap_or_else(|| input.clone());
+                        slots[18 + n] = decorated(
+                            &member,
+                            Some(&format!("#{tag}")),
+                            allowed.binary_search(tag).is_ok(),
+                        );
+                        controls.push(Control {
+                            slot: (18 + n) as u8,
+                            tag: PROCESSING_ALTERNATIVE + n as u64,
+                        });
+                    }
+                }
                 controls.extend([
                     Control {
                         slot: 46,
@@ -818,7 +896,7 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: b
                     },
                     Control {
                         slot: 49,
-                        tag: PROCESSING_TOGGLE_EXACT,
+                        tag: PROCESSING_ALTERNATIVES,
                     },
                 ]);
                 format!(
@@ -1636,10 +1714,23 @@ fn action(ctx: Action<'_>) {
                         })
                         .is_some()
                     }
-                    PROCESSING_TOGGLE_EXACT => {
+                    PROCESSING_ALTERNATIVES => {
                         processing::update_editor(ctx.world, session.site, |editor| {
-                            editor.toggle_exact();
+                            editor.select_next();
                             Some(())
+                        })
+                        .is_some()
+                    }
+                    tag if (PROCESSING_ALTERNATIVE
+                        ..PROCESSING_ALTERNATIVE + ALTERNATIVE_SLOTS as u64)
+                        .contains(&tag) =>
+                    {
+                        processing::update_editor(ctx.world, session.site, |editor| {
+                            let input = editor.pattern.inputs[editor.selected?].clone()?;
+                            let tag = alternative_tags(api, &input)
+                                .into_iter()
+                                .nth((tag - PROCESSING_ALTERNATIVE) as usize)?;
+                            editor.toggle_alternative(&tag).then_some(())
                         })
                         .is_some()
                     }
@@ -2323,15 +2414,18 @@ fn pattern_layout(
                 external: false,
             })
         }
-        // v3.2.1 processing ingredients are exact resources with amounts.
         autocrafting::Installed::Processing(pattern) => Some(task::Layout {
-            ingredients: pattern
-                .inputs
-                .iter()
-                .flatten()
-                .map(|input| task::Ingredient {
-                    amount: u64::from(input.count),
-                    inputs: vec![autocrafting::Item(input.clone())],
+            ingredients: (0..pattern.inputs.len())
+                .filter_map(|index| {
+                    let input = pattern.inputs[index].as_ref()?;
+                    Some(task::Ingredient {
+                        amount: u64::from(input.count),
+                        inputs: pattern
+                            .ingredient_inputs(index, api.tags)
+                            .into_iter()
+                            .map(autocrafting::Item)
+                            .collect(),
+                    })
                 })
                 .collect(),
             outputs: resource_list(pattern.outputs.iter().flatten()),
