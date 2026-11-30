@@ -1,0 +1,55 @@
+# Clipboard import starts at the clicked line, uses the last viewed page and clips at board height.
+mods target\mods\create.mmc
+start
+expect registered content block create:display_board \(32 states\)
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3002.5 105 3005.5
+wait 3
+cmd fill 2995 97 2995 3010 110 3015 minecraft:air
+cmd fill 2995 98 2995 3010 99 3015 minecraft:stone
+cmd setblock 3002 101 3006 create:display_board[facing=north]
+cmd setblock 3001 101 3006 create:display_board[facing=north]
+cmd setblock 3002 100 3006 create:display_board[facing=north]
+cmd setblock 3001 100 3006 create:display_board[facing=north]
+await-cmd 5 following block data: 2$ && data get block 3002 101 3006 YSize
+cmd tp tester 3002.5 100 3004.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:clipboard[minecraft:custom_data={"create:clipboard_content":{type:"written",pages:[[{text:"WRONG"}],[{text:"ONE\nTWO\n",checked:1b},{text:{text:"TH",extra:[{text:"REE"}],bold:1b},checked:0b},{text:"OVERFLOW"}]],previously_opened_page:1}}]
+bot hotbar 0
+wait 0.5
+bot use 3002 101 3006 north main 0.5 0.25 0.5
+wait 0.5
+await-cmd 5 Found no elements matching && data get block 3002 101 3006 Display1.Sections[0].Text
+cmd setblock 3003 101 3006 create:cogwheel[axis=z]
+cmd setblock 3003 101 3007 create:creative_motor[facing=north]
+await-cmd 5 ^create:creative_motor.*Speed= && kinetics 3003 101 3007
+cmd kinetics 3003 101 3007 64
+await-cmd 8 following block data: 1b$ && data get block 3002 101 3006 "moddedmc:Running"
+cmd item replace entity tester hotbar.0 with minecraft:name_tag[minecraft:custom_name="KEEP"]
+wait 0.5
+bot use 3002 101 3006 north main 0.5 0.75 0.5
+await-cmd 5 following block data: .*KEEP && data get block 3002 101 3006 Display0.Sections[0].Text
+cmd item replace entity tester hotbar.0 with create:clipboard[minecraft:custom_data={"create:clipboard_content":{type:"written",pages:[[{text:"WRONG"}],[{text:"ONE\nTWO\n",checked:1b},{text:{text:"TH",extra:[{text:"REE"}],bold:1b},checked:0b},{text:"OVERFLOW"}]],previously_opened_page:1}}]
+wait 0.5
+bot use 3001 101 3006 north main 0.5 0.25 0.5
+await-cmd 5 following block data: .*ONE && data get block 3002 101 3006 Display1.Sections[0].Text
+await-cmd 5 following block data: .*TWO && data get block 3002 101 3006 Display2.Sections[0].Text
+await-cmd 5 following block data: .*THREE && data get block 3002 101 3006 Display3.Sections[0].Text
+await-cmd 5 following block data: .*KEEP && data get block 3002 101 3006 Display0.Sections[0].Text
+await-cmd 5 Found no elements matching && data get block 3002 101 3006 Display4
+await-cmd 5 following block data: 1b$ && data get block 3002 101 3006 CustomLine3
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+stop
+start
+botstart tester
+wait 4
+await-cmd 5 following block data: .*KEEP && data get block 3002 101 3006 Display0.Sections[0].Text
+await-cmd 5 following block data: .*ONE && data get block 3002 101 3006 Display1.Sections[0].Text
+await-cmd 5 following block data: .*TWO && data get block 3002 101 3006 Display2.Sections[0].Text
+await-cmd 5 following block data: .*THREE && data get block 3002 101 3006 Display3.Sections[0].Text
+await-cmd 5 following block data: 1b$ && data get block 3002 101 3006 CustomLine3
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

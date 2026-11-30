@@ -460,6 +460,8 @@ fn merge_pages(to: &mut Vec<Vec<Value>>, from: Vec<Vec<Value>>) -> bool {
     changed
 }
 
+// Nixie tubes use the original component of the first entry; boards instead
+// flatten and split each entry into literal text.
 pub(crate) fn first_text(item: &Value) -> Option<String> {
     let pages = pages(item);
     if pages.is_empty() {
@@ -474,6 +476,45 @@ pub(crate) fn first_text(item: &Value) -> Option<String> {
     serde_json::to_string(text)
         .ok()
         .filter(|text| text.len() <= 8192)
+}
+
+/// Release FlapDisplayBlock uses the last viewed page, flattening each entry's
+/// plain component text and splitting on newlines (Java String.split).
+pub(crate) fn display_lines(item: &Value, limit: usize) -> Vec<String> {
+    let pages = pages(item);
+    if pages.is_empty() {
+        return vec![];
+    }
+    let page = match settings(item, KEY).and_then(|data| data.get("previously_opened_page")) {
+        Some(Value::Int(page)) => (*page).max(0) as usize,
+        _ => 0,
+    }
+    .min(pages.len() - 1);
+    let mut lines = Vec::new();
+    for entry in &pages[page] {
+        let Some(text) = compound(entry).and_then(|fields| fields.get("text")) else {
+            continue;
+        };
+        let text = plain_text(text);
+        let trimmed = text.trim_end_matches('\n');
+        if !text.is_empty() && trimmed.is_empty() {
+            continue;
+        }
+        for line in trimmed.split('\n') {
+            if lines.len() == limit {
+                return lines;
+            }
+            // A literal component, not the original styling or item icon.
+            let encoded = serde_json::to_string(line).unwrap_or_default();
+            if encoded.len() <= 8192 {
+                lines.push(encoded);
+            } else {
+                // Keep the line index even when a payload exceeds our NBT budget.
+                lines.push("\"\"".into());
+            }
+        }
+    }
+    lines
 }
 
 pub(crate) fn copy_from(context: &mut UseBlock<'_>, states: &StateIds) -> Option<BlockUseResult> {
@@ -640,6 +681,37 @@ mod tests {
             Value::List(to.into_iter().map(Value::List).collect()),
         );
         data.insert("previously_opened_page".into(), Value::Int(1));
-        assert_eq!(first_text(&item).as_deref(), Some("\"new\""));
+        assert_eq!(display_lines(&item, 1), vec!["\"new\""]);
+    }
+
+    #[test]
+    fn display_lines_use_selected_page_and_literal_newline_segments() {
+        let entry = |text| Value::Compound(HashMap::from([("text".into(), text)]));
+        let mut item = blank();
+        let data = settings_mut(&mut item, KEY).unwrap();
+        data.insert("previously_opened_page".into(), Value::Int(99));
+        data.insert(
+            "pages".into(),
+            Value::List(vec![
+                Value::List(vec![entry(Value::String("wrong".into()))]),
+                Value::List(vec![
+                    entry(Value::Compound(HashMap::from([
+                        ("text".into(), Value::String("A\n\nB\n".into())),
+                        ("bold".into(), Value::Byte(1)),
+                    ]))),
+                    entry(Value::String("\n".into())),
+                    entry(Value::String("".into())),
+                    entry(Value::String("C".into())),
+                ]),
+            ]),
+        );
+        assert_eq!(
+            display_lines(&item, 4),
+            vec!["\"A\"", "\"\"", "\"B\"", "\"\""]
+        );
+        assert_eq!(
+            display_lines(&item, 8).last().map(String::as_str),
+            Some("\"C\"")
+        );
     }
 }
