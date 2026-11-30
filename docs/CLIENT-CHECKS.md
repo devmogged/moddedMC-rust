@@ -263,6 +263,7 @@ Use Java 26.3 with the matching Fabric companion, the Saints Dragons server mod 
 Clipboard checklist (pending real-client execution): copy an inverted diode with a held clipboard, sneak-place it, restart, sneak-pick it up, replace it, and remove the support. Confirm written model, orientation, retained settings and exactly one returned item. Bot scenario verifies persistence and support removal; release editor, attack/paste, scroll-value capture and item model overrides remain incomplete.
 
 - Place two Nixie Tubes in a row and power one. Use a named tag to write text across both, recolor with dye, and restart. Clear one with an empty hand and vary its redstone input. Expect release body models and mounting geometry; the stock glyph renderer and dynamic text are still missing and require client-side verification when available.
+- Select a Nixie row with a Display Link item, place the link on a vanilla Target block, open its source menu and select Redstone Power. Change the target's power, then power the link from a different face to hold the displayed value; remove that signal to resume. Restart and repeat. The server scenario verifies both row members and saved configuration; check link geometry, bulb animation and glyph rendering with a real client. [Scenario](../tests/scenarios/create-display-link.txt)
 
 ## Create sneak-wrench pickup ([issue #65](https://github.com/devmogged/moddedMC-rust/issues/65))
 

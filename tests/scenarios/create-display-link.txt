@@ -1,0 +1,54 @@
+# Display Link: select a Nixie target, place on a target block and configure a source.
+mods target\mods\create.mmc
+start
+expect registered content block create:display_link \(12 states\)
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3002.5 105 3005.5
+wait 3
+cmd fill 2995 97 2995 3010 110 3015 minecraft:air
+cmd fill 2995 97 2995 3010 99 3015 minecraft:stone
+cmd setblock 3000 100 3006 create:nixie_tube[double_face=floor,facing=north,waterlogged=false]
+cmd setblock 3000 100 3007 create:nixie_tube[double_face=floor,facing=north,waterlogged=false]
+cmd setblock 3003 100 3006 minecraft:target[power=0]
+cmd tp tester 3002.5 100 3004.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:display_link
+bot hotbar 0
+wait 0.5
+bot use 3000 100 3006 north
+wait 0.5
+bot use 3003 100 3006 up
+await-cmd 5 Test passed && execute if block 3003 101 3006 create:display_link[facing=up,powered=false]
+await-cmd 5 following block data: .* && data get block 3003 101 3006 TargetOffset
+bot hotbar 1
+wait 0.5
+bot use 3003 101 3006 north
+wait 0.5
+bot click-label Redstone Power
+await-cmd 8 following block data: "create:redstone_power" && data get block 3003 101 3006 Source.Id
+await-cmd 8 following block data: .*0.* && data get block 3000 100 3006 RawCustomText
+# Change target power after placement; the vanilla target resets on neighbor updates.
+cmd setblock 3003 100 3006 minecraft:target[power=7]
+await-cmd 8 following block data: .*7.* && data get block 3000 100 3006 RawCustomText
+await-cmd 8 following block data: .*7.* && data get block 3000 100 3007 RawCustomText
+cmd setblock 3003 100 3006 minecraft:target[power=12]
+await-cmd 8 following block data: .*12.* && data get block 3000 100 3006 RawCustomText
+cmd setblock 3004 101 3006 minecraft:redstone_block
+await-cmd 8 Test passed && execute if block 3003 101 3006 create:display_link[facing=up,powered=true]
+cmd setblock 3003 100 3006 minecraft:target[power=4]
+wait 6
+await-cmd 2 following block data: .*12.* && data get block 3000 100 3006 RawCustomText
+cmd setblock 3004 101 3006 minecraft:air
+await-cmd 8 following block data: .*4.* && data get block 3000 100 3006 RawCustomText
+stop
+start
+botstart tester
+wait 4
+await-cmd 5 following block data: "create:redstone_power" && data get block 3003 101 3006 Source.Id
+cmd setblock 3003 100 3006 minecraft:target[power=9]
+await-cmd 8 following block data: .*9.* && data get block 3000 100 3006 RawCustomText
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

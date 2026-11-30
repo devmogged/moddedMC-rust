@@ -359,6 +359,28 @@ fn row(world: World<'_>, states: &StateIds, pos: Pos, nixie: Nixie) -> Vec<(Pos,
     result
 }
 
+pub(crate) fn source_text(world: World<'_>, pos: Pos) -> Option<String> {
+    let data = Data::load(world, pos)?;
+    data.custom_text.or_else(|| {
+        serde_json::to_string(&data.redstone_strength.unwrap_or_default().to_string()).ok()
+    })
+}
+
+pub(crate) fn display_from_link(world: World<'_>, states: &StateIds, pos: Pos, text: &str) {
+    let Some(&nixie) = states.nixies.get(&read(world, pos)) else {
+        return;
+    };
+    for (index, (pos, _)) in row(world, states, pos, nixie).into_iter().enumerate() {
+        let Some(mut data) = Data::load(world, pos) else {
+            continue;
+        };
+        if data.raw_custom_text.as_deref() != Some(text) {
+            data.set_text(text, index as i32);
+            data.save(world, pos);
+        }
+    }
+}
+
 fn power(world: World<'_>, pos: Pos, nixie: Nixie) -> i32 {
     let mut signal = 0;
     for dir in 0..6 {
