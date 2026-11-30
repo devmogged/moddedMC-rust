@@ -32,15 +32,14 @@ cmd effect give tester minecraft:invisibility 300 0 true
 cmd data get entity tester active_effects
 wait 0.5
 expect tester has the following entity data: .*minecraft:invisibility
-# Offline UUID for tester; Pumpkin cannot copy entity NBT with set from.
-cmd data merge entity @e[tag=cloak_probe,limit=1] {data:{"saintsdragons:nulljaw_cloak":{remaining:6000,rider:[I;-1682285485,-1605083636,-2145891436,1632881141]}}}
+# Nulljaw.deactivateCloak looks up the recorded rider by UUID.
+# OfflinePlayer:tester = dd823a0c-b94a-369f-acd6-ddd287e3180e (vanilla MD5 v3).
+cmd data merge entity @e[tag=cloak_probe,limit=1] {data:{"saintsdragons:nulljaw_cloak":{remaining:6000,rider:[I;-578668020,-1186318689,-1395204654,-2015160306]}}}
 wait 1
 cmd data get entity @e[tag=cloak_probe,limit=1] data."saintsdragons:nulljaw_cloak"
 wait 0.5
 expect Found no elements matching
-cmd data get entity tester active_effects
-wait 0.5
-expect (?:Found no elements matching active_effects|tester has the following entity data: \[\])
+await-cmd 5 (?:Found no elements matching active_effects|tester has the following entity data: \[\]) && data get entity tester active_effects
 # A command-spawned orphan bullet is not a Shulker-owned threat.
 # Let it fall toward the owner for several sensor ticks, before it hits anything.
 cmd kill @e[tag=cloak_probe]

@@ -88,9 +88,9 @@ impl Pose {
         if self.grounded != view.on_ground {
             self.grounded = view.on_ground;
             self.transition = if view.on_ground {
-                Some(("landed", now + 33))
+                Some(("landed", now + 34))
             } else if view.motion[1] > 0.08 {
-                Some(("takeoff", now + 25))
+                Some(("takeoff", now + 23))
             } else {
                 None
             };
@@ -863,7 +863,8 @@ mod tests {
         let mut pose = Pose::new(ground);
         assert_eq!(pose.clip(ground, 0, None, None), "idle");
         assert_eq!(pose.clip(rising, 1, Some(false), None), "takeoff");
-        assert_eq!(pose.clip(rising, 26, Some(false), None), "flap");
+        assert_eq!(pose.clip(rising, 23, Some(false), None), "takeoff");
+        assert_eq!(pose.clip(rising, 24, Some(false), None), "flap");
         assert_eq!(pose.clip(cruising, 37, Some(false), None), "glide");
         assert_eq!(pose.clip(descending, 60, Some(true), None), "landing");
         assert_eq!(pose.clip(ground, 70, None, None), "landed");

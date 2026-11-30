@@ -265,22 +265,61 @@ pub fn register(
 }
 
 pub const DRAGONLORD_SWORD: &str = "saintsdragons:dragonlord_sword";
+pub const BLOOD_TEMPEST_KATANA: &str = "saintsdragons:blood_tempest_katana";
 /// `DragonheartSwordItem.DRAGONLORD_FIRE_ASPECT_SECONDS`.
 const FIRE_TICKS: u32 = 8 * 20;
 
-/// `DragonheartSwordItem.hurtEnemy`: the Dragonlord sword sets what it hits on fire.
-pub fn weapon_hit(
-    _world: World<'_>,
+/// Both weapons share the successful-hit hook. Rejected damage must not ignite
+/// a target or trigger the katana's chain.
+pub fn successful_weapon_hit(
+    world: World<'_>,
     item: &str,
-    _attacker: Entity<'_>,
+    attacker: Entity<'_>,
     target: Entity<'_>,
-    _damage_type: &str,
     amount: f32,
-) -> f32 {
-    if item == DRAGONLORD_SWORD
-        && let Some(mobs) = crate::MOBS.get()
-    {
-        mobs.set_on_fire(target, FIRE_TICKS);
+) {
+    dispatch_successful_hit(
+        item,
+        |ticks| {
+            if let Some(mobs) = crate::MOBS.get() {
+                mobs.set_on_fire(target, ticks);
+            }
+        },
+        || crate::player_moves::successful_katana_hit(world, item, attacker, target, amount),
+    );
+}
+
+fn dispatch_successful_hit(item: &str, fire: impl FnOnce(u32), chain: impl FnOnce()) {
+    match item {
+        DRAGONLORD_SWORD => fire(FIRE_TICKS),
+        BLOOD_TEMPEST_KATANA => chain(),
+        _ => {}
     }
-    amount
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn successful_weapon_effects_are_exclusive() {
+        let mut fire = None;
+        let mut chains = 0;
+        dispatch_successful_hit(DRAGONLORD_SWORD, |ticks| fire = Some(ticks), || chains += 1);
+        assert_eq!(fire, Some(160));
+        assert_eq!(chains, 0);
+        fire = None;
+        dispatch_successful_hit(
+            BLOOD_TEMPEST_KATANA,
+            |ticks| fire = Some(ticks),
+            || chains += 1,
+        );
+        dispatch_successful_hit(
+            "minecraft:diamond_sword",
+            |ticks| fire = Some(ticks),
+            || chains += 1,
+        );
+        assert_eq!(fire, None);
+        assert_eq!(chains, 1);
+    }
 }

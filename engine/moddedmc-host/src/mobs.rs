@@ -24,7 +24,7 @@ use pumpkin_data::{
     attributes::Attributes,
     biome::Biome,
     data_component_impl::combat::attribute_from_name,
-    entity::{EntityType, MobCategory, SpawnLocation},
+    entity::{EntityPose, EntityType, MobCategory, SpawnLocation},
     structure_registry::{biome_tag, full_id},
 };
 use pumpkin_nbt::{Nbt, compound::NbtCompound, deserializer::NbtReadHelperJava, tag::NbtTag};
@@ -478,10 +478,17 @@ unsafe extern "C" fn transfer_mob(raw: EntityRef, destination: WorldRef, at: Vec
 unsafe extern "C" fn save_mob(raw: EntityRef, out: Sink) -> bool {
     // SAFETY: the entity is borrowed for this call.
     let Some(base) = (unsafe { entity(raw) })
-        .filter(|base| registered_kind(*base).is_some() && base.get_entity().is_alive())
+        .filter(|base| storage_kind(*base).is_some() && base.get_entity().is_alive())
     else {
         return false;
     };
+    if storage_kind(base) == Some("minecraft:villager")
+        && (base.get_entity().has_passengers()
+            || base.get_entity().has_vehicle()
+            || base.get_entity().pose.load() == EntityPose::Sleeping)
+    {
+        return false;
+    }
     let mut saved = NbtCompound::new();
     base.write_nbt(&mut saved);
     saved.child_tags.remove("Passengers");
@@ -508,7 +515,11 @@ unsafe extern "C" fn restore_mob(raw: WorldRef, kind: Str, saved: Str, at: Vec3)
 }
 
 fn restore_saved(world: &Arc<World>, kind: &str, bytes: &[u8], at: [f64; 3]) -> Option<i32> {
-    let carrier = { types().get(kind)?.carrier };
+    let carrier = if kind == "minecraft:villager" {
+        &EntityType::VILLAGER
+    } else {
+        types().get(kind)?.carrier
+    };
     let [x, y, z] = at;
     let cell = BlockPos::new(x.floor() as i32, y.floor() as i32, z.floor() as i32);
     if !world.is_loaded(&cell) {
@@ -521,6 +532,7 @@ fn restore_saved(world: &Arc<World>, kind: &str, bytes: &[u8], at: [f64; 3]) -> 
     let uuid = saved.get_uuid("UUID")?;
     if reader.position() != bytes.len() as u64
         || vanilla(saved.get_string("id")?) != Some(carrier)
+        || (kind == "minecraft:villager" && saved.child_tags.contains_key("Passengers"))
         || world.server.upgrade()?.worlds.load().iter().any(|level| {
             level
                 .get_entity_by_uuid(uuid)
@@ -539,7 +551,7 @@ fn restore_saved(world: &Arc<World>, kind: &str, bytes: &[u8], at: [f64; 3]) -> 
     saved.put_double("fall_distance", 0.0);
     let mob = load_entity(carrier, Vector3::new(x, y, z), &saved, world);
     let base = mob.get_entity();
-    if registered_kind(mob.as_ref()) != Some(kind)
+    if storage_kind(mob.as_ref()) != Some(kind)
         || !base.is_alive()
         || !world.no_collision(mob.as_ref(), base.bounding_box.load())
     {
@@ -1166,6 +1178,15 @@ pub fn registered_kind(base: &dyn EntityBase) -> Option<&'static str> {
         return None;
     };
     types().get_key_value(&*name).map(|(id, _)| *id)
+}
+
+/// The registered mod kind or the explicitly supported vanilla villager.
+pub(crate) fn storage_kind(base: &dyn EntityBase) -> Option<&'static str> {
+    registered_kind(base).or_else(|| {
+        (base.get_entity().entity_type == &EntityType::VILLAGER
+            && base.get_entity().get_custom_data(NAMESPACE, TYPE_KEY).is_none())
+        .then_some("minecraft:villager")
+    })
 }
 
 pub unsafe extern "C" fn on_effect(reg: Reg, kind: Str, callback: abi::EffectCallback) -> i32 {

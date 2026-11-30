@@ -106,6 +106,11 @@ impl Binder {
         format!("{} Binder", self.name)
     }
 
+    // Nulljaw.canBeBound explicitly excludes babies, unlike the other dragon species.
+    fn allows_age(&self, juvenile: bool) -> bool {
+        self.dragon != "saintsdragons:nulljaw" || !juvenile
+    }
+
     fn lore(&self, name: Option<&str>) -> Value {
         let hint = if self.flying {
             "Right-click on ground or into open air to release the bound dragon"
@@ -272,7 +277,11 @@ pub fn capture(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         return Some(UseResult::Fail);
     }
     Some(taming::with_attachment_lock(|| {
-        if !mobs.passengers(mob).is_empty() || mob.vehicle().is_some() {
+        if !binder.allows_age(crate::eggs::is_juvenile(mob))
+            || !mobs.passengers(mob).is_empty()
+            || mob.vehicle().is_some()
+        {
+            say(player, "This creature cannot be bound right now");
             return UseResult::Fail;
         }
         capture_stack(click.world, &mut click.stack, binder, player, mob, *storage)
@@ -501,6 +510,19 @@ fn release_stacks(
 #[cfg(test)]
 mod destruction_tests {
     use super::*;
+
+    #[test]
+    fn only_nulljaw_binder_rejects_juvenile_age() {
+        for binder in BINDERS {
+            assert!(binder.allows_age(false), "{}", binder.item);
+            assert_eq!(
+                binder.allows_age(true),
+                binder.item != "nulljaw_binder",
+                "{}",
+                binder.item
+            );
+        }
+    }
 
     #[test]
     fn only_real_filled_binder_with_matching_uuid_is_destroyed() {

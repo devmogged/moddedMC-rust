@@ -1,7 +1,7 @@
 //! Nulljaw's ordinary pack assignment and combat formation leader selection.
 use crate::{
     ENTITIES, MOB_AI, MOBS,
-    flight::{add, clear_body, length_squared, offset},
+    flight::{add, cell, length_squared, offset},
 };
 use moddedmc_api::{
     content::World,
@@ -17,6 +17,8 @@ use std::{
 };
 
 pub const GOAL: u64 = 642;
+pub const WANDER: u64 = 643;
+pub const TEMPT: u64 = 645;
 const KIND: &str = "saintsdragons:nulljaw";
 type Uuid = [u8; 16];
 #[derive(Clone, Copy)]
@@ -35,6 +37,31 @@ struct Assignment {
 }
 static ASSIGNMENTS: LazyLock<Mutex<HashMap<Uuid, Assignment>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+type Point = [f64; 3];
+#[derive(Default)]
+struct Wander {
+    target: Option<Point>,
+    retry: u64,
+    touched: u64,
+}
+static WANDERS: LazyLock<Mutex<HashMap<i32, Wander>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+#[derive(Clone, Copy)]
+struct Tempt {
+    player: Uuid,
+    target: Option<Point>,
+    refresh: u64,
+}
+static TEMPTS: LazyLock<Mutex<HashMap<i32, Tempt>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+pub fn forget(id: i32) {
+    TEMPTS.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
+    WANDERS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&id);
+}
 
 fn participating(mob: Entity<'_>) -> bool {
     MOBS.get().and_then(|m| m.kind(mob)) == Some(KIND)
@@ -102,18 +129,21 @@ fn capacity(others: &[Member], me: Member, candidate: Member) -> bool {
         followers.count() < 3
     }
 }
-fn select(me: Member, others: &[Member]) -> Option<Member> {
-    let usable = |m: Member| m.can_lead && capacity(others, me, m);
+fn select(
+    me: Member,
+    others: &[Member],
+    mut has_capacity: impl FnMut(Member) -> bool,
+) -> Option<Member> {
     if let Some(m) = others
         .iter()
         .copied()
-        .find(|m| Some(m.uuid) == me.leader && usable(*m))
+        .find(|m| Some(m.uuid) == me.leader && m.can_lead && has_capacity(*m))
     {
         return Some(m);
     }
     let mut best = me.can_lead.then_some(me);
-    for m in others.iter().copied().filter(|m| usable(*m)) {
-        if best.is_none_or(|b| better(m, b)) {
+    for m in others.iter().copied().filter(|m| m.can_lead) {
+        if best.is_none_or(|b| better(m, b)) && has_capacity(m) {
             best = Some(m);
         }
     }
@@ -146,7 +176,20 @@ fn resolve(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
             return Some(id);
         }
     }
-    let selected = select(me, &nearby(world, mob));
+    let mut others = nearby(world, mob);
+    let entities = ENTITIES.get()?;
+    if let Some(uuid) = me.leader.filter(|uuid| *uuid != me.uuid)
+        && !others.iter().any(|m| m.uuid == uuid)
+        && let Some(id) = MOBS.get()?.by_uuid(world, &uuid)
+        && let Some(candidate) = entities.with_entity(world, id, member).flatten()
+    {
+        others.push(candidate);
+    }
+    let selected = select(me, &others, |candidate| {
+        entities.with_entity(world, candidate.id, |leader| {
+            capacity(&nearby(world, leader), me, candidate)
+        }) == Some(true)
+    });
     ASSIGNMENTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -204,7 +247,12 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         return false;
     }
-    if ai.target(mob).is_some() || !mobs.passengers(mob).is_empty() || mob.vehicle().is_some() {
+    if ai.target(mob).is_some()
+        || !mobs.passengers(mob).is_empty()
+        || mob.vehicle().is_some()
+        || crate::breed::in_love(mob)
+        || crate::family::protecting(mob.id())
+    {
         return false;
     }
     let Some(leader) = resolve(world, mob) else {
@@ -242,20 +290,27 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let trailing = if slot == 2 { 5.0 } else { 3.5 };
             let hover = if slot == 2 { 1.5 } else { 2.0 };
             let (sin, cos) = f64::from(lv.yaw).to_radians().sin_cos();
+            let (pitch_sin, pitch_cos) = f64::from(lv.pitch).to_radians().sin_cos();
             let target = add(
                 lv.position,
                 [
-                    sin * trailing - cos * lateral,
-                    height + hover,
-                    -cos * trailing - sin * lateral,
+                    sin * pitch_cos * trailing - cos * lateral,
+                    height + hover + pitch_sin * trailing,
+                    -cos * pitch_cos * trailing - sin * lateral,
                 ],
             );
             let waypoint = crate::flight_route::waypoint(world, mob, v.position, target, false);
             let d = offset(waypoint, v.position);
-            let speed = 0.42 * if distance > 324.0 { 1.35 } else { 1.0 };
+            let speed = flight_speed(mob)
+                * if length_squared(offset(target, v.position)) > 324.0 {
+                    1.35
+                } else {
+                    1.0
+                };
             let norm = length_squared(d).sqrt().max(speed);
             let motion = d.map(|x| x / norm * speed);
-            let motion = if clear_body(world, body, motion) {
+            let motion = if crate::flight_route::motion_clear(world, mob, body, v.position, motion)
+            {
                 motion
             } else {
                 crate::flight_route::blocked(mob.id());
@@ -270,6 +325,373 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 yaw,
                 body_yaw: yaw,
                 head_yaw: yaw,
+                ..Default::default()
+            });
+            false
+        }
+        _ => false,
+    }
+}
+
+// The Java intent multiplier is applied to the flying-speed attribute; the
+// native carrier needs an explicit velocity rather than a ground walk target.
+fn flight_speed(mob: Entity<'_>) -> f64 {
+    mob.attribute_value("minecraft:flying_speed")
+        .unwrap_or(0.42)
+}
+
+fn tempting(player: Entity<'_>) -> bool {
+    player.view().is_some_and(|v| v.kind & moddedmc_api::abi::ENTITY_PLAYER != 0)
+        && player.flags() & ENTITY_ALIVE != 0
+        && MOBS.get().is_some_and(|m| m.game_mode(player) != Some(3))
+        && [player.player_selected_slot(), Some(40)].into_iter().flatten().any(|slot| {
+            player.player_inventory_item(slot).is_some_and(|item| {
+                crate::TAGS.get().is_some_and(|tags| tags.contains("item", "saintsdragons:foods/nulljaw", &item))
+            })
+        })
+}
+
+fn tempting_player(world: World<'_>, mob: Entity<'_>) -> Option<Uuid> {
+    let (entities, mobs, view, body) = (ENTITIES.get()?, MOBS.get()?, mob.view()?, mob.body()?);
+    entities.entities_in(world, body.min.map(|x| x - 32.0), body.max.map(|x| x + 32.0), mob.id())
+        .into_iter().filter_map(|id| entities.with_entity(world, id, |p| {
+            if !tempting(p) { return None; }
+            Some((mobs.uuid(p)?, length_squared(offset(p.view()?.position, view.position))))
+        }).flatten()).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(player, _)| player)
+}
+
+pub fn tempt(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Some(ai), Some(mobs), Some(entities), Some(view), Some(body)) =
+        (MOB_AI.get(), MOBS.get(), ENTITIES.get(), mob.view(), mob.body()) else { return false };
+    if phase == goal_phase::STOP {
+        TEMPTS.lock().unwrap_or_else(PoisonError::into_inner).remove(&mob.id());
+        crate::flight_route::forget(mob.id());
+        ai.stop(mob);
+        mob.change(&EntityChange { mask: SET_MOTION, motion: [0.0; 3], ..Default::default() });
+        return false;
+    }
+    if mob.flags() & ENTITY_ALIVE == 0 || crate::taming::order_name(mob) == "stay"
+        || crate::breed::in_love(mob) || mob.vehicle().is_some()
+        || !mobs.passengers(mob).is_empty() || ai.target(mob).is_some() {
+        return false;
+    }
+    if phase == goal_phase::CAN_START {
+        if let Some(player) = tempting_player(world, mob) {
+            TEMPTS.lock().unwrap_or_else(PoisonError::into_inner).insert(mob.id(), Tempt { player, target: None, refresh: 0 });
+            return true;
+        }
+        return false;
+    }
+    let Some(mut state) = TEMPTS.lock().unwrap_or_else(PoisonError::into_inner).get(&mob.id()).copied() else { return false };
+    let Some(id) = mobs.by_uuid(world, &state.player) else { return false };
+    let Some((position, height)) = entities.with_entity(world, id, |p| {
+        if !tempting(p) { return None; }
+        let b = p.body()?;
+        Some((p.view()?.position, b.max[1] - b.min[1]))
+    }).flatten() else { return false };
+    let gap = length_squared(offset(position, view.position));
+    match phase {
+        goal_phase::CONTINUE => gap <= 34.0 * 34.0,
+        goal_phase::START => {
+            ai.stop(mob);
+            mobs.set_no_gravity(mob, true);
+            false
+        }
+        goal_phase::TICK => {
+            ai.look_at(mob, position);
+            if gap <= 25.0 {
+                state.target = None;
+                state.refresh = 0;
+                crate::flight_route::forget(mob.id());
+                mob.change(&EntityChange { mask: SET_MOTION, motion: [0.0; 3], ..Default::default() });
+            } else {
+                let now = tick_count();
+                if now >= state.refresh {
+                    state.target = Some(add(position, [0.0, height * 0.6, 0.0]));
+                    state.refresh = now + 5;
+                }
+                if let Some(target) = state.target {
+                    let waypoint = crate::flight_route::waypoint(world, mob, view.position, target, false);
+                    let delta = offset(waypoint, view.position);
+                    let speed = flight_speed(mob);
+                    let motion = delta.map(|x| x * speed / length_squared(delta).sqrt().max(speed));
+                    if crate::flight_route::motion_clear(world, mob, body, view.position, motion) {
+                        mob.change(&EntityChange { mask: SET_MOTION, motion, ..Default::default() });
+                    } else {
+                        crate::flight_route::blocked(mob.id());
+                    }
+                }
+            }
+            TEMPTS.lock().unwrap_or_else(PoisonError::into_inner).insert(mob.id(), state);
+            false
+        }
+        _ => false,
+    }
+}
+
+pub fn follow_owner(phase: u32, world: World<'_>, mob: Entity<'_>, owner: Uuid) -> bool {
+    let (Some(ai), Some(mobs), Some(entities), Some(v)) =
+        (MOB_AI.get(), MOBS.get(), ENTITIES.get(), mob.view())
+    else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        crate::flight_route::forget(mob.id());
+        ai.stop(mob);
+        mob.change(&EntityChange {
+            mask: SET_MOTION,
+            motion: [0.0; 3],
+            ..Default::default()
+        });
+        return false;
+    }
+    if crate::taming::order_name(mob) != "follow"
+        || crate::breed::in_love(mob)
+        || !mobs.passengers(mob).is_empty()
+        || mob.vehicle().is_some()
+        || ai.target(mob).is_some()
+    {
+        return false;
+    }
+    let Some(id) = mobs.by_uuid(world, &owner) else {
+        return false;
+    };
+    if entities.with_entity(world, id, |e| e.flags() & ENTITY_ALIVE != 0) != Some(true) {
+        return false;
+    }
+    let mut anchor = id;
+    for _ in 0..16 {
+        let Some(parent) = entities
+            .with_entity(world, anchor, |e| e.vehicle())
+            .flatten()
+        else {
+            break;
+        };
+        anchor = parent;
+    }
+    let Some((av, height)) = entities
+        .with_entity(world, anchor, |e| {
+            Some((e.view()?, e.body().map_or(1.8, |b| b.max[1] - b.min[1])))
+        })
+        .flatten()
+    else {
+        return false;
+    };
+    let baby = crate::eggs::is_juvenile(mob);
+    let start: f64 = if baby {
+        10.0
+    } else if anchor != id {
+        12.0
+    } else {
+        20.0
+    };
+    let distance = length_squared(offset(av.position, v.position));
+    match phase {
+        goal_phase::CAN_START => distance > start * start,
+        goal_phase::CONTINUE => distance > 64.0,
+        goal_phase::START | goal_phase::TICK => {
+            let Some(body) = mob.body() else { return false };
+            let (sin, cos) = f64::from(av.yaw).to_radians().sin_cos();
+            let pitch = f64::from(av.pitch).to_radians().cos();
+            let target = add(
+                av.position,
+                [
+                    sin * pitch * 3.0,
+                    height * if anchor == id { 1.0 } else { 0.5 }
+                        + 2.5
+                        + (tick_count() as f64 * 0.2).sin() * 0.3,
+                    -cos * pitch * 3.0,
+                ],
+            );
+            let waypoint = crate::flight_route::waypoint(world, mob, v.position, target, false);
+            let d = offset(waypoint, v.position);
+            let catchup: f64 = if baby { 10.0 } else { 18.0 };
+            let speed = flight_speed(mob)
+                * if length_squared(offset(target, v.position)) > catchup * catchup {
+                    1.35
+                } else {
+                    1.0
+                };
+            let motion = d.map(|x| x * speed / length_squared(d).sqrt().max(speed));
+            ai.stop(mob);
+            ai.look_at(mob, av.position);
+            if crate::flight_route::motion_clear(world, mob, body, v.position, motion) {
+                mob.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion,
+                    ..Default::default()
+                });
+            } else {
+                crate::flight_route::blocked(mob.id());
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
+pub fn hover(world: World<'_>, mob: Entity<'_>) {
+    let (Some(mobs), Some(v)) = (MOBS.get(), mob.view()) else {
+        return;
+    };
+    mobs.set_no_gravity(mob, true);
+    mob.reset_fall_distance();
+    if v.on_ground
+        && v.motion[1] < 0.08
+        && world.fluid_id(cell(v.position)).as_deref() == Some("minecraft:empty")
+    {
+        let mut motion = v.motion;
+        motion[1] = 0.08;
+        mob.change(&EntityChange {
+            mask: SET_MOTION,
+            motion,
+            ..Default::default()
+        });
+    }
+}
+
+fn wander_allowed(world: World<'_>, mob: Entity<'_>, at: Point) -> bool {
+    let (Some(mobs), Some(ai), Some(entities)) = (MOBS.get(), MOB_AI.get(), ENTITIES.get()) else {
+        return false;
+    };
+    if mob.flags() & ENTITY_ALIVE == 0
+        || crate::taming::order_name(mob) == "stay"
+        || !mobs.passengers(mob).is_empty()
+        || mob.vehicle().is_some()
+        || ai.target(mob).is_some()
+        || crate::breed::in_love(mob)
+        || (tick_count().is_multiple_of(4) && tempting_player(world, mob).is_some())
+    {
+        return false;
+    }
+    if crate::taming::order_name(mob) == "follow"
+        && let Some(owner) = crate::taming::owner(mob).and_then(|uuid| mobs.by_uuid(world, &uuid))
+        && entities.with_entity(world, owner, |e| {
+            e.view()
+                .is_some_and(|v| length_squared(offset(v.position, at)) > 64.0)
+        }) == Some(true)
+    {
+        return false;
+    }
+    let leader = mobs.uuid(mob).and_then(|uuid| {
+        ASSIGNMENTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&uuid)
+            .and_then(|a| a.leader)
+            .filter(|leader| *leader != uuid)
+    });
+    !leader
+        .and_then(|uuid| mobs.by_uuid(world, &uuid))
+        .is_some_and(|id| {
+            entities.with_entity(world, id, |e| {
+                e.view()
+                    .is_some_and(|v| length_squared(offset(v.position, at)) > 81.0)
+            }) == Some(true)
+        })
+}
+
+fn wander_target(world: World<'_>, mob: Entity<'_>, at: Point, yaw: f32) -> Option<Point> {
+    let body = mob.body()?;
+    // HoverRandomPos (16 horizontal, 8 vertical, 4–6 above solid ground),
+    // followed by the AirAndWaterRandomPos fallback (vertical 6, bias -4).
+    // Native terrain sampling approximates vanilla's random-position scoring.
+    for _ in 0..8 {
+        for hovering in [true, false] {
+            let angle =
+                f64::from(yaw).to_radians() + (crate::ai::random(181) as f64 - 90.0).to_radians();
+            let radius = (crate::ai::random(17) as f64).max(1.0);
+            let vertical = if hovering {
+                crate::ai::random(17) as f64 - 8.0
+            } else {
+                crate::ai::random(13) as f64 - 10.0
+            };
+            let mut target = add(at, [-angle.sin() * radius, vertical, angle.cos() * radius]);
+            if hovering {
+                let mut floor = cell(target);
+                for _ in 0..=8 {
+                    if world.face_sturdy(floor, 1) {
+                        target[1] = f64::from(floor.y) + 1.0 + (4 + crate::ai::random(3)) as f64;
+                        break;
+                    }
+                    floor.y -= 1;
+                }
+            }
+            if length_squared(offset(target, at)) > 1.0
+                && world.fluid_id(cell(target)).as_deref() == Some("minecraft:empty")
+                && crate::flight_route::box_clear(world, mob, body, at, offset(target, at))
+            {
+                return Some(target);
+            }
+        }
+    }
+    None
+}
+
+pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Some(ai), Some(v)) = (MOB_AI.get(), mob.view()) else {
+        return false;
+    };
+    let now = tick_count();
+    let mut states = WANDERS.lock().unwrap_or_else(PoisonError::into_inner);
+    if now.is_multiple_of(200) {
+        states.retain(|_, state| now.saturating_sub(state.touched) < 400);
+    }
+    let state = states.entry(mob.id()).or_default();
+    state.touched = now;
+    match phase {
+        goal_phase::CAN_START => {
+            if now < state.retry || !wander_allowed(world, mob, v.position) {
+                return false;
+            }
+            state.target = wander_target(world, mob, v.position, v.yaw);
+            state.target.is_some()
+        }
+        goal_phase::START => {
+            ai.stop(mob);
+            false
+        }
+        goal_phase::CONTINUE => {
+            wander_allowed(world, mob, v.position)
+                && state.target.is_some_and(|target| {
+                    length_squared(offset(target, v.position)) > 1.0
+                        && !crate::flight_route::exhausted(mob.id(), target)
+                })
+        }
+        goal_phase::TICK => {
+            if let (Some(target), Some(body)) = (state.target, mob.body()) {
+                let waypoint = crate::flight_route::waypoint(world, mob, v.position, target, false);
+                let delta = offset(waypoint, v.position);
+                let speed = flight_speed(mob);
+                let motion = delta.map(|x| x * speed / length_squared(delta).sqrt().max(speed));
+                if crate::flight_route::motion_clear(world, mob, body, v.position, motion) {
+                    let yaw = if delta[0].hypot(delta[2]) > 0.01 {
+                        delta[2].atan2(delta[0]).to_degrees() as f32 - 90.0
+                    } else {
+                        v.yaw
+                    };
+                    mob.change(&EntityChange {
+                        mask: SET_MOTION | SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
+                        motion,
+                        yaw,
+                        body_yaw: yaw,
+                        head_yaw: yaw,
+                        ..Default::default()
+                    });
+                } else {
+                    crate::flight_route::blocked(mob.id());
+                }
+            }
+            false
+        }
+        goal_phase::STOP => {
+            state.target = None;
+            state.retry = now + 20 + crate::ai::random(41);
+            crate::flight_route::forget(mob.id());
+            ai.stop(mob);
+            mob.change(&EntityChange {
+                mask: SET_MOTION,
+                motion: [0.0; 3],
                 ..Default::default()
             });
             false

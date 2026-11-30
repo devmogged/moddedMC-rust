@@ -176,9 +176,9 @@ impl Entry {
             if self
                 .path_requested
                 .is_some_and(|t| now.saturating_sub(t) >= 5)
-                && mob.navigation_state().is_some_and(|nav| {
-                    nav.stuck || (nav.idle && (nav.done || !nav.path_found))
-                })
+                && mob
+                    .navigation_state()
+                    .is_some_and(|nav| nav.stuck || (nav.idle && (nav.done || !nav.path_found)))
             {
                 let remaining = length_squared(offset(d.land, view.position)).sqrt();
                 if profile.all_rings && self.path_start_distance - remaining >= 2.0 {
@@ -210,7 +210,13 @@ impl Entry {
                 Some(origin.y)
             } else {
                 (bottom..=top).rev().find(|y| {
-                    surface_water(world, Pos { y: *y, ..target_pos })
+                    surface_water(
+                        world,
+                        Pos {
+                            y: *y,
+                            ..target_pos
+                        },
+                    )
                 })
             };
             let Some(surface_y) = surface_y else {
@@ -260,7 +266,9 @@ impl Entry {
             s.index += 1;
             if s.index == s.radius * 8 {
                 let last_ring = s.radius == profile.radius;
-                if (!profile.all_rings || last_ring) && let Some((d, _)) = s.best {
+                if (!profile.all_rings || last_ring)
+                    && let Some((d, _)) = s.best
+                {
                     self.destination = Some(d);
                     self.search = None;
                     self.path_requested = None;
@@ -336,6 +344,7 @@ fn land(world: World<'_>, p: Pos, height: f64) -> Option<Pos> {
         })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn evaluate(
     world: World<'_>,
     mob: Entity<'_>,

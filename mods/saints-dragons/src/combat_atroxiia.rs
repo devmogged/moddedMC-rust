@@ -112,8 +112,13 @@ pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
     let s = State::load(mob);
     let r = RiderState::load(mob);
     let now = now();
-    let names = ["sweep","quake","gungnir","precise","slam","swipe","bite"];
-    let cooldowns: std::collections::BTreeMap<_, _> = names.into_iter().zip(s.cooldown.map(|t| (t-now).max(0))).collect();
+    let names = [
+        "sweep", "quake", "gungnir", "precise", "slam", "swipe", "bite",
+    ];
+    let cooldowns: std::collections::BTreeMap<_, _> = names
+        .into_iter()
+        .zip(s.cooldown.map(|t| (t - now).max(0)))
+        .collect();
     serde_json::json!({
         "ability":s.active.map(|a| format!("{a:?}")),"age":(now-s.started).max(0),
         "riderAbility":r.active.map(|a| format!("{a:?}")),

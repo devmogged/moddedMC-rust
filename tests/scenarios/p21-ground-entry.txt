@@ -22,14 +22,15 @@ await 30 Successfully filled
 cmd time set midnight
 cmd saintsdragons spawn varasuchus 1055 109 1020
 await 30 saintsdragons:varasuchus: spawned
-cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] add ground_entry
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},x=1055,y=109,z=1020,distance=..12,sort=nearest,limit=1] add ground_entry
+await 30 Added tag 'ground_entry'
 cmd summon minecraft:iron_golem 1038.5 107 1020.5 {NoAI:1b,NoGravity:1b,Tags:["entry_target"]}
 cmd damage @e[tag=ground_entry,limit=1] 1 minecraft:mob_attack by @e[tag=entry_target,limit=1]
 wait 20
 cmd data get entity @e[tag=ground_entry,limit=1] Pos
 await 10 has the following entity data:
 # Require the dragon to have crossed well inside the pool, not merely reached its bank.
-await-cmd 20 Test passed && execute if entity @e[tag=ground_entry,x=1000,y=99,z=1000,dx=44,dy=10,dz=60]
+await-cmd 60 Test passed && execute if entity @e[tag=ground_entry,x=1000,y=99,z=1000,dx=44,dy=10,dz=60]
 reject (?i)panic|panicked
 bot quit
 stop

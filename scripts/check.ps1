@@ -6,7 +6,6 @@ param([switch]$Fix)
 Set-Location (Split-Path $PSScriptRoot -Parent)
 # Packages whose owner still has to clean them up. Drop each entry once its issue is closed.
 $skip = @(
-    'saints-dragons' # devmogged/moddedMC-rust#179
 )
 $packages = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages.name | Where-Object { $_ -notin $skip }
 $selected = foreach ($name in $packages) { '-p'; $name }

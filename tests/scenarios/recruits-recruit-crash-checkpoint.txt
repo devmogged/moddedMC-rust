@@ -1,0 +1,65 @@
+# Explicit crash after a completed and saved recruit payment. Verifies the
+# purchased recruit does not duplicate on restart; a host journal is still
+# needed for the tighter unsaved transaction boundary.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1032 1032
+wait 2
+cmd fill 1020 101 1020 1032 108 1032 minecraft:air
+cmd fill 1020 100 1020 1032 100 1032 minecraft:stone
+cmd setblock 1027 101 1025 recruits:recruit_shield_block
+botstart alice
+wait 3
+cmd gamemode survival alice
+cmd tp alice 1024.5 101 1024.5
+wait 1
+cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:armorer",level:1},Xp:0}
+wait 1
+cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.6,limit=1] Age
+await 3 has the following entity data: 0
+cmd item replace entity alice hotbar.0 with minecraft:emerald 10
+wait 1
+bot hotbar 0
+bot use 1027 101 1025
+await 15 Recruited a recruits:recruit_shieldman for 10 emeralds
+wait 1
+bot expect slot 36 minecraft:air 0
+await 10 \[bot\] did: expect slot 36 minecraft:air 0
+cmd item replace entity alice hotbar.0 with minecraft:iron_chestplate
+wait 1
+bot use-entity villager 1025.5 101 1025.5 main
+await 15 Equipped minecraft:iron_chestplate
+wait 1
+bot expect slot 36 minecraft:air 0
+await 10 \[bot\] did: expect slot 36 minecraft:air 0
+cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.8,limit=1] attributes
+await 15 has the following entity data: .*\{base: 6d, id: "minecraft:armor"\}
+cmd save-all flush
+await 4 Saved the game
+crash
+start
+cmd forceload add 1020 1020 1032 1032
+botstart alice
+wait 3
+cmd tp alice 1024.5 101 1024.5
+wait 1
+bot expect slot 36 minecraft:air 0
+await 10 \[bot\] did: expect slot 36 minecraft:air 0
+bot cmd recruits status
+await 15 Your 1 loaded recruits
+await-cmd 15 has the following entity data: .*\{base: 6d, id: "minecraft:armor"\} && execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.8,limit=1] attributes
+cmd item replace entity alice hotbar.0 with minecraft:bell
+wait 1
+bot hotbar 0
+bot input sneak
+bot use-entity villager 1025.5 101 1025.5 main
+await 15 Unit dismissed; original villager restored
+bot input none
+bot cmd recruits status
+await 15 Your 0 loaded recruits
+cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.8,limit=1] Age
+await 3 has the following entity data: 0
+bot quit
+reject (?i)panic|panicked|duplicate.*uuid|failed to restore
+stop

@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ESE",
+    "DBD",
+    "EDE"
+  ],
+  "key": {
+    "E": "minecraft:ender_eye",
+    "S": "minecraft:nether_star",
+    "D": "minecraft:diamond",
+    "B": "sophisticatedbackpacks:upgrade_base"
+  },
+  "result": {
+    "id": "sophisticatedbackpacks:inception_upgrade",
+    "count": 1
+  }
+}

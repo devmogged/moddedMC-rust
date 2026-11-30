@@ -326,12 +326,13 @@ impl Mod for SaintsDragons {
         for piece in armor::DRAGONLORD.into_iter().chain(armor::BLOOD_TEMPEST) {
             equipment.on_worn_hurt(registry, piece, armor::worn_hurt)?;
         }
-        equipment.on_weapon_hit(registry, worldroot::DRAGONLORD_SWORD, worldroot::weapon_hit)?;
-        equipment.on_successful_weapon_hit(
-            registry,
-            "saintsdragons:blood_tempest_katana",
-            player_moves::successful_katana_hit,
-        )?;
+        for weapon in [worldroot::DRAGONLORD_SWORD, worldroot::BLOOD_TEMPEST_KATANA] {
+            equipment.on_successful_weapon_hit(
+                registry,
+                weapon,
+                worldroot::successful_weapon_hit,
+            )?;
+        }
         consumables::register(defaults, registry)?;
         discs::register(defaults, registry)?;
         let content = *CONTENT.get().ok_or(missing)?;
@@ -353,8 +354,16 @@ impl Mod for SaintsDragons {
         ai.on_goal(ai::HANDLER)?;
         ai.replace_goals(registry, CINDERVANE)?;
         ai.on_hurt(registry, CINDERVANE, combat::hurt)?;
-        ENTITIES.get().ok_or(missing)?.on_damage_accepted(registry, CINDERVANE, combat::damage_accepted)?;
-        ENTITIES.get().ok_or(missing)?.on_damage_observed(registry, CINDERVANE, combat::damage_observed)?;
+        ENTITIES.get().ok_or(missing)?.on_damage_accepted(
+            registry,
+            CINDERVANE,
+            combat::damage_accepted,
+        )?;
+        ENTITIES.get().ok_or(missing)?.on_damage_observed(
+            registry,
+            CINDERVANE,
+            combat::damage_observed,
+        )?;
         MOBS.get()
             .ok_or(missing)?
             .on_death(registry, CINDERVANE, taming::death)?;
@@ -373,6 +382,12 @@ impl Mod for SaintsDragons {
             ),
             (
                 swim_route::ESCAPE,
+                0,
+                goal_control::MOVE | goal_control::LOOK,
+            ),
+            (landing::RECOVERY, 0, goal_control::MOVE | goal_control::LOOK),
+            (
+                landing::RECOVERY,
                 0,
                 goal_control::MOVE | goal_control::LOOK,
             ),
@@ -590,7 +605,10 @@ fn tick(world: content::World<'_>, time: u64, events: &[content::ContentEvent]) 
     spawners::tick(world);
     visuals::sweep(world, time, events);
     roost::sweep();
-    dance::sweep(moddedmc_api::tick_count());
+    let now = moddedmc_api::tick_count();
+    dance::sweep(now);
+    ai::sweep(now);
+    combat::sweep(now);
     hunt::sweep(time);
     combat_stegonaut::sweep_aura(world);
     combat_stegonaut::portable_aura(world, time);

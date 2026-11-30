@@ -3,6 +3,7 @@ mods target\mods\saints-dragons-eggs\saints-dragons.mmc
 start
 botstart tester
 wait 2
+cmd gamerule minecraft:spawn_mobs false
 cmd time set midnight
 cmd tp tester 1025.5 105 1025.5
 cmd forceload add 1025 1025
@@ -19,13 +20,9 @@ wait 0.5
 expect Test passed
 cmd data merge block 1025 105 1027 {HatchProgress:0.99999d}
 wait 0.5
-cmd data get entity @e[type=minecraft:ravager,x=1025,y=105,z=1027,distance=..1.7,limit=1] data.moddedmc.mob
-wait 0.5
-expect has the following entity data: "saintsdragons:stegonaut"
-cmd data get entity @e[type=minecraft:ravager,x=1025,y=105,z=1027,distance=..1.7,limit=1] Health
-wait 0.5
-expect has the following entity data: 50f
-cmd kill @e[type=minecraft:ravager,x=1025,y=105,z=1027,distance=..1.7,limit=1]
+await-cmd 30 has the following entity data: "saintsdragons:stegonaut" && data get entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},x=1025,y=105,z=1027,distance=..8,sort=nearest,limit=1] data.moddedmc.mob
+await-cmd 15 has the following entity data: 50f$ && data get entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},x=1025,y=105,z=1027,distance=..8,sort=nearest,limit=1] Health
+cmd kill @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},x=1025,y=105,z=1027,distance=..8,sort=nearest,limit=1]
 wait 1.2
 
 cmd setblock 1027 105 1027 saintsdragons:varasuchus_egg
@@ -37,13 +34,11 @@ wait 0.5
 expect Test passed
 cmd data merge block 1027 105 1027 {HatchProgress:0.99999d}
 wait 0.5
-cmd data get entity @e[type=minecraft:ravager,x=1027,y=105,z=1027,distance=..1.7,limit=1] data.moddedmc.mob
-wait 0.5
-expect has the following entity data: "saintsdragons:varasuchus"
-cmd data get entity @e[type=minecraft:ravager,x=1027,y=105,z=1027,distance=..1.7,limit=1] Health
-wait 0.5
-expect has the following entity data: 80f
-cmd kill @e[type=minecraft:ravager,x=1027,y=105,z=1027,distance=..1.7,limit=1]
+# The previous juvenile's death animation may retain its carrier in the
+# adjacent egg's search radius. Select the expected hatchling's registered kind.
+await-cmd 30 has the following entity data: "saintsdragons:varasuchus" && data get entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},x=1027,y=105,z=1027,distance=..8,sort=nearest,limit=1] data.moddedmc.mob
+await-cmd 15 has the following entity data: 80f$ && data get entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},x=1027,y=105,z=1027,distance=..8,sort=nearest,limit=1] Health
+cmd kill @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},x=1027,y=105,z=1027,distance=..8,sort=nearest,limit=1]
 wait 1.2
 
 cmd setblock 1029 105 1027 saintsdragons:atroxiia_egg
@@ -55,13 +50,9 @@ wait 0.5
 expect Test passed
 cmd data merge block 1029 105 1027 {HatchProgress:0.99999d}
 wait 0.5
-cmd data get entity @e[type=minecraft:ravager,x=1029,y=105,z=1027,distance=..1.7,limit=1] data.moddedmc.mob
-wait 0.5
-expect has the following entity data: "saintsdragons:atroxiia"
-cmd data get entity @e[type=minecraft:ravager,x=1029,y=105,z=1027,distance=..1.7,limit=1] Health
-wait 0.5
-expect has the following entity data: 30f
-cmd kill @e[type=minecraft:ravager,x=1029,y=105,z=1027,distance=..1.7,limit=1]
+await-cmd 30 has the following entity data: "saintsdragons:atroxiia" && data get entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:atroxiia"}}},x=1029,y=105,z=1027,distance=..8,sort=nearest,limit=1] data.moddedmc.mob
+await-cmd 15 has the following entity data: 30f$ && data get entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:atroxiia"}}},x=1029,y=105,z=1027,distance=..8,sort=nearest,limit=1] Health
+cmd kill @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:atroxiia"}}},x=1029,y=105,z=1027,distance=..8,sort=nearest,limit=1]
 wait 1.2
 
 bot quit

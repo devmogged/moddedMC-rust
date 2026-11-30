@@ -247,10 +247,15 @@ fn snapshot(mob: Entity<'_>) -> State {
 }
 pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
     let all = STATES.lock().unwrap_or_else(PoisonError::into_inner);
-    let Some(s) = all.as_ref().and_then(|all| all.get(&mob.id())) else { return serde_json::Value::Null };
+    let Some(s) = all.as_ref().and_then(|all| all.get(&mob.id())) else {
+        return serde_json::Value::Null;
+    };
     let now = moddedmc_api::tick_count();
-    let names = ["bite","bite2","horn","claw","tail","barrage","shift"];
-    let cooldowns: std::collections::BTreeMap<_, _> = names.into_iter().zip(s.ready.map(|t| t.saturating_sub(now))).collect();
+    let names = ["bite", "bite2", "horn", "claw", "tail", "barrage", "shift"];
+    let cooldowns: std::collections::BTreeMap<_, _> = names
+        .into_iter()
+        .zip(s.ready.map(|t| t.saturating_sub(now)))
+        .collect();
     serde_json::json!({
         "ability":s.active.map(|a| a.clip),"age":s.active.map(|a| now.saturating_sub(a.start)),
         "cooldowns":cooldowns,"decision":s.next.saturating_sub(now),"guard":s.guard.map(|g| format!("{g:?}")),
@@ -971,7 +976,11 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if found.is_none()
         && let Some((id, stamp)) = ai.last_hurt_by(mob)
         && s.last_hurt != Some(stamp)
-        && (!defending_roost || (stamp > 0 && mob.age().is_some_and(|now| (0..600).contains(&now.saturating_sub(stamp)))))
+        && (!defending_roost
+            || (stamp > 0
+                && mob
+                    .age()
+                    .is_some_and(|now| (0..600).contains(&now.saturating_sub(stamp)))))
     {
         state(mob, |s| s.last_hurt = Some(stamp));
         if found.is_none() {
@@ -981,7 +990,11 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if let Some(id) = found {
         ai.set_target(world, mob, Some(id));
         state(mob, |s| s.committed = true);
-    } else if !defending_roost && !protecting && ai.target(mob).is_none() && (tick_count() + mob.id() as u64).is_multiple_of(10) {
+    } else if !defending_roost
+        && !protecting
+        && ai.target(mob).is_none()
+        && (tick_count() + mob.id() as u64).is_multiple_of(10)
+    {
         let at = view.position;
         if found.is_none() && hunger::level(mob) <= 60 && (tick_count() / 10).is_multiple_of(8) {
             found = nearest(world, mob, at, 32.0, is_prey);
@@ -1121,6 +1134,11 @@ fn start(world: World<'_>, mob: Entity<'_>, attack: Attack, phase_two: bool, wet
         effects.play_sound(world, view.position, sound, SOUND_NEUTRAL, 1.0, 1.0);
     }
 }
+/// Varasuchus.canSleepNow excludes an active ability or phase two.
+pub(crate) fn sleep_blocked(mob: Entity<'_>) -> bool {
+    Saved::load(mob).phase_two || clip(mob).is_some()
+}
+
 pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
     let s = snapshot(mob);
     if let Some(guard) = s.guard {
@@ -1145,9 +1163,13 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let target = ai
         .target(mob)
         .and_then(|id| target_at(world, mob, id).map(|loc| (id, loc)));
-    let valid =
-        eligible(mob) && target.is_some_and(|(_, (p, _, _))| dist(view.position, p) <= 32.0);
     let s = snapshot(mob);
+    // The upstream brain runs pursuit independently of its 32-block attack
+    // behaviour. Keep moving while a committed target remains retained.
+    let valid = eligible(mob)
+        && target.is_some_and(|(_, (p, _, _))| {
+            dist(view.position, p) <= if s.committed { 64.0 } else { 32.0 }
+        });
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => {
             valid || (eligible(mob) && s.active.is_some_and(|r| r.attack == Attack::Shift))
@@ -1217,21 +1239,23 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let (anchor, anchor_width) = crate::swim_route::ground_anchor(world, id, p, width);
             let movement_gap =
                 (dist(view.position, anchor) - (own_width + anchor_width) * 0.5).max(0.0);
-            if movement_gap > stop {
-                if !crate::swim_route::chase_varasuchus(
-                    world,
-                    mob,
-                    view,
-                    anchor,
-                    id,
-                    has_line_of_sight(world, mob, id),
-                    0.30 * crate::dragon_config::extra("varasuchus", "swim_speed", 1.45).max(0.0),
-                ) && (now.is_multiple_of(5) || !ai.navigating(mob))
+            let visible = has_line_of_sight(world, mob, id);
+            if !crate::swim_route::chase_varasuchus(
+                world,
+                mob,
+                view,
+                anchor,
+                id,
+                visible,
+                0.30 * crate::dragon_config::extra("varasuchus", "swim_speed", 1.45).max(0.0),
+            ) {
+                if (movement_gap > stop || !visible)
+                    && (now.is_multiple_of(5) || !ai.navigating(mob))
                 {
                     ai.walk_to(mob, anchor, 1.5);
+                } else if movement_gap <= stop && visible {
+                    ai.stop(mob);
                 }
-            } else {
-                ai.stop(mob);
             }
             if now >= s.next
                 && gap <= 5.0

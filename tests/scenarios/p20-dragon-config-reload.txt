@@ -15,40 +15,25 @@ wait 3
 cmd fill 1013 104 1013 1037 104 1037 minecraft:stone
 cmd fill 1013 105 1013 1037 113 1037 minecraft:air
 cmd saintsdragons spawn ignivorus 1018 105 1018
-wait 1
-cmd attribute @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] minecraft:max_health base get
-wait 0.5
-expect is 450
+await 30 saintsdragons:ignivorus: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},x=1018,y=105,z=1018,distance=..12,sort=nearest,limit=1] add config_reload
+await 30 Added tag 'config_reload'
+await-cmd 30 is 450$ && attribute @e[tag=config_reload,limit=1] minecraft:max_health base get
 cmd datapack enable "file/config-reload" last
-wait 3
-cmd attribute @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] minecraft:max_health base get
-wait 0.5
-expect is 321
-cmd attribute @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] minecraft:armor base get
-wait 0.5
-expect is 7
+await-cmd 30 is 321$ && attribute @e[tag=config_reload,limit=1] minecraft:max_health base get
+await-cmd 30 is 7$ && attribute @e[tag=config_reload,limit=1] minecraft:armor base get
 cmd loot give tester loot saintsdragons:chests/ivy_house_chest
-wait 0.5
-cmd clear tester minecraft:diamond_block 0
-wait 0.5
-expect Found 3 matching item
-cmd clear tester minecraft:emerald_block 0
-wait 0.5
-expect No items were found
+await-cmd 30 Found 3 matching item && clear tester minecraft:diamond_block 0
+await-cmd 15 No items were found && clear tester minecraft:emerald_block 0
 bot quit
 stop
 start
 wait 3
 botstart tester
 wait 3
-cmd attribute @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] minecraft:max_health base get
-wait 0.5
-expect is 321
+await-cmd 30 is 321$ && attribute @e[tag=config_reload,limit=1] minecraft:max_health base get
 cmd datapack disable "file/config-reload"
-wait 3
-cmd attribute @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] minecraft:max_health base get
-wait 0.5
-expect is 450
+await-cmd 30 is 450$ && attribute @e[tag=config_reload,limit=1] minecraft:max_health base get
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

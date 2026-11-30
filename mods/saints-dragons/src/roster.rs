@@ -322,8 +322,16 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
             || cfg!(feature = "original-assets")
         {
             ai.on_hurt(registry, &kind, crate::combat::hurt)?;
-            crate::ENTITIES.get().ok_or(missing)?.on_damage_accepted(registry, &kind, crate::combat::damage_accepted)?;
-            crate::ENTITIES.get().ok_or(missing)?.on_damage_observed(registry, &kind, crate::combat::damage_observed)?;
+            crate::ENTITIES.get().ok_or(missing)?.on_damage_accepted(
+                registry,
+                &kind,
+                crate::combat::damage_accepted,
+            )?;
+            crate::ENTITIES.get().ok_or(missing)?.on_damage_observed(
+                registry,
+                &kind,
+                crate::combat::damage_observed,
+            )?;
         }
         if matches!(
             species.name,
@@ -333,7 +341,11 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         }
         if species.name == crate::ivy::SPECIES {
             ai.on_heal(registry, &kind, crate::ivy::heal)?;
-            crate::ENTITIES.get().ok_or(missing)?.on_damage_rejected(registry, &kind, crate::ivy::damage_rejected)?;
+            crate::ENTITIES.get().ok_or(missing)?.on_damage_rejected(
+                registry,
+                &kind,
+                crate::ivy::damage_rejected,
+            )?;
             ai.on_armor_wear(registry, &kind, crate::ivy::wear_armor)?;
         }
         if stun {
@@ -361,12 +373,12 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                     0,
                     goal_control::MOVE | goal_control::LOOK | goal_control::JUMP,
                 ),
-                (taming::FOLLOW, 2, goal_control::MOVE),
+                (taming::FOLLOW, if species.name == "nulljaw" { 1 } else { 2 }, goal_control::MOVE),
             ]
             .into_iter()
             .chain(crate::breed::breeds(species.name).then_some((
                 crate::breed::GOAL,
-                1,
+                if species.name == "nulljaw" { 3 } else { 1 },
                 goal_control::MOVE | goal_control::LOOK,
             )))
             .chain(
@@ -382,13 +394,28 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 goal_control::MOVE | goal_control::LOOK,
             )))
             .chain((species.name == "nulljaw").then_some((
-                crate::nulljaw_pack::GOAL,
+                crate::nulljaw_pack::TEMPT,
                 2,
+                goal_control::MOVE | goal_control::LOOK,
+            )))
+            .chain((species.name == "nulljaw").then_some((
+                crate::nulljaw_pack::GOAL,
+                4,
+                goal_control::MOVE | goal_control::LOOK,
+            )))
+            .chain((species.name == "nulljaw").then_some((
+                crate::nulljaw_pack::WANDER,
+                5,
+                goal_control::MOVE | goal_control::LOOK,
+            )))
+            .chain(crate::landing::recovery_supported(species.name).then_some((
+                crate::landing::RECOVERY,
+                0,
                 goal_control::MOVE | goal_control::LOOK,
             )))
             .chain(crate::family::speed(species.name).is_some().then_some((
                 crate::family::GOAL,
-                2,
+                if species.name == "nulljaw" { 0 } else { 2 },
                 goal_control::MOVE | goal_control::LOOK,
             )))
             .chain(crate::hunt::supported(species.name).then_some((
@@ -883,16 +910,17 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     if name == "nulljaw" {
+        crate::nulljaw_pack::hover(world, mob);
         crate::combat_nulljaw::rider_tick(world, mob);
     }
     let Some(species) = SPECIES.iter().find(|species| species.name == name) else {
         return false;
     };
-    if matches!(name, "volitans" | "varasuchus")
-        && crate::combat::air::water(world, view.position)
+    if matches!(name, "volitans" | "varasuchus") && crate::combat::air::water(world, view.position)
     {
         mob.set_air_supply(300);
-    } else if name == "raevyx" && !crate::combat::air::water(world, view.position)
+    } else if name == "raevyx"
+        && !crate::combat::air::water(world, view.position)
         && let Some(air) = mob.air_supply().filter(|&air| air < 3600)
     {
         mob.set_air_supply(air.saturating_add(50).min(3600));

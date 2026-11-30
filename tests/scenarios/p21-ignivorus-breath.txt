@@ -1,4 +1,4 @@
-# AI breath consumes the same energy as rider breath and stops at close range.
+# AI breath acquires aim before attack selection, shares rider energy, and stops at close range.
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 start
 botstart tester
@@ -26,6 +26,12 @@ cmd tp @e[tag=breath_target,limit=1] 1025.5 300 1048.5
 cmd data merge entity @e[tag=breath_target,limit=1] {Health:100f}
 cmd data modify entity @e[tag=breath_dragon,limit=1] data."saintsdragons:ignivorus_combat".next_decision set value 2147483647L
 cmd data modify entity @e[tag=breath_dragon,limit=1] data."saintsdragons:ignivorus_combat".breath_used set value 0f
+cmd data remove entity @e[tag=breath_dragon,limit=1] data."saintsdragons:ignivorus_combat".attack
+cmd data modify entity @e[tag=breath_dragon,limit=1] data."saintsdragons:ignivorus_combat".ready[4] set value 0L
+cmd tick step 4t
+await 5 Stepping 4 tick\(s\)
+await-cmd 10 has the following entity data: [1-9][0-9]* && data get entity @e[tag=breath_dragon,limit=1] data."saintsdragons:ignivorus_combat".breath_aim_target
+await-cmd 10 ^Test passed && execute unless entity @e[tag=breath_dragon,nbt={data:{"saintsdragons:ignivorus_combat":{attack:"Breath"}}}]
 cmd data modify entity @e[tag=breath_dragon,limit=1] data."saintsdragons:ignivorus_combat".breath_ai_ticks set value 80
 cmd data modify entity @e[tag=breath_dragon,limit=1] data."saintsdragons:ignivorus_combat".age set value 0
 cmd data modify entity @e[tag=breath_dragon,limit=1] data."saintsdragons:ignivorus_combat".attack set value "Breath"

@@ -8,11 +8,19 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.LinkOption;
+import java.nio.file.attribute.FileTime;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.UUID;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -20,6 +28,9 @@ public final class PackCache {
     private static final int MAX_MANIFEST = 2 * 1024 * 1024;
     private static final int MAX_ASSET = 8 * 1024 * 1024;
     private static final long MAX_PACK = 256L * 1024 * 1024;
+    private static final long MAX_CACHE = 512L * 1024 * 1024;
+    private static final Map<Path, Long> downloaded = new ConcurrentHashMap<>();
+    private static final Set<Path> retired = ConcurrentHashMap.newKeySet();
     private static final Gson JSON = new Gson();
 
     private record Manifest(String pack_version, List<Asset> assets) {}
@@ -31,13 +42,62 @@ public final class PackCache {
     }
 
     public static Path materialize(Path cache, String id, Fetch fetch) throws IOException {
+        return materialize(cache, cache, id, fetch, MAX_CACHE);
+    }
+
+    static Path materialize(Path cache, Path downloads, String id, Fetch fetch) throws IOException {
+        return materialize(cache, downloads, id, fetch, MAX_CACHE);
+    }
+
+    static synchronized Path materialize(Path cache, Path downloads, String id, Fetch fetch, long budget) throws IOException {
         if (!validHash(id)) throw new IOException("Invalid manifest hash");
+        Files.createDirectories(cache);
+        Files.createDirectories(downloads);
+        boolean managed = !cache.equals(downloads);
+        // The game's resource manager owns each download until its removal is complete.
+        Path zip = downloads.resolve("pack-" + id + (managed ? "-" + UUID.randomUUID() : "") + ".zip");
+        try {
+            try {
+                assemble(cache, zip, id, fetch);
+            } finally {
+                prune(cache, zip, budget);
+            }
+            if (managed) {
+                for (Path path : retired) releaseDownload(path);
+                long size = Files.size(zip);
+                long used = downloaded.values().stream().mapToLong(Long::longValue).sum();
+                if (used + size > MAX_CACHE) throw new IOException("Too many active moddedMC resource packs");
+                downloaded.put(zip, size);
+            }
+            return zip;
+        } catch (IOException | RuntimeException error) {
+            if (managed) {
+                try { Files.deleteIfExists(zip); }
+                catch (IOException cleanup) { error.addSuppressed(cleanup); }
+            }
+            throw error;
+        }
+    }
+
+    /** Called only when Minecraft no longer references a downloaded pack. */
+    public static void releaseDownload(Path path) {
+        if (path == null || !downloaded.containsKey(path)) return;
+        retired.add(path);
+        try {
+            Files.deleteIfExists(path);
+            downloaded.remove(path);
+            retired.remove(path);
+        } catch (IOException ignored) {
+            // Windows may still have a closing file handle. Retry on the next download.
+        }
+    }
+
+    private static Path assemble(Path cache, Path zip, String id, Fetch fetch) throws IOException {
         String key = "manifest-" + id + ".json";
         byte[] bytes = verified(cache.resolve(key), key, id, MAX_MANIFEST, -1, fetch);
         Manifest manifest = parse(bytes);
         Files.createDirectories(cache.resolve("assets"));
-        Path zip = cache.resolve("pack-" + id + ".zip");
-        Path temporary = Files.createTempFile(cache, "pack-", ".tmp");
+        Path temporary = Files.createTempFile(zip.getParent(), "pack-", ".tmp");
         try {
             try (var out = new ZipOutputStream(Files.newOutputStream(temporary))) {
                 for (Asset asset : manifest.assets()) {
@@ -52,6 +112,36 @@ public final class PackCache {
             return zip;
         } finally {
             Files.deleteIfExists(temporary);
+        }
+    }
+
+    private record CachedFile(Path path, long size, FileTime lastUsed) {}
+
+    private static void prune(Path cache, Path current, long budget) throws IOException {
+        var files = new ArrayList<CachedFile>();
+        long total = 0;
+        for (Path folder : List.of(cache, cache.resolve("assets"))) {
+            if (!Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)) continue;
+            try (var entries = Files.list(folder)) {
+                for (Path path : entries.toList()) {
+                    if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) continue;
+                    String name = path.getFileName().toString();
+                    boolean root = folder.equals(cache);
+                    if (!(root ? name.matches("(manifest-[0-9a-f]{64}\\.json|pack-[0-9a-f]{64}\\.zip)")
+                            : validHash(name))) {
+                        if (name.matches("(asset|pack)-[0-9]+\\.tmp")) Files.deleteIfExists(path);
+                        continue;
+                    }
+                    long size = Files.size(path);
+                    total += size;
+                    if (!path.equals(current)) files.add(new CachedFile(path, size, Files.getLastModifiedTime(path)));
+                }
+            }
+        }
+        files.sort(Comparator.comparing(CachedFile::lastUsed));
+        for (var file : files) {
+            if (total <= budget) break;
+            if (Files.deleteIfExists(file.path())) total -= file.size();
         }
     }
 
@@ -96,7 +186,10 @@ public final class PackCache {
         if (Files.isRegularFile(path) && Files.size(path) <= max) {
             try (var in = Files.newInputStream(path)) {
                 byte[] data = in.readNBytes(max + 1);
-                if (matches(data, hash, max, size)) return data;
+                if (matches(data, hash, max, size)) {
+                    Files.setLastModifiedTime(path, FileTime.fromMillis(System.currentTimeMillis()));
+                    return data;
+                }
             }
         }
         byte[] data;

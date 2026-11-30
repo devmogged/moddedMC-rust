@@ -112,6 +112,7 @@ struct State {
     skyfall_air: bool,
     breath_visual_direction: Option<[f64; 3]>,
     breath_visual_tick: i64,
+    breath_aim_target: Option<i32>,
     breath_ai_ticks: i32,
     breath_firing_ticks: i32,
     breath_air_target: bool,
@@ -159,6 +160,7 @@ impl State {
         self.breath_alignment_ticks = 0;
         self.breath_blocked_ticks = 0;
         self.breath_visual_direction = None;
+        self.breath_aim_target = None;
     }
 
     fn breath_grace(&mut self, aligned: bool, blocked: bool) -> bool {
@@ -273,7 +275,12 @@ fn breath_direction(
     let desired = if s.rider.is_some() {
         rider_aim(world, s).unwrap_or_else(|| look_direction(view.head_yaw, view.pitch))
     } else if let Some(target) = learning::predict(mob, 1.0, 2.0) {
-        unit(sub(add(target, s.breath_learned_offset), origin))
+        let offset = if s.attack == Some(Attack::Breath) {
+            s.breath_learned_offset
+        } else {
+            [0.0; 3]
+        };
+        unit(sub(add(target, offset), origin))
     } else {
         return Some(
             s.breath_visual_direction
@@ -306,6 +313,7 @@ fn breath_direction(
     }
     let previous = s
         .breath_visual_direction
+        .filter(|_| now().saturating_sub(s.breath_visual_tick) <= 2)
         .unwrap_or_else(|| look_direction(view.head_yaw, view.pitch));
     let turn = 6.0_f64.to_radians();
     let angle = previous
@@ -424,57 +432,7 @@ fn ai_breath_outcome(
             }
         }
     }
-    let origin = fire_origin(world, mob, s, view.position, view.yaw);
-    let direction = breath_direction(world, mob, s, origin)?;
-    let shot = ENTITIES.get()?.with_entity(world, id, |target| {
-        let body = target.body()?;
-        let center = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
-        let offset = sub(center, origin);
-        let dot = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).map(|(a, b)| a * b).sum::<f64>();
-        let cross = |a: [f64; 3], b: [f64; 3]| {
-            [
-                a[1] * b[2] - a[2] * b[1],
-                a[2] * b[0] - a[0] * b[2],
-                a[0] * b[1] - a[1] * b[0],
-            ]
-        };
-        let right = unit(cross(
-            direction,
-            if direction[1].abs() > 0.99 {
-                [1., 0., 0.]
-            } else {
-                [0., 1., 0.]
-            },
-        ));
-        let up = unit(cross(right, direction));
-        let projected = |axis: [f64; 3]| {
-            (0..3)
-                .map(|i| axis[i].abs() * (body.max[i] - body.min[i]) * 0.5)
-                .sum::<f64>()
-        };
-        let along = dot(offset, direction);
-        let half = (0.6 + 0.3 * along.clamp(0., 96.)).min(8.);
-        let aligned = along + projected(direction) >= 0.
-            && along - projected(direction) <= 96.
-            && dot(offset, right).abs() <= half + projected(right)
-            && dot(offset, up).abs() <= half + projected(up);
-        let closest =
-            |point: [f64; 3]| std::array::from_fn(|i| point[i].clamp(body.min[i], body.max[i]));
-        let contact = if aligned {
-            closest(add(origin, scale(direction, along.clamp(0., 96.))))
-        } else {
-            center
-        };
-        let out_of_range = length(sub(closest(origin), origin)) > 96.;
-        let blocked = !visible
-            || out_of_range
-            || !world
-                .raycast(origin, contact, Some(mob.id()))
-                .is_some_and(|(block, _)| block.is_none());
-        Some((aligned && !blocked, blocked, out_of_range))
-    })??;
-    s.breath_visual_direction = Some(direction);
-    s.breath_visual_tick = now();
+    let shot = ai_breath_shot(world, mob, s, id, visible, 96.0)?;
     if s.breath_grace(shot.0, shot.1) {
         None
     } else if shot.1 && !shot.2 {
@@ -482,6 +440,104 @@ fn ai_breath_outcome(
     } else {
         Some(Outcome::Completed)
     }
+}
+
+/// Readiness and active fire use the same expanding-square contact geometry.
+fn breath_contact(
+    origin: [f64; 3],
+    direction: [f64; 3],
+    min: [f64; 3],
+    max: [f64; 3],
+    range: f64,
+) -> Option<(bool, [f64; 3])> {
+    let closest = |point: [f64; 3]| std::array::from_fn(|i| point[i].clamp(min[i], max[i]));
+    if length(sub(closest(origin), origin)) > range {
+        return None;
+    }
+    let center = std::array::from_fn(|i| (min[i] + max[i]) * 0.5);
+    let offset = sub(center, origin);
+    let dot = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).map(|(a, b)| a * b).sum::<f64>();
+    let cross = |a: [f64; 3], b: [f64; 3]| {
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ]
+    };
+    let right = unit(cross(
+        direction,
+        if direction[1].abs() > 0.99 {
+            [1., 0., 0.]
+        } else {
+            [0., 1., 0.]
+        },
+    ));
+    let up = unit(cross(right, direction));
+    let projected = |axis: [f64; 3]| {
+        (0..3)
+            .map(|i| axis[i].abs() * (max[i] - min[i]) * 0.5)
+            .sum::<f64>()
+    };
+    let along = dot(offset, direction);
+    let half = (0.6 + 0.3 * along.clamp(0., range)).min(8.);
+    let aligned = along + projected(direction) >= 0.
+        && along - projected(direction) <= range
+        && dot(offset, right).abs() <= half + projected(right)
+        && dot(offset, up).abs() <= half + projected(up);
+    Some((
+        aligned,
+        if aligned {
+            closest(add(origin, scale(direction, along.clamp(0., range))))
+        } else {
+            center
+        },
+    ))
+}
+
+fn ai_breath_shot(
+    world: World<'_>,
+    mob: Entity<'_>,
+    s: &mut State,
+    id: i32,
+    visible: bool,
+    range: f64,
+) -> Option<(bool, bool, bool)> {
+    if s.attack == Some(Attack::Fireball) {
+        return None;
+    }
+    let view = mob.view()?;
+    if s.breath_aim_target != Some(id) {
+        s.breath_visual_direction = None;
+        s.breath_aim_target = Some(id);
+    }
+    let origin = fire_origin(world, mob, s, view.position, view.yaw);
+    let direction = if s.breath_visual_tick == now() {
+        s.breath_visual_direction
+            .or_else(|| breath_direction(world, mob, s, origin))?
+    } else {
+        breath_direction(world, mob, s, origin)?
+    };
+    s.breath_visual_direction = Some(direction);
+    s.breath_visual_tick = now();
+    ENTITIES.get()?.with_entity(world, id, |target| {
+        let body = target.body()?;
+        if !visible {
+            return Some((false, true, false));
+        }
+        let Some((aligned, contact)) = breath_contact(origin, direction, body.min, body.max, range)
+        else {
+            return Some((false, true, true));
+        };
+        let blocked = length(sub(contact, origin)) > 0.0001
+            && !world
+                .raycast(origin, contact, Some(mob.id()))
+                .is_some_and(|(block, _)| block.is_none());
+        Some((aligned && !blocked, blocked, false))
+    })?
+}
+
+fn breath_shot_ready(world: World<'_>, mob: Entity<'_>, s: &mut State, id: i32) -> bool {
+    ai_breath_shot(world, mob, s, id, true, 96.0 * 0.85).is_some_and(|shot| shot.0)
 }
 
 fn fire_origin(world: World<'_>, mob: Entity<'_>, s: &State, at: [f64; 3], yaw: f32) -> [f64; 3] {
@@ -1007,6 +1063,10 @@ pub fn immune(mob: Entity<'_>, damage_type: &str) -> bool {
     ) && State::load(mob).attack == Some(Attack::Skyfall))
 }
 
+pub(crate) fn phase_two(mob: Entity<'_>) -> bool {
+    State::load(mob).phase_two
+}
+
 pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(ai), Some(view)) = (MOB_AI.get(), mob.view()) else {
         return false;
@@ -1145,7 +1205,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let (anchor, anchor_width) = crate::swim_route::ground_anchor(world, id, at, width);
             let movement_gap =
                 (length(sub(anchor, view.position)) - (own_width + anchor_width) * 0.5).max(0.0);
-            if movement_gap > stop_gap {
+            if movement_gap > stop_gap || observation.is_none() {
                 if now() % 5 == 0 || !ai.navigating(mob) {
                     ai.walk_to(mob, anchor, 1.75);
                 }
@@ -1153,6 +1213,10 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 ai.stop(mob);
             }
             if now() < s.next_decision {
+                if breath_ready {
+                    breath_shot_ready(world, mob, &mut s, id);
+                    s.save(mob);
+                }
                 return false;
             }
             s.next_decision = now() + 8;
@@ -1175,6 +1239,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                             )
                             .clamp(0.0, 1.0) as f32
                     });
+            let breath_shot = breath_ready && breath_shot_ready(world, mob, &mut s, id);
             if let Some(attack) = if ultimate {
                 Some(Attack::Skyfall)
             } else {
@@ -1185,7 +1250,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         speed,
                         1.0,
                         now(),
-                        breath_ready
+                        breath_shot
                             && gap >= 10.0 + expectation.spacing()
                             && crate::ai::random(100) < 65,
                         [
@@ -1234,7 +1299,12 @@ fn begin_ai_attack(
     s.age = 0;
     s.hit.clear();
     if attack == Attack::Breath {
+        let ready_aim = s
+            .breath_visual_direction
+            .filter(|_| s.breath_aim_target == Some(id) && s.breath_visual_tick == now());
         s.reset_breath_trial();
+        s.breath_aim_target = Some(id);
+        s.breath_visual_direction = ready_aim;
         if let Some((target, _)) = target_at(world, mob, id) {
             let delta = sub(target, view.position);
             let direction = unit([delta[0], 0.0, delta[2]]);
@@ -1335,10 +1405,16 @@ fn tick_attack(
                     for id in entities.entities_in(world, min, max, mob.id()) {
                         if let Some(Some(distance)) = entities.with_entity(world, id, |e| {
                             let b = e.body()?;
-                            Some((0..3).map(|i| {
-                                let d = (b.min[i] - origin[i]).max(origin[i] - b.max[i]).max(0.0);
-                                d * d
-                            }).sum::<f64>())
+                            Some(
+                                (0..3)
+                                    .map(|i| {
+                                        let d = (b.min[i] - origin[i])
+                                            .max(origin[i] - b.max[i])
+                                            .max(0.0);
+                                        d * d
+                                    })
+                                    .sum::<f64>(),
+                            )
                         }) {
                             targets.push((id, distance));
                         }
@@ -2212,7 +2288,10 @@ mod tests {
     use super::*;
     #[test]
     fn breath_energy_and_shot_grace_bound_ai_attacks() {
-        let mut s = State { breath_used: 144.0, ..Default::default() };
+        let mut s = State {
+            breath_used: 144.0,
+            ..Default::default()
+        };
         assert!(s.can_start_ai_breath());
         s.breath_used = 144.1;
         assert!(!s.can_start_ai_breath());
@@ -2231,6 +2310,31 @@ mod tests {
             assert!(s.breath_grace(false, s.breath_lost_ticks % 2 == 0));
         }
         assert!(!s.breath_grace(false, true));
+    }
+    #[test]
+    fn breath_readiness_uses_mouth_range_and_covered_target_edge() {
+        let origin = [0., 0., 0.];
+        let direction = [0., 0., 1.];
+        let (aligned, contact) =
+            breath_contact(origin, direction, [7., -1., 30.], [10., 1., 32.], 81.6).unwrap();
+        assert!(aligned);
+        assert_eq!(contact, [7., 0., 31.]);
+        assert!(
+            !breath_contact(origin, direction, [9., -1., 30.], [10., 1., 32.], 81.6)
+                .unwrap()
+                .0
+        );
+        assert!(breath_contact(origin, direction, [-1., -1., 81.7], [1., 1., 83.], 81.6).is_none());
+        assert!(
+            breath_contact(origin, direction, [-1., -1., 81.7], [1., 1., 83.], 96.)
+                .unwrap()
+                .0
+        );
+        assert!(
+            !breath_contact(origin, direction, [-1., -1., -10.], [1., 1., -8.], 96.)
+                .unwrap()
+                .0
+        );
     }
     #[test]
     fn phase_gates_melee_and_charge() {

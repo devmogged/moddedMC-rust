@@ -190,12 +190,18 @@ pub(crate) fn damage_accepted(world: World<'_>, mob: Entity<'_>) {
 }
 
 type LastDamager = ([u8; 16], i64);
-static DAMAGERS: LazyLock<Mutex<HashMap<i32, LastDamager>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static DAMAGERS: LazyLock<Mutex<HashMap<i32, LastDamager>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub(crate) fn last_damager(world: World<'_>, baby: Entity<'_>) -> Option<(i32, i64)> {
     let mobs = MOBS.get()?;
-    let remembered = DAMAGERS.lock().unwrap_or_else(PoisonError::into_inner).get(&baby.id()).copied();
-    remembered.and_then(|(uuid, stamp)| Some((mobs.by_uuid(world, &uuid)?, stamp)))
+    let remembered = DAMAGERS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&baby.id())
+        .copied();
+    remembered
+        .and_then(|(uuid, stamp)| Some((mobs.by_uuid(world, &uuid)?, stamp)))
         .or_else(|| mobs.last_hurt_by_mob(baby))
 }
 
@@ -256,11 +262,15 @@ pub(crate) fn defend(world: World<'_>, mob: Entity<'_>) -> Option<Option<i32>> {
     threat
 }
 
-static PROTECTING: LazyLock<Mutex<HashMap<i32, u64>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static PROTECTING: LazyLock<Mutex<HashMap<i32, u64>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub(crate) fn protecting(id: i32) -> bool {
-    PROTECTING.lock().unwrap_or_else(PoisonError::into_inner)
-        .get(&id).is_some_and(|last| tick_count().saturating_sub(*last) <= 20)
+    PROTECTING
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&id)
+        .is_some_and(|last| tick_count().saturating_sub(*last) <= 20)
 }
 
 fn baby_threat(world: World<'_>, mob: Entity<'_>) -> Option<Option<i32>> {
@@ -334,8 +344,14 @@ struct Follow {
 static ACTIVE: LazyLock<Mutex<HashMap<i32, Follow>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub fn forget(id: i32) {
-    PROTECTING.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
-    DAMAGERS.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
+    PROTECTING
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&id);
+    DAMAGERS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&id);
     ACTIVE
         .lock()
         .unwrap_or_else(PoisonError::into_inner)

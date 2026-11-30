@@ -1,0 +1,26 @@
+# Desert predator/prey goals: roadrunner pecks snake, rattlesnake poisons rabbit.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+wait 3
+cmd fill 1017 104 1017 1033 104 1033 minecraft:sand
+cmd fill 1017 105 1017 1033 110 1033 minecraft:air
+cmd alexsmobs rattlesnake 1026 105 1026
+wait 0.5
+cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:rattlesnake"}}},limit=1] add snake_target
+cmd data merge entity @e[tag=snake_target,limit=1] {NoAI:1b}
+cmd alexsmobs roadrunner 1025 105 1026
+await-cmd 45 following entity data: [246](?:\.0)?f && data get entity @e[tag=snake_target,limit=1] Health
+cmd kill @e[nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}}]
+cmd kill @e[tag=snake_target]
+cmd summon minecraft:rabbit 1026.5 105 1026.5 {NoAI:1b,Tags:["rabbit_target"]}
+cmd alexsmobs rattlesnake 1025 105 1026
+await-cmd 20 following entity data: .*minecraft:poison.* && data get entity @e[tag=rabbit_target,limit=1] active_effects
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

@@ -164,12 +164,15 @@ fn baby_threat(world: World<'_>, mob: Entity<'_>) -> (bool, Option<i32>) {
     let mut protecting = false;
     let mut newest: Option<(i32, i64)> = None;
     for id in nearby(world, mob, 16.0) {
-        let result = entities.with_entity(world, id, |baby| {
-            (stegonaut(baby) && eggs::is_juvenile(baby)
-                && baby.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
-                && crate::family::mother(world, baby) == Some(mother))
+        let result = entities
+            .with_entity(world, id, |baby| {
+                (stegonaut(baby)
+                    && eggs::is_juvenile(baby)
+                    && baby.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
+                    && crate::family::mother(world, baby) == Some(mother))
                 .then(|| crate::family::last_damager(world, baby))
-        }).flatten();
+            })
+            .flatten();
         if let Some(threat) = result {
             protecting = true;
             if let Some((attacker, timestamp)) = threat

@@ -651,10 +651,22 @@ mod tests {
             Some(66)
         );
         assert_eq!(moving_duration("saintsdragons:atroxiia_eat"), Some(60));
-        assert_eq!(moving_duration("saintsdragons:volitans_enter_burrow"), Some(60));
-        assert_eq!(moving_duration("saintsdragons:volitans_burrow_exit"), Some(100));
-        assert_eq!(moving_duration("saintsdragons:volitans_poison_ball_ready"), Some(25));
-        assert_eq!(moving_duration("saintsdragons:volitans_poison_ball_shoot"), Some(52));
+        assert_eq!(
+            moving_duration("saintsdragons:volitans_enter_burrow"),
+            Some(60)
+        );
+        assert_eq!(
+            moving_duration("saintsdragons:volitans_burrow_exit"),
+            Some(100)
+        );
+        assert_eq!(
+            moving_duration("saintsdragons:volitans_poison_ball_ready"),
+            Some(25)
+        );
+        assert_eq!(
+            moving_duration("saintsdragons:volitans_poison_ball_shoot"),
+            Some(52)
+        );
         assert_eq!(moving_duration("saintsdragons:unknown"), None);
     }
     #[test]

@@ -1533,7 +1533,7 @@ pub struct InteractionV1 {
     /// Show a short status message to the player in an interaction callback.
     pub action_bar: unsafe extern "C" fn(player: EntityRef, text: Str),
     // Appended later: require `InteractionExtension::MobUse`.
-    /// During registration: vanilla `Mob.mobInteract` for a mod mob type (`moddedmc:mobs`),
+    /// During registration: vanilla `Mob.mobInteract` for a mod mob type (`moddedmc:mobs`) or vanilla villager,
     /// one callback per type. A result other than `USE_PASS` ends the click there.
     pub on_use_mob: unsafe extern "C" fn(reg: Reg, kind: Str, callback: UseMobFn) -> i32,
     /// During registration: one direct melee modifier for the mod's content items.
@@ -2717,9 +2717,9 @@ pub const MOB_STORAGE: &str = "moddedmc:mob_storage";
 #[repr(C)]
 pub struct MobStorageV1 {
     pub size: usize,
-    /// Save a living registered mob as named-root NBT, excluding passengers.
+    /// Save a living registered mob or vanilla villager as named-root NBT, excluding passengers.
     pub save: unsafe extern "C" fn(entity: EntityRef, out: Sink) -> bool,
-    /// Restore a saved registered mob at a loaded, unoccupied position with its original UUID.
+    /// Restore a saved registered mob or vanilla villager at a loaded, unoccupied position with its original UUID.
     /// Returns its new runtime entity ID, or -1 if it could not be spawned.
     pub restore: unsafe extern "C" fn(world: WorldRef, kind: Str, nbt: Str, at: Vec3) -> i32,
 }

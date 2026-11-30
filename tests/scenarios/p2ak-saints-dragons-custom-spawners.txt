@@ -18,10 +18,11 @@ cmd fillbiome -20 196 -20 19 215 19 minecraft:meadow
 cmd kill @e[type=minecraft:ravager]
 cmd tp tester 0 201.5 0
 cmd weather thunder
-wait 40
+# Java spawners roll a chance only after their per-dimension tick interval.
+# Poll the specific mob's identity rather than assuming a wall-clock TPS.
+await-cmd 300 has the following entity data: "saintsdragons:raevyx" && data get entity @e[nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},limit=1] data.moddedmc.mob
 cmd data get entity @e[nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},limit=1] data."saintsdragons:appearance"
-wait 0.5
-expect Ravager has the following entity data: \{female: [01]b, variant: [01]b\}
+await 30 Ravager has the following entity data: \{female: [01]b, variant: [01]b\}
 cmd weather clear
 cmd tp tester 300 170 0
 wait 5
@@ -31,22 +32,24 @@ cmd fillbiome 270 148 -30 330 154 30 minecraft:lush_caves
 cmd kill @e[type=minecraft:ravager]
 cmd tp tester 300 149.5 0
 cmd time query gametime
-wait 90
+await-cmd 300 has the following entity data: "saintsdragons:stegonaut" && data get entity @e[nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},limit=1] data.moddedmc.mob
 cmd time query gametime
 cmd data get entity @e[nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},limit=1] data."saintsdragons:appearance"
-wait 0.5
-expect Ravager has the following entity data: \{female: [01]b, variant: 0b\}
+await 30 Ravager has the following entity data: \{female: [01]b, variant: 0b\}
 cmd tp tester 600 170 0
 wait 5
-cmd fill 580 140 -20 620 150 20 minecraft:glass
-cmd fill 581 141 -19 619 149 19 minecraft:water
-cmd fillbiome 580 140 -20 620 154 20 minecraft:ocean
+# VolitansUnderwaterSpawner rolls only 64 candidate columns in a 193x193
+# square every successful 6% check; widen the habitat without changing those odds.
+cmd fill 572 140 -28 628 149 28 minecraft:glass
+await 90 Successfully filled|No blocks were filled
+cmd fill 573 141 -27 627 148 27 minecraft:water
+await 90 Successfully filled
+cmd fillbiome 572 140 -28 628 154 28 minecraft:ocean
+await 90 biome entry/entries set
 cmd kill @e[type=minecraft:ravager]
 cmd tp tester 600 151.5 0
-wait 120
+await-cmd 300 has the following entity data: "saintsdragons:volitans" && data get entity @e[nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},x=600,y=145,z=0,distance=..96,sort=nearest,limit=1] data.moddedmc.mob
 cmd time query gametime
-cmd data get entity @e[nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},limit=1] data."saintsdragons:appearance"
-wait 0.5
-expect Ravager has the following entity data: \{female: [01]b, variant: [01]b\}
+await-cmd 30 Ravager has the following entity data: \{female: [01]b, variant: [01]b\} && data get entity @e[nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},x=600,y=145,z=0,distance=..96,sort=nearest,limit=1] data."saintsdragons:appearance"
 bot quit
 stop

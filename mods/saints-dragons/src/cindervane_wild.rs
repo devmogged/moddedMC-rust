@@ -28,6 +28,20 @@ struct Follow {
     next_search: u64,
     target: Option<i32>,
     protecting: bool,
+    baby: bool,
+}
+
+impl Follow {
+    // Java uses independent parent and pack behaviours. An age transition must
+    // never carry the other behaviour's target or search cooldown into this one.
+    fn search_due(&mut self, now: u64, baby: bool) -> bool {
+        if self.baby != baby {
+            self.baby = baby;
+            self.target = None;
+            self.next_search = 0;
+        }
+        now >= self.next_search
+    }
 }
 
 static FOLLOW: LazyLock<Mutex<HashMap<i32, Follow>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -281,7 +295,8 @@ pub fn social(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .get(&mob.id())
         .copied()
         .unwrap_or_default();
-    if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) && now >= state.next_search {
+    if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) && state.search_due(now, baby)
+    {
         state.target = if baby {
             find_parent(world, mob)
         } else {
@@ -706,6 +721,23 @@ mod tests {
     fn parent_spacing_uses_both_widths() {
         assert_eq!(parent_minimum(0.5, 1.0), 2.75_f64.powi(2));
         assert_eq!(parent_minimum(2.0, 4.0), 4.5_f64.powi(2));
+    }
+
+    #[test]
+    fn age_transition_invalidates_the_other_social_behaviours_search() {
+        let mut state = Follow {
+            next_search: 70,
+            target: Some(42),
+            ..Follow::default()
+        };
+        assert!(!state.search_due(10, false));
+        assert!(state.search_due(10, true));
+        assert_eq!(state.target, None);
+        state.target = Some(7);
+        state.next_search = 30;
+        assert!(!state.search_due(11, true));
+        assert!(state.search_due(11, false));
+        assert_eq!(state.target, None);
     }
 
     #[test]

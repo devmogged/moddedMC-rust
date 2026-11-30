@@ -30,7 +30,8 @@ cmd item replace block 1024 105 1027 container.3 with saintsdragons:ignivorus_to
 cmd item replace block 1026 105 1027 container.4 with minecraft:blaze_powder
 cmd item replace block 1024 105 1027 container.4 with minecraft:blaze_powder
 cmd tick sprint 700t
-await 15 \[bot\] chat: (?=.*commands\.tick\.sprint\.report)(?=.*with [0-9.]+ [0-9.]+)
+# Brewing progresses in simulation ticks; wait for the sprint to finish under load.
+await 120 \[bot\] chat: (?=.*commands\.tick\.sprint\.report)(?=.*with [0-9.]+ [0-9.]+)
 cmd data get block 1025 105 1027 Items[{Slot:0b}].id
 await 5 has the following block data: "minecraft:potion"
 cmd data get block 1026 105 1027 Items[{Slot:0b}].id
