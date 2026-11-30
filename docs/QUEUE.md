@@ -14,11 +14,15 @@ verify it, and land it in that job's own PR. Never merge the snapshot as a whole
 2. **Refined Storage.** ~~Compass (#228).~~ ~~Stage 1 (#232): ghost-slot clicks, 1.12.4 Crafter removed, v3.2.1 recipes.~~ ~~Stage 2 (#234): disk and Storage Block upgrade recipes.~~ ~~Stage 3a (#235): v3.2.1 autocrafting engine, recursive crafting tasks.~~ ~~Stage 3b: processing
    patterns as external tasks.~~
    ~~Grid inserts claimed (#237).~~ ~~v3.2.1 processing format with allowed alternatives (#238).~~
-   ~~Lock modes (#239).~~ ~~Request screen (#241).~~ ~~Grid view type (#242).~~ ~~Autocrafting Monitor.~~ Next stages, newest release v3.2.1:
-   real-item Crafting Grid, then the README gaps (energy, fluids,
-   constructor/destructor, security) before closing #46.
+   ~~Lock modes (#239).~~ ~~Request screen (#241).~~ ~~Grid view type (#242).~~ ~~Autocrafting Monitor (#243).~~ ~~Real-item Crafting Grid.~~ Next, newest release v3.2.1:
+   the README gaps (energy, fluids, constructor/destructor, security) before closing #46.
+   Constructor and Destructor need host operations first: placing an item as vanilla's
+   `BlockItem` does, and breaking a block as an actor with its container contents.
 3. **Finish the merged ports.** Lootr, Legendary Monsters and Polymorph have unlanded
-   changes in the snapshot. ~~Chunky (#160).~~ One mod per PR.
+   changes in the snapshot. ~~Chunky (#160).~~ One mod per PR. As of 2026-11-30:
+   Lootr's snapshot is crash-recovery work waiting on a host checkpoint fix; Legendary
+   Monsters has W9's uncommitted edits in `.wt/q3-merged-ports` (#35); Polymorph is in
+   `N:/mmc-wt/63-polymorph` (#63).
 4. **Block-state budget.** With Create loaded, only 4,730 of the 65,536 runtime block-state IDs
    are free (docs/ws/create-gaps.md), and the big ports still need thousands. Measure what each
    remaining BUJA port needs and write `docs/STATE-IDS.md` with the options and their costs.

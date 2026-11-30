@@ -207,27 +207,6 @@ impl Disk {
         let disk = Self { tier, items };
         disk.validate().then_some(disk)
     }
-    pub(crate) fn craft(
-        &mut self,
-        ingredients: &[Option<Stack>],
-        result: &Stack,
-        remainders: &[Stack],
-    ) -> bool {
-        let before = self.clone();
-        for input in ingredients.iter().flatten() {
-            if self.withdraw(input, 1) != 1 {
-                *self = before;
-                return false;
-            }
-        }
-        for extra in remainders.iter().chain(std::iter::once(result)) {
-            if self.insert(extra, extra.count) != extra.count {
-                *self = before;
-                return false;
-            }
-        }
-        true
-    }
 }
 
 #[derive(Clone, Debug)]
@@ -305,29 +284,6 @@ impl Drive {
             .iter()
             .flatten()
             .flat_map(|disk| disk.items.iter())
-    }
-    /// Transactional crafting within this *single drive block entity*. Every
-    /// ingredient and its real recipe remainder must fit this CAS snapshot.
-    pub fn craft(
-        &mut self,
-        ingredients: &[Option<Stack>],
-        result: &Stack,
-        remainders: &[Stack],
-    ) -> bool {
-        let previous = self.clone();
-        for input in ingredients.iter().flatten() {
-            if self.withdraw(input, 1) != 1 {
-                *self = previous;
-                return false;
-            }
-        }
-        for remainder in remainders.iter().chain(std::iter::once(result)) {
-            if self.insert(remainder, remainder.count) != remainder.count {
-                *self = previous;
-                return false;
-            }
-        }
-        true
     }
     pub fn encode(&self, root: &mut Compound) -> Option<()> {
         if self.disks.len() != DRIVE_SLOTS {
@@ -543,30 +499,6 @@ mod tests {
         assert_eq!(opened.used(), 130);
     }
     #[test]
-    fn crafting_consumes_real_ingredients_and_rolls_back_if_output_full() {
-        let diamond = item("minecraft:diamond", 1, 0);
-        let gold = item("minecraft:gold_ingot", 1, 0);
-        let result = item("minecraft:diamond_block", 1, 0);
-        let mut drive = Drive::default();
-        assert!(drive.install(Disk::empty(Tier::OneK)));
-        assert_eq!(drive.insert(&diamond, 9), 9);
-        assert_eq!(drive.insert(&gold, 1), 1);
-        assert!(drive.craft(&vec![Some(diamond.clone()); 9], &result, &[]));
-        assert_eq!(drive.count(&diamond), 0);
-        assert_eq!(drive.count(&result), 1);
-        assert_eq!(drive.count(&gold), 1);
-        assert!(!drive.craft(&vec![Some(diamond.clone()); 9], &result, &[]));
-        assert_eq!(drive.count(&result), 1);
-        assert_eq!(drive.insert(&gold, 1022), 1022);
-        assert_eq!(drive.insert(&gold, 1), 0);
-        assert!(!drive.craft(
-            &[Some(gold.clone())],
-            &result,
-            std::slice::from_ref(&diamond)
-        ));
-        assert_eq!(drive.count(&gold), 1023);
-    }
-    #[test]
     fn corrupt_disk_capacity_and_malformed_item_fail_closed() {
         let mut drive = Drive::default();
         assert!(drive.install(Disk::empty(Tier::OneK)));
@@ -613,10 +545,5 @@ mod tests {
         assert_eq!(restored.used(), 4096);
         assert!(decode_block(&root, Tier::OneK).is_none());
         assert_eq!(root.get("foreign"), Some(&Value::Byte(7)));
-        assert!(restored.clone().craft(
-            &[Some(gold.clone())],
-            &item("minecraft:diamond", 1, 0),
-            &[],
-        ));
     }
 }

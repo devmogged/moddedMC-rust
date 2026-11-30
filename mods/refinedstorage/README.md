@@ -49,21 +49,21 @@ contents into a filled, tier-matched storage disk item, alongside the host's
 ordinary empty block drop. A shared custom loot hook is needed to preserve
 contents in a single storage-block item without minting a separate disk.
 
-The **Crafting Grid** matrix works like the source ghost slots: clicking a
-cell with a held stack records a one-item copy without taking it, and
-clicking it empty-handed clears it, so shaped recipes with holes or offsets
-are representable. The held stack stays on the cursor while the menu
-refreshes. It asks the host's live recipe
+The **Crafting Grid** matrix holds real items, as in v3.2.1: players put
+their own items into its nine slots, the matrix is saved with the block and
+breaking the Grid drops it. It asks the host's live recipe
 enumerator for the ordered vanilla and datapack matches in the same 3×3 grid.
 When recipes conflict, the arrow cycles the actual results using the same
 choice list as Polymorph. The selected recipe identity survives restart and
 recipe-list reordering; if a datapack reload removes it, the live first match
-is used. Clicking the displayed result consumes real digital-disk ingredients,
-inserts the available item remainders and result, and
-commits the entire operation in one drive or Storage Block's NBT
-compare-and-update. This is deliberately limited to one storage block entity;
-a recipe spread across multiple drives or external inventories is refused until the host
-supports a multi-storage commit.
+is used. Clicking the result crafts one into the player's inventory
+(`CraftingGridResultSlot.doTake`): each cell loses one item, a cell's last
+item is refilled from the network, and recipe remainders go back into the
+cell or to the player. The chest crafts up to a stack of the result, standing
+in for the source's shift-click, and the barrier clears the matrix into the
+network. Each player's view is its own, so a change is accepted only while the
+saved matrix still matches that view, and every open view of the Grid shows
+the saved matrix again on the next tick.
 
 The **Pattern Grid and Autocrafter** provide real, bounded recipe automation.
 The Pattern Grid records nine ghost ingredients the same way, lets the player choose among
@@ -175,8 +175,8 @@ restart like the source's client config. The preview is a flat list, not the sou
 monitor shows up to 36 items of the current task and does not update while open;
 clicking a task refreshes it. Processing items do not name the machine, and
 there is no Wireless Autocrafting Monitor or speed upgrades yet.
-The Crafting Grid matrix holds ghost copies, whereas the source Crafting Grid
-holds real items that it refills from the network. Pattern Grid modes other
+The Crafting Grid result is a button, so crafted items go to the inventory
+rather than the cursor, and there is no clear-to-inventory. Pattern Grid modes other
 than crafting and processing (stonecutter, smithing table) and the crafting
 fuzzy mode are missing, as is the Grid sort control.
 
@@ -237,9 +237,9 @@ tests cover recursive plans, cycle detection, external iterations sent to a
 sink and intercepted child outputs. Processing-pattern
 tests cover the v3.2.1 and v1.12.4 encodings, unsupported fields and editor
 persistence of alternatives.
-All twenty `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
-`pack` profile server (2026-11-30): disk grid, crafting grid restart and
-datapack reload, atomic external transfer, drive break, wireless grid,
+All twenty-one `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
+`pack` profile server (2026-11-30): disk grid, crafting grid restart,
+datapack reload and multiplayer matrix, atomic external transfer, drive break, wireless grid,
 storage block, external priority, autocrafter restart, recursive
 autocrafting, processing autocrafting, processing alternatives, lock mode, request screen, autocrafting monitor, disk upgrade,
 pattern conflict,
