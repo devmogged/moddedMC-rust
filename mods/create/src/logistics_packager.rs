@@ -852,7 +852,21 @@ fn plan_stock(
 }
 
 pub(crate) fn request_stock(world: World<'_>, sources: &[Pos], request: StockRequest<'_>) -> bool {
-    plan_stock(world, sources, request).is_some_and(|plans| commit_stock(world, &plans))
+    request_stock_authorized(world, sources, request, || true, || {})
+}
+
+/// Charge an independently guarded payment only after every source debit
+/// succeeded. If publication fails, compensate the payment only when every
+/// published package was retracted and all source debits can be restored.
+pub(crate) fn request_stock_authorized(
+    world: World<'_>,
+    sources: &[Pos],
+    request: StockRequest<'_>,
+    authorize: impl FnOnce() -> bool,
+    compensate: impl FnOnce(),
+) -> bool {
+    plan_stock(world, sources, request)
+        .is_some_and(|plans| commit_stock(world, &plans, authorize, compensate))
 }
 
 pub(crate) fn request_groups(world: World<'_>, groups: Vec<(Vec<Pos>, StockRequest<'_>)>) -> bool {
@@ -869,10 +883,15 @@ pub(crate) fn request_groups(world: World<'_>, groups: Vec<(Vec<Pos>, StockReque
             plans.push(plan);
         }
     }
-    !plans.is_empty() && commit_stock(world, &plans)
+    !plans.is_empty() && commit_stock(world, &plans, || true, || {})
 }
 
-fn commit_stock(world: World<'_>, plans: &[StockPlan]) -> bool {
+fn commit_stock(
+    world: World<'_>,
+    plans: &[StockPlan],
+    authorize: impl FnOnce() -> bool,
+    compensate: impl FnOnce(),
+) -> bool {
     let Some(stacks) = STACKS.get() else {
         return false;
     };
@@ -962,6 +981,10 @@ fn commit_stock(world: World<'_>, plans: &[StockPlan]) -> bool {
             }
         }
     }
+    if !authorize() {
+        rollback(taken);
+        return false;
+    }
     let mut published: Vec<EntitySnapshot> = Vec::with_capacity(plans.len());
     for (index, plan) in plans.iter().enumerate() {
         if !world.compare_entity(plan.pos, &plan.expected, &replacement[index]) {
@@ -977,7 +1000,11 @@ fn commit_stock(world: World<'_>, plans: &[StockPlan]) -> bool {
                     undo.push(entry);
                 }
             }
+            let all_retracted = undo.len() == plans.len();
             rollback(undo);
+            if all_retracted {
+                compensate();
+            }
             return false;
         }
         published.push(EntitySnapshot {
