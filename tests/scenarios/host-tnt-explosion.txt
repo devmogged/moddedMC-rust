@@ -14,6 +14,7 @@ cmd fill 2994 300 2994 3006 307 3006 minecraft:air
 cmd fill 3034 300 2994 3046 307 3006 minecraft:air
 cmd setblock 3000 300 3000 minecraft:glass
 cmd setblock 3040 300 3000 minecraft:glass
+await 30 Changed the block at 3040, 300, 3000
 bot cmd abi_tnt_test
 await abi tnt tag=0 passed=true
 stop
