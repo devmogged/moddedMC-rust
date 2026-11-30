@@ -120,8 +120,12 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   use release priority and expiry. The fresh/restart chain scenario verifies
   two conveyors at 64 RPM, a two-chain debit, a selected Frogport target,
   delivery of 17 diamonds in an addressed package, and link cleanup on break.
+  Wrench selection of both endpoints disconnects the link, splits the kinetic
+  network, refunds the chain cost in survival, and drops travelling packages
+  with their original components. The released mid-span wrench targeting
+  still needs the companion interaction.
   Still missing: straight-chain target selection, full animation and anticipation,
-  rendered chains/packages, riding, disconnect interaction, adjacent source
+  rendered chains/packages, riding, adjacent source
   pulling and physical package entities. No crash-atomic claim is made.
 - Stock gameplay slice: 56 additional states (350/1,200 total), persisted
   network frequencies, tuned block items, linked Packager suppression of

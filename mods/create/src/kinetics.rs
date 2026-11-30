@@ -1709,6 +1709,40 @@ impl Kinetics {
         true
     }
 
+    pub(super) fn disconnect_conveyors(
+        &mut self,
+        level: &mut dyn Level,
+        a: Pos,
+        b: Pos,
+    ) -> Option<Vec<(Pos, crate::logistics_chain::ChainPackage)>> {
+        let step = diff(a, b);
+        let back = step.map(|v| -v);
+        for (pos, direction) in [(a, step), (b, back)] {
+            if !self.get(pos)?.conveyor.as_ref()?.connected(direction) {
+                return None;
+            }
+        }
+        let mut dropped = Vec::new();
+        // Remove both edges before propagation so the old link cannot
+        // immediately reconnect the now independent kinetic networks.
+        for (pos, direction) in [(a, step), (b, back)] {
+            let be = self.bes.get_mut(&pos).expect("validated conveyor");
+            let conveyor = be.conveyor.as_mut().expect("validated conveyor");
+            dropped.extend(conveyor.disconnect(direction).into_iter().map(|p| (pos, p)));
+            be.dirty = true;
+            be.update_speed = true;
+        }
+        for (pos, former_source) in [(a, b), (b, a)] {
+            if self
+                .get(pos)
+                .is_some_and(|be| be.source == Some(former_source))
+            {
+                self.propagate_missing_source(level, pos);
+            }
+        }
+        Some(dropped)
+    }
+
     /// `propagateMissingSource`.
     fn propagate_missing_source(&mut self, level: &mut dyn Level, start: Pos) {
         let mut potential_new_sources = Vec::new();
@@ -2328,6 +2362,23 @@ mod tests {
             rig.kinetics.get(a).unwrap().network
         );
         assert!(!rig.kinetics.connect_conveyors(&mut rig.level, a, b));
+        assert!(
+            rig.kinetics
+                .disconnect_conveyors(&mut rig.level, a, b)
+                .is_some()
+        );
+        assert!(
+            rig.kinetics
+                .disconnect_conveyors(&mut rig.level, a, b)
+                .is_none()
+        );
+        rig.ticks(5);
+        assert_eq!(rig.speed(a), 32.0);
+        assert_eq!(rig.speed(b), 0.0);
+        assert_eq!(rig.speed(shaft), 0.0);
+        assert!(rig.kinetics.connect_conveyors(&mut rig.level, a, b));
+        rig.ticks(5);
+        assert_eq!(rig.speed(b), 32.0);
         rig.kinetics.remove(&mut rig.level, a);
         rig.ticks(5);
         assert_eq!(rig.speed(b), 0.0);

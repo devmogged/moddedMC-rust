@@ -175,6 +175,7 @@ impl Conveyor {
 
     pub(super) fn disconnect(&mut self, step: Offset) -> Vec<ChainPackage> {
         self.data.connections.retain(|s| decode(s) != Some(step));
+        self.routes.remove_connection(step);
         let mut dropped = Vec::new();
         self.data.travelling_packages.retain_mut(|travel| {
             if decode(&travel.target) == Some(step) {
@@ -302,6 +303,8 @@ struct Selection {
     expires: u64,
 }
 static SELECTIONS: LazyLock<Mutex<HashMap<(usize, i32), Selection>>> =
+    LazyLock::new(Mutex::default);
+static DISCONNECT_SELECTIONS: LazyLock<Mutex<HashMap<(usize, i32), Selection>>> =
     LazyLock::new(Mutex::default);
 type PortSelections = HashMap<(usize, i32), (Selection, f32)>;
 static PORT_SELECTIONS: LazyLock<Mutex<PortSelections>> = LazyLock::new(Mutex::default);
@@ -442,14 +445,20 @@ pub(super) fn use_block(ctx: &mut UseBlock<'_>, states: &'static StateIds) -> Bl
         ctx.action_bar("Conveyor target selected; place Frogport nearby");
         return BlockUseResult::Success;
     }
-    if item_id(&item) == Some(CHAIN) {
+    let disconnect = item_id(&item) == Some(crate::WRENCH);
+    if item_id(&item) == Some(CHAIN) || disconnect {
         let now = moddedmc_api::tick_count();
         let key = (ctx.world.id(), player.id());
         let Some(current) = ctx.world.entity_snapshot(ctx.position) else {
             return BlockUseResult::Fail;
         };
         let old = {
-            let mut selections = SELECTIONS.lock().unwrap_or_else(PoisonError::into_inner);
+            let selections = if disconnect {
+                &DISCONNECT_SELECTIONS
+            } else {
+                &SELECTIONS
+            };
+            let mut selections = selections.lock().unwrap_or_else(PoisonError::into_inner);
             selections.retain(|_, s| s.expires > now);
             if ctx.sneaking {
                 selections.remove(&key);
@@ -466,7 +475,11 @@ pub(super) fn use_block(ctx: &mut UseBlock<'_>, states: &'static StateIds) -> Bl
                         expires: now.saturating_add(1200),
                     },
                 );
-                ctx.action_bar("Chain Conveyor selected");
+                ctx.action_bar(if disconnect {
+                    "Select the other conveyor to disconnect"
+                } else {
+                    "Chain Conveyor selected"
+                });
                 return BlockUseResult::Success;
             }
         };
@@ -480,6 +493,45 @@ pub(super) fn use_block(ctx: &mut UseBlock<'_>, states: &'static StateIds) -> Bl
             return BlockUseResult::Fail;
         }
         let cost = chain_cost(step);
+        if disconnect {
+            let refund = fastnbt::to_bytes(&fastnbt::nbt!({"id": CHAIN, "count": cost as i32}));
+            let Ok(refund) = refund else {
+                return BlockUseResult::Fail;
+            };
+            let dropped = crate::with_world(ctx.world, |kinetics| {
+                let mut level = WorldLevel {
+                    world: ctx.world,
+                    states,
+                };
+                let dropped = kinetics.disconnect_conveyors(&mut level, old.pos, ctx.position)?;
+                crate::flush(ctx.world, kinetics);
+                Some(dropped)
+            });
+            let Some(dropped) = dropped else {
+                return BlockUseResult::Fail;
+            };
+            for (pos, package) in dropped {
+                drop_packages(ctx.world, pos, [package]);
+            }
+            if !ctx.creative
+                && !ctx.give(&refund)
+                && let Some(stacks) = STACKS.get()
+            {
+                let pos = ctx.position;
+                let _ = stacks.spawn(
+                    ctx.world,
+                    [
+                        f64::from(pos.x) + 0.5,
+                        f64::from(pos.y) + 0.5,
+                        f64::from(pos.z) + 0.5,
+                    ],
+                    [0.; 3],
+                    &refund,
+                );
+            }
+            ctx.action_bar("Chain Conveyors disconnected");
+            return BlockUseResult::Success;
+        }
         if !ctx.creative && ctx.stack.count() < cost {
             ctx.action_bar("Not enough chains in hand");
             return BlockUseResult::Fail;

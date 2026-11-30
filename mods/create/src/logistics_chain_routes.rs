@@ -42,6 +42,12 @@ impl Routes {
         self.last_update = 0;
     }
 
+    pub(super) fn remove_connection(&mut self, connection: Offset) {
+        let before = self.entries.len();
+        self.entries.retain(|entry| entry.connection != connection);
+        self.changed |= self.entries.len() != before;
+    }
+
     pub(super) fn receive_port(&mut self, filter: &str, connection: Offset) {
         self.insert(Entry {
             port: filter.into(),
