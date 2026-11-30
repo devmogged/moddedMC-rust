@@ -89,6 +89,25 @@ mod extension_tests {
             ..api
         }));
     }
+
+    #[test]
+    fn tnt_explosion_requires_appended_field() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::BlockWorldV1, tnt_explosion),
+        };
+        let world = World {
+            raw: std::ptr::null(),
+            api,
+            scope: PhantomData,
+        };
+        assert!(!WorldExtension::TntExplosion.available(api));
+        assert_eq!(world.tnt_explosion([0.0; 3], 2.0, true), None);
+        assert!(WorldExtension::TntExplosion.available(InterfacePrefix {
+            size: size_of::<abi::BlockWorldV1>(),
+            ..api
+        }));
+    }
 }
 
 /// The state, process-local identity and complete saved NBT of a custom block entity.
@@ -170,6 +189,7 @@ pub enum WorldExtension {
     /// Separate raw sky channel and world darkening.
     SkyLight,
     BlastResistance,
+    TntExplosion,
 }
 
 impl WorldExtension {
@@ -314,6 +334,10 @@ impl WorldExtension {
             Self::BlastResistance => (
                 std::mem::offset_of!(abi::BlockWorldV1, blast_resistance),
                 "moddedmc:block_world.blast_resistance",
+            ),
+            Self::TntExplosion => (
+                std::mem::offset_of!(abi::BlockWorldV1, tnt_explosion),
+                "moddedmc:block_world.tnt_explosion",
             ),
         }
     }
@@ -1225,6 +1249,21 @@ impl World<'_> {
         // SAFETY: the appended field is size checked and the world and output are borrowed.
         unsafe { ((&raw const (*api).blast_resistance).read())(self.raw, pos, &mut out) }
             .then_some(out)
+    }
+
+    /// Dispatch a source-less TNT explosion, respecting the world's TNT
+    /// drop-decay gamerule and normal explosion events, with optional fire.
+    /// None on older hosts; Some(false) for invalid input (power must be
+    /// finite, positive and at most 64, with a loaded center).
+    /// Some(true) indicates dispatch, not that plugins allowed the explosion.
+    pub fn tnt_explosion(self, center: [f64; 3], power: f32, fire: bool) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, tnt_explosion))?;
+        // SAFETY: the appended function is size checked and the world is borrowed.
+        Some(unsafe {
+            ((&raw const (*api).tnt_explosion).read())(self.raw, abi::Vec3(center), power, fire)
+        })
     }
 
     pub fn is_thundering(self) -> bool {

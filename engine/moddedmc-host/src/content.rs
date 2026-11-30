@@ -163,6 +163,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     sky_light,
     sky_darken,
     blast_resistance,
+    tnt_explosion,
 };
 
 unsafe extern "C" fn set_door_open(raw: WorldRef, pos: Pos, open: bool) -> bool {
@@ -3538,6 +3539,40 @@ unsafe extern "C" fn blast_resistance(raw: WorldRef, pos: Pos, out: *mut f32) ->
         return false;
     };
     *out = Block::from_state_id(id).blast_resistance;
+    true
+}
+
+unsafe extern "C" fn tnt_explosion(
+    raw: WorldRef,
+    center: abi::Vec3,
+    power: f32,
+    fire: bool,
+) -> bool {
+    use pumpkin_core::world::explosion::{Explosion, ExplosionInteraction};
+    let [x, y, z] = center.0;
+    // Keep synchronous explosions bounded; reject rather than silently
+    // clamp a mod's configuration.
+    if !power.is_finite()
+        || power <= 0.0
+        || power > 64.0
+        || ![x, y, z].into_iter().all(f64::is_finite)
+    {
+        return false;
+    }
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
+        return false;
+    };
+    if !world.is_loaded(&BlockPos::floored(x, y, z)) {
+        return false;
+    }
+    let blast = Explosion::new(
+        power,
+        Vector3::new(x, y, z),
+        world.get_block_interaction(ExplosionInteraction::Tnt),
+    )
+    .with_fire(fire);
+    world.run_explosion(&blast);
     true
 }
 
