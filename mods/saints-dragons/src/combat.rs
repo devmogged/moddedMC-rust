@@ -71,7 +71,10 @@ fn with_combat<T>(mob: Entity<'_>, f: impl FnOnce(&mut Combat) -> T) -> T {
 
 pub fn sweep(now: u64) {
     if now.is_multiple_of(crate::ai::SWEEP_INTERVAL)
-        && let Some(all) = COMBAT.lock().unwrap_or_else(PoisonError::into_inner).as_mut()
+        && let Some(all) = COMBAT
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_mut()
     {
         all.retain(|_, combat| now.saturating_sub(combat.seen) < crate::ai::STATE_LEASE);
     }
@@ -894,8 +897,21 @@ mod tests {
     #[test]
     fn sweep_releases_stale_combat_and_retains_active_state() {
         *COMBAT.lock().unwrap() = Some(HashMap::from([
-            (1, Combat { seen: 200, ..Combat::default() }),
-            (2, Combat { seen: 599, decision: 6, ..Combat::default() }),
+            (
+                1,
+                Combat {
+                    seen: 200,
+                    ..Combat::default()
+                },
+            ),
+            (
+                2,
+                Combat {
+                    seen: 599,
+                    decision: 6,
+                    ..Combat::default()
+                },
+            ),
         ]));
         sweep(599);
         assert_eq!(COMBAT.lock().unwrap().as_ref().unwrap().len(), 2);

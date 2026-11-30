@@ -1232,15 +1232,17 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 (dist(view.position, anchor) - (own_width + anchor_width) * 0.5).max(0.0);
             let visible = has_line_of_sight(world, mob, id);
             if !crate::swim_route::chase_varasuchus(
-                    world,
-                    mob,
-                    view,
-                    anchor,
-                    id,
-                    visible,
-                    0.30 * crate::dragon_config::extra("varasuchus", "swim_speed", 1.45).max(0.0),
-                ) {
-                if (movement_gap > stop || !visible) && (now.is_multiple_of(5) || !ai.navigating(mob)) {
+                world,
+                mob,
+                view,
+                anchor,
+                id,
+                visible,
+                0.30 * crate::dragon_config::extra("varasuchus", "swim_speed", 1.45).max(0.0),
+            ) {
+                if (movement_gap > stop || !visible)
+                    && (now.is_multiple_of(5) || !ai.navigating(mob))
+                {
                     ai.walk_to(mob, anchor, 1.5);
                 } else if movement_gap <= stop && visible {
                     ai.stop(mob);

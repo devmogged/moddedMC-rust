@@ -363,6 +363,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "easy-villagers"
+version = "0.1.0"
+dependencies = [
+ "fastnbt",
+ "moddedmc-api",
+ "serde",
+]
+
+[[package]]
 name = "epic-knights"
 version = "0.1.0"
 dependencies = [
@@ -1222,6 +1231,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "eb95882a1e14462c69aea9984bb261293ccfe6022ef8de0eda18bd5afb0052df"
 dependencies = [
  "rand_core 0.10.1",
+]
+
+[[package]]
+name = "recruits"
+version = "0.1.0"
+dependencies = [
+ "fastnbt",
+ "moddedmc-api",
 ]
 
 [[package]]

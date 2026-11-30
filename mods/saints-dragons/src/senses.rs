@@ -1212,9 +1212,17 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 continue;
             }
             let d = distance(ear, event.position);
-            let blocked = d > 0.75 && world
-                .raycast(ear, flight::add(ear, flight::offset(event.position, ear).map(|v| v * (d - 0.75) / d)), Some(mob.id()))
-                .is_none_or(|(block, _)| block.is_some());
+            let blocked = d > 0.75
+                && world
+                    .raycast(
+                        ear,
+                        flight::add(
+                            ear,
+                            flight::offset(event.position, ear).map(|v| v * (d - 0.75) / d),
+                        ),
+                        Some(mob.id()),
+                    )
+                    .is_none_or(|(block, _)| block.is_some());
             let c = confidence(
                 loudness,
                 range,
@@ -1330,7 +1338,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                     threatening,
                 )
             });
-            let disturbed = ambient_accepted && sleeping
+            let disturbed = ambient_accepted
+                && sleeping
                 && !alert
                 && memory(mob.id(), |m| {
                     let amount = sound.disturbance(c, wet) * multiplier;
@@ -1356,10 +1365,16 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 if ambient_accepted {
                     m.remember_attention(sound, source_uuid, at, c, threatening, now);
                 }
-                if remembered_origin { return; }
-                let target_source = source.filter(|(id, _)| ai_api.target(mob) == Some(*id)).and(source_uuid);
+                if remembered_origin {
+                    return;
+                }
+                let target_source = source
+                    .filter(|(id, _)| ai_api.target(mob) == Some(*id))
+                    .and(source_uuid);
                 let target_accepted = target_source.is_some_and(|uuid| {
-                    if m.heard_target.is_some_and(|(old_uuid, time, old)| old_uuid == uuid && now.saturating_sub(time) < 10 && old > c) {
+                    if m.heard_target.is_some_and(|(old_uuid, time, old)| {
+                        old_uuid == uuid && now.saturating_sub(time) < 10 && old > c
+                    }) {
                         return false;
                     }
                     m.heard_target = Some((uuid, now, c));

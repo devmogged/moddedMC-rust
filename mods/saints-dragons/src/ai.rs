@@ -60,7 +60,11 @@ pub fn seen(id: i32) -> bool {
 // Hold the cache lock before reading SEEN, so a goal that resumes while a sweep
 // runs can record its heartbeat before touching the cache.
 fn retain_seen<T>(cache: &Mutex<Option<HashMap<i32, T>>>) {
-    if let Some(cache) = cache.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
+    if let Some(cache) = cache
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_mut()
+    {
         let seen = SEEN.lock().unwrap_or_else(PoisonError::into_inner);
         cache.retain(|id, _| seen.as_ref().is_some_and(|seen| seen.contains_key(id)));
     }
@@ -415,10 +419,8 @@ mod tests {
             (DEPARTED, Look::default()),
             (ACTIVE, Look::default()),
         ]));
-        *WANDER_TARGETS.lock().unwrap() = Some(HashMap::from([
-            (DEPARTED, [1.0; 3]),
-            (ACTIVE, [2.0; 3]),
-        ]));
+        *WANDER_TARGETS.lock().unwrap() =
+            Some(HashMap::from([(DEPARTED, [1.0; 3]), (ACTIVE, [2.0; 3])]));
 
         sweep(599);
         assert!(seen(DEPARTED));
@@ -426,9 +428,23 @@ mod tests {
         assert!(!seen(DEPARTED));
         assert!(seen(ACTIVE));
         assert_eq!(LOOKS.lock().unwrap().as_ref().unwrap().len(), 1);
-        assert!(LOOKS.lock().unwrap().as_ref().unwrap().contains_key(&ACTIVE));
+        assert!(
+            LOOKS
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .contains_key(&ACTIVE)
+        );
         assert_eq!(WANDER_TARGETS.lock().unwrap().as_ref().unwrap().len(), 1);
-        assert!(WANDER_TARGETS.lock().unwrap().as_ref().unwrap().contains_key(&ACTIVE));
+        assert!(
+            WANDER_TARGETS
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .contains_key(&ACTIVE)
+        );
         sweep(1000);
         assert!(!seen(ACTIVE));
         assert!(LOOKS.lock().unwrap().as_ref().unwrap().is_empty());
