@@ -1,0 +1,56 @@
+# Combine Item Names scans stopped belt segments and an adjacent depot. -Seed 20261126
+mods target\mods\create.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3002.5 205 3005.5
+wait 3
+cmd fill 2995 197 2995 3010 210 3015 minecraft:air
+cmd fill 2995 199 2995 3010 199 3015 minecraft:stone
+await-cmd 8 Test passed && execute if block 3000 199 3006 minecraft:stone
+cmd setblock 2999 200 3006 create:creative_motor[facing=east]
+cmd setblock 3000 200 3006 create:shaft[axis=x,waterlogged=false]
+cmd setblock 3000 200 3010 create:shaft[axis=x,waterlogged=false]
+cmd setblock 3000 200 3011 create:depot
+cmd setblock 3002 200 3006 create:nixie_tube[double_face=floor,facing=north,waterlogged=false]
+cmd tp tester 3001.5 200 3008.5
+wait 2
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:belt_connector
+bot hotbar 0
+wait 0.5
+bot use 3000 200 3006 east
+wait 0.5
+bot use 3000 200 3010 east
+wait 1
+cmd kinetics 2999 200 3006 0
+wait 1
+cmd summon minecraft:item 3000.5 201.5 3007.5 {Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_name":"BeltOne"}},PickupDelay:32767s}
+cmd summon minecraft:item 3000.5 201.5 3009.5 {Item:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_name":"BeltTwo"}},PickupDelay:32767s}
+cmd summon minecraft:item 3000.5 201.5 3011.5 {Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_name":"Depot"}},PickupDelay:32767s}
+await-cmd 8 following block data: .*BeltOne.*BeltTwo.*|following block data: .*BeltTwo.*BeltOne.* && data get block 3000 200 3006 Inventory
+cmd tp tester 3001.5 200 3005.5
+wait 2
+cmd item replace entity tester hotbar.0 with create:display_link
+wait 0.5
+bot use 3002 200 3006 north
+wait 0.5
+bot use 3000 200 3006 north
+await-cmd 5 Test passed && execute if block 3000 200 3005 create:display_link[facing=north]
+bot hotbar 1
+wait 0.5
+bot use 3000 200 3005 east
+wait 0.5
+bot click-label Combine Item Names
+await-cmd 8 following block data: "create:item_names" && data get block 3000 200 3005 Source.Id
+await-cmd 8 following block data: .*BeltOne.*BeltTwo.*Depot.* && data get block 3002 200 3006 RawCustomText
+stop
+start
+botstart tester
+wait 4
+await-cmd 8 following block data: .*BeltOne.*BeltTwo.*Depot.* && data get block 3002 200 3006 RawCustomText
+cmd kinetics 2999 200 3006 16
+await-cmd 20 following block data: (?!.*BeltOne).*Depot.* && data get block 3002 200 3006 RawCustomText
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop
