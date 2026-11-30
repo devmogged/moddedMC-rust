@@ -91,9 +91,30 @@ MMC `42A001C75E3245AACBEEAD7610C776CFA1AEAB02FF4AEC8F18FEB4F13C671BEE`, scenario
 `D5A2087514F5B3EAA79F9AFB0796ADC36A1E876D0471839F2599939D902A0C7B`, log
 `FECD86CEA82FD92C6CCC93C5FD09B4F3A80A04F003BB3964B6D5833CB70E60F0`.
 The first run's wall assertion was invalid because an earlier pillar was adjacent;
-the isolated setup in the passing run removes that pillar. Calcite/dripstone expansion,
-new stone families, vertical slabs, configuration flags and full-pack carrier coexistence
+the isolated setup in the passing run removes that pillar. New stone families,
+vertical slabs, configuration flags and full-pack carrier coexistence
 remain outstanding. Official-client models, sounds and stonecutter UI need manual checks.
+
+## More stone variants: calcite and dripstone
+
+The raw vanilla blocks gain slabs, stairs and walls; the polished blocks gain slabs and stairs;
+both materials also gain complete brick families. The 24 new block items have 1,824 states,
+66 original recipes and 24 loot tables. Raw and polished calcite use hardness/resistance
+0.75/0.75, and raw and polished dripstone use 1.5/1.0, inherited from the corresponding vanilla
+blocks. Bricks and pillars use the release's 1.5/6 strength and material-specific sounds.
+Raw double slabs use the vanilla block models, rather than a nonexistent Quark raw-block model.
+The cumulative package has 72 block items and 217 recipes.
+
+`quark-calcite-dripstone.txt` passed on base `16ba03ef032d60c44c8c36246b6b14c90fdbcc85`,
+engine tree `c5a70018b91726e8028cee7584e8f6a30aadddc9`: actual calcite polishing and brick
+crafting, raw dripstone slabs, raw calcite double-slab placement and drops, polished dripstone
+upside-down waterlogged stairs, raw dripstone wall connections and display, pillar axes and
+restart. Representative stonecutting recipes unlocked; official-client stonecutter selection,
+visuals, sounds and the remaining module configuration are pending.
+SHA-256: DLL `20442ECE9B29F0A7875E656A7AFA8E10A979262C0F0B3336FFFF1EBD64AE0EEA`,
+MMC `85B7F1257C9A6D9D750924482B401E1793E220C560F8E0B49DCB78579981EDDE`, scenario
+`304B46604A7BAA709D164F6296923E7A3D0DCA8CE8F79EB0949CD99B457E7125`, log
+`79322CC8F2A012094EE959FBF477A31772E378FAD35DC7D0855E049371F10231`.
 
 ## Assets and license
 

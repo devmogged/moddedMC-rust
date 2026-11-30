@@ -9,10 +9,12 @@ use moddedmc_api::{
 
 use crate::{BlockSpec, IDENTITY, configure_block, register_pillar, register_solid};
 
-pub(crate) const PILLAR_IDS: [&str; 3] = [
+pub(crate) const PILLAR_IDS: [&str; 5] = [
     "quark:granite_pillar",
     "quark:diorite_pillar",
     "quark:andesite_pillar",
+    "quark:calcite_pillar",
+    "quark:dripstone_pillar",
 ];
 
 struct Family {
@@ -21,6 +23,59 @@ struct Family {
     chiseled: BlockSpec,
     pillar: BlockSpec,
 }
+
+struct ShapeBase<'a> {
+    material: &'a BlockSpec,
+    name: &'a str,
+    double_model: &'a str,
+}
+
+const CALCITE: BlockSpec = BlockSpec {
+    path: "calcite",
+    display_name: "Calcite",
+    physical: "minecraft:calcite",
+    material_template: "minecraft:calcite",
+    sound_from: "minecraft:calcite",
+    map_color: "terracotta_white",
+    hardness: 0.75,
+    blast_resistance: 0.75,
+    tool_required: true,
+    pillar: false,
+};
+
+const DRIPSTONE: BlockSpec = BlockSpec {
+    path: "dripstone_block",
+    display_name: "Dripstone",
+    physical: "minecraft:dripstone_block",
+    material_template: "minecraft:dripstone_block",
+    sound_from: "minecraft:dripstone_block",
+    map_color: "terracotta_brown",
+    hardness: 1.5,
+    blast_resistance: 1.0,
+    tool_required: true,
+    pillar: false,
+};
+
+const EXPANSIONS: [(BlockSpec, BlockSpec, &str); 2] = [
+    (
+        CALCITE,
+        BlockSpec {
+            path: "polished_calcite",
+            display_name: "Polished Calcite",
+            ..CALCITE
+        },
+        "minecraft:block/calcite",
+    ),
+    (
+        DRIPSTONE,
+        BlockSpec {
+            path: "polished_dripstone",
+            display_name: "Polished Dripstone",
+            ..DRIPSTONE
+        },
+        "minecraft:block/dripstone_block",
+    ),
+];
 
 const fn stone(
     path: &'static str,
@@ -46,7 +101,7 @@ const fn stone(
     }
 }
 
-const FAMILIES: [Family; 3] = [
+const FAMILIES: [Family; 5] = [
     Family {
         name: "Granite",
         bricks: stone("granite_bricks", "Granite Bricks", "dirt", false),
@@ -80,6 +135,61 @@ const FAMILIES: [Family; 3] = [
         ),
         pillar: stone("andesite_pillar", "Andesite Pillar", "stone", true),
     },
+    Family {
+        name: "Calcite",
+        bricks: BlockSpec {
+            sound_from: "minecraft:calcite",
+            ..stone(
+                "calcite_bricks",
+                "Calcite Bricks",
+                "terracotta_white",
+                false,
+            )
+        },
+        chiseled: BlockSpec {
+            sound_from: "minecraft:calcite",
+            ..stone(
+                "chiseled_calcite_bricks",
+                "Chiseled Calcite Bricks",
+                "terracotta_white",
+                false,
+            )
+        },
+        pillar: BlockSpec {
+            sound_from: "minecraft:calcite",
+            ..stone("calcite_pillar", "Calcite Pillar", "terracotta_white", true)
+        },
+    },
+    Family {
+        name: "Dripstone",
+        bricks: BlockSpec {
+            sound_from: "minecraft:dripstone_block",
+            ..stone(
+                "dripstone_bricks",
+                "Dripstone Bricks",
+                "terracotta_brown",
+                false,
+            )
+        },
+        chiseled: BlockSpec {
+            sound_from: "minecraft:dripstone_block",
+            ..stone(
+                "chiseled_dripstone_bricks",
+                "Chiseled Dripstone Bricks",
+                "terracotta_brown",
+                false,
+            )
+        },
+        pillar: BlockSpec {
+            sound_from: "minecraft:dripstone_block",
+            ..stone(
+                "dripstone_pillar",
+                "Dripstone Pillar",
+                "terracotta_brown",
+                true,
+            )
+        },
+    },
 ];
 
 pub(crate) fn register(
@@ -88,12 +198,38 @@ pub(crate) fn register(
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
     for family in &FAMILIES {
+        let name = format!("{} Brick", family.name);
+        let double_model = format!("quark:block/{}", family.bricks.path);
+        let shape = ShapeBase {
+            material: &family.bricks,
+            name: &name,
+            double_model: &double_model,
+        };
         register_solid(content, physics, registry, &family.bricks)?;
-        register_wall(content, physics, registry, family)?;
-        register_slab(content, physics, registry, family)?;
-        register_stairs(content, physics, registry, family)?;
+        register_wall(content, physics, registry, &shape)?;
+        register_slab(content, physics, registry, &shape)?;
+        register_stairs(content, physics, registry, &shape)?;
         register_solid(content, physics, registry, &family.chiseled)?;
         register_pillar(content, physics, registry, &family.pillar)?;
+    }
+    for (raw, polished, raw_model) in &EXPANSIONS {
+        let shape = ShapeBase {
+            material: raw,
+            name: raw.display_name,
+            double_model: raw_model,
+        };
+        register_slab(content, physics, registry, &shape)?;
+        register_stairs(content, physics, registry, &shape)?;
+        register_wall(content, physics, registry, &shape)?;
+        register_solid(content, physics, registry, polished)?;
+        let polished_model = format!("quark:block/{}", polished.path);
+        let shape = ShapeBase {
+            material: polished,
+            name: polished.display_name,
+            double_model: &polished_model,
+        };
+        register_slab(content, physics, registry, &shape)?;
+        register_stairs(content, physics, registry, &shape)?;
     }
     Ok(())
 }
@@ -115,51 +251,50 @@ fn register_shape(
     content: Content,
     physics: BlockPhysics,
     registry: &mut Registry<'_>,
-    family: &Family,
+    shape: &ShapeBase<'_>,
     kind: &str,
     display_kind: &str,
     states: &[State<'_>],
 ) -> Result<(), RegistrationError> {
-    let path = format!("{}_{kind}", family.bricks.path);
+    let path = format!("{}_{kind}", shape.material.path);
     let id = format!("quark:{path}");
     content.add_block(
         registry,
         &Block {
             id: &id,
-            display_name: &format!("{} Brick {display_kind}", family.name),
+            display_name: &format!("{} {display_kind}", shape.name),
             entity: "",
             item_model: &format!("quark:item/{path}"),
             states,
         },
         None,
     )?;
-    configure_block(content, physics, registry, &id, &family.bricks)
+    configure_block(content, physics, registry, &id, shape.material)
 }
 
 fn register_slab(
     content: Content,
     physics: BlockPhysics,
     registry: &mut Registry<'_>,
-    family: &Family,
+    shape: &ShapeBase<'_>,
 ) -> Result<(), RegistrationError> {
-    let base = family.bricks.path;
+    let base = shape.material.path;
     let bottom = format!("quark:block/{base}_slab");
     let top = format!("quark:block/{base}_slab_top");
-    let double = format!("quark:block/{base}");
     let variants = [
         ("type=bottom,waterlogged=false", bottom.as_str()),
         ("type=bottom,waterlogged=true", bottom.as_str()),
         ("type=top,waterlogged=false", top.as_str()),
         ("type=top,waterlogged=true", top.as_str()),
-        ("type=double,waterlogged=false", double.as_str()),
-        ("type=double,waterlogged=true", double.as_str()),
+        ("type=double,waterlogged=false", shape.double_model),
+        ("type=double,waterlogged=true", shape.double_model),
     ];
     let physical = variants.map(|(props, _)| format!("minecraft:stone_slab[{props}]"));
     let states = std::array::from_fn::<_, 6, _>(|i| {
         let (props, model) = variants[i];
         state(props, &physical[i], model, 0, 0)
     });
-    register_shape(content, physics, registry, family, "slab", "Slab", &states)
+    register_shape(content, physics, registry, shape, "slab", "Slab", &states)
 }
 
 fn stair_variants(base: &str) -> Vec<(String, String, String, i16, i16)> {
@@ -197,15 +332,15 @@ fn register_stairs(
     content: Content,
     physics: BlockPhysics,
     registry: &mut Registry<'_>,
-    family: &Family,
+    shape: &ShapeBase<'_>,
 ) -> Result<(), RegistrationError> {
-    let variants = stair_variants(family.bricks.path);
+    let variants = stair_variants(shape.material.path);
     let states: Vec<_> = variants
         .iter()
         .map(|(props, physical, model, x, y)| state(props, physical, model, *x, *y))
         .collect();
     register_shape(
-        content, physics, registry, family, "stairs", "Stairs", &states,
+        content, physics, registry, shape, "stairs", "Stairs", &states,
     )
 }
 
@@ -236,15 +371,15 @@ fn register_wall(
     content: Content,
     physics: BlockPhysics,
     registry: &mut Registry<'_>,
-    family: &Family,
+    shape: &ShapeBase<'_>,
 ) -> Result<(), RegistrationError> {
-    let post = format!("quark:block/{}_wall_post", family.bricks.path);
+    let post = format!("quark:block/{}_wall_post", shape.material.path);
     let variants = wall_variants();
     let states: Vec<_> = variants
         .iter()
         .map(|(props, physical)| state(props, physical, &post, 0, 0))
         .collect();
-    register_shape(content, physics, registry, family, "wall", "Wall", &states)
+    register_shape(content, physics, registry, shape, "wall", "Wall", &states)
 }
 
 #[cfg(test)]
