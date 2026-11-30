@@ -23,7 +23,27 @@ charcoal loot and mining tag, all three stick axes, and restart. The registered 
 full module parity: fuel registration (16,000/24,000/900 ticks), exact block flammability and lava
 ignition, infinite burning, composting, and the glowberry sack's light level 14 are still missing
 host capabilities. Its current carrier emits 15. Config toggles and real-client visual/sound
-checks are outstanding. Other Quark modules remain unimplemented.
+checks are outstanding.
+
+## Vertical planks
+
+`VerticalPlanksModule` registers the eleven vanilla wood families in Zeta 1.1-41's
+`VanillaWoods.ALL`, with their matching vanilla plank materials, original models, 22 crafting
+recipes and eleven loot tables. The original plank and non-flammable wood block/item tags are
+included. The host accepts the plank tag but does not recognize the release's `non_flammable_wood`
+block tag in `execute if block`; fire immunity and fuel parity remain unverified (issue #279).
+Ancient, azalea and blossom vertical planks depend on the three Quark woodsets, which remain
+unimplemented, as do the other modules. Manual visual and sound checks are pending.
+
+Live verification on engine tree `75ec520113e42752804291a689e672a3fbc49011`, base
+`4446da26604dc297a9170024213e49c933d0b65d`: `quark-vertical-planks.txt` passed crafting in both
+directions, survival placement, plank/axe tags, loot and restart. The compressed-block scenario
+also passed with the expanded package. The server loaded 59 recipes, 30 loot tables and eight
+tag files. SHA-256: DLL `4E0B93E6AE92EB488A26E71FBD7CD67CD11E219E4B454CAE181C43B63A20981E`,
+MMC `1ED41C5C86388AE0E18527DA85954E402BB84668E5E58BF33475C610C999D30F`, scenario
+`4280DE4C9BC4DA9AA83CFD4B7800667E565BA46B50F887225EBA4B400A875311`, log
+`E68917C4C48A45AAE13F44D9C351F955249F4D82A43726A126628840770BB32A`, compressed regression log
+`5EC49CB187AFD677F7168BF9BF206C3240E68562FCB0F6140E948EE55D6E282B`.
 
 ## Assets and license
 
