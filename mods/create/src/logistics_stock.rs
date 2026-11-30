@@ -772,7 +772,24 @@ fn keeper(world: World<'_>, pos: Pos) -> bool {
     }
     false
 }
+pub(crate) fn shop_ticker(world: World<'_>, pos: Pos) -> Option<Frequency> {
+    let (_, state, fields) = snapshot(world, pos)?;
+    if state.block != TICKER || !keeper(world, pos) {
+        return None;
+    }
+    frequency(&fields)
+}
 static NONCE: AtomicU64 = AtomicU64::new(1);
+struct ShopProgram {
+    dimension: String,
+    pos: Pos,
+    incarnation: u64,
+    freq: Frequency,
+    expires: u64,
+    original: Value,
+    request: crate::logistics_shop::RequestData,
+}
+static PROGRAMS: LazyLock<Mutex<HashMap<String, ShopProgram>>> = LazyLock::new(Mutex::default);
 struct Session {
     nonce: u64,
     expires: u64,
@@ -782,6 +799,7 @@ struct Session {
     freq: Frequency,
     items: Vec<(Value, i32)>,
     requester: bool,
+    program: Option<Value>,
     cart: Order,
     address: String,
     partial: bool,
@@ -918,6 +936,8 @@ fn show(player: &Player<'_>, mut session: Session, address_editor: bool) {
             buttons.push(button(
                 if session.requester {
                     "Save request".into()
+                } else if session.program.is_some() {
+                    "Program shop".into()
                 } else {
                     "Send request".into()
                 },
@@ -953,6 +973,7 @@ fn open(
     pos: Pos,
     before: &EntitySnapshot,
     fields: &Compound,
+    program: Option<Value>,
 ) {
     let Some(freq) = frequency(fields) else {
         return;
@@ -1006,6 +1027,7 @@ fn open(
             freq,
             items,
             requester,
+            program,
             cart,
             address,
             partial,
@@ -1075,6 +1097,33 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                 return false;
             }
             if operation == "confirm" {
+                if let Some(original) = session.program.take() {
+                    let request = crate::logistics_shop::RequestData::new(
+                        session.cart,
+                        session.address,
+                        session.pos,
+                        session.dimension.clone(),
+                    );
+                    let mut pending = PROGRAMS.lock().unwrap_or_else(PoisonError::into_inner);
+                    let now = moddedmc_api::tick_count();
+                    pending.retain(|_, program| program.expires > now);
+                    pending.insert(
+                        player.name().into(),
+                        ShopProgram {
+                            dimension: session.dimension,
+                            pos: session.pos,
+                            incarnation: session.incarnation,
+                            freq: session.freq,
+                            expires: now.saturating_add(1200),
+                            original,
+                            request,
+                        },
+                    );
+                    player.action_bar(
+                        "Click the same stock ticker holding the cloth to apply the program",
+                    );
+                    return true;
+                }
                 if session.requester {
                     if session.original.as_ref()
                         != Some(&(
@@ -1192,7 +1241,12 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         .unwrap_or(false);
     if !success {
         player.action_bar("Stock request unavailable");
-    } else if operation == "confirm" {
+    } else if operation == "confirm"
+        && !PROGRAMS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains_key(player.name())
+    {
         player.action_bar("Stock order confirmed");
     }
 }
@@ -1215,7 +1269,39 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         if s.block == TICKER && !keeper(ctx.world, ctx.position) {
             ctx.action_bar("Stock keeper missing");
         } else if let Some(player) = player.as_player() {
-            open(&player, ctx.world, ctx.position, &before, &fields);
+            let held = ctx
+                .stack
+                .read()
+                .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok());
+            let program = held.filter(|item| {
+                s.block == TICKER
+                    && ctx.main_hand
+                    && item_id(item).is_some_and(crate::logistics_table::is_cloth)
+            });
+            if let Some(mut held) = program.clone() {
+                let pending = PROGRAMS
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .remove(player.name());
+                if let Some(pending) = pending
+                    && pending.expires > moddedmc_api::tick_count()
+                    && ctx.world.dimension_id() == Some(pending.dimension.as_str())
+                    && ctx.position == pending.pos
+                    && before.incarnation == pending.incarnation
+                    && freq == pending.freq
+                    && held == pending.original
+                {
+                    if pending.request.write_item(&mut held)
+                        && fastnbt::to_bytes(&held).is_ok_and(|bytes| ctx.stack.write(&bytes))
+                    {
+                        ctx.action_bar("Shop programmed");
+                    } else {
+                        ctx.action_bar("Shop program could not be applied");
+                    }
+                    return Some(BlockUseResult::Success);
+                }
+            }
+            open(&player, ctx.world, ctx.position, &before, &fields, program);
         }
         return Some(BlockUseResult::Success);
     }

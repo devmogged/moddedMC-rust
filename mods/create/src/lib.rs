@@ -104,7 +104,9 @@ mod logistics_order;
 mod logistics_package;
 mod logistics_packager;
 mod logistics_port;
+mod logistics_shop;
 mod logistics_stock;
+mod logistics_table;
 mod manual_application;
 mod metal_ladder;
 mod millstone;
@@ -417,6 +419,7 @@ impl Mod for Create {
         logistics_chain::register(*content, registry)?;
         logistics_stock::register(*content, registry)?;
         logistics_factory::register(*content, registry)?;
+        logistics_table::register(*content, registry)?;
         logistics_network::register(registry)?;
         let input_blocks: Vec<_> = [
             crafter::ID,
@@ -618,6 +621,7 @@ impl Mod for Create {
         display_link::click(&player, action);
         logistics_config::click(&player, action);
         logistics_stock::click(&player, action);
+        logistics_shop::click(&player, action);
         logistics_factory::click(&player, action);
     }
 
@@ -1286,6 +1290,7 @@ fn states() -> Option<&'static StateIds> {
         logistics_factory::add_states(content, &mut ids);
         clipboard::add_states(content, &mut ids);
         sliding_door::add_states(content, &mut ids);
+        logistics_table::add_states(content, &mut ids);
         ids.add(content, fluids::item_drain::ID, "", None);
         chute::add_states(content, &mut ids);
         funnel::add_states(content, &mut ids);
@@ -1401,6 +1406,9 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
         return Some(state);
     }
     if let Some(state) = toolbox::place(&args) {
+        return Some(state);
+    }
+    if let Some(state) = logistics_table::place(&args) {
         return Some(state);
     }
     if states.links.contains_key(&args.state) {
@@ -2148,6 +2156,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     logistics_factory::tick(world, events);
     logistics_packager::tick(world, time, events);
     logistics_port::tick(world, time, events);
+    logistics_table::tick(world, events);
     with_world(world, |kinetics| {
         let mut level = WorldLevel { world, states };
         let mut gantry_changed = false;
@@ -2547,6 +2556,7 @@ fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
         clipboard::player_placed(world, player, pos);
         return;
     }
+    logistics_table::player_placed(world, player, pos);
     if states().is_some_and(|states| matches!(states.kind(state), Some(Kind::Arm(_)))) {
         arm::player_placed(world, player, pos);
     } else {
@@ -2562,6 +2572,7 @@ fn content_replaced(world: World<'_>, event: &ContentEvent) {
     logistics_factory::replaced(world, event);
     logistics_packager::replaced(world, event);
     logistics_port::replaced(world, event);
+    logistics_table::replaced(world, event);
     fluids::tank_connectivity::replaced(world, event);
     basin::replaced(world, event);
     item_vault::replaced(world, event);
@@ -2668,6 +2679,7 @@ fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
         attribute_filter::ID => attribute_filter::use_item(context),
         experience_materials::NUGGET => experience_materials::use_item(context),
         logistics_package::FILTER => logistics_config::filter_use(context),
+        logistics_shop::LIST => logistics_shop::discard(context),
         logistics_stock::LINK
         | logistics_stock::TICKER
         | logistics_stock::REQUESTER
@@ -2698,6 +2710,12 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
     if context.item == linked_controller::ID
         && let Some(result) = linked_controller::bind(context)
     {
+        return result;
+    }
+    if let Some(result) = logistics_table::wrench_pickup(context) {
+        return result;
+    }
+    if let Some(result) = logistics_shop::discard_on(context) {
         return result;
     }
     if let Some(result) = logistics_factory::use_item_on(context) {
@@ -2815,6 +2833,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         return result;
     }
     if let Some(result) = lectern_controller::use_block(context) {
+        return result;
+    }
+    if let Some(result) = logistics_table::use_block(context) {
         return result;
     }
     if let Some(result) = logistics_factory::use_block(context) {

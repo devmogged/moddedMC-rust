@@ -94,6 +94,14 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   receiver to pause that gauge. Remove stock, restart and break the link; the
   floor-mounted bot scenario verifies the signals, persistence and cleanup.
   Check the corresponding indicators and wall/ceiling interactions on the client.
+- Place a table cloth and add four different display items; remove them in reverse
+  order. Program another cloth at a stocked ticker, place it near the ticker,
+  and click with a currency item as its owner. Sneak-use empty-handed to edit
+  the price, change the quantity, swap currency and check the quantity persists.
+  A second player must not be able to change the price. Check the shopping
+  list with an empty hand and restart. The managed dialog is an interim
+  interaction; the released price-tag model and value board, checkout (#306),
+  and real-client rendering checks are pending.
 
 ## Mounted Mechanical Saw (`db90e12`)
 
