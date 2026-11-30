@@ -444,7 +444,9 @@ fn on_actor(event: Event<'_>) -> bool {
                             1.3
                         };
                         let origin = [position[0], position[1] + launch_height, position[2]];
+                        let was_ready = machine.ready_for_ammunition();
                         let shots = machine.tick_with_input(trigger, origin, shooter);
+                        let draw_finished = !was_ready && machine.ready_for_ammunition();
                         let record = MachineRecord {
                             dimension,
                             position,
@@ -456,6 +458,19 @@ fn on_actor(event: Event<'_>) -> bool {
                         }
                         if let Some(data) = encode_actor(&ActorData::Machine(machine)) {
                             let _ = event.actor.set_data(&data);
+                        }
+                        if draw_finished && let Some(driver) = driver {
+                            let _ =
+                                runtime
+                                    .apis
+                                    .entities
+                                    .with_entity(event.world, driver, |rider| {
+                                        runtime.apis.mobs.message(
+                                            rider,
+                                            "Siege weapon ready for ammunition.",
+                                            true,
+                                        )
+                                    });
                         }
                         if let Some(record) = cache_get(&key) {
                             draw_machine(

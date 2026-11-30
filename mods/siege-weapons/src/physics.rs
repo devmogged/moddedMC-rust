@@ -402,6 +402,22 @@ impl Machine {
         state.validate().then_some(state)
     }
 
+    /// The draw is complete and the weapon is waiting for its ammunition.
+    pub fn ready_for_ammunition(&self) -> bool {
+        matches!(
+            &self.weapon,
+            Weapon::Catapult {
+                phase: CatapultPhase::Loaded,
+                ammunition: None,
+                ..
+            } | Weapon::Ballista {
+                phase: BallistaPhase::Loaded,
+                ammunition: None,
+                ..
+            }
+        )
+    }
+
     pub fn load_ammunition(&mut self, ammunition: Ammunition) -> bool {
         if !self.validate() || !ammunition.valid_for(self.kind()) || self.health <= 0.0 {
             return false;
@@ -561,11 +577,11 @@ impl Machine {
     }
 
     pub fn set_aim(&mut self, yaw: f32, pitch: f32) -> bool {
-        if !yaw.is_finite() || !pitch.is_finite() || !(-40.0..=40.0).contains(&pitch) {
+        if !yaw.is_finite() || !pitch.is_finite() {
             return false;
         }
         self.yaw = yaw.rem_euclid(360.0);
-        self.pitch = pitch;
+        self.pitch = pitch.clamp(-40.0, 40.0);
         true
     }
 
@@ -959,13 +975,17 @@ mod tests {
     #[test]
     fn ballista_requires_full_draw_then_bolt_and_obeys_pitch_yaw() {
         let mut machine = Machine::new(WeaponKind::Ballista, OWNER, 90.0).unwrap();
-        assert!(machine.load_ammunition(Ammunition::BallistaBolt) == false);
+        assert!(!machine.ready_for_ammunition());
+        assert!(!machine.load_ammunition(Ammunition::BallistaBolt));
         for _ in 0..(BALLISTA_DRAW_TICKS - 1) {
             assert!(machine.tick(true, [0.0; 3], OWNER).is_empty());
         }
-        assert!(machine.load_ammunition(Ammunition::BallistaBolt) == false);
+        assert!(!machine.ready_for_ammunition());
+        assert!(!machine.load_ammunition(Ammunition::BallistaBolt));
         assert!(machine.tick(true, [0.0; 3], OWNER).is_empty());
+        assert!(machine.ready_for_ammunition());
         assert!(machine.load_ammunition(Ammunition::BallistaBolt));
+        assert!(!machine.ready_for_ammunition());
         assert!(machine.set_aim(90.0, -20.0));
         let shots = machine.tick(true, [0.0, 1.3, 0.0], OWNER);
         assert_eq!(shots.len(), 1);
@@ -975,6 +995,17 @@ mod tests {
             (shots[0].velocity.iter().map(|v| v * v).sum::<f64>().sqrt() - BALLISTA_SPEED).abs()
                 < 1e-9
         );
+    }
+
+    #[test]
+    fn ballista_clamps_pitch_without_discarding_yaw() {
+        let mut machine = Machine::new(WeaponKind::Ballista, OWNER, 0.0).unwrap();
+        assert!(machine.set_aim(90.0, 75.0));
+        assert_eq!((machine.yaw, machine.pitch), (90.0, 40.0));
+        assert!(machine.set_aim(-90.0, -75.0));
+        assert_eq!((machine.yaw, machine.pitch), (270.0, -40.0));
+        assert!(!machine.set_aim(0.0, f32::NAN));
+        assert_eq!((machine.yaw, machine.pitch), (270.0, -40.0));
     }
 
     #[test]
