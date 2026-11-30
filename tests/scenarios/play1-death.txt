@@ -25,6 +25,10 @@ cmd tp tester 1038.5 301 1040.5
 await 15 \[bot\] teleported to Vector3 \{ x: 1038\.5, y: 301\.0, z: 1040\.5
 cmd data merge entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1] {CustomName:"Ember"}
 await 15 Modified entity data of Ember
+# The teleport packet does not establish that the player is damageable.
+# Allow Pumpkin's 60-tick client-loaded timeout to expire even on a slow server.
+cmd tick sprint 65t
+await 60 \[bot\] chat:(?=.*\[Server:)(?=.*commands\.tick\.sprint\.report)
 cmd damage tester 10000 minecraft:mob_attack by @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},limit=1]
 await 15 \[bot\] chat:(?=.*death\.attack\.mob)(?=.*Ember)
 bot respawn
