@@ -471,19 +471,18 @@ impl Active {
                 continue;
             };
             let now_powered = powered(world, pos, link.facing);
-            if now_powered != link.powered {
-                if let Some(state) = (Link {
+            if now_powered != link.powered
+                && let Some(state) = (Link {
                     powered: now_powered,
                     ..link
                 })
                 .id(content)
-                {
-                    world.write(&[BlockUpdate {
-                        position: pos,
-                        state,
-                        flags: content::UPDATE_ALL,
-                    }]);
-                }
+            {
+                world.write(&[BlockUpdate {
+                    position: pos,
+                    state,
+                    flags: content::UPDATE_ALL,
+                }]);
             }
             if now_powered {
                 *next = time.saturating_add(REFRESH);
