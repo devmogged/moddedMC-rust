@@ -246,7 +246,7 @@ Use Java 26.3 with the matching Fabric companion, the Saints Dragons server mod 
 
 ## Create Toolboxes ([issue #71](https://github.com/devmogged/moddedMC-rust/issues/71))
 
-- Place all sixteen colors facing each horizontal direction, including waterlogged placement. Compare released body, lid, drawer, item model and collision. Open a toolbox, deposit five iron ingots into a compartment, restart and withdraw them; check that the filter remains. Feed and extract through hoppers, including while a menu is open. The bot verifies the basic menu and hopper restart paths; release screen, radial equip/restock, dyeing, portable contents, mounted storage and animations remain incomplete.
+- Place all sixteen colors facing each horizontal direction, including waterlogged placement. Compare released body, lid, drawer, item model and collision. Open a toolbox, deposit five iron ingots into a compartment, restart and withdraw them; check that the filter remains. Feed and extract through hoppers, including while a menu is open. Dye a loaded toolbox red in survival: the dye count, facing, contents and compartment filters must survive recoloring and restart. The bot verifies these data paths and the basic menu and hopper restart paths; release screen, radial equip/restock, portable contents, mounted storage and animations remain incomplete.
 
 ## Create Nixie Tubes ([issue #71](https://github.com/devmogged/moddedMC-rust/issues/71))
 
