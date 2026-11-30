@@ -124,6 +124,7 @@ impl Mod for SiegeWeapons {
         interaction.require_extension(InteractionExtension::ItemUse)?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
+        mobs.require_extension(MobsExtension::ControlledProjectiles)?;
         let entities = entities::require()?;
         for extension in [
             EntitiesExtension::Movement,
@@ -131,6 +132,7 @@ impl Mod for SiegeWeapons {
             EntitiesExtension::Player,
             EntitiesExtension::MayBuild,
             EntitiesExtension::Damage,
+            EntitiesExtension::PlayerInventory,
         ] {
             entities.require_extension(extension)?;
         }
@@ -1259,7 +1261,35 @@ fn tick_projectile(
         actor.entity.discard();
         return false;
     }
+    if let Some(embedded) = projectile.embedded.as_ref() {
+        let [x, y, z] = embedded.block;
+        let Some(shape) = world.collision_shape(Pos { x, y, z }) else {
+            return true;
+        };
+        let local =
+            std::array::from_fn::<_, 3, _>(|i| embedded.impact[i] - f64::from(embedded.block[i]));
+        let supported = shape.iter().any(|bounds| {
+            (0..3).all(|i| local[i] >= bounds.min[i] - 1e-7 && local[i] <= bounds.max[i] + 1e-7)
+        });
+        if !projectile.tick_embedded(supported)
+            || (supported && recover_bolt(runtime, world, actor, projectile.position))
+        {
+            actor.entity.discard();
+            return false;
+        }
+        if let Some(data) = encode_actor(&ActorData::Projectile(projectile.clone())) {
+            let _ = actor.set_data(&data);
+        }
+        return true;
+    }
     let previous = projectile.position;
+    let incoming = projectile.velocity;
+    let speed = projectile
+        .velocity
+        .iter()
+        .map(|v| v * v)
+        .sum::<f64>()
+        .sqrt();
     let cell = Pos {
         x: previous[0].floor() as i32,
         y: previous[1].floor() as i32,
@@ -1272,20 +1302,14 @@ fn tick_projectile(
         actor.entity.discard();
         return false;
     }
-    if let Some(hit) = block_hit(world, previous, projectile.position) {
-        let in_water = world
-            .fluid_id(hit)
-            .is_some_and(|fluid| fluid == "minecraft:water");
-        projectile_impact(runtime, world, hit, projectile, in_water);
-        actor.entity.discard();
-        return false;
-    }
-    if damage_machine_direct(runtime, world, previous, projectile.position, projectile) {
-        actor.entity.discard();
-        return false;
-    }
-    let min = std::array::from_fn(|i| previous[i].min(projectile.position[i]) - 0.8);
-    let max = std::array::from_fn(|i| previous[i].max(projectile.position[i]) + 0.8);
+    let end = projectile.position;
+    let block = block_hit(world, previous, end);
+    let machine = first_machine_hit(world, previous, end);
+    let block_t = block.map_or(f64::INFINITY, |(_, t)| t);
+    let machine_t = machine.as_ref().map_or(f64::INFINITY, |(_, t)| *t);
+    let terminal_t = block_t.min(machine_t);
+    let min = std::array::from_fn(|i| previous[i].min(end[i]) - 0.8);
+    let max = std::array::from_fn(|i| previous[i].max(end[i]) + 0.8);
     let ids = runtime.apis.entities.entities_matching(
         world,
         min,
@@ -1293,16 +1317,14 @@ fn tick_projectile(
         actor.entity.id(),
         ENTITY_NO_PHYSICS | ENTITY_PUSH_IGNORED,
     );
-    let mut terminal_hit = false;
+    let mut hits = Vec::new();
     for id in ids {
-        let Some(hit) = runtime.apis.entities.with_entity(world, id, |target| {
-            let Some(view) = target.view() else {
-                return false;
-            };
+        if let Some(Some((t, target_id))) = runtime.apis.entities.with_entity(world, id, |target| {
+            let view = target.view()?;
             if view.kind & (ENTITY_PLAYER | ENTITY_LIVING) == 0
                 || target.flags() & ENTITY_ALIVE == 0
             {
-                return false;
+                return None;
             }
             let target_id = runtime
                 .apis
@@ -1310,44 +1332,80 @@ fn tick_projectile(
                 .uuid(target)
                 .unwrap_or_else(|| (target.id() as u128).to_le_bytes());
             if projectile.is_friendly(target_id) || projectile.hit_entities.contains(&target_id) {
-                return false;
+                return None;
             }
-            let Some(body) = target.body() else {
-                return false;
-            };
-            if !segment_intersects_aabb(previous, projectile.position, body.min, body.max, 0.15) {
-                return false;
-            }
-            let damage = projectile.damage;
-            let damage_type = if projectile.ammunition == Ammunition::BallistaBolt {
-                "minecraft:arrow"
-            } else {
-                "minecraft:mob_projectile"
-            };
-            if !target.hurt(damage_type, damage) {
-                return false;
-            }
-            let _ = projectile.mark_hit(target_id);
-            if projectile.ammunition == Ammunition::BallistaBolt {
-                projectile.hit_count = projectile.hit_count.saturating_add(1);
-            } else {
-                let _ = projectile.damage_for_next_hit();
-            }
-            true
-        }) else {
-            continue;
+            let body = target.body()?;
+            let t = segment_aabb_hit(previous, end, body.min, body.max, 0.15)?;
+            (t < terminal_t).then_some((t, target_id))
+        }) {
+            hits.push((t, id, target_id));
+        }
+    }
+    // Collision order must depend on geometry, not the host's entity iteration order.
+    hits.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    let shooter = runtime.apis.mobs.by_uuid(world, &projectile.owner);
+    for (_, id, target_id) in hits {
+        let damage = projectile.impact_damage(speed);
+        let damage_type = if projectile.ammunition == Ammunition::BallistaBolt {
+            "minecraft:arrow"
+        } else {
+            "minecraft:mob_projectile"
         };
-        terminal_hit |= hit;
+        let hurt = shooter.is_some_and(|shooter| {
+            runtime
+                .apis
+                .entities
+                .with_entity(world, shooter, |owner| {
+                    runtime
+                        .apis
+                        .entities
+                        .with_entity(world, id, |target| {
+                            runtime
+                                .apis
+                                .mobs
+                                .hurt_from(target, actor.entity, owner, damage_type, damage)
+                                .unwrap_or(false)
+                        })
+                        .unwrap_or(false)
+                })
+                .unwrap_or(false)
+        });
+        if !hurt {
+            continue;
+        }
+        let _ = projectile.mark_hit(target_id);
+        if projectile.ammunition == Ammunition::BallistaBolt {
+            projectile.hit_count = projectile.hit_count.saturating_add(1);
+        } else {
+            let _ = projectile.damage_for_next_hit();
+        }
         if projectile.hit_count >= 64
             || (projectile.ammunition == Ammunition::BallistaBolt && projectile.hit_count >= 2)
         {
-            break;
+            actor.entity.discard();
+            return false;
         }
     }
-    if terminal_hit
-        && (projectile.hit_count >= 64
-            || (projectile.ammunition == Ammunition::BallistaBolt && projectile.hit_count >= 2))
-    {
+    if let Some((hit, t)) = block.filter(|_| block_t <= machine_t) {
+        if projectile.ammunition == Ammunition::BallistaBolt && world.collision_shape(hit).is_some()
+        {
+            let impact = std::array::from_fn(|i| previous[i] + (end[i] - previous[i]) * t);
+            projectile.embed([hit.x, hit.y, hit.z], impact, incoming);
+            actor.entity.set_position(projectile.position);
+            if let Some(data) = encode_actor(&ActorData::Projectile(projectile.clone())) {
+                let _ = actor.set_data(&data);
+            }
+            return true;
+        }
+        let in_water = world
+            .fluid_id(hit)
+            .is_some_and(|fluid| fluid == "minecraft:water");
+        projectile_impact(runtime, world, hit, projectile, in_water);
+        actor.entity.discard();
+        return false;
+    }
+    if let Some((key, _)) = machine {
+        damage_machine_direct(runtime, world, &key, projectile.impact_damage(speed));
         actor.entity.discard();
         return false;
     }
@@ -1358,35 +1416,83 @@ fn tick_projectile(
     true
 }
 
-fn block_hit(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> Option<Pos> {
-    let distance =
-        ((to[0] - from[0]).powi(2) + (to[1] - from[1]).powi(2) + (to[2] - from[2]).powi(2)).sqrt();
-    let steps = (distance * 8.0).ceil().clamp(1.0, 128.0) as usize;
-    for step in 1..=steps {
-        let t = step as f64 / steps as f64;
-        let point: [f64; 3] = std::array::from_fn(|axis| from[axis] + (to[axis] - from[axis]) * t);
-        let pos = Pos {
-            x: point[0].floor() as i32,
-            y: point[1].floor() as i32,
-            z: point[2].floor() as i32,
-        };
-        let Some(shape) = world.collision_shape(pos) else {
-            return Some(pos);
-        };
-        let local = [
-            point[0] - f64::from(pos.x),
-            point[1] - f64::from(pos.y),
-            point[2] - f64::from(pos.z),
-        ];
-        if shape.iter().any(|box_| {
-            (0..3).all(|axis| {
-                local[axis] >= box_.min[axis] - 0.11 && local[axis] <= box_.max[axis] + 0.11
-            })
-        }) {
-            return Some(pos);
+fn recover_bolt(
+    runtime: Runtime,
+    world: World<'_>,
+    actor: native_entity::Actor<'_>,
+    position: [f64; 3],
+) -> bool {
+    #[derive(Serialize)]
+    struct BoltStack<'a> {
+        id: &'a str,
+        count: i32,
+    }
+    let Ok(stack) = fastnbt::to_bytes(&BoltStack {
+        id: BALLISTA_BOLT,
+        count: 1,
+    }) else {
+        return false;
+    };
+    let min = position.map(|v| v - 0.25);
+    let max = position.map(|v| v + 0.25);
+    runtime.apis.entities.entities_matching(world, min, max, actor.entity.id(), ENTITY_NO_PHYSICS | ENTITY_PUSH_IGNORED)
+        .into_iter()
+        .any(|id| runtime.apis.entities.with_entity(world, id, |target| {
+            if !target.view().is_some_and(|view| view.kind & ENTITY_PLAYER != 0)
+                || target.flags() & ENTITY_ALIVE == 0
+                || runtime.apis.mobs.game_mode(target) == Some(3)
+            {
+                return false;
+            }
+            // Vanilla pickup leaves the arrow embedded when the inventory is full.
+            let room = (0..36).any(|slot| match target.player_inventory_item(slot) {
+                None => true,
+                Some(id) if id == BALLISTA_BOLT => target.player_inventory_stack(slot)
+                    .and_then(|bytes| fastnbt::from_bytes::<BTreeMap<String, fastnbt::Value>>(&bytes).ok())
+                    .is_some_and(|nbt| matches!(nbt.get("count"), Some(fastnbt::Value::Int(count)) if *count < 64)
+                        && nbt.get("components").is_none_or(|value| matches!(value, fastnbt::Value::Compound(map) if map.is_empty()))),
+                _ => false,
+            });
+            room && runtime.apis.interaction.give(target, &stack)
+        }).unwrap_or(false))
+}
+
+fn block_hit(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> Option<(Pos, f64)> {
+    let low: [i32; 3] = std::array::from_fn(|i| from[i].min(to[i]).floor() as i32);
+    let high: [i32; 3] = std::array::from_fn(|i| from[i].max(to[i]).floor() as i32);
+    let mut nearest: Option<(Pos, f64)> = None;
+    // Check only cells intersected by the segment; the bounding volume is bounded
+    // by the validated projectile velocity. Test each actual shape analytically.
+    for x in low[0]..=high[0] {
+        for y in low[1]..=high[1] {
+            for z in low[2]..=high[2] {
+                let pos = Pos { x, y, z };
+                let base = [f64::from(x), f64::from(y), f64::from(z)];
+                let Some(cell_t) = segment_aabb_hit(from, to, base, base.map(|v| v + 1.0), 0.0)
+                else {
+                    continue;
+                };
+                if nearest.is_some_and(|(_, t)| cell_t >= t) {
+                    continue;
+                }
+                let hit = match world.collision_shape(pos) {
+                    Some(shape) => shape
+                        .iter()
+                        .filter_map(|bounds| {
+                            let min = std::array::from_fn(|i| base[i] + bounds.min[i]);
+                            let max = std::array::from_fn(|i| base[i] + bounds.max[i]);
+                            segment_aabb_hit(from, to, min, max, 0.0)
+                        })
+                        .min_by(f64::total_cmp),
+                    None => Some(cell_t),
+                };
+                if let Some(t) = hit.filter(|t| nearest.is_none_or(|(_, old)| *t < old)) {
+                    nearest = Some((pos, t));
+                }
+            }
         }
     }
-    None
+    nearest
 }
 
 fn projectile_impact(
@@ -1548,77 +1654,81 @@ fn damage_nearby_machines(
     }
 }
 
-fn damage_machine_direct(
-    runtime: Runtime,
-    world: World<'_>,
-    from: [f64; 3],
-    to: [f64; 3],
-    projectile: &Projectile,
-) -> bool {
+fn first_machine_hit(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> Option<(String, f64)> {
     let dimension = world.dimension_id().unwrap_or("minecraft:overworld");
-    let mut records = cache_snapshot();
-    let nearest = records
+    MACHINE_CACHE
+        .get_or_init(|| Mutex::new(BTreeMap::new()))
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
         .iter()
-        .filter(|(_, record)| record.dimension == dimension)
+        .filter(|(_, record)| record.dimension == dimension && record.machine.health > 0.0)
         .filter_map(|(key, record)| {
-            let distance = segment_point_distance(from, to, record.position);
-            (distance <= 0.9).then_some((key.clone(), distance))
+            segment_sphere_hit(from, to, record.position, 0.9).map(|t| (key, t))
         })
-        .min_by(|a, b| a.1.total_cmp(&b.1));
-    let Some((key, _)) = nearest else {
-        return false;
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(key, t)| (key.clone(), t))
+}
+
+fn damage_machine_direct(runtime: Runtime, world: World<'_>, key: &str, damage: f32) {
+    let mut records = cache_snapshot();
+    let Some(record) = records.get_mut(key) else {
+        return;
     };
-    let Some(record) = records.get_mut(&key) else {
-        return false;
-    };
-    let _ = record.machine.damage(projectile.damage);
+    let _ = record.machine.damage(damage);
     cache_replace(records.clone());
     if !write_machines(runtime, world, &records) {
         moddedmc_api::warn("siegeweapons: failed to persist direct weapon damage to the index");
     }
-    true
 }
 
-fn segment_intersects_aabb(
+/// Return the first intersection fraction along the closed segment.
+fn segment_aabb_hit(
     from: [f64; 3],
     to: [f64; 3],
     min: [f64; 3],
     max: [f64; 3],
     padding: f64,
-) -> bool {
-    let distance =
-        ((to[0] - from[0]).powi(2) + (to[1] - from[1]).powi(2) + (to[2] - from[2]).powi(2)).sqrt();
-    let steps = (distance * 8.0).ceil().clamp(1.0, 128.0) as usize;
-    (0..=steps).any(|step| {
-        let t = step as f64 / steps as f64;
-        (0..3).all(|axis| {
-            let value = from[axis] + (to[axis] - from[axis]) * t;
-            value >= min[axis] - padding && value <= max[axis] + padding
-        })
-    })
+) -> Option<f64> {
+    let (mut enter, mut exit) = (0.0_f64, 1.0_f64);
+    for i in 0..3 {
+        let lo = min[i] - padding;
+        let hi = max[i] + padding;
+        let delta = to[i] - from[i];
+        if delta == 0.0 {
+            if from[i] < lo || from[i] > hi {
+                return None;
+            }
+            continue;
+        }
+        let a = (lo - from[i]) / delta;
+        let b = (hi - from[i]) / delta;
+        enter = enter.max(a.min(b));
+        exit = exit.min(a.max(b));
+        if enter > exit {
+            return None;
+        }
+    }
+    Some(enter)
 }
 
-fn segment_point_distance(from: [f64; 3], to: [f64; 3], point: [f64; 3]) -> f64 {
-    let delta = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
-    let length_squared = delta[0].powi(2) + delta[1].powi(2) + delta[2].powi(2);
-    let t = if length_squared <= f64::EPSILON {
-        0.0
-    } else {
-        (((point[0] - from[0]) * delta[0]
-            + (point[1] - from[1]) * delta[1]
-            + (point[2] - from[2]) * delta[2])
-            / length_squared)
-            .clamp(0.0, 1.0)
-    };
-    let closest = [
-        from[0] + delta[0] * t,
-        from[1] + delta[1] * t,
-        from[2] + delta[2] * t,
-    ];
-    ((point[0] - closest[0]).powi(2)
-        + (point[1] - closest[1]).powi(2)
-        + (point[2] - closest[2]).powi(2))
-    .sqrt()
+fn segment_sphere_hit(from: [f64; 3], to: [f64; 3], center: [f64; 3], radius: f64) -> Option<f64> {
+    let offset: [f64; 3] = std::array::from_fn(|i| from[i] - center[i]);
+    let delta: [f64; 3] = std::array::from_fn(|i| to[i] - from[i]);
+    let a = delta.iter().map(|v| v * v).sum::<f64>();
+    let c = offset.iter().map(|v| v * v).sum::<f64>() - radius * radius;
+    if c <= 0.0 {
+        return Some(0.0);
+    }
+    if a == 0.0 {
+        return None;
+    }
+    let b = offset.iter().zip(delta).map(|(o, d)| o * d).sum::<f64>();
+    let discriminant = b * b - a * c;
+    if discriminant < 0.0 {
+        return None;
+    }
+    let t = (-b - discriminant.sqrt()) / a;
+    (0.0..=1.0).contains(&t).then_some(t)
 }
 
 fn spawn_projectile(runtime: Runtime, world: World<'_>, shot: Shot, parent: [u8; 16], index: u64) {
@@ -1878,23 +1988,20 @@ mod tests {
     }
 
     #[test]
-    fn projectile_sweep_detects_tunnelling_and_rejects_near_misses() {
-        assert!(segment_intersects_aabb(
-            [0.0, 0.0, 0.0],
-            [2.0, 0.0, 0.0],
-            [0.9, -0.5, -0.5],
-            [1.1, 0.5, 0.5],
-            0.1,
-        ));
-        assert!(!segment_intersects_aabb(
-            [0.0, 2.0, 0.0],
-            [2.0, 2.0, 0.0],
-            [0.9, -0.5, -0.5],
-            [1.1, 0.5, 0.5],
-            0.1,
-        ));
-        assert!(
-            (segment_point_distance([0.0; 3], [2.0, 0.0, 0.0], [1.0, 1.0, 0.0]) - 1.0).abs() < 1e-9
+    fn projectile_sweep_detects_thin_shapes_and_orders_hits() {
+        let from = [0.0; 3];
+        let to = [2.0, 0.0, 0.0];
+        let hit = |x: f64| {
+            segment_aabb_hit(from, to, [x, -0.5, -0.5], [x + 0.001, 0.5, 0.5], 0.0).unwrap()
+        };
+        assert!((hit(0.91) - 0.455).abs() < 1e-9);
+        assert!(hit(0.91) < hit(1.2));
+        assert!(segment_aabb_hit(from, to, [0.9, 0.1, -0.5], [1.1, 0.5, 0.5], 0.0).is_none());
+        assert_eq!(
+            segment_aabb_hit(to, from, [0.9, -0.5, -0.5], [1.0, 0.5, 0.5], 0.0),
+            Some(0.5)
         );
+        assert!(segment_sphere_hit(from, to, [1.8, 0.0, 0.0], 0.2).unwrap() > hit(1.2));
+        assert!(segment_sphere_hit(from, to, [1.0, 1.0, 0.0], 0.9).is_none());
     }
 }
