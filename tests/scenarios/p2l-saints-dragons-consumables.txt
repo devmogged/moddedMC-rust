@@ -15,10 +15,9 @@ expect Unlocked 1 recipe
 cmd item replace entity tester hotbar.0 with saintsdragons:potion_of_tideguard
 wait 0.5
 bot use-item main
-wait 2.5
-cmd data get entity tester active_effects
-wait 0.5
-expect tester has the following entity data: (?=.*minecraft:water_breathing)(?=.*minecraft:dolphins_grace)
+# ModPotions.TIDEGUARD: both effects are applied on completed consumption.
+# Wait for server ticks rather than assuming a wall-clock drinking duration.
+await-cmd 10 tester has the following entity data: (?=.*minecraft:water_breathing)(?=.*minecraft:dolphins_grace) && data get entity tester active_effects
 bot expect slot 36 minecraft:air 0
 wait 0.5
 expect \[bot\] expect inventory ok slot 36 air 0
