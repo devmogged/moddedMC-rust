@@ -619,6 +619,13 @@ impl Machine {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct EmbeddedBolt {
+    pub block: [i32; 3],
+    pub impact: [f64; 3],
+    pub ticks: u16,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Projectile {
     pub version: u32,
     pub ammunition: Ammunition,
@@ -634,6 +641,8 @@ pub struct Projectile {
     pub hit_count: u8,
     #[serde(default)]
     pub hit_entities: Vec<[u8; 16]>,
+    #[serde(default)]
+    pub embedded: Option<EmbeddedBolt>,
 }
 
 impl Projectile {
@@ -651,6 +660,7 @@ impl Projectile {
             fire_radius: shot.ammunition.fire_radius(),
             hit_count: 0,
             hit_entities: Vec::new(),
+            embedded: None,
         };
         projectile.validate().then_some(projectile)
     }
@@ -671,6 +681,11 @@ impl Projectile {
             && self.age <= 3200
             && self.hit_count <= 64
             && self.hit_entities.len() <= 64
+            && self.embedded.as_ref().is_none_or(|bolt| {
+                self.ammunition == Ammunition::BallistaBolt
+                    && bolt.ticks <= 1200
+                    && bolt.impact.iter().all(|v| v.is_finite())
+            })
     }
 
     pub fn encode(&self) -> Option<Vec<u8>> {
@@ -691,7 +706,7 @@ impl Projectile {
     /// lifetime has expired; the caller performs collision checks along the
     /// segment from the old to new position before committing the new state.
     pub fn advance(&mut self, in_water: bool) -> bool {
-        if !self.validate() {
+        if !self.validate() || self.embedded.is_some() {
             return false;
         }
         self.age = self.age.saturating_add(1);
@@ -723,6 +738,49 @@ impl Projectile {
             }
             && self.position.iter().all(|v| v.is_finite())
             && self.velocity.iter().all(|v| v.is_finite())
+    }
+
+    pub fn embed(&mut self, block: [i32; 3], impact: [f64; 3], direction: [f64; 3]) {
+        self.position = impact;
+        let speed = direction.iter().map(|v| v * v).sum::<f64>().sqrt();
+        if speed > 0.0 {
+            self.position = std::array::from_fn(|i| impact[i] - 0.05 * direction[i] / speed);
+        }
+        self.velocity = direction;
+        self.embedded = Some(EmbeddedBolt {
+            block,
+            impact,
+            ticks: 0,
+        });
+    }
+
+    /// An embedded arrow expires after 1,200 ticks; the release also has a
+    /// 3,200-tick total lifetime. Removing its supporting shape frees it.
+    pub fn tick_embedded(&mut self, supported: bool) -> bool {
+        let Some(embedded) = self.embedded.as_mut() else {
+            return false;
+        };
+        self.age = self.age.saturating_add(1);
+        if !supported {
+            self.embedded = None;
+            self.velocity = self.velocity.map(|v| v * rand::random_range(0.0..0.2));
+            return self.age < 3200;
+        }
+        embedded.ticks = embedded.ticks.saturating_add(1);
+        embedded.ticks < 1200 && self.age < 3200
+    }
+
+    /// Ballista bolts inherit vanilla critical arrow damage: speed times base
+    /// damage, rounded up, plus a random critical bonus.
+    pub fn impact_damage(&self, speed: f64) -> f32 {
+        if self.ammunition != Ammunition::BallistaBolt {
+            return self.damage;
+        }
+        let base = (speed * f64::from(self.damage))
+            .ceil()
+            .clamp(0.0, f64::from(i32::MAX)) as i32;
+        let bonus = rand::random_range(0..base / 2 + 2);
+        base.saturating_add(bonus) as f32
     }
 
     pub fn damage_for_next_hit(&mut self) -> f32 {
@@ -815,6 +873,54 @@ mod tests {
     use super::*;
 
     const OWNER: [u8; 16] = [7; 16];
+
+    #[test]
+    fn ballista_critical_damage_scales_with_impact_speed() {
+        let shot = Shot {
+            ammunition: Ammunition::BallistaBolt,
+            origin: [0.0; 3],
+            velocity: [3.5, 0.0, 0.0],
+            owner: OWNER,
+            team_owner: OWNER,
+            pellet_index: 0,
+            pellet_count: 1,
+        };
+        let bolt = Projectile::new(shot).unwrap();
+        for _ in 0..64 {
+            assert!((70.0..=106.0).contains(&bolt.impact_damage(3.5)));
+            assert!((10.0..=16.0).contains(&bolt.impact_damage(0.5)));
+        }
+        let stone = Projectile::new(Shot {
+            ammunition: Ammunition::Cobble,
+            ..shot
+        })
+        .unwrap();
+        assert_eq!(stone.impact_damage(3.5), 65.0);
+    }
+
+    #[test]
+    fn embedded_bolt_survives_restart_and_dislodges_or_expires() {
+        let mut bolt = Projectile::new(Shot {
+            ammunition: Ammunition::BallistaBolt,
+            origin: [0.0; 3],
+            velocity: [3.5, 0.0, 0.0],
+            owner: OWNER,
+            team_owner: OWNER,
+            pellet_index: 0,
+            pellet_count: 1,
+        })
+        .unwrap();
+        bolt.embed([2, 0, 0], [2.0, 0.5, 0.5], [3.5, 0.0, 0.0]);
+        assert_eq!(bolt.position, [1.95, 0.5, 0.5]);
+        let mut restored = Projectile::decode(&bolt.encode().unwrap()).unwrap();
+        assert!(restored.tick_embedded(true));
+        assert_eq!(restored.position, bolt.position);
+        assert!(restored.tick_embedded(false));
+        assert!(restored.embedded.is_none());
+        assert!((0.0..0.7).contains(&restored.velocity[0]));
+        bolt.embedded.as_mut().unwrap().ticks = 1199;
+        assert!(!bolt.tick_embedded(true));
+    }
 
     #[test]
     fn upstream_weapon_defaults_and_damage_profiles_are_preserved() {
