@@ -1,0 +1,62 @@
+# v3.2.1 Importer and Exporter drop their installed upgrades when mined
+# (`preRemoveSideEffects` in the abstract importer and exporter entities).
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1031 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1026 100 1025 refinedstorage:exporter
+await (Changed the block at 1026, 100, 1025|Could not set the block)
+cmd setblock 1024 100 1025 refinedstorage:importer
+await (Changed the block at 1024, 100, 1025|Could not set the block)
+cmd item replace entity tester hotbar.0 with refinedstorage:speed_upgrade 1
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1026 100 1025
+wait 0.5
+expect Transfer speed upgraded
+cmd item replace entity tester hotbar.0 with refinedstorage:stack_upgrade 1
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.5
+expect Transfer speed upgraded
+cmd item replace entity tester hotbar.0 with refinedstorage:speed_upgrade 1
+await Replaced a slot on tester
+bot use 1024 100 1025
+wait 0.5
+expect Transfer speed upgraded
+
+cmd item replace entity tester hotbar.0 with minecraft:iron_pickaxe 1
+await Replaced a slot on tester
+bot dig start 1026 100 1025 north
+wait 4
+bot dig finish
+wait 1
+cmd execute positioned 1026.5 100.5 1025.5 if entity @e[type=minecraft:item,distance=..1.5,nbt={Item:{id:"refinedstorage:speed_upgrade"}}]
+wait 0.5
+expect Test passed
+cmd execute positioned 1026.5 100.5 1025.5 if entity @e[type=minecraft:item,distance=..1.5,nbt={Item:{id:"refinedstorage:stack_upgrade"}}]
+wait 0.5
+expect Test passed
+cmd kill @e[type=minecraft:item]
+wait 0.5
+bot dig start 1024 100 1025 north
+wait 4
+bot dig finish
+wait 1
+cmd execute positioned 1024.5 100.5 1025.5 if entity @e[type=minecraft:item,distance=..1.5,nbt={Item:{id:"refinedstorage:speed_upgrade"}}]
+wait 0.5
+expect Test passed
+
+reject (?i)panicked|upgrade could not be dropped|\[bot\] error:
+bot quit
+stop

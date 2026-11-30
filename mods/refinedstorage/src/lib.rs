@@ -1916,7 +1916,13 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
     };
     if !matches!(
         role,
-        Role::Drive | Role::Storage | Role::Autocrafter | Role::CraftingGrid | Role::Destructor
+        Role::Drive
+            | Role::Storage
+            | Role::Autocrafter
+            | Role::CraftingGrid
+            | Role::Destructor
+            | Role::Importer
+            | Role::Exporter
     ) || !current_block(api, ctx.world, ctx.position, role)
     {
         return;
@@ -1980,17 +1986,32 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
         }
         return;
     }
-    if role == Role::Destructor {
+    if matches!(role, Role::Destructor | Role::Importer | Role::Exporter) {
         // `preRemoveSideEffects` drops the upgrades.
-        let mut upgrades = Vec::new();
-        if !destructor::update(ctx.world, ctx.position, |config| {
-            upgrades = std::mem::take(&mut config.upgrades);
-            !upgrades.is_empty()
-        }) {
+        let mut upgrades: Vec<&'static str> = Vec::new();
+        let taken = if role == Role::Destructor {
+            destructor::update(ctx.world, ctx.position, |config| {
+                upgrades = std::mem::take(&mut config.upgrades)
+                    .into_iter()
+                    .map(destructor::Upgrade::id)
+                    .collect();
+                !upgrades.is_empty()
+            })
+        } else {
+            transfer::update(ctx.world, ctx.position, role == Role::Exporter, |port| {
+                port.rate = transfer::Port::defaults(role == Role::Exporter).rate;
+                upgrades = std::mem::take(&mut port.upgrades)
+                    .into_iter()
+                    .map(transfer::Upgrade::id)
+                    .collect();
+                !upgrades.is_empty()
+            })
+        };
+        if !taken {
             return;
         }
-        for upgrade in upgrades {
-            let dropped = indicator(upgrade.id()).and_then(|bytes| {
+        for id in upgrades {
+            let dropped = indicator(id).and_then(|bytes| {
                 api.stacks.spawn(
                     ctx.world,
                     [
@@ -2003,7 +2024,7 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
                 )
             });
             if dropped.is_none() {
-                moddedmc_api::error("refinedstorage: Destructor upgrade could not be dropped");
+                moddedmc_api::error("refinedstorage: upgrade could not be dropped");
             }
         }
         return;

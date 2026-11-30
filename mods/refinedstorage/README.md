@@ -146,7 +146,8 @@ every partial destination acceptance. The host returns the real moved count;
 a rejected transfer leaves both slots alone. The source-facing inventory
 cannot be its own destination. Import filters default to a deny-list and
 exporters to an empty allow-list. Each port saves up to nine ghost filters,
-redstone requirement, and up to four consumed speed/stack upgrades.
+redstone requirement, and up to four consumed speed/stack upgrades, which
+drop when the port is mined.
 The network's automation tick index reconstructs from loaded block events
 after a clean restart.
 
@@ -260,12 +261,12 @@ tests cover recursive plans, cycle detection, external iterations sent to a
 sink and intercepted child outputs. Processing-pattern
 tests cover the v3.2.1 and v1.12.4 encodings, unsupported fields and editor
 persistence of alternatives.
-All twenty-three `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
+All twenty-four `tests/scenarios/refinedstorage-*.txt` scenarios pass on the
 `pack` profile server (2026-11-30): disk grid, crafting grid restart,
 datapack reload and multiplayer matrix, atomic external transfer, drive break, wireless grid,
 storage block, external priority, autocrafter restart, recursive
 autocrafting, processing autocrafting, processing alternatives, lock mode, request screen, autocrafting monitor, destructor, detector, disk upgrade,
-pattern conflict,
+pattern conflict, port upgrade drops,
 Polymorph selection, shaped pattern gaps and multiplayer stale grid. They
 use fixed waits, so run them on the `pack` build, not a debug server:
 
