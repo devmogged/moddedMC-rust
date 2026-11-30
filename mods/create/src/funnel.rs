@@ -502,6 +502,9 @@ pub fn insert(
     if let Some(accepted) = crate::basin::insert(world, pos, &item.item, simulate) {
         return accepted;
     }
+    if let Some(accepted) = crate::addon_item_input::insert(world, pos, face, item, simulate) {
+        return accepted;
+    }
     let Some(container) = CONTAINERS
         .get()
         .and_then(|containers| containers.at(world, pos, face))

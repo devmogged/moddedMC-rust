@@ -6,9 +6,10 @@ use std::{
 
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
     content::{self, Content, ContentEvent, EntitySnapshot, World},
     entities::{self, ENTITY_ALIVE, Entity},
+    services,
     stacks::{self, ItemStacks},
 };
 
@@ -22,6 +23,17 @@ const XP: &str = "create_enchantment_industry:experience";
 const CAPACITY: u32 = 1000;
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
+type Offer = unsafe extern "C" fn(abi::Str, abi::Str, u8, abi::Sink) -> u32;
+
+// Matches Create's create:direct_item_input v1 service. A callback only
+// proposes saved NBT; Create owns the actual compare-and-change and debit.
+#[repr(C)]
+struct DirectInput {
+    size: usize,
+    declare: unsafe extern "C" fn(abi::Str, Offer) -> bool,
+}
+
+static DIRECT_INPUT: OnceLock<&'static DirectInput> = OnceLock::new();
 type Drops = HashMap<usize, Vec<(Pos, Vec<u8>)>>;
 static DROPS: LazyLock<Mutex<Drops>> = LazyLock::new(Mutex::default);
 
@@ -29,10 +41,22 @@ pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_replaced()?;
     let _ = STACKS.set(stacks::require()?);
     let _ = CONTENT.set(content);
+    // SAFETY: the service name and version identify this immutable C table.
+    let _ = DIRECT_INPUT.set(unsafe { services::require("create:direct_item_input", 1)? });
     Ok(())
 }
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let input = DIRECT_INPUT
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?;
+    for facing in ["north", "south", "west", "east"] {
+        let selector = format!("create_enchantment_industry:grindstone_drain[facing={facing}]");
+        // SAFETY: selector is borrowed synchronously; callback is process-lifetime.
+        if !unsafe { (input.declare)(abi::Str::from(selector.as_str()), offer) } {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+    }
     entities::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .on_entity_inside(registry, landed)?;
@@ -97,6 +121,66 @@ fn save(world: World<'_>, pos: Pos, old: &EntitySnapshot, data: &Compound) -> bo
     fastnbt::to_bytes(data).is_ok_and(|nbt| world.compare_entity(pos, old, &nbt))
 }
 
+fn admit(data: &mut Compound, mut one: Compound) -> bool {
+    one.insert("count".into(), Value::Int(1));
+    let yield_mb = material(&one).or_else(|| {
+        if polishing(&one).is_some() {
+            None
+        } else {
+            crate::disenchant::single(&one).map(|result| result.admission)
+        }
+    });
+    if data.contains_key(INPUT)
+        || data.contains_key(OUTPUT)
+        || yield_mb.is_some_and(|yield_mb| {
+            !xp_amount(data).is_some_and(|amount| {
+                amount
+                    .checked_add(yield_mb)
+                    .is_some_and(|total| total <= CAPACITY)
+            })
+        })
+    {
+        return false;
+    }
+    data.remove(TIMER);
+    data.insert(INPUT.into(), Value::Compound(one));
+    true
+}
+
+unsafe extern "C" fn offer(saved: abi::Str, item: abi::Str, face: u8, sink: abi::Sink) -> u32 {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // The release exposes item storage on every side except the bottom.
+        if !(1..6).contains(&face) {
+            return 0;
+        }
+        // SAFETY: both byte strings are borrowed for this synchronous call.
+        let (saved, item) = unsafe { (saved.bytes(), item.bytes()) };
+        if !STACKS
+            .get()
+            .and_then(|stacks| stacks.info(item))
+            .is_some_and(|info| info.count > 0)
+        {
+            return 0;
+        }
+        let (Ok(mut data), Ok(item)) = (
+            fastnbt::from_bytes::<Compound>(saved),
+            fastnbt::from_bytes::<Compound>(item),
+        ) else {
+            return 0;
+        };
+        if !admit(&mut data, item) {
+            return 0;
+        }
+        let Ok(next) = fastnbt::to_bytes(&data) else {
+            return 0;
+        };
+        // SAFETY: the caller owns the sink and copies bytes synchronously.
+        unsafe { (sink.put)(sink.ctx, 0, abi::Str::new(&next)) };
+        1
+    }))
+    .unwrap_or(0)
+}
+
 /// Move the first occupied processing slot into the clicking hand. Restore the
 /// saved reservation if the hand update fails; do not award a second copy.
 pub fn retrieve(ctx: &mut moddedmc_api::interaction::UseBlock<'_>, pos: Pos) -> bool {
@@ -145,17 +229,6 @@ fn landed(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>) {
     let Ok(mut item) = fastnbt::from_bytes::<Compound>(&bytes) else {
         return;
     };
-    let mut one = item.clone();
-    one.insert("count".into(), Value::Int(1));
-    let yield_mb = if let Some(amount) = material(&one) {
-        Some(amount)
-    } else if polishing(&one).is_some() {
-        None
-    } else if let Some(result) = crate::disenchant::single(&one) {
-        Some(result.admission)
-    } else {
-        return;
-    };
     let Some(info) = stacks.info(&bytes) else {
         return;
     };
@@ -165,16 +238,7 @@ fn landed(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>) {
     let Some((snapshot, mut data)) = load(world, pos) else {
         return;
     };
-    if data.contains_key(INPUT)
-        || data.contains_key(OUTPUT)
-        || yield_mb.is_some_and(|yield_mb| {
-            !xp_amount(&data).is_some_and(|amount| {
-                amount
-                    .checked_add(yield_mb)
-                    .is_some_and(|total| total <= CAPACITY)
-            })
-        })
-    {
+    if !admit(&mut data, item.clone()) {
         return;
     }
     let remainder = if info.count == 1 {
@@ -186,9 +250,6 @@ fn landed(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>) {
         };
         bytes
     };
-    item.insert("count".into(), Value::Int(1));
-    data.remove(TIMER);
-    data.insert(INPUT.into(), Value::Compound(item));
     if save(world, pos, &snapshot, &data) && !stacks.set_entity_stack(entity, &remainder) {
         // The input is still in the world. Undo our reservation if it remains ours.
         if let Some((current, current_data)) = load(world, pos)
@@ -243,6 +304,14 @@ pub fn tick(world: World<'_>, pos: Pos, snapshot: &EntitySnapshot, speed: f32, d
             return;
         }
         let Some(result) = crate::disenchant::single(input) else {
+            // A non-matching stack takes ten processing units and leaves unchanged.
+            let unchanged = input.clone();
+            if advance(&mut data, step, 10.) < 5. {
+                data.remove(INPUT);
+                data.insert(OUTPUT.into(), Value::Compound(unchanged));
+                data.insert(TIMER.into(), Value::Float(20.));
+            }
+            save(world, pos, snapshot, &data);
             return;
         };
         if advance(&mut data, step, 50.) >= 5. {
@@ -439,5 +508,31 @@ mod tests {
             fastnbt::nbt!([{"TankContent":{"Fluid":{"id":"minecraft:water","amount":27i32}}}]),
         );
         assert_eq!(xp_amount(&data), None);
+    }
+
+    #[test]
+    fn direct_input_reserves_one_and_checks_capacity() {
+        let mut data = Compound::new();
+        let item: Compound = HashMap::from([
+            (
+                "id".into(),
+                Value::String("create:experience_nugget".into()),
+            ),
+            ("count".into(), Value::Int(4)),
+        ]);
+        set_xp(&mut data, 998);
+        assert!(!admit(&mut data, item.clone()));
+        set_xp(&mut data, 997);
+        assert!(admit(&mut data, item.clone()));
+        assert_eq!(compound(&data[INPUT]).unwrap()["count"], Value::Int(1));
+        assert!(!admit(&mut data, item));
+        data.remove(INPUT);
+        assert!(admit(
+            &mut data,
+            HashMap::from([
+                ("id".into(), Value::String("minecraft:stone".into())),
+                ("count".into(), Value::Int(2)),
+            ])
+        ));
     }
 }

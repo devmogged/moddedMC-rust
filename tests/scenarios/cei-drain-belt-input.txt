@@ -1,0 +1,44 @@
+# Create belt feeds a stopped CEI drain. One slot stays occupied across restart.
+mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+start
+botstart tester
+wait 4
+cmd gamemode creative tester
+cmd tp tester 1028.5 104 1025.5 90 20
+wait 4
+cmd fill 1020 100 1018 1032 110 1031 minecraft:air
+cmd fill 1020 99 1018 1032 99 1031 minecraft:stone
+cmd setblock 1027 104 1026 create_enchantment_industry:grindstone_drain[facing=east]
+cmd setblock 1026 104 1022 create:creative_motor[facing=east]
+cmd setblock 1027 104 1022 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1027 104 1025 create:shaft[axis=x,waterlogged=false]
+cmd item replace entity tester hotbar.1 with create:belt_connector
+bot hotbar 1
+wait 0.5
+bot use 1027 104 1022
+wait 0.5
+bot use 1027 104 1025
+wait 1
+cmd kinetics 1026 104 1022 128
+cmd summon minecraft:item 1027.5 105.1 1022.5 {Item:{id:"create:experience_nugget",count:3},PickupDelay:32767s}
+await-cmd 12 block data: "create:experience_nugget" && data get block 1027 104 1026 CEIGrindingInput.id
+await-cmd 5 block data: 1$ && data get block 1027 104 1026 CEIGrindingInput.count
+bot quit
+stop
+start
+botstart tester
+wait 4
+cmd tp tester 1028.5 104 1025.5
+wait 3
+await-cmd 5 block data: "create:experience_nugget" && data get block 1027 104 1026 CEIGrindingInput.id
+cmd setblock 1027 105 1026 create_enchantment_industry:mechanical_grindstone[axis=x]
+cmd setblock 1028 104 1026 create:creative_motor[facing=west]
+cmd setblock 1028 105 1026 create:creative_motor[facing=west]
+wait 1
+cmd kinetics 1028 104 1026 64
+cmd kinetics 1028 105 1026 -64
+await-cmd 15 block data: 9$ && data get block 1027 104 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 Found no elements matching CEIGrindingInput && data get block 1027 104 1026 CEIGrindingInput
+reject (?i)panicked|trapped|failed to register|dependencies missing
+bot quit
+stop

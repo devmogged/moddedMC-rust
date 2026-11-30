@@ -31,6 +31,7 @@ use serde::{Deserialize, Serialize};
 
 mod addon_bearings;
 mod addon_heat;
+mod addon_item_input;
 mod addon_kinetics;
 mod addon_pumps;
 mod analog_lever;
@@ -317,6 +318,7 @@ impl Mod for Create {
         addon_heat::publish(registry)?;
         sandpaper::publish(registry)?;
         addon_polishing::publish(registry)?;
+        addon_item_input::publish(registry)?;
         addon_pumps::publish(registry)?;
         fluids::addon_tanks::publish(registry)?;
         ITEMS
