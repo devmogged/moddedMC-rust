@@ -708,19 +708,22 @@ fn use_item(event: &mut UseItem<'_>) -> UseResult {
     queue(event.world, entity.id(), id, tier, 0);
     UseResult::Success
 }
+fn first_openable_bag(at: impl FnMut(u32) -> Option<(u64, u8)>) -> Option<(u64, u8)> {
+    // PlayerInventoryProvider prepends handlers: armor, offhand, then main.
+    [38, 40].into_iter().chain(0..36).find_map(at)
+}
 fn key_action(world: World<'_>, player: Entity<'_>, _: &str, phase: u8) {
     if phase != player_actions::ACTION_PRESSED {
         return;
     }
-    // Chest first, then carried backpack. Uninitialized bags must first be opened in hand.
-    for slot in std::iter::once(38).chain(0..36).chain(std::iter::once(40)) {
-        if let Some((bag, tier)) = player
+    // Uninitialized bags must first be opened in hand (the host cannot initialize a specific slot).
+    if let Some((bag, tier)) = first_openable_bag(|slot| {
+        player
             .player_inventory_stack(slot)
             .and_then(|s| stack_bag(&s))
-        {
-            queue(world, player.id(), bag, tier, 0);
-            return;
-        }
+    }) {
+        queue(world, player.id(), bag, tier, 0);
+        return;
     }
     if let Some(player) = player.as_player() {
         player.action_bar("Open a new backpack in your hand first.");
@@ -852,6 +855,26 @@ moddedmc_api::export_mod!(Backpacks);
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn key_open_prioritizes_chest_then_offhand_then_main_inventory() {
+        let mut carried = HashMap::from([(0, (1, 0)), (40, (2, 1)), (38, (3, 2))]);
+        assert_eq!(
+            first_openable_bag(|slot| carried.get(&slot).copied()),
+            Some((3, 2))
+        );
+        carried.remove(&38);
+        assert_eq!(
+            first_openable_bag(|slot| carried.get(&slot).copied()),
+            Some((2, 1))
+        );
+        carried.remove(&40);
+        assert_eq!(
+            first_openable_bag(|slot| carried.get(&slot).copied()),
+            Some((1, 0))
+        );
+        carried.remove(&0);
+        assert_eq!(first_openable_bag(|slot| carried.get(&slot).copied()), None);
+    }
     #[test]
     fn capacities_and_pages_match_release() {
         for (index, (_, _, slots, upgrades)) in TIERS.iter().enumerate() {

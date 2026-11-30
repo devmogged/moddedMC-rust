@@ -6,7 +6,8 @@ all rights reserved; this crate contains independently written Rust and
 uses vanilla item models.
 
 Right-click a backpack in hand to initialize and open it. The companion
-B action opens an initialized equipped or carried backpack. The chest
+B action opens an initialized backpack, checking the chest, offhand and then
+main inventory. New backpacks must first be opened in hand. The chest
 equipment slot accepts backpacks. Stock inventory screens expose 45
 storage slots per page, with previous/next arrows and a smithing table
 button for the upgrade slots. The tier capacities are 27/45/54/81/108/120
