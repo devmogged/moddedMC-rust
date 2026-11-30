@@ -96,6 +96,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   Address a package to the receiving port and check delivery into the chest
   below it. Verify wheel model, orientation and selection feedback; moving
   package models, rendered chain links and riding are not yet implemented.
+  Click both connected conveyors with a wrench to disconnect them; check the
+  survival chain refund, intact travelling package drops, and that a repeated
+  attempt cannot refund the same link. The release uses mid-span targeting;
+  the endpoint selection is an interim interaction.
 - Attach Stock Links to Packagers from each mounting face, tune a second link
   and a Stock Ticker by right-clicking an existing link, and place the tuned
   blocks. Check facing, waterlogging, network retention and clearing a tuned
