@@ -65,7 +65,13 @@ wait 1
 cmd clear alice easy_villagers:villager 0
 await 3 Found 1 matching item
 botselect bob
-cmd item replace entity bob hotbar.0 from entity alice hotbar.0
+# Pumpkin supports item replacement with a stack, but not copying another
+# entity's slot. Inject a version-1 named-root NBT capsule with the same
+# villager id, UUID [81,82,83,84], NoAI, Age, Xp and VillagerData as above.
+cmd item replace entity bob hotbar.0 with easy_villagers:villager[minecraft:custom_data={easy_villagers:{version:1,mob:[B;10b,0b,0b,8b,0b,2b,105b,100b,0b,18b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,118b,105b,108b,108b,97b,103b,101b,114b,11b,0b,4b,85b,85b,73b,68b,0b,0b,0b,4b,0b,0b,0b,81b,0b,0b,0b,82b,0b,0b,0b,83b,0b,0b,0b,84b,1b,0b,4b,78b,111b,65b,73b,1b,3b,0b,3b,65b,103b,101b,0b,0b,0b,0b,3b,0b,2b,88b,112b,0b,0b,0b,-112b,10b,0b,12b,86b,105b,108b,108b,97b,103b,101b,114b,68b,97b,116b,97b,8b,0b,4b,116b,121b,112b,101b,0b,16b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,112b,108b,97b,105b,110b,115b,8b,0b,10b,112b,114b,111b,102b,101b,115b,115b,105b,111b,110b,0b,19b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,108b,105b,98b,114b,97b,114b,105b,97b,110b,3b,0b,5b,108b,101b,118b,101b,108b,0b,0b,0b,4b,0b,0b]}},minecraft:max_stack_size=1]
+await 10 Replaced a slot on bob
+cmd clear bob easy_villagers:villager 0
+await 10 Found 1 matching item
 bot hotbar 0
 botselect alice
 bot use 1030 100 1025 up
@@ -78,35 +84,49 @@ bot use 1032 100 1025 up
 wait 1
 cmd clear bob easy_villagers:villager 0
 await 3 Found 1 matching item
+cmd execute positioned 1032.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.8,limit=1] UUID
+await 10 No entity was found
 
 # The same UUID cannot be installed twice into one utility station, even when
 # two different players own duplicate copies of the capsule.
 cmd setblock 1025 101 1028 easy_villagers:breeder
 wait 1
+botselect alice
+# Recapture the original entity, retaining the same UUID as Bob's fixture.
+bot input sneak
+bot use-entity villager 1030.5 101 1025.5 main
+bot input none
+wait 1
+cmd clear alice easy_villagers:villager 0
+await 10 Found 1 matching item
 cmd tp alice 1024.5 101 1027.5
 cmd tp bob 1027.5 101 1027.5
-botselect alice
-cmd item replace entity alice hotbar.0 from entity bob hotbar.0
-bot use 1025 101 1028
 wait 1
-bot expect slot 36 minecraft:air 0
+# Install Bob's fixture first to demonstrate it is valid, rather than
+# accidentally passing the duplicate checks with an unreadable capsule.
 botselect bob
 bot use 1025 101 1028
 wait 1
+bot expect slot 36 minecraft:air 0
 cmd clear bob easy_villagers:villager 0
+await 10 No items were found on player bob
+botselect alice
+bot use 1025 101 1028
+wait 1
+cmd clear alice easy_villagers:villager 0
 await 3 Found 1 matching item
-cmd data get block 1025 101 1028 EasyVillagersUtility.Villagers
-await 3 following block data:
+await-cmd 10 following block data: \[B; 10b && data get block 1025 101 1028 EasyVillagersUtility.Villagers[0]
+await-cmd 10 following block data: \[B;\s*\]$ && data get block 1025 101 1028 EasyVillagersUtility.Villagers[1]
 cmd save-all flush
 await 4 Saved the game
 bot quit
-botselect alice
+botselect bob
 bot quit
 stop
 start
 cmd forceload add 1020 1020 1034 1034
 wait 2
-cmd data get block 1025 101 1028 EasyVillagersUtility.Villagers
-await 3 following block data:
+await-cmd 10 following block data: \[B; 10b && data get block 1025 101 1028 EasyVillagersUtility.Villagers[0]
+await-cmd 10 following block data: \[B;\s*\]$ && data get block 1025 101 1028 EasyVillagersUtility.Villagers[1]
 reject (?i)panic|panicked|failed to refund
 stop
