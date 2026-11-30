@@ -160,6 +160,7 @@ impl Mod for CreateAddition {
         let content = content::require()?;
         content.require_block_material()?;
         crate::machines::require(content)?;
+        crate::amulet::require()?;
         let _ = CONTENT.set(content);
         let _ = ITEM_API.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
@@ -246,6 +247,27 @@ impl Mod for CreateAddition {
                 model: "createaddition:item/biomass_pellet",
             },
             &pellet_defaults()?,
+        )?;
+        let amulet_defaults = fastnbt::to_bytes(&HashMap::from([
+            ("id", Value::String("minecraft:paper".into())),
+            (
+                "components",
+                Value::Compound(HashMap::from([(
+                    "minecraft:max_stack_size".into(),
+                    Value::Int(1),
+                )])),
+            ),
+        ]))
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+        defaults.add_item(
+            registry,
+            &Item {
+                id: crate::amulet::ID,
+                display_name: "Electrum Amulet",
+                carrier: "minecraft:paper",
+                model: "createaddition:item/electrum_amulet",
+            },
+            &amulet_defaults,
         )?;
 
         CONTENT
