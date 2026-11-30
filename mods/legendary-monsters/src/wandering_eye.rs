@@ -546,25 +546,16 @@ fn escape_fall(world: World<'_>, mob: Entity<'_>) {
 }
 
 fn track_fall(world: World<'_>, mob: Entity<'_>) {
-    let Some(view) = mob.view() else { return };
-    let mut current = state(mob);
-    // The vanilla fall distance is not exposed; cumulative downward motion
-    // is the closest available measurement, persisted through chunk reloads.
-    let next = if view.on_ground || view.motion[1] >= 0.0 {
-        0.0
-    } else {
-        (current.falling + (-view.motion[1]) as f32).min(256.0)
-    };
-    if (next - current.falling).abs() < f32::EPSILON {
+    let Some(distance) = EFFECTS.get().and_then(|effects| effects.fall_distance(mob)) else {
         return;
-    }
-    current.falling = next;
-    if current.falling > FALL_TELEPORT_DISTANCE {
+    };
+    let mut current = state(mob);
+    if current.falling != 0.0 {
         current.falling = 0.0;
         save(mob, current);
+    }
+    if distance > FALL_TELEPORT_DISTANCE {
         escape_fall(world, mob);
-    } else {
-        save(mob, current);
     }
 }
 

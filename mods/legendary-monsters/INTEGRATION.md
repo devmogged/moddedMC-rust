@@ -80,8 +80,7 @@ assets can supply the recorded audio. `wilds.rs` now emits the source
 30-health/armor/knockback/AI stats; original player/golem targeting and
 Annihilation Team exclusion; 55-tick persistent attack state, dash frame19,
 12-damage 180-degree sweep frame22, fall/suffocation immunity, and >10-block
-fall escape teleport. The latter uses cumulative downward motion because
-vanilla fallDistance is not in EntityView. No biome modifiers add this
+fall escape teleport. Wandering Eye and both Flameborn species now read native fall distance through the Effects SDK, retrying escape while above the source threshold. Legacy serialized fall accumulators remain readable but are no longer authoritative. No biome modifiers add this
 structure-only enemy to natural spawns. Original eye loot, tag and spawn egg
 are packaged.
 `annihilation_bottle.rs`: source Rare stack-64 bottle item on a stock

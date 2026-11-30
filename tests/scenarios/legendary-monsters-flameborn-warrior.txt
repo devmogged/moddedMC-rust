@@ -10,8 +10,11 @@ botstart alice
 wait 2
 cmd gamemode creative alice
 cmd gamerule minecraft:spawn_mobs false
+cmd tp alice 1033.5 101 1025.5
+wait 3
 cmd fill 1020 100 1020 1035 107 1035 minecraft:air
 cmd fill 1020 99 1020 1035 99 1035 minecraft:stone
+await 5 Successfully filled 256 block
 cmd fillbiome 1020 98 1020 1035 107 1035 minecraft:snowy_plains
 cmd weather clear
 cmd tp alice 1033.5 100 1025.5
@@ -32,11 +35,10 @@ wait 2
 cmd gamemode survival bob
 cmd difficulty normal
 cmd tp bob 1025.5 100 1027.0
-wait 3.2
+wait 1
 # Some worlds randomly start the 49-frame animation, others use the double
 # variant; after several checks the target should have taken at least one.
-cmd execute unless entity @a[name=bob,nbt={Health:20.0f}] run say flameborn-native-combat-hit
-await 3 flameborn-native-combat-hit
+await 15 death\.attack\.mob.*bob
 cmd legendary flameborn find 1025 100 1025
 await 3 Flameborn Warrior found 1: id=[0-9]+ health=50.0/50.0
 cmd tp bob 1040.5 100 1040.5
@@ -60,6 +62,6 @@ cmd legendary flameborn find 1025 100 1025
 await 3 Flameborn Warrior found 0:
 cmd execute positioned 1025 100 1025 run data get entity @e[type=minecraft:item,distance=..12,nbt={Item:{id:"legendary_monsters:enderitium_gem"}},limit=1] Item
 await 3 legendary_monsters:enderitium_gem
-reject (?i)panic|panicked|\[bot\] error:|Unknown item
+reject (?i)panic|panicked|\[bot\] error:|Unknown item|That position is not loaded
 bot quit
 stop

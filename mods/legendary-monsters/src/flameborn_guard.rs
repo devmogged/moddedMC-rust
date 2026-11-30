@@ -781,15 +781,11 @@ fn tick_lifecycle(world: World<'_>, mob: Entity<'_>) {
     let before = current;
     current.block_cooldown = current.block_cooldown.saturating_sub(1);
     current.attack_delay = current.attack_delay.saturating_sub(1);
-    current.falling = if view.on_ground || view.motion[1] >= 0.0 {
-        0.0
-    } else {
-        (current.falling + (-view.motion[1]) as f32).min(256.0)
-    };
-    let escape = current.falling > FALL_TELEPORT_AT;
-    if escape {
-        current.falling = 0.0;
-    }
+    current.falling = 0.0;
+    let escape = EFFECTS
+        .get()
+        .and_then(|effects| effects.fall_distance(mob))
+        .is_some_and(|distance| distance > FALL_TELEPORT_AT);
     if current != before {
         save(mob, current);
     }

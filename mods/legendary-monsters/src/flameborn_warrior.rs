@@ -495,23 +495,16 @@ fn fall_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase != goal_phase::TICK {
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
     }
-    let Some(view) = mob.view() else { return false };
-    let mut now = state(mob);
-    let next = if view.on_ground || view.motion[1] >= 0.0 {
-        0.0
-    } else {
-        (now.falling + (-view.motion[1]) as f32).min(256.0)
-    };
-    if (now.falling - next).abs() < f32::EPSILON {
+    let Some(distance) = EFFECTS.get().and_then(|effects| effects.fall_distance(mob)) else {
         return false;
-    }
-    now.falling = next;
-    if now.falling > FALL_TELEPORT_AT {
+    };
+    let mut now = state(mob);
+    if now.falling != 0.0 {
         now.falling = 0.0;
         save(mob, now);
+    }
+    if distance > FALL_TELEPORT_AT {
         escape_fall(world, mob);
-    } else {
-        save(mob, now);
     }
     false
 }
