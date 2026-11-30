@@ -9,11 +9,13 @@ use moddedmc_api::{
         self, Block, BlockUpdate, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox,
         State, World,
     },
+    effects::{self, Effects, SOUND_BLOCKS},
     entities::{self, ENTITY_LIVING, ENTITY_PLAYER, Entities, EntitiesExtension},
     equipment::{self, Equipment},
 };
 use std::{
-    collections::HashMap,
+    collections::{HashMap, hash_map::RandomState},
+    hash::BuildHasher,
     sync::{Mutex, OnceLock, PoisonError},
 };
 
@@ -33,6 +35,7 @@ const DISCHARGE: i32 = 1_000;
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static ENTITIES: OnceLock<Entities> = OnceLock::new();
 static EQUIPMENT: OnceLock<Equipment> = OnceLock::new();
+static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static STATES: OnceLock<HashMap<u32, Spec>> = OnceLock::new();
 static WORLDS: Mutex<Option<HashMap<usize, HashMap<Pos, Live>>>> = Mutex::new(None);
 type Tag = HashMap<String, Value>;
@@ -101,6 +104,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = CONTENT.set(api);
     let _ = ENTITIES.set(entities);
     let _ = EQUIPMENT.set(equipment);
+    let _ = EFFECTS.set(effects::require()?);
     Ok(())
 }
 pub fn register(
@@ -231,7 +235,44 @@ impl DischargeClock {
 struct Live {
     incarnation: u64,
     clock: DischargeClock,
+    zap: ZapClock,
 }
+struct ZapClock(u16);
+
+impl Default for ZapClock {
+    fn default() -> Self {
+        Self(200)
+    }
+}
+
+impl ZapClock {
+    // The release counts only powered ticks and draws a fresh 100..300 delay.
+    fn step(&mut self, powered: bool, next_delay: impl FnOnce() -> u16) -> bool {
+        if !powered {
+            return false;
+        }
+        let play = self.0 == 0;
+        if play {
+            self.0 = next_delay();
+        }
+        self.0 -= 1;
+        play
+    }
+}
+
+fn play_zap(world: World<'_>, p: Pos, sound: &str, volume: f32) {
+    if let Some(effects) = EFFECTS.get() {
+        effects.play_sound(
+            world,
+            [p.x, p.y, p.z].map(|v| f64::from(v) + 0.5),
+            sound,
+            SOUND_BLOCKS,
+            volume,
+            1.0,
+        );
+    }
+}
+
 fn discharge(world: World<'_>, p: Pos, face: u8) {
     let (Some(api), Some(equipment)) = (ENTITIES.get(), EQUIPMENT.get()) else {
         return;
@@ -240,6 +281,7 @@ fn discharge(world: World<'_>, p: Pos, face: u8) {
     let origin = [f64::from(p.x + x), f64::from(p.y + y), f64::from(p.z + z)];
     let min = origin.map(|n| n - 3.0);
     let max = origin.map(|n| n + 4.0);
+    let mut zapped = false;
     for id in api.entities_in(world, min, max, -1) {
         api.with_entity(world, id, |e| {
             let Some(v) = e.view() else { return };
@@ -256,7 +298,11 @@ fn discharge(world: World<'_>, p: Pos, face: u8) {
             }
             // The released custom shocking effect still needs its host hook.
             e.hurt("createaddition:tesla_coil", if player { 2.0 } else { 3.0 });
+            zapped = true;
         });
+    }
+    if zapped {
+        play_zap(world, p, "createaddition:loud_zap", 0.6);
     }
 }
 
@@ -299,6 +345,7 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
                         Live {
                             incarnation: s.incarnation,
                             clock: DischargeClock::default(),
+                            zap: ZapClock::default(),
                         },
                     );
                 }
@@ -319,9 +366,15 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
                 .and_then(|w| w.get_mut(&world.id()))
                 .and_then(|l| l.get_mut(&p))
                 .filter(|l| l.incarnation == s.incarnation)
-                .map(|l| l.clock.step(signal, store.energy))
+                .map(|l| {
+                    let (fire, powered) = l.clock.step(signal, store.energy);
+                    let zap = l.zap.step(powered, || {
+                        100 + (RandomState::new().hash_one(p) % 200) as u16
+                    });
+                    (fire, powered, zap)
+                })
         };
-        let Some((fire, powered)) = result else {
+        let Some((fire, powered, zap)) = result else {
             continue;
         };
         if fire {
@@ -329,6 +382,9 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
             if save(world, p, &s, tag, store) {
                 discharge(world, p, spec.face);
             }
+        }
+        if zap {
+            play_zap(world, p, "createaddition:little_zap", 0.1);
         }
         if spec.powered != powered {
             spec.powered = powered;
@@ -346,6 +402,19 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn little_zap_clock_pauses_while_unpowered() {
+        let mut clock = ZapClock::default();
+        for _ in 0..200 {
+            assert!(!clock.step(true, || unreachable!()));
+            assert!(!clock.step(false, || unreachable!()));
+        }
+        assert!(clock.step(true, || 100));
+        for _ in 0..99 {
+            assert!(!clock.step(true, || unreachable!()));
+        }
+        assert!(clock.step(true, || 299));
+    }
     #[test]
     fn immunity_requires_all_four_chainmail_pieces() {
         let mut armor = [
