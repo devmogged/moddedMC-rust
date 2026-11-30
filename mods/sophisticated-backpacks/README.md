@@ -6,7 +6,8 @@ all rights reserved; this crate contains independently written Rust and
 uses vanilla item models.
 
 Right-click a backpack in hand to initialize and open it. The companion
-B action opens an initialized equipped or carried backpack. The chest
+B action opens an initialized backpack, checking the chest, offhand and then
+main inventory. New backpacks must first be opened in hand. The chest
 equipment slot accepts backpacks. Stock inventory screens expose 45
 storage slots per page, with previous/next arrows and a smithing table
 button for the upgrade slots. The tier capacities are 27/45/54/81/108/120
@@ -16,11 +17,19 @@ Inventory edits commit through the managed menu transaction. Contents
 are stored by backpack identity in world saved data. With Inception installed,
 one level of backpacks can be stored; children cannot themselves have Inception,
 and the upgrade cannot be removed until the children have been taken out.
-Upgrade slots accept registered upgrades and enforce the release's default
-stack, cooking and jukebox group limits and unique Inception/Everlasting slots.
+Storage rejects vanilla shulker boxes by default. Upgrade slots accept registered
+upgrades and enforce the release's default stack, cooking and jukebox group limits
+and unique Inception, Everlasting, tool-swapper and mob-catcher families. Previously
+stored shulker boxes and excess upgrades can be removed without being trapped.
 Tier crafting retains the input components and identity; capacity expands
 when the upgraded carrier is next opened. Netherite uses the native smithing
 transform. Recipes use vanilla equivalents of loader tags.
+The five shaped tier recipes use the mod ID namespace
+`sophisticated-backpacks:` required by the crafting finisher interface; item
+IDs retain the original `sophisticatedbackpacks:` namespace.
+External datapacks or commands that refer to the old five recipe IDs must
+use the new recipe namespace; existing backpack stacks and stored contents
+are unaffected.
 
 Limitations: Inception permits storage but does not expose nested inventories
 or run their upgrades. Other upgrade effects (pickup/filter/magnet, feeding,
