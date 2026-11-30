@@ -14,6 +14,7 @@ mod network;
 mod processing;
 mod request;
 mod settings;
+mod special;
 mod stack;
 
 mod task;
@@ -88,6 +89,10 @@ const PROCESSING_CLEAR_OUTPUTS: u64 = 1341;
 const PROCESSING_TOGGLE_MODE: u64 = 1342;
 const PROCESSING_ALTERNATIVES: u64 = 1343;
 const PROCESSING_ALTERNATIVE: u64 = 1350;
+const STONECUTTER_INPUT: u64 = 1400;
+const SMITHING_INPUT: u64 = 1401;
+const PATTERN_EDITOR_CLEAR: u64 = 1404;
+const STONECUTTER_OUTPUT: u64 = 1410;
 const REMOVE_FILTER: u64 = 700;
 const EJECT_DISK: u64 = 800;
 const REQUEST: u64 = 1000;
@@ -1179,16 +1184,17 @@ fn show_view(
             } else {
                 None
             };
-            let processing_mode = processing_editor
-                .as_ref()
-                .is_some_and(|editor| editor.enabled);
-            let per_page = if processing_mode {
-                27
-            } else if matches!(role, Role::CraftingGrid | Role::PatternGrid) {
-                36
+            let pattern_type = if role == Role::PatternGrid {
+                let Some(pattern_type) = pattern_type(world, site) else {
+                    return false;
+                };
+                pattern_type
             } else {
-                PER_PAGE
+                special::PatternType::Crafting
             };
+            let processing_mode = pattern_type == special::PatternType::Processing;
+            let editor_mode = pattern_type != special::PatternType::Crafting;
+            let per_page = per_page(role, pattern_type);
             // The selected input's tags take the catalogue's place.
             let alternatives_open = processing_editor
                 .as_ref()
@@ -1205,7 +1211,7 @@ fn show_view(
                 .take(if alternatives_open { 0 } else { per_page })
                 .enumerate()
             {
-                let slot = if processing_mode { 18 + index } else { index };
+                let slot = if editor_mode { 18 + index } else { index };
                 slots[slot] = if record.total == 0 {
                     let mut craftable = record.sample.clone();
                     craftable.count = 1;
@@ -1294,19 +1300,66 @@ fn show_view(
                         tag: PROCESSING_CLEAR_OUTPUTS,
                     },
                     Control {
-                        slot: 48,
-                        tag: PROCESSING_TOGGLE_MODE,
-                    },
-                    Control {
                         slot: 49,
                         tag: PROCESSING_ALTERNATIVES,
                     },
                 ]);
+                pattern_type_button(pattern_type, &mut slots, &mut controls);
                 format!(
                     "Processing Pattern - {} input / {} output",
                     editor.pattern.inputs.iter().flatten().count(),
                     editor.pattern.outputs.iter().flatten().count(),
                 )
+            } else if editor_mode {
+                let Some(editor) = special::load(world, site) else {
+                    return false;
+                };
+                if pattern_type == special::PatternType::Stonecutter {
+                    slots[0] = editor
+                        .stonecutter_input
+                        .as_ref()
+                        .map(|item| item.raw.clone());
+                    controls.push(Control {
+                        slot: 0,
+                        tag: STONECUTTER_INPUT,
+                    });
+                    let results = editor
+                        .stonecutter_input
+                        .as_ref()
+                        .and_then(|input| stonecutter_results(api, world, input))
+                        .unwrap_or_default();
+                    for (n, result) in results
+                        .iter()
+                        .take(usize::from(special::STONECUTTER_RESULTS))
+                        .enumerate()
+                    {
+                        let selected = editor.stonecutter_output.as_ref().is_some_and(|output| {
+                            output.same_item(result) && output.count == result.count
+                        });
+                        slots[1 + n] = decorated(result, None, &[], selected);
+                        controls.push(Control {
+                            slot: (1 + n) as u8,
+                            tag: STONECUTTER_OUTPUT + n as u64,
+                        });
+                    }
+                } else {
+                    for (index, item) in editor.smithing.iter().enumerate() {
+                        slots[index] = item.as_ref().map(|item| item.raw.clone());
+                        controls.push(Control {
+                            slot: index as u8,
+                            tag: SMITHING_INPUT + index as u64,
+                        });
+                    }
+                    slots[4] =
+                        smithing_result(api, world, &editor.smithing).map(|result| result.raw);
+                }
+                slots[46] = indicator("minecraft:barrier");
+                controls.push(Control {
+                    slot: 46,
+                    tag: PATTERN_EDITOR_CLEAR,
+                });
+                pattern_type_button(pattern_type, &mut slots, &mut controls);
+                format!("{} Pattern", pattern_type.name())
             } else if role == Role::CraftingGrid {
                 let Some((saved, pattern)) = matrix::load(world, site) else {
                     return false;
@@ -1357,11 +1410,7 @@ fn show_view(
                     }
                 }
                 if role == Role::PatternGrid {
-                    slots[48] = indicator("minecraft:hopper");
-                    controls.push(Control {
-                        slot: 48,
-                        tag: PROCESSING_TOGGLE_MODE,
-                    });
+                    pattern_type_button(pattern_type, &mut slots, &mut controls);
                 }
                 format!(
                     "{} - {} items / {} pages",
@@ -1468,6 +1517,7 @@ fn show_view(
         .filter(|control| {
             (PATTERN_SELECT..PATTERN_SELECT + 9).contains(&control.tag)
                 || (PROCESSING_INPUT_SELECT..PROCESSING_OUTPUT_SELECT + 9).contains(&control.tag)
+                || (STONECUTTER_INPUT..PATTERN_EDITOR_CLEAR).contains(&control.tag)
         })
         .fold(0u64, |mask, control| mask | 1 << control.slot);
     if ghost_slots != 0 && !api.cursor.accept(player, api.kind, id, ghost_slots) {
@@ -1584,6 +1634,37 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                         }
                         return BlockUseResult::Success;
                     }
+                    let pattern_type = pattern_type(ctx.world, ctx.position);
+                    if matches!(
+                        pattern_type,
+                        Some(
+                            special::PatternType::Stonecutter | special::PatternType::SmithingTable
+                        )
+                    ) {
+                        let Some(editor) = special::load(ctx.world, ctx.position) else {
+                            return BlockUseResult::Fail;
+                        };
+                        let pattern = special_pattern(api, ctx.world, &editor);
+                        let Some(data) = pattern
+                            .as_ref()
+                            .and_then(autocrafting::Installed::item_data)
+                        else {
+                            ctx.action_bar(
+                                if pattern_type == Some(special::PatternType::Stonecutter) {
+                                    "Select a stonecutter result to encode"
+                                } else {
+                                    "No matching smithing recipe to encode"
+                                },
+                            );
+                            return BlockUseResult::Success;
+                        };
+                        if ctx.stack.set_data(&data) {
+                            ctx.action_bar("Refined Storage Pattern encoded");
+                        } else {
+                            ctx.action_bar("Pattern data could not be saved");
+                        }
+                        return BlockUseResult::Success;
+                    }
                     let Some(grid) = craft::load(ctx.world, ctx.position) else {
                         return BlockUseResult::Fail;
                     };
@@ -1665,9 +1746,17 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     ctx.action_bar("Invalid saved Pattern recipe");
                     return BlockUseResult::Success;
                 };
-                if let autocrafting::Installed::Crafting(recipe) = &pattern
-                    && !unique_recipe(api.crafting, ctx.world, recipe)
-                {
+                let resolves = match &pattern {
+                    autocrafting::Installed::Crafting(recipe) => {
+                        unique_recipe(api.crafting, ctx.world, recipe)
+                    }
+                    autocrafting::Installed::Processing(_) => true,
+                    autocrafting::Installed::Stonecutter(_)
+                    | autocrafting::Installed::SmithingTable(_) => {
+                        pattern_layout(api, ctx.world, &pattern).is_some()
+                    }
+                };
+                if !resolves {
                     ctx.action_bar("Pattern recipe is missing or has a conflicting definition");
                     return BlockUseResult::Success;
                 }
@@ -2415,12 +2504,41 @@ fn action(ctx: Action<'_>) {
             }
             if session.role == Role::PatternGrid {
                 let changed = match ctx.tag {
-                    PROCESSING_TOGGLE_MODE => {
-                        processing::update_editor(ctx.world, session.site, |editor| {
-                            editor.enabled = !editor.enabled;
-                            Some(())
+                    PROCESSING_TOGGLE_MODE => cycle_pattern_type(ctx.world, session.site),
+                    PATTERN_EDITOR_CLEAR => special::update(ctx.world, session.site, |editor| {
+                        editor.clear();
+                        true
+                    }),
+                    STONECUTTER_INPUT => cursor_ghost(&api, &ctx).is_some_and(|held| {
+                        special::update(ctx.world, session.site, |editor| {
+                            editor.set_stonecutter_input(held.as_ref())
                         })
-                        .is_some()
+                    }),
+                    tag if (SMITHING_INPUT..PATTERN_EDITOR_CLEAR).contains(&tag) => {
+                        cursor_ghost(&api, &ctx).is_some_and(|held| {
+                            special::update(ctx.world, session.site, |editor| {
+                                editor.set_smithing((tag - SMITHING_INPUT) as usize, held.as_ref())
+                            })
+                        })
+                    }
+                    tag if (STONECUTTER_OUTPUT
+                        ..STONECUTTER_OUTPUT + u64::from(special::STONECUTTER_RESULTS))
+                        .contains(&tag) =>
+                    {
+                        special::update(ctx.world, session.site, |editor| {
+                            let Some(result) = editor
+                                .stonecutter_input
+                                .as_ref()
+                                .and_then(|input| stonecutter_results(api, ctx.world, input))
+                                .and_then(|results| {
+                                    results.into_iter().nth((tag - STONECUTTER_OUTPUT) as usize)
+                                })
+                            else {
+                                return false;
+                            };
+                            editor.stonecutter_output = Some(result);
+                            true
+                        })
                     }
                     PROCESSING_ALTERNATIVES => {
                         processing::update_editor(ctx.world, session.site, |editor| {
@@ -2584,16 +2702,15 @@ fn action(ctx: Action<'_>) {
             else {
                 return;
             };
-            let processing_mode = session.role == Role::PatternGrid
-                && processing::load_editor(ctx.world, session.site)
-                    .is_some_and(|editor| editor.enabled);
-            let per_page = if processing_mode {
-                27
-            } else if matches!(session.role, Role::CraftingGrid | Role::PatternGrid) {
-                36
+            let pattern_type = if session.role == Role::PatternGrid {
+                let Some(pattern_type) = pattern_type(ctx.world, session.site) else {
+                    return;
+                };
+                pattern_type
             } else {
-                PER_PAGE
+                special::PatternType::Crafting
             };
+            let per_page = per_page(session.role, pattern_type);
             if index >= per_page {
                 return;
             }
@@ -3282,7 +3399,150 @@ fn pattern_layout(
             byproducts: Vec::new(),
             external: true,
         }),
+        // `PatternResolver` resolves both against the current recipes each time.
+        autocrafting::Installed::Stonecutter(pattern) => {
+            stonecutter_results(api, world, &pattern.input)?
+                .iter()
+                .any(|result| {
+                    result.same_item(&pattern.output) && result.count == pattern.output.count
+                })
+                .then(|| single_layout([&pattern.input], &pattern.output))
+        }
+        autocrafting::Installed::SmithingTable(pattern) => {
+            let [template, base, addition] = pattern.inputs();
+            let result = api
+                .crafting
+                .smithing_result(world, &template.raw, &base.raw, &addition.raw)
+                .and_then(|result| Stack::parse(&result))?;
+            (result.same_item(&pattern.result) && result.count == pattern.result.count)
+                .then(|| single_layout(pattern.inputs(), &pattern.result))
+        }
     }
+}
+
+/// One of each input makes `output`, as the source's stonecutter and smithing
+/// table patterns lay out.
+fn single_layout<const N: usize>(
+    inputs: [&Stack; N],
+    output: &Stack,
+) -> task::Layout<autocrafting::Item> {
+    task::Layout {
+        ingredients: inputs
+            .into_iter()
+            .map(|input| task::Ingredient {
+                amount: 1,
+                inputs: vec![autocrafting::Item(input.clone())],
+            })
+            .collect(),
+        outputs: resource_list(std::iter::once(output)),
+        byproducts: Vec::new(),
+        external: false,
+    }
+}
+
+/// The Pattern Grid's `PatternType`: processing while the processing editor is on.
+fn pattern_type(world: World<'_>, site: Pos) -> Option<special::PatternType> {
+    if processing::load_editor(world, site)?.enabled {
+        return Some(special::PatternType::Processing);
+    }
+    Some(special::load(world, site)?.pattern_type)
+}
+
+/// `PatternTypeButton`: steps to the next type.
+fn cycle_pattern_type(world: World<'_>, site: Pos) -> bool {
+    let Some(next) = pattern_type(world, site).map(special::PatternType::next) else {
+        return false;
+    };
+    processing::update_editor(world, site, |editor| {
+        editor.enabled = next == special::PatternType::Processing;
+        Some(())
+    })
+    .is_some()
+        && special::update(world, site, |editor| {
+            editor.pattern_type = next;
+            true
+        })
+}
+
+/// Slot 48 shows the type the button switches to.
+fn pattern_type_button(
+    current: special::PatternType,
+    slots: &mut [Option<Vec<u8>>],
+    controls: &mut Vec<Control>,
+) {
+    let next = current.next();
+    slots[48] =
+        Stack::of(next.icon()).and_then(|icon| decorated(&icon, Some(next.name()), &[], false));
+    controls.push(Control {
+        slot: 48,
+        tag: PROCESSING_TOGGLE_MODE,
+    });
+}
+
+/// Grid catalogue entries per page; the Pattern Grid's editors other than
+/// crafting take the top two rows.
+fn per_page(role: Role, pattern_type: special::PatternType) -> usize {
+    if pattern_type != special::PatternType::Crafting {
+        27
+    } else if matches!(role, Role::CraftingGrid | Role::PatternGrid) {
+        36
+    } else {
+        PER_PAGE
+    }
+}
+
+/// The smithing table's result for the editor's three inputs.
+fn smithing_result(
+    api: Runtime,
+    world: World<'_>,
+    inputs: &[Option<Stack>; special::SMITHING_SLOTS],
+) -> Option<Stack> {
+    let [Some(template), Some(base), Some(addition)] = inputs else {
+        return None;
+    };
+    api.crafting
+        .smithing_result(world, &template.raw, &base.raw, &addition.raw)
+        .and_then(|result| Stack::parse(&result))
+}
+
+/// The stonecutter or smithing table pattern the editor would encode.
+fn special_pattern(
+    api: Runtime,
+    world: World<'_>,
+    editor: &special::Editor,
+) -> Option<autocrafting::Installed> {
+    let pattern = match editor.pattern_type {
+        special::PatternType::Stonecutter => {
+            autocrafting::Installed::Stonecutter(special::StonecutterPattern {
+                input: editor.stonecutter_input.clone()?,
+                output: editor.stonecutter_output.clone()?,
+            })
+        }
+        special::PatternType::SmithingTable => {
+            let [Some(template), Some(base), Some(addition)] = editor.smithing.clone() else {
+                return None;
+            };
+            autocrafting::Installed::SmithingTable(special::SmithingPattern {
+                result: smithing_result(api, world, &editor.smithing)?,
+                template,
+                base,
+                addition,
+            })
+        }
+        special::PatternType::Crafting | special::PatternType::Processing => return None,
+    };
+    pattern_layout(api, world, &pattern).map(|_| pattern)
+}
+
+/// The stonecutter's results for one input, in recipe order.
+fn stonecutter_results(api: Runtime, world: World<'_>, input: &Stack) -> Option<Vec<Stack>> {
+    Some(
+        api.crafting
+            .stonecutting_results(world, &input.raw, moddedmc_api::abi::MAX_CRAFTING_CHOICES)?
+            .iter()
+            .filter_map(|result| Stack::parse(result))
+            .collect(),
+    )
 }
 
 /// Every resource the network's patterns output, once each.
@@ -3298,8 +3558,8 @@ fn craftable(api: Runtime, world: World<'_>, net: &Network) -> Vec<Stack> {
     outputs
 }
 
-/// Builds the repository; `crafting` false skips crafting patterns, which only
-/// sink lookups do not need and whose recipe checks are not free.
+/// Builds the repository; `crafting` false keeps only processing patterns, which
+/// are all sink lookups need; the other recipe checks are not free.
 fn patterns<'a>(api: Runtime, world: World<'a>, net: &Network, crafting: bool) -> Patterns<'a> {
     let mut repository = Patterns {
         api,
@@ -3313,7 +3573,7 @@ fn patterns<'a>(api: Runtime, world: World<'a>, net: &Network, crafting: bool) -
             continue;
         };
         for pattern in &state.patterns {
-            if !crafting && matches!(pattern, autocrafting::Installed::Crafting(_)) {
+            if !crafting && !matches!(pattern, autocrafting::Installed::Processing(_)) {
                 continue;
             }
             if let Some(layout) = pattern_layout(api, world, pattern) {

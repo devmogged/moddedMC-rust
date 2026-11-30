@@ -50,14 +50,14 @@ fn decode_item(value: &Value) -> Option<Stack> {
 }
 
 /// An empty compound is an empty slot.
-fn encode_slot(slot: Option<&Stack>) -> Option<Value> {
+pub(crate) fn encode_slot(slot: Option<&Stack>) -> Option<Value> {
     match slot {
         Some(item) => item_fields(item).map(Value::Compound),
         None => Some(Value::Compound(Compound::new())),
     }
 }
 
-fn decode_slot(value: &Value) -> Option<Option<Stack>> {
+pub(crate) fn decode_slot(value: &Value) -> Option<Option<Stack>> {
     match value {
         Value::Compound(fields) if fields.is_empty() => Some(None),
         value => decode_item(value).map(Some),

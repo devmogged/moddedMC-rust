@@ -4,6 +4,7 @@
 use crate::{
     craft::Pattern,
     processing::ProcessingPattern,
+    special::{SmithingPattern, StonecutterPattern},
     stack::Stack,
     task::{
         External, Ingredient, Layout, List, Progress, SinkResult, Task, TaskPattern, TaskState,
@@ -29,6 +30,29 @@ const MAX_ENTRIES: usize = 1024;
 /// `UpgradeDestinations.AUTOCRAFTER` takes four speed upgrades.
 pub const MAX_SPEED_UPGRADES: u8 = 4;
 const PROCESSING: &str = "processing";
+const STONECUTTER: &str = "stonecutter";
+const SMITHING_TABLE: &str = "smithingTable";
+
+/// A Pattern item holding this mod data.
+fn pattern_item(data: &[u8]) -> Option<Vec<u8>> {
+    let raw = Compound::from([
+        ("id".into(), Value::String("refinedstorage:pattern".into())),
+        ("count".into(), Value::Int(1)),
+        (
+            "components".into(),
+            Value::Compound(Compound::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(Compound::from([(
+                    "moddedmc:data".into(),
+                    Value::ByteArray(ByteArray::new(
+                        data.iter().copied().map(|value| value as i8).collect(),
+                    )),
+                )])),
+            )])),
+        ),
+    ]);
+    fastnbt::to_bytes(&raw).ok()
+}
 
 #[derive(Clone, Debug)]
 pub struct RecipePattern {
@@ -139,24 +163,7 @@ impl RecipePattern {
     }
 
     pub fn item_stack(&self) -> Option<Vec<u8>> {
-        let data = self.item_data()?;
-        let raw = Compound::from([
-            ("id".into(), Value::String("refinedstorage:pattern".into())),
-            ("count".into(), Value::Int(1)),
-            (
-                "components".into(),
-                Value::Compound(Compound::from([(
-                    "minecraft:custom_data".into(),
-                    Value::Compound(Compound::from([(
-                        "moddedmc:data".into(),
-                        Value::ByteArray(ByteArray::new(
-                            data.iter().copied().map(|value| value as i8).collect(),
-                        )),
-                    )])),
-                )])),
-            ),
-        ]);
-        fastnbt::to_bytes(&raw).ok()
+        pattern_item(&self.item_data()?)
     }
 
     pub fn same_recipe(&self, other: &Self) -> bool {
@@ -186,13 +193,34 @@ impl RecipePattern {
 pub enum Installed {
     Crafting(RecipePattern),
     Processing(ProcessingPattern),
+    Stonecutter(StonecutterPattern),
+    SmithingTable(SmithingPattern),
 }
 
 impl Installed {
     pub fn from_item_data(data: &[u8]) -> Option<Self> {
+        if data.len() > moddedmc_api::interaction::MAX_STACK_DATA {
+            return None;
+        }
+        if let Ok(fields) = fastnbt::from_bytes::<Compound>(data)
+            && (fields.contains_key(STONECUTTER) || fields.contains_key(SMITHING_TABLE))
+        {
+            return Self::decode(&fields);
+        }
         RecipePattern::from_item_data(data)
             .map(Self::Crafting)
             .or_else(|| ProcessingPattern::from_item_data(data).map(Self::Processing))
+    }
+    /// The Pattern item's mod data.
+    pub fn item_data(&self) -> Option<Vec<u8>> {
+        match self {
+            Self::Crafting(pattern) => pattern.item_data(),
+            Self::Processing(pattern) => pattern.item_data(),
+            Self::Stonecutter(_) | Self::SmithingTable(_) => {
+                let data = fastnbt::to_bytes(&self.fields()?).ok()?;
+                (data.len() <= moddedmc_api::interaction::MAX_STACK_DATA).then_some(data)
+            }
+        }
     }
     /// The output shown and requested for this pattern: a processing
     /// pattern's first output.
@@ -200,24 +228,37 @@ impl Installed {
         match self {
             Self::Crafting(pattern) => Some(&pattern.result),
             Self::Processing(pattern) => pattern.outputs.iter().flatten().next(),
+            Self::Stonecutter(pattern) => Some(&pattern.output),
+            Self::SmithingTable(pattern) => Some(&pattern.result),
         }
     }
     pub fn item_stack(&self) -> Option<Vec<u8>> {
         match self {
             Self::Crafting(pattern) => pattern.item_stack(),
             Self::Processing(pattern) => pattern.item_stack(),
+            Self::Stonecutter(_) | Self::SmithingTable(_) => pattern_item(&self.item_data()?),
         }
     }
     pub fn same(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Crafting(a), Self::Crafting(b)) => a.same_recipe(b),
             (Self::Processing(a), Self::Processing(b)) => a.same_pattern(b),
+            (Self::Stonecutter(a), Self::Stonecutter(b)) => a.same(b),
+            (Self::SmithingTable(a), Self::SmithingTable(b)) => a.same(b),
             _ => false,
         }
     }
     fn fields(&self) -> Option<Compound> {
         match self {
             Self::Crafting(pattern) => pattern.fields(),
+            Self::Stonecutter(pattern) => Some(Compound::from([(
+                STONECUTTER.into(),
+                Value::Compound(pattern.fields()?),
+            )])),
+            Self::SmithingTable(pattern) => Some(Compound::from([(
+                SMITHING_TABLE.into(),
+                Value::Compound(pattern.fields()?),
+            )])),
             Self::Processing(pattern) => Some(Compound::from([(
                 PROCESSING.into(),
                 Value::ByteArray(ByteArray::new(
@@ -231,6 +272,16 @@ impl Installed {
         }
     }
     fn decode(fields: &Compound) -> Option<Self> {
+        match (fields.get(STONECUTTER), fields.get(SMITHING_TABLE)) {
+            (Some(Value::Compound(state)), None) => {
+                return StonecutterPattern::decode(state).map(Self::Stonecutter);
+            }
+            (None, Some(Value::Compound(state))) => {
+                return SmithingPattern::decode(state).map(Self::SmithingTable);
+            }
+            (None, None) => {}
+            _ => return None,
+        }
         match fields.get(PROCESSING) {
             Some(Value::ByteArray(data)) => ProcessingPattern::from_item_data(
                 &data.iter().map(|&byte| byte as u8).collect::<Vec<_>>(),
@@ -1124,6 +1175,48 @@ mod tests {
             saved.remove("needsSignal");
         }
         assert!(Autocrafter::decode(&old).unwrap().enabled(false));
+    }
+
+    #[test]
+    fn stonecutter_and_smithing_patterns_survive_the_item_and_the_autocrafter() {
+        let slab = Stack::parse(&item("minecraft:stone_slab").with_count(2).unwrap()).unwrap();
+        let patterns = [
+            Installed::Stonecutter(StonecutterPattern {
+                input: item("minecraft:stone"),
+                output: slab,
+            }),
+            Installed::SmithingTable(SmithingPattern {
+                template: item("minecraft:netherite_upgrade_smithing_template"),
+                base: item("minecraft:diamond_sword"),
+                addition: item("minecraft:netherite_ingot"),
+                result: item("minecraft:netherite_sword"),
+            }),
+        ];
+        let mut state = Autocrafter::default();
+        for pattern in &patterns {
+            let restored = Installed::from_item_data(&pattern.item_data().unwrap()).unwrap();
+            assert!(restored.same(pattern));
+            assert!(state.install(restored));
+        }
+        assert!(!patterns[0].same(&patterns[1]));
+        let Installed::Stonecutter(cut) = &patterns[0] else {
+            unreachable!("built as a stonecutter pattern");
+        };
+        assert_eq!(
+            cut.output.count, 2,
+            "the result count is part of the pattern"
+        );
+        let mut root = Compound::new();
+        state.encode(&mut root).unwrap();
+        let restored = Autocrafter::decode(&root).unwrap();
+        assert_eq!(restored.patterns.len(), 2);
+        assert!(
+            restored
+                .patterns
+                .iter()
+                .zip(&patterns)
+                .all(|(a, b)| a.same(b))
+        );
     }
 
     #[test]
