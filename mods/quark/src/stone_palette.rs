@@ -251,6 +251,48 @@ const NATIVE_EXPANSIONS: [(BlockSpec, BlockSpec, &str); 3] = [
     ),
 ];
 
+// RawMetalBricksModule copies the corresponding vanilla raw storage blocks.
+const RAW_METAL_BRICKS: [BlockSpec; 3] = [
+    raw_metal(
+        "raw_iron_bricks",
+        "Raw Iron Bricks",
+        "minecraft:raw_iron_block",
+        "raw_iron",
+    ),
+    raw_metal(
+        "raw_gold_bricks",
+        "Raw Gold Bricks",
+        "minecraft:raw_gold_block",
+        "gold",
+    ),
+    raw_metal(
+        "raw_copper_bricks",
+        "Raw Copper Bricks",
+        "minecraft:raw_copper_block",
+        "color_orange",
+    ),
+];
+
+const fn raw_metal(
+    path: &'static str,
+    display_name: &'static str,
+    parent: &'static str,
+    map_color: &'static str,
+) -> BlockSpec {
+    BlockSpec {
+        path,
+        display_name,
+        physical: parent,
+        material_template: parent,
+        sound_from: parent,
+        map_color,
+        hardness: 5.0,
+        blast_resistance: 6.0,
+        tool_required: true,
+        pillar: false,
+    }
+}
+
 pub(crate) fn register(
     content: Content,
     physics: BlockPhysics,
@@ -292,6 +334,19 @@ pub(crate) fn register(
         };
         register_slab(content, physics, registry, &shape)?;
         register_stairs(content, physics, registry, &shape)?;
+    }
+    for spec in &RAW_METAL_BRICKS {
+        let name = spec.display_name.trim_end_matches('s');
+        let double_model = format!("quark:block/{}", spec.path);
+        let shape = ShapeBase {
+            material: spec,
+            name,
+            double_model: &double_model,
+        };
+        register_solid(content, physics, registry, spec)?;
+        register_slab(content, physics, registry, &shape)?;
+        register_stairs(content, physics, registry, &shape)?;
+        register_wall(content, physics, registry, &shape)?;
     }
     Ok(())
 }

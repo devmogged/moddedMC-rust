@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    "quark:raw_iron_bricks",
+    "quark:raw_iron_bricks_stairs",
+    "quark:raw_iron_bricks_slab",
+    "quark:raw_iron_bricks_wall",
+    "quark:raw_copper_bricks",
+    "quark:raw_copper_bricks_stairs",
+    "quark:raw_copper_bricks_slab",
+    "quark:raw_copper_bricks_wall"
+  ]
+}

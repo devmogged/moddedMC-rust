@@ -37,6 +37,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 - Obtain each raw material through commands/creative for now. Craft polished blocks, bricks, chiseled bricks, pillars, slabs, stairs and walls; compare stonecutter results, texture alignment, collision, mining speed, sound and map colors against Quark 4.1-489. Merge slabs and recover two items, place upside-down wet stairs, connect walls to vanilla walls and full blocks, and place pillars on three axes. Restart and check retained states and appearance. Representative crafting, shape placement, drops, wall display and restart passed via the protocol bot. Natural deposits (#302), mason acquisition (#303), Myalite tint (#304), vertical slabs (#293) and actual client rendering/stonecutter UI remain pending.
 
+## Quark raw metal bricks (issue #270; pending manual execution)
+
+- In survival, craft iron, gold and copper brick blocks from four corresponding raw storage blocks and reverse each brick into nine raw ores. Compare slab/stair/wall crafting and stonecutter choices, textures, sounds, map colors and mining speed with Quark 4.1-489. Check harvest with wooden, stone and iron pickaxes (gold requires iron; copper and iron require stone), merge slabs and recover two, waterlog stairs, connect walls to vanilla blocks, and restart. Smelt and blast each full brick with release cooking times and XP, including restart midway. Bot verifies representative crafting, shape/drop behavior, tool-tag membership and furnace progress; actual client visuals, harvest/tool timing, XP and stonecutter UI remain pending. Vertical slabs depend on #293.
+
 ## Create logistics (issue #70; pending)
 
 - Place Packagers facing a chest from each of the six directions and power them.
