@@ -655,7 +655,11 @@ const unsafe fn stack<'a>(raw: abi::StackRef) -> Option<&'a mut ItemStack> {
 
 unsafe extern "C" fn stack_count(raw: abi::StackRef) -> u32 {
     // SAFETY: the stack is live for the callback.
-    unsafe { stack(raw) }.map_or(0, |stack| u32::from(stack.item_count))
+    // A command can leave an AIR stack with a positive raw count; it is
+    // nevertheless an empty hand under vanilla ItemStack semantics.
+    unsafe { stack(raw) }
+        .filter(|stack| !stack.is_empty())
+        .map_or(0, |stack| u32::from(stack.item_count))
 }
 
 unsafe extern "C" fn stack_shrink(raw: abi::StackRef, count: u32) {

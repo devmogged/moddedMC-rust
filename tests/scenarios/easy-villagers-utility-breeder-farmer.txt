@@ -45,7 +45,7 @@ bot expect slot 36 minecraft:air 0
 cmd data get block 1027 101 1025 EasyVillagersUtility.Input
 await 3 following block data:
 cmd tick sprint 8000t
-await 60 \[Server:
+await 180 commands.tick.sprint.report
 wait 1
 cmd data get block 1027 101 1025 EasyVillagersUtility.Output
 await 3 following block data:
@@ -81,7 +81,7 @@ bot expect slot 36 minecraft:air 0
 cmd data get block 1030 101 1028 EasyVillagersUtility.Seed
 await 3 minecraft:wheat_seeds
 cmd tick sprint 10000t
-await 60 \[Server:
+await 180 commands.tick.sprint.report
 wait 1
 cmd data get block 1030 101 1028 EasyVillagersUtility.Output
 await 3 following block data:
