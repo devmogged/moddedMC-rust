@@ -621,6 +621,7 @@ impl Mod for Create {
         display_link::click(&player, action);
         logistics_config::click(&player, action);
         logistics_stock::click(&player, action);
+        logistics_shop::click(&player, action);
         logistics_factory::click(&player, action);
     }
 

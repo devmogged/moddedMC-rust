@@ -236,8 +236,11 @@ fn snapshot(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, ClothState, C
     Some((before, cloth, fields))
 }
 pub(crate) fn shop_fields(world: World<'_>, pos: Pos) -> Option<Compound> {
-    let (_, cloth, fields) = snapshot(world, pos)?;
-    cloth.entity.then_some(fields)
+    shop_snapshot(world, pos).map(|(_, fields)| fields)
+}
+pub(crate) fn shop_snapshot(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, Compound)> {
+    let (before, cloth, fields) = snapshot(world, pos)?;
+    cloth.entity.then_some((before, fields))
 }
 pub(crate) fn player_placed(
     world: World<'_>,
@@ -367,7 +370,8 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         sides.sort_by(|a, b| a.1.total_cmp(&b.1));
         for (side, _) in sides {
             let pos = crate::belt_tunnel::shift(ctx.position, side);
-            if crate::states().is_some_and(|states| states.replaceable.contains(&read(ctx.world, pos)))
+            if crate::states()
+                .is_some_and(|states| states.replaceable.contains(&read(ctx.world, pos)))
                 && ctx.place_held_block(ctx.position, side)
             {
                 if !ctx.creative {

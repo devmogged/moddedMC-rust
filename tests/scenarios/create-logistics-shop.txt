@@ -9,6 +9,7 @@ cmd tp tester 3224.5 104 3224.5
 wait 3
 cmd fill 3216 97 3216 3235 110 3235 minecraft:air
 cmd fill 3216 99 3216 3235 99 3235 minecraft:stone
+cmd kill @e[type=minecraft:item]
 cmd setblock 3220 100 3220 minecraft:chest
 cmd setblock 3220 100 3221 create:packager[facing=south,powered=false]
 cmd setblock 3220 101 3221 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
@@ -50,14 +51,40 @@ cmd data get block 3228 100 3224 OwnerUUID
 wait 0.5
 expect-all 3228, 100, 3224 has the following block data:.*target_offset: \[I; -4, 0, 0\] && 3228, 100, 3224 has the following block data: \[I;
 cmd item replace entity tester hotbar.0 with minecraft:emerald 2
+wait 0.5
+bot use 3228 100 3224 up main 0.5 0.0625 0.5
+wait 0.5
+cmd data get block 3228 100 3224 FilterAmount
+wait 0.5
+expect 3228, 100, 3224 has the following block data: 1
+cmd kill @e[type=minecraft:item]
+cmd item replace entity tester hotbar.1 with minecraft:air
+bot hotbar 1
 bot input sneak
 wait 0.5
 bot use 3228 100 3224 up main 0.5 0.0625 0.5
 bot input none
 wait 0.5
+bot click-label +1
+wait 0.5
+bot click-replay
+wait 0.5
 cmd data get block 3228 100 3224 FilterAmount
 wait 0.5
 expect 3228, 100, 3224 has the following block data: 2
+bot click-label Done
+wait 0.5
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with minecraft:gold_ingot 9
+wait 0.5
+bot use 3228 100 3224 up main 0.5 0.0625 0.5
+wait 0.5
+cmd data get block 3228 100 3224 FilterAmount
+cmd data get block 3228 100 3224 Filter
+cmd data get entity tester Inventory
+wait 0.5
+expect-all 3228, 100, 3224 has the following block data: 2 && 3228, 100, 3224 has the following block data:.*minecraft:gold_ingot && tester has the following entity data:.*count: 9.*minecraft:gold_ingot
+cmd item replace entity tester hotbar.1 with minecraft:air
 bot hotbar 1
 wait 0.5
 bot use 3228 100 3224 up main 0.5 0.0625 0.5

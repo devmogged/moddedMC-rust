@@ -1,7 +1,7 @@
 //! Create 6.0.10 shop request data and component-aware shopping baskets.
 use fastnbt::{IntArray, Value};
 use moddedmc_api::{
-    Pos,
+    Menu, MenuButton, Player, Pos,
     content::World,
     entities::ENTITY_SNEAKING,
     interaction::{
@@ -9,6 +9,13 @@ use moddedmc_api::{
     },
 };
 use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashMap,
+    sync::{
+        LazyLock, Mutex, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
+};
 
 use crate::{
     belt_inventory::{count, with_count},
@@ -22,6 +29,145 @@ pub(crate) const LIST: &str = "create:shopping_list";
 const LIST_DATA: &str = "create:shopping_list";
 const MAX_PURCHASES: usize = 64;
 const MAX_DISTANCE: i64 = 128;
+const PRICE_PREFIX: &str = "create:shop_price/";
+static PRICE_NONCE: AtomicU64 = AtomicU64::new(1);
+static PRICE_SESSIONS: LazyLock<Mutex<HashMap<String, PriceSession>>> =
+    LazyLock::new(Mutex::default);
+
+struct PriceSession {
+    nonce: u64,
+    expires: u64,
+    position: Pos,
+    dimension: String,
+    incarnation: u64,
+    price: Value,
+    amount: i32,
+}
+
+fn price_amount(fields: &Compound) -> i32 {
+    match fields.get("FilterAmount") {
+        Some(Value::Int(n)) => (*n).clamp(1, 100),
+        _ => 1,
+    }
+}
+
+fn price_delta(amount: i32, delta: i32) -> i32 {
+    amount.saturating_add(delta).clamp(1, 100)
+}
+
+fn show_price(player: &Player<'_>, mut session: PriceSession) {
+    let now = moddedmc_api::tick_count();
+    session.nonce = PRICE_NONCE.fetch_add(1, Ordering::Relaxed);
+    session.expires = now.saturating_add(1200);
+    let button = |label: String, op: &str| MenuButton {
+        label,
+        tooltip: String::new(),
+        action: format!("{PRICE_PREFIX}{}/{op}", session.nonce),
+    };
+    let mut buttons = [-10, -1, 1, 10]
+        .into_iter()
+        .map(|delta| button(format!("{delta:+}"), &delta.to_string()))
+        .collect::<Vec<_>>();
+    buttons.push(button("Clear currency".into(), "clear"));
+    buttons.push(button("Done".into(), "done"));
+    let body = format!(
+        "Price per order: {} x {}",
+        session.amount,
+        item_id(&session.price).unwrap_or("?")
+    );
+    let mut sessions = PRICE_SESSIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    sessions.retain(|_, s| s.expires > now);
+    sessions.insert(player.name().into(), session);
+    drop(sessions);
+    player.show_menu(&Menu {
+        title: "Shop price".into(),
+        body,
+        buttons,
+    });
+}
+
+pub(crate) fn click(player: &Player<'_>, action: &str) {
+    let Some((nonce, op)) = action
+        .strip_prefix(PRICE_PREFIX)
+        .and_then(|s| s.split_once('/'))
+    else {
+        return;
+    };
+    let Ok(nonce) = nonce.parse::<u64>() else {
+        return;
+    };
+    let mut session = {
+        let mut sessions = PRICE_SESSIONS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if !sessions
+            .get(player.name())
+            .is_some_and(|s| s.nonce == nonce && s.expires > moddedmc_api::tick_count())
+        {
+            return;
+        }
+        let Some(session) = sessions.remove(player.name()) else {
+            return;
+        };
+        session
+    };
+    let delta = match op {
+        "-10" => -10,
+        "-1" => -1,
+        "1" => 1,
+        "10" => 10,
+        "clear" => 0,
+        "done" => return,
+        _ => return,
+    };
+    let success = player
+        .with_entity_context(|world, entity| {
+            let position = player.position();
+            let distance = [
+                position.x - f64::from(session.position.x) - 0.5,
+                position.y - f64::from(session.position.y) - 0.5,
+                position.z - f64::from(session.position.z) - 0.5,
+            ]
+            .iter()
+            .map(|n| n * n)
+            .sum::<f64>();
+            if !entity.may_build()
+                || distance > 64.
+                || world.dimension_id() != Some(session.dimension.as_str())
+            {
+                return false;
+            }
+            let Some((before, mut fields)) =
+                crate::logistics_table::shop_snapshot(world, session.position)
+            else {
+                return false;
+            };
+            if before.incarnation != session.incarnation
+                || RequestData::from_fields(&fields).is_none()
+                || !owner(&fields).is_some_and(|id| Some(id) == network::player_uuid(entity))
+                || fields.get("Filter") != Some(&session.price)
+                || price_amount(&fields) != session.amount
+            {
+                return false;
+            }
+            if op == "clear" {
+                fields.remove("Filter");
+            } else {
+                session.amount = price_delta(session.amount, delta);
+                fields.insert("FilterAmount".into(), Value::Int(session.amount));
+            }
+            fastnbt::to_bytes(&fields)
+                .is_ok_and(|bytes| world.compare_entity(session.position, &before, &bytes))
+        })
+        .unwrap_or(false);
+    if success && op != "clear" {
+        show_price(player, session);
+    } else if !success {
+        player.action_bar("Shop price changed or is unavailable");
+    }
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct RequestData {
@@ -245,10 +391,7 @@ fn shop(world: World<'_>, position: Pos, fields: &Compound) -> Option<Shop> {
     }) {
         return None;
     }
-    let amount = match fields.get("FilterAmount") {
-        Some(Value::Int(n)) => (*n).clamp(1, 100),
-        _ => 1,
-    };
+    let amount = price_amount(fields);
     Some(Shop {
         owner: owner(fields)?,
         network,
@@ -303,10 +446,14 @@ pub(crate) fn use_shop(
     if ctx.sneaking && held.as_ref().and_then(item_id) == Some(LIST) {
         return BlockUseResult::Pass;
     }
-    // The owner edits the price with a sneaking item interaction until the
-    // released value-box surface is exposed by the companion.
-    if ctx.sneaking
-        && owner(&fields).is_some_and(|owner| Some(owner) == network::player_uuid(player))
+    // The managed editor is opened with an empty sneaking hand. A normal
+    // currency click selects the item: vanilla skips block use for sneaking
+    // players holding an item.
+    if owner(&fields).is_some_and(|owner| Some(owner) == network::player_uuid(player))
+        && (ctx.sneaking
+            || held
+                .as_ref()
+                .is_some_and(|item| item_id(item) != Some(LIST)))
     {
         if let Some(item) = held {
             if item_id(&item).is_none_or(|id| {
@@ -320,11 +467,31 @@ pub(crate) fn use_shop(
             }) {
                 return BlockUseResult::Pass;
             }
-            let amount = count(&item).clamp(1, 100);
+            let amount = price_amount(&fields);
             fields.insert("Filter".into(), with_count(&item, 1));
             fields.insert("FilterAmount".into(), Value::Int(amount));
         } else {
-            fields.remove("Filter");
+            if let (Some(price), Some(dimension), Some(player)) = (
+                fields.get("Filter"),
+                ctx.world.dimension_id(),
+                player.as_player(),
+            ) {
+                show_price(
+                    &player,
+                    PriceSession {
+                        nonce: 0,
+                        expires: 0,
+                        position: ctx.position,
+                        dimension: dimension.into(),
+                        incarnation: before.incarnation,
+                        price: price.clone(),
+                        amount: price_amount(&fields),
+                    },
+                );
+            } else {
+                ctx.action_bar("Use a currency item to set the shop price");
+            }
+            return BlockUseResult::Success;
         }
         if fastnbt::to_bytes(&fields)
             .is_ok_and(|b| ctx.world.compare_entity(ctx.position, before, &b))
@@ -432,6 +599,24 @@ pub(crate) fn discard_on(ctx: &mut UseOnBlock<'_>) -> Option<UseResult> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn price_quantity_is_independent_and_bounded() {
+        let mut fields = Compound::new();
+        assert_eq!(price_amount(&fields), 1);
+        fields.insert("FilterAmount".into(), Value::Int(73));
+        fields.insert(
+            "Filter".into(),
+            fastnbt::nbt!({"id":"minecraft:emerald","count":1i32}),
+        );
+        fields.insert(
+            "Filter".into(),
+            fastnbt::nbt!({"id":"minecraft:gold_ingot","count":1i32}),
+        );
+        assert_eq!(price_amount(&fields), 73);
+        assert_eq!(price_delta(1, -10), 1);
+        assert_eq!(price_delta(98, 10), 100);
+        assert_eq!(price_delta(73, -10), 63);
+    }
     #[test]
     fn stock_quotient_accounts_for_shared_goods_and_components() {
         let diamond = fastnbt::nbt!({"id":"minecraft:diamond","count":1i32});

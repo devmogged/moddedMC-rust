@@ -176,6 +176,19 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `0AA84635177E4351277377CB12C22444C632477C756366D9EA3153664833805E`).
   Real-client rendering, unloaded-peer cleanup and other mounting orientations
   still need verification.
+- Table cloth and shop programming: 38 additional states (436/1,200 logistics
+  states), all 19 release cloths, horizontal placement assistance, four display
+  items with complete components, stock-cart programming, relative ticker
+  target and owner, and a stock-limited shopping basket. Owners select currency
+  by clicking with an item and adjust its independent 1–100 quantity using
+  an empty-hand sneak-use dialog. The released in-world price-tag interaction
+  and rendering remain pending. Payment/checkout depends on #306; creating a
+  basket does not debit currency or withdraw stock.
+  Both `create-logistics-shop.txt` and `create-logistics-table.txt` passed
+  fresh-world and restart checks on artifact
+  `3BC73D45E322890A4ED3686B440633D0D55F6CF5FC1B80B8D17B7A9F0B5A4701`.
+  The shop scenario also verifies stale-click rejection and currency replacement
+  without changing the price or consuming the held currency.
 
 - Crafting, stonecutting and block loot follow the missing IDs above. The palette pass includes
   recipes whose ingredients, tags and results resolve today. Optional cross-mod inputs still
