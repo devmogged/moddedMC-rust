@@ -13,12 +13,13 @@ use moddedmc_api::{
         WorldExtension,
     },
     effects::{self, Effects},
-    entities,
+    entities::{self, Entities, EntitiesExtension},
     interaction::{
         self, BlockUseResult, Interaction, InteractionExtension, UseBlock, UseItem, UseOnBlock,
         UseResult,
     },
     items::{Item, Items},
+    player_transactions::{self, SlotEdit, Transactions},
     stacks::{self, ItemStacks},
 };
 
@@ -136,6 +137,8 @@ static CONTENT: OnceLock<Content> = OnceLock::new();
 static INTERACTION: OnceLock<Interaction> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
+static ENTITIES: OnceLock<Entities> = OnceLock::new();
+static PLAYER_TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
 static LINK_MUTATION: Mutex<()> = Mutex::new(());
 static NETWORKS: LazyLock<Mutex<HashMap<usize, crate::topology::Topology>>> =
     LazyLock::new(Mutex::default);
@@ -170,7 +173,19 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     interaction.require_extension(InteractionExtension::BlockUse)?;
     interaction.require_extension(InteractionExtension::PlaceHeldBlock)?;
     interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
-    entities::require()?.require_extension(entities::EntitiesExtension::MayBuild)?;
+    let entities = entities::require()?;
+    for extension in [
+        EntitiesExtension::MayBuild,
+        EntitiesExtension::Movement,
+        EntitiesExtension::Players,
+        EntitiesExtension::Player,
+        EntitiesExtension::PlayerInventory,
+        EntitiesExtension::PlayerFlight,
+    ] {
+        entities.require_extension(extension)?;
+    }
+    let _ = ENTITIES.set(entities);
+    let _ = PLAYER_TRANSACTIONS.set(player_transactions::require()?);
     let _ = CONTENT.set(content);
     let _ = INTERACTION.set(interaction);
     let _ = STACKS.set(stacks::require()?);
@@ -712,6 +727,102 @@ fn within_length(a: Pos, b: Pos, max: i32) -> bool {
     squared <= i128::from(max).pow(2)
 }
 
+/// Decode and remove only our binding bytes, preserving all other stack data.
+fn clear_saved_binding(saved: &[u8]) -> Option<(Pos, Vec<u8>)> {
+    let mut stack: Tag = fastnbt::from_bytes(saved).ok()?;
+    let Value::String(id) = stack.get("id")? else {
+        return None;
+    };
+    WireType::from_item(id)?;
+    let Value::Compound(components) = stack.get_mut("components")? else {
+        return None;
+    };
+    let Value::Compound(custom) = components.get_mut("minecraft:custom_data")? else {
+        return None;
+    };
+    let Value::ByteArray(raw) = custom.get("moddedmc:data")? else {
+        return None;
+    };
+    let pos = read_binding(&raw.iter().map(|&b| b as u8).collect::<Vec<_>>())?;
+    custom.remove("moddedmc:data");
+    if custom.is_empty() {
+        components.remove("minecraft:custom_data");
+    }
+    if components.is_empty() {
+        stack.remove("components");
+    }
+    Some((pos, fastnbt::to_bytes(&stack).ok()?))
+}
+
+fn too_far(position: [f64; 3], bound: Pos, max: i32) -> bool {
+    position
+        .into_iter()
+        .zip([bound.x, bound.y, bound.z])
+        .map(|(p, b)| (p - f64::from(b)).powi(2))
+        .sum::<f64>()
+        > 3. * f64::from(max).powi(2)
+}
+
+fn tick_selected_wire(world: World<'_>) {
+    let (Some(&entities), Some(&transactions)) = (ENTITIES.get(), PLAYER_TRANSACTIONS.get()) else {
+        return;
+    };
+    let max = crate::config::get().wire_length;
+    for id in entities.players(world) {
+        entities.with_entity(world, id, |entity| {
+            let Some(slot) = entity.player_selected_slot().filter(|&slot| slot < 9) else {
+                return;
+            };
+            // Skip NBT serialization for the overwhelmingly common non-wire hand.
+            if !entity
+                .player_inventory_item(slot)
+                .is_some_and(|id| WireType::from_item(&id).is_some())
+            {
+                return;
+            }
+            let Some(saved) = entity.player_inventory_stack(slot) else {
+                return;
+            };
+            let Some((bound, replacement)) = clear_saved_binding(&saved) else {
+                return;
+            };
+            let Some(view) = entity.view() else { return };
+            let far = too_far(view.position, bound, max);
+            let valid = world
+                .entity_snapshot(bound)
+                .is_some_and(|s| is_connector(s.state));
+            if (!valid || far)
+                && entity.player_selected_slot() == Some(slot)
+                && transactions.compare(
+                    world,
+                    entity,
+                    &[SlotEdit {
+                        slot,
+                        expected: &saved,
+                        replacement: &replacement,
+                    }],
+                    None,
+                )
+                && far
+            {
+                if let Some(effects) = EFFECTS.get() {
+                    effects.play_sound(
+                        world,
+                        view.position,
+                        "minecraft:entity.leash_knot.break",
+                        effects::SOUND_PLAYERS,
+                        1.,
+                        1.,
+                    );
+                }
+                if let Some(player) = entity.as_player() {
+                    player.action_bar(&format!("Wire is too far (maximum {max} blocks)"));
+                }
+            }
+        });
+    }
+}
+
 fn play(world: World<'_>, pos: Pos, bound: bool) {
     if let Some(effects) = EFFECTS.get() {
         effects.play_sound(
@@ -1201,11 +1312,25 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         crate::machines::tick(content, world, time, events);
     }
     tick_lights(world, time, events);
+    tick_selected_wire(world);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn selected_unbind_preserves_stack_components_and_checks_release_distance() {
+        let pos = Pos { x: -1, y: 64, z: 9 };
+        let original = fastnbt::nbt!({"id":"create_new_age:copper_wire", "count":3i32, "components":{"minecraft:custom_data":{"moddedmc:data":fastnbt::ByteArray::new(binding(pos).into_iter().map(|b| b as i8).collect()), "other":7i32}, "minecraft:custom_name":"test"}});
+        let (found, bytes) = clear_saved_binding(&fastnbt::to_bytes(&original).unwrap()).unwrap();
+        assert_eq!(found, pos);
+        let expected = fastnbt::nbt!({"id":"create_new_age:copper_wire", "count":3i32, "components":{"minecraft:custom_data":{"other":7i32}, "minecraft:custom_name":"test"}});
+        assert_eq!(fastnbt::from_bytes::<Value>(&bytes).unwrap(), expected);
+        assert!(clear_saved_binding(&bytes).is_none());
+        assert!(!too_far([15., 80., 25.], pos, 16));
+        assert!(too_far([15., 80., 25.01], pos, 16));
+    }
 
     #[test]
     fn release_wire_types_and_inclusive_euclidean_limit() {
