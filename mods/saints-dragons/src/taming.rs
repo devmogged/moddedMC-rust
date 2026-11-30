@@ -355,15 +355,14 @@ pub fn configure_seats(mob: Entity<'_>, kind: &str, grabbed: bool) {
         kind,
         "saintsdragons:stegonaut" | "saintsdragons:atroxiia" | "saintsdragons:varasuchus"
     ) {
-        // shortcut: standing passenger width and right-hand priority; engine validates the landing.
-        let radius = mob
+        // GroundDragonRiderControllerHelper scans the two sides up to the
+        // dragon's bounding box top + 0.75. The ABI supplies fixed local
+        // offsets, so handedness, pose and yaw-dependent width normalization
+        // remain host-side limitations.
+        let (width, min_y, max_y) = mob
             .body()
-            .map_or(2.0, |b| (b.max[0] - b.min[0] + 0.6) / 2.0);
-        for x in [-radius, radius] {
-            for y in 0..=5 {
-                candidates.push([x, f64::from(y), 0.0]);
-            }
-        }
+            .map_or((3.4, 0.0, 5.0), |b| (b.max[0] - b.min[0], b.min[1], b.max[1]));
+        candidates.extend(ground_dismount_candidates(width, min_y, max_y));
     } else {
         let nulljaw = kind == "saintsdragons:nulljaw";
         let angles: &[i32] = if nulljaw {
@@ -382,6 +381,15 @@ pub fn configure_seats(mob: Entity<'_>, kind: &str, grabbed: bool) {
         candidates.push([0.0, 0.0, 2.0]);
     }
     mobs.set_dismount_offsets(mob, &candidates);
+}
+
+fn ground_dismount_candidates(width: f64, min_y: f64, max_y: f64) -> Vec<[f64; 3]> {
+    let radius = (width + 0.6 + 1e-5) / 2.0;
+    let last_y = ((max_y + 0.75).ceil() - min_y.floor() - 1.0).clamp(0.0, 255.0) as i32;
+    [-radius, radius]
+        .into_iter()
+        .flat_map(|x| (0..=last_y).map(move |y| [x, f64::from(y), 0.0]))
+        .collect()
 }
 
 pub fn is_tamed(mob: Entity<'_>) -> bool {
@@ -423,8 +431,8 @@ pub fn held_item(click: &UseMob<'_>) -> Option<String> {
 }
 
 fn apply_creative_meal(click: &UseMob<'_>) -> UseResult {
-    let (Some(player), Some(mob), Some(mobs), Some(ai)) =
-        (click.player, click.mob, MOBS.get(), MOB_AI.get())
+    let (Some(player), Some(mob), Some(mobs)) =
+        (click.player, click.mob, MOBS.get())
     else {
         return UseResult::Pass;
     };
@@ -452,22 +460,9 @@ fn apply_creative_meal(click: &UseMob<'_>) -> UseResult {
         mobs.message(player, message, true);
         return UseResult::Consume;
     }
-    let state = Tamed {
-        owner,
-        order: Order::Follow,
-        saddle: false,
-        chest: false,
-        regrowth: 0,
-        happiness: 100,
-        plucked: false,
-    };
-    if !mobs.set_state(mob, &state.encode()) {
+    if !tame_with_order(click.world, mob, owner, Order::Follow) {
         return UseResult::Fail;
     }
-    mobs.make_persistent(mob);
-    ai.stop(mob);
-    ai.set_target(click.world, mob, None);
-    crate::codex::remember(click.world, mob, None);
     mobs.message(player, "Dragon tamed.", true);
     UseResult::Success
 }
@@ -994,6 +989,7 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
         );
         ai.stop(mob);
         ai.set_target(click.world, mob, None);
+        crate::senses::clear_combat_memory(mob.id());
     }
     UseResult::Success
 }
@@ -1060,12 +1056,18 @@ fn attach_equipment(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
 
 /// A successful taming feed: owned, sitting, persistent and calm.
 pub fn tame(world: World<'_>, mob: Entity<'_>, owner: [u8; 16]) -> bool {
+    tame_with_order(world, mob, owner, Order::Sit)
+}
+
+/// DragonTameCommand and natural taming share ownership initialization and
+/// advancement awarding; the creative tool leaves the dragon standing.
+fn tame_with_order(world: World<'_>, mob: Entity<'_>, owner: [u8; 16], order: Order) -> bool {
     let (Some(mobs), Some(ai)) = (MOBS.get(), MOB_AI.get()) else {
         return false;
     };
     let state = Tamed {
         owner,
-        order: Order::Sit,
+        order,
         saddle: false,
         chest: false,
         regrowth: 0,
@@ -1078,6 +1080,7 @@ pub fn tame(world: World<'_>, mob: Entity<'_>, owner: [u8; 16]) -> bool {
     mobs.make_persistent(mob);
     ai.stop(mob);
     ai.set_target(world, mob, None);
+    crate::senses::clear_combat_memory(mob.id());
     crate::codex::remember(world, mob, None);
     if let Some(species) = mobs
         .kind(mob)
@@ -1373,6 +1376,19 @@ pub fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ground_dismount_search_respects_body_height_and_side_order() {
+        let short = ground_dismount_candidates(2.0, 100.0, 101.5);
+        assert_eq!(short.len(), 6);
+        assert_eq!(short[0][1], 0.0);
+        assert_eq!(short[2][1], 2.0);
+        assert!(short[0][0] < -1.3 && short[3][0] > 1.3);
+        let tall = ground_dismount_candidates(3.0, 100.25, 107.25);
+        assert_eq!(tall.len(), 16);
+        assert_eq!(tall[7][1], 7.0);
+        assert_eq!(tall[8][1], 0.0);
+    }
 
     #[test]
     fn released_mount_profiles_and_owner_requirements() {
