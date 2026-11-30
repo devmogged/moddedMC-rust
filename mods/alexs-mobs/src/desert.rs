@@ -15,6 +15,7 @@ pub const ROADRUNNER: &str = "alexsmobs:roadrunner";
 pub const RATTLESNAKE: &str = "alexsmobs:rattlesnake";
 pub const COMBAT: u64 = 3;
 pub const FEATHERS: u64 = 4;
+pub const CURL: u64 = 5;
 const FEATHER: &str = "alexsmobs:roadrunner_feather";
 const ROAD_SPEED: f64 = 0.45_f32 as f64;
 const MEEP_SPEED: f64 = 1.;
@@ -177,6 +178,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             controls: 0,
         },
     )?;
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: RATTLESNAKE,
+            key: CURL,
+            priority: 2,
+            controls: goal_control::MOVE | goal_control::LOOK,
+        },
+    )?;
     ai.on_hurt(reg, ROADRUNNER, |_, _, damage, _| {
         !roadrunner_immune(damage)
     })?;
@@ -308,10 +318,56 @@ struct State {
     passive_sample_at: i64,
     juvenile_ticks: u32,
     meep: bool,
+    curl: CurlState,
+}
+
+// Warning keeps the snake curled; after the threat leaves it remains curled
+// for the rest of the selected interval. No target survives goal stop/start.
+#[derive(Clone, Copy, Default)]
+struct CurlState {
+    mode: u8,
+    until: i64,
+    target: Option<i32>,
+    duration: u32,
+}
+
+const CURLED: u8 = 1;
+const WARNING: u8 = 2;
+
+impl CurlState {
+    fn warn(&mut self, target: i32, now: i64) {
+        self.duration = if self.duration == 0 {
+            75
+        } else {
+            self.duration
+        };
+        self.mode = WARNING;
+        self.target = Some(target);
+        self.until = now + i64::from(self.duration);
+    }
+
+    fn idle(&mut self, now: i64, duration: u32) {
+        self.duration = duration;
+        self.mode = CURLED;
+        self.target = None;
+        self.until = now + i64::from(duration);
+    }
+
+    fn update_warning(&mut self, now: i64, threat_present: bool) {
+        if self.mode != WARNING {
+            return;
+        }
+        if threat_present {
+            self.until = now + i64::from(self.duration);
+        } else {
+            self.mode = CURLED;
+            self.target = None;
+        }
+    }
 }
 impl State {
     fn decode(bytes: &[u8]) -> Self {
-        if !matches!(bytes.len(), 20 | 24 | 37) {
+        if !matches!(bytes.len(), 20 | 24 | 37 | 54) {
             return Self::default();
         }
         Self {
@@ -329,10 +385,23 @@ impl State {
                 .get(32..36)
                 .map_or(0, |ticks| u32::from_le_bytes(ticks.try_into().unwrap())),
             meep: bytes.get(36) == Some(&1),
+            curl: CurlState {
+                mode: bytes.get(37).copied().unwrap_or(0),
+                until: bytes
+                    .get(38..46)
+                    .map_or(0, |v| i64::from_le_bytes(v.try_into().unwrap())),
+                target: bytes
+                    .get(46..50)
+                    .map(|v| i32::from_le_bytes(v.try_into().unwrap()))
+                    .filter(|id| *id >= 0),
+                duration: bytes
+                    .get(50..54)
+                    .map_or(0, |v| u32::from_le_bytes(v.try_into().unwrap())),
+            },
         }
     }
-    fn encode(self) -> [u8; 37] {
-        let mut bytes = [0; 37];
+    fn encode(self) -> [u8; 54] {
+        let mut bytes = [0; 54];
         bytes[..4].copy_from_slice(&self.feathers.to_le_bytes());
         bytes[4..12].copy_from_slice(&self.attack_at.to_le_bytes());
         bytes[12..20].copy_from_slice(&self.next_attack.to_le_bytes());
@@ -340,6 +409,10 @@ impl State {
         bytes[24..32].copy_from_slice(&self.passive_sample_at.to_le_bytes());
         bytes[32..36].copy_from_slice(&self.juvenile_ticks.to_le_bytes());
         bytes[36] = u8::from(self.meep);
+        bytes[37] = self.curl.mode;
+        bytes[38..46].copy_from_slice(&self.curl.until.to_le_bytes());
+        bytes[46..50].copy_from_slice(&self.curl.target.unwrap_or(-1).to_le_bytes());
+        bytes[50..54].copy_from_slice(&self.curl.duration.to_le_bytes());
         bytes
     }
 }
@@ -504,6 +577,125 @@ fn bite(kind: &str, target_kind: Option<&str>, baby: bool, base: f32) -> (f32, O
     }
 }
 
+fn warnable(kind: Option<&str>, mode: Option<i32>) -> bool {
+    kind == Some(ROADRUNNER) || matches!(mode, Some(0 | 2))
+}
+
+fn warning_position(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<[f64; 3]> {
+    let (Ok(mobs), Ok(entities), Some(view)) = (mobs::require(), entities::require(), mob.view())
+    else {
+        return None;
+    };
+    entities
+        .with_entity(world, id, |target| {
+            if target.is_attackable() != Some(true)
+                || !warnable(mobs.kind(target), mobs.game_mode(target))
+            {
+                return None;
+            }
+            let position = target.view()?.position;
+            (distance_sq(view.position, position) < 25.).then_some(position)
+        })
+        .flatten()
+}
+
+fn nearest_warning(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
+    let (Ok(entities), Some(view)) = (entities::require(), mob.view()) else {
+        return None;
+    };
+    let [x, y, z] = view.position;
+    entities
+        .entities_matching(
+            world,
+            [x - 5., y - 5., z - 5.],
+            [x + 5., y + 5., z + 5.],
+            mob.id(),
+            0,
+        )
+        .into_iter()
+        .filter_map(|id| {
+            let position = warning_position(world, mob, id)?;
+            Some((id, distance_sq(view.position, position)))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(id, _)| id)
+}
+
+fn curl_goal(
+    phase: u32,
+    world: World<'_>,
+    mob: Entity<'_>,
+    mobs: mobs::Mobs,
+    ai: mob_ai::MobAi,
+) -> bool {
+    let Some(now) = world.game_time() else {
+        return false;
+    };
+    let mut state = read_state(mobs, mob);
+    match phase {
+        goal_phase::CAN_START => {
+            if ai.target(mob).is_some() {
+                return false;
+            }
+            if random(20) == 0
+                && let Some(target) = nearest_warning(world, mob)
+            {
+                state.curl.warn(target, now);
+            } else if random(250) == 0 {
+                // The Java idle roll is 1/500 per tick; this selector starts
+                // goals every other tick.
+                state.curl.idle(now, 300 + random(250) as u32);
+            } else {
+                return false;
+            }
+            mobs.set_state(mob, &state.encode());
+            true
+        }
+        goal_phase::CONTINUE => {
+            ai.target(mob).is_none()
+                && state.curl.mode != 0
+                && (now < state.curl.until
+                    || state
+                        .curl
+                        .target
+                        .and_then(|id| warning_position(world, mob, id))
+                        .is_some())
+        }
+        goal_phase::START => {
+            ai.stop(mob);
+            false
+        }
+        goal_phase::TICK => {
+            let threat = state
+                .curl
+                .target
+                .and_then(|id| warning_position(world, mob, id));
+            state.curl.update_warning(now, threat.is_some());
+            if let Some(position) = threat {
+                ai.look_at(mob, position);
+            } else if now % 2 == 0
+                && random(20) == 0
+                && let Some(target) = nearest_warning(world, mob)
+            {
+                state.curl.warn(target, now);
+            }
+            mobs.set_state(mob, &state.encode());
+            false
+        }
+        goal_phase::STOP => {
+            if now >= state.curl.until {
+                state.curl.duration = 75 + random(50) as u32;
+            }
+            state.curl.mode = 0;
+            state.curl.target = None;
+            state.curl.until = 0;
+            mobs.set_state(mob, &state.encode());
+            false
+        }
+        _ => false,
+    }
+}
+
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Ok(mobs), Ok(ai), Ok(entities)) =
         (mobs::require(), mob_ai::require(), entities::require())
@@ -518,6 +710,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             feather_tick(world, mob, mobs);
         }
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
+    }
+    if key == CURL {
+        return curl_goal(phase, world, mob, mobs, ai);
     }
     let mut state = read_state(mobs, mob);
     if phase == goal_phase::CAN_START {
@@ -747,6 +942,12 @@ mod tests {
             passive_sample_at: 200,
             juvenile_ticks: 25,
             meep: true,
+            curl: CurlState {
+                mode: WARNING,
+                until: 400,
+                target: Some(7),
+                duration: 75,
+            },
         };
         assert_eq!(State::decode(&state.encode()).encode(), state.encode());
         let legacy = State::decode(&state.encode()[..20]);
@@ -758,6 +959,9 @@ mod tests {
         assert_eq!(prior.pending_target, Some(91));
         assert_eq!(prior.juvenile_ticks, 0);
         assert!(!prior.meep);
+        let prior = State::decode(&state.encode()[..37]);
+        assert!(prior.meep);
+        assert_eq!(prior.curl.mode, 0);
         assert_eq!(State::decode(&[1, 2]).encode(), State::default().encode());
         for _ in 0..1000 {
             assert!((24000..48000).contains(&feather_interval()));
@@ -798,5 +1002,25 @@ mod tests {
         ])))));
         assert!(!meep_name(&named(Value::String("Roadrunner".into()))));
         assert!(!meep_name(&MobNbt::new()));
+    }
+
+    #[test]
+    fn rattlesnake_warning_keeps_curl_until_threat_leaves() {
+        let mut curl = CurlState::default();
+        curl.warn(7, 100);
+        assert_eq!(curl.mode, WARNING);
+        assert_eq!(curl.until, 175);
+        curl.update_warning(150, true);
+        assert_eq!(curl.until, 225);
+        curl.update_warning(151, false);
+        assert_eq!(curl.mode, CURLED);
+        assert_eq!(curl.target, None);
+        assert_eq!(curl.until, 225);
+        assert!(warnable(Some(ROADRUNNER), None));
+        assert!(warnable(None, Some(0)));
+        assert!(warnable(None, Some(2)));
+        assert!(!warnable(None, Some(1)));
+        assert!(!warnable(None, Some(3)));
+        assert!(!warnable(Some(RATTLESNAKE), None));
     }
 }

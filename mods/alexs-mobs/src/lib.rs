@@ -107,7 +107,7 @@ fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
-    if matches!(key, desert::COMBAT | desert::FEATHERS) {
+    if matches!(key, desert::COMBAT | desert::FEATHERS | desert::CURL) {
         return desert::goal(phase, key, world, mob);
     }
     let (Ok(ai), Ok(entities), Ok(health)) = (
