@@ -3480,6 +3480,8 @@ pub struct EquipmentV1 {
     /// Observe a successful direct melee hit with this mod's item.
     pub on_successful_weapon_hit:
         unsafe extern "C" fn(reg: Reg, item: Str, callback: SuccessfulWeaponHitFn) -> i32,
+    /// Read any living entity's head, chest, legs and feet, using the worn_armor sink format.
+    pub living_armor: unsafe extern "C" fn(entity: EntityRef, out: Sink) -> bool,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -3493,6 +3495,7 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, on_weapon_hit), 16);
         assert_eq!(offset_of!(EquipmentV1, worn_armor), 24);
         assert_eq!(offset_of!(EquipmentV1, on_successful_weapon_hit), 32);
-        assert_eq!(size_of::<EquipmentV1>(), 40);
+        assert_eq!(offset_of!(EquipmentV1, living_armor), 40);
+        assert_eq!(size_of::<EquipmentV1>(), 48);
     }
 }

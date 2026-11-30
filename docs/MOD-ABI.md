@@ -494,6 +494,10 @@ and the handler receives the item id. Require the table with
   actual net health plus absorption lost. It is not called for rejected hits,
   sweep targets, projectiles or damage invoked by another callback. Require
   `Equipment::require_successful_weapon_hit` at startup.
+- `living_armor(entity, out)` (offset 40 on 64-bit): the same four IDs and
+  sink format as `worn_armor`, for any living entity. Nonliving entities
+  return false; the old player-only query keeps its original semantics.
+  Require `Equipment::require_living_armor` at startup.
 - `EntitiesV1::is_attackable(entity)` (offset 408 on 64-bit): whether the
   entity is living, alive and can be hit (excludes spectators and marker armor
   stands). Damage immunity is checked by

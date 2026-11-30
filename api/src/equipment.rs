@@ -151,6 +151,34 @@ impl Equipment {
         }
         decode_armor(&data)
     }
+
+    /// Require the appended query for all living entities.
+    pub fn require_living_armor(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, living_armor))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.living_armor",
+                version: 1,
+            })
+    }
+
+    /// Read head, chest, legs and feet IDs; None for nonliving entities or older hosts.
+    pub fn living_armor(self, entity: Entity<'_>) -> Option<[String; 4]> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, living_armor))?;
+        let mut data = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut data).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the field is present, the entity is live and the sink collects synchronously.
+        if !unsafe { ((&raw const (*api).living_armor).read())(entity.raw(), sink) } {
+            return None;
+        }
+        decode_armor(&data)
+    }
 }
 
 fn decode_armor(data: &[u8]) -> Option<[String; 4]> {
@@ -295,5 +323,16 @@ mod tests {
                 .upto(std::mem::offset_of!(abi::EquipmentV1, worn_armor))
                 .is_none()
         );
+    }
+
+    #[test]
+    fn older_equipment_prefix_rejects_living_armor() {
+        let prefix = InterfacePrefix::<abi::EquipmentV1> {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::EquipmentV1, living_armor),
+        };
+        let equipment = Equipment(prefix);
+        assert!(equipment.require_successful_weapon_hit().is_ok());
+        assert!(equipment.require_living_armor().is_err());
     }
 }
