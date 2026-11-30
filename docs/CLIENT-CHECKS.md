@@ -45,6 +45,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 - Craft soul sandstone from soul sand, cut and chiseled variants, bricks from cut blocks, and smelt smooth soul sandstone. Compare the released slab/stair/wall and stonecutter outputs, textures, sounds, hardness, map colors and XP. Merge and mine two cut slabs, place wet upside-down smooth stairs and connect brick walls to mixed vanilla neighbors. Restart midway through smelting and check shape persistence and final output. Bot verifies representative recipes, shapes, drops and restart; official-client visuals/stonecutter UI, mining speed and XP remain pending. Vertical slabs depend on #293.
 
+## Quark more brick types (issue #270; pending manual execution)
+
+- Craft all eight brick families, including the cobblestone-dependent dirt, blackstone and netherrack recipes, both mossy conversions, and nether bricks plus warped wart block. Compare slab/stair/wall outputs, stonecutter selection, map colors, sounds, collision and textures against Quark 4.1-489. Merge slabs, check two drops, waterlog upside-down stairs, connect mixed walls and restart. Compare shovel and pickaxe harvest for dirt full blocks and shapes: the host currently incorrectly inherits the pickaxe tag on stone-carrier dirt shapes (#317); full blocks match shovel only. Bot verifies representative crafting, shape/drop behavior, intended shovel membership and restart. Vertical slabs depend on #293; official-client checks remain pending.
+
 ## Create logistics (issue #70; pending)
 
 - Place Packagers facing a chest from each of the six directions and power them.

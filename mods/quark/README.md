@@ -190,6 +190,36 @@ MMC `942B4503D467B9DCD6E147CDD7C4F3B32F6D80A7A91601500B13A6BF6264503A`, scenario
 `D2D71BBED386C13A7C7DF2B632E7FB761717BCCD87128496F94DC1FEF4C0023E`, log
 `BA66A619448AA3092571AA8FBA31486E8DDDC915A17C4C7F24E61AA49CF97A1F`.
 
+## More brick types
+
+MoreBrickTypesModule adds the eight remaining vanilla-derived brick families:
+blue nether, sandstone, red sandstone, cobblestone, mossy cobblestone,
+blackstone, dirt and netherrack. This adds 32 block items, 3,288 states,
+61 release recipes and 32 loot tables. The source's copied vanilla material
+properties, sounds, map colors and tool requirements are registered; all
+families have full blocks, slabs, stairs and walls. Cumulative content is
+169 block items and 435 recipes.
+
+Fresh/restart scenario `quark-more-bricks.txt` passed on base
+`74453a9cb6dbd2810e24141bc308bd3052d81b8a`, engine tree
+`c5a70018b91726e8028cee7584e8f6a30aadddc9`: survival cobblestone bricks,
+dependent dirt bricks, mossy conversion, blue nether and red sandstone
+crafting; stonecutting recipe unlocks; red sandstone slab merge/drops;
+wet blackstone stairs; mixed dirt walls, display and restart.
+
+The first scenario exposed host issue #317: native dirt walls match both
+the intended shovel tag and the physical stone wall's inherited pickaxe
+tag. Full dirt bricks match only the correct shovel tag. An independent
+diagnostic confirmed the defect; the passing scenario retains the positive
+shovel assertion and the full-block negative pickaxe assertion. Shape
+mining-tool parity remains incomplete. Vertical slabs depend on #293;
+real-client visual/sound, mining timing and stonecutter UI remain pending.
+
+SHA-256: DLL `47DA36AE09EFBF50C06ACE746685EC728715BB79904792095CE13AD7D6F12499`,
+MMC `DF222E692F1319E2431D8D2A5DA7C700B5390B4C3A93A2C642992BD536834DC7`, scenario
+`F091FD3BC7D3A2B23D5A2E1C3E519F1CF322E616D1E8A0692EB1157860F0D4B6`, log
+`428C8D20F0EAA8577D347A7704B87FF10BA40BF0219F7EA4A5CAF8AAC684E831`.
+
 ## Assets and license
 
 Use the original release jar via `MODDEDMC_ASSET_JARS` (or the host's local asset lookup). Do not
