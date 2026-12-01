@@ -1069,6 +1069,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    super::pack3_pouch::require()?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::MobUse)?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
@@ -1141,6 +1142,24 @@ fn use_mob(click: &mut UseMob<'_>) -> UseResult {
     if tamed || !tag.is_some_and(|tag| tags.contains("item", tag, &item)) {
         if breeding_tag(kind, tamed).is_some_and(|tag| tags.contains("item", tag, &item)) {
             return if mobs.feed_breeding(mob, player, &mut click.stack) {
+                UseResult::Success
+            } else {
+                UseResult::Fail
+            };
+        }
+        if kind == KANGAROO
+            && click.sneaking
+            && item != "minecraft:name_tag"
+            && state.owner.is_some_and(|id| mobs.uuid(player) == Some(id))
+        {
+            if mobs::require_lifecycle()
+                .ok()
+                .and_then(|l| l.age(mob))
+                .is_some_and(|age| age < 0)
+            {
+                return UseResult::Success;
+            }
+            return if super::pack3_pouch::open(click.world, mob, player) {
                 UseResult::Success
             } else {
                 UseResult::Fail
@@ -1342,6 +1361,7 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
 }
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    super::pack3_pouch::register(reg)?;
     let missing = |_| RegistrationError::InvalidDefinition;
     let mobs = mobs::require().map_err(missing)?;
     // shortcut: carrier models and native goals are temporary; exact geometry,

@@ -89,6 +89,8 @@ Elephant charge checkpoint: tusked unridden elephants prepare for 20 ticks, appr
 
 Kangaroo combat checkpoint: source adult retaliation, kick (tick 8 of 15), left/right punch (tick 6 of 13), visibility and width-based strike range, and direction-dependent knockback (EntityKangaroo.java:543–565; KangarooAIMelee.java:106–126). Native horse panic is removed for combat; water-luring, effective attribute modifiers, equipment selection, owner defense and pouch behavior remain outstanding. Carrier collision geometry is provisional; integrated validation is pending.
 
+Kangaroo pouch checkpoint: sneaking owner opens a nine-slot adult-only inventory and ejects passengers. Slots persist on the animal and drop on death. Managed menu callbacks validate owner, range, UUID and the click's exact stack preimage before applying a change (EntityKangaroo.java:186–219,246–253). Native dispenser layout, automatic equipment selection, juvenile pouch riding, open/close pose and crash-atomic external entity/player checkpoint remain pending.
+
 ### am-pack-4 (5 primary creatures)
 
 - Creatures: `hummingbird`, `fly`, `crimson_mosquito`, `cockroach`, `leafcutter_ant`.

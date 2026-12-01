@@ -8,6 +8,7 @@ mod insects;
 mod jerboa;
 mod pack2;
 mod pack3;
+mod pack3_pouch;
 mod pack5;
 mod pack6_food;
 mod pack6_ingredients;
