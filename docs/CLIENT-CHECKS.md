@@ -660,6 +660,11 @@ barbed wire horizontal/vertical and wet/dry placement, contact damage and
 movement multipliers. Handheld sandpaper restart was verified with the full
 packages; the remaining checks are pending.
 
+Accumulator layer placement: extend a formed 2x2 accumulator upwards and
+downwards, including insufficient items, obstruction and player collision.
+Compare connected textures, goggles and the release's quieter extra placement
+sounds; native fresh/restart tests verify four-item debit and FE conservation.
+
 Servo: place it facing each axis, use a wrench to rotate its facing and roll,
 and compare the four side settings and the rear RPM control to the release.
 Power it with FE and apply unequal redstone strengths to opposite limit faces;
