@@ -211,9 +211,20 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             controls: goal_control::MOVE | goal_control::LOOK,
         },
     )?;
-    ai.on_hurt(reg, ROADRUNNER, |_, _, damage, _| {
-        !roadrunner_immune(damage)
-    })?;
+    // The SDK has a single hurt handler per mod. Route every registered
+    // species here rather than registering competing callbacks.
+    for kind in [ROADRUNNER, super::pack2::CROCODILE, super::pack2::BEAR, super::pack2::CROW] {
+        ai.on_hurt(reg, kind, |_, mob, damage, _| {
+            let Some(kind) = mobs::require().ok().and_then(|api| api.kind(mob)) else {
+                return true;
+            };
+            if kind == ROADRUNNER {
+                !roadrunner_immune(damage)
+            } else {
+                !super::pack2::immune(kind, damage)
+            }
+        })?;
+    }
     effects::require()
         .map_err(missing)?
         .on_effect(reg, RATTLESNAKE, |_, _, effect, _, _| {
