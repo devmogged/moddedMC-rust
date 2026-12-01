@@ -168,8 +168,8 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   stations. The interim schedule editor supports retrieval, delivery and
   retrieval followed by delivery with an optional address filter; instruction
   and selected destination survive restart. Both dedicated train schedule
-  scenarios passed on the initial package and the delivery scenario passed on
-  the tightened routing package (`34A8D49A896021EDF475BB2046BE98640F9880F75C76DF2F2ADCF85E3020384E`).
+  scenarios and the legacy one-way and cyclic train schedule regressions passed
+  on the tightened routing package (`34A8D49A896021EDF475BB2046BE98640F9880F75C76DF2F2ADCF85E3020384E`).
   The general released timetable editor, arbitrary instruction sequences and
   conditions, other mounted inventory types, crash-atomic exchange and
   flag/particle rendering remain pending. Total
