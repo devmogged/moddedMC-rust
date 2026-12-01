@@ -933,6 +933,9 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "createaddition:modular_accumulator",
         "createaddition:portable_energy_interface",
         "createaddition:tesla_coil",
+        "createaddition:connector",
+        "createaddition:small_light_connector",
+        "createaddition:large_connector",
     ] {
         if !STATIONARY
             .get()
@@ -1462,6 +1465,9 @@ fn energy_access(world: World<'_>, pos: Pos, face: u8) -> u8 {
     if face >= 6 {
         return 0;
     }
+    if let Some(access) = crate::wire_runtime::passive_access(world, pos, face) {
+        return access;
+    }
     if crate::portable_energy::is_interface(world, pos) {
         return BOTH;
     }
@@ -1495,6 +1501,11 @@ fn energy_transfer(
         return 0;
     }
     let amount = amount.min(i64::from(i32::MAX)) as i32;
+    if crate::wire_runtime::passive_access(world, pos, face).is_some() {
+        return i64::from(crate::wire_runtime::passive_transfer(
+            world, pos, face, amount, receive, simulate,
+        ));
+    }
     i64::from(if receive {
         connector_receive(world, pos, amount, simulate)
     } else {

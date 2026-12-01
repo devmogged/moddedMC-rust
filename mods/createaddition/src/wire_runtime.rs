@@ -560,21 +560,27 @@ impl Runtime {
         self.graph.observe(p, ep.vertex.clone(), true);
     }
     fn persist(&mut self, world: World<'_>) {
-        if !self.healthy || !self.graph.needs_save() {
-            return;
+        self.persist_checked(world);
+    }
+    fn persist_checked(&mut self, world: World<'_>) -> bool {
+        if !self.healthy {
+            return false;
+        }
+        if !self.graph.needs_save() {
+            return true;
         }
         let Some(dim) = world.dimension_id() else {
-            return;
+            return false;
         };
         let Ok(bytes) = self.graph.save() else {
-            return;
+            return false;
         };
         if bytes == self.saved {
             self.graph.mark_saved();
-            return;
+            return true;
         }
         let Some(mut all) = dimensions(world) else {
-            return;
+            return false;
         };
         all.insert(
             dim.into(),
@@ -588,8 +594,77 @@ impl Runtime {
         {
             self.saved = bytes;
             self.graph.mark_saved();
+            true
+        } else {
+            false
         }
     }
+}
+// The released connector exposes energy only on its support-facing side.
+// Pull mode accepts passive input, push mode provides passive extraction.
+pub(crate) fn passive_access(world: World<'_>, p: Pos, face: u8) -> Option<u8> {
+    let spec = *states().get(&actual(world, p)?)?;
+    Some(passive_flags(spec, face))
+}
+fn passive_flags(spec: Spec, face: u8) -> u8 {
+    use moddedmc_api::services::stationary_energy::{EXTRACT, RECEIVE};
+    if spec.block == 3 || spec.face != face {
+        0
+    } else {
+        match spec.mode {
+            1 => RECEIVE,
+            2 => EXTRACT,
+            _ => 0,
+        }
+    }
+}
+pub(crate) fn passive_transfer(
+    world: World<'_>,
+    p: Pos,
+    face: u8,
+    amount: i32,
+    receive: bool,
+    simulate: bool,
+) -> i32 {
+    use moddedmc_api::services::stationary_energy::{EXTRACT, RECEIVE};
+    let required = if receive { RECEIVE } else { EXTRACT };
+    if amount <= 0 || passive_access(world, p, face) != Some(required) {
+        return 0;
+    }
+    let Some(ep) = endpoint(world, bp(p)) else {
+        return 0;
+    };
+    // An active connector may query an adjacent connector while holding the
+    // graph lock. Reject that reentrant path, never deadlock or duplicate FE.
+    let Ok(mut worlds) = WORLDS.try_lock() else {
+        return 0;
+    };
+    let r = worlds
+        .get_or_insert_with(HashMap::new)
+        .entry(world.id())
+        .or_insert_with(|| new_runtime(world));
+    if !r.healthy {
+        return 0;
+    }
+    r.observe(bp(p), &ep);
+    let port = Port(bp(p), 0);
+    let Some(net) = r.graph.network(port) else {
+        return 0;
+    };
+    let before = net.clone();
+    let amount = amount.min(ep.spec.limit());
+    let accepted = if receive {
+        net.push(amount, simulate)
+    } else {
+        net.pull(amount, simulate)
+    };
+    if !simulate && accepted > 0 && !r.persist_checked(world) {
+        if let Some(net) = r.graph.network(port) {
+            *net = before;
+        }
+        return 0;
+    }
+    accepted
 }
 fn stack(id: &str, count: i32) -> Vec<u8> {
     fastnbt::to_bytes(&Compound::from([
@@ -1368,6 +1443,22 @@ mod tests {
         assert_eq!(s.available(&vertex, [0.25, 0.5, 0.75]), Some(0));
         s.vertical = true;
         assert_eq!(s.available(&vertex, [0.25, 0.5, 0.75]), Some(4));
+    }
+    #[test]
+    fn passive_capability_only_exposes_support_face_and_mode() {
+        use moddedmc_api::services::stationary_energy::{EXTRACT, RECEIVE};
+        for block in 0..4 {
+            for spec in specs(block) {
+                for face in 0..6 {
+                    let expected = match (spec.block, spec.mode, spec.face == face) {
+                        (0..=2, 1, true) => RECEIVE,
+                        (0..=2, 2, true) => EXTRACT,
+                        _ => 0,
+                    };
+                    assert_eq!(passive_flags(spec, face), expected);
+                }
+            }
+        }
     }
     #[test]
     fn spool_selection_keeps_other_components_until_second_click() {
