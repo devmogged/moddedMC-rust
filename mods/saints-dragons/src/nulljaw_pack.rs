@@ -50,8 +50,25 @@ static WANDERS: LazyLock<Mutex<HashMap<i32, Wander>>> =
 struct Tempt {
     player: Uuid,
     target: Option<Point>,
-    refresh: u64,
+    refresh_cooldown: u8,
 }
+
+impl Tempt {
+    fn movement_target(&mut self, gap_squared: f64, position: Point, height: f64) -> Option<Point> {
+        // NulljawTemptBehaviour returns before decrementing the cooldown
+        // inside the five-block stop radius, but erases the movement intent.
+        if gap_squared <= 25.0 {
+            self.target = None;
+        } else if self.refresh_cooldown == 0 {
+            self.target = Some(add(position, [0.0, height * 0.6, 0.0]));
+            self.refresh_cooldown = 4;
+        } else {
+            self.refresh_cooldown -= 1;
+        }
+        self.target
+    }
+}
+
 static TEMPTS: LazyLock<Mutex<HashMap<i32, Tempt>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 #[derive(Clone, Copy)]
@@ -533,11 +550,12 @@ fn tempting(player: Entity<'_>) -> bool {
 fn tempting_player(world: World<'_>, mob: Entity<'_>) -> Option<Uuid> {
     let (entities, mobs, view, body) = (ENTITIES.get()?, MOBS.get()?, mob.view()?, mob.body()?);
     entities
-        .entities_in(
+        .entities_matching(
             world,
             body.min.map(|x| x - 32.0),
             body.max.map(|x| x + 32.0),
             mob.id(),
+            0,
         )
         .into_iter()
         .filter_map(|id| {
@@ -586,7 +604,9 @@ pub fn tempt(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         || crate::breed::in_love(mob)
         || mob.vehicle().is_some()
         || !mobs.passengers(mob).is_empty()
-        || ai.target(mob).is_some()
+        || ai.target(mob).is_some_and(|id| {
+            entities.with_entity(world, id, |e| e.flags() & ENTITY_ALIVE != 0) == Some(true)
+        })
     {
         return false;
     }
@@ -600,7 +620,7 @@ pub fn tempt(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     Tempt {
                         player,
                         target: None,
-                        refresh: 0,
+                        refresh_cooldown: 0,
                     },
                 );
             return true;
@@ -618,13 +638,18 @@ pub fn tempt(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(id) = mobs.by_uuid(world, &state.player) else {
         return false;
     };
-    let Some((position, height)) = entities
+    let Some((position, height, eye_height)) = entities
         .with_entity(world, id, |p| {
             if !tempting(p) {
                 return None;
             }
             let b = p.body()?;
-            Some((p.view()?.position, b.max[1] - b.min[1]))
+            let height = b.max[1] - b.min[1];
+            Some((
+                p.view()?.position,
+                height,
+                p.eye_height().unwrap_or(height * 0.85),
+            ))
         })
         .flatten()
     else {
@@ -639,39 +664,28 @@ pub fn tempt(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         goal_phase::TICK => {
-            ai.look_at(mob, position);
-            if gap <= 25.0 {
-                state.target = None;
-                state.refresh = 0;
-                crate::flight_route::forget(mob.id());
-                mob.change(&EntityChange {
-                    mask: SET_MOTION,
-                    motion: [0.0; 3],
-                    ..Default::default()
-                });
+            ai.look_at(mob, add(position, [0.0, eye_height, 0.0]));
+            if let Some(target) = state.movement_target(gap, position, height) {
+                let waypoint =
+                    crate::flight_route::waypoint(world, mob, view.position, target, false);
+                let delta = offset(waypoint, view.position);
+                let speed = flight_speed(mob);
+                let motion =
+                    delta.map(|x| x * speed / length_squared(delta).sqrt().max(speed).max(1.0e-8));
+                if crate::flight_route::motion_clear(world, mob, body, view.position, motion) {
+                    mob.change(&EntityChange {
+                        mask: SET_MOTION,
+                        motion,
+                        ..Default::default()
+                    });
+                } else {
+                    crate::flight_route::blocked(mob.id());
+                    stop_motion(mob);
+                }
             } else {
-                let now = tick_count();
-                if now >= state.refresh {
-                    state.target = Some(add(position, [0.0, height * 0.6, 0.0]));
-                    state.refresh = now + 5;
-                }
-                if let Some(target) = state.target {
-                    let waypoint =
-                        crate::flight_route::waypoint(world, mob, view.position, target, false);
-                    let delta = offset(waypoint, view.position);
-                    let speed = flight_speed(mob);
-                    let motion = delta.map(|x| x * speed / length_squared(delta).sqrt().max(speed));
-                    if crate::flight_route::motion_clear(world, mob, body, view.position, motion) {
-                        mob.change(&EntityChange {
-                            mask: SET_MOTION,
-                            motion,
-                            ..Default::default()
-                        });
-                    } else {
-                        crate::flight_route::blocked(mob.id());
-                        stop_motion(mob);
-                    }
-                }
+                crate::flight_route::forget(mob.id());
+                ai.stop(mob);
+                stop_motion(mob);
             }
             TEMPTS
                 .lock()
@@ -990,6 +1004,48 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn temptation_refresh_pauses_inside_stop_radius_and_resumes_without_stale_intent() {
+        let mut state = Tempt {
+            player: [1; 16],
+            target: None,
+            refresh_cooldown: 0,
+        };
+        let first = [6.0, 1.2, 0.0];
+        let next = [7.0, 1.2, 0.0];
+        assert_eq!(
+            state.movement_target(36.0, [6.0, 0.0, 0.0], 2.0),
+            Some(first)
+        );
+        assert_eq!(state.refresh_cooldown, 4);
+        assert_eq!(
+            state.movement_target(49.0, [7.0, 0.0, 0.0], 2.0),
+            Some(first)
+        );
+        assert_eq!(state.refresh_cooldown, 3);
+        for _ in 0..10 {
+            assert_eq!(state.movement_target(25.0, [5.0, 0.0, 0.0], 2.0), None);
+            assert_eq!(state.refresh_cooldown, 3);
+        }
+        for remaining in [2, 1, 0] {
+            assert_eq!(state.movement_target(49.0, [7.0, 0.0, 0.0], 2.0), None);
+            assert_eq!(state.refresh_cooldown, remaining);
+        }
+        assert_eq!(
+            state.movement_target(49.0, [7.0, 0.0, 0.0], 2.0),
+            Some(next)
+        );
+        for _ in 0..4 {
+            assert_eq!(
+                state.movement_target(64.0, [8.0, 0.0, 0.0], 2.0),
+                Some(next)
+            );
+        }
+        assert_eq!(
+            state.movement_target(64.0, [8.0, 0.0, 0.0], 2.0),
+            Some([8.0, 1.2, 0.0])
+        );
+    }
     #[test]
     fn pack_follow_only_yields_to_living_assigned_nulljaw_babies() {
         let parent = [1; 16];
