@@ -43,6 +43,50 @@ struct Brain {
     eat_until: u64,
     projectile: Option<i32>,
     next_projectile_scan: u64,
+    projectile_track: ProjectileTrack,
+}
+
+/// Per-intercept tracking, reset when the bullet or tactical mode changes.
+#[derive(Default)]
+struct ProjectileTrack {
+    id: Option<i32>,
+    position: Option<Point>,
+    velocity: Point,
+    lead: f64,
+}
+
+impl ProjectileTrack {
+    fn predict(
+        &mut self,
+        id: i32,
+        position: Point,
+        reported: Point,
+        origin: Point,
+        speed: f64,
+    ) -> Point {
+        if self.id != Some(id) {
+            self.id = Some(id);
+            self.position = None;
+            self.velocity = reported;
+        }
+        let observed = self
+            .position
+            .map_or(reported, |last| flight::offset(position, last));
+        self.position = Some(position);
+        let sample = flight::add(scale(reported, 0.7), scale(observed, 0.3));
+        self.velocity = if flight::length_squared(self.velocity) < 1.0e-6 {
+            sample
+        } else {
+            flight::add(scale(self.velocity, 0.65), scale(sample, 0.35))
+        };
+        self.lead = intercept_time(
+            flight::offset(position, origin),
+            self.velocity,
+            speed.max(0.1),
+        )
+        .clamp(1.5, 10.0);
+        flight::add(position, scale(self.velocity, self.lead))
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -153,6 +197,7 @@ pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {
         "ability":brain.bite.map(|_|"bite"),"age":brain.bite.map(|bite| now.saturating_sub(bite.start)),
         "cooldowns":{"bite":brain.ready.saturating_sub(now),"teleport":brain.teleport_ready.saturating_sub(now)},
         "decision":brain.next_scan.saturating_sub(now),"projectile":brain.projectile,
+        "projectile_lead":brain.projectile_track.lead,
         "phase":run.map(|r| format!("{:?}",r.phase))
     })
 }
@@ -1062,6 +1107,9 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         goal_phase::STOP => {
             state(|s| leave(s, mob.id()));
+            brain(mob.id(), |b| {
+                b.projectile_track = ProjectileTrack::default()
+            });
             ai.stop(mob);
             stop_flight(mob);
             false
@@ -1082,6 +1130,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         entities.with_entity(world, id, |e| e.discard());
                         brain(mob.id(), |b| {
                             b.projectile = None;
+                            b.projectile_track = ProjectileTrack::default();
                             b.eat_until = now + 22;
                         });
                         sound(
@@ -1091,25 +1140,33 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                             "entity.generic.eat",
                         );
                     } else {
-                        let time = intercept_time(
-                            flight::offset(center, view.position),
-                            v.motion,
-                            (flight_speed * 1.35).max(0.1),
-                        )
-                        .clamp(1.5, 10.0);
-                        fly(
-                            world,
-                            mob,
-                            view.position,
-                            flight::add(center, scale(v.motion, time)),
-                            flight_speed * 1.35,
-                        );
+                        let origin = mob
+                            .body()
+                            .map_or(view.position, |b| scale(flight::add(b.min, b.max), 0.5));
+                        let intercept = brain(mob.id(), |b| {
+                            b.projectile_track.predict(
+                                id,
+                                center,
+                                v.motion,
+                                origin,
+                                flight_speed * 1.35,
+                            )
+                        });
+                        fly(world, mob, view.position, intercept, flight_speed * 1.35);
                     }
                 } else {
+                    brain(mob.id(), |b| {
+                        b.projectile_track = ProjectileTrack::default()
+                    });
                     stop_flight(mob);
                 }
                 return false;
             }
+            brain(mob.id(), |b| {
+                if b.projectile_track.id.is_some() {
+                    b.projectile_track = ProjectileTrack::default();
+                }
+            });
             let Some((id, v, body)) = target else {
                 stop_flight(mob);
                 return false;
@@ -1293,6 +1350,20 @@ mod tests {
         assert_eq!(reach(2.75, 2.4, 1.2), 4.55);
         assert!((intercept_time([10.0, 0.0, 0.0], [-1.0, 0.0, 0.0], 1.0) - 5.0).abs() < 1e-8);
         assert_eq!(intercept_time([10.0, 0.0, 0.0], [0.0; 3], 2.0), 5.0);
+    }
+    #[test]
+    fn projectile_prediction_blends_observed_motion_and_resets_on_new_bullet() {
+        let mut track = ProjectileTrack::default();
+        let point = track.predict(1, [10.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0; 3], 1.0);
+        assert_eq!(point, [5.0, 0.0, 0.0]);
+        track.predict(1, [8.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0; 3], 1.0);
+        assert!((track.velocity[0] + 1.105).abs() < 1.0e-8);
+        let point = track.predict(2, [0.0, 20.0, 0.0], [0.0; 3], [0.0; 3], 1.0);
+        assert_eq!(track.velocity, [0.0; 3]);
+        assert_eq!(track.lead, 10.0);
+        assert_eq!(point, [0.0, 20.0, 0.0]);
+        track.predict(2, [0.0, 0.1, 0.0], [0.0; 3], [0.0; 3], 1.0);
+        assert_eq!(track.lead, 1.5);
     }
     #[test]
     fn pincer_is_staggered_and_committed_bite_exits() {
