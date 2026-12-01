@@ -127,6 +127,7 @@ struct SaintsDragons;
 mod effect_actors;
 mod raevyx_weather;
 mod rider_actions;
+mod rider_flight;
 
 impl Mod for SaintsDragons {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
@@ -317,7 +318,10 @@ impl Mod for SaintsDragons {
         allies::register(registry)?;
         wiki_reminder::register(registry)?;
         ivy::register(defaults, registry)?;
-        interaction.on_player_placed(registry, nucleus::placed)?;
+        interaction.on_player_placed(registry, |world, player, pos, state| {
+            nucleus::placed(world, player, pos, state);
+            eggs::placed(world, player, pos, state);
+        })?;
         interaction.on_brewed_potion(registry, advancements::brewed_potion)?;
         worldroot::register(defaults, registry)?;
         interaction.on_melee_damage(registry, worldroot::melee_damage)?;

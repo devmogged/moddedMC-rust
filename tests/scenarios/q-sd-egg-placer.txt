@@ -1,0 +1,34 @@
+# Placing an egg preserves the placer as advancement recipient without taming the baby.
+mods target\mods\saints-dragons-eggs\saints-dragons.mmc
+start
+botstart tester
+await 60 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+await 15 Set tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1025.5 105 1025.5
+await 15 Teleported
+cmd forceload add 1024 1024 1039 1039
+await-cmd 60 Test passed && execute if loaded 1025 105 1027
+cmd fill 1024 104 1030 104 1030 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 105 1030 108 1030 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd advancement revoke tester only saintsdragons:hatch_stegonaut
+cmd item replace entity tester hotbar.0 with saintsdragons:stegonaut_egg
+await 15 Replaced a slot
+bot place 1025 104 1027 up
+await 15 \[bot\] did: place
+await-cmd 15 Test passed && execute if block 1025 105 1027 saintsdragons:stegonaut_egg[hatch=0]
+await-cmd 15 has the following block data: \[I; && data get block 1025 105 1027 HatchAdvancementOwnerUUID
+cmd tp tester 1090.5 105 1025.5
+await 15 Teleported
+cmd data merge block 1025 105 1027 {HatchProgress:0.99999d}
+await 15 Modified block data
+await-cmd 30 Test passed && execute if block 1025 105 1027 minecraft:air
+await-cmd 30 Test passed && execute if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},x=1025,y=105,z=1027,distance=..8]
+await-cmd 15 Test passed && execute if entity @a[name=tester,advancements={saintsdragons:hatch_stegonaut=true}]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

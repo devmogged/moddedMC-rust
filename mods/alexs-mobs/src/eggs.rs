@@ -9,6 +9,72 @@ use moddedmc_api::{
 
 const EGGS: &[(&str, &str, &str, &str)] = &[
     (
+        "alexsmobs:spawn_egg_elephant",
+        "alexsmobs:elephant",
+        "Elephant Spawn Egg",
+        "minecraft:item/cow_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_gorilla",
+        "alexsmobs:gorilla",
+        "Gorilla Spawn Egg",
+        "minecraft:item/polar_bear_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_kangaroo",
+        "alexsmobs:kangaroo",
+        "Kangaroo Spawn Egg",
+        "minecraft:item/horse_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_emu",
+        "alexsmobs:emu",
+        "Emu Spawn Egg",
+        "minecraft:item/chicken_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_capuchin_monkey",
+        "alexsmobs:capuchin_monkey",
+        "Capuchin Monkey Spawn Egg",
+        "minecraft:item/wolf_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_orca",
+        super::pack6a::ORCA,
+        "Orca Spawn Egg",
+        "minecraft:item/dolphin_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_sunbird",
+        super::pack6a::SUNBIRD,
+        "Sunbird Spawn Egg",
+        "minecraft:item/parrot_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_endergrade",
+        super::pack6a::ENDERGRADE,
+        "Endergrade Spawn Egg",
+        "minecraft:item/pig_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_hammerhead_shark",
+        super::pack6a::SHARK,
+        "Hammerhead Shark Spawn Egg",
+        "minecraft:item/cod_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_lobster",
+        super::pack6a::LOBSTER,
+        "Lobster Spawn Egg",
+        "minecraft:item/cod_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_jerboa",
+        super::jerboa::JERBOA,
+        "Jerboa Spawn Egg",
+        "minecraft:item/rabbit_spawn_egg",
+    ),
+    (
         "alexsmobs:spawn_egg_gazelle",
         super::GAZELLE,
         "Gazelle Spawn Egg",
@@ -55,6 +121,66 @@ const EGGS: &[(&str, &str, &str, &str)] = &[
         super::pack2::CROW,
         "Crow Spawn Egg",
         "minecraft:item/parrot_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_hummingbird",
+        "alexsmobs:hummingbird",
+        "Hummingbird Spawn Egg",
+        "minecraft:item/parrot_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_fly",
+        "alexsmobs:fly",
+        "Fly Spawn Egg",
+        "minecraft:item/bat_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_crimson_mosquito",
+        "alexsmobs:crimson_mosquito",
+        "Crimson Mosquito Spawn Egg",
+        "minecraft:item/spider_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_cockroach",
+        "alexsmobs:cockroach",
+        "Cockroach Spawn Egg",
+        "minecraft:item/rabbit_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_leafcutter_ant",
+        "alexsmobs:leafcutter_ant",
+        "Leafcutter Ant Spawn Egg",
+        "minecraft:item/rabbit_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_anaconda",
+        super::pack5::ANACONDA,
+        "Anaconda Spawn Egg",
+        "minecraft:item/ocelot_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_komodo_dragon",
+        super::pack5::KOMODO,
+        "Komodo Dragon Spawn Egg",
+        "minecraft:item/wolf_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_warped_toad",
+        super::pack5::TOAD,
+        "Warped Toad Spawn Egg",
+        "minecraft:item/frog_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_tarantula_hawk",
+        super::pack5::HAWK,
+        "Tarantula Hawk Spawn Egg",
+        "minecraft:item/bee_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_bone_serpent",
+        super::pack5::SERPENT,
+        "Bone Serpent Spawn Egg",
+        "minecraft:item/strider_spawn_egg",
     ),
 ];
 

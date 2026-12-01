@@ -1,5 +1,8 @@
 //! Physical key bindings from DragonRideInputHandler in Saint's Dragons 0.9.88.
-use std::sync::OnceLock;
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex, OnceLock, PoisonError},
+};
 
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
@@ -9,6 +12,50 @@ use moddedmc_api::{
 };
 
 static ACTIONS: OnceLock<PlayerActions> = OnceLock::new();
+// A companion sends repeated held phases. Expire a lost release, and keep
+// input scoped to the actual controlling passenger and mount.
+const MOVEMENT_LEASE: u64 = 12;
+static CINDER_INPUT: LazyLock<Mutex<HashMap<i32, (i32, Movement)>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[derive(Default)]
+struct Movement {
+    until: [Option<u64>; 3],
+}
+
+impl Movement {
+    fn update(&mut self, action: &str, phase: u8, now: u64) -> bool {
+        let index = match action {
+            "saintsdragons:ascend" => 0,
+            "saintsdragons:descend" => 1,
+            "saintsdragons:accelerate" => 2,
+            _ => return false,
+        };
+        self.until[index] = (phase != ACTION_RELEASED).then_some(now + MOVEMENT_LEASE);
+        true
+    }
+
+    fn active(&self, now: u64) -> [bool; 3] {
+        self.until
+            .map(|until| until.is_some_and(|until| now < until))
+    }
+}
+
+pub(crate) fn cinder_movement(mount: Entity<'_>, rider: Entity<'_>) -> [bool; 3] {
+    let now = moddedmc_api::tick_count();
+    let input = CINDER_INPUT.lock().unwrap_or_else(PoisonError::into_inner);
+    input
+        .get(&mount.id())
+        .filter(|(id, _)| *id == rider.id())
+        .map_or([false; 3], |(_, movement)| movement.active(now))
+}
+
+pub(crate) fn clear_cinder_movement(mount: Entity<'_>) {
+    CINDER_INPUT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&mount.id());
+}
 const ALL: u8 = ACTION_PRESSED | ACTION_HELD | ACTION_RELEASED;
 const KEYS: &[(&str, &str, u8)] = &[
     ("ascend", "key.keyboard.unknown", ALL),
@@ -145,6 +192,27 @@ fn rider_action(world: World<'_>, player: Entity<'_>, action: &str, phase: u8) {
             return;
         }
         if mobs.kind(dragon) == Some(crate::CINDERVANE) {
+            if mobs.passengers(dragon).first() == Some(&player.id())
+                && crate::taming::is_owner(dragon, player)
+                && !crate::eggs::is_juvenile(dragon)
+                && matches!(
+                    action,
+                    "saintsdragons:ascend" | "saintsdragons:descend" | "saintsdragons:accelerate"
+                )
+            {
+                let mut input = CINDER_INPUT.lock().unwrap_or_else(PoisonError::into_inner);
+                let now = moddedmc_api::tick_count();
+                input.retain(|_, (_, movement)| {
+                    movement.active(now).into_iter().any(|active| active)
+                });
+                let (id, movement) = input.entry(dragon.id()).or_default();
+                if *id != player.id() {
+                    *id = player.id();
+                    *movement = Movement::default();
+                }
+                movement.update(action, phase, now);
+                return;
+            }
             crate::combat::rider_action(world, dragon, player, action, phase);
             return;
         }
@@ -158,4 +226,23 @@ fn rider_action(world: World<'_>, player: Entity<'_>, action: &str, phase: u8) {
             ));
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn movement_phases_are_independent_and_lost_releases_expire() {
+        let mut input = Movement::default();
+        assert!(input.update("saintsdragons:descend", ACTION_PRESSED, 10));
+        assert!(input.update("saintsdragons:accelerate", ACTION_HELD, 12));
+        assert_eq!(input.active(12), [false, true, true]);
+        assert!(input.update("saintsdragons:descend", ACTION_RELEASED, 13));
+        assert_eq!(input.active(13), [false, false, true]);
+        assert!(input.update("saintsdragons:accelerate", ACTION_HELD, 20));
+        assert_eq!(input.active(24), [false, false, true]);
+        assert_eq!(input.active(32), [false; 3]);
+        assert!(!input.update("saintsdragons:ability_primary", ACTION_PRESSED, 25));
+    }
 }

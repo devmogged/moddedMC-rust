@@ -23,7 +23,7 @@ use moddedmc_api::{
     content::{self, Content, WorldExtension},
     entities::{self, ENTITY_ALIVE, Entities, EntitiesExtension},
     interaction::{self, Interaction, InteractionExtension, UseMob, UseOnBlock, UseResult},
-    inventory_menu::{self, Menus},
+    inventory_menu::{self, Managed},
     item_input::{self, ItemInput},
     items::{self, Item, ItemDefaults},
     mobs::{self, MobStorage, Mobs, MobsExtension},
@@ -44,7 +44,8 @@ struct Runtime {
     stacks: Option<ItemStacks>,
     mobs: Option<Mobs>,
     entities: Entities,
-    menus: Menus,
+    menus: Managed,
+    equipment: moddedmc_api::equipment::Equipment,
     transactions: Transactions,
     tags: moddedmc_api::tags::Tags,
     worldgen: Option<WorldgenLookup>,
@@ -107,16 +108,25 @@ impl Mod for EasyVillagers {
         mobs.require_extension(MobsExtension::Taming)?;
         let input = item_input::require()?;
         input.require_output()?;
+        let menus = inventory_menu::require_managed()?;
+        menus.require_limits()?;
+        inventory_menu::require_before_slots()?;
+        let equipment = moddedmc_api::equipment::require()?;
+        equipment.require_stack_slot()?;
+        equipment.require_armor_change()?;
+        let stacks = stacks::require()?;
+        stacks.require_extension(moddedmc_api::stacks::StacksExtension::Component)?;
         let runtime = Runtime {
             interaction,
             defaults: items::require_defaults()?,
             content,
             storage: mobs::require_storage()?,
             input,
-            stacks: Some(stacks::require()?),
+            stacks: Some(stacks),
             mobs: Some(mobs),
             entities,
-            menus: inventory_menu::require()?,
+            menus,
+            equipment,
             transactions: player_transactions::require()?,
             tags: moddedmc_api::tags::require()?,
             worldgen: worldgen_lookup::require().ok(),

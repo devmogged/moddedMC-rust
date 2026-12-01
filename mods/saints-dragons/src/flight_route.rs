@@ -95,6 +95,24 @@ fn collides(b: Bounds, movement: Point, obstacle: Bounds) -> bool {
     entry <= exit + EPS && exit > EPS && entry < 1.0 - EPS
 }
 
+/// Shared continuous collision test for autonomous cruise corridors.
+pub(crate) fn sweep_hits(
+    min: Point,
+    max: Point,
+    movement: Point,
+    obstacle_min: Point,
+    obstacle_max: Point,
+) -> bool {
+    collides(
+        Bounds { min, max },
+        movement,
+        Bounds {
+            min: obstacle_min,
+            max: obstacle_max,
+        },
+    )
+}
+
 // A yielded query has no collision result. Retry it using the cached cells next tick.
 type Probe = Result<bool, ()>;
 

@@ -179,6 +179,53 @@ An optional `report_bone` names an animated bone whose world position is sent by
 
 An `.mmc` can supply the descriptor and its referenced files under `assets/`. The host finds rigs for registered standalone item model IDs and adds the descriptor and its geometry, animations and texture to the generated server resource pack. This uses the same pack acceptance and hashed asset cache as stock models.
 
+### Alex's Mobs release assets
+
+The original Alex's Mobs 1.22.9 uses Citadel Java models rather than GeckoLib
+geometry. Its original audio and model data can be staged separately from the Rust port:
+
+```powershell
+python scripts/stage-alexs-mobs-assets.py --jar cache/alexsmobs-1.22.9.jar --source cache/alexs-mobs-1.22.9-src --out target/alexsmobs-assets.zip
+scripts/pack-mod.ps1 -Crate alexs-mobs -AssetPack target/alexsmobs-assets.zip
+```
+
+Run this locally only with assets you have permission to distribute to the
+players on your server. The staging tool selects the seven gazelle, roadrunner
+and rattlesnake sound events and copies their referenced OGG files unchanged,
+with their available subtitle translations. It does not bundle the original
+JAR or any source assets in the repository. The existing host sound pack
+loader serves these definitions. With the matching source checkout, the tool
+also extracts exact cuboids, local pivots, parent links, UV offsets, mirror
+flags, four release textures, and explicit Citadel animation keyframes. It
+rejects unsupported constructor or keyframe statements rather than silently
+dropping them. Omit `--source` for audio only.
+
+The host includes `assets/<namespace>/moddedmc/mob_models/<mob-path>.json`
+for registered mob kinds only, with all referenced entity PNGs. Version 1
+preserves the Citadel pixel and radian coordinate convention; parts have
+`name`, optional `parent`, `pivot`, `rotation`, and `cubes`, each with
+`uv`, `origin`, `size`, `inflate`, and `mirror`. `keyframes` holds named
+animation sequences of tick durations and ordered move/rotate transforms.
+Optional `scale`, `hidden` part names and `variant_textures` map the
+source renderer's fixed settings and alternate skins. The companion bakes
+native model parts, replaces the carrier's body submission and suppresses
+carrier-specific render layers only when the exact live mob has a valid model.
+The normal carrier remains the fallback. Explicit keyframes interpolate using
+the synchronized pose age. Procedural locomotion, dynamic visibility, juvenile
+scaling and source-specific animation triggers remain to be ported.
+
+### Native mob presentation state
+
+The play channel `moddedmc:mob_presentation` carries a UTF-8 JSON object up to
+1,024 bytes: `version` (1), `entity` (network ID), `uuid`, `kind` (registered
+mob ID), `pose`, `variant`, and `age` (elapsed server ticks since the pose or
+variant changed, saturated at u32 maximum). The host sends changed state,
+replays to newly tracking players, and refreshes every 20 ticks. The
+companion matches the live entity ID and UUID before returning state to a
+renderer, expires state after 60 ticks without refresh, and clears the
+catalog on disconnect or dimension change. Stock clients ignore the
+channel. No Java source model or animation code is transferred by it.
+
 ### Worn armor
 
 A pack may supply `assets/<namespace>/moddedmc/armor.json`, an object keyed by armor set.
