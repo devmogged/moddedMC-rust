@@ -104,6 +104,8 @@ Kangaroo pouch checkpoint: sneaking owner opens a nine-slot adult-only inventory
 
 Emu combat checkpoint: projectile impacts initiate a ten-tick sideways dodge, cancel impacts during ticks 0–6, and apply the source lateral impulse. Adult scratch hits at ticks 8 and 15 of 20, with base damage and four-block range; skeleton variants and pillagers are targets. Accepted damage propagates the 100–104 tick herd cooldown, with the shorter direct-attacker cooldown (EntityEmu.java:103–159,187–191,236–240; ServerEvents.java:243–280). Native arrow piercing reset, dodge advancement, exact herd panic navigation, and effective knockback modifiers remain pending.
 
+Capuchin owner tricks checkpoint: a saved three-state wander/follow/stay command, follow at the source 10/2-block thresholds, forced sitting, five-health food healing, ancient dart equipment, shears removal and death drop. The native head ride, ranged attack, random sitting, teleport following and exact rendering remain outstanding.
+
 ### am-pack-4 (5 primary creatures)
 
 - Creatures: `hummingbird`, `fly`, `crimson_mosquito`, `cockroach`, `leafcutter_ant`.

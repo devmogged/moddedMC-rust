@@ -428,7 +428,11 @@ fn gorilla_sitting(mob: Entity<'_>) -> bool {
 }
 
 pub(super) fn lifecycle_travel(mob: Entity<'_>) -> Option<[f64; 3]> {
-    (mobs::require().ok()?.kind(mob) == Some(GORILLA) && gorilla_sitting(mob)).then_some([0.; 3])
+    match mobs::require().ok()?.kind(mob)? {
+        GORILLA if gorilla_sitting(mob) => Some([0.; 3]),
+        CAPUCHIN if super::pack3_capuchin::sitting(mob) => Some([0.; 3]),
+        _ => None,
+    }
 }
 
 fn gorilla_hit_tick(elapsed: i64) -> bool {
@@ -1082,6 +1086,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::Movement)?;
     entities::require()?.require_extension(EntitiesExtension::IncomingDamage)?;
     stacks::require()?.require_pickup()?;
+    stacks::require()?.require_damage()?;
     mobs::require()?.require_extension(mobs::MobsExtension::AgeAndBreeding)?;
     mobs::require()?.require_extension(mobs::MobsExtension::LogicalBreeding)?;
     mobs::require()?.require_extension(mobs::MobsExtension::EggLaying)?;
@@ -1120,6 +1125,21 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
     };
     let mut state = Taming::load(mob);
     let tamed = state.owner.is_some();
+    if kind == CAPUCHIN
+        && tamed
+        && tags.contains("item", "alexsmobs:capuchin_monkey_tameables", &item)
+        && !tags.contains("item", "alexsmobs:capuchin_monkey_breedables", &item)
+        && mobs.health(mob).is_some_and(|(health, max)| health < max)
+    {
+        if click.stack.count() == 0 {
+            return UseResult::Fail;
+        }
+        if !click.creative {
+            click.stack.shrink(1);
+        }
+        mobs.heal(mob, 5.);
+        return UseResult::Success;
+    }
     if kind == GORILLA
         && tamed
         && tame_tag(kind).is_some_and(|tag| tags.contains("item", tag, &item))
@@ -1196,6 +1216,9 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
                 ai.set_target(click.world, mob, None);
             }
             return UseResult::Success;
+        }
+        if kind == CAPUCHIN {
+            return super::pack3_capuchin::owner_use(click, &item);
         }
         return UseResult::Pass;
     }
@@ -1387,6 +1410,16 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let interaction = interaction::require().map_err(missing)?;
     let ai = mob_ai::require().map_err(missing)?;
     super::pack3_emu::register(reg)?;
+    mobs.on_death(reg, CAPUCHIN, super::pack3_capuchin::death)?;
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: CAPUCHIN,
+            key: super::pack3_capuchin::FOLLOW,
+            priority: 6,
+            controls: goal_control::MOVE | goal_control::LOOK,
+        },
+    )?;
     ai.on_hurt(reg, GORILLA, super::hurt_veto)?;
     ai.add_goal(
         reg,
@@ -1465,7 +1498,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 0
             },
             Some(super::pack5::lifecycle_tick),
-            if kind == GORILLA {
+            if matches!(kind, GORILLA | CAPUCHIN) {
                 Some(super::pack5::lifecycle_travel)
             } else {
                 None
