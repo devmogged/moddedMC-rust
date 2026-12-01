@@ -150,17 +150,19 @@ type Removal = (Pos, Links);
 static REMOVED: LazyLock<Mutex<HashMap<usize, Vec<Removal>>>> = LazyLock::new(Mutex::default);
 
 fn sync_network(world: World<'_>, position: Pos, links: Option<Links>) {
-    NETWORKS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .entry(world.id())
-        .or_insert_with(|| {
-            crate::topology::Topology::new(
-                crate::config::get().depth,
-                crate::config::get().conductivity,
-            )
-        })
-        .sync(position, links);
+    let mut state = [content::UNLOADED_STATE];
+    let pull = links.as_ref().is_some_and(|links| !links.is_empty())
+        && world.read(&[position], &mut state)
+        && selector(state[0]).is_some_and(|s| s.contains("mode=pull"));
+    let mut networks = NETWORKS.lock().unwrap_or_else(PoisonError::into_inner);
+    let network = networks.entry(world.id()).or_insert_with(|| {
+        crate::topology::Topology::new(
+            crate::config::get().depth,
+            crate::config::get().conductivity,
+        )
+    });
+    network.sync(position, links);
+    network.set_pull(position, pull);
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
@@ -614,12 +616,72 @@ fn receiver(content: Content, world: World<'_>, node: Pos) -> Option<(Pos, Recei
     }
 }
 
-/// A pull connector can extract from its supporting brush only.
+/// A pull connector can extract from its supporting brush.
 pub fn pulls_from(world: World<'_>, pos: Pos, facing: &str) -> bool {
     let mut state = [content::UNLOADED_STATE];
     world.read(&[pos], &mut state)
         && selector(state[0])
             .is_some_and(|s| s.contains("mode=pull") && s.contains(&format!("facing={facing}")))
+}
+
+/// Released NetworkTicker also pulls from extraction-capable supporting
+/// machines. Brushes have their own transient reservation path in machines::tick.
+fn tick_pulls(content: Content, world: World<'_>) {
+    let mut pulls = NETWORKS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&world.id())
+        .map(|network| network.pulls().collect::<Vec<_>>())
+        .unwrap_or_default();
+    pulls.sort_unstable_by_key(|p| (p.x, p.y, p.z));
+    for pos in pulls {
+        let mut state = [content::UNLOADED_STATE];
+        if !world.read(&[pos], &mut state) {
+            continue;
+        }
+        let Some(s) = selector(state[0]).filter(|s| s.contains("mode=pull")) else {
+            continue;
+        };
+        let Some(face) = DIRECTIONS
+            .iter()
+            .position(|face| s.contains(&format!("facing={face}")))
+        else {
+            continue;
+        };
+        let source = crate::machines::relative(pos, face as u8 ^ 1);
+        if !world.read(&[source], &mut state) || !crate::energising::is_block(content, state[0]) {
+            continue;
+        }
+        let available =
+            crate::energising::transfer_energy(content, world, source, i64::MAX, false, true);
+        if available <= 0 {
+            continue;
+        }
+        let offered = receive_connector(world, pos, available, true);
+        if offered <= 0 {
+            continue;
+        }
+        let Some(snapshot) = world.entity_snapshot(source) else {
+            continue;
+        };
+        let reserved =
+            crate::energising::transfer_energy(content, world, source, offered, false, false);
+        if reserved <= 0 {
+            continue;
+        }
+        let accepted = receive_connector(world, pos, reserved, false);
+        if accepted < reserved {
+            let refund = reserved - accepted;
+            if !world
+                .entity_snapshot(source)
+                .is_some_and(|s| s.incarnation == snapshot.incarnation)
+                || crate::energising::transfer_energy(content, world, source, refund, true, false)
+                    != refund
+            {
+                moddedmc_api::error("New Age pull energy reservation refund failed");
+            }
+        }
+    }
 }
 
 fn tick_lights(world: World<'_>, time: u64, events: &[ContentEvent]) {
@@ -1534,6 +1596,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         crate::motors::tick(content, world, events);
         crate::energising::tick(content, world, events);
         crate::machines::tick(content, world, time, events);
+        tick_pulls(content, world);
     }
     tick_lights(world, time, events);
     tick_selected_wire(world);

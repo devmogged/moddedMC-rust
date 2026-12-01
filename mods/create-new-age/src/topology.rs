@@ -16,6 +16,7 @@ struct Node {
 
 pub struct Topology {
     nodes: HashMap<Pos, Node>,
+    pulls: HashSet<Pos>,
     positions: HashMap<u32, Pos>,
     edges: HashMap<(u32, u32), WireType>,
     graph: ElectricalNetwork,
@@ -28,6 +29,7 @@ impl Topology {
     pub fn new(depth: u32, multiplier: f64) -> Self {
         Self {
             nodes: HashMap::new(),
+            pulls: HashSet::new(),
             positions: HashMap::new(),
             edges: HashMap::new(),
             graph: ElectricalNetwork::new(depth),
@@ -39,6 +41,19 @@ impl Topology {
 
     pub fn tick(&mut self) {
         self.graph.tick();
+    }
+
+    /// Only loaded, linked pull connectors need a source-capability probe.
+    pub fn set_pull(&mut self, pos: Pos, enabled: bool) {
+        if enabled && self.nodes.get(&pos).is_some_and(|n| !n.links.is_empty()) {
+            self.pulls.insert(pos);
+        } else {
+            self.pulls.remove(&pos);
+        }
+    }
+
+    pub fn pulls(&self) -> impl Iterator<Item = Pos> + '_ {
+        self.pulls.iter().copied()
     }
 
     /// Only live, reciprocal links are rendered. Stable world positions,
@@ -108,6 +123,7 @@ impl Topology {
         if !self.nodes.contains_key(&pos) {
             self.positions.remove(&id);
             self.free_ids.push(id);
+            self.pulls.remove(&pos);
         }
     }
 
@@ -194,6 +210,26 @@ mod tests {
 
     fn p(x: i32) -> Pos {
         Pos { x, y: 64, z: 0 }
+    }
+
+    #[test]
+    fn pull_candidates_follow_link_mode_and_loaded_lifecycle() {
+        let mut topology = Topology::new(24, 1.0);
+        topology.sync(p(0), Some(HashMap::new()));
+        topology.set_pull(p(0), true);
+        assert_eq!(topology.pulls().count(), 0);
+        let links = HashMap::from([(p(1), WireType::Copper)]);
+        topology.sync(p(0), Some(links.clone()));
+        topology.set_pull(p(0), true);
+        assert_eq!(topology.pulls().collect::<Vec<_>>(), vec![p(0)]);
+        topology.set_pull(p(0), false);
+        assert_eq!(topology.pulls().count(), 0);
+        topology.set_pull(p(0), true);
+        topology.sync(p(0), None);
+        assert_eq!(topology.pulls().count(), 0);
+        topology.sync(p(0), Some(links));
+        topology.set_pull(p(0), true);
+        assert_eq!(topology.pulls().collect::<Vec<_>>(), vec![p(0)]);
     }
 
     #[test]

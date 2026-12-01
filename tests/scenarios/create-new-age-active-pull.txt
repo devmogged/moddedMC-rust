@@ -1,0 +1,76 @@
+# Released pull connector draws from its supporting energiser. Inert mode
+# does not draw. Full receiver must leave unaccepted FE with the source.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3153.5 301 3153.5
+await-cmd 30 ^Test passed && execute if loaded 3147 300 3147 if loaded 3166 307 3164
+cmd fill 3147 300 3147 3166 300 3164 minecraft:stone
+cmd fill 3147 301 3147 3166 307 3164 minecraft:air
+cmd setblock 3150 301 3155 create_new_age:basic_energiser[facing=west]
+cmd setblock 3151 301 3155 create_new_age:electrical_connector[facing=east,mode=inert]
+cmd setblock 3155 301 3155 create_new_age:street_light[light_level=0,mode=inert]
+cmd data merge block 3150 301 3155 {Energy:7000L}
+cmd data merge block 3155 301 3155 {ScrollValue:0,energy:9000L}
+await-cmd 5 3150, 301, 3155 has the following block data: 7000L$ && data get block 3150 301 3155 Energy
+await-cmd 5 3155, 301, 3155 has the following block data: 9000L$ && data get block 3155 301 3155 energy
+cmd item replace entity tester hotbar.0 with create_new_age:copper_wire
+bot hotbar 0
+cmd tp tester 3153.5 301 3153.5
+wait 1
+await-cmd 5 Found 1 matching && clear tester create_new_age:copper_wire 0
+bot use 3151 301 3155
+await-cmd 8 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot use 3155 301 3155
+await-cmd 8 3151, 301, 3155 has the following block data: "COPPER"$ && data get block 3151 301 3155 connections[0].wire
+wait 1
+await-cmd 5 3150, 301, 3155 has the following block data: 7000L$ && data get block 3150 301 3155 Energy
+await-cmd 5 3155, 301, 3155 has the following block data: 9000L$ && data get block 3155 301 3155 energy
+cmd item replace entity tester hotbar.0 with create:wrench
+wait 0.5
+bot use 3151 301 3155 up
+await-cmd 5 ^Test passed && execute if block 3151 301 3155 create_new_age:electrical_connector[facing=east,mode=pull]
+await-cmd 8 3155, 301, 3155 has the following block data: 10000L$ && data get block 3155 301 3155 energy
+await-cmd 5 3150, 301, 3155 has the following block data: 6000L$ && data get block 3150 301 3155 Energy
+wait 1
+await-cmd 5 3150, 301, 3155 has the following block data: 6000L$ && data get block 3150 301 3155 Energy
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 3153.5 301 3153.5
+await-cmd 10 3150, 301, 3155 has the following block data: 6000L$ && data get block 3150 301 3155 Energy
+await-cmd 5 3155, 301, 3155 has the following block data: 10000L$ && data get block 3155 301 3155 energy
+cmd data merge block 3155 301 3155 {energy:7000L}
+await-cmd 8 3155, 301, 3155 has the following block data: 10000L$ && data get block 3155 301 3155 energy
+await-cmd 5 3150, 301, 3155 has the following block data: 3000L$ && data get block 3150 301 3155 Energy
+bot hotbar 0
+wait 0.5
+bot use 3151 301 3155 up
+await-cmd 5 ^Test passed && execute if block 3151 301 3155 create_new_age:electrical_connector[facing=east,mode=inert]
+cmd data merge block 3155 301 3155 {energy:0L}
+wait 1
+await-cmd 5 3150, 301, 3155 has the following block data: 3000L$ && data get block 3150 301 3155 Energy
+await-cmd 5 3155, 301, 3155 has the following block data: 0L$ && data get block 3155 301 3155 energy
+bot use 3151 301 3155 up
+await-cmd 5 ^Test passed && execute if block 3151 301 3155 create_new_age:electrical_connector[facing=east,mode=pull]
+await-cmd 8 3155, 301, 3155 has the following block data: 3000L$ && data get block 3155 301 3155 energy
+await-cmd 5 3150, 301, 3155 has the following block data: 0L$ && data get block 3150 301 3155 Energy
+cmd setblock 3155 301 3155 minecraft:air
+cmd data merge block 3150 301 3155 {Energy:4000L}
+wait 1
+await-cmd 5 3150, 301, 3155 has the following block data: 4000L$ && data get block 3150 301 3155 Energy
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 3153.5 301 3153.5
+await-cmd 10 3150, 301, 3155 has the following block data: 4000L$ && data get block 3150 301 3155 Energy
+await-cmd 5 3151, 301, 3155 has the following block data: \[\]$ && data get block 3151 301 3155 connections
+reject (?i)panicked|trapped|reservation refund failed|failed to register|dependencies missing|\[bot\] error
+stop
