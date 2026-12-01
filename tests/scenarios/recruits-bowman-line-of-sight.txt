@@ -64,6 +64,29 @@ await 15 has the following entity data: 40f$
 bot cmd recruits neutral
 await 15 Order neutral: updated 1/1
 await-cmd 15 has the following entity data: [1-3][0-9](?:\.\d+)?f$ && data get entity @e[tag=neutral_target,limit=1] Health
+# Source default target blacklist: a lone visible creeper is not attacked.
+bot cmd recruits passive
+await 15 Order passive: updated 1/1
+cmd execute if entity @e[tag=neutral_target] run kill @e[tag=neutral_target]
+cmd summon minecraft:creeper 1033.5 101 1025.5 {NoAI:1b,Tags:["blacklist_target"],PersistenceRequired:1b,Health:20.0f}
+await 15 Summoned new Creeper
+bot cmd recruits aggressive
+await 15 Order aggressive: updated 1/1
+wait 5
+cmd data get entity @e[tag=blacklist_target,limit=1] Health
+await 15 has the following entity data: 20f$
+cmd kill @e[tag=blacklist_target]
+await 15 Killed Creeper
+# A held archer can acquire and shoot past the former 18-block search cap.
+cmd forceload add 1036 1020 1052 1035
+wait 2
+cmd fill 1036 101 1020 1052 108 1035 minecraft:air
+cmd fill 1036 100 1020 1052 100 1035 minecraft:stone
+cmd summon minecraft:zombie 1047.5 101 1025.5 {NoAI:1b,Tags:["long_range_target"],PersistenceRequired:1b,Health:40.0f,attributes:[{id:"minecraft:max_health",base:40.0}]}
+await 15 Summoned new Zombie
+await-cmd 20 has the following entity data: [1-3][0-9](?:\.\d+)?f$ && data get entity @e[tag=long_range_target,limit=1] Health
+cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:bowman"}}},distance=..1.5,limit=1] Pos
+await 15 has the following entity data: \[
 cmd save-all flush
 await 4 Saved the game
 bot quit

@@ -34,13 +34,14 @@ The source module contains:
 - `src/ai.rs`: source-order-driven patrol/hold/follow/return/protect,
   owner lookup, stable ring formation, hostile mob targeting with player and
   friendly-fire refusal, native melee attack with cooldown, eye-level line of
-  sight and ballistic attacks for equipped Bowman/Crossbowman/Nomad at the
-  current compatibility ranges (15/13/13 blocks), and equipment-derived armor
+  sight and ballistic attacks for equipped Bowman/Crossbowman/Nomad using
+  the source's ranged engagement limits, and equipment-derived armor
   attributes.
 - `src/ranged.rs`: controlled arrow entities, source launch speeds and base
   elevation, gravity, drag, swept block/entity collision, friendly interception,
-  shooter-attributed arrow damage and kill credit. Crossbows use an 80-tick
-  firing interval. Default unlimited ammo matches upstream; configurable
+  shooter-attributed arrow damage and kill credit. Bow draw and recovery
+  intervals vary with distance; crossbow reload and aim use 80 ticks combined.
+  Default unlimited ammo matches upstream; configurable
   ammunition, exact damage/spread, charge stages, recovery and wear are pending.
 - `resources/data/recruits/recipe/*.json`: six stock-client fallback
   profession table recipes. Unlike the source's merchant trade registration,
@@ -103,8 +104,25 @@ Do not report any tests run until their actual output is inspected.
   searches visible monsters in neutral mode, while passive never attacks.
   `RecruitRangedBowAttackGoal` and `RecruitMeleeAttackGoal` drop blocked
   targets instead of pursuing them. The collision check remains a conservative
-  cell-based approximation to the source's ray, and targeting range and
-  deterministic closest-target selection differ from the source's area scan.
+  cell-based approximation to the source's ray. Source
+  `AbstractRecruitEntity.searchForTargetsSync` (291–305) inflates the recruit
+  box by 40 blocks; the port now searches that area rather than 18 blocks.
+  The existing closest-visible selection and 256-entity query cap differ
+  from the source's random choice among ten nearest and adaptive rescanning.
+  The default target blacklist (config 95–96) excludes creepers, ghasts,
+  endermen, zombified piglins, corpses and armor stands. Ranged goals stop
+  below 5 blocks, approach at squared distance 3500, drop at 4500
+  (BowmanEntity 92–98; RecruitRangedBowAttackGoal 107–156;
+  RecruitRangedCrossbowAttackGoal 93–112). Melee retains a 2.5-block
+  reach approximation and uses class follow range for engagement retention.
+  Bow first draw takes 20 ticks; repeat interval includes the draw plus
+  floor(10 + distance / 44 * 10). Crossbow reload and aim each take 40 ticks
+  (CrossbowWeapon 44–46; crossbow goal 172–230). Transient draw state
+  resets on target/weapon changes or goal stop. Stage transitions, actual
+  charged stacks, bow retreat/formation navigation and exact long-distance
+  aim/spread still differ. The LOS fixture adds a lone blacklisted creeper
+  and a target beyond the former scan range, with a held position assertion.
+  Timing and range regressions are authored but not executed.
 - `RecruitEvents.canAttackRecruit` protects same-owner and same-group units.
   The port enforces both, including when a controlled arrow hits an entity
   other than its intended target. Ordinary unaffiliated villager cover remains

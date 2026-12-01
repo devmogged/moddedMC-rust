@@ -44,7 +44,6 @@ pub struct Profile {
     pub health: f64,
     pub damage: f32,
     pub speed: f64,
-    pub range: f64,
     pub follow_range: f64,
 }
 
@@ -60,7 +59,6 @@ impl Class {
                 health: 20.0,
                 damage: 0.5,
                 speed: 0.30,
-                range: 2.6,
                 follow_range: 32.0,
             },
             Self::Shieldman => Profile {
@@ -72,7 +70,6 @@ impl Class {
                 health: 25.0,
                 damage: 1.0,
                 speed: 0.25,
-                range: 2.6,
                 follow_range: 32.0,
             },
             Self::Bowman => Profile {
@@ -84,7 +81,6 @@ impl Class {
                 health: 20.0,
                 damage: 0.5,
                 speed: 0.31,
-                range: 15.0,
                 follow_range: 64.0,
             },
             Self::Crossbowman => Profile {
@@ -96,7 +92,6 @@ impl Class {
                 health: 20.0,
                 damage: 1.5,
                 speed: 0.30,
-                range: 13.0,
                 follow_range: 64.0,
             },
             Self::Horseman => Profile {
@@ -108,7 +103,6 @@ impl Class {
                 health: 20.0,
                 damage: 1.0,
                 speed: 0.35,
-                range: 3.0,
                 follow_range: 64.0,
             },
             Self::Nomad => Profile {
@@ -120,7 +114,6 @@ impl Class {
                 health: 20.0,
                 damage: 0.5,
                 speed: 0.32,
-                range: 13.0,
                 follow_range: 64.0,
             },
             Self::Messenger => Profile {
@@ -132,7 +125,6 @@ impl Class {
                 health: 20.0,
                 damage: 0.5,
                 speed: 0.30,
-                range: 2.0,
                 follow_range: 32.0,
             },
             Self::Scout => Profile {
@@ -144,7 +136,6 @@ impl Class {
                 health: 20.0,
                 damage: 0.5,
                 speed: 0.30,
-                range: 10.0,
                 follow_range: 128.0,
             },
             Self::PatrolLeader => Profile {
@@ -156,7 +147,6 @@ impl Class {
                 health: 20.0,
                 damage: 0.5,
                 speed: 0.30,
-                range: 2.8,
                 follow_range: 128.0,
             },
             Self::Captain => Profile {
@@ -168,7 +158,6 @@ impl Class {
                 health: 20.0,
                 damage: 0.5,
                 speed: 0.30,
-                range: 2.8,
                 follow_range: 128.0,
             },
             Self::Noble => Profile {
@@ -180,7 +169,6 @@ impl Class {
                 health: 50.0,
                 damage: 0.5,
                 speed: 0.30,
-                range: 2.5,
                 follow_range: 32.0,
             },
             Self::SiegeEngineer => Profile {
@@ -192,7 +180,6 @@ impl Class {
                 health: 20.0,
                 damage: 0.5,
                 speed: 0.30,
-                range: 3.0,
                 follow_range: 128.0,
             },
         }

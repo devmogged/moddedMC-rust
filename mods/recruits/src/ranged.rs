@@ -38,9 +38,47 @@ fn flights() -> &'static Mutex<Flights> {
     FLIGHTS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-pub(crate) fn interval(class: Class) -> u64 {
-    // The source crossbow reload and aim stages each take 40 ticks.
+// RecruitRangedBowAttackGoal draws for 20 ticks, then waits
+// floor(10 + distance / 44 * 10) before starting the next draw.
+// CrossbowWeapon reload and aim each take 40 ticks (stage transitions
+// and charged-stack handling are not represented by the stock carrier).
+pub(crate) fn initial_draw(class: Class) -> u64 {
     if class == Class::Crossbowman { 80 } else { 20 }
+}
+
+pub(crate) fn interval(class: Class, distance: f64) -> u64 {
+    if class == Class::Crossbowman {
+        80
+    } else {
+        20 + (10.0 + distance / 44.0 * 10.0).floor() as u64
+    }
+}
+
+pub(crate) struct Draw {
+    target: i32,
+    class: Class,
+    ready_at: u64,
+}
+
+impl Draw {
+    pub(crate) fn new(target: i32, class: Class, now: u64) -> Self {
+        Self {
+            target,
+            class,
+            ready_at: now.saturating_add(initial_draw(class)),
+        }
+    }
+
+    pub(crate) fn ready(&mut self, target: i32, class: Class, now: u64, distance: f64) -> bool {
+        if self.target != target || self.class != class {
+            *self = Self::new(target, class, now);
+        }
+        if now < self.ready_at {
+            return false;
+        }
+        self.ready_at = now.saturating_add(interval(class, distance));
+        true
+    }
 }
 
 fn aim(class: Class, from: [f64; 3], to: [f64; 3]) -> Option<[f64; 3]> {
@@ -228,8 +266,24 @@ mod tests {
         assert!((crossbow[0].hypot(crossbow[1]) - 2.25).abs() < 1e-9);
         assert!(bow[1] > crossbow[1] && crossbow[1] > 0.);
         assert!(aim(Class::Bowman, [0.; 3], [0.; 3]).is_none());
-        assert_eq!(interval(Class::Crossbowman), 80);
-        assert_eq!(interval(Class::Bowman), 20);
+        assert_eq!(interval(Class::Crossbowman, 44.), 80);
+        assert_eq!(interval(Class::Bowman, 44.), 40);
+        assert_eq!(interval(Class::Nomad, 22.), 35);
+    }
+
+    #[test]
+    fn draw_requires_windup_and_restarts_on_target_or_weapon_change() {
+        let mut draw = Draw::new(1, Class::Bowman, 100);
+        assert!(!draw.ready(1, Class::Bowman, 119, 22.));
+        assert!(draw.ready(1, Class::Bowman, 120, 22.));
+        assert!(!draw.ready(1, Class::Bowman, 154, 22.));
+        assert!(draw.ready(1, Class::Bowman, 155, 22.));
+        assert!(!draw.ready(2, Class::Bowman, 156, 22.));
+        assert!(!draw.ready(2, Class::Bowman, 175, 22.));
+        assert!(draw.ready(2, Class::Bowman, 176, 22.));
+        assert!(!draw.ready(2, Class::Crossbowman, 180, 22.));
+        assert!(!draw.ready(2, Class::Crossbowman, 259, 22.));
+        assert!(draw.ready(2, Class::Crossbowman, 260, 22.));
     }
 
     #[test]

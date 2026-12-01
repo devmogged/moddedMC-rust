@@ -33,10 +33,14 @@ const PATROL_DISTANCE: f64 = 20.0;
 const FOLLOW_START_SQUARED: f64 = 9.0;
 const FOLLOW_STOP_SQUARED: f64 = 7.0;
 const HOLD_DISTANCE: f64 = 1.5;
-const TARGET_RANGE: f64 = 18.0;
+const TARGET_RANGE: f64 = 40.0;
+const RANGED_MOVE_SQUARED: f64 = 3500.0;
+const RANGED_DROP_SQUARED: f64 = 4500.0;
+const RANGED_MIN_DISTANCE: f64 = 5.0;
 const MAX_ATTACK_INTERVAL: u64 = 20;
 
 static LAST_ATTACK: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
+static DRAWS: OnceLock<Mutex<HashMap<i32, crate::ranged::Draw>>> = OnceLock::new();
 static WANDER_MEMORY: OnceLock<Mutex<HashMap<i32, WanderMemory>>> = OnceLock::new();
 
 struct WanderMemory {
@@ -95,6 +99,7 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
 }
 
 pub fn clear(id: i32) {
+    clear_draw(id);
     if let Some(map) = LAST_ATTACK.get() {
         map.lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -102,6 +107,15 @@ pub fn clear(id: i32) {
     }
     if let Some(map) = WANDER_MEMORY.get() {
         map.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+    }
+}
+
+fn clear_draw(id: i32) {
+    if let Some(draws) = DRAWS.get() {
+        draws
+            .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&id);
     }
@@ -232,7 +246,6 @@ fn hostile(id: &str) -> bool {
             | "bogged"
             | "spider"
             | "cave_spider"
-            | "creeper"
             | "pillager"
             | "vindicator"
             | "evoker"
@@ -245,7 +258,6 @@ fn hostile(id: &str) -> bool {
             | "magma_cube"
             | "blaze"
             | "breeze"
-            | "ghast"
             | "piglin_brute"
             | "hoglin"
             | "zoglin"
@@ -258,6 +270,14 @@ fn hostile(id: &str) -> bool {
             | "ender_dragon"
             | "wither"
     )
+}
+
+fn within_engagement(state: &Recruit, distance_squared: f64) -> bool {
+    if state.is_ranged_weapon() {
+        distance_squared < RANGED_DROP_SQUARED
+    } else {
+        distance_squared <= state.class.profile().follow_range.powi(2)
+    }
 }
 
 fn effective_melee_damage(state: &Recruit) -> f32 {
@@ -349,21 +369,10 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
     }
     // Source AbstractRecruitEntity.shouldAttackOnNeutral includes monsters;
     // neutral is not passive, even outside the Protect order.
-    let search_center = if state.order == Order::Protect {
-        state
-            .owner
-            .and_then(|owner| owner_position(world, owner))
-            .unwrap_or(center)
-    } else {
-        center
-    };
-    let radius = if state.order == Order::Protect {
-        12.
-    } else {
-        TARGET_RANGE
-    };
-    let min = search_center.map(|pos| pos - radius);
-    let max = search_center.map(|pos| pos + radius);
+    // AbstractRecruitEntity searches its own inflated bounding box for
+    // ordinary targets, including when ordered to protect.
+    let min = center.map(|pos| pos - TARGET_RANGE);
+    let max = center.map(|pos| pos + TARGET_RANGE);
     entities
         .entities_in(world, min, max, mob.id())
         .into_iter()
@@ -373,7 +382,7 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
                 .with_entity(world, id, |e| e.view().map(|v| (id, v.position)))
                 .flatten()
         })
-        .filter(|(_, pos)| near(search_center, *pos, radius))
+        .filter(|(_, pos)| within_engagement(state, distance_squared(center, *pos)))
         .filter(|(id, _)| visible_target(world, mob, *id))
         .min_by(|(_, a), (_, b)| {
             let d = |pos: &[f64; 3]| {
@@ -432,11 +441,14 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                         .with_entity(world, target, |e| e.view().map(|v| v.position))
                         .flatten()
                 });
-                if center.zip(enemy).is_some_and(|(a, b)| near(a, b, 36.)) {
+                if center
+                    .zip(enemy)
+                    .is_some_and(|(a, b)| within_engagement(state, distance_squared(a, b)))
+                {
                     return false;
                 }
             }
-            // Mob goal selector already ticks each frame: avoid a 36^3 entity
+            // Mob goal selector already ticks each frame: avoid an 80^3 entity
             // scan every tick across large armies; fast retaliation handled above.
             if tick_count().is_multiple_of(20) {
                 let next = target_candidate(world, mob, state);
@@ -511,6 +523,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         return false;
     };
     if phase == goal_phase::STOP {
+        clear_draw(mob.id());
         ai.stop(mob);
         return false;
     }
@@ -534,18 +547,15 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     let Some((enemy, enemy_eye)) = enemy_pos else {
         return false;
     };
-    let distance = pos
-        .iter()
-        .zip(enemy)
-        .map(|(a, b)| (a - b).powi(2))
-        .sum::<f64>()
-        .sqrt();
-    let ranged = state.is_ranged_weapon();
-    let attack_distance = if ranged {
-        state.class.profile().range
-    } else {
-        2.5
-    };
+    let distance_squared = distance_squared(pos, enemy);
+    let distance = distance_squared.sqrt();
+    let ranged = state.is_ranged_weapon() && distance >= RANGED_MIN_DISTANCE;
+    let attack_distance = 2.5;
+    if !within_engagement(state, distance_squared) {
+        let _ = ai.set_target(world, mob, None);
+        clear_draw(mob.id());
+        return false;
+    }
     let mut eyes = pos;
     eyes[1] += mob.eye_height().unwrap_or(1.62);
     let mut target_eyes = enemy;
@@ -553,6 +563,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     // Source bow, crossbow and melee goals drop occluded targets instead of
     // chasing them or dealing melee damage through solid blocks.
     if !line_of_sight(world, eyes, target_eyes) {
+        clear_draw(mob.id());
         let _ = ai.set_target(world, mob, None);
         if phase == goal_phase::TICK {
             ai.stop(mob);
@@ -560,24 +571,34 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         return false;
     }
     match phase {
-        goal_phase::CAN_START | goal_phase::CONTINUE => distance <= TARGET_RANGE * 2.,
+        goal_phase::CAN_START | goal_phase::CONTINUE => true,
         goal_phase::TICK => {
             ai.look_at(mob, enemy);
-            if ranged && distance <= attack_distance && distance > 2.5 {
-                ai.stop(mob);
-                let last = LAST_ATTACK.get_or_init(|| Mutex::new(HashMap::new()));
-                let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
+            if ranged {
+                if distance_squared < RANGED_MOVE_SQUARED
+                    || matches!(state.order, Order::Hold | Order::HoldHere)
+                {
+                    ai.stop(mob);
+                } else {
+                    let _ = ai.walk_to(mob, enemy, 1.15);
+                }
                 let now = tick_count();
-                if last.get(&mob.id()).is_none_or(|previous| {
-                    now.saturating_sub(*previous) >= crate::ranged::interval(state.class)
-                }) {
-                    last.insert(mob.id(), now);
-                    drop(last);
+                let ready = {
+                    let draws = DRAWS.get_or_init(|| Mutex::new(HashMap::new()));
+                    let mut draws = draws.lock().unwrap_or_else(PoisonError::into_inner);
+                    draws
+                        .entry(mob.id())
+                        .or_insert_with(|| crate::ranged::Draw::new(target, state.class, now))
+                        .ready(target, state.class, now, distance)
+                };
+                if ready {
                     crate::ranged::fire(world, mob, target, state, effective_ranged_damage(state));
                 }
             } else if distance > attack_distance {
+                clear_draw(mob.id());
                 let _ = ai.walk_to(mob, enemy, if distance > 8. { 1.2 } else { 1.0 });
             } else {
+                clear_draw(mob.id());
                 ai.stop(mob);
                 let last = LAST_ATTACK.get_or_init(|| Mutex::new(HashMap::new()));
                 let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
@@ -730,6 +751,11 @@ mod tests {
             "minecraft:iron_golem",
             "minecraft:allay",
             "minecraft:piglin",
+            "minecraft:creeper",
+            "minecraft:ghast",
+            "minecraft:enderman",
+            "minecraft:zombified_piglin",
+            "minecraft:armorstand",
         ] {
             assert!(!hostile(benign), "{benign}");
             assert!(
@@ -741,7 +767,6 @@ mod tests {
             "minecraft:zombie",
             "minecraft:pillager",
             "minecraft:warden",
-            "minecraft:creeper",
             "minecraft:shulker",
         ] {
             assert!(hostile(hostile_name), "{hostile_name}");
@@ -751,6 +776,7 @@ mod tests {
             );
         }
         assert!(!hostile("other:zombie"));
+        assert!(!hostile("corpse:corpse"));
     }
 
     #[test]
@@ -783,6 +809,13 @@ mod tests {
             FOLLOW_START_SQUARED
         );
         assert!(distance_squared([0., 64., 0.], [2.5, 64., 0.]) < FOLLOW_STOP_SQUARED);
+        let archer = Recruit::new(Class::Bowman, [0., 64., 0.]);
+        assert!(within_engagement(&archer, 40.0_f64.powi(2)));
+        assert!(within_engagement(&archer, 4499.));
+        assert!(!within_engagement(&archer, 4500.));
+        let melee = Recruit::new(Class::Recruit, [0., 64., 0.]);
+        assert!(within_engagement(&melee, 32.0_f64.powi(2)));
+        assert!(!within_engagement(&melee, 33.0_f64.powi(2)));
     }
 
     #[test]
