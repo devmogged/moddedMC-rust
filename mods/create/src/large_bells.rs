@@ -1,20 +1,23 @@
 //! Create's Peculiar and Haunted Bells: mounts, redstone edges and timed ringing.
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Mutex, OnceLock},
+    time::{Duration, Instant},
 };
 
 use moddedmc_api::{
-    Pos, RegistrationError, Registry,
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    abi::ENTITY_ALIVE,
     content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State, World},
     effects::SOUND_BLOCKS,
     interaction::{BlockUseResult, UseBlock},
+    mobs::{self, Mobs, MobsExtension},
     stacks::ItemDisplay,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    CONTENT, DIRECTIONS, EFFECTS, StateIds,
+    CONTENT, DIRECTIONS, EFFECTS, ENTITIES, StateIds,
     belt_tunnel::{read, shift},
     directed_detector::{clockwise, orientation},
     display_model::ModelDisplay,
@@ -27,6 +30,19 @@ const RECHARGE: u8 = 65;
 const EFFECT_TICKS: u8 = 20;
 const DISTANCE: u8 = 10;
 const LAYER_TICKS: u8 = 6;
+const WAITING_TICKS: i16 = 100;
+const HELD_DISTANCE: u8 = 3;
+const HELD_RECHARGE: i64 = 8;
+const HELD_WARMUP: u8 = 10;
+const WARMUP_EXPIRY: Duration = Duration::from_millis(250);
+static MOBS: OnceLock<Mobs> = OnceLock::new();
+
+pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    let mobs = mobs::require()?;
+    mobs.require_extension(MobsExtension::Taming)?;
+    let _ = MOBS.set(mobs);
+    Ok(())
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Kind {
@@ -350,35 +366,149 @@ struct Runtime {
     display: ModelDisplay,
     dirty: bool,
 }
-#[derive(Clone, Copy)]
 struct Pulse {
     center: Pos,
-    remaining: u8,
+    remaining: i16,
     distance: u8,
+    added: Vec<Pos>,
+}
+impl Pulse {
+    fn new(center: Pos, distance: u8) -> Self {
+        Self {
+            center,
+            remaining: i16::from(distance * LAYER_TICKS),
+            distance,
+            added: Vec::new(),
+        }
+    }
+
+    fn finished(&self) -> bool {
+        self.remaining <= -WAITING_TICKS
+    }
+
+    // Empty geometric layers are skipped in the same tick. Occupancy is not
+    // released until the post-expansion waiting interval finishes.
+    fn tick(
+        &mut self,
+        occupied: &mut HashSet<Pos>,
+        mut eligible: impl FnMut(Pos) -> bool,
+        mut emit: impl FnMut(Pos),
+    ) {
+        self.remaining -= 1;
+        if self.remaining < 0 || self.remaining % i16::from(LAYER_TICKS) != 0 {
+            return;
+        }
+        loop {
+            let index = usize::try_from(
+                i16::from(self.distance) - 1 - self.remaining / i16::from(LAYER_TICKS),
+            )
+            .expect("pulse layer within its radius");
+            let mut any = false;
+            for &[x, y, z] in &layers()[index] {
+                let p = Pos {
+                    x: self.center.x + x,
+                    y: self.center.y + y,
+                    z: self.center.z + z,
+                };
+                if !eligible(p) {
+                    continue;
+                }
+                any = true;
+                if occupied.insert(p) {
+                    self.added.push(p);
+                    emit(p);
+                }
+            }
+            if any || self.remaining == 0 {
+                break;
+            }
+            self.remaining -= i16::from(LAYER_TICKS);
+        }
+    }
+}
+
+struct Warmup {
+    last_seen: Instant,
+    remaining: u8,
+}
+
+impl Warmup {
+    fn tick(&mut self, now: Instant, game_time: i64) -> bool {
+        if now.duration_since(self.last_seen) >= WARMUP_EXPIRY {
+            self.remaining = HELD_WARMUP;
+        }
+        self.last_seen = now;
+        let first = self.remaining == 1;
+        self.remaining = self.remaining.saturating_sub(1);
+        // The release uses != 0 rather than == 0 for its repeating gate.
+        self.remaining == 0 && (first || game_time % HELD_RECHARGE != 0)
+    }
 }
 // The movement actor runs before the level's stationary bell tick. Transfer
 // short pulses to the same effect scheduler, independent of disassembly.
-static MOUNTED_PULSES: Mutex<Vec<(usize, Pulse)>> = Mutex::new(Vec::new());
+static MOUNTED_PULSES: Mutex<Vec<(usize, Pos)>> = Mutex::new(Vec::new());
 
 pub(crate) fn mounted_pulse(world: World<'_>, center: Pos) {
     let mut pulses = MOUNTED_PULSES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     if pulses.len() < 4096 {
-        pulses.push((
-            world.id(),
-            Pulse {
-                center,
-                remaining: 3 * LAYER_TICKS,
-                distance: 3,
-            },
-        ));
+        pulses.push((world.id(), center));
     }
 }
 #[derive(Default)]
 pub(crate) struct Active {
     bells: HashMap<Pos, Runtime>,
     pulses: Vec<Pulse>,
+    occupied: HashSet<Pos>,
+    held: HashMap<[u8; 16], Warmup>,
+}
+
+impl Active {
+    fn pulse(&mut self, center: Pos, distance: u8) {
+        if self.pulses.len() < 4096 {
+            self.pulses.push(Pulse::new(center, distance));
+        }
+    }
+
+    fn held_pulses(&mut self, world: World<'_>, time: u64) {
+        let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
+            return;
+        };
+        let now = Instant::now();
+        let game_time = world.game_time().unwrap_or(time as i64);
+        self.held
+            .retain(|_, warmup| now.duration_since(warmup.last_seen) < WARMUP_EXPIRY);
+        for id in entities.players(world) {
+            entities.with_entity(world, id, |player| {
+                if player.flags() & ENTITY_ALIVE == 0
+                    || !mobs.game_mode(player).is_some_and(|mode| mode != 3)
+                {
+                    return;
+                }
+                let holding = player
+                    .player_selected_slot()
+                    .and_then(|slot| player.player_inventory_item(slot))
+                    .as_deref()
+                    == Some(Kind::Haunted.id())
+                    || player.player_inventory_item(40).as_deref() == Some(Kind::Haunted.id());
+                if !holding {
+                    return;
+                }
+                let (Some(uuid), Some(view)) = (mobs.uuid(player), player.view()) else {
+                    return;
+                };
+                let warmup = self.held.entry(uuid).or_insert(Warmup {
+                    last_seen: now,
+                    remaining: HELD_WARMUP,
+                });
+                if warmup.tick(now, game_time) {
+                    let [x, y, z] = view.position.map(|n| n.floor() as i32);
+                    self.pulse(Pos { x, y, z }, HELD_DISTANCE);
+                }
+            });
+        }
+    }
 }
 
 fn sound(world: World<'_>, pos: Pos, name: &str, volume: f32, pitch: f32) {
@@ -407,11 +537,7 @@ fn ring(world: World<'_>, pos: Pos, s: Bell, side: u8, active: &mut Active) -> b
     let (name, vol, pitch) = s.kind.sound();
     sound(world, pos, name, vol, pitch);
     if s.kind == Kind::Haunted {
-        active.pulses.push(Pulse {
-            center: pos,
-            remaining: DISTANCE * LAYER_TICKS,
-            distance: DISTANCE,
-        });
+        active.pulse(pos, DISTANCE);
     }
     true
 }
@@ -540,53 +666,67 @@ fn layers() -> &'static Vec<Vec<[i32; 3]>> {
         layers
     })
 }
-fn pulse_tick(world: World<'_>, pulse: &mut Pulse) -> bool {
-    pulse.remaining = pulse.remaining.saturating_sub(1);
-    if pulse.remaining.is_multiple_of(LAYER_TICKS) {
-        let index = usize::from(pulse.distance - 1 - pulse.remaining / LAYER_TICKS);
-        if let Some(layer) = layers().get(index) {
-            for &[x, y, z] in layer {
-                let p = Pos {
-                    x: pulse.center.x + x,
-                    y: pulse.center.y + y,
-                    z: pulse.center.z + z,
-                };
-                // Vanilla-client soul particles approximate the original client-only
-                // custom SoulParticle; test block light rather than sky brightness.
-                if world.raw_brightness(p, 15) == Some(0)
-                    && world.face_sturdy(shift(p, 0), 1)
-                    && world
-                        .collision_shape(p)
-                        .is_some_and(|boxes| boxes.is_empty())
-                    && let Some(e) = EFFECTS.get()
-                {
-                    e.particles(
-                        world,
-                        "minecraft:soul",
-                        [p.x, p.y, p.z].map(|v| f64::from(v) + 0.5),
-                        [0.0; 3],
-                        0.0,
-                        1,
-                    );
-                }
-            }
-        }
+fn soul_spawn_position(world: World<'_>, p: Pos) -> bool {
+    world.face_sturdy(shift(p, 0), 1)
+        && world.fluid_id(p).as_deref() == Some("minecraft:empty")
+        && world.collision_shape(p).is_some_and(|boxes| {
+            boxes.iter().all(|b| {
+                b.max[0] <= 0.4
+                    || b.min[0] >= 0.6
+                    || b.max[1] <= 0.0
+                    || b.min[1] >= 0.75
+                    || b.max[2] <= 0.4
+                    || b.min[2] >= 0.6
+            })
+        })
+}
+
+fn soul_particles(world: World<'_>, p: Pos) {
+    // Vanilla-client soul particles approximate the original client-only
+    // custom SoulParticle; test block light rather than sky brightness.
+    if world.raw_brightness(p, 15) == Some(0)
+        && let Some(e) = EFFECTS.get()
+    {
+        e.particles(
+            world,
+            "minecraft:soul",
+            [p.x, p.y, p.z].map(|v| f64::from(v) + 0.5),
+            [0.0; 3],
+            0.0,
+            1,
+        );
     }
-    pulse.remaining > 0
 }
 pub(crate) fn tick(world: World<'_>, states: &StateIds, active: &mut Active, time: u64) {
     MOUNTED_PULSES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .retain(|(id, pulse)| {
+        .retain(|(id, center)| {
             if *id == world.id() {
-                active.pulses.push(*pulse);
+                active.pulse(*center, HELD_DISTANCE);
                 false
             } else {
                 true
             }
         });
-    active.pulses.retain_mut(|pulse| pulse_tick(world, pulse));
+    active.held_pulses(world, time);
+    for pulse in &mut active.pulses {
+        pulse.tick(
+            &mut active.occupied,
+            |p| soul_spawn_position(world, p),
+            |p| soul_particles(world, p),
+        );
+    }
+    active.pulses.retain(|pulse| {
+        if pulse.finished() {
+            for pos in &pulse.added {
+                active.occupied.remove(pos);
+            }
+            false
+        } else {
+            true
+        }
+    });
     active.bells.retain(|&pos, runtime| {
         let Some(&s) = states.large_bells.get(&read(world, pos)) else {
             runtime.display.clear(world);
@@ -677,5 +817,55 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn held_pulse_warmup_and_released_repeating_gate() {
+        let now = Instant::now();
+        let mut warmup = Warmup {
+            last_seen: now,
+            remaining: HELD_WARMUP,
+        };
+        for i in 0..9 {
+            assert!(!warmup.tick(now + Duration::from_millis(i * 50), i as i64 + 7));
+        }
+        assert!(warmup.tick(now + Duration::from_millis(450), 16));
+        assert!(warmup.tick(now + Duration::from_millis(500), 17));
+        assert!(!warmup.tick(now + Duration::from_millis(550), 24));
+        assert!(!warmup.tick(now + Duration::from_millis(800), 25));
+        assert_eq!(warmup.remaining, 9);
+    }
+
+    #[test]
+    fn empty_shells_skip_and_occupied_positions_wait_for_pulse_expiry() {
+        let center = Pos { x: 0, y: 0, z: 0 };
+        let target = Pos { x: 3, y: 0, z: 0 };
+        let mut occupied = HashSet::new();
+        let mut emitted = Vec::new();
+        let mut first = Pulse::new(center, 3);
+        let mut second = Pulse::new(center, 3);
+        for _ in 0..6 {
+            first.tick(&mut occupied, |p| p == target, |p| emitted.push(p));
+            second.tick(&mut occupied, |p| p == target, |p| emitted.push(p));
+        }
+        assert_eq!(first.remaining, 0);
+        assert_eq!(second.remaining, 0);
+        assert_eq!(emitted, vec![target]);
+        assert!(occupied.contains(&target));
+        for _ in 0..99 {
+            first.tick(&mut occupied, |_| false, |_| panic!("waiting pulse"));
+        }
+        assert!(!first.finished());
+        first.tick(&mut occupied, |_| false, |_| panic!("waiting pulse"));
+        assert!(first.finished());
+        for pos in first.added {
+            occupied.remove(&pos);
+        }
+        assert!(occupied.is_empty());
+        let mut third = Pulse::new(center, 3);
+        for _ in 0..6 {
+            third.tick(&mut occupied, |p| p == target, |p| emitted.push(p));
+        }
+        assert_eq!(emitted, vec![target, target]);
     }
 }
