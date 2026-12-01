@@ -4,7 +4,10 @@ use pumpkin_core::{
     entity::EntityBase,
     world::loot::{LootContextParameters, generate_loot_from_handle, place_items_in_slots},
 };
-use pumpkin_data::{attributes::Attributes, item_stack::ItemStack};
+use pumpkin_data::{
+    Block, BlockStateId, attributes::Attributes, damage::DamageType, entity::EntityType,
+    item::Item, item_stack::ItemStack,
+};
 use pumpkin_nbt::Nbt;
 use pumpkin_util::math::vector3::Vector3;
 
@@ -13,7 +16,206 @@ pub static CONTAINER_LOOT: abi::ContainerLootV1 = abi::ContainerLootV1 {
     generate,
     register_pools,
     register_context_pools,
+    item_block_state,
+    integer_state,
+    roll_block,
+    roll_entity,
 };
+
+unsafe extern "C" fn item_block_state(item: Str) -> u32 {
+    if item.len == 0 || item.len > 256 {
+        return abi::UNLOADED_STATE;
+    }
+    // SAFETY: the item identifier is borrowed for the call.
+    let item = unsafe { item.str() };
+    Item::from_registry_key(item.trim_start_matches("minecraft:"))
+        .and_then(|item| Block::from_item_id(item.id))
+        .filter(|block| !block.is_air())
+        .map_or(abi::UNLOADED_STATE, |block| block.default_state.id.as_u32())
+}
+
+fn select_integer_state(state: BlockStateId, key: &str, value: i32) -> Option<(BlockStateId, i32)> {
+    let block = Block::from_state_id(state);
+    if let Some(entry) = pumpkin_data::content::state(state.as_u32()) {
+        let mut max = i32::MIN;
+        let mut target = None;
+        for candidate in block.states {
+            let properties = &pumpkin_data::content::state(candidate.id.as_u32())?.properties;
+            let number = properties.get(key)?.parse::<i32>().ok()?;
+            max = max.max(number);
+            if number == value
+                && properties.len() == entry.properties.len()
+                && entry
+                    .properties
+                    .iter()
+                    .all(|(name, old)| name == key || properties.get(name) == Some(old))
+            {
+                target = Some(candidate.id);
+            }
+        }
+        return Some((target?, max));
+    }
+    let property = |state: BlockStateId| {
+        block
+            .property_values(state)
+            .find(|property| property.key_str() == key)
+    };
+    let mut max = i32::MIN;
+    for candidate in block.states {
+        let age = property(candidate.id)?.value_str().parse::<i32>().ok()?;
+        max = max.max(age);
+    }
+    let target = block.parse_property(key, &value.to_string()).ok()?;
+    Some((block.with_property(state, target)?, max))
+}
+
+unsafe extern "C" fn integer_state(state: u32, key: Str, value: i32, max: *mut i32) -> u32 {
+    if max.is_null() || key.len == 0 || key.len > 256 {
+        return abi::UNLOADED_STATE;
+    }
+    // SAFETY: the property identifier is borrowed for the call.
+    let Some((state, highest)) = BlockStateId::from_runtime_id(state)
+        .and_then(|state| select_integer_state(state, unsafe { key.str() }, value))
+    else {
+        return abi::UNLOADED_STATE;
+    };
+    // SAFETY: the caller provides a writable output.
+    unsafe { max.write(highest) };
+    state.as_u32()
+}
+
+fn emit_roll(stacks: Vec<ItemStack>, sink: Sink) -> bool {
+    let mut encoded = Vec::new();
+    for stack in stacks.iter().filter(|stack| !stack.is_empty()) {
+        let Some(nbt) = stack.to_nbt() else {
+            return false;
+        };
+        let bytes = Nbt::from(nbt).write_canonical();
+        if bytes.len() > abi::MAX_STACK_BYTES {
+            return false;
+        }
+        encoded.push(bytes);
+    }
+    for (index, bytes) in encoded.iter().enumerate() {
+        // SAFETY: the bytes remain live until the synchronous sink returns.
+        unsafe { (sink.put)(sink.ctx, index as u64, Str::new(bytes)) };
+    }
+    true
+}
+
+fn origin(pos: Pos) -> Vector3<f64> {
+    Vector3::new(f64::from(pos.x), f64::from(pos.y), f64::from(pos.z))
+}
+
+unsafe extern "C" fn roll_block(
+    raw: WorldRef,
+    pos: Pos,
+    state: u32,
+    tool: Str,
+    seed: i64,
+    sink: Sink,
+) -> bool {
+    // SAFETY: the world is borrowed for the call.
+    let (Some(world), Some(state)) = (
+        unsafe { crate::content::world(raw) },
+        BlockStateId::from_runtime_id(state),
+    ) else {
+        return false;
+    };
+    let tool = if tool.len == 0 {
+        ItemStack::EMPTY.clone()
+    } else {
+        let Some(tool) = crate::stacks::read_stack(tool) else {
+            return false;
+        };
+        tool
+    };
+    let block = Block::from_state_id(state);
+    let Some(key) = block.loot_table else {
+        return true;
+    };
+    let Some(table) = world.get_loot_table(key) else {
+        return false;
+    };
+    let params = LootContextParameters {
+        world: Some(world),
+        position: Some(origin(pos)),
+        block_state: Some(state.to_state()),
+        tool: Some(tool),
+        world_time: world.get_time_of_day() as u64,
+        is_raining: Some(world.is_raining()),
+        is_thundering: Some(world.is_thundering()),
+        ..Default::default()
+    };
+    emit_roll(generate_loot_from_handle(&table, seed, &params), sink)
+}
+
+unsafe extern "C" fn roll_entity(
+    raw: WorldRef,
+    pos: Pos,
+    key: Str,
+    entity: Str,
+    damage: Str,
+    seed: i64,
+    sink: Sink,
+) -> bool {
+    if [key, entity, damage]
+        .iter()
+        .any(|value| value.len == 0 || value.len > 256)
+    {
+        return false;
+    }
+    // SAFETY: the world and identifiers are borrowed for the call.
+    let Some(world) = (unsafe { crate::content::world(raw) }).and_then(crate::content::shared)
+    else {
+        return false;
+    };
+    let Some(table) = world.get_loot_table(unsafe { key.str() }) else {
+        return false;
+    };
+    let Some(entity_type) = EntityType::from_name(unsafe { entity.str() }) else {
+        return false;
+    };
+    let Some(damage_type) =
+        DamageType::from_name(unsafe { damage.str() }.trim_start_matches("minecraft:"))
+    else {
+        return false;
+    };
+    let actor = pumpkin_core::entity::r#type::from_type(
+        entity_type,
+        origin(pos),
+        &world,
+        uuid::Uuid::new_v4(),
+    );
+    let params = LootContextParameters {
+        world: Some(&world),
+        position: Some(origin(pos)),
+        this_entity: Some(actor.as_ref()),
+        damage_type: Some(damage_type),
+        killed_by_player: Some(false),
+        is_on_fire: Some(false),
+        world_time: world.get_time_of_day() as u64,
+        is_raining: Some(world.is_raining()),
+        is_thundering: Some(world.is_thundering()),
+        ..Default::default()
+    };
+    emit_roll(generate_loot_from_handle(&table, seed, &params), sink)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selects_actual_age_without_changing_other_properties() {
+        let wheat = Block::WHEAT.default_state.id;
+        let (mature, max) = select_integer_state(wheat, "age", 7).unwrap();
+        assert_eq!(max, 7);
+        assert_ne!(mature, wheat);
+        assert!(select_integer_state(wheat, "age", 8).is_none());
+        assert!(select_integer_state(Block::STONE.default_state.id, "age", 0).is_none());
+    }
+}
 
 #[derive(Clone, Copy)]
 pub enum PoolCallback {

@@ -48,6 +48,7 @@ struct Runtime {
     equipment: moddedmc_api::equipment::Equipment,
     transactions: Transactions,
     tags: moddedmc_api::tags::Tags,
+    loot: moddedmc_api::container_loot::ContainerLoot,
     worldgen: Option<WorldgenLookup>,
 }
 
@@ -116,6 +117,8 @@ impl Mod for EasyVillagers {
         equipment.require_armor_change()?;
         let stacks = stacks::require()?;
         stacks.require_extension(moddedmc_api::stacks::StacksExtension::Component)?;
+        let loot = moddedmc_api::container_loot::require()?;
+        loot.require_explicit_rolls()?;
         let runtime = Runtime {
             interaction,
             defaults: items::require_defaults()?,
@@ -129,6 +132,7 @@ impl Mod for EasyVillagers {
             equipment,
             transactions: player_transactions::require()?,
             tags: moddedmc_api::tags::require()?,
+            loot,
             worldgen: worldgen_lookup::require().ok(),
         };
         let _ = RUNTIME.set(runtime);

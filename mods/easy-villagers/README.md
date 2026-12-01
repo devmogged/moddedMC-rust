@@ -88,9 +88,13 @@ and villager sound options are not configurable in this port.
 
 The host currently cannot expose the original interactive merchant GUI,
 generate fresh villager merchant offers after level-up, apply Hero-of-the-Village
-player effects, or resolve datapack loot
-tables for crop harvests or iron golems. Farmer and iron-farm results use
-deterministic vanilla defaults.
+player effects.
+Farmer seed admission uses the active `minecraft:villager_plantable_seeds`
+item tag, block-item mapping and configured blacklist. Growth reads the crop's
+integer age property and harvests the mature block's active loot table with
+an empty tool. The iron farm rolls the active iron-golem table with a native
+unspawned golem and lava damage. Both retain full stack components, respect
+item stack limits, and discard overflow before resetting their cycle.
 The mod rejects live riders and direct passengers using the entity/mob
 relationship APIs; the host also rejects these for vanilla villagers.
 The empty-hand restriction, preserved original UUID, single block state per

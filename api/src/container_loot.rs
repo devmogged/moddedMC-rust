@@ -97,6 +97,32 @@ struct Output {
     valid: bool,
 }
 
+#[derive(Default)]
+struct Rolls {
+    stacks: Vec<Vec<u8>>,
+    invalid: bool,
+}
+
+unsafe extern "C" fn collect_roll(ctx: *mut c_void, index: u64, bytes: abi::Str) {
+    // SAFETY: the synchronous call borrows this output.
+    let out = unsafe { &mut *ctx.cast::<Rolls>() };
+    if index != out.stacks.len() as u64 || bytes.len == 0 || bytes.len > abi::MAX_STACK_BYTES {
+        out.invalid = true;
+        return;
+    }
+    // SAFETY: the bytes are borrowed for this call.
+    out.stacks.push(unsafe { bytes.bytes() }.to_vec());
+}
+
+fn roll_output(call: impl FnOnce(abi::Sink) -> bool) -> Option<Vec<Vec<u8>>> {
+    let mut out = Rolls::default();
+    let sink = abi::Sink {
+        ctx: (&raw mut out).cast(),
+        put: collect_roll,
+    };
+    (call(sink) && !out.invalid).then_some(out.stacks)
+}
+
 unsafe extern "C" fn collect(ctx: *mut c_void, index: u64, bytes: abi::Str) {
     // SAFETY: the synchronous call borrows this output.
     let out = unsafe { &mut *ctx.cast::<Output>() };
@@ -116,6 +142,80 @@ unsafe extern "C" fn collect(ctx: *mut c_void, index: u64, bytes: abi::Str) {
 }
 
 impl ContainerLoot {
+    pub fn require_explicit_rolls(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContainerLootV1, roll_entity))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::CONTAINER_LOOT,
+                version: 1,
+            })
+    }
+
+    pub fn item_block_state(self, item: &str) -> Option<u32> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContainerLootV1, item_block_state))?;
+        // SAFETY: the table extension and identifier are live.
+        let state = unsafe { ((*table).item_block_state)(abi::Str::from(item)) };
+        (state != abi::UNLOADED_STATE).then_some(state)
+    }
+
+    pub fn integer_state(self, state: u32, property: &str, value: i32) -> Option<(u32, i32)> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContainerLootV1, integer_state))?;
+        let mut max = 0;
+        // SAFETY: the table extension, identifier and output are live.
+        let state = unsafe {
+            ((*table).integer_state)(state, abi::Str::from(property), value, &raw mut max)
+        };
+        (state != abi::UNLOADED_STATE).then_some((state, max))
+    }
+
+    pub fn roll_block(
+        self,
+        world: World<'_>,
+        pos: Pos,
+        state: u32,
+        tool: &[u8],
+        seed: i64,
+    ) -> Option<Vec<Vec<u8>>> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContainerLootV1, roll_block))?;
+        // SAFETY: the synchronous call borrows world, tool and output.
+        roll_output(|sink| unsafe {
+            ((*table).roll_block)(world.raw(), pos, state, abi::Str::new(tool), seed, sink)
+        })
+    }
+
+    pub fn roll_entity(
+        self,
+        world: World<'_>,
+        pos: Pos,
+        table_id: &str,
+        entity: &str,
+        damage: &str,
+        seed: i64,
+    ) -> Option<Vec<Vec<u8>>> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContainerLootV1, roll_entity))?;
+        // SAFETY: the synchronous call borrows world, identifiers and output.
+        roll_output(|sink| unsafe {
+            ((*table).roll_entity)(
+                world.raw(),
+                pos,
+                abi::Str::from(table_id),
+                abi::Str::from(entity),
+                abi::Str::from(damage),
+                seed,
+                sink,
+            )
+        })
+    }
+
     pub fn require_context_pools(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(
@@ -223,5 +323,10 @@ fn pools_are_appended() {
         std::mem::offset_of!(abi::ContainerLootV1, register_context_pools),
         24
     );
-    assert_eq!(std::mem::size_of::<abi::ContainerLootV1>(), 32);
+    assert_eq!(
+        std::mem::offset_of!(abi::ContainerLootV1, item_block_state),
+        32
+    );
+    assert_eq!(std::mem::offset_of!(abi::ContainerLootV1, roll_entity), 56);
+    assert_eq!(std::mem::size_of::<abi::ContainerLootV1>(), 64);
 }
