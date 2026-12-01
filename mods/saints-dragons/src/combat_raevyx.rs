@@ -1993,7 +1993,9 @@ pub fn rider_movement(mob: Entity<'_>) -> (bool, bool, bool, bool) {
 
 pub(crate) fn rescue_blocked(mob: Entity<'_>) -> bool {
     let state = State::load(mob);
-    state.active.is_some() || state.flex_ticks > 0 || state.storm_age.is_some()
+    state.active.is_some()
+        || state.flex_ticks > 0
+        || state.storm_age.is_some()
         || state.landing_recovery_active(moddedmc_api::tick_count())
 }
 

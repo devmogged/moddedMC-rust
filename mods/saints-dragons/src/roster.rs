@@ -28,7 +28,11 @@ fn ordinary_idle_goals(name: &str, is_swarm: bool) -> impl Iterator<Item = (u64,
     )]
     .into_iter()
     .chain((name != "nulljaw").then_some((
-        if is_swarm { swarm::WANDER } else { ai::GROUND_WANDER },
+        if is_swarm {
+            swarm::WANDER
+        } else {
+            ai::GROUND_WANDER
+        },
         if is_swarm { 7 } else { 4 },
         goal_control::MOVE,
     )))
@@ -389,7 +393,11 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                     0,
                     goal_control::MOVE | goal_control::LOOK | goal_control::JUMP,
                 ),
-                (taming::FOLLOW, if species.name == "nulljaw" { 1 } else { 2 }, goal_control::MOVE),
+                (
+                    taming::FOLLOW,
+                    if species.name == "nulljaw" { 1 } else { 2 },
+                    goal_control::MOVE,
+                ),
             ]
             .into_iter()
             .chain(crate::breed::breeds(species.name).then_some((

@@ -52,11 +52,13 @@ struct Tempt {
     target: Option<Point>,
     refresh: u64,
 }
-static TEMPTS: LazyLock<Mutex<HashMap<i32, Tempt>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+static TEMPTS: LazyLock<Mutex<HashMap<i32, Tempt>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub fn forget(id: i32) {
-    TEMPTS.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
+    TEMPTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&id);
     WANDERS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -341,54 +343,123 @@ fn flight_speed(mob: Entity<'_>) -> f64 {
 }
 
 fn tempting(player: Entity<'_>) -> bool {
-    player.view().is_some_and(|v| v.kind & moddedmc_api::abi::ENTITY_PLAYER != 0)
+    player
+        .view()
+        .is_some_and(|v| v.kind & moddedmc_api::abi::ENTITY_PLAYER != 0)
         && player.flags() & ENTITY_ALIVE != 0
         && MOBS.get().is_some_and(|m| m.game_mode(player) != Some(3))
-        && [player.player_selected_slot(), Some(40)].into_iter().flatten().any(|slot| {
-            player.player_inventory_item(slot).is_some_and(|item| {
-                crate::TAGS.get().is_some_and(|tags| tags.contains("item", "saintsdragons:foods/nulljaw", &item))
+        && [player.player_selected_slot(), Some(40)]
+            .into_iter()
+            .flatten()
+            .any(|slot| {
+                player.player_inventory_item(slot).is_some_and(|item| {
+                    crate::TAGS.get().is_some_and(|tags| {
+                        tags.contains("item", "saintsdragons:foods/nulljaw", &item)
+                    })
+                })
             })
-        })
 }
 
 fn tempting_player(world: World<'_>, mob: Entity<'_>) -> Option<Uuid> {
     let (entities, mobs, view, body) = (ENTITIES.get()?, MOBS.get()?, mob.view()?, mob.body()?);
-    entities.entities_in(world, body.min.map(|x| x - 32.0), body.max.map(|x| x + 32.0), mob.id())
-        .into_iter().filter_map(|id| entities.with_entity(world, id, |p| {
-            if !tempting(p) { return None; }
-            Some((mobs.uuid(p)?, length_squared(offset(p.view()?.position, view.position))))
-        }).flatten()).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(player, _)| player)
+    entities
+        .entities_in(
+            world,
+            body.min.map(|x| x - 32.0),
+            body.max.map(|x| x + 32.0),
+            mob.id(),
+        )
+        .into_iter()
+        .filter_map(|id| {
+            entities
+                .with_entity(world, id, |p| {
+                    if !tempting(p) {
+                        return None;
+                    }
+                    Some((
+                        mobs.uuid(p)?,
+                        length_squared(offset(p.view()?.position, view.position)),
+                    ))
+                })
+                .flatten()
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(player, _)| player)
 }
 
 pub fn tempt(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
-    let (Some(ai), Some(mobs), Some(entities), Some(view), Some(body)) =
-        (MOB_AI.get(), MOBS.get(), ENTITIES.get(), mob.view(), mob.body()) else { return false };
+    let (Some(ai), Some(mobs), Some(entities), Some(view), Some(body)) = (
+        MOB_AI.get(),
+        MOBS.get(),
+        ENTITIES.get(),
+        mob.view(),
+        mob.body(),
+    ) else {
+        return false;
+    };
     if phase == goal_phase::STOP {
-        TEMPTS.lock().unwrap_or_else(PoisonError::into_inner).remove(&mob.id());
+        TEMPTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&mob.id());
         crate::flight_route::forget(mob.id());
         ai.stop(mob);
-        mob.change(&EntityChange { mask: SET_MOTION, motion: [0.0; 3], ..Default::default() });
+        mob.change(&EntityChange {
+            mask: SET_MOTION,
+            motion: [0.0; 3],
+            ..Default::default()
+        });
         return false;
     }
-    if mob.flags() & ENTITY_ALIVE == 0 || crate::taming::order_name(mob) == "stay"
-        || crate::breed::in_love(mob) || mob.vehicle().is_some()
-        || !mobs.passengers(mob).is_empty() || ai.target(mob).is_some() {
+    if mob.flags() & ENTITY_ALIVE == 0
+        || crate::taming::order_name(mob) == "stay"
+        || crate::breed::in_love(mob)
+        || mob.vehicle().is_some()
+        || !mobs.passengers(mob).is_empty()
+        || ai.target(mob).is_some()
+    {
         return false;
     }
     if phase == goal_phase::CAN_START {
         if let Some(player) = tempting_player(world, mob) {
-            TEMPTS.lock().unwrap_or_else(PoisonError::into_inner).insert(mob.id(), Tempt { player, target: None, refresh: 0 });
+            TEMPTS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(
+                    mob.id(),
+                    Tempt {
+                        player,
+                        target: None,
+                        refresh: 0,
+                    },
+                );
             return true;
         }
         return false;
     }
-    let Some(mut state) = TEMPTS.lock().unwrap_or_else(PoisonError::into_inner).get(&mob.id()).copied() else { return false };
-    let Some(id) = mobs.by_uuid(world, &state.player) else { return false };
-    let Some((position, height)) = entities.with_entity(world, id, |p| {
-        if !tempting(p) { return None; }
-        let b = p.body()?;
-        Some((p.view()?.position, b.max[1] - b.min[1]))
-    }).flatten() else { return false };
+    let Some(mut state) = TEMPTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&mob.id())
+        .copied()
+    else {
+        return false;
+    };
+    let Some(id) = mobs.by_uuid(world, &state.player) else {
+        return false;
+    };
+    let Some((position, height)) = entities
+        .with_entity(world, id, |p| {
+            if !tempting(p) {
+                return None;
+            }
+            let b = p.body()?;
+            Some((p.view()?.position, b.max[1] - b.min[1]))
+        })
+        .flatten()
+    else {
+        return false;
+    };
     let gap = length_squared(offset(position, view.position));
     match phase {
         goal_phase::CONTINUE => gap <= 34.0 * 34.0,
@@ -403,7 +474,11 @@ pub fn tempt(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 state.target = None;
                 state.refresh = 0;
                 crate::flight_route::forget(mob.id());
-                mob.change(&EntityChange { mask: SET_MOTION, motion: [0.0; 3], ..Default::default() });
+                mob.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion: [0.0; 3],
+                    ..Default::default()
+                });
             } else {
                 let now = tick_count();
                 if now >= state.refresh {
@@ -411,18 +486,26 @@ pub fn tempt(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     state.refresh = now + 5;
                 }
                 if let Some(target) = state.target {
-                    let waypoint = crate::flight_route::waypoint(world, mob, view.position, target, false);
+                    let waypoint =
+                        crate::flight_route::waypoint(world, mob, view.position, target, false);
                     let delta = offset(waypoint, view.position);
                     let speed = flight_speed(mob);
                     let motion = delta.map(|x| x * speed / length_squared(delta).sqrt().max(speed));
                     if crate::flight_route::motion_clear(world, mob, body, view.position, motion) {
-                        mob.change(&EntityChange { mask: SET_MOTION, motion, ..Default::default() });
+                        mob.change(&EntityChange {
+                            mask: SET_MOTION,
+                            motion,
+                            ..Default::default()
+                        });
                     } else {
                         crate::flight_route::blocked(mob.id());
                     }
                 }
             }
-            TEMPTS.lock().unwrap_or_else(PoisonError::into_inner).insert(mob.id(), state);
+            TEMPTS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(mob.id(), state);
             false
         }
         _ => false,
@@ -532,10 +615,7 @@ pub fn follow_owner(phase: u32, world: World<'_>, mob: Entity<'_>, owner: Uuid) 
 
 // Nulljaw.maintainGroundClearance uses body contact, not only the fluid at
 // the feet. Preserve the conservative cell check for older hosts.
-fn clearance_dry(
-    contact: Option<(bool, bool, bool)>,
-    fallback: impl FnOnce() -> bool,
-) -> bool {
+fn clearance_dry(contact: Option<(bool, bool, bool)>, fallback: impl FnOnce() -> bool) -> bool {
     contact.map_or_else(fallback, |(water, eyes, lava)| !water && !eyes && !lava)
 }
 
