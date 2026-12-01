@@ -15,6 +15,10 @@ villagers and unrelated block sounds are unaffected. Inventory sound delivery
 and original GUI controls still require separate work. This is a real-client check for the
 coordinator, not an executed audio test.
 
+The coordinator should also verify that the served resource-pack ZIP contains
+`assets/easy_villagers/moddedmc/sound_volumes.json` and run the host regression
+`namespace_assets_include_sound_volume_catalog_without_custom_sounds`.
+
 Worker owns `mods/easy-villagers/**`, including scenarios. Prime owns the
 root workspace manifest, shared API, host, Pumpkin, build and publication.
 Target is Easy Villagers **1.1.49+26.3** with unmodified Java 26.3 clients.
