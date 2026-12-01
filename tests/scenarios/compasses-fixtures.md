@@ -321,8 +321,10 @@ The runner has `xp-nature` and `xp-explorer` cases using the existing
 `pending-xp` fixture and weighted-group generator, plus `invalid-xp` to check
 that out-of-range costs still fail registration on the upgraded host.
 The historical `unsupported-xp` case belongs to the V1-host compatibility
-check and is no longer included in the current-host runner. These three new
-cases have **not** been run yet; the earlier 24-case pass table describes the
-prior zero-cost release, not this new code. The host transaction is atomic in
+check and is no longer included in the current-host runner. The paid-search
+cases passed on 2026-12-01 with restart coverage using the 441121-byte debug
+package and the shared cached host. See `compasses-fixtures/pending-xp/README.md`
+for artifact identity and fixture details. The earlier 24-case pass table describes
+the prior zero-cost release, not this new code. The host transaction is atomic in
 memory, but durable crash-atomic XP/inventory commits across disk saves remain
 pending a shared persistence transaction design.
