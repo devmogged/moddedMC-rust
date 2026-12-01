@@ -39,6 +39,28 @@ const FOIL_ITEMS: [(&str, &str); 3] = [
     ("super_experience_nugget", "Nugget of Super Experience"),
 ];
 
+const TEMPLATES: [(&str, &str); 2] = [
+    ("enchanting_template", "Enchanting Template"),
+    ("super_enchanting_template", "Super Enchanting Template"),
+];
+
+// The Fabric jar gives both templates the same rarity as its foil items,
+// but EnchantingTemplateItem only glints when stored enchantments are present.
+fn template_defaults() -> Result<Vec<u8>, RegistrationError> {
+    fastnbt::to_bytes(&Value::Compound(HashMap::from([
+        ("id".into(), Value::String("minecraft:paper".into())),
+        ("count".into(), Value::Int(1)),
+        (
+            "components".into(),
+            Value::Compound(HashMap::from([(
+                "minecraft:rarity".into(),
+                Value::String("rare".into()),
+            )])),
+        ),
+    ])))
+    .map_err(|_| RegistrationError::InvalidDefinition)
+}
+
 // Both released FoilItem entries are ordinary, non-food items with rare rarity
 // and unconditional glint (FoilItem.isFoil returns true).
 fn foil_defaults() -> Result<Vec<u8>, RegistrationError> {
@@ -113,6 +135,19 @@ impl Mod for EnchantmentIndustry {
         let defaults = DEFAULTS.get().ok_or(RegistrationError::InvalidDefinition)?;
         let nbt = foil_defaults()?;
         for (name, display_name) in FOIL_ITEMS {
+            defaults.add_item(
+                registry,
+                &Item {
+                    id: &format!("create_enchantment_industry:{name}"),
+                    display_name,
+                    carrier: "minecraft:paper",
+                    model: &format!("create_enchantment_industry:item/{name}"),
+                },
+                &nbt,
+            )?;
+        }
+        let nbt = template_defaults()?;
+        for (name, display_name) in TEMPLATES {
             defaults.add_item(
                 registry,
                 &Item {
