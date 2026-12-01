@@ -2234,6 +2234,11 @@ fn bulldoze_sweep_preserves_floor_and_reaches_eight_blocks_ahead() {
     assert!(!cells.iter().any(|p| p.z > 10));
 }
 
+pub(crate) fn rescue_blocked(mob: Entity<'_>) -> bool {
+    let s = State::load(mob);
+    s.attack.is_some() || now() < s.flex_until || now() < s.locked_until
+}
+
 /// Mounted movement state used by taming's shared rider goal.
 pub fn rider_movement(mob: Entity<'_>, sprint: bool) -> (bool, bool, bool, bool, f64) {
     let s = State::load(mob);

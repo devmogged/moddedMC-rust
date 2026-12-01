@@ -149,6 +149,7 @@ impl Policy {
             if self.access == Access::Extract
                 || !self.allows(item)
                 || disk::Tier::from_item(&item.id).is_some()
+                || !cell.has_items()
             {
                 return Moved::default();
             }
@@ -251,6 +252,7 @@ pub fn update(world: World<'_>, site: Pos, change: impl FnOnce(&mut Policy) -> b
 
 /// A single drive (all its disks) or one built-in storage block.
 pub trait Cell {
+    fn has_items(&self) -> bool;
     fn change(
         &mut self,
         item: &Stack,
@@ -261,6 +263,9 @@ pub trait Cell {
 }
 
 impl Cell for disk::Drive {
+    fn has_items(&self) -> bool {
+        self.capacity() != 0
+    }
     fn change(
         &mut self,
         item: &Stack,
@@ -278,6 +283,9 @@ impl Cell for disk::Drive {
     }
 }
 impl Cell for disk::Disk {
+    fn has_items(&self) -> bool {
+        !self.tier.fluid()
+    }
     fn change(
         &mut self,
         item: &Stack,
@@ -428,6 +436,76 @@ impl Target {
             Some(tier) => Some(disk::decode_block(&root, tier)?.items),
         }
     }
+    /// Fluid buckets are represented as filter ghosts only, never as stored items.
+    /// The exact fluid ID/components remain separate inside the cell.
+    pub fn fluid_records(&self, world: World<'_>) -> Option<Vec<crate::fluid_storage::Record>> {
+        if !self.active(world) {
+            return Some(Vec::new());
+        }
+        let snapshot = world.entity_snapshot(self.site)?;
+        if !self.matches(&snapshot) {
+            return None;
+        }
+        let root = fastnbt::from_bytes::<Compound>(&snapshot.nbt).ok()?;
+        match self.tier {
+            None => Some(
+                disk::Drive::decode(&root)?
+                    .disks
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|disk| disk.fluids)
+                    .collect(),
+            ),
+            Some(tier) => Some(disk::decode_block(&root, tier)?.fluids),
+        }
+    }
+    pub fn fluid_capacity(&self, world: World<'_>) -> Option<u64> {
+        let snapshot = world.entity_snapshot(self.site)?;
+        if !self.matches(&snapshot) {
+            return None;
+        }
+        let root = fastnbt::from_bytes::<Compound>(&snapshot.nbt).ok()?;
+        match self.tier {
+            None => Some(disk::Drive::decode(&root)?.fluid_capacity()),
+            Some(tier) => Some(if tier.fluid() { tier.capacity() } else { 0 }),
+        }
+    }
+    /// A bucket is indivisible. No partial block edit may escape if the
+    /// selected target cannot accept or supply the whole bucket.
+    pub fn prepare_fluid(
+        &self,
+        world: World<'_>,
+        resource: &crate::fluid_storage::Resource,
+        amount: u64,
+        insert: bool,
+    ) -> Option<(EntitySnapshot, Vec<u8>, ())> {
+        use crate::fluid_storage::{bucket_item, change_disk, change_drive};
+        if !self.active(world) || self.fluid_capacity(world)? == 0 {
+            return None;
+        }
+        if insert {
+            if self.policy.access == Access::Extract {
+                return None;
+            }
+            let sample = Stack::of(bucket_item(resource)?)?;
+            if !self.policy.allows(&sample) {
+                return None;
+            }
+        } else if self.policy.access == Access::Insert {
+            return None;
+        }
+        let accepts =
+            |moved| moved == amount || (insert && self.policy.allowlist && self.policy.void_excess);
+        let edit = match self.tier {
+            None => disk::prepare_update(world, self.site, |drive| {
+                accepts(change_drive(drive, resource, amount, insert)).then_some(())
+            }),
+            Some(tier) => disk::prepare_block(world, self.site, tier, |disk| {
+                accepts(change_disk(disk, resource, amount, insert)).then_some(())
+            }),
+        }?;
+        self.matches(&edit.0).then_some(edit)
+    }
     pub fn tracked(&self, world: World<'_>) -> Option<Vec<disk::Tracked>> {
         if !self.active(world) || self.policy.access == Access::Extract {
             return Some(Vec::new());
@@ -499,6 +577,28 @@ mod tests {
         policy.access = Access::Extract;
         assert_eq!(
             policy.change(&mut disk, &diamond, 1, true),
+            Moved::default()
+        );
+    }
+
+    #[test]
+    fn fluid_only_cells_never_void_items() {
+        let diamond = Stack::of("minecraft:diamond").unwrap();
+        let mut policy = Policy {
+            allowlist: true,
+            void_excess: true,
+            ..Default::default()
+        };
+        assert!(policy.add(&diamond));
+        let mut fluid = disk::Disk::empty(disk::Tier::Fluid64);
+        assert_eq!(
+            policy.change(&mut fluid, &diamond, 64, true),
+            Moved::default()
+        );
+        let mut drive = disk::Drive::default();
+        assert!(drive.install(fluid));
+        assert_eq!(
+            policy.change(&mut drive, &diamond, 64, true),
             Moved::default()
         );
     }

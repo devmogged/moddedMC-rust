@@ -71,6 +71,7 @@ pub enum EntitiesExtension {
     DamageRejected,
     PerceptionState,
     WaterContact,
+    ItemLoss,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -103,6 +104,8 @@ static TABLE: OnceLock<InterfacePrefix<abi::EntitiesV1>> = OnceLock::new();
 static INSIDE: OnceLock<Inside> = OnceLock::new();
 type ItemDestroyed = fn(World<'_>, &[u8], &str);
 static ITEM_DESTROYED: OnceLock<ItemDestroyed> = OnceLock::new();
+type ItemLoss = fn(World<'_>, &[u8], &str) -> bool;
+static ITEM_LOSS: OnceLock<ItemLoss> = OnceLock::new();
 type DamageAccepted = fn(World<'_>, Entity<'_>, &str, f32, f32, f32);
 static DAMAGE_ACCEPTED: OnceLock<DamageAccepted> = OnceLock::new();
 type DamageObserved = fn(World<'_>, Entity<'_>, &str, f32);
@@ -181,6 +184,16 @@ unsafe extern "C" fn item_destroyed(world: abi::WorldRef, stack: abi::Str, cause
             callback(world, unsafe { stack.bytes() }, unsafe { cause.str() });
         }
     });
+}
+
+unsafe extern "C" fn item_loss(world: abi::WorldRef, stack: abi::Str, cause: abi::Str) -> bool {
+    guard("item loss", false, || {
+        let (Some(world), Some(callback)) = (World::borrowed(world), ITEM_LOSS.get()) else {
+            return false;
+        };
+        // SAFETY: both strings are borrowed for this synchronous callback.
+        callback(world, unsafe { stack.bytes() }, unsafe { cause.str() })
+    })
 }
 
 pub fn require() -> Result<Entities, InterfaceUnavailable> {
@@ -301,6 +314,25 @@ impl Entities {
         // SAFETY: checked table and borrowed registration; the trampoline is static.
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).on_item_destroyed).read())(reg.reg, item_destroyed)
+        })
+    }
+
+    /// Veto a proposed native item loss; read-only callback over a stack snapshot.
+    pub fn on_item_loss(
+        self,
+        reg: &mut Registry<'_>,
+        callback: ItemLoss,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, on_item_loss))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        ITEM_LOSS
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: checked table and borrowed registration; the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_item_loss).read())(reg.reg, item_loss)
         })
     }
 
@@ -489,6 +521,10 @@ impl Entities {
             EntitiesExtension::WaterContact => (
                 std::mem::offset_of!(abi::EntitiesV1, water_contact),
                 "moddedmc:entities.water_contact",
+            ),
+            EntitiesExtension::ItemLoss => (
+                std::mem::offset_of!(abi::EntitiesV1, on_item_loss),
+                "moddedmc:entities.on_item_loss",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {

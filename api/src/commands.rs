@@ -1,4 +1,4 @@
-//! Typed commands with literal branches and bounded integer arguments.
+//! Typed commands with literal branches and bounded numeric arguments.
 
 use crate::{
     Command, InterfacePrefix, InterfaceUnavailable, RegistrationError, Registry, abi,
@@ -18,6 +18,7 @@ pub fn require() -> Result<Commands, InterfaceUnavailable> {
 pub enum Argument {
     Literal,
     Integer { min: i32, max: i32 },
+    Float { min: f32, max: f32 },
     String,
     Entity,
     Entities,
@@ -34,7 +35,51 @@ pub struct Node<'a> {
     pub tag: Option<u64>,
 }
 
+pub struct Branch<'a> {
+    pub node: Node<'a>,
+    /// Additional operator level required on this branch (0 through 4).
+    pub op_level: u8,
+}
+
+impl Node<'_> {
+    fn encode(&self) -> abi::CommandNode {
+        let (kind, min, max) = match self.argument {
+            Argument::Literal => (abi::COMMAND_LITERAL, 0, 0),
+            Argument::Integer { min, max } => (abi::COMMAND_INTEGER, min, max),
+            Argument::Float { min, max } => (
+                abi::COMMAND_FLOAT,
+                min.to_bits() as i32,
+                max.to_bits() as i32,
+            ),
+            Argument::String => (abi::COMMAND_STRING, 0, 0),
+            Argument::Entity => (abi::COMMAND_ENTITY, 0, 0),
+            Argument::Entities => (abi::COMMAND_ENTITIES, 0, 0),
+            Argument::Player => (abi::COMMAND_PLAYER, 0, 0),
+            Argument::Players => (abi::COMMAND_PLAYERS, 0, 0),
+        };
+        abi::CommandNode {
+            name: s(self.name),
+            parent: self.parent.unwrap_or(abi::COMMAND_ROOT),
+            kind,
+            min,
+            max,
+            executable: self.tag.is_some(),
+            tag: self.tag.unwrap_or_default(),
+        }
+    }
+}
+
 impl Commands {
+    pub fn require_branches(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CommandsV1, float))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::COMMANDS,
+                version: 1,
+            })
+    }
+
     pub fn require_selectors(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(offset_of!(abi::CommandsV1, failure))
@@ -53,29 +98,13 @@ impl Commands {
         op_level: u8,
         nodes: &[Node<'_>],
     ) -> Result<(), RegistrationError> {
-        let nodes: Vec<_> = nodes
+        if nodes
             .iter()
-            .map(|node| {
-                let (kind, min, max) = match node.argument {
-                    Argument::Literal => (abi::COMMAND_LITERAL, 0, 0),
-                    Argument::Integer { min, max } => (abi::COMMAND_INTEGER, min, max),
-                    Argument::String => (abi::COMMAND_STRING, 0, 0),
-                    Argument::Entity => (abi::COMMAND_ENTITY, 0, 0),
-                    Argument::Entities => (abi::COMMAND_ENTITIES, 0, 0),
-                    Argument::Player => (abi::COMMAND_PLAYER, 0, 0),
-                    Argument::Players => (abi::COMMAND_PLAYERS, 0, 0),
-                };
-                abi::CommandNode {
-                    name: s(node.name),
-                    parent: node.parent.unwrap_or(abi::COMMAND_ROOT),
-                    kind,
-                    min,
-                    max,
-                    executable: node.tag.is_some(),
-                    tag: node.tag.unwrap_or_default(),
-                }
-            })
-            .collect();
+            .any(|node| matches!(node.argument, Argument::Float { .. }))
+        {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        let nodes: Vec<_> = nodes.iter().map(Node::encode).collect();
         // SAFETY: registration and all node data are valid for this call.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).add).read())(
@@ -87,6 +116,46 @@ impl Commands {
                 nodes.len(),
             )
         })
+    }
+
+    pub fn add_branches(
+        self,
+        registry: &mut Registry<'_>,
+        name: &str,
+        description: &str,
+        op_level: u8,
+        branches: &[Branch<'_>],
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::CommandsV1, add_branches))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let nodes: Vec<_> = branches
+            .iter()
+            .map(|branch| abi::CommandBranch {
+                node: branch.node.encode(),
+                op_level: branch.op_level,
+            })
+            .collect();
+        // SAFETY: checked field; registration and all node data are valid for this call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).add_branches).read())(
+                registry.reg,
+                s(name),
+                s(description),
+                op_level,
+                nodes.as_ptr(),
+                nodes.len(),
+            )
+        })
+    }
+
+    pub fn float(self, command: &Command<'_>, name: &str) -> Option<f32> {
+        let api = self.0.upto(offset_of!(abi::CommandsV1, float))?;
+        let mut out = 0.;
+        // SAFETY: checked field, live command source, borrowed name and output slot.
+        unsafe { ((&raw const (*api).float).read())(command.source, s(name), &raw mut out) }
+            .then_some(out)
     }
 
     pub fn integer(self, command: &Command<'_>, name: &str) -> Option<i32> {
@@ -186,4 +255,49 @@ unsafe extern "C" fn visit<F: FnMut(World<'_>, Entity<'_>, &str)>(
             unsafe { (&mut *ctx.cast::<F>())(world, entity, name.str()) };
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn branch_extension_requires_complete_prefix() {
+        for size in [
+            offset_of!(abi::CommandsV1, add_branches),
+            offset_of!(abi::CommandsV1, float),
+        ] {
+            let commands = Commands(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert!(commands.require_selectors().is_ok());
+            assert!(commands.require_branches().is_err());
+        }
+        let commands = Commands(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: size_of::<abi::CommandsV1>(),
+        });
+        assert!(commands.require_branches().is_ok());
+    }
+
+    #[test]
+    fn float_argument_preserves_fractional_signed_bounds() {
+        let raw = Node {
+            parent: Some(2),
+            name: "value",
+            argument: Argument::Float {
+                min: -0.25,
+                max: 0.75,
+            },
+            tag: Some(7),
+        }
+        .encode();
+        assert_eq!(raw.kind, abi::COMMAND_FLOAT);
+        assert_eq!(raw.parent, 2);
+        assert_eq!(f32::from_bits(raw.min as u32), -0.25);
+        assert_eq!(f32::from_bits(raw.max as u32), 0.75);
+        assert!(raw.executable);
+        assert_eq!(raw.tag, 7);
+    }
 }

@@ -1,7 +1,7 @@
 use crate::config::{self, Config};
 use moddedmc_api::{
     Command, InterfaceUnavailable, RegistrationError, Registry,
-    commands::{self, Argument, Node},
+    commands::{self, Argument, Branch, Node},
     content::World,
     saved_data::{self, Key, SavedData},
 };
@@ -133,57 +133,74 @@ static LOCK: Mutex<()> = Mutex::new(());
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
     let _ = DATA.set(saved_data::require()?);
-    commands::require()?;
+    commands::require()?.require_branches()?;
     Ok(())
 }
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let data = DATA.get().ok_or(RegistrationError::InvalidDefinition)?;
     let _ = KEY.set(data.register(reg, "wind")?);
-    // The host only supports root-level permissions; protect the whole tree.
     commands::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
-        .add(
+        .add_branches(
             reg,
             "smallships",
             "Small Ships wind",
-            2,
+            0,
             &[
-                Node {
-                    parent: None,
-                    name: "wind",
-                    argument: Argument::Literal,
-                    tag: Some(0),
+                Branch {
+                    op_level: 0,
+                    node: Node {
+                        parent: None,
+                        name: "wind",
+                        argument: Argument::Literal,
+                        tag: Some(0),
+                    },
                 },
-                Node {
-                    parent: Some(0),
-                    name: "info",
-                    argument: Argument::Literal,
-                    tag: Some(0),
+                Branch {
+                    op_level: 0,
+                    node: Node {
+                        parent: Some(0),
+                        name: "info",
+                        argument: Argument::Literal,
+                        tag: Some(0),
+                    },
                 },
-                Node {
-                    parent: Some(0),
-                    name: "setDirection",
-                    argument: Argument::Literal,
-                    tag: None,
+                Branch {
+                    op_level: 2,
+                    node: Node {
+                        parent: Some(0),
+                        name: "setDirection",
+                        argument: Argument::Literal,
+                        tag: None,
+                    },
                 },
-                Node {
-                    parent: Some(2),
-                    name: "degrees",
-                    argument: Argument::String,
-                    tag: Some(1),
+                Branch {
+                    op_level: 0,
+                    node: Node {
+                        parent: Some(2),
+                        name: "degrees",
+                        argument: Argument::Float { min: 0., max: 360. },
+                        tag: Some(1),
+                    },
                 },
-                Node {
-                    parent: Some(0),
-                    name: "setStrength",
-                    argument: Argument::Literal,
-                    tag: None,
+                Branch {
+                    op_level: 2,
+                    node: Node {
+                        parent: Some(0),
+                        name: "setStrength",
+                        argument: Argument::Literal,
+                        tag: None,
+                    },
                 },
-                Node {
-                    parent: Some(4),
-                    name: "strength",
-                    argument: Argument::String,
-                    tag: Some(2),
+                Branch {
+                    op_level: 0,
+                    node: Node {
+                        parent: Some(4),
+                        name: "strength",
+                        argument: Argument::Float { min: 0., max: 1. },
+                        tag: Some(2),
+                    },
                 },
             ],
         )
@@ -208,17 +225,12 @@ pub fn command(tag: u64, command: &Command<'_>) -> i32 {
     let Ok(cmds) = commands::require() else {
         return 0;
     };
-    let (name, maximum) = match tag {
-        1 => ("degrees", 360.),
-        2 => ("strength", 1.),
+    let name = match tag {
+        1 => "degrees",
+        2 => "strength",
         _ => return 0,
     };
-    let Some(value) = cmds
-        .string(command, name)
-        .and_then(|v| v.parse::<f64>().ok())
-        .filter(|v| (0. ..=maximum).contains(v))
-    else {
-        command.reply("Invalid wind value");
+    let Some(value) = cmds.float(command, name).map(f64::from) else {
         return 0;
     };
     let (Some(data), Some(key), Some(dim)) = (DATA.get(), KEY.get(), world.dimension_id()) else {

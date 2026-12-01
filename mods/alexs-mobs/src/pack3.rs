@@ -1095,7 +1095,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     Ok(())
 }
 
-fn use_mob(click: &mut UseMob<'_>) -> UseResult {
+pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
     let (Some(mob), Some(player), Ok(mobs), Ok(tags)) =
         (click.mob, click.player, mobs::require(), tags::require())
     else {

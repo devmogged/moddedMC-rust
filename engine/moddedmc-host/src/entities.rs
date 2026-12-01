@@ -23,6 +23,7 @@ use uuid::Uuid;
 use crate::content::{entity, shared, world};
 
 static ITEM_DESTROYED: Mutex<Vec<abi::ItemDestroyedFn>> = Mutex::new(Vec::new());
+static ITEM_LOSS: Mutex<Vec<abi::ItemLossFn>> = Mutex::new(Vec::new());
 
 pub unsafe extern "C" fn set_pitch(raw: abi::EntityRef, pitch: f32) -> bool {
     // SAFETY: entity is borrowed for the callback.
@@ -114,6 +115,64 @@ pub fn register_item_destroyed(callback: Option<abi::ItemDestroyedFn>) {
             .unwrap_or_else(PoisonError::into_inner)
             .push(callback);
     }
+}
+
+pub unsafe extern "C" fn on_item_loss(reg: abi::Reg, callback: abi::ItemLossFn) -> i32 {
+    // SAFETY: registration is borrowed during the mod's register call.
+    let staging = unsafe { crate::native::staging(reg) };
+    if staging.item_loss.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    staging.item_loss = Some(callback);
+    abi::code::OK
+}
+
+pub fn register_item_loss(callback: Option<abi::ItemLossFn>) {
+    if let Some(callback) = callback {
+        ITEM_LOSS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(callback);
+    }
+}
+
+pub fn item_loss(
+    world: &Arc<pumpkin_core::world::World>,
+    stack: &pumpkin_data::item_stack::ItemStack,
+    cause: pumpkin_core::entity::item::ItemLossCause,
+) -> bool {
+    use pumpkin_core::entity::item::ItemLossCause;
+    let callbacks = ITEM_LOSS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    if callbacks.is_empty() {
+        return false;
+    }
+    let Some(saved) = stack.to_nbt() else {
+        return false;
+    };
+    let bytes = Nbt::from(saved).write_canonical();
+    let cause = match cause {
+        ItemLossCause::Damage(damage) => {
+            let Some(server) = world.server.upgrade() else {
+                return false;
+            };
+            crate::mob_ai::damage_type_name(&server, &damage)
+        }
+        ItemLossCause::Despawn => "despawn".to_owned(),
+        ItemLossCause::Void => "void".to_owned(),
+    };
+    callbacks.into_iter().any(|callback| {
+        // SAFETY: world and saved stack/cause bytes live through the callback.
+        unsafe {
+            callback(
+                Arc::as_ptr(world).cast(),
+                Str::new(&bytes),
+                Str::new(cause.as_bytes()),
+            )
+        }
+    })
 }
 
 pub fn item_destroyed(
@@ -608,37 +667,18 @@ pub unsafe extern "C" fn step_controlled_projectile_hit(
     target: *mut i32,
     part_multiplier: *mut f32,
 ) -> i32 {
-    use pumpkin_core::entity::projectile::{ProjectileHit, trace_projectile};
-    use pumpkin_world::clip::ClipBlock;
+    use pumpkin_core::entity::projectile::ProjectileHit;
     // SAFETY: projectile and output are borrowed for the call.
     let (Some(projectile), Some(velocity), false) =
         (unsafe { entity(raw) }, finite(velocity), out.is_null())
     else {
         return -1;
     };
-    let base = projectile.get_entity();
-    if base.is_removed()
-        || base.controlled_projectile_lease.load(Ordering::Relaxed) < 0
-        || velocity.length_squared() > 64.0 * 64.0
-    {
+    let Some((hit, _, position)) =
+        controlled_projectile_trace(projectile, velocity, context, filter, false, false)
+    else {
         return -1;
-    }
-    base.controlled_projectile_lease.store(3, Ordering::Relaxed);
-    base.set_velocity(velocity);
-    let hit = trace_projectile(
-        projectile,
-        |candidate| {
-            candidate.get_living_entity().is_some_and(LivingEntity::is_alive)
-            // SAFETY: context is supplied by the mod, candidate is borrowed for this synchronous call.
-            && unsafe { filter(context, (&raw const candidate).cast()) }
-        },
-        ClipBlock::Collider,
-        0.3,
-    );
-    let position = hit
-        .as_ref()
-        .map_or_else(|| base.pos.load() + velocity, ProjectileHit::hit_pos);
-    base.set_pos(position);
+    };
     // SAFETY: output checked above and borrowed for the call.
     unsafe { out.write(abi::Vec3([position.x, position.y, position.z])) };
     match hit {
@@ -656,6 +696,113 @@ pub unsafe extern "C" fn step_controlled_projectile_hit(
                     part_multiplier.write(multiplier);
                 }
             }
+            2
+        }
+    }
+}
+
+type ControlledTrace = (
+    Option<pumpkin_core::entity::projectile::ProjectileHit>,
+    Option<usize>,
+    Vector3<f64>,
+);
+
+fn controlled_projectile_trace(
+    projectile: &dyn EntityBase,
+    velocity: Vector3<f64>,
+    context: *const c_void,
+    filter: abi::ProjectileFilter,
+    include_actors: bool,
+    block_impact: bool,
+) -> Option<ControlledTrace> {
+    use pumpkin_core::entity::projectile::{
+        ProjectileHit, controlled_block_impact, trace_projectile_with_region,
+    };
+    use pumpkin_world::clip::ClipBlock;
+    let base = projectile.get_entity();
+    if base.is_removed()
+        || base.controlled_projectile_lease.load(Ordering::Relaxed) < 0
+        || velocity.length_squared() > 64.0 * 64.0
+    {
+        return None;
+    }
+    base.controlled_projectile_lease.store(3, Ordering::Relaxed);
+    base.set_velocity(velocity);
+    let (hit, region) = trace_projectile_with_region(
+        projectile,
+        |candidate| {
+            (candidate.get_living_entity().is_some_and(LivingEntity::is_alive)
+                || (include_actors && crate::native_entity::damageable(candidate)))
+                // SAFETY: context and candidate are borrowed by the synchronous mod filter.
+                && unsafe { filter(context, (&raw const candidate).cast()) }
+        },
+        ClipBlock::Collider,
+        0.3,
+        false,
+    );
+    let position = hit
+        .as_ref()
+        .map_or_else(|| base.pos.load() + velocity, ProjectileHit::hit_pos);
+    if block_impact && let Some(hit) = hit.as_ref() {
+        controlled_block_impact(projectile, hit);
+    }
+    if !base.is_removed() {
+        base.set_pos(position);
+    }
+    Some((hit, region, position))
+}
+
+pub unsafe extern "C" fn step_controlled_projectile_contact(
+    raw: abi::EntityRef,
+    velocity: abi::Vec3,
+    context: *const c_void,
+    filter: abi::ProjectileFilter,
+    block_impact: bool,
+    out: *mut abi::ControlledProjectileContact,
+) -> i32 {
+    use pumpkin_core::entity::projectile::ProjectileHit;
+    // SAFETY: projectile and output are borrowed for this call.
+    let (Some(projectile), Some(velocity), Some(out)) =
+        (unsafe { entity(raw) }, finite(velocity), unsafe {
+            out.as_mut()
+        })
+    else {
+        return -1;
+    };
+    let Some((hit, region, position)) =
+        controlled_projectile_trace(projectile, velocity, context, filter, true, block_impact)
+    else {
+        return -1;
+    };
+    *out = abi::ControlledProjectileContact {
+        position: abi::Vec3([position.x, position.y, position.z]),
+        target: -1,
+        region: -1,
+        damage_multiplier: 1.0,
+        block: abi::Pos::default(),
+        world_border: false,
+    };
+    match hit {
+        None => 0,
+        Some(ProjectileHit::Block {
+            pos, world_border, ..
+        }) => {
+            out.block = abi::Pos {
+                x: pos.0.x,
+                y: pos.0.y,
+                z: pos.0.z,
+            };
+            out.world_border = world_border;
+            1
+        }
+        Some(ProjectileHit::Entity {
+            entity, multiplier, ..
+        }) => {
+            out.target = entity.get_entity().entity_id;
+            out.region = region
+                .and_then(|region| i32::try_from(region).ok())
+                .unwrap_or(-1);
+            out.damage_multiplier = multiplier;
             2
         }
     }
@@ -1547,13 +1694,22 @@ pub unsafe extern "C" fn discard(raw: abi::EntityRef) -> bool {
     true
 }
 
-/// Vanilla `Entity.startRiding(vehicle, force)`. Pumpkin's `add_passenger` leaves its checks and
-/// the dismount from an earlier vehicle to the caller.
+/// Vanilla `Entity.startRiding(vehicle, force)`. Pumpkin handles mount admission, events and
+/// detaching the previous vehicle.
 pub unsafe extern "C" fn start_riding(raw: abi::EntityRef, vehicle: i32, force: bool) -> bool {
     // SAFETY: the entity is live for the callback.
     let Some(base) = (unsafe { entity(raw) }) else {
         return false;
     };
+    start_riding_in_seat(base, vehicle, force, None)
+}
+
+pub fn start_riding_in_seat(
+    base: &dyn EntityBase,
+    vehicle: i32,
+    force: bool,
+    seat: Option<usize>,
+) -> bool {
     let rider = base.get_entity();
     let world = rider.world.load();
     let (Some(rider_arc), Some(vehicle)) = (
@@ -1580,15 +1736,14 @@ pub unsafe extern "C" fn start_riding(raw: abi::EntityRef, vehicle: i32, force: 
         }
         below = next.get_entity().get_vehicle();
     }
-    // Entity.canRide is !isShiftKeyDown(); Entity.canAddPassenger is an empty passenger list.
-    if !force && (rider.sneaking.load(Ordering::Relaxed) || !riders(target).is_empty()) {
+    // Preserve vanilla single-rider admission unless the vehicle configures a capacity.
+    if !force
+        && (rider.sneaking.load(Ordering::Relaxed)
+            || (vehicle.forced_passenger_limit().is_none() && !riders(target).is_empty()))
+    {
         return false;
     }
-    if let Some(current) = rider.get_vehicle() {
-        current.get_entity().remove_passenger(rider.entity_id);
-    }
-    target.add_passenger(vehicle.clone(), rider_arc);
-    rides_target(rider)
+    target.add_passenger_in_seat(vehicle.clone(), rider_arc, force, seat) && rides_target(rider)
 }
 
 pub unsafe extern "C" fn stop_riding(raw: abi::EntityRef) -> bool {
@@ -1716,6 +1871,7 @@ unsafe fn store_data(entity: &Entity, key: Str, nbt: Str) -> bool {
         }
         Some(nbt.root_tag)
     };
+    let _mutation = entity.checkpoint_mutation();
     let mut data = entity
         .custom_data
         .lock()

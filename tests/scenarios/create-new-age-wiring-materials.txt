@@ -1,0 +1,86 @@
+# Exact release material, tool and placement sound overrides for wiring blocks.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3180.5 301 3180.5
+await-cmd 30 ^Test passed && execute if loaded 3175 300 3175 if loaded 3186 305 3186
+cmd fill 3175 300 3175 3186 300 3186 minecraft:stone
+cmd fill 3175 301 3175 3186 305 3186 minecraft:air
+wait 2
+cmd gamemode survival tester
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with create_new_age:copper_wire_block
+await 10 Replaced a slot on tester
+wait 0.5
+bot place 3178 300 3182 up
+await 5 \[bot\] sound: block\.copper\.place$
+await-cmd 8 ^Test passed && execute if block 3178 301 3182 create_new_age:copper_wire_block
+await-cmd 8 new_age_resistance 3178 301 3182 6$ && new_age_state 3178 301 3182
+cmd item replace entity tester hotbar.0 with create_new_age:overcharged_iron_wire_block
+await 10 Replaced a slot on tester
+wait 0.5
+bot place 3179 300 3182 up
+await 5 \[bot\] sound: block\.copper\.place$
+await-cmd 8 ^Test passed && execute if block 3179 301 3182 create_new_age:overcharged_iron_wire_block
+await-cmd 8 new_age_resistance 3179 301 3182 6$ && new_age_state 3179 301 3182
+cmd item replace entity tester hotbar.0 with create_new_age:overcharged_golden_wire_block
+await 10 Replaced a slot on tester
+wait 0.5
+bot place 3180 300 3182 up
+await 5 \[bot\] sound: block\.copper\.place$
+await-cmd 8 ^Test passed && execute if block 3180 301 3182 create_new_age:overcharged_golden_wire_block
+await-cmd 8 new_age_resistance 3180 301 3182 6$ && new_age_state 3180 301 3182
+cmd item replace entity tester hotbar.0 with create_new_age:overcharged_diamond_wire_block
+await 10 Replaced a slot on tester
+wait 0.5
+bot place 3181 300 3182 up
+await 5 \[bot\] sound: block\.copper\.place$
+await-cmd 8 ^Test passed && execute if block 3181 301 3182 create_new_age:overcharged_diamond_wire_block
+await-cmd 8 new_age_resistance 3181 301 3182 6$ && new_age_state 3181 301 3182
+cmd item replace entity tester hotbar.0 with create_new_age:street_light
+await 10 Replaced a slot on tester
+wait 0.5
+bot place 3182 300 3182 up
+await 5 \[bot\] sound: block\.lantern\.place$
+await-cmd 8 ^Test passed && execute if block 3182 301 3182 create_new_age:street_light
+await-cmd 8 new_age_resistance 3182 301 3182 0\.3$ && new_age_state 3182 301 3182
+cmd item replace entity tester hotbar.0 with create_new_age:lamp_post
+await 10 Replaced a slot on tester
+wait 0.5
+bot place 3182 300 3180 up
+await 5 \[bot\] sound: block\.netherite_block\.place$
+await-cmd 8 ^Test passed && execute if block 3182 301 3180 create_new_age:lamp_post
+await-cmd 8 new_age_resistance 3182 301 3180 6$ && new_age_state 3182 301 3180
+cmd item replace entity tester hotbar.0 with create_new_age:electrical_connector
+await 10 Replaced a slot on tester
+wait 0.5
+bot place 3178 300 3180 up
+await 5 \[bot\] sound: block\.stone\.place$
+await-cmd 8 ^Test passed && execute if block 3178 301 3180 create_new_age:electrical_connector
+await-cmd 8 new_age_resistance 3178 301 3180 0\.4$ && new_age_state 3178 301 3180
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 3180.5 301 3180.5
+await-cmd 30 ^Test passed && execute if loaded 3175 300 3175 if loaded 3186 305 3186
+await-cmd 8 ^Test passed && execute if block 3178 301 3182 create_new_age:copper_wire_block
+await-cmd 8 new_age_resistance 3178 301 3182 6$ && new_age_state 3178 301 3182
+await-cmd 8 ^Test passed && execute if block 3179 301 3182 create_new_age:overcharged_iron_wire_block
+await-cmd 8 new_age_resistance 3179 301 3182 6$ && new_age_state 3179 301 3182
+await-cmd 8 ^Test passed && execute if block 3180 301 3182 create_new_age:overcharged_golden_wire_block
+await-cmd 8 new_age_resistance 3180 301 3182 6$ && new_age_state 3180 301 3182
+await-cmd 8 ^Test passed && execute if block 3181 301 3182 create_new_age:overcharged_diamond_wire_block
+await-cmd 8 new_age_resistance 3181 301 3182 6$ && new_age_state 3181 301 3182
+await-cmd 8 ^Test passed && execute if block 3182 301 3182 create_new_age:street_light
+await-cmd 8 new_age_resistance 3182 301 3182 0\.3$ && new_age_state 3182 301 3182
+await-cmd 8 ^Test passed && execute if block 3182 301 3180 create_new_age:lamp_post
+await-cmd 8 new_age_resistance 3182 301 3180 6$ && new_age_state 3182 301 3180
+await-cmd 8 ^Test passed && execute if block 3178 301 3180 create_new_age:electrical_connector
+await-cmd 8 new_age_resistance 3178 301 3180 0\.4$ && new_age_state 3178 301 3180
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

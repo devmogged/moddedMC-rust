@@ -1,0 +1,31 @@
+{
+  "villager_volume": [
+    "minecraft:entity.villager.no",
+    "minecraft:entity.villager.celebrate",
+    "minecraft:entity.villager.death",
+    "minecraft:entity.villager.ambient",
+    "minecraft:entity.villager.hurt",
+    "minecraft:entity.villager.trade",
+    "minecraft:entity.villager.work_armorer",
+    "minecraft:entity.villager.work_butcher",
+    "minecraft:entity.villager.work_cartographer",
+    "minecraft:entity.villager.work_cleric",
+    "minecraft:entity.villager.work_farmer",
+    "minecraft:entity.villager.work_fisherman",
+    "minecraft:entity.villager.work_fletcher",
+    "minecraft:entity.villager.work_leatherworker",
+    "minecraft:entity.villager.work_librarian",
+    "minecraft:entity.villager.work_mason",
+    "minecraft:entity.villager.work_shepherd",
+    "minecraft:entity.villager.work_toolsmith",
+    "minecraft:entity.villager.work_weaponsmith",
+    "minecraft:entity.villager.yes",
+    "minecraft:entity.iron_golem.hurt",
+    "minecraft:entity.iron_golem.death",
+    "minecraft:entity.zombie.ambient",
+    "minecraft:entity.zombie.infect",
+    "minecraft:entity.zombie_villager.ambient",
+    "minecraft:entity.zombie_villager.converted",
+    "minecraft:entity.zombie_villager.cure"
+  ]
+}

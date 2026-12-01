@@ -1,0 +1,36 @@
+# Released chicken food starts the passive timer and consumes one item per adult.
+# Two distinct parents produce a registered juvenile rather than an ocelot.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+cmd forceload add 1024 1024
+cmd fill 1024 104 1039 104 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 105 1039 110 1039 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd tp tester 1026.5 105 1026.5
+cmd alexsmobs anaconda 1025.5 105 1025.5
+await 15 Anaconda spawned:
+cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:anaconda"}}},x=1025.5,y=105,z=1025.5,distance=..2] add anaconda_parent_a
+await 5 Added tag
+cmd data merge entity @e[tag=anaconda_parent_a,limit=1] {Age:0}
+cmd alexsmobs anaconda 1028.5 105 1025.5
+await 15 Anaconda spawned:
+cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:anaconda"}}},tag=!anaconda_parent_a,x=1028.5,y=105,z=1025.5,distance=..2] add anaconda_parent_b
+await 5 Added tag
+cmd data merge entity @e[tag=anaconda_parent_b,limit=1] {Age:0}
+cmd item replace entity tester weapon.mainhand with minecraft:chicken 2
+bot use-entity minecraft:ocelot 1025.5 105 1025.5 main
+await-cmd 5 Found 1 matching item && clear tester minecraft:chicken 0
+await-cmd 5 following entity data: .*Bytes.* && data get entity @e[tag=anaconda_parent_a,limit=1] data."alexsmobs:anaconda_passive"
+bot use-entity minecraft:ocelot 1028.5 105 1025.5 main
+await-cmd 5 No items were found on player tester && clear tester minecraft:chicken 0
+await-cmd 5 following entity data: .*Bytes.* && data get entity @e[tag=anaconda_parent_b,limit=1] data."alexsmobs:anaconda_passive"
+await-cmd 30 ^Test passed && execute if entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:anaconda"}}},tag=!anaconda_parent_a,tag=!anaconda_parent_b]
+await-cmd 5 following entity data: -[0-9]+$ && data get entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:anaconda"}}},tag=!anaconda_parent_a,tag=!anaconda_parent_b,limit=1] Age
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

@@ -1,0 +1,254 @@
+//! Optional release hull and canvas displays, driven by authoritative ship state.
+use crate::{
+    RegistrationError, Registry, cargo,
+    ship::{Ship, TYPES, WOODS},
+};
+use fastnbt::Value;
+use moddedmc_api::{
+    InterfaceUnavailable,
+    abi::ItemDisplay,
+    content::World,
+    items::{Item, Items},
+    resources::{self, Resources},
+    stacks::{self, Displays},
+};
+use std::{collections::HashMap, sync::OnceLock};
+
+static DISPLAYS: OnceLock<Displays> = OnceLock::new();
+static RESOURCES: OnceLock<Resources> = OnceLock::new();
+static AVAILABLE: OnceLock<bool> = OnceLock::new();
+const MANIFEST: &str = "smallships:client_rigs/manifest.0.bin";
+
+#[derive(Default)]
+pub struct LiveRig {
+    ids: [Option<i32>; 2],
+    appearance: Option<Appearance>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Appearance {
+    kind: usize,
+    wood: usize,
+    sail: u8,
+    cargo: u8,
+    mount: Mount,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Mount {
+    pub id: i32,
+    pub uuid: [u8; 16],
+    pub helm: Option<i32>,
+}
+
+impl Appearance {
+    fn new(ship: &Ship, fills: [f64; 4], mount: Mount) -> Self {
+        let fill = cargo::fill_fraction(ship.kind, fills);
+        Self {
+            kind: ship.kind,
+            wood: ship.wood,
+            sail: ship.sail,
+            mount,
+            cargo: [0.15, 0.30, 0.60, 0.90]
+                .into_iter()
+                .filter(|limit| fill >= *limit)
+                .count() as u8,
+        }
+    }
+
+    fn stack(self, sail: bool) -> Vec<u8> {
+        let (part, stage, texture) = if sail {
+            ("sail", self.sail, "white")
+        } else {
+            ("hull", self.cargo, WOODS[self.wood])
+        };
+        let data = HashMap::from([
+            (
+                "moddedmc:rig_clip".to_owned(),
+                Value::String(format!("animation.smallships.stage_{stage}")),
+            ),
+            (
+                "moddedmc:rig_texture".to_owned(),
+                Value::String(texture.into()),
+            ),
+            ("moddedmc:rig_mount".to_owned(), Value::Int(self.mount.id)),
+            (
+                "smallships:mount_uuid".to_owned(),
+                Value::String(
+                    self.mount
+                        .uuid
+                        .iter()
+                        .map(|byte| format!("{byte:02x}"))
+                        .collect(),
+                ),
+            ),
+            (
+                "smallships:helm".to_owned(),
+                Value::Int(self.mount.helm.unwrap_or(-1)),
+            ),
+        ]);
+        fastnbt::to_bytes(&HashMap::from([
+            (
+                "id",
+                Value::String(format!("smallships:rig_{}_{part}", TYPES[self.kind])),
+            ),
+            ("count", Value::Int(1)),
+            (
+                "components",
+                Value::Compound(HashMap::from([(
+                    "minecraft:custom_data".to_owned(),
+                    Value::Compound(data),
+                )])),
+            ),
+        ]))
+        .expect("fixed rig stack fields")
+    }
+}
+
+pub fn start() -> Result<(), InterfaceUnavailable> {
+    if cfg!(feature = "original-rigs") {
+        let _ = DISPLAYS.set(stacks::require_displays()?);
+        let _ = RESOURCES.set(resources::require()?);
+    }
+    Ok(())
+}
+
+pub fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    if cfg!(feature = "original-rigs") {
+        for kind in TYPES {
+            for (part, carrier) in [("hull", "oak_boat"), ("sail", "white_banner")] {
+                items.add_item(
+                    registry,
+                    &Item {
+                        id: &format!("smallships:rig_{kind}_{part}"),
+                        model: &format!("minecraft:item/{carrier}"),
+                        carrier: "minecraft:paper",
+                        display_name: "Ship presentation",
+                    },
+                )?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn complete_manifest(bytes: &[u8]) -> bool {
+    serde_json::from_slice::<serde_json::Value>(bytes).is_ok_and(|manifest| {
+        manifest["release"] == "2.0.2"
+            && manifest["hulls"].as_array().is_some_and(|hulls| {
+                hulls.len() == TYPES.len() && hulls.iter().zip(TYPES).all(|(a, b)| a == b)
+            })
+    })
+}
+
+fn available() -> bool {
+    let Some(resources) = RESOURCES.get().filter(|r| r.generation() != 0) else {
+        return false;
+    };
+    *AVAILABLE.get_or_init(|| {
+        resources
+            .read(MANIFEST)
+            .is_some_and(|bytes| complete_manifest(&bytes))
+    })
+}
+
+impl LiveRig {
+    pub fn remove(&mut self, world: World<'_>) {
+        if let Some(displays) = DISPLAYS.get() {
+            for id in self.ids.iter_mut().filter_map(Option::take) {
+                displays.remove(world, id);
+            }
+        }
+        self.appearance = None;
+    }
+
+    pub fn draw(
+        &mut self,
+        world: World<'_>,
+        mount: Mount,
+        ship: &Ship,
+        position: [f64; 3],
+        fills: [f64; 4],
+    ) -> bool {
+        let Some(displays) = DISPLAYS.get().filter(|_| available()) else {
+            return false;
+        };
+        let appearance = Appearance::new(ship, fills, mount);
+        let yaw = -ship.yaw.to_radians() / 2.;
+        let frame = ItemDisplay {
+            position,
+            rotation: [0., yaw.sin(), 0., yaw.cos()],
+            scale: 1.,
+            context: 0,
+            interpolation: 2,
+        };
+        for index in 0..2 {
+            let is_sail = index == 1;
+            if let Some(id) = self.ids[index].filter(|&id| displays.update(world, id, &frame)) {
+                if self.appearance != Some(appearance)
+                    && !displays.set_item(world, id, &appearance.stack(is_sail))
+                {
+                    self.remove(world);
+                    return false;
+                }
+            } else {
+                self.ids[index] = displays.spawn_item(world, &appearance.stack(is_sail), &frame);
+                if self.ids[index].is_none() {
+                    self.remove(world);
+                    return false;
+                }
+            }
+        }
+        self.appearance = Some(appearance);
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn appearance_uses_release_stages_and_rig_identity() {
+        let mut ship = Ship::new(1, 0, 0.).unwrap();
+        ship.sail = 3;
+        let appearance = Appearance::new(
+            &ship,
+            [0.6, 0.6, 0., 0.],
+            Mount {
+                id: 42,
+                uuid: [0x12; 16],
+                helm: Some(17),
+            },
+        );
+        assert_eq!(appearance.cargo, 3);
+        let stack: HashMap<String, Value> = fastnbt::from_bytes(&appearance.stack(true)).unwrap();
+        assert_eq!(stack["id"], Value::String("smallships:rig_cog_sail".into()));
+        let Value::Compound(components) = &stack["components"] else {
+            panic!("missing components")
+        };
+        let Value::Compound(data) = &components["minecraft:custom_data"] else {
+            panic!("missing rig data")
+        };
+        assert_eq!(
+            data["moddedmc:rig_clip"],
+            Value::String("animation.smallships.stage_3".into())
+        );
+        assert_eq!(data["moddedmc:rig_mount"], Value::Int(42));
+        assert_eq!(data["smallships:helm"], Value::Int(17));
+        assert_eq!(
+            data["smallships:mount_uuid"],
+            Value::String("12".repeat(16))
+        );
+    }
+
+    #[test]
+    fn manifest_requires_all_seven_release_hulls() {
+        assert!(complete_manifest(
+            &serde_json::to_vec(&serde_json::json!({"release":"2.0.2","hulls":TYPES})).unwrap()
+        ));
+        assert!(!complete_manifest(
+            br#"{"release":"2.0.2","hulls":["cog"]}"#
+        ));
+    }
+}

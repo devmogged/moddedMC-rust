@@ -72,7 +72,9 @@ keys reject registration rather than silently changing gameplay.
   "auto_trader_restock_max_time": 3600,
   "auto_trader_cooldown": 20,
   "incubator_speed": 2,
-  "universal_reputation": true
+  "universal_reputation": true,
+  "villager_sound_amount": 20,
+  "villager_inventory_sounds": true
 }
 ```
 
@@ -81,16 +83,34 @@ Farm speed is the denominator of the growth chance. Blacklist entries accept
 item IDs and item tags. Disabling universal reputation uses the acting player's
 weighted gossip for manual trading and zero gossip discount for auto trading.
 Utility stations still batch work in 20-tick steps, so completion can be rounded
-up to the next callback. Client rendering, pickup key bindings, trade-cycle UI
-and villager sound options are not configurable in this port.
+up to the next callback. The source's `villager_sound_amount` controls the
+ambient sound opportunity interval (one chance in 40 per eligible tick,
+minimum 1); station sounds use the vanilla Blocks sound category. Production
+and conversion cues follow committed station transitions. Installing or removing
+residents and planting seeds emits the corresponding source cue only after
+the player inventory and station state have committed together. Audio is batched
+with station work, so cues may be delayed by up to one station interval.
+With the companion, set `easy_villagers\:villager_volume=0.25` in the local
+`config/moddedmc-sound-volumes.properties` file, then reload resources (F3+T).
+The default is 1; 0 mutes these station cues. The override applies only to the
+source's selected Blocks-category sounds, preserving ordinary living villagers'
+and unrelated block sounds. Carried villager capsules have independent ambient
+sound opportunities at the same interval, delivered only to the owner;
+`villager_inventory_sounds: false` disables these inventory sounds.
+Client rendering, pickup key bindings and trade-cycle UI remain separate
+client/host work.
 
 ## Remaining parity and safety boundaries
 
 The host currently cannot expose the original interactive merchant GUI,
 generate fresh villager merchant offers after level-up, apply Hero-of-the-Village
-player effects, or resolve datapack loot
-tables for crop harvests or iron golems. Farmer and iron-farm results use
-deterministic vanilla defaults.
+player effects.
+Farmer seed admission uses the active `minecraft:villager_plantable_seeds`
+item tag, block-item mapping and configured blacklist. Growth reads the crop's
+integer age property and harvests the mature block's active loot table with
+an empty tool. The iron farm rolls the active iron-golem table with a native
+unspawned golem and lava damage. Both retain full stack components, respect
+item stack limits, and discard overflow before resetting their cycle.
 The mod rejects live riders and direct passengers using the entity/mob
 relationship APIs; the host also rejects these for vanilla villagers.
 The empty-hand restriction, preserved original UUID, single block state per

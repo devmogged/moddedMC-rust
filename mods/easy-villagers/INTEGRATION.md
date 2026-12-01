@@ -1,5 +1,27 @@
 # Easy Villagers integration — Wave 1
 
+Station audio acceptance (1.1.49): with Blocks volume enabled, listen for
+occupied station ambient sounds; compare an empty station, converter's
+infection/cure/conversion phases, the final ten seconds of an iron cycle,
+successful breeder output, farmer harvest and trader restock. Check the
+resident placement/removal cues, matching versus mismatched trader jobsites
+and seed planting; failed deposits and full-inventory withdrawals must be
+silent. Restart
+between phases and verify completed cues do not replay. Failed production
+must not play a success cue. Sound timing follows the existing batched
+station tick. Set the companion's local `easy_villagers\:villager_volume`
+property to 0, 0.25 and 1, reload resources each time, and verify ordinary
+villagers and unrelated block sounds are unaffected. With two connected
+players, give one player several capsules including one in the offhand.
+Only that player should hear their occasional ambient sounds; verify the
+server's `villager_inventory_sounds: false` disables them after restart.
+Original GUI controls still require separate work. This is a real-client check for the
+coordinator, not an executed audio test.
+
+The coordinator should also verify that the served resource-pack ZIP contains
+`assets/easy_villagers/moddedmc/sound_volumes.json` and run the host regression
+`namespace_assets_include_sound_volume_catalog_without_custom_sounds`.
+
 Worker owns `mods/easy-villagers/**`, including scenarios. Prime owns the
 root workspace manifest, shared API, host, Pumpkin, build and publication.
 Target is Easy Villagers **1.1.49+26.3** with unmodified Java 26.3 clients.

@@ -326,12 +326,25 @@ rather than the cursor. The crafting
 fuzzy mode is missing.
 
 Source Refined Storage 2.x is a much larger system. In particular, the native
-port does not yet implement fluid disks,
+port does not yet implement general fluid automation and container integration,
 full 3×3 native graphics and advanced filter variants,
 direct cursor-based Grid insertion gestures (the stock deposit selector is supported),
 full charging-machine integration, complete security enforcement,
 interdimensional network bridges, disk interfaces, the Constructor,
 Destructor fluid pickup, fuzzy ore normalization or multi-disk transactions.
+Fluid Storage Disks and Blocks use the released 64B, 256B, 1024B, 4096B
+and creative tiers. The eight drive slots are shared with item disks, but
+their quantities, capacities and resource identities are separate. Native
+fluid amounts are in mB. The stock wired Grid offers a separate fluid page:
+using it with a plain vanilla water or lava bucket deposits 1000 mB, and
+clicking a listed fluid exchanges a plain empty bucket in the player's
+inventory for the corresponding filled bucket. A stacked empty bucket
+requires a free inventory slot. Both sides of a bucket exchange commit in
+one exact-preimage player/block transaction. A bucket must fit entirely
+in one drive or storage block; cross-block partial transfers are pending
+#541. Other fluids' exact identifiers and component data are retained in
+storage, but their containers, wireless/crafting-grid fluid gestures,
+external fluid providers, full fluid filtering and graphics remain pending.
 The v3.2.1 Security Card and Fallback Security Card have their released
 recipes, single-stack defaults, and six editable permissions (insert,
 extract, autocrafting, open, build, security). Unset permissions default to

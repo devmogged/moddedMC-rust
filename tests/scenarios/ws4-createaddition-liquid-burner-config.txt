@@ -1,0 +1,36 @@
+# Seed tests/fixtures/createaddition-burner-config/createaddition-common.toml
+# into the new run directory config/createaddition/createaddition-common.toml.
+# Do not use -Fresh after seeding the file.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+botstart tester
+wait 3
+cmd tp tester 2319.5 100 2317.5 0 0
+await-cmd 30 Test passed && execute if loaded 2316 99 2316 if loaded 2324 104 2324
+cmd fill 2316 99 2316 2324 99 2324 minecraft:stone
+cmd fill 2316 100 2316 2324 104 2324 minecraft:air
+cmd setblock 2319 100 2319 createaddition:liquid_blaze_burner[blaze=smouldering,facing=north]
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with minecraft:lava_bucket
+wait 0.5
+bot use 2319 100 2319 north
+await-cmd 8 has the following block data: (?:900|1000)$ && data get block 2319 100 2319 TankContent.Fluid.amount
+await-cmd 5 following entity data: "minecraft:bucket"$ && data get entity tester Inventory[{Slot:0b}].id
+cmd item replace entity tester weapon.mainhand with minecraft:lava_bucket
+wait 0.5
+bot use 2319 100 2319 north
+await-cmd 8 has the following block data: (?:1900|2000)$ && data get block 2319 100 2319 TankContent.Fluid.amount
+cmd tick sprint 6t
+await 8 \[bot\].*commands.tick.sprint.report
+await-cmd 8 has the following block data: (?:1900|2000)$ && data get block 2319 100 2319 TankContent.Fluid.amount
+await-cmd 8 has the following block data: [1-9][0-9]{0,3}$ && data get block 2319 100 2319 burnTimeRemaining
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 2319.5 100 2317.5 0 0
+await-cmd 8 has the following block data: (?:1900|2000)$ && data get block 2319 100 2319 TankContent.Fluid.amount
+await-cmd 8 has the following block data: [1-9][0-9]{0,3}$ && data get block 2319 100 2319 burnTimeRemaining
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

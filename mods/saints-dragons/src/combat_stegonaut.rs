@@ -32,6 +32,7 @@ struct State {
     chin_cooldown: i32,
     last_hurt: Option<i32>,
     player_poll: i32,
+    raid_poll: i32,
     parent: Option<[i32; 4]>,
     poll: i32,
 }
@@ -196,7 +197,7 @@ fn baby_threat(world: World<'_>, mob: Entity<'_>) -> (bool, Option<i32>) {
 }
 
 /// Retaliation, owner defense, baby protection and compatible packmates' combat targets.
-/// Active raid membership still needs host support; see parity notes.
+/// Recognized active raiders are the lowest-priority defensive target.
 pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase != goal_phase::TICK {
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
@@ -283,6 +284,14 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             }
         } else {
             state.player_poll -= 1;
+        }
+    }
+    if chosen.is_none() {
+        if state.raid_poll <= 0 {
+            state.raid_poll = 10;
+            chosen = crate::senses::recognized_raider(world, mob, valid).map(|id| (id, 6, false));
+        } else {
+            state.raid_poll -= 1;
         }
     }
     if let Some((id, priority, immediate)) = chosen {

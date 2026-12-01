@@ -1,0 +1,74 @@
+# Install 1.5x starter, convert to tier IV, then store beyond native 64.
+# Refuse removal while the excess exists; verify persistence by reopening.
+mods target\mods\sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:stack_upgrade_starter_tier
+cmd item replace entity tester hotbar.2 with sophisticatedbackpacks:stack_upgrade_starter_tier_to_tier_4_conversion
+cmd item replace entity tester hotbar.3 with minecraft:diamond 64
+cmd item replace entity tester hotbar.4 with minecraft:diamond 64
+bot hotbar 0
+bot use-item main
+bot cmd say stack_open
+await 5 \[bot\] chat: .*stack_open
+bot inventory-click 49 left
+bot cmd say stack_upgrades
+await 5 \[bot\] chat: .*stack_upgrades
+bot inventory-click 82 shift-left
+bot expect slot 0 minecraft:paper 1
+await 5 expect inventory ok slot 0 paper 1
+bot inventory-click 83 left
+bot expect cursor minecraft:paper 1
+await 5 expect inventory ok cursor paper 1
+bot inventory-click 0 right
+bot expect cursor minecraft:air 0
+await 5 expect inventory ok cursor air 0
+bot inventory-click 45 left
+bot cmd say stack_storage
+await 5 \[bot\] chat: .*stack_storage
+bot inventory-click 84 shift-left
+bot expect slot 0 minecraft:diamond 64
+await 5 expect inventory ok slot 0 diamond 64
+bot inventory-click 85 shift-left
+bot expect slot 85 minecraft:air 0
+await 5 expect inventory ok slot 85 air 0
+bot expect slot 1 minecraft:air 0
+await 5 expect inventory ok slot 1 air 0
+bot inventory-click 49 left
+bot cmd say stack_try_remove
+await 5 \[bot\] chat: .*stack_try_remove
+bot inventory-click 0 shift-left
+bot expect slot 0 minecraft:paper 1
+await 5 expect inventory ok slot 0 paper 1
+bot inventory-close
+await-cmd 5 No items were found on player tester && clear tester sophisticatedbackpacks:stack_upgrade_tier_4 0
+await-cmd 5 No items were found on player tester && clear tester sophisticatedbackpacks:stack_upgrade_starter_tier_to_tier_4_conversion 0
+bot quit
+stop
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+bot hotbar 0
+bot use-item main
+bot cmd say stack_reopen
+await 5 \[bot\] chat: .*stack_reopen
+bot inventory-click 0 shift-left
+bot expect slot 0 minecraft:air 0
+await 5 expect inventory ok slot 0 air 0
+bot inventory-click 49 left
+bot cmd say stack_remove
+await 5 \[bot\] chat: .*stack_remove
+bot inventory-click 0 shift-left
+bot expect slot 0 minecraft:air 0
+await 5 expect inventory ok slot 0 air 0
+bot inventory-close
+await-cmd 5 Found 128 matching item && clear tester minecraft:diamond 0
+await-cmd 5 Found 1 matching item && clear tester sophisticatedbackpacks:stack_upgrade_tier_4 0
+reject (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

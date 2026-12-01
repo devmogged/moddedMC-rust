@@ -1,16 +1,23 @@
 //! Exact-preimage live transactions over player slots and a custom block entity.
 use crate::{
-    InterfaceUnavailable, Pos, abi,
+    InterfacePrefix, InterfaceUnavailable, Pos, abi,
     content::{EntitySnapshot, World},
     entities::Entity,
 };
 
 #[derive(Clone, Copy)]
-pub struct Transactions(&'static abi::PlayerItemTransactionV1);
+pub struct Transactions(InterfacePrefix<abi::PlayerItemTransactionV1>);
 
 pub fn require() -> Result<Transactions, InterfaceUnavailable> {
-    // SAFETY: this is the published complete v1 table.
-    unsafe { crate::require_interface(abi::PLAYER_ITEM_TRANSACTION, 1) }.map(Transactions)
+    // SAFETY: the published original v1 prefix ends before compare_equipped.
+    unsafe {
+        InterfacePrefix::require(
+            abi::PLAYER_ITEM_TRANSACTION,
+            1,
+            std::mem::offset_of!(abi::PlayerItemTransactionV1, compare_equipped),
+        )
+    }
+    .map(Transactions)
 }
 
 #[derive(Clone, Copy)]
@@ -33,7 +40,8 @@ impl AtomicGive {
     }
 }
 
-/// Physical inventory slot; 0..=35 are the main inventory, 40 is the offhand.
+/// Physical inventory slot; 0..=35 are main, 36..=39 armor, 40 offhand.
+/// Armor requires compare_equipped.
 /// Expected and replacement are complete saved item stacks; empty bytes mean empty.
 pub struct SlotEdit<'a> {
     pub slot: u32,
@@ -61,7 +69,58 @@ impl Transactions {
         slots: &[SlotEdit<'_>],
         entity: Option<BlockEntityEdit<'_>>,
     ) -> bool {
-        if slots.is_empty() || slots.len() > 37 {
+        // SAFETY: require checked the original prefix.
+        let compare = unsafe { (&raw const (*self.0.ptr).compare).read() };
+        Self::compare_with(compare, world, player, slots, entity, 37)
+    }
+
+    pub fn require_equipment(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::PlayerItemTransactionV1,
+                compare_equipped
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::PLAYER_ITEM_TRANSACTION,
+                version: 1,
+            })
+    }
+
+    /// Compare all physical slots, including equipped armor, atomically.
+    pub fn compare_equipped(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        slots: &[SlotEdit<'_>],
+        entity: Option<BlockEntityEdit<'_>>,
+    ) -> bool {
+        let Some(table) = self.0.upto(std::mem::offset_of!(
+            abi::PlayerItemTransactionV1,
+            compare_equipped
+        )) else {
+            return false;
+        };
+        // SAFETY: upto checked the appended function pointer.
+        let compare = unsafe { (&raw const (*table).compare_equipped).read() };
+        Self::compare_with(compare, world, player, slots, entity, 41)
+    }
+
+    fn compare_with(
+        compare: unsafe extern "C" fn(
+            abi::WorldRef,
+            abi::EntityRef,
+            *const abi::PlayerSlotEdit,
+            usize,
+            *const abi::ContentEntityEdit,
+        ) -> bool,
+        world: World<'_>,
+        player: Entity<'_>,
+        slots: &[SlotEdit<'_>],
+        entity: Option<BlockEntityEdit<'_>>,
+        max_slots: usize,
+    ) -> bool {
+        if slots.is_empty() || slots.len() > max_slots {
             return false;
         }
         let edits: Vec<_> = slots
@@ -81,7 +140,7 @@ impl Transactions {
         });
         // SAFETY: all handles, edits and bytes remain borrowed for the synchronous call.
         unsafe {
-            (self.0.compare)(
+            compare(
                 world.raw(),
                 player.raw(),
                 edits.as_ptr(),

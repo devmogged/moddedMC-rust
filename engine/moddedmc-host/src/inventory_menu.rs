@@ -63,34 +63,61 @@ fn invoke_callback<T>(call: impl FnOnce() -> T) -> T {
     result
 }
 
-pub static INVENTORY_MENU: abi::InventoryMenuV1Checkpoint = abi::InventoryMenuV1Checkpoint {
-    base: abi::InventoryMenuV1BeforeSlots {
-        base: abi::InventoryMenuV1Managed {
-            base: abi::InventoryMenuV1Validity {
-                base: abi::InventoryMenuV1Actions {
-                    base: abi::InventoryMenuV1 {
-                        size: size_of::<abi::InventoryMenuV1Checkpoint>(),
-                        register: stage_kind,
-                        open,
-                        restore_matching,
+pub static INVENTORY_MENU: abi::InventoryMenuV1Conversion = abi::InventoryMenuV1Conversion {
+    base: abi::InventoryMenuV1Capacity {
+        base: abi::InventoryMenuV1Infinity {
+            base: abi::InventoryMenuV1Wide {
+                base: abi::InventoryMenuV1Checkpoint {
+                    base: abi::InventoryMenuV1BeforeSlots {
+                        base: abi::InventoryMenuV1Managed {
+                            base: abi::InventoryMenuV1Validity {
+                                base: abi::InventoryMenuV1Actions {
+                                    base: abi::InventoryMenuV1 {
+                                        size: size_of::<abi::InventoryMenuV1Conversion>(),
+                                        register: stage_kind,
+                                        open,
+                                        restore_matching,
+                                    },
+                                    on_action: stage_action,
+                                    open_with_actions,
+                                },
+                                open_validated,
+                            },
+                            register_managed: stage_managed,
+                            open_managed: managed::open,
+                            mutate: managed::mutate,
+                            open_limited: managed::open_limited,
+                            accept_cursor,
+                            cursor,
+                            replace_cursor,
+                        },
+                        before_slots: Transaction::before_slots,
                     },
-                    on_action: stage_action,
-                    open_with_actions,
+                    checkpoint_version: abi::MENU_CHECKPOINT_VERSION,
                 },
-                open_validated,
+                open_wide: managed::open_wide,
+                mutate_wide: managed::mutate_wide,
             },
-            register_managed: stage_managed,
-            open_managed: managed::open,
-            mutate: managed::mutate,
-            open_limited: managed::open_limited,
-            accept_cursor,
-            cursor,
-            replace_cursor,
+            gamemaster,
         },
-        before_slots: Transaction::before_slots,
+        open_capacity: managed::open_capacity,
     },
-    checkpoint_version: abi::MENU_CHECKPOINT_VERSION,
+    open_conversion: managed::open_conversion,
 };
+
+fn is_gamemaster(player: &dyn InventoryPlayer) -> bool {
+    player
+        .as_any()
+        .downcast_ref::<Player>()
+        .is_some_and(|player| {
+            player.permission_lvl.load() >= pumpkin_util::permission::PermissionLvl::Two
+        })
+}
+
+unsafe extern "C" fn gamemaster(raw: abi::PlayerRef) -> bool {
+    // SAFETY: the player is borrowed for this call.
+    unsafe { native::player(raw) }.is_some_and(|player| is_gamemaster(player))
+}
 
 unsafe extern "C" fn stage_kind(
     reg: Reg,
@@ -368,7 +395,7 @@ fn initialize_inventory(request: &abi::InventoryMenuOpen) -> Option<MenuInventor
     MenuInventory::new(initialize_stacks(request)?)
 }
 
-fn initialize_stacks(request: &abi::InventoryMenuOpen) -> Option<Vec<ItemStack>> {
+fn initialize_descriptors(request: &abi::InventoryMenuOpen) -> Option<Vec<Str>> {
     let mut initial = vec![Str::EMPTY; request.count];
     // SAFETY: the caller keeps its initializer alive until open returns.
     if !invoke_callback(|| unsafe {
@@ -380,7 +407,11 @@ fn initialize_stacks(request: &abi::InventoryMenuOpen) -> Option<Vec<ItemStack>>
     }) {
         return None;
     }
-    initial
+    Some(initial)
+}
+
+fn initialize_stacks(request: &abi::InventoryMenuOpen) -> Option<Vec<ItemStack>> {
+    initialize_descriptors(request)?
         .into_iter()
         .map(|stack| {
             if stack.len == 0 {
@@ -700,8 +731,10 @@ mod registration_tests {
             player_actions: Vec::new(),
             equipment: Vec::new(),
             item_destroyed: None,
+            item_loss: None,
             disabled_structure_sets: Vec::new(),
             loot_pools: None,
+            loot_tables: None,
             crafting_finishers: Vec::new(),
             custom_effects: Vec::new(),
             trade_compost: crate::trade_compost::Registration::default(),

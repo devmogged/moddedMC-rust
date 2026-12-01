@@ -1,12 +1,18 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
+pub mod config;
+mod crocodile;
+mod crow;
 mod desert;
 mod eggs;
 mod equipment;
 mod feeder;
 mod food;
+mod grizzly;
 mod insects;
 mod jerboa;
+mod mimic_octopus;
 mod pack2;
+mod pack2_items;
 mod pack3;
 mod pack3_emu;
 mod pack3_pouch;
@@ -15,6 +21,7 @@ mod pack6_food;
 mod pack6_ingredients;
 mod pack6a;
 mod pack6a_combat;
+mod raccoon;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
@@ -156,6 +163,10 @@ fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
         return;
     };
     desert::hurt_sound(world, mob, kind);
+    pack2::hurt_sound(world, mob, kind);
+    if kind == pack2::CROCODILE {
+        crocodile::wake(mob);
+    }
     if kind == pack6a::SUNBIRD {
         pack6a::sunbird_hurt(world);
         return;
@@ -292,7 +303,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     ) {
         return pack3::goal(phase, key, world, mob);
     }
-    if matches!(key, feeder::SIP | feeder::COOLDOWNS) {
+    if matches!(key, feeder::SIP | feeder::COOLDOWNS | feeder::POLLINATE) {
         return feeder::goal(key, phase, world, mob);
     }
     if key == insects::ROACH_TICK {
@@ -304,6 +315,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if matches!(
         key,
         pack5::ANACONDA_MELEE
+            | pack5::ANACONDA_BREED
             | pack5::ANACONDA_PREY
             | pack5::ANACONDA_RETALIATION
             | pack5::TOAD_TONGUE
@@ -313,6 +325,10 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             | pack5::KOMODO_SIT
             | pack5::KOMODO_FOLLOW
             | pack5::TOAD_LEAP
+            | pack5::TOAD_SIT
+            | pack5::TOAD_FOLLOW
+            | pack5::HAWK_SIT
+            | pack5::HAWK_FOLLOW
     ) {
         return pack5::goal(phase, key, world, mob);
     }
@@ -453,6 +469,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
+    if !config::spawn_allowed(check.kind) {
+        return false;
+    }
     if pack2::owns(check.kind) {
         return pack2::spawn_rule(world, check);
     }
@@ -518,6 +537,7 @@ fn effect_veto(_: World<'_>, mob: Entity<'_>, effect: &str, _: i32, _: u8) -> bo
 
 impl Mod for AlexsMobs {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        moddedmc_api::resources::require()?;
         items::require()?;
         items::require_defaults()?;
         let content = content::require()?;
@@ -548,6 +568,7 @@ impl Mod for AlexsMobs {
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Carriers)?;
         entities.require_extension(EntitiesExtension::Movement)?;
+        entities.require_extension(EntitiesExtension::MobGeometry)?;
         entities.require_extension(EntitiesExtension::DamageAccepted)?;
         entities.require_extension(EntitiesExtension::Data)?;
         commands::require()?;
@@ -651,6 +672,11 @@ impl Mod for AlexsMobs {
             GAZELLE,
             desert::ROADRUNNER,
             desert::RATTLESNAKE,
+            pack2::CROCODILE,
+            pack2::OCTOPUS,
+            pack2::BEAR,
+            pack2::RACCOON,
+            pack2::CROW,
             "alexsmobs:cockroach",
             pack6a::SUNBIRD,
             pack3_emu::KIND,

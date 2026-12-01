@@ -7,10 +7,15 @@ use pumpkin_core::{
 };
 use pumpkin_data::data_component_impl::{BundleContentsImpl, EquipmentSlot};
 use pumpkin_data::item_stack::ItemStack;
-use pumpkin_inventory::native_menu::{MenuTransfer, PlayerSnapshot};
+use pumpkin_inventory::{
+    native_menu::{MenuTransfer, PlayerSnapshot},
+    wide_stack::WideStack,
+};
 use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
+
+pub mod transfer;
 
 const MAGIC: &[u8; 4] = b"MMC2";
 const HEADER: usize = 4 + 16 + 8 + 1;
@@ -64,6 +69,16 @@ fn same_items<'a>(
     before: impl Iterator<Item = &'a ItemStack>,
     after: impl Iterator<Item = &'a ItemStack>,
 ) -> bool {
+    same_weighted_items(
+        before.map(|stack| (stack, 1)),
+        after.map(|stack| (stack, 1)),
+    )
+}
+
+fn same_weighted_items<'a>(
+    before: impl Iterator<Item = (&'a ItemStack, i64)>,
+    after: impl Iterator<Item = (&'a ItemStack, i64)>,
+) -> bool {
     // Bundle clicks move contents into/out of the bundle component itself.
     // Count the unchanged bundle shell and each exact nested stack separately.
     // All other components remain part of the item identity.
@@ -99,8 +114,8 @@ fn same_items<'a>(
     }
     let mut counts = Vec::new();
     for (sign, stacks) in [(1, before.collect::<Vec<_>>()), (-1, after.collect())] {
-        for stack in stacks {
-            if add(&mut counts, stack, sign, 0).is_none() {
+        for (stack, multiplier) in stacks {
+            if add(&mut counts, stack, sign * multiplier, 0).is_none() {
                 return false;
             }
         }
@@ -109,6 +124,42 @@ fn same_items<'a>(
 }
 
 impl Image {
+    /// Decode the inventory projection of a player file, rejecting unknown or
+    /// lossy stack encodings and inconsistent duplicated equipment slots.
+    pub fn from_nbt(player: Uuid, nbt: &NbtCompound) -> Option<Self> {
+        let mut slots = vec![ItemStack::EMPTY.clone(); SLOTS];
+        let mut seen = [false; SLOTS];
+        let parse = |tag: &NbtCompound| {
+            crate::stacks::read_stack(Str::new(&Nbt::from(tag.clone()).write_canonical()))
+        };
+        for entry in nbt.get_list("Inventory")? {
+            let mut item = entry.extract_compound()?.clone();
+            let slot = match item.get_byte("Slot")? {
+                s @ 0..=35 => s as usize,
+                s => 36 + EQUIPMENT.iter().position(|(_, index)| *index == s)?,
+            };
+            if std::mem::replace(&mut seen[slot], true) {
+                return None;
+            }
+            item.child_tags.remove("Slot");
+            slots[slot] = parse(&item)?;
+        }
+        let cursor = if nbt.get(CURSOR).is_some() {
+            parse(nbt.get_compound(CURSOR)?)?
+        } else {
+            ItemStack::EMPTY.clone()
+        };
+        let image = Self {
+            player,
+            revision: metadata(nbt)?.0,
+            selected: u8::try_from(nbt.get_int("SelectedItemSlot")?).ok()?,
+            slots,
+            cursor,
+        };
+        image.encode()?;
+        image.matches_nbt(nbt).then_some(image)
+    }
+
     fn capture(player: Uuid, revision: i64, snapshot: &PlayerSnapshot, cursor: &ItemStack) -> Self {
         let mut slots = snapshot.main().to_vec();
         for slot in [
@@ -495,23 +546,107 @@ impl DropPlan {
 pub struct Trial {
     before: Vec<ItemStack>,
     after: Vec<ItemStack>,
+    wide: Option<(Vec<WideStack>, Vec<WideStack>)>,
     overflow: Vec<ItemStack>,
     drops: Vec<ItemStack>,
     creative: bool,
+    converted: Option<usize>,
 }
 
 impl Trial {
-    fn capture(transfer: &MenuTransfer<'_>, creative: bool) -> Self {
+    fn capture(
+        transfer: &MenuTransfer<'_>,
+        creative: bool,
+        wide: Option<(&[WideStack], &[WideStack])>,
+        converted: Option<usize>,
+    ) -> Self {
         Self {
-            before: transfer.before_container.to_vec(),
-            after: transfer.after_container.to_vec(),
+            before: if wide.is_none() {
+                transfer.before_container.to_vec()
+            } else {
+                Vec::new()
+            },
+            after: if wide.is_none() {
+                transfer.after_container.to_vec()
+            } else {
+                Vec::new()
+            },
+            wide: wide.map(|(before, after)| (before.to_vec(), after.to_vec())),
             overflow: transfer.overflow.to_vec(),
             drops: transfer.drops.to_vec(),
             creative,
+            converted,
         }
     }
 
     fn conserved(&self, before: &Image, after: &Image) -> bool {
+        if let Some(index) = self.converted {
+            let Some((old, new)) = &self.wide else {
+                return false;
+            };
+            let (Some(source), Some(target)) = (old.get(index), new.get(index)) else {
+                return false;
+            };
+            // A mod-authorized conversion is the only permitted nonconserving
+            // survival operation: one installed item becomes one different
+            // item, one cursor token is consumed, every other slot is unchanged.
+            let mut cursor = before.cursor.clone();
+            if cursor.is_empty() {
+                return false;
+            }
+            if !self.creative {
+                cursor.decrement(1);
+            }
+            return old.len() == new.len()
+                && self.before.is_empty()
+                && self.after.is_empty()
+                && self.overflow.is_empty()
+                && self.drops.is_empty()
+                && source.count() == 1
+                && target.count() == 1
+                && !source.same(target)
+                && old
+                    .iter()
+                    .zip(new)
+                    .enumerate()
+                    .all(|(i, (a, b))| i == index || a.same(b))
+                && before.selected == after.selected
+                && before.slots.len() == after.slots.len()
+                && before
+                    .slots
+                    .iter()
+                    .zip(&after.slots)
+                    .all(|(a, b)| same_stack(a, b))
+                && same_stack(&cursor, &after.cursor);
+        }
+        if let Some((old, new)) = &self.wide {
+            return old.len() == new.len()
+                && self.before.is_empty()
+                && self.after.is_empty()
+                && (self.creative
+                    || same_weighted_items(
+                        before
+                            .slots
+                            .iter()
+                            .chain(std::iter::once(&before.cursor))
+                            .map(|stack| (stack, 1))
+                            .chain(
+                                old.iter()
+                                    .map(|stack| (stack.template(), i64::from(stack.count()))),
+                            ),
+                        after
+                            .slots
+                            .iter()
+                            .chain(std::iter::once(&after.cursor))
+                            .chain(&self.overflow)
+                            .chain(&self.drops)
+                            .map(|stack| (stack, 1))
+                            .chain(
+                                new.iter()
+                                    .map(|stack| (stack.template(), i64::from(stack.count()))),
+                            ),
+                    ));
+        }
         self.before.len() == self.after.len()
             && (self.creative
                 || same_items(
@@ -528,6 +663,20 @@ impl Trial {
                         .chain(&self.overflow)
                         .chain(&self.drops),
                 ))
+    }
+
+    fn container_changed(&self) -> bool {
+        !self.overflow.is_empty()
+            || if let Some((before, after)) = &self.wide {
+                before.len() != after.len() || !before.iter().zip(after).all(|(a, b)| a.same(b))
+            } else {
+                self.before.len() != self.after.len()
+                    || !self
+                        .before
+                        .iter()
+                        .zip(&self.after)
+                        .all(|(a, b)| same_stack(a, b))
+            }
     }
 
     fn encode(&self) -> Option<NbtCompound> {
@@ -569,6 +718,40 @@ impl Trial {
         nbt.put("overflow", stacks(&self.overflow, false)?);
         nbt.put("drops", stacks(&self.drops, false)?);
         nbt.put_byte("creative", i8::from(self.creative));
+        if let Some(slot) = self.converted {
+            nbt.put_int("converted", i32::try_from(slot).ok()?);
+        }
+        if let Some((before, after)) = &self.wide {
+            fn wide_slots(values: &[WideStack]) -> Option<NbtTag> {
+                if values.len() > 54 {
+                    return None;
+                }
+                let mut list = Vec::with_capacity(values.len());
+                for stack in values {
+                    let bytes = if stack.is_empty() {
+                        Vec::new()
+                    } else {
+                        let bytes = Nbt::from(stack.to_nbt()?).write_canonical();
+                        if bytes.len() > MAX_STACK_BYTES
+                            || !read_wide(&bytes).is_some_and(|decoded| stack.same(&decoded))
+                        {
+                            return None;
+                        }
+                        bytes.to_vec()
+                    };
+                    list.push(NbtTag::ByteArray(
+                        bytes
+                            .into_iter()
+                            .map(|b| b as i8)
+                            .collect::<Vec<_>>()
+                            .into(),
+                    ));
+                }
+                Some(NbtTag::List(list))
+            }
+            nbt.put("wide_before", wide_slots(before)?);
+            nbt.put("wide_after", wide_slots(after)?);
+        }
         Some(nbt)
     }
 
@@ -601,7 +784,45 @@ impl Trial {
                 })
                 .collect()
         }
-        if nbt.child_tags.len() != 5 {
+        fn wide_slots(nbt: &NbtCompound, key: &str) -> Option<Vec<WideStack>> {
+            let list = nbt.get_list(key)?;
+            if list.len() > 54 {
+                return None;
+            }
+            list.iter()
+                .map(|tag| {
+                    let NbtTag::ByteArray(bytes) = tag else {
+                        return None;
+                    };
+                    if bytes.is_empty() {
+                        return Some(WideStack::empty());
+                    }
+                    if bytes.len() > MAX_STACK_BYTES {
+                        return None;
+                    }
+                    let bytes: Vec<u8> = bytes.iter().map(|b| *b as u8).collect();
+                    let stack = read_wide(&bytes)?;
+                    (Nbt::from(stack.to_nbt()?).write_canonical().as_ref() == bytes)
+                        .then_some(stack)
+                })
+                .collect()
+        }
+        let wide = if nbt.get("wide_before").is_some() || nbt.get("wide_after").is_some() {
+            Some((
+                wide_slots(nbt, "wide_before")?,
+                wide_slots(nbt, "wide_after")?,
+            ))
+        } else {
+            None
+        };
+        let converted = if nbt.get("converted").is_some() {
+            Some(usize::try_from(nbt.get_int("converted")?).ok()?)
+        } else {
+            None
+        };
+        if nbt.child_tags.len()
+            != 5 + 2 * usize::from(wide.is_some()) + usize::from(converted.is_some())
+        {
             return None;
         }
         let creative = match nbt.get_byte("creative")? {
@@ -612,21 +833,47 @@ impl Trial {
         Some(Self {
             before: stacks(nbt, "before", true)?,
             after: stacks(nbt, "after", true)?,
+            wide,
             overflow: stacks(nbt, "overflow", false)?,
             drops: stacks(nbt, "drops", false)?,
             creative,
+            converted,
         })
     }
 }
 
+pub fn read_wide(bytes: &[u8]) -> Option<WideStack> {
+    if bytes.len() > MAX_STACK_BYTES {
+        return None;
+    }
+    let mut cursor = std::io::Cursor::new(bytes);
+    let nbt = Nbt::read(&mut pumpkin_nbt::deserializer::NbtReadHelperJava::new(
+        &mut cursor,
+    ))
+    .ok()?;
+    if cursor.position() != bytes.len() as u64 {
+        return None;
+    }
+    WideStack::from_nbt(&nbt.root_tag)
+}
+
 impl Pending {
     pub fn prepare(player: &Player, transfer: &MenuTransfer<'_>) -> Option<Self> {
+        Self::prepare_with_conversion(player, transfer, None, None)
+    }
+
+    pub(crate) fn prepare_with_conversion(
+        player: &Player,
+        transfer: &MenuTransfer<'_>,
+        wide: Option<(&[WideStack], &[WideStack])>,
+        converted: Option<usize>,
+    ) -> Option<Self> {
         let save = transfer.player_save?;
         let uuid = player.gameprofile.id;
         let predecessor = save.predecessor;
         if metadata(&save.nbt)? != predecessor
             || transfer.drops.len() > 1
-            || (!player.is_creative() && !conserved(transfer))
+            || (wide.is_none() && !player.is_creative() && !conserved(transfer))
         {
             return None;
         }
@@ -645,7 +892,7 @@ impl Pending {
             transfer.after_player,
             transfer.after_cursor,
         );
-        let trial = Trial::capture(transfer, player.is_creative());
+        let trial = Trial::capture(transfer, player.is_creative(), wide, converted);
         if !trial.conserved(&before, &after) {
             return None;
         }
@@ -817,14 +1064,7 @@ impl Journal {
             Some((_, None, _)) => 7,
             Some((_, Some(_), _)) => 8,
         };
-        if participant.is_none()
-            && (!trial.overflow.is_empty()
-                || !trial
-                    .before
-                    .iter()
-                    .zip(&trial.after)
-                    .all(|(a, b)| same_stack(a, b)))
-        {
+        if participant.is_none() && trial.container_changed() {
             return None;
         }
         if nbt.child_tags.len() != expected_tags + usize::from(!drops.is_empty()) {
@@ -897,6 +1137,8 @@ pub fn fixture_journal(player: Uuid, key: &str, archive: &[u8]) -> (Journal, Nbt
             trial: Trial {
                 before: vec![ItemStack::new(4, &Item::DIAMOND)],
                 after: vec![ItemStack::EMPTY.clone()],
+                wide: None,
+                converted: None,
                 overflow: Vec::new(),
                 drops: Vec::new(),
                 creative: false,
@@ -1045,6 +1287,29 @@ mod tests {
     }
 
     #[test]
+    fn wide_journal_counts_survive_recovery_and_reject_projection_only_proof() {
+        let player = Uuid::new_v4();
+        let (mut journal, _) = fixture_journal(player, "fixture:wide", b"new");
+        let diamond = ItemStack::new(1, &Item::DIAMOND);
+        journal.pending.trial.before.clear();
+        journal.pending.trial.after.clear();
+        journal.pending.trial.wide = Some((
+            vec![WideStack::new(&diamond, 1024).unwrap()],
+            vec![WideStack::new(&diamond, 1020).unwrap()],
+        ));
+        let encoded = journal.encode().unwrap();
+        let decoded = Journal::decode(player, &encoded).unwrap();
+        let (before, after) = decoded.pending.trial.wide.unwrap();
+        assert_eq!(before[0].count(), 1024);
+        assert_eq!(after[0].count(), 1020);
+        journal.pending.trial.wide = Some((
+            vec![WideStack::new(&diamond, 1024).unwrap()],
+            vec![WideStack::new(&diamond, 64).unwrap()],
+        ));
+        assert!(Journal::decode(player, &journal.encode().unwrap()).is_none());
+    }
+
+    #[test]
     fn world_drop_plan_binds_exact_stack_and_deterministic_identity() {
         let player = Uuid::new_v4();
         let (mut journal, _, id) = fixture_drop_journal(player);
@@ -1101,6 +1366,8 @@ mod tests {
         let trial = Trial {
             before: vec![ItemStack::new(1, &Item::DIAMOND_HELMET)],
             after: vec![ItemStack::EMPTY.clone()],
+            wide: None,
+            converted: None,
             overflow: vec![ItemStack::new(1, &Item::IRON_HELMET)],
             drops: Vec::new(),
             creative: false,
@@ -1109,6 +1376,37 @@ mod tests {
         let mut decoded = Trial::decode(&encoded).unwrap();
         assert!(decoded.conserved(&before, &after));
         decoded.overflow.clear();
+        assert!(!decoded.conserved(&before, &after));
+    }
+
+    #[test]
+    fn conversion_proof_rejects_extra_slot_changes_and_missing_cursor_debit() {
+        let player = Uuid::new_v4();
+        let mut before = image(player);
+        before.cursor = ItemStack::new(2, &Item::EMERALD);
+        let mut after = image(player);
+        after.cursor = ItemStack::new(1, &Item::EMERALD);
+        let old = WideStack::new(&ItemStack::new(1, &Item::IRON_INGOT), 1).unwrap();
+        let target = WideStack::new(&ItemStack::new(1, &Item::GOLD_INGOT), 1).unwrap();
+        let trial = Trial {
+            before: Vec::new(),
+            after: Vec::new(),
+            wide: Some((
+                vec![old, WideStack::empty()],
+                vec![target, WideStack::empty()],
+            )),
+            converted: Some(0),
+            overflow: Vec::new(),
+            drops: Vec::new(),
+            creative: false,
+        };
+        let mut decoded = Trial::decode(&trial.encode().unwrap()).unwrap();
+        assert!(decoded.conserved(&before, &after));
+        after.cursor = before.cursor.clone();
+        assert!(!decoded.conserved(&before, &after));
+        after.cursor = ItemStack::new(1, &Item::EMERALD);
+        decoded.wide.as_mut().unwrap().1[1] =
+            WideStack::new(&ItemStack::new(1, &Item::DIAMOND), 1).unwrap();
         assert!(!decoded.conserved(&before, &after));
     }
 }

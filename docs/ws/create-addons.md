@@ -151,6 +151,20 @@ single-tank states and sided access with guarded NBT updates. The full-package
 scenario passed capacity, bidirectional water flow, restart and pumped lava
 burning (600 mB consumed, 400 mB retained). No additional states.
 
+W1 liquid burner configuration: the released `liquid_blaze_burner` settings
+now load `liquid_blaze_burner_max_liquid_capacity` (default 1000 mB, minimum
+100 mB) and `liquid_blaze_burner_max_heat_capacity` (default 10,000 ticks,
+minimum zero). Bucket insertion requires 1000 mB of free capacity and a
+matching fluid; it never partially drains a bucket. Existing saved fluid is
+retained if an operator later lowers the configured capacity. The focused
+Create Additions suite passes 80 tests and strict Clippy. The fresh/restart
+scenario `ws4-createaddition-liquid-burner-config.txt` passed with a 2500 mB
+capacity and zero heat threshold: two buckets produced 1900 mB after the
+first 100 mB burn, and both fluid and remaining burn time survived restart.
+Full root formatting, Clippy and test gates also passed after rebase. Artifact
+SHA-256 `8DB664520B63F8AC56DEC2C4C6250B0DE0844C0CE6EB87753171A56AFDDA0587`;
+scenario log `run/additions-liquid-burner-config-20261202-v5/scenario.log`.
+
 W1 Tesla discharge: full chainmail protects any living entity (#316). The
 original loud and periodic quiet zap sound packets passed the full-package
 fresh/restart scenario along with damage, energy and powered-state decay.
@@ -315,6 +329,13 @@ W1 recipe acquisition: restored all 25 unconditional recipe advancements
 from the exact release archive. Actual item pickup unlocks all 25 and the
 unlocks survive restart. The ComputerCraft-only adapter recipe and advancement
 remain conditional on that absent mod. See the release ledger.
+
+W1 charging/item configuration: released Tesla and miscellaneous settings
+now load at startup. Non-default scenarios verify 1800 FE capacitor capacity,
+10000 FE coil capacity, 4000 FE conversion, 750 FE discharge, disabled
+amulet/audio and eight-use handheld/deployer polishing with restart.
+Five default regressions pass. See the release ledger for artifact hashes,
+fixture corrections and remaining client/host dependencies. No added states.
 
 ### M2 preparation: New Age generator coil (logic only)
 
@@ -586,3 +607,11 @@ W2 Refined Storage controller integration (#556): fresh/restart create-new-age-r
 W3 stationary Experience Lantern: the Fabric 2.5.4 bytecode specifies six directions, sixteen light levels, a 1000 mB ordinary XP tank, 50 XP per player per ten game ticks in the block AABB expanded by 0.5, and rear-only sided storage. Registered all 96 states, exact released model, recipe and loot, player XP guarded debit with synchronous rollback, and inverse-distance orb attraction (0.075 multiplier, speed cap 0.5, 10-block expansion). Fresh/restart cei-experience-lantern.txt v3 passed collection of 80 XP from 95 into a 920 mB tank, light 13 to 15, player balance 15, wrong-face pipe rejection, 100 mB bidirectional pumped transfer, light updates and rejection of 100 mB water. Logs run/cei-lantern-v3/scenario.log; server 96b4f83b2224; CEI 588523 bytes SHA256 A9E7F1F502CD8F32AF28A3818CA0CB6332BA3D7510EC7AF660E0BD3B4A3B635A; Create 4430829 bytes SHA256 F879B7BB225E699A3DF8A016A563759E3191D1EBEC709555DE06811A1E529D71. V1 archive lacked its Create dependency and failed registration; v2 corrected the manifest and passed, v3 preserves tank NBT fields and adds water rejection. Runtime package was built against 08ae7580; exact relevant mod sources retained on rebased c93cada9. Orb attraction has unit evidence only, actual orb debit awaits #548; contraption collection, configurable rates, wrench, renderer, sound and actual light propagation remain pending. CEI now uses 112 runtime states.
 
 W2 held-preview reach: released ElectricalConnectorRenderer.renderHand reads LocalPlayer.blockInteractionRange. The native particle preview now uses the live effective attribute for survival/adventure (validated 0..64) and default 4.5 when unavailable; Pumpkin still fixes creative reach at 5. Unit coverage exercises altered, zero, max, invalid and absent values. Headless v2/v3 read actual attribute values 8, 2 and 4.5, preserved the held binding and count, created no world display before linking, and passed actual link creation and restart. V3 on shared server 715d13163049; packages built on 7459621b plus preview change, rebased over CEI-only 95f684cf. Create SHA256 A7379F285FBC7EB1B9186110274C90B2B686C9E01F0022C66E78CD320CC66895; New Age C4E651F372A0664BA6312BBA53ED9092BB115350ED5DF9E5D6C20D6D77F212E8. Logs run/w2-preview-reach-v1, v2 and v3/scenario.log; full workspace gate passed after the integration merge on 091e6d75. Exact creative modifiers, unfiltered outline, camera suppression and textured visual extent remain #394; shared goggles #563 tracks 13 released providers. Optional ComputerCraft is outside pinned BUJA. No new states.
+
+W2 coil geometry follow-up: deterministic conversion of exact 1.2.0 OBJ preserves 46 cuboid components (236 faces) and 16 rectangular tube faces including per-face UV rotations; 32 tapered tube quads use four-strip approximations (190 elements, 444 faces total). Three Python tests pass and regeneration is deterministic. Generation fresh/restart v1 passed 45/52 FE/t, delivery, disconnect and zero output after removal. On rebased `38530a69`, `create-new-age-coil-visuals.txt` passed all three model identities, axes, driven rotation, restart and display cleanup. Both original release JARs supplied: the bot fetched pack SHA-1 `8b8148b4f041c80768ca517d6f4d00681137a29d` (4,144,476 bytes), no placeholder warning; model JSON matches the checked-in conversion and texture bytes match the original JAR. New Age SHA-256 `D4C0906C4E685C5507308CE24D62A9D12629C0ABE2C0ACFB999D2FA7124303A5`, Create `833D0017AEA5C0DF8B5AD7BF8F6441D328E92DF7100B48821FF67DCC453A8144`, shared engine `715d13163049`. Logs `run/w2-coil-geometry-v1/scenario.log` and `run/w2-coil-visuals-v1/scenario.log`. Full rebased workspace gate passed. No added states. Actual Java-client appearance and performance remain unverified; the tapered tube still requires a mesh loader for exact parity.
+
+W2 wiring material follow-up: exact release CNABlocks bytecode confirms copper sound on all four storage blocks, lantern on street light and netherite on lamp post; connector uses stone, 0.4 strength and no required tool. Central content registration already overrides these properties. New create-new-age-wiring-materials.txt passed on existing package (no production changes), observed all seven actual placement sound packets and 6/6/6/6/0.3/6/0.4 blast resistance fresh and restarted. Log run/w2-wiring-materials-baseline/scenario.log; shared server 715d13163049, New Age D4C0906C4E685C5507308CE24D62A9D12629C0ABE2C0ACFB999D2FA7124303A5, Create 833D0017AEA5C0DF8B5AD7BF8F6441D328E92DF7100B48821FF67DCC453A8144. Full gate passed on 2359fd94. Real sound playback, tool-tier break/drop behavior and fractional shapes remain separate checks.
+
+W2 Stirling release geometry: convert the exact Create 6.0.10 shaftless flywheel OBJ into 260 single-face elements, preserving 132 rectangular faces and their UV coordinates and using four strips for each of 16 triangular hub and 16 tapered rim faces. Three generator tests and three existing coil tests passed. Fresh/restart shaft scenario passed all three flywheel identities, 0.2 scale, driven axis-specific quaternion components and removal cleanup. The delivered resource pack model matches the generated JSON and the Create texture is byte-identical to the release. Wiring material fixture also passed on the integrated engine. Base fe893605, engine 8ca489424864, New Age package SHA-256 FEB5CCF1A34E4A6B241065ED523C9F0A32CE5AC4289C39F27950F94068A8A82F (960038 bytes), Create SHA-256 1D4CE27E8F0348AD4AA85C202F233445165766C4E3AC3199D7030CD934F4A1A3. Resource pack d03fbf003842963f050ae98d98ffd6ccc3e2dbf8 (4147996 bytes); logs run/w2-stirling-geometry-v1/scenario.log and run/w2-wiring-materials-integrated/scenario.log. Full gated workspace check passed. No new runtime states. Actual rendering remains pending.
+
+W2 sound packet regression: baseline depot/belt completion sound passed, but both Geiger sound assertions failed while exposure still applied. Pumpkin vanilla entity type resource names omit the namespace, so the player-only sound condition was unreachable. Use the ENTITY_PLAYER bit on the host entity view. Rebuilt package passed actual custom Geiger packets before/after restart, all previous exposure checks, and depot/belt completion sound, consumption and restart checks. Base 4b0b2806 (engine changes confined to manual flush test accessor); tested cached shared engine 8ca489424864. New Age SHA-256 F57AA8CA50733A34A7BEB0FFB3DE9A8241713190A34D445815962395EE5A9ABA (960095 bytes); Create SHA-256 1D4CE27E8F0348AD4AA85C202F233445165766C4E3AC3199D7030CD934F4A1A3. Logs run/w2-geiger-sound-v1/scenario.log (two failures), run/w2-geiger-sound-v2/scenario.log and run/w2-energiser-sound-v2/scenario.log (passed). Full gated workspace check passed. No new runtime states; audible playback, subtitles and exact volume/pitch remain client checks.

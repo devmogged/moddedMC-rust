@@ -9,17 +9,74 @@ use crate::{
     InterfacePrefix, InterfaceUnavailable, abi, content::World, entities::Entity, require_interface,
 };
 
+pub use abi::{FoodInfo, HungerInfo, ToolInfo};
 pub use abi::{ItemDisplay, MAX_STACK_BYTES, StackInfo};
 
-type Table = abi::ItemStacksV1Pickup;
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PotionEffect {
+    pub id: String,
+    pub duration: i32,
+    pub amplifier: u8,
+}
+
+#[derive(Clone, Copy)]
+pub struct ItemInspection(&'static abi::ItemInspectionV1);
+
+pub fn require_inspection() -> Result<ItemInspection, InterfaceUnavailable> {
+    // SAFETY: this is the complete published inspection table.
+    unsafe { require_interface(abi::ITEM_INSPECTION, 1) }.map(ItemInspection)
+}
+
+impl ItemInspection {
+    pub fn food(self, stack: &[u8]) -> Option<FoodInfo> {
+        let mut info = FoodInfo::default();
+        // SAFETY: stack and output are live for the synchronous call.
+        unsafe { (self.0.food)(abi::Str::new(stack), &raw mut info) }.then_some(info)
+    }
+
+    pub fn hunger(self, player: Entity<'_>) -> Option<HungerInfo> {
+        let mut info = HungerInfo::default();
+        // SAFETY: player and output are live for the synchronous call.
+        unsafe { (self.0.hunger)(player.raw(), &raw mut info) }.then_some(info)
+    }
+
+    pub fn tool(self, stack: &[u8], state: u32) -> Option<ToolInfo> {
+        let mut info = ToolInfo::default();
+        // SAFETY: stack and output are live for the synchronous call.
+        unsafe { (self.0.tool)(abi::Str::new(stack), state, &raw mut info) }.then_some(info)
+    }
+
+    pub fn potion_effects(self, stack: &[u8]) -> Option<Vec<PotionEffect>> {
+        unsafe extern "C" fn collect(
+            ctx: *mut std::ffi::c_void,
+            id: abi::Str,
+            duration: i32,
+            amplifier: u8,
+        ) {
+            // SAFETY: the host invokes synchronously with the caller's Vec and a borrowed id.
+            let effects = unsafe { &mut *ctx.cast::<Vec<PotionEffect>>() };
+            effects.push(PotionEffect {
+                id: unsafe { id.str() }.to_owned(),
+                duration,
+                amplifier,
+            });
+        }
+        let mut effects = Vec::<PotionEffect>::new();
+        // SAFETY: both the vector and input stack remain live during callbacks.
+        unsafe { (self.0.potion_effects)(abi::Str::new(stack), (&raw mut effects).cast(), collect) }
+            .then_some(effects)
+    }
+}
+
+type Table = abi::ItemStacksV1Match;
 
 // Fields appended after the first ABI 1 release, each checked on its own.
-const COMPONENT: usize = offset_of!(Table, base.base.base.base.component);
-const FUEL: usize = offset_of!(Table, base.base.base.fuel);
-const MAX_ENCHANTMENT: usize = offset_of!(Table, base.base.has_maxed_enchantment);
-const DAMAGE: usize = offset_of!(Table, base.damage);
-const PORTABLE: usize = offset_of!(Table, portable_block_entity);
-const PICKUP: usize = offset_of!(Table, take_one);
+const COMPONENT: usize = offset_of!(Table, base.base.base.base.base.component);
+const FUEL: usize = offset_of!(Table, base.base.base.base.fuel);
+const MAX_ENCHANTMENT: usize = offset_of!(Table, base.base.base.has_maxed_enchantment);
+const DAMAGE: usize = offset_of!(Table, base.base.damage);
+const PORTABLE: usize = offset_of!(Table, base.portable_block_entity);
+const PICKUP: usize = offset_of!(Table, base.take_one);
 
 #[derive(Clone, Copy)]
 pub struct ItemStacks(InterfacePrefix<Table>);
@@ -35,7 +92,7 @@ impl ItemStacks {
     /// The original table, which every host has.
     fn base(self) -> *const abi::ItemStacksV1 {
         // SAFETY: the base table starts the allocation and `require` checked its size.
-        unsafe { &raw const (*self.0.ptr).base.base.base.base }
+        unsafe { &raw const (*self.0.ptr).base.base.base.base.base }
     }
 
     /// Apply vanilla durability wear, including Unbreaking. Empty bytes indicate a broken stack.
@@ -47,8 +104,10 @@ impl ItemStacks {
             put: crate::content::bytes,
         };
         // SAFETY: the size check covers the field; stack and sink are borrowed for the call.
-        unsafe { ((&raw const (*table).base.damage).read())(abi::Str::new(stack), amount, sink) }
-            .then_some(data)
+        unsafe {
+            ((&raw const (*table).base.base.damage).read())(abi::Str::new(stack), amount, sink)
+        }
+        .then_some(data)
     }
 
     pub fn require_pickup(self) -> Result<(), InterfaceUnavailable> {
@@ -62,7 +121,7 @@ impl ItemStacks {
         let table = self.0.upto(PICKUP)?;
         let mut uuid = [0; 16];
         // SAFETY: the entity and output are borrowed for the call.
-        unsafe { ((&raw const (*table).thrower).read())(entity.raw(), &raw mut uuid) }
+        unsafe { ((&raw const (*table).base.thrower).read())(entity.raw(), &raw mut uuid) }
             .then_some(uuid)
     }
 
@@ -75,7 +134,11 @@ impl ItemStacks {
         };
         // SAFETY: the entity, expected bytes and sink are borrowed for the call.
         unsafe {
-            ((&raw const (*table).take_one).read())(entity.raw(), abi::Str::new(expected), sink)
+            ((&raw const (*table).base.take_one).read())(
+                entity.raw(),
+                abi::Str::new(expected),
+                sink,
+            )
         }
         .then_some(data)
     }
@@ -108,7 +171,7 @@ impl ItemStacks {
         };
         // SAFETY: the prefix covers the field, inputs and sink are borrowed synchronously.
         unsafe {
-            ((&raw const (*table).portable_block_entity).read())(
+            ((&raw const (*table).base.portable_block_entity).read())(
                 abi::Str::new(stack),
                 abi::Str::new(saved),
                 sink,
@@ -172,6 +235,7 @@ impl ItemStacks {
         let field = match extension {
             StacksExtension::Component => COMPONENT,
             StacksExtension::Fuel => FUEL,
+            StacksExtension::Match => offset_of!(Table, in_tag),
         };
         if self.0.upto(field).is_some() {
             Ok(())
@@ -180,6 +244,7 @@ impl ItemStacks {
                 name: match extension {
                     StacksExtension::Component => "moddedmc:item_stacks.component",
                     StacksExtension::Fuel => "moddedmc:item_stacks.fuel",
+                    StacksExtension::Match => "moddedmc:item_stacks.match",
                 },
                 version: 1,
             })
@@ -199,7 +264,7 @@ impl ItemStacks {
         // SAFETY: the size check covers the appended field; the inputs are borrowed and the
         // sink collects into the local Vec for the call.
         unsafe {
-            ((&raw const (*table).base.base.base.base.component).read())(
+            ((&raw const (*table).base.base.base.base.base.component).read())(
                 abi::Str::new(stack),
                 abi::Str::new(component.as_bytes()),
                 sink,
@@ -218,7 +283,7 @@ impl ItemStacks {
         };
         // SAFETY: the size check covers the field; stack and sink are borrowed for the call.
         let ticks = unsafe {
-            ((&raw const (*table).base.base.base.fuel).read())(abi::Str::new(stack), sink)
+            ((&raw const (*table).base.base.base.base.fuel).read())(abi::Str::new(stack), sink)
         };
         (ticks > 0).then_some((ticks, data))
     }
@@ -228,8 +293,51 @@ impl ItemStacks {
     pub fn has_maxed_enchantment(self, stack: &[u8]) -> bool {
         // SAFETY: the size check covers the field; the stack is borrowed for the call.
         self.0.upto(MAX_ENCHANTMENT).is_some_and(|table| unsafe {
-            ((&raw const (*table).base.base.has_maxed_enchantment).read())(abi::Str::new(stack))
+            ((&raw const (*table).base.base.base.has_maxed_enchantment).read())(abi::Str::new(
+                stack,
+            ))
         })
+    }
+
+    /// Compare effective native components ignoring damage values, and/or compare damage.
+    /// Item identity is deliberately independent of this comparison.
+    pub fn matches_components(
+        self,
+        a: &[u8],
+        b: &[u8],
+        components: bool,
+        damage: bool,
+    ) -> Option<bool> {
+        let table = self.0.upto(offset_of!(Table, match_components))?;
+        // SAFETY: the field is size-checked and both byte slices are borrowed.
+        match unsafe {
+            ((&raw const (*table).match_components).read())(
+                abi::Str::new(a),
+                abi::Str::new(b),
+                components,
+                damage,
+            )
+        } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Current native item tag membership, including datapack additions.
+    pub fn in_tag(self, stack: &[u8], tag: &str) -> Option<bool> {
+        let table = self.0.upto(offset_of!(Table, in_tag))?;
+        // SAFETY: the field is size-checked and inputs are borrowed.
+        match unsafe {
+            ((&raw const (*table).in_tag).read())(
+                abi::Str::new(stack),
+                abi::Str::new(tag.as_bytes()),
+            )
+        } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
     }
 }
 
@@ -238,6 +346,7 @@ impl ItemStacks {
 pub enum StacksExtension {
     Component,
     Fuel,
+    Match,
 }
 
 #[derive(Clone, Copy)]

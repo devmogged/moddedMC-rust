@@ -20,6 +20,8 @@ pub(crate) struct Settings {
     pub auto_trader_cooldown: u64,
     pub incubator_speed: i32,
     pub universal_reputation: bool,
+    pub villager_sound_amount: u64,
+    pub villager_inventory_sounds: bool,
 }
 
 impl Default for Settings {
@@ -37,6 +39,8 @@ impl Default for Settings {
             auto_trader_cooldown: 20,
             incubator_speed: 2,
             universal_reputation: true,
+            villager_sound_amount: 20,
+            villager_inventory_sounds: true,
         }
     }
 }
@@ -58,6 +62,7 @@ impl Settings {
         .all(|(value, min)| (min..=max).contains(&value))
             || !(1..=max as u64).contains(&s.farm_speed)
             || !(1..=max as u64).contains(&s.auto_trader_cooldown)
+            || !(1..=max as u64).contains(&s.villager_sound_amount)
             || !(1..=1024).contains(&s.incubator_speed)
         {
             return Err("Easy Villagers setting outside source bounds".into());
@@ -124,6 +129,12 @@ mod tests {
         assert_eq!(s.breeding_time, 37);
         assert_eq!(s.converting_time, 6000);
         assert_eq!(Settings::default().auto_step(), 20);
+        assert!(Settings::default().villager_inventory_sounds);
+        assert!(
+            !Settings::parse(r#"{"villager_inventory_sounds":false}"#)
+                .unwrap()
+                .villager_inventory_sounds
+        );
         assert_eq!(restock_delay(500, 100, 103), 102);
         assert_eq!(restock_delay(500, 100, 20), 100);
         assert!(!s.crop_allowed("minecraft:wheat_seeds", |tag, _| tag
@@ -131,6 +142,7 @@ mod tests {
         assert!(s.crop_allowed("minecraft:wheat_seeds", |_, _| false));
         for input in [
             r#"{"farm_speed":0}"#,
+            r#"{"villager_sound_amount":0}"#,
             r#"{"incubator_speed":1025}"#,
             r#"{"breeding_time":19}"#,
             r#"{"typo":1}"#,
