@@ -202,7 +202,8 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   Select both connected endpoints with the Frogport item and place it under
   the straight segment. Send an addressed package from each direction after
   reversing the motor; confirm the target and delivered items survive restart.
-  Direct selection of the rendered mid-span chain is still pending.
+  Direct selection of the rendered mid-span chain is server-side scenario
+  verified; check selection feedback and the displayed point in the real client.
   Put a chest under the sending Frogport with an ordinary item, a package
   addressed to that port and a package for the remote port. Only the remote
   package should leave, and only while the conveyor runs. Replace the chest
@@ -210,8 +211,8 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   tongue and package animation with the release (graphical check pending).
   Click both connected conveyors with a wrench to disconnect them; check the
   survival chain refund, intact travelling package drops, and that a repeated
-  attempt cannot refund the same link. The release uses mid-span targeting;
-  the endpoint selection is an interim interaction.
+  attempt cannot refund the same link. Also sneak-use a wrench on the strand
+  itself; the direct removal and two-chain refund are scenario-verified.
 - Attach Stock Links to Packagers from each mounting face, tune a second link
   and a Stock Ticker by right-clicking an existing link, and place the tuned
   blocks. Check facing, waterlogging, network retention and clearing a tuned

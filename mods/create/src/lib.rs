@@ -2730,6 +2730,9 @@ fn extract_item(take: item_input::Take<'_>) -> Option<Vec<u8>> {
 }
 
 fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
+    if let Some(result) = logistics_chain::use_item(context) {
+        return result;
+    }
     if context.item == trains::observer::ID
         && let Some(&content) = CONTENT.get()
     {
