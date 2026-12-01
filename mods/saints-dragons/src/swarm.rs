@@ -536,14 +536,37 @@ fn impulse(world: World<'_>, id: i32, direction: [f64; 3], retain: f64, strength
     }
 }
 
-fn retreat(f: &mut Fight, member: Member, view: EntityView, target: Victim, now: u64) {
+fn retreat_point(view: EntityView, center: [f64; 3], target: [f64; 3], distance: f64) -> [f64; 3] {
+    let mut away = offset(center, target);
+    if length_squared(away) < 1.0e-4 {
+        let yaw = f64::from(view.yaw).to_radians();
+        let pitch = f64::from(view.pitch).to_radians();
+        away = [
+            yaw.sin() * pitch.cos(),
+            pitch.sin(),
+            -yaw.cos() * pitch.cos(),
+        ];
+    }
+    add(
+        add(view.position, unit(away).map(|v| v * distance)),
+        [0.0, 1.5, 0.0],
+    )
+}
+
+fn retreat(
+    f: &mut Fight,
+    member: Member,
+    mob: Entity<'_>,
+    view: EntityView,
+    target: Victim,
+    now: u64,
+) {
     let distance = if member == Member::Winged { 9.0 } else { 7.0 };
-    let direction = unit(offset(view.position, target.view.position));
+    let center = mob.body().map_or(view.position, |body| {
+        std::array::from_fn(|axis| (body.min[axis] + body.max[axis]) * 0.5)
+    });
     f.retreat = Some((
-        add(
-            add(view.position, direction.map(|v| v * distance)),
-            [0.0, 1.5, 0.0],
-        ),
+        retreat_point(view, center, target.center, distance),
         now + 30,
     ));
     f.action = None;
@@ -659,7 +682,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     ai.look_at(mob, target.center);
     if std::mem::take(&mut f.retreat_requested) {
         release(mob.id());
-        retreat(&mut f, member, view, target, now);
+        retreat(&mut f, member, mob, view, target, now);
     }
     tick_fight(world, mob, member, view, id, target, now, &mut f);
     restore_fight(mob.id(), f);
@@ -683,7 +706,7 @@ fn tick_fight(
     let center = add(view.position, [0.0, member.width() * 0.5, 0.0]);
     if let Some((at, until)) = f.retreat {
         if now < until && length_squared(offset(at, view.position)) >= 2.25 {
-            move_toward(world, mob, view, at, member.speed() * 1.1);
+            move_direct(world, mob, view, at, member.speed() * 1.1);
             return;
         }
         f.retreat = None;
@@ -761,7 +784,7 @@ fn tick_fight(
                 }
                 if hit && member != Member::Latcher {
                     release(mob.id());
-                    retreat(f, member, view, target, now);
+                    retreat(f, member, mob, view, target, now);
                     return;
                 }
             }
@@ -817,7 +840,7 @@ fn tick_fight(
                 });
             if let Some(v) = hit {
                 impulse(world, v, direction, 0.2, 1.25, 0.16);
-                retreat(f, member, view, target, now);
+                retreat(f, member, mob, view, target, now);
             }
             if hit.is_some() || elapsed >= 36 {
                 f.action = None;
@@ -910,7 +933,7 @@ fn tick_fight(
                 });
             if let Some(v) = hit {
                 impulse(world, v, unit(velocity), 0.25, 0.9, 0.12);
-                retreat(f, member, view, target, now);
+                retreat(f, member, mob, view, target, now);
             }
             if hit.is_some() || elapsed >= 29 {
                 f.action = None;
@@ -1110,6 +1133,24 @@ fn destination(world: World<'_>, mob: Entity<'_>, from: [f64; 3], yaw: f32) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn retreat_uses_body_centers_and_reverses_look_if_overlapping() {
+        let view = EntityView {
+            position: [0.0, 10.0, 0.0],
+            yaw: 0.0,
+            pitch: 0.0,
+            ..EntityView::default()
+        };
+        assert_eq!(
+            retreat_point(view, [0.0, 11.0, 0.0], [0.0, 12.0, 0.0], 7.0),
+            [0.0, 4.5, 0.0]
+        );
+        assert_eq!(
+            retreat_point(view, [0.0, 11.0, 0.0], [0.0, 11.0, 0.0], 9.0),
+            [0.0, 11.5, -9.0]
+        );
+    }
 
     #[test]
     fn swarm_clearance_ignores_only_pellucida_in_shifted_body() {
