@@ -1,7 +1,7 @@
 //! Fluid contents and the four container slots travel with the installed upgrade.
 use super::*;
 
-pub(super) const FIRST_PAGE: u8 = 8;
+pub(super) const FIRST_PAGE: u8 = 40;
 pub(super) const ID: &str = "sophisticatedbackpacks:tank_upgrade";
 const KEY: &str = "sophisticatedbackpacks:tank";
 pub(super) const BUCKET: u32 = 1000;
@@ -270,17 +270,7 @@ pub(super) fn screen(state: &Tank, capacity: u32) -> Vec<Stack> {
         state.amount,
         capacity
     );
-    if let Some(raw) = marker("minecraft:glass_bottle") {
-        let mut value: HashMap<String, Value> = fastnbt::from_bytes(&raw).unwrap_or_default();
-        value.insert(
-            "components".into(),
-            Value::Compound(HashMap::from([(
-                "minecraft:custom_name".into(),
-                Value::String(label),
-            )])),
-        );
-        stacks[13] = fastnbt::to_bytes(&value).ok();
-    }
+    stacks[13] = processing::icon("minecraft:glass_bottle", &label);
     stacks
 }
 
@@ -376,7 +366,7 @@ mod tests {
         tank.slots[0] = bucket("minecraft:water_bucket", 1);
         assert!(tank.process(12_000));
         assert_eq!(tank.amount, 1000);
-        assert_eq!(tank.slots[2], bucket("minecraft:bucket", 1));
+        assert!(same_stack(&tank.slots[2], &bucket("minecraft:bucket", 1)));
         assert!(tank.slots[0].is_none());
         let encoded = tank.encode(&raw).unwrap();
         let mut tank = Tank::decode(&encoded).unwrap();
@@ -384,8 +374,11 @@ mod tests {
         assert!(tank.process(12_000));
         assert_eq!(tank.amount, 0);
         assert_eq!(tank.fluid, None);
-        assert_eq!(tank.slots[1], bucket("minecraft:bucket", 1));
-        assert_eq!(tank.slots[3], bucket("minecraft:water_bucket", 1));
+        assert!(same_stack(&tank.slots[1], &bucket("minecraft:bucket", 1)));
+        assert!(same_stack(
+            &tank.slots[3],
+            &bucket("minecraft:water_bucket", 1)
+        ));
     }
 
     #[test]
@@ -414,5 +407,15 @@ mod tests {
         assert_eq!(capacity(&bag, &bag.upgrades), 40_000);
         bag.upgrades[0] = marker("sophisticatedbackpacks:stack_upgrade_starter_tier");
         assert_eq!(capacity(&bag, &bag.upgrades), 60_000);
+    }
+
+    #[test]
+    fn tank_pages_do_not_overlap_processing_or_jukebox() {
+        for page in FIRST_PAGE..FIRST_PAGE + 7 {
+            assert!(!processing::is_choice_page(page));
+            assert!(jukebox_slot(page).is_none());
+            assert!(!(FILTER_PAGE..FILTER_PAGE + 7).contains(&page));
+            assert!(!(MEMORY_PAGE..NOSORT_PAGE + 3).contains(&page));
+        }
     }
 }

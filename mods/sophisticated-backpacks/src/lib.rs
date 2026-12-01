@@ -1334,7 +1334,12 @@ fn route(context: &[u8], stack: &[u8]) -> u64 {
     if ctx.slots > PAGE_SIZE {
         return 0;
     }
-    (0..ctx.slots)
+    let slots = if tank::index(ctx.page).is_some() {
+        2.min(ctx.slots)
+    } else {
+        ctx.slots
+    };
+    (0..slots)
         .filter(|&slot| accepts(context, slot as u8, stack))
         .fold(0, |mask, slot| mask | (1 << slot))
 }
