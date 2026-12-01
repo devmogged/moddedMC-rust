@@ -129,6 +129,7 @@ pub(super) unsafe extern "C" fn open_conversion(
     open_impl(raw, ptr::null(), limits, Some(capacity), Some(conversion))
 }
 
+#[expect(clippy::too_many_lines, reason = "one checked open transaction")]
 fn open_impl(
     raw: *const abi::InventoryMenuManagedOpen,
     limits: *const u8,
@@ -631,12 +632,12 @@ mod tests {
         use super::{WideStack, decode_wide, encode_wide};
         use moddedmc_api::abi::Str;
         use pumpkin_data::item::Item;
-        let Some(stack) = WideStack::new(&ItemStack::new(1, &Item::DIAMOND), 1024) else {
-            unreachable!()
-        };
-        let Some(encoded) = encode_wide(&[stack]) else {
-            unreachable!()
-        };
+        let stack = WideStack::new(&ItemStack::new(1, &Item::DIAMOND), 1024);
+        assert!(stack.is_some());
+        let Some(stack) = stack else { return };
+        let encoded = encode_wide(&[stack]);
+        assert!(encoded.is_some());
+        let Some(encoded) = encoded else { return };
         let descriptors = encoded
             .iter()
             .map(|bytes| bytes.as_deref().map_or(Str::EMPTY, Str::new))

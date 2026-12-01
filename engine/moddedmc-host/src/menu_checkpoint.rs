@@ -842,7 +842,7 @@ impl Trial {
     }
 }
 
-pub(crate) fn read_wide(bytes: &[u8]) -> Option<WideStack> {
+pub fn read_wide(bytes: &[u8]) -> Option<WideStack> {
     if bytes.len() > MAX_STACK_BYTES {
         return None;
     }

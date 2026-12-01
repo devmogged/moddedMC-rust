@@ -3724,7 +3724,7 @@ mod tests {
         store.placed.insert(7, placed.clone());
         let mut restored = Store::decode(&serde_json::to_vec(&store).unwrap()).unwrap();
         assert_eq!(restored.placed.get(&7), Some(&placed));
-        assert_eq!(restored.bags[&7].items[0], marker("minecraft:diamond"));
+        assert_eq!(restored.bags[&7].items[0], store.bags[&7].items[0]);
         assert_eq!(restored.next_id(), Some(8));
         assert!(!restored.accessible(7, 0, None));
         let ctx = Context {
@@ -3736,6 +3736,7 @@ mod tests {
             slots: 27,
             inception: false,
             parent: None,
+            link: None,
         };
         assert!(!restored.valid_change(ctx, &vec![None; 27]));
         let mut parent = Bag::new(0);
