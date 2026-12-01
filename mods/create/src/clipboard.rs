@@ -548,13 +548,19 @@ pub(crate) fn copy_from(context: &mut UseBlock<'_>, states: &StateIds) -> Option
         return Some(BlockUseResult::Success);
     }
     if let Some(diode) = states.brass_diodes.get(&context.state) {
-        let copied = HashMap::from([(
-            "Block".into(),
-            Value::Compound(HashMap::from([(
-                "Inverted".into(),
-                Value::Byte(i8::from(diode.inverted())),
-            )])),
-        )]);
+        let copied = HashMap::from([
+            (
+                "Block".into(),
+                Value::Compound(HashMap::from([(
+                    "Inverted".into(),
+                    Value::Byte(i8::from(diode.inverted())),
+                )])),
+            ),
+            (
+                "Timings".into(),
+                crate::brass_diodes::clipboard_timing(context.world, context.position, *diode),
+            ),
+        ]);
         return Some(copy_values(context, copied));
     }
     if states.links.contains_key(&context.state) {
