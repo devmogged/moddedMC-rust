@@ -247,8 +247,11 @@ The `wireless_grid` and `wireless_autocrafting_monitor` items bind to a specific
 Controller; the monitor opens the Autocrafting Monitor view of that network.
 The corresponding `creative_wireless_grid` and `creative_wireless_autocrafting_monitor`
 are separate registered items with their own menu names. All four wireless items
-have the released single-item stack limit. Ordinary wireless item FE consumption
-is still outstanding. A connected `wireless_transmitter` reaches 16 blocks from its position plus 8 per consumed
+have the released single-item stack limit. Ordinary wireless items have their
+own persistent FE battery, defaulting to 1000 FE. Opening costs 5 FE, a successful
+Grid withdrawal costs 5 FE, and successful Monitor cancellation costs 5 FE
+(including Cancel All once); these costs and capacities use the Fabric TOML
+fields. Creative variants have no battery cost. A connected `wireless_transmitter` reaches 16 blocks from its position plus 8 per consumed
 `range_upgrade`, up to four, the source's default config. The
 `creative_range_upgrade` occupies one of those slots and overrides range to
 `Integer.MAX_VALUE`, as in the released range modifier. Both upgrade types
@@ -256,7 +259,16 @@ are installed and removed using exact inventory/entity transactions, are
 shown in the transmitter's menu, and drop when mined in survival.
 Binding stores the exact controller dimension and coordinates in the held
 item's saved data. Remote menu actions revalidate controller ownership,
-transmitter connection and player range at click time, including after restart.
+transmitter connection, player range, original physical inventory slot, binding
+and per-open token at click time. Rebinding preserves charge and invalidates old
+tokens; withdrawal commits the battery debit with the item delivery and digital
+storage preimage. A wireless Monitor's first cancelled provider commits the
+debit with its task changes; other providers commit independently.
+An empty ordinary battery refuses a menu opening (the original screen can
+display an inactive view). The receive-only `refinedstorage:item_energy` v1
+service publishes complete stack replacement proposals; consumers need to
+resolve this provider. Configured capacities above i32::MAX are retained
+internally but cannot be exposed through the current i32 service.
 
 ## Current boundaries
 
@@ -284,7 +296,7 @@ fuzzy mode is missing.
 Source Refined Storage 2.x is a much larger system. In particular, the native
 port does not yet implement fluid disks,
 full 3×3 native graphics and advanced filter variants,
-wireless item energy usage, security
+wireless Grid insertion and its FE debit, full charging-machine integration, security
 manager, interdimensional network bridges, disk interfaces, the Constructor,
 Destructor fluid pickup, fuzzy ore normalization or multi-disk transactions.
 The Constructor needs a block placement path without a connected player, which

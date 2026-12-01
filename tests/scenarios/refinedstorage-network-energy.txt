@@ -70,7 +70,7 @@ bot expect slot 36 minecraft:diamond 7
 # A wireless transmitter adds 16 FE/t and must lose access when unpowered.
 cmd setblock 1025 100 1026 refinedstorage:wireless_transmitter[facing=north]
 await Changed the block
-cmd item replace entity tester hotbar.0 with refinedstorage:wireless_grid 1
+cmd item replace entity tester hotbar.0 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":1000L}] 1
 await Replaced a slot on tester
 bot use 1025 100 1025
 wait 0.5
