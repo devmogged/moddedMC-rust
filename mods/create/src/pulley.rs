@@ -320,6 +320,7 @@ impl RopePulley {
             Self::start_mirrors(&data.blocks, anchor, pos, kinetics);
             motion.gather_all(world, states, pos.y + motion.contact_y - 1, range);
             motion.trigger_contact(world, states, true);
+            motion.report_floor(world, states, motion.target, &mut kinetics.display_links);
         }
         self.data = data;
         true
@@ -462,7 +463,14 @@ impl RopePulley {
         }
     }
 
-    fn tick_elevator(&mut self, world: World<'_>, states: &StateIds, pos: Pos, rpm: f32) -> bool {
+    fn tick_elevator(
+        &mut self,
+        world: World<'_>,
+        states: &StateIds,
+        pos: Pos,
+        rpm: f32,
+        links: &mut crate::display_link::Active,
+    ) -> bool {
         let Some(motion) = &mut self.data.elevator else {
             return false;
         };
@@ -512,6 +520,9 @@ impl RopePulley {
         if motion.arrived {
             motion.trigger_contact(world, states, true);
         }
+        let floor_y = (f64::from(pos.y + motion.contact_y - 1) + 0.5 - f64::from(self.data.offset))
+            .floor() as i32;
+        let floor_changed = motion.report_floor(world, states, floor_y, links);
         let crossed_block = (0.5 - before).floor() != (0.5 - self.data.offset).floor();
         motion.door_moved |= crossed_block;
         let doors_changed = if self.displays.has_doors(&self.data.blocks) {
@@ -537,6 +548,7 @@ impl RopePulley {
             false
         };
         let dirty = doors_changed
+            || floor_changed
             || stalled
             || before != self.data.offset
             || previous_target != motion.target;
@@ -579,7 +591,8 @@ impl RopePulley {
                 self.previous_elevator_speed = 0.0;
                 return true;
             }
-            return self.tick_elevator(world, states, pos, rpm) || used;
+            return self.tick_elevator(world, states, pos, rpm, &mut kinetics.display_links)
+                || used;
         }
         let previous = std::mem::replace(&mut self.previous_speed, rpm);
         let speed = actuator_speed(rpm);
