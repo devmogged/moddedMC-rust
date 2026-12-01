@@ -75,6 +75,8 @@ Initial slice: the five creature IDs, source attributes, biome pools, spawn roll
 
 Komodo spit is produced after 24,000–35,999 loaded adult ticks, with saved progress across reloads; the temporary passive goal samples vanilla age every 20 ticks and must move to the native lifecycle callback for exact ticking and age changes.
 
+Warped toad now uses release prey tags, retaliation, an eight-block sight-gated tongue extension, UUID-bound retraction and damage. The source animation timing is driven by world time on the goal cadence. Exact per-tick movement, jumping, mosquito shrink visuals, taming and swimming remain. Coordinator should run `am-warped-toad-tongue`.
+
 - Creatures: `anaconda`, `komodo_dragon`, `warped_toad`, `tarantula_hawk`, `bone_serpent`.
 - Supporting entity types: `anaconda_part`, `bone_serpent_part`.
 - Standalone items: `bone_serpent_tooth`, `komodo_spit`, `komodo_spit_bottle`, `poison_bottle`, `tarantula_hawk_wing_fragment`, `tarantula_hawk_wing`, `tarantula_hawk_elytra`, `shed_snake_skin`.

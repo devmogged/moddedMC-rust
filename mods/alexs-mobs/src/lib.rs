@@ -257,6 +257,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             | pack5::ANACONDA_PREY
             | pack5::ANACONDA_RETALIATION
             | pack5::KOMODO_SPIT
+            | pack5::TOAD_TONGUE
+            | pack5::TOAD_PREY
+            | pack5::TOAD_RETALIATION
     ) {
         return pack5::goal(phase, key, world, mob);
     }
@@ -421,6 +424,7 @@ impl Mod for AlexsMobs {
         items::require_defaults()?;
         let content = content::require()?;
         content.require_extension(WorldExtension::GameTime)?;
+        content.require_extension(WorldExtension::Raycast)?;
         content.require_extension(WorldExtension::FluidId)?;
         content.require_extension(WorldExtension::FaceSturdy)?;
         eggs::require()?;

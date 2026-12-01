@@ -20,6 +20,9 @@ pub const ANACONDA_MELEE: u64 = 5001;
 pub const ANACONDA_PREY: u64 = 5002;
 pub const ANACONDA_RETALIATION: u64 = 5003;
 pub const KOMODO_SPIT: u64 = 5004;
+pub const TOAD_TONGUE: u64 = 5005;
+pub const TOAD_PREY: u64 = 5006;
+pub const TOAD_RETALIATION: u64 = 5007;
 
 fn spit_interval() -> u32 {
     24000 + super::random(12000) as u32
@@ -267,7 +270,7 @@ fn anaconda_combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 // The prey goal uses the release tag (including cross-mod species), without a
 // visibility requirement. Player targeting waits for native difficulty/love
 // and the food interaction's passive timer.
-fn anaconda_target(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+fn prey_target(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Ok(mobs), Ok(ai), Ok(entities), Some(view)) = (
         mobs::require(),
         mob_ai::require(),
@@ -276,15 +279,30 @@ fn anaconda_target(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> b
     ) else {
         return false;
     };
-    let pending_key = if key == ANACONDA_PREY {
-        "alexsmobs:anaconda_prey"
+    let pending_key = match key {
+        ANACONDA_PREY => "alexsmobs:anaconda_prey",
+        ANACONDA_RETALIATION => "alexsmobs:anaconda_retaliation",
+        TOAD_PREY => "alexsmobs:toad_prey",
+        TOAD_RETALIATION => "alexsmobs:toad_retaliation",
+        _ => return false,
+    };
+    let (prey_tag, chance, last_hit_key) = if matches!(key, TOAD_PREY | TOAD_RETALIATION) {
+        (
+            "alexsmobs:warped_toad_targets",
+            50,
+            "alexsmobs:toad_last_hit",
+        )
     } else {
-        "alexsmobs:anaconda_retaliation"
+        (
+            "alexsmobs:anaconda_targets",
+            100,
+            "alexsmobs:anaconda_last_hit",
+        )
     };
     let range = mob.attribute_value("minecraft:follow_range").unwrap_or(32.);
     if phase == goal_phase::CAN_START {
-        let candidate = if key == ANACONDA_PREY {
-            if super::random(100) != 0 {
+        let candidate = if matches!(key, ANACONDA_PREY | TOAD_PREY) {
+            if super::random(chance) != 0 {
                 return false;
             }
             let Ok(tags) = tags::require() else {
@@ -302,7 +320,7 @@ fn anaconda_target(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> b
                 entities.with_entity(world, id, |target| {
                     let kind = mobs.kind(target).unwrap_or_else(|| target.type_id());
                     if !valid_target(mobs, mob, target)
-                        || !tags.contains("entity_type", "alexsmobs:anaconda_targets", kind)
+                        || !tags.contains("entity_type", prey_tag, kind)
                     {
                         return;
                     }
@@ -323,7 +341,7 @@ fn anaconda_target(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> b
             nearest.map(|id| (id, -1))
         } else {
             ai.last_hurt_by(mob).filter(|(_, tick)| {
-                let last = read_bytes(mob, "alexsmobs:anaconda_last_hit")
+                let last = read_bytes(mob, last_hit_key)
                     .and_then(|b| <[u8; 4]>::try_from(b).ok())
                     .map(i32::from_le_bytes);
                 last != Some(*tick)
@@ -379,9 +397,125 @@ fn anaconda_target(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> b
         })
         .unwrap_or(false);
     if phase == goal_phase::START && valid && ai.set_target(world, mob, Some(id)) && hit >= 0 {
-        write_bytes(mob, "alexsmobs:anaconda_last_hit", &hit.to_le_bytes());
+        write_bytes(mob, last_hit_key, &hit.to_le_bytes());
     }
     phase == goal_phase::CONTINUE && valid && ai.target(mob) == Some(id)
+}
+
+const TONGUE_STATE: &str = "alexsmobs:toad_tongue";
+
+// Extension takes five ticks; retraction pulls the victim and hits once
+// when the animation reaches half a unit. The UUID binds the entire attack.
+fn toad_tongue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Ok(mobs), Ok(ai), Ok(entities), Some(now), Some(view)) = (
+        mobs::require(),
+        mob_ai::require(),
+        entities::require(),
+        world.game_time(),
+        mob.view(),
+    ) else {
+        return false;
+    };
+    let saved = read_bytes(mob, TONGUE_STATE).unwrap_or_default();
+    let mut state = saved
+        .get(..41)
+        .map_or_else(AttackState::default, AttackState::decode);
+    let mut tongue_length = saved
+        .get(41..49)
+        .and_then(|bytes| bytes.try_into().ok())
+        .map_or(1., f64::from_le_bytes);
+    if phase == goal_phase::STOP {
+        ai.stop(mob);
+        state.clear();
+        state.next_bite = now + 20;
+        write_bytes(mob, TONGUE_STATE, &state.encode());
+        return false;
+    }
+    if !mobs.passengers(mob).is_empty() {
+        return false;
+    }
+    let Some(id) = ai.target(mob) else {
+        return false;
+    };
+    entities
+        .with_entity(world, id, |target| {
+            if !valid_target(mobs, mob, target) {
+                return false;
+            }
+            let (Some(other), Some(uuid), Some(eye), Some(other_eye), Some(body)) = (
+                target.view(),
+                mobs.uuid(target),
+                mob.eye_height(),
+                target.eye_height(),
+                target.body(),
+            ) else {
+                return false;
+            };
+            if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
+                return true;
+            }
+            if phase != goal_phase::TICK {
+                return false;
+            }
+            let delta = std::array::from_fn::<_, 3, _>(|i| other.position[i] - view.position[i]);
+            let distance = delta.iter().map(|d| d * d).sum::<f64>().sqrt();
+            let from = [view.position[0], view.position[1] + eye, view.position[2]];
+            let to = [
+                other.position[0],
+                other.position[1] + other_eye,
+                other.position[2],
+            ];
+            if state.victim.is_some_and(|victim| victim != uuid) {
+                state.clear();
+            }
+            if state.victim.is_none()
+                && now >= state.next_bite
+                && distance < 8.
+                && world
+                    .raycast(from, to, Some(mob.id()))
+                    .is_some_and(|(block, hit)| block.is_none() || hit == Some(id))
+            {
+                state.victim = Some(uuid);
+                tongue_length = (distance + 2.).max(1.);
+                state.started = now;
+                state.next_bite = now + 10;
+            }
+            if state.victim == Some(uuid) {
+                let elapsed = now.saturating_sub(state.started);
+                if elapsed < 5 {
+                    ai.look_at(mob, to);
+                } else if elapsed <= 12 || state.last_damage_tick == 0 {
+                    let progress = (4. - 0.5 * (elapsed - 5) as f64).max(0.5);
+                    let radius = progress * 0.2 * 1.2 * tongue_length * 0.6;
+                    let yaw = f64::from(view.body_yaw).to_radians();
+                    motion(
+                        target,
+                        [
+                            -delta[0] - radius * yaw.sin(),
+                            -delta[1] + eye - (body.max[1] - body.min[1]),
+                            -delta[2] + radius * yaw.cos(),
+                        ],
+                    );
+                    if elapsed >= 12 && state.last_damage_tick == 0 {
+                        let damage = if mobs.kind(target) == Some("alexsmobs:crimson_mosquito") {
+                            f32::MAX
+                        } else {
+                            mob.attribute_value("minecraft:attack_damage").unwrap_or(2.) as f32
+                        };
+                        ai.attack(world, mob, id, damage);
+                        state.last_damage_tick = now.max(1);
+                    }
+                } else {
+                    state.clear();
+                }
+            }
+            ai.walk_to(mob, other.position, 1.4);
+            let mut bytes = state.encode().to_vec();
+            bytes.extend_from_slice(&tongue_length.to_le_bytes());
+            write_bytes(mob, TONGUE_STATE, &bytes);
+            false
+        })
+        .unwrap_or(false)
 }
 
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -393,7 +527,10 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
         }
         ANACONDA_MELEE => anaconda_combat(phase, world, mob),
-        ANACONDA_PREY | ANACONDA_RETALIATION => anaconda_target(phase, key, world, mob),
+        ANACONDA_PREY | ANACONDA_RETALIATION | TOAD_PREY | TOAD_RETALIATION => {
+            prey_target(phase, key, world, mob)
+        }
+        TOAD_TONGUE => toad_tongue(phase, world, mob),
         _ => false,
     }
 }
@@ -771,6 +908,21 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     for kind in [TOAD, SERPENT] {
         ai.on_hurt(reg, kind, super::hurt_veto)?;
+    }
+    for (key, priority, controls) in [
+        (TOAD_TONGUE, 1, goal_control::MOVE | goal_control::LOOK),
+        (TOAD_PREY, 4, goal_control::TARGET),
+        (TOAD_RETALIATION, 5, goal_control::TARGET),
+    ] {
+        ai.add_goal(
+            reg,
+            &Goal {
+                kind: TOAD,
+                key,
+                priority,
+                controls,
+            },
+        )?;
     }
     Ok(())
 }
