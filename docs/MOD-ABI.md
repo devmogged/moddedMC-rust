@@ -245,7 +245,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | | `may_build(entity)` | Vanilla `Player.mayBuild()`: false for other entities and for Adventure and Spectator players. Appended: require `EntitiesExtension::MayBuild`. |
 | | `spawn_carrier(world, kind, position, key, nbt)` | A saved, non-living carrier with mod data `nbt` under `key` set before it's added: `CARRIER_MARKER` is a vanilla marker (never sent to clients, for Super Glue selections and similar), `CARRIER_SEAT` an empty, invisible `item_display` whose passenger seat is its own position (clients draw the rider sitting there). Returns the id or -1. Appended: require `EntitiesExtension::Carriers` (this row and the next five, plus the `ENTITY_NO_PHYSICS` and `ENTITY_PASSENGER` flags). |
 | | `discard(entity)` | Vanilla `Entity.discard()`: removed without drops or a save, riders dismounted. False for players and removed entities. |
-| | `start_riding(entity, vehicle, force)` | Vanilla `Entity.startRiding(vehicle, force)`: refuses its current vehicle, itself and ride cycles; without `force`, a sneaking rider or a vehicle with passengers; dismounts from an earlier vehicle; fires the mount events and sends the passenger list. True when it now rides `vehicle`. Pumpkin has no boarding cooldown, so that part of `canRide` is absent. |
+| | `start_riding(entity, vehicle, force)` | Vanilla `Entity.startRiding(vehicle, force)`: refuses its current vehicle, itself and ride cycles; without `force`, a sneaking rider or an occupied single-seat vehicle; dismounts from an earlier vehicle; fires the mount events and sends the passenger list. Configured native actor capacity also applies to forced mounts. True when it now rides `vehicle`. Pumpkin has no boarding cooldown, so that part of `canRide` is absent. |
 | | `stop_riding(entity)` | Vanilla `Entity.stopRiding()`, living riders placed at their dismount position. False when not riding. |
 | | `vehicle(entity)` | The ridden entity's id, 0 for none. |
 | | `entities_matching(world, min, max, except, exclude, skip, out, capacity)` | `entities_in` with entities carrying any `exclude` flag bit filtered out before counting, and the first `skip` matches left out, so a caller pages through any number of results. Returns the matches after `skip`. |
@@ -904,6 +904,9 @@ The seat count is a hard passenger limit, including forced mounts. Dismount
 candidates are checked against the world by Pumpkin before use. Reapply the
 configuration in `Loaded`; it is not part of the saved opaque actor payload.
 Riders keep their indices when other passengers mount or dismount.
+Saved non-player passengers also retain their indices when loaded; a removed
+seat in a new layout is reassigned to the first free index. Player sessions
+and the layout itself are managed separately from nested passenger NBT.
 `Actor::mount_seat` selects an explicit vacant index (occupied and out-of-range
 indices are rejected), while ordinary mounting uses the first vacant index.
 `Actor::passenger_seat` returns the assigned index for a direct passenger.
