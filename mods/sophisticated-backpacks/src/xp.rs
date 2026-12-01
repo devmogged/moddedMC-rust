@@ -119,9 +119,9 @@ fn points(level: u32) -> i32 {
 
 fn level_for(balance: i32) -> u32 {
     // Bounded binary search; large balances never scan tens of thousands of levels.
-    let (mut low, mut high) = (0, 100_000);
+    let (mut low, mut high) = (0u32, 100_000u32);
     while low < high {
-        let mid = (low + high + 1) / 2;
+        let mid = (low + high).div_ceil(2);
         if points(mid) <= balance {
             low = mid;
         } else {
@@ -238,7 +238,7 @@ pub(super) fn exchange(
     let Some(host) = HOST.get() else {
         return false;
     };
-    let Some(&key) = KEY.get() else {
+    let Some(&key) = super::KEY.get() else {
         return false;
     };
     let Some((before, store, delta)) = (|| {
