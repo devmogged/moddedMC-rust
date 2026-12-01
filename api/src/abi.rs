@@ -2841,6 +2841,13 @@ mod mobs_layout {
     }
 
     #[test]
+    fn attribute_modifiers_v1() {
+        assert_eq!(offset_of!(AttributeModifiersV1, set), 8);
+        assert_eq!(offset_of!(AttributeModifiersV1, remove), 16);
+        assert_eq!(size_of::<AttributeModifiersV1>(), 24);
+    }
+
+    #[test]
     fn mobs_v1() {
         assert_eq!(offset_of!(MobsV1, add_mob), 8);
         assert_eq!(offset_of!(MobsV1, spawn), 16);

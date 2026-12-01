@@ -180,11 +180,19 @@ impl Mod for Fixture {
                             f64::NAN,
                             AttributeOperation::AddValue,
                             true,
+                        ) && modifiers.set(
+                            entity,
+                            "minecraft:attack_damage",
+                            id,
+                            2.0,
+                            AttributeOperation::AddValue,
+                            true,
                         )
                     }
                     3 => {
                         modifiers.remove(entity, attribute, id)
                             && modifiers.remove(entity, attribute, id)
+                            && modifiers.remove(entity, "minecraft:attack_damage", id)
                     }
                     4 => true,
                     _ => false,
