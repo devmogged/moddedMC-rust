@@ -172,7 +172,25 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     tnt_explosion,
     fall_block,
     filtered_outline,
+    bonemeal,
 };
+
+unsafe extern "C" fn bonemeal(raw: WorldRef, pos: Pos, expected: u32) -> bool {
+    // SAFETY: the world is borrowed for the call.
+    let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
+        return false;
+    };
+    let pos = block_pos(pos);
+    let Some(state) = world.get_block_state_id_if_loaded(&pos) else {
+        return false;
+    };
+    if state.as_u32() != expected {
+        return false;
+    }
+    world
+        .block_registry
+        .bone_meal(state.to_block(), &world, &pos, state)
+}
 
 unsafe extern "C" fn set_door_open(raw: WorldRef, pos: Pos, open: bool) -> bool {
     use pumpkin_core::block::blocks::doors::DoorBlock;

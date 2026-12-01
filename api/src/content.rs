@@ -234,6 +234,7 @@ pub enum WorldExtension {
     TntExplosion,
     FallingBlock,
     FilteredOutline,
+    Bonemeal,
 }
 
 impl WorldExtension {
@@ -390,6 +391,10 @@ impl WorldExtension {
             Self::FilteredOutline => (
                 std::mem::offset_of!(abi::BlockWorldV1, filtered_outline),
                 "moddedmc:block_world.filtered_outline",
+            ),
+            Self::Bonemeal => (
+                std::mem::offset_of!(abi::BlockWorldV1, bonemeal),
+                "moddedmc:block_world.bonemeal",
             ),
         }
     }
@@ -846,6 +851,19 @@ impl World<'_> {
             && unsafe {
                 ((&raw const (*self.api.ptr).compare_state).read())(self.raw, pos, expected, next)
             }
+    }
+
+    /// Invoke native fertilization, including block-specific growth and plugin events.
+    /// False for an unloaded/stale state or a rejected target.
+    pub fn bonemeal(self, pos: Pos, expected: u32) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, bonemeal))
+        else {
+            return false;
+        };
+        // SAFETY: field size checked; the world is borrowed for the call.
+        unsafe { ((&raw const (*api).bonemeal).read())(self.raw, pos, expected) }
     }
 
     /// Apply an ordered batch, resolving neighbor shapes for entries that request it.

@@ -936,6 +936,8 @@ pub struct BlockWorldV1 {
         tag: Str,
         out: *mut OutlineHit,
     ) -> bool,
+    /// Run native bonemeal behavior on a loaded block matching the expected state.
+    pub bonemeal: unsafe extern "C" fn(WorldRef, Pos, u32) -> bool,
 }
 
 /// Result of a filtered outline trace, including the endpoint on a miss.
@@ -1033,7 +1035,8 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, tnt_explosion), 416);
         assert_eq!(offset_of!(BlockWorldV1, fall_block), 424);
         assert_eq!(offset_of!(BlockWorldV1, filtered_outline), 432);
-        assert_eq!(size_of::<BlockWorldV1>(), 440);
+        assert_eq!(offset_of!(BlockWorldV1, bonemeal), 440);
+        assert_eq!(size_of::<BlockWorldV1>(), 448);
         assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);
