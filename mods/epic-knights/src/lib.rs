@@ -8,7 +8,7 @@ use moddedmc_api::{
     content::{self, Content, ContentEvent, World},
     entities::{self, Entities, EntitiesExtension},
     items::{self, Item, ItemDefaults, Items},
-    mobs::{self, AttributeModifiers, AttributeOperation},
+    player_transactions::{self, SlotEdit, Transactions},
 };
 use std::{collections::HashMap, sync::OnceLock};
 
@@ -16,7 +16,7 @@ static ITEMS: OnceLock<Items> = OnceLock::new();
 static DEFAULTS: OnceLock<ItemDefaults> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static ENTITIES: OnceLock<Entities> = OnceLock::new();
-static ATTRIBUTES: OnceLock<AttributeModifiers> = OnceLock::new();
+static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
 
 struct EpicKnights;
 
@@ -116,15 +116,7 @@ fn weapon(
     profile: catalog::Weapon,
 ) -> Result<(), RegistrationError> {
     let id = format!("magistuarmory:{path}");
-    let attributes = [
-        ("attack_damage", profile.damage(tier)),
-        ("attack_speed", profile.speed(tier)),
-        ("entity_interaction_range", profile.reach),
-    ]
-    .into_iter()
-    .filter(|(_, amount)| *amount != 0.0)
-    .map(|(attribute, amount)| modifier(&id, attribute, amount, "mainhand"))
-    .collect();
+    let attributes = weapon_attributes(&id, profile, tier, 0);
     let components = equipment_components(
         profile.durability(tier),
         tier.enchant,
@@ -177,14 +169,9 @@ fn two_handed_level(kind: &str) -> u8 {
     }
 }
 
-fn two_handed_delta(item: &str, occupied_offhand: bool) -> (f64, f64) {
-    if !occupied_offhand {
-        return (0.0, 0.0);
-    }
-    let Some(path) = item.strip_prefix("magistuarmory:") else {
-        return (0.0, 0.0);
-    };
-    let profile = catalog::SPECIAL_WEAPONS
+fn weapon_profile(item: &str) -> Option<(catalog::Weapon, catalog::Tier)> {
+    let path = item.strip_prefix("magistuarmory:")?;
+    catalog::SPECIAL_WEAPONS
         .iter()
         .find(|(weapon, _)| weapon.id == path)
         .map(|(weapon, tier)| (*weapon, catalog::TIERS[*tier]))
@@ -193,24 +180,148 @@ fn two_handed_delta(item: &str, occupied_offhand: bool) -> (f64, f64) {
             let tier = catalog::TIERS.iter().find(|tier| tier.id == material)?;
             let weapon = catalog::WEAPONS.iter().find(|weapon| weapon.id == kind)?;
             Some((*weapon, *tier))
-        });
-    let Some((weapon, tier)) = profile else {
-        return (0.0, 0.0);
-    };
-    let level = two_handed_level(weapon.id);
-    if level == 0 {
-        return (0.0, 0.0);
-    }
+        })
+}
+
+fn weapon_stats(weapon: catalog::Weapon, tier: catalog::Tier, level: u8) -> (f32, f32) {
     let damage = weapon.damage(tier);
     let speed = weapon.speed(tier);
     let level = f32::from(level);
-    let damage_delta = if level > 1.0 {
-        14.0 * damage / (3.0 * level + 12.0) - damage
+    let damage = if level > 1.0 {
+        14.0 * damage / (3.0 * level + 12.0)
     } else {
-        0.0
+        damage
     };
-    let speed_delta = 14.0 * (speed + 4.0) / (5.0 * level + 10.0) - 4.0 - speed;
-    (f64::from(damage_delta), f64::from(speed_delta))
+    let speed = if level > 0.0 {
+        14.0 * (speed + 4.0) / (5.0 * level + 10.0) - 4.0
+    } else {
+        speed
+    };
+    (damage, speed)
+}
+
+fn weapon_attributes(
+    id: &str,
+    weapon: catalog::Weapon,
+    tier: catalog::Tier,
+    level: u8,
+) -> Vec<Value> {
+    let (damage, speed) = weapon_stats(weapon, tier, level);
+    [
+        ("attack_damage", damage),
+        ("attack_speed", speed),
+        ("entity_interaction_range", weapon.reach),
+    ]
+    .into_iter()
+    .filter(|(_, amount)| *amount != 0.0)
+    .map(|(attribute, amount)| modifier(id, attribute, amount, "mainhand"))
+    .collect()
+}
+
+#[cfg(test)]
+fn two_handed_delta(item: &str, occupied_offhand: bool) -> (f64, f64) {
+    let Some((weapon, tier)) = weapon_profile(item) else {
+        return (0.0, 0.0);
+    };
+    let level = if occupied_offhand {
+        two_handed_level(weapon.id)
+    } else {
+        0
+    };
+    let (damage, speed) = weapon_stats(weapon, tier, level);
+    (
+        f64::from(damage - weapon.damage(tier)),
+        f64::from(speed - weapon.speed(tier)),
+    )
+}
+
+const PENALTY_KEY: &str = "magistuarmory:two_handed_penalty";
+
+// Mirror the release's inventoryTick transition: update the weapon stack,
+// not the owner. Only the penalty marker and attribute component are changed.
+fn penalty_stack(before: &[u8], occupied_offhand: bool) -> Option<Vec<u8>> {
+    let mut stack: HashMap<String, Value> = fastnbt::from_bytes(before).ok()?;
+    let Value::String(id) = stack.get("id")? else {
+        return None;
+    };
+    let id = id.clone();
+    let (weapon, tier) = weapon_profile(&id)?;
+    let level = if occupied_offhand {
+        two_handed_level(weapon.id)
+    } else {
+        0
+    };
+    let Value::Compound(components) = stack
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(HashMap::new()))
+    else {
+        return None;
+    };
+    let previous = match components.get("minecraft:custom_data") {
+        None => 0,
+        Some(Value::Compound(data)) => match data.get(PENALTY_KEY) {
+            None => 0,
+            Some(Value::Int(n)) if (0..=2).contains(n) => *n,
+            _ => return None,
+        },
+        _ => return None,
+    };
+    if previous == i32::from(level) {
+        return None;
+    }
+    components.remove("!minecraft:custom_data");
+    let Value::Compound(data) = components
+        .entry("minecraft:custom_data".into())
+        .or_insert_with(|| Value::Compound(HashMap::new()))
+    else {
+        return None;
+    };
+    data.insert(PENALTY_KEY.into(), Value::Int(i32::from(level)));
+    components.remove("!minecraft:attribute_modifiers");
+    components.insert(
+        "minecraft:attribute_modifiers".into(),
+        Value::List(weapon_attributes(&id, weapon, tier, level)),
+    );
+    fastnbt::to_bytes(&stack).ok()
+}
+
+fn sync_penalties(world: World<'_>, player: entities::Entity<'_>) {
+    let Some(transactions) = TRANSACTIONS.get() else {
+        return;
+    };
+    let offhand = player.player_inventory_stack(40).unwrap_or_default();
+    let occupied = !offhand.is_empty();
+    let mut changes = Vec::new();
+    for slot in 0..36 {
+        if !player
+            .player_inventory_item(slot)
+            .is_some_and(|id| weapon_profile(&id).is_some())
+        {
+            continue;
+        }
+        let Some(before) = player.player_inventory_stack(slot) else {
+            continue;
+        };
+        if let Some(after) = penalty_stack(&before, occupied) {
+            changes.push((slot, before, after));
+        }
+    }
+    let after = penalty_stack(&offhand, occupied);
+    if changes.is_empty() && after.is_none() {
+        return;
+    }
+    // The offhand snapshot is also the decision's preimage. A racing swap
+    // rejects the whole batch instead of persisting a stale penalty.
+    changes.push((40, offhand.clone(), after.unwrap_or(offhand)));
+    let edits: Vec<_> = changes
+        .iter()
+        .map(|(slot, before, after)| SlotEdit {
+            slot: *slot,
+            expected: before,
+            replacement: after,
+        })
+        .collect();
+    transactions.compare(world, player, &edits, None);
 }
 
 fn jousting_armor(slot: u32, item: &str) -> bool {
@@ -250,35 +361,7 @@ fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             let offhand = player.player_inventory_item(40);
             let heavy = main.as_deref().is_some_and(heavy_shield)
                 || offhand.as_deref().is_some_and(heavy_shield);
-            if let Some(attributes) = ATTRIBUTES.get() {
-                let (damage, speed) =
-                    two_handed_delta(main.as_deref().unwrap_or(""), offhand.is_some());
-                for (attribute, id, delta) in [
-                    (
-                        "minecraft:attack_damage",
-                        "magistuarmory:two_handed_damage",
-                        damage,
-                    ),
-                    (
-                        "minecraft:attack_speed",
-                        "magistuarmory:two_handed_speed",
-                        speed,
-                    ),
-                ] {
-                    if delta == 0.0 {
-                        attributes.remove(player, attribute, id);
-                    } else {
-                        attributes.set(
-                            player,
-                            attribute,
-                            id,
-                            delta,
-                            AttributeOperation::AddValue,
-                            false,
-                        );
-                    }
-                }
-            }
+            sync_penalties(world, player);
             let jousting = (36..=39).any(|slot| {
                 player
                     .player_inventory_item(slot)
@@ -298,7 +381,7 @@ impl Mod for EpicKnights {
         moddedmc_api::container_loot::require()?.require_tables()?;
         let _ = ITEMS.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
-        let _ = ATTRIBUTES.set(mobs::require_attribute_modifiers()?);
+        let _ = TRANSACTIONS.set(player_transactions::require()?);
         let entities = entities::require()?;
         for extension in [
             EntitiesExtension::Movement,
@@ -497,6 +580,66 @@ mod tests {
             (0.0, 0.0)
         );
         assert_eq!(two_handed_delta("other:steel_pike", true), (0.0, 0.0));
+    }
+
+    #[test]
+    fn weapon_stack_penalty_survives_save_and_restores_source_attributes() {
+        let original = fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": "magistuarmory:steel_pike",
+            "count": 1i32,
+            "components": {
+                "minecraft:damage": 13i32,
+                "minecraft:custom_data": {"other_mod": "keep me"},
+                "minecraft:custom_name": {"text": "Pike"}
+            }
+        }))
+        .unwrap();
+        assert!(penalty_stack(&original, false).is_none());
+        let penalized = penalty_stack(&original, true).unwrap();
+        assert!(penalty_stack(&penalized, true).is_none());
+        let restored = penalty_stack(&penalized, false).unwrap();
+        assert!(penalty_stack(&restored, false).is_none());
+        for (bytes, level) in [(&penalized, 2u8), (&restored, 0u8)] {
+            let fields: HashMap<String, Value> = fastnbt::from_bytes(bytes).unwrap();
+            let Value::Compound(components) = &fields["components"] else {
+                panic!("components")
+            };
+            let Value::Compound(data) = &components["minecraft:custom_data"] else {
+                panic!("data")
+            };
+            assert_eq!(data[PENALTY_KEY], Value::Int(i32::from(level)));
+            assert_eq!(data["other_mod"], text("keep me"));
+            assert_eq!(components["minecraft:damage"], Value::Int(13));
+            assert_eq!(
+                components["minecraft:custom_name"],
+                map([("text", text("Pike"))])
+            );
+            let id = "magistuarmory:steel_pike";
+            let (weapon, tier) = weapon_profile(id).unwrap();
+            assert_eq!(
+                components["minecraft:attribute_modifiers"],
+                Value::List(weapon_attributes(id, weapon, tier, level))
+            );
+        }
+    }
+
+    #[test]
+    fn penalty_stack_ignores_unrelated_items_and_malformed_markers() {
+        for id in [
+            "minecraft:iron_sword",
+            "magistuarmory:steel_stylet",
+            "magistuarmory:fake_pike",
+        ] {
+            let bytes = fastnbt::to_bytes(&fastnbt::nbt!({"id": id, "count": 1i32})).unwrap();
+            assert!(penalty_stack(&bytes, true).is_none());
+        }
+        let malformed = fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": "magistuarmory:steel_pike",
+            "count": 1i32,
+            "components": {"minecraft:custom_data": {"magistuarmory:two_handed_penalty": "broken"}}
+        }))
+        .unwrap();
+        assert!(penalty_stack(&malformed, true).is_none());
     }
 
     #[test]
