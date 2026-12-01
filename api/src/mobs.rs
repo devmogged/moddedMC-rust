@@ -170,6 +170,53 @@ impl SpawnEggs {
 #[derive(Clone, Copy)]
 pub struct MobHealth(InterfacePrefix<abi::MobHealthV1>);
 
+#[derive(Clone, Copy)]
+pub struct AttributeModifiers(&'static abi::AttributeModifiersV1);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum AttributeOperation {
+    AddValue = abi::ATTRIBUTE_ADD_VALUE,
+    AddMultipliedBase = abi::ATTRIBUTE_ADD_MULTIPLIED_BASE,
+    AddMultipliedTotal = abi::ATTRIBUTE_ADD_MULTIPLIED_TOTAL,
+}
+
+pub fn require_attribute_modifiers() -> Result<AttributeModifiers, InterfaceUnavailable> {
+    // SAFETY: this is the published table type for moddedmc:attribute_modifiers v1.
+    unsafe { crate::require_interface(abi::ATTRIBUTE_MODIFIERS, 1) }.map(AttributeModifiers)
+}
+
+impl AttributeModifiers {
+    /// Add or replace a modifier by its namespaced id without changing the base.
+    /// Permanent modifiers are saved with the entity; transient ones are not.
+    pub fn set(
+        self,
+        entity: Entity<'_>,
+        attribute: &str,
+        id: &str,
+        amount: f64,
+        operation: AttributeOperation,
+        permanent: bool,
+    ) -> bool {
+        // SAFETY: all handles and strings are borrowed for this call.
+        unsafe {
+            (self.0.set)(
+                entity.raw(),
+                s(attribute),
+                s(id),
+                amount,
+                operation as u8,
+                permanent,
+            )
+        }
+    }
+
+    pub fn remove(self, entity: Entity<'_>, attribute: &str, id: &str) -> bool {
+        // SAFETY: all handles and strings are borrowed for this call.
+        unsafe { (self.0.remove)(entity.raw(), s(attribute), s(id)) }
+    }
+}
+
 pub fn require_health() -> Result<MobHealth, InterfaceUnavailable> {
     // SAFETY: this is the published table type for moddedmc:mob_health v1.
     unsafe {

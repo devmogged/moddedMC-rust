@@ -576,6 +576,18 @@ sets the removal delay for a dying registered mob. The default is 20 ticks;
 zero and living entities are rejected. Check `MobHealth::require_death_animation()`
 before using it.
 
+## Named attributes (`moddedmc:attribute_modifiers` v1)
+
+The table begins with its byte size. `set(entity, attribute, id, amount, operation, permanent)`
+sets or replaces a named modifier on an existing native living-entity attribute, including
+players. Operations are 0 (add value), 1 (add multiplied base), 2 (add multiplied total).
+The base and other modifiers are preserved. Use a unique namespaced id, such as
+`alexsmobs:roadrunner_speed`, and a finite amount. Permanent modifiers are serialized
+by the native entity; transient modifiers are not. Repeating the same call does not resend
+attributes. `remove(entity, attribute, id)` is idempotent. Invalid ids, unknown attributes,
+and nonliving entities return false. Both calls update native client attributes on a change.
+Require this table using `mobs::require_attribute_modifiers()` during startup.
+
 ## Save-global data (`moddedmc:saved_data` v1)
 
 This table exposes a save-global NBT snapshot to drop-in mods without tying data to a

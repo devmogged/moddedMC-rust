@@ -13,6 +13,7 @@ use pumpkin_core::{
     entity::mob::spawn::EntitySpawnReason,
     entity::{
         EntityBase,
+        attributes::ModifierOperation,
         r#type::{from_type, load_entity},
     },
     world::{
@@ -678,6 +679,78 @@ pub static MOB_HEALTH: abi::MobHealthV1 = abi::MobHealthV1 {
     set_attribute_base,
     set_death_animation_ticks,
 };
+
+pub static ATTRIBUTE_MODIFIERS: abi::AttributeModifiersV1 = abi::AttributeModifiersV1 {
+    size: size_of::<abi::AttributeModifiersV1>(),
+    set: set_named_modifier,
+    remove: remove_named_modifier,
+};
+
+fn valid_modifier_id(id: &str) -> bool {
+    let Some((namespace, path)) = id.split_once(':') else {
+        return false;
+    };
+    id.len() <= 256
+        && !namespace.is_empty()
+        && !path.is_empty()
+        && namespace
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b))
+        && path
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-/".contains(&b))
+}
+
+unsafe extern "C" fn set_named_modifier(
+    raw: EntityRef,
+    attribute: Str,
+    id: Str,
+    amount: f64,
+    operation: u8,
+    permanent: bool,
+) -> bool {
+    let operation = match operation {
+        abi::ATTRIBUTE_ADD_VALUE => ModifierOperation::Add,
+        abi::ATTRIBUTE_ADD_MULTIPLIED_BASE => ModifierOperation::MultiplyBase,
+        abi::ATTRIBUTE_ADD_MULTIPLIED_TOTAL => ModifierOperation::MultiplyTotal,
+        _ => return false,
+    };
+    // SAFETY: both strings and the entity are borrowed for the call.
+    let (attribute, id, living) = unsafe {
+        (
+            attribute_from_name(attribute.str()),
+            id.str(),
+            entity(raw).and_then(EntityBase::get_living_entity),
+        )
+    };
+    if !amount.is_finite() || !valid_modifier_id(id) {
+        return false;
+    }
+    match (attribute, living) {
+        (Some(attribute), Some(living)) => {
+            living.set_named_attribute_modifier(attribute, id, amount, operation, permanent)
+        }
+        _ => false,
+    }
+}
+
+unsafe extern "C" fn remove_named_modifier(raw: EntityRef, attribute: Str, id: Str) -> bool {
+    // SAFETY: both strings and the entity are borrowed for the call.
+    let (attribute, id, living) = unsafe {
+        (
+            attribute_from_name(attribute.str()),
+            id.str(),
+            entity(raw).and_then(EntityBase::get_living_entity),
+        )
+    };
+    if !valid_modifier_id(id) {
+        return false;
+    }
+    match (attribute, living) {
+        (Some(attribute), Some(living)) => living.remove_named_attribute_modifier(attribute, id),
+        _ => false,
+    }
+}
 
 unsafe extern "C" fn set_death_animation_ticks(raw: EntityRef, ticks: u8) -> bool {
     // SAFETY: the entity is borrowed for the call.

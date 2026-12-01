@@ -2822,6 +2822,22 @@ pub struct ArrowAmmoV1 {
 
 pub const MOB_HEALTH: &str = "moddedmc:mob_health";
 
+pub const ATTRIBUTE_MODIFIERS: &str = "moddedmc:attribute_modifiers";
+
+/// Native attribute modifier operations.
+pub const ATTRIBUTE_ADD_VALUE: u8 = 0;
+pub const ATTRIBUTE_ADD_MULTIPLIED_BASE: u8 = 1;
+pub const ATTRIBUTE_ADD_MULTIPLIED_TOTAL: u8 = 2;
+
+#[repr(C)]
+pub struct AttributeModifiersV1 {
+    pub size: usize,
+    /// Add or replace a namespaced modifier on a living entity, including players.
+    pub set: unsafe extern "C" fn(EntityRef, Str, Str, f64, u8, bool) -> bool,
+    /// Remove only the named modifier. Removing an absent modifier is successful.
+    pub remove: unsafe extern "C" fn(EntityRef, Str, Str) -> bool,
+}
+
 #[repr(C)]
 pub struct MobHealthV1 {
     pub size: usize,
@@ -2854,6 +2870,13 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobHealthV1, set_attribute_base), 16);
         assert_eq!(offset_of!(MobHealthV1, set_death_animation_ticks), 24);
         assert_eq!(std::mem::size_of::<MobHealthV1>(), 32);
+    }
+
+    #[test]
+    fn attribute_modifiers_v1() {
+        assert_eq!(offset_of!(AttributeModifiersV1, set), 8);
+        assert_eq!(offset_of!(AttributeModifiersV1, remove), 16);
+        assert_eq!(size_of::<AttributeModifiersV1>(), 24);
     }
 
     #[test]
