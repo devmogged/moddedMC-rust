@@ -436,3 +436,26 @@ the vanilla chest retained its original seed and type, while an explicit
 Lootr chest stored seven diamonds before and after restart. The full root
 gate at `1c1a6283` printed `check: passed`. Log:
 `run/w9-lootr-conversion-disabled-v1/scenario.log`.
+
+### Administrative selector clear (2026-12-02)
+
+`/lootr cclear <entities>` uses the operator-protected command selector,
+ignores non-player targets and clears each selected player's private claims
+across initialized and legacy-bearing shards. Successful writes preserve
+container bindings, allocation high-water marks and other owners' claims.
+Affected live menu epochs are retired after the shard commit, allowing the
+host to return held cursor items. Each changed shard is committed separately;
+a fenced or failed shard reports partial completion rather than global success.
+Offline profile-name lookup for `/lootr clear <profile>` and upstream team
+identity resolution remain separate parity gaps.
+
+The full root gate at `e97d14c2` printed `check: passed`, including legacy
+migration and partial-commit retry unit regressions. The gated debug package
+(565980 bytes, SHA-256
+`F9F5416DEAF5C75B6319B8DA68DC91E5E96BA633969FA5FDD83442A557714F76`)
+passed `lootr-cclear` v1 on shared server `ef192e716cb1`, seed 20261126,
+port 25720. Alice's two claims were cleared, three gold ingots held on the
+cursor returned to her inventory, a repeated clear reported no inventories,
+and Bob's four emeralds remained in his own claim after restart. Both cleared
+chests reopened empty. Log: `run/w9-lootr-cclear-v1/scenario.log`.
+Graphical menu-close and cursor correction remain manual client checks.
