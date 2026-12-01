@@ -983,4 +983,27 @@ mod tests {
         });
         assert!(effects.require_custom_effects().is_err());
     }
+
+    #[test]
+    fn game_events_require_the_entire_appended_field() {
+        let offset = offset_of!(abi::EffectsV1, emit_game_event);
+        for size in offset..offset + std::mem::size_of::<usize>() {
+            let effects = Effects(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert!(
+                effects
+                    .0
+                    .upto(offset_of!(abi::EffectsV1, effect_instance))
+                    .is_some()
+            );
+            assert!(effects.require_game_events().is_err());
+        }
+        let effects = Effects(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::size_of::<abi::EffectsV1>(),
+        });
+        assert!(effects.require_game_events().is_ok());
+    }
 }
