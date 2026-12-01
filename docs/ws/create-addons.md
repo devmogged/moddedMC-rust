@@ -182,6 +182,18 @@ optional Aeronautics docking capacity is parsed but has no active integration;
 the support-check implementation uses the host's sturdy-face test, not
 the release's full center-support and neighbor-removal semantics.
 
+W1 Display Link sources: the accumulator exposes its controller's stored
+energy, total capacity, remaining energy, percentage and target-sized
+progress bar through `create:display_sources` v1, including labels and
+source-mode persistence. The released digital adapter initializes sixteen
+empty transient text lines; its Display Link source is available without
+ComputerCraft. The fresh/restart scenario `ws4-createaddition-display-sources`
+verified a non-controller member, 25/50/75% updates, 2.0/8.0/6.0 MFE,
+progress glyphs, editable labels and adapter sign clearing. 88 focused tests
+passed. No new states (364/400). External source flap layouts (#71) and
+optional ComputerCraft peripheral integration remain open, as does visual
+acceptance in the companion client.
+
 W1 Tesla discharge: full chainmail protects any living entity (#316). The
 original loud and periodic quiet zap sound packets passed the full-package
 fresh/restart scenario along with damage, energy and powered-state decay.

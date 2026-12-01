@@ -407,6 +407,20 @@ fn resolve(world: World<'_>, pos: Pos, states: &StateIds) -> Option<Group> {
     Some(group)
 }
 
+/// The released combined item handler exposes every member's physical slots.
+pub(crate) fn visible_items(world: World<'_>, pos: Pos, states: &StateIds) -> Option<Vec<Value>> {
+    let group = resolve(world, pos, states)?;
+    let mut items = Vec::new();
+    for member in group.members() {
+        let (_, tag, state) = snapshot(world, member, states)?;
+        if state.x_axis != group.x_axis || owner(&tag, member)? != group.origin {
+            return None;
+        }
+        items.extend(Inventory::load(&tag)?.slots.into_iter().flatten());
+    }
+    Some(items)
+}
+
 fn collect_component(
     world: World<'_>,
     states: &StateIds,
