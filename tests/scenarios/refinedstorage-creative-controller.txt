@@ -1,0 +1,76 @@
+# Distinct creative/ordinary energy views, creative network ownership and restart.
+mods target\mods\refinedstorage.mmc
+start
+expect registered content block refinedstorage:creative_controller
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1022 100 1022 1033 105 1034 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1022 99 1022 1033 99 1034 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+await Changed the block
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+await Changed the block
+cmd setblock 1025 100 1026 refinedstorage:wireless_transmitter[facing=north]
+await Changed the block
+cmd setblock 1026 100 1025 refinedstorage:grid[facing=north]
+await Changed the block
+cmd setblock 1028 100 1025 refinedstorage:controller
+await Changed the block
+bot hotbar 0
+bot use 1025 100 1025
+wait 0.5
+bot expect slot 22 minecraft:netherite_block 1
+bot expect slot 0 minecraft:air 0
+bot inventory-close
+bot use 1028 100 1025
+wait 0.5
+bot expect slot 22 minecraft:redstone 1
+bot inventory-close
+cmd item replace entity tester hotbar.0 with minecraft:diamond 7
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.5
+expect Stored 7 items
+cmd item replace entity tester hotbar.0 with refinedstorage:wireless_grid 1
+await Replaced a slot on tester
+bot use 1025 100 1025
+wait 0.5
+expect Wireless Grid bound to this Controller
+bot use-item main
+wait 0.5
+bot expect slot 0 minecraft:diamond 7
+bot inventory-close
+cmd setblock 1027 100 1025 refinedstorage:cable
+await Changed the block
+bot use-item main
+wait 0.5
+expect controller unavailable or outside powered transmitter range
+cmd setblock 1027 100 1025 minecraft:air
+await Changed the block
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+bot hotbar 0
+bot use-item main
+wait 0.5
+bot expect slot 0 minecraft:diamond 7
+bot inventory-close
+bot hotbar 8
+bot use 1025 100 1025
+wait 0.5
+bot expect slot 22 minecraft:netherite_block 1
+bot inventory-close
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

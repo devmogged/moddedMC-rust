@@ -304,9 +304,13 @@ capability when the Create stationary-energy service is already registered.
 Its saved `stored` and `capacity` long fields are guarded by an exact entity
 comparison, simulation never mutates them, and `[controller].energyCapacity`
 in the same TOML file defaults to 1000. Standalone loading does not require
-Create. Network consumption, controller item energy on mining/placement,
-creative Controller, and energy-aware controller rendering are separate
-unimplemented slices; this capability alone does not disable unpowered Grids.
+Create. The uncoloured Creative Controller is a distinct controller block,
+with infinite internal energy and no public FE capability. Both Controller
+types have a read-only energy display instead of exposing a wired Grid;
+wireless Grid binding still works through either type. The display is a stock
+menu snapshot, not the source's live graphical energy bar. Network consumption,
+controller item energy on mining/placement and energy-aware block rendering
+remain unimplemented; the FE capability alone does not disable unpowered Grids.
 
 Also, **atomic live transfers are not crash durability**. The host's new
 transfer operation protects physical slot moves during a running session.

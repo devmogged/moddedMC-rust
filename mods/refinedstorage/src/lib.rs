@@ -1373,6 +1373,18 @@ fn show_view(
                 }
             )
         }
+        Role::Controller if !opened.wireless() => {
+            let Some((stored, capacity)) = energy::status(api, world, site) else {
+                return false;
+            };
+            let (icon, label) = if definition.id == "refinedstorage:creative_controller" {
+                ("minecraft:netherite_block", "Unlimited FE".to_owned())
+            } else {
+                ("minecraft:redstone", format!("{stored} / {capacity} FE"))
+            };
+            slots[22] = Stack::of(icon).and_then(|item| decorated(&item, Some(&label), &[], false));
+            format!("{} - {label}", definition.label)
+        }
         Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Controller => {
             let Ok(net) = graph(api, world, site) else {
                 return false;
@@ -2265,7 +2277,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                 }
                 return BlockUseResult::Success;
             }
-            if !ctx.with_item {
+            if !ctx.with_item || ctx.stack.count() == 0 {
                 if !show(&player, ctx.world, ctx.position, 0, Opened::AtBlock) {
                     ctx.action_bar("Controller network incomplete or conflicting");
                 }

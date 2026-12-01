@@ -23,6 +23,12 @@ pub const BLOCKS: &[Definition] = &[
         model: "minecraft:block/diamond_block",
     },
     Definition {
+        id: "refinedstorage:creative_controller",
+        label: "Creative Controller",
+        role: Role::Controller,
+        model: "minecraft:block/netherite_block",
+    },
+    Definition {
         id: "refinedstorage:cable",
         label: "Cable",
         role: Role::Cable,
@@ -282,6 +288,7 @@ mod tests {
         assert_eq!(names.len(), BLOCKS.len());
         for id in [
             "refinedstorage:controller",
+            "refinedstorage:creative_controller",
             "refinedstorage:disk_drive",
             "refinedstorage:crafting_grid",
             "refinedstorage:importer",
