@@ -123,6 +123,9 @@ struct Session {
     rider: i32,
     tick: u64,
     throttle: Throttle,
+    airborne: bool,
+    takeoff_until: u64,
+    last_landing: Option<u64>,
 }
 
 static SESSIONS: Mutex<Option<HashMap<i32, Session>>> = Mutex::new(None);
@@ -187,6 +190,8 @@ pub(crate) struct Input {
     pub sprint: bool,
     pub up: bool,
     pub down: bool,
+    pub grounded: bool,
+    pub launch_clear: bool,
 }
 
 pub(crate) fn motion(
@@ -213,10 +218,45 @@ pub(crate) fn motion(
         };
     }
     session.tick = now;
-    Some(velocity(p, &mut session.throttle, current, input))
+    let (duration, cooldown, initial, boost, minimum, requires_up) = match kind {
+        "saintsdragons:raevyx" => (29, 5, 0.55, p.ascend, f64::NEG_INFINITY, false),
+        "saintsdragons:ignivorus" => (27, 0, 0.25, p.ascend * 0.65, 0.20, true),
+        _ => (23, 0, 0.55, p.ascend * 0.85, 0.45, false),
+    };
+    let mut current = current;
+    if input.grounded && session.airborne && now >= session.takeoff_until {
+        session.airborne = false;
+        session.last_landing = Some(now);
+        session.throttle = Throttle::default();
+    }
+    if !session.airborne {
+        if input.up
+            && input.launch_clear
+            && session
+                .last_landing
+                .is_none_or(|last| now.saturating_sub(last) >= cooldown)
+        {
+            session.airborne = true;
+            session.takeoff_until = now + duration;
+            current[1] = current[1].max(initial);
+        } else if !input.grounded {
+            session.airborne = true;
+        } else {
+            return None;
+        }
+    }
+    let takeoff =
+        (now < session.takeoff_until && (!requires_up || input.up)).then_some((boost, minimum));
+    Some(velocity(p, &mut session.throttle, current, input, takeoff))
 }
 
-fn velocity(p: Settings, throttle: &mut Throttle, current: [f64; 3], i: Input) -> [f64; 3] {
+fn velocity(
+    p: Settings,
+    throttle: &mut Throttle,
+    current: [f64; 3],
+    i: Input,
+    takeoff: Option<(f64, f64)>,
+) -> [f64; 3] {
     let pitch_degrees = biased_pitch(i.pitch, i.forward, i.up, i.down);
     let pitch = pitch_degrees.to_radians();
     let yaw = i.yaw.to_radians();
@@ -251,7 +291,9 @@ fn velocity(p: Settings, throttle: &mut Throttle, current: [f64; 3], i: Input) -
         let v = current.map(|x| x * (1.0 - p.drag));
         if dot(v, v) < 0.0001 { [0.0; 3] } else { v }
     };
-    if !diving && !(i.forward > 0.01 && i.up != i.down) {
+    if !diving && let Some((boost, minimum)) = takeoff {
+        v[1] = (v[1] + boost).max(minimum);
+    } else if !diving && !(i.forward > 0.01 && i.up != i.down) {
         if i.up {
             v[1] += p.ascend;
         } else if i.down {
@@ -284,6 +326,41 @@ fn biased_pitch(mouse: f64, forward: f64, up: bool, down: bool) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn takeoff_boost_survives_release_and_landing_blocks_raevyx_for_five_ticks() {
+        let kind = "saintsdragons:raevyx";
+        let tick = |now, grounded, up, clear| {
+            motion(
+                kind,
+                -101,
+                -102,
+                now,
+                [0.0; 3],
+                Input {
+                    strafe: 0.0,
+                    forward: 0.0,
+                    yaw: 0.0,
+                    pitch: 0.0,
+                    sprint: false,
+                    up,
+                    down: false,
+                    grounded,
+                    launch_clear: clear,
+                },
+            )
+        };
+        assert!(tick(1, true, true, false).is_none());
+        assert!((tick(2, true, true, true).unwrap()[1] - 1.475).abs() < 1e-9);
+        for now in 3..31 {
+            assert_eq!(tick(now, false, false, false).unwrap()[1], 1.2);
+        }
+        assert_eq!(tick(31, false, false, false).unwrap()[1], 0.0);
+        for now in 32..37 {
+            assert!(tick(now, true, true, true).is_none());
+        }
+        assert!(tick(37, true, true, true).is_some());
+        forget(-101);
+    }
     #[test]
     fn vertical_keys_bias_mouse_pitch() {
         assert_eq!(biased_pitch(0.0, 1.0, true, false), -45.0);

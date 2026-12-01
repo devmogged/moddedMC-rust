@@ -1271,15 +1271,18 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         descend = down;
         ground_speed = Some(speed);
     }
-    // shortcut: explicit takeoff/landing state is not yet available here.
     let flying = mobs
         .kind(mob)
         .and_then(mount_profile)
         .is_some_and(|profile| profile.flying);
     let air = flying && (jump || !view.on_ground);
     let kind = mobs.kind(mob).unwrap_or_default();
-    let (strafe, forward, yaw) = mounted_input(kind, air, body.input, view.yaw, look.yaw);
-    if air {
+    let controlled_flight = matches!(
+        kind,
+        crate::CINDERVANE | "saintsdragons:raevyx" | "saintsdragons:ignivorus"
+    );
+    if controlled_flight {
+        let (strafe, forward, yaw) = mounted_input(kind, true, body.input, view.yaw, look.yaw);
         if let Some(motion) = crate::rider_flight::motion(
             kind,
             mob.id(),
@@ -1294,6 +1297,17 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
                 sprint,
                 up: jump,
                 down: descend,
+                grounded: view.on_ground,
+                launch_clear: jump
+                    && mob.body().is_some_and(|body| {
+                        crate::flight_route::motion_clear(
+                            world,
+                            mob,
+                            body,
+                            view.position,
+                            [0.0, 3.0, 0.0],
+                        )
+                    }),
             },
         ) {
             mob.change(&EntityChange {
@@ -1308,9 +1322,9 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
             rider.reset_fall_distance();
             return;
         }
-    } else {
-        crate::rider_flight::forget(mob.id());
     }
+    let air = air && !controlled_flight;
+    let (strafe, forward, yaw) = mounted_input(kind, air, body.input, view.yaw, look.yaw);
     let yaw_rad = f64::from(yaw).to_radians();
     let speed = match (air, sprint) {
         (true, true) if kind == "saintsdragons:raevyx" => 0.5 * 6.0,
@@ -1332,7 +1346,7 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         } else {
             -0.85
         }
-    } else if flying && jump {
+    } else if air && jump {
         0.45
     } else if air {
         let pitch = f64::from(look.pitch).to_radians();
