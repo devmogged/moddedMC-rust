@@ -97,7 +97,35 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     is_breeding_food,
     add_breeding_goal: crate::mob_ai::add_breeding_goal,
     feed_breeding,
+    set_egg_lay_table,
 };
+
+unsafe extern "C" fn set_egg_lay_table(reg: Reg, kind: Str, table: Str) -> i32 {
+    // SAFETY: registration and identifiers are borrowed for the call.
+    let (staging, kind, table) = unsafe { (native::staging(reg), kind.str(), table.str()) };
+    let Some(mob) = staging
+        .mobs
+        .iter_mut()
+        .find(|mob| mob.id == kind && mob.carrier == &EntityType::CHICKEN)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if !crate::valid_id(table) {
+        return code::INVALID_DEFINITION;
+    }
+    if mob.egg_lay_table.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    mob.egg_lay_table = Some(table.to_owned());
+    code::OK
+}
+
+pub fn install_egg_laying() -> bool {
+    pumpkin_core::entity::passive::chicken::install_embedder_egg_lay_table(|entity| {
+        let kind = registered_kind(entity)?;
+        types().get(kind)?.egg_lay_table.clone()
+    })
+}
 
 unsafe extern "C" fn feed_breeding(
     raw: EntityRef,
@@ -796,6 +824,7 @@ pub struct Registration {
     spawns: Vec<NaturalSpawn>,
     spawned: Option<abi::MobSpawnedFn>,
     geometry: Option<Geometry>,
+    egg_lay_table: Option<String>,
 }
 
 struct Geometry {
@@ -983,6 +1012,7 @@ unsafe extern "C" fn add_mob(reg: Reg, def: *const abi::MobDefinition) -> i32 {
         spawns: Vec::new(),
         spawned: None,
         geometry: None,
+        egg_lay_table: None,
     });
     code::OK
 }

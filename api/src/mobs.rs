@@ -258,6 +258,7 @@ pub enum MobsExtension {
     ControlledProjectileHit,
     AgeAndBreeding,
     LogicalBreeding,
+    EggLaying,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -383,6 +384,20 @@ mod combat_history_tests {
                 mobs.require_extension(MobsExtension::LogicalBreeding)
                     .is_ok(),
                 size == 456
+            );
+        }
+    }
+
+    #[test]
+    fn egg_laying_requires_appended_field() {
+        for size in [456, 464] {
+            let mobs = Mobs(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert_eq!(
+                mobs.require_extension(MobsExtension::EggLaying).is_ok(),
+                size == 464
             );
         }
     }
@@ -688,6 +703,10 @@ impl Mobs {
             MobsExtension::LogicalBreeding => (
                 std::mem::offset_of!(abi::MobsV1, feed_breeding),
                 "moddedmc:mobs.logical_breeding",
+            ),
+            MobsExtension::EggLaying => (
+                std::mem::offset_of!(abi::MobsV1, set_egg_lay_table),
+                "moddedmc:mobs.egg_laying",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1427,6 +1446,23 @@ impl Mobs {
         };
         // SAFETY: the entities and mutable callback stack are live for the call.
         unsafe { ((&raw const (*api).feed_breeding).read())(mob.raw(), player.raw(), stack.raw()) }
+    }
+
+    /// Register a replacement loot table for a chicken carrier's egg laying.
+    pub fn set_egg_lay_table(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        table: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, set_egg_lay_table))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the registration and strings are live through the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_egg_lay_table).read())(reg.reg, s(kind), s(table))
+        })
     }
 
     /// Health and max health of a living entity.

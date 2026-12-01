@@ -2665,6 +2665,8 @@ pub struct MobsV1 {
     pub add_breeding_goal: unsafe extern "C" fn(Reg, Str, u8, f64) -> i32,
     /// Feed a caller-validated breeding food using native animal interaction.
     pub feed_breeding: unsafe extern "C" fn(EntityRef, EntityRef, StackRef) -> bool,
+    /// Override the native chicken carrier's egg laying loot table.
+    pub set_egg_lay_table: unsafe extern "C" fn(Reg, Str, Str) -> i32,
 }
 
 #[repr(C)]
@@ -2890,7 +2892,8 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobsV1, is_breeding_food), 432);
         assert_eq!(offset_of!(MobsV1, add_breeding_goal), 440);
         assert_eq!(offset_of!(MobsV1, feed_breeding), 448);
-        assert_eq!(size_of::<MobsV1>(), 456);
+        assert_eq!(offset_of!(MobsV1, set_egg_lay_table), 456);
+        assert_eq!(size_of::<MobsV1>(), 464);
         assert_eq!(offset_of!(SpawnDefinition, weight), 48);
         assert_eq!(size_of::<SpawnDefinition>(), 64);
         assert_eq!(offset_of!(SpawnCheck, biome), 32);

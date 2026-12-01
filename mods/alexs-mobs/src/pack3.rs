@@ -66,6 +66,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::Data)?;
     mobs::require()?.require_extension(mobs::MobsExtension::AgeAndBreeding)?;
     mobs::require()?.require_extension(mobs::MobsExtension::LogicalBreeding)?;
+    mobs::require()?.require_extension(mobs::MobsExtension::EggLaying)?;
     Ok(())
 }
 
@@ -307,6 +308,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         interaction.on_use_mob(reg, kind, use_mob)?;
         mobs.add_breeding_goal(reg, kind, priority, 1.0)?;
     }
+    mobs.set_egg_lay_table(reg, "alexsmobs:emu", "alexsmobs:gameplay/emu_lay")?;
     for (kind, weight, min_count, max_count, base, extra, carrier_rules) in [
         (
             "alexsmobs:elephant",

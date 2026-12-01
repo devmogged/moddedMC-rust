@@ -2200,6 +2200,7 @@ fn install_runtime(runtime: Runtime) -> io::Result<()> {
         || !crate::mobs::install_structure_mobs()
         || !crate::mobs::install_natural_spawns()
         || !crate::mobs::install_breeding()
+        || !crate::mobs::install_egg_laying()
         || (has_conversion && !container_conversion::install(propose_container_conversion))
         || !engine::observe(observe)
     {
