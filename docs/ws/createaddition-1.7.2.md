@@ -293,3 +293,20 @@ Create SHA-256 `4c08fdff9e447da27540e5617e306e6402b80e207c3458d767aeaf380d31ff6d
 The fixture used the previous Create package, not the newer display-only
 changes. Exact wrench audio, wet pump reversal and live reverse flow remain
 to verify, as do player-facing RPM controls.
+
+Item FE service checkpoint: the additive `item_energy` v1 SDK supports
+owner-scoped pure inspect and simulation/replacement proposals. Additions
+publishes `createaddition:item_energy` for the released capacitor only,
+preserving count and unrelated components, with 500 FE per call and 5000 FE
+capacity. SDK tests cover rejection of inconsistent proposals; provider tests
+cover simulation and original NBT preservation. Focused API (58 tests) and
+Additions (61 tests) checks passed, and the existing Tesla capacitor
+fresh/restart/belt scenario passed on the provider build. Log
+`run/additions-capacitor-service-v1/scenario.log`, engine ef6410af9d14,
+port 25610, seed 20261126. Additions SHA-256
+`781c7ee363c1ecbadb732a1fef892a7535c966fa470fcb467023889821e6f319`,
+Create SHA-256 `0c1cd341df66fc33a56f9de0ba97dfcf08ab5eea6a071f57022e843d67aa281a`.
+Cross-DLL New Age consumer acceptance is pending; no new states or host ABI
+fields. Consumers must validate stack identity/count and guard the preimage
+before committing and debiting the source. This is not arbitrary Forge FE
+capability discovery.

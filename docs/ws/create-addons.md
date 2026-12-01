@@ -177,6 +177,12 @@ pump facing reversal, with shared survival pickup. Full-package bot scenario
 verified actual signed motor speed, retained pump RPM, restart and one-item
 pickup of each machine. No new states; exact audio and visual checks pending.
 
+W1 shared item FE capability: owner-scoped v1 service exposes pure inspection,
+simulation and proposed replacement stacks; Additions implements the 5000 FE
+capacitor with 500 FE/call. SDK and provider tests, plus the existing
+fresh/restart Tesla capacitor scenario, passed. New Age cross-DLL use remains
+to validate. No new states or host ABI fields.
+
 ### M2 preparation: New Age generator coil (logic only)
 
 - Source: New Age `1.2.0+mc1.21.1` NeoForge release, public 1.21.1 source `GeneratorCoilBlockEntity`, `RelativeBlockPos` and `ServerConfig` at `57f66eb`. The generator `tick()` bytecode was cross-checked using `javap -c -p` directly on the released jar, including the float multiplication before applying the double `suToEnergy` conversion.
