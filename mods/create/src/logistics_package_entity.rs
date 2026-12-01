@@ -7,7 +7,7 @@ use moddedmc_api::{
     abi::{EntityChange, SET_MOTION},
     content::World,
     entities::{self, EntitiesExtension},
-    interaction::{UseOnBlock, UseResult},
+    interaction::{ItemUse, ItemUsePhase, ItemUseResult, UseOnBlock, UseResult},
     native_entity::{self, ActorKind, Actors, Event, Phase, Spawn},
     player_transactions::{self, SlotEdit, Transactions},
 };
@@ -22,11 +22,22 @@ static KIND: OnceLock<ActorKind> = OnceLock::new();
 static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
 type Visuals = HashMap<(usize, i32), Option<i32>>;
 static VISUALS: Mutex<Option<Visuals>> = Mutex::new(None);
+pub(super) const CHARGE_TICKS: u16 = u16::MAX;
+struct Charge {
+    start: u64,
+    main_hand: bool,
+    item: Value,
+    player: String,
+}
+type Charges = HashMap<(usize, i32), Charge>;
+static CHARGES: Mutex<Option<Charges>> = Mutex::new(None);
 
 #[derive(Serialize, Deserialize)]
 struct Data {
     #[serde(rename = "Box", skip_serializing_if = "Option::is_none")]
     box_item: Option<Value>,
+    #[serde(rename = "Launch", default, skip_serializing_if = "Option::is_none")]
+    launch: Option<[f64; 3]>,
 }
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
@@ -116,19 +127,32 @@ pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
     if occupied(context.world, point, width, height) {
         return UseResult::Fail;
     }
+    if !spawn(context.world, item, point, None) {
+        return UseResult::Fail;
+    }
+    context.stack.shrink(1);
+    UseResult::Success
+}
+
+fn spawn(world: World<'_>, item: Value, point: [f64; 3], launch: Option<[f64; 3]>) -> bool {
+    let Some((width, height)) = crate::processing_recipes::item_id(&item).and_then(dimensions)
+    else {
+        return false;
+    };
     let (Some(actors), Some(kind), Ok(data)) = (
         ACTORS.get(),
         KIND.get(),
         fastnbt::to_bytes(&Data {
             box_item: Some(item),
+            launch,
         }),
     ) else {
-        return UseResult::Fail;
+        return false;
     };
     let words = logistics_stock::uuid();
     let uuid = std::array::from_fn(|i| words[i / 4].to_be_bytes()[i % 4]);
-    if !actors.spawn(
-        &context.world,
+    actors.spawn(
+        &world,
         *kind,
         &Spawn {
             uuid,
@@ -138,11 +162,77 @@ pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
             physics: true,
             data: &data,
         },
-    ) {
-        return UseResult::Fail;
+    )
+}
+
+fn velocity(ticks: u64) -> f64 {
+    let charge = ticks.min(20) as f64 / 20.;
+    ((charge * charge + charge * 2.) / 3.).min(1.)
+}
+
+pub(super) fn charge_use(context: &mut ItemUse<'_>) -> ItemUseResult {
+    let Some(player) = context.player else {
+        return ItemUseResult::Pass;
+    };
+    let Some(name) = player.as_player().map(|p| p.name().to_owned()) else {
+        return ItemUseResult::Pass;
+    };
+    let Some(item) = context
+        .stack
+        .read()
+        .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok())
+    else {
+        return ItemUseResult::Pass;
+    };
+    if crate::belt_inventory::count(&item) != 1 || package::contents(&item).is_none() {
+        return ItemUseResult::Pass;
     }
-    context.stack.shrink(1);
-    UseResult::Success
+    let key = (context.world.id(), player.id());
+    let now = moddedmc_api::tick_count();
+    let mut charges = CHARGES.lock().unwrap_or_else(PoisonError::into_inner);
+    let charges = charges.get_or_insert_with(HashMap::new);
+    charges.retain(|_, value| now.saturating_sub(value.start) <= u64::from(CHARGE_TICKS) + 1);
+    if context.phase == ItemUsePhase::Start {
+        charges.insert(
+            key,
+            Charge {
+                start: now,
+                main_hand: context.main_hand,
+                item,
+                player: name,
+            },
+        );
+        return ItemUseResult::Start(CHARGE_TICKS);
+    }
+    let Some(charge) = charges.remove(&key) else {
+        return ItemUseResult::Handled;
+    };
+    if charge.item != item || charge.main_hand != context.main_hand || charge.player != name {
+        return ItemUseResult::Handled;
+    }
+    let speed = velocity(now.saturating_sub(charge.start));
+    if speed < 0.1 {
+        return ItemUseResult::Handled;
+    }
+    let (Some(view), Some(body)) = (player.view(), player.body()) else {
+        return ItemUseResult::Handled;
+    };
+    let (sin_yaw, cos_yaw) = f64::from(view.yaw).to_radians().sin_cos();
+    let (sin_pitch, cos_pitch) = f64::from(view.pitch).to_radians().sin_cos();
+    let motion = [
+        -sin_yaw * cos_pitch * speed * 2.,
+        -sin_pitch * speed * 2.,
+        cos_yaw * cos_pitch * speed * 2.,
+    ];
+    let mut point = view.position;
+    point[1] += (body.max[1] - body.min[1]) * 0.5;
+    for i in 0..3 {
+        point[i] += motion[i];
+    }
+    if spawn(context.world, item, point, Some(motion)) && !context.creative {
+        context.stack.shrink(1);
+    }
+    ItemUseResult::Handled
 }
 
 fn remove_visual(event: &Event<'_>) {
@@ -187,7 +277,10 @@ fn pickup(event: &Event<'_>, old: &[u8], item: &Value) -> bool {
         ENTITIES.get(),
         TRANSACTIONS.get(),
         fastnbt::to_bytes(item),
-        fastnbt::to_bytes(&Data { box_item: None }),
+        fastnbt::to_bytes(&Data {
+            box_item: None,
+            launch: None,
+        }),
     ) else {
         return false;
     };
@@ -238,10 +331,10 @@ fn event(event: Event<'_>) -> bool {
     let Some(bytes) = event.actor.data() else {
         return false;
     };
-    let Ok(data) = fastnbt::from_bytes::<Data>(&bytes) else {
+    let Ok(mut data) = fastnbt::from_bytes::<Data>(&bytes) else {
         return false;
     };
-    let Some(item) = data.box_item else {
+    let Some(item) = data.box_item.as_ref() else {
         event.actor.entity.discard();
         return true;
     };
@@ -249,12 +342,19 @@ fn event(event: Event<'_>) -> bool {
         return false;
     };
     match event.phase {
-        Phase::Used => return pickup(&event, &bytes, &item),
+        Phase::Used => return pickup(&event, &bytes, item),
         Phase::Tick => {
+            let initial = data.launch.take();
+            if initial.is_some()
+                && !fastnbt::to_bytes(&data).is_ok_and(|bytes| event.actor.set_data(&bytes))
+            {
+                return false;
+            }
+            let velocity = initial.unwrap_or(view.motion);
             let motion = [
-                view.motion[0] * 0.91,
-                (view.motion[1] - 0.08).max(-3.92),
-                view.motion[2] * 0.91,
+                velocity[0] * 0.91,
+                (velocity[1] - 0.08).max(-3.92),
+                velocity[2] * 0.91,
             ];
             event.actor.entity.change(&EntityChange {
                 mask: SET_MOTION,
@@ -266,7 +366,7 @@ fn event(event: Event<'_>) -> bool {
         _ => {}
     }
     if let Some(view) = event.actor.entity.view() {
-        render(&event, &item, view.position);
+        render(&event, item, view.position);
     }
     true
 }
@@ -290,5 +390,14 @@ mod tests {
             placement_point([1.; 3], 5, 0.75, 0.75),
             Some([1.375, 1., 1.])
         );
+    }
+
+    #[test]
+    fn release_charge_curve_and_threshold() {
+        assert_eq!(velocity(0), 0.);
+        assert!(velocity(2) < 0.1);
+        assert!(velocity(3) >= 0.1);
+        assert_eq!(velocity(20), 1.);
+        assert_eq!(velocity(100), 1.);
     }
 }
