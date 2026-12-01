@@ -1013,9 +1013,20 @@ already on the active route (including through a different face), or exceed
 32 active endpoints. Access callbacks must remain leaf queries. A simulated
 transfer cannot initiate a committing nested transfer. The dispatcher does
 not hold the endpoint registry lock across provider callbacks. The composite
-provider is responsible for releasing its owner locks and accounting for
-shared leaf capacities and edge budgets. This does not provide cross-owner
-crash atomicity.
+provider is responsible for releasing its owner locks before invoking another
+endpoint. The additive `IdentifiedTable` suffix provides `declare_identified`,
+`reserve_simulated`, and `refund_simulated`. Composite consumers require this
+suffix with `require_accounting`. A leaf quote supplies the canonical physical
+store position and slot and its total available FE in the requested direction;
+the normal transfer callback still enforces the per-call limit. Aliased faces
+and multiblock members must quote the same identity. The dispatcher scopes a
+shared capacity ledger to the outermost simulated route, keyed by provider,
+physical identity and direction. Nested calls to unidentified legacy leaves
+fail closed; direct leaf dispatch remains compatible. Composite callbacks may
+reserve a nonempty path of distinct, provider-local edge IDs and available FE
+in the simulation overlay, then refund only the unaccepted part. Real routes
+must reserve and settle their own live edge budgets. Quotes and simulation
+must not modify any live state. This does not provide cross-owner crash atomicity.
 
 ### Create heat v1
 

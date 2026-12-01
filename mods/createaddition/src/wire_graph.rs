@@ -758,6 +758,16 @@ impl WireGraph {
         self.networks.get_mut(&key)
     }
 
+    /// A read-only capability quote cannot rebuild or redistribute buffers.
+    /// If topology is dirty, wait for the authoritative graph tick.
+    pub(crate) fn inspect_network(&self, port: Port) -> Option<(Port, &EnergyNetwork)> {
+        if !self.dirty.is_empty() {
+            return None;
+        }
+        let key = *self.by_port.get(&port)?;
+        Some((key, self.networks.get(&key)?))
+    }
+
     // Both endpoints belong to this graph. Resolve them here rather than
     // recursively entering the stationary-energy provider under its lock.
     pub fn transfer_between(

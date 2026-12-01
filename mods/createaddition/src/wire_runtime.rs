@@ -618,6 +618,39 @@ fn passive_flags(spec: Spec, face: u8) -> u8 {
         }
     }
 }
+pub(crate) fn passive_quote(
+    world: World<'_>,
+    p: Pos,
+    face: u8,
+    receive: bool,
+) -> Option<(Pos, u32, i64)> {
+    use moddedmc_api::services::stationary_energy::{EXTRACT, RECEIVE};
+    if passive_access(world, p, face)? != if receive { RECEIVE } else { EXTRACT } {
+        return None;
+    }
+    let ep = endpoint(world, bp(p))?;
+    let worlds = WORLDS.try_lock().ok()?;
+    let r = worlds.as_ref()?.get(&world.id())?;
+    if !r.healthy || r.loaded.get(&bp(p)) != Some(&ep.spec) {
+        return None;
+    }
+    let cached = r.graph.vertex(bp(p))?;
+    if cached.kind != ep.vertex.kind || cached.slots != ep.vertex.slots {
+        return None;
+    }
+    let (key, net) = r.graph.inspect_network(Port(bp(p), 0))?;
+    let (input, output) = net.stored();
+    let available = if receive {
+        net.max_buffer().wrapping_sub(input)
+    } else {
+        output
+    };
+    Some((
+        pos(key.0),
+        u32::from(key.1) + 1,
+        i64::from(available.max(0)),
+    ))
+}
 pub(crate) fn passive_transfer(
     world: World<'_>,
     p: Pos,
@@ -630,6 +663,17 @@ pub(crate) fn passive_transfer(
     let required = if receive { RECEIVE } else { EXTRACT };
     if amount <= 0 || passive_access(world, p, face) != Some(required) {
         return 0;
+    }
+    if simulate {
+        let Some((_, _, available)) = passive_quote(world, p, face, receive) else {
+            return 0;
+        };
+        let Some(ep) = endpoint(world, bp(p)) else {
+            return 0;
+        };
+        return amount
+            .min(ep.spec.limit())
+            .min(available.min(i64::from(i32::MAX)) as i32);
     }
     let Some(ep) = endpoint(world, bp(p)) else {
         return 0;

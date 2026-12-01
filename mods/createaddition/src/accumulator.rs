@@ -893,6 +893,19 @@ pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         }
     }
 }
+pub(crate) fn energy_quote(world: World<'_>, p: Pos, receive: bool) -> Option<(Pos, i64)> {
+    let (owner, _, _, a) = canonical(world, p)?;
+    if blocked(world, owner) {
+        return None;
+    }
+    let available = if receive {
+        a.capacity().saturating_sub(a.energy)
+    } else {
+        a.energy
+    };
+    Some((owner, i64::from(available.max(0))))
+}
+
 pub(crate) fn transfer(
     world: World<'_>,
     p: Pos,
