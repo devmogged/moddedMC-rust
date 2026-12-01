@@ -153,6 +153,133 @@ fn register_slabs(
     Ok(())
 }
 
+// The pinned release uses ordinary StairBlock and WallBlock constructors.
+// Ancient dripstone stairs copy the original dripstone material without a
+// strength override; the other stair and wall strengths are explicit.
+fn stair_variants(base: &str) -> Vec<(String, String, String, i16, i16)> {
+    let mut variants = Vec::with_capacity(80);
+    for (facing, y) in [("north", 270i16), ("east", 0), ("south", 90), ("west", 180)] {
+        for (half, x) in [("bottom", 0), ("top", 180)] {
+            for (shape, suffix, left) in [
+                ("straight", "", false),
+                ("inner_left", "_inner", true),
+                ("inner_right", "_inner", false),
+                ("outer_left", "_outer", true),
+                ("outer_right", "_outer", false),
+            ] {
+                let y = (y - if left { 90 } else { 0 }
+                    + if x == 180 && !suffix.is_empty() {
+                        90
+                    } else {
+                        0
+                    })
+                .rem_euclid(360);
+                for wet in [false, true] {
+                    let props =
+                        format!("facing={facing},half={half},shape={shape},waterlogged={wet}");
+                    let physical = format!("minecraft:stone_stairs[{props}]");
+                    let model = format!("legendary_monsters:block/{base}_stairs{suffix}");
+                    variants.push((props, physical, model, x, y));
+                }
+            }
+        }
+    }
+    variants
+}
+
+fn wall_variants() -> Vec<(String, String)> {
+    const SIDES: [&str; 3] = ["none", "low", "tall"];
+    let mut variants = Vec::with_capacity(324);
+    for up in [true, false] {
+        for wet in [false, true] {
+            for north in SIDES {
+                for east in SIDES {
+                    for south in SIDES {
+                        for west in SIDES {
+                            let props = format!(
+                                "east={east},north={north},south={south},up={up},waterlogged={wet},west={west}"
+                            );
+                            let physical = format!("minecraft:cobblestone_wall[{props}]");
+                            variants.push((props, physical));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    variants
+}
+
+fn register_stairs_and_walls(
+    content: Content,
+    physics: BlockPhysics,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    let walls = wall_variants();
+    for &(base, name, _, strength, sound) in SLABS {
+        let id = format!("legendary_monsters:{base}_stairs");
+        let variants = stair_variants(base);
+        let states: Vec<_> = variants
+            .iter()
+            .map(|(props, physical, model, x, y)| State {
+                properties: props,
+                physical,
+                model,
+                rotating_model: "",
+                x: *x,
+                y: *y,
+                orientation: [0., 0., 0., 1.],
+                shape: &[],
+            })
+            .collect();
+        content.add_block(
+            registry,
+            &Block {
+                id: &id,
+                display_name: &format!("{name} Stairs"),
+                entity: "",
+                item_model: &format!("legendary_monsters:item/{base}_stairs"),
+                states: &states,
+            },
+            None,
+        )?;
+        let (hardness, blast) = if base.starts_with("ancient_dripstone") {
+            (1.5, 1.0)
+        } else {
+            (strength, strength)
+        };
+        physics.set(registry, &id, hardness, blast, true, sound)?;
+        let id = format!("legendary_monsters:{base}_wall");
+        let model = format!("legendary_monsters:block/{base}_wall_post");
+        let states: Vec<_> = walls
+            .iter()
+            .map(|(props, physical)| State {
+                properties: props,
+                physical,
+                model: &model,
+                rotating_model: "",
+                x: 0,
+                y: 0,
+                orientation: [0., 0., 0., 1.],
+                shape: &[],
+            })
+            .collect();
+        content.add_block(
+            registry,
+            &Block {
+                id: &id,
+                display_name: &format!("{name} Wall"),
+                entity: "",
+                item_model: &format!("legendary_monsters:item/{base}_wall"),
+                states: &states,
+            },
+            None,
+        )?;
+        physics.set(registry, &id, strength, strength, true, sound)?;
+    }
+    Ok(())
+}
+
 pub fn register(
     content: Content,
     physics: BlockPhysics,
@@ -351,5 +478,39 @@ pub fn register(
             "minecraft:stone",
         )?;
     }
-    register_slabs(content, physics, registry)
+    register_slabs(content, physics, registry)?;
+    register_stairs_and_walls(content, physics, registry)
+}
+
+#[cfg(test)]
+mod shape_tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn released_shape_families_have_complete_unique_states() {
+        let walls = wall_variants();
+        assert_eq!(walls.len(), 324);
+        assert_eq!(
+            walls.iter().map(|s| &s.0).collect::<HashSet<_>>().len(),
+            324
+        );
+        for &(base, ..) in SLABS {
+            let stairs = stair_variants(base);
+            assert_eq!(stairs.len(), 80);
+            assert_eq!(
+                stairs.iter().map(|s| &s.0).collect::<HashSet<_>>().len(),
+                80
+            );
+            let outer = stairs
+                .iter()
+                .find(|s| s.0 == "facing=north,half=top,shape=outer_right,waterlogged=true")
+                .unwrap();
+            assert_eq!((outer.3, outer.4), (180, 0));
+            assert_eq!(
+                outer.2,
+                format!("legendary_monsters:block/{base}_stairs_outer")
+            );
+        }
+    }
 }
