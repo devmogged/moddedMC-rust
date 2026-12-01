@@ -436,6 +436,43 @@ struct DiveCurve {
 }
 
 #[derive(Default)]
+struct Pursuit {
+    waypoint: Option<[f64; 3]>,
+    refresh_ticks: u8,
+}
+
+impl Pursuit {
+    fn arrived(&self, position: [f64; 3], arrival: f64) -> bool {
+        self.waypoint
+            .is_some_and(|at| length_squared(offset(at, position)) <= arrival * arrival)
+    }
+
+    // LatcherPursuitGoal: an active waypoint survives entering bite range.
+    // Refresh on the eighth goal invocation, or immediately when idle.
+    fn update(
+        &mut self,
+        position: [f64; 3],
+        arrival: f64,
+        in_reach: bool,
+        predicted: [f64; 3],
+    ) -> Option<[f64; 3]> {
+        if self.arrived(position, arrival) {
+            self.waypoint = None;
+        }
+        if self.waypoint.is_none() && in_reach {
+            self.refresh_ticks = 0;
+            return None;
+        }
+        self.refresh_ticks = self.refresh_ticks.saturating_sub(1);
+        if self.refresh_ticks == 0 || self.waypoint.is_none() {
+            self.waypoint = Some(predicted);
+            self.refresh_ticks = 8;
+        }
+        self.waypoint
+    }
+}
+
+#[derive(Default)]
 struct Fight {
     target: Option<i32>,
     last_hurt: Option<i32>,
@@ -448,6 +485,7 @@ struct Fight {
     orbit_until: u64,
     orbit_point: Option<[f64; 3]>,
     orbit_refresh: u64,
+    pursuit: Pursuit,
     retreat: Option<([f64; 3], u64)>,
     clip: Option<(&'static str, u64)>,
 }
@@ -542,6 +580,7 @@ fn clear_combat(id: i32, now: u64) {
         cancel_action(f, now);
         f.retreat = None;
         f.orbit_point = None;
+        f.pursuit = Pursuit::default();
     }
     release(id);
 }
@@ -1061,6 +1100,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         f.target = Some(id);
         cancel_action(&mut f, now);
         f.retreat = None;
+        f.pursuit = Pursuit::default();
         if member == Member::Winged {
             f.pulls = mob
                 .data(PULL_HITS_KEY)
@@ -1369,10 +1409,15 @@ fn tick_fight(
             target.view.motion,
         );
         if member == Member::Latcher {
-            if in_reach {
-                stop_motion(mob);
-            } else {
+            let arrival = arrival_distance(body);
+            if f.pursuit.arrived(view.position, arrival) {
+                crate::flight_route::forget(mob.id());
+            }
+            if let Some(at) = f.pursuit.update(view.position, arrival, in_reach, at) {
                 move_toward(world, mob, view, at, member.speed());
+            } else {
+                crate::flight_route::forget(mob.id());
+                idle_movement(world, mob, body);
             }
         } else {
             move_direct(world, mob, view, at, member.speed());
@@ -1772,6 +1817,22 @@ mod tests {
         });
         release(other);
         forget(attacker);
+    }
+
+    #[test]
+    fn latcher_refreshes_on_eighth_goal_tick_and_finishes_active_bite_range_route() {
+        let mut pursuit = Pursuit::default();
+        let first = [10.0, 0.0, 0.0];
+        let next = [12.0, 0.0, 0.0];
+        assert_eq!(pursuit.update([0.0; 3], 1.0, false, first), Some(first));
+        for _ in 0..7 {
+            assert_eq!(pursuit.update([0.0; 3], 1.0, true, next), Some(first));
+        }
+        assert_eq!(pursuit.update([0.0; 3], 1.0, true, next), Some(next));
+        assert_eq!(pursuit.update([11.0, 0.0, 0.0], 1.0, true, first), None);
+        assert_eq!(pursuit.refresh_ticks, 0);
+        assert_eq!(pursuit.update([0.0; 3], 1.0, false, first), Some(first));
+        assert_eq!(pursuit.update(first, 1.0, false, next), Some(next));
     }
 
     #[test]

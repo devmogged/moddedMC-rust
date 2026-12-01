@@ -183,6 +183,27 @@ fn swarm_segment_clear_with(
     .unwrap_or(false)
 }
 
+// Long planner shortcuts still need the complete live sweep. Split them into
+// local sweeps to avoid scanning the volume of a long diagonal bounding box.
+fn swarm_node_clear(
+    world: World<'_>,
+    mut body: moddedmc_api::entities::EntityBody,
+    movement: Point,
+) -> bool {
+    let steps = (length_squared(movement).sqrt() / SWEEP_LENGTH)
+        .ceil()
+        .max(1.0) as usize;
+    let step = scale(movement, 1.0 / steps as f64);
+    for _ in 0..steps {
+        if !swarm_segment_clear(world, body, step) {
+            return false;
+        }
+        body.min = add(body.min, step);
+        body.max = add(body.max, step);
+    }
+    true
+}
+
 /// Native box clearance, with the block-only fallback for an older host.
 pub(crate) fn box_clear(
     world: World<'_>,
@@ -292,6 +313,32 @@ struct Route {
     points: VecDeque<Point>,
     reached: bool,
     direct: bool,
+}
+
+// AsyncSwarmFlightController.calculateLookAheadPoint keeps its final node
+// until waypoint arrival and advances only through consecutive visible nodes.
+fn swarm_route_node(
+    points: &mut VecDeque<Point>,
+    at: Point,
+    mut clear: impl FnMut(Point) -> bool,
+) -> Option<Point> {
+    while points.len() > 1 && distance(at, points[0]) < 1.25 {
+        points.pop_front();
+    }
+    let mut visible = *points.front()?;
+    if !clear(visible) {
+        return None;
+    }
+    let mut skip = 0;
+    for &candidate in points.iter().skip(1) {
+        if distance(at, candidate) > 4.0 || !clear(candidate) {
+            break;
+        }
+        visible = candidate;
+        skip += 1;
+    }
+    points.drain(..skip);
+    Some(visible)
 }
 
 impl Search {
@@ -537,6 +584,7 @@ struct Request {
     target: Point,
     touched: u64,
     submitted: u64,
+    completed: Option<u64>,
     swarm: bool,
     swim: bool,
     search: Option<Search>,
@@ -630,16 +678,21 @@ fn route_waypoint(
         r.dimension != dimension
             || r.swarm != swarm
             || r.swim != swim
-            || (r.search.is_none()
-                && now.saturating_sub(r.submitted) >= 8
-                && distance(r.target, target) > if swarm { 1.0 } else { 4.0 })
             || distance(r.target, target) > 24.0
             || (r.search.is_none()
-                && now.saturating_sub(r.submitted) >= 20
-                && r.route
-                    .as_ref()
-                    .is_none_or(|p| p.points.is_empty() && !p.reached))
-            || (r.search.is_none() && now.saturating_sub(r.submitted) >= 100)
+                && if swarm {
+                    distance(r.target, target) >= 1.0
+                        || r.route.is_none()
+                        || r.completed
+                            .is_some_and(|tick| now.saturating_sub(tick) >= 35)
+                } else {
+                    (now.saturating_sub(r.submitted) >= 8 && distance(r.target, target) > 4.0)
+                        || (now.saturating_sub(r.submitted) >= 20
+                            && r.route
+                                .as_ref()
+                                .is_none_or(|p| p.points.is_empty() && !p.reached))
+                        || now.saturating_sub(r.submitted) >= 100
+                })
     });
     if replace {
         let pending = planner
@@ -661,6 +714,13 @@ fn route_waypoint(
                 .ok()
                 .and_then(|lookup| lookup.height_bounds(world))
                 .unwrap_or((-64, 320));
+            // The Java controller follows the old path while its replacement
+            // calculates. Keep it only for the same swarm and dimension.
+            let route = planner.requests.get_mut(&id).and_then(|r| {
+                (swarm && r.swarm && r.dimension == dimension && !r.swim)
+                    .then(|| r.route.take())
+                    .flatten()
+            });
             planner.requests.insert(
                 id,
                 Request {
@@ -668,10 +728,11 @@ fn route_waypoint(
                     target,
                     touched: now,
                     submitted: now,
+                    completed: None,
                     swarm,
                     swim,
                     search: Some(Search::new(at, target, bounds, height)),
-                    route: None,
+                    route,
                     cells: HashMap::new(),
                     water: HashMap::new(),
                     sweeps: HashMap::new(),
@@ -691,10 +752,21 @@ fn route_waypoint(
     let Some(route) = request.route.as_mut() else {
         return if swim { at } else { target };
     };
+    if swarm {
+        // An empty search result uses the guarded direct fallback. A blocked
+        // node instead holds position until a replan can find a detour.
+        if route.points.is_empty() {
+            return target;
+        }
+        return swarm_route_node(&mut route.points, at, |node| {
+            swarm_node_clear(world, body, offset(node, at))
+        })
+        .unwrap_or(at);
+    }
     if route.direct && route.reached && !swim {
         return target;
     }
-    let arrival = if swarm { 0.6 } else { 0.8 };
+    let arrival = 0.8;
     while route
         .points
         .front()
@@ -863,6 +935,7 @@ fn advance(
         if let Ok(Some(route)) = result {
             r.route = Some(route);
             r.search = None;
+            r.completed = Some(now);
             r.cells = HashMap::new();
             r.water = HashMap::new();
             r.sweeps = HashMap::new();
@@ -881,6 +954,37 @@ fn advance(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn swarm_nodes_advance_at_release_radius_and_stop_at_first_blocked_candidate() {
+        let mut points = VecDeque::from([
+            [1.0, 0.0, 0.0],
+            [2.0, 0.0, 0.0],
+            [3.0, 0.0, 0.0],
+            [4.0, 0.0, 0.0],
+            [5.0, 0.0, 0.0],
+        ]);
+        assert_eq!(
+            swarm_route_node(&mut points, [0.0; 3], |p| p[0] != 3.0),
+            Some([2.0, 0.0, 0.0])
+        );
+        assert_eq!(points.front(), Some(&[2.0, 0.0, 0.0]));
+        assert_eq!(
+            swarm_route_node(&mut points, [0.0; 3], |_| true),
+            Some([4.0, 0.0, 0.0])
+        );
+        assert_eq!(points.len(), 2);
+        assert_eq!(swarm_route_node(&mut points, [0.0; 3], |_| false), None);
+        assert_eq!(
+            swarm_route_node(&mut points, [5.0, 0.0, 0.0], |_| true),
+            Some([5.0, 0.0, 0.0])
+        );
+        assert_eq!(points.len(), 1);
+        assert_eq!(
+            swarm_route_node(&mut points, [5.0, 0.0, 0.0], |_| true),
+            Some([5.0, 0.0, 0.0])
+        );
+    }
 
     #[test]
     fn swarm_local_sweep_rejects_intermediate_wall_but_ignores_pellucida() {
@@ -970,6 +1074,7 @@ mod tests {
                     target,
                     touched: 0,
                     submitted: 0,
+                    completed: None,
                     swarm: false,
                     swim: false,
                     search: Some(Search::new(origin, target, bounds, (-64, 320))),
