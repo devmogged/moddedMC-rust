@@ -323,7 +323,7 @@ impl Rotation {
     }
 }
 
-fn frames(view: EntityView, time: u64, striking: bool) -> [ItemDisplay; PARTS] {
+fn frames(view: EntityView, time: u64, striking: bool, roll: f64) -> [ItemDisplay; PARTS] {
     let elapsed = (time % 20_000) as f64;
     let speed = view.motion[0].hypot(view.motion[2]);
     let air = !view.on_ground;
@@ -332,7 +332,9 @@ fn frames(view: EntityView, time: u64, striking: bool) -> [ItemDisplay; PARTS] {
     } else {
         0.0
     };
-    let body = Rotation::axis(1, -f64::from(view.yaw).to_radians()).then(Rotation::axis(0, pitch));
+    let body = Rotation::axis(1, -f64::from(view.yaw).to_radians())
+        .then(Rotation::axis(0, pitch))
+        .then(Rotation::axis(2, roll));
     let bob = if air {
         0.065 * (elapsed * 0.32).sin()
     } else {
@@ -391,7 +393,12 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     crate::audio::tick(world, mob.id(), view, tick_count());
     let attack = crate::combat::active_attack(mob);
     let landing = crate::flight::landing(mob.id());
-    let descriptions = frames(view, now + (mob.id() as u64 % 47), attack.is_some());
+    let descriptions = frames(
+        view,
+        now + (mob.id() as u64 % 47),
+        attack.is_some(),
+        crate::rider_flight::roll(mob.id(), tick_count()),
+    );
     draw(world, mob, "cindervane", view, &descriptions, |pose| {
         hurt_clip(mob.id(), now)
             .or_else(|| crate::roost::sleep_clip(mob.id()))
@@ -401,7 +408,12 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                 } else if attack.is_none() && crate::cindervane_wild::drinking(mob.id()) {
                     "drinking"
                 } else {
-                    pose.clip(view, now, landing, attack)
+                    let clip = pose.clip(view, now, landing, attack);
+                    if attack.is_none() {
+                        crate::rider_flight::visual_clip(mob.id(), tick_count()).unwrap_or(clip)
+                    } else {
+                        clip
+                    }
                 }
             })
     });
@@ -429,9 +441,24 @@ pub fn tick_species(
             hurt_clip(mob.id(), display_tick(world)).is_some(),
         );
     }
+    let clip = match (species, clip) {
+        ("raevyx", "takeoff")
+            if crate::rider_flight::visual_clip(mob.id(), tick_count()).is_some() =>
+        {
+            "rider_takeoff"
+        }
+        ("ignivorus", "takeoff") if crate::combat_ignivorus::phase_two(mob) => "phase2_takeoff",
+        ("ignivorus", "takeoff") => "take_off",
+        ("ignivorus", "landed") if crate::combat_ignivorus::phase_two(mob) => "phase2_landed",
+        _ => clip,
+    };
     let description = ItemDisplay {
         position: view.position,
         rotation: Rotation::axis(1, -f64::from(view.yaw).to_radians())
+            .then(Rotation::axis(
+                2,
+                crate::rider_flight::roll(mob.id(), tick_count()),
+            ))
             .0
             .map(|value| value as f32),
         scale: 1.0,
@@ -695,7 +722,7 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
                 mob,
                 &species,
                 view,
-                &frames(view, display_tick(world), false),
+                &frames(view, display_tick(world), false, 0.0),
                 |_| clip,
             );
         } else {
@@ -929,8 +956,8 @@ mod tests {
             yaw: 90.0,
             ..EntityView::default()
         };
-        let first = frames(view, 0, false);
-        let next = frames(view, 5, false);
+        let first = frames(view, 0, false, 0.0);
+        let next = frames(view, 5, false, 0.0);
         assert_ne!(first[3].rotation, next[3].rotation);
         assert_ne!(first[4].rotation, next[4].rotation);
         for sample in [first, next] {

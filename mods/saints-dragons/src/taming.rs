@@ -993,6 +993,9 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
         return UseResult::Fail;
     }
     if owner {
+        if kind == crate::CINDERVANE {
+            crate::rider_actions::clear_cinder_movement(mob);
+        }
         if state.order == Order::Sit {
             state.order = Order::Follow;
             mobs.set_state(mob, &state.encode());
@@ -1122,6 +1125,7 @@ pub fn feed_particles(world: World<'_>, mob: Entity<'_>, happy: bool) {
 }
 
 pub fn death(world: World<'_>, mob: Entity<'_>) {
+    crate::rider_actions::clear_cinder_movement(mob);
     crate::combat_nulljaw::death(world, mob);
     if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some(crate::mossback::KIND)
         && crate::mossback::baby(mob)
@@ -1133,6 +1137,7 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
     crate::nucleus::defeated(world, mob);
     crate::codex::remove(world, mob);
     crate::flight::forget(mob.id());
+    crate::rider_flight::forget(mob.id());
     crate::swarm::forget(mob.id());
     crate::stun::forget(mob.id());
     crate::breed::forget(mob.id());
@@ -1196,6 +1201,12 @@ pub fn ride_or_sit(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     let passengers = mobs.passengers(mob);
+    if passengers.is_empty() {
+        crate::rider_flight::forget(mob.id());
+    }
+    if passengers.is_empty() && mobs.kind(mob) == Some(crate::CINDERVANE) {
+        crate::rider_actions::clear_cinder_movement(mob);
+    }
     let active = (state.order == Order::Sit
         && !released_in_flight(mob)
         && !crate::breed::wants_mate(world, mob))
@@ -1262,6 +1273,9 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let (ascend, mut descend, accelerate, locked) =
         if mobs.kind(mob) == Some("saintsdragons:raevyx") {
             crate::combat_raevyx::rider_movement(mob)
+        } else if mobs.kind(mob) == Some(crate::CINDERVANE) {
+            let [ascend, descend, accelerate] = crate::rider_actions::cinder_movement(mob, rider);
+            (ascend, descend, accelerate, false)
         } else {
             (false, false, false, false)
         };
@@ -1284,31 +1298,101 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         descend = down;
         ground_speed = Some(speed);
     }
-    let yaw = f64::from(look.yaw).to_radians();
-    let strafe = body.input[0] * 0.4;
-    let forward = body.input[2];
-    // shortcut: stock clients use jump and look pitch for vertical control. The Java release
-    // also sends custom descend, dive and flight mode packets.
     let flying = mobs
         .kind(mob)
         .and_then(mount_profile)
         .is_some_and(|profile| profile.flying);
     let air = flying && (jump || !view.on_ground);
+    let kind = mobs.kind(mob).unwrap_or_default();
+    let controlled_flight = matches!(
+        kind,
+        crate::CINDERVANE | "saintsdragons:raevyx" | "saintsdragons:ignivorus"
+    );
+    if controlled_flight {
+        let (strafe, forward, yaw) = mounted_input(kind, true, body.input, view.yaw, look.yaw);
+        let altitude = if !view.on_ground
+            && (descend
+                || look.pitch > 30.0
+                || crate::rider_flight::visual_clip(mob.id(), tick_count()) == Some("landing"))
+        {
+            crate::multipart::landing_altitude(world, mob, view)
+        } else {
+            f64::INFINITY
+        };
+        if let Some(motion) = crate::rider_flight::motion(
+            kind,
+            mob.id(),
+            rider.id(),
+            tick_count(),
+            view.motion,
+            crate::rider_flight::Input {
+                strafe,
+                forward,
+                yaw: f64::from(yaw),
+                pitch: f64::from(look.pitch),
+                sprint,
+                up: jump,
+                down: descend,
+                grounded: view.on_ground,
+                near_terrain: altitude <= 8.0,
+                terrain_altitude: altitude,
+                raw_forward: body.input[2],
+                raw_strafe: body.input[0],
+                wet: matches!(
+                    world
+                        .fluid_id(crate::flight::cell(view.position))
+                        .as_deref(),
+                    Some("minecraft:water" | "minecraft:flowing_water")
+                ),
+                launch_clear: jump
+                    && mob.body().is_some_and(|body| {
+                        crate::flight_route::motion_clear(
+                            world,
+                            mob,
+                            body,
+                            view.position,
+                            [0.0, 3.0, 0.0],
+                        )
+                    }),
+            },
+        ) {
+            mob.change(&EntityChange {
+                mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW | SET_MOTION,
+                yaw,
+                body_yaw: yaw,
+                head_yaw: yaw,
+                motion,
+                ..EntityChange::default()
+            });
+            mob.reset_fall_distance();
+            rider.reset_fall_distance();
+            return;
+        }
+    }
+    let air = air && !controlled_flight;
+    let (strafe, forward, yaw) = mounted_input(kind, air, body.input, view.yaw, look.yaw);
+    let yaw_rad = f64::from(yaw).to_radians();
     let speed = match (air, sprint) {
+        (true, true) if kind == "saintsdragons:raevyx" => 0.5 * 6.0,
+        (true, false) if kind == "saintsdragons:raevyx" => 0.5 * 4.0,
+        (true, true) if kind == "saintsdragons:ignivorus" => 0.35 * 4.75,
+        (true, false) if kind == "saintsdragons:ignivorus" => 0.35 * 3.95,
         (true, true) => 0.60 * 4.0,
         (true, false) => 0.60 * 3.0,
+        (false, true) if kind == "saintsdragons:raevyx" => 0.35,
+        (false, false) if kind == "saintsdragons:raevyx" => 0.20,
         (false, true) => ground_speed.unwrap_or(0.45),
         (false, false) => ground_speed.unwrap_or(0.18),
     };
-    let desired_x = (strafe * yaw.cos() - forward * yaw.sin()) * speed;
-    let desired_z = (strafe * yaw.sin() + forward * yaw.cos()) * speed;
+    let desired_x = (strafe * yaw_rad.cos() - forward * yaw_rad.sin()) * speed;
+    let desired_z = (strafe * yaw_rad.sin() + forward * yaw_rad.cos()) * speed;
     let vertical = if descend && air {
         if mobs.kind(mob) == Some("saintsdragons:ignivorus") {
             -0.45
         } else {
             -0.85
         }
-    } else if flying && jump {
+    } else if air && jump {
         0.45
     } else if air {
         let pitch = f64::from(look.pitch).to_radians();
@@ -1325,9 +1409,9 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     };
     mob.change(&EntityChange {
         mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW | SET_MOTION,
-        yaw: look.yaw,
-        body_yaw: look.yaw,
-        head_yaw: look.yaw,
+        yaw,
+        body_yaw: yaw,
+        head_yaw: yaw,
         motion: [
             horizontal(view.motion[0], desired_x),
             vertical,
@@ -1337,6 +1421,24 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     });
     mob.reset_fall_distance();
     rider.reset_fall_distance();
+}
+
+/// DragonRiderControllerHelper.riddenInput and syncYawToRider (0.9.88).
+fn mounted_input(kind: &str, air: bool, input: [f64; 3], yaw: f32, target: f32) -> (f64, f64, f32) {
+    let (strafe, forward, blend) = match (kind, air) {
+        (crate::CINDERVANE, true) => (0.3, 0.8, 0.30),
+        (crate::CINDERVANE, false) => (0.4, 0.7, 0.25),
+        ("saintsdragons:raevyx" | "saintsdragons:ignivorus", true) => (0.4, 1.0, 0.35),
+        ("saintsdragons:raevyx" | "saintsdragons:ignivorus", false) => (0.5, 0.9, 0.28),
+        _ => return (input[0] * 0.4, input[2], target),
+    };
+    let backward = if input[2] < 0.0 { 0.5 } else { 1.0 };
+    let diff = (target - yaw + 180.0).rem_euclid(360.0) - 180.0;
+    (
+        input[0] * strafe,
+        input[2] * forward * backward,
+        yaw + diff * blend,
+    )
 }
 
 fn released_in_flight(mob: Entity<'_>) -> bool {
@@ -1425,6 +1527,15 @@ fn ground_follow_tuning(baby: bool, distance_squared: f64) -> (f64, f64, f64) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn mounted_input_scales_reverse_and_wraps_yaw() {
+        let (strafe, forward, yaw) =
+            super::mounted_input(crate::CINDERVANE, false, [1.0, 0.0, -1.0], 170.0, -170.0);
+        assert_eq!((strafe, forward, yaw), (0.4, -0.35, 175.0));
+        let (strafe, forward, yaw) =
+            super::mounted_input("saintsdragons:raevyx", true, [1.0, 0.0, 1.0], 0.0, 100.0);
+        assert_eq!((strafe, forward, yaw), (0.4, 1.0, 35.0));
+    }
     use super::*;
 
     #[test]
