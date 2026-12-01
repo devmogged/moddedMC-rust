@@ -313,7 +313,11 @@ impl Crucible {
         let thermal = thermal();
         if self.charge <= 0 && self.reserved_charge > 0 {
             self.charge = self.reserved_charge.min(
-                thermal.capacity.get(self.reserved_tier).copied().unwrap_or(0),
+                thermal
+                    .capacity
+                    .get(self.reserved_tier)
+                    .copied()
+                    .unwrap_or(0),
             );
             self.reserved_charge = 0;
             self.reserved_tier = 0;
@@ -330,6 +334,10 @@ impl Crucible {
         self.charge = thermal.capacity[level];
         self.reserved_charge = 0;
         self.reserved_tier = 0;
+    }
+
+    fn has_waiting_fuel(&self) -> bool {
+        self.charge <= 0 && (self.reserved_charge > 0 || !self.fuel.is_empty())
     }
 
     fn start(
@@ -755,10 +763,7 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         let Some((before, mut machine)) = snapshot(world, pos) else {
             continue;
         };
-        if !dirty.contains(&pos)
-            && machine.job.is_none()
-            && (machine.charge != 0 || machine.fuel.is_empty())
-        {
+        if !dirty.contains(&pos) && machine.job.is_none() && !machine.has_waiting_fuel() {
             sync_lit(world, pos, before.state, false);
             continue;
         }
@@ -1212,6 +1217,20 @@ mod tests {
         machine.store_fuel(|_| Some(1));
         assert_eq!(machine.charge, 5);
         assert_eq!(count(&machine.fuel), 1);
+    }
+
+    #[test]
+    fn idle_crucible_activates_saved_reserve_even_with_empty_fuel_slot() {
+        let mut machine = Crucible {
+            reserved_charge: 4,
+            reserved_tier: 1,
+            ..Default::default()
+        };
+        assert!(machine.has_waiting_fuel());
+        machine.advance(&[], |_| 64, |_| None, |_| None);
+        assert_eq!(machine.charge, 4);
+        assert_eq!(machine.reserved_charge, 0);
+        assert!(!machine.has_waiting_fuel());
     }
 
     #[test]
