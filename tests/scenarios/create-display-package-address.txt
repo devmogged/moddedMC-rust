@@ -31,11 +31,11 @@ cmd item replace block 3001 200 3006 container.0 with minecraft:iron_ingot 32
 cmd item replace block 3001 200 3006 container.1 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Depot",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:17}}]}}]
 cmd item replace block 3001 200 3006 container.2 with create:cardboard_package_10x8[minecraft:custom_data={"create:package":{package_address:"Other",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:11}}]}}]
 await-cmd 8 following block data: .*Depot.* && data get block 2997 200 3006 RawCustomText
-cmd item replace entity tester hotbar.0 with create:cardboard_package_10x8
+cmd item replace entity tester hotbar.0 with create:package_filter[minecraft:custom_data={"create:package":{package_address:"Other*"}}]
 bot hotbar 0
 wait 0.5
 bot use 3000 200 3006 west main 0 0.5 0.5
-await-cmd 8 following block data: "create:cardboard_package_10x8" && data get block 3000 200 3006 Filter.id
+await-cmd 8 following block data: "create:package_filter" && data get block 3000 200 3006 Filter.id
 await-cmd 8 following block data: .*Other.* && data get block 2997 200 3006 RawCustomText
 await-cmd 5 following block data: 17$ && data get block 3001 200 3006 Items[1].components."minecraft:custom_data"."create:package".package_contents[0].item.count
 stop
@@ -44,14 +44,14 @@ botstart tester
 wait 4
 await-cmd 8 following block data: .*Other.* && data get block 2997 200 3006 RawCustomText
 cmd item replace block 3001 200 3006 container.2 with minecraft:air
-await-cmd 8 following block data: "\\?"\\?"$ && data get block 2997 200 3006 RawCustomText
+await-cmd 8 following block data: "[\\]["][\\]["]"$ && data get block 2997 200 3006 RawCustomText
 cmd gamemode creative tester
 cmd setblock 3001 200 3006 create:chain_conveyor
 cmd setblock 3001 199 3006 create:creative_motor[facing=up]
 cmd kinetics 3001 199 3006 32
 cmd tp tester 3001.5 200 3008.5 180 0
 cmd gamemode survival tester
-cmd item replace entity tester hotbar.0 with create:cardboard_package_10x8[minecraft:custom_data={"create:package":{package_address:"Loop",package_contents:[{slot:0,item:{id:"minecraft:gold_ingot",count:3}}]}}]
+cmd item replace entity tester hotbar.0 with create:cardboard_package_10x8[minecraft:custom_data={"create:package":{package_address:"Other Loop",package_contents:[{slot:0,item:{id:"minecraft:gold_ingot",count:3}}]}}]
 bot hotbar 0
 wait 0.5
 bot use 3001 200 3006 south main 0.5 0.5 1
