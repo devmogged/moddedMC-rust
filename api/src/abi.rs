@@ -3306,6 +3306,15 @@ pub struct InventoryMenuV1Managed {
     pub replace_cursor: unsafe extern "C" fn(PlayerRef, u64, u64, Str, Str) -> bool,
 }
 
+#[repr(C)]
+pub struct InventoryMenuV1BeforeSlots {
+    pub base: InventoryMenuV1Managed,
+    /// Copy the exact pre-click slot descriptors to a caller-owned array of
+    /// `count` entries. The bytes remain borrowed until the change callback
+    /// returns. Empty descriptors denote empty slots.
+    pub before_slots: unsafe extern "C" fn(*mut c_void, *mut Str, usize) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn inventory_menu_v1_managed_layout() {
@@ -3321,6 +3330,8 @@ fn inventory_menu_v1_managed_layout() {
     assert_eq!(offset_of!(InventoryMenuV1Managed, cursor), 96);
     assert_eq!(offset_of!(InventoryMenuV1Managed, replace_cursor), 104);
     assert_eq!(size_of::<InventoryMenuV1Managed>(), 112);
+    assert_eq!(offset_of!(InventoryMenuV1BeforeSlots, before_slots), 112);
+    assert_eq!(size_of::<InventoryMenuV1BeforeSlots>(), 120);
     assert_eq!(
         offset_of!(InventoryMenuManagedChange, context),
         size_of::<InventoryMenuChange>()

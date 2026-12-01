@@ -83,6 +83,25 @@ pub struct Change<'a> {
 }
 
 impl<'a> Change<'a> {
+    /// Exact saved stacks before the host's trial click, including empty slots.
+    /// Compare with the current backing record before committing a replacement.
+    /// None on older hosts or if the preimage is unavailable.
+    pub fn before_slots(&self) -> Option<impl ExactSizeIterator<Item = Option<&'a [u8]>>> {
+        let api = before_slots_api().ok()?;
+        let mut before = vec![abi::Str::EMPTY; self.stacks.len()];
+        // SAFETY: the checked extension borrows the live transaction and fills
+        // the output array; each returned byte slice lives through the callback.
+        if !unsafe {
+            ((*api).before_slots)(self.raw.transaction, before.as_mut_ptr(), before.len())
+        } {
+            return None;
+        }
+        Some(before.into_iter().map(|stack| {
+            // SAFETY: the host keeps the preimage bytes alive for the callback.
+            (stack.len != 0).then(|| unsafe { stack.bytes() })
+        }))
+    }
+
     pub fn slots(&self) -> impl ExactSizeIterator<Item = Option<&'a [u8]>> {
         self.stacks.iter().map(|stack| {
             // SAFETY: every stack is borrowed until the callback returns.
@@ -191,6 +210,44 @@ pub fn require_cursor() -> Result<Cursor, InterfaceUnavailable> {
         )
     }
     .map(Cursor)
+}
+
+fn before_slots_api() -> Result<*const abi::InventoryMenuV1BeforeSlots, InterfaceUnavailable> {
+    // SAFETY: this is the named append-only v1 table; require the whole new field.
+    unsafe {
+        InterfacePrefix::<abi::InventoryMenuV1BeforeSlots>::require(
+            abi::INVENTORY_MENU,
+            1,
+            size_of::<abi::InventoryMenuV1BeforeSlots>(),
+        )
+    }
+    .map(|api| api.ptr)
+}
+
+#[cfg(test)]
+mod preimage_tests {
+    use super::*;
+
+    #[test]
+    fn old_cursor_prefix_does_not_include_preimages() {
+        let api = InterfacePrefix::<abi::InventoryMenuV1BeforeSlots> {
+            ptr: std::ptr::null(),
+            size: size_of::<abi::InventoryMenuV1Managed>(),
+        };
+        assert!(
+            api.upto(std::mem::offset_of!(
+                abi::InventoryMenuV1BeforeSlots,
+                before_slots
+            ))
+            .is_none()
+        );
+    }
+}
+
+/// Require the preimage extension before registering a change callback.
+pub fn require_before_slots() -> Result<(), InterfaceUnavailable> {
+    content::require()?;
+    before_slots_api().map(|_| ())
 }
 
 impl Cursor {

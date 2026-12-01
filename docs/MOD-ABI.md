@@ -696,6 +696,16 @@ swaps it only while it still equals the expected bytes. Reopening a view
 from a native menu keeps the held stack on the new view instead of
 returning it to the inventory, since mods refresh a view by reopening it.
 
+The v1 table appends `before_slots` at offset 112 (120 bytes total).
+Call `inventory_menu::require_before_slots()` during startup if the mod
+requires exact preimages. `Change::before_slots()` returns the complete
+native pre-click slot array from the same locked trial as `Change::slots()`,
+including empty entries, for both legacy and managed callbacks and matching-slot
+restoration. Compare these saved stacks with the current backing record before
+committing; stale views must not overwrite current claims. Older hosts return
+interface unavailable, and the original callback structs are unchanged. This
+extension by itself does not provide crash-atomic player persistence.
+
 The entities table appends `with_entity_uuid` at offset 488. Require
 `EntitiesExtension::GlobalLookup` to visit a loaded entity by UUID in any
 dimension, with its actual world. The mob storage table appends `transfer`:

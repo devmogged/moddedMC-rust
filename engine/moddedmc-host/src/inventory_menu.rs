@@ -63,27 +63,30 @@ fn invoke_callback<T>(call: impl FnOnce() -> T) -> T {
     result
 }
 
-pub static INVENTORY_MENU: abi::InventoryMenuV1Managed = abi::InventoryMenuV1Managed {
-    base: abi::InventoryMenuV1Validity {
-        base: abi::InventoryMenuV1Actions {
-            base: abi::InventoryMenuV1 {
-                size: size_of::<abi::InventoryMenuV1Managed>(),
-                register: stage_kind,
-                open,
-                restore_matching,
+pub static INVENTORY_MENU: abi::InventoryMenuV1BeforeSlots = abi::InventoryMenuV1BeforeSlots {
+    base: abi::InventoryMenuV1Managed {
+        base: abi::InventoryMenuV1Validity {
+            base: abi::InventoryMenuV1Actions {
+                base: abi::InventoryMenuV1 {
+                    size: size_of::<abi::InventoryMenuV1BeforeSlots>(),
+                    register: stage_kind,
+                    open,
+                    restore_matching,
+                },
+                on_action: stage_action,
+                open_with_actions,
             },
-            on_action: stage_action,
-            open_with_actions,
+            open_validated,
         },
-        open_validated,
+        register_managed: stage_managed,
+        open_managed: managed::open,
+        mutate: managed::mutate,
+        open_limited: managed::open_limited,
+        accept_cursor,
+        cursor,
+        replace_cursor,
     },
-    register_managed: stage_managed,
-    open_managed: managed::open,
-    mutate: managed::mutate,
-    open_limited: managed::open_limited,
-    accept_cursor,
-    cursor,
-    replace_cursor,
+    before_slots: Transaction::before_slots,
 };
 
 unsafe extern "C" fn stage_kind(
@@ -326,9 +329,9 @@ fn open_menu(
         player,
         inventory,
         access,
-        Arc::new(move |player, proposed, overflow| {
+        Arc::new(move |player, before, proposed, overflow| {
             let _keep_view_alive = &view;
-            persist(kind, id, player, proposed, overflow)
+            persist(kind, id, player, before, proposed, overflow)
         }),
     ) else {
         return false;
@@ -580,6 +583,7 @@ fn persist(
     kind: Kind,
     id: InventoryId,
     player: &dyn InventoryPlayer,
+    before: &[ItemStack],
     stacks: &[ItemStack],
     overflow: &[ItemStack],
 ) -> bool {
@@ -593,7 +597,9 @@ fn persist(
     if world.uuid != id.0 {
         return false;
     }
-    let (Some(bytes), Some(overflow_bytes)) = (encode(stacks), encode(overflow)) else {
+    let (Some(before), Some(bytes), Some(overflow_bytes)) =
+        (encode(before), encode(stacks), encode(overflow))
+    else {
         return false;
     };
     let stacks: Vec<_> = bytes
@@ -606,7 +612,7 @@ fn persist(
         .map(|bytes| Str::new(bytes))
         .collect();
     let raw_world = ptr::from_ref(world.as_ref()).cast();
-    let mut transaction = Transaction::new(raw_world, kind.owner);
+    let mut transaction = Transaction::new(raw_world, kind.owner).with_before_slots(before);
     let change = abi::InventoryMenuChange {
         world: raw_world,
         player_uuid: *player.gameprofile.id.as_bytes(),
