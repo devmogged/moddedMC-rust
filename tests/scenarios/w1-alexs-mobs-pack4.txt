@@ -1,0 +1,49 @@
+# Pack 4 released mob identity, registered health and native death loot.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1024.5 105 1024.5
+cmd forceload add 1025 1025
+await-cmd 15 ^Test passed && execute if loaded 1025 105 1025
+cmd fill 1024 104 1024 1039 104 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 105 1024 1039 110 1039 minecraft:air
+await 15 Successfully filled|No blocks were filled
+
+cmd alexsmobs hummingbird 1026 105 1026
+await 15 Hummingbird spawned:
+cmd tag @e[x=1026.5,y=105,z=1026.5,distance=..3,nbt={data:{moddedmc:{mob:"alexsmobs:hummingbird"}}},limit=1] add pack4_1
+await 15 Added tag 'pack4_1'
+await-cmd 5 following entity data: "alexsmobs:entities/hummingbird"$ && data get entity @e[tag=pack4_1,limit=1] DeathLootTable
+await-cmd 5 ^Test passed && execute if entity @e[tag=pack4_1,nbt={Health:4.0f}]
+
+cmd alexsmobs fly 1033 105 1026
+await 15 Fly spawned:
+cmd tag @e[x=1033.5,y=105,z=1026.5,distance=..3,nbt={data:{moddedmc:{mob:"alexsmobs:fly"}}},limit=1] add pack4_2
+await 15 Added tag 'pack4_2'
+await-cmd 5 following entity data: "alexsmobs:entities/fly"$ && data get entity @e[tag=pack4_2,limit=1] DeathLootTable
+await-cmd 5 ^Test passed && execute if entity @e[tag=pack4_2,nbt={Health:2.0f}]
+
+cmd alexsmobs crimson_mosquito 1026 105 1033
+await 15 Crimson Mosquito spawned:
+cmd tag @e[x=1026.5,y=105,z=1033.5,distance=..3,nbt={data:{moddedmc:{mob:"alexsmobs:crimson_mosquito"}}},limit=1] add pack4_3
+await 15 Added tag 'pack4_3'
+await-cmd 5 following entity data: "alexsmobs:entities/crimson_mosquito"$ && data get entity @e[tag=pack4_3,limit=1] DeathLootTable
+await-cmd 5 ^Test passed && execute if entity @e[tag=pack4_3,nbt={Health:10.0f}]
+
+cmd alexsmobs cockroach 1033 105 1033
+await 15 Cockroach spawned:
+cmd tag @e[x=1033.5,y=105,z=1033.5,distance=..3,nbt={data:{moddedmc:{mob:"alexsmobs:cockroach"}}},limit=1] add pack4_4
+await 15 Added tag 'pack4_4'
+await-cmd 5 following entity data: "alexsmobs:entities/cockroach"$ && data get entity @e[tag=pack4_4,limit=1] DeathLootTable
+await-cmd 5 ^Test passed && execute if entity @e[tag=pack4_4,nbt={Health:6.0f}]
+
+cmd alexsmobs leafcutter_ant 1038 105 1038
+await 15 Leafcutter Ant spawned:
+cmd tag @e[x=1038.5,y=105,z=1038.5,distance=..3,nbt={data:{moddedmc:{mob:"alexsmobs:leafcutter_ant"}}},limit=1] add pack4_5
+await 15 Added tag 'pack4_5'
+await-cmd 5 following entity data: "alexsmobs:entities/leafcutter_ant"$ && data get entity @e[tag=pack4_5,limit=1] DeathLootTable
+await-cmd 5 ^Test passed && execute if entity @e[tag=pack4_5,nbt={Health:8.0f}]

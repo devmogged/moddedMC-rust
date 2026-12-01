@@ -375,6 +375,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if matches!(check.kind, desert::ROADRUNNER | desert::RATTLESNAKE) {
         return desert::spawn_rule(world, check);
     }
+    if let Some(allowed) = insects::spawn_rule(world, check) {
+        return allowed;
+    }
     // Animal.checkAnimalSpawnRules is supplied by the sheep carrier. Gazelle's
     // default config roll is zero, so it adds no random rejection.
     true
@@ -404,6 +407,7 @@ impl Mod for AlexsMobs {
         entities.require_extension(EntitiesExtension::DamageAccepted)?;
         commands::require()?;
         desert::require()?;
+        insects::require()?;
         Ok(())
     }
 
@@ -491,9 +495,18 @@ impl Mod for AlexsMobs {
                 .on_damage_accepted(reg, kind, hurt)?;
         }
         let mut nodes = Vec::new();
-        for (index, species) in ["gazelle", "roadrunner", "rattlesnake", "hummingbird", "fly", "crimson_mosquito", "cockroach", "leafcutter_ant"]
-            .into_iter()
-            .enumerate()
+        for (index, species) in [
+            "gazelle",
+            "roadrunner",
+            "rattlesnake",
+            "hummingbird",
+            "fly",
+            "crimson_mosquito",
+            "cockroach",
+            "leafcutter_ant",
+        ]
+        .into_iter()
+        .enumerate()
         {
             let base = nodes.len() as u32;
             nodes.push(Node {

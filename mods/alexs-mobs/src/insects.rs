@@ -1,31 +1,75 @@
 //! Alex's Mobs 1.22.9 insect and hummingbird registrations.
 use moddedmc_api::{
-    RegistrationError, Registry,
+    InterfaceUnavailable, RegistrationError, Registry,
+    content::{self, World, WorldExtension},
+    entities::{self, Entity},
+    interaction::{self, InteractionExtension, UseMob, UseResult},
     items::{self, Item},
-    mobs::{self, Mob},
+    mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
+    tags,
 };
 
-pub const SPECIES: &[(&str, &str, &str, &[(&str, f64)])] = &[
-    ("alexsmobs:hummingbird", "Hummingbird", "minecraft:parrot", &[
-        ("minecraft:max_health", 4.), ("minecraft:flying_speed", 7.),
-        ("minecraft:attack_damage", 0.), ("minecraft:movement_speed", 0.45_f32 as f64),
-    ]),
-    ("alexsmobs:fly", "Fly", "minecraft:bat", &[
-        ("minecraft:max_health", 2.), ("minecraft:flying_speed", 0.8_f32 as f64),
-        ("minecraft:attack_damage", 1.), ("minecraft:movement_speed", 0.25_f32 as f64),
-    ]),
-    ("alexsmobs:crimson_mosquito", "Crimson Mosquito", "minecraft:spider", &[
-        ("minecraft:max_health", 10.), ("minecraft:follow_range", 32.),
-        ("minecraft:armor", 0.), ("minecraft:attack_damage", 5.),
-        ("minecraft:movement_speed", 0.25_f32 as f64),
-    ]),
-    ("alexsmobs:cockroach", "Cockroach", "minecraft:rabbit", &[
-        ("minecraft:max_health", 6.), ("minecraft:movement_speed", 0.35_f32 as f64),
-    ]),
-    ("alexsmobs:leafcutter_ant", "Leafcutter Ant", "minecraft:rabbit", &[
-        ("minecraft:max_health", 8.), ("minecraft:follow_range", 32.),
-        ("minecraft:movement_speed", 0.25_f32 as f64), ("minecraft:attack_damage", 2.),
-    ]),
+type Species = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static [(&'static str, f64)],
+);
+pub const SPECIES: &[Species] = &[
+    (
+        "alexsmobs:hummingbird",
+        "Hummingbird",
+        "minecraft:parrot",
+        &[
+            ("minecraft:max_health", 4.),
+            ("minecraft:flying_speed", 7.),
+            ("minecraft:attack_damage", 0.),
+            ("minecraft:movement_speed", 0.45_f32 as f64),
+        ],
+    ),
+    (
+        "alexsmobs:fly",
+        "Fly",
+        "minecraft:bat",
+        &[
+            ("minecraft:max_health", 2.),
+            ("minecraft:flying_speed", 0.8_f32 as f64),
+            ("minecraft:attack_damage", 1.),
+            ("minecraft:movement_speed", 0.25_f32 as f64),
+        ],
+    ),
+    (
+        "alexsmobs:crimson_mosquito",
+        "Crimson Mosquito",
+        "minecraft:spider",
+        &[
+            ("minecraft:max_health", 10.),
+            ("minecraft:follow_range", 32.),
+            ("minecraft:armor", 0.),
+            ("minecraft:attack_damage", 5.),
+            ("minecraft:movement_speed", 0.25_f32 as f64),
+        ],
+    ),
+    (
+        "alexsmobs:cockroach",
+        "Cockroach",
+        "minecraft:rabbit",
+        &[
+            ("minecraft:max_health", 6.),
+            ("minecraft:movement_speed", 0.35_f32 as f64),
+        ],
+    ),
+    (
+        "alexsmobs:leafcutter_ant",
+        "Leafcutter Ant",
+        "minecraft:rabbit",
+        &[
+            ("minecraft:max_health", 8.),
+            ("minecraft:follow_range", 32.),
+            ("minecraft:movement_speed", 0.25_f32 as f64),
+            ("minecraft:attack_damage", 2.),
+        ],
+    ),
 ];
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -35,15 +79,314 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     // shortcut: stock carriers supply living actors; released flight, native
     // goal replacement, geometry and client assets are separate capabilities.
     for &(id, _, carrier, attributes) in SPECIES {
-        mobs.add_mob(reg, &Mob { id, carrier, attributes })?;
+        mobs.add_mob(
+            reg,
+            &Mob {
+                id,
+                carrier,
+                attributes,
+            },
+        )?;
+    }
+    for kind in ["alexsmobs:fly", "alexsmobs:cockroach"] {
+        interaction::require()
+            .map_err(missing)?
+            .on_use_mob(reg, kind, interact)?;
+    }
+    for (kind, category, weight, min_count, max_count, biomes) in SPAWNS {
+        for biome in *biomes {
+            mobs.add_spawn(
+                reg,
+                &Spawn {
+                    kind,
+                    biomes: biome,
+                    category: *category,
+                    weight: *weight,
+                    min_count: *min_count,
+                    max_count: *max_count,
+                    location: SpawnLocation::OnGround,
+                    carrier_rules: false,
+                },
+                super::spawn_rule,
+            )?;
+        }
     }
     for (id, display_name, model) in [
-        ("alexsmobs:blood_sac", "Blood Sac", "minecraft:item/redstone"),
-        ("alexsmobs:cockroach_wing_fragment", "Cockroach Wing Fragment", "minecraft:item/feather"),
-        ("alexsmobs:cockroach_wing", "Cockroach Wing", "minecraft:item/phantom_membrane"),
-        ("alexsmobs:cockroach_ootheca", "Cockroach Ootheca", "minecraft:item/cocoa_beans"),
+        (
+            "alexsmobs:blood_sac",
+            "Blood Sac",
+            "minecraft:item/redstone",
+        ),
+        (
+            "alexsmobs:cockroach_wing_fragment",
+            "Cockroach Wing Fragment",
+            "minecraft:item/feather",
+        ),
+        (
+            "alexsmobs:cockroach_wing",
+            "Cockroach Wing",
+            "minecraft:item/phantom_membrane",
+        ),
+        (
+            "alexsmobs:cockroach_ootheca",
+            "Cockroach Ootheca",
+            "minecraft:item/cocoa_beans",
+        ),
     ] {
-        items.add_item(reg, &Item { id, display_name, carrier: "minecraft:paper", model })?;
+        items.add_item(
+            reg,
+            &Item {
+                id,
+                display_name,
+                carrier: "minecraft:paper",
+                model,
+            },
+        )?;
     }
     Ok(())
+}
+
+type SpawnPool = (
+    &'static str,
+    SpawnCategory,
+    i32,
+    i32,
+    i32,
+    &'static [&'static str],
+);
+const SPAWNS: &[SpawnPool] = &[
+    (
+        "alexsmobs:fly",
+        SpawnCategory::Ambient,
+        3,
+        2,
+        3,
+        &["#minecraft:is_overworld"],
+    ),
+    (
+        "alexsmobs:hummingbird",
+        SpawnCategory::Creature,
+        19,
+        7,
+        7,
+        &[
+            "minecraft:flower_forest",
+            "minecraft:sunflower_plains",
+            "#minecraft:is_jungle",
+            "minecraft:meadow",
+            "minecraft:cherry_grove",
+            "terralith:blooming_valley",
+            "terralith:lavender_forest",
+            "terralith:lavender_valley",
+            "terralith:moonlight_grove",
+            "terralith:moonlight_valley",
+            "terralith:sakura_grove",
+            "terralith:sakura_valley",
+            "terralith:amethyst_canyon",
+            "terralith:amethyst_rainforest",
+            "terralith:jungle_mountains",
+            "terralith:rocky_jungle",
+            "terralith:tropical_jungle",
+            "terralith:blooming_plateau",
+            "terralith:valley_clearing",
+            "terralith:orchid_swamp",
+            "terralith:skylands_autumn",
+            "terralith:skylands_spring",
+            "terralith:skylands_summer",
+        ],
+    ),
+    (
+        "alexsmobs:crimson_mosquito",
+        SpawnCategory::Monster,
+        15,
+        4,
+        4,
+        &[
+            "minecraft:crimson_forest",
+            "byg:crimson_gardens",
+            "biomesoplenty:visceral_heap",
+            "incendium:ash_barrens",
+            "incendium:infernal_dunes",
+        ],
+    ),
+    (
+        "alexsmobs:cockroach",
+        SpawnCategory::Ambient,
+        4,
+        5,
+        5,
+        &["#minecraft:is_overworld"],
+    ),
+    // Leafcutter ants originate from anthill world generation, not a mob pool.
+];
+
+pub fn require() -> Result<(), InterfaceUnavailable> {
+    let interaction = interaction::require()?;
+    interaction.require_extension(InteractionExtension::MobUse)?;
+    interaction.require_extension(InteractionExtension::BlockUse)?;
+    moddedmc_api::stacks::require()?;
+    let content = content::require()?;
+    for extension in [
+        WorldExtension::Surface,
+        WorldExtension::SkyLight,
+        WorldExtension::WeatherState,
+        WorldExtension::BlockSolid,
+        WorldExtension::MonsterSpawnDark,
+    ] {
+        content.require_extension(extension)?;
+    }
+    Ok(())
+}
+
+fn interact(click: &mut UseMob<'_>) -> UseResult {
+    let (Some(mob), Ok(mobs)) = (click.mob, mobs::require()) else {
+        return UseResult::Pass;
+    };
+    if mob.flags() & entities::ENTITY_ALIVE == 0 {
+        return UseResult::Pass;
+    }
+    let held = click
+        .stack
+        .read()
+        .and_then(|bytes| fastnbt::from_bytes::<super::MobNbt>(&bytes).ok())
+        .and_then(|mut stack| match stack.remove("id") {
+            Some(fastnbt::Value::String(id)) => Some(id),
+            _ => None,
+        });
+    match mobs.kind(mob) {
+        Some("alexsmobs:fly")
+            if held.as_deref().is_some_and(|id| {
+                tags::require()
+                    .is_ok_and(|tags| tags.contains("item", "alexsmobs:fly_foodstuffs", id))
+            }) && click.stack.count() > 0 =>
+        {
+            if !mobs.make_persistent(mob) {
+                return UseResult::Fail;
+            }
+            mobs.heal(mob, 2.);
+            if !click.creative {
+                click.stack.shrink(1);
+            }
+            UseResult::Success
+        }
+        Some("alexsmobs:cockroach") => maraca(click, mob, held.as_deref()),
+        _ => UseResult::Pass,
+    }
+}
+
+fn maraca(click: &mut UseMob<'_>, mob: Entity<'_>, held: Option<&str>) -> UseResult {
+    use fastnbt::Value;
+    const STATE: &str = "alexsmobs:cockroach";
+    const ITEM: &str = "alexsmobs:maraca";
+    let mut state = mob
+        .data(STATE)
+        .and_then(|bytes| fastnbt::from_bytes::<super::MobNbt>(&bytes).ok())
+        .unwrap_or_default();
+    let has_maracas = matches!(state.get("Maracas"), Some(Value::Byte(1)));
+    let giving = held == Some(ITEM) && click.stack.count() > 0;
+    if giving == has_maracas {
+        return UseResult::Pass;
+    }
+    let old = state.clone();
+    state.insert("Maracas".into(), Value::Byte(i8::from(giving)));
+    if !giving {
+        state.insert("Dancing".into(), Value::Byte(0));
+    }
+    if !fastnbt::to_bytes(&state).is_ok_and(|bytes| mob.set_data(STATE, &bytes)) {
+        return UseResult::Fail;
+    }
+    if giving {
+        click.stack.shrink(1);
+    } else {
+        let stack = super::MobNbt::from([
+            ("id".into(), Value::String(ITEM.into())),
+            ("count".into(), Value::Int(1)),
+        ]);
+        let spawned = mob.view().and_then(|view| {
+            let bytes = fastnbt::to_bytes(&stack).ok()?;
+            moddedmc_api::stacks::require()
+                .ok()?
+                .spawn(click.world, view.position, [0.; 3], &bytes)
+        });
+        if spawned.is_none() {
+            if let Ok(bytes) = fastnbt::to_bytes(&old) {
+                mob.set_data(STATE, &bytes);
+            }
+            return UseResult::Fail;
+        }
+    }
+    UseResult::Success
+}
+
+pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> Option<bool> {
+    let pos = check.position;
+    let floor = moddedmc_api::Pos {
+        y: pos.y - 1,
+        ..pos
+    };
+    let block = || {
+        let mut states = [0];
+        if !world.read(&[floor], &mut states) {
+            return None;
+        }
+        content::require()
+            .ok()?
+            .describe_state(states[0])
+            .map(|s| s.split('[').next().unwrap_or(&s).to_owned())
+    };
+    let valid_floor = |tag| {
+        block().is_some_and(|id| tags::require().is_ok_and(|tags| tags.contains("block", tag, &id)))
+    };
+    let bright = || world.raw_brightness(pos, 0).is_some_and(|light| light > 8);
+    Some(match check.kind {
+        "alexsmobs:fly" => {
+            pos.y > 63
+                && super::random(4) == 0
+                && bright()
+                && world.raw_brightness(pos, 15) == Some(0)
+                && valid_floor("alexsmobs:fly_spawns")
+        }
+        "alexsmobs:hummingbird" => {
+            bright()
+                && (block().as_deref() == Some("minecraft:air")
+                    || valid_floor("alexsmobs:hummingbird_spawns"))
+        }
+        "alexsmobs:crimson_mosquito" => {
+            // shortcut: solid floor is the available approximation of canOcclude/isValidSpawn.
+            world.in_biome(pos, "#forge:no_default_monsters") != Some(true)
+                && world.block_solid(floor) == Some(true)
+                && world.monster_spawn_dark(pos) == Some(true)
+        }
+        "alexsmobs:cockroach" => {
+            if pos.y > 64
+                || world.can_see_sky(pos)
+                || world.in_biome(pos, "#minecraft:is_ocean") == Some(true)
+                || world.in_biome(pos, "#forge:is_mushroom") == Some(true)
+                || matches!(
+                    check.biome,
+                    "minecraft:mushroom_fields" | "minecraft:deep_dark"
+                )
+            {
+                return Some(false);
+            }
+            let Some(sky) = world.sky_light(pos) else {
+                return Some(false);
+            };
+            if u64::from(sky) > super::random(32) {
+                return Some(false);
+            }
+            let darken = if world.weather_state().is_some_and(|s| s.thundering) {
+                10
+            } else {
+                let Some(darken) = world.sky_darken() else {
+                    return Some(false);
+                };
+                darken
+            };
+            world
+                .raw_brightness(pos, darken)
+                .is_some_and(|light| u64::from(light) <= super::random(8))
+        }
+        _ => return None,
+    })
 }
