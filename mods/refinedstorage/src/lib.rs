@@ -7,6 +7,7 @@ mod craft;
 mod destructor;
 mod detector;
 mod disk;
+mod energy;
 mod grid_preferences;
 mod matrix;
 mod matrix_menu;
@@ -223,6 +224,7 @@ impl Mod for RefinedStorage {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         grid_preferences::require()?;
         wireless::load_config();
+        energy::load_config();
         let content = content::require()?;
         content.require_extension(WorldExtension::Dimension)?;
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
@@ -262,6 +264,7 @@ impl Mod for RefinedStorage {
         grid_preferences::register(reg)?;
         let early = *EARLY.get().ok_or(RegistrationError::InvalidDefinition)?;
         blocks::register(early.content, reg)?;
+        energy::register()?;
         early
             .crafting
             .finish_recipes(reg, &upgrade::RECIPES, upgrade::finish)?;
@@ -701,6 +704,20 @@ fn storage_action(api: Runtime, ctx: &Action<'_>, site: Pos) -> bool {
 /// rewrites its tasks and lock state every tick, so only its settings count;
 /// other menus need the exact NBT.
 fn same_view(role: Role, opened: &[u8], now: &[u8]) -> bool {
+    // Controller charging does not change the network binding or the contents
+    // of a wired/wireless Grid view. All other fields still have to match.
+    if role == Role::Controller {
+        let settings = |nbt: &[u8]| {
+            fastnbt::from_bytes::<HashMap<String, fastnbt::Value>>(nbt)
+                .ok()
+                .map(|mut root| {
+                    root.remove("stored");
+                    root.remove("capacity");
+                    root
+                })
+        };
+        return settings(opened).is_some() && settings(opened) == settings(now);
+    }
     // A Crafting Grid's matrix changes under its open views, which refresh it.
     if role == Role::CraftingGrid {
         let settings = |nbt: &[u8]| {
@@ -4669,6 +4686,26 @@ moddedmc_api::export_mod!(RefinedStorage);
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn controller_charge_does_not_invalidate_a_grid_view() {
+        use fastnbt::Value;
+        let before = HashMap::from([("binding".to_owned(), Value::Int(7))]);
+        let mut charged = before.clone();
+        charged.insert("stored".into(), Value::Long(1000));
+        charged.insert("capacity".into(), Value::Long(1000));
+        let before = fastnbt::to_bytes(&before).unwrap();
+        assert!(same_view(
+            Role::Controller,
+            &before,
+            &fastnbt::to_bytes(&charged).unwrap()
+        ));
+        charged.insert("binding".into(), Value::Int(8));
+        assert!(!same_view(
+            Role::Controller,
+            &before,
+            &fastnbt::to_bytes(&charged).unwrap()
+        ));
+    }
     #[test]
     fn stock_menus_keep_control_actions_outside_catalogue_pages() {
         assert_eq!(MENU_SLOTS, 54);
