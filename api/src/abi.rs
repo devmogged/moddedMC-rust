@@ -4166,7 +4166,12 @@ pub struct ContainerLootV1 {
     pub roll_block: unsafe extern "C" fn(WorldRef, Pos, u32, Str, i64, Sink) -> bool,
     /// Roll a named table for an unspawned entity of the given type and damage type.
     pub roll_entity: unsafe extern "C" fn(WorldRef, Pos, Str, Str, Str, i64, Sink) -> bool,
+    /// Register additive references to native loot tables; the sink key is
+    /// 1 to inherit parent modifiers, 0 for raw post-generation additions.
+    pub register_tables: unsafe extern "C" fn(Reg, LootAppendTablesFn) -> i32,
 }
+
+pub type LootAppendTablesFn = unsafe extern "C" fn(Str, Sink);
 
 #[repr(C)]
 #[derive(Clone, Copy)]

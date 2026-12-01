@@ -39,6 +39,31 @@ pub struct LootContext<'a> {
 pub type ContextLootPools = fn(&str, LootContext<'_>) -> Vec<LootPool>;
 static CONTEXT_POOLS: std::sync::OnceLock<ContextLootPools> = std::sync::OnceLock::new();
 
+pub struct LootTableAppend {
+    pub table: String,
+    pub inherit_modifiers: bool,
+}
+
+pub type LootTables = fn(&str) -> Vec<LootTableAppend>;
+static TABLES: std::sync::OnceLock<LootTables> = std::sync::OnceLock::new();
+
+unsafe extern "C" fn supply_tables(table: abi::Str, out: abi::Sink) {
+    crate::guard("loot append tables", (), || {
+        if let Some(callback) = TABLES.get() {
+            // SAFETY: the host lends the table ID and sink for this call.
+            for entry in callback(unsafe { table.str() }) {
+                unsafe {
+                    (out.put)(
+                        out.ctx,
+                        u64::from(entry.inherit_modifiers),
+                        abi::Str::from(entry.table.as_str()),
+                    )
+                };
+            }
+        }
+    });
+}
+
 unsafe extern "C" fn supply_pools(table: abi::Str, out: abi::LootPoolSink) {
     crate::guard("loot pools", (), || {
         if let Some(callback) = POOLS.get() {
@@ -152,6 +177,16 @@ impl ContainerLoot {
             })
     }
 
+    pub fn require_tables(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContainerLootV1, register_tables))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::CONTAINER_LOOT,
+                version: 1,
+            })
+    }
+
     pub fn item_block_state(self, item: &str) -> Option<u32> {
         let table = self
             .0
@@ -214,6 +249,25 @@ impl ContainerLoot {
                 sink,
             )
         })
+    }
+
+    /// Append native weighted tables using the same seeded random stream as
+    /// the original table. This does not run global append callbacks again
+    /// within the appended subtree.
+    pub fn register_tables(
+        self,
+        reg: &mut Registry<'_>,
+        callback: LootTables,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContainerLootV1, register_tables))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        if !std::ptr::fn_addr_eq(*TABLES.get_or_init(|| callback), callback) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: the registration handle and checked table are live.
+        RegistrationError::from_code(unsafe { ((*table).register_tables)(reg.reg, supply_tables) })
     }
 
     pub fn require_context_pools(self) -> Result<(), InterfaceUnavailable> {
@@ -328,5 +382,9 @@ fn pools_are_appended() {
         32
     );
     assert_eq!(std::mem::offset_of!(abi::ContainerLootV1, roll_entity), 56);
-    assert_eq!(std::mem::size_of::<abi::ContainerLootV1>(), 64);
+    assert_eq!(
+        std::mem::offset_of!(abi::ContainerLootV1, register_tables),
+        std::mem::offset_of!(abi::ContainerLootV1, roll_entity) + std::mem::size_of::<usize>()
+    );
+    assert_eq!(std::mem::size_of::<abi::ContainerLootV1>(), 72);
 }

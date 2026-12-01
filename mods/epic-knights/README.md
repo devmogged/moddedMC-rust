@@ -41,10 +41,11 @@ coordinator owns packaging and live scenario execution.
   as local datapack resources. Tag ingredients use the object format accepted by
   Pumpkin's dynamic recipe loader. Dye and custom heraldry/decoration serializers
   remain omitted pending support; no custom blocks are added.
-- Eight source loot tables are available by their own namespaced IDs. Vanilla
-  chest injection needs a weighted pool API supporting mutually exclusive
-  entries and variable rolls; the existing independent-chance append interface
-  cannot express these pools faithfully.
+- The eight source loot tables are appended to their matching vanilla chests
+  through native nested evaluation (same seeded random stream, weighted
+  alternatives and variable rolls). The local resource preparation above
+  remains required; no original loot JSON is committed. Coordinator must
+  verify active datapacks and runtime loot.
 
 Live verification is delegated to the coordinator via
 `tests/scenarios/w1-epic-knights.txt` and

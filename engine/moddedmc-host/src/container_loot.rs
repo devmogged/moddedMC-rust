@@ -20,6 +20,7 @@ pub static CONTAINER_LOOT: abi::ContainerLootV1 = abi::ContainerLootV1 {
     integer_state,
     roll_block,
     roll_entity,
+    register_tables,
 };
 
 unsafe extern "C" fn item_block_state(item: Str) -> u32 {
@@ -209,6 +210,83 @@ pub enum PoolCallback {
 }
 
 static POOLS: std::sync::Mutex<Vec<PoolCallback>> = std::sync::Mutex::new(Vec::new());
+static TABLES: std::sync::Mutex<Vec<abi::LootAppendTablesFn>> = std::sync::Mutex::new(Vec::new());
+
+unsafe extern "C" fn register_tables(reg: abi::Reg, callback: abi::LootAppendTablesFn) -> i32 {
+    // SAFETY: registration supplies the live staging handle.
+    let stage = unsafe { crate::native::staging(reg) };
+    if stage.loot_tables.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    stage.loot_tables = Some(callback);
+    abi::code::OK
+}
+
+pub fn commit_tables(callback: Option<abi::LootAppendTablesFn>) {
+    let Some(callback) = callback else {
+        return;
+    };
+    let mut callbacks = crate::lock(&TABLES);
+    if callbacks.is_empty() && !pumpkin_core::world::loot::install_loot_append_table_hook(tables) {
+        tracing::error!("moddedmc: loot table append hook already installed");
+        return;
+    }
+    callbacks.push(callback);
+}
+
+fn tables(
+    key: &str,
+    _: &LootContextParameters<'_>,
+) -> Vec<pumpkin_core::world::loot::LootAppendTable> {
+    let callbacks = crate::lock(&TABLES).clone();
+    let mut output = Vec::new();
+    for callback in callbacks {
+        let mut entries = Vec::new();
+        let sink = Sink {
+            ctx: (&raw mut entries).cast(),
+            put: append_table,
+        };
+        // SAFETY: the table key and sink are live until the callback returns.
+        unsafe {
+            callback(Str::from(key), sink);
+        }
+        output.extend(
+            entries
+                .into_iter()
+                .filter(|entry: &pumpkin_core::world::loot::LootAppendTable| entry.key != key),
+        );
+    }
+    output
+}
+
+unsafe extern "C" fn append_table(ctx: *mut std::ffi::c_void, mode: u64, id: Str) {
+    use pumpkin_core::world::loot::LootAppendTable;
+    // SAFETY: the host lends the exclusive output vector and id to this sink.
+    let entries = unsafe { &mut *ctx.cast::<Vec<LootAppendTable>>() };
+    if entries.len() >= 256 || mode > 1 || id.len > 256 {
+        return;
+    }
+    let id = unsafe { id.str() };
+    let Some((namespace, path)) = id.split_once(':') else {
+        return;
+    };
+    let character = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || "_-.".contains(c);
+    if namespace.is_empty()
+        || path.is_empty()
+        || !namespace.chars().all(character)
+        || !path.chars().all(|c| character(c) || c == '/')
+        || path
+            .split('/')
+            .any(|part| part.is_empty() || part == "." || part == "..")
+        || entries.iter().any(|entry| entry.key == id)
+    {
+        return;
+    }
+    entries.push(LootAppendTable {
+        key: id.to_owned(),
+        inherit_modifiers: mode == 1,
+    });
+}
 
 unsafe extern "C" fn register_pools(reg: abi::Reg, callback: abi::LootPoolsFn) -> i32 {
     // SAFETY: registration passes the current live staging handle.
