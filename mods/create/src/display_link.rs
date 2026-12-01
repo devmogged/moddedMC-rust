@@ -1092,7 +1092,10 @@ unsafe extern "C" fn collect_external_line(ctx: *mut c_void, key: u64, value: ab
     }));
 }
 
-#[allow(clippy::too_many_arguments, reason = "Constructs the complete borrowed display provider context")]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "Constructs the complete borrowed display provider context"
+)]
 fn external_output(
     world: World<'_>,
     source_pos: Pos,
@@ -1149,7 +1152,10 @@ fn external_output(
     )
 }
 
-#[allow(clippy::too_many_arguments, reason = "Shares the display provider context with single-line output")]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "Shares the display provider context with single-line output"
+)]
 fn external_rows(
     world: World<'_>,
     source_pos: Pos,
@@ -1184,7 +1190,10 @@ fn external_rows(
         .collect()
 }
 
-#[allow(clippy::too_many_arguments, reason = "Supplies source and target context to display providers")]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "Supplies source and target context to display providers"
+)]
 fn source_text(
     world: World<'_>,
     states: &StateIds,

@@ -61,7 +61,10 @@ impl DisplaySources {
     ///
     /// The block and source ids must use the provider's namespace. `mode` is a
     /// stable provider-defined integer, and `label` is shown in the source menu.
-    #[allow(clippy::too_many_arguments, reason = "Mirrors the stable C registration contract")]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "Mirrors the stable C registration contract"
+    )]
     pub fn register(
         self,
         registration: &mut Registry<'_>,
