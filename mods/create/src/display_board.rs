@@ -262,6 +262,68 @@ fn line_data(width: i32, text: Option<&str>) -> Value {
         ),
     ]))
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SingleLayout {
+    Default,
+    Number,
+    Progress,
+}
+
+pub(crate) struct LinkedLine<'a> {
+    pub source: Pos,
+    pub value: &'a str,
+    pub label: &'a str,
+    pub layout: SingleLayout,
+}
+
+fn single_line_data(width: i32, line: &LinkedLine<'_>) -> Value {
+    let (key, cycle) = match line.layout {
+        SingleLayout::Default => ("Default", "alphabet"),
+        SingleLayout::Number => ("Number", "numeric"),
+        SingleLayout::Progress => ("Progress", "pixel"),
+    };
+    let max_chars = max_chars(width);
+    let mut sections = Vec::with_capacity(2);
+    let section = |chars: i32, cycle: &str, text: &str, wide: bool| {
+        let mut fields = HashMap::from([
+            ("Width".into(), Value::Float((chars * 7) as f32)),
+            ("Cycle".into(), Value::String(cycle.into())),
+            ("Text".into(), Value::String(text.into())),
+        ]);
+        if wide {
+            fields.insert("Wide".into(), Value::Byte(1));
+        }
+        Value::Compound(fields)
+    };
+    let label_chars = line.label.encode_utf16().count() as i32;
+    let label_width = if label_chars == 0 {
+        0
+    } else {
+        (label_chars + 1).min(max_chars)
+    };
+    if label_width > 0 {
+        let text = serde_json::Value::String(format!("{} ", line.label)).to_string();
+        sections.push(section(label_width, "alphabet", &text, false));
+    }
+    if label_width < max_chars {
+        sections.push(section(
+            max_chars - label_width,
+            cycle,
+            line.value,
+            line.layout == SingleLayout::Progress,
+        ));
+    }
+    let key = if label_chars == 0 {
+        key.to_owned()
+    } else {
+        format!("{label_chars}_Labeled_{key}")
+    };
+    Value::Compound(HashMap::from([
+        ("Key".into(), Value::String(key)),
+        ("Sections".into(), Value::List(sections)),
+    ]))
+}
 fn boiler_line_data(width: i32, row: usize, text: &str) -> Value {
     let label = ["Size", "Water", "Heat"][row - 1];
     let label_text = serde_json::Value::String(format!("{label:>5}")).to_string();
@@ -510,14 +572,12 @@ fn reservation(
     (false, true)
 }
 
-fn update_line(
-    world: World<'_>,
-    pos: Pos,
-    line: i32,
-    text: Option<&str>,
-    manual: bool,
-    source: Option<Pos>,
-) -> bool {
+enum LineContent<'a> {
+    Manual(Option<&'a str>),
+    Link(LinkedLine<'a>),
+}
+
+fn update_line(world: World<'_>, pos: Pos, line: i32, content: LineContent<'_>) -> bool {
     update_data(world, pos, |fields| {
         let width = int(fields, "XSize", 1).clamp(1, MAX_DIM);
         let height = int(fields, "YSize", 1).clamp(1, MAX_DIM);
@@ -527,17 +587,23 @@ fn update_line(
         {
             return false;
         }
-        let changed = source.is_some_and(|source| reserve(fields, line, source));
+        let (value, changed, manual) = match content {
+            LineContent::Manual(text) => (line_data(width, text), false, Some(text.is_some())),
+            LineContent::Link(ref input) => (
+                single_line_data(width, input),
+                reserve(fields, line, input.source),
+                None,
+            ),
+        };
         let key = format!("Display{line}");
-        let value = line_data(width, text);
         if fields.get(&key) == Some(&value)
-            && (!manual || flag(fields, &format!("CustomLine{line}")) == text.is_some())
+            && manual.is_none_or(|enabled| flag(fields, &format!("CustomLine{line}")) == enabled)
         {
             return changed;
         }
         fields.insert(key, value);
-        if manual {
-            marker(fields, &format!("CustomLine{line}"), text.is_some());
+        if let Some(enabled) = manual {
+            marker(fields, &format!("CustomLine{line}"), enabled);
         }
         true
     })
@@ -575,11 +641,10 @@ pub(crate) fn display_from_link(
     states: &StateIds,
     pos: Pos,
     line: i32,
-    text: &str,
-    source: Pos,
+    input: LinkedLine<'_>,
 ) {
     if let Some(pos) = controller(world, states, pos) {
-        update_line(world, pos, line, Some(text), false, Some(source));
+        update_line(world, pos, line, LineContent::Link(input));
     }
 }
 pub(crate) enum ListLayout<'a> {
@@ -744,7 +809,7 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
             Some("minecraft:name_tag") => Some(crate::nixie_tube::name_component(item.as_ref()?)?),
             _ => return None,
         };
-        update_line(ctx.world, pos, line, text.as_deref(), true, None)
+        update_line(ctx.world, pos, line, LineContent::Manual(text.as_deref()))
     };
     Some(if changed {
         BlockUseResult::Success
@@ -755,6 +820,57 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn labeled_layout_uses_remaining_width_and_wide_progress_flaps() {
+        let input = LinkedLine {
+            source: Pos { x: 0, y: 0, z: 0 },
+            value: "\"7\"",
+            label: "P",
+            layout: SingleLayout::Number,
+        };
+        let Value::Compound(data) = single_line_data(2, &input) else {
+            panic!()
+        };
+        assert_eq!(data["Key"], Value::String("1_Labeled_Number".into()));
+        let Value::List(sections) = &data["Sections"] else {
+            panic!()
+        };
+        let Value::Compound(label) = &sections[0] else {
+            panic!()
+        };
+        let Value::Compound(value) = &sections[1] else {
+            panic!()
+        };
+        assert_eq!(label["Width"], Value::Float(14.0));
+        assert_eq!(value["Width"], Value::Float(42.0));
+        assert_eq!(value["Cycle"], Value::String("numeric".into()));
+        let progress = LinkedLine {
+            layout: SingleLayout::Progress,
+            ..input
+        };
+        let Value::Compound(data) = single_line_data(2, &progress) else {
+            panic!()
+        };
+        let Value::List(sections) = &data["Sections"] else {
+            panic!()
+        };
+        let Value::Compound(value) = &sections[1] else {
+            panic!()
+        };
+        assert_eq!(value["Wide"], Value::Byte(1));
+        assert_eq!(value["Cycle"], Value::String("pixel".into()));
+        let long = LinkedLine {
+            label: "LongLabel",
+            ..progress
+        };
+        let Value::Compound(data) = single_line_data(1, &long) else {
+            panic!()
+        };
+        let Value::List(sections) = &data["Sections"] else {
+            panic!()
+        };
+        assert_eq!(sections.len(), 1);
+    }
     #[test]
     fn release_states_and_line_width() {
         assert_eq!(
