@@ -552,6 +552,21 @@ sets the removal delay for a dying registered mob. The default is 20 ticks;
 zero and living entities are rejected. Check `MobHealth::require_death_animation()`
 before using it.
 
+## Mob presentation (`moddedmc:mob_presentation` v1)
+
+The standalone size-prefixed table has one operation,
+`set(world, entity, pose, variant) -> bool`. The Rust SDK exposes it through
+`mobs::require_presentation()`. Publish only transient visual state from the
+mod's authoritative simulation; private saved mob bytes are never sent. Pose
+and variant are case-sensitive ASCII names up to 64 bytes, restricted to
+letters, numbers, underscore, hyphen and dot. Empty names mean default.
+Unknown registered mobs, mismatched world/entity identity and invalid names
+are rejected. Repeating the same pair preserves its animation age; changing
+either starts a new presentation. The state is sent to current and newly
+tracking clients and is removed from the host when the entity unloads.
+Mods republish from their simulation after reload. The operation does not
+change movement, collision, damage, persistence or native carrier metadata.
+
 ## Save-global data (`moddedmc:saved_data` v1)
 
 This table exposes a save-global NBT snapshot to drop-in mods without tying data to a

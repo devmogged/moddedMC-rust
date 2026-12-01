@@ -16,6 +16,7 @@ pub const RATTLESNAKE: &str = "alexsmobs:rattlesnake";
 pub const COMBAT: u64 = 3;
 pub const FEATHERS: u64 = 4;
 pub const CURL: u64 = 5;
+pub const PRESENTATION: u64 = 0x414d_5649;
 const FEATHER: &str = "alexsmobs:roadrunner_feather";
 const ROAD_SPEED: f64 = 0.45_f32 as f64;
 const MEEP_SPEED: f64 = 1.;
@@ -167,6 +168,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 key: COMBAT,
                 priority: 1,
                 controls: goal_control::MOVE | goal_control::LOOK,
+            },
+        )?;
+        ai.add_goal(
+            reg,
+            &Goal {
+                kind,
+                key: PRESENTATION,
+                priority: 0,
+                controls: 0,
             },
         )?;
     }
@@ -421,6 +431,28 @@ impl State {
 fn read_state(mobs: mobs::Mobs, mob: Entity<'_>) -> State {
     mobs.state(mob)
         .map_or_else(State::default, |data| State::decode(&data))
+}
+
+fn visual_state(kind: &str, state: State, now: i64) -> (&'static str, &'static str) {
+    // Both attacks begin a twenty-tick cooldown in the simulation. The source
+    // roadrunner ramps its bite for five ticks and then releases over five,
+    // while the rattlesnake's Citadel bite animation lasts twenty ticks.
+    let bite_age = now.saturating_sub(state.next_attack.saturating_sub(20));
+    let biting = state.next_attack > 0 && now < state.next_attack && bite_age >= 0;
+    if kind == ROADRUNNER {
+        let pose = if biting && bite_age < 10 { "bite" } else { "" };
+        return (pose, if state.meep { "meep" } else { "" });
+    }
+    let pose = if biting {
+        "bite"
+    } else {
+        match state.curl.mode {
+            WARNING => "rattle",
+            CURLED => "curl",
+            _ => "",
+        }
+    };
+    (pose, "")
 }
 
 fn feather_interval() -> u32 {
@@ -697,6 +729,15 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(kind) = mobs.kind(mob) else {
         return false;
     };
+    if key == PRESENTATION {
+        if phase == goal_phase::TICK
+            && let (Ok(presentation), Some(now)) = (mobs::require_presentation(), world.game_time())
+        {
+            let (pose, variant) = visual_state(kind, read_state(mobs, mob), now);
+            presentation.set(world, mob, pose, variant);
+        }
+        return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
+    }
     if key == FEATHERS {
         if phase == goal_phase::TICK {
             feather_tick(world, mob, mobs);

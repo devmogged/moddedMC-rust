@@ -2790,6 +2790,16 @@ pub struct ArrowAmmoV1 {
 
 pub const MOB_HEALTH: &str = "moddedmc:mob_health";
 
+pub const MOB_PRESENTATION: &str = "moddedmc:mob_presentation";
+
+#[repr(C)]
+pub struct MobPresentationV1 {
+    pub size: usize,
+    /// Publish a transient visual pose and variant for a registered mod mob.
+    /// The host sends these to tracking companion clients; gameplay data stays private.
+    pub set: unsafe extern "C" fn(WorldRef, EntityRef, Str, Str) -> bool,
+}
+
 #[repr(C)]
 pub struct MobHealthV1 {
     pub size: usize,
@@ -2822,6 +2832,12 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobHealthV1, set_attribute_base), 16);
         assert_eq!(offset_of!(MobHealthV1, set_death_animation_ticks), 24);
         assert_eq!(std::mem::size_of::<MobHealthV1>(), 32);
+    }
+
+    #[test]
+    fn mob_presentation_v1() {
+        assert_eq!(offset_of!(MobPresentationV1, set), 8);
+        assert_eq!(size_of::<MobPresentationV1>(), 16);
     }
 
     #[test]

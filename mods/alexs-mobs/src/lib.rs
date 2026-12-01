@@ -176,7 +176,10 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
-    if matches!(key, desert::COMBAT | desert::FEATHERS | desert::CURL) {
+    if matches!(
+        key,
+        desert::COMBAT | desert::FEATHERS | desert::CURL | desert::PRESENTATION
+    ) {
         return desert::goal(phase, key, world, mob);
     }
     let (Ok(ai), Ok(entities), Ok(health)) = (
@@ -189,11 +192,17 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if key == RUNNING {
         if phase == goal_phase::TICK
             && let Ok(mobs) = mobs::require()
-            && let Some(state) = mobs.state(mob).and_then(|bytes| PanicState::decode(&bytes))
-            && world.game_time().is_some_and(|now| now >= state.until)
+            && let Some(now) = world.game_time()
         {
-            health.set_attribute(mob, "minecraft:movement_speed", WALK);
-            mobs.set_state(mob, &[]);
+            let state = mobs.state(mob).and_then(|bytes| PanicState::decode(&bytes));
+            let running = state.is_some_and(|state| now < state.until);
+            if state.is_some() && !running {
+                health.set_attribute(mob, "minecraft:movement_speed", WALK);
+                mobs.set_state(mob, &[]);
+            }
+            if let Ok(presentation) = mobs::require_presentation() {
+                presentation.set(world, mob, if running { "running" } else { "" }, "");
+            }
         }
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
     }

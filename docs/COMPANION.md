@@ -197,6 +197,18 @@ JAR or any source assets in the repository. The existing host sound pack
 loader serves these definitions; native carrier sound selection and release
 animation state still need their respective runtime hooks.
 
+### Native mob presentation state
+
+The play channel `moddedmc:mob_presentation` carries a UTF-8 JSON object up to
+1,024 bytes: `version` (1), `entity` (network ID), `uuid`, `kind` (registered
+mob ID), `pose`, `variant`, and `age` (elapsed server ticks since the pose or
+variant changed, saturated at u32 maximum). The host sends changed state,
+replays to newly tracking players, and refreshes every 20 ticks. The
+companion matches the live entity ID and UUID before returning state to a
+renderer, expires state after 60 ticks without refresh, and clears the
+catalog on disconnect or dimension change. Stock clients ignore the
+channel. No Java source model or animation code is transferred by it.
+
 ### Worn armor
 
 A pack may supply `assets/<namespace>/moddedmc/armor.json`, an object keyed by armor set.

@@ -20,6 +20,23 @@ pub use abi::{
 pub const MAX_STATE: usize = 64 * 1024;
 
 #[derive(Clone, Copy)]
+pub struct MobPresentation(&'static abi::MobPresentationV1);
+
+pub fn require_presentation() -> Result<MobPresentation, InterfaceUnavailable> {
+    // SAFETY: this is the complete published mob_presentation v1 table.
+    unsafe { crate::require_interface(abi::MOB_PRESENTATION, 1) }.map(MobPresentation)
+}
+
+impl MobPresentation {
+    /// Publish the mod's named visual pose and variant, at most 64 ASCII bytes each.
+    /// Repeating the same pair does not restart its animation. Empty names mean default.
+    pub fn set(self, world: World<'_>, mob: Entity<'_>, pose: &str, variant: &str) -> bool {
+        // SAFETY: all handles and names are borrowed for the call.
+        unsafe { (self.0.set)(world.raw(), mob.raw(), s(pose), s(variant)) }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct MobLoot(&'static abi::MobLootV1);
 
 pub fn require_loot() -> Result<MobLoot, InterfaceUnavailable> {
