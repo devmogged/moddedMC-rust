@@ -1,7 +1,9 @@
 //! Native Create 6.0.10 chain conveyor. The kinetic entity is the sole owner
 //! of its relative links and packages; routes are rebuilt from live ports.
+mod riding;
 mod targeting;
 mod visual;
+pub(crate) use riding::Rider;
 use std::{
     collections::HashMap,
     sync::{LazyLock, Mutex, PoisonError},
@@ -1094,6 +1096,7 @@ pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics) {
     let mut visuals = std::mem::take(&mut kinetics.chain_package_visuals);
     visuals.tick(world, kinetics, &positions);
     kinetics.chain_package_visuals = visuals;
+    riding::tick(world, kinetics);
 }
 
 #[cfg(test)]

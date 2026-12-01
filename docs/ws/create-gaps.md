@@ -273,9 +273,16 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   The generated pack contains the models and released guard texture. The
   guard is a cuboid approximation of the OBJ; UV scrolling and real-client
   visual verification remain pending.
-  Still missing:
-  riding, direct package removal, general custom inventory interoperability
-  and physical package entities. No crash-atomic claim is made.
+  Server-owned chain riding follows release strand and loop geometry, motor
+  speed and direction, and releases on sneak, loss of a rideable item or link.
+  `create-logistics-chain-riding.txt` passed fresh/restart on SHA-256
+  `7B8F06DCD26E221DC2C413C53A3E9E87729572BE7E94471933FB11A687F159B7`:
+  stationary catch-up, forward motion, reversal, sneak dismount, and remount
+  after restart followed by dismount on item replacement. Real-client skyhook
+  rendering, endpoint block-click and third-party rideable-item dispatch,
+  and branch selection live checks remain pending. Direct package removal,
+  general custom inventory interoperability and remaining physical package
+  actor hooks (#418) are still missing. No crash-atomic claim is made.
 - Stock gameplay slice: 56 additional states (350/1,200 total), persisted
   network frequencies, tuned block items, linked Packager suppression of
   redstone packaging, live stock summaries and priority-based source allocation.

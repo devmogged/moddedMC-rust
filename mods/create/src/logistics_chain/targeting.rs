@@ -113,21 +113,73 @@ fn pick(kinetics: &Kinetics, eye: [f64; 3], end: [f64; 3]) -> Option<Target> {
     best
 }
 
-pub(crate) fn use_item(ctx: &mut ItemUse<'_>) -> Option<ItemUseResult> {
-    if ctx.phase != ItemUsePhase::Start || !ctx.main_hand {
+// The released endpoint interaction box extends one block from its center.
+// Its eight selection points are spaced 45 degrees apart.
+fn pick_loop(kinetics: &Kinetics, eye: [f64; 3], end: [f64; 3]) -> Option<(Pos, f32, bool, f64)> {
+    if !eye.iter().chain(&end).all(|v| v.is_finite()) || norm(sub(eye, end)) > 64. {
         return None;
     }
-    let frog = ctx.item == crate::logistics_port::FROG;
-    let wrench = ctx.item == crate::WRENCH;
-    if !frog && !wrench && !package::is_package(ctx.item) {
+    let shape = Collider::from_shape(CollisionBox {
+        min: [-1., 0., -1.],
+        max: [1., 0.5, 1.],
+    });
+    kinetics
+        .positions(|k| k == Kind::ChainConveyor)
+        .into_iter()
+        .filter_map(|pos| {
+            let base = [
+                f64::from(pos.x) + 0.5,
+                f64::from(pos.y),
+                f64::from(pos.z) + 0.5,
+            ];
+            let a = sub(eye, base);
+            let b = sub(end, base);
+            let hit = shape.clip(a, b)?;
+            let point: [f64; 3] = std::array::from_fn(|i| a[i] + (b[i] - a[i]) * hit);
+            let angle = wrap((point[0].atan2(point[2]).to_degrees() / 45.).round() as f32 * 45.);
+            let be = kinetics.get(pos)?;
+            be.conveyor.as_ref()?;
+            Some((pos, angle, be.get_speed() < 0., hit))
+        })
+        .min_by(|a, b| a.3.total_cmp(&b.3))
+}
+
+pub(crate) fn use_item(ctx: &mut ItemUse<'_>) -> Option<ItemUseResult> {
+    if ctx.phase != ItemUsePhase::Start {
+        return None;
+    }
+    let frog = ctx.main_hand && ctx.item == crate::logistics_port::FROG;
+    let rideable = riding::rideable(ctx.item);
+    if !frog && !rideable && !(ctx.main_hand && package::is_package(ctx.item)) {
         return None;
     }
     let player = ctx.player.filter(|p| p.may_build())?;
-    if wrench && player.flags() & ENTITY_SNEAKING == 0 {
-        return None;
-    }
     let mut eye = player.view()?.position;
     eye[1] += player.eye_height()?;
+    if rideable && player.flags() & ENTITY_SNEAKING == 0 {
+        crate::with_world(ctx.world, |kinetics| {
+            let strand = pick(kinetics, eye, ctx.hit);
+            let loop_target = pick_loop(kinetics, eye, ctx.hit);
+            if let Some((from, angle, reversed, hit)) = loop_target
+                && strand.is_none_or(|target| hit <= target.hit)
+            {
+                riding::embark(kinetics, player.id(), from, None, angle, reversed);
+            } else {
+                let target = strand?;
+                riding::embark(
+                    kinetics,
+                    player.id(),
+                    target.from,
+                    Some(target.step),
+                    target.position,
+                    target.reversed,
+                );
+            }
+            Some(())
+        })?;
+        ctx.action_bar("Riding chain conveyor; sneak to dismount");
+        return Some(ItemUseResult::Handled);
+    }
     let target = crate::with_world(ctx.world, |kinetics| pick(kinetics, eye, ctx.hit))?;
     let to = offset(target.from, target.step);
     if frog {
@@ -155,7 +207,7 @@ pub(crate) fn use_item(ctx: &mut ItemUse<'_>) -> Option<ItemUseResult> {
             },
         );
         ctx.action_bar("Straight chain point selected; place Frogport within reach");
-    } else if wrench {
+    } else if rideable {
         let states = crate::states()?;
         let dropped = crate::with_world(ctx.world, |kinetics| {
             let mut level = WorldLevel {
