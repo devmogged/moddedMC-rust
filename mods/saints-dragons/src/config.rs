@@ -147,6 +147,52 @@ fn dragonlord_landing_from(root: Option<&Value>) -> DragonlordLanding {
     }
 }
 
+#[derive(Debug, PartialEq)]
+pub struct DragonlordSword {
+    pub cooldown: u32,
+    base_damage: f64,
+    damage_per_pillar: f64,
+    base_knockback: f64,
+    knockback_per_pillar: f64,
+}
+
+impl DragonlordSword {
+    pub fn pillar(&self, stage: usize) -> (f32, f64) {
+        let stage = stage as f64;
+        (
+            (self.base_damage + stage * self.damage_per_pillar) as f32,
+            self.base_knockback + stage * self.knockback_per_pillar,
+        )
+    }
+}
+
+pub fn dragonlord_sword() -> Option<DragonlordSword> {
+    dragonlord_sword_from(
+        SETTINGS
+            .get()
+            .and_then(|s| s.tools_armor.as_ref()?.get("dragonlord")),
+    )
+}
+
+fn dragonlord_sword_from(root: Option<&Value>) -> Option<DragonlordSword> {
+    if !boolean(root, "dragonlordSwordAbilityEnabled", true) {
+        return None;
+    }
+    let decimal = |key: &str, default: f64, max: f64| {
+        root.and_then(|root| root.get(key))
+            .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|n| n as f64)))
+            .filter(|v| (0.0..=max).contains(v))
+            .unwrap_or(default)
+    };
+    Some(DragonlordSword {
+        cooldown: number(root, "dragonlordSwordAbilityCooldownTicks", 50, 0, 72000) as u32,
+        base_damage: decimal("dragonlordSwordAbilityBaseDamage", 18.0, 100000.0),
+        damage_per_pillar: decimal("dragonlordSwordAbilityDamagePerPillar", 4.0, 100000.0),
+        base_knockback: decimal("dragonlordSwordAbilityBaseKnockback", 0.9, 100.0),
+        knockback_per_pillar: decimal("dragonlordSwordAbilityKnockbackPerPillar", 0.2, 100.0),
+    })
+}
+
 fn fissure_settings_from(root: Option<&Value>) -> Option<(f32, f64, u32)> {
     if !boolean(root, "dragonlordLavaFissureEnabled", true) {
         return None;
@@ -198,6 +244,22 @@ fn spawn_settings_from(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dragonlord_sword_has_independent_pillar_damage_and_cooldown() {
+        let defaults = dragonlord_sword_from(None).unwrap();
+        assert_eq!(defaults.cooldown, 50);
+        assert_eq!(defaults.pillar(0), (18.0, 0.9));
+        assert_eq!(defaults.pillar(2), (26.0, 1.3));
+        let root: Value = toml::from_str(
+            "dragonlordSwordAbilityCooldownTicks = 0\ndragonlordSwordAbilityBaseDamage = 7.5\ndragonlordSwordAbilityDamagePerPillar = 2\ndragonlordSwordAbilityBaseKnockback = 1\ndragonlordSwordAbilityKnockbackPerPillar = 0.5",
+        ).unwrap();
+        let custom = dragonlord_sword_from(Some(&root)).unwrap();
+        assert_eq!(custom.cooldown, 0);
+        assert_eq!(custom.pillar(2), (11.5, 2.0));
+        let disabled: Value = toml::from_str("dragonlordSwordAbilityEnabled = false").unwrap();
+        assert!(dragonlord_sword_from(Some(&disabled)).is_none());
+    }
 
     #[test]
     fn dragonlord_landing_uses_released_configuration() {

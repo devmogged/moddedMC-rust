@@ -183,7 +183,13 @@ fn sword_pillars(at: [f64; 3], forward: [f64; 3]) -> [[f64; 3]; 3] {
 }
 
 /// DragonlordSwordAbility.tryUse: three independently ticking pillars at 3, 9, 15 blocks.
-pub fn sword_wave(world: World<'_>, player: Entity<'_>, at: [f64; 3], forward: [f64; 3]) {
+pub fn sword_wave(
+    world: World<'_>,
+    player: Entity<'_>,
+    at: [f64; 3],
+    forward: [f64; 3],
+    settings: &crate::config::DragonlordSword,
+) {
     for (stage, mut position) in sword_pillars(at, forward).into_iter().enumerate() {
         let Some(y) = world.surface_height(
             position[0].floor() as i32,
@@ -193,14 +199,15 @@ pub fn sword_wave(world: World<'_>, player: Entity<'_>, at: [f64; 3], forward: [
             continue;
         };
         position[1] = f64::from(y);
+        let (damage, knockback) = settings.pillar(stage);
         spawn(
             world,
             player,
             position,
             yaw(forward),
             Kind::Magma(stage as u32),
-            crate::dragon_config::damage("ignivorus", "magma_pillar", 18.0) + stage as f32 * 4.0,
-            0.9 + stage as f64 * 0.2,
+            damage,
+            knockback,
         );
     }
 }

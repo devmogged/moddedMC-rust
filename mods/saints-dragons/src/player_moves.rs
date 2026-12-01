@@ -411,11 +411,14 @@ fn sword_action(world: World<'_>, player: Entity<'_>) {
     let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
     let forward = [-sin, 0.0, cos];
     if item == "saintsdragons:dragonlord_sword" {
-        // DragonlordSwordAbility uses the released config defaults (enabled, 50 ticks).
+        let Some(settings) = crate::config::dragonlord_sword() else {
+            return;
+        };
         let stack = player.player_inventory_stack(slot);
-        if stack.as_deref().is_some_and(is_dragonlord_stack) && player.player_item_ready(&item, 50)
+        if stack.as_deref().is_some_and(is_dragonlord_stack)
+            && player.player_item_ready(&item, settings.cooldown)
         {
-            crate::pillars::sword_wave(world, player, view.position, forward);
+            crate::pillars::sword_wave(world, player, view.position, forward, &settings);
         }
     } else if item == "saintsdragons:blood_tempest_katana"
         && eligible(player)
