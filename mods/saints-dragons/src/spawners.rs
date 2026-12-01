@@ -201,8 +201,9 @@ fn players(world: World<'_>) -> Vec<Player> {
         .into_iter()
         .filter_map(|id| {
             entities.with_entity(world, id, |player| {
+                let view = player.view()?;
                 (mobs.game_mode(player) != Some(SPECTATOR)).then(|| Player {
-                    position: player.view().map_or([0.0; 3], |view| view.position),
+                    position: view.position,
                     alive: player.flags() & ENTITY_ALIVE != 0,
                 })
             })?
@@ -237,7 +238,7 @@ fn player_clear(pos: Pos, players: &[Player]) -> bool {
         (0..3)
             .map(|i| (player.position[i] - center[i]).powi(2))
             .sum::<f64>()
-            > 24.0 * 24.0
+            >= 24.0 * 24.0
     })
 }
 
@@ -476,5 +477,22 @@ mod tests {
         for _ in 0..1000 {
             assert!((-96..=96).contains(&offset(96)));
         }
+    }
+
+    #[test]
+    fn cave_spawn_clearance_excludes_only_alive_players_strictly_within_24_blocks() {
+        let pos = Pos {
+            x: 5,
+            y: -20,
+            z: -3,
+        };
+        let at = [5.5, -20.0, -2.5];
+        let player = |position, alive| Player { position, alive };
+        assert!(!player_clear(pos, &[player(at, true)]));
+        assert!(player_clear(pos, &[player(at, false)]));
+        assert!(player_clear(pos, &[player([29.5, -20.0, -2.5], true)]));
+        assert!(!player_clear(pos, &[player([29.499, -20.0, -2.5], true)]));
+        assert!(player_clear(pos, &[player([5.5, 4.0, -2.5], true)]));
+        assert!(!player_clear(pos, &[player([5.5, 3.999, -2.5], true)]));
     }
 }
