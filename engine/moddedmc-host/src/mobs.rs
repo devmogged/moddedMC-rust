@@ -96,6 +96,11 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     love_ticks,
     set_love_ticks,
     is_breeding_food,
+    villager_workstation,
+    villager_ensure_offers,
+    villager_advance_career,
+    villager_cycle_offers,
+    villager_saved_update,
 };
 
 unsafe extern "C" fn age(raw: EntityRef, out: *mut i32) -> bool {
@@ -180,6 +185,208 @@ unsafe extern "C" fn is_breeding_food(raw: EntityRef, item: Str) -> bool {
         return false;
     };
     animal.is_food(&pumpkin_data::item_stack::ItemStack::new(1, item))
+}
+
+unsafe extern "C" fn villager_saved_update(
+    raw: WorldRef,
+    at: Vec3,
+    saved: Str,
+    workstation: Str,
+    advance: bool,
+    out: Sink,
+) -> bool {
+    use pumpkin_core::entity::passive::villager::VillagerEntity;
+    if saved.len > abi::MAX_STACK_BYTES || !at.0.into_iter().all(f64::is_finite) {
+        return false;
+    }
+    // SAFETY: world, saved bytes and workstation are borrowed for this call.
+    let (Some(world), bytes, workstation) = (unsafe {
+        (
+            world(raw).and_then(shared),
+            saved.bytes(),
+            workstation.str(),
+        )
+    }) else {
+        return false;
+    };
+    let [x, y, z] = at.0;
+    if !world.is_loaded(&BlockPos::new(
+        x.floor() as i32,
+        y.floor() as i32,
+        z.floor() as i32,
+    )) {
+        return false;
+    }
+    let mut reader = Cursor::new(bytes);
+    let Ok(nbt) = Nbt::read(&mut NbtReadHelperJava::new(&mut reader)) else {
+        return false;
+    };
+    let mut saved = nbt.root_tag;
+    if reader.position() != bytes.len() as u64
+        || saved.get_uuid("UUID").is_none()
+        || saved.get_string("id").and_then(vanilla) != Some(&EntityType::VILLAGER)
+        || saved.child_tags.contains_key("Passengers")
+        || saved.get_compound("VillagerData").is_none()
+    {
+        return false;
+    }
+    let mut input = saved.clone();
+    input.put_list("Pos", at.0.into_iter().map(NbtTag::Double).collect());
+    let mob = load_entity(&EntityType::VILLAGER, Vector3::new(x, y, z), &input, &world);
+    if storage_kind(mob.as_ref()) != Some("minecraft:villager") || !mob.get_entity().is_alive() {
+        return false;
+    }
+    let Some(villager) = mob
+        .get_mob()
+        .and_then(|mob| mob.cast_any().downcast_ref::<VillagerEntity>())
+    else {
+        return false;
+    };
+    let old_data = *villager
+        .villager_data
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let old_count = villager
+        .offers
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .len();
+    let old_recipes = match saved.get("Offers") {
+        Some(_) => {
+            let Some(recipes) = saved
+                .get_compound("Offers")
+                .and_then(|offers| offers.get_list("Recipes"))
+            else {
+                return false;
+            };
+            if recipes.len() != old_count {
+                return false;
+            }
+            recipes.to_vec()
+        }
+        None if old_count == 0 => Vec::new(),
+        None => return false,
+    };
+    if !workstation.is_empty() {
+        let Some(block) = pumpkin_data::Block::from_name(
+            workstation
+                .strip_prefix("minecraft:")
+                .unwrap_or(workstation),
+        ) else {
+            return false;
+        };
+        villager.set_merchant_workstation(block.default_state.id.as_u16());
+    }
+    let profession_changed = villager
+        .villager_data
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .profession_enum()
+        != old_data.profession_enum();
+    let has_offers = villager.ensure_merchant_offers();
+    let advanced = advance && has_offers && villager.advance_merchant_career_if_eligible();
+    let new_data = *villager
+        .villager_data
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if profession_changed || advanced {
+        saved.put_compound("VillagerData", new_data.write_nbt());
+    }
+    if profession_changed || (old_count == 0 && has_offers) || advanced {
+        let mut generated = NbtCompound::new();
+        mob.write_nbt(&mut generated);
+        if let Some(offers) = generated.get_compound("Offers") {
+            let Some(recipes) = offers.get_list("Recipes") else {
+                return false;
+            };
+            if recipes.len()
+                != villager
+                    .offers
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .len()
+            {
+                return false;
+            }
+            let mut combined = saved.get_compound("Offers").cloned().unwrap_or_default();
+            if !profession_changed && old_count != 0 {
+                let Some(additions) = recipes.get(old_count..) else {
+                    return false;
+                };
+                let mut all = old_recipes;
+                all.extend_from_slice(additions);
+                combined.put_list("Recipes", all);
+            } else {
+                combined.put_list("Recipes", recipes.to_vec());
+            }
+            saved.put_compound("Offers", combined);
+        } else if profession_changed {
+            saved.child_tags.remove("Offers");
+        }
+    }
+    let bytes = Nbt::from(saved).write_canonical();
+    if bytes.len() > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    // SAFETY: the sink and bytes are live for this synchronous call.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
+unsafe extern "C" fn villager_workstation(raw: EntityRef, block: Str) -> bool {
+    use pumpkin_core::entity::passive::villager::VillagerEntity;
+    // SAFETY: the entity and block ID are borrowed for the call.
+    let (Some(mob), block) = (
+        unsafe { entity(raw) }.and_then(EntityBase::get_mob),
+        unsafe { block.str() },
+    ) else {
+        return false;
+    };
+    let Some(villager) = mob.cast_any().downcast_ref::<VillagerEntity>() else {
+        return false;
+    };
+    let Some(block) =
+        pumpkin_data::Block::from_name(block.strip_prefix("minecraft:").unwrap_or(block))
+    else {
+        return false;
+    };
+    villager.set_merchant_workstation(block.default_state.id.as_u16())
+}
+
+unsafe extern "C" fn villager_ensure_offers(raw: EntityRef) -> bool {
+    use pumpkin_core::entity::passive::villager::VillagerEntity;
+    // SAFETY: the entity is borrowed for the call.
+    unsafe { entity(raw) }
+        .and_then(EntityBase::get_mob)
+        .and_then(|mob| mob.cast_any().downcast_ref::<VillagerEntity>())
+        .is_some_and(VillagerEntity::ensure_merchant_offers)
+}
+
+unsafe extern "C" fn villager_advance_career(raw: EntityRef) -> bool {
+    use pumpkin_core::entity::passive::villager::VillagerEntity;
+    // SAFETY: the entity is borrowed for the call.
+    unsafe { entity(raw) }
+        .and_then(EntityBase::get_mob)
+        .and_then(|mob| mob.cast_any().downcast_ref::<VillagerEntity>())
+        .is_some_and(VillagerEntity::advance_merchant_career_if_eligible)
+}
+
+unsafe extern "C" fn villager_cycle_offers(raw: EntityRef, player: EntityRef) -> bool {
+    use pumpkin_core::entity::passive::villager::VillagerEntity;
+    // SAFETY: the entities are borrowed for the call.
+    let (Some(mob), Some(player)) = (
+        unsafe { entity(raw) }.and_then(EntityBase::get_mob),
+        unsafe { entity(player) }.and_then(EntityBase::get_player),
+    ) else {
+        return false;
+    };
+    let Some(villager) = mob.cast_any().downcast_ref::<VillagerEntity>() else {
+        return false;
+    };
+    let Some(player) = player.world().get_player_by_uuid(player.gameprofile.id) else {
+        return false;
+    };
+    villager.cycle_merchant_offers(&player)
 }
 
 unsafe extern "C" fn movement_collided(raw: EntityRef) -> bool {

@@ -2766,6 +2766,16 @@ pub struct MobsV1 {
     pub set_love_ticks: unsafe extern "C" fn(EntityRef, i32) -> bool,
     /// Test the carrier animal's native food predicate for an item ID.
     pub is_breeding_food: unsafe extern "C" fn(EntityRef, Str) -> bool,
+    /// Assign an inexperienced villager's profession from a workstation block ID.
+    pub villager_workstation: unsafe extern "C" fn(EntityRef, Str) -> bool,
+    /// Generate initial offers using the native profession and trade registry.
+    pub villager_ensure_offers: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Append the next career level's offers when the villager has sufficient XP.
+    pub villager_advance_career: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Reroll offers for the player's current merchant if no trade has begun.
+    pub villager_cycle_offers: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
+    /// Prepare a stored villager's profession and offers without spawning it.
+    pub villager_saved_update: unsafe extern "C" fn(WorldRef, Vec3, Str, Str, bool, Sink) -> bool,
 }
 
 #[repr(C)]
@@ -3060,7 +3070,12 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobsV1, love_ticks), 416);
         assert_eq!(offset_of!(MobsV1, set_love_ticks), 424);
         assert_eq!(offset_of!(MobsV1, is_breeding_food), 432);
-        assert_eq!(size_of::<MobsV1>(), 440);
+        assert_eq!(offset_of!(MobsV1, villager_workstation), 440);
+        assert_eq!(offset_of!(MobsV1, villager_ensure_offers), 448);
+        assert_eq!(offset_of!(MobsV1, villager_advance_career), 456);
+        assert_eq!(offset_of!(MobsV1, villager_cycle_offers), 464);
+        assert_eq!(offset_of!(MobsV1, villager_saved_update), 472);
+        assert_eq!(size_of::<MobsV1>(), 480);
         assert_eq!(offset_of!(SpawnDefinition, weight), 48);
         assert_eq!(size_of::<SpawnDefinition>(), 64);
         assert_eq!(offset_of!(SpawnCheck, biome), 32);

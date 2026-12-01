@@ -437,6 +437,9 @@ pub enum MobsExtension {
     MovementCollision,
     ControlledProjectileHit,
     AgeAndBreeding,
+    /// Native villager profession, offer generation, career advancement and cycling.
+    VillagerMerchant,
+    VillagerSavedMerchant,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -564,6 +567,26 @@ mod combat_history_tests {
             size: 248,
         });
         assert!(new.require_extension(MobsExtension::MerchantClose).is_ok());
+    }
+
+    #[test]
+    fn villager_merchant_requires_complete_prefix() {
+        for size in [400, 408, 416, 424, 432, 440] {
+            let mobs = Mobs(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert_eq!(
+                mobs.require_extension(MobsExtension::VillagerMerchant)
+                    .is_ok(),
+                size >= 432
+            );
+            assert_eq!(
+                mobs.require_extension(MobsExtension::VillagerSavedMerchant)
+                    .is_ok(),
+                size >= 440
+            );
+        }
     }
 
     #[test]
@@ -849,6 +872,14 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, is_breeding_food),
                 "moddedmc:mobs.age_and_breeding",
             ),
+            MobsExtension::VillagerMerchant => (
+                std::mem::offset_of!(abi::MobsV1, villager_cycle_offers),
+                "moddedmc:mobs.villager_merchant",
+            ),
+            MobsExtension::VillagerSavedMerchant => (
+                std::mem::offset_of!(abi::MobsV1, villager_saved_update),
+                "moddedmc:mobs.villager_saved_merchant",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -923,6 +954,89 @@ impl Mobs {
                 abi::Str::new(offers),
             )
         }
+    }
+
+    /// Set an untraded villager's profession using a workstation's default state.
+    /// Use `minecraft:air` to remove the workstation.
+    pub fn villager_workstation(self, mob: Entity<'_>, block: &str) -> bool {
+        if self
+            .require_extension(MobsExtension::VillagerMerchant)
+            .is_err()
+        {
+            return false;
+        }
+        // SAFETY: the extension is present and both arguments are borrowed for the call.
+        unsafe { ((&raw const (*self.0.ptr).villager_workstation).read())(mob.raw(), s(block)) }
+    }
+
+    /// Generate initial native offers if needed, returning true when offers are available.
+    pub fn villager_ensure_offers(self, mob: Entity<'_>) -> bool {
+        if self
+            .require_extension(MobsExtension::VillagerMerchant)
+            .is_err()
+        {
+            return false;
+        }
+        // SAFETY: the extension is present and the entity is borrowed for the call.
+        unsafe { ((&raw const (*self.0.ptr).villager_ensure_offers).read())(mob.raw()) }
+    }
+
+    /// Advance one career level if the recorded XP meets the native threshold.
+    pub fn villager_advance_career(self, mob: Entity<'_>) -> bool {
+        if self
+            .require_extension(MobsExtension::VillagerMerchant)
+            .is_err()
+        {
+            return false;
+        }
+        // SAFETY: the extension is present and the entity is borrowed for the call.
+        unsafe { ((&raw const (*self.0.ptr).villager_advance_career).read())(mob.raw()) }
+    }
+
+    /// Reroll the current merchant screen's offers if it has zero XP and no active offer.
+    pub fn villager_cycle_offers(self, mob: Entity<'_>, player: Entity<'_>) -> bool {
+        if self
+            .require_extension(MobsExtension::VillagerMerchant)
+            .is_err()
+        {
+            return false;
+        }
+        // SAFETY: the extension is present and both entities are borrowed for the call.
+        unsafe {
+            ((&raw const (*self.0.ptr).villager_cycle_offers).read())(mob.raw(), player.raw())
+        }
+    }
+
+    /// Prepare the native merchant state of a stored villager without spawning it.
+    /// None preserves the profession; air clears an inexperienced villager's workstation.
+    /// Set advance to append the next level's offers if the saved XP qualifies.
+    pub fn villager_saved_update(
+        self,
+        world: World<'_>,
+        at: [f64; 3],
+        saved: &[u8],
+        workstation: Option<&str>,
+        advance: bool,
+    ) -> Option<Vec<u8>> {
+        self.require_extension(MobsExtension::VillagerSavedMerchant)
+            .ok()?;
+        let mut bytes = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut bytes).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the extension is present and all inputs and the sink are live for the call.
+        unsafe {
+            ((&raw const (*self.0.ptr).villager_saved_update).read())(
+                world.raw(),
+                abi::Vec3(at),
+                abi::Str::new(saved),
+                s(workstation.unwrap_or("")),
+                advance,
+                sink,
+            )
+        }
+        .then_some(bytes)
     }
 
     /// Grant `criterion` of the advancement `advancement` (a full id, such as a datapack's
