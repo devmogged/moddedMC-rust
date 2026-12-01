@@ -992,6 +992,22 @@ mod content_tests {
     use std::{collections::BTreeMap, fs, path::Path};
 
     #[test]
+    fn dockyard_loot_returns_the_registered_item() {
+        let loot: Value = serde_json::from_str(include_str!(
+            "../resources/data/smallships/loot_table/blocks/dockyard.json"
+        ))
+        .unwrap();
+        assert_eq!(loot["type"], "minecraft:block");
+        let pool = &loot["pools"][0];
+        assert_eq!(pool["rolls"], 1);
+        assert_eq!(pool["entries"][0]["name"], "smallships:dockyard");
+        assert_eq!(
+            pool["conditions"][0]["condition"],
+            "minecraft:survives_explosion"
+        );
+    }
+
+    #[test]
     fn released_crafting_outputs_and_material_costs() {
         let directory =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/data/smallships/recipe");

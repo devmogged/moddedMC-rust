@@ -363,3 +363,7 @@ loaded biome data gives no bonus or penalty. Server JSON accepts
 State validation admits the maximum configured biome boost. Unit fixtures
 cover both boundaries, all hull defaults, overrides and combined penalties;
 coordinator runtime verification remains outstanding.
+
+The released dockyard block loot table now returns the custom dockyard
+item with the vanilla explosion-survival condition; runtime verification
+of custom item resolution and explosion handling remains coordinator-owned.
