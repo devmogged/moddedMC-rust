@@ -868,7 +868,7 @@ struct HandUse {
 /// A single block-use hand copy, valid only inside its synchronous callback.
 /// The live inventory is authoritative once a transaction changes this slot.
 #[derive(Clone, Copy)]
-pub(crate) struct TransactionHand {
+pub struct TransactionHand {
     slot: usize,
     hand: Hand,
     stack: *mut ItemStack,
@@ -876,7 +876,7 @@ pub(crate) struct TransactionHand {
 }
 
 impl TransactionHand {
-    pub(crate) fn matches(self, player: &Player, slot: usize, expected: &ItemStack) -> bool {
+    fn matches(self, player: &Player, slot: usize, expected: &ItemStack) -> bool {
         if self.hand == Hand::Right
             && usize::from(player.inventory().get_selected_slot()) != self.slot
         {
@@ -891,7 +891,7 @@ impl TransactionHand {
         (staged.is_empty() && expected.is_empty()) || staged.are_equal(expected)
     }
 
-    pub(crate) fn mirror(self, slot: usize, replacement: &ItemStack) {
+    fn mirror(self, slot: usize, replacement: &ItemStack) {
         if slot == self.slot {
             // SAFETY: both pointers belong to the still-active block callback.
             unsafe {
@@ -901,7 +901,7 @@ impl TransactionHand {
         }
     }
 
-    fn committed(self) -> bool {
+    const fn committed(self) -> bool {
         // SAFETY: the flag belongs to the active block callback.
         unsafe { (*self.committed).get() }
     }
@@ -927,7 +927,7 @@ impl BorrowedHandGuard {
             hands.push(BorrowedHand {
                 player: ptr::from_ref(player),
                 disjoint_selected: None,
-            })
+            });
         });
         Self
     }
@@ -937,7 +937,7 @@ impl BorrowedHandGuard {
             hands.push(BorrowedHand {
                 player: ptr::from_ref(player),
                 disjoint_selected: Some(usize::from(player.inventory().get_selected_slot())),
-            })
+            });
         });
         Self
     }
@@ -960,14 +960,14 @@ pub fn has_staged_hand_use(player: &Player) -> bool {
     BORROWED_HANDS.with_borrow(|hands| hands.iter().any(|hand| ptr::eq(hand.player, player)))
 }
 
-pub(crate) enum TransactionAccess {
+pub enum TransactionAccess {
     Live,
     Block(TransactionHand),
     Disjoint(usize),
 }
 
 impl TransactionAccess {
-    pub(crate) fn matches(&self, player: &Player, slot: usize, expected: &ItemStack) -> bool {
+    pub fn matches(&self, player: &Player, slot: usize, expected: &ItemStack) -> bool {
         match self {
             Self::Live => true,
             Self::Block(hand) => hand.matches(player, slot, expected),
@@ -979,7 +979,7 @@ impl TransactionAccess {
         }
     }
 
-    pub(crate) fn mirror(&self, slot: usize, replacement: &ItemStack) {
+    pub fn mirror(&self, slot: usize, replacement: &ItemStack) {
         if let Self::Block(hand) = self {
             hand.mirror(slot, replacement);
         }
@@ -988,7 +988,7 @@ impl TransactionAccess {
 
 /// A single block-use callback can edit its staged hand. Item-on-block
 /// callbacks lack hand identity, so only slots disjoint from both hands qualify.
-pub(crate) fn transaction_hand(player: &Player) -> Result<TransactionAccess, ()> {
+pub fn transaction_hand(player: &Player) -> Result<TransactionAccess, ()> {
     BORROWED_HANDS.with_borrow(|hands| {
         let mut matching = hands.iter().filter(|hand| ptr::eq(hand.player, player));
         let Some(hand) = matching.next() else {
