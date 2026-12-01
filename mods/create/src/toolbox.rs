@@ -734,6 +734,49 @@ pub(crate) fn blocks() -> impl Iterator<Item = &'static str> {
     COLORS.into_iter().map(id)
 }
 
+pub(crate) fn capture_mounted(world: World<'_>, pos: Pos) -> Option<HashMap<String, Stack>> {
+    let before = world.entity_snapshot(pos)?;
+    let mut tag = fastnbt::from_bytes(&before.nbt).ok()?;
+    let inv = Inventory::load(&tag)?;
+    inv.save(&mut tag);
+    tag.entry("UniqueId".into())
+        .or_insert_with(|| unique_id(world, pos, before.incarnation));
+    for key in ["x", "y", "z"] {
+        tag.remove(key);
+    }
+    Some(tag)
+}
+
+pub(crate) fn insert_mounted(
+    tag: &mut HashMap<String, Stack>,
+    item: &Stack,
+    max: i32,
+    mut remaining: i32,
+    merge: bool,
+) -> i32 {
+    let Some(mut inventory) = Inventory::load(tag) else {
+        return remaining;
+    };
+    let before = remaining;
+    for slot in 0..SLOTS {
+        if inventory.items[slot].is_some() != merge {
+            continue;
+        }
+        remaining -= inventory.insert(
+            slot,
+            &crate::belt_inventory::with_count(item, remaining),
+            max,
+        );
+        if remaining == 0 {
+            break;
+        }
+    }
+    if remaining != before {
+        inventory.save(tag);
+    }
+    remaining
+}
+
 pub(crate) fn is_toolbox(state: u32) -> bool {
     crate::states()
         .and_then(|states| states.by_id.get(&state))
@@ -1580,6 +1623,28 @@ pub(crate) fn place(args: &Placement<'_>) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mounted_storage_respects_compartment_filters_and_keeps_metadata() {
+        let mut tag = HashMap::from([("CustomName".into(), Stack::String("KIT".into()))]);
+        let wheat = fastnbt::nbt!({"id":"minecraft:wheat","count":63i32});
+        let copper = fastnbt::nbt!({"id":"minecraft:copper_ingot","count":3i32});
+        assert_eq!(insert_mounted(&mut tag, &wheat, 64, 63, false), 0);
+        assert_eq!(insert_mounted(&mut tag, &wheat, 64, 3, true), 2);
+        assert_eq!(insert_mounted(&mut tag, &copper, 64, 3, false), 0);
+        let inv = Inventory::load(&tag).unwrap();
+        assert_eq!(
+            crate::belt_inventory::count(inv.items[0].as_ref().unwrap()),
+            64
+        );
+        assert_eq!(
+            crate::processing_recipes::item_id(inv.items[4].as_ref().unwrap()),
+            Some("minecraft:copper_ingot")
+        );
+        assert_eq!(tag.get("CustomName"), Some(&Stack::String("KIT".into())));
+        let nested = fastnbt::nbt!({"id":"create:red_toolbox","count":1i32});
+        assert_eq!(insert_mounted(&mut tag, &nested, 1, 1, false), 1);
+    }
     use crate::belt_inventory::count;
 
     fn stack(id: &str, amount: i32) -> Stack {

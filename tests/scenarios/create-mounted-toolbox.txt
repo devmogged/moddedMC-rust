@@ -1,0 +1,52 @@
+# Mounted toolboxes retain filtered compartments, exact components, name and UUID.
+mods target\mods\create.mmc
+start
+botstart tester
+await 12 \[bot\] joined as tester
+cmd tp tester 2622.5 280 2622.5
+await-cmd 30 ^Test passed && execute if loaded 2613 278 2615 if loaded 2630 278 2625
+cmd fill 2613 278 2615 2630 278 2625 minecraft:stone
+cmd fill 2613 279 2615 2630 286 2625 minecraft:air
+cmd gamerule minecraft:random_tick_speed 0
+cmd setblock 2620 280 2620 create:creative_motor[facing=up]
+await-cmd 8 Speed=16 && kinetics 2620 280 2620
+cmd kinetics 2620 280 2620 0
+await-cmd 8 Speed=0 && kinetics 2620 280 2620
+cmd item replace entity tester hotbar.0 with create:sticky_mechanical_piston
+bot look 90 0
+wait 0.3
+bot place 2620 280 2620 up
+await-cmd 8 create:sticky_mechanical_piston\[axis_along_first=true,facing=east,state=retracted\] && kinetics 2620 281 2620
+cmd fill 2615 281 2620 2619 281 2620 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 2621 281 2620 minecraft:slime_block
+cmd setblock 2621 281 2621 minecraft:slime_block
+cmd setblock 2621 282 2620 create:red_toolbox[facing=north,waterlogged=false]
+cmd data merge block 2621 282 2620 {Items:[{Slot:0,id:"minecraft:wheat",count:63},{Slot:4,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":7}}],Compartments:[{Slot:0,id:"minecraft:wheat",count:1},{Slot:1,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:damage":7}}],UniqueId:[I;1,2,3,4],CustomName:"KIT"}
+await-cmd 8 following block data: 63$ && data get block 2621 282 2620 Items[{Slot:0}].count
+cmd setblock 2622 281 2621 create:mechanical_harvester[facing=east]
+cmd fill 2624 280 2621 2625 280 2621 minecraft:farmland[moisture=7]
+cmd setblock 2624 281 2621 minecraft:wheat[age=7]
+cmd setblock 2625 281 2621 minecraft:wheat[age=3]
+wait 0.5
+cmd kinetics 2620 280 2620 -128
+await-cmd 8 ^Test passed && execute if block 2627 281 2621 create:mechanical_harvester[facing=east]
+await-cmd 5 ^Test passed && execute if block 2624 281 2621 minecraft:wheat[age=0] if block 2625 281 2621 minecraft:wheat[age=3]
+await-cmd 8 following block data: 64$ && data get block 2626 282 2620 Items[{Slot:0}].count
+await-cmd 5 following block data: 7$ && data get block 2626 282 2620 Items[{Slot:4}].components."minecraft:damage"
+await-cmd 5 following block data: "minecraft:diamond_pickaxe" && data get block 2626 282 2620 Compartments[{Slot:1}].id
+await-cmd 5 following block data: .*1,.*2,.*3,.*4 && data get block 2626 282 2620 UniqueId
+await-cmd 5 following block data: .*KIT && data get block 2626 282 2620 CustomName
+bot expect entity minecraft:item near 2625.5 280.5 2621.5 within 4 count 0
+await 5 ^\[bot\] expect entity ok
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 8 following block data: 64$ && data get block 2626 282 2620 Items[{Slot:0}].count
+await-cmd 5 following block data: 7$ && data get block 2626 282 2620 Items[{Slot:4}].components."minecraft:damage"
+await-cmd 5 following block data: .*1,.*2,.*3,.*4 && data get block 2626 282 2620 UniqueId
+await-cmd 5 following block data: .*KIT && data get block 2626 282 2620 CustomName
+reject (?i)panicked|trapped|could not save|\[bot\] error
+stop

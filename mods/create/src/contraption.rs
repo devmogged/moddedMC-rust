@@ -195,6 +195,7 @@ impl BlockMovementChecks {
             || entry.is_mounted_chest()
             || entry.name == crate::item_vault::ID
             || entry.name == crate::creative_crate::ID
+            || crate::toolbox::blocks().any(|id| id == entry.name)
             || crate::encased_cogwheel::is_encased_cogwheel(&entry.name)
             || crate::chain_drive::is_chain_drive(&entry.name)
             || matches!(
@@ -439,6 +440,16 @@ impl Blocks {
                     if let Some(tag) = &mut block.nbt {
                         count =
                             crate::item_vault::mounted::insert(tag, item, max_count, count, merge);
+                    }
+                    if count == 0 {
+                        return 0;
+                    }
+                    continue;
+                }
+                if crate::toolbox::blocks().any(|id| id == self.palette[block.palette_index()].name)
+                {
+                    if let Some(tag) = &mut block.nbt {
+                        count = crate::toolbox::insert_mounted(tag, item, max_count, count, merge);
                     }
                     if count == 0 {
                         return 0;
@@ -827,6 +838,8 @@ impl Blocks {
                 )?);
             } else if entry.name == crate::creative_crate::ID {
                 block.nbt = Some(crate::creative_crate::capture_mounted(world, position)?);
+            } else if crate::toolbox::blocks().any(|id| id == entry.name) {
+                block.nbt = Some(crate::toolbox::capture_mounted(world, position)?);
             } else if crate::addon_mounted_energy::registered(&entry.name) {
                 block.nbt = Some(crate::addon_mounted_energy::capture(
                     world,
@@ -1166,6 +1179,9 @@ impl Blocks {
                     crate::item_vault::ID => world.set_entity(update.position, &saved),
                     crate::redstone_link::ID => world.set_entity(update.position, &saved),
                     crate::creative_crate::ID => world.set_entity(update.position, &saved),
+                    name if crate::toolbox::blocks().any(|id| id == name) => {
+                        world.set_entity(update.position, &saved)
+                    }
                     name if crate::addon_mounted_energy::registered(name) => {
                         world.set_entity(update.position, &saved)
                     }
@@ -2179,6 +2195,7 @@ impl PaletteEntry {
             || self.is_pane_or_bars()
             || train_trapdoor::is_trapdoor(&self.name)
             || self.is_mounted_chest()
+            || crate::toolbox::blocks().any(|id| id == self.name)
     }
 
     fn bogey_axis(&self) -> Option<u8> {
