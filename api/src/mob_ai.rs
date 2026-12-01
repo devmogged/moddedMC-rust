@@ -8,7 +8,7 @@ use crate::{
     entities::Entity, guard, s,
 };
 
-pub use abi::{goal_control, goal_phase, native_goal_kind};
+pub use abi::{goal_control, goal_phase, native_goal_kind, native_target_predicate};
 
 /// Native carrier goals and committed attack targets.
 #[derive(Clone, Copy)]
@@ -79,6 +79,12 @@ impl GoalControl {
         // SAFETY: the entity is borrowed for the call.
         let id = unsafe { (self.0.target)(mob.raw()) };
         (id >= 0).then_some(id)
+    }
+
+    /// Native combat predicates for a loaded entity; zero when no candidate exists.
+    pub fn target_predicates(self, mob: Entity<'_>, target: i32) -> u32 {
+        // SAFETY: the mob is borrowed for the call.
+        unsafe { (self.0.target_predicates)(mob.raw(), target) }
     }
 
     pub fn set_target_changed_handler(self, handler: TargetChangedHandler) -> Result<(), RegistrationError> {

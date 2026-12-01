@@ -222,6 +222,22 @@ pub mod native_goal_kind {
     pub const LEAP_AT_TARGET: u32 = 4;
     pub const REVENGE: u32 = 5;
     pub const ACTIVE_TARGET: u32 = 6;
+    pub const ESCAPE_DANGER: u32 = 7;
+    pub const FOLLOW_PARENT: u32 = 8;
+    pub const RANDOM_SWIMMING: u32 = 9;
+    pub const MOVE_TOWARDS_RESTRICTION: u32 = 10;
+    pub const ZOMBIE_ATTACK: u32 = 11;
+}
+
+/// Native checks of a loaded candidate, returned by `MobGoalControlV1::target_predicates`.
+pub mod native_target_predicate {
+    pub const VALID: u32 = 1;
+    pub const CAN_ATTACK: u32 = 1 << 1;
+    pub const IN_MELEE_RANGE: u32 = 1 << 2;
+    pub const WITHIN_HOME: u32 = 1 << 3;
+    pub const INVISIBLE: u32 = 1 << 4;
+    pub const ANGRY_AT: u32 = 1 << 5;
+    pub const LINE_OF_SIGHT: u32 = 1 << 6;
 }
 
 pub type TargetChangedCallback = unsafe extern "C" fn(WorldRef, EntityRef, i32, i32);
@@ -241,6 +257,8 @@ pub struct MobGoalControlV1 {
     pub target: unsafe extern "C" fn(EntityRef) -> i32,
     /// Register a committed target change observer for a mod mob type.
     pub on_target_changed: unsafe extern "C" fn(Reg, Str, TargetChangedCallback) -> i32,
+    /// Evaluate native combat predicates on a loaded candidate in the mob's world.
+    pub target_predicates: unsafe extern "C" fn(EntityRef, i32) -> u32,
 }
 
 pub const WORLD: &str = "moddedmc:world";

@@ -70,7 +70,7 @@ static HOST: AtomicPtr<HostApi> = AtomicPtr::new(std::ptr::null_mut());
 // Read individual fields. An older ABI 1 server owns only the published prefix.
 macro_rules! host_field {
     ($field:ident) => {{
-        let host = HOST.load(Ordering::Acquire);
+        let host = $crate::HOST.load(std::sync::atomic::Ordering::Acquire);
         assert!(
             !host.is_null(),
             "moddedmc: host API used before the mod was loaded"
