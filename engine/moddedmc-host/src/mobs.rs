@@ -541,7 +541,9 @@ unsafe extern "C" fn transfer_mob(raw: EntityRef, destination: WorldRef, at: Vec
     let Some(carrier) = types().get(kind).map(|ty| ty.carrier) else {
         return -1;
     };
-    let _lock = TRANSFER.lock().unwrap_or_else(PoisonError::into_inner);
+    let Ok(_lock) = TRANSFER.try_lock() else {
+        return -1;
+    };
     let original = base.get_entity();
     let source = original.world.load_full();
     let [x, y, z] = at.0;
@@ -551,9 +553,7 @@ unsafe extern "C" fn transfer_mob(raw: EntityRef, destination: WorldRef, at: Vec
         || !original.is_alive()
         || original.removed.load(Ordering::Acquire)
         || !destination.is_loaded(&cell)
-        || destination
-            .get_entity_by_uuid(original.entity_uuid)
-            .is_some()
+        || destination.entity_uuid_present_or_unknown(original.entity_uuid)
         || source.get_entity_by_uuid(original.entity_uuid).is_none()
     {
         return -1;
@@ -626,6 +626,9 @@ unsafe extern "C" fn restore_mob(raw: WorldRef, kind: Str, saved: Str, at: Vec3)
 }
 
 fn restore_saved(world: &Arc<World>, kind: &str, bytes: &[u8], at: [f64; 3]) -> Option<i32> {
+    // Share the transfer gate; a reentrant spawn hook must fail rather than
+    // deadlock or publish another copy of the same saved identity.
+    let _lock = TRANSFER.try_lock().ok()?;
     let carrier = if kind == "minecraft:villager" {
         &EntityType::VILLAGER
     } else {
@@ -644,11 +647,7 @@ fn restore_saved(world: &Arc<World>, kind: &str, bytes: &[u8], at: [f64; 3]) -> 
     if reader.position() != bytes.len() as u64
         || vanilla(saved.get_string("id")?) != Some(carrier)
         || (kind == "minecraft:villager" && saved.child_tags.contains_key("Passengers"))
-        || world.server.upgrade()?.worlds.load().iter().any(|level| {
-            level
-                .get_entity_by_uuid(uuid)
-                .is_some_and(|entity| !entity.get_entity().removed.load(Ordering::Acquire))
-        })
+        || world.server.upgrade()?.worlds.load().iter().any(|level| level.entity_uuid_present_or_unknown(uuid))
     {
         return None;
     }
@@ -662,7 +661,8 @@ fn restore_saved(world: &Arc<World>, kind: &str, bytes: &[u8], at: [f64; 3]) -> 
     saved.put_double("fall_distance", 0.0);
     let mob = load_entity(carrier, Vector3::new(x, y, z), &saved, world);
     let base = mob.get_entity();
-    if storage_kind(mob.as_ref()) != Some(kind)
+    if base.entity_uuid != uuid
+        || storage_kind(mob.as_ref()) != Some(kind)
         || !base.is_alive()
         || !world.no_collision(mob.as_ref(), base.bounding_box.load())
     {

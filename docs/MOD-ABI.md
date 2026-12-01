@@ -441,8 +441,12 @@ spawn placement questions: whether the loaded biome is a biome id or `#tag`
 UUID and mod data, excluding passengers. Vanilla villagers that are sleeping,
 riding, or carrying passengers are rejected. It never removes the entity.
 `restore(world, kind, nbt, at)` restores that registered carrier or vanilla villager and UUID at an
-unoccupied, loaded position and clears movement and fall distance. A live
-duplicate UUID, invalid data, or rejected spawn returns -1. The SDK exposes
+unoccupied, loaded position and clears movement and fall distance. A live or
+dormant duplicate UUID in any dimension, an incomplete entity-region UUID
+index, invalid data, or rejected spawn returns -1. The engine reconstructs
+the dormant UUID index from entity regions on startup and reserves identities
+during asynchronous chunk unloads. This guard is not a cross-file crash
+transaction for removing or giving a capsule. The SDK exposes
 the calls through `mobs::require_storage()`. The saved data is limited to 64 KiB.
 
 `moddedmc:interaction` v1 appends `on_use_item(reg, callback)`
