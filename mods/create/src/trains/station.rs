@@ -54,6 +54,8 @@ pub(super) struct Stations {
     stations: Vec<Station>,
     #[serde(rename = "Trains", default, skip_serializing_if = "Vec::is_empty")]
     pub(super) trains: Vec<Train>,
+    #[serde(rename = "Mail", default, skip_serializing_if = "Vec::is_empty")]
+    mail: Vec<crate::logistics_port::OfflineMail>,
 }
 
 impl Stations {
@@ -191,6 +193,83 @@ pub(super) fn transfer_mail(world: World<'_>, train: &mut Train, position: Pos) 
                     }
                 }
                 return;
+            }
+        }
+    }
+    transfer_offline_mail(world, train, position);
+}
+
+pub(crate) fn pending_mail_at(
+    world: World<'_>,
+    position: Pos,
+) -> Option<crate::logistics_port::OfflineMail> {
+    let dimension = world.dimension_id()?;
+    read(world)?.mail.into_iter().find(|record| {
+        record.dimension == dimension && record.position() == position && record.pending()
+    })
+}
+
+fn sync_mail(world: World<'_>, events: &[ContentEvent], time: u64) {
+    use crate::logistics_port as mail;
+    if !mail::mail_needs_sync(world, time, events) {
+        return;
+    }
+    let (Some(dimension), Some(mut data)) = (world.dimension_id(), read(world)) else {
+        return;
+    };
+    let stations: std::collections::HashSet<_> = data
+        .stations
+        .iter()
+        .filter(|station| station.dimension == dimension)
+        .map(|station| pos(station.position))
+        .collect();
+    let sync = mail::reconcile_mail(world, dimension, &mut data.mail, |position| {
+        stations.contains(&position)
+    });
+    if !sync.changed || write(world, &data) {
+        mail::acknowledge_mail(world, dimension, &data.mail, sync);
+    }
+}
+
+fn transfer_offline_mail(world: World<'_>, train: &mut Train, station: Pos) {
+    use crate::logistics_port as mail;
+    let (Some(dimension), Some(mut data)) = (world.dimension_id(), read(world)) else {
+        return;
+    };
+    if data
+        .at(dimension, station)
+        .is_none_or(|station| train.dock() != Some(&station.selection()))
+    {
+        return;
+    }
+    let Some(train_index) = data.trains.iter().position(|saved| saved.id == train.id) else {
+        return;
+    };
+    for port_index in 0..data.mail.len() {
+        let record = &data.mail[port_index];
+        if record.dimension != dimension
+            || record.station != coords(station)
+            || state_at(world, record.position()).is_some()
+        {
+            continue;
+        }
+        for index in 0..train.carriages.len() {
+            let mut cargo = train.carriages[index].blocks.clone();
+            let mut updated = data.mail[port_index].clone();
+            if !updated.exchange(&mut cargo) {
+                continue;
+            }
+            let original = std::mem::replace(&mut data.mail[port_index], updated.clone());
+            let Some(saved) = data.trains[train_index].carriages.get_mut(index) else {
+                data.mail[port_index] = original;
+                return;
+            };
+            let original_cargo = std::mem::replace(&mut saved.blocks, cargo.clone());
+            if mail::commit_offline_mail(world, &updated, || write(world, &data)) {
+                train.carriages[index].blocks = cargo;
+            } else {
+                data.mail[port_index] = original;
+                data.trains[train_index].carriages[index].blocks = original_cargo;
             }
         }
     }
@@ -711,6 +790,7 @@ pub(crate) fn tick(
     time: u64,
     trains: &mut TrainRuntime,
 ) -> bool {
+    sync_mail(world, events, time);
     let moved = trains.tick(world, content, time, events);
     let removed: Vec<_> = events
         .iter()
@@ -741,21 +821,24 @@ pub(crate) fn tick(
 
 pub(crate) fn describe(world: World<'_>, content: Content, position: Pos) -> Option<String> {
     let dimension = world.dimension_id()?;
-    if !is_station(content, state_at(world, position)?) {
+    let live = state_at(world, position);
+    if live.is_some_and(|state| !is_station(content, state)) {
         return None;
     }
     let data = read(world)?;
     let station = data.at(dimension, position)?;
     let [x, y, z] = station.target;
     let selection = station.selection();
-    let graph = railway::read(&world).ok()?;
-    let status = if let Some((edge, distance)) = directed_edge(&graph, world, content, &selection) {
+    let status = if live.is_none() {
+        "Unloaded".to_owned()
+    } else if let Some((edge, distance)) =
+        directed_edge(&railway::read(&world).ok()?, world, content, &selection)
+    {
         format!("Connected at {distance:.2}/{:.2}", edge.length())
     } else {
         "Disconnected".to_owned()
     };
-    let assembling = state_at(world, position)
-        .is_some_and(|state| station_states(content)[2..].contains(&Some(state)));
+    let assembling = live.is_some_and(|state| station_states(content)[2..].contains(&Some(state)));
     let mode = if assembling {
         " Assembling".to_owned()
     } else if let Some(train) = data
@@ -776,8 +859,22 @@ pub(crate) fn describe(world: World<'_>, content: Content, position: Pos) -> Opt
     } else {
         String::new()
     };
-    Some(format!(
-        "{} targets {x} {y} {z} {status}{mode}",
-        station.name
-    ))
+    let mut description = format!("{} targets {x} {y} {z} {status}{mode}", station.name);
+    if live.is_none() {
+        let (pending, packages) = data
+            .mail
+            .iter()
+            .filter(|record| {
+                record.dimension == dimension
+                    && record.station == coords(position)
+                    && record.pending()
+            })
+            .fold((0, 0), |(ports, packages), record| {
+                (ports + 1, packages + record.package_count())
+            });
+        description.push_str(&format!(
+            " OfflineMailPorts={pending} OfflineMailPackages={packages}"
+        ));
+    }
+    Some(description)
 }

@@ -155,7 +155,15 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `create-logistics-train-vault-mail.txt` scenario passed on the same package:
   mail delivery, restart, two-member vault reconstruction and exact remaining
   inventory lists (no duplicated package in either member). Offline mail
-  buffers, schedule fetch/deliver instructions, other mounted inventory types,
+  now mirrors bound Postbox inventories into the station save, exchanges mail
+  with unloaded stations, and restores the pending inventory only against its
+  exact preimage and persistent mailbox identity. The fresh/restart scenario
+  `create-logistics-train-offline-mail.txt` passed on SHA-256
+  `1758D72A6D494AC6A8801927B59A5C47EC58DEE7720FCACB9FF05AED7AC2452B`:
+  an unattended train collected nine lapis and delivered seventeen diamonds
+  while the station was unloaded, the pending buffer survived a restart,
+  and subsequent loading, disassembly and restart preserved exact contents.
+  Schedule fetch/deliver instructions, other mounted inventory types,
   crash-atomic exchange and flag/particle rendering remain pending. Total
   logistics state allocation in the initial port slice: 293 of 1,200.
 - Chain Conveyor gameplay slice: one additional state (294/1,200 total).

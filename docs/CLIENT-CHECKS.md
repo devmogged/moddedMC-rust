@@ -142,8 +142,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   dock a train with a mounted chest. Check that only outbound packages load,
   matching packages unload at the destination, and restart preserves both
   targets and inventory. The bot scenario covers this loaded chest route;
-  real-client target feedback, mailbox flag and particles, offline delivery
-  and other mounted inventory types remain to be checked.
+  bot scenarios also cover mounted vaults and offline delivery with a
+  persisted buffer restored when the destination reloads. Real-client target
+  feedback, mailbox flag and particles and other mounted inventory types
+  remain to be checked.
 - Sneak-use a port with an empty hand to open the interim configuration screen.
   Enter an address, save, reopen, clear it, and switch send/receive mode. Use
   a Package Filter in the air and repeat the address edit; move the original
