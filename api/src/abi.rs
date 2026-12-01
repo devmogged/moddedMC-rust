@@ -2648,6 +2648,16 @@ pub struct MobsV1 {
         *mut i32,
         *mut f32,
     ) -> i32,
+    /// Read signed native growth age in ticks; false for non-ageable entities.
+    pub age: unsafe extern "C" fn(EntityRef, *mut i32) -> bool,
+    /// Set native growth age, synchronizing baby metadata and dimensions.
+    pub set_age: unsafe extern "C" fn(EntityRef, i32) -> bool,
+    /// Read remaining native animal love ticks; false for non-animals.
+    pub love_ticks: unsafe extern "C" fn(EntityRef, *mut i32) -> bool,
+    /// Set native love timer without player credit; zero clears it.
+    pub set_love_ticks: unsafe extern "C" fn(EntityRef, i32) -> bool,
+    /// Test the carrier animal's native food predicate for an item ID.
+    pub is_breeding_food: unsafe extern "C" fn(EntityRef, Str) -> bool,
 }
 
 #[repr(C)]
@@ -2868,7 +2878,12 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobsV1, replace_trade_offers), 376);
         assert_eq!(offset_of!(MobsV1, movement_collided), 384);
         assert_eq!(offset_of!(MobsV1, step_controlled_projectile_hit), 392);
-        assert_eq!(size_of::<MobsV1>(), 400);
+        assert_eq!(offset_of!(MobsV1, age), 400);
+        assert_eq!(offset_of!(MobsV1, set_age), 408);
+        assert_eq!(offset_of!(MobsV1, love_ticks), 416);
+        assert_eq!(offset_of!(MobsV1, set_love_ticks), 424);
+        assert_eq!(offset_of!(MobsV1, is_breeding_food), 432);
+        assert_eq!(size_of::<MobsV1>(), 440);
         assert_eq!(offset_of!(SpawnDefinition, weight), 48);
         assert_eq!(size_of::<SpawnDefinition>(), 64);
         assert_eq!(offset_of!(SpawnCheck, biome), 32);

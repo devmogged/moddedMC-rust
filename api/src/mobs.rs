@@ -286,6 +286,7 @@ pub enum MobsExtension {
     TradeRestock,
     MovementCollision,
     ControlledProjectileHit,
+    AgeAndBreeding,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -383,6 +384,20 @@ mod combat_history_tests {
             size: size_of::<abi::MobsV1>(),
         });
         assert!(mobs.require_extension(MobsExtension::CombatHistory).is_ok());
+    }
+
+    #[test]
+    fn age_and_breeding_requires_complete_prefix() {
+        for size in [400, 408, 416, 424, 432, 440] {
+            let mobs = Mobs(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert_eq!(
+                mobs.require_extension(MobsExtension::AgeAndBreeding).is_ok(),
+                size == 440
+            );
+        }
     }
 
     #[test]
@@ -678,6 +693,10 @@ impl Mobs {
             MobsExtension::ControlledProjectileHit => (
                 std::mem::offset_of!(abi::MobsV1, step_controlled_projectile_hit),
                 "moddedmc:mobs.controlled_projectile_hit",
+            ),
+            MobsExtension::AgeAndBreeding => (
+                std::mem::offset_of!(abi::MobsV1, is_breeding_food),
+                "moddedmc:mobs.age_and_breeding",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1329,6 +1348,50 @@ impl Mobs {
         // SAFETY: the world and the UUID are borrowed for the call.
         let id = unsafe { ((&raw const (*api).by_uuid).read())(world.raw(), uuid) };
         (id >= 0).then_some(id)
+    }
+
+    /// Signed growth age in ticks (negative for babies).
+    pub fn age(self, entity: Entity<'_>) -> Option<i32> {
+        let api = self.0.upto(std::mem::offset_of!(abi::MobsV1, age))?;
+        let mut age = 0;
+        // SAFETY: the entity and output are borrowed for the call.
+        unsafe { ((&raw const (*api).age).read())(entity.raw(), &raw mut age) }.then_some(age)
+    }
+
+    pub fn set_age(self, entity: Entity<'_>, age: i32) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobsV1, set_age)) else {
+            return false;
+        };
+        // SAFETY: the entity is borrowed for the call.
+        unsafe { ((&raw const (*api).set_age).read())(entity.raw(), age) }
+    }
+
+    pub fn love_ticks(self, entity: Entity<'_>) -> Option<i32> {
+        let api = self.0.upto(std::mem::offset_of!(abi::MobsV1, love_ticks))?;
+        let mut ticks = 0;
+        // SAFETY: the entity and output are borrowed for the call.
+        unsafe { ((&raw const (*api).love_ticks).read())(entity.raw(), &raw mut ticks) }
+            .then_some(ticks)
+    }
+
+    pub fn is_in_love(self, entity: Entity<'_>) -> Option<bool> {
+        self.love_ticks(entity).map(|ticks| ticks > 0)
+    }
+
+    pub fn set_love_ticks(self, entity: Entity<'_>, ticks: i32) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobsV1, set_love_ticks)) else {
+            return false;
+        };
+        // SAFETY: the entity is borrowed for the call.
+        unsafe { ((&raw const (*api).set_love_ticks).read())(entity.raw(), ticks) }
+    }
+
+    pub fn is_breeding_food(self, entity: Entity<'_>, item: &str) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobsV1, is_breeding_food)) else {
+            return false;
+        };
+        // SAFETY: the entity and item identifier are borrowed for the call.
+        unsafe { ((&raw const (*api).is_breeding_food).read())(entity.raw(), abi::Str::new(item.as_bytes())) }
     }
 
     /// Health and max health of a living entity.
