@@ -864,7 +864,7 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
     let Some(profile) = mount_profile(kind) else {
         return UseResult::Pass;
     };
-    if !click.main_hand || crate::eggs::is_juvenile(mob) {
+    if !click.main_hand {
         return UseResult::Pass;
     }
     let _guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -879,12 +879,30 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
         if !owner
             || !matches!(
                 kind,
-                crate::CINDERVANE | crate::wild::VARASUCHUS | "saintsdragons:stegonaut"
+                crate::CINDERVANE
+                    | crate::wild::VARASUCHUS
+                    | "saintsdragons:stegonaut"
+                    | "saintsdragons:nulljaw"
+                    | "saintsdragons:atroxiia"
             )
+            || (!item.is_empty() && kind == "saintsdragons:nulljaw")
         {
             return UseResult::Pass;
         }
         let (order, label) = match state.order {
+            Order::Follow
+                if kind != "saintsdragons:nulljaw"
+                    && matches!(
+                        kind,
+                        "saintsdragons:atroxiia"
+                            | "saintsdragons:stegonaut"
+                            | crate::wild::VARASUCHUS
+                    )
+                    && mob.view().is_some_and(|v| !v.on_ground)
+                    && mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER == 0 =>
+            {
+                (Order::Wander, "wandering")
+            }
             Order::Follow => (Order::Sit, "sitting"),
             Order::Sit => (Order::Wander, "wandering"),
             Order::Wander => (Order::Follow, "following"),
@@ -894,10 +912,12 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
             return UseResult::Fail;
         }
         ai.stop(mob);
-        if kind == crate::CINDERVANE {
-            mobs.message(player, &format!("Cindervane is {label}."), true);
-        }
+        let name = crate::roster::display(kind.trim_start_matches("saintsdragons:"));
+        mobs.message(player, &format!("{name} is {label}."), true);
         return UseResult::Success;
+    }
+    if crate::eggs::is_juvenile(mob) {
+        return UseResult::Pass;
     }
     if owner && profile.saddle && !state.saddle {
         let name = crate::binders::saved_name(mob).unwrap_or_else(|| {
@@ -1052,9 +1072,15 @@ fn attach_equipment(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     Some(UseResult::Success)
 }
 
-/// A successful taming feed: owned, sitting, persistent and calm.
+/// A successful taming feed: Nulljaw retains its initial follow command;
+/// the other food taming handlers order the dragon to sit.
 pub fn tame(world: World<'_>, mob: Entity<'_>, owner: [u8; 16]) -> bool {
-    tame_with_order(world, mob, owner, Order::Sit)
+    let order = if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:nulljaw") {
+        Order::Follow
+    } else {
+        Order::Sit
+    };
+    tame_with_order(world, mob, owner, order)
 }
 
 /// DragonTameCommand and natural taming share ownership initialization and

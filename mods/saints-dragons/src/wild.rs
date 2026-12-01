@@ -1,5 +1,4 @@
-//! 0.9.88 taming for the two species without a stun: Stegonaut takes food, and Varasuchus is
-//! ridden until it either gives in or bucks the rider off.
+//! 0.9.88 adult food taming and care for Nulljaw, Stegonaut and Varasuchus.
 
 use std::{
     collections::HashMap,
@@ -18,6 +17,7 @@ use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, TAGS, ai::random, taming};
 
 pub const GOAL: u64 = 14;
 const STEGONAUT: &str = "saintsdragons:stegonaut";
+const NULLJAW: &str = "saintsdragons:nulljaw";
 pub const VARASUCHUS: &str = "saintsdragons:varasuchus";
 const VARASUCHUS_FOODS: &str = "saintsdragons:foods/varasuchus";
 pub(crate) const VARASUCHUS_FEED_COOLDOWN: u64 = 50;
@@ -149,6 +149,10 @@ fn feeding(hearty: bool, health: f32, max: f32, hungry: bool) -> (f32, &'static 
 /// Crouching with food belongs to breeding, and any non-spectator may feed.
 pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     let (player, mob, mobs) = (click.player?, click.mob?, MOBS.get()?);
+    let kind = mobs.kind(mob)?;
+    if matches!(kind, NULLJAW | STEGONAUT) {
+        return feed_ground_pet(click, item, kind);
+    }
     if mobs.kind(mob)? != VARASUCHUS
         || !taming::is_tamed(mob)
         || crate::eggs::is_juvenile(mob)
@@ -179,12 +183,78 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     Some(UseResult::Success)
 }
 
+/// Nulljaw and Stegonaut use their own food, healing and cooldown rules.
+fn feed_ground_pet(click: &mut UseMob<'_>, item: &str, kind: &str) -> Option<UseResult> {
+    let (player, mob, mobs) = (click.player?, click.mob?, MOBS.get()?);
+    let species = kind.strip_prefix("saintsdragons:")?;
+    if !taming::is_tamed(mob)
+        || crate::eggs::is_juvenile(mob)
+        || click.sneaking
+        || mobs.game_mode(player) == Some(3)
+        || (kind == NULLJAW && player.vehicle() == Some(mob.id()))
+        || !TAGS
+            .get()?
+            .contains("item", &format!("saintsdragons:foods/{species}"), item)
+    {
+        return None;
+    }
+    let (health, max) = mobs.health(mob)?;
+    let name = crate::binders::saved_name(mob)
+        .unwrap_or_else(|| crate::roster::display(species).to_owned());
+    if kind == NULLJAW && !crate::baby::start_eating(mob.id(), 24) {
+        mobs.message(player, &format!("{name} is still eating..."), true);
+        return Some(UseResult::Consume);
+    }
+    if !click.creative {
+        click.stack.shrink(1);
+    }
+    crate::audio::eat(click.world, mob, item);
+    let hearty = kind == STEGONAUT && item == taming::HEARTY_MEAL;
+    let heal = ground_pet_heal(kind, hearty);
+    let hungry = crate::hunger::feed(mob, hearty);
+    mobs.heal(mob, heal);
+    if kind == STEGONAUT {
+        taming::feed_particles(click.world, mob, false);
+    }
+    taming::feed_particles(click.world, mob, true);
+    let message = if health + heal < max {
+        format!("{name} is being healed...")
+    } else if hungry {
+        format!("Feeding {name}...")
+    } else {
+        format!("{name} is fully healed!")
+    };
+    mobs.message(player, &message, true);
+    Some(UseResult::Success)
+}
+
+fn ground_pet_heal(kind: &str, hearty: bool) -> f32 {
+    match (kind, hearty) {
+        (STEGONAUT, true) => 18.0,
+        (STEGONAUT, false) => 8.0,
+        _ => 6.0,
+    }
+}
+
 /// Stegonaut and Varasuchus clicks on a wild adult. None leaves the click to the other handlers.
 pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     let (player, mob, mobs) = (click.player?, click.mob?, MOBS.get()?);
     let kind = mobs.kind(mob)?;
     if !wild_adult(mob) {
         return None;
+    }
+    if kind == NULLJAW
+        && TAGS
+            .get()?
+            .contains("item", "saintsdragons:foods/nulljaw", item)
+    {
+        if !click.creative {
+            click.stack.shrink(1);
+        }
+        crate::audio::eat(click.world, mob, item);
+        let success = random(5) == 0 && taming::tame(click.world, mob, mobs.uuid(player)?);
+        taming::feed_particles(click.world, mob, success);
+        return Some(UseResult::Success);
     }
     if kind == STEGONAUT
         && TAGS
@@ -398,6 +468,13 @@ fn finish(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adult_ground_pet_food_uses_species_healing() {
+        assert_eq!(ground_pet_heal(NULLJAW, false), 6.0);
+        assert_eq!(ground_pet_heal(STEGONAUT, false), 8.0);
+        assert_eq!(ground_pet_heal(STEGONAUT, true), 18.0);
+    }
 
     #[test]
     fn varasuchus_food_amounts_and_messages() {
