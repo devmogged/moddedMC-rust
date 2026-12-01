@@ -481,10 +481,24 @@ fn eligible(mob: Entity<'_>) -> bool {
 
 fn enemy(world: World<'_>, mob: Entity<'_>, other: Entity<'_>) -> bool {
     abilities::enemy(world, mob, other)
+        && other.is_attackable() == Some(true)
         && MOBS.get().is_some_and(|m| {
-            m.kind(other) != Some(KIND)
+            !village_defender(other.type_id(), m.kind(other))
                 && !(taming::owner(mob).is_some() && taming::owner(mob) == taming::owner(other))
         })
+}
+
+// DragonEntity.isAlly delegates to DragonTargetingHelper.isVillageDefender.
+// Ivy extends AbstractVillager in the released Java mod.
+fn village_defender(entity_type: &str, kind: Option<&str>) -> bool {
+    matches!(
+        entity_type.trim_start_matches("minecraft:"),
+        "villager" | "wandering_trader" | "iron_golem"
+    ) || kind == Some(crate::ivy::KIND)
+}
+
+fn retaliation_enemy(world: World<'_>, mob: Entity<'_>, other: Entity<'_>) -> bool {
+    enemy(world, mob, other) && MOBS.get().is_some_and(|m| m.kind(other) != Some(KIND))
 }
 
 fn near(world: World<'_>, at: Point, radius: f64, except: i32) -> Vec<i32> {
@@ -548,7 +562,7 @@ fn retaliate(world: World<'_>, mob: Entity<'_>, attacker: i32, at: Point) {
     };
     if !eligible(mob)
         || !entities
-            .with_entity(world, attacker, |e| enemy(world, mob, e))
+            .with_entity(world, attacker, |e| retaliation_enemy(world, mob, e))
             .unwrap_or(false)
     {
         return;
@@ -566,7 +580,7 @@ fn retaliate(world: World<'_>, mob: Entity<'_>, attacker: i32, at: Point) {
                     && !crate::eggs::is_juvenile(e)
                     && !taming::is_tamed(e)
                     && entities
-                        .with_entity(world, attacker, |a| enemy(world, e, a))
+                        .with_entity(world, attacker, |a| retaliation_enemy(world, e, a))
                         .unwrap_or(false))
                 .then(|| mobs.uuid(e))
                 .flatten()
@@ -926,11 +940,11 @@ fn start_bite(world: World<'_>, mob: Entity<'_>, now: u64) -> bool {
 }
 
 /// DragonMeleeGeometry.findBodySweepTargets: horizontal body facing, not rider pitch.
-fn bite_bounds(at: Point, yaw: f32) -> (Point, Point) {
+fn bite_bounds(at: Point, yaw: f32, width: f64, height: f64) -> (Point, Point) {
     let dir = direction(yaw, 0.0);
     let start = flight::add(
-        flight::add(at, [0.0, 1.15 * 0.52, 0.0]),
-        scale(dir, WIDTH * 0.35 + 1.75),
+        flight::add(at, [0.0, height * 0.52, 0.0]),
+        scale(dir, width * 0.35 + 1.75),
     );
     let end = flight::add(start, scale(dir, 2.75));
     (
@@ -945,15 +959,18 @@ fn bite_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
         else {
             return;
         };
-        let damage = crate::dragon_config::damage("nulljaw", "bite", 8.0)
-            * hunger::melee_multiplier(mob);
+        let damage =
+            crate::dragon_config::damage("nulljaw", "bite", 8.0) * hunger::melee_multiplier(mob);
+        let Some(own) = mob.body() else { return };
+        let width = own.max[0] - own.min[0];
+        let height = own.max[1] - view.position[1];
         let (ids, direct) = match bite_victims(
             MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty()),
             ai.target(mob),
         ) {
             BiteVictims::Direct(id) => (vec![id], true),
             BiteVictims::Sweep => {
-                let (min, max) = bite_bounds(view.position, view.body_yaw);
+                let (min, max) = bite_bounds(view.position, view.body_yaw, width, height);
                 (entities.entities_in(world, min, max, mob.id()), false)
             }
             BiteVictims::None => return,
@@ -965,16 +982,9 @@ fn bite_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
                         return false;
                     };
                     enemy(world, mob, e)
-                        && (direct
-                            || !matches!(
-                                e.type_id(),
-                                "minecraft:villager"
-                                    | "minecraft:wandering_trader"
-                                    | "minecraft:iron_golem"
-                            ))
                         && (!direct
                             || distance2(v.position, view.position)
-                                <= reach(2.75, body.max[0] - body.min[0]).powi(2))
+                                <= reach(2.75, width, body.max[0] - body.min[0]).powi(2))
                 })
                 .unwrap_or(false);
             if valid && ai.attack(world, mob, target, damage) {
@@ -993,8 +1003,8 @@ fn bite_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
     }
 }
 
-fn reach(extra: f64, width: f64) -> f64 {
-    extra + (WIDTH + width) * 0.5
+fn reach(extra: f64, own_width: f64, target_width: f64) -> f64 {
+    extra + (own_width + target_width) * 0.5
 }
 
 pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
@@ -1139,7 +1149,12 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             });
             if may_bite
                 && distance2(view.position, v.position)
-                    <= reach(1.5, body.max[0] - body.min[0]).powi(2)
+                    <= reach(
+                        1.5,
+                        mob.body().map_or(WIDTH, |b| b.max[0] - b.min[0]),
+                        body.max[0] - body.min[0],
+                    )
+                    .powi(2)
                 && visible(world, flight::add(view.position, [0.0, 0.6, 0.0]), center)
                 && start_bite(world, mob, now)
             {
@@ -1235,16 +1250,32 @@ mod tests {
 
     #[test]
     fn rider_bite_sweep_uses_body_forward_offset() {
-        let (min, max) = bite_bounds([0.0; 3], 0.0);
+        let (min, max) = bite_bounds([0.0; 3], 0.0, 1.2, 1.15);
         assert!((min[2] + 1.13).abs() < 1e-8);
         assert!((max[2] - 8.22).abs() < 1e-8);
         assert_eq!(min[0], -3.3);
         assert_eq!(max[0], 3.3);
+        let (min, max) = bite_bounds([0.0; 3], 0.0, 2.4, 2.3);
+        assert!((max[2] - 8.64).abs() < 1e-8);
+        assert!((min[1] - (2.3 * 0.52 - 3.3)).abs() < 1e-8);
+    }
+    #[test]
+    fn village_defenders_include_ivy_and_both_villager_types() {
+        for kind in [
+            "villager",
+            "minecraft:wandering_trader",
+            "minecraft:iron_golem",
+        ] {
+            assert!(village_defender(kind, None));
+        }
+        assert!(village_defender("minecraft:zombie", Some(crate::ivy::KIND)));
+        assert!(!village_defender("minecraft:ravager", None));
     }
     #[test]
     fn bite_and_intercept_geometry() {
-        assert_eq!(reach(2.75, 1.2), 3.95);
-        assert_eq!(reach(1.5, 1.2), 2.7);
+        assert_eq!(reach(2.75, 1.2, 1.2), 3.95);
+        assert_eq!(reach(1.5, 1.2, 1.2), 2.7);
+        assert_eq!(reach(2.75, 2.4, 1.2), 4.55);
         assert!((intercept_time([10.0, 0.0, 0.0], [-1.0, 0.0, 0.0], 1.0) - 5.0).abs() < 1e-8);
         assert_eq!(intercept_time([10.0, 0.0, 0.0], [0.0; 3], 2.0), 5.0);
     }

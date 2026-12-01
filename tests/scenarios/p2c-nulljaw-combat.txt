@@ -17,13 +17,23 @@ cmd fill 1007 128 1007 1051 135 1057 minecraft:air
 await 30 Successfully filled|No blocks were filled
 cmd time set midnight
 cmd saintsdragons spawn nulljaw 1025 120 1025
-cmd summon minecraft:iron_golem 1025.5 120 1028.5 {NoAI:1b,Tags:["nulljaw_target"]}
+cmd summon minecraft:iron_golem 1025.5 120 1028.5 {NoAI:1b,Tags:["nulljaw_ally"]}
+wait 1
+cmd damage @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},limit=1] 1 minecraft:mob_attack by @e[tag=nulljaw_ally,limit=1]
+wait 8
+cmd data get entity @e[tag=nulljaw_ally,limit=1] Health
+wait 0.5
+expect Iron Golem has the following entity data: 100\.0f
+cmd kill @e[tag=nulljaw_ally]
+cmd kill @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},limit=1]
+cmd saintsdragons spawn nulljaw 1025 120 1025
+cmd summon minecraft:ravager 1025.5 120 1028.5 {NoAI:1b,Tags:["nulljaw_target"]}
 wait 1
 cmd damage @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},limit=1] 1 minecraft:mob_attack by @e[tag=nulljaw_target,limit=1]
 wait 8
 cmd data get entity @e[tag=nulljaw_target,limit=1] Health
 wait 0.5
-expect Iron Golem has the following entity data: (?:[0-9]{1,2})(?:\.[0-9]+)?f
+expect Ravager has the following entity data: (?:[0-9]{1,2})(?:\.[0-9]+)?f
 # Seed the saved cloak after its rider has dismounted: a headless bot cannot
 # send companion key actions. The rider's long invisibility must disappear early.
 cmd kill @e[tag=nulljaw_target]
@@ -81,6 +91,8 @@ expect \[bot\] expect riding ok none
 # Press the normal attack key while mounted to start a bite;
 # after five ticks a body-facing sweep deals eight
 # base damage scaled by hunger, with a 17-tick track and 12-tick cooldown.
+# Place a ravager and village defender inside the body-facing sweep. Expect the
+# ravager to take damage and the defender to remain unharmed, even if attacked first.
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop
