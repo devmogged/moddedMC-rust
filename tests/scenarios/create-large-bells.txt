@@ -48,6 +48,9 @@ stop
 start
 botstart tester
 wait 4
+# Two Peculiar Bell strikes and the accepted Haunted Bell strike count;
+# vertical strikes, cooldown rejections and automatic redstone do not.
+await-cmd 5 following entity data: 3$ && data get entity tester Statistics."8:71"
 cmd tick rate 20
 wait 4
 cmd execute unless data block 3000 100 3007 "moddedmc:RingingDirection"
@@ -59,6 +62,7 @@ cmd execute if block 3000 100 3007 create:haunted_bell[powered=true]
 cmd data get block 3000 100 3007 "moddedmc:RingingDirection"
 wait 0.5
 expect-all Test passed && block data: 5b?
+await-cmd 5 following entity data: 3$ && data get entity tester Statistics."8:71"
 cmd setblock 3001 100 3007 minecraft:air
 wait 0.5
 cmd execute if block 3000 100 3007 create:haunted_bell[powered=false]
