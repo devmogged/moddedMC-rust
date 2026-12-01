@@ -723,7 +723,14 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
 pub fn ambient(world: World<'_>, mob: Entity<'_>) {
     let rider = controlling_rider(world, mob);
     let mut abilities = with_combat(mob, |c| std::mem::take(&mut c.abilities));
+    // Fire Body must stop in water even if the combat goal is between ticks.
+    if mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0
+        || mob.view().is_some_and(|v| air::water(world, v.position))
+    {
+        abilities.end_ai_fire();
+    }
     abilities.rider_tick(world, mob, rider);
+    crate::audio::fire_body_loop(world, mob, abilities.fire_active());
     with_combat(mob, |c| {
         c.abilities = abilities;
         if mob.view().is_some_and(|v| !v.on_ground) {

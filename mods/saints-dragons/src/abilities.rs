@@ -443,6 +443,7 @@ impl Abilities {
             let Some(view) = mob.view() else { return };
             if rider != Some(owner)
                 || now >= self.fire_until
+                || mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0
                 || world
                     .fluid_id(crate::flight::cell(view.position))
                     .is_some_and(|f| f.ends_with("water"))

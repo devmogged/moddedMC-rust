@@ -490,6 +490,36 @@ struct AudioState {
     last: u64,
     on_ground: Option<bool>,
     swarm_ambient: i32,
+    fire_body_loop: bool,
+}
+
+impl AudioState {
+    fn fire_body_transition(&mut self, active: bool) -> Option<bool> {
+        (std::mem::replace(&mut self.fire_body_loop, active) != active).then_some(active)
+    }
+}
+
+/// CindervaneFireBodySoundController: one entity-bound loop while the fire
+/// stance is active. The host removes it when the carrier disappears.
+pub(crate) fn fire_body_loop(world: World<'_>, mob: Entity<'_>, active: bool) {
+    if !cfg!(feature = "original-assets") {
+        return;
+    }
+    let transition = {
+        let mut all = AUDIO.lock().unwrap_or_else(PoisonError::into_inner);
+        let state = all.get_or_insert_default().entry(mob.id()).or_default();
+        state.fire_body_transition(active)
+    };
+    if let Some(active) = transition
+        && let Some(effects) = EFFECTS.get()
+    {
+        let key = "saintsdragons:cindervane_fire_body_loop";
+        if active {
+            effects.start_entity_audio(world, mob.id(), key, SOUND_NEUTRAL, 1.2, 1.0, 1001, true);
+        } else {
+            effects.stop_entity_audio(world, mob.id(), key);
+        }
+    }
 }
 static AUDIO: Mutex<Option<HashMap<i32, AudioState>>> = Mutex::new(None);
 fn forget(id: i32) {
@@ -639,6 +669,16 @@ pub fn tick_clip(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn fire_body_loop_starts_and_stops_once_per_activation() {
+        let mut state = AudioState::default();
+        assert_eq!(state.fire_body_transition(false), None);
+        assert_eq!(state.fire_body_transition(true), Some(true));
+        assert_eq!(state.fire_body_transition(true), None);
+        assert_eq!(state.fire_body_transition(false), Some(false));
+        assert_eq!(state.fire_body_transition(false), None);
+        assert_eq!(state.fire_body_transition(true), Some(true));
+    }
     #[test]
     fn released_moving_durations() {
         assert_eq!(
