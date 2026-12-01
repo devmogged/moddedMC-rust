@@ -1,0 +1,47 @@
+# Charged package throw, block collision, persistence and exact retrieval.
+# -Seed 1795489417605656088
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3050.5 104 3054.5
+wait 3
+cmd fill 3046 97 3046 3056 110 3064 minecraft:air
+cmd fill 3046 97 3046 3056 99 3064 minecraft:stone
+cmd fill 3046 100 3062 3056 104 3062 minecraft:stone
+cmd gamemode survival tester
+cmd clear tester
+cmd tp tester 3050.5 100 3052.5 0 0
+cmd item replace entity tester hotbar.0 with create:cardboard_package_12x10[minecraft:custom_data={"create:package":{package_address:"Thrown",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:11}}]}}]
+bot hotbar 0
+wait 1
+bot look 0 0
+wait 0.5
+bot use-item main
+wait 1.2
+bot release-item
+wait 3
+cmd data get entity tester Inventory
+wait 0.5
+expect tester has the following entity data: \[\]
+bot expect entity minecraft:interaction near 3050.5 100 3061.5 within 1 count 1
+bot expect entity minecraft:interaction near 3050.5 100 3052.5 within 3 count 0
+cmd save-all
+wait 1
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3050.5 100 3059.5 0 0
+wait 3
+bot expect entity minecraft:interaction near 3050.5 100 3061.5 within 1 count 1
+bot use-entity interaction 3050.5 100 3061.5 main
+wait 1
+cmd data get entity tester Inventory
+wait 0.5
+expect tester has the following entity data:.*Thrown.*count: 11, id: "minecraft:emerald".*count: 1, id: "create:cardboard_package_12x10"
+bot expect entity minecraft:interaction near 3050.5 100 3061.5 within 1 count 0
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

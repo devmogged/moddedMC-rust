@@ -580,13 +580,22 @@ impl BeltInventory {
                         )
                     } else if let Some(drain) = kinetics.item_drains.get_mut(&next) {
                         (drain.insert(item, movement_facing), false)
-                    } else if let Some(accepted) = crate::addon_item_input::insert(
+                    } else if let Some(accepted) = crate::logistics_transport::insert(
                         world,
                         next,
                         opposite(movement_facing),
                         item,
                         false,
-                    ) {
+                    )
+                    .or_else(|| {
+                        crate::addon_item_input::insert(
+                            world,
+                            next,
+                            opposite(movement_facing),
+                            item,
+                            false,
+                        )
+                    }) {
                         (accepted, false)
                     } else if let Some(depot) = kinetics.depots.get_mut(&next) {
                         (
@@ -783,6 +792,7 @@ fn resolve_ending(
         || kinetics.depots.contains_key(&next)
         || kinetics.item_drains.contains_key(&next)
         || crate::addon_item_input::present(world, next)
+        || crate::logistics_transport::present(world, next)
         || kinetics.chutes.entries.contains_key(&next)
         || crate::funnel::direct_input_present(&kinetics.funnels, next)
         || crate::crusher::is_controller(kinetics, next, chain.movement_facing())

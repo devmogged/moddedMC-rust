@@ -148,6 +148,9 @@ impl PortState {
 fn state(id: u32) -> Option<PortState> {
     STATES.get()?.get(&id).copied()
 }
+pub(crate) fn is_port(id: u32) -> bool {
+    state(id).is_some()
+}
 pub(crate) fn blocks() -> impl Iterator<Item = &'static str> {
     std::iter::once(FROG).chain(POSTBOXES)
 }
@@ -450,6 +453,34 @@ pub(crate) fn extract_item(take: Take<'_>) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
+pub(crate) fn extract_batch(
+    world: World<'_>,
+    pos: Pos,
+    amount: i32,
+    simulate: bool,
+    accepts: Option<&dyn Fn(&Value) -> bool>,
+) -> Option<Value> {
+    if amount <= 0 {
+        return None;
+    }
+    let (before, mut port) = snapshot(world, pos)?;
+    let (slot, item) = port
+        .slots()?
+        .into_iter()
+        .enumerate()
+        .find_map(|(slot, item)| {
+            let item = item?;
+            (port.inbound(&item) && accepts.is_none_or(|f| f(&item))).then_some((slot, item))
+        })?;
+    if !simulate {
+        port.extract(slot, Some(&item))?;
+        if !mutate(world, pos, &before, &port) {
+            return None;
+        }
+    }
+    Some(item)
+}
+
 type LoadedPorts = HashMap<usize, HashSet<Pos>>;
 static LOADED: Mutex<Option<LoadedPorts>> = Mutex::new(None);
 
@@ -740,6 +771,7 @@ pub(super) fn attach_chain(
     conveyor: Pos,
     angle: f32,
     flipped: bool,
+    connection: Option<[i32; 3]>,
 ) -> bool {
     let Some((before, mut port)) = snapshot(world, pos) else {
         return false;
@@ -748,16 +780,42 @@ pub(super) fn attach_chain(
         return false;
     }
     let relative = crate::logistics_chain::difference(pos, conveyor);
-    if relative.iter().any(|v| v.abs() > 7) || relative.iter().map(|v| v * v).sum::<i32>() > 49 {
+    if connection.is_none()
+        && (relative.iter().any(|v| v.unsigned_abs() > 7)
+            || relative.iter().map(|v| v * v).sum::<i32>() > 49)
+    {
         return false;
     }
     port.target = Some(ChainTarget {
         kind: "create:chain_conveyor".into(),
         relative_pos: fastnbt::IntArray::new(relative.to_vec()),
         chain_pos: angle,
-        connection: None,
+        connection: connection.map(|step| fastnbt::IntArray::new(step.to_vec())),
         flipped,
     });
+    mutate(world, pos, &before, &port)
+}
+
+/// Swap the stored chain endpoint after a direction change, without changing
+/// the package inventory or a subsequently edited target.
+pub(super) fn reverse_chain_target(
+    world: World<'_>,
+    pos: Pos,
+    expected: &ChainTarget,
+    relative: [i32; 3],
+    connection: [i32; 3],
+    chain_pos: f32,
+) -> bool {
+    let Some((before, mut port)) = snapshot(world, pos) else {
+        return false;
+    };
+    let Some(target) = port.target.as_mut().filter(|target| *target == expected) else {
+        return false;
+    };
+    target.relative_pos = fastnbt::IntArray::new(relative.to_vec());
+    target.connection = Some(fastnbt::IntArray::new(connection.to_vec()));
+    target.chain_pos = chain_pos;
+    target.flipped = !target.flipped;
     mutate(world, pos, &before, &port)
 }
 
@@ -797,14 +855,65 @@ pub(super) fn receive_from_chain(world: World<'_>, pos: Pos, item: &Value) -> bo
 pub(super) fn take_outbound(world: World<'_>, pos: Pos) -> Option<Value> {
     let (before, mut port) = snapshot(world, pos)?;
     let mut slots = port.slots()?;
-    let slot = slots
+    if let Some(slot) = slots
         .iter_mut()
-        .find(|s| s.as_ref().is_some_and(|item| !port.inbound(item)))?;
-    let item = slot.take()?;
-    if !port.update(slots) || !mutate(world, pos, &before, &port) {
+        .find(|s| s.as_ref().is_some_and(|item| !port.inbound(item)))
+    {
+        let item = slot.take()?;
+        return (port.update(slots) && mutate(world, pos, &before, &port)).then_some(item);
+    }
+    // Frogports pull from the inventory below only after their own outbound
+    // slots. Packager outputs bypass the address filter, as in Create.
+    let below = shift(pos, 0);
+    let below_state = read(world, below);
+    if state(below_state).is_some_and(|s| s.block == FROG) {
         return None;
     }
-    Some(item)
+    if crate::logistics_packager::is_package_machine(below_state) {
+        return crate::logistics_packager::take_held_package(world, below);
+    }
+    let container = CONTAINERS.get()?.at(world, below, 1)?;
+    for slot in 0..container.slots()? {
+        let Some(expected) = container.extract(slot, 1, true) else {
+            continue;
+        };
+        let Ok(item) = fastnbt::from_bytes::<Value>(&expected) else {
+            continue;
+        };
+        if !valid_box(&item) || port.inbound(&item) {
+            continue;
+        }
+        let Some(actual) = container.extract(slot, 1, false) else {
+            continue;
+        };
+        if fastnbt::from_bytes::<Value>(&actual).ok().as_ref() == Some(&item) {
+            return Some(item);
+        }
+        // A changed extraction must not publish the simulated stack. Restore
+        // the actual extracted contents, dropping only a rejected remainder.
+        let remainder = container.insert(slot, &actual, false).unwrap_or(actual);
+        if !remainder.is_empty() {
+            let remainder = container
+                .insert_stacked(&remainder, false)
+                .unwrap_or(remainder);
+            if !remainder.is_empty()
+                && let Some(stacks) = STACKS.get()
+            {
+                let _ = stacks.spawn(
+                    world,
+                    [
+                        f64::from(below.x) + 0.5,
+                        f64::from(below.y) + 0.5,
+                        f64::from(below.z) + 0.5,
+                    ],
+                    [0.; 3],
+                    &remainder,
+                );
+            }
+        }
+        return None;
+    }
+    None
 }
 
 pub(crate) fn configure(

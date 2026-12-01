@@ -502,7 +502,9 @@ pub fn insert(
     if let Some(accepted) = crate::basin::insert(world, pos, &item.item, simulate) {
         return accepted;
     }
-    if let Some(accepted) = crate::addon_item_input::insert(world, pos, face, item, simulate) {
+    if let Some(accepted) = crate::logistics_transport::insert(world, pos, face, item, simulate)
+        .or_else(|| crate::addon_item_input::insert(world, pos, face, item, simulate))
+    {
         return accepted;
     }
     let Some(container) = CONTAINERS
@@ -527,6 +529,17 @@ fn extract_custom(
     let pos = crate::belt_tunnel::item_target(kinetics, pos);
     if crate::creative_crate::is_at(world, pos) {
         return crate::creative_crate::extract_batch(world, pos, amount, accepts);
+    }
+    if crate::logistics_packager::is_package_machine(state_at(world, pos)) {
+        return (amount > 0)
+            .then(|| crate::logistics_packager::extract_package(world, pos, simulate, accepts))
+            .flatten();
+    }
+    if crate::logistics_port::is_port(state_at(world, pos)) {
+        return crate::logistics_port::extract_batch(world, pos, amount, simulate, accepts);
+    }
+    if crate::logistics_stock::is_ticker(state_at(world, pos)) {
+        return crate::logistics_checkout::extract_batch(world, pos, amount, simulate, accepts);
     }
     if let Some(depot) = kinetics.depots.get_mut(&pos) {
         return depot.extract_items(world, amount, simulate, accepts);

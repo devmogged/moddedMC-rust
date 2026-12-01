@@ -106,11 +106,13 @@ mod logistics_factory;
 mod logistics_network;
 mod logistics_order;
 mod logistics_package;
+mod logistics_package_entity;
 mod logistics_packager;
 mod logistics_port;
 mod logistics_shop;
 mod logistics_stock;
 mod logistics_table;
+mod logistics_transport;
 mod manual_application;
 mod metal_ladder;
 mod millstone;
@@ -275,6 +277,7 @@ impl Mod for Create {
         linked_controller::require()?;
         toolbox::require()?;
         logistics_package::require()?;
+        logistics_package_entity::require()?;
         logistics_config::require()?;
         logistics_network::require()?;
         logistics_checkout::require()?;
@@ -440,6 +443,7 @@ impl Mod for Create {
             creative_crate::ID,
             logistics_packager::PACKAGER,
             logistics_packager::REPACKAGER,
+            logistics_stock::TICKER,
         ]
         .into_iter()
         .chain(logistics_port::blocks())
@@ -456,6 +460,11 @@ impl Mod for Create {
                 registry,
                 std::iter::once((item_vault::ID, item_vault::HOST_OUTPUT_SLOTS))
                     .chain([(creative_crate::ID, 2)])
+                    .chain([
+                        (logistics_packager::PACKAGER, 1),
+                        (logistics_packager::REPACKAGER, 1),
+                        (logistics_stock::TICKER, logistics_checkout::CAPACITY as u32),
+                    ])
                     .chain(logistics_port::blocks().map(|block| (block, 18)))
                     .chain(toolbox::blocks().map(|block| (block, toolbox::SLOTS as u32))),
                 extract_item,
@@ -532,6 +541,7 @@ impl Mod for Create {
         linked_controller::register(registry)?;
         attribute_filter::register(registry)?;
         logistics_package::register(registry)?;
+        logistics_package_entity::register(registry)?;
         interaction.on_vanilla_use_on_block(registry, manual_application::use_on_block)?;
         interaction.on_use_block(registry, use_block)?;
         interaction.on_redstone(registry, redstone_signal, redstone_connects)?;
@@ -2655,6 +2665,9 @@ fn validate_kinetic_placement(context: &UseOnBlock<'_>) -> UseResult {
 }
 
 fn receive_item(offer: item_input::Offer<'_>) -> u32 {
+    if logistics_stock::is_ticker(offer.state) {
+        return logistics_checkout::receive_item(&offer);
+    }
     if toolbox::is_toolbox(offer.state) {
         return toolbox::receive(offer);
     }
@@ -2676,6 +2689,12 @@ fn receive_item(offer: item_input::Offer<'_>) -> u32 {
 }
 
 fn extract_item(take: item_input::Take<'_>) -> Option<Vec<u8>> {
+    if logistics_stock::is_ticker(take.state) {
+        return logistics_checkout::extract_item(take);
+    }
+    if logistics_packager::is_package_machine(take.state) {
+        return logistics_packager::extract_item(take);
+    }
     if toolbox::is_toolbox(take.state) {
         return toolbox::extract(take);
     }
@@ -2747,6 +2766,9 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
     }
     if let Some(result) = logistics_factory::use_item_on(context) {
         return result;
+    }
+    if logistics_package::is_package(context.item) {
+        return logistics_package_entity::use_on_block(context);
     }
     if context.item == clipboard::ID {
         return states().map_or(UseResult::Fail, |states| {

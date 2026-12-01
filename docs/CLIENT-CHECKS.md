@@ -96,6 +96,23 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 ## Create logistics (issue #70; pending)
 
+- Place each package style on a floor, wall and underside. Check the release
+  size, display orientation, face offset and gravity. Restart before picking
+  it up; the model should reappear once and an empty selected slot should
+  receive exactly the same addressed package. A held item should prevent
+  pickup. Charge and release a package in the air, then retrieve it after
+  collision and restart. Check the partial/full charge range and short-charge
+  cancellation; the released bow animation needs host support (#418).
+  Damage, per-hand selection and entity collision parity remain pending.
+  Put a package in water and a waterlogged block; check the package disappears
+  and its original contents drop once. The release's pop particles/sound
+  and spawn-egg behavior remain pending.
+
+- Put a hopper below a Packager and a chute below a Re-Packager. Expect the
+  finished package to transfer intact only after the outward animation, with
+  its address and payload unchanged. Repeat after restart and with a full
+  receiving inventory. Compare the released animation in a real client.
+
 - Place Packagers facing a chest from each of the six directions and power them.
   Expect the correct model orientation, a package appearing at the front after
   the packaging animation, and pickup preserving the contained stacks.
@@ -121,6 +138,15 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   Address a package to the receiving port and check delivery into the chest
   below it. Verify wheel model, orientation and selection feedback; moving
   package models, rendered chain links and riding are not yet implemented.
+  Select both connected endpoints with the Frogport item and place it under
+  the straight segment. Send an addressed package from each direction after
+  reversing the motor; confirm the target and delivered items survive restart.
+  Direct selection of the rendered mid-span chain is still pending.
+  Put a chest under the sending Frogport with an ordinary item, a package
+  addressed to that port and a package for the remote port. Only the remote
+  package should leave, and only while the conveyor runs. Replace the chest
+  with a Packager and check its finished output is collected; compare the
+  tongue and package animation with the release (animation remains pending).
   Click both connected conveyors with a wrench to disconnect them; check the
   survival chain refund, intact travelling package drops, and that a repeated
   attempt cannot refund the same link. The release uses mid-span targeting;
@@ -156,6 +182,11 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   package, and consume the list. Restart, then collect the payment from the
   ticker. The bot scenario verifies these server-side actions; actual keeper
   entity interaction and release-style checkout feedback still need checking.
+- Feed a ticker's payment register through a hopper and a chute; restart,
+  extract both inventories and confirm exact quantities. Feed a Packager
+  through a chute and verify unpacking. A Postbox must retain outbound
+  packages and release them only after its address matches. The bot scenario
+  verifies these paths; repeat with belt and funnel delivery on a real client.
 
 ## Mounted Mechanical Saw (`db90e12`)
 

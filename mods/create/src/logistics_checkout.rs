@@ -25,7 +25,7 @@ use std::{
 };
 
 const REGISTER: &str = "ReceivedPayments";
-const CAPACITY: usize = 27;
+pub(crate) const CAPACITY: usize = 27;
 const MAIN: usize = 36;
 static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
 
@@ -113,6 +113,130 @@ fn insert(slots: &mut [Option<Value>], item: &Value, max: i32) -> i32 {
         left -= n;
     }
     count(item) - left
+}
+
+fn register_replacement(fields: &mut Compound, slots: &[Option<Value>]) -> Option<Vec<u8>> {
+    save_register(fields, slots)?;
+    let bytes = fastnbt::to_bytes(fields).ok()?;
+    (bytes.len() <= 60_000).then_some(bytes)
+}
+
+/// The released ticker exposes its payment inventory to automation on every face.
+pub(crate) fn receive_batch(world: World<'_>, pos: Pos, item: &Value, simulate: bool) -> i32 {
+    let Some((before, mut fields)) = stock::ticker_snapshot(world, pos) else {
+        return 0;
+    };
+    let Some(mut slots) = register(&fields) else {
+        return 0;
+    };
+    let Some(max) = max_count(item).map(|max| max.min(64)) else {
+        return 0;
+    };
+    if count(item) <= 0 || count(item) > max {
+        return 0;
+    }
+    let accepted = insert(&mut slots, item, max);
+    if accepted == 0 {
+        return 0;
+    }
+    let Some(bytes) = register_replacement(&mut fields, &slots) else {
+        return 0;
+    };
+    if simulate || world.compare_entity(pos, &before, &bytes) {
+        accepted
+    } else {
+        0
+    }
+}
+
+pub(crate) fn receive_item(offer: &moddedmc_api::item_input::Offer<'_>) -> u32 {
+    let Ok(item) = fastnbt::from_bytes::<Value>(offer.stack) else {
+        return 0;
+    };
+    if count(&item) != 1 {
+        return 0;
+    }
+    receive_batch(offer.world, offer.position, &item, offer.simulate) as u32
+}
+
+fn take_one(slot: &mut Option<Value>, expected: Option<&Value>) -> Option<Value> {
+    let item = slot.as_ref()?;
+    let result = with_count(item, 1);
+    if let Some(expected) = expected {
+        if expected != &result {
+            return None;
+        }
+        let rest = count(item) - 1;
+        *slot = (rest > 0).then(|| with_count(item, rest));
+    }
+    Some(result)
+}
+
+pub(crate) fn extract_item(take: moddedmc_api::item_input::Take<'_>) -> Option<Vec<u8>> {
+    let (before, mut fields) = stock::ticker_snapshot(take.world, take.position)?;
+    if before.state != take.state {
+        return None;
+    }
+    let mut slots = register(&fields)?;
+    let expected = take
+        .expected
+        .map(fastnbt::from_bytes::<Value>)
+        .transpose()
+        .ok()?;
+    let result = take_one(slots.get_mut(take.slot as usize)?, expected.as_ref())?;
+    let bytes = fastnbt::to_bytes(&result).ok()?;
+    if expected.is_some() {
+        let replacement = register_replacement(&mut fields, &slots)?;
+        if !take
+            .world
+            .compare_entity(take.position, &before, &replacement)
+        {
+            return None;
+        }
+    }
+    Some(bytes)
+}
+
+pub(crate) fn extract_batch(
+    world: World<'_>,
+    pos: Pos,
+    amount: i32,
+    simulate: bool,
+    accepts: Option<&dyn Fn(&Value) -> bool>,
+) -> Option<Value> {
+    if amount <= 0 {
+        return None;
+    }
+    let (before, mut fields) = stock::ticker_snapshot(world, pos)?;
+    let mut slots = register(&fields)?;
+    let sample = slots
+        .iter()
+        .flatten()
+        .find(|item| accepts.is_none_or(|f| f(item)))?
+        .clone();
+    let limit = amount.min(max_count(&sample)?).min(64);
+    let mut extracted = 0;
+    for slot in &mut slots {
+        let Some(item) = slot.as_ref() else {
+            continue;
+        };
+        if !same_item(&sample, item, true) {
+            continue;
+        }
+        let n = (limit - extracted).min(count(item));
+        let rest = count(item) - n;
+        *slot = (rest > 0).then(|| with_count(item, rest));
+        extracted += n;
+        if extracted == limit {
+            break;
+        }
+    }
+    if extracted == 0 {
+        return None;
+    }
+    let replacement = register_replacement(&mut fields, &slots)?;
+    (simulate || world.compare_entity(pos, &before, &replacement))
+        .then(|| with_count(&sample, extracted))
 }
 
 /// Release cash-register capacity is checked against empty slots before debit.

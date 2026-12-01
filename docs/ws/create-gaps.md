@@ -94,6 +94,32 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   ten rare styles (Creeper, Darcy, Evan, Jinx, Kryppers, Simi, Starlotte, Thunder, Up,
   Vector), Package Filter and Shopping List. Each block also has its corresponding item.
 - Entity: `create:package` (physical package).
+  Stationary physical package placement and empty selected-hand pickup now
+  use a persistent native interaction carrier with a transient item display.
+  The release style dimensions and face offsets are used. The fresh-world
+  and two-restart `create-logistics-package-entity.txt` scenario passed with
+  artifact SHA-256 `468DA37F6E7F4D9C29A61D00AFCF205D28B9BE90ED3917BFE437CF233DAFA660`:
+  placement debits the hand, an occupied selected slot prevents pickup,
+  the loaded actor/display reappear after restart, and exact package contents
+  return once to the selected slot. The actor is not yet a full living package:
+  dropped item conversion, damage, stacking collision,
+  per-hand pickup, spawn-egg opening, transport centering and real-client
+  visual parity remain. The actor/player transaction is not crash-atomic.
+  Charged throwing uses the release's charge curve, 0.1 cutoff and initial
+  position/motion; survival consumes one package only after successful spawn.
+  `create-logistics-package-throw.txt` passed with SHA-256
+  `0199E4B1C882B0737BBFD8FEC3CCA711DBA80A1834993403114794AF60B52E91`:
+  a fully charged package reached a solid wall and its exact addressed stack
+  was retrieved after restart. The host uses the generic eating animation
+  and a 65,535-tick timer, not the released bow animation and 72,000 ticks.
+  Host hand, damage, dropped-item and animation parity is tracked in #418.
+  Water contact transitions a physical package to a persistent pending spill
+  and emits each complete stack once, compensating on rejected spawns.
+  `create-logistics-package-water.txt` passed on SHA-256
+  `DF6387C81D326F060D6328B5C58A5B7164EEFAF413677C8D9C998C58F611E385`:
+  the carrier/display vanished, two item entities survived restart, and the
+  player collected exactly 17 diamonds and 11 emeralds. Waterlogged-block
+  and spawn-egg cases still need acceptance; spill is not crash-atomic.
 - First implementation slice: 36 Packager/Re-Packager block states, package payloads,
   address matching, redstone packaging, manual intake and pickup, fragmented order
   reassembly and persisted output queue. Unit-verified; fresh server and restart
@@ -101,6 +127,13 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   crash-atomic (see issue #50). Package throwing, entity physics, managed address
   screens, automation extraction, port/chain transport, stock requests, gauges,
   table cloths and shopping workflows still need implementation and validation.
+  Packager and Re-Packager now expose their finished output to hoppers, funnels
+  and chutes through exact stack extraction; insertion rejects queued outputs.
+  `create-logistics-packager-output.txt` passed on SHA-256
+  `A2551063C30FF165574514A3FD73AD41AE129CC913AA376D834A2923ACBBDDF0`:
+  redstone packaging into a hopper, animation-gated Re-Packager extraction
+  through a chute and exact destination contents after restart. Direct funnel
+  extraction shares the chute implementation; real-client animation is pending.
 - Port inventory slice: 257 additional states (one Frogport and 16 states
   per dyed Postbox), 18 package slots, full-stack NBT with sparse slot indices,
   address-aware automation insertion and Frogport extraction, managed inventory
@@ -124,9 +157,23 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   network, refunds the chain cost in survival, and drops travelling packages
   with their original components. The released mid-span wrench targeting
   still needs the companion interaction.
-  Still missing: straight-chain target selection, full animation and anticipation,
-  rendered chains/packages, riding, adjacent source
-  pulling and physical package entities. No crash-atomic claim is made.
+  Straight-chain Frogport targets can be selected via both connected endpoints.
+  Packages addressed to the port transfer mid-span; reversing rotation moves the
+  target to the opposite endpoint and preserves the target and delivered contents
+  across restart. `create-logistics-chain-straight.txt` and the original chain
+  regression passed with package SHA-256
+  `918C8C8800BA0F2352480FA7A74747518679E5127AFC29424626067A33E5917B`.
+  The released direct mid-span selection still needs the companion interaction.
+  Frogports pull outbound packages from the inventory below after their own
+  inventory, only when the connected chain can accept them. Adjacent Packager
+  outputs bypass the receiving-address filter once their animation finishes.
+  `create-logistics-frogport-pull.txt` passed fresh-world and restart checks
+  on SHA-256 `22A21225B7A8538BE2B86C401A7F1A508E954924C5FD7BDFA32131F3EFADE668`;
+  a stopped chain retained all items, ordinary items and locally addressed
+  packages stayed in the source chest, and both chest and Packager shipments
+  reached the destination. Still missing: full animation and anticipation,
+  rendered chains/packages, riding, general custom inventory interoperability
+  and physical package entities. No crash-atomic claim is made.
 - Stock gameplay slice: 56 additional states (350/1,200 total), persisted
   network frequencies, tuned block items, linked Packager suppression of
   redstone packaging, live stock summaries and priority-based source allocation.
@@ -194,6 +241,15 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   cross-chunk crash journal. If publication cannot be fully retracted, the
   payment is retained rather than permitting a free partial shipment. Payment
   collection leaves overflow in the register instead of dropping it.
+  The 27-slot register now also accepts and extracts items through hopper
+  callbacks, and direct Create belt/funnel/chute transport can feed logistics
+  inventories. Chutes and funnels extract only inbound packages from ports.
+  `create-logistics-register-automation.txt` passed before/after restart on
+  artifact `203183C607F0BC31B08F5915BE4027B40E45F95972906082B95AD8A9126ABB0A`:
+  seven gold ingots and thirteen emeralds through separate hopper/chute
+  registers, direct chute unpacking of seventeen diamonds, and a Postbox
+  retaining then releasing its exact nine-lapis package on address change.
+  Belt and funnel paths share the callbacks but still need dedicated live checks.
   Both `create-logistics-shop.txt` and `create-logistics-table.txt` passed
   fresh-world and restart checks on artifact
   `3BC73D45E322890A4ED3686B440633D0D55F6CF5FC1B80B8D17B7A9F0B5A4701`.

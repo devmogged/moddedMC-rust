@@ -1,0 +1,499 @@
+//! Persistent package carriers. The host supplies a stock interaction hitbox;
+//! the package itself is a transient item display recreated on chunk load.
+use crate::{DISPLAYS, ENTITIES, STACKS, logistics_package as package, logistics_stock};
+use fastnbt::Value;
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    abi::{EntityChange, SET_MOTION},
+    content::World,
+    entities::{self, EntitiesExtension},
+    interaction::{ItemUse, ItemUsePhase, ItemUseResult, UseOnBlock, UseResult},
+    native_entity::{self, ActorKind, Actors, Event, Phase, Spawn},
+    player_transactions::{self, SlotEdit, Transactions},
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashMap,
+    sync::{Mutex, OnceLock, PoisonError},
+};
+
+static ACTORS: OnceLock<Actors> = OnceLock::new();
+static KIND: OnceLock<ActorKind> = OnceLock::new();
+static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
+type Visuals = HashMap<(usize, i32), Option<i32>>;
+static VISUALS: Mutex<Option<Visuals>> = Mutex::new(None);
+pub(super) const CHARGE_TICKS: u16 = u16::MAX;
+struct Charge {
+    start: u64,
+    main_hand: bool,
+    item: Value,
+    player: String,
+}
+type Charges = HashMap<(usize, i32), Charge>;
+static CHARGES: Mutex<Option<Charges>> = Mutex::new(None);
+
+#[derive(Serialize, Deserialize)]
+struct Data {
+    #[serde(rename = "Box", skip_serializing_if = "Option::is_none")]
+    box_item: Option<Value>,
+    #[serde(rename = "Launch", default, skip_serializing_if = "Option::is_none")]
+    launch: Option<[f64; 3]>,
+    #[serde(rename = "Spill", default, skip_serializing_if = "Vec::is_empty")]
+    spill: Vec<Value>,
+}
+
+pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    let _ = ACTORS.set(native_entity::require()?);
+    let _ = TRANSACTIONS.set(player_transactions::require()?);
+    let entities = entities::require()?;
+    entities.require_extension(EntitiesExtension::Players)?;
+    entities.require_extension(EntitiesExtension::PlayerInventory)?;
+    entities.require_extension(EntitiesExtension::PlayerFlight)?;
+    Ok(())
+}
+
+pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let actors = ACTORS.get().ok_or(RegistrationError::InvalidDefinition)?;
+    let _ = KIND.set(actors.register(registry, event)?);
+    Ok(())
+}
+
+fn dimensions(id: &str) -> Option<(f32, f32)> {
+    if !package::is_package(id) {
+        return None;
+    }
+    let (w, h) = match id {
+        "create:cardboard_package_12x12" => (12, 12),
+        "create:cardboard_package_10x12" => (10, 12),
+        "create:cardboard_package_10x8" => (10, 8),
+        _ => (12, 10),
+    };
+    Some((w as f32 / 16., h as f32 / 16.))
+}
+
+fn placement_point(mut point: [f64; 3], face: u8, width: f32, height: f32) -> Option<[f64; 3]> {
+    let radius = f64::from(width) * 0.5;
+    match face {
+        0 => point[1] -= f64::from(height) + 0.25,
+        1 => {}
+        2 => point[2] -= radius,
+        3 => point[2] += radius,
+        4 => point[0] -= radius,
+        5 => point[0] += radius,
+        _ => return None,
+    }
+    point.iter().all(|v| v.is_finite()).then_some(point)
+}
+
+fn occupied(world: World<'_>, point: [f64; 3], width: f32, height: f32) -> bool {
+    let Some(entities) = ENTITIES.get() else {
+        return true;
+    };
+    let r = f64::from(width) * 0.5;
+    let min = [point[0] - r, point[1], point[2] - r];
+    let max = [point[0] + r, point[1] + f64::from(height), point[2] + r];
+    let candidates = entities.entities_in(world, min, max, 0);
+    let visuals = VISUALS.lock().unwrap_or_else(PoisonError::into_inner);
+    candidates.iter().any(|id| {
+        visuals
+            .as_ref()
+            .is_some_and(|v| v.contains_key(&(world.id(), *id)))
+    })
+}
+
+pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
+    if context.sneaking {
+        return package::open_on_block(context);
+    }
+    let Some(item) = context
+        .stack
+        .read()
+        .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok())
+    else {
+        return UseResult::Fail;
+    };
+    let Some((width, height)) = dimensions(context.item) else {
+        return UseResult::Pass;
+    };
+    if crate::belt_inventory::count(&item) != 1 || package::contents(&item).is_none() {
+        return UseResult::Fail;
+    }
+    let point = [
+        f64::from(context.position.x) + f64::from(context.hit[0]),
+        f64::from(context.position.y) + f64::from(context.hit[1]),
+        f64::from(context.position.z) + f64::from(context.hit[2]),
+    ];
+    let Some(point) = placement_point(point, context.face, width, height) else {
+        return UseResult::Fail;
+    };
+    if occupied(context.world, point, width, height) {
+        return UseResult::Fail;
+    }
+    if !spawn(context.world, item, point, None) {
+        return UseResult::Fail;
+    }
+    context.stack.shrink(1);
+    UseResult::Success
+}
+
+fn spawn(world: World<'_>, item: Value, point: [f64; 3], launch: Option<[f64; 3]>) -> bool {
+    let Some((width, height)) = crate::processing_recipes::item_id(&item).and_then(dimensions)
+    else {
+        return false;
+    };
+    let (Some(actors), Some(kind), Ok(data)) = (
+        ACTORS.get(),
+        KIND.get(),
+        fastnbt::to_bytes(&Data {
+            box_item: Some(item),
+            launch,
+            spill: Vec::new(),
+        }),
+    ) else {
+        return false;
+    };
+    let words = logistics_stock::uuid();
+    let uuid = std::array::from_fn(|i| words[i / 4].to_be_bytes()[i % 4]);
+    actors.spawn(
+        &world,
+        *kind,
+        &Spawn {
+            uuid,
+            position: point,
+            width,
+            height,
+            physics: true,
+            data: &data,
+        },
+    )
+}
+
+fn velocity(ticks: u64) -> f64 {
+    let charge = ticks.min(20) as f64 / 20.;
+    ((charge * charge + charge * 2.) / 3.).min(1.)
+}
+
+pub(super) fn charge_use(context: &mut ItemUse<'_>) -> ItemUseResult {
+    let Some(player) = context.player else {
+        return ItemUseResult::Pass;
+    };
+    let Some(name) = player.as_player().map(|p| p.name().to_owned()) else {
+        return ItemUseResult::Pass;
+    };
+    let Some(item) = context
+        .stack
+        .read()
+        .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok())
+    else {
+        return ItemUseResult::Pass;
+    };
+    if crate::belt_inventory::count(&item) != 1 || package::contents(&item).is_none() {
+        return ItemUseResult::Pass;
+    }
+    let key = (context.world.id(), player.id());
+    let now = moddedmc_api::tick_count();
+    let mut charges = CHARGES.lock().unwrap_or_else(PoisonError::into_inner);
+    let charges = charges.get_or_insert_with(HashMap::new);
+    charges.retain(|_, value| now.saturating_sub(value.start) <= u64::from(CHARGE_TICKS) + 1);
+    if context.phase == ItemUsePhase::Start {
+        charges.insert(
+            key,
+            Charge {
+                start: now,
+                main_hand: context.main_hand,
+                item,
+                player: name,
+            },
+        );
+        return ItemUseResult::Start(CHARGE_TICKS);
+    }
+    let Some(charge) = charges.remove(&key) else {
+        return ItemUseResult::Handled;
+    };
+    if charge.item != item || charge.main_hand != context.main_hand || charge.player != name {
+        return ItemUseResult::Handled;
+    }
+    let speed = velocity(now.saturating_sub(charge.start));
+    if speed < 0.1 {
+        return ItemUseResult::Handled;
+    }
+    let (Some(view), Some(body)) = (player.view(), player.body()) else {
+        return ItemUseResult::Handled;
+    };
+    let (sin_yaw, cos_yaw) = f64::from(view.yaw).to_radians().sin_cos();
+    let (sin_pitch, cos_pitch) = f64::from(view.pitch).to_radians().sin_cos();
+    let motion = [
+        -sin_yaw * cos_pitch * speed * 2.,
+        -sin_pitch * speed * 2.,
+        cos_yaw * cos_pitch * speed * 2.,
+    ];
+    let mut point = view.position;
+    point[1] += (body.max[1] - body.min[1]) * 0.5;
+    for i in 0..3 {
+        point[i] += motion[i];
+    }
+    if spawn(context.world, item, point, Some(motion)) && !context.creative {
+        context.stack.shrink(1);
+    }
+    ItemUseResult::Handled
+}
+
+fn remove_visual(event: &Event<'_>) {
+    let key = (event.world.id(), event.actor.entity.id());
+    let old = VISUALS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_mut()
+        .and_then(|v| v.remove(&key))
+        .flatten();
+    if let (Some(displays), Some(id)) = (DISPLAYS.get(), old) {
+        displays.remove(event.world, id);
+    }
+}
+
+fn render(event: &Event<'_>, item: &Value, position: [f64; 3]) {
+    let (Some(displays), Some((_, height)), Ok(bytes)) = (
+        DISPLAYS.get(),
+        crate::processing_recipes::item_id(item).and_then(dimensions),
+        fastnbt::to_bytes(item),
+    ) else {
+        return;
+    };
+    let mut position = position;
+    position[1] += f64::from(height) * 0.5;
+    let mut display = crate::belt_inventory::item_display(position, 0, true);
+    display.scale = 1.;
+    let key = (event.world.id(), event.actor.entity.id());
+    let mut visuals = VISUALS.lock().unwrap_or_else(PoisonError::into_inner);
+    let current = visuals
+        .get_or_insert_with(HashMap::new)
+        .entry(key)
+        .or_default();
+    if !current.is_some_and(|id| displays.update(event.world, id, &display)) {
+        *current = displays.spawn_item(event.world, &bytes, &display);
+    }
+}
+
+fn pickup(event: &Event<'_>, old: &[u8], item: &Value) -> bool {
+    let (Some(player), Some(entities), Some(transactions), Ok(stack), Ok(claimed)) = (
+        event.player,
+        ENTITIES.get(),
+        TRANSACTIONS.get(),
+        fastnbt::to_bytes(item),
+        fastnbt::to_bytes(&Data {
+            box_item: None,
+            launch: None,
+            spill: Vec::new(),
+        }),
+    ) else {
+        return false;
+    };
+    // The carrier event does not expose the packet hand. Restrict this slice
+    // to a free selected main-hand slot rather than overwrite an occupied hand.
+    for id in entities.players(event.world) {
+        let result = entities.with_entity(event.world, id, |entity| {
+            if !entity
+                .as_player()
+                .is_some_and(|candidate| candidate.name() == player.name())
+            {
+                return false;
+            }
+            let Some(slot) = entity.player_selected_slot().filter(|slot| *slot < 9) else {
+                return false;
+            };
+            if entity.player_inventory_stack(slot).is_some() || !event.actor.set_data(&claimed) {
+                return false;
+            }
+            if !transactions.compare(
+                event.world,
+                entity,
+                &[SlotEdit {
+                    slot,
+                    expected: &[],
+                    replacement: &stack,
+                }],
+                None,
+            ) {
+                let _ = event.actor.set_data(old);
+                return false;
+            }
+            event.actor.entity.discard();
+            true
+        });
+        if result == Some(true) {
+            return true;
+        }
+    }
+    false
+}
+
+fn event(event: Event<'_>) -> bool {
+    if matches!(event.phase, Phase::Removed | Phase::Unloaded) {
+        remove_visual(&event);
+        return true;
+    }
+    let Some(bytes) = event.actor.data() else {
+        return false;
+    };
+    let Ok(mut data) = fastnbt::from_bytes::<Data>(&bytes) else {
+        return false;
+    };
+    if !data.spill.is_empty() {
+        return event.phase == Phase::Tick && spill(&event, &mut data, &bytes);
+    }
+    let Some(item) = data.box_item.as_ref() else {
+        event.actor.entity.discard();
+        return true;
+    };
+    let Some(view) = event.actor.entity.view() else {
+        return false;
+    };
+    match event.phase {
+        Phase::Used => return pickup(&event, &bytes, item),
+        Phase::Tick => {
+            if inside_water(&event) {
+                let Some(contents) = package::contents(item) else {
+                    return false;
+                };
+                let Some(stacks) = STACKS.get() else {
+                    return false;
+                };
+                // Validate every stack before surrendering the sealed box.
+                if !contents.iter().all(|item| {
+                    fastnbt::to_bytes(item)
+                        .ok()
+                        .and_then(|bytes| stacks.info(&bytes))
+                        .is_some_and(|info| info.count > 0 && info.count <= info.max_count)
+                }) {
+                    return false;
+                }
+                let pending = contents.into_iter().cloned().collect();
+                let mut next = Data {
+                    box_item: None,
+                    launch: None,
+                    spill: pending,
+                };
+                let Ok(saved) = fastnbt::to_bytes(&next) else {
+                    return false;
+                };
+                if !event.actor.set_data(&saved) {
+                    return false;
+                }
+                remove_visual(&event);
+                if next.spill.is_empty() {
+                    event.actor.entity.discard();
+                    return true;
+                }
+                return spill(&event, &mut next, &saved);
+            }
+            let initial = data.launch.take();
+            if initial.is_some()
+                && !fastnbt::to_bytes(&data).is_ok_and(|bytes| event.actor.set_data(&bytes))
+            {
+                return false;
+            }
+            let velocity = initial.unwrap_or(view.motion);
+            let motion = [
+                velocity[0] * 0.91,
+                (velocity[1] - 0.08).max(-3.92),
+                velocity[2] * 0.91,
+            ];
+            event.actor.entity.change(&EntityChange {
+                mask: SET_MOTION,
+                motion,
+                ..EntityChange::default()
+            });
+            event.actor.entity.move_by(motion);
+        }
+        _ => {}
+    }
+    if let Some(view) = event.actor.entity.view() {
+        render(&event, item, view.position);
+    }
+    true
+}
+
+fn inside_water(event: &Event<'_>) -> bool {
+    let Some(body) = event.actor.entity.body() else {
+        return false;
+    };
+    let min = body.min.map(|v| v.floor() as i32);
+    let max = body.max.map(|v| (v - 1e-6).floor() as i32);
+    for x in min[0]..=max[0] {
+        for y in min[1]..=max[1] {
+            for z in min[2]..=max[2] {
+                if matches!(
+                    event.world.fluid_id(Pos { x, y, z }).as_deref(),
+                    Some("minecraft:water" | "minecraft:flowing_water")
+                ) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+/// The pending contents stay in the persistent actor until each exact stack
+/// has been emitted. On spawn rejection restore the preimage and retry later.
+/// This is serial compensation, not a durable entity/chunk transaction.
+fn spill(event: &Event<'_>, data: &mut Data, before: &[u8]) -> bool {
+    let (Some(stacks), Some(view)) = (STACKS.get(), event.actor.entity.view()) else {
+        return false;
+    };
+    let Some(item) = data.spill.first() else {
+        return false;
+    };
+    let Ok(bytes) = fastnbt::to_bytes(item) else {
+        return false;
+    };
+    data.spill.remove(0);
+    let Ok(saved) = fastnbt::to_bytes(data) else {
+        return false;
+    };
+    if !event.actor.set_data(&saved) {
+        return false;
+    }
+    if stacks
+        .spawn(event.world, view.position, [0.; 3], &bytes)
+        .is_none()
+    {
+        let _ = event.actor.set_data(before);
+        return false;
+    }
+    if data.spill.is_empty() {
+        event.actor.entity.discard();
+    }
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn release_dimensions_and_face_offsets() {
+        assert_eq!(
+            dimensions("create:cardboard_package_10x8"),
+            Some((0.625, 0.5))
+        );
+        assert_eq!(
+            dimensions("create:rare_creeper_package"),
+            Some((0.75, 0.625))
+        );
+        assert_eq!(dimensions("minecraft:paper"), None);
+        assert_eq!(placement_point([1.; 3], 0, 0.75, 0.75), Some([1., 0., 1.]));
+        assert_eq!(
+            placement_point([1.; 3], 5, 0.75, 0.75),
+            Some([1.375, 1., 1.])
+        );
+    }
+
+    #[test]
+    fn release_charge_curve_and_threshold() {
+        assert_eq!(velocity(0), 0.);
+        assert!(velocity(2) < 0.1);
+        assert!(velocity(3) >= 0.1);
+        assert_eq!(velocity(20), 1.);
+        assert_eq!(velocity(100), 1.);
+    }
+}

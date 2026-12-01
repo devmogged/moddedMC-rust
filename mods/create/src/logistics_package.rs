@@ -4,7 +4,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     entities::ENTITY_SNEAKING,
-    interaction::{ItemUse, ItemUsePhase, ItemUseResult},
+    interaction::{ItemUse, ItemUsePhase, ItemUseResult, UseOnBlock, UseResult},
     items::{self, Item, ItemDefaults},
 };
 use std::sync::OnceLock;
@@ -67,6 +67,14 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             },
             &defaults,
         )?;
+        crate::INTERACTION
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .item_use_animation(
+                registry,
+                &format!("create:{path}"),
+                crate::logistics_package_entity::CHARGE_TICKS,
+            )?;
     }
     defaults_api.add_item(
         registry,
@@ -235,33 +243,9 @@ pub(crate) fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
             .player
             .is_some_and(|player| player.flags() & ENTITY_SNEAKING != 0)
     {
-        return ItemUseResult::Pass;
+        return crate::logistics_package_entity::charge_use(context);
     }
-    let Some(item) = context
-        .stack
-        .read()
-        .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok())
-    else {
-        return ItemUseResult::Pass;
-    };
-    let Some(stacks) = STACKS.get() else {
-        return ItemUseResult::Pass;
-    };
-    // Reject the entire box before consuming it if any payload cannot be read
-    // by the host. Spawn eggs need the entity-spawn path before they can open.
-    let Some(payload) = contents(&item).and_then(|items| {
-        items
-            .into_iter()
-            .map(|stack| {
-                if item_id(stack)?.ends_with("_spawn_egg") {
-                    return None;
-                }
-                let bytes = fastnbt::to_bytes(stack).ok()?;
-                let info = stacks.info(&bytes)?;
-                (info.count > 0 && info.count <= info.max_count).then_some(bytes)
-            })
-            .collect::<Option<Vec<_>>>()
-    }) else {
+    let Some(payload) = context.stack.read().and_then(|bytes| open_payload(&bytes)) else {
         return ItemUseResult::Pass;
     };
     context.stack.shrink(1);
@@ -270,6 +254,35 @@ pub(crate) fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
         let _ = context.give(&stack);
     }
     ItemUseResult::Handled
+}
+
+pub(super) fn open_payload(bytes: &[u8]) -> Option<Vec<Vec<u8>>> {
+    let item: Value = fastnbt::from_bytes(bytes).ok()?;
+    let stacks = STACKS.get()?;
+    // Reject the entire box before consuming it if any payload cannot be read
+    // by the host. Spawn eggs need the entity-spawn path before they can open.
+    contents(&item)?
+        .into_iter()
+        .map(|stack| {
+            if item_id(stack)?.ends_with("_spawn_egg") {
+                return None;
+            }
+            let bytes = fastnbt::to_bytes(stack).ok()?;
+            let info = stacks.info(&bytes)?;
+            (info.count > 0 && info.count <= info.max_count).then_some(bytes)
+        })
+        .collect()
+}
+
+pub(super) fn open_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
+    let Some(payload) = context.stack.read().and_then(|bytes| open_payload(&bytes)) else {
+        return UseResult::Fail;
+    };
+    context.stack.shrink(1);
+    for stack in payload {
+        let _ = context.give(&stack);
+    }
+    UseResult::Success
 }
 
 #[cfg(test)]

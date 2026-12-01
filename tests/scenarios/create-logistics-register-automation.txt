@@ -1,0 +1,67 @@
+# Stock ticker payment inventory automation, direct chute delivery and port filters.
+# -Seed 1795489417605656088
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3050.5 105 3054.5
+wait 3
+cmd fill 3046 97 3046 3060 110 3060 minecraft:air
+cmd fill 3046 97 3046 3060 98 3060 minecraft:stone
+cmd setblock 3050 101 3050 create:stock_ticker[facing=south]
+cmd setblock 3050 102 3050 minecraft:hopper[facing=down]
+cmd item replace block 3050 102 3050 container.0 with minecraft:gold_ingot 7
+await-cmd 12 block data:.*count: 7.*minecraft:gold_ingot && data get block 3050 101 3050 ReceivedPayments.Items
+cmd setblock 3054 101 3050 create:stock_ticker[facing=south]
+cmd setblock 3054 102 3050 create:chute
+cmd setblock 3054 103 3050 minecraft:chest
+cmd item replace block 3054 103 3050 container.0 with minecraft:emerald 13
+await-cmd 12 block data:.*count: 13.*minecraft:emerald && data get block 3054 101 3050 ReceivedPayments.Items
+cmd setblock 3058 101 3050 create:packager[facing=south,powered=false]
+cmd setblock 3058 101 3049 minecraft:chest
+cmd setblock 3058 102 3050 create:chute
+cmd setblock 3058 103 3050 minecraft:chest
+cmd item replace block 3058 103 3050 container.0 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Depot",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:17}}]}}]
+await-cmd 15 block data:.*count: 17.*minecraft:diamond && data get block 3058 101 3049 Items
+cmd setblock 3050 101 3056 create:red_postbox[facing=south,open=false,waterlogged=false]
+cmd setblock 3050 102 3056 create:chute
+cmd setblock 3050 103 3056 minecraft:chest
+cmd item replace block 3050 103 3056 container.0 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Depot",package_contents:[{slot:0,item:{id:"minecraft:lapis_lazuli",count:9}}]}}]
+await-cmd 12 block data:.*Depot.*count: 9.*minecraft:lapis_lazuli && data get block 3050 101 3056 Inventory.Items
+cmd setblock 3050 100 3056 create:chute
+cmd setblock 3050 99 3056 minecraft:chest
+wait 2
+cmd data get block 3050 99 3056 Items
+wait 0.5
+expect block data: \[\]
+cmd save-all
+wait 1
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3050.5 105 3054.5
+wait 2
+cmd data get block 3050 101 3050 ReceivedPayments.Items
+wait 0.5
+expect-all count: 7 && minecraft:gold_ingot
+cmd data get block 3054 101 3050 ReceivedPayments.Items
+wait 0.5
+expect-all count: 13 && minecraft:emerald
+cmd setblock 3050 100 3050 minecraft:hopper[facing=down]
+cmd setblock 3050 99 3050 minecraft:chest
+cmd setblock 3054 100 3050 create:chute
+cmd setblock 3054 99 3050 minecraft:chest
+cmd data merge block 3050 101 3056 {AddressFilter:"Depot"}
+await-cmd 15 block data:.*count: 7.*minecraft:gold_ingot && data get block 3050 99 3050 Items
+await-cmd 15 block data:.*count: 13.*minecraft:emerald && data get block 3054 99 3050 Items
+await-cmd 15 block data:.*Depot.*count: 9.*minecraft:lapis_lazuli && data get block 3050 99 3056 Items
+cmd data get block 3050 101 3050 ReceivedPayments.Items
+cmd data get block 3054 101 3050 ReceivedPayments.Items
+cmd data get block 3050 101 3056 Inventory.Items
+wait 0.5
+expect-all 3050, 101, 3050 has the following block data: \[\] && 3054, 101, 3050 has the following block data: \[\] && 3050, 101, 3056 has the following block data: \[\]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

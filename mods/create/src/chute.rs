@@ -729,6 +729,10 @@ fn handle_downward_output(
         ))
     } else if let Some(accepted) = crate::basin::insert(world, below, &item.item, simulate) {
         Some(accepted)
+    } else if let Some(accepted) =
+        crate::logistics_transport::insert(world, below, UP, item, simulate)
+    {
+        Some(accepted)
     } else if let Some(container) = CONTAINERS
         .get()
         .and_then(|containers| containers.at(world, below, UP))
