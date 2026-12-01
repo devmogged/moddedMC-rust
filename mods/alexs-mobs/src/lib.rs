@@ -15,6 +15,7 @@ mod pack2;
 mod pack2_items;
 mod pack3;
 mod pack3_capuchin;
+mod pack3_capuchin_combat;
 mod pack3_emu;
 mod pack3_pouch;
 mod pack5;
@@ -291,6 +292,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if key == pack3_capuchin_combat::MELEE {
+        return pack3_capuchin_combat::goal(phase, world, mob);
+    }
     if key == pack3_capuchin::FOLLOW {
         return pack3_capuchin::follow(phase, world, mob);
     }
@@ -824,6 +828,7 @@ mod tests {
             pack3::KANGAROO_MELEE,
             pack3_emu::MELEE,
             pack3_capuchin::FOLLOW,
+            pack3_capuchin_combat::MELEE,
             pack6a::SUNBIRD_TICK,
             pack6a::ENDERGRADE_TICK,
             pack6a_combat::TARGET,

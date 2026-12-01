@@ -108,6 +108,8 @@ Capuchin owner tricks checkpoint: a saved three-state wander/follow/stay command
 
 Capuchin riding checkpoint: owner sneak-click mounts the monkey as a native passenger if the player has no passengers; yaw follows the owner and sneaking dismounts after the 20-tick grace period. The player's exact above-head attachment requires generic per-rider seat positioning; the host currently permits seat offsets only on registered mod vehicles.
 
+Capuchin combat checkpoint: scratch at animation tick 10, thrown item at tick 5, source launch speed and elevation, damage 4 (stone) or 8 (dart), and swept native collision with dart piercing. Equipped or mounted monkeys use ranged attacks. Native carrier AI is replaced with retaliation. Hostile classification, exact ranged strafing/spread, scratch knockback, balloon actors and custom projectile visuals remain outstanding. Integrated runtime validation is pending.
+
 ### am-pack-4 (5 primary creatures)
 
 - Creatures: `hummingbird`, `fly`, `crimson_mosquito`, `cockroach`, `leafcutter_ant`.

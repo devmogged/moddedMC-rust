@@ -781,7 +781,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
     if kind == CAPUCHIN {
         super::pack3_capuchin::ride_tick(world, mob);
     }
-    if matches!(kind, GORILLA | ELEPHANT | KANGAROO)
+    if matches!(kind, GORILLA | ELEPHANT | KANGAROO | CAPUCHIN)
         && mob.age() == Some(1)
         && let Ok(goals) = mob_ai::require_goal_control()
     {
@@ -800,7 +800,13 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         goals.add(
             mob,
             native::REVENGE,
-            if kind == KANGAROO { 3 } else { 1 },
+            if kind == CAPUCHIN {
+                4
+            } else if kind == KANGAROO {
+                3
+            } else {
+                1
+            },
             1.,
             "",
         );
@@ -837,8 +843,9 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
             },
             _ => "",
         };
-        let pose = if kind == CAPUCHIN && mob.vehicle().is_some() {
-            "ride"
+        let pose = if kind == CAPUCHIN {
+            let combat = super::pack3_capuchin_combat::pose(world, mob);
+            if !combat.is_empty() { combat } else if mob.vehicle().is_some() { "ride" } else if super::pack3_capuchin::sitting(mob) { "sit" } else { "" }
         } else if (kind == CAPUCHIN && super::pack3_capuchin::sitting(mob)) || (kind == GORILLA && gorilla_sitting(mob)) {
             "sit"
         } else if kind == GORILLA && read_state(mob, GORILLA_ATTACK).is_some_and(|s| {
@@ -1100,6 +1107,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require()?.require_extension(mobs::MobsExtension::ProjectileImpacts)?;
     mobs::require()?.require_extension(mobs::MobsExtension::MovementCollision)?;
     mobs::require()?.require_extension(mobs::MobsExtension::CombatHistory)?;
+    mobs::require()?.require_extension(mobs::MobsExtension::ControlledProjectiles)?;
+    mobs::require()?.require_extension(mobs::MobsExtension::ControlledProjectileHit)?;
     mobs::require_lifecycle()?;
     mobs::require_presentation()?;
     Ok(())
@@ -1416,6 +1425,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let ai = mob_ai::require().map_err(missing)?;
     super::pack3_emu::register(reg)?;
     mobs.on_death(reg, CAPUCHIN, super::pack3_capuchin::death)?;
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: CAPUCHIN,
+            key: super::pack3_capuchin_combat::MELEE,
+            priority: 3,
+            controls: goal_control::MOVE | goal_control::LOOK,
+        },
+    )?;
     ai.add_goal(
         reg,
         &Goal {
