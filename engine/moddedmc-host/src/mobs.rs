@@ -873,8 +873,8 @@ unsafe extern "C" fn lookup_mob(
     // SAFETY: outputs are borrowed for this synchronous call; sink copies bytes.
     unsafe {
         *out_chunk = chunk;
-        (out_dimension.put)(out_dimension.ctx, 0, Str::new(dimension.as_bytes()));
-    }
+        (out_dimension.put)(out_dimension.ctx, 0, Str::new(dimension.as_bytes()))
+    };
     status
 }
 

@@ -1097,7 +1097,7 @@ movement that the mod applies through `actor.entity`.
 
 `moddedmc:actor_transaction` v1 is a separate named interface; require it
 with `native_entity::require_transactions()`. It compares the actor's full
-UUID, optional opaque payload, up to 32 distinct namespaced saved compounds
+UUID (a borrowed 16-byte array in the C ABI), optional opaque payload, up to 32 distinct namespaced saved compounds
 (the same keys used by `Entity::data`) and optionally up to 37 exact physical
 player slots in one live operation. Absent compounds are represented by empty
 bytes; a payload can itself be empty. Compounds are compared as complete NBT,

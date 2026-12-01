@@ -16,7 +16,7 @@ pub static LEASHES: abi::ActorLeashesV1 = abi::ActorLeashesV1 {
     detach,
 };
 
-pub(crate) fn actor(base: &dyn EntityBase) -> Option<&InteractionEntity> {
+pub fn actor(base: &dyn EntityBase) -> Option<&InteractionEntity> {
     let carrier = base.cast_any().downcast_ref::<InteractionEntity>()?;
     (!carrier.entity.is_removed()
         && matches!(

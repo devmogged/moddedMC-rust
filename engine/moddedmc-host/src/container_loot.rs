@@ -84,7 +84,7 @@ unsafe extern "C" fn integer_state(state: u32, key: Str, value: i32, max: *mut i
     state.as_u32()
 }
 
-fn emit_roll(stacks: Vec<ItemStack>, sink: Sink) -> bool {
+fn emit_roll(stacks: &[ItemStack], sink: &Sink) -> bool {
     let mut encoded = Vec::new();
     for stack in stacks.iter().filter(|stack| !stack.is_empty()) {
         let Some(nbt) = stack.to_nbt() else {
@@ -147,7 +147,7 @@ unsafe extern "C" fn roll_block(
         is_thundering: Some(world.is_thundering()),
         ..Default::default()
     };
-    emit_roll(generate_loot_from_handle(&table, seed, &params), sink)
+    emit_roll(&generate_loot_from_handle(&table, seed, &params), &sink)
 }
 
 unsafe extern "C" fn roll_entity(
@@ -170,15 +170,15 @@ unsafe extern "C" fn roll_entity(
     else {
         return false;
     };
-    let Some(table) = world.get_loot_table(unsafe { key.str() }) else {
+    // SAFETY: the caller borrows all three identifiers for this call.
+    let (key, entity, damage) = unsafe { (key.str(), entity.str(), damage.str()) };
+    let Some(table) = world.get_loot_table(key) else {
         return false;
     };
-    let Some(entity_type) = EntityType::from_name(unsafe { entity.str() }) else {
+    let Some(entity_type) = EntityType::from_name(entity) else {
         return false;
     };
-    let Some(damage_type) =
-        DamageType::from_name(unsafe { damage.str() }.trim_start_matches("minecraft:"))
-    else {
+    let Some(damage_type) = DamageType::from_name(damage.trim_start_matches("minecraft:")) else {
         return false;
     };
     let actor = pumpkin_core::entity::r#type::from_type(
@@ -199,7 +199,7 @@ unsafe extern "C" fn roll_entity(
         is_thundering: Some(world.is_thundering()),
         ..Default::default()
     };
-    emit_roll(generate_loot_from_handle(&table, seed, &params), sink)
+    emit_roll(&generate_loot_from_handle(&table, seed, &params), &sink)
 }
 
 #[cfg(test)]

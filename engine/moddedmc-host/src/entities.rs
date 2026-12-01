@@ -1704,7 +1704,7 @@ pub unsafe extern "C" fn start_riding(raw: abi::EntityRef, vehicle: i32, force: 
     start_riding_in_seat(base, vehicle, force, None)
 }
 
-pub(crate) fn start_riding_in_seat(
+pub fn start_riding_in_seat(
     base: &dyn EntityBase,
     vehicle: i32,
     force: bool,

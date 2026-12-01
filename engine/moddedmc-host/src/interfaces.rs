@@ -335,7 +335,7 @@ fn valid_word(name: &str) -> bool {
     !name.is_empty() && !name.contains(char::is_whitespace)
 }
 
-fn permission_level(level: u8) -> Option<PermissionLvl> {
+const fn permission_level(level: u8) -> Option<PermissionLvl> {
     match level {
         0 => Some(PermissionLvl::Zero),
         1 => Some(PermissionLvl::One),
