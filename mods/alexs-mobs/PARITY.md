@@ -134,6 +134,8 @@ Gorilla caravans: priority-2 movement goal prefers existing open tails over free
 
 Gorilla stare display: wild silverbacks scan nonspectator players on the release 100–299 evaluation delay, test the distance-dependent eye-direction cone and occlusion, approach at 1.6, and stop the display goal at chest-pound tick ten. A separate 40-tick presentation state supports the source 1/800 idle display chance and 50-tick cooldown (GorillaAIChargeLooker.java; EntityGorilla.java:348–354,462–488). Native sprint/stand animation and exact selector cadence remain provisional; runtime verification pending.
 
+Emu leggings: the worn-player damage hook cancels damage tagged minecraft:is_projectile on the released default 45% roll (ServerEvents.java:589–592). The configurable chance and non-player worn damage hooks remain pending; coordinator runtime validation pending.
+
 ### am-pack-4 (5 primary creatures)
 
 - Creatures: `hummingbird`, `fly`, `crimson_mosquito`, `cockroach`, `leafcutter_ant`.

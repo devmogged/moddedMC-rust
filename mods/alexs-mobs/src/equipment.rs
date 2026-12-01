@@ -12,9 +12,44 @@ const CARRIER: &str = "minecraft:iron_boots";
 const MARACA: &str = "alexsmobs:maraca";
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    moddedmc_api::equipment::require()?;
     interaction::require()?.require_extension(InteractionExtension::ImmediateItemUse)?;
     effects::require()?;
     Ok(())
+}
+
+pub fn emu_dodge(projectile: bool, roll: u64) -> bool {
+    projectile && roll < 45
+}
+
+pub fn worn_hurt(
+    _: moddedmc_api::content::World<'_>,
+    item: &str,
+    _: moddedmc_api::entities::Entity<'_>,
+    armor: [&str; 4],
+    damage: &str,
+    amount: f32,
+    _: f32,
+) -> f32 {
+    if item == "alexsmobs:emu_leggings"
+        && armor[2] == item
+        && emu_dodge(
+            moddedmc_api::tags::require()
+                .is_ok_and(|tags| tags.contains("damage_type", "minecraft:is_projectile", damage)),
+            super::random(100),
+        )
+    {
+        -1.
+    } else {
+        amount
+    }
+}
+
+#[test]
+fn emu_leggings_dodge_only_projectiles_at_release_default() {
+    assert_eq!((0..100).filter(|&roll| emu_dodge(true, roll)).count(), 45);
+    assert!(!emu_dodge(false, 0));
+    assert!(!emu_dodge(true, 45));
 }
 
 fn compound(entries: impl IntoIterator<Item = (&'static str, Value)>) -> Value {
