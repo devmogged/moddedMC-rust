@@ -1,4 +1,5 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
+mod crocodile;
 mod desert;
 mod eggs;
 mod equipment;
@@ -155,6 +156,9 @@ fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
     };
     desert::hurt_sound(world, mob, kind);
     pack2::hurt_sound(world, mob, kind);
+    if kind == pack2::CROCODILE {
+        crocodile::wake(mob);
+    }
     if kind == pack6a::SUNBIRD {
         pack6a::sunbird_hurt(world);
         return;

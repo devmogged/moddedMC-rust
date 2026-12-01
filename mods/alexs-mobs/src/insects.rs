@@ -532,7 +532,7 @@ fn select_loot(_: World<'_>, mob: Entity<'_>) {
     }
 }
 
-fn interact(click: &mut UseMob<'_>) -> UseResult {
+pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     let (Some(mob), Ok(mobs)) = (click.mob, mobs::require()) else {
         return UseResult::Pass;
     };

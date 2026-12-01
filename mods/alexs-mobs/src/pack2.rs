@@ -5,7 +5,7 @@ use moddedmc_api::{
     content::{self, Block, BlockMaterial, State, World},
     effects,
     entities::{self, Entity},
-    interaction::{UseItem, UseResult},
+    interaction::{self, UseItem, UseMob, UseResult},
     items::{self, Item},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     tags,
@@ -209,6 +209,16 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     items::require_defaults()?;
     content::require()?.require_block_material()?;
     Ok(())
+}
+
+// The SDK installs one interaction callback per library, not per species.
+fn use_mob(click: &mut UseMob<'_>) -> UseResult {
+    match click.mob.and_then(|mob| mobs::require().ok()?.kind(mob)) {
+        Some(CROCODILE) => super::crocodile::interact(click),
+        Some(super::pack5::KOMODO) => super::pack5::use_pet(click),
+        Some("alexsmobs:fly" | "alexsmobs:cockroach") => super::insects::interact(click),
+        _ => super::pack3::use_mob(click),
+    }
 }
 
 fn floor_matches(world: World<'_>, pos: Pos, tag: &str) -> bool {
@@ -570,7 +580,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     mobs::require_fish_buckets()
         .map_err(missing)?
-        .bind(reg, BUCKET, OCTOPUS)
+        .bind(reg, BUCKET, OCTOPUS)?;
+    super::crocodile::register(reg)?;
+    interaction::require()
+        .map_err(missing)?
+        .on_use_mob(reg, CROCODILE, use_mob)
 }
 
 pub fn use_item(context: &mut UseItem<'_>) -> UseResult {

@@ -17,6 +17,8 @@ Scenarios require coordinator runtime validation; carrier visuals do not establi
 
 ## Pack 2 (work in progress)
 
+- Crocodile: independent tick tracks basking and swim timers, selects tagged prey and players, lunges, attempts a passenger grab, seeks water with prey, applies periodic death-roll damage and places an egg on suitable sand after mating. Carrier navigation/geometry, shield stun, precise animation and hatching remain provisional. Source: EntityCrocodile.java:213–363,455–459,492–509,552–580,636–646,678–759 and AnimalAIFindWater/AnimalAILeaveWater.
+
 - Release IDs, spawn pool weights/group sizes, base attributes, death loot, spawn eggs, item/block tags, crocodile egg states, mimic octopus bucket binding, armor defaults and recipes for crocodile, mimic octopus, grizzly bear, raccoon and crow are staged. The bear dust item dispatches the release sound and cooldown. Crocodile, grizzly and crow damage immunities use the shared native damage veto. Source: the five Entity classes, AMEntityRegistry, AMWorldRegistry, DefaultBiomes, AMItemRegistry, AMArmorMaterial and the release data tables.
 - The registration scenario checks each egg's native registered mob ID, health/attack attributes and survival consumption. Unit tests cover spawn pools, armor components and damage immunities. Compile and live results are pending.
 - Pack 2 spawn eggs now use the registered native spawn-egg route (block placement, source-fluid use, dispenser, spawner and matching species offspring where the carrier supports age). The older desert egg callback remains scoped to the desert species and its existing acceptance cases. The native route needs coordinator runtime verification.
