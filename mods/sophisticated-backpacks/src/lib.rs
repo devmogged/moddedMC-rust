@@ -1183,18 +1183,29 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
                                 .and_then(|view| view.processing_slots.clone())
                         })
                         .ok_or("Processing menu is no longer active.")?;
-                    let bag = store
-                        .bags
-                        .get_mut(&context.bag)
-                        .ok_or("Backpack is missing.")?;
-                    processing::execute(world, bag, op, &expected)?;
+                    let paid = op == processing::Operation::Anvil;
+                    if paid {
+                        processing::execute_anvil(
+                            world,
+                            player,
+                            &mut store,
+                            context.bag,
+                            &expected,
+                        )?;
+                    } else {
+                        let bag = store
+                            .bags
+                            .get_mut(&context.bag)
+                            .ok_or("Backpack is missing.")?;
+                        processing::execute(world, bag, op, &expected)?;
+                    }
                     // All source and destination slots are in the same record.
                     // Retire the old projection before saving and reopening.
                     ACTIVE
                         .lock()
                         .map_err(|_| "Backpack menu is unavailable.")?
                         .remove(&root_id);
-                    Ok((context.bag, context.tier, processing::PAGE, None, true))
+                    Ok((context.bag, context.tier, processing::PAGE, None, !paid))
                 }
                 Destination::Parent => {
                     let Some(parent) = context.parent else {
@@ -1698,7 +1709,7 @@ struct Backpacks;
 impl Mod for Backpacks {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         content::require()?;
-        crafting::require()?;
+        crafting::require()?.require_anvil()?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::Player)?;

@@ -9,6 +9,7 @@ pub const CRAFT: u64 = 91;
 pub const STONECUT: u64 = 92;
 pub const SMITH: u64 = 93;
 pub const VOID_FILTER: u64 = 94;
+pub const ANVIL: u64 = 95;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Operation {
@@ -17,6 +18,7 @@ pub enum Operation {
     Stonecut,
     Smith,
     VoidFilter,
+    Anvil,
 }
 
 impl Operation {
@@ -27,6 +29,7 @@ impl Operation {
             STONECUT => Self::Stonecut,
             SMITH => Self::Smith,
             VOID_FILTER => Self::VoidFilter,
+            ANVIL => Self::Anvil,
             _ => return None,
         })
     }
@@ -42,6 +45,7 @@ impl Operation {
                 ) | (Self::Craft, Some("crafting_upgrade"))
                     | (Self::Stonecut, Some("stonecutter_upgrade"))
                     | (Self::Smith, Some("smithing_upgrade"))
+                    | (Self::Anvil, Some("anvil_upgrade"))
                     | (
                         Self::VoidFilter,
                         Some("void_upgrade" | "advanced_void_upgrade")
@@ -58,6 +62,7 @@ pub fn enabled(bag: &Bag) -> bool {
         Operation::Stonecut,
         Operation::Smith,
         Operation::VoidFilter,
+        Operation::Anvil,
     ]
     .into_iter()
     .any(|op| op.enabled(bag))
@@ -99,6 +104,13 @@ pub fn controls(bag: &Bag) -> impl Iterator<Item = (u8, u64, &'static str, &'sta
             VOID_FILTER,
             "minecraft:lava_bucket",
             "Set void filter from slot 1 (matching stacks deleted); empty clears",
+        ),
+        (
+            Operation::Anvil,
+            51,
+            ANVIL,
+            "minecraft:anvil",
+            "Anvil slots 1-2; costs native experience levels",
         ),
     ]
     .into_iter()
@@ -401,12 +413,7 @@ fn craft_plan(
     Some(Plan { debits, outputs })
 }
 
-pub fn execute(
-    world: World<'_>,
-    bag: &mut Bag,
-    op: Operation,
-    expected: &[Stack],
-) -> Result<(), &'static str> {
+fn validate_operation(bag: &Bag, op: Operation, expected: &[Stack]) -> Result<(), &'static str> {
     if !op.enabled(bag) || !bag.valid() {
         return Err("Required processing upgrade is missing.");
     }
@@ -416,6 +423,75 @@ pub fn execute(
     }) {
         return Err("Processing slots changed. Reopen the backpack.");
     }
+    Ok(())
+}
+
+pub fn execute_anvil(
+    world: World<'_>,
+    player: moddedmc_api::Player<'_>,
+    store: &mut Store,
+    id: u64,
+    expected: &[Stack],
+) -> Result<(), &'static str> {
+    let bag = store.bags.get(&id).ok_or("Backpack is missing.")?;
+    validate_operation(bag, Operation::Anvil, expected)?;
+    let base = bag
+        .items
+        .first()
+        .and_then(Option::as_deref)
+        .filter(|raw| safe_stack(raw))
+        .ok_or("Put an anvil base item in slot 1.")?
+        .to_vec();
+    let addition = bag
+        .items
+        .get(1)
+        .and_then(Option::as_deref)
+        .unwrap_or_default()
+        .to_vec();
+    if !addition.is_empty() && !safe_stack(&addition) {
+        return Err("Invalid anvil addition.");
+    }
+    let craft = crafting::require().map_err(|_| "Native anvil service unavailable.")?;
+    let stacks = stacks::require().map_err(|_| "Native stack service unavailable.")?;
+    let preview = craft
+        .anvil_result(player, &base, &addition, None)
+        .ok_or("No native anvil result for these inputs.")?;
+    let committed = craft.anvil_commit(player, &base, &addition, None, |result| {
+        if result != preview {
+            return false;
+        }
+        let mut debits = vec![(0, u32::from(result.base_count))];
+        if result.addition_count != 0 {
+            debits.push((1, u32::from(result.addition_count)));
+        }
+        let plan = Plan {
+            debits,
+            outputs: vec![result.result],
+        };
+        let Some(bag) = store.bags.get_mut(&id) else {
+            return false;
+        };
+        let Some(next) = plan.apply(&bag.items, |raw| stacks.info(raw).map(|i| i.max_count)) else {
+            return false;
+        };
+        bag.items = next;
+        write(world, store)
+    });
+    if committed {
+        player.action_bar(&format!("Anvil complete ({} levels).", preview.levels));
+        Ok(())
+    } else {
+        Err("Anvil failed: insufficient levels, output space or persistence.")
+    }
+}
+
+pub fn execute(
+    world: World<'_>,
+    bag: &mut Bag,
+    op: Operation,
+    expected: &[Stack],
+) -> Result<(), &'static str> {
+    validate_operation(bag, op, expected)?;
     if op == Operation::VoidFilter {
         bag.void_filter = match bag.items.first().and_then(Option::as_deref) {
             None => None,
@@ -477,7 +553,7 @@ pub fn execute(
                 outputs: vec![result],
             })
         })(),
-        Operation::VoidFilter => unreachable!(),
+        Operation::VoidFilter | Operation::Anvil => unreachable!(),
     }
     .ok_or("No supported recipe for these inputs (stonecutting needs one unambiguous result).")?;
     bag.items = plan
