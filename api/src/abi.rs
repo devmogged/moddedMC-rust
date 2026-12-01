@@ -2773,6 +2773,32 @@ pub struct ArchiveItemTransferV1 {
     pub snapshot_player: unsafe extern "C" fn(EntityRef, Sink) -> bool,
 }
 
+/// Complete loaded cell transition. Zero incarnation and empty expected NBT
+/// denote a cell without an entity; state is still compared exactly.
+#[repr(C)]
+pub struct ArchiveCellEdit {
+    pub position: Pos,
+    pub state: u32,
+    pub incarnation: u64,
+    pub expected: Str,
+    pub replacement_state: u32,
+    pub replacement: Str,
+}
+
+#[repr(C)]
+pub struct ArchiveItemTransferV2 {
+    pub size: usize,
+    pub compare: unsafe extern "C" fn(WorldRef, EntityRef, *const ArchiveItemEdit) -> bool,
+    pub read_archive: unsafe extern "C" fn(WorldRef, u64, Sink) -> u8,
+    pub snapshot_player: unsafe extern "C" fn(EntityRef, Sink) -> bool,
+    pub compare_cell: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const ArchiveItemEdit,
+        *const ArchiveCellEdit,
+    ) -> bool,
+}
+
 /// A physical player inventory slot, with full saved stack NBT on either
 /// side. Empty bytes denote an empty slot. Armor slots 36..=39 require
 /// compare_equipped.

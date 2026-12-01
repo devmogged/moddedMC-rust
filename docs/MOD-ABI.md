@@ -1211,6 +1211,17 @@ represented. Unchanged slots may guard carrier identity. The host persists the
 decision before applying the live changes, rejects contention and stale
 preimages, and fails closed if a committed decision requires recovery.
 The mod remains responsible for accounting within its opaque archive.
+Version 2 (`player_transactions::require_archive_cell_transfers`) adds
+a complete loaded block cell transition alongside the archive and player.
+Compare the existing state, incarnation and full custom entity NBT (or
+zero incarnation and absent NBT for an entity-free cell), and supply
+the destination state and optional complete custom entity NBT. This
+version rejects a simultaneous dropped-item debit, vanilla block entities,
+unloaded cells and external plugin block data. State and entity images
+are persisted together, using stable state names and properties for
+startup recovery. The host emits block-change notifications after releasing
+the player and block fences; the caller owns item accounting and placement
+permissions.
 
 `moddedmc:actor_transaction` v1 is a separate named interface; require it
 with `native_entity::require_transactions()`. It compares the actor's full

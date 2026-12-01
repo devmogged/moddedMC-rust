@@ -23,6 +23,14 @@ pub fn require_transfer_hooks() -> Result<TransferHooks, InterfaceUnavailable> {
 #[derive(Clone, Copy)]
 pub struct ArchiveTransfers(&'static abi::ArchiveItemTransferV1);
 
+#[derive(Clone, Copy)]
+pub struct ArchiveCellTransfers(&'static abi::ArchiveItemTransferV2);
+
+pub fn require_archive_cell_transfers() -> Result<ArchiveCellTransfers, InterfaceUnavailable> {
+    // SAFETY: the complete v2 table is required.
+    unsafe { crate::require_interface(abi::ARCHIVE_ITEM_TRANSFER, 2) }.map(ArchiveCellTransfers)
+}
+
 pub fn require_archive_transfers() -> Result<ArchiveTransfers, InterfaceUnavailable> {
     // SAFETY: this is the complete published table.
     unsafe { crate::require_interface(abi::ARCHIVE_ITEM_TRANSFER, 1) }.map(ArchiveTransfers)
@@ -57,6 +65,15 @@ pub struct ArchiveEdit<'a> {
     pub selected_after: Option<u8>,
     pub cursor: Option<StackEdit<'a>>,
     pub item: Option<DroppedItemEdit<'a>>,
+}
+
+pub struct CellEdit<'a> {
+    pub position: Pos,
+    pub state: u32,
+    pub incarnation: u64,
+    pub expected: Option<&'a [u8]>,
+    pub replacement_state: u32,
+    pub replacement: Option<&'a [u8]>,
 }
 
 pub struct InventorySnapshot {
@@ -115,43 +132,96 @@ impl ArchiveTransfers {
     /// distinct from present empty. Unchanged slots can guard carrier identity.
     /// The mod is responsible for accounting inside opaque archive bytes.
     pub fn compare(self, world: World<'_>, player: Entity<'_>, edit: ArchiveEdit<'_>) -> bool {
-        if edit.slots.len() > 41
-            || edit.selected.is_some_and(|slot| slot > 8)
-            || edit
-                .selected_after
-                .is_some_and(|slot| slot > 8 || edit.selected.is_none())
+        with_raw_archive(edit, |raw| {
+            // SAFETY: the request and every borrowed descriptor are live for the call.
+            unsafe { (self.0.compare)(world.raw(), player.raw(), raw) }
+        })
+    }
+}
+
+impl ArchiveCellTransfers {
+    /// Journal a loaded cell state/entity transition together with the archive
+    /// and player image. This version does not combine a dropped-item debit
+    /// and cell transition in the same call.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        edit: ArchiveEdit<'_>,
+        cell: CellEdit<'_>,
+    ) -> bool {
+        if edit.item.is_some()
+            || (cell.incarnation == 0) != cell.expected.is_none()
+            || cell.expected.is_some_and(<[u8]>::is_empty)
+            || cell.replacement.is_some_and(<[u8]>::is_empty)
         {
             return false;
         }
-        let slots: Vec<_> = edit
-            .slots
-            .iter()
-            .map(|slot| abi::PlayerSlotEdit {
-                slot: slot.slot,
-                expected: abi::Str::new(slot.expected),
-                replacement: abi::Str::new(slot.replacement),
-            })
-            .collect();
-        let cursor = edit.cursor.as_ref().map(StackEdit::raw);
-        let item = edit.item.as_ref().map(|item| abi::DroppedItemCompare {
-            entity: item.entity.raw(),
-            uuid: item.uuid,
-            stack: item.stack.raw(),
-        });
-        let raw = abi::ArchiveItemEdit {
-            key: edit.key.0,
-            expected_present: edit.expected.is_some(),
-            expected: abi::Str::new(edit.expected.unwrap_or_default()),
-            replacement: abi::Str::new(edit.replacement),
-            slots: slots.as_ptr(),
-            slot_count: slots.len(),
-            selected: edit.selected.map_or(-1, i32::from),
-            selected_after: edit.selected_after.map_or(-1, i32::from),
-            cursor: cursor.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
-            item: item.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+        let cell = abi::ArchiveCellEdit {
+            position: cell.position,
+            state: cell.state,
+            incarnation: cell.incarnation,
+            expected: abi::Str::new(cell.expected.unwrap_or_default()),
+            replacement_state: cell.replacement_state,
+            replacement: abi::Str::new(cell.replacement.unwrap_or_default()),
         };
-        // SAFETY: the request and every borrowed descriptor are live for the call.
-        unsafe { (self.0.compare)(world.raw(), player.raw(), &raw) }
+        with_raw_archive(edit, |raw| {
+            // SAFETY: both descriptors and all borrowed data remain live.
+            unsafe { (self.0.compare_cell)(world.raw(), player.raw(), raw, &cell) }
+        })
+    }
+}
+
+fn with_raw_archive(
+    edit: ArchiveEdit<'_>,
+    call: impl FnOnce(&abi::ArchiveItemEdit) -> bool,
+) -> bool {
+    if edit.slots.len() > 41
+        || edit.selected.is_some_and(|slot| slot > 8)
+        || edit
+            .selected_after
+            .is_some_and(|slot| slot > 8 || edit.selected.is_none())
+    {
+        return false;
+    }
+    let slots: Vec<_> = edit
+        .slots
+        .iter()
+        .map(|slot| abi::PlayerSlotEdit {
+            slot: slot.slot,
+            expected: abi::Str::new(slot.expected),
+            replacement: abi::Str::new(slot.replacement),
+        })
+        .collect();
+    let cursor = edit.cursor.as_ref().map(StackEdit::raw);
+    let item = edit.item.as_ref().map(|item| abi::DroppedItemCompare {
+        entity: item.entity.raw(),
+        uuid: item.uuid,
+        stack: item.stack.raw(),
+    });
+    let raw = abi::ArchiveItemEdit {
+        key: edit.key.0,
+        expected_present: edit.expected.is_some(),
+        expected: abi::Str::new(edit.expected.unwrap_or_default()),
+        replacement: abi::Str::new(edit.replacement),
+        slots: slots.as_ptr(),
+        slot_count: slots.len(),
+        selected: edit.selected.map_or(-1, i32::from),
+        selected_after: edit.selected_after.map_or(-1, i32::from),
+        cursor: cursor.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+        item: item.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+    };
+    call(&raw)
+}
+
+#[cfg(test)]
+mod archive_cell_layout {
+    #[test]
+    fn v2_preserves_the_complete_v1_table() {
+        assert_eq!(
+            std::mem::offset_of!(crate::abi::ArchiveItemTransferV2, compare_cell),
+            std::mem::size_of::<crate::abi::ArchiveItemTransferV1>(),
+        );
     }
 }
 
