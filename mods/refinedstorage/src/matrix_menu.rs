@@ -7,7 +7,7 @@
 use super::{
     CRAFT_RECIPE, CRAFT_STACK, CYCLE_RECIPE, Digital, MENU_SLOTS, OPERATIONS, RUNTIME, Role,
     Runtime, SESSION_TTL, SESSIONS, Stack, current_block, decorated, graph, indicator,
-    matching_recipes, matrix, network_insert, within_reach,
+    matching_recipes, matrix, network_insert, wireless_access, within_reach,
 };
 use moddedmc_api::{
     Player, Pos,
@@ -99,11 +99,25 @@ pub fn valid(validity: Validity<'_>) -> bool {
     };
     session.owner == validity.player.name()
         && moddedmc_api::tick_count().saturating_sub(session.created) <= SESSION_TTL
-        && within_reach(&validity.player, &session.dimension, session.site)
+        && if session.opened.wireless() {
+            RUNTIME.get().copied().is_some_and(|api| {
+                wireless_access(api, validity.world, &validity.player, session.site)
+            })
+        } else {
+            within_reach(&validity.player, &session.dimension, session.site)
+        }
 }
 
 pub fn accepts(context: &[u8], slot: u8, bytes: &[u8]) -> bool {
-    session_id(context).is_some() && matrix_slot(usize::from(slot)) && Stack::parse(bytes).is_some()
+    matrix_slot(usize::from(slot))
+        && Stack::parse(bytes).is_some()
+        && session_id(context).is_some_and(|id| {
+            SESSIONS.lock().ok().is_some_and(|sessions| {
+                sessions
+                    .get(&id)
+                    .is_some_and(|session| session.matrix.is_some())
+            })
+        })
 }
 
 pub fn route(context: &[u8], bytes: &[u8]) -> u64 {

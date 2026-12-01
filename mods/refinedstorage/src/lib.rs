@@ -182,6 +182,7 @@ struct Session {
     request: Option<(Stack, u64)>,
     /// The Autocrafting Monitor's tasks, in the order it listed them.
     tasks: Vec<monitor::Listed>,
+    monitor_selected: Option<monitor::Listed>,
     /// A Crafting Grid view's matrix and slots as last shown.
     matrix: Option<matrix::Matrix>,
     shown: Vec<Option<Vec<u8>>>,
@@ -938,6 +939,7 @@ fn show_view(
     let mut controls = Vec::<Control>::new();
     let mut requests = Vec::<Request>::new();
     let mut tasks = Vec::new();
+    let mut monitor_selected = None;
     let mut shown_matrix = None;
     let mut page = page;
     let title = match role {
@@ -1689,7 +1691,7 @@ fn show_view(
             }
         }
         Role::Monitor => {
-            let (title, listed) = monitor::build(
+            let (title, listed, selected) = monitor::build(
                 api,
                 world,
                 site,
@@ -1699,12 +1701,14 @@ fn show_view(
                 &mut controls,
             );
             tasks = listed;
+            monitor_selected = selected;
             title
         }
         _ => return false,
     };
     let id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
     let is_matrix = shown_matrix.is_some();
+    let is_monitor = role == Role::Monitor;
     let session = Session {
         owner: player.name().into(),
         dimension: dim.into(),
@@ -1720,7 +1724,8 @@ fn show_view(
         snapshot: snapshot.nbt,
         request,
         tasks,
-        shown: if shown_matrix.is_some() {
+        monitor_selected,
+        shown: if is_matrix || is_monitor {
             slots.clone()
         } else {
             Vec::new()
@@ -1736,7 +1741,12 @@ fn show_view(
     });
     sessions.insert(id, session);
     drop(sessions);
-    let opened = if is_matrix {
+    let opened = if is_matrix || is_monitor {
+        let access = if is_matrix {
+            matrix_menu::access()
+        } else {
+            monitor::access().to_vec()
+        };
         api.managed.open(
             player,
             api.matrix_kind,
@@ -1744,7 +1754,7 @@ fn show_view(
             &title,
             ManagedSlots {
                 world,
-                access: &matrix_menu::access(),
+                access: &access,
                 controls: &controls,
                 context: &matrix_menu::context(id),
             },
@@ -2744,6 +2754,12 @@ fn action(ctx: Action<'_>) {
     }
     match session.role {
         Role::Monitor => {
+            if !monitor::action_slot(ctx.tag)
+                .and_then(|slot| session.shown.get(slot))
+                .is_some_and(Option::is_some)
+            {
+                return;
+            }
             let page = match ctx.tag {
                 monitor::PREVIOUS => session.page.saturating_sub(1),
                 monitor::NEXT => session.page + 1,
@@ -2756,8 +2772,13 @@ fn action(ctx: Action<'_>) {
                     session.page
                 }
                 monitor::CANCEL => {
-                    let current = monitor::current(ctx.player.name(), &session.tasks);
-                    monitor::cancel(ctx.world, current.as_slice());
+                    let active = monitor::listed(api, ctx.world, session.site);
+                    if let Some(current) = session
+                        .monitor_selected
+                        .filter(|current| active.contains(current))
+                    {
+                        monitor::cancel(ctx.world, &[current]);
+                    }
                     session.page
                 }
                 monitor::CANCEL_ALL => {
@@ -2774,10 +2795,13 @@ fn action(ctx: Action<'_>) {
                     else {
                         return;
                     };
-                    let Some((_, id)) = session.tasks.get(index) else {
+                    let Some(target) = session.tasks.get(index) else {
                         return;
                     };
-                    monitor::select(ctx.player.name(), *id);
+                    if !monitor::listed(api, ctx.world, session.site).contains(target) {
+                        return;
+                    }
+                    monitor::select(ctx.player.name(), target.1);
                     session.page
                 }
             };
@@ -4419,6 +4443,7 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
         return;
     };
     matrix_menu::tick(api, world, dim);
+    monitor::tick(api, world, dim, now);
     let sites = {
         let Ok(mut index) = PORTS.lock() else { return };
         let current = index.entry(dim.to_string()).or_default();

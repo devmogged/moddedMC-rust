@@ -1,8 +1,15 @@
 //! The v3.2.1 Autocrafting Monitor (`AutocraftingMonitorScreen`): the network's
 //! tasks with their progress, the current task's items, Cancel and Cancel all.
 
-use super::{Runtime, Stack, autocrafters, autocrafting, decorated, graph, indicator, task};
-use moddedmc_api::{Pos, content::World, inventory_menu::Control};
+use super::{
+    MENU_SLOTS, OPERATIONS, Role, Runtime, SESSION_TTL, SESSIONS, Stack, autocrafters,
+    autocrafting, current_block, decorated, graph, indicator, task,
+};
+use moddedmc_api::{
+    Pos,
+    content::World,
+    inventory_menu::{Access, Control},
+};
 use std::{
     collections::HashMap,
     sync::{LazyLock, Mutex},
@@ -159,21 +166,89 @@ pub fn build(
     page: &mut usize,
     slots: &mut [Option<Vec<u8>>],
     controls: &mut Vec<Control>,
-) -> (String, Vec<Listed>) {
+) -> (String, Vec<Listed>, Option<Listed>) {
     let tasks = tasks(api, world, site);
     let listed: Vec<Listed> = tasks
         .iter()
         .map(|(provider, task)| (*provider, task.id))
         .collect();
-    let current = current(player, &listed);
-    let pages = tasks.len().max(1).div_ceil(TASKS_PER_PAGE);
+    let selected = current(player, &listed);
+    render(&tasks, &listed, selected, player, page, slots);
+    controls.extend((0..TASKS_PER_PAGE).map(|slot| Control {
+        slot: slot as u8,
+        tag: TASK + slot as u64,
+    }));
+    controls.extend(
+        [
+            (PREVIOUS_SLOT, PREVIOUS),
+            (ITEMS_PREVIOUS_SLOT, ITEMS_PREVIOUS),
+            (CANCEL_SLOT, CANCEL),
+            (CANCEL_ALL_SLOT, CANCEL_ALL),
+            (ITEMS_NEXT_SLOT, ITEMS_NEXT),
+            (NEXT_SLOT, NEXT),
+        ]
+        .map(|(slot, tag)| Control {
+            slot: slot as u8,
+            tag,
+        }),
+    );
+    ("Autocrafting Monitor".to_owned(), listed, selected)
+}
+
+pub fn action_slot(tag: u64) -> Option<usize> {
+    match tag {
+        PREVIOUS => Some(PREVIOUS_SLOT),
+        ITEMS_PREVIOUS => Some(ITEMS_PREVIOUS_SLOT),
+        CANCEL => Some(CANCEL_SLOT),
+        CANCEL_ALL => Some(CANCEL_ALL_SLOT),
+        ITEMS_NEXT => Some(ITEMS_NEXT_SLOT),
+        NEXT => Some(NEXT_SLOT),
+        _ => tag
+            .checked_sub(TASK)
+            .and_then(|slot| usize::try_from(slot).ok())
+            .filter(|slot| *slot < TASKS_PER_PAGE),
+    }
+}
+
+pub fn access() -> [Access; MENU_SLOTS] {
+    [Access {
+        take: false,
+        insert: false,
+    }; MENU_SLOTS]
+}
+
+/// While a view is open, never shift a task into an already published slot.
+/// Removed tasks leave empty slots until the player explicitly navigates.
+fn extend_list(listed: &mut Vec<Listed>, current: impl IntoIterator<Item = Listed>) {
+    for task in current {
+        if !listed.contains(&task) {
+            listed.push(task);
+        }
+    }
+}
+
+fn render(
+    tasks: &[(Pos, task::Task<autocrafting::Item>)],
+    listed: &[Listed],
+    current: Option<Listed>,
+    player: &str,
+    page: &mut usize,
+    slots: &mut [Option<Vec<u8>>],
+) {
+    let pages = listed.len().max(1).div_ceil(TASKS_PER_PAGE);
     *page = (*page).min(pages - 1);
-    for (index, (provider, task)) in tasks
+    for (slot, identity) in listed
         .iter()
-        .enumerate()
         .skip(*page * TASKS_PER_PAGE)
         .take(TASKS_PER_PAGE)
+        .enumerate()
     {
+        let Some((provider, task)) = tasks
+            .iter()
+            .find(|(provider, task)| (*provider, task.id) == *identity)
+        else {
+            continue;
+        };
         let status = task.status();
         let percent = (status.percentage_completed * 100.0).round();
         let lore = [
@@ -181,17 +256,12 @@ pub fn build(
             state_name(status.state).to_owned(),
             format!("Running for {}", running_time(task.started)),
         ];
-        let slot = index - *page * TASKS_PER_PAGE;
         slots[slot] = shown(
             &task.resource.0,
             task.amount,
             &lore,
             current == Some((*provider, task.id)),
         );
-        controls.push(Control {
-            slot: slot as u8,
-            tag: TASK + slot as u64,
-        });
     }
     if let Some(task) = current
         .and_then(|current| {
@@ -236,47 +306,87 @@ pub fn build(
             slots[slot] = shown(&item.resource.0, count, &lines, error.is_some());
         }
         slots[CANCEL_SLOT] = button("minecraft:barrier", "Cancel");
-        controls.push(Control {
-            slot: CANCEL_SLOT as u8,
-            tag: CANCEL,
-        });
         if item_page > 0 {
             slots[ITEMS_PREVIOUS_SLOT] = button("minecraft:arrow", "Previous items");
-            controls.push(Control {
-                slot: ITEMS_PREVIOUS_SLOT as u8,
-                tag: ITEMS_PREVIOUS,
-            });
         }
         if item_page + 1 < item_pages {
             slots[ITEMS_NEXT_SLOT] = button("minecraft:arrow", "Next items");
-            controls.push(Control {
-                slot: ITEMS_NEXT_SLOT as u8,
-                tag: ITEMS_NEXT,
-            });
         }
     }
     if !tasks.is_empty() {
         slots[CANCEL_ALL_SLOT] = button("minecraft:tnt", "Cancel all");
-        controls.push(Control {
-            slot: CANCEL_ALL_SLOT as u8,
-            tag: CANCEL_ALL,
-        });
     }
     if *page > 0 {
         slots[PREVIOUS_SLOT] = indicator("minecraft:arrow");
-        controls.push(Control {
-            slot: PREVIOUS_SLOT as u8,
-            tag: PREVIOUS,
-        });
     }
     if *page + 1 < pages {
         slots[NEXT_SLOT] = indicator("minecraft:arrow");
-        controls.push(Control {
-            slot: NEXT_SLOT as u8,
-            tag: NEXT,
-        });
     }
-    ("Autocrafting Monitor".to_owned(), listed)
+}
+
+/// Refresh every half-second, including while no Autocrafter is ticking.
+pub fn tick(api: Runtime, world: World<'_>, dimension: &str, now: u64) {
+    if !now.is_multiple_of(10) {
+        return;
+    }
+    let Ok(_guard) = OPERATIONS.try_lock() else {
+        return;
+    };
+    let views = {
+        let Ok(sessions) = SESSIONS.lock() else {
+            return;
+        };
+        sessions
+            .iter()
+            .filter(|(_, session)| {
+                session.role == Role::Monitor
+                    && session.dimension == dimension
+                    && now.saturating_sub(session.created) <= SESSION_TTL
+            })
+            .map(|(id, session)| (*id, session.clone()))
+            .collect::<Vec<_>>()
+    };
+    for (id, session) in views {
+        let Some(snapshot) = world.entity_snapshot(session.site) else {
+            continue;
+        };
+        if snapshot.incarnation != session.incarnation
+            || snapshot.state != session.state
+            || !current_block(api, world, session.site, session.block)
+        {
+            continue;
+        }
+        let tasks = tasks(api, world, session.site);
+        let mut listed = session.tasks.clone();
+        extend_list(
+            &mut listed,
+            tasks.iter().map(|(provider, task)| (*provider, task.id)),
+        );
+        let mut page = session.page;
+        let mut slots = vec![None; MENU_SLOTS];
+        render(
+            &tasks,
+            &listed,
+            session.monitor_selected,
+            &session.owner,
+            &mut page,
+            &mut slots,
+        );
+        if api
+            .managed
+            .mutate(world, api.matrix_kind, id, &access(), &slots, || {
+                world.entity_snapshot(session.site).is_some_and(|current| {
+                    current.incarnation == snapshot.incarnation && current.state == snapshot.state
+                })
+            })
+            && let Ok(mut sessions) = SESSIONS.lock()
+            && let Some(saved) = sessions.get_mut(&id)
+        {
+            saved.tasks = listed;
+            saved.page = page;
+            saved.shown = slots;
+        }
+    }
 }
 
 /// `cancel(TaskId)`, or every listed task for Cancel all. Returns whether any changed.
@@ -319,5 +429,15 @@ mod tests {
         select(player, 12);
         assert_eq!(item_page(player, 12, 73), 0);
         assert_eq!(item_page(player, 13, 0), 0);
+    }
+
+    #[test]
+    fn live_refresh_never_reassigns_published_task_slots() {
+        let pos = Pos { x: 0, y: 0, z: 0 };
+        let mut listed = vec![(pos, 1), (pos, 2)];
+        extend_list(&mut listed, [(pos, 2), (pos, 3)]);
+        assert_eq!(listed, [(pos, 1), (pos, 2), (pos, 3)]);
+        extend_list(&mut listed, [(pos, 3)]);
+        assert_eq!(listed[0], (pos, 1));
     }
 }
