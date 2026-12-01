@@ -145,7 +145,15 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     // acquiring the flight state lock: sleep goals also consult flight state.
     if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
         && !released_active(mob.id())
-        && mobs.kind(mob) == Some("saintsdragons:cindervane")
+        && matches!(
+            mobs.kind(mob),
+            Some(
+                "saintsdragons:cindervane"
+                    | "saintsdragons:ignivorus"
+                    | "saintsdragons:volitans"
+                    | "saintsdragons:raevyx"
+            )
+        )
         && (crate::breed::in_love(mob)
             || taming::order_name(mob) == "stay"
             || crate::roost::sleep_clip(mob.id()).is_some())

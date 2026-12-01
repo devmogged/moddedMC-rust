@@ -288,7 +288,8 @@ fn cruise_target(
             })
     });
     let wanted = fit_height(wanted.clamp(at[1] - 6.0, at[1] + 6.0), &local, height)?;
-    for attempt in 0..16 {
+    let ignivorus = MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:ignivorus");
+    for attempt in 0..if ignivorus { 10 } else { 16 } {
         let nearby = enclosed || attempt >= 8;
         let range = if nearby {
             6.0 + random_unit() * 18.0
@@ -312,6 +313,9 @@ fn cruise_target(
             continue;
         }
         target[1] = y;
+        if ignivorus && !crate::roost::allows_wander_target(world, mob, target) {
+            continue;
+        }
         if (view.on_ground && !corridor(world, body, at, target))
             || (!view.on_ground && !clear(world, body, offset(target, at), [0.0; 3]))
         {
@@ -443,10 +447,12 @@ pub(super) fn goal(
     if cinder && night {
         p.keep = 100;
     }
+    let phase_two = species == "ignivorus" && crate::combat_ignivorus::phase_two(mob);
     let restricted = (species == "cindervane"
         && view.on_ground
         && crate::cindervane_wild::assigned_follower(mob))
-        || (species == "ignivorus" && crate::roost::suspends_wandering(world, mob));
+        || (species == "ignivorus" && crate::roost::suspends_wandering(world, mob))
+        || phase_two;
     let wet = world.fluid_id(cell(view.position)).as_deref() != Some("minecraft:empty");
     match phase {
         goal_phase::CAN_START => {
@@ -457,7 +463,7 @@ pub(super) fn goal(
                     weather.raining,
                 );
             }
-            if protecting && free && !view.on_ground && !storm {
+            if (protecting || phase_two) && free && !view.on_ground && !storm && !wet {
                 state.pending = None;
                 return true;
             }
