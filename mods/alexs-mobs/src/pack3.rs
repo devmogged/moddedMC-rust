@@ -65,6 +65,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     interaction.require_extension(InteractionExtension::BlockUse)?;
     entities::require()?.require_extension(EntitiesExtension::Data)?;
     mobs::require()?.require_extension(mobs::MobsExtension::AgeAndBreeding)?;
+    mobs::require()?.require_extension(mobs::MobsExtension::LogicalBreeding)?;
     Ok(())
 }
 
@@ -89,20 +90,24 @@ fn use_mob(click: &mut UseMob<'_>) -> UseResult {
         return UseResult::Pass;
     };
     let tag = match kind {
-        "alexsmobs:kangaroo" => "alexsmobs:kangaroo_tameables",
-        "alexsmobs:capuchin_monkey" => "alexsmobs:capuchin_monkey_tameables",
-        _ => return UseResult::Pass,
+        "alexsmobs:kangaroo" => Some("alexsmobs:kangaroo_tameables"),
+        "alexsmobs:capuchin_monkey" => Some("alexsmobs:capuchin_monkey_tameables"),
+        _ => None,
     };
     let mut state = Taming::load(mob);
-    let tamed = state.owner.is_some() || mobs.pet_owner(mob).is_some();
-    if tamed || !tags.contains("item", tag, &item) {
+    let tamed = state.owner.is_some();
+    if tamed || !tag.is_some_and(|tag| tags.contains("item", tag, &item)) {
+        if breeding_tag(kind, tamed).is_some_and(|tag| tags.contains("item", tag, &item)) {
+            return if mobs.feed_breeding(mob, player, &mut click.stack) {
+                UseResult::Success
+            } else {
+                UseResult::Fail
+            };
+        }
         // Don't let the vanilla carrier accept its own unrelated breeding foods.
         if mobs.is_breeding_food(mob, &item)
-            && !breeding_tag(kind, tamed).is_some_and(|tag| tags.contains("item", tag, &item))
+            || (kind == "alexsmobs:capuchin_monkey" && item == "minecraft:bone")
         {
-            return UseResult::Fail;
-        }
-        if kind == "alexsmobs:capuchin_monkey" && item == "minecraft:bone" {
             return UseResult::Fail;
         }
         return UseResult::Pass;
@@ -292,8 +297,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     }
     let interaction = interaction::require().map_err(missing)?;
-    for kind in ["alexsmobs:kangaroo", "alexsmobs:capuchin_monkey"] {
+    for (kind, priority) in [
+        ("alexsmobs:elephant", 3),
+        ("alexsmobs:gorilla", 5),
+        ("alexsmobs:kangaroo", 3),
+        ("alexsmobs:emu", 3),
+        ("alexsmobs:capuchin_monkey", 7),
+    ] {
         interaction.on_use_mob(reg, kind, use_mob)?;
+        mobs.add_breeding_goal(reg, kind, priority, 1.0)?;
     }
     for (kind, weight, min_count, max_count, base, extra, carrier_rules) in [
         (

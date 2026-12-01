@@ -13,11 +13,12 @@ use moddedmc_api::abi::{self, BlockUpdate, ContentEvent, Pos, Reg, Sink, Str, Wo
 use pumpkin_config::AdvancedConfiguration;
 use pumpkin_core::{
     block::{
-        BlockBehaviour, BlockHitResult, BrokenArgs, CanPlaceAtArgs, CanUpdateAtArgs, EmitsRedstonePowerArgs,
-        ExplodeArgs, GetComparatorOutputArgs, GetRedstonePowerArgs, GetStateForNeighborUpdateArgs,
-        ItemInputArgs, ItemOutputArgs, NormalUseArgs, OnEntityCollisionArgs, OnNeighborUpdateArgs,
-        OnPlaceArgs, OnScheduledTickArgs, PathComputationType, PlacedArgs, PlayerPlacedArgs,
-        PlayerWillDestroyArgs, RandomTickArgs, UseWithItemArgs,
+        BlockBehaviour, BlockHitResult, BrokenArgs, CanPlaceAtArgs, CanUpdateAtArgs,
+        EmitsRedstonePowerArgs, ExplodeArgs, GetComparatorOutputArgs, GetRedstonePowerArgs,
+        GetStateForNeighborUpdateArgs, ItemInputArgs, ItemOutputArgs, NormalUseArgs,
+        OnEntityCollisionArgs, OnNeighborUpdateArgs, OnPlaceArgs, OnScheduledTickArgs,
+        PathComputationType, PlacedArgs, PlayerPlacedArgs, PlayerWillDestroyArgs, RandomTickArgs,
+        UseWithItemArgs,
         blocks::{
             iron_bars::IronBarsBlock,
             ladder::LadderBlock,
@@ -190,10 +191,22 @@ unsafe extern "C" fn set_door_open(raw: WorldRef, pos: Pos, open: bool) -> bool 
 unsafe extern "C" fn playing_jukebox_nearby(raw: WorldRef, center: Pos, radius: i32) -> bool {
     use pumpkin_core::block::entities::jukebox::JukeboxBlockEntity;
     // SAFETY: the world handle is borrowed for this call.
-    let Some(world) = (unsafe { world(raw) }) else { return false; };
-    if !(0..=32).contains(&radius) { return false; }
-    let min = [center.x.saturating_sub(radius), center.y.saturating_sub(radius), center.z.saturating_sub(radius)];
-    let max = [center.x.saturating_add(radius), center.y.saturating_add(radius), center.z.saturating_add(radius)];
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    if !(0..=32).contains(&radius) {
+        return false;
+    }
+    let min = [
+        center.x.saturating_sub(radius),
+        center.y.saturating_sub(radius),
+        center.z.saturating_sub(radius),
+    ];
+    let max = [
+        center.x.saturating_add(radius),
+        center.y.saturating_add(radius),
+        center.z.saturating_add(radius),
+    ];
     let contains = |pos: &BlockPos| {
         (min[0]..=max[0]).contains(&pos.0.x)
             && (min[1]..=max[1]).contains(&pos.0.y)
@@ -201,22 +214,44 @@ unsafe extern "C" fn playing_jukebox_nearby(raw: WorldRef, center: Pos, radius: 
     };
     for x in min[0].div_euclid(16)..=max[0].div_euclid(16) {
         for z in min[2].div_euclid(16)..=max[2].div_euclid(16) {
-            let chunk = block_pos(Pos { x: x * 16, y: 0, z: z * 16 }).chunk_position();
+            let chunk = block_pos(Pos {
+                x: x * 16,
+                y: 0,
+                z: z * 16,
+            })
+            .chunk_position();
             // Pending NBT can still exist after a chunk has loaded; gather those
             // positions without holding the chunk lock while publishing an entity.
             let Some(pending) = world.level.read_chunk_sync(&chunk, |chunk| {
-                lock(&chunk.pending_block_entities).iter()
-                    .filter(|(pos, nbt)| contains(pos) && nbt.get_string("id") == Some("minecraft:jukebox"))
-                    .map(|(pos, _)| *pos).collect::<Vec<_>>()
-            }) else { continue; };
+                lock(&chunk.pending_block_entities)
+                    .iter()
+                    .filter(|(pos, nbt)| {
+                        contains(pos) && nbt.get_string("id") == Some("minecraft:jukebox")
+                    })
+                    .map(|(pos, _)| *pos)
+                    .collect::<Vec<_>>()
+            }) else {
+                continue;
+            };
             if let Some(live) = world.block_entities.get(&chunk)
-                && live.iter().any(|(pos, entity)| contains(pos)
-                    && entity.as_any().downcast_ref::<JukeboxBlockEntity>().is_some_and(JukeboxBlockEntity::is_playing))
+                && live.iter().any(|(pos, entity)| {
+                    contains(pos)
+                        && entity
+                            .as_any()
+                            .downcast_ref::<JukeboxBlockEntity>()
+                            .is_some_and(JukeboxBlockEntity::is_playing)
+                })
             {
                 return true;
             }
-            if pending.iter().any(|pos| world.get_block_entity(pos).is_some_and(|entity|
-                entity.as_any().downcast_ref::<JukeboxBlockEntity>().is_some_and(JukeboxBlockEntity::is_playing))) {
+            if pending.iter().any(|pos| {
+                world.get_block_entity(pos).is_some_and(|entity| {
+                    entity
+                        .as_any()
+                        .downcast_ref::<JukeboxBlockEntity>()
+                        .is_some_and(JukeboxBlockEntity::is_playing)
+                })
+            }) {
                 return true;
             }
         }
@@ -1343,15 +1378,25 @@ unsafe extern "C" fn bind_arrow_ammo(
     code::OK
 }
 
-pub unsafe extern "C" fn bind_arrow_lifecycle(reg: Reg, item: Str, tick: abi::ArrowTickFn, impact: abi::ArrowImpactFn) -> i32 {
+pub unsafe extern "C" fn bind_arrow_lifecycle(
+    reg: Reg,
+    item: Str,
+    tick: abi::ArrowTickFn,
+    impact: abi::ArrowImpactFn,
+) -> i32 {
     // SAFETY: the host owns staging and the item id is borrowed.
     let (staging, item) = unsafe { (native::staging(reg), item.str()) };
-    let Some(arrow) = staging.content_items.iter_mut()
+    let Some(arrow) = staging
+        .content_items
+        .iter_mut()
         .find(|entry| entry.id == item)
-        .and_then(|entry| entry.arrow.as_mut()) else {
+        .and_then(|entry| entry.arrow.as_mut())
+    else {
         return code::INVALID_DEFINITION;
     };
-    if arrow.lifecycle.is_some() { return code::DUPLICATE_ID; }
+    if arrow.lifecycle.is_some() {
+        return code::DUPLICATE_ID;
+    }
     arrow.lifecycle = Some((tick, impact));
     code::OK
 }
@@ -1382,16 +1427,34 @@ fn install_arrow_ammo(bindings: Vec<(String, ArrowRegistration)>) -> io::Result<
                     Box::new(move |arrow: &dyn EntityBase, impacted| {
                         let world = arrow.get_entity().world.load();
                         // SAFETY: all handles are borrowed for the synchronous callback.
-                        unsafe { tick(ptr::from_ref(world.as_ref()).cast(), ptr::from_ref(&arrow).cast(), impacted) };
-                    }) as Box<pumpkin_core::entity::projectile::arrow::ArrowTick>
+                        unsafe {
+                            tick(
+                                ptr::from_ref(world.as_ref()).cast(),
+                                ptr::from_ref(&arrow).cast(),
+                                impacted,
+                            )
+                        };
+                    })
+                        as Box<pumpkin_core::entity::projectile::arrow::ArrowTick>
                 }),
                 before_impact: definition.lifecycle.map(|(_, impact)| {
-                    Box::new(move |arrow: &dyn EntityBase, target: Option<&dyn EntityBase>| {
-                        let world = arrow.get_entity().world.load();
-                        let target_raw = target.as_ref().map_or(ptr::null(), |target| ptr::from_ref(target).cast());
-                        // SAFETY: all handles are borrowed for the synchronous callback.
-                        unsafe { impact(ptr::from_ref(world.as_ref()).cast(), ptr::from_ref(&arrow).cast(), target_raw) }
-                    }) as Box<pumpkin_core::entity::projectile::arrow::ArrowImpact>
+                    Box::new(
+                        move |arrow: &dyn EntityBase, target: Option<&dyn EntityBase>| {
+                            let world = arrow.get_entity().world.load();
+                            let target_raw = target
+                                .as_ref()
+                                .map_or(ptr::null(), |target| ptr::from_ref(target).cast());
+                            // SAFETY: all handles are borrowed for the synchronous callback.
+                            unsafe {
+                                impact(
+                                    ptr::from_ref(world.as_ref()).cast(),
+                                    ptr::from_ref(&arrow).cast(),
+                                    target_raw,
+                                )
+                            }
+                        },
+                    )
+                        as Box<pumpkin_core::entity::projectile::arrow::ArrowImpact>
                 }),
             },
         );
@@ -2136,6 +2199,7 @@ fn install_runtime(runtime: Runtime) -> io::Result<()> {
         )
         || !crate::mobs::install_structure_mobs()
         || !crate::mobs::install_natural_spawns()
+        || !crate::mobs::install_breeding()
         || (has_conversion && !container_conversion::install(propose_container_conversion))
         || !engine::observe(observe)
     {
@@ -3966,11 +4030,17 @@ unsafe extern "C" fn entity_eye_height(raw: abi::EntityRef) -> f64 {
 
 unsafe extern "C" fn entity_water_contact(raw: abi::EntityRef) -> i32 {
     // SAFETY: the entity is borrowed for this synchronous call.
-    let Some(base) = (unsafe { entity(raw) }) else { return -1 };
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return -1;
+    };
     let entity = base.get_entity();
     i32::from(entity.is_in_water())
         | (i32::from(entity.is_under_water()) << 1)
-        | (i32::from(entity.touching_lava.load(std::sync::atomic::Ordering::Relaxed)) << 2)
+        | (i32::from(
+            entity
+                .touching_lava
+                .load(std::sync::atomic::Ordering::Relaxed),
+        ) << 2)
 }
 
 unsafe extern "C" fn entity_type_id(raw: abi::EntityRef) -> Str {
@@ -4098,10 +4168,7 @@ pub unsafe extern "C" fn on_player_will_destroy(
     code::OK
 }
 
-pub unsafe extern "C" fn on_player_destroyed(
-    reg: Reg,
-    callback: abi::PlayerWillDestroyFn,
-) -> i32 {
+pub unsafe extern "C" fn on_player_destroyed(reg: Reg, callback: abi::PlayerWillDestroyFn) -> i32 {
     if RUNTIME.get().is_some() {
         return code::INVALID_DEFINITION;
     }

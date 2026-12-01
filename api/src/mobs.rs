@@ -257,6 +257,7 @@ pub enum MobsExtension {
     MovementCollision,
     ControlledProjectileHit,
     AgeAndBreeding,
+    LogicalBreeding,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -364,8 +365,24 @@ mod combat_history_tests {
                 size,
             });
             assert_eq!(
-                mobs.require_extension(MobsExtension::AgeAndBreeding).is_ok(),
+                mobs.require_extension(MobsExtension::AgeAndBreeding)
+                    .is_ok(),
                 size == 440
+            );
+        }
+    }
+
+    #[test]
+    fn logical_breeding_requires_both_appended_fields() {
+        for size in [440, 448, 456] {
+            let mobs = Mobs(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert_eq!(
+                mobs.require_extension(MobsExtension::LogicalBreeding)
+                    .is_ok(),
+                size == 456
             );
         }
     }
@@ -667,6 +684,10 @@ impl Mobs {
             MobsExtension::AgeAndBreeding => (
                 std::mem::offset_of!(abi::MobsV1, is_breeding_food),
                 "moddedmc:mobs.age_and_breeding",
+            ),
+            MobsExtension::LogicalBreeding => (
+                std::mem::offset_of!(abi::MobsV1, feed_breeding),
+                "moddedmc:mobs.logical_breeding",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1349,7 +1370,10 @@ impl Mobs {
     }
 
     pub fn set_love_ticks(self, entity: Entity<'_>, ticks: i32) -> bool {
-        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobsV1, set_love_ticks)) else {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, set_love_ticks))
+        else {
             return false;
         };
         // SAFETY: the entity is borrowed for the call.
@@ -1357,11 +1381,52 @@ impl Mobs {
     }
 
     pub fn is_breeding_food(self, entity: Entity<'_>, item: &str) -> bool {
-        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobsV1, is_breeding_food)) else {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, is_breeding_food))
+        else {
             return false;
         };
         // SAFETY: the entity and item identifier are borrowed for the call.
-        unsafe { ((&raw const (*api).is_breeding_food).read())(entity.raw(), abi::Str::new(item.as_bytes())) }
+        unsafe {
+            ((&raw const (*api).is_breeding_food).read())(
+                entity.raw(),
+                abi::Str::new(item.as_bytes()),
+            )
+        }
+    }
+
+    /// Replace native carrier breeding with a goal for this registered logical species.
+    pub fn add_breeding_goal(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        priority: u8,
+        speed: f64,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(MobsExtension::LogicalBreeding)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        // SAFETY: the extension was checked; registration and the identifier are live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).add_breeding_goal).read())(reg.reg, s(kind), priority, speed)
+        })
+    }
+
+    /// Use native love, growth, and creative consumption after validating the held item.
+    pub fn feed_breeding(
+        self,
+        mob: Entity<'_>,
+        player: Entity<'_>,
+        stack: &mut crate::interaction::Stack<'_>,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, feed_breeding))
+        else {
+            return false;
+        };
+        // SAFETY: the entities and mutable callback stack are live for the call.
+        unsafe { ((&raw const (*api).feed_breeding).read())(mob.raw(), player.raw(), stack.raw()) }
     }
 
     /// Health and max health of a living entity.
