@@ -1,0 +1,56 @@
+# Hopper and Create chute extract finished Packager and Re-Packager output once.
+# -Seed 1795489417605656088
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3050.5 105 3054.5
+wait 3
+cmd fill 3046 97 3046 3056 110 3060 minecraft:air
+cmd fill 3046 97 3046 3056 99 3060 minecraft:stone
+cmd tp tester 3050.5 100 3054.5
+cmd setblock 3050 100 3050 minecraft:chest
+cmd setblock 3050 101 3050 minecraft:hopper[facing=down]
+cmd setblock 3050 102 3049 minecraft:chest
+cmd setblock 3050 102 3050 create:packager[facing=south,powered=false]
+cmd item replace block 3050 102 3049 container.0 with minecraft:diamond 17
+cmd setblock 3051 102 3050 minecraft:redstone_block
+await-cmd 12 block data:.*count: 17, id: "minecraft:diamond" && data get block 3050 100 3050 Items
+cmd setblock 3051 102 3050 minecraft:air
+cmd data get block 3050 102 3049 Items
+cmd data get block 3050 102 3050 HeldBox
+wait 0.5
+expect-all 3050, 102, 3049 has the following block data: \[\] && Found no elements matching HeldBox
+# Exercise the separate Create chute extraction path with a seeded finished
+# Re-Packager output, retaining its exact address and component payload.
+cmd setblock 3053 100 3050 minecraft:chest
+cmd setblock 3053 101 3050 create:chute
+cmd setblock 3053 102 3050 create:repackager[facing=south,powered=false]
+wait 1
+cmd data merge block 3053 102 3050 {HeldBox:{id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Depot",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:11}}]}}}},AnimationTicks:40}
+wait 0.5
+cmd data get block 3053 102 3050 HeldBox
+wait 0.5
+expect 3053, 102, 3050 has the following block data:.*Depot.*count: 11, id: "minecraft:emerald"
+await-cmd 12 3053, 100, 3050 has the following block data:.*Depot.*count: 11, id: "minecraft:emerald" && data get block 3053 100 3050 Items
+cmd data get block 3053 102 3050 HeldBox
+wait 0.5
+expect Found no elements matching HeldBox
+cmd save-all
+wait 1
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3050.5 100 3054.5
+wait 3
+cmd data get block 3050 100 3050 Items
+cmd data get block 3053 100 3050 Items
+cmd data get block 3050 102 3050 HeldBox
+cmd data get block 3053 102 3050 HeldBox
+wait 0.5
+expect-all 3050, 100, 3050 has the following block data:.*count: 17, id: "minecraft:diamond" && 3053, 100, 3050 has the following block data:.*Depot.*count: 11, id: "minecraft:emerald" && Found no elements matching HeldBox
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

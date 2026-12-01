@@ -838,7 +838,7 @@ pub(super) fn take_outbound(world: World<'_>, pos: Pos) -> Option<Value> {
     if state(below_state).is_some_and(|s| s.block == FROG) {
         return None;
     }
-    if crate::logistics_packager::is_packager(below_state) {
+    if crate::logistics_packager::is_package_machine(below_state) {
         return crate::logistics_packager::take_held_package(world, below);
     }
     let container = CONTAINERS.get()?.at(world, below, 1)?;

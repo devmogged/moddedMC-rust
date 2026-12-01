@@ -336,7 +336,11 @@ fn receive(world: World<'_>, pos: Pos, state: PackagerState, item: Value, simula
     let Some(mut data) = load(world, pos) else {
         return false;
     };
-    if data.animation_ticks != 0 || data.held_box.is_some() || data.pending_box.is_some() {
+    if data.animation_ticks != 0
+        || data.held_box.is_some()
+        || data.pending_box.is_some()
+        || !data.queued_exiting_packages.is_empty()
+    {
         return false;
     }
     let Some(items) = unpack_items(&item, state.repack) else {
@@ -527,6 +531,10 @@ pub(crate) fn is_packager(state_id: u32) -> bool {
     state(state_id).is_some_and(|s| !s.repack)
 }
 
+pub(crate) fn is_package_machine(state_id: u32) -> bool {
+    state(state_id).is_some()
+}
+
 pub(crate) fn stock_target(world: World<'_>, pos: Pos) -> Option<Pos> {
     let s = state(read(world, pos))?;
     (!s.repack && target(world, pos, s).is_some()).then(|| shift(pos, s.facing ^ 1))
@@ -645,6 +653,15 @@ fn stock_replacement(expected: &EntitySnapshot, after: &Data) -> Option<Vec<u8>>
 /// The released PackagerItemHandler exposes its held box only after the
 /// outward animation has finished. Clear exactly that box on extraction.
 pub(super) fn take_held_package(world: World<'_>, pos: Pos) -> Option<Value> {
+    extract_package(world, pos, false, None)
+}
+
+pub(super) fn extract_package(
+    world: World<'_>,
+    pos: Pos,
+    simulate: bool,
+    accepts: Option<&dyn Fn(&Value) -> bool>,
+) -> Option<Value> {
     let before = world.entity_snapshot(pos)?;
     state(before.state)?;
     let mut data: Data = fastnbt::from_bytes(&before.nbt).ok()?;
@@ -655,11 +672,31 @@ pub(super) fn take_held_package(world: World<'_>, pos: Pos) -> Option<Value> {
     if count(&item) != 1
         || !item_id(&item).is_some_and(package::is_package)
         || package::contents(&item).is_none()
+        || accepts.is_some_and(|accepts| !accepts(&item))
     {
         return None;
     }
     let bytes = stock_replacement(&before, &data)?;
-    world.compare_entity(pos, &before, &bytes).then_some(item)
+    (simulate || world.compare_entity(pos, &before, &bytes)).then_some(item)
+}
+
+pub(crate) fn extract_item(take: moddedmc_api::item_input::Take<'_>) -> Option<Vec<u8>> {
+    if take.slot != 0 || read(take.world, take.position) != take.state {
+        return None;
+    }
+    let expected = take
+        .expected
+        .map(fastnbt::from_bytes::<Value>)
+        .transpose()
+        .ok()?;
+    let accepts = |item: &Value| expected.as_ref().is_none_or(|expected| expected == item);
+    let item = extract_package(
+        take.world,
+        take.position,
+        expected.is_none(),
+        Some(&accepts),
+    )?;
+    fastnbt::to_bytes(&item).ok()
 }
 
 /// Reserve each physical slot at most once, even for repeated order entries.
