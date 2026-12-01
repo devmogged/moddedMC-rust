@@ -213,7 +213,12 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     )?;
     // The SDK has a single hurt handler per mod. Route every registered
     // species here rather than registering competing callbacks.
-    for kind in [ROADRUNNER, super::pack2::CROCODILE, super::pack2::BEAR, super::pack2::CROW] {
+    for kind in [
+        ROADRUNNER,
+        super::pack2::CROCODILE,
+        super::pack2::BEAR,
+        super::pack2::CROW,
+    ] {
         ai.on_hurt(reg, kind, |_, mob, damage, _| {
             let Some(kind) = mobs::require().ok().and_then(|api| api.kind(mob)) else {
                 return true;
@@ -680,7 +685,7 @@ fn baby(mob: Entity<'_>) -> bool {
     mob_nbt(mob).as_ref().is_some_and(is_baby)
 }
 
-fn mob_sound(world: World<'_>, mob: Entity<'_>, sound: &str, volume: f32) {
+pub(super) fn mob_sound(world: World<'_>, mob: Entity<'_>, sound: &str, volume: f32) {
     if let (Ok(api), Some(view)) = (effects::require(), mob.view()) {
         let base = if baby(mob) { 1.5 } else { 1. };
         let pitch = base + (random(1000) as f32 - random(1000) as f32) * 0.0002;

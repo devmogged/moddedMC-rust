@@ -136,6 +136,7 @@ fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
         return;
     };
     desert::hurt_sound(world, mob, kind);
+    pack2::hurt_sound(world, mob, kind);
     if kind != GAZELLE {
         return;
     }
@@ -489,15 +490,33 @@ impl Mod for AlexsMobs {
                 controls: 0,
             },
         )?;
-        for kind in [GAZELLE, desert::ROADRUNNER, desert::RATTLESNAKE] {
+        for kind in [
+            GAZELLE,
+            desert::ROADRUNNER,
+            desert::RATTLESNAKE,
+            pack2::CROCODILE,
+            pack2::OCTOPUS,
+            pack2::BEAR,
+            pack2::RACCOON,
+            pack2::CROW,
+        ] {
             entities::require()
                 .map_err(missing)?
                 .on_damage_accepted(reg, kind, hurt)?;
         }
         let mut nodes = Vec::new();
-        for (index, species) in ["gazelle", "roadrunner", "rattlesnake", "crocodile", "mimic_octopus", "grizzly_bear", "raccoon", "crow"]
-            .into_iter()
-            .enumerate()
+        for (index, species) in [
+            "gazelle",
+            "roadrunner",
+            "rattlesnake",
+            "crocodile",
+            "mimic_octopus",
+            "grizzly_bear",
+            "raccoon",
+            "crow",
+        ]
+        .into_iter()
+        .enumerate()
         {
             let base = nodes.len() as u32;
             nodes.push(Node {
