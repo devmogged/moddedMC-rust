@@ -695,6 +695,7 @@ pub(super) fn use_block(ctx: &mut UseBlock<'_>, states: &'static StateIds) -> Bl
 // after kinetic propagation. A port is accepted only on threshold crossing.
 pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics) {
     let positions = kinetics.positions(|k| k == Kind::ChainConveyor);
+    let mut ready = crate::logistics_port::ready_deposits(world);
     let mut ports: HashMap<Pos, Vec<(Pos, f32, Option<String>)>> = HashMap::new();
     type TravelPort = (Pos, Offset, f32, Option<String>);
     let mut travel_ports: HashMap<Pos, Vec<TravelPort>> = HashMap::new();
@@ -793,6 +794,37 @@ pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics) {
             .get(&pos)
             .map(Vec::as_slice)
             .unwrap_or_default();
+        // A deposit already in flight is committed at its sixth tick, even
+        // if the motor has stopped. The release only checks the actual target
+        // and connection at commit; speed/capacity gate the initial pull.
+        for (port, angle, _) in connected_ports {
+            if ready.remove(port)
+                && let Some(item) = crate::logistics_port::take_ready_deposit(world, *port)
+            {
+                conveyor.add_loop(ChainPackage {
+                    position: *angle,
+                    item,
+                    just_flipped: false,
+                });
+                changed = true;
+            }
+        }
+        for (port, step, distance, _) in connected_travel_ports {
+            if connections.contains(step)
+                && ready.remove(port)
+                && let Some(item) = crate::logistics_port::take_ready_deposit(world, *port)
+            {
+                conveyor.add_travel(
+                    *step,
+                    ChainPackage {
+                        position: *distance,
+                        item,
+                        just_flipped: false,
+                    },
+                );
+                changed = true;
+            }
+        }
         for (_, _, filter) in connected_ports {
             if let Some(filter) = filter {
                 conveyor.routes.receive_port(filter, [0; 3]);
@@ -930,20 +962,13 @@ pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics) {
                 }
             }
             if moddedmc_api::tick_count().is_multiple_of(11) {
-                for (port, angle, _) in connected_ports {
+                for (port, _, _) in connected_ports {
                     if !conveyor.can_accept() {
                         break;
                     }
-                    if let Some(item) = crate::logistics_port::take_outbound(world, *port) {
-                        conveyor.add_loop(ChainPackage {
-                            position: *angle,
-                            item,
-                            just_flipped: false,
-                        });
-                        changed = true;
-                    }
+                    let _ = crate::logistics_port::begin_outbound(world, *port);
                 }
-                for (port, step, distance, _) in connected_travel_ports {
+                for (port, step, _, _) in connected_travel_ports {
                     if !connections.contains(step)
                         || !kinetics
                             .get(offset(pos, *step))
@@ -952,17 +977,7 @@ pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics) {
                     {
                         continue;
                     }
-                    if let Some(item) = crate::logistics_port::take_outbound(world, *port) {
-                        conveyor.add_travel(
-                            *step,
-                            ChainPackage {
-                                position: *distance,
-                                item,
-                                just_flipped: false,
-                            },
-                        );
-                        changed = true;
-                    }
+                    let _ = crate::logistics_port::begin_outbound(world, *port);
                 }
             }
         }
@@ -970,6 +985,11 @@ pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics) {
             be.conveyor = Some(conveyor);
             be.dirty |= changed;
         }
+    }
+    // A missing or disconnected destination fails the released export and
+    // drops the original package at the port rather than silently losing it.
+    for port in ready {
+        crate::logistics_port::drop_ready_deposit(world, port);
     }
 }
 

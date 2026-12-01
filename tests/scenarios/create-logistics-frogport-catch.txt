@@ -19,13 +19,16 @@ cmd gamemode survival tester
 cmd tp tester 3090.5 100 3092.5 180 0
 cmd item replace entity tester hotbar.0 with minecraft:iron_chain 8
 bot hotbar 0
-wait 0.5
+wait 1
 bot use 3090 100 3090 south main 0.5 0.5 1
-wait 0.5
+wait 1
 cmd tp tester 3096.5 100 3092.5 180 0
-wait 0.5
+wait 1
 bot use 3096 100 3090 south main 0.5 0.5 1
 wait 1
+await-cmd 8 3090, 100, 3090 has the following block data:.*6, 0, 0 && data get block 3090 100 3090 Connections
+await-cmd 8 3096, 100, 3090 has the following block data:.*-6, 0, 0 && data get block 3096 100 3090 Connections
+await-cmd 8 create:chain_conveyor.*Speed=64 && kinetics 3096 100 3090
 cmd item replace entity tester hotbar.0 with create:package_frogport
 wait 0.5
 bot use 3096 100 3090 south main 0.5 0.5 1

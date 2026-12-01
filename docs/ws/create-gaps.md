@@ -221,8 +221,14 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   scenario freezes at nine ticks remaining with an empty inventory, saves,
   restarts, and delivers exactly one package containing 17 diamonds (SHA-256
   `F5DD3210497526FD664A46BF4A4A3FC0CE5CE0EF06A720F21B232C8E0D8E3807`).
-  Overflow and mid-catch filter changes are unit-tested. Still missing:
-  outbound deposit timing, full visual animation and anticipation,
+  Overflow and mid-catch filter changes are unit-tested. Outbound deposits
+  now own the extracted stack until the sixth tick and remain busy through
+  tick ten. A vanished target drops the exact payload. The fresh/restart
+  `create-logistics-frogport-deposit.txt` scenario confirms the empty chain
+  before export, one delivered package after restarting in flight, and one
+  11-emerald package dropped after breaking the target (SHA-256
+  `F2ADFA18517A50866F5E68DAB795BEAF86228B092614CC40CAADF9FAF38BD5A4`).
+  Still missing: full visual animation and anticipation,
   rendered chains/packages, riding, general custom inventory interoperability
   and physical package entities. No crash-atomic claim is made.
 - Stock gameplay slice: 56 additional states (350/1,200 total), persisted
