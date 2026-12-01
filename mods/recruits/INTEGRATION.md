@@ -179,13 +179,16 @@ Do not report any tests run until their actual output is inspected.
   step. The v4 record appends fractional bytes without moving existing
   fields; v2/v3 are decoded as whole points. Successful melee hits apply
   0.1 hunger drain and 0.25 morale gain (1420–1430). The stock-client
-  bread/beef shortcut uses `needsToEat` (1604–1612), saturation healing,
+  feeding shortcut uses `needsToEat` (1604–1612), saturation healing,
   five times nutrition plus saturation below hunger 90, and +2.5 morale
   (`RecruitEatGoal.start/stop`, 79–102). Default bread (5, 6.0) and
   cooked beef (8, 12.8) values were checked in the existing host's
-  `assets/items.json`. This is immediate hand feeding rather than the
-  source inventory-driven animation; arbitrary FOOD overrides, autonomous
-  food pickup/upkeep and status effects remain gaps. Needs also tick for
+  `assets/items.json`. The existing item-stack component extension now
+  reads effective FOOD values (defaults and stack patches), with finite
+  nonnegative validation and rounded sixtieths for hunger. Zero saturation
+  consumes food without requesting a zero-point native heal. This is immediate
+  hand feeding rather than the source inventory-driven animation; autonomous
+  food pickup/upkeep, consumable remainders and status effects remain gaps. Needs also tick for
   unowned recruits; only owned units acquire combat targets in the port.
   Natural healing follows `AbstractRecruitEntity.tick` (232–234):
   0.02 HP each loaded AI tick when hunger is at least 70 and health is
@@ -197,7 +200,8 @@ Do not report any tests run until their actual output is inspected.
   damage remains disabled by the pinned default.
   The dedicated feeding-survival scenario exercises two survival players,
   refusal at high health, foreign-owner refusal at low health, bread and
-  cooked-beef consumption and saturation healing, then restart and health,
+  cooked-beef consumption with a saturation override, zero-saturation apple
+  consumption without healing, then restart and health,
   inventory and RC4 needs probes. It freezes regeneration while observing
   healing and never writes the recruit's state. The live tail-byte checks
   establish bounded fractions before/after restart; exact fractional

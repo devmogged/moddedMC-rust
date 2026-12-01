@@ -307,31 +307,33 @@ fn item_id(stack: &[u8]) -> Option<String> {
 }
 
 // Sixtieths represent the source's per-second drain, melee fractions and
-// default food saturation without accumulating floating-point drift.
+// common food saturation without accumulating floating-point drift.
 pub const NEED_SCALE: u16 = 60;
 const MAX_NEED: u16 = 100 * NEED_SCALE;
 
 #[derive(Clone, Copy)]
-pub enum Food {
-    Bread,
-    CookedBeef,
+pub struct Food {
+    nutrition: i32,
+    saturation: f32,
 }
 
 impl Food {
-    pub fn from_id(id: &str) -> Option<Self> {
-        match id {
-            "minecraft:bread" => Some(Self::Bread),
-            "minecraft:cooked_beef" => Some(Self::CookedBeef),
-            _ => None,
-        }
-    }
-
-    // Vanilla FoodProperties: whole nutrition, saturation in sixtieths.
-    fn properties(self) -> (u16, u16) {
-        match self {
-            Self::Bread => (5, 6 * NEED_SCALE),
-            Self::CookedBeef => (8, 768),
-        }
+    /// The host's effective FOOD component, wrapped in a named-root compound.
+    pub fn from_component(bytes: &[u8]) -> Option<Self> {
+        use fastnbt::Value;
+        let root: std::collections::HashMap<String, Value> = fastnbt::from_bytes(bytes).ok()?;
+        let Some(Value::Compound(value)) = root.get("value") else {
+            return None;
+        };
+        let (Some(Value::Int(nutrition)), Some(Value::Float(saturation))) =
+            (value.get("nutrition"), value.get("saturation"))
+        else {
+            return None;
+        };
+        (*nutrition >= 0 && saturation.is_finite() && *saturation >= 0.0).then_some(Self {
+            nutrition: *nutrition,
+            saturation: *saturation,
+        })
     }
 }
 
@@ -597,12 +599,15 @@ impl Recruit {
 
     /// Apply the source eating effects; return the amount to heal.
     pub fn eat(&mut self, food: Food) -> f32 {
-        let (nutrition, saturation) = food.properties();
         if self.hunger < 90 * NEED_SCALE {
-            self.hunger = (self.hunger + nutrition * 5 * NEED_SCALE + saturation).min(MAX_NEED);
+            let gain = (f64::from(food.nutrition) * 5.0 + f64::from(food.saturation))
+                * f64::from(NEED_SCALE);
+            self.hunger = (f64::from(self.hunger) + gain)
+                .round()
+                .min(f64::from(MAX_NEED)) as u16;
         }
         self.morale = (self.morale + 5 * NEED_SCALE / 2).min(MAX_NEED);
-        f32::from(saturation) / f32::from(NEED_SCALE)
+        food.saturation
     }
 
     /// Advance one loaded 20-tick hunger interval, and morale on every
@@ -1052,6 +1057,14 @@ mod tests {
 
     #[test]
     fn food_uses_source_eligibility_nutrition_saturation_and_morale() {
+        let bread = Food {
+            nutrition: 5,
+            saturation: 6.0,
+        };
+        let beef = Food {
+            nutrition: 8,
+            saturation: 12.8,
+        };
         let mut soldier = Recruit::new(Class::Recruit, [0., 64., 0.]);
         assert!(soldier.hire([1; 16], [0., 64., 0.]));
         assert!(!soldier.needs_to_eat(20., 20., false));
@@ -1062,11 +1075,11 @@ mod tests {
         soldier.hunger = 40 * NEED_SCALE;
         soldier.morale = 50 * NEED_SCALE;
         assert!(soldier.needs_to_eat(20., 20., true));
-        assert_eq!(soldier.eat(Food::Bread), 6.0);
+        assert_eq!(soldier.eat(bread), 6.0);
         assert_eq!(soldier.hunger, 71 * NEED_SCALE);
         assert_eq!(soldier.morale, 52 * NEED_SCALE + 30);
         soldier.hunger = 20 * NEED_SCALE;
-        assert!((soldier.eat(Food::CookedBeef) - 12.8).abs() < 0.0001);
+        assert!((soldier.eat(beef) - 12.8).abs() < 0.0001);
         assert_eq!(soldier.hunger, 72 * NEED_SCALE + 48);
         assert_eq!(soldier.morale, 55 * NEED_SCALE);
         soldier.hunger = 70 * NEED_SCALE;
@@ -1076,14 +1089,48 @@ mod tests {
         soldier.hunger += 1;
         assert!(!soldier.needs_to_eat(19., 20., false));
         soldier.hunger = 89 * NEED_SCALE;
-        soldier.eat(Food::Bread);
+        soldier.eat(bread);
         assert_eq!(soldier.hunger, MAX_NEED);
         soldier.hunger = 90 * NEED_SCALE;
         soldier.morale = MAX_NEED - 1;
-        soldier.eat(Food::CookedBeef);
+        soldier.eat(beef);
         assert_eq!(soldier.hunger, 90 * NEED_SCALE);
         assert_eq!(soldier.morale, MAX_NEED);
-        assert!(Food::from_id("minecraft:pufferfish").is_none());
+        soldier.hunger = 10 * NEED_SCALE;
+        assert_eq!(
+            soldier.eat(Food {
+                nutrition: i32::MAX,
+                saturation: 0.0
+            }),
+            0.0
+        );
+        assert_eq!(soldier.hunger, MAX_NEED);
+    }
+
+    #[test]
+    fn effective_food_decodes_host_values_and_rejects_invalid_components() {
+        use fastnbt::Value;
+        use std::collections::HashMap;
+        let encode = |nutrition, saturation| {
+            fastnbt::to_bytes(&HashMap::from([(
+                "value",
+                Value::Compound(HashMap::from([
+                    ("nutrition".into(), Value::Int(nutrition)),
+                    ("saturation".into(), Value::Float(saturation)),
+                ])),
+            )]))
+            .unwrap()
+        };
+        let food = Food::from_component(&encode(3, 2.75)).unwrap();
+        let mut soldier = Recruit::new(Class::Recruit, [0., 64., 0.]);
+        soldier.hunger = 40 * NEED_SCALE;
+        assert_eq!(soldier.eat(food), 2.75);
+        assert_eq!(soldier.hunger, 57 * NEED_SCALE + 45);
+        assert!(Food::from_component(&encode(0, 0.0)).is_some());
+        assert!(Food::from_component(&encode(-1, 1.0)).is_none());
+        assert!(Food::from_component(&encode(1, -1.0)).is_none());
+        assert!(Food::from_component(&encode(1, f32::NAN)).is_none());
+        assert!(Food::from_component(&[]).is_none());
     }
 
     #[test]

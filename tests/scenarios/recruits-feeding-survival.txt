@@ -58,6 +58,18 @@ await 10 \[bot\] did: expect slot 36 minecraft:cooked_beef 2
 cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] Health
 await 10 following entity data: 5f$
 botselect alice
+# Effective component overrides: zero saturation is valid and consumes one
+# without issuing the host's positive-only heal operation.
+cmd item replace entity alice hotbar.0 with minecraft:apple[minecraft:food={nutrition:3,saturation:0.0f}] 2
+wait 1
+bot use-entity villager 1025.5 101 1025.5 main
+await 15 Soldier fed$
+bot expect slot 36 minecraft:apple 1
+await 10 \[bot\] did: expect slot 36 minecraft:apple 1
+cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] Health
+await 10 following entity data: 5f$
+cmd item replace entity alice hotbar.0 with minecraft:bread 3
+wait 1
 bot use-entity villager 1025.5 101 1025.5 main
 await 15 Soldier fed and healed
 bot expect slot 36 minecraft:bread 2
@@ -76,7 +88,7 @@ await 10 following entity data: 11f$
 cmd tick step 40t
 await 5 Stepping 40 tick\(s\)
 await-cmd 10 following entity data: 11\.(?:79[89][0-9]*|80[01][0-9]*|8)f$ && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] Health
-cmd item replace entity alice hotbar.0 with minecraft:cooked_beef 2
+cmd item replace entity alice hotbar.0 with minecraft:cooked_beef[minecraft:food={nutrition:8,saturation:12.5f}] 2
 wait 1
 cmd damage @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] 9 minecraft:generic
 await-cmd 10 following entity data: 2\.(?:79[89][0-9]*|80[01][0-9]*|8)f$ && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] Health
@@ -85,7 +97,7 @@ await 15 Soldier fed and healed
 bot expect slot 36 minecraft:cooked_beef 1
 await 10 \[bot\] did: expect slot 36 minecraft:cooked_beef 1
 cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] Health
-await 10 following entity data: 15\.(?:59[89][0-9]*|60[01][0-9]*|6)f$
+await 10 following entity data: 15\.(?:29[89][0-9]*|30[01][0-9]*|3)f$
 cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] data.moddedmc.state[2]
 await 10 following entity data: 4b$
 cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] data.moddedmc.state[74]

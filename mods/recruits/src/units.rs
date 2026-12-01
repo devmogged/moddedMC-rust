@@ -244,6 +244,7 @@ pub fn initialize() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     let _ = STORAGE.set(mobs::require_storage()?);
     let stacks = stacks::require()?;
     stacks.require_damage()?;
+    stacks.require_extension(stacks::StacksExtension::Component)?;
     let _ = STACKS.set(stacks);
     Ok(())
 }
@@ -841,7 +842,10 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             }
             return UseResult::Success;
         }
-        if let Some(food) = Food::from_id(id) {
+        if let Some(food) = ctx.stack.read().and_then(|bytes| {
+            let component = STACKS.get()?.component(&bytes, "minecraft:food")?;
+            Food::from_component(&component)
+        }) {
             let Some((health, maximum)) = mobs.health(mob) else {
                 return UseResult::Fail;
             };
@@ -857,7 +861,8 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             if !write_state(mob, &state) {
                 return UseResult::Fail;
             }
-            if !mobs.heal(mob, healing) {
+            let healing = healing.min((maximum - health).max(0.0));
+            if healing > 0.0 && !mobs.heal(mob, healing) {
                 if !write_state(mob, &previous) {
                     moddedmc_api::error("recruits: failed to roll back feeding");
                 }
@@ -866,7 +871,14 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             if !ctx.creative {
                 ctx.stack.shrink(1);
             }
-            notify(Some(player), "Soldier fed and healed");
+            notify(
+                Some(player),
+                if healing > 0.0 {
+                    "Soldier fed and healed"
+                } else {
+                    "Soldier fed"
+                },
+            );
             return UseResult::Success;
         }
         if id == "minecraft:emerald" {
