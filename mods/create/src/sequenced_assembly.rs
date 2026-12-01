@@ -1,4 +1,4 @@
-//! Ordered press, spout and deployer steps from Create's sequenced assembly recipes.
+//! Ordered native and registered external steps from Create's sequenced assembly recipes.
 
 use super::{
     Json, ResultStack, is_registered_output, item_id, next_int, read_fluid_ingredient,
@@ -29,10 +29,22 @@ struct StepDefinition {
     ingredients: Vec<Json>,
     #[serde(default)]
     keep_held_item: bool,
+    #[serde(default)]
+    processing_time: i32,
+    #[serde(flatten)]
+    parameters: serde_json::Map<String, Json>,
 }
 
 pub(super) enum Step {
     Press,
+    Cut {
+        duration: i32,
+        filter_output: Value,
+    },
+    External {
+        kind: String,
+        parameters: serde_json::Map<String, Json>,
+    },
     Fill {
         fluids: HashSet<String>,
         amount: u32,
@@ -71,6 +83,16 @@ impl Assembly {
             .map(
                 |step| match (step.kind.as_str(), step.ingredients.as_slice()) {
                     ("create:pressing", [_]) => Some(Step::Press),
+                    ("create:cutting", [_]) => Some(Step::Cut {
+                        duration: step.processing_time,
+                        // SawBlockEntity tests getResultItem (the recipe's
+                        // declared first result), not the forced next result.
+                        filter_output: serde_json::from_value::<ResultStack>(
+                            step.parameters.get("results")?.as_array()?.first()?.clone(),
+                        )
+                        .ok()?
+                        .into_nbt()?,
+                    }),
                     ("create:filling", [_, fluid]) => {
                         let (fluids, amount) = read_fluid_ingredient(fluid, tag_api)?;
                         Some(Step::Fill { fluids, amount })
@@ -83,6 +105,10 @@ impl Assembly {
                             keep_held_item: step.keep_held_item,
                         })
                     }
+                    (kind, [_]) if crate::addon_assembly::declared(kind) => Some(Step::External {
+                        kind: step.kind,
+                        parameters: step.parameters,
+                    }),
                     _ => None,
                 },
             )
@@ -166,8 +192,14 @@ pub struct Advance<'a> {
 }
 
 impl Advance<'_> {
-    pub(super) fn finish(self) -> Value {
+    pub(super) fn metadata(&self, parameters: &serde_json::Map<String, Json>) -> String {
+        serde_json::json!({"id": self.assembly.id, "step": self.step, "parameters": parameters})
+            .to_string()
+    }
+
+    pub(super) fn finish(&self) -> Value {
         let Self { assembly, step } = self;
+        let step = *step;
         if step == assembly.length {
             let mut number = next_int(1 << 24) as f32 / (1 << 24) as f32 * assembly.total_weight;
             for (result, weight) in &assembly.results {
@@ -199,5 +231,73 @@ impl Advance<'_> {
             );
         }
         item
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stack(id: &str, count: i32) -> Value {
+        Value::Compound(HashMap::from([
+            ("id".into(), Value::String(id.into())),
+            ("count".into(), Value::Int(count)),
+        ]))
+    }
+
+    #[test]
+    fn external_and_cutting_share_exact_progress_and_final_result() {
+        let intermediate = stack("test:incomplete_wire", 1);
+        let assembly = Assembly {
+            id: "test:wire".into(),
+            inputs: HashSet::from(["test:diamond".into()]),
+            intermediate: intermediate.clone(),
+            steps: vec![
+                Step::Cut {
+                    duration: 0,
+                    filter_output: intermediate.clone(),
+                },
+                Step::External {
+                    kind: "test:energising".into(),
+                    parameters: serde_json::Map::from_iter([(
+                        "energy_needed".into(),
+                        Json::from(100),
+                    )]),
+                },
+            ],
+            length: 6,
+            results: vec![(stack("test:wire", 2), 1.0)],
+            total_weight: 1.0,
+        };
+        assert!(assembly.next(&intermediate).is_none());
+        let mut input = stack("test:diamond", 1);
+        for step in 1..=6 {
+            let (stage, advance) = assembly.next(&input).unwrap();
+            if step % 2 == 1 {
+                assert!(matches!(stage, Step::Cut { duration: 0, .. }));
+            } else {
+                let Step::External { kind, parameters } = stage else {
+                    panic!("wrong stage")
+                };
+                assert_eq!(kind, "test:energising");
+                let metadata: Json = serde_json::from_str(&advance.metadata(parameters)).unwrap();
+                assert_eq!(metadata["id"], "test:wire");
+                assert_eq!(metadata["step"], step);
+                assert_eq!(metadata["parameters"]["energy_needed"], 100);
+            }
+            input = advance.finish();
+            if step < 6 {
+                assert_eq!(item_id(&input), Some("test:incomplete_wire"));
+                let progress = field(&input, "components")
+                    .and_then(|v| field(v, COMPONENT))
+                    .and_then(|v| field(v, PROGRESS))
+                    .unwrap();
+                assert_eq!(field(progress, "step"), Some(&Value::Int(step)));
+                // Round trip the actual saved NBT before the next lookup.
+                input = fastnbt::from_bytes(&fastnbt::to_bytes(&input).unwrap()).unwrap();
+            }
+        }
+        assert_eq!(input, stack("test:wire", 2));
+        assert!(assembly.next(&input).is_none());
     }
 }

@@ -88,7 +88,9 @@ pub fn require() -> Result<Transport, InterfaceUnavailable> {
 impl Transport {
     /// Declare each exact processor state before world load. One dispatcher
     /// per add-on; dispatch on Offer::state. The callback is a pure proposal:
-    /// do not mutate the world, call back into Create, or retain borrowed data.
+    /// do not mutate the world, call back into Create's world/kinetic state,
+    /// or retain borrowed data. The isolated sequenced assembly recipe query
+    /// is explicitly safe here.
     pub fn declare_state(self, selector: &str, processor: Processor) -> bool {
         let previous = PROCESSOR.get_or_init(|| processor);
         if !std::ptr::fn_addr_eq(*previous, processor) {
