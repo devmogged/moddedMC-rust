@@ -25,7 +25,10 @@ verify it, and land it in that job's own PR. Never merge the snapshot as a whole
    native menu checkpoint recovery passes all four injected crash boundaries,
    interrupted recovery and the two-player archive fence (#407, #474).
    Native-menu world-item drops (#484) have durable publication and injected-crash
-   recovery coverage. Source parity and graphical checks remain separate.
+   recovery coverage; Lootr-specific slot and cursor throws now have fresh/restart
+   regressions with exact marked stacks and second-player pickup. Conversion
+   dimension and loot-table restrictions pass the conversion/restart regression.
+   Other source parity and graphical checks remain separate.
    Legendary Monsters (#35) restores the native encounter snapshot, spawn eggs,
    natural spawns, records and equipment actions; remaining release and host
    parity gaps are listed in `mods/legendary-monsters/INTEGRATION.md`.
