@@ -657,6 +657,13 @@ occasional little zaps during sustained power; compare volume and the released
 audio assets. The bot verified both event packets and restart; audible playback
 and continuous client ambience remain pending.
 
+Tesla and electrum amulet item FE: charge Refined Storage wireless grid and
+monitor stacks, observe their energy tooltips and the Tesla powered animation,
+then hold an amulet opposite a partly charged battery. Compare the charging
+sound, particles and Shocking effect to the release; creative batteries must
+remain unchanged. Headless fresh/restart checks verify exact energy and stack
+component preservation, not the graphical or audible presentation.
+
 Also compare diamond grit sandpaper handheld and deployer animation, release
 and final-use breakage; biomass storage block appearance and furnace duration;
 barbed wire horizontal/vertical and wet/dry placement, contact damage and

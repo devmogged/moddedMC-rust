@@ -601,3 +601,28 @@ honeycomb, oak leaves, apple, vine, oak sapling and sticks) with the release
 input counts and exactly 100 mB per output. Eight biomass and the remaining
 200 mB survived a second restart. Same artifacts, engine, seed and port
 as the full biofuel chain above. Log `run/ca-biomass-variants-v1/scenario.log`.
+
+Generic item FE charging: the release checks the held stack's energy
+capability before recipe matching. SDK #516 resolves optional providers by
+canonical item namespace. Tesla and the electrum amulet now simulate and
+propose transfers through that provider, preserve item identity/count, and
+commit only accepted FE. Fresh/restart `ws4-createaddition-wireless-charge.txt`
+passed with Create, Additions and Refined Storage: grid 50 -> 450 -> 1000 FE,
+monitor 50 -> 1000 FE, exact 1 FE remainder in both coils, unchanged creative
+grid/1000 FE coil, preserved markers, and offhand amulet charging the mainhand
+grid from 950 to 1000 FE. All persisted through the second restart. Base
+62902475, server 690f7e68c198, port 25610, seed 20261126; log
+`run/ca-wireless-charge-v1/scenario.log`. Create SHA-256
+`2748a112d8f8fb4b99a3e8d39a2fb50da2fc927ba3c44109ace3d9d7114cb538`;
+Additions SHA-256
+`a32ddaf0064e712295592bf58a4ece1cb64df4701e5a7308a40bfca90584d9b0`;
+Refined Storage SHA-256
+`0dbf491e1d8b3772c4798189e4b34de2416c049a3dc9202e52697835b1e91856`.
+All 72 Additions tests and the full workspace gate passed. No new states.
+Standalone capacitor (depot and belt), amulet (both hands and non-held
+exclusion), and recipe (two-item conversion, transient restart progress and
+belt delivery) regressions all passed without Refined Storage installed.
+Logs `run/ca-generic-charge-tesla-capacitor-v1/scenario.log`,
+`run/ca-generic-charge-electrum-amulet-v1/scenario.log`,
+`run/ca-generic-charge-tesla-recipes-v1/scenario.log`.
+Cross-entity crash atomicity and real-client battery presentation remain open.

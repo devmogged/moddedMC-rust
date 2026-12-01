@@ -202,7 +202,7 @@ fn process_transport(offer: Offer<'_>) -> Proposal {
     if !offer.held {
         return Proposal::Hold { entity: None };
     }
-    let (Ok(mut tag), Ok(mut stack)) = (
+    let (Ok(mut tag), Ok(stack)) = (
         fastnbt::from_bytes::<Tag>(offer.entity),
         fastnbt::from_bytes::<Tag>(offer.stack),
     ) else {
@@ -223,19 +223,19 @@ fn process_transport(offer: Offer<'_>) -> Proposal {
         return Proposal::Pass;
     }
     // NeoForge's energy capability charges the entire stack as one FE store.
-    let accepted = if stored >= count {
-        crate::capacitor::transfer(&mut stack, stored.min(5000), true, false)
+    let charge = if stored >= count {
+        crate::item_charge::charge(offer.stack, stored.min(5000))
     } else {
-        0
+        None
     };
-    if accepted == 0 {
+    let Some((accepted, stack)) = charge else {
         return crate::charging::process(offer, tag, stack, stored);
-    }
+    };
     tag.insert("energy".into(), Value::Int(stored - accepted));
     // Create commits machine and item together in its synchronous callback.
     // The owner tick consumes this pending visual pulse.
     tag.insert("ChargePulse".into(), Value::Byte(1));
-    let (Ok(entity), Ok(stack)) = (fastnbt::to_bytes(&tag), fastnbt::to_bytes(&stack)) else {
+    let Ok(entity) = fastnbt::to_bytes(&tag) else {
         return Proposal::Pass;
     };
     Proposal::Replace { entity, stack }
