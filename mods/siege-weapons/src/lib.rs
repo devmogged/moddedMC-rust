@@ -347,6 +347,9 @@ fn on_actor(event: Event<'_>) -> bool {
             true
         }
         Phase::Loaded | Phase::Tick => {
+            if event.phase == Phase::Tick {
+                vehicle_interactions::apply_pending(runtime, event.world, event.actor);
+            }
             let Some(bytes) = event.actor.data() else {
                 return false;
             };
@@ -713,11 +716,13 @@ fn on_actor(event: Event<'_>) -> bool {
             }
         }
         Phase::Unloaded => {
+            vehicle_interactions::cancel_pending(event.actor.uuid);
             cart_inventory::unloaded(event.world, event.actor.uuid);
             clear_visuals(runtime, event.world, event.actor.uuid);
             true
         }
         Phase::Removed => {
+            vehicle_interactions::cancel_pending(event.actor.uuid);
             // Keep the authoritative item archive if the cart is destroyed.
             // Atomic archive-to-world drops need a separate host operation.
             cart_inventory::unloaded(event.world, event.actor.uuid);

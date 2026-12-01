@@ -5,6 +5,115 @@ use moddedmc_api::{
     interaction::UseMob, native_entity::PayloadEdit, player_transactions::SlotEdit,
 };
 
+struct PendingUse {
+    player: [u8; 16],
+    selected_slot: u32,
+    expected: Vec<u8>,
+    replacement: Vec<u8>,
+    slots: Vec<(u32, Vec<u8>, Vec<u8>)>,
+    loaded: Option<WeaponKind>,
+    name: Option<String>,
+}
+
+static PENDING: OnceLock<Mutex<BTreeMap<[u8; 16], PendingUse>>> = OnceLock::new();
+
+fn pending() -> &'static Mutex<BTreeMap<[u8; 16], PendingUse>> {
+    PENDING.get_or_init(|| Mutex::new(BTreeMap::new()))
+}
+
+pub(super) fn cancel_pending(uuid: [u8; 16]) {
+    pending()
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .remove(&uuid);
+}
+
+pub(super) fn apply_pending(runtime: Runtime, world: World<'_>, actor: native_entity::Actor<'_>) {
+    let Some(action) = pending()
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .remove(&actor.uuid)
+    else {
+        return;
+    };
+    let Some(player_id) = runtime.apis.mobs.by_uuid(world, &action.player) else {
+        return;
+    };
+    let Some(view) = actor.entity.view() else {
+        return;
+    };
+    let edits: Vec<_> = action
+        .slots
+        .iter()
+        .map(|(slot, before, after)| SlotEdit {
+            slot: *slot,
+            expected: before,
+            replacement: after,
+        })
+        .collect();
+    let applied = runtime
+        .apis
+        .entities
+        .with_entity(world, player_id, |player| {
+            if player.player_selected_slot() != Some(action.selected_slot)
+                || !player
+                    .view()
+                    .is_some_and(|p| squared_distance(p.position, view.position) <= 64.0)
+            {
+                return false;
+            }
+            runtime.apis.actor_transactions.compare(
+                world,
+                actor.entity,
+                actor.uuid,
+                Some(player),
+                &edits,
+                Some(PayloadEdit {
+                    expected: &action.expected,
+                    replacement: &action.replacement,
+                }),
+                &[],
+            )
+        })
+        .unwrap_or(false);
+    if !applied {
+        runtime
+            .apis
+            .entities
+            .with_entity(world, player_id, |player| {
+                runtime.apis.mobs.message(
+                    player,
+                    "Vehicle or held items changed; interaction canceled.",
+                    true,
+                )
+            });
+        return;
+    }
+    if let Ok(ActorData::Machine(machine)) = serde_json::from_slice(&action.replacement) {
+        cache_insert(
+            uuid_key(&actor.uuid),
+            MachineRecord {
+                dimension: world
+                    .dimension_id()
+                    .unwrap_or("minecraft:overworld")
+                    .to_owned(),
+                position: view.position,
+                machine,
+            },
+        );
+        if !persist_cache(runtime, world) {
+            moddedmc_api::warn("siegeweapons: failed to refresh weapon index after interaction");
+        }
+    }
+    if let Some(kind) = action.loaded {
+        let (sound, volume) = audio::loaded(kind);
+        play_sound(runtime, world, view.position, sound, volume);
+    }
+    if let Some(name) = action.name {
+        let _ = actor.entity.set_custom_name(&name);
+    }
+}
+
 fn machine_seat(kind: WeaponKind) -> [f64; 3] {
     match kind {
         WeaponKind::Catapult => [1.0, 0.0, -2.5],
@@ -310,11 +419,11 @@ pub(super) fn use_vehicle(ctx: &mut UseMob<'_>) -> UseResult {
     if ammo.is_none() && !repair && !rename {
         return UseResult::Pass;
     }
-    let (Some(held), Some(expected), Some(uuid), Some(view)) = (
+    let (Some(held), Some(expected), Some(uuid), Some(player_uuid)) = (
         player.player_inventory_stack(slot),
         runtime.apis.actors.data(actor),
         runtime.apis.mobs.uuid(actor),
-        actor.view(),
+        runtime.apis.mobs.uuid(player),
     ) else {
         return UseResult::Fail;
     };
@@ -322,6 +431,10 @@ pub(super) fn use_vehicle(ctx: &mut UseMob<'_>) -> UseResult {
         return UseResult::Pass;
     };
     if ctx.main_hand && ctx.stack.read().as_deref() != Some(held.as_slice()) {
+        return UseResult::Fail;
+    }
+    if !matches!(fastnbt::from_bytes::<BTreeMap<String, Value>>(&held).ok().and_then(|mut tag| tag.remove("id")), Some(Value::String(id)) if id == item)
+    {
         return UseResult::Fail;
     }
     let name = if rename {
@@ -393,65 +506,38 @@ pub(super) fn use_vehicle(ctx: &mut UseMob<'_>) -> UseResult {
     };
     // The source consumes ammunition even for creative players, while repair
     // exempts creative players from both debits.
+    let spend = (!repair && !rename) || !ctx.creative;
     let mut owned = Vec::new();
-    if (!repair && !rename) || !ctx.creative {
-        let Some(after) = debit_one(&held) else {
-            return UseResult::Fail;
-        };
-        owned.push((slot, held, after));
-        if let Some((slot, before)) = plank {
+    for (slot, before) in std::iter::once((slot, held)).chain(plank) {
+        let after = if spend {
             let Some(after) = debit_one(&before) else {
                 return UseResult::Fail;
             };
-            owned.push((slot, before, after));
-        }
+            after
+        } else {
+            before.clone()
+        };
+        owned.push((slot, before, after));
     }
-    let edits: Vec<_> = owned
-        .iter()
-        .map(|(slot, before, after)| SlotEdit {
-            slot: *slot,
-            expected: before,
-            replacement: after,
-        })
-        .collect();
-    if !runtime.apis.actor_transactions.compare(
-        ctx.world,
-        actor,
-        uuid,
-        (!edits.is_empty()).then_some(player),
-        &edits,
-        Some(PayloadEdit {
-            expected: &expected,
-            replacement: &replacement,
-        }),
-        &[],
-    ) {
+    // The held-use callback runs with a staged hand guard, so the native
+    // inventory transaction is deliberately deferred until the actor tick.
+    // No slot, actor or index is changed until the guarded transaction succeeds.
+    let mut actions = pending().lock().unwrap_or_else(|p| p.into_inner());
+    if actions.len() >= MAX_MACHINES || actions.contains_key(&uuid) {
         return UseResult::Fail;
     }
-    if let ActorData::Machine(machine) = data {
-        cache_insert(
-            key,
-            MachineRecord {
-                dimension: ctx
-                    .world
-                    .dimension_id()
-                    .unwrap_or("minecraft:overworld")
-                    .to_owned(),
-                position: view.position,
-                machine,
-            },
-        );
-        if !persist_cache(runtime, ctx.world) {
-            moddedmc_api::warn("siegeweapons: failed to refresh weapon index after interaction");
-        }
-    }
-    if let Some(kind) = loaded {
-        let (sound, volume) = audio::loaded(kind);
-        play_sound(runtime, ctx.world, view.position, sound, volume);
-    }
-    if let Some(name) = name {
-        let _ = actor.set_custom_name(&name);
-    }
+    actions.insert(
+        uuid,
+        PendingUse {
+            player: player_uuid,
+            selected_slot: slot,
+            expected,
+            replacement,
+            slots: owned,
+            loaded,
+            name,
+        },
+    );
     UseResult::Consume
 }
 
