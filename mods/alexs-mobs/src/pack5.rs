@@ -1158,12 +1158,13 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
 }
 
 pub(super) fn lifecycle_travel(
-    _world: World<'_>,
+    world: World<'_>,
     mob: Entity<'_>,
     _input: [f64; 3],
 ) -> Option<[f64; 3]> {
     let mobs = mobs::require().ok()?;
     match mobs.kind(mob)? {
+        super::pack3_elephant::KIND => super::pack3_elephant::travel(world, mob),
         super::pack2::CROCODILE => super::crocodile::travel(mob),
         super::pack2::BEAR => super::grizzly::travel(mob),
         super::pack2::RACCOON => super::raccoon::travel(mob),

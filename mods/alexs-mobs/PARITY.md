@@ -112,6 +112,8 @@ Capuchin combat checkpoint: scratch at animation tick 10, thrown item at tick 5,
 
 Owner defense checkpoint: gorilla, capuchin and kangaroo react to the owner's incoming/outgoing native combat history with separate target priorities, UUID checks, allied-pet exclusions and consumed timestamps. Gorilla strike now applies release lunge and knockback. Exact source target visibility memory and effective knockback remain pending.
 
+Elephant riding checkpoint: adult owned elephants accept a player as a native passenger, set a seat offset on the carrier, and use source forward/reverse/strafe input, yaw and quarter pitch through native travel. Exact animated seat height, rider-triggered charge and passenger combat remain pending; coordinator must verify mounted movement.
+
 ### am-pack-4 (5 primary creatures)
 
 - Creatures: `hummingbird`, `fly`, `crimson_mosquito`, `cockroach`, `leafcutter_ant`.

@@ -1299,6 +1299,9 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
         if kind == CAPUCHIN {
             return super::pack3_capuchin::owner_use(click, &item);
         }
+        if kind == ELEPHANT {
+            return super::pack3_elephant::mount(click, &item);
+        }
         return UseResult::Pass;
     }
     let Some(uuid) = mobs.uuid(player) else {
@@ -1608,7 +1611,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 0
             },
             Some(super::pack5::lifecycle_tick),
-            if matches!(kind, GORILLA | CAPUCHIN) {
+            if matches!(kind, GORILLA | CAPUCHIN | ELEPHANT) {
                 Some(super::pack5::lifecycle_travel)
             } else {
                 None
