@@ -339,7 +339,32 @@ fn visible_target(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
     })
 }
 
-fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Option<i32> {
+fn target_scan_due(now: u64, id: i32, engaged: bool) -> bool {
+    let interval = if engaged { 60 } else { 20 };
+    (now % interval + id.rem_euclid(60) as u64).is_multiple_of(interval)
+}
+
+fn nearest_target(candidates: &mut [(i32, f64)], id: i32, now: u64) -> Option<i32> {
+    if candidates.is_empty() {
+        return None;
+    }
+    candidates.sort_unstable_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+    let pool = candidates.len().min(10);
+    // Mix the entity and scan tick to distribute choices across the closest ten.
+    let mut seed = now ^ (id as i64 as u64).wrapping_mul(0x9E3779B97F4A7C15);
+    seed = (seed ^ (seed >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
+    seed = (seed ^ (seed >> 27)).wrapping_mul(0x94D049BB133111EB);
+    seed ^= seed >> 31;
+    Some(candidates[(seed % pool as u64) as usize].0)
+}
+
+fn target_candidate(
+    world: World<'_>,
+    mob: Entity<'_>,
+    state: &Recruit,
+    engaged: bool,
+    now: u64,
+) -> Option<i32> {
     let (Some(entities), Some(ai)) = (ENTITIES.get(), MOB_AI.get()) else {
         return None;
     };
@@ -350,13 +375,15 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
     if state.aggression == Aggression::Passive || state.owner.is_none() {
         return None;
     }
-    if let Some((attacker, _)) = ai.last_hurt_by(mob)
+    if !engaged
+        && let Some((attacker, _)) = ai.last_hurt_by(mob)
         && can_attack(state, world, attacker)
         && visible_target(world, mob, attacker)
     {
         return Some(attacker);
     }
-    if let Some(owner) = state.owner
+    if !engaged
+        && let Some(owner) = state.owner
         && let Some(mobs) = MOBS.get()
         && let Some(owner_id) = mobs.by_uuid(world, &owner)
         && let Some(attacker) = entities
@@ -373,7 +400,7 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
     // ordinary targets, including when ordered to protect.
     let min = center.map(|pos| pos - TARGET_RANGE);
     let max = center.map(|pos| pos + TARGET_RANGE);
-    entities
+    let mut candidates = entities
         .entities_in(world, min, max, mob.id())
         .into_iter()
         .filter(|id| can_attack(state, world, *id))
@@ -384,16 +411,9 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
         })
         .filter(|(_, pos)| within_engagement(state, distance_squared(center, *pos)))
         .filter(|(id, _)| visible_target(world, mob, *id))
-        .min_by(|(_, a), (_, b)| {
-            let d = |pos: &[f64; 3]| {
-                pos.iter()
-                    .zip(center)
-                    .map(|(x, y)| (x - y).powi(2))
-                    .sum::<f64>()
-            };
-            d(a).total_cmp(&d(b))
-        })
-        .map(|(id, _)| id)
+        .map(|(id, pos)| (id, distance_squared(center, pos)))
+        .collect::<Vec<_>>();
+    nearest_target(&mut candidates, mob.id(), now)
 }
 
 fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
@@ -437,27 +457,37 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 }
                 return false;
             }
-            let existing = ai.target(mob).filter(|id| can_attack(state, world, *id));
-            if let Some(target) = existing {
+            let now = tick_count();
+            let previous = ai.target(mob);
+            let existing = previous.filter(|target| {
+                if !can_attack(state, world, *target) {
+                    return false;
+                }
                 let center = mob.view().map(|v| v.position);
                 let enemy = ENTITIES.get().and_then(|entities| {
                     entities
-                        .with_entity(world, target, |e| e.view().map(|v| v.position))
+                        .with_entity(world, *target, |e| e.view().map(|v| v.position))
                         .flatten()
                 });
-                if center
+                center
                     .zip(enemy)
                     .is_some_and(|(a, b)| within_engagement(state, distance_squared(a, b)))
-                {
-                    return false;
-                }
+                    && (!(now % 10 + mob.id().rem_euclid(60) as u64).is_multiple_of(10)
+                        || visible_target(world, mob, *target))
+            });
+            if existing != previous {
+                let _ = ai.set_target(world, mob, None);
+                clear_draw(mob.id());
             }
-            // Mob goal selector already ticks each frame: avoid an 80^3 entity
-            // scan every tick across large armies; fast retaliation handled above.
-            if tick_count().is_multiple_of(20) {
-                let next = target_candidate(world, mob, state);
-                if next != ai.target(mob) {
-                    let _ = ai.set_target(world, mob, next);
+            // The release staggers scans by ID, slowing live-target scans to
+            // every 60 ticks. An empty scan leaves a still-valid target alone.
+            if target_scan_due(now, mob.id(), existing.is_some()) {
+                let next = target_candidate(world, mob, state, existing.is_some(), now);
+                if let Some(next) = next
+                    && Some(next) != existing
+                    && ai.set_target(world, mob, Some(next))
+                {
+                    clear_draw(mob.id());
                 }
             }
             false
@@ -821,6 +851,44 @@ mod tests {
         let melee = Recruit::new(Class::Recruit, [0., 64., 0.]);
         assert!(within_engagement(&melee, 32.0_f64.powi(2)));
         assert!(!within_engagement(&melee, 33.0_f64.powi(2)));
+    }
+
+    #[test]
+    fn target_scans_are_staggered_and_slow_down_while_engaged() {
+        for id in -60..60 {
+            assert_eq!(
+                (0..60)
+                    .filter(|&now| target_scan_due(now, id, false))
+                    .count(),
+                3
+            );
+            assert_eq!(
+                (0..60)
+                    .filter(|&now| target_scan_due(now, id, true))
+                    .count(),
+                1
+            );
+        }
+        assert!(target_scan_due(19, 1, false));
+        assert!(!target_scan_due(19, 1, true));
+        assert!(target_scan_due(59, 1, true));
+    }
+
+    #[test]
+    fn target_choices_stay_in_the_nearest_ten_and_vary_across_scans() {
+        let mut candidates = (1..=15)
+            .rev()
+            .map(|id| (id, f64::from(id)))
+            .collect::<Vec<_>>();
+        let mut choices = std::collections::BTreeSet::new();
+        for now in (0..6000).step_by(60) {
+            let choice = nearest_target(&mut candidates, 42, now).unwrap();
+            assert!((1..=10).contains(&choice));
+            choices.insert(choice);
+        }
+        assert!(choices.len() > 1);
+        assert_eq!(nearest_target(&mut [], 42, 0), None);
+        assert_eq!(nearest_target(&mut [(7, 2.0)], 42, 0), Some(7));
     }
 
     #[test]

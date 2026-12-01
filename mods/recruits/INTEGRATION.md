@@ -107,8 +107,13 @@ Do not report any tests run until their actual output is inspected.
   cell-based approximation to the source's ray. Source
   `AbstractRecruitEntity.searchForTargetsSync` (291–305) inflates the recruit
   box by 40 blocks; the port now searches that area rather than 18 blocks.
-  The existing closest-visible selection and 256-entity query cap differ
-  from the source's random choice among ten nearest and adaptive rescanning.
+  Idle scans run every 20 ticks and engaged scans every 60, staggered by
+  entity ID (135–142, 244–305). Selection mixes entity ID and tick to choose
+  among the nearest ten eligible visible targets. An empty scan retains a
+  valid current target; idle retaliation still takes priority. The guard
+  also clears invalid targets and checks visibility every ten phased ticks.
+  The 256-entity query cap, conservative visibility filter during acquisition
+  and deterministic choice instead of Java's random stream remain differences.
   The default target blacklist (config 95–96) excludes creepers, ghasts,
   endermen, zombified piglins, corpses and armor stands. Ranged goals stop
   below 5 blocks, approach at squared distance 3500, drop at 4500
