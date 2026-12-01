@@ -3111,6 +3111,7 @@ mod tests {
             slots: 27,
             inception: false,
             parent: None,
+            link: None,
         };
         assert!(!restored.valid_change(ctx, &vec![None; 27]));
         let mut parent = Bag::new(0);
