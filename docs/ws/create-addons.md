@@ -214,6 +214,15 @@ grit sandpaper pass their 1024-use limit across restart; the native furnace
 and smoker consume a pellet at 6400/3200 burn ticks and finish the released
 cake-base smoking recipe across restart. See release ledger for logs/hashes.
 
+W1 wire wrench: Create publishes the generic `create:wrench_pickup` v1
+preparation service, used by all four wire-node block identities. The source
+mode cycle keeps reciprocal links; sneak pickup exchanges an inventory empty
+spool for each filled spool, otherwise refunds the released raw wire count.
+Fresh/restart bot acceptance verified connector modes and sound, reciprocal
+cleanup, one block and exactly one filled spool or four copper wires, and
+survival/creative relay pickup. No new states. Inventory compare is guarded;
+cross-entity changes and subsequent loot insertion are not crash-atomic.
+
 ### M2 preparation: New Age generator coil (logic only)
 
 - Source: New Age `1.2.0+mc1.21.1` NeoForge release, public 1.21.1 source `GeneratorCoilBlockEntity`, `RelativeBlockPos` and `ServerConfig` at `57f66eb`. The generator `tick()` bytecode was cross-checked using `javap -c -p` directly on the released jar, including the float multiplication before applying the double `suToEnergy` conversion.

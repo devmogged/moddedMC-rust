@@ -587,6 +587,11 @@ rejection, unlink and empty remover; compare xylophone pitch 1.0/0.5 and
 didgeridoo at volume 0.7 against the release, including the original
 client-local audience versus the server's nearby-player delivery.
 
+Wire wrench: automated fresh/restart checks verify mode cycle, bone-block hit
+sound, survival empty-spool exchange versus four raw copper wires, and relay
+pickup with no creative refund. Check actual connector mode textures, wire
+removal visuals and pickup sounds in the companion client.
+
 Tesla audio: hear one loud zap per pulse with an exposed living target and
 occasional little zaps during sustained power; compare volume and the released
 audio assets. The bot verified both event packets and restart; audible playback

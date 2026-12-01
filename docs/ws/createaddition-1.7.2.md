@@ -393,3 +393,28 @@ port 25610, seed 20261126, base da04d967. Additions SHA-256
 `0e2fdd1aa82add4d7e19da290b5b719650cd220f2ac9cd8030f1ec9ee6b58921`;
 Create SHA-256 `0c1cd341df66fc33a56f9de0ba97dfcf08ab5eea6a071f57022e843d67aa281a`.
 Biomass block fuel and actual cake consumption still require shared host hooks.
+
+Wire wrench checkpoint: the new `create:wrench_pickup` v1 service (#401)
+prepares registered, tagged blocks before Create's sneak-item pickup. Normal
+connector wrench cycles retain links and emit the released bone-block sound.
+Fresh/restart `ws4-createaddition-wire-wrench.txt` V3 passed all three modes,
+reciprocal cleanup, one connector plus one filled spool against one consumed
+empty spool, one connector plus four raw wires without an empty spool, and
+relay pickup with the correct survival and creative refunds. V1 exposed
+placement timing and the host's skip of block-use on sneak-item clicks; V2
+used the shared Create hook and passed connector checks. V3 adds relay checks.
+Log `run/additions-wire-wrench-v3/scenario.log`, shared engine ef6410af9d14,
+port 25610, seed 20261126. Create SHA-256
+`4e795b1a1addebc19004aeaa30b803f2037b39ed3fd397493356467d1ec60fd7`,
+Additions SHA-256 `d1252d315647e1a43b52552fbf034daf035fe2a4aef4ddfb041a00afaa683331`.
+Strict focused Clippy and 299 Create, 56 API and 60 Additions unit tests passed.
+No new states. Multi-entity graph/inventory updates remain non-crash-atomic;
+client wire rendering and exact pickup audio remain to verify.
+
+Wire cut audio follow-up: V4 adds survival shearing (both released chain-break
+and sheep-shear packets, one four-wire ground stack, reciprocal unlink) and
+connected creative player break (chain-break packet, no retained remote link).
+All V3 assertions also passed. Log `run/additions-wire-wrench-v4/scenario.log`;
+Additions SHA-256 `4812fde75de1cdf5ce6a65dd093b25b1f0cc00a65d420c535c5b55d418a44242`.
+60 focused tests and strict Clippy passed; no added states. Sound pitch is
+sampled within the source range, not from the Java world's random stream.

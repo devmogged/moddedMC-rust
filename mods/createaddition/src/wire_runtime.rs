@@ -9,16 +9,20 @@ use moddedmc_api::{
         State, World,
     },
     effects::{self, Effects, SOUND_BLOCKS},
+    entities::{self, EntitiesExtension, Entity},
     interaction::{
         self, BlockUseResult, Interaction, InteractionExtension, PlayerWillDestroy, UseBlock,
         UseOnBlock, UseResult,
     },
     items::{self, Item},
+    player_transactions::{self, SlotEdit, Transactions},
     saved_data::{self, Key, SavedData},
+    services::create_wrench::{self, Wrench},
     stacks::{self, ItemStacks},
 };
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, hash_map::RandomState},
+    hash::BuildHasher,
     sync::{Mutex, OnceLock, PoisonError},
 };
 
@@ -50,6 +54,8 @@ static CONTENT: OnceLock<Content> = OnceLock::new();
 static INTERACTION: OnceLock<Interaction> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
+static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
+static WRENCH: OnceLock<Wrench> = OnceLock::new();
 static DATA: OnceLock<SavedData> = OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
 static STATES: OnceLock<HashMap<u32, Spec>> = OnceLock::new();
@@ -296,6 +302,9 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = INTERACTION.set(interaction);
     let _ = STACKS.set(stacks::require()?);
     let _ = EFFECTS.set(effects::require()?);
+    entities::require()?.require_extension(EntitiesExtension::PlayerInventory)?;
+    let _ = TRANSACTIONS.set(player_transactions::require()?);
+    let _ = WRENCH.set(create_wrench::require()?);
     let _ = DATA.set(saved_data::require()?);
     Ok(())
 }
@@ -382,6 +391,12 @@ pub fn register(reg: &mut Registry<'_>, place: content::Place) -> Result<(), Reg
         .ok_or(RegistrationError::InvalidDefinition)?;
     interaction.on_use_on_block(reg, use_spool)?;
     interaction.on_player_will_destroy(reg, player_destroy)?;
+    let wrench = WRENCH.get().ok_or(RegistrationError::InvalidDefinition)?;
+    for id in IDS {
+        if !wrench.declare(id, wrench_pickup) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+    }
     let key = DATA
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?
@@ -784,17 +799,15 @@ fn use_spool(args: &mut UseOnBlock<'_>) -> UseResult {
     );
     UseResult::Consume
 }
-fn cut(world: World<'_>, p: BlockPos, drop: bool) {
-    let Some(ep) = endpoint(world, p) else {
-        return;
-    };
+fn disconnect(world: World<'_>, p: BlockPos) -> Option<Vec<WireType>> {
+    let ep = endpoint(world, p)?;
     if ep.vertex.slots.is_empty() {
-        return;
+        return Some(Vec::new());
     }
     let mut empty = ep.vertex.clone();
     empty.slots.clear();
     if !commit(world, p, &ep, &empty) {
-        return;
+        return None;
     }
     for (&slot, end) in &ep.vertex.slots {
         if let Some(remote) = endpoint(world, end.other)
@@ -810,10 +823,6 @@ fn cut(world: World<'_>, p: BlockPos, drop: bool) {
                 moddedmc_api::error("createaddition wire remote removal failed");
             }
         }
-        if drop {
-            let (id, n) = end.wire.wire_drop();
-            drop_item(world, p, id, i32::from(n));
-        }
     }
     with_runtime(world, |r| {
         if let Some(e) = endpoint(world, p) {
@@ -826,10 +835,118 @@ fn cut(world: World<'_>, p: BlockPos, drop: bool) {
         }
         r.persist(world);
     });
+    Some(ep.vertex.slots.values().map(|end| end.wire).collect())
+}
+fn cut(world: World<'_>, p: BlockPos, drop: bool) -> bool {
+    let Some(wires) = disconnect(world, p) else {
+        return false;
+    };
+    let connected = !wires.is_empty();
+    if drop {
+        for wire in wires {
+            let (id, n) = wire.wire_drop();
+            drop_item(world, p, id, i32::from(n));
+        }
+    }
+    connected
+}
+
+fn cut_sound(world: World<'_>, p: Pos, sound: &str, base_pitch: f32) {
+    if let Some(effects) = EFFECTS.get() {
+        let jitter = ((RandomState::new().hash_one([p.x, p.y, p.z]) >> 48) as u16) as f32 / 65536.0;
+        effects.play_sound(
+            world,
+            [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5],
+            sound,
+            SOUND_BLOCKS,
+            1.0,
+            base_pitch + 0.1 * jitter,
+        );
+    }
+}
+
+// IWireNode.dropWires(player): an empty spool in inventory is exchanged for
+// each filled spool; otherwise return the released raw wire count. Guard the
+// precise inventory preimage before granting the filled spool.
+fn spend_empty_spool(world: World<'_>, player: Entity<'_>) -> bool {
+    let Some(transactions) = TRANSACTIONS.get() else {
+        return false;
+    };
+    for slot in (0..36).chain([40]) {
+        if player.player_inventory_item(slot).as_deref() != Some(SPOOL) {
+            continue;
+        }
+        let Some(before) = player.player_inventory_stack(slot) else {
+            continue;
+        };
+        let Ok(mut tag) = fastnbt::from_bytes::<Compound>(&before) else {
+            continue;
+        };
+        let Some(Value::Int(count)) = tag.get_mut("count") else {
+            continue;
+        };
+        if *count <= 0 {
+            continue;
+        }
+        *count -= 1;
+        let after = if *count == 0 {
+            Vec::new()
+        } else {
+            let Ok(after) = fastnbt::to_bytes(&tag) else {
+                continue;
+            };
+            after
+        };
+        if transactions.compare(
+            world,
+            player,
+            &[SlotEdit {
+                slot,
+                expected: &before,
+                replacement: &after,
+            }],
+            None,
+        ) {
+            return true;
+        }
+    }
+    false
+}
+
+fn wrench_pickup(world: World<'_>, player: Entity<'_>, position: Pos, creative: bool) -> bool {
+    let p = bp(position);
+    let Some(wires) = disconnect(world, p) else {
+        return false;
+    };
+    if !creative {
+        for wire in wires {
+            let (id, count) = if spend_empty_spool(world, player) {
+                (wire.spool(), 1)
+            } else {
+                let (id, n) = wire.wire_drop();
+                (id, i32::from(n))
+            };
+            if !INTERACTION
+                .get()
+                .is_some_and(|interaction| interaction.give(player, &stack(id, count)))
+            {
+                drop_item(world, p, id, count);
+            }
+        }
+    }
+    true
 }
 fn player_destroy(args: &PlayerWillDestroy<'_>) {
-    if states().contains_key(&args.state) {
-        cut(args.world, bp(args.position), !args.creative);
+    if let Some(spec) = states().get(&args.state)
+        && cut(args.world, bp(args.position), !args.creative)
+        && spec.block != 3
+    {
+        cut_sound(
+            args.world,
+            args.position,
+            "minecraft:block.chain.break",
+            2.0,
+        );
     }
 }
 pub fn replaced(world: World<'_>, event: &ContentEvent) {
@@ -854,21 +971,53 @@ pub fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
     };
     match data.get("id") {
         Some(Value::String(id)) if id == "minecraft:shears" && s.block != 3 => {
-            cut(args.world, bp(args.position), !args.creative);
+            if cut(args.world, bp(args.position), !args.creative) {
+                cut_sound(
+                    args.world,
+                    args.position,
+                    "minecraft:block.chain.break",
+                    2.0,
+                );
+                cut_sound(
+                    args.world,
+                    args.position,
+                    "minecraft:entity.sheep.shear",
+                    1.0,
+                );
+            }
             BlockUseResult::Success
         }
-        Some(Value::String(id)) if id == "create:wrench" && s.block != 3 && !args.sneaking => {
+        Some(Value::String(id)) if id == "create:wrench" && !args.sneaking && s.block != 3 => {
+            if !args.player.is_some_and(|p| p.may_build()) {
+                return BlockUseResult::Fail;
+            }
             s.mode = match s.mode {
                 0 => 1,
                 1 => 2,
                 _ => 0,
             };
             if let Some(state) = s.state() {
-                args.world.write(&[BlockUpdate {
+                if args.world.write(&[BlockUpdate {
                     position: args.position,
                     state,
                     flags: content::UPDATE_ALL,
-                }]);
+                }]) != 1
+                {
+                    return BlockUseResult::Fail;
+                }
+                if let Some(effects) = EFFECTS.get() {
+                    let p = args.position;
+                    effects.play_sound(
+                        args.world,
+                        [f64::from(p.x), f64::from(p.y), f64::from(p.z)],
+                        "minecraft:block.bone_block.hit",
+                        SOUND_BLOCKS,
+                        1.,
+                        1.,
+                    );
+                }
+            } else {
+                return BlockUseResult::Fail;
             }
             BlockUseResult::Success
         }
