@@ -523,3 +523,17 @@ log `run/ca-adjacent-connectors-v1/scenario.log`. Additions SHA-256
 Create SHA-256 `02b97b0e049a3f94ad0ea0a40463b7a4bfef001405e9edbd7a76583b39b47eae`.
 No new states. Foreign-provider extraction and forced-crash durability remain
 separate evidence requirements.
+
+Mechanical crafting: all four released patterns now have survival-style
+acceptance coverage in `ws4-createaddition-mechanical-crafting.txt`. Native
+crafter grids accepted the exact ingredients with their motors stopped; every
+input was retained after restart. At 128 RPM each grid delivered exactly one
+alternator, electric motor, electric pump or Tesla coil into its output barrel.
+All four outputs and counts survived a second restart. Base ef736470, server
+750e9769b49a, port 25610, seed 20261126; log
+`run/ca-mechanical-crafting-v1/scenario.log`. Create SHA-256
+`00edccd1ed406ae6cdee43110c6c4f047841587f73cd9f9e0b64691a6165731e`;
+Additions SHA-256
+`1435e5aaabfedc2bee054b1cecfdeade18d990f1a429c66e7baafb5fda00bcbdb4`.
+No new states or gameplay code needed. The original recipes already matched
+Create's current mechanical crafting runtime.

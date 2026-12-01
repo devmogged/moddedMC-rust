@@ -667,6 +667,12 @@ verified registration, block identity, mining tag, loot and restart using the
 full packages. Display Link and optional ComputerCraft interactions
 remain pending.
 
+Mechanical crafting: arrange the released alternator, motor, pump and Tesla
+recipes in sparse crafter grids, insert ingredients in survival and power the
+grid. Check arrow orientation, merging item animations and final output.
+The native scenario verifies every ingredient before and after restart and
+exactly one persistent output for each recipe.
+
 Liquid blaze burner: apply a straw to a regular blaze burner, preserving its
 facing. Feed coal and a lava bucket in survival; compare the heat-dependent
 model, light, comparator, goggles, sound and particle feedback to the release.

@@ -1,0 +1,348 @@
+# Released 1.7.2 mechanical recipes, survival insertion, stopped-grid restart, exact output.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2910.5 301 2910.5
+await-cmd 30 ^Test passed && execute if loaded 2904 300 2905 if loaded 2936 307 2936
+cmd fill 2904 300 2905 2936 300 2936 minecraft:stone
+cmd fill 2904 301 2905 2936 307 2936 minecraft:air
+wait 2
+cmd gamemode survival tester
+# alternator
+cmd tp tester 2910.5 301 2910.5
+wait 1
+cmd setblock 2910 301 2912 minecraft:barrel
+cmd setblock 2910 306 2912 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 2909 305 2912 create:mechanical_crafter[facing=north,pointing=left]
+cmd setblock 2910 305 2912 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 2911 305 2912 create:mechanical_crafter[facing=north,pointing=right]
+cmd setblock 2908 304 2912 create:mechanical_crafter[facing=north,pointing=left]
+cmd setblock 2909 304 2912 create:mechanical_crafter[facing=north,pointing=left]
+cmd setblock 2910 304 2912 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 2911 304 2912 create:mechanical_crafter[facing=north,pointing=right]
+cmd setblock 2912 304 2912 create:mechanical_crafter[facing=north,pointing=right]
+cmd setblock 2909 303 2912 create:mechanical_crafter[facing=north,pointing=left]
+cmd setblock 2910 303 2912 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 2911 303 2912 create:mechanical_crafter[facing=north,pointing=right]
+cmd setblock 2910 302 2912 create:mechanical_crafter[facing=north,pointing=down]
+wait 1
+cmd setblock 2907 304 2912 create:cogwheel[axis=z,waterlogged=false]
+cmd setblock 2907 304 2913 create:creative_motor[facing=north]
+await-cmd 15 ^create:creative_motor.*Speed= && kinetics 2907 304 2913
+cmd kinetics 2907 304 2913 0
+await-cmd 10 ^create:creative_motor.*Speed=0 && kinetics 2907 304 2913
+cmd item replace entity tester weapon.mainhand with create:andesite_alloy 1
+await 10 Replaced a slot on tester
+bot use 2910 306 2912 north
+await-cmd 6 block data: "create:andesite_alloy"$ && data get block 2910 306 2912 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with create:iron_sheet 1
+await 10 Replaced a slot on tester
+bot use 2909 305 2912 north
+await-cmd 6 block data: "create:iron_sheet"$ && data get block 2909 305 2912 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with createaddition:copper_spool 1
+await 10 Replaced a slot on tester
+bot use 2910 305 2912 north
+await-cmd 6 block data: "createaddition:copper_spool"$ && data get block 2910 305 2912 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with create:iron_sheet 1
+await 10 Replaced a slot on tester
+bot use 2911 305 2912 north
+await-cmd 6 block data: "create:iron_sheet"$ && data get block 2911 305 2912 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with create:iron_sheet 1
+await 10 Replaced a slot on tester
+bot use 2908 304 2912 north
+await-cmd 6 block data: "create:iron_sheet"$ && data get block 2908 304 2912 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with createaddition:copper_spool 1
+await 10 Replaced a slot on tester
+bot use 2909 304 2912 north
+await-cmd 6 block data: "createaddition:copper_spool"$ && data get block 2909 304 2912 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with createaddition:iron_rod 1
+await 10 Replaced a slot on tester
+bot use 2910 304 2912 north
+await-cmd 6 block data: "createaddition:iron_rod"$ && data get block 2910 304 2912 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with createaddition:copper_spool 1
+await 10 Replaced a slot on tester
+bot use 2911 304 2912 north
+await-cmd 6 block data: "createaddition:copper_spool"$ && data get block 2911 304 2912 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with create:iron_sheet 1
+await 10 Replaced a slot on tester
+bot use 2912 304 2912 north
+await-cmd 6 block data: "create:iron_sheet"$ && data get block 2912 304 2912 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with create:iron_sheet 1
+await 10 Replaced a slot on tester
+bot use 2909 303 2912 north
+await-cmd 6 block data: "create:iron_sheet"$ && data get block 2909 303 2912 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with createaddition:copper_spool 1
+await 10 Replaced a slot on tester
+bot use 2910 303 2912 north
+await-cmd 6 block data: "createaddition:copper_spool"$ && data get block 2910 303 2912 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with create:iron_sheet 1
+await 10 Replaced a slot on tester
+bot use 2911 303 2912 north
+await-cmd 6 block data: "create:iron_sheet"$ && data get block 2911 303 2912 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with create:andesite_alloy 1
+await 10 Replaced a slot on tester
+bot use 2910 302 2912 north
+await-cmd 6 block data: "create:andesite_alloy"$ && data get block 2910 302 2912 Crafter.Slot.id
+# electric_motor
+cmd tp tester 2920.5 301 2910.5
+wait 1
+cmd setblock 2920 301 2912 minecraft:barrel
+cmd setblock 2920 305 2912 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 2919 304 2912 create:mechanical_crafter[facing=north,pointing=left]
+cmd setblock 2920 304 2912 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 2921 304 2912 create:mechanical_crafter[facing=north,pointing=right]
+cmd setblock 2918 303 2912 create:mechanical_crafter[facing=north,pointing=left]
+cmd setblock 2919 303 2912 create:mechanical_crafter[facing=north,pointing=left]
+cmd setblock 2920 303 2912 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 2921 303 2912 create:mechanical_crafter[facing=north,pointing=right]
+cmd setblock 2922 303 2912 create:mechanical_crafter[facing=north,pointing=right]
+cmd setblock 2919 302 2912 create:mechanical_crafter[facing=north,pointing=left]
+cmd setblock 2920 302 2912 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 2921 302 2912 create:mechanical_crafter[facing=north,pointing=right]
+wait 1
+cmd setblock 2917 303 2912 create:cogwheel[axis=z,waterlogged=false]
+cmd setblock 2917 303 2913 create:creative_motor[facing=north]
+await-cmd 15 ^create:creative_motor.*Speed= && kinetics 2917 303 2913
+cmd kinetics 2917 303 2913 0
+await-cmd 10 ^create:creative_motor.*Speed=0 && kinetics 2917 303 2913
+cmd item replace entity tester weapon.mainhand with create:andesite_alloy 1
+await 10 Replaced a slot on tester
+bot use 2920 305 2912 north
+await-cmd 6 block data: "create:andesite_alloy"$ && data get block 2920 305 2912 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with create:brass_sheet 1
+await 10 Replaced a slot on tester
+bot use 2919 304 2912 north
+await-cmd 6 block data: "create:brass_sheet"$ && data get block 2919 304 2912 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with createaddition:copper_spool 1
+await 10 Replaced a slot on tester
+bot use 2920 304 2912 north
+await-cmd 6 block data: "createaddition:copper_spool"$ && data get block 2920 304 2912 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with create:brass_sheet 1
+await 10 Replaced a slot on tester
+bot use 2921 304 2912 north
+await-cmd 6 block data: "create:brass_sheet"$ && data get block 2921 304 2912 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with create:brass_sheet 1
+await 10 Replaced a slot on tester
+bot use 2918 303 2912 north
+await-cmd 6 block data: "create:brass_sheet"$ && data get block 2918 303 2912 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with createaddition:copper_spool 1
+await 10 Replaced a slot on tester
+bot use 2919 303 2912 north
+await-cmd 6 block data: "createaddition:copper_spool"$ && data get block 2919 303 2912 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with createaddition:iron_rod 1
+await 10 Replaced a slot on tester
+bot use 2920 303 2912 north
+await-cmd 6 block data: "createaddition:iron_rod"$ && data get block 2920 303 2912 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with createaddition:copper_spool 1
+await 10 Replaced a slot on tester
+bot use 2921 303 2912 north
+await-cmd 6 block data: "createaddition:copper_spool"$ && data get block 2921 303 2912 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with create:brass_sheet 1
+await 10 Replaced a slot on tester
+bot use 2922 303 2912 north
+await-cmd 6 block data: "create:brass_sheet"$ && data get block 2922 303 2912 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with create:brass_sheet 1
+await 10 Replaced a slot on tester
+bot use 2919 302 2912 north
+await-cmd 6 block data: "create:brass_sheet"$ && data get block 2919 302 2912 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with createaddition:capacitor 1
+await 10 Replaced a slot on tester
+bot use 2920 302 2912 north
+await-cmd 6 block data: "createaddition:capacitor"$ && data get block 2920 302 2912 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with create:brass_sheet 1
+await 10 Replaced a slot on tester
+bot use 2921 302 2912 north
+await-cmd 6 block data: "create:brass_sheet"$ && data get block 2921 302 2912 Crafter.Slot.id
+# electric_pump
+cmd tp tester 2910.5 301 2920.5
+wait 1
+cmd setblock 2910 301 2922 minecraft:barrel
+cmd setblock 2910 305 2922 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 2909 304 2922 create:mechanical_crafter[facing=north,pointing=left]
+cmd setblock 2910 304 2922 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 2911 304 2922 create:mechanical_crafter[facing=north,pointing=right]
+cmd setblock 2910 303 2922 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 2910 302 2922 create:mechanical_crafter[facing=north,pointing=down]
+wait 1
+cmd setblock 2908 304 2922 create:cogwheel[axis=z,waterlogged=false]
+cmd setblock 2908 304 2923 create:creative_motor[facing=north]
+await-cmd 15 ^create:creative_motor.*Speed= && kinetics 2908 304 2923
+cmd kinetics 2908 304 2923 0
+await-cmd 10 ^create:creative_motor.*Speed=0 && kinetics 2908 304 2923
+cmd item replace entity tester weapon.mainhand with minecraft:dried_kelp 1
+await 10 Replaced a slot on tester
+bot use 2910 305 2922 north
+await-cmd 6 block data: "minecraft:dried_kelp"$ && data get block 2910 305 2922 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with createaddition:copper_spool 1
+await 10 Replaced a slot on tester
+bot use 2909 304 2922 north
+await-cmd 6 block data: "createaddition:copper_spool"$ && data get block 2909 304 2922 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with create:mechanical_pump 1
+await 10 Replaced a slot on tester
+bot use 2910 304 2922 north
+await-cmd 6 block data: "create:mechanical_pump"$ && data get block 2910 304 2922 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with createaddition:copper_spool 1
+await 10 Replaced a slot on tester
+bot use 2911 304 2922 north
+await-cmd 6 block data: "createaddition:copper_spool"$ && data get block 2911 304 2922 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with minecraft:dried_kelp 1
+await 10 Replaced a slot on tester
+bot use 2910 303 2922 north
+await-cmd 6 block data: "minecraft:dried_kelp"$ && data get block 2910 303 2922 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with createaddition:capacitor 1
+await 10 Replaced a slot on tester
+bot use 2910 302 2922 north
+await-cmd 6 block data: "createaddition:capacitor"$ && data get block 2910 302 2922 Crafter.Slot.id
+# tesla_coil
+cmd tp tester 2920.5 301 2920.5
+wait 1
+cmd setblock 2920 301 2922 minecraft:barrel
+cmd setblock 2919 305 2922 create:mechanical_crafter[facing=north,pointing=left]
+cmd setblock 2920 305 2922 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 2921 305 2922 create:mechanical_crafter[facing=north,pointing=right]
+cmd setblock 2920 304 2922 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 2919 303 2922 create:mechanical_crafter[facing=north,pointing=left]
+cmd setblock 2920 303 2922 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 2921 303 2922 create:mechanical_crafter[facing=north,pointing=right]
+cmd setblock 2919 302 2922 create:mechanical_crafter[facing=north,pointing=left]
+cmd setblock 2920 302 2922 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 2921 302 2922 create:mechanical_crafter[facing=north,pointing=right]
+wait 1
+cmd setblock 2918 305 2922 create:cogwheel[axis=z,waterlogged=false]
+cmd setblock 2918 305 2923 create:creative_motor[facing=north]
+await-cmd 15 ^create:creative_motor.*Speed= && kinetics 2918 305 2923
+cmd kinetics 2918 305 2923 0
+await-cmd 10 ^create:creative_motor.*Speed=0 && kinetics 2918 305 2923
+cmd item replace entity tester weapon.mainhand with createaddition:copper_spool 1
+await 10 Replaced a slot on tester
+bot use 2919 305 2922 north
+await-cmd 6 block data: "createaddition:copper_spool"$ && data get block 2919 305 2922 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with createaddition:copper_spool 1
+await 10 Replaced a slot on tester
+bot use 2920 305 2922 north
+await-cmd 6 block data: "createaddition:copper_spool"$ && data get block 2920 305 2922 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with createaddition:copper_spool 1
+await 10 Replaced a slot on tester
+bot use 2921 305 2922 north
+await-cmd 6 block data: "createaddition:copper_spool"$ && data get block 2921 305 2922 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with create:andesite_alloy 1
+await 10 Replaced a slot on tester
+bot use 2920 304 2922 north
+await-cmd 6 block data: "create:andesite_alloy"$ && data get block 2920 304 2922 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with createaddition:capacitor 1
+await 10 Replaced a slot on tester
+bot use 2919 303 2922 north
+await-cmd 6 block data: "createaddition:capacitor"$ && data get block 2919 303 2922 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with create:brass_casing 1
+await 10 Replaced a slot on tester
+bot use 2920 303 2922 north
+await-cmd 6 block data: "create:brass_casing"$ && data get block 2920 303 2922 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with createaddition:capacitor 1
+await 10 Replaced a slot on tester
+bot use 2921 303 2922 north
+await-cmd 6 block data: "createaddition:capacitor"$ && data get block 2921 303 2922 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with create:brass_sheet 1
+await 10 Replaced a slot on tester
+bot use 2919 302 2922 north
+await-cmd 6 block data: "create:brass_sheet"$ && data get block 2919 302 2922 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with create:electron_tube 1
+await 10 Replaced a slot on tester
+bot use 2920 302 2922 north
+await-cmd 6 block data: "create:electron_tube"$ && data get block 2920 302 2922 Crafter.Slot.id
+cmd item replace entity tester weapon.mainhand with create:brass_sheet 1
+await 10 Replaced a slot on tester
+bot use 2921 302 2922 north
+await-cmd 6 block data: "create:brass_sheet"$ && data get block 2921 302 2922 Crafter.Slot.id
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 2910.5 301 2910.5
+await-cmd 15 ^create:creative_motor.*Speed=0 && kinetics 2907 304 2913
+await-cmd 6 block data: "create:andesite_alloy"$ && data get block 2910 306 2912 Crafter.Slot.id
+await-cmd 6 block data: "create:iron_sheet"$ && data get block 2909 305 2912 Crafter.Slot.id
+await-cmd 6 block data: "createaddition:copper_spool"$ && data get block 2910 305 2912 Crafter.Slot.id
+await-cmd 6 block data: "create:iron_sheet"$ && data get block 2911 305 2912 Crafter.Slot.id
+await-cmd 6 block data: "create:iron_sheet"$ && data get block 2908 304 2912 Crafter.Slot.id
+await-cmd 6 block data: "createaddition:copper_spool"$ && data get block 2909 304 2912 Crafter.Slot.id
+await-cmd 6 block data: "createaddition:iron_rod"$ && data get block 2910 304 2912 Crafter.Slot.id
+await-cmd 6 block data: "createaddition:copper_spool"$ && data get block 2911 304 2912 Crafter.Slot.id
+await-cmd 6 block data: "create:iron_sheet"$ && data get block 2912 304 2912 Crafter.Slot.id
+await-cmd 6 block data: "create:iron_sheet"$ && data get block 2909 303 2912 Crafter.Slot.id
+await-cmd 6 block data: "createaddition:copper_spool"$ && data get block 2910 303 2912 Crafter.Slot.id
+await-cmd 6 block data: "create:iron_sheet"$ && data get block 2911 303 2912 Crafter.Slot.id
+await-cmd 6 block data: "create:andesite_alloy"$ && data get block 2910 302 2912 Crafter.Slot.id
+cmd kinetics 2907 304 2913 128
+await-cmd 15 ^create:creative_motor.*Speed=-128 && kinetics 2907 304 2913
+await-cmd 30 block data: "createaddition:alternator"$ && data get block 2910 301 2912 Items[0].id
+await-cmd 6 block data: 1$ && data get block 2910 301 2912 Items[0].count
+cmd tp tester 2920.5 301 2910.5
+await-cmd 15 ^create:creative_motor.*Speed=0 && kinetics 2917 303 2913
+await-cmd 6 block data: "create:andesite_alloy"$ && data get block 2920 305 2912 Crafter.Slot.id
+await-cmd 6 block data: "create:brass_sheet"$ && data get block 2919 304 2912 Crafter.Slot.id
+await-cmd 6 block data: "createaddition:copper_spool"$ && data get block 2920 304 2912 Crafter.Slot.id
+await-cmd 6 block data: "create:brass_sheet"$ && data get block 2921 304 2912 Crafter.Slot.id
+await-cmd 6 block data: "create:brass_sheet"$ && data get block 2918 303 2912 Crafter.Slot.id
+await-cmd 6 block data: "createaddition:copper_spool"$ && data get block 2919 303 2912 Crafter.Slot.id
+await-cmd 6 block data: "createaddition:iron_rod"$ && data get block 2920 303 2912 Crafter.Slot.id
+await-cmd 6 block data: "createaddition:copper_spool"$ && data get block 2921 303 2912 Crafter.Slot.id
+await-cmd 6 block data: "create:brass_sheet"$ && data get block 2922 303 2912 Crafter.Slot.id
+await-cmd 6 block data: "create:brass_sheet"$ && data get block 2919 302 2912 Crafter.Slot.id
+await-cmd 6 block data: "createaddition:capacitor"$ && data get block 2920 302 2912 Crafter.Slot.id
+await-cmd 6 block data: "create:brass_sheet"$ && data get block 2921 302 2912 Crafter.Slot.id
+cmd kinetics 2917 303 2913 128
+await-cmd 15 ^create:creative_motor.*Speed=-128 && kinetics 2917 303 2913
+await-cmd 30 block data: "createaddition:electric_motor"$ && data get block 2920 301 2912 Items[0].id
+await-cmd 6 block data: 1$ && data get block 2920 301 2912 Items[0].count
+cmd tp tester 2910.5 301 2920.5
+await-cmd 15 ^create:creative_motor.*Speed=0 && kinetics 2908 304 2923
+await-cmd 6 block data: "minecraft:dried_kelp"$ && data get block 2910 305 2922 Crafter.Slot.id
+await-cmd 6 block data: "createaddition:copper_spool"$ && data get block 2909 304 2922 Crafter.Slot.id
+await-cmd 6 block data: "create:mechanical_pump"$ && data get block 2910 304 2922 Crafter.Slot.id
+await-cmd 6 block data: "createaddition:copper_spool"$ && data get block 2911 304 2922 Crafter.Slot.id
+await-cmd 6 block data: "minecraft:dried_kelp"$ && data get block 2910 303 2922 Crafter.Slot.id
+await-cmd 6 block data: "createaddition:capacitor"$ && data get block 2910 302 2922 Crafter.Slot.id
+cmd kinetics 2908 304 2923 128
+await-cmd 15 ^create:creative_motor.*Speed=-128 && kinetics 2908 304 2923
+await-cmd 30 block data: "createaddition:electric_pump"$ && data get block 2910 301 2922 Items[0].id
+await-cmd 6 block data: 1$ && data get block 2910 301 2922 Items[0].count
+cmd tp tester 2920.5 301 2920.5
+await-cmd 15 ^create:creative_motor.*Speed=0 && kinetics 2918 305 2923
+await-cmd 6 block data: "createaddition:copper_spool"$ && data get block 2919 305 2922 Crafter.Slot.id
+await-cmd 6 block data: "createaddition:copper_spool"$ && data get block 2920 305 2922 Crafter.Slot.id
+await-cmd 6 block data: "createaddition:copper_spool"$ && data get block 2921 305 2922 Crafter.Slot.id
+await-cmd 6 block data: "create:andesite_alloy"$ && data get block 2920 304 2922 Crafter.Slot.id
+await-cmd 6 block data: "createaddition:capacitor"$ && data get block 2919 303 2922 Crafter.Slot.id
+await-cmd 6 block data: "create:brass_casing"$ && data get block 2920 303 2922 Crafter.Slot.id
+await-cmd 6 block data: "createaddition:capacitor"$ && data get block 2921 303 2922 Crafter.Slot.id
+await-cmd 6 block data: "create:brass_sheet"$ && data get block 2919 302 2922 Crafter.Slot.id
+await-cmd 6 block data: "create:electron_tube"$ && data get block 2920 302 2922 Crafter.Slot.id
+await-cmd 6 block data: "create:brass_sheet"$ && data get block 2921 302 2922 Crafter.Slot.id
+cmd kinetics 2918 305 2923 128
+await-cmd 15 ^create:creative_motor.*Speed=-128 && kinetics 2918 305 2923
+await-cmd 30 block data: "createaddition:tesla_coil"$ && data get block 2920 301 2922 Items[0].id
+await-cmd 6 block data: 1$ && data get block 2920 301 2922 Items[0].count
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 2910.5 301 2910.5
+await-cmd 10 block data: "createaddition:alternator"$ && data get block 2910 301 2912 Items[0].id
+await-cmd 6 block data: 1$ && data get block 2910 301 2912 Items[0].count
+cmd tp tester 2920.5 301 2910.5
+await-cmd 10 block data: "createaddition:electric_motor"$ && data get block 2920 301 2912 Items[0].id
+await-cmd 6 block data: 1$ && data get block 2920 301 2912 Items[0].count
+cmd tp tester 2910.5 301 2920.5
+await-cmd 10 block data: "createaddition:electric_pump"$ && data get block 2910 301 2922 Items[0].id
+await-cmd 6 block data: 1$ && data get block 2910 301 2922 Items[0].count
+cmd tp tester 2920.5 301 2920.5
+await-cmd 10 block data: "createaddition:tesla_coil"$ && data get block 2920 301 2922 Items[0].id
+await-cmd 6 block data: 1$ && data get block 2920 301 2922 Items[0].count
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+bot quit
+stop
