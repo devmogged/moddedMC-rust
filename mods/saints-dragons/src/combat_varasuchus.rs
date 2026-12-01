@@ -208,7 +208,6 @@ struct State {
     next: u64,
     ready: [u64; 7],
     last_hurt: Option<i32>,
-    last_owner_hurt: Option<i32>,
     linger: Option<u64>,
     left_claw: bool,
     left_tail: bool,
@@ -839,23 +838,40 @@ fn enemy(world: World<'_>, mob: Entity<'_>, other: Entity<'_>) -> bool {
         && !taming::owner(mob).is_some_and(|owner| taming::owner(other) == Some(owner))
 }
 fn eligible(mob: Entity<'_>) -> bool {
-    !crate::eggs::is_juvenile(mob)
-        && taming::order_name(mob) != "stay"
-        && mob.vehicle().is_none()
-        && MOBS.get().is_some_and(|m| m.passengers(mob).is_empty())
+    crate::senses::free(mob)
 }
 fn target_at(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<([f64; 3], f64, bool)> {
     ENTITIES.get()?.with_entity(world, id, |other| {
         if !enemy(world, mob, other) {
             return None;
         }
+        let position = other.view()?.position;
+        if !crate::roost::allows_wander_target(world, mob, position) {
+            return None;
+        }
         let body = other.body()?;
-        Some((
-            other.view()?.position,
-            body.max[0] - body.min[0],
-            is_prey(other),
-        ))
+        Some((position, body.max[0] - body.min[0], is_prey(other)))
     })?
+}
+
+fn retained(world: World<'_>, mob: Entity<'_>, id: i32, at: [f64; 3], target: [f64; 3]) -> bool {
+    let priority = crate::senses::ground_target_priority(mob);
+    let range = mob
+        .attribute_value("minecraft:follow_range")
+        .unwrap_or(32.0)
+        .max(16.0);
+    let both_wet = wet(world, mob, at)
+        && ENTITIES.get().is_some_and(|entities| {
+            entities
+                .with_entity(world, id, |other| wet(world, other, target))
+                .unwrap_or(false)
+        });
+    let multiplier = if matches!(priority, 0 | 1 | 3) || both_wet {
+        2.0
+    } else {
+        1.0
+    };
+    dist(at, target) <= range * multiplier
 }
 fn is_prey(other: Entity<'_>) -> bool {
     // Released passive land and aquatic prey; tag registration may be supplied by the pack.
@@ -910,9 +926,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase != goal_phase::TICK {
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
     }
-    let (Some(ai), Some(mobs), Some(entities), Some(view)) =
-        (MOB_AI.get(), MOBS.get(), ENTITIES.get(), mob.view())
-    else {
+    let (Some(ai), Some(mobs), Some(view)) = (MOB_AI.get(), MOBS.get(), mob.view()) else {
         return false;
     };
     if !eligible(mob) {
@@ -926,36 +940,34 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let s = snapshot(mob);
     let current = ai.target(mob);
     if let Some(id) = current
-        && !target_at(world, mob, id).is_some_and(|(p, _, _)| {
-            dist(view.position, p) <= if s.committed { 64.0 } else { 32.0 }
-        })
+        && !target_at(world, mob, id)
+            .is_some_and(|(p, _, _)| retained(world, mob, id, view.position, p))
     {
         ai.set_target(world, mob, None);
     }
     let mut found = None;
     let defending_roost = crate::roost::suspends_wandering(world, mob);
-    if let Some(owner) = taming::owner(mob).and_then(|uuid| mobs.by_uuid(world, &uuid))
-        && let Some(Some((id, stamp))) = entities.with_entity(world, owner, |e| ai.last_hurt_by(e))
-        && s.last_owner_hurt != Some(stamp)
-    {
-        state(mob, |s| s.last_owner_hurt = Some(stamp));
-        found = target_at(world, mob, id).map(|_| id);
+    let usable = |id| target_at(world, mob, id).is_some();
+    if !defending_roost && let Some(id) = crate::senses::owner_target(world, mob, true, usable) {
+        found = Some((id, 0, true));
     }
-    if found.is_none() {
-        found = crate::senses::owner_attack(world, mob, |id| target_at(world, mob, id).is_some());
+    if found.is_none() && !defending_roost {
+        found = crate::senses::owner_attack(world, mob, usable).map(|id| (id, 1, true));
     }
     let mut protecting = false;
     if found.is_none()
         && !defending_roost
         && !taming::is_tamed(mob)
+        && crate::dragon_config::aggressive_wild(KIND)
         && let Some(threat) = crate::family::defend(world, mob)
     {
         protecting = true;
-        found = threat.filter(|id| target_at(world, mob, *id).is_some());
+        found = threat.filter(|id| usable(*id)).map(|id| (id, 2, true));
     }
     if found.is_none()
         && let Some((id, stamp)) = ai.last_hurt_by(mob)
         && s.last_hurt != Some(stamp)
+        && usable(id)
         && (!defending_roost
             || (stamp > 0
                 && mob
@@ -963,24 +975,32 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     .is_some_and(|now| (0..600).contains(&now.saturating_sub(stamp)))))
     {
         state(mob, |s| s.last_hurt = Some(stamp));
-        if found.is_none() {
-            found = target_at(world, mob, id).map(|_| id);
-        }
+        found = Some((id, 3, true));
     }
-    if let Some(id) = found {
-        ai.set_target(world, mob, Some(id));
-        state(mob, |s| s.committed = true);
+    if let Some((id, priority, immediate)) = found {
+        if crate::senses::choose_ground_target(
+            world,
+            mob,
+            id,
+            priority,
+            immediate,
+            s.active.is_some(),
+        ) {
+            state(mob, |s| s.committed = true);
+        }
+    } else if protecting {
+        ai.set_target(world, mob, None);
     } else if !defending_roost
         && !protecting
         && ai.target(mob).is_none()
         && (tick_count() + mob.id() as u64).is_multiple_of(10)
     {
         let at = view.position;
-        if found.is_none() && hunger::level(mob) <= 60 && (tick_count() / 10).is_multiple_of(8) {
-            found = nearest(world, mob, at, 32.0, is_prey);
-        }
-        if let Some(id) = found {
-            ai.set_target(world, mob, Some(id));
+        if hunger::level(mob) <= 60
+            && (tick_count() / 10).is_multiple_of(8)
+            && let Some(id) = nearest(world, mob, at, 32.0, is_prey)
+            && crate::senses::choose_ground_target(world, mob, id, 7, false, s.active.is_some())
+        {
             state(mob, |s| s.committed = false);
         }
     }
@@ -1139,9 +1159,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     // The upstream brain runs pursuit independently of its 32-block attack
     // behaviour. Keep moving while a committed target remains retained.
     let valid = eligible(mob)
-        && target.is_some_and(|(_, (p, _, _))| {
-            dist(view.position, p) <= if s.committed { 64.0 } else { 32.0 }
-        });
+        && target.is_some_and(|(id, (p, _, _))| retained(world, mob, id, view.position, p));
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => {
             valid || (eligible(mob) && s.active.is_some_and(|r| r.attack == Attack::Shift))

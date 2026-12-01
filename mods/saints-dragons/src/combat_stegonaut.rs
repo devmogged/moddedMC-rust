@@ -31,7 +31,7 @@ struct State {
     bite_cooldown: i32,
     chin_cooldown: i32,
     last_hurt: Option<i32>,
-    owner_hurt: Option<i32>,
+    player_poll: i32,
     parent: Option<[i32; 4]>,
     poll: i32,
 }
@@ -91,12 +91,21 @@ fn enemy(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
 }
 
 fn can_fight(mob: Entity<'_>) -> bool {
-    !eggs::is_juvenile(mob)
-        && taming::order_name(mob) != "stay"
-        && MOBS
-            .get()
-            .is_some_and(|mobs| mobs.passengers(mob).is_empty())
-        && mob.vehicle().is_none()
+    crate::senses::free(mob)
+}
+
+fn follow_range(mob: Entity<'_>) -> f64 {
+    mob.attribute_value("minecraft:follow_range")
+        .unwrap_or(FOLLOW)
+        .max(16.0)
+}
+
+fn retention_range(mob: Entity<'_>) -> f64 {
+    if crate::senses::ground_target_priority(mob) == 3 {
+        72.0
+    } else {
+        follow_range(mob)
+    }
 }
 
 #[cfg(test)]
@@ -192,7 +201,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase != goal_phase::TICK {
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
     }
-    let (Some(ai), Some(mobs), Some(entities)) = (MOB_AI.get(), MOBS.get(), ENTITIES.get()) else {
+    let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) else {
         return false;
     };
     let mut state = State::load(mob);
@@ -208,8 +217,10 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     let (protecting, threat) = baby_threat(world, mob);
     if protecting {
-        if ai.target(mob) != threat {
-            ai.set_target(world, mob, threat);
+        if let Some(id) = threat {
+            crate::senses::choose_ground_target(world, mob, id, 0, true, state.attack != 0);
+        } else if ai.target(mob).is_some() {
+            ai.set_target(world, mob, None);
         }
         if state != old {
             state.save(mob);
@@ -217,28 +228,18 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     }
     if let Some(id) = ai.target(mob)
-        && !usable(world, mob, id, FOLLOW)
+        && !usable(world, mob, id, retention_range(mob))
     {
         ai.set_target(world, mob, None);
     }
-    let owner_hurt = taming::owner(mob)
-        .and_then(|uuid| mobs.by_uuid(world, &uuid))
-        .and_then(|id| {
-            entities
-                .with_entity(world, id, |owner| ai.last_hurt_by(owner))
-                .flatten()
-        });
+    let valid = |id| usable(world, mob, id, f64::INFINITY);
     let self_hurt = ai.last_hurt_by(mob);
     let mut chosen = None;
-    if let Some((id, stamp)) = owner_hurt
-        && state.owner_hurt != Some(stamp)
-        && usable(world, mob, id, FOLLOW)
-    {
-        state.owner_hurt = Some(stamp);
-        chosen = Some(id);
+    if let Some(id) = crate::senses::owner_target(world, mob, true, valid) {
+        chosen = Some((id, 1, true));
     }
     if chosen.is_none() {
-        chosen = crate::senses::owner_attack(world, mob, |id| usable(world, mob, id, FOLLOW));
+        chosen = crate::senses::owner_attack(world, mob, valid).map(|id| (id, 2, true));
     }
     if chosen.is_none() && state.poll <= 0 {
         state.poll = 20 + crate::ai::random(20) as i32;
@@ -257,7 +258,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 if let Some(id) = threat
                     && usable(world, mob, id, 36.0)
                 {
-                    chosen = Some(id);
+                    chosen = Some((id, 3, false));
                     break;
                 }
             }
@@ -268,13 +269,26 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if chosen.is_none()
         && let Some((id, stamp)) = self_hurt
         && state.last_hurt != Some(stamp)
-        && usable(world, mob, id, FOLLOW)
+        && valid(id)
     {
         state.last_hurt = Some(stamp);
-        chosen = Some(id);
+        chosen = Some((id, 4, true));
     }
-    if let Some(id) = chosen {
-        ai.set_target(world, mob, Some(id));
+    if chosen.is_none() {
+        if state.player_poll <= 0 {
+            state.player_poll = 10;
+            if !taming::is_tamed(mob) && crate::dragon_config::aggressive_wild(KIND) {
+                chosen =
+                    crate::senses::recognized_player(world, mob, valid).map(|id| (id, 5, false));
+            }
+        } else {
+            state.player_poll -= 1;
+        }
+    }
+    if let Some((id, priority, immediate)) = chosen {
+        let immediate =
+            immediate || (priority == 3 && priority < crate::senses::ground_target_priority(mob));
+        crate::senses::choose_ground_target(world, mob, id, priority, immediate, state.attack != 0);
     }
     if state != old {
         state.save(mob);
@@ -427,7 +441,9 @@ pub fn fight(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     let mut state = State::load(mob);
-    let target = ai.target(mob).filter(|&id| usable(world, mob, id, FOLLOW));
+    let target = ai
+        .target(mob)
+        .filter(|&id| usable(world, mob, id, retention_range(mob)));
     let active = can_fight(mob) && !crate::breed::wants_mate(world, mob) && target.is_some();
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => return active,
