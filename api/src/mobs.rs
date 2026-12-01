@@ -440,6 +440,9 @@ pub enum MobsExtension {
     /// Native villager profession, offer generation, career advancement and cycling.
     VillagerMerchant,
     VillagerSavedMerchant,
+    LogicalBreeding,
+    EggLaying,
+    OffspringInitialization,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -550,6 +553,35 @@ mod combat_history_tests {
                 mobs.require_extension(MobsExtension::AgeAndBreeding)
                     .is_ok(),
                 size == 440
+            );
+        }
+    }
+
+    #[test]
+    fn logical_breeding_requires_both_appended_fields() {
+        for size in [440, 448, 456] {
+            let mobs = Mobs(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert_eq!(
+                mobs.require_extension(MobsExtension::LogicalBreeding)
+                    .is_ok(),
+                size == 456
+            );
+        }
+    }
+
+    #[test]
+    fn egg_laying_requires_appended_field() {
+        for size in [456, 464] {
+            let mobs = Mobs(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert_eq!(
+                mobs.require_extension(MobsExtension::EggLaying).is_ok(),
+                size == 464
             );
         }
     }
@@ -679,6 +711,38 @@ static SPAWN_RULE: OnceLock<SpawnRule> = OnceLock::new();
 /// Successful natural spawn; return true to mark the group claimed.
 pub type SpawnedHandler = fn(World<'_>, Entity<'_>, u8, u64, bool) -> bool;
 static SPAWNED: Mutex<BTreeMap<String, SpawnedHandler>> = Mutex::new(BTreeMap::new());
+
+pub type BredHandler = fn(World<'_>, Entity<'_>, Entity<'_>, Entity<'_>);
+static BRED: Mutex<BTreeMap<String, BredHandler>> = Mutex::new(BTreeMap::new());
+
+unsafe extern "C" fn bred(
+    world: abi::WorldRef,
+    parent: abi::EntityRef,
+    mate: abi::EntityRef,
+    baby: abi::EntityRef,
+) {
+    guard("offspring initialization", (), || {
+        let (Some(world), Some(parent), Some(mate), Some(baby)) = (
+            World::borrowed(world),
+            Entity::borrowed(parent),
+            Entity::borrowed(mate),
+            Entity::borrowed(baby),
+        ) else {
+            return;
+        };
+        let Some(kind) = require().ok().and_then(|mobs| mobs.kind(baby)) else {
+            return;
+        };
+        let handler = BRED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(kind)
+            .copied();
+        if let Some(handler) = handler {
+            handler(world, parent, mate, baby);
+        }
+    });
+}
 
 unsafe extern "C" fn spawned(
     world: abi::WorldRef,
@@ -879,6 +943,18 @@ impl Mobs {
             MobsExtension::VillagerSavedMerchant => (
                 std::mem::offset_of!(abi::MobsV1, villager_saved_update),
                 "moddedmc:mobs.villager_saved_merchant",
+            ),
+            MobsExtension::LogicalBreeding => (
+                std::mem::offset_of!(abi::MobsV1, feed_breeding),
+                "moddedmc:mobs.logical_breeding",
+            ),
+            MobsExtension::EggLaying => (
+                std::mem::offset_of!(abi::MobsV1, set_egg_lay_table),
+                "moddedmc:mobs.egg_laying",
+            ),
+            MobsExtension::OffspringInitialization => (
+                std::mem::offset_of!(abi::MobsV1, on_bred),
+                "moddedmc:mobs.offspring_initialization",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1456,6 +1532,35 @@ impl Mobs {
         registered
     }
 
+    /// Initialize a bred child before insertion, with the initiating parent first.
+    pub fn on_bred(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        handler: BredHandler,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobsV1, on_bred)) else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        {
+            let mut handlers = BRED.lock().unwrap_or_else(PoisonError::into_inner);
+            if handlers.contains_key(kind) {
+                return Err(RegistrationError::DuplicateId);
+            }
+            handlers.insert(kind.to_owned(), handler);
+        }
+        // SAFETY: registration is live and the trampoline is static.
+        let result = RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_bred).read())(reg.reg, s(kind), bred)
+        });
+        if result.is_err() {
+            BRED.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(kind);
+        }
+        result
+    }
+
     /// Hear a successfully inserted natural or chunk-generation mob of this kind.
     pub fn on_spawned(
         self,
@@ -1669,6 +1774,56 @@ impl Mobs {
                 abi::Str::new(item.as_bytes()),
             )
         }
+    }
+
+    /// Replace native carrier breeding with a goal for this registered logical species.
+    pub fn add_breeding_goal(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        priority: u8,
+        speed: f64,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(MobsExtension::LogicalBreeding)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        // SAFETY: the extension was checked; registration and the identifier are live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).add_breeding_goal).read())(reg.reg, s(kind), priority, speed)
+        })
+    }
+
+    /// Use native love, growth, and creative consumption after validating the held item.
+    pub fn feed_breeding(
+        self,
+        mob: Entity<'_>,
+        player: Entity<'_>,
+        stack: &mut crate::interaction::Stack<'_>,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, feed_breeding))
+        else {
+            return false;
+        };
+        // SAFETY: the entities and mutable callback stack are live for the call.
+        unsafe { ((&raw const (*api).feed_breeding).read())(mob.raw(), player.raw(), stack.raw()) }
+    }
+
+    /// Register a replacement loot table for a chicken carrier's egg laying.
+    pub fn set_egg_lay_table(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        table: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, set_egg_lay_table))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the registration and strings are live through the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_egg_lay_table).read())(reg.reg, s(kind), s(table))
+        })
     }
 
     /// Health and max health of a living entity.

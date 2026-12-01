@@ -236,12 +236,56 @@ unsafe extern "C" fn portable_block_entity(stack: Str, saved: Str, out: Sink) ->
     true
 }
 
-pub static ITEM_STACKS: abi::ItemStacksV1Portable = abi::ItemStacksV1Portable {
+pub unsafe extern "C" fn thrower(raw: EntityRef, out: *mut [u8; 16]) -> bool {
+    let Some(uuid) = item_entity(raw).and_then(ItemEntity::get_thrower) else {
+        return false;
+    };
+    // SAFETY: caller supplies writable UUID storage for this call.
+    let Some(out) = (unsafe { out.as_mut() }) else {
+        return false;
+    };
+    *out = *uuid.as_bytes();
+    true
+}
+
+pub unsafe extern "C" fn take_one(raw: EntityRef, expected: Str, out: Sink) -> bool {
+    let Some(item) = item_entity(raw) else {
+        return false;
+    };
+    if expected.len > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    // SAFETY: the caller borrows the expected bytes for this call.
+    let expected = unsafe { expected.bytes() };
+    let mut taken = None;
+    item.insert_into(|mut stack| {
+        if stack
+            .to_nbt()
+            .is_some_and(|nbt| Nbt::from(nbt).write_canonical() == expected)
+        {
+            let mut single = stack.clone();
+            single.set_count(1);
+            if let Some(nbt) = single.to_nbt() {
+                taken = Some(Nbt::from(nbt).write_canonical());
+                stack.set_count(stack.item_count - 1);
+            }
+        }
+        stack
+    });
+    let Some(bytes) = taken else {
+        return false;
+    };
+    // SAFETY: the output bytes are borrowed for this synchronous call.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
+pub static ITEM_STACKS: abi::ItemStacksV1Pickup = abi::ItemStacksV1Pickup {
     base: abi::ItemStacksV1Damage {
         base: abi::ItemStacksV1MaxEnchantment {
             base: abi::ItemStacksV1Fuel {
                 base: abi::ItemStacksV1 {
-                    size: size_of::<abi::ItemStacksV1Portable>(),
+                    size: size_of::<abi::ItemStacksV1Pickup>(),
                     entity_stack,
                     set_entity_stack,
                     spawn,
@@ -255,6 +299,8 @@ pub static ITEM_STACKS: abi::ItemStacksV1Portable = abi::ItemStacksV1Portable {
         damage,
     },
     portable_block_entity,
+    thrower,
+    take_one,
 };
 
 /// Validated display fields, or `None` when any is out of range.

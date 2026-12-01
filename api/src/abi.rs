@@ -519,6 +519,14 @@ mod layout {
             size_of::<ItemStacksV1Damage>()
         );
         assert_eq!(
+            offset_of!(ItemStacksV1Pickup, thrower),
+            size_of::<ItemStacksV1Portable>()
+        );
+        assert_eq!(
+            offset_of!(ItemStacksV1Pickup, take_one),
+            size_of::<ItemStacksV1Portable>() + size_of::<usize>()
+        );
+        assert_eq!(
             offset_of!(MobStorageV1Transfer, transfer),
             size_of::<MobStorageV1>()
         );
@@ -2113,6 +2121,16 @@ pub struct ItemStacksV1Portable {
 }
 
 #[repr(C)]
+pub struct ItemStacksV1Pickup {
+    pub base: ItemStacksV1Damage,
+    pub portable_block_entity: unsafe extern "C" fn(Str, Str, Sink) -> bool,
+    /// UUID of the entity that threw a dropped item, if recorded.
+    pub thrower: unsafe extern "C" fn(EntityRef, *mut [u8; 16]) -> bool,
+    /// Atomically take one item if the entity still holds the expected saved stack.
+    pub take_one: unsafe extern "C" fn(EntityRef, Str, Sink) -> bool,
+}
+
+#[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StackInfo {
     pub count: u32,
@@ -2776,6 +2794,14 @@ pub struct MobsV1 {
     pub villager_cycle_offers: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
     /// Prepare a stored villager's profession and offers without spawning it.
     pub villager_saved_update: unsafe extern "C" fn(WorldRef, Vec3, Str, Str, bool, Sink) -> bool,
+    /// Replace the carrier's breed goal with a logical species breed goal.
+    pub add_breeding_goal: unsafe extern "C" fn(Reg, Str, u8, f64) -> i32,
+    /// Feed a caller-validated breeding food using native animal interaction.
+    pub feed_breeding: unsafe extern "C" fn(EntityRef, EntityRef, StackRef) -> bool,
+    /// Override the native chicken carrier's egg laying loot table.
+    pub set_egg_lay_table: unsafe extern "C" fn(Reg, Str, Str) -> i32,
+    /// Initialize a successfully bred logical offspring before it enters the world.
+    pub on_bred: unsafe extern "C" fn(Reg, Str, MobBredFn) -> i32,
 }
 
 #[repr(C)]
@@ -2788,6 +2814,7 @@ pub struct MultipartRegion {
 
 /// The callback may claim the current group; subsequent successful members see that flag.
 pub type MobSpawnedFn = unsafe extern "C" fn(WorldRef, EntityRef, u8, u64, bool) -> bool;
+pub type MobBredFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, EntityRef);
 
 pub mod natural_spawn_reason {
     pub const NATURAL: u8 = 0;
@@ -3075,7 +3102,11 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobsV1, villager_advance_career), 456);
         assert_eq!(offset_of!(MobsV1, villager_cycle_offers), 464);
         assert_eq!(offset_of!(MobsV1, villager_saved_update), 472);
-        assert_eq!(size_of::<MobsV1>(), 480);
+        assert_eq!(offset_of!(MobsV1, add_breeding_goal), 480);
+        assert_eq!(offset_of!(MobsV1, feed_breeding), 488);
+        assert_eq!(offset_of!(MobsV1, set_egg_lay_table), 496);
+        assert_eq!(offset_of!(MobsV1, on_bred), 504);
+        assert_eq!(size_of::<MobsV1>(), 512);
         assert_eq!(offset_of!(SpawnDefinition, weight), 48);
         assert_eq!(size_of::<SpawnDefinition>(), 64);
         assert_eq!(offset_of!(SpawnCheck, biome), 32);

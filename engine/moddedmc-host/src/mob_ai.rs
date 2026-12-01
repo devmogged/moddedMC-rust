@@ -13,7 +13,7 @@ use pumpkin_core::{
     entity::{
         EntityBase,
         ai::{
-            goal::{Controls, Goal},
+            goal::{Controls, Goal, breed::BreedGoal},
             pathfinder::NavigatorGoal,
         },
         mob::Mob,
@@ -555,6 +555,7 @@ pub struct StagedGoal {
 pub struct TypeAi {
     replace: bool,
     goals: Vec<StagedGoal>,
+    breeding: Option<(u8, f64)>,
     hurt: Option<abi::HurtCallback>,
     hurt_final: Option<abi::HurtFinalCallback>,
     damage_accepted: Option<abi::DamageAcceptedFn>,
@@ -611,6 +612,21 @@ unsafe extern "C" fn replace_goals(reg: Reg, kind: Str) -> i32 {
         return code::INVALID_DEFINITION;
     };
     ai.replace = true;
+    code::OK
+}
+
+pub unsafe extern "C" fn add_breeding_goal(reg: Reg, kind: Str, priority: u8, speed: f64) -> i32 {
+    if !speed.is_finite() || speed <= 0.0 {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registration and kind are live for the call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if ai.breeding.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.breeding = Some((priority, speed));
     code::OK
 }
 
@@ -877,6 +893,7 @@ pub fn register(staged: BTreeMap<String, TypeAi>) {
         let entry = types.entry(kind).or_default();
         entry.replace |= ai.replace;
         entry.goals.extend(ai.goals);
+        entry.breeding = entry.breeding.or(ai.breeding);
         entry.hurt = entry.hurt.or(ai.hurt);
         entry.hurt_final = entry.hurt_final.or(ai.hurt_final);
         entry.damage_accepted = entry.damage_accepted.or(ai.damage_accepted);
@@ -1135,13 +1152,17 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
     mobs::restore_sounds(entity.get_entity(), kind);
     mobs::restore_lifecycle(entity.as_ref(), kind);
     mobs::default_loot(me, kind);
-    let (replace, goals) = match types().get(kind) {
-        Some(ai) => (ai.replace, ai.goals.clone()),
+    let (replace, goals, breeding) = match types().get(kind) {
+        Some(ai) => (ai.replace, ai.goals.clone(), ai.breeding),
         None => return,
     };
     if replace {
         me.goals_selector.clear(mob);
         me.target_selector.clear(mob);
+    }
+    if let Some((priority, speed)) = breeding {
+        me.goals_selector.remove_goal::<BreedGoal>(mob);
+        me.goals_selector.add_goal(priority, BreedGoal::new(speed));
     }
     for goal in goals {
         let selector = if goal.controls & goal_control::TARGET == 0 {

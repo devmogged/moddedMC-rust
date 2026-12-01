@@ -15,6 +15,7 @@ use pumpkin_core::{
         EntityBase,
         attributes::ModifierOperation,
         sound_overrides::{MobSoundOverrides, SoundOverride},
+        ai::goal::breed::{EmbedderBreeding, install_embedder_breeding},
         r#type::{from_type, load_entity},
     },
     world::{
@@ -101,7 +102,64 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     villager_advance_career,
     villager_cycle_offers,
     villager_saved_update,
+    add_breeding_goal: crate::mob_ai::add_breeding_goal,
+    feed_breeding,
+    set_egg_lay_table,
+    on_bred,
 };
+
+unsafe extern "C" fn set_egg_lay_table(reg: Reg, kind: Str, table: Str) -> i32 {
+    // SAFETY: registration and identifiers are borrowed for the call.
+    let (staging, kind, table) = unsafe { (native::staging(reg), kind.str(), table.str()) };
+    let Some(mob) = staging
+        .mobs
+        .iter_mut()
+        .find(|mob| mob.id == kind && mob.carrier == &EntityType::CHICKEN)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if !crate::valid_id(table) {
+        return code::INVALID_DEFINITION;
+    }
+    if mob.egg_lay_table.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    mob.egg_lay_table = Some(table.to_owned());
+    code::OK
+}
+
+pub fn install_egg_laying() -> bool {
+    pumpkin_core::entity::passive::chicken::install_embedder_egg_lay_table(|entity| {
+        let kind = registered_kind(entity)?;
+        types().get(kind)?.egg_lay_table.clone()
+    })
+}
+
+unsafe extern "C" fn feed_breeding(
+    raw: EntityRef,
+    player: EntityRef,
+    stack: abi::StackRef,
+) -> bool {
+    // SAFETY: all handles are borrowed from the current entity-use callback.
+    let (Some(base), Some(player), Some(stack)) = (
+        unsafe { entity(raw) },
+        unsafe { entity(player) }.and_then(EntityBase::get_player),
+        unsafe { crate::interaction::stack(stack) },
+    ) else {
+        return false;
+    };
+    if registered_kind(base).is_none() {
+        return false;
+    }
+    let Some(animal) = base.get_mob().and_then(|mob| mob.as_animal()) else {
+        return false;
+    };
+    let world = base.get_entity().world.load();
+    let Some(player) = world.get_player_by_uuid(player.gameprofile.id) else {
+        return false;
+    };
+    animal.animal_interact_with_food(&player, stack)
+}
 
 unsafe extern "C" fn age(raw: EntityRef, out: *mut i32) -> bool {
     if out.is_null() {
@@ -1188,7 +1246,9 @@ pub struct Registration {
     effect_veto: Option<abi::EffectCallback>,
     spawns: Vec<NaturalSpawn>,
     spawned: Option<abi::MobSpawnedFn>,
+    bred: Option<abi::MobBredFn>,
     geometry: Option<Geometry>,
+    egg_lay_table: Option<String>,
     lifecycle: Option<Lifecycle>,
     sounds: Option<Arc<MobSoundOverrides>>,
 }
@@ -1445,9 +1505,11 @@ unsafe extern "C" fn add_mob(reg: Reg, def: *const abi::MobDefinition) -> i32 {
         effect_veto: None,
         spawns: Vec::new(),
         spawned: None,
+        bred: None,
         geometry: None,
         sounds: None,
         lifecycle: None,
+        egg_lay_table: None,
     });
     code::OK
 }
@@ -1576,6 +1638,49 @@ pub fn install_natural_spawns() -> bool {
         create: |world, spawn, position| create(spawn.id, world, position),
         spawned: successful_spawn,
     })
+}
+
+pub fn install_breeding() -> bool {
+    install_embedder_breeding(EmbedderBreeding {
+        kind: |base| match base.get_entity().get_custom_data(NAMESPACE, TYPE_KEY) {
+            Some(NbtTag::String(kind)) => Some(kind.into()),
+            _ => None,
+        },
+        create: |world, kind, position| {
+            types().contains_key(kind).then_some(())?;
+            create(kind, world, position)
+        },
+        initialize: |world, parent, mate, baby| {
+            let Some(kind) = registered_kind(baby) else {
+                return;
+            };
+            let callback = types().get(kind).and_then(|entry| entry.bred);
+            if let Some(callback) = callback {
+                // SAFETY: all four references are borrowed for the synchronous callback.
+                unsafe {
+                    callback(
+                        ptr::from_ref::<World>(world).cast(),
+                        ptr::from_ref(&parent).cast(),
+                        ptr::from_ref(&mate).cast(),
+                        ptr::from_ref(&baby).cast(),
+                    );
+                }
+            }
+        },
+    })
+}
+
+unsafe extern "C" fn on_bred(reg: Reg, kind: Str, callback: abi::MobBredFn) -> i32 {
+    // SAFETY: staging and the identifier are borrowed for registration.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    if mob.bred.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    mob.bred = Some(callback);
+    code::OK
 }
 
 unsafe extern "C" fn on_spawned(reg: Reg, kind: Str, callback: abi::MobSpawnedFn) -> i32 {

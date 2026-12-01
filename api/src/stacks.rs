@@ -11,7 +11,7 @@ use crate::{
 
 pub use abi::{ItemDisplay, MAX_STACK_BYTES, StackInfo};
 
-type Table = abi::ItemStacksV1Portable;
+type Table = abi::ItemStacksV1Pickup;
 
 // Fields appended after the first ABI 1 release, each checked on its own.
 const COMPONENT: usize = offset_of!(Table, base.base.base.base.component);
@@ -19,6 +19,7 @@ const FUEL: usize = offset_of!(Table, base.base.base.fuel);
 const MAX_ENCHANTMENT: usize = offset_of!(Table, base.base.has_maxed_enchantment);
 const DAMAGE: usize = offset_of!(Table, base.damage);
 const PORTABLE: usize = offset_of!(Table, portable_block_entity);
+const PICKUP: usize = offset_of!(Table, take_one);
 
 #[derive(Clone, Copy)]
 pub struct ItemStacks(InterfacePrefix<Table>);
@@ -48,6 +49,35 @@ impl ItemStacks {
         // SAFETY: the size check covers the field; stack and sink are borrowed for the call.
         unsafe { ((&raw const (*table).base.damage).read())(abi::Str::new(stack), amount, sink) }
             .then_some(data)
+    }
+
+    pub fn require_pickup(self) -> Result<(), InterfaceUnavailable> {
+        self.0.upto(PICKUP).map(|_| ()).ok_or(InterfaceUnavailable {
+            name: "moddedmc:item_stacks.take_one",
+            version: 1,
+        })
+    }
+
+    pub fn thrower(self, entity: Entity<'_>) -> Option<[u8; 16]> {
+        let table = self.0.upto(PICKUP)?;
+        let mut uuid = [0; 16];
+        // SAFETY: the entity and output are borrowed for the call.
+        unsafe { ((&raw const (*table).thrower).read())(entity.raw(), &raw mut uuid) }
+            .then_some(uuid)
+    }
+
+    pub fn take_one(self, entity: Entity<'_>, expected: &[u8]) -> Option<Vec<u8>> {
+        let table = self.0.upto(PICKUP)?;
+        let mut data = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut data).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the entity, expected bytes and sink are borrowed for the call.
+        unsafe {
+            ((&raw const (*table).take_one).read())(entity.raw(), abi::Str::new(expected), sink)
+        }
+        .then_some(data)
     }
 
     pub fn require_damage(self) -> Result<(), InterfaceUnavailable> {

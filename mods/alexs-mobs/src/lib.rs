@@ -4,6 +4,7 @@ mod eggs;
 mod equipment;
 mod food;
 mod pack2;
+mod pack3;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
@@ -251,6 +252,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if matches!(key, pack3::EAT | pack3::PICK_UP_FOOD) {
+        return pack3::goal(phase, key, world, mob);
+    }
     if key == food::TEMPT {
         return food::goal(phase, world, mob);
     }
@@ -378,6 +382,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if matches!(check.kind, desert::ROADRUNNER | desert::RATTLESNAKE) {
         return desert::spawn_rule(world, check);
     }
+    if pack3::SPECIES.iter().any(|species| species.0 == check.kind) {
+        return pack3::spawn_rule(world, check);
+    }
     // Animal.checkAnimalSpawnRules is supplied by the sheep carrier. Gazelle's
     // default config roll is zero, so it adds no random rejection.
     true
@@ -398,6 +405,7 @@ impl Mod for AlexsMobs {
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::NaturalSpawns)?;
         mobs.require_extension(MobsExtension::Taming)?;
+        mobs.require_extension(MobsExtension::PetsSeats)?;
         mobs::require_health()?.require_attributes()?;
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;
@@ -408,6 +416,7 @@ impl Mod for AlexsMobs {
         entities.require_extension(EntitiesExtension::DamageAccepted)?;
         commands::require()?;
         desert::require()?;
+        pack3::require()?;
         Ok(())
     }
 
@@ -468,6 +477,7 @@ impl Mod for AlexsMobs {
         ai.on_goal(goal)?;
         pack2::register(reg)?;
         desert::register(reg)?;
+        pack3::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
         equipment::register(reg)?;
@@ -495,9 +505,23 @@ impl Mod for AlexsMobs {
                 .on_damage_accepted(reg, kind, hurt)?;
         }
         let mut nodes = Vec::new();
-        for (index, species) in ["gazelle", "roadrunner", "rattlesnake", "crocodile", "mimic_octopus", "grizzly_bear", "raccoon", "crow"]
-            .into_iter()
-            .enumerate()
+        for (index, species) in [
+            "gazelle",
+            "roadrunner",
+            "rattlesnake",
+            "crocodile",
+            "mimic_octopus",
+            "grizzly_bear",
+            "raccoon",
+            "crow",
+            "elephant",
+            "gorilla",
+            "kangaroo",
+            "emu",
+            "capuchin_monkey",
+        ]
+        .into_iter()
+        .enumerate()
         {
             let base = nodes.len() as u32;
             nodes.push(Node {
@@ -538,6 +562,10 @@ impl Mod for AlexsMobs {
             6 => (pack2::BEAR, "Grizzly Bear"),
             7 => (pack2::RACCOON, "Raccoon"),
             8 => (pack2::CROW, "Crow"),
+            9..=13 => {
+                let (id, name, _, _) = pack3::SPECIES[(tag - 9) as usize];
+                (id, name)
+            }
             _ => return 0,
         };
         let (Ok(commands), Ok(content), Ok(mobs)) =
