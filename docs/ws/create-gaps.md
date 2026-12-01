@@ -228,7 +228,15 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   before export, one delivered package after restarting in flight, and one
   11-emerald package dropped after breaking the target (SHA-256
   `F2ADFA18517A50866F5E68DAB795BEAF86228B092614CC40CAADF9FAF38BD5A4`).
-  Still missing: full visual animation and anticipation,
+  Frogport body, hinged head, length-quantized tongue, package and rigging
+  display projection, approach anticipation, and catch/deposit effects are
+  implemented. The fresh/restart `create-logistics-frogport-visual.txt` run
+  on SHA-256 `443BD24B3C7F42734FA50A59D22AFA7956C3EA50E16560A871A8B7363C353B1F`
+  observed the body/head, active tongue/package/rigging, exact 17-diamond
+  delivery, restart reconstruction and removal cleanup. The actual client
+  appearance, manual opening, goggles application and hover nameplate remain
+  unverified or unimplemented.
+  Still missing:
   rendered chains/packages, riding, general custom inventory interoperability
   and physical package entities. No crash-atomic claim is made.
 - Stock gameplay slice: 56 additional states (350/1,200 total), persisted

@@ -1,5 +1,6 @@
 //! Persistent 18-slot package port inventories and server-authoritative menus.
 //! The transport target is independent of the inventory. No implicit global routing.
+mod frog_visual;
 mod visual;
 use crate::{
     CONTAINERS, CONTENT, DIRECTIONS, STACKS, StateIds,
@@ -273,6 +274,8 @@ struct Port {
     animated_package: Option<Value>,
     animation_ticks: u8,
     deposit: bool,
+    placed_yaw: f32,
+    goggles: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     target: Option<ChainTarget>,
     /// Persistent identity, independent of the host's live entity incarnation.
@@ -299,6 +302,8 @@ impl Default for Port {
             animated_package: None,
             animation_ticks: 0,
             deposit: false,
+            placed_yaw: 0.,
+            goggles: false,
             target: None,
             mail_id: None,
         }
@@ -652,6 +657,7 @@ fn track_animation(world: World<'_>, pos: Pos) {
         .entry(world.id())
         .or_default()
         .insert(pos);
+    frog_visual::notify(world, pos);
 }
 
 fn tick_animations(world: World<'_>, events: &[ContentEvent]) {
@@ -816,6 +822,19 @@ pub(crate) fn player_placed(
     pos: Pos,
     id: u32,
 ) {
+    if state(id).is_some_and(|s| s.block == FROG) {
+        if let Some(player) = player.as_player()
+            && let Some((before, mut port)) = snapshot(world, pos)
+        {
+            let p = player.position();
+            let dx = f64::from(pos.x) + 0.5 - p.x;
+            let dz = f64::from(pos.z) + 0.5 - p.z;
+            port.placed_yaw = ((dx.atan2(dz).to_degrees() / 11.25).round() * 11.25) as f32;
+            let _ = mutate(world, pos, &before, &port);
+        }
+        frog_visual::notify(world, pos);
+        return;
+    }
     if !state(id).is_some_and(|s| s.block != FROG) {
         return;
     }
@@ -955,6 +974,7 @@ fn export_received(world: World<'_>, pos: Pos) {
 
 pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     tick_animations(world, events);
+    frog_visual::tick(world, time, events);
     visual::tick(world, time, events);
     let positions = {
         let mut loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1225,6 +1245,17 @@ pub(super) fn receive_from_chain(world: World<'_>, pos: Pos, item: &Value) -> bo
     }
     track_animation(world, pos);
     true
+}
+
+pub(super) fn anticipate_chain(world: World<'_>, pos: Pos) {
+    if raw_snapshot(world, pos).is_some_and(|(_, port)| {
+        !port.busy()
+            && port
+                .slots()
+                .is_some_and(|slots| slots.iter().any(Option::is_none))
+    }) {
+        frog_visual::anticipate(world, pos);
+    }
 }
 
 fn targets_station(port: &Port, position: Pos, station: Pos) -> bool {
