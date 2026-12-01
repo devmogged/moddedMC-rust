@@ -1,6 +1,7 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
 mod desert;
 mod eggs;
+mod equipment;
 mod food;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
@@ -374,6 +375,7 @@ impl Mod for AlexsMobs {
         desert::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
+        equipment::register(reg)?;
         ai.add_goal(
             reg,
             &Goal {
