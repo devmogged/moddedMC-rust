@@ -3362,6 +3362,17 @@ pub struct InventoryMenuV1Checkpoint {
     pub checkpoint_version: usize,
 }
 
+/// Wide storage is opt-in; the native cursor and player stacks stay unchanged.
+#[repr(C)]
+pub struct InventoryMenuV1Wide {
+    pub base: InventoryMenuV1Checkpoint,
+    /// One u32 limit per container slot; zero uses the native maximum.
+    /// Initializer and change callbacks use exact count-bearing storage NBT.
+    pub open_wide: unsafe extern "C" fn(*const InventoryMenuManagedOpen, *const u32) -> bool,
+    /// Atomically replace logical slots, limits and access; refuses over-limit counts.
+    pub mutate_wide: unsafe extern "C" fn(*const InventoryMenuMutation, *const u32) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn inventory_menu_v1_managed_layout() {
@@ -3384,6 +3395,9 @@ fn inventory_menu_v1_managed_layout() {
         120
     );
     assert_eq!(size_of::<InventoryMenuV1Checkpoint>(), 128);
+    assert_eq!(offset_of!(InventoryMenuV1Wide, open_wide), 128);
+    assert_eq!(offset_of!(InventoryMenuV1Wide, mutate_wide), 136);
+    assert_eq!(size_of::<InventoryMenuV1Wide>(), 144);
     assert_eq!(
         offset_of!(InventoryMenuManagedChange, context),
         size_of::<InventoryMenuChange>()

@@ -298,6 +298,115 @@ impl Cursor {
 }
 
 impl Managed {
+    /// Require the opt-in u32 logical storage extension.
+    pub fn require_wide(self) -> Result<(), InterfaceUnavailable> {
+        self.wide_api().map(|_| ())
+    }
+
+    fn wide_api(self) -> Result<*const abi::InventoryMenuV1Wide, InterfaceUnavailable> {
+        if self.0.size >= size_of::<abi::InventoryMenuV1Wide>() {
+            Ok(self.0.ptr.cast())
+        } else {
+            Err(InterfaceUnavailable {
+                name: "moddedmc:inventory_menu.wide",
+                version: 1,
+            })
+        }
+    }
+
+    /// Open a managed page with exact logical counts. Stack NBT uses the usual
+    /// item identity/components, with an int count or a long for values beyond
+    /// i32::MAX. A zero limit uses the item's native maximum. Only this
+    /// extension accepts counts larger than ordinary saved ItemStacks.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_wide<F>(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        title: &str,
+        slots: ManagedSlots<'_>,
+        limits: &[u32],
+        load: F,
+    ) -> bool
+    where
+        F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
+    {
+        let Ok(api) = self.wide_api() else {
+            return false;
+        };
+        if limits.len() != slots.access.len()
+            || slots.context.len() > abi::MAX_MENU_VALIDITY_CONTEXT
+        {
+            return false;
+        }
+        open_menu(
+            player,
+            kind,
+            inventory,
+            title,
+            slots.access,
+            load,
+            |request| {
+                let request = abi::InventoryMenuManagedOpen {
+                    base: abi::InventoryMenuOpen { ..*request },
+                    world: slots.world.raw(),
+                    controls: slots.controls.as_ptr(),
+                    control_count: slots.controls.len(),
+                    context: abi::Str::new(slots.context),
+                    validity: dispatch_managed_validity,
+                    accepts: dispatch_accept,
+                    quick_move: dispatch_route,
+                };
+                // SAFETY: table size checked; request and limits borrowed synchronously.
+                unsafe { ((*api).open_wide)(&request, limits.as_ptr()) }
+            },
+        )
+    }
+
+    /// Change exact slots and their logical capacities with a guarded backing
+    /// record write. A downgrade that would leave any overfull slot fails.
+    #[allow(clippy::too_many_arguments)]
+    pub fn mutate_wide<F: FnOnce() -> bool>(
+        self,
+        world: World<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        access: &[Access],
+        stacks: &[Option<Vec<u8>>],
+        limits: &[u32],
+        persist: F,
+    ) -> bool {
+        let Ok(api) = self.wide_api() else {
+            return false;
+        };
+        if access.len() != stacks.len() || limits.len() != stacks.len() {
+            return false;
+        }
+        let access: Vec<_> = access.iter().map(encode_access).collect();
+        let stacks: Vec<_> = stacks
+            .iter()
+            .map(|stack| stack.as_deref().map_or(abi::Str::EMPTY, abi::Str::new))
+            .collect();
+        let mut persist = Some(persist);
+        // SAFETY: all arrays and persistence context are live for the synchronous call.
+        unsafe {
+            ((*api).mutate_wide)(
+                &abi::InventoryMenuMutation {
+                    world: world.raw(),
+                    kind: kind.0,
+                    inventory,
+                    stacks: stacks.as_ptr(),
+                    access: access.as_ptr(),
+                    count: stacks.len(),
+                    persist_context: (&raw mut persist).cast(),
+                    persist: persist_external::<F>,
+                },
+                limits.as_ptr(),
+            )
+        }
+    }
+
     pub fn require_limits(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(
@@ -869,6 +978,31 @@ mod preimage_tests {
                 checkpoint_version
             ))
             .is_none()
+        );
+    }
+
+    #[test]
+    fn wide_storage_requires_both_new_fields() {
+        for size in [
+            size_of::<abi::InventoryMenuV1Checkpoint>(),
+            std::mem::offset_of!(abi::InventoryMenuV1Wide, mutate_wide),
+        ] {
+            assert!(
+                Managed(InterfacePrefix {
+                    ptr: std::ptr::null(),
+                    size
+                })
+                .require_wide()
+                .is_err()
+            );
+        }
+        assert!(
+            Managed(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size: size_of::<abi::InventoryMenuV1Wide>()
+            })
+            .require_wide()
+            .is_ok()
         );
     }
 }
