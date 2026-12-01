@@ -1,0 +1,31 @@
+# Real generated desert pyramid, -Seed 42; no setblock or data-merged test loot.
+# The source vanilla unopened chest and LootTableSeed were surveyed independently.
+mods target\mods\lootr.mmc
+start
+expect moddedmc: loaded lootr
+botstart alice
+wait 3
+cmd gamemode creative alice
+cmd tp alice -1366.5 100 -1750.5
+cmd forceload add -1408 -1792 -1328 -1712
+wait 25
+cmd execute if block -1366 61 -1748 lootr:chest
+wait 0.5
+expect Test passed
+cmd data get block -1366 61 -1748
+wait 0.5
+expect-all minecraft:chests/desert_pyramid && -8773423429453596889 && LootrId && lootr:chest
+bot quit
+stop
+start
+botstart alice
+wait 3
+cmd execute if block -1366 61 -1748 lootr:chest
+wait 0.5
+expect Test passed
+cmd data get block -1366 61 -1748
+wait 0.5
+expect-all minecraft:chests/desert_pyramid && -8773423429453596889 && LootrId && lootr:chest
+reject \[bot\] error:|panicked
+bot quit
+stop

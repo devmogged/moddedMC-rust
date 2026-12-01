@@ -9,6 +9,7 @@ pub(crate) struct Queue {
     due: BTreeSet<(i64, Position)>,
     deadlines: HashMap<Position, i64>,
     epochs: HashMap<Position, i64>,
+    menu_expiries: HashMap<Position, Option<i64>>,
     decaying: HashSet<Position>,
     next_epoch: i64,
 }
@@ -55,11 +56,41 @@ impl Queue {
     }
 
     pub fn valid(&self, pos: Position, epoch: i64) -> bool {
-        self.epochs.get(&pos) == Some(&epoch)
+        // The world CAS runs with the mod's archive mutex released so the
+        // host may synchronously close affected screens. During that window
+        // a still-present block is no longer a usable private container.
+        // After a failed CAS the same epoch becomes usable again; a
+        // successful replacement retires the epoch in finish_decay.
+        !self.decaying.contains(&pos) && self.epochs.get(&pos) == Some(&epoch)
+    }
+
+    /// Only live view identities need a cached deadline. Probe times and
+    /// retry times are deliberately kept in the separate scheduling index.
+    pub fn set_menu_expiry(&mut self, pos: Position, expiry: Option<i64>) {
+        if self.epochs.contains_key(&pos) {
+            self.menu_expiries.insert(pos, expiry);
+        }
+    }
+
+    pub fn valid_at(
+        &self,
+        pos: Position,
+        epoch: i64,
+        now: i64,
+        opened_expiry: Option<i64>,
+    ) -> bool {
+        self.valid(pos, epoch)
+            && self
+                .menu_expiries
+                .get(&pos)
+                .copied()
+                .unwrap_or(opened_expiry)
+                .is_none_or(|expiry| now < expiry)
     }
 
     pub fn invalidate(&mut self, pos: Position) {
         self.epochs.remove(&pos);
+        self.menu_expiries.remove(&pos);
     }
 
     /// Reserve a single in-flight CAS. Unload/state callbacks cannot clear
@@ -83,6 +114,30 @@ impl Queue {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn persisted_timer_updates_override_open_time_without_confusing_probes() {
+        let pos = [1, 2, 3];
+        let mut q = Queue::default();
+        let epoch = q.epoch(pos).unwrap();
+        q.set_menu_expiry(pos, Some(100));
+        q.schedule(pos, Some(80));
+        assert_eq!(q.ready(80), vec![pos]);
+        assert!(q.valid_at(pos, epoch, 99, Some(100)));
+        assert!(!q.valid_at(pos, epoch, 100, Some(100)));
+        // A durable manual reset extends the same open view's expiry.
+        q.set_menu_expiry(pos, Some(150));
+        q.schedule(pos, Some(150));
+        assert!(q.valid_at(pos, epoch, 100, Some(100)));
+        assert!(!q.valid_at(pos, epoch, 150, Some(100)));
+        q.set_menu_expiry(pos, None);
+        assert!(q.valid_at(pos, epoch, 200, Some(100)));
+        q.invalidate(pos);
+        assert!(!q.valid_at(pos, epoch, 200, None));
+        let new = q.epoch(pos).unwrap();
+        assert!(q.valid_at(pos, new, 100, Some(110)));
+        assert!(!q.valid_at(pos, new, 110, Some(110)));
+    }
 
     #[test]
     fn queue_deduplicates_bounds_work_and_never_reuses_epoch() {
@@ -117,6 +172,7 @@ mod tests {
         assert!(q.reserve_decay(pos));
         assert!(!q.reserve_decay(pos));
         assert!(q.decaying(pos));
+        assert!(!q.valid(pos, epoch));
         q.finish_decay(pos, false);
         assert!(!q.decaying(pos));
         assert!(q.valid(pos, epoch));

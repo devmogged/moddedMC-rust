@@ -495,6 +495,13 @@ fn begin_manual_timer(
         return None;
     }
     with_queue(dimension, |q| {
+        q.set_menu_expiry(
+            site.position,
+            shard
+                .archive
+                .schedule(&chest.id)
+                .and_then(|s| s.active_menu_deadline(config)),
+        );
         q.schedule(
             site.position,
             next_refresh(&shard.archive, &chest.id, config),
@@ -621,6 +628,7 @@ fn probe_loaded(
             && config.decay.start_while_ticking
             && config.decay.matches(chest.table.as_deref(), dimension))
     {
+        let _ = with_queue(dimension, |q| q.set_menu_expiry(position, None));
         return next_probe(&shard.archive, &chest.id, config, now).map(LoadedProbe::Deadline);
     }
     if !shard.archive.bind_site(&chest.id, &site) {
@@ -652,6 +660,11 @@ fn probe_loaded(
             let _ = with_queue(dimension, |q| q.invalidate(position));
         }
     }
+    let expiry = shard
+        .archive
+        .schedule(&chest.id)
+        .and_then(|s| s.active_menu_deadline(config));
+    let _ = with_queue(dimension, |q| q.set_menu_expiry(position, expiry));
     next_probe(&shard.archive, &chest.id, config, now).map(LoadedProbe::Deadline)
 }
 
@@ -865,6 +878,9 @@ struct ViewContext {
     container: String,
     incarnation: i64,
     epoch: i64,
+    // The actual persisted expiry is distinct from a scheduler probe time.
+    #[serde(default)]
+    expires_at: Option<i64>,
 }
 
 fn within_reach(player: &Player<'_>, site: &state::Site) -> bool {
@@ -885,10 +901,17 @@ fn valid(view: Validity<'_>) -> bool {
         trace("validity reach failed");
         return false;
     }
-    if clock(view.world).is_none()
-        || with_queue(&context.site.dimension, |q| {
-            q.valid(context.site.position, context.epoch)
-        }) != Some(true)
+    let Some(now) = clock(view.world) else {
+        return false;
+    };
+    if with_queue(&context.site.dimension, |q| {
+        q.valid_at(
+            context.site.position,
+            context.epoch,
+            now,
+            context.expires_at,
+        )
+    }) != Some(true)
     {
         return false;
     }
@@ -1031,6 +1054,11 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         let Some(mut shard) = shards::load_or_init(&mut store, index) else {
             return failed("shard initialization failed");
         };
+        // Loading or migrating the shard may already have persisted it.
+        // A read-only reopen should not rewrite an unchanged participant.
+        let Some(before_open) = shard.encode() else {
+            return failed("shard baseline encoding failed");
+        };
         let data = &mut shard.archive;
         if !data.bind_site(&chest.id, &site) {
             return failed("site binding failed");
@@ -1119,6 +1147,9 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         }
         record.site = Some(site.clone());
         data.mark_visual(&chest.id, owner, true);
+        let expires_at = data
+            .schedule(&chest.id)
+            .and_then(|schedule| schedule.active_menu_deadline(policy));
         let deadline = next_probe(data, &chest.id, policy, now);
         let Some(Some(epoch)) = with_queue(dimension, |q| q.epoch(site.position)) else {
             return failed("view epoch unavailable");
@@ -1128,6 +1159,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             container: chest.id,
             incarnation: incarnation as i64,
             epoch,
+            expires_at,
         }) else {
             return failed("view context encoding failed");
         };
@@ -1137,10 +1169,13 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         let Some(bytes) = shard.encode() else {
             return failed("shard encoding failed");
         };
-        if !runtime.api.saved.write(&world, runtime.keys[index], &bytes) {
+        if bytes != before_open && !runtime.api.saved.write(&world, runtime.keys[index], &bytes) {
             return failed("shard save failed");
         }
-        let _ = with_queue(dimension, |q| q.schedule(site.position, deadline));
+        let _ = with_queue(dimension, |q| {
+            q.set_menu_expiry(site.position, expires_at);
+            q.schedule(site.position, deadline);
+        });
         (index, id, inventory, validity_context, title)
     };
     if runtime.api.menus.open(
@@ -1176,15 +1211,31 @@ fn changed(mut change: Change<'_>) {
         return;
     };
     let Ok(_guard) = LOCK.lock() else { return };
-    if clock(change.world).is_none() {
+    let Some(now) = clock(change.world) else {
         return;
-    }
+    };
     let Some((index, id)) = shards::split_menu(change.inventory) else {
         return;
     };
     let Some(mut shard) = archive(runtime, change.world, index) else {
         return;
     };
+    let Some(record) = shard.archive.get(id, change.player_uuid) else {
+        return;
+    };
+    let Some(policy) = POLICY.get() else {
+        return;
+    };
+    // The budgeted scheduler may not yet have serviced a due claim. Also
+    // reject a click while an identity-bound decay replacement is in flight.
+    if shard.archive.claim_due(&record.container, policy, now)
+        || record
+            .site
+            .as_ref()
+            .is_some_and(|site| site_decaying(&site.dimension, site.position))
+    {
+        return;
+    }
     let Some(record) = shard.archive.get_mut(id, change.player_uuid) else {
         return;
     };
@@ -1193,6 +1244,16 @@ fn changed(mut change: Change<'_>) {
     }
     // Refuse a transaction that would discard displaced items.
     if change.overflow().len() != 0 {
+        return;
+    }
+    // Validate complete native stack after-images before persisting them.
+    if !change.slots().flatten().all(|bytes| {
+        runtime
+            .api
+            .stacks
+            .info(bytes)
+            .is_some_and(|info| info.count > 0 && info.count <= info.max_count)
+    }) {
         return;
     }
     if record.replace(change.slots()).is_none() {
@@ -1208,6 +1269,74 @@ moddedmc_api::export_mod!(Lootr);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unchanged_private_claim_reopens_without_a_shard_write() {
+        let chest = "00000000000000000000000000000001";
+        let owner = [1; 16];
+        let site = state::Site {
+            dimension: "minecraft:overworld".into(),
+            position: [1025, 100, 1025],
+        };
+        let mut archive = state::Archive::default();
+        assert!(archive.bind_site(chest, &site));
+        let id = archive
+            .open_bounded(chest, owner, SIZE, shards::MAX_ID, || {
+                Some(vec![None; SIZE])
+            })
+            .unwrap();
+        archive.get_mut(id, owner).unwrap().site = Some(site.clone());
+        let mut shard = shards::Shard::new(0, archive);
+        let baseline = shard.encode().unwrap();
+        assert!(shard.archive.bind_site(chest, &site));
+        assert_eq!(
+            shard
+                .archive
+                .open_bounded(chest, owner, SIZE, shards::MAX_ID, || panic!(
+                    "reopen rerolled claim"
+                )),
+            Some(id)
+        );
+        assert!(!shard.archive.mark_visual(chest, owner, true));
+        assert_eq!(shard.encode().unwrap(), baseline);
+        let other = [2; 16];
+        assert!(
+            shard
+                .archive
+                .open_bounded(chest, other, SIZE, shards::MAX_ID, || Some(vec![
+                    None;
+                    SIZE
+                ]))
+                .is_some()
+        );
+        assert_ne!(shard.encode().unwrap(), baseline);
+    }
+
+    #[test]
+    fn menu_context_preserves_absolute_expiry_not_scheduler_probe() {
+        let site = state::Site {
+            dimension: "minecraft:overworld".into(),
+            position: [7, 80, -2],
+        };
+        let mut queue = scheduler::Queue::default();
+        let epoch = queue.epoch(site.position).unwrap();
+        queue.schedule(site.position, Some(200));
+        for expires_at in [None, Some(120)] {
+            let context = ViewContext {
+                site: site.clone(),
+                container: "00000000000000000000000000000001".into(),
+                incarnation: 17,
+                epoch,
+                expires_at,
+            };
+            let restored: ViewContext =
+                fastnbt::from_bytes(&fastnbt::to_bytes(&context).unwrap()).unwrap();
+            assert_eq!(restored.expires_at, expires_at);
+            assert_eq!(restored.epoch, epoch);
+        }
+        assert_eq!(queue.ready(200), vec![site.position]);
+        assert!(queue.valid(site.position, epoch));
+    }
 
     #[test]
     fn placement_faces_opposite_horizontal_view() {

@@ -2,11 +2,13 @@
 
 This is not captured from the historical DLL. The outer saved-data envelope,
 legacy Archive/Record/Slot fields and item-stack NBT follow the Rust source.
-The player UUIDs are the native IDs observed in the passing v2 bot world.
+Player IDs use the server's vanilla offline-player UUID algorithm and are
+checked against the actual stopped fixture world's saved players.
 """
 
 import hashlib
 import struct
+import uuid
 from pathlib import Path
 
 
@@ -73,8 +75,12 @@ def main():
     repo = Path(__file__).resolve().parents[2]
     world = repo / "run" / "lootr-migration-fixture" / "world"
     target = world / "moddedmc" / "saved_data.nbt"
-    alice = "2bd806c9-7f0e-00af-1a1f-c3328fa763a9"
-    bob = "81b637d8-fcd2-c6da-6359-e6963113a117"
+    def offline_id(name):
+        digest = hashlib.md5(f"OfflinePlayer:{name}".encode("utf-8")).digest()
+        return str(uuid.UUID(bytes=digest, version=3))
+
+    alice = offline_id("alice")
+    bob = offline_id("bob")
     # Check native identity from the fixture setup, rather than guessing from usernames.
     for owner in (alice, bob):
         if not any((world / "players").rglob(f"{owner}.dat")):

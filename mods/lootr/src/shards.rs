@@ -462,6 +462,110 @@ mod tests {
     }
 
     #[test]
+    fn legacy_claim_with_omitted_components_commits_after_migration_and_restart() {
+        use crate::state::Site;
+        use fastnbt::Value;
+
+        // Actual v1 wrapper (no manifest, binding map or schedules): the
+        // original item has no empty components tag, whereas the new native
+        // menu always serializes one. They must compare as the same stack.
+        #[derive(Serialize)]
+        struct Legacy<'a> {
+            next_id: i64,
+            records: &'a [crate::state::Record],
+        }
+        let source = fastnbt::to_bytes(&HashMap::from([
+            ("id".to_string(), Value::String("minecraft:diamond".into())),
+            ("count".to_string(), Value::Int(7)),
+        ]))
+        .unwrap();
+        let other = fastnbt::to_bytes(&HashMap::from([
+            ("id".to_string(), Value::String("minecraft:emerald".into())),
+            ("count".to_string(), Value::Int(5)),
+        ]))
+        .unwrap();
+        let mut legacy = Archive::default();
+        let alice = legacy
+            .open(A, [1; 16], 27, || {
+                let mut slots = vec![None; 27];
+                slots[0] = Some(source);
+                Some(slots)
+            })
+            .unwrap();
+        let bob = legacy
+            .open(A, [2; 16], 27, || {
+                let mut slots = vec![None; 27];
+                slots[1] = Some(other.clone());
+                Some(slots)
+            })
+            .unwrap();
+        let site = Site {
+            dimension: "minecraft:overworld".into(),
+            position: [9, 66, -4],
+        };
+        legacy.get_mut(alice, [1; 16]).unwrap().site = Some(site.clone());
+        legacy.get_mut(bob, [2; 16]).unwrap().site = Some(site.clone());
+        let mut store = Memory {
+            legacy: Some(
+                fastnbt::to_bytes(&Legacy {
+                    next_id: bob,
+                    records: &legacy.records,
+                })
+                .unwrap(),
+            ),
+            ..Memory::default()
+        };
+        let mut shard = load_or_init(&mut store, 0).unwrap();
+        let host_trial = fastnbt::to_bytes(&HashMap::from([
+            ("id".to_string(), Value::String("minecraft:diamond".into())),
+            ("count".to_string(), Value::Int(7)),
+            ("components".to_string(), Value::Compound(HashMap::new())),
+        ]))
+        .unwrap();
+        let mut before = shard.archive.get(alice, [1; 16]).unwrap().slots();
+        before[0] = Some(host_trial);
+        let claimed = shard.archive.get_mut(alice, [1; 16]).unwrap();
+        assert!(
+            claimed
+                .check_slots(before.iter().map(Option::as_deref))
+                .is_ok()
+        );
+        assert!(
+            claimed
+                .replace_if_matches(
+                    before.iter().map(Option::as_deref),
+                    std::iter::repeat_n(None, 27)
+                )
+                .is_some()
+        );
+        assert!(store.write(0, &shard.encode().unwrap()));
+
+        // Recreate the store and reload the published v2 shard. The old v1
+        // source must never reroll Alice or contaminate Bob's private claim.
+        let mut restarted = store.clone();
+        let mut recovered = load_or_init(&mut restarted, 0).unwrap();
+        assert!(recovered.archive.get(alice, [1; 16]).unwrap().slots()[0].is_none());
+        assert_eq!(
+            recovered.archive.get(bob, [2; 16]).unwrap().slots()[1],
+            Some(other)
+        );
+        assert_eq!(
+            recovered
+                .archive
+                .open(A, [1; 16], 27, || panic!("rerolled migrated claim")),
+            Some(alice)
+        );
+        assert!(!recovered.archive.site_available(
+            A,
+            &Site {
+                position: [10, 66, -4],
+                ..site
+            }
+        ));
+        assert!(recovered.archive.high_water() >= bob);
+    }
+
+    #[test]
     fn lazy_migration_preserves_claims_and_high_water_mark() {
         let (mut store, a, b, c) = fixture();
         let mut first = load_or_init(&mut store, 0).unwrap();
