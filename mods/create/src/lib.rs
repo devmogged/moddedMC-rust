@@ -36,6 +36,7 @@ mod addon_kinetics;
 mod addon_mounted_energy;
 mod addon_pumps;
 mod addon_transport;
+mod addon_wrench;
 mod analog_lever;
 mod arm;
 mod arm_display;
@@ -331,6 +332,7 @@ impl Mod for Create {
         addon_polishing::publish(registry)?;
         addon_item_input::publish(registry)?;
         addon_transport::publish(registry)?;
+        addon_wrench::publish(registry)?;
         addon_pumps::publish(registry)?;
         fluids::addon_tanks::publish(registry)?;
         ITEMS
