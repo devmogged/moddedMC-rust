@@ -1,9 +1,10 @@
 //! Independent implementation of the observable backpack item behavior.
 mod filters;
 mod linked;
+mod loot;
 mod settings;
-use fastnbt::Value;
 mod stack_effects;
+use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     content::{self, World},
@@ -2388,6 +2389,8 @@ struct Backpacks;
 impl Mod for Backpacks {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         content::require()?;
+        moddedmc_api::resources::require()?;
+        moddedmc_api::container_loot::require()?.require_tables()?;
         crafting::require()?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Movement)?;
@@ -2422,6 +2425,9 @@ impl Mod for Backpacks {
         Ok(())
     }
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        moddedmc_api::container_loot::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .register_tables(reg, loot::tables)?;
         let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
         let _ = KEY.set(host.saved.register(reg, "backpacks")?);
         host.entities.on_item_loss(reg, item_loss)?;
