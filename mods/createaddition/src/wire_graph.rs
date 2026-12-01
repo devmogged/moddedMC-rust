@@ -326,6 +326,17 @@ impl EnergyNetwork {
         }
         n
     }
+    pub(crate) fn refund_pull(&mut self, amount: i32) -> bool {
+        if amount < 0 {
+            return false;
+        }
+        let Some(output) = self.output.checked_add(amount) else {
+            return false;
+        };
+        self.output = output;
+        self.pulled = self.pulled.wrapping_sub(amount);
+        true
+    }
     pub fn demand(&mut self, amount: i32) -> i32 {
         self.in_demand = self.in_demand.wrapping_add(amount);
         amount

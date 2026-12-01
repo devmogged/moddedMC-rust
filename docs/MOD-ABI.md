@@ -1028,6 +1028,19 @@ in the simulation overlay, then refund only the unaccepted part. Real routes
 must reserve and settle their own live edge budgets. Quotes and simulation
 must not modify any live state. This does not provide cross-owner crash atomicity.
 
+The additive `ExtractionTable` suffix enables `declare_extractor` for an
+identified leaf and `move_to` for a synchronous source-to-receiver route.
+The dispatcher checks the source capability and identity, quotes extraction,
+excludes every alias of the source physical store, and simulates receiver
+admission. The source callback reserves its own FE before invoking the
+single-use `Sink`; it must hold no owner lock across the sink invocation and
+refund any rejection directly to the original store. Extraction-only owners
+must not rely on their public receive capability for refunds. Legacy sources
+without an extractor fail closed; direct transfers remain unchanged. The
+sink may not be retained or called asynchronously. `move_to` returns only
+the accepted FE, not the reserved amount. This is synchronous conservation,
+not a cross-owner durable transaction.
+
 ### Create heat v1
 
 The typed `moddedmc_api::services::create_heat` table is provided by Create.

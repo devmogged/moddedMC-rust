@@ -18,6 +18,7 @@ struct Endpoint {
     transfer: TransferCallback,
     composite: bool,
     quote: Option<QuoteCallback>,
+    extractor: Option<ExtractCallback>,
 }
 impl Endpoint {
     fn same(self, other: Self) -> bool {
@@ -83,6 +84,7 @@ thread_local! {
     static BUDGETS: RefCell<HashMap<(usize, u64), i64>> = RefCell::new(HashMap::new());
 }
 type StoreKey = (usize, Pos, u32, bool);
+type PhysicalKey = (usize, Pos, u32);
 
 #[derive(Default)]
 struct SimulationLedger(HashMap<StoreKey, i64>);
@@ -109,6 +111,7 @@ struct Frame {
     pos: Pos,
     simulate: bool,
     owner: usize,
+    excluded: Option<PhysicalKey>,
     // None means this callback cannot enter another endpoint. Some(true)
     // allows only simulation; Some(false) also permits real transfers.
     nested: Option<bool>,
@@ -141,6 +144,7 @@ impl Guard {
                 pos,
                 simulate,
                 owner: 0,
+                excluded: None,
                 nested: None,
             });
             Some(Self)
@@ -162,6 +166,19 @@ impl Guard {
             }
         });
     }
+
+    fn exclude(&self, key: PhysicalKey) {
+        ACTIVE.with(|active| active.borrow_mut().last_mut().unwrap().excluded = Some(key));
+    }
+
+    fn is_excluded(key: PhysicalKey) -> bool {
+        ACTIVE.with(|active| {
+            active
+                .borrow()
+                .iter()
+                .any(|frame| frame.excluded == Some(key))
+        })
+    }
 }
 impl Drop for Guard {
     fn drop(&mut self) {
@@ -175,19 +192,23 @@ impl Drop for Guard {
         });
     }
 }
-static TABLE: IdentifiedTable = IdentifiedTable {
-    base: RoutingTable {
-        base: Table {
-            size: size_of::<IdentifiedTable>(),
-            declare,
-            access,
-            transfer,
+static TABLE: ExtractionTable = ExtractionTable {
+    base: IdentifiedTable {
+        base: RoutingTable {
+            base: Table {
+                size: size_of::<ExtractionTable>(),
+                declare,
+                access,
+                transfer,
+            },
+            declare_composite,
         },
-        declare_composite,
+        declare_identified,
+        reserve_simulated,
+        refund_simulated,
     },
-    declare_identified,
-    reserve_simulated,
-    refund_simulated,
+    declare_extractor,
+    move_to,
 };
 
 fn simulated_owner() -> Option<usize> {
@@ -322,10 +343,105 @@ fn register(
                     transfer,
                     composite,
                     quote,
+                    extractor: None,
                 },
             )
     }))
     .unwrap_or(false)
+}
+
+unsafe extern "C" fn declare_extractor(block: abi::Str, callback: ExtractCallback) -> bool {
+    catch_unwind(AssertUnwindSafe(|| {
+        if block.len > 256 {
+            return false;
+        }
+        // SAFETY: registration lends the block identifier synchronously.
+        let block = unsafe { block.str() };
+        let mut registry = ENDPOINTS.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(endpoint) = registry.declared.get_mut(block) else {
+            return false;
+        };
+        if endpoint.composite || endpoint.quote.is_none() {
+            return false;
+        }
+        if let Some(existing) = endpoint.extractor {
+            return std::ptr::fn_addr_eq(existing, callback);
+        }
+        endpoint.extractor = Some(callback);
+        registry.states.clear();
+        true
+    }))
+    .unwrap_or(false)
+}
+
+unsafe extern "C" fn move_to(
+    raw: abi::WorldRef,
+    source: Pos,
+    source_face: u8,
+    target: Pos,
+    target_face: u8,
+    amount: i64,
+) -> i64 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if source_face >= 6 || target_face >= 6 || amount <= 0 {
+            return 0;
+        }
+        // SAFETY: the caller lends the world for this entire synchronous route.
+        unsafe {
+            services::with_borrowed_world(raw, |world| {
+                let Some(guard) = Guard::enter(world.id(), source, false) else {
+                    return 0;
+                };
+                if guard.is_nested() {
+                    return 0;
+                }
+                let Some(e) = endpoint(world, source) else {
+                    return 0;
+                };
+                let (Some(quote_callback), Some(extractor)) = (e.quote, e.extractor) else {
+                    return 0;
+                };
+                if invoke_access(e.access, world, source, source_face) & EXTRACT == 0 {
+                    return 0;
+                }
+                let Some(quote) = invoke_quote(quote_callback, world, source, source_face, false)
+                else {
+                    return 0;
+                };
+                let available = invoke_transfer(
+                    e.transfer,
+                    world,
+                    source,
+                    source_face,
+                    amount.min(quote.available),
+                    false,
+                    true,
+                );
+                if available <= 0 {
+                    return 0;
+                }
+                guard.exclude((quote_callback as usize, quote.pos, quote.slot));
+                guard.allow_nested(false);
+                let demand = transfer(raw, target, target_face, available, true, true);
+                if demand <= 0 {
+                    return 0;
+                }
+                let mut delivered = 0;
+                let settled =
+                    invoke_extractor(extractor, world, source, source_face, demand, |reserved| {
+                        delivered =
+                            transfer(raw, target, target_face, reserved.min(demand), true, false);
+                        delivered
+                    });
+                if settled != delivered {
+                    moddedmc_api::error("stationary energy extraction settlement mismatch");
+                }
+                delivered
+            })
+        }
+        .unwrap_or(0)
+    }))
+    .unwrap_or(0)
 }
 
 fn endpoint(world: World<'_>, pos: Pos) -> Option<Endpoint> {
@@ -397,6 +513,9 @@ unsafe extern "C" fn transfer(
                 let Some(quote) = invoke_quote(callback, world, pos, face, receive) else {
                     return 0;
                 };
+                if Guard::is_excluded((callback as usize, quote.pos, quote.slot)) {
+                    return 0;
+                }
                 // A composite simulation shares remaining physical capacity
                 // across sibling routes and aliases, without changing storage.
                 let key = (callback as usize, quote.pos, quote.slot, receive);
@@ -438,6 +557,7 @@ mod tests {
             transfer: send,
             composite: false,
             quote: None,
+            extractor: None,
         };
         assert!(!r.declare("plain", a));
         assert!(!r.declare("test:machine[face=east]", a));
@@ -450,6 +570,7 @@ mod tests {
                 transfer: other,
                 composite: false,
                 quote: None,
+                extractor: None,
             }
         ));
         assert!(
@@ -475,6 +596,22 @@ mod tests {
         assert!(Guard::enter(1, q, true).is_none());
         drop(guard);
         assert!(Guard::enter(1, p, false).is_some());
+    }
+
+    #[test]
+    fn extraction_excludes_physical_aliases_until_route_returns() {
+        let p = Pos::default();
+        let key = (1, p, 0);
+        let root = Guard::enter(1, p, false).unwrap();
+        root.exclude(key);
+        root.allow_nested(false);
+        let child = Guard::enter(1, Pos { x: 2, ..p }, true).unwrap();
+        assert!(Guard::is_excluded(key));
+        assert!(!Guard::is_excluded((1, p, 1)));
+        assert!(!Guard::is_excluded((2, p, 0)));
+        drop(child);
+        drop(root);
+        assert!(!Guard::is_excluded(key));
     }
 
     #[test]
