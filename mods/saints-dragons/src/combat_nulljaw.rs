@@ -651,7 +651,6 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }) {
         return false;
     }
-    let eye = flight::add(view.position, [0.0, 0.6, 0.0]);
     let nearest = near(world, view.position, 16.0, mob.id())
         .into_iter()
         .filter_map(|id| {
@@ -662,7 +661,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     (e.type_id().trim_start_matches("minecraft:") == "shulker"
                         && enemy(world, mob, e)
                         && d <= 256.0
-                        && visible(world, eye, flight::add(v.position, [0.0, 0.5, 0.0])))
+                        && crate::senses::recognizes(mob, e))
                     .then_some((id, d))
                 })
                 .flatten()
