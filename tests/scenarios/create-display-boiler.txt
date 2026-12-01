@@ -1,0 +1,64 @@
+# Boiler Status follows a multi-block tank controller and reports its limits.
+mods target\mods\create.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3001.5 205 3004.5
+wait 3
+cmd fill 2993 197 2997 3010 210 3015 minecraft:air
+cmd fill 2993 199 2997 3010 199 3015 minecraft:stone
+cmd setblock 3002 201 3006 create:display_board[facing=north]
+cmd setblock 3001 201 3006 create:display_board[facing=north]
+cmd setblock 3002 200 3006 create:display_board[facing=north]
+cmd setblock 3001 200 3006 create:display_board[facing=north]
+await-cmd 5 following block data: 2$ && data get block 3002 201 3006 YSize
+cmd setblock 3003 201 3006 create:cogwheel[axis=z]
+cmd setblock 3003 201 3007 create:creative_motor[facing=north]
+await-cmd 5 ^create:creative_motor.*Speed= && kinetics 3003 201 3007
+cmd kinetics 3003 201 3007 64
+await-cmd 8 following block data: 1b$ && data get block 3002 201 3006 "moddedmc:Running"
+# Use a temporary non-interactive block for placement until host #480.
+cmd setblock 2999 201 3004 minecraft:target
+cmd tp tester 3000.5 200 3004.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:display_link
+bot hotbar 0
+wait 0.5
+bot use 3001 201 3006 north
+wait 0.5
+bot use 2999 201 3004 north
+await-cmd 5 Test passed && execute if block 2999 201 3003 create:display_link[facing=north]
+cmd fill 2999 200 3004 2999 203 3004 create:fluid_tank
+cmd setblock 2999 199 3004 minecraft:magma_block
+cmd setblock 2998 201 3004 create:steam_engine[face=wall,facing=west,waterlogged=false]
+await-cmd 5 following block data: 1b$ && data get block 2999 200 3004 Boiler.PassiveHeat
+bot hotbar 1
+wait 0.5
+bot use 2999 201 3003 east
+wait 0.5
+bot click-label Boiler Status
+await-cmd 8 following block data: "create:boiler" && data get block 2999 201 3003 Source.Id
+await-cmd 8 following block data: .*Boiler Status:.*Idle.* && data get block 3002 201 3006 Display0.Sections[0].Text
+await-cmd 5 following block data: "Boiler" && data get block 3002 201 3006 Display1.Key
+await-cmd 5 following block data: "pixel" && data get block 3002 201 3006 Display1.Sections[1].Cycle
+await-cmd 5 following block data: .*\u2592.* && data get block 3002 201 3006 Display1.Sections[1].Text
+await-cmd 5 following block data: .*\u2591.* && data get block 3002 201 3006 Display2.Sections[1].Text
+await-cmd 5 following block data: .*\u2592.* && data get block 3002 201 3006 Display3.Sections[1].Text
+cmd setblock 2999 199 3004 minecraft:stone
+await-cmd 8 following block data: .*\u2591.* && data get block 3002 201 3006 Display3.Sections[1].Text
+stop
+start
+botstart tester
+wait 4
+await-cmd 8 following block data: .*Boiler Status:.*Idle.* && data get block 3002 201 3006 Display0.Sections[0].Text
+await-cmd 5 following block data: .*\u2591.* && data get block 3002 201 3006 Display3.Sections[1].Text
+cmd setblock 2999 199 3004 minecraft:magma_block
+await-cmd 8 following block data: .*\u2592.* && data get block 3002 201 3006 Display3.Sections[1].Text
+# A board with two rows cannot show the boiler's four-line layout.
+cmd setblock 3001 200 3006 minecraft:air
+cmd setblock 3002 200 3006 minecraft:air
+await-cmd 8 following block data: .*Not enough space.* && data get block 3002 201 3006 Display0.Sections[0].Text
+await-cmd 5 following block data: .*for Boiler Status.* && data get block 3002 201 3006 Display1.Sections[0].Text
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

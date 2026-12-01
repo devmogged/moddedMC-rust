@@ -262,6 +262,28 @@ fn line_data(width: i32, text: Option<&str>) -> Value {
         ),
     ]))
 }
+fn boiler_line_data(width: i32, row: usize, text: &str) -> Value {
+    let label = ["Size", "Water", "Heat"][row - 1];
+    let label_text = serde_json::Value::String(format!("{label:>5}")).to_string();
+    let label_width = 5.0 * 7.0;
+    let bar_width = (((width * 16 - 6) * 2 / 7) * 7) as f32 - label_width;
+    let label = Value::Compound(HashMap::from([
+        ("Width".into(), Value::Float(label_width)),
+        ("Cycle".into(), Value::String("alphabet".into())),
+        ("Gap".into(), Value::Byte(1)),
+        ("Text".into(), Value::String(label_text)),
+    ]));
+    let bar = Value::Compound(HashMap::from([
+        ("Width".into(), Value::Float(bar_width)),
+        ("Cycle".into(), Value::String("pixel".into())),
+        ("Wide".into(), Value::Byte(1)),
+        ("Text".into(), Value::String(text.into())),
+    ]));
+    Value::Compound(HashMap::from([
+        ("Key".into(), Value::String("Boiler".into())),
+        ("Sections".into(), Value::List(vec![label, bar])),
+    ]))
+}
 fn is_indexed(key: &str, prefix: &str) -> bool {
     key.strip_prefix(prefix)
         .and_then(|n| n.parse::<i32>().ok())
@@ -493,6 +515,7 @@ pub(crate) fn display_list_from_link(
     start: i32,
     rows: &[String],
     reserved: &[i32],
+    boiler_layout: bool,
 ) {
     let Some(pos) = controller(world, states, pos) else {
         return;
@@ -514,7 +537,16 @@ pub(crate) fn display_list_from_link(
                 break;
             }
             let key = format!("Display{line}");
-            let value = line_data(width, rows.get((line - start) as usize).map(String::as_str));
+            let row = (line - start) as usize;
+            let text = rows.get(row).map(String::as_str);
+            let value = if boiler_layout && (1..=3).contains(&row) {
+                text.map_or_else(
+                    || line_data(width, None),
+                    |text| boiler_line_data(width, row, text),
+                )
+            } else {
+                line_data(width, text)
+            };
             if fields.get(&key) != Some(&value) {
                 fields.insert(key, value);
                 changed = true;
