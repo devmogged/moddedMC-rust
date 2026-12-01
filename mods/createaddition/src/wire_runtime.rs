@@ -678,8 +678,8 @@ pub(crate) fn passive_transfer(
     let Some(ep) = endpoint(world, bp(p)) else {
         return 0;
     };
-    // An active connector may query an adjacent connector while holding the
-    // graph lock. Reject that reentrant path, never deadlock or duplicate FE.
+    // Reject concurrent graph mutation; active foreign routes release this
+    // lock before invoking the stationary service.
     let Ok(mut worlds) = WORLDS.try_lock() else {
         return 0;
     };
@@ -1284,9 +1284,9 @@ fn redstone(world: World<'_>, p: Pos, s: Spec) -> bool {
     })
 }
 pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
-    with_runtime(world, |r| {
+    let loaded = with_runtime(world, |r| {
         if !r.healthy {
-            return;
+            return Vec::new();
         }
         for event in events {
             let p = bp(event.position);
@@ -1335,7 +1335,11 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             }
         }
         r.graph.tick();
-        for (&p, s) in &mut r.loaded {
+        r.loaded.keys().copied().collect::<Vec<_>>()
+    });
+    for p in loaded {
+        let active = with_runtime(world, |r| {
+            let s = r.loaded.get_mut(&p)?;
             if s.block == 3 {
                 let powered = redstone(world, pos(p), *s);
                 if powered != s.powered {
@@ -1358,11 +1362,9 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 } else {
                     r.pending_relay.remove(&p);
                 }
-                continue;
+                return None;
             }
-            let Some(net) = r.graph.network(Port(p, 0)) else {
-                continue;
-            };
+            let net = r.graph.network(Port(p, 0))?;
             if s.block == 1 {
                 net.demand(1);
                 let has = net.pull(1, false) > 0;
@@ -1427,45 +1429,39 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                         _ => {}
                     }
                 }
-                continue;
+                return None;
             }
-            match s.mode {
-                1 => {
-                    let request = net.push(s.limit(), true);
-                    let amount = crate::machines::endpoint_transfer(
-                        world,
-                        adjacent,
-                        s.face ^ 1,
-                        request,
-                        false,
-                        false,
-                    );
-                    net.push(amount, false);
+            matches!(s.mode, 1 | 2).then_some((*s, adjacent))
+        });
+        let Some((s, adjacent)) = active else {
+            continue;
+        };
+        // The service can route back into a different network in this DLL.
+        // Never hold the graph lock across simulation or settlement.
+        if s.mode == 1 {
+            crate::machines::move_energy(world, adjacent, s.face ^ 1, pos(p), s.face, s.limit());
+        } else {
+            let demand = crate::machines::endpoint_transfer(
+                world,
+                adjacent,
+                s.face ^ 1,
+                s.limit(),
+                true,
+                true,
+            );
+            let amount = with_runtime(world, |r| {
+                if r.loaded.get(&p) != Some(&s) {
+                    return 0;
                 }
-                2 => {
-                    let demand = crate::machines::endpoint_transfer(
-                        world,
-                        adjacent,
-                        s.face ^ 1,
-                        s.limit(),
-                        true,
-                        true,
-                    );
+                r.graph.network(Port(p, 0)).map_or(0, |net| {
                     let requested = net.demand(demand);
-                    let amount = net.pull(requested, true);
-                    let committed = crate::machines::endpoint_transfer(
-                        world,
-                        adjacent,
-                        s.face ^ 1,
-                        amount,
-                        true,
-                        false,
-                    );
-                    net.pull(committed, false);
-                }
-                _ => {}
-            }
+                    net.pull(requested, true)
+                })
+            });
+            crate::machines::move_energy(world, pos(p), s.face, adjacent, s.face ^ 1, amount);
         }
+    }
+    with_runtime(world, |r| {
         r.persist(world);
         // The projection is not authoritative graph state. Reconcile at 2Hz
         // and never force unloaded chunks or draw unverified one-sided links.

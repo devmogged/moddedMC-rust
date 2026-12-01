@@ -687,3 +687,25 @@ Charging refresh: the merged generic charging and external assembly
 scenarios both passed on the subsequent 917b8e6f54a1 engine; logs
 `run/ca-charging-assembly-current-engine-v2/scenario.log` and
 `run/ca-wireless-charge-current-engine-v2/scenario.log`.
+
+Cross-owner wire settlement: active pull and push now invoke the shared
+stationary FE settlement service outside the Additions graph lock. Preserve
+the push demand accounting and direct local connector transfers. A finite
+New Age energiser delivers all 5000 FE through two distinct Additions graphs
+and a New Age copper link into a Tesla coil, with zero FE left in the source
+or either graph, including after restart. The pre-fix package stalls with
+20 FE in each source buffer (`run/ca-foreign-wire-baseline-v1/scenario.log`).
+The mounted-store fixture also verifies that two dock aliases quote only
+1500 FE in total, debit exactly 1500 from a 5000 FE source, and disassemble
+to one full 2000000 FE accumulator after restart. Base ebd25c06, shared
+server 3ee0ee25c315, port 25610, seed 20261126. Fresh/restart logs
+`run/ca-foreign-wire-route-rebased-v1/scenario.log` and
+`run/ca-mounted-energy-quote-rebased-v1/scenario.log`. Create SHA-256
+`25dec0bbea6e79d41c3279ebedf7b7b35aee0be2adf3436834706bf20c390897`;
+Additions SHA-256 `f7ec4b33050db90b1bcd403f705fd5c03da65de2b878ff2c255c7023af3b1674`;
+New Age SHA-256 `6c72211b6d9573325c0bb3c0d996f73821d187ae600d0c52fc7f2467d05383e9`.
+All 74 Additions tests and the full workspace gate passed. No new states.
+Foreign active pull requires an owner settlement extractor; New Age carbon
+brushes currently push with their own reservation but do not register one
+(requested on #68). Real-client wire presentation and cross-save crash
+atomicity remain separate acceptance requirements.

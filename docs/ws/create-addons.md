@@ -298,6 +298,13 @@ burner map colors. Fresh/restart numeric physics and correct-tool survival
 drops passed; map presentation and stuck movement remain distinct checks.
 See release ledger.
 
+W1 active wire settlement: release the Additions graph lock before entering
+foreign FE endpoints and use the identified owner-settlement service from
+#529. Fresh/restart tests conserve all 5000 FE across Additions, New Age and
+a second Additions graph, and deduplicate two mounted accumulator aliases
+to exactly 1500 FE. No additional states. See the release ledger for hashes,
+baseline failure and the remaining New Age brush extraction dependency.
+
 ### M2 preparation: New Age generator coil (logic only)
 
 - Source: New Age `1.2.0+mc1.21.1` NeoForge release, public 1.21.1 source `GeneratorCoilBlockEntity`, `RelativeBlockPos` and `ServerConfig` at `57f66eb`. The generator `tick()` bytecode was cross-checked using `javap -c -p` directly on the released jar, including the float multiplication before applying the double `suToEnergy` conversion.
