@@ -408,6 +408,7 @@ impl Mod for AlexsMobs {
         entities.require_extension(EntitiesExtension::DamageAccepted)?;
         commands::require()?;
         desert::require()?;
+        pack3::require()?;
         Ok(())
     }
 

@@ -1,13 +1,139 @@
 //! Source attributes and standalone items for the third species pack.
 use fastnbt::Value;
 use moddedmc_api::{
-    Pos, RegistrationError, Registry,
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{self, World},
+    entities::{self, EntitiesExtension, Entity},
+    interaction::{self, InteractionExtension, UseMob, UseResult},
     items::{self, Item},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     tags,
 };
 use std::collections::HashMap;
+
+const TAME_STATE: &str = "alexsmobs:pack3_taming";
+
+#[derive(Default)]
+struct Taming {
+    owner: Option<[u8; 16]>,
+    feedings: u8,
+}
+
+impl Taming {
+    fn load(mob: Entity<'_>) -> Self {
+        let Some(data) = mob
+            .data(TAME_STATE)
+            .and_then(|data| fastnbt::from_bytes::<HashMap<String, Value>>(&data).ok())
+        else {
+            return Self::default();
+        };
+        let owner = match data.get("Owner") {
+            Some(Value::ByteArray(uuid)) => uuid
+                .iter()
+                .map(|&b| b as u8)
+                .collect::<Vec<_>>()
+                .try_into()
+                .ok(),
+            _ => None,
+        };
+        let feedings = match data.get("Feedings") {
+            Some(Value::Int(count)) => u8::try_from(*count).unwrap_or_default(),
+            _ => 0,
+        };
+        Self { owner, feedings }
+    }
+
+    fn save(&self, mob: Entity<'_>) -> bool {
+        let mut data = HashMap::from([("Feedings", Value::Int(i32::from(self.feedings)))]);
+        if let Some(uuid) = self.owner {
+            data.insert(
+                "Owner",
+                Value::ByteArray(fastnbt::ByteArray::new(uuid.map(|b| b as i8).to_vec())),
+            );
+        }
+        fastnbt::to_bytes(&data).is_ok_and(|bytes| mob.set_data(TAME_STATE, &bytes))
+    }
+}
+
+fn kangaroo_tame(feedings: u8, coin: bool) -> bool {
+    feedings > 15 || (feedings > 10 && coin)
+}
+
+pub fn require() -> Result<(), InterfaceUnavailable> {
+    let interaction = interaction::require()?;
+    interaction.require_extension(InteractionExtension::MobUse)?;
+    interaction.require_extension(InteractionExtension::BlockUse)?;
+    entities::require()?.require_extension(EntitiesExtension::Data)?;
+    mobs::require()?.require_extension(mobs::MobsExtension::AgeAndBreeding)?;
+    Ok(())
+}
+
+fn use_mob(click: &mut UseMob<'_>) -> UseResult {
+    let (Some(mob), Some(player), Ok(mobs), Ok(tags)) =
+        (click.mob, click.player, mobs::require(), tags::require())
+    else {
+        return UseResult::Pass;
+    };
+    let Some(kind) = mobs.kind(mob) else {
+        return UseResult::Pass;
+    };
+    let Some(item) = click
+        .stack
+        .read()
+        .and_then(|bytes| fastnbt::from_bytes::<HashMap<String, Value>>(&bytes).ok())
+        .and_then(|mut stack| match stack.remove("id") {
+            Some(Value::String(id)) => Some(id),
+            _ => None,
+        })
+    else {
+        return UseResult::Pass;
+    };
+    let tag = match kind {
+        "alexsmobs:kangaroo" => "alexsmobs:kangaroo_tameables",
+        "alexsmobs:capuchin_monkey" => "alexsmobs:capuchin_monkey_tameables",
+        _ => return UseResult::Pass,
+    };
+    let mut state = Taming::load(mob);
+    let tamed = state.owner.is_some() || mobs.pet_owner(mob).is_some();
+    if tamed || !tags.contains("item", tag, &item) {
+        // Don't let the vanilla carrier accept its own unrelated breeding foods.
+        if mobs.is_breeding_food(mob, &item)
+            && !breeding_tag(kind, tamed).is_some_and(|tag| tags.contains("item", tag, &item))
+        {
+            return UseResult::Fail;
+        }
+        if kind == "alexsmobs:capuchin_monkey" && item == "minecraft:bone" {
+            return UseResult::Fail;
+        }
+        return UseResult::Pass;
+    }
+    let Some(uuid) = mobs.uuid(player) else {
+        return UseResult::Fail;
+    };
+    if click.stack.count() == 0 {
+        return UseResult::Fail;
+    }
+    let success = if kind == "alexsmobs:kangaroo" {
+        state.feedings = state.feedings.saturating_add(1);
+        kangaroo_tame(state.feedings, super::random(2) == 0)
+    } else {
+        super::random(5) == 0
+    };
+    if success {
+        state.owner = Some(uuid);
+    }
+    if !state.save(mob) {
+        return UseResult::Fail;
+    }
+    if !click.creative {
+        click.stack.shrink(1);
+    }
+    if success {
+        mobs.make_persistent(mob);
+    }
+    mobs.tame_effect(click.world, mob, success);
+    UseResult::Success
+}
 
 /// Released isFood predicates. The elephant, gorilla and capuchin
 /// only accept breeding food once tamed; emus and kangaroos do not.
@@ -164,6 +290,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 attributes,
             },
         )?;
+    }
+    let interaction = interaction::require().map_err(missing)?;
+    for kind in ["alexsmobs:kangaroo", "alexsmobs:capuchin_monkey"] {
+        interaction.on_use_mob(reg, kind, use_mob)?;
     }
     for (kind, weight, min_count, max_count, base, extra, carrier_rules) in [
         (
@@ -402,4 +532,33 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         &bytes,
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kangaroo_taming_requires_eleven_feedings_and_is_guaranteed_at_sixteen() {
+        assert!(!kangaroo_tame(10, true));
+        assert!(kangaroo_tame(11, true));
+        assert!(!kangaroo_tame(15, false));
+        assert!(kangaroo_tame(16, false));
+    }
+
+    #[test]
+    fn released_breeding_food_requires_taming_for_three_species() {
+        for kind in [
+            "alexsmobs:elephant",
+            "alexsmobs:gorilla",
+            "alexsmobs:capuchin_monkey",
+        ] {
+            assert!(breeding_tag(kind, false).is_none());
+            assert!(breeding_tag(kind, true).is_some());
+        }
+        for kind in ["alexsmobs:emu", "alexsmobs:kangaroo"] {
+            assert_eq!(breeding_tag(kind, false), breeding_tag(kind, true));
+            assert!(breeding_tag(kind, false).is_some());
+        }
+    }
 }
