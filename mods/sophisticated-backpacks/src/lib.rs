@@ -6,6 +6,12 @@ mod linked;
 mod loot;
 pub mod player_upgrades;
 mod processing;
+// Kept offline until the engine intercepts every destructive block route.
+#[allow(
+    dead_code,
+    reason = "physical block registration requires native removal protection"
+)]
+mod placed_transfer;
 mod settings;
 mod stack_effects;
 mod transfers;
