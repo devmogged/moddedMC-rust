@@ -1332,6 +1332,18 @@ pub fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if released_in_flight(mob) {
         return false;
     }
+    let ground_dragon = matches!(
+        mobs.kind(mob),
+        Some("saintsdragons:varasuchus" | "saintsdragons:stegonaut" | "saintsdragons:atroxiia")
+    );
+    if ground_dragon
+        && (crate::breed::in_love(mob)
+            || mob.vehicle().is_some()
+            || mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0
+            || ai.target(mob).is_some())
+    {
+        return false;
+    }
     // `DragonFollowOwnerBehaviour` excludes sleep-locked dragons.
     // shortcut: owner bed state is unavailable in the ABI; only roost sleep exists today.
     if mobs.kind(mob) == Some(crate::wild::VARASUCHUS)
@@ -1358,12 +1370,18 @@ pub fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .zip(owner)
         .map(|(a, b)| (a - b).powi(2))
         .sum::<f64>();
+    // DragonGroundFollowOwnerBehaviour uses the shared adult/baby tuning.
+    let (start, stop, speed) = if ground_dragon {
+        ground_follow_tuning(crate::eggs::is_juvenile(mob), distance)
+    } else {
+        (6.0, 3.0, 1.0)
+    };
     match phase {
-        goal_phase::CAN_START => distance > 6.0_f64.powi(2),
-        goal_phase::CONTINUE => distance > 3.0_f64.powi(2),
+        goal_phase::CAN_START => distance > start * start,
+        goal_phase::CONTINUE => distance > stop * stop,
         goal_phase::START | goal_phase::TICK => {
             if phase == goal_phase::START || tick_count().is_multiple_of(10) {
-                ai.walk_to(mob, owner, 1.0);
+                ai.walk_to(mob, owner, speed);
             }
             false
         }
@@ -1371,9 +1389,24 @@ pub fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
+fn ground_follow_tuning(baby: bool, distance_squared: f64) -> (f64, f64, f64) {
+    (
+        if baby { 10.0 } else { 20.0 },
+        8.0,
+        if distance_squared > 100.0 { 1.1 } else { 0.7 },
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ground_owner_follow_uses_released_hysteresis_and_speed() {
+        assert_eq!(ground_follow_tuning(false, 401.0), (20.0, 8.0, 1.1));
+        assert_eq!(ground_follow_tuning(true, 100.0), (10.0, 8.0, 0.7));
+        assert_eq!(ground_follow_tuning(true, 100.01), (10.0, 8.0, 1.1));
+    }
 
     #[test]
     fn ground_dismount_search_respects_body_height_and_side_order() {
