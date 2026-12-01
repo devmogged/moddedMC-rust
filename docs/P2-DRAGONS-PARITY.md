@@ -308,7 +308,9 @@ Interrupted horn charges enter their 55-check cooldown, which advances only
 while the combat attack window is open. Latcher and Whettled refresh their
 melee reservation and check reach before impact, retaining the reservation
 between consecutive attacks; Winged finishes an active pull even outside
-reach, checking reach at impact. Winged and Whettled
+reach or during retreat, checking reach at impact. Successful claw and pull
+hits queue retreat for the next movement update; retreat closes the claw
+attack window without restarting an active pull. Winged and Whettled
 approach with the released 55%-body-height prediction and direct waypoints;
 Latcher retains its routed half-height pursuit, refreshing after eight goal
 ticks or when idle; entering bite range does not cancel an active waypoint.

@@ -605,6 +605,14 @@ fn take_retreat_request(f: &mut Fight) -> bool {
     !f.action.is_some_and(Action::is_special) && std::mem::take(&mut f.retreat_requested)
 }
 
+// WingedPullAttackGoal continues an active sequence even with the attack
+// window closed. Claw and bite instead require an open window to continue.
+fn close_attack_window(f: &mut Fight, member: Member, now: u64) {
+    if !(member == Member::Winged && matches!(f.action, Some(Action::Melee(_)))) {
+        cancel_action(f, now);
+    }
+}
+
 // HornChargeGoal.canUse only spends cooldown on an open attack window.
 fn charge_ready(cooldown: &mut u32, attack_window: bool) -> bool {
     if !attack_window {
@@ -1048,7 +1056,7 @@ fn retreat(
         ),
         now + 30,
     ));
-    cancel_action(f, now);
+    close_attack_window(f, member, now);
 }
 
 fn retreat_point(
@@ -1229,13 +1237,14 @@ fn tick_fight(
         release(mob.id());
         retreat(f, member, mob, view, target, now);
     }
+    let mut retreat_at = None;
     if let Some((at, until)) = f.retreat {
         if now < until && length_squared(offset(at, view.position)) >= 2.25 {
-            move_direct(world, mob, view, at, member.speed() * 1.1);
-            return;
+            retreat_at = Some(at);
+        } else {
+            f.retreat = None;
+            orbit(f, member, now);
         }
-        f.retreat = None;
-        orbit(f, member, now);
     }
     if matches!(f.action, Some(Action::Melee(_)))
         && !continue_melee(member, in_reach, || claim(mob.id(), id, now))
@@ -1243,7 +1252,8 @@ fn tick_fight(
         cancel_action(f, now);
         release(mob.id());
     }
-    if !special_running
+    if retreat_at.is_none()
+        && !special_running
         && now >= f.orbit_until
         && member != Member::Latcher
         && reserved_by_other(mob.id(), id, now)
@@ -1256,7 +1266,7 @@ fn tick_fight(
             };
         f.orbit_refresh = now;
     }
-    let attack_window = !special_running && now >= f.orbit_until;
+    let attack_window = retreat_at.is_none() && !special_running && now >= f.orbit_until;
     let can_charge = member == Member::Whettled
         && charge_ready(&mut f.charge_cooldown, attack_window && !special_ended);
     let special = if attack_window && !special_ended {
@@ -1329,8 +1339,9 @@ fn tick_fight(
                 }
                 if hit && member != Member::Latcher {
                     release(mob.id());
-                    retreat(f, member, mob, view, target, now);
-                    return;
+                    // Movement consumes the request on its next update.
+                    // An active Winged pull still runs to its interval end.
+                    f.retreat_requested = true;
                 }
             }
             if now >= start + interval {
@@ -1479,7 +1490,9 @@ fn tick_fight(
         }
         None => {}
     }
-    if now < f.orbit_until {
+    if let Some(at) = retreat_at {
+        move_direct(world, mob, view, at, member.speed() * 1.1);
+    } else if now < f.orbit_until {
         if orbit_refresh_due(f, now, view.position, arrival_distance(body)) {
             let angle = orbit_angle(
                 id,
@@ -1927,6 +1940,31 @@ mod tests {
         assert!(!with_fight(attacker, |f| f.retreat_requested));
         release(other);
         forget(attacker);
+    }
+
+    #[test]
+    fn retreat_preserves_active_winged_pull_but_cancels_claw_and_idle_melee() {
+        let mut fight = Fight {
+            action: Some(Action::Melee(10)),
+            next_melee: 27,
+            retreat_requested: true,
+            ..Fight::default()
+        };
+        assert!(take_retreat_request(&mut fight));
+        close_attack_window(&mut fight, Member::Winged, 12);
+        assert!(matches!(fight.action, Some(Action::Melee(10))));
+        assert_eq!(fight.next_melee, 27);
+        // The target can reenter reach before the original impact at tick 15;
+        // a closed attack window must not restart or refresh the pull.
+        assert!(continue_melee(Member::Winged, false, || panic!(
+            "retreating pull must not refresh a reservation"
+        )));
+        close_attack_window(&mut fight, Member::Whettled, 12);
+        assert!(fight.action.is_none());
+        assert_eq!(fight.next_melee, 12);
+        fight.next_melee = 27;
+        close_attack_window(&mut fight, Member::Winged, 16);
+        assert_eq!(fight.next_melee, 16);
     }
 
     #[test]
