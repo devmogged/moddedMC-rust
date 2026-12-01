@@ -28,6 +28,10 @@ pub const KOMODO_SIT: u64 = 5009;
 pub const KOMODO_FOLLOW: u64 = 5010;
 pub const TOAD_LEAP: u64 = 5011;
 pub const ANACONDA_BREED: u64 = 5012;
+pub const TOAD_SIT: u64 = 5013;
+pub const TOAD_FOLLOW: u64 = 5014;
+pub const HAWK_SIT: u64 = 5015;
+pub const HAWK_FOLLOW: u64 = 5016;
 
 fn spit_interval() -> u32 {
     24000 + super::random(12000) as u32
@@ -129,7 +133,7 @@ fn valid_target(mobs: mobs::Mobs, mob: Entity<'_>, target: Entity<'_>) -> bool {
         && !matches!(mobs.game_mode(target), Some(1 | 3))
         && !mobs.allied(mob, target)
         && (mobs.kind(mob) != Some(ANACONDA)
-            || target.flags() & entities::ENTITY_PLAYER == 0
+            || target.type_id() != "minecraft:player"
             || counter(mob, PASSIVE) == 0
             || mob_ai::require()
                 .ok()
@@ -241,8 +245,111 @@ fn pet(mob: Entity<'_>) -> Option<Pet> {
     Pet::decode(&read_bytes(mob, PET)?)
 }
 
+pub(crate) fn is_tamed(mob: Entity<'_>) -> bool {
+    pet(mob).is_some()
+}
+
 fn komodo_tames(count: u32, roll: u64) -> bool {
     u64::from(count) > 58 + roll
+}
+
+fn hawk_tames(feedings: u32, roll: u64) -> bool {
+    feedings > 25 || (feedings >= 15 && roll == 0)
+}
+
+const HAWK_FEEDINGS: &str = "alexsmobs:hawk_feedings";
+
+fn use_toad_or_hawk(
+    click: &mut UseMob<'_>,
+    mob: Entity<'_>,
+    player: Entity<'_>,
+    uuid: [u8; 16],
+    item: &str,
+    kind: &str,
+) -> UseResult {
+    let (Ok(mobs), Ok(tags), Ok(ai)) = (mobs::require(), tags::require(), mob_ai::require()) else {
+        return UseResult::Fail;
+    };
+    let (tame, food, breed) = if kind == TOAD {
+        (
+            "alexsmobs:warped_toad_tameables",
+            "alexsmobs:warped_toad_foodstuffs",
+            "alexsmobs:warped_toad_breedables",
+        )
+    } else {
+        (
+            "alexsmobs:tarantula_hawk_tameables",
+            "alexsmobs:tarantula_hawk_foodstuffs",
+            "alexsmobs:tarantula_hawk_breedables",
+        )
+    };
+    let state = pet(mob);
+    if state.is_none() && tags.contains("item", tame, item) {
+        let success = if kind == TOAD {
+            super::random(3) == 0
+        } else {
+            let feedings = counter(mob, HAWK_FEEDINGS).saturating_add(1);
+            if !set_counter(mob, HAWK_FEEDINGS, feedings) {
+                return UseResult::Fail;
+            }
+            hawk_tames(feedings, super::random(6))
+        };
+        if success {
+            if !(Pet {
+                owner: uuid,
+                command: 0,
+                saddled: false,
+            })
+            .save(mob)
+            {
+                return UseResult::Fail;
+            }
+            mobs.make_persistent(mob);
+            ai.set_target(click.world, mob, None);
+            ai.stop(mob);
+        }
+        if !click.creative {
+            click.stack.shrink(1);
+        }
+        mobs.tame_effect(click.world, mob, success);
+        return UseResult::Success;
+    }
+    let Some(mut state) = state else {
+        return UseResult::Consume;
+    };
+    // Breeding requires the toad's non-vanilla juvenile lifecycle or the
+    // hawk's implanted-spider lifecycle. Do not consume a breeding item until
+    // the corresponding offspring path is supported.
+    if tags.contains("item", breed, item) {
+        return UseResult::Consume;
+    }
+    if tags.contains("item", food, item) {
+        if mobs.health(mob).is_some_and(|(health, max)| health < max) && mobs.heal(mob, 5.) {
+            if !click.creative {
+                click.stack.shrink(1);
+            }
+            return UseResult::Success;
+        }
+        return UseResult::Consume;
+    }
+    if state.owner != uuid || (kind == HAWK && click.sneaking) {
+        // Hawk sneak-use transfers a real equipment stack; don't cycle commands.
+        return UseResult::Consume;
+    }
+    state.command = (state.command + 1) % 3;
+    if !state.save(mob) {
+        return UseResult::Fail;
+    }
+    if state.command == 2 {
+        ai.stop(mob);
+        ai.set_target(click.world, mob, None);
+    }
+    mobs.message(
+        player,
+        ["Roam", "Follow", "Sit"][usize::from(state.command)],
+        true,
+    );
+    UseResult::Success
 }
 
 fn use_pet(click: &mut UseMob<'_>) -> UseResult {
@@ -269,11 +376,13 @@ fn use_pet(click: &mut UseMob<'_>) -> UseResult {
             _ => None,
         })
         .unwrap_or("");
-    if mobs.kind(mob) == Some(ANACONDA) {
-        return use_anaconda(click, mob, item);
-    }
-    if mobs.kind(mob) != Some(KOMODO) {
-        return UseResult::Pass;
+    match mobs.kind(mob) {
+        Some(ANACONDA) => return use_anaconda(click, mob, item),
+        Some(kind @ (TOAD | HAWK)) => {
+            return use_toad_or_hawk(click, mob, player, uuid, item, kind);
+        }
+        Some(KOMODO) => {}
+        _ => return UseResult::Pass,
     }
     let state = pet(mob);
     if tags.contains("item", "alexsmobs:komodo_dragon_tameables", item) {
@@ -516,13 +625,13 @@ fn pet_order(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if !mobs.passengers(mob).is_empty() {
         return false;
     }
-    if key == KOMODO_SIT {
+    if matches!(key, KOMODO_SIT | TOAD_SIT | HAWK_SIT) {
         if phase == goal_phase::TICK {
             ai.stop(mob);
         }
         return state.command == 2;
     }
-    if state.command != 1 {
+    if state.command != 1 || (key == HAWK_FOLLOW && ai.target(mob).is_some()) {
         return false;
     }
     let Some(id) = mobs.by_uuid(world, &state.owner) else {
@@ -542,12 +651,17 @@ fn pet_order(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 .zip(other.position)
                 .map(|(a, b)| (a - b).powi(2))
                 .sum::<f64>();
+            let (start, stop, speed) = match key {
+                TOAD_FOLLOW => (16., 4., 1.3),
+                HAWK_FOLLOW => (100., 4., 1.),
+                _ => (36., 9., 1.2),
+            };
             match phase {
-                goal_phase::CAN_START => distance >= 36.,
-                goal_phase::CONTINUE => distance > 9.,
+                goal_phase::CAN_START => distance >= start,
+                goal_phase::CONTINUE => distance > stop,
                 goal_phase::TICK => {
                     ai.look_at(mob, other.position);
-                    ai.walk_to(mob, other.position, 1.2);
+                    ai.walk_to(mob, other.position, speed);
                     false
                 }
                 _ => false,
@@ -901,7 +1015,7 @@ fn toad_tongue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         write_bytes(mob, TONGUE_STATE, &state.encode());
         return false;
     }
-    if !mobs.passengers(mob).is_empty() {
+    if !mobs.passengers(mob).is_empty() || pet(mob).is_some_and(|p| p.command == 2) {
         return false;
     }
     let Some(id) = ai.target(mob) else {
@@ -992,7 +1106,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     match key {
         KOMODO_BREED => breed(phase, world, mob, KOMODO),
         ANACONDA_BREED => breed(phase, world, mob, ANACONDA),
-        KOMODO_SIT | KOMODO_FOLLOW => pet_order(phase, key, world, mob),
+        KOMODO_SIT | KOMODO_FOLLOW | TOAD_SIT | TOAD_FOLLOW | HAWK_SIT | HAWK_FOLLOW => {
+            pet_order(phase, key, world, mob)
+        }
         TOAD_LEAP => toad_leap(phase, world, mob),
         ANACONDA_MELEE => anaconda_combat(phase, world, mob),
         ANACONDA_PREY | ANACONDA_RETALIATION | TOAD_PREY | TOAD_RETALIATION => {
@@ -1046,7 +1162,9 @@ fn lifecycle_travel(_world: World<'_>, mob: Entity<'_>, _input: [f64; 3]) -> Opt
         {
             Some([0.; 3])
         }
-        KOMODO if pet(mob).is_some_and(|p| p.command == 2) && mobs.passengers(mob).is_empty() => {
+        KOMODO | TOAD | HAWK
+            if pet(mob).is_some_and(|p| p.command == 2) && mobs.passengers(mob).is_empty() =>
+        {
             Some([0.; 3])
         }
         _ => None,
@@ -1089,6 +1207,7 @@ const HAWK_BIOMES: &[&str] = &[
 struct Species {
     kind: &'static str,
     carrier: &'static str,
+    dimensions: [f32; 3],
     attributes: &'static [(&'static str, f64)],
     biomes: &'static [&'static str],
     weight: i32,
@@ -1102,6 +1221,7 @@ const SPECIES: &[Species] = &[
     Species {
         kind: ANACONDA,
         carrier: "minecraft:ocelot",
+        dimensions: [0.8, 0.8, 0.3],
         attributes: &[
             ("minecraft:max_health", 40.),
             ("minecraft:movement_speed", 0.15_f32 as f64),
@@ -1113,6 +1233,7 @@ const SPECIES: &[Species] = &[
     Species {
         kind: KOMODO,
         carrier: "minecraft:wolf",
+        dimensions: [1.9, 0.9, 0.9 * 0.85],
         attributes: &[
             ("minecraft:max_health", 30.),
             ("minecraft:armor", 0.),
@@ -1126,6 +1247,7 @@ const SPECIES: &[Species] = &[
     Species {
         kind: TOAD,
         carrier: "minecraft:frog",
+        dimensions: [0.9, 1.4, 1.4 * 0.85],
         attributes: &[
             ("minecraft:max_health", 30.),
             ("minecraft:follow_range", 32.),
@@ -1140,6 +1262,7 @@ const SPECIES: &[Species] = &[
     Species {
         kind: HAWK,
         carrier: "minecraft:bee",
+        dimensions: [1.2, 0.9, 0.9 * 0.85],
         attributes: &[
             ("minecraft:max_health", 18.),
             ("minecraft:armor", 4.),
@@ -1154,6 +1277,7 @@ const SPECIES: &[Species] = &[
     Species {
         kind: SERPENT,
         carrier: "minecraft:strider",
+        dimensions: [1.2, 1.15, 1.15 * 0.85],
         attributes: &[
             ("minecraft:max_health", 25.),
             ("minecraft:follow_range", 32.),
@@ -1306,6 +1430,13 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 attributes: species.attributes,
             },
         )?;
+        entities::require().map_err(missing)?.mob_geometry(
+            reg,
+            species.kind,
+            species.dimensions,
+            false,
+            "",
+        )?;
         for biome in species.biomes {
             mobs.add_spawn(
                 reg,
@@ -1402,11 +1533,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, KOMODO)?;
     let lifecycle = mobs::require_lifecycle().map_err(missing)?;
-    for kind in [ANACONDA, KOMODO, TOAD] {
+    for kind in [ANACONDA, KOMODO, TOAD, HAWK] {
         lifecycle.configure(reg, kind, 0, Some(lifecycle_tick), Some(lifecycle_travel))?;
     }
     let interactions = interaction::require().map_err(missing)?;
-    for kind in [ANACONDA, KOMODO] {
+    for kind in [ANACONDA, KOMODO, TOAD, HAWK] {
         interactions.on_use_mob(reg, kind, use_pet)?;
     }
     for (key, priority) in [(KOMODO_BREED, 6), (KOMODO_SIT, 1), (KOMODO_FOLLOW, 3)] {
@@ -1440,7 +1571,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         ai.on_hurt(reg, kind, super::hurt_veto)?;
     }
     for (key, priority, controls) in [
+        (TOAD_SIT, 0, goal_control::MOVE | goal_control::LOOK),
         (TOAD_TONGUE, 1, goal_control::MOVE | goal_control::LOOK),
+        (TOAD_FOLLOW, 2, goal_control::MOVE | goal_control::LOOK),
         (TOAD_PREY, 4, goal_control::TARGET),
         (TOAD_RETALIATION, 5, goal_control::TARGET),
         (TOAD_LEAP, 6, goal_control::MOVE | goal_control::LOOK),
@@ -1452,6 +1585,17 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 key,
                 priority,
                 controls,
+            },
+        )?;
+    }
+    for (key, priority) in [(HAWK_SIT, 1), (HAWK_FOLLOW, 2)] {
+        ai.add_goal(
+            reg,
+            &Goal {
+                kind: HAWK,
+                key,
+                priority,
+                controls: goal_control::MOVE | goal_control::LOOK,
             },
         )?;
     }
@@ -1475,6 +1619,14 @@ mod tests {
         assert!(!(0..16).any(|roll| komodo_tames(58, roll)));
         assert_eq!((0..16).filter(|&roll| komodo_tames(64, roll)).count(), 6);
         assert!((0..16).all(|roll| komodo_tames(74, roll)));
+    }
+
+    #[test]
+    fn hawk_taming_uses_released_feeding_count_and_roll() {
+        assert!((0..6).all(|roll| !hawk_tames(14, roll)));
+        assert_eq!((0..6).filter(|&roll| hawk_tames(15, roll)).count(), 1);
+        assert_eq!((0..6).filter(|&roll| hawk_tames(25, roll)).count(), 1);
+        assert!((0..6).all(|roll| hawk_tames(26, roll)));
     }
 
     #[test]

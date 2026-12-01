@@ -264,6 +264,10 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             | pack5::KOMODO_SIT
             | pack5::KOMODO_FOLLOW
             | pack5::TOAD_LEAP
+            | pack5::TOAD_SIT
+            | pack5::TOAD_FOLLOW
+            | pack5::HAWK_SIT
+            | pack5::HAWK_FOLLOW
     ) {
         return pack5::goal(phase, key, world, mob);
     }
@@ -452,6 +456,7 @@ impl Mod for AlexsMobs {
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Carriers)?;
         entities.require_extension(EntitiesExtension::Movement)?;
+        entities.require_extension(EntitiesExtension::MobGeometry)?;
         entities.require_extension(EntitiesExtension::DamageAccepted)?;
         entities.require_extension(EntitiesExtension::Data)?;
         commands::require()?;

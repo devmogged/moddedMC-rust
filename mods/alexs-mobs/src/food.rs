@@ -1,4 +1,4 @@
-//! Released gazelle/roadrunner TemptGoal and its item tags.
+//! Released TemptGoal variants and their item tags.
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
@@ -95,13 +95,20 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         &bytes,
     )?;
     let ai = mob_ai::require().map_err(missing)?;
-    for kind in [super::GAZELLE, super::desert::ROADRUNNER] {
+    for (kind, priority) in [
+        (super::GAZELLE, 4),
+        (super::desert::ROADRUNNER, 4),
+        (super::pack5::ANACONDA, 4),
+        (super::pack5::KOMODO, 5),
+        (super::pack5::TOAD, 4),
+        (super::pack5::HAWK, 7),
+    ] {
         ai.add_goal(
             reg,
             &Goal {
                 kind,
                 key: TEMPT,
-                priority: 4,
+                priority,
                 controls: goal_control::MOVE | goal_control::LOOK,
             },
         )?;
@@ -109,11 +116,19 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     Ok(())
 }
 
-fn food_tag(kind: &str) -> Option<&'static str> {
+fn food_tags(kind: &str) -> &'static [&'static str] {
     match kind {
-        super::GAZELLE => Some("alexsmobs:gazelle_breedables"),
-        super::desert::ROADRUNNER => Some("alexsmobs:roadrunner_breedables"),
-        _ => None,
+        super::GAZELLE => &["alexsmobs:gazelle_breedables"],
+        super::desert::ROADRUNNER => &["alexsmobs:roadrunner_breedables"],
+        super::pack5::ANACONDA => &["alexsmobs:anaconda_foodstuffs"],
+        super::pack5::KOMODO => &["alexsmobs:komodo_dragon_tameables"],
+        super::pack5::TOAD => &["alexsmobs:warped_toad_foodstuffs"],
+        super::pack5::HAWK => &[
+            "alexsmobs:tarantula_hawk_breedables",
+            "alexsmobs:tarantula_hawk_tameables",
+            "alexsmobs:tarantula_hawk_foodstuffs",
+        ],
+        _ => &[],
     }
 }
 
@@ -164,7 +179,11 @@ fn nearest(world: World<'_>, mob: Entity<'_>) -> Option<Target> {
         mobs::require().ok()?,
         tags::require().ok()?,
     );
-    let tag = food_tag(mobs.kind(mob)?)?;
+    let kind = mobs.kind(mob)?;
+    let food = food_tags(kind);
+    if food.is_empty() || (kind == super::pack5::KOMODO && super::pack5::is_tamed(mob)) {
+        return None;
+    }
     let origin = mob.view()?.position;
     entities
         .players(world)
@@ -186,9 +205,9 @@ fn nearest(world: World<'_>, mob: Entity<'_>) -> Option<Target> {
                         .into_iter()
                         .flatten()
                         .any(|slot| {
-                            player
-                                .player_inventory_item(slot)
-                                .is_some_and(|item| tags.contains("item", tag, &item))
+                            player.player_inventory_item(slot).is_some_and(|item| {
+                                food.iter().any(|tag| tags.contains("item", tag, &item))
+                            })
                         });
                     if !held {
                         return None;
@@ -267,7 +286,12 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 if distance_squared(view.position, position) < 6.25 {
                     ai.stop(mob);
                 } else {
-                    ai.walk_to(mob, position, 1.1);
+                    let speed = match mobs.kind(mob) {
+                        Some(super::pack5::ANACONDA) => 1.25,
+                        Some(super::pack5::TOAD) => 1.,
+                        _ => 1.1,
+                    };
+                    ai.walk_to(mob, position, speed);
                 }
                 true
             });
@@ -285,16 +309,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_two_released_tempt_goals_use_food_tags() {
+    fn release_temptation_tags_include_all_hawk_food_types() {
         assert_eq!(
-            food_tag(super::super::GAZELLE),
-            Some("alexsmobs:gazelle_breedables")
+            food_tags(super::super::GAZELLE),
+            &["alexsmobs:gazelle_breedables"]
         );
         assert_eq!(
-            food_tag(super::super::desert::ROADRUNNER),
-            Some("alexsmobs:roadrunner_breedables")
+            food_tags(super::super::desert::ROADRUNNER),
+            &["alexsmobs:roadrunner_breedables"]
         );
-        assert_eq!(food_tag(super::super::desert::RATTLESNAKE), None);
+        assert_eq!(food_tags(super::super::pack5::HAWK).len(), 3);
+        assert!(food_tags(super::super::desert::RATTLESNAKE).is_empty());
     }
 
     #[test]
