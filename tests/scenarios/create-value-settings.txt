@@ -1,0 +1,62 @@
+# Creative Motor ScrollValueBehaviour provider: exact signed row, stale menu,
+# release Speed clipboard key and persistence.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3052.5 104 3055.5
+wait 3
+cmd fill 3045 97 3045 3059 109 3060 minecraft:air
+cmd fill 3045 98 3045 3059 99 3060 minecraft:stone
+cmd setblock 3050 100 3054 create:creative_motor[facing=north]
+await-cmd 8 following block data: 16$ && data get block 3050 100 3054 ScrollValue
+cmd tp tester 3052.5 100 3055.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:wrench
+cmd item replace entity tester hotbar.1 with create:clipboard
+wait 0.5
+bot hotbar 0
+bot use 3050 100 3054 up main 0.5 0.78125 0.5625
+wait 0.5
+bot click-label Reverse
+wait 0.5
+bot click-label 24
+await-cmd 5 following block data: -24$ && data get block 3050 100 3054 ScrollValue
+# The stale session must not override another change to the live setting.
+bot use 3050 100 3054 up main 0.5 0.78125 0.5625
+wait 0.5
+cmd kinetics 3050 100 3054 31
+bot click-label 20
+await-cmd 5 following block data: 31$ && data get block 3050 100 3054 ScrollValue
+bot use 3050 100 3054 up main 0.5 0.78125 0.5625
+wait 0.5
+bot click-label Reverse
+wait 0.5
+bot click-label 27
+await-cmd 5 following block data: -27$ && data get block 3050 100 3054 ScrollValue
+bot hotbar 1
+wait 0.5
+bot use 3050 100 3054 up
+wait 0.5
+expect Copied settings to clipboard
+bot input sneak
+wait 0.5
+bot use 3051 99 3055 up
+wait 1
+bot input none
+await-cmd 5 Test passed && execute if block 3051 100 3055 create:clipboard[written=true]
+await-cmd 5 following block data: 0$ && data get block 3051 100 3055 Clipboard.components."minecraft:custom_data"."create:clipboard_content".copied_values.Speed.Row
+await-cmd 5 following block data: 27$ && data get block 3051 100 3055 Clipboard.components."minecraft:custom_data"."create:clipboard_content".copied_values.Speed.Value
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+wait 4
+await-cmd 5 following block data: -27$ && data get block 3050 100 3054 ScrollValue
+await-cmd 5 following block data: 0$ && data get block 3051 100 3055 Clipboard.components."minecraft:custom_data"."create:clipboard_content".copied_values.Speed.Row
+await-cmd 5 following block data: 27$ && data get block 3051 100 3055 Clipboard.components."minecraft:custom_data"."create:clipboard_content".copied_values.Speed.Value
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop
