@@ -254,7 +254,7 @@ fn choose_target(
     mob: Entity<'_>,
     kind: &str,
     search: TargetSearch,
-) -> Option<i32> {
+) -> Option<(i32, u8)> {
     let (Ok(mobs), Ok(entities), Some(view)) = (mobs::require(), entities::require(), mob.view())
     else {
         return None;
@@ -303,7 +303,7 @@ fn choose_target(
         {
             best_dist = dist;
             best_priority = priority;
-            best = Some(id);
+            best = Some((id, priority));
         }
     }
     best
@@ -320,6 +320,8 @@ struct State {
     juvenile_ticks: u32,
     meep: bool,
     curl: CurlState,
+    rattle_ticks: u8,
+    short_target: bool,
 }
 
 // Warning keeps the snake curled; after the threat leaves it remains curled
@@ -368,7 +370,7 @@ impl CurlState {
 }
 impl State {
     fn decode(bytes: &[u8]) -> Self {
-        if !matches!(bytes.len(), 20 | 24 | 37 | 54) {
+        if !matches!(bytes.len(), 20 | 24 | 37 | 54 | 56) {
             return Self::default();
         }
         Self {
@@ -399,10 +401,12 @@ impl State {
                     .get(50..54)
                     .map_or(0, |v| u32::from_le_bytes(v.try_into().unwrap())),
             },
+            rattle_ticks: bytes.get(54).copied().filter(|n| *n <= 50).unwrap_or(0),
+            short_target: bytes.get(55) == Some(&1),
         }
     }
-    fn encode(self) -> [u8; 54] {
-        let mut bytes = [0; 54];
+    fn encode(self) -> [u8; 56] {
+        let mut bytes = [0; 56];
         bytes[..4].copy_from_slice(&self.feathers.to_le_bytes());
         bytes[4..12].copy_from_slice(&self.attack_at.to_le_bytes());
         bytes[12..20].copy_from_slice(&self.next_attack.to_le_bytes());
@@ -414,6 +418,8 @@ impl State {
         bytes[38..46].copy_from_slice(&self.curl.until.to_le_bytes());
         bytes[46..50].copy_from_slice(&self.curl.target.unwrap_or(-1).to_le_bytes());
         bytes[50..54].copy_from_slice(&self.curl.duration.to_le_bytes());
+        bytes[54] = self.rattle_ticks;
+        bytes[55] = u8::from(self.short_target);
         bytes
     }
 }
@@ -478,6 +484,34 @@ fn meep_name(nbt: &MobNbt) -> bool {
 
 fn baby(mob: Entity<'_>) -> bool {
     mob_nbt(mob).as_ref().is_some_and(is_baby)
+}
+
+fn snake_sound(world: World<'_>, mob: Entity<'_>, sound: &str, volume: f32) {
+    if let (Ok(api), Some(view)) = (effects::require(), mob.view()) {
+        let base = if baby(mob) { 1.5 } else { 1. };
+        let pitch = base + (random(1000) as f32 - random(1000) as f32) * 0.0002;
+        api.play_sound(
+            world,
+            view.position,
+            sound,
+            effects::SOUND_NEUTRAL,
+            volume,
+            pitch,
+        );
+    }
+}
+
+// EntityRattlesnake.tick: first active tick, then every 51 rattling ticks.
+fn rattle_due(counter: &mut u8) -> bool {
+    let due = *counter == 0;
+    *counter = (*counter + 1) % 51;
+    due
+}
+
+fn rattle_tick(world: World<'_>, mob: Entity<'_>, state: &mut State) {
+    if rattle_due(&mut state.rattle_ticks) {
+        snake_sound(world, mob, "alexsmobs:rattlesnake_loop", 0.5);
+    }
 }
 
 // The release reads the base attack attribute, not its effective value with
@@ -671,6 +705,9 @@ fn curl_goal(
             {
                 state.curl.warn(target, now);
             }
+            if state.curl.mode == WARNING {
+                rattle_tick(world, mob, &mut state);
+            }
             mobs.set_state(mob, &state.encode());
             false
         }
@@ -722,12 +759,13 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         if !search.prey && !search.jerboa && !search.player && search.retaliator.is_none() {
             return false;
         }
-        let Some(target) = choose_target(world, mob, kind, search) else {
+        let Some((target, priority)) = choose_target(world, mob, kind, search) else {
             return false;
         };
         // START uses the candidate selected by this evaluation, so a second
         // ungated search cannot change which target won.
         state.pending_target = Some(target);
+        state.short_target = priority == 4;
         mobs.set_state(mob, &state.encode());
         return true;
     }
@@ -743,6 +781,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         ai.set_target(world, mob, None);
         state.attack_at = 0;
         state.pending_target = None;
+        state.short_target = false;
         mobs.set_state(mob, &state.encode());
         return false;
     }
@@ -762,10 +801,18 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     let dist = distance_sq(view.position, position);
     if phase == goal_phase::CONTINUE {
-        return dist < if kind == ROADRUNNER { 100. } else { 256. };
+        return if state.short_target {
+            dist <= 4.
+        } else {
+            dist < if kind == ROADRUNNER { 100. } else { 256. }
+        };
     }
     if phase != goal_phase::TICK {
         return false;
+    }
+    if kind == RATTLESNAKE && state.short_target {
+        rattle_tick(world, mob, &mut state);
+        mobs.set_state(mob, &state.encode());
     }
     let (reach, delay, cooldown, speed) = if kind == ROADRUNNER {
         (1.3_f64, 3, 20, 1.)
@@ -784,6 +831,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             state.next_attack = now + cooldown;
             mobs.set_state(mob, &state.encode());
         }
+    }
+    if kind == RATTLESNAKE && state.attack_at != 0 && now == state.attack_at - 4 {
+        snake_sound(world, mob, "alexsmobs:rattlesnake_attack", 1.);
     }
     if state.attack_at != 0 && now >= state.attack_at {
         state.attack_at = 0;
@@ -940,6 +990,8 @@ mod tests {
                 target: Some(7),
                 duration: 75,
             },
+            rattle_ticks: 23,
+            short_target: true,
         };
         assert_eq!(State::decode(&state.encode()).encode(), state.encode());
         let legacy = State::decode(&state.encode()[..20]);
@@ -954,6 +1006,9 @@ mod tests {
         let prior = State::decode(&state.encode()[..37]);
         assert!(prior.meep);
         assert_eq!(prior.curl.mode, 0);
+        let prior = State::decode(&state.encode()[..54]);
+        assert_eq!(prior.rattle_ticks, 0);
+        assert!(!prior.short_target);
         assert_eq!(State::decode(&[1, 2]).encode(), State::default().encode());
         for _ in 0..1000 {
             assert!((24000..48000).contains(&feather_interval()));
@@ -978,6 +1033,16 @@ mod tests {
         assert!(!feather_due(&mut state));
         assert_eq!(state.feathers, 1);
         assert!(feather_due(&mut state));
+    }
+
+    #[test]
+    fn rattle_counter_repeats_after_fifty_one_active_ticks() {
+        let mut counter = 0;
+        assert!(rattle_due(&mut counter));
+        for _ in 0..50 {
+            assert!(!rattle_due(&mut counter));
+        }
+        assert!(rattle_due(&mut counter));
     }
 
     #[test]
