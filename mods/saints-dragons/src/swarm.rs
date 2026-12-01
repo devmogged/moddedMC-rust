@@ -84,6 +84,12 @@ struct Course {
     returning: bool,
 }
 
+impl Course {
+    fn arrived(self, position: [f64; 3], arrival: f64) -> bool {
+        length_squared(offset(self.at, position)) <= arrival * arrival
+    }
+}
+
 static COURSES: Mutex<Option<HashMap<i32, Course>>> = Mutex::new(None);
 
 #[derive(Clone, Copy, Default)]
@@ -120,7 +126,7 @@ pub fn damage(name: &str) -> Option<f64> {
 }
 
 pub fn forget(id: i32) {
-    forget_course(id);
+    let _ = forget_course(id);
     forget_motion(id);
     let mut all = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(fights) = all.as_mut() {
@@ -130,15 +136,13 @@ pub fn forget(id: i32) {
     release(id);
 }
 
-fn forget_course(id: i32) {
+fn forget_course(id: i32) -> Option<Course> {
     crate::flight_route::forget(id);
-    if let Some(courses) = COURSES
+    COURSES
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .as_mut()
-    {
-        courses.remove(&id);
-    }
+        .and_then(|courses| courses.remove(&id))
 }
 
 pub fn hover(mob: Entity<'_>, motion: [f64; 3]) {
@@ -827,13 +831,14 @@ impl FlightMotion {
 }
 
 fn move_toward(world: World<'_>, mob: Entity<'_>, view: EntityView, at: [f64; 3], speed: f64) {
-    let waypoint = crate::flight_route::waypoint(world, mob, view.position, at, true);
-    execute_movement(world, mob, view, waypoint, at, speed, true);
+    let (waypoint, direct_fallback) =
+        crate::flight_route::swarm_waypoint(world, mob, view.position, at);
+    execute_movement(world, mob, view, waypoint, at, speed, true, direct_fallback);
 }
 
 fn move_direct(world: World<'_>, mob: Entity<'_>, view: EntityView, at: [f64; 3], speed: f64) {
     crate::flight_route::forget(mob.id());
-    execute_movement(world, mob, view, at, at, speed, false);
+    execute_movement(world, mob, view, at, at, speed, false, true);
 }
 
 fn idle_movement(world: World<'_>, mob: Entity<'_>, body: EntityBody) {
@@ -849,6 +854,7 @@ fn idle_movement(world: World<'_>, mob: Entity<'_>, body: EntityBody) {
     });
 }
 
+#[allow(clippy::too_many_arguments)]
 fn execute_movement(
     world: World<'_>,
     mob: Entity<'_>,
@@ -857,6 +863,7 @@ fn execute_movement(
     target: [f64; 3],
     speed: f64,
     routed: bool,
+    direct_fallback: bool,
 ) {
     let Some(body) = mob.body() else {
         stop_motion(mob);
@@ -885,7 +892,7 @@ fn execute_movement(
             speed,
             distance,
             arrival,
-            waypoint == target,
+            direct_fallback,
         )
     });
     // The native carrier can drift sideways while steering; check the actual
@@ -1427,7 +1434,15 @@ fn tick_fight(
 
 pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase == goal_phase::STOP {
-        forget_course(mob.id());
+        // SuspendedFloatWanderGoal.stop leaves natural arrival deceleration
+        // alone, but clears velocity and waypoint on interruption.
+        if let Some(course) = forget_course(mob.id())
+            && mob.view().is_none_or(|view| {
+                !course.arrived(view.position, mob.body().map_or(1.0, arrival_distance))
+            })
+        {
+            stop_motion(mob);
+        }
         return false;
     }
     let (Some(view), Some(ai), Some(member)) = (mob.view(), MOB_AI.get(), Member::of(mob)) else {
@@ -1475,12 +1490,12 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(course) = course else {
         return false;
     };
-    let distance = length_squared(offset(course.at, view.position)).sqrt();
     let arrival = mob.body().map_or(1.0, arrival_distance);
+    let arrived = course.arrived(view.position, arrival);
     if phase == goal_phase::CONTINUE {
-        return course.until > now && distance > arrival && (leash.is_none() || course.returning);
+        return course.until > now && !arrived && (leash.is_none() || course.returning);
     }
-    if phase != goal_phase::TICK || distance <= arrival {
+    if phase != goal_phase::TICK || arrived {
         return false;
     }
     let speed = if course.returning {
@@ -1550,6 +1565,18 @@ mod tests {
         for (a, b) in actual.into_iter().zip(expected) {
             assert!((a - b).abs() < 1.0e-9, "{actual:?} != {expected:?}");
         }
+    }
+
+    #[test]
+    fn wander_stop_distinguishes_arrival_from_interruption() {
+        let course = Course {
+            at: [4.0, 0.0, 0.0],
+            until: 200,
+            returning: false,
+        };
+        assert!(course.arrived([3.0, 0.0, 0.0], 1.0));
+        assert!(!course.arrived([2.9, 0.0, 0.0], 1.0));
+        assert!(course.arrived([2.9, 0.0, 0.0], 1.4));
     }
 
     #[test]

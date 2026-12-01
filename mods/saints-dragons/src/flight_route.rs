@@ -341,6 +341,19 @@ fn swarm_route_node(
     Some(visible)
 }
 
+fn swarm_look_ahead(
+    points: &mut VecDeque<Point>,
+    at: Point,
+    target: Point,
+    clear: impl FnMut(Point) -> bool,
+) -> (Point, bool) {
+    if points.is_empty() {
+        (target, true)
+    } else {
+        (swarm_route_node(points, at, clear).unwrap_or(at), false)
+    }
+}
+
 impl Search {
     fn new(origin: Point, requested: Point, bounds: Bounds, height: (i32, i32)) -> Self {
         let delta = offset(requested, origin);
@@ -579,6 +592,40 @@ impl Search {
     }
 }
 
+/// AsyncSwarmFlightController samples displacement every ten entity ticks,
+/// and replans after three consecutive samples below 0.2 blocks.
+#[derive(Clone, Copy)]
+struct SwarmStuck {
+    position: Point,
+    last_age: Option<i32>,
+    ticks: u8,
+}
+
+impl SwarmStuck {
+    fn new(position: Point) -> Self {
+        Self {
+            position,
+            last_age: None,
+            ticks: 0,
+        }
+    }
+
+    fn sample(&mut self, age: i32, position: Point, calculating: bool) -> bool {
+        if calculating || age % 10 != 0 || self.last_age == Some(age) {
+            return false;
+        }
+        self.last_age = Some(age);
+        let moved = length_squared(offset(position, self.position));
+        self.position = position;
+        self.ticks = if moved < 0.04 { self.ticks + 10 } else { 0 };
+        if self.ticks >= 30 {
+            self.ticks = 0;
+            return true;
+        }
+        false
+    }
+}
+
 struct Request {
     dimension: &'static str,
     target: Point,
@@ -586,6 +633,7 @@ struct Request {
     submitted: u64,
     completed: Option<u64>,
     swarm: bool,
+    swarm_stuck: Option<SwarmStuck>,
     swim: bool,
     search: Option<Search>,
     route: Option<Route>,
@@ -639,7 +687,18 @@ pub fn forget(id: i32) {
 /// Request or consume a route. Until a result arrives, the caller retains its short
 /// local collision guard. A missing or exhausted partial route never authorizes motion.
 pub fn waypoint(world: World<'_>, mob: Entity<'_>, at: Point, target: Point, swarm: bool) -> Point {
-    route_waypoint(world, mob, at, target, swarm, false)
+    route_waypoint(world, mob, at, target, swarm, false).0
+}
+
+/// The second value indicates direct fallback (no cached nodes), independently
+/// of whether a routed node happens to equal the final destination.
+pub(crate) fn swarm_waypoint(
+    world: World<'_>,
+    mob: Entity<'_>,
+    at: Point,
+    target: Point,
+) -> (Point, bool) {
+    route_waypoint(world, mob, at, target, true, false)
 }
 
 /// A completed partial route that has exhausted its waypoints is not a successful
@@ -657,7 +716,7 @@ pub(crate) fn exhausted(id: i32, target: Point) -> bool {
 
 /// Water routes use the same bounded search queue, but never cross a dry route cell.
 pub fn swim_waypoint(world: World<'_>, mob: Entity<'_>, at: Point, target: Point) -> Point {
-    route_waypoint(world, mob, at, target, false, true)
+    route_waypoint(world, mob, at, target, false, true).0
 }
 
 fn route_waypoint(
@@ -667,21 +726,37 @@ fn route_waypoint(
     target: Point,
     swarm: bool,
     swim: bool,
-) -> Point {
+) -> (Point, bool) {
     let (Some(dimension), Some(body)) = (world.dimension_id(), mob.body()) else {
-        return if swim { at } else { target };
+        return (if swim { at } else { target }, true);
     };
     let id = mob.id();
     let now = tick_count();
     let mut planner = PLANNER.lock().unwrap_or_else(PoisonError::into_inner);
+    let stuck = swarm
+        && mob.age().is_some_and(|age| {
+            planner.requests.get_mut(&id).is_some_and(|r| {
+                let calculating = r.search.is_some()
+                    && r.route.as_ref().is_none_or(|route| route.points.is_empty());
+                r.dimension == dimension
+                    && r.swarm_stuck
+                        .as_mut()
+                        .is_some_and(|state| state.sample(age, at, calculating))
+            })
+        });
     let replace = planner.requests.get(&id).is_none_or(|r| {
+        // Java cancels pending requests at a one-block target change. The
+        // bounded content-tick queue must finish modestly stale searches to
+        // avoid starving pursuit of a moving target; replace immediately
+        // for large jumps, otherwise re-evaluate on completion.
         r.dimension != dimension
             || r.swarm != swarm
             || r.swim != swim
             || distance(r.target, target) > 24.0
             || (r.search.is_none()
                 && if swarm {
-                    distance(r.target, target) >= 1.0
+                    stuck
+                        || distance(r.target, target) >= 1.0
                         || r.route.is_none()
                         || r.completed
                             .is_some_and(|tick| now.saturating_sub(tick) >= 35)
@@ -721,6 +796,14 @@ fn route_waypoint(
                     .then(|| r.route.take())
                     .flatten()
             });
+            let swarm_stuck = swarm.then(|| {
+                planner
+                    .requests
+                    .get(&id)
+                    .filter(|r| r.dimension == dimension && r.swarm)
+                    .and_then(|r| r.swarm_stuck)
+                    .unwrap_or_else(|| SwarmStuck::new(at))
+            });
             planner.requests.insert(
                 id,
                 Request {
@@ -730,6 +813,7 @@ fn route_waypoint(
                     submitted: now,
                     completed: None,
                     swarm,
+                    swarm_stuck,
                     swim,
                     search: Some(Search::new(at, target, bounds, height)),
                     route,
@@ -743,28 +827,24 @@ fn route_waypoint(
         }
     }
     let Some(request) = planner.requests.get_mut(&id) else {
-        return if swim { at } else { target };
+        return (if swim { at } else { target }, true);
     };
     if request.dimension != dimension || request.swim != swim || request.swarm != swarm {
-        return if swim { at } else { target };
+        return (if swim { at } else { target }, true);
     }
     request.touched = now;
     let Some(route) = request.route.as_mut() else {
-        return if swim { at } else { target };
+        return (if swim { at } else { target }, true);
     };
     if swarm {
         // An empty search result uses the guarded direct fallback. A blocked
         // node instead holds position until a replan can find a detour.
-        if route.points.is_empty() {
-            return target;
-        }
-        return swarm_route_node(&mut route.points, at, |node| {
+        return swarm_look_ahead(&mut route.points, at, target, |node| {
             swarm_node_clear(world, body, offset(node, at))
-        })
-        .unwrap_or(at);
+        });
     }
     if route.direct && route.reached && !swim {
-        return target;
+        return (target, true);
     }
     let arrival = 0.8;
     while route
@@ -774,11 +854,14 @@ fn route_waypoint(
     {
         route.points.pop_front();
     }
-    route
-        .points
-        .front()
-        .copied()
-        .unwrap_or(if route.reached && !swim { target } else { at })
+    (
+        route
+            .points
+            .front()
+            .copied()
+            .unwrap_or(if route.reached && !swim { target } else { at }),
+        false,
+    )
 }
 
 /// Reject a stale result when the immediate movement is obstructed; leave a pending
@@ -956,6 +1039,44 @@ mod tests {
     use super::*;
 
     #[test]
+    fn swarm_stuck_requires_three_distinct_stationary_samples_outside_calculation() {
+        let origin = [0.0; 3];
+        let mut stuck = SwarmStuck::new(origin);
+        assert!(!stuck.sample(10, origin, true));
+        assert!(!stuck.sample(20, origin, false));
+        assert!(!stuck.sample(20, origin, false));
+        assert!(!stuck.sample(29, origin, false));
+        assert!(!stuck.sample(30, [0.25, 0.0, 0.0], false));
+        assert_eq!(stuck.ticks, 0);
+        let position = [0.25, 0.0, 0.0];
+        assert!(!stuck.sample(40, position, false));
+        assert!(!stuck.sample(50, position, false));
+        assert!(stuck.sample(60, position, false));
+        assert_eq!(stuck.ticks, 0);
+        assert!(!stuck.sample(60, position, false));
+    }
+
+    #[test]
+    fn swarm_slowdown_depends_on_cached_nodes_not_destination_equality() {
+        let at = [0.0; 3];
+        let target = [2.0, 0.0, 0.0];
+        let mut nodes = VecDeque::from([target]);
+        assert_eq!(
+            swarm_look_ahead(&mut nodes, at, target, |_| true),
+            (target, false)
+        );
+        assert_eq!(
+            swarm_look_ahead(&mut nodes, at, target, |_| false),
+            (at, false)
+        );
+        nodes.clear();
+        assert_eq!(
+            swarm_look_ahead(&mut nodes, at, target, |_| true),
+            (target, true)
+        );
+    }
+
+    #[test]
     fn swarm_nodes_advance_at_release_radius_and_stop_at_first_blocked_candidate() {
         let mut points = VecDeque::from([
             [1.0, 0.0, 0.0],
@@ -1076,6 +1197,7 @@ mod tests {
                     submitted: 0,
                     completed: None,
                     swarm: false,
+                    swarm_stuck: None,
                     swim: false,
                     search: Some(Search::new(origin, target, bounds, (-64, 320))),
                     route: None,

@@ -310,8 +310,12 @@ Latcher retains its routed half-height pursuit, refreshing after eight goal
 ticks or when idle; entering bite range does not cancel an active waypoint.
 Swarm routed flight advances within 1.25 blocks of a node and skips to the
 farthest consecutive swept-clear node within four blocks, retaining the final
-node until arrival. Completed swarm paths refresh after 35 ticks and continue
-to supply guarded nodes while a replacement calculates. Committed horn charge locks
+node until arrival. Completed swarm paths refresh after 35 ticks or three
+consecutive ten-entity-tick displacement samples below 0.2 blocks, and continue
+to supply guarded nodes while a replacement calculates. Direct fallback slows
+near the destination; cached route nodes retain full target speed even when
+the final node equals the destination. Interrupted wandering clears movement,
+while natural arrival retains idle deceleration. Committed horn charge locks
 its facing and uses the fixed destination. The 12-tick warning commits before
 the 24 active impact ticks, and the horn clip and sound wait for forward motion
 of at least 0.22 blocks/tick or a successful impact, once per charge.
