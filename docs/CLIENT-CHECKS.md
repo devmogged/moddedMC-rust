@@ -177,6 +177,8 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   Address a package to the receiving port and check delivery into the chest
   below it. The ten-tick catch holds the package outside the inventory and
   survives restart (bot-verified while frozen at nine ticks remaining).
+  The outbound deposit is held in the Frogport until its sixth tick; breaking
+  its destination mid-deposit drops one exact package (both bot-verified).
   Check the actual tongue motion and package rendering once implemented.
   Verify wheel model, orientation and selection feedback; moving
   package models, rendered chain links and riding are not yet implemented.
