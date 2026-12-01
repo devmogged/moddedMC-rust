@@ -258,6 +258,7 @@ pub enum MobsExtension {
     ControlledProjectileHit,
     /// Native villager profession, offer generation, career advancement and cycling.
     VillagerMerchant,
+    VillagerSavedMerchant,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -374,7 +375,7 @@ mod combat_history_tests {
 
     #[test]
     fn villager_merchant_requires_complete_prefix() {
-        for size in [400, 408, 416, 424, 432] {
+        for size in [400, 408, 416, 424, 432, 440] {
             let mobs = Mobs(InterfacePrefix {
                 ptr: std::ptr::null(),
                 size,
@@ -382,7 +383,12 @@ mod combat_history_tests {
             assert_eq!(
                 mobs.require_extension(MobsExtension::VillagerMerchant)
                     .is_ok(),
-                size == 432
+                size >= 432
+            );
+            assert_eq!(
+                mobs.require_extension(MobsExtension::VillagerSavedMerchant)
+                    .is_ok(),
+                size >= 440
             );
         }
     }
@@ -670,6 +676,10 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, villager_cycle_offers),
                 "moddedmc:mobs.villager_merchant",
             ),
+            MobsExtension::VillagerSavedMerchant => (
+                std::mem::offset_of!(abi::MobsV1, villager_saved_update),
+                "moddedmc:mobs.villager_saved_merchant",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -795,6 +805,38 @@ impl Mobs {
         unsafe {
             ((&raw const (*self.0.ptr).villager_cycle_offers).read())(mob.raw(), player.raw())
         }
+    }
+
+    /// Prepare the native merchant state of a stored villager without spawning it.
+    /// None preserves the profession; air clears an inexperienced villager's workstation.
+    /// Set advance to append the next level's offers if the saved XP qualifies.
+    pub fn villager_saved_update(
+        self,
+        world: World<'_>,
+        at: [f64; 3],
+        saved: &[u8],
+        workstation: Option<&str>,
+        advance: bool,
+    ) -> Option<Vec<u8>> {
+        self.require_extension(MobsExtension::VillagerSavedMerchant)
+            .ok()?;
+        let mut bytes = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut bytes).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the extension is present and all inputs and the sink are live for the call.
+        unsafe {
+            ((&raw const (*self.0.ptr).villager_saved_update).read())(
+                world.raw(),
+                abi::Vec3(at),
+                abi::Str::new(saved),
+                s(workstation.unwrap_or("")),
+                advance,
+                sink,
+            )
+        }
+        .then_some(bytes)
     }
 
     /// Grant `criterion` of the advancement `advancement` (a full id, such as a datapack's

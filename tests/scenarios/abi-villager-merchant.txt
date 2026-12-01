@@ -18,5 +18,7 @@ await 10 abi merchant operation 2 passed=true
 bot inventory-close
 bot cmd abi_merchant_closed
 await 10 abi merchant operation 3 passed=true
+bot cmd abi_merchant_saved
+await 10 abi merchant operation 4 passed=true
 bot quit
 stop

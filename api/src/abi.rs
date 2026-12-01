@@ -2656,6 +2656,8 @@ pub struct MobsV1 {
     pub villager_advance_career: unsafe extern "C" fn(EntityRef) -> bool,
     /// Reroll offers for the player's current merchant if no trade has begun.
     pub villager_cycle_offers: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
+    /// Prepare a stored villager's profession and offers without spawning it.
+    pub villager_saved_update: unsafe extern "C" fn(WorldRef, Vec3, Str, Str, bool, Sink) -> bool,
 }
 
 #[repr(C)]
@@ -2878,7 +2880,8 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobsV1, villager_ensure_offers), 408);
         assert_eq!(offset_of!(MobsV1, villager_advance_career), 416);
         assert_eq!(offset_of!(MobsV1, villager_cycle_offers), 424);
-        assert_eq!(size_of::<MobsV1>(), 432);
+        assert_eq!(offset_of!(MobsV1, villager_saved_update), 432);
+        assert_eq!(size_of::<MobsV1>(), 440);
         assert_eq!(offset_of!(SpawnDefinition, weight), 48);
         assert_eq!(size_of::<SpawnDefinition>(), 64);
         assert_eq!(offset_of!(SpawnCheck, biome), 32);

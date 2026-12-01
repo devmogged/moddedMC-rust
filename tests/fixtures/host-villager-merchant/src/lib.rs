@@ -19,6 +19,8 @@ impl Mod for Fixture {
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::Trading)?;
         mobs.require_extension(MobsExtension::VillagerMerchant)?;
+        mobs.require_extension(MobsExtension::VillagerSavedMerchant)?;
+        mobs::require_storage()?;
         Ok(())
     }
 
@@ -27,6 +29,7 @@ impl Mod for Fixture {
         reg.add_command("abi_merchant_open", "Open the native merchant", 1)?;
         reg.add_command("abi_merchant_cycle", "Cycle current merchant offers", 2)?;
         reg.add_command("abi_merchant_closed", "Reject cycling a closed merchant", 3)?;
+        reg.add_command("abi_merchant_saved", "Generate stored villager offers", 4)?;
         moddedmc_api::info("abi merchant ready");
         Ok(())
     }
@@ -72,6 +75,33 @@ fn run(tag: u64, command: Command<'_>) -> Option<bool> {
                 1 => mobs.open_trades(mob, player, &[]),
                 2 => mobs.villager_cycle_offers(mob, player),
                 3 => !mobs.villager_cycle_offers(mob, player),
+                4 => {
+                    let Ok(storage) = mobs::require_storage() else {
+                        return false;
+                    };
+                    let Some(before) = storage.save(mob) else {
+                        return false;
+                    };
+                    let at = [3005.5, 300., 3005.5];
+                    let Some(changed) = mobs.villager_saved_update(
+                        world,
+                        at,
+                        &before,
+                        Some("minecraft:composter"),
+                        false,
+                    ) else {
+                        return false;
+                    };
+                    changed != before
+                        && storage.save(mob).as_ref() == Some(&before)
+                        && mobs
+                            .villager_saved_update(world, at, &changed, None, false)
+                            .as_ref()
+                            == Some(&changed)
+                        && mobs
+                            .villager_saved_update(world, at, b"broken", None, false)
+                            .is_none()
+                }
                 _ => false,
             })
             .unwrap_or(false)
