@@ -125,6 +125,11 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   the straight segment. Send an addressed package from each direction after
   reversing the motor; confirm the target and delivered items survive restart.
   Direct selection of the rendered mid-span chain is still pending.
+  Put a chest under the sending Frogport with an ordinary item, a package
+  addressed to that port and a package for the remote port. Only the remote
+  package should leave, and only while the conveyor runs. Replace the chest
+  with a Packager and check its finished output is collected; compare the
+  tongue and package animation with the release (animation remains pending).
   Click both connected conveyors with a wrench to disconnect them; check the
   survival chain refund, intact travelling package drops, and that a repeated
   attempt cannot refund the same link. The release uses mid-span targeting;

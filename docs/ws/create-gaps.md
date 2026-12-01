@@ -131,9 +131,16 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   regression passed with package SHA-256
   `918C8C8800BA0F2352480FA7A74747518679E5127AFC29424626067A33E5917B`.
   The released direct mid-span selection still needs the companion interaction.
-  Still missing: full animation and anticipation,
-  rendered chains/packages, riding, adjacent source
-  pulling and physical package entities. No crash-atomic claim is made.
+  Frogports pull outbound packages from the inventory below after their own
+  inventory, only when the connected chain can accept them. Adjacent Packager
+  outputs bypass the receiving-address filter once their animation finishes.
+  `create-logistics-frogport-pull.txt` passed fresh-world and restart checks
+  on SHA-256 `22A21225B7A8538BE2B86C401A7F1A508E954924C5FD7BDFA32131F3EFADE668`;
+  a stopped chain retained all items, ordinary items and locally addressed
+  packages stayed in the source chest, and both chest and Packager shipments
+  reached the destination. Still missing: full animation and anticipation,
+  rendered chains/packages, riding, general custom inventory interoperability
+  and physical package entities. No crash-atomic claim is made.
 - Stock gameplay slice: 56 additional states (350/1,200 total), persisted
   network frequencies, tuned block items, linked Packager suppression of
   redstone packaging, live stock summaries and priority-based source allocation.
