@@ -23,6 +23,14 @@ pub enum Attack {
 }
 
 impl Attack {
+    const fn major_lock(self) -> u64 {
+        match self {
+            Self::SlashGrab => 90,
+            Self::MagmaVolley => 140,
+            _ => 0,
+        }
+    }
+
     pub const fn name(self) -> &'static str {
         match self {
             Self::Bite => "bite",
@@ -122,6 +130,7 @@ pub struct Abilities {
     running: Option<Running>,
     cooldown: [u64; 4],
     cadence: u64,
+    major_until: u64,
     fire_until: u64,
     fire_cooldown: u64,
     ai_fire_started: Option<u64>,
@@ -172,6 +181,7 @@ impl Abilities {
             "age":self.running.as_ref().map(|a| now.saturating_sub(a.start)),
             "last":self.last.map(Attack::name), "previous":self.previous.map(Attack::name),
             "cooldowns":cooldowns,"cadence":self.cadence.saturating_sub(now),
+            "majorCooldown":self.major_until.saturating_sub(now),
             "fireCooldown":self.fire_cooldown.saturating_sub(now),"fire":now<self.fire_until
         })
     }
@@ -217,7 +227,7 @@ impl Abilities {
         .into_iter()
         .filter_map(|kind| ATTACKS.iter().position(|&a| a == kind).map(|i| (i, kind)))
         .filter_map(|(i, kind)| {
-            if now < self.cooldown[i] || !configured_enabled(kind) {
+            if !self.ai_attack_available(now, i, kind) || !configured_enabled(kind) {
                 return None;
             }
             let penalty = if self.last == Some(kind) {
@@ -246,11 +256,34 @@ impl Abilities {
             rider: None,
             first_hits: Vec::new(),
         });
-        self.cadence = now + cadence;
-        self.cooldown[i] = now + cooldown;
+        self.record_ai_attack(now, i, kind, cadence, cooldown);
         self.previous = self.last;
         self.last = Some(kind);
         true
+    }
+
+    /// The release shares the major lock across ground and air behaviors.
+    /// Its repeat lockouts are shorter than the corresponding AI cooldowns.
+    fn ai_attack_available(&self, now: u64, index: usize, kind: Attack) -> bool {
+        now >= self.cooldown[index] && (kind.major_lock() == 0 || now >= self.major_until)
+    }
+
+    fn record_ai_attack(
+        &mut self,
+        now: u64,
+        index: usize,
+        kind: Attack,
+        cadence: u64,
+        cooldown: u64,
+    ) {
+        self.cadence = now + cadence;
+        let cooldown = if kind == Attack::MagmaVolley {
+            cooldown.saturating_add(29).max(400)
+        } else {
+            cooldown
+        };
+        self.cooldown[index] = now.saturating_add(cooldown);
+        self.major_until = self.major_until.max(now + kind.major_lock());
     }
 
     fn start_ai_fire(&mut self, now: u64) -> bool {
@@ -258,6 +291,7 @@ impl Abilities {
             || now < self.fire_until
             || self.busy()
             || now < self.cadence
+            || now < self.major_until
             || now < self.fire_cooldown
             || !crate::dragon_config::enabled("cindervane", "fire_body")
         {
@@ -267,6 +301,7 @@ impl Abilities {
         self.fire_until = now + 1001;
         self.fire_cooldown = now + 240;
         self.cadence = now + 10;
+        self.major_until = now + 100;
         true
     }
 
@@ -341,7 +376,10 @@ impl Abilities {
             .into_iter()
             .filter_map(|(kind, score)| {
                 let index = ATTACKS.iter().position(|&a| a == kind)?;
-                if score <= 0.0 || now < self.cooldown[index] || !configured_enabled(kind) {
+                if score <= 0.0
+                    || !self.ai_attack_available(now, index, kind)
+                    || !configured_enabled(kind)
+                {
                     return None;
                 }
                 let penalty = if self.last == Some(kind) {
@@ -372,8 +410,7 @@ impl Abilities {
             rider: None,
             first_hits: Vec::new(),
         });
-        self.cadence = now + cadence;
-        self.cooldown[index] = now + cooldown;
+        self.record_ai_attack(now, index, kind, cadence, cooldown);
         self.previous = self.last;
         self.last = Some(kind);
         true
@@ -534,7 +571,7 @@ impl Abilities {
                     &mut action.first_hits,
                     age == 11,
                 ),
-                (Attack::MagmaVolley, 3 | 13 | 23) => {
+                (Attack::MagmaVolley, age) if volley_due(age) => {
                     self.shots.extend(volley(world, mob, Some(rider)));
                     crate::audio::volley(world, mob);
                 }
@@ -562,7 +599,7 @@ impl Abilities {
                 4.75,
                 age == 11,
             ),
-            (Attack::MagmaVolley, 3 | 13 | 23) => {
+            (Attack::MagmaVolley, age) if volley_due(age) => {
                 let shots = volley(world, mob, None);
                 if !shots.is_empty() {
                     crate::audio::volley(world, mob);
@@ -830,6 +867,10 @@ fn rider_slash(world: World<'_>, mob: Entity<'_>, primary: i32, damage: f32) {
     slash(world, mob, primary, damage);
 }
 
+const fn volley_due(age: u64) -> bool {
+    matches!(age, 3 | 13 | 23)
+}
+
 fn volley(world: World<'_>, mob: Entity<'_>, rider: Option<i32>) -> Vec<Shot> {
     let (Some(view), Some(body)) = (mob.view(), mob.body()) else {
         return Vec::new();
@@ -839,6 +880,19 @@ fn volley(world: World<'_>, mob: Entity<'_>, rider: Option<i32>) -> Vec<Shot> {
         (look.yaw, look.yaw, look.pitch)
     });
     let center = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
+    // FIREBALL_MOUTH_EVENT triggers one 18-spark burst in the released client.
+    // The host has no animated head locator here, so use the volley origin
+    // with stock flame/smoke particles in place of the custom emitter.
+    if let Some(effects) = EFFECTS.get() {
+        let (sy, cy) = f64::from(head_yaw).to_radians().sin_cos();
+        let (sp, cp) = f64::from(pitch).to_radians().sin_cos();
+        let at = add(
+            add(center, [0.0, 1.5, 0.0]),
+            [-sy * cp, -sp, cy * cp].map(|v| v * ((body.max[0] - body.min[0]) * 0.75 + 1.2)),
+        );
+        effects.particles(world, "minecraft:flame", at, [0.15; 3], 0.15, 8);
+        effects.particles(world, "minecraft:smoke", at, [0.15; 3], 0.15, 10);
+    }
     volley_shots(
         center,
         body.max[0] - body.min[0],
@@ -1235,6 +1289,26 @@ pub fn effects(world: World<'_>, mob: Entity<'_>, shots: &mut Vec<Shot>, fire: b
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn volley_bursts_and_shared_major_lock_have_release_boundaries() {
+        assert_eq!(
+            (0..=29).filter(|&age| volley_due(age)).collect::<Vec<_>>(),
+            vec![3, 13, 23]
+        );
+        let mut state = Abilities::default();
+        assert!(state.ground_fire(10, 3.0, 1));
+        assert!(!state.air_attack(20, 1, 10.0, true, false, true));
+        assert!(state.ai_attack_available(20, 0, Attack::Bite));
+        assert!(state.air_attack(110, 1, 10.0, true, false, true));
+        assert_eq!(state.major_until, 250);
+        assert_eq!(state.cooldown[3], 539);
+        state.running = None;
+        assert!(!state.ai_attack_available(249, 2, Attack::SlashGrab));
+        assert!(state.ai_attack_available(250, 2, Attack::SlashGrab));
+        assert!(!state.ai_attack_available(538, 3, Attack::MagmaVolley));
+        assert!(state.ai_attack_available(539, 3, Attack::MagmaVolley));
+    }
 
     #[test]
     fn ai_fire_respects_medium_duration_and_committed_attack() {

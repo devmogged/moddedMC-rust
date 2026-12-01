@@ -54,3 +54,29 @@ Regression: `combat::cinder_air::tests::dive_requires_airborne_target_and_center
 `visuals::tests::combat_launch_dive_landing_and_recovery_use_release_clips`,
 `audio::tests::cindervane_cues_launch_once_and_only_dry_touchdown`.
 Native flight integration and collision parity remain pending runtime validation.
+
+## Magma Volley and AI pacing
+
+- [x] Shared major ability lock (Fire Body 100 ticks, Slash Grab 90,
+  Magma Volley 140); ordinary bites can still follow Fire Body after the
+  cadence expires. The released repeat locks are covered by longer
+  per-ability cooldowns. Volley observes the 400-tick AI cooldown minimum
+  and configured cooldown from ability end.
+- [x] Three bursts at ages 3, 13 and 23, three projectiles each with
+  released mouth offsets and velocity. One start sound for original
+  assets, with a stock flame/smoke burst per volley as a mouth-cue fallback.
+- [ ] Exact attached smoke/circle flipbook and directional custom ember
+  particles need client-renderer/animated-locator support; the stock
+  burst does not reproduce them.
+- [ ] Run `tests/scenarios/p2a-cindervane-attacks.txt`,
+  `p2a-cindervane-flight.txt` and `p2a-cindervane-riding.txt` on the
+  integrated build; check three bursts (nine shots), startup cue, ally
+  protection, surface targeting, and Fire Body/volley major lock overlap.
+
+Source: `DragonAiCombatPacingComponent.java:41-103`,
+`CindervaneGroundCombatBehaviour.java:339-369`,
+`CindervaneAirCombatMovementBehaviour.java:172-186,244-266`,
+`CindervaneFireballVolleyAbility.java:22-35,52-115`,
+`CindervaneFireballMouthRenderer.java:28-80`.
+Regression: `abilities::tests::volley_bursts_and_shared_major_lock_have_release_boundaries`,
+`magma_volley_uses_release_mouth_offsets_and_downward_velocity`.
