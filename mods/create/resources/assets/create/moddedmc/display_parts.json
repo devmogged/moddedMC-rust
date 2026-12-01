@@ -10,6 +10,7 @@
   "doors/train_door/block_bottom": "create:block/train_door/block_bottom",
   "doors/train_door/block_top": "create:block/train_door/block_top",
   "analog_lever/handle": "create:block/analog_lever/handle",
+  "logistics/postbox_flag": "create:block/package_postbox/flag",
   "peculiar_bell/bell": "create:block/peculiar_bell",
   "haunted_bell/bell": "create:block/haunted_bell",
   "arm/base": "create:block/mechanical_arm/base",

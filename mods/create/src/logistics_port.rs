@@ -1,5 +1,6 @@
 //! Persistent 18-slot package port inventories and server-authoritative menus.
 //! The transport target is independent of the inventory. No implicit global routing.
+mod visual;
 use crate::{
     CONTAINERS, CONTENT, DIRECTIONS, STACKS, StateIds,
     belt_inventory::count,
@@ -759,6 +760,7 @@ fn export_received(world: World<'_>, pos: Pos) {
 }
 
 pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    visual::tick(world, time, events);
     let positions = {
         let mut loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
         let positions = loaded
@@ -1397,6 +1399,9 @@ pub(crate) struct MailExchange {
 }
 
 impl MailExchange {
+    pub(crate) fn particles(&self, world: World<'_>) {
+        visual::mail_particles(world, self.position);
+    }
     pub(crate) fn commit(&self, world: World<'_>) -> bool {
         mutate(world, self.position, &self.before, &self.updated)
     }

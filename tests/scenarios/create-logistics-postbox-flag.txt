@@ -1,0 +1,28 @@
+# The Postbox flag follows the actual inventory, rotates about its hinge and is transient.
+mods target\mods\create.mmc
+start
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3070.5 104 3074.5
+await 8 \[bot\] teleported to .*3070\.5.*3074\.5
+wait 3
+cmd fill 3066 100 3066 3076 110 3080 minecraft:air
+cmd fill 3066 99 3066 3076 99 3080 minecraft:stone
+cmd setblock 3070 100 3070 create:red_postbox[facing=north,open=false,waterlogged=false]
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:item_display,x=3070.5,y=100.5,z=3070.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/postbox_flag"}}}]
+cmd data merge block 3070 100 3070 {Inventory:{Size:18,Items:[{Slot:0,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Remote",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:3}}]}}}}]}}
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:item_display,x=3070.5,y=101,z=3070.25,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/postbox_flag"}}}]
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 12 ^Test passed && execute if entity @e[type=minecraft:item_display,x=3070.5,y=101,z=3070.25,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/postbox_flag"}}}]
+cmd data merge block 3070 100 3070 {Inventory:{Size:18,Items:[]}}
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:item_display,x=3070.5,y=100.5,z=3070.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/postbox_flag"}}}]
+cmd setblock 3070 100 3070 minecraft:air
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,x=3070.5,y=100.5,z=3070.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/postbox_flag"}}}]
+reject (?i)panicked|trapped|could not save|\[bot\] error
+stop

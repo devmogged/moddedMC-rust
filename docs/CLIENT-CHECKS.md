@@ -145,6 +145,11 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   facing and Postbox waterlogging. Open the 18-slot inventory: packages can move
   in either direction by hand, ordinary items cannot, and closing and reopening
   retains the complete payload. Restart and repeat.
+  On the Postbox, observe the flag raise and wiggle when a package is inserted,
+  lower when emptied, and recover from restart without duplicate displays.
+  Listen for the assemble/disassemble sounds and check that loaded train mail
+  exchanges emit green particles. Server-side flag positions and cleanup pass
+  the restart scenario; the graphical client and audio checks are outstanding.
 - Hold a Postbox and select a registered Train Station, then place the box
   within five blocks. Repeat for a second station. Give each an address and
   dock a train with a mounted chest. Check that only outbound packages load,
