@@ -238,6 +238,7 @@ fn can_hit(mob: Entity<'_>, target: Entity<'_>) -> bool {
 #[derive(Clone, Copy)]
 struct Victim {
     view: EntityView,
+    body: EntityBody,
     width: f64,
     center: [f64; 3],
 }
@@ -250,6 +251,7 @@ fn victim(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<Victim> {
         let body = target.body()?;
         Some(Victim {
             view: target.view()?,
+            body,
             width: body.max[0] - body.min[0],
             center: std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5),
         })
@@ -709,18 +711,13 @@ fn orbit(f: &mut Fight, member: Member, now: u64) {
     f.orbit_refresh = now;
 }
 
-fn orbit_slot(world: World<'_>, mob: Entity<'_>, target: i32, center: [f64; 3]) -> f64 {
+fn orbit_slot(world: World<'_>, mob: Entity<'_>, target: i32, body: EntityBody) -> f64 {
     let (Some(entities), Some(ai)) = (ENTITIES.get(), MOB_AI.get()) else {
         return 0.0;
     };
-    let mut members: Vec<_> = entities
-        .entities_matching(
-            world,
-            center.map(|v| v - 40.0),
-            center.map(|v| v + 40.0),
-            mob.id(),
-            0,
-        )
+    let (min, max) = attack_bounds(body, 40.0);
+    let members: Vec<_> = entities
+        .entities_matching(world, min, max, -1, 0)
         .into_iter()
         .filter(|&id| {
             entities
@@ -732,10 +729,13 @@ fn orbit_slot(world: World<'_>, mob: Entity<'_>, target: i32, center: [f64; 3]) 
                 .unwrap_or(false)
         })
         .collect();
-    members.push(mob.id());
+    orbit_angle(members, mob.id())
+}
+
+fn orbit_angle(mut members: Vec<i32>, id: i32) -> f64 {
     members.sort_unstable();
-    let index = members.iter().position(|&id| id == mob.id()).unwrap_or(0);
-    index as f64 * std::f64::consts::TAU / members.len() as f64
+    let index = members.iter().position(|&member| member == id).unwrap_or(0);
+    index as f64 * std::f64::consts::TAU / members.len().max(1) as f64
 }
 
 pub fn clip(id: i32, now: u64) -> Option<&'static str> {
@@ -1106,7 +1106,7 @@ fn tick_fight(
     if now < f.orbit_until {
         if now >= f.orbit_refresh || f.orbit_point.is_none() {
             let angle = now as f64 * 0.07 * if id & 1 == 0 { 1.0 } else { -1.0 }
-                + orbit_slot(world, mob, id, target.center);
+                + orbit_slot(world, mob, id, target.body);
             let (radius, height) = if member == Member::Winged {
                 (8.0, 3.0)
             } else {
@@ -1492,6 +1492,16 @@ mod tests {
         let (min, max) = attack_bounds(body, 0.85);
         assert!((min[1] - 4.15).abs() < 1e-9);
         assert!((max[1] - 8.35).abs() < 1e-9);
+    }
+
+    #[test]
+    fn orbit_slots_sort_members_and_do_not_count_absent_members() {
+        assert_eq!(
+            orbit_angle(vec![30, 10, 20], 20),
+            std::f64::consts::TAU / 3.0
+        );
+        assert_eq!(orbit_angle(vec![30, 10], 20), 0.0);
+        assert_eq!(orbit_angle(vec![], 20), 0.0);
     }
 
     #[test]
