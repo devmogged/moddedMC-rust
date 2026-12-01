@@ -9,18 +9,10 @@ cmd gamemode survival tester
 cmd give tester minecraft:cobblestone 2304
 bot cmd abi_menu_preimage
 wait 0.5
-# A world item entity cannot yet participate in the archive/player checkpoint.
-# The reference host rejects the throw before modifying any participant.
-bot inventory-click 0 drop-stack
-wait 0.5
 bot expect slot 0 minecraft:diamond 7
 await expect inventory ok slot 0 diamond 7
 bot inventory-click 0 right
 await abi_preimage id=6 before=7 after=3 passed=true
-wait 0.5
-bot expect cursor minecraft:diamond 4
-await expect inventory ok cursor diamond 4
-bot inventory-click -999 left
 wait 0.5
 bot expect cursor minecraft:diamond 4
 await expect inventory ok cursor diamond 4

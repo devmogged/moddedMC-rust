@@ -838,13 +838,20 @@ The mod must still check the exact native preimage against its current record,
 hold its backing-record lock across validation and commit, and include all
 overflow in its proposed archive value.
 
-World item entities are not a participant in this journal: native-menu throws
-that would spawn them fail closed before changing inventory or archive.
-Full-inventory closes retain the cursor rather than spilling an unjournaled
+Native-menu slot throws and outside-window cursor throws use the same saved-data
+checkpoint. The host decides one entity UUID, exact native stack, dimension and
+position before committing the source. After the player file acknowledges that
+decision, retirement atomically transfers ownership to a pending publication.
+The entity record is fenced from activation, pickup and merging until its region
+write is durably acknowledged and the pending publication is retired. Recovery
+reuses the same UUID and record rather than generating another entity. Once
+published, the item follows ordinary world-entity persistence rules.
+Full-inventory closes still retain the cursor rather than spilling an unjournaled
 entity. `ManagedChange::commit_external` retains its live compare-and-write
-semantics, not this saved-data crash guarantee; external block/entity storage
-requires its own durable participant protocol. Checkpoints require persistent
-player data and the server's shared save root.
+semantics, not this saved-data crash guarantee; it cannot commit world drops.
+External block/entity storage and cancellable external spawn hooks require their
+own durable participant protocol. Checkpoints require persistent player data
+and the server's shared save root.
 
 `tests/scenarios/abi-inventory-menu.txt` exercises taking and quick moves,
 two viewers, rejected changes, and equipment restoration with overflow.
