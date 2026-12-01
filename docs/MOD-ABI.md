@@ -953,6 +953,18 @@ mods with an explicit log message. A missing service version also fails `Mod::st
 without starting the consumer. Mods without dependencies retain existing startup order
 and first-tick registration timing unless they request a pre-world content interface.
 
+### Item energy v1
+
+Optional item energy providers publish `<mod_id>:item_energy` version 1.
+Consumers can use `services::item_energy::for_item(canonical_item_id)` after
+registration to resolve the item's namespace without a mandatory package
+dependency or a hardcoded provider list. Missing providers return `None`.
+Inspection and transfer are synchronous pure proposals over a saved item stack;
+simulation returns the accepted FE without a replacement. A positive real
+proposal returns the full replacement stack. The SDK checks energy conservation
+and capacity, and the consumer must check the replacement's item identity and
+count and compare the original preimage before committing and debiting its source.
+
 ### Create heat v1
 
 The typed `moddedmc_api::services::create_heat` table is provided by Create.
