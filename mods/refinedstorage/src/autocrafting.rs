@@ -6,6 +6,7 @@ use crate::{
     processing::ProcessingPattern,
     special::{SmithingPattern, StonecutterPattern},
     stack::Stack,
+    storage_policy::Redstone,
     task::{
         External, Ingredient, Layout, List, Progress, SinkDetails, SinkResult, Task, TaskPattern,
         TaskState,
@@ -380,7 +381,7 @@ pub fn from_nbt(nbt: &[u8]) -> Option<Autocrafter> {
 pub struct Autocrafter {
     pub patterns: Vec<Installed>,
     pub tasks: Vec<Task<Item>>,
-    pub needs_signal: bool,
+    pub redstone: Redstone,
     pub lock_mode: LockMode,
     pub locked: bool,
     pub was_powered: bool,
@@ -403,7 +404,7 @@ impl Autocrafter {
         u32::from(self.speed_upgrades.min(MAX_SPEED_UPGRADES)) + 1
     }
     pub fn enabled(&self, powered: bool) -> bool {
-        !self.needs_signal || powered
+        self.redstone.active(powered)
     }
     /// `setLockMode`.
     pub fn set_lock_mode(&mut self, mode: LockMode) {
@@ -465,7 +466,7 @@ impl Autocrafter {
     /// Same patterns and settings, ignoring tasks and lock state, which change
     /// as tasks run. Patterns compare decoded: their saved bytes are not stable.
     pub fn same_settings(&self, other: &Self) -> bool {
-        self.needs_signal == other.needs_signal
+        self.redstone == other.redstone
             && self.lock_mode == other.lock_mode
             && self.speed_upgrades == other.speed_upgrades
             && self.patterns.len() == other.patterns.len()
@@ -522,9 +523,9 @@ impl Autocrafter {
         let Value::Compound(saved) = saved else {
             return None;
         };
-        let needs_signal = match saved.get("needsSignal") {
-            None => false,
-            Some(Value::Byte(enabled)) => *enabled != 0,
+        let redstone = match saved.get("needsSignal") {
+            None => Redstone::Ignore,
+            Some(Value::Byte(enabled)) => Redstone::from_id(*enabled)?,
             _ => return None,
         };
         let (patterns, tasks) = match (saved.get("version"), saved.get("patterns")) {
@@ -587,7 +588,7 @@ impl Autocrafter {
         let mut state = Self {
             patterns: Vec::new(),
             tasks,
-            needs_signal,
+            redstone,
             lock_mode,
             locked: flag("locked")?,
             was_powered: flag("wp")?,
@@ -616,10 +617,7 @@ impl Autocrafter {
             KEY.into(),
             Value::Compound(Compound::from([
                 ("version".into(), Value::Int(VERSION)),
-                (
-                    "needsSignal".into(),
-                    Value::Byte(i8::from(self.needs_signal)),
-                ),
+                ("needsSignal".into(), Value::Byte(self.redstone.id())),
                 ("patterns".into(), Value::List(patterns)),
                 ("tasks".into(), Value::List(tasks)),
                 ("lm".into(), Value::Int(self.lock_mode.id() as i32)),
@@ -1199,15 +1197,21 @@ mod tests {
     fn autocrafter_redstone_enablement_survives_restart_and_is_opt_in() {
         let mut state = Autocrafter::default();
         assert!(state.enabled(false));
-        state.needs_signal = true;
+        state.redstone = Redstone::High;
         assert!(!state.enabled(false));
         assert!(state.enabled(true));
         let mut root = Compound::new();
         state.encode(&mut root).unwrap();
         let roundtrip: Compound = fastnbt::from_bytes(&fastnbt::to_bytes(&root).unwrap()).unwrap();
         let restored = Autocrafter::decode(&roundtrip).unwrap();
-        assert!(restored.needs_signal);
+        assert_eq!(restored.redstone, Redstone::High);
         assert!(!restored.enabled(false));
+        state.redstone = Redstone::Low;
+        state.encode(&mut root).unwrap();
+        let low = Autocrafter::decode(&root).unwrap();
+        assert!(low.enabled(false));
+        assert!(!low.enabled(true));
+        assert!(!low.same_settings(&restored));
         let mut old = roundtrip;
         if let Some(Value::Compound(saved)) = old.get_mut(KEY) {
             saved.remove("needsSignal");
