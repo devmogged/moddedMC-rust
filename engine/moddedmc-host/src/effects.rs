@@ -1401,6 +1401,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     register_custom_effect: crate::custom_effects::register,
     effect_instance: crate::custom_effects::instance,
     emit_game_event,
+    mob_sounds: crate::mobs::mob_sounds,
 };
 
 #[cfg(test)]

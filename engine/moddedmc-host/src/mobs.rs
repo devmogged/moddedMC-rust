@@ -13,6 +13,7 @@ use pumpkin_core::{
     entity::mob::spawn::EntitySpawnReason,
     entity::{
         EntityBase,
+        sound_overrides::{MobSoundOverrides, SoundOverride},
         r#type::{from_type, load_entity},
     },
     world::{
@@ -653,6 +654,54 @@ pub struct Registration {
     spawns: Vec<NaturalSpawn>,
     spawned: Option<abi::MobSpawnedFn>,
     geometry: Option<Geometry>,
+    sounds: Option<Arc<MobSoundOverrides>>,
+}
+
+/// Set sound replacements on a mob already staged by this mod.
+pub unsafe extern "C" fn mob_sounds(
+    reg: Reg,
+    kind: Str,
+    ambient: Str,
+    hurt: Str,
+    death: Str,
+    step: Str,
+) -> i32 {
+    // SAFETY: the staging handle and strings are borrowed for registration.
+    let (staging, kind, ambient, hurt, death, step) = unsafe {
+        (
+            native::staging(reg),
+            kind.str(),
+            ambient.str(),
+            hurt.str(),
+            death.str(),
+            step.str(),
+        )
+    };
+    let valid = |key: &str| {
+        key.is_empty()
+            || key.split_once(':').is_some_and(|(namespace, path)| {
+                !namespace.is_empty()
+                    && namespace.chars().all(crate::ns_char)
+                    && !path.is_empty()
+                    && path.chars().all(|c| crate::ns_char(c) || c == '/')
+            })
+    };
+    if ![ambient, hurt, death, step].into_iter().all(valid) {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    if mob.sounds.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    mob.sounds = Some(Arc::new(MobSoundOverrides {
+        ambient: SoundOverride::from_key(ambient),
+        hurt: SoundOverride::from_key(hurt),
+        death: SoundOverride::from_key(death),
+        step: SoundOverride::from_key(step),
+    }));
+    code::OK
 }
 
 struct Geometry {
@@ -710,6 +759,14 @@ fn apply_geometry(entity: &pumpkin_core::entity::Entity, geometry: &Geometry) {
 pub fn restore_geometry(entity: &pumpkin_core::entity::Entity, kind: &str) {
     if let Some(geometry) = types().get(kind).and_then(|mob| mob.geometry.as_ref()) {
         apply_geometry(entity, geometry);
+    }
+}
+
+pub fn restore_sounds(entity: &pumpkin_core::entity::Entity, kind: &str) {
+    if entity.mob_sounds.get().is_none()
+        && let Some(sounds) = types().get(kind).and_then(|mob| mob.sounds.clone())
+    {
+        let _ = entity.mob_sounds.set(sounds);
     }
 }
 
@@ -840,6 +897,7 @@ unsafe extern "C" fn add_mob(reg: Reg, def: *const abi::MobDefinition) -> i32 {
         spawns: Vec::new(),
         spawned: None,
         geometry: None,
+        sounds: None,
     });
     code::OK
 }
@@ -893,6 +951,9 @@ pub fn create(
         entity.set_custom_data(NAMESPACE, TYPE_KEY, NbtTag::String(registered.id.into()));
         if let Some(geometry) = &registered.geometry {
             apply_geometry(entity, geometry);
+        }
+        if let Some(sounds) = &registered.sounds {
+            let _ = entity.mob_sounds.set(Arc::clone(sounds));
         }
         if let Some(living) = mob.get_living_entity() {
             for (attribute, value) in &registered.attributes {

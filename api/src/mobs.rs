@@ -1072,7 +1072,8 @@ impl Mobs {
         })
     }
 
-    /// Increment a vanilla statistic identified by its category and registry key.
+    /// Increment a statistic identified by category and registry key, including
+    /// registered mod items for item categories such as `minecraft:used`.
     pub fn award_stat(
         self,
         player: Entity<'_>,

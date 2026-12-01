@@ -834,6 +834,45 @@ impl Effects {
         }
     }
 
+    /// Require native mob sound replacement at registration.
+    pub fn require_mob_sounds(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, mob_sounds))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.mob_sounds",
+                version: 1,
+            })
+    }
+
+    /// During registration, replace the native carrier's four sounds with namespaced
+    /// sound keys. An empty key silences that particular sound.
+    pub fn mob_sounds(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        ambient: &str,
+        hurt: &str,
+        death: &str,
+        step: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, mob_sounds))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the checked table includes the callback and all strings are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).mob_sounds).read())(
+                reg.reg,
+                s(kind),
+                s(ambient),
+                s(hurt),
+                s(death),
+                s(step),
+            )
+        })
+    }
+
     /// Vanilla `Level.playSound(null, ...)`. `source` is a `SOUND_*` id.
     pub fn play_sound(
         self,
@@ -1005,5 +1044,23 @@ mod tests {
             size: std::mem::size_of::<abi::EffectsV1>(),
         });
         assert!(effects.require_game_events().is_ok());
+    }
+
+    #[test]
+    fn mob_sounds_require_the_entire_appended_field() {
+        let offset = offset_of!(abi::EffectsV1, mob_sounds);
+        for size in offset..offset + std::mem::size_of::<usize>() {
+            let effects = Effects(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert!(effects.require_game_events().is_ok());
+            assert!(effects.require_mob_sounds().is_err());
+        }
+        let effects = Effects(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::size_of::<abi::EffectsV1>(),
+        });
+        assert!(effects.require_mob_sounds().is_ok());
     }
 }
