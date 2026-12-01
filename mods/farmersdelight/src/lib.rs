@@ -41,14 +41,41 @@ const INGREDIENTS: [(&str, &str); 7] = [
     ("rotten_tomato", "Rotten Tomato"),
 ];
 
-fn register_food(
-    defaults: ItemDefaults,
-    registry: &mut Registry<'_>,
-    name: &str,
-    display_name: &str,
-    profile_name: &str,
-) -> Result<(), RegistrationError> {
-    let profile = food_values::profile(profile_name).ok_or(RegistrationError::InvalidDefinition)?;
+fn consume_effect(effect: &food_values::Effect) -> Result<Value, RegistrationError> {
+    let id = match effect.id.as_str() {
+        "minecraft:confusion" => "minecraft:nausea",
+        id => id,
+    };
+    let duration =
+        i32::try_from(effect.duration_ticks).map_err(|_| RegistrationError::InvalidDefinition)?;
+    let amplifier =
+        i32::try_from(effect.amplifier).map_err(|_| RegistrationError::InvalidDefinition)?;
+    let show_particles = effect.show_particles.unwrap_or(true);
+    let status = Value::Compound(HashMap::from([
+        ("id".into(), Value::String(id.into())),
+        ("duration".into(), Value::Int(duration)),
+        ("amplifier".into(), Value::Int(amplifier)),
+        (
+            "ambient".into(),
+            Value::Byte(i8::from(effect.ambient.unwrap_or(false))),
+        ),
+        (
+            "show_particles".into(),
+            Value::Byte(i8::from(show_particles)),
+        ),
+        ("show_icon".into(), Value::Byte(i8::from(show_particles))),
+    ]));
+    Ok(Value::Compound(HashMap::from([
+        ("type".into(), Value::String("apply_effects".into())),
+        ("probability".into(), Value::Float(effect.chance)),
+        ("effects".into(), Value::List(vec![status])),
+    ])))
+}
+
+fn food_components(
+    profile: &food_values::FoodProfile,
+    bowl: bool,
+) -> Result<Value, RegistrationError> {
     let nutrition = profile
         .nutrition
         .ok_or(RegistrationError::InvalidDefinition)?;
@@ -64,23 +91,49 @@ fn register_food(
         ),
     ]));
     let consume_seconds = if profile.fast == Some(true) { 0.8 } else { 1.6 };
+    let mut consumable = HashMap::from([
+        ("consume_seconds".into(), Value::Float(consume_seconds)),
+        ("animation".into(), Value::String("eat".into())),
+        ("has_consume_particles".into(), Value::Byte(1)),
+    ]);
+    if !profile.effects.is_empty() {
+        let effects = profile
+            .effects
+            .iter()
+            .map(consume_effect)
+            .collect::<Result<Vec<_>, _>>()?;
+        consumable.insert("on_consume_effects".into(), Value::List(effects));
+    }
+    let mut components = HashMap::from([
+        ("minecraft:food".into(), food),
+        ("minecraft:consumable".into(), Value::Compound(consumable)),
+    ]);
+    if bowl {
+        components.insert("minecraft:max_stack_size".into(), Value::Int(16));
+        components.insert(
+            "minecraft:use_remainder".into(),
+            Value::Compound(HashMap::from([
+                ("id".into(), Value::String("minecraft:bowl".into())),
+                ("count".into(), Value::Int(1)),
+            ])),
+        );
+    }
+    Ok(Value::Compound(components))
+}
+
+fn register_food(
+    defaults: ItemDefaults,
+    registry: &mut Registry<'_>,
+    name: &str,
+    display_name: &str,
+    profile_name: &str,
+    bowl: bool,
+) -> Result<(), RegistrationError> {
+    let profile = food_values::profile(profile_name).ok_or(RegistrationError::InvalidDefinition)?;
     let carrier = "minecraft:paper";
     let stack = Value::Compound(HashMap::from([
         ("id".into(), Value::String(carrier.into())),
-        (
-            "components".into(),
-            Value::Compound(HashMap::from([
-                ("minecraft:food".into(), food),
-                (
-                    "minecraft:consumable".into(),
-                    Value::Compound(HashMap::from([
-                        ("consume_seconds".into(), Value::Float(consume_seconds)),
-                        ("animation".into(), Value::String("eat".into())),
-                        ("has_consume_particles".into(), Value::Byte(1)),
-                    ])),
-                ),
-            ])),
-        ),
+        ("components".into(), food_components(profile, bowl)?),
     ]));
     let nbt = fastnbt::to_bytes(&stack).map_err(|_| RegistrationError::InvalidDefinition)?;
     defaults.add_item(
@@ -136,8 +189,16 @@ impl Mod for FarmersDelight {
             ("honey_cookie", "Honey Cookie", "COOKIES"),
             ("sweet_berry_cookie", "Sweet Berry Cookie", "COOKIES"),
         ] {
-            register_food(defaults, registry, name, display_name, profile)?;
+            register_food(defaults, registry, name, display_name, profile, false)?;
         }
+        register_food(
+            defaults,
+            registry,
+            "nether_salad",
+            "Nether Salad",
+            "NETHER_SALAD",
+            true,
+        )?;
         for (name, display_name, physical) in STORAGE_BLOCKS {
             let id = format!("farmersdelight:{name}");
             let model = format!("farmersdelight:block/{name}");
@@ -170,3 +231,42 @@ impl Mod for FarmersDelight {
 }
 
 moddedmc_api::export_mod!(FarmersDelight);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nether_salad_encodes_the_released_nausea_effect() -> Result<(), RegistrationError> {
+        let invalid = RegistrationError::InvalidDefinition;
+        let profile = food_values::profile("NETHER_SALAD").ok_or(invalid)?;
+        let Value::Compound(components) = food_components(profile, true)? else {
+            return Err(invalid);
+        };
+        let Some(Value::Compound(consumable)) = components.get("minecraft:consumable") else {
+            return Err(invalid);
+        };
+        let nausea = Value::Compound(HashMap::from([
+            ("id".into(), Value::String("minecraft:nausea".into())),
+            ("duration".into(), Value::Int(240)),
+            ("amplifier".into(), Value::Int(0)),
+            ("ambient".into(), Value::Byte(0)),
+            ("show_particles".into(), Value::Byte(1)),
+            ("show_icon".into(), Value::Byte(1)),
+        ]));
+        let effect = Value::Compound(HashMap::from([
+            ("type".into(), Value::String("apply_effects".into())),
+            ("probability".into(), Value::Float(0.3)),
+            ("effects".into(), Value::List(vec![nausea])),
+        ]));
+        assert_eq!(
+            consumable.get("on_consume_effects"),
+            Some(&Value::List(vec![effect]))
+        );
+        assert_eq!(
+            components.get("minecraft:max_stack_size"),
+            Some(&Value::Int(16))
+        );
+        Ok(())
+    }
+}

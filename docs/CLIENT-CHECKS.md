@@ -2,6 +2,14 @@
 
 Run these checks with the official client and the server resource pack.
 
+## Farmer's Delight Nether Salad (issue #18)
+
+- In Java 26.3 Fabric with the companion, collect crimson fungus, warped fungus and a bowl. Check that the recipe unlocks and that placing all three ingredients in a crafting table produces the released Nether Salad model.
+- Eat the salad in Survival at low hunger. From empty, expect 5 hunger, 4 saturation and the bowl in the selected slot. Eating from a stack leaves the remaining servings and returns a bowl to inventory.
+- Open the inventory after a serving applies Nausea. The effect should last 12 seconds, with a 30% chance per serving.
+
+Crafting, eating, the bowl return and the Nausea display passed on Fabric with Farmer's Delight 1.21.1-1.3.4 behavior. The server recorded `minecraft:nausea` at 237 ticks remaining. The Survival scenario and a deterministic component test cover the food values, bowl return and exact effect configuration.
+
 ## Full-width runtime block states (issue #72)
 
 - On a disposable test world, reserve runtime state ID 425,981 in `world/moddedmc/registry.dat` before first startup (`{"blocks":{},"states":{"test:removed{}":425981},"items":{}}`). Load Create and accept the resource pack. Verify that newly registered state IDs are above 425,981, but every chunk palette and block-update packet still uses valid Java 26.3 vanilla carrier IDs. Never seed an existing production world.

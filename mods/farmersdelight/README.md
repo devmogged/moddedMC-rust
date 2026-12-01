@@ -27,6 +27,9 @@ green foliage and red fruit are visible on the port's block carrier.
   0.8 seconds. The honey recipe returns the glass bottle.
 - Melon Juice uses the released recipe. Drinking it takes 1.6 seconds,
   heals one heart at full hunger, and returns an empty bottle in Survival.
+- Nether Salad uses crimson fungus, warped fungus and a bowl. It stacks to 16,
+  restores 5 hunger and 4 saturation, and returns the bowl when eaten.
+  Each serving has a 30% chance of applying Nausea for 12 seconds.
 - Plant onions and cabbage seeds in farmland, rice in source water over soil,
   and tomato seeds in farmland. The crops use scheduled random ticks and raw
   light, with rice forming a second block and budding tomatoes becoming a
