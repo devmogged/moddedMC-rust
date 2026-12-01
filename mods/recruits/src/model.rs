@@ -529,19 +529,30 @@ impl Recruit {
     /// Advance a loaded 1,200-tick source hunger/morale interval. No chunk
     /// catch-up on restart: an unloaded soldier cannot draw resources or die.
     /// Starvation death is intentionally disabled, matching the pinned default.
-    pub fn needs_interval(&mut self) -> bool {
+    pub fn needs_interval(&mut self, healthy: bool) -> bool {
         if self.class == Class::Noble {
             return false;
         }
         let previous = (self.hunger, self.morale, self.upkeep_ticks);
+        // RecruitEatGoal updates morale before hunger. All three conditions
+        // in AbstractRecruitEntity.updateMorale use the original morale.
+        let morale = i16::from(self.morale);
+        let mut change = 0;
+        if self.owner.is_some() {
+            if self.hunger <= 1 && morale > 0 {
+                change -= 2;
+            }
+            if self.hunger < 90 && morale > 35 {
+                change -= 1;
+            }
+        }
+        if (self.hunger >= 90 || healthy) && morale < 65 {
+            change += 2;
+        }
+        self.morale = (morale + change).clamp(0, 100) as u8;
         self.hunger = self
             .hunger
             .saturating_sub(if self.order == Order::Hold { 1 } else { 2 });
-        if self.hunger < 20 {
-            self.morale = self.morale.saturating_sub(2);
-        } else if self.hunger >= 70 {
-            self.morale = self.morale.saturating_add(1).min(100);
-        }
         self.upkeep_ticks = self.upkeep_ticks.saturating_add(1200);
         previous != (self.hunger, self.morale, self.upkeep_ticks)
     }
@@ -817,9 +828,10 @@ mod tests {
     #[test]
     fn survival_needs_do_not_advance_while_unloaded_or_kill_by_default() {
         let mut soldier = Recruit::new(Class::Recruit, [0., 64., 0.]);
+        assert!(soldier.hire([1; 16], [0., 64., 0.]));
         soldier.order = Order::Hold;
         for _ in 0..200 {
-            soldier.needs_interval();
+            soldier.needs_interval(false);
         }
         assert_eq!(soldier.hunger, 0);
         assert!(soldier.morale < 100);
@@ -833,8 +845,40 @@ mod tests {
         soldier.morale = 95;
         assert_eq!(soldier.attack_multiplier(), 1.1);
         let mut noble = Recruit::new(Class::Noble, [0., 64., 0.]);
-        assert!(!noble.needs_interval());
+        assert!(!noble.needs_interval(false));
         assert_eq!(noble.hunger, 100);
+    }
+
+    #[test]
+    fn morale_uses_original_thresholds_and_independent_recovery() {
+        let mut soldier = Recruit::new(Class::Recruit, [0., 64., 0.]);
+        assert!(soldier.hire([1; 16], [0., 64., 0.]));
+        // Hunger, morale, health >= 85%, expected morale after the interval.
+        for (hunger, morale, healthy, expected) in [
+            (90, 64, false, 66),
+            (89, 64, false, 63),
+            (89, 64, true, 65),
+            (89, 65, true, 64),
+            (89, 35, false, 35),
+            (89, 36, false, 35),
+            (1, 36, false, 33),
+            (1, 36, true, 35),
+            (2, 10, false, 10),
+            (0, 1, false, 0),
+            (0, 0, true, 2),
+        ] {
+            soldier.hunger = hunger;
+            soldier.morale = morale;
+            soldier.needs_interval(healthy);
+            assert_eq!(soldier.morale, expected, "hunger={hunger}, morale={morale}");
+            assert_eq!(soldier.hunger, hunger.saturating_sub(1));
+            assert_eq!(Recruit::decode(&soldier.encode()), Some(soldier.clone()));
+        }
+        soldier.owner = None;
+        soldier.hunger = 0;
+        soldier.morale = 40;
+        soldier.needs_interval(false);
+        assert_eq!(soldier.morale, 40);
     }
 
     #[test]

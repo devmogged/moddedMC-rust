@@ -137,6 +137,18 @@ Do not report any tests run until their actual output is inspected.
   slots and original-villager snapshot fit within the 64 KiB host state limit
   (60,000 + 6 × 512 + 97 bytes). The crash scenario now verifies an equipped
   item with a damage component can be returned intact after reloading.
+- Survival intervals: `RecruitEatGoal.canUse` (25–36) updates morale every
+  1,200 ticks before hunger, which it updates every 20 ticks.
+  `AbstractRecruitEntity.updateMorale` (1509–1532) subtracts two for
+  owned starving units (hunger <= 1), one for owned unsaturated units
+  above morale 35, and adds two below morale 65 when saturated (hunger >= 90)
+  or health is at least 85% of maximum. The port now applies the independent
+  conditions against the original morale and clamps the result. Integer
+  hunger still batches the source's fractional drain into 1,200-tick
+  intervals; unowned recruit ticking, fractional food/attack changes and
+  status effects remain separate parity gaps. The boundary and saved-record
+  regression is static-only until the coordinator executes it. Starvation
+  damage remains disabled by the pinned default.
 - `RecruitInventoryMenu` (70-118) delegates main-hand acceptance to the
   class's `canHoldItem`. `RecruitEntity` (94-96),
   `RecruitShieldmanEntity` (84-86), `BowmanEntity` (140-142) and
