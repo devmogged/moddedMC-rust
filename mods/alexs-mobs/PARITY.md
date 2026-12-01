@@ -85,6 +85,8 @@ Gorilla combat checkpoint: the logical melee goal begins a 20-tick attack and st
 
 Elephant melee checkpoint: logical melee chooses fling (tick 15 of 25) or stomp (tick 17 of 20), checks the source 4.5-block strike distance and applies the base attack attribute once. Native retaliation is installed. Charge, launch velocity, rider-assisted reach and attack, and exact combat navigation still need implementation.
 
+Elephant charge checkpoint: tusked unridden elephants prepare for 20 ticks, approach at increased navigation speed and apply 2.4 times base damage with launch at distance below 2.1; successful contact starts a 400-tick cooldown. Fling and stomp also apply directional motion. Charge timeout and navigation are approximations; exact native knockback resistance, source launch routine, rider charge controls and collision attacks remain outstanding.
+
 ### am-pack-4 (5 primary creatures)
 
 - Creatures: `hummingbird`, `fly`, `crimson_mosquito`, `cockroach`, `leafcutter_ant`.

@@ -25,6 +25,122 @@ pub const PICK_UP_FOOD: u64 = 18;
 pub const GORILLA_MELEE: u64 = 3001;
 pub const ELEPHANT_MELEE: u64 = 3002;
 const ELEPHANT_ATTACK: &str = "alexsmobs:elephant_attack";
+const ELEPHANT_CHARGE: &str = "alexsmobs:elephant_charge";
+
+fn launch_motion(
+    current: [f64; 3],
+    origin: [f64; 3],
+    target: [f64; 3],
+    force: f64,
+    lift: f64,
+) -> [f64; 3] {
+    let x = target[0] - origin[0];
+    let z = target[2] - origin[2];
+    let length = x.hypot(z);
+    if length <= f64::EPSILON {
+        return [current[0], current[1] + lift, current[2]];
+    }
+    [
+        current[0] * 0.5 + x / length * force,
+        current[1] + lift,
+        current[2] * 0.5 + z / length * force,
+    ]
+}
+
+fn launch_target(world: World<'_>, mob: Entity<'_>, target: i32, force: f64, lift: f64) {
+    let (Ok(entities), Some(origin)) = (entities::require(), mob.view()) else {
+        return;
+    };
+    entities.with_entity(world, target, |other| {
+        if let Some(view) = other.view() {
+            other.change(&entities::EntityChange {
+                mask: entities::SET_MOTION,
+                motion: launch_motion(view.motion, origin.position, view.position, force, lift),
+                ..Default::default()
+            });
+        }
+    });
+}
+
+fn charge_hit(distance: f64) -> bool {
+    distance < 2.1
+}
+
+fn elephant_charge(
+    world: World<'_>,
+    mob: Entity<'_>,
+    target: i32,
+    position: [f64; 3],
+    distance: f64,
+    now: i64,
+    attacking: bool,
+) -> bool {
+    let (Ok(ai), Ok(mobs), Ok(lifecycle)) = (
+        mob_ai::require(),
+        mobs::require(),
+        mobs::require_lifecycle(),
+    ) else {
+        return false;
+    };
+    let mut state = read_state(mob, ELEPHANT_CHARGE).unwrap_or_default();
+    let timestamp = |key: &str| match state.get(key) {
+        Some(Value::Long(t)) => *t,
+        _ => i64::MIN,
+    };
+    let start = timestamp("Prepare");
+    let cooldown = timestamp("Cooldown");
+    if !mobs.passengers(mob).is_empty() || variant(mob, "Tusked") == 0 {
+        if start != i64::MIN {
+            mob.set_data(ELEPHANT_CHARGE, &[]);
+        }
+        return false;
+    }
+    if start != i64::MIN {
+        let elapsed = now.saturating_sub(start);
+        if !(0..120).contains(&elapsed) {
+            state.remove("Prepare");
+            state.insert("Cooldown".into(), Value::Long(now.saturating_add(400)));
+            write_state(mob, ELEPHANT_CHARGE, &state);
+            return false;
+        }
+        ai.look_at(mob, position);
+        if elapsed < 20 {
+            ai.stop(mob);
+        } else if charge_hit(distance) {
+            state.remove("Prepare");
+            state.insert("Cooldown".into(), Value::Long(now.saturating_add(400)));
+            if write_state(mob, ELEPHANT_CHARGE, &state) {
+                launch_target(world, mob, target, 1., 0.7);
+                let damage = lifecycle
+                    .attribute_base(mob, "minecraft:attack_damage")
+                    .unwrap_or(15.) as f32;
+                ai.attack(world, mob, target, 2.4 * damage);
+            }
+            ai.stop(mob);
+        } else {
+            ai.walk_to(mob, position, 2.);
+        }
+        return true;
+    }
+    let reach = mob
+        .body()
+        .map_or(2.05, |body| (body.max[0] - body.min[0]) * 0.5 + 0.5);
+    if !attacking
+        && now >= cooldown
+        && distance > reach
+        && mob_ai::require_goal_control().is_ok_and(|goals| {
+            goals.target_predicates(mob, target) & mob_ai::native_target_predicate::LINE_OF_SIGHT
+                != 0
+        })
+    {
+        state.insert("Prepare".into(), Value::Long(now));
+        if write_state(mob, ELEPHANT_CHARGE, &state) {
+            ai.stop(mob);
+            return true;
+        }
+    }
+    false
+}
 
 fn elephant_attack_window(fling: bool) -> (i64, i64) {
     if fling { (15, 25) } else { (17, 20) }
@@ -42,6 +158,10 @@ fn elephant_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     if phase == goal_phase::STOP {
         mob.set_data(ELEPHANT_ATTACK, &[]);
+        if let Some(mut charge) = read_state(mob, ELEPHANT_CHARGE) {
+            charge.remove("Prepare");
+            write_state(mob, ELEPHANT_CHARGE, &charge);
+        }
         ai.stop(mob);
         return false;
     }
@@ -79,10 +199,28 @@ fn elephant_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         Some(Value::Long(start)) => now.checked_sub(*start),
         _ => None,
     };
+    if elephant_charge(
+        world,
+        mob,
+        target,
+        position,
+        distance,
+        now,
+        elapsed.is_some_and(|t| (0..duration).contains(&t)),
+    ) {
+        return true;
+    }
     if let Some(elapsed) = elapsed.filter(|t| (0..duration).contains(t)) {
         if elapsed == strike && state.get("Hit") != Some(&Value::Byte(1)) {
             state.insert("Hit".into(), Value::Byte(1));
             if write_state(mob, ELEPHANT_ATTACK, &state) && distance < 4.5 {
+                launch_target(
+                    world,
+                    mob,
+                    target,
+                    if fling { 1. } else { 0.3 },
+                    if fling { 0.3 } else { 0. },
+                );
                 let damage = mobs::require_lifecycle()
                     .ok()
                     .and_then(|l| l.attribute_base(mob, "minecraft:attack_damage"))
@@ -514,6 +652,8 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
             matches!(s.get("Start"), Some(Value::Long(start)) if world.game_time().is_some_and(|now| (0..20).contains(&now.saturating_sub(*start))))
         }) {
             "attack"
+        } else if kind == ELEPHANT && read_state(mob, ELEPHANT_CHARGE).is_some_and(|s| matches!(s.get("Prepare"), Some(Value::Long(_)))) {
+            "charge"
         } else if kind == ELEPHANT {
             read_state(mob, ELEPHANT_ATTACK).and_then(|s| {
                 let fling = s.get("Fling") == Some(&Value::Byte(1));
@@ -1345,6 +1485,20 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn elephant_charge_contact_and_launch() {
+        assert!(charge_hit(2.09));
+        assert!(!charge_hit(2.1));
+        assert_eq!(
+            launch_motion([0.; 3], [0.; 3], [3., 0., 4.], 1., 0.7),
+            [0.6, 0.7, 0.8]
+        );
+        assert_eq!(
+            launch_motion([0.; 3], [0.; 3], [0.; 3], 1., 0.7),
+            [0., 0.7, 0.]
+        );
+    }
 
     #[test]
     fn elephant_attack_windows_match_release() {
