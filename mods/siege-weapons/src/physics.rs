@@ -931,10 +931,23 @@ impl Projectile {
         true
     }
 
-    /// The firing operator and placed-weapon owner are protected as the local crew.
-    /// The scoreboard's friendly-fire setting is not exposed by the current mod ABI.
-    pub fn is_friendly(&self, uuid: [u8; 16]) -> bool {
-        uuid == self.owner || self.team_owner == Some(uuid)
+    /// The release assigns ordinary cobble to the catapult itself, but
+    /// constructs other ammunition with the operator as the causing entity.
+    /// Older saved shots without a launcher UUID retain their old attribution.
+    pub fn causing_owner(&self) -> [u8; 16] {
+        if self.ammunition == Ammunition::Cobble {
+            self.source_machine.unwrap_or(self.owner)
+        } else {
+            self.owner
+        }
+    }
+
+    /// The operator and launcher are protected as a local launch-crew
+    /// approximation. The placement owner has no unconditional immunity.
+    /// Exact scoreboard friendly-fire and vanilla left-owner checks need
+    /// host support; the historical team_owner field is metadata only.
+    pub fn is_launch_crew(&self, uuid: [u8; 16]) -> bool {
+        uuid == self.owner || self.source_machine == Some(uuid)
     }
 }
 
@@ -1354,9 +1367,9 @@ mod tests {
             pellet_count: 1,
         };
         let mut projectile = Projectile::new(shot).unwrap();
-        assert!(projectile.is_friendly(OWNER));
-        assert!(projectile.is_friendly([6; 16]));
-        assert!(!projectile.is_friendly([4; 16]));
+        assert!(projectile.is_launch_crew(OWNER));
+        assert!(!projectile.is_launch_crew([6; 16]));
+        assert!(!projectile.is_launch_crew([4; 16]));
         let bytes = projectile.encode().unwrap();
         projectile = Projectile::decode(&bytes).unwrap();
         assert!(projectile.advance(false));
@@ -1366,6 +1379,42 @@ mod tests {
         assert_eq!(projectile.damage_for_next_hit(), 65.0);
         assert_eq!(projectile.damage_for_next_hit(), 32.5);
         assert_eq!(projectile.hit_count, 2);
+    }
+
+    #[test]
+    fn cobble_uses_launcher_as_causing_entity_without_granting_builder_immunity() {
+        let shot = Shot {
+            ammunition: Ammunition::Cobble,
+            origin: [0.0; 3],
+            velocity: [0.0, 0.0, 1.0],
+            owner: OWNER,
+            team_owner: [6; 16],
+            pellet_index: 0,
+            pellet_count: 1,
+        };
+        for ammunition in [
+            Ammunition::Cobble,
+            Ammunition::Cluster,
+            Ammunition::FirePot,
+            Ammunition::ExplosivePot,
+            Ammunition::BallistaBolt,
+        ] {
+            let mut projectile = Projectile::new(Shot { ammunition, ..shot }).unwrap();
+            assert_eq!(projectile.causing_owner(), OWNER);
+            projectile.source_machine = Some([8; 16]);
+            let restored = Projectile::decode(&projectile.encode().unwrap()).unwrap();
+            assert_eq!(
+                restored.causing_owner(),
+                if ammunition == Ammunition::Cobble {
+                    [8; 16]
+                } else {
+                    OWNER
+                }
+            );
+            assert!(restored.is_launch_crew(OWNER));
+            assert!(restored.is_launch_crew([8; 16]));
+            assert!(!restored.is_launch_crew([6; 16]));
+        }
     }
 
     #[test]

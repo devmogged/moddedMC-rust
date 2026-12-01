@@ -1402,7 +1402,8 @@ fn tick_projectile(
                 .mobs
                 .uuid(target)
                 .unwrap_or_else(|| (target.id() as u128).to_le_bytes());
-            if projectile.is_friendly(target_id) || projectile.hit_entities.contains(&target_id) {
+            if projectile.is_launch_crew(target_id) || projectile.hit_entities.contains(&target_id)
+            {
                 return None;
             }
             let body = target.body()?;
@@ -1414,8 +1415,14 @@ fn tick_projectile(
     }
     // Collision order must depend on geometry, not the host's entity iteration order.
     hits.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-    let shooter = runtime.apis.mobs.by_uuid(world, &projectile.owner);
+    let causing = runtime
+        .apis
+        .mobs
+        .by_uuid(world, &projectile.causing_owner());
     for (fraction, target_id, target) in hits {
+        // Both release entity-hit overrides return early when their owner
+        // cannot be resolved. This also applies to nonliving siege targets.
+        let Some(shooter) = causing else { break };
         let damage = projectile.impact_damage(speed);
         let damage_type = if projectile.ammunition == Ammunition::BallistaBolt {
             "minecraft:arrow"
@@ -1426,27 +1433,25 @@ fn tick_projectile(
             ProjectileTarget::Machine(key) => {
                 damage_machine_direct(runtime, world, &key, damage).then_some(true)
             }
-            ProjectileTarget::Living(id) => shooter.and_then(|shooter| {
-                runtime
-                    .apis
-                    .entities
-                    .with_entity(world, shooter, |owner| {
-                        runtime
-                            .apis
-                            .entities
-                            .with_entity(world, id, |target| {
-                                runtime.apis.mobs.hurt_from(
-                                    target,
-                                    actor.entity,
-                                    owner,
-                                    damage_type,
-                                    damage,
-                                )
-                            })
-                            .flatten()
-                    })
-                    .flatten()
-            }),
+            ProjectileTarget::Living(id) => runtime
+                .apis
+                .entities
+                .with_entity(world, shooter, |owner| {
+                    runtime
+                        .apis
+                        .entities
+                        .with_entity(world, id, |target| {
+                            runtime.apis.mobs.hurt_from(
+                                target,
+                                actor.entity,
+                                owner,
+                                damage_type,
+                                damage,
+                            )
+                        })
+                        .flatten()
+                })
+                .flatten(),
         };
         if hurt == Some(false) && projectile.ammunition == Ammunition::BallistaBolt {
             if !projectile.bounce(previous, incoming, fraction) {
@@ -1500,7 +1505,7 @@ fn tick_projectile(
             }
             return true;
         }
-        projectile_impact(runtime, world, hit, projectile, in_water);
+        projectile_impact(runtime, world, actor, hit, projectile, in_water);
         actor.entity.discard();
         return false;
     }
@@ -1615,6 +1620,7 @@ fn block_hit(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> Option<BlockCont
 fn projectile_impact(
     runtime: Runtime,
     world: World<'_>,
+    actor: native_entity::Actor<'_>,
     position: Pos,
     projectile: &Projectile,
     in_water: bool,
@@ -1632,6 +1638,10 @@ fn projectile_impact(
     }
     let radius = f64::from(projectile.blast_power);
     if radius > 0.0 {
+        let causing = runtime
+            .apis
+            .mobs
+            .by_uuid(world, &projectile.causing_owner());
         let min = [center[0] - radius, center[1] - radius, center[2] - radius];
         let max = [center[0] + radius, center[1] + radius, center[2] + radius];
         for id in runtime.apis.entities.entities_matching(
@@ -1651,7 +1661,7 @@ fn projectile_impact(
                     .mobs
                     .uuid(target)
                     .unwrap_or_else(|| (target.id() as u128).to_le_bytes());
-                if projectile.is_friendly(uuid) {
+                if projectile.is_launch_crew(uuid) {
                     return;
                 }
                 let distance = ((view.position[0] - center[0]).powi(2)
@@ -1664,7 +1674,20 @@ fn projectile_impact(
                 let falloff = (1.0 - distance / radius.max(0.1)).max(0.0) as f32;
                 let amount = projectile.blast_power * falloff;
                 if amount > 0.0 {
-                    let _ = target.hurt("minecraft:explosion", amount);
+                    if let Some(causing) = causing {
+                        let _ = runtime.apis.entities.with_entity(world, causing, |owner| {
+                            runtime.apis.mobs.hurt_from(
+                                target,
+                                actor.entity,
+                                owner,
+                                "minecraft:explosion",
+                                amount,
+                            )
+                        });
+                    } else {
+                        // The release's block explosion still runs with a null owner.
+                        let _ = target.hurt("minecraft:explosion", amount);
+                    }
                 }
             });
         }
