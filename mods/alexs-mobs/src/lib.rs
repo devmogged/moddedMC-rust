@@ -253,7 +253,16 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if key == food::TEMPT {
         return food::goal(phase, world, mob);
     }
-    if matches!(key, desert::COMBAT | desert::FEATHERS | desert::CURL) {
+    if matches!(
+        key,
+        desert::COMBAT
+            | desert::FEATHERS
+            | desert::CURL
+            | desert::PREY_TARGET
+            | desert::JERBOA_TARGET
+            | desert::RETALIATION_TARGET
+            | desert::PLAYER_TARGET
+    ) {
         return desert::goal(phase, key, world, mob);
     }
     let (Ok(ai), Ok(entities), Ok(health)) = (
