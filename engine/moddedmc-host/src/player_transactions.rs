@@ -490,11 +490,9 @@ unsafe extern "C" fn compare_actor_with_block(
         )
     };
     // SAFETY: an optional block descriptor and its NBT are borrowed for this call.
-    let prepared = if let Some(block) = unsafe { block.as_ref() } {
+    let prepared = unsafe { block.as_ref() }.map_or_else(prepare_participants, |block| {
         compare_block(world, block, prepare_participants)
-    } else {
-        prepare_participants()
-    };
+    });
     let Some((mut saved, prepared)) = prepared else {
         return false;
     };
@@ -588,11 +586,9 @@ fn compare_impl(
     };
     let prepare_player = || prepare(player.inventory(), &edits);
     // SAFETY: a non-null optional participant is borrowed for this call.
-    let prepared = if let Some(entity) = unsafe { entity.as_ref() } {
+    let prepared = unsafe { entity.as_ref() }.map_or_else(prepare_player, |entity| {
         compare_block(world, entity, prepare_player)
-    } else {
-        prepare_player()
-    };
+    });
     let Some(prepared) = prepared else {
         return false;
     };
@@ -895,7 +891,7 @@ mod tests {
             },
         ];
         assert!(prepare(&inv, &edits).is_none());
-        edits[1].expected = chest.clone();
+        edits[1].expected = chest;
         edits[1].replacement = stack(1);
         assert!(prepare(&inv, &edits).is_none());
         assert!(inv.main_inventory.read().unwrap()[0].is_empty());

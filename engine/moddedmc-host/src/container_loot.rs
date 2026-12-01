@@ -202,21 +202,6 @@ unsafe extern "C" fn roll_entity(
     emit_roll(&generate_loot_from_handle(&table, seed, &params), &sink)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn selects_actual_age_without_changing_other_properties() {
-        let wheat = Block::WHEAT.default_state.id;
-        let (mature, max) = select_integer_state(wheat, "age", 7).unwrap();
-        assert_eq!(max, 7);
-        assert_ne!(mature, wheat);
-        assert!(select_integer_state(wheat, "age", 8).is_none());
-        assert!(select_integer_state(Block::STONE.default_state.id, "age", 0).is_none());
-    }
-}
-
 #[derive(Clone, Copy)]
 pub enum PoolCallback {
     Legacy(abi::LootPoolsFn),
@@ -396,4 +381,21 @@ unsafe extern "C" fn generate(
         unsafe { (sink.put)(sink.ctx, i, Str::new(&bytes)) };
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selects_actual_age_without_changing_other_properties() -> Result<(), &'static str> {
+        let wheat = Block::WHEAT.default_state.id;
+        let (mature, max) =
+            select_integer_state(wheat, "age", 7).ok_or("wheat has no mature age")?;
+        assert_eq!(max, 7);
+        assert_ne!(mature, wheat);
+        assert!(select_integer_state(wheat, "age", 8).is_none());
+        assert!(select_integer_state(Block::STONE.default_state.id, "age", 0).is_none());
+        Ok(())
+    }
 }
