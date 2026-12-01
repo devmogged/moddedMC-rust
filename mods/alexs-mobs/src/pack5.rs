@@ -5,6 +5,7 @@ use moddedmc_api::{
     content::{self, World},
     effects,
     entities::{self, Entity, EntityChange, SET_MOTION},
+    interaction::{self, UseMob, UseResult},
     items::{self, Item},
     mob_ai::{self, Goal, goal_control, goal_phase},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
@@ -19,75 +20,48 @@ pub const SERPENT: &str = "alexsmobs:bone_serpent";
 pub const ANACONDA_MELEE: u64 = 5001;
 pub const ANACONDA_PREY: u64 = 5002;
 pub const ANACONDA_RETALIATION: u64 = 5003;
-pub const KOMODO_SPIT: u64 = 5004;
 pub const TOAD_TONGUE: u64 = 5005;
 pub const TOAD_PREY: u64 = 5006;
 pub const TOAD_RETALIATION: u64 = 5007;
+pub const KOMODO_BREED: u64 = 5008;
+pub const KOMODO_SIT: u64 = 5009;
+pub const KOMODO_FOLLOW: u64 = 5010;
+pub const TOAD_LEAP: u64 = 5011;
 
 fn spit_interval() -> u32 {
     24000 + super::random(12000) as u32
 }
 
 // Count only ticks spent loaded and adult, like EntityKomodoDragon.tick.
-// Until the per-entity tick ABI lands, this runs as an always-active goal;
-// world time accounts for the alternating selector cadence.
 fn spit_tick(world: World<'_>, mob: Entity<'_>) {
-    let (Ok(mobs), Some(now), Some(view)) = (mobs::require(), world.game_time(), mob.view()) else {
+    let (Ok(mobs), Some(view)) = (mobs::require(), mob.view()) else {
         return;
     };
-    let saved = mobs.state(mob).unwrap_or_default();
-    let (mut remaining, last, mut baby, sample_at) = if saved.len() == 24 {
-        (
-            u32::from_le_bytes(saved[..4].try_into().unwrap()),
-            i64::from_le_bytes(saved[4..12].try_into().unwrap()),
-            u32::from_le_bytes(saved[12..16].try_into().unwrap()),
-            i64::from_le_bytes(saved[16..24].try_into().unwrap()),
-        )
-    } else {
-        (spit_interval(), now - 1, 0, 0)
-    };
-    let elapsed = now.saturating_sub(last).clamp(0, 2) as u32;
-    if elapsed == 0 {
+    if mob.flags() & entities::ENTITY_ALIVE == 0 || mobs.age(mob).is_none_or(|age| age < 0) {
         return;
     }
-    let was_baby = baby > 0;
-    let sample_at = if now >= sample_at || now < sample_at - 20 {
-        let Some(nbt) = super::mob_nbt(mob) else {
-            return;
-        };
-        baby = match nbt.get("Age") {
-            Some(fastnbt::Value::Int(age)) if *age < 0 => age.unsigned_abs(),
-            _ => 0,
-        };
-        now + 20
-    } else {
-        baby = baby.saturating_sub(elapsed);
-        sample_at
-    };
-    if !was_baby && baby == 0 {
-        remaining = remaining.saturating_sub(elapsed);
-        if remaining == 0 {
-            let stack = super::MobNbt::from([
-                (
-                    "id".into(),
-                    fastnbt::Value::String("alexsmobs:komodo_spit".into()),
-                ),
-                ("count".into(), fastnbt::Value::Int(1)),
-            ]);
-            if let (Ok(api), Ok(bytes)) =
-                (moddedmc_api::stacks::require(), fastnbt::to_bytes(&stack))
-                && api.spawn(world, view.position, [0.; 3], &bytes).is_some()
-            {
-                remaining = spit_interval();
-            }
+    let saved = mobs.state(mob).unwrap_or_default();
+    // Accept the previous goal-based timer's prefix when loading older saves.
+    let mut remaining = saved
+        .get(..4)
+        .and_then(|b| b.try_into().ok())
+        .map_or_else(spit_interval, u32::from_le_bytes)
+        .saturating_sub(1);
+    if remaining == 0 {
+        let stack = super::MobNbt::from([
+            (
+                "id".into(),
+                fastnbt::Value::String("alexsmobs:komodo_spit".into()),
+            ),
+            ("count".into(), fastnbt::Value::Int(1)),
+        ]);
+        if let (Ok(api), Ok(bytes)) = (moddedmc_api::stacks::require(), fastnbt::to_bytes(&stack))
+            && api.spawn(world, view.position, [0.; 3], &bytes).is_some()
+        {
+            remaining = spit_interval();
         }
     }
-    let mut bytes = [0; 24];
-    bytes[..4].copy_from_slice(&remaining.to_le_bytes());
-    bytes[4..12].copy_from_slice(&now.to_le_bytes());
-    bytes[12..16].copy_from_slice(&baby.to_le_bytes());
-    bytes[16..].copy_from_slice(&sample_at.to_le_bytes());
-    mobs.set_state(mob, &bytes);
+    mobs.set_state(mob, &remaining.to_le_bytes());
 }
 
 // Target identity is persisted with the timer so a reused runtime ID cannot
@@ -153,6 +127,11 @@ fn valid_target(mobs: mobs::Mobs, mob: Entity<'_>, target: Entity<'_>) -> bool {
     target.is_attackable() == Some(true)
         && !matches!(mobs.game_mode(target), Some(1 | 3))
         && !mobs.allied(mob, target)
+        && pet(mob).is_none_or(|owner| {
+            mobs.uuid(target) != Some(owner.owner)
+                && pet(target).is_none_or(|other| other.owner != owner.owner)
+                && mobs.pet_owner(target) != Some(owner.owner)
+        })
 }
 
 fn read_bytes(mob: Entity<'_>, key: &str) -> Option<Vec<u8>> {
@@ -171,6 +150,426 @@ fn write_bytes(mob: Entity<'_>, key: &str, bytes: &[u8]) -> bool {
         )),
     )]);
     fastnbt::to_bytes(&data).is_ok_and(|nbt| mob.set_data(key, &nbt))
+}
+
+const PET: &str = "alexsmobs:pack5_pet";
+const BREED: &str = "alexsmobs:komodo_breed";
+
+#[derive(Clone, Copy)]
+struct Pet {
+    owner: [u8; 16],
+    command: u8,
+    saddled: bool,
+}
+
+impl Pet {
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        if bytes.len() != 18 || bytes[16] > 2 || bytes[17] > 1 {
+            return None;
+        }
+        Some(Self {
+            owner: bytes[..16].try_into().ok()?,
+            command: bytes[16],
+            saddled: bytes[17] != 0,
+        })
+    }
+
+    fn save(self, mob: Entity<'_>) -> bool {
+        let mut bytes = [0; 18];
+        bytes[..16].copy_from_slice(&self.owner);
+        bytes[16] = self.command;
+        bytes[17] = u8::from(self.saddled);
+        write_bytes(mob, PET, &bytes)
+    }
+}
+
+fn pet(mob: Entity<'_>) -> Option<Pet> {
+    Pet::decode(&read_bytes(mob, PET)?)
+}
+
+fn komodo_tames(count: u32, roll: u64) -> bool {
+    u64::from(count) > 58 + roll
+}
+
+fn use_pet(click: &mut UseMob<'_>) -> UseResult {
+    let (Some(mob), Some(player), Ok(mobs), Ok(tags), Ok(ai)) = (
+        click.mob,
+        click.player,
+        mobs::require(),
+        tags::require(),
+        mob_ai::require(),
+    ) else {
+        return UseResult::Pass;
+    };
+    if mobs.kind(mob) != Some(KOMODO) {
+        return UseResult::Pass;
+    }
+    let Some(uuid) = mobs.uuid(player) else {
+        return UseResult::Fail;
+    };
+    let stack = click
+        .stack
+        .read()
+        .and_then(|b| fastnbt::from_bytes::<super::MobNbt>(&b).ok());
+    let item = stack
+        .as_ref()
+        .and_then(|nbt| match nbt.get("id") {
+            Some(fastnbt::Value::String(id)) => Some(id.as_str()),
+            _ => None,
+        })
+        .unwrap_or("");
+    let state = pet(mob);
+    if tags.contains("item", "alexsmobs:komodo_dragon_tameables", item) {
+        if state.is_none() {
+            let count = click.stack.count();
+            let success = komodo_tames(count, super::random(16));
+            if success {
+                let owner = Pet {
+                    owner: uuid,
+                    command: 0,
+                    saddled: false,
+                };
+                if !owner.save(mob) {
+                    return UseResult::Fail;
+                }
+                mobs.make_persistent(mob);
+                ai.stop(mob);
+                ai.set_target(click.world, mob, None);
+            }
+            // The release consumes the entire offered stack, even on failure.
+            click.stack.shrink(count);
+            mobs.tame_effect(click.world, mob, success);
+            return UseResult::Success;
+        }
+        if !click.creative {
+            click.stack.shrink(1);
+        }
+        mobs.heal(mob, 10.);
+        return UseResult::Success;
+    }
+    let Some(mut state) = state.filter(|owner| owner.owner == uuid) else {
+        // Prevent the provisional wolf's unrelated feeding/taming interaction.
+        return UseResult::Consume;
+    };
+    if tags.contains("item", "alexsmobs:komodo_dragon_breedables", item) {
+        if !mobs.set_love_ticks(mob, 600) {
+            return UseResult::Fail;
+        }
+        if !click.creative {
+            click.stack.shrink(1);
+        }
+        return UseResult::Success;
+    }
+    if item == "minecraft:saddle" && !state.saddled {
+        state.saddled = true;
+        if !state.save(mob) {
+            return UseResult::Fail;
+        }
+        if !click.creative {
+            click.stack.shrink(1);
+        }
+        return UseResult::Success;
+    }
+    if state.saddled && item == "minecraft:shears" {
+        let stack = super::MobNbt::from([
+            (
+                "id".into(),
+                fastnbt::Value::String("minecraft:saddle".into()),
+            ),
+            ("count".into(), fastnbt::Value::Int(1)),
+        ]);
+        let (Ok(stacks), Ok(bytes), Some(view)) = (
+            moddedmc_api::stacks::require(),
+            fastnbt::to_bytes(&stack),
+            mob.view(),
+        ) else {
+            return UseResult::Fail;
+        };
+        state.saddled = false;
+        if !state.save(mob) {
+            return UseResult::Fail;
+        }
+        if stacks
+            .spawn(click.world, view.position, [0.; 3], &bytes)
+            .is_none()
+        {
+            state.saddled = true;
+            state.save(mob);
+            return UseResult::Fail;
+        }
+        return UseResult::Success;
+    }
+    if state.saddled && !click.sneaking && mobs.age(mob).is_some_and(|age| age >= 0) {
+        return if player.start_riding(mob.id(), false) {
+            UseResult::Success
+        } else {
+            UseResult::Fail
+        };
+    }
+    state.command = (state.command + 1) % 3;
+    if !state.save(mob) {
+        return UseResult::Fail;
+    }
+    mobs.message(
+        player,
+        ["Roam", "Follow", "Sit"][usize::from(state.command)],
+        true,
+    );
+    UseResult::Success
+}
+
+fn komodo_breed(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Ok(mobs), Ok(ai), Ok(entities), Some(view), Some(now)) = (
+        mobs::require(),
+        mob_ai::require(),
+        entities::require(),
+        mob.view(),
+        world.game_time(),
+    ) else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        mob.set_data(BREED, &[]);
+        ai.stop(mob);
+        return false;
+    }
+    if pet(mob).is_some_and(|p| p.command == 2)
+        || mobs.is_in_love(mob) != Some(true)
+        || mobs.age(mob) != Some(0)
+    {
+        return false;
+    }
+    if phase == goal_phase::CAN_START {
+        let mut partner = None;
+        let mut nearest = 64.;
+        for id in entities.entities_matching(
+            world,
+            view.position.map(|x| x - 8.),
+            view.position.map(|x| x + 8.),
+            mob.id(),
+            0,
+        ) {
+            entities.with_entity(world, id, |other| {
+                if mobs.kind(other) != Some(KOMODO)
+                    || mobs.is_in_love(other) != Some(true)
+                    || mobs.age(other) != Some(0)
+                {
+                    return;
+                }
+                if let (Some(other_view), Some(uuid)) = (other.view(), mobs.uuid(other)) {
+                    let distance = view
+                        .position
+                        .into_iter()
+                        .zip(other_view.position)
+                        .map(|(a, b)| (a - b).powi(2))
+                        .sum::<f64>();
+                    if distance < nearest {
+                        nearest = distance;
+                        partner = Some(uuid);
+                    }
+                }
+            });
+        }
+        let state = AttackState {
+            victim: partner,
+            started: now,
+            ..Default::default()
+        };
+        return write_bytes(mob, BREED, &state.encode());
+    }
+    let Some(state) = read_bytes(mob, BREED).map(|b| AttackState::decode(&b)) else {
+        return false;
+    };
+    if phase == goal_phase::CONTINUE {
+        return now.saturating_sub(state.started) <= 60;
+    }
+    if phase != goal_phase::TICK {
+        return false;
+    }
+    let ready = now.saturating_sub(state.started) >= 59;
+    if let Some(uuid) = state.victim {
+        let Some(id) = mobs.by_uuid(world, &uuid) else {
+            return false;
+        };
+        let partner_ready = entities
+            .with_entity(world, id, |partner| {
+                if mobs.kind(partner) != Some(KOMODO)
+                    || mobs.is_in_love(partner) != Some(true)
+                    || mobs.age(partner) != Some(0)
+                {
+                    return false;
+                }
+                let Some(other) = partner.view() else {
+                    return false;
+                };
+                ai.look_at(mob, other.position);
+                ai.walk_to(mob, other.position, 1.);
+                let near = view
+                    .position
+                    .into_iter()
+                    .zip(other.position)
+                    .map(|(a, b)| (a - b).powi(2))
+                    .sum::<f64>()
+                    < 9.;
+                ready && near && mobs.set_love_ticks(partner, 0) && mobs.set_age(partner, 6000)
+            })
+            .unwrap_or(false);
+        if !partner_ready {
+            return false;
+        }
+    } else {
+        ai.stop(mob);
+        if !ready {
+            return false;
+        }
+    }
+    if !mobs.set_love_ticks(mob, 0) || !mobs.set_age(mob, 6000) {
+        return false;
+    }
+    for _ in 0..2 + super::random(2) {
+        if let Some(id) = mobs.spawn(world, KOMODO, view.position) {
+            entities.with_entity(world, id, |baby| mobs.set_age(baby, -24000));
+        }
+    }
+    false
+}
+
+fn pet_order(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Ok(mobs), Ok(ai), Ok(entities), Some(state), Some(view)) = (
+        mobs::require(),
+        mob_ai::require(),
+        entities::require(),
+        pet(mob),
+        mob.view(),
+    ) else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        ai.stop(mob);
+        return false;
+    }
+    if !mobs.passengers(mob).is_empty() {
+        return false;
+    }
+    if key == KOMODO_SIT {
+        if phase == goal_phase::TICK {
+            ai.stop(mob);
+        }
+        return state.command == 2;
+    }
+    if state.command != 1 {
+        return false;
+    }
+    let Some(id) = mobs.by_uuid(world, &state.owner) else {
+        return false;
+    };
+    entities
+        .with_entity(world, id, |owner| {
+            let Some(other) = owner.view() else {
+                return false;
+            };
+            if mobs.game_mode(owner) == Some(3) {
+                return false;
+            }
+            let distance = view
+                .position
+                .into_iter()
+                .zip(other.position)
+                .map(|(a, b)| (a - b).powi(2))
+                .sum::<f64>();
+            match phase {
+                goal_phase::CAN_START => distance >= 36.,
+                goal_phase::CONTINUE => distance > 9.,
+                goal_phase::TICK => {
+                    ai.look_at(mob, other.position);
+                    ai.walk_to(mob, other.position, 1.2);
+                    false
+                }
+                _ => false,
+            }
+        })
+        .unwrap_or(false)
+}
+
+fn toad_leap(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Ok(ai), Some(view), Some(eye)) = (mob_ai::require(), mob.view(), mob.eye_height()) else {
+        return false;
+    };
+    const LEAP: &str = "alexsmobs:toad_leap";
+    if phase == goal_phase::STOP {
+        mob.set_data(LEAP, &[]);
+        return false;
+    }
+    if phase == goal_phase::START {
+        if let Some(bytes) = read_bytes(mob, LEAP).filter(|b| b.len() == 16) {
+            let dx = f64::from_le_bytes(bytes[..8].try_into().unwrap());
+            let dz = f64::from_le_bytes(bytes[8..].try_into().unwrap());
+            motion(mob, [dx, 0.6, dz]);
+            let yaw = (-dx.atan2(dz)).to_degrees() as f32;
+            mob.change(&EntityChange {
+                mask: entities::SET_YAW | entities::SET_HEAD_YAW | entities::SET_BODY_YAW,
+                yaw,
+                head_yaw: yaw,
+                body_yaw: yaw,
+                ..Default::default()
+            });
+        }
+        mob.set_data(LEAP, &[]);
+        return false;
+    }
+    if phase != goal_phase::CAN_START
+        || !view.on_ground
+        || ai.navigating(mob)
+        || pet(mob).is_some_and(|p| p.command == 2)
+        || super::random(50) != 0
+    {
+        return false;
+    }
+    let from = [view.position[0], view.position[1] + eye, view.position[2]];
+    let origin = view.position.map(|n| n.floor() as i32);
+    for _ in 0..10 {
+        let d = std::array::from_fn::<_, 3, _>(|_| super::random(15) as i32 - 7);
+        if d[0] * d[0] + d[1] * d[1] + d[2] * d[2] >= 49 {
+            continue;
+        }
+        let pos = Pos {
+            x: origin[0] + d[0],
+            y: origin[1] + d[1],
+            z: origin[2] + d[2],
+        };
+        if !world.face_sturdy(
+            Pos {
+                y: pos.y - 1,
+                ..pos
+            },
+            1,
+        ) || world.block_solid(pos) != Some(false)
+        {
+            continue;
+        }
+        let to = [
+            f64::from(pos.x) + 0.5,
+            f64::from(pos.y),
+            f64::from(pos.z) + 0.5,
+        ];
+        if !world
+            .raycast(from, to, Some(mob.id()))
+            .is_some_and(|(block, _)| block.is_none())
+        {
+            continue;
+        }
+        let dx = to[0] - view.position[0];
+        let dz = to[2] - view.position[2];
+        let length = dx.hypot(dz);
+        if length > 1.0e-7 {
+            let mut bytes = (0.9 * dx / length + view.motion[0] * 0.8)
+                .to_le_bytes()
+                .to_vec();
+            bytes.extend_from_slice(&(0.9 * dz / length + view.motion[2] * 0.8).to_le_bytes());
+            return write_bytes(mob, LEAP, &bytes);
+        }
+    }
+    false
 }
 
 fn anaconda_combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -399,6 +798,12 @@ fn prey_target(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool 
     if phase == goal_phase::START && valid && ai.set_target(world, mob, Some(id)) && hit >= 0 {
         write_bytes(mob, last_hit_key, &hit.to_le_bytes());
     }
+    if matches!(key, TOAD_PREY | TOAD_RETALIATION)
+        && valid
+        && matches!(phase, goal_phase::CONTINUE | goal_phase::TICK)
+    {
+        return ai.set_target(world, mob, Some(id));
+    }
     phase == goal_phase::CONTINUE && valid && ai.target(mob) == Some(id)
 }
 
@@ -520,18 +925,59 @@ fn toad_tongue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     match key {
-        KOMODO_SPIT => {
-            if phase == goal_phase::TICK {
-                spit_tick(world, mob);
-            }
-            matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
-        }
+        KOMODO_BREED => komodo_breed(phase, world, mob),
+        KOMODO_SIT | KOMODO_FOLLOW => pet_order(phase, key, world, mob),
+        TOAD_LEAP => toad_leap(phase, world, mob),
         ANACONDA_MELEE => anaconda_combat(phase, world, mob),
         ANACONDA_PREY | ANACONDA_RETALIATION | TOAD_PREY | TOAD_RETALIATION => {
             prey_target(phase, key, world, mob)
         }
         TOAD_TONGUE => toad_tongue(phase, world, mob),
         _ => false,
+    }
+}
+
+fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
+    let Ok(mobs) = mobs::require() else {
+        return;
+    };
+    match mobs.kind(mob) {
+        Some(KOMODO) => {
+            if mob.age() == Some(1)
+                && let Ok(goals) = mob_ai::require_goal_control()
+            {
+                use mob_ai::native_goal_kind as native;
+                for (kind, priority, speed) in [
+                    (native::SWIM, 0, 1.),
+                    (native::MELEE_ATTACK, 2, 1.5),
+                    (native::WANDER, 7, 1.),
+                    (native::LOOK_AROUND, 8, 1.),
+                    (native::REVENGE, 1, 1.),
+                ] {
+                    goals.add(mob, kind, priority, speed, "");
+                }
+            }
+            spit_tick(world, mob);
+        }
+        Some(TOAD) => mob.set_step_height(1.),
+        _ => {}
+    }
+}
+
+fn lifecycle_travel(_world: World<'_>, mob: Entity<'_>, _input: [f64; 3]) -> Option<[f64; 3]> {
+    let mobs = mobs::require().ok()?;
+    match mobs.kind(mob)? {
+        ANACONDA
+            if mobs
+                .state(mob)
+                .is_some_and(|bytes| AttackState::decode(&bytes).victim.is_some()) =>
+        {
+            Some([0.; 3])
+        }
+        KOMODO if pet(mob).is_some_and(|p| p.command == 2) && mobs.passengers(mob).is_empty() => {
+            Some([0.; 3])
+        }
+        _ => None,
     }
 }
 
@@ -882,15 +1328,25 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     effects.on_effect(reg, KOMODO, super::effect_veto)?;
     effects.on_effect(reg, SERPENT, super::effect_veto)?;
     let ai = mob_ai::require().map_err(missing)?;
-    ai.add_goal(
-        reg,
-        &Goal {
-            kind: KOMODO,
-            key: KOMODO_SPIT,
-            priority: 0,
-            controls: 0,
-        },
-    )?;
+    ai.replace_goals(reg, KOMODO)?;
+    let lifecycle = mobs::require_lifecycle().map_err(missing)?;
+    for kind in [ANACONDA, KOMODO, TOAD] {
+        lifecycle.configure(reg, kind, 0, Some(lifecycle_tick), Some(lifecycle_travel))?;
+    }
+    interaction::require()
+        .map_err(missing)?
+        .on_use_mob(reg, KOMODO, use_pet)?;
+    for (key, priority) in [(KOMODO_BREED, 6), (KOMODO_SIT, 1), (KOMODO_FOLLOW, 3)] {
+        ai.add_goal(
+            reg,
+            &Goal {
+                kind: KOMODO,
+                key,
+                priority,
+                controls: goal_control::MOVE | goal_control::LOOK,
+            },
+        )?;
+    }
     for (key, priority, controls) in [
         (ANACONDA_MELEE, 2, goal_control::MOVE | goal_control::LOOK),
         (ANACONDA_PREY, 1, goal_control::TARGET),
@@ -913,6 +1369,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         (TOAD_TONGUE, 1, goal_control::MOVE | goal_control::LOOK),
         (TOAD_PREY, 4, goal_control::TARGET),
         (TOAD_RETALIATION, 5, goal_control::TARGET),
+        (TOAD_LEAP, 6, goal_control::MOVE | goal_control::LOOK),
     ] {
         ai.add_goal(
             reg,
@@ -930,6 +1387,13 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn komodo_taming_consumes_stack_against_release_threshold() {
+        assert!(!(0..16).any(|roll| komodo_tames(58, roll)));
+        assert_eq!((0..16).filter(|&roll| komodo_tames(64, roll)).count(), 6);
+        assert!((0..16).all(|roll| komodo_tames(74, roll)));
+    }
 
     #[test]
     fn released_equipment_defaults_keep_fire_resistance_and_chest_armor() {

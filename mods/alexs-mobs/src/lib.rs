@@ -256,10 +256,13 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         pack5::ANACONDA_MELEE
             | pack5::ANACONDA_PREY
             | pack5::ANACONDA_RETALIATION
-            | pack5::KOMODO_SPIT
             | pack5::TOAD_TONGUE
             | pack5::TOAD_PREY
             | pack5::TOAD_RETALIATION
+            | pack5::KOMODO_BREED
+            | pack5::KOMODO_SIT
+            | pack5::KOMODO_FOLLOW
+            | pack5::TOAD_LEAP
     ) {
         return pack5::goal(phase, key, world, mob);
     }
@@ -425,6 +428,7 @@ impl Mod for AlexsMobs {
         let content = content::require()?;
         content.require_extension(WorldExtension::GameTime)?;
         content.require_extension(WorldExtension::Raycast)?;
+        content.require_extension(WorldExtension::BlockSolid)?;
         content.require_extension(WorldExtension::FluidId)?;
         content.require_extension(WorldExtension::FaceSturdy)?;
         eggs::require()?;
@@ -433,6 +437,13 @@ impl Mod for AlexsMobs {
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::NaturalSpawns)?;
         mobs.require_extension(MobsExtension::Taming)?;
+        mobs.require_extension(MobsExtension::AgeAndBreeding)?;
+        mobs::require_lifecycle()?;
+        mob_ai::require_goal_control()?;
+        moddedmc_api::interaction::require()?
+            .require_extension(moddedmc_api::interaction::InteractionExtension::MobUse)?;
+        moddedmc_api::interaction::require()?
+            .require_extension(moddedmc_api::interaction::InteractionExtension::BlockUse)?;
         mobs::require_health()?.require_attributes()?;
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;
