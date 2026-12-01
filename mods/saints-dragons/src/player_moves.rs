@@ -12,7 +12,8 @@ use moddedmc_api::{
     content::World,
     effects::SOUND_PLAYERS,
     entities::{
-        ENTITY_ALIVE, ENTITY_FLYING, ENTITY_LIVING, Entity, EntityChange, EntityView, SET_MOTION,
+        ENTITY_ALIVE, ENTITY_FLYING, ENTITY_LIVING, Entity, EntityBody, EntityChange, EntityView,
+        SET_MOTION,
     },
     tick_count,
 };
@@ -633,18 +634,27 @@ pub fn dodge_blocks(player: Entity<'_>, damage_type: &str) -> bool {
             .is_some_and(|s| tick_count() < s.immune_until)
 }
 
+fn shockwave_bounds(body: EntityBody, radius: f64) -> ([f64; 3], [f64; 3]) {
+    let expansion = [radius, 5.0, radius];
+    (
+        std::array::from_fn(|i| body.min[i] - expansion[i]),
+        std::array::from_fn(|i| body.max[i] + expansion[i]),
+    )
+}
+
 fn shockwave(world: World<'_>, player: Entity<'_>, at: [f64; 3]) {
     let Some(entities) = crate::ENTITIES.get() else {
         return;
     };
     let settings = crate::config::dragonlord_landing();
     let radius = settings.radius;
-    for id in entities.entities_in(
-        world,
-        [at[0] - radius, at[1] - 5.0, at[2] - radius],
-        [at[0] + radius, at[1] + 5.0, at[2] + radius],
-        player.id(),
-    ) {
+    let body = player.body().unwrap_or(EntityBody {
+        min: at,
+        max: at,
+        ..EntityBody::default()
+    });
+    let (min, max) = shockwave_bounds(body, radius);
+    for id in entities.entities_in(world, min, max, player.id()) {
         entities.with_entity(world, id, |target| {
             let Some(view) = target.view() else { return };
             if !sword_target(player, target)
@@ -675,6 +685,18 @@ fn shockwave(world: World<'_>, player: Entity<'_>, at: [f64; 3]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn landing_shockwave_expands_the_full_player_body() {
+        let body = EntityBody {
+            min: [-0.3, 64.0, -0.3],
+            max: [0.3, 65.8, 0.3],
+            ..EntityBody::default()
+        };
+        assert_eq!(
+            shockwave_bounds(body, 4.0),
+            ([-4.3, 59.0, -4.3], [4.3, 70.8, 4.3])
+        );
+    }
     #[test]
     fn only_dragonlord_main_hand_stack_activates_magma() {
         let stack = |id: &str| fastnbt::to_bytes(&HashMap::from([("id", id)])).unwrap();
