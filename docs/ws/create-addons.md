@@ -165,6 +165,23 @@ Full root formatting, Clippy and test gates also passed after rebase. Artifact
 SHA-256 `8DB664520B63F8AC56DEC2C4C6250B0DE0844C0CE6EB87753171A56AFDDA0587`;
 scenario log `run/additions-liquid-burner-config-20261202-v5/scenario.log`.
 
+W1 network and storage configuration: all released wire buffer, connector
+input/output/range, light consumption, support-check, passive-I/O, accumulator
+capacity/shape/rate and portable-interface rate settings now load from the
+same common TOML. Disabling passive connector I/O leaves its own active
+push/pull path working. Saved accumulator controllers normalize capacity on
+load and new isolated cells write capacity metadata immediately. With the
+configured 100,000 FE per cell, 2-wide/4-high limits, a 2x2 accumulator held
+400,000 FE after restart and splitting left 100,000 FE per survivor; extra
+cells remained standalone. The wire scenario linked copper at 20 blocks
+and gold at 40 blocks, drained finite FE through the light, and restored
+all three links after restart. The portable-interface scenario charged a
+mounted accumulator to its configured capacity and restored it on
+disassembly after restart. No additional block states (364/400). The
+optional Aeronautics docking capacity is parsed but has no active integration;
+the support-check implementation uses the host's sturdy-face test, not
+the release's full center-support and neighbor-removal semantics.
+
 W1 Tesla discharge: full chainmail protects any living entity (#316). The
 original loud and periodic quiet zap sound packets passed the full-package
 fresh/restart scenario along with damage, energy and powered-state decay.
