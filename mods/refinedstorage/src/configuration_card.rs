@@ -41,6 +41,9 @@ fn capture(kind: &str, role: Role, root: &Compound) -> Option<Card> {
         Role::Detector => Detector::decode(root)?.encode(&mut config)?,
         Role::Destructor => Destructor::decode(root)?.encode(&mut config)?,
         Role::Wireless => Transmitter::decode(root)?.encode(&mut config)?,
+        Role::NetworkTransmitter => {
+            crate::bridge::Transmitter::copy_configuration(root, &mut config)?;
+        }
         Role::SecurityManager => {
             let mut state = Manager::default();
             state.redstone = Manager::decode(root)?.redstone;
@@ -108,6 +111,11 @@ fn apply(
             for item in desired {
                 pay(&item, &mut |stack| state.install(stack));
             }
+            state.encode(root)?;
+        }
+        Role::NetworkTransmitter => {
+            let mut state = crate::bridge::Transmitter::decode(root)?;
+            state.redstone = crate::bridge::Transmitter::decode(config)?.redstone;
             state.encode(root)?;
         }
         Role::SecurityManager => {

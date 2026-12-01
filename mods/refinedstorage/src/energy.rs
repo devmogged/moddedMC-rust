@@ -27,7 +27,7 @@ static CONTROLLERS: LazyLock<Mutex<HashMap<String, HashSet<Pos>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// Keys and defaults from the released Fabric ConfigImpl and DefaultEnergyUsage.
-const COSTS: [(&str, &str, i64); 36] = [
+const COSTS: [(&str, &str, i64); 38] = [
     ("cable", "energyUsage", 0),
     ("importer", "energyUsage", 2),
     ("exporter", "energyUsage", 2),
@@ -64,6 +64,8 @@ const COSTS: [(&str, &str, i64); 36] = [
     ("fluidStorageBlock", "thousandTwentyFourBEnergyUsage", 6),
     ("fluidStorageBlock", "fourThousandNinetySixBEnergyUsage", 8),
     ("fluidStorageBlock", "creativeEnergyUsage", 16),
+    ("networkReceiver", "energyUsage", 8),
+    ("networkTransmitter", "energyUsage", 32),
 ];
 
 struct Usage {
@@ -191,6 +193,14 @@ impl Usage {
                     .saturating_add(c[19].saturating_mul(i64::from(state.speed_upgrades())))
             }
             Role::Monitor => c[17],
+            Role::NetworkReceiver => c[36],
+            Role::NetworkTransmitter => {
+                let state = settings::load::<crate::bridge::Transmitter>(world, pos)?;
+                if !state.redstone.active(world.has_neighbor_signal(pos)) {
+                    return None;
+                }
+                c[37]
+            }
             Role::SecurityManager => {
                 let manager = settings::load::<crate::security_manager::Manager>(world, pos)?;
                 if !manager.redstone.active(world.has_neighbor_signal(pos)) {
@@ -263,7 +273,11 @@ pub fn usable(
         return Ok(net);
     }
     let (stored, _) = status(api, world, net.controller).ok_or(crate::network::Error::Unpowered)?;
-    let (active, _) = budget(api, world, &net, stored);
+    let (mut active, _) = budget(api, world, &net, stored);
+    if !net.bridges.is_empty() {
+        let reachable = crate::network::reachable_with_active_bridges(&net, &active);
+        active.retain(|site| reachable.contains(site));
+    }
     if !active.contains(&start) {
         return Err(crate::network::Error::Unpowered);
     }
