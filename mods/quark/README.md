@@ -709,6 +709,19 @@ Passed logs under `run/`: `quark-glass-shards-additive-408-rebased-v2/scenario.l
 `615E4C5DEBE78D1C61DCDE4DEB594FC9CDFB97625FC3F1065A0420CDE74564B6`.
 Earlier failed runs exposed unloaded chunks and inventory-packet timing;
 the scenarios now wait for chunk readiness and verify cursor transitions.
+All four passed again on engine `73a7d3fad7f28d5bcba92db74551dceedc53c504`
+and freshly rebuilt packages. SHA-256: server
+`FFFD5B171FF524C4294C706329F2579F1E67CC969621439E0033A2B6744FA037`,
+bot `3ADF606C1F38086EEB3468429F2F96BB74FC7E130D6E68672CC8A0AC12916518`,
+Quark MMC `6779C6CE02E43CD7028B7D5052BE3E2F1C1331617851E1FFFF346C87A919AB7C`,
+Polymorph MMC `08A67856DB4AEC5D94483B8E63ED115F6AC08D57D467B48D5092F8F13B81EB96`.
+Logs under `run/` with suffix `-408-engine73a7/scenario.log`, respectively:
+additive `58EF34015288EB4D0D77AE5368F950A94107B4519601B685365150843E12A9D5`,
+overlap `00BE63005C474969A7C4980188C16787EB369AAE69C2BD24222B533370BCED2C`,
+dirty glass `0F3240DC651135DB7BBC11E8506BEE2DB299557359B93AFF33F310FCE57BEC0B`,
+framed glass `83E4D6ED4A9F1BB2ACC3D33BEDE673C7C84FFAB886B6293410ED9B9FBDFEFE2E`.
+The subsequent engine rebase onto `50149f60c` changes only upstream tests;
+`1c0dab323` adds a targeted explosion-context regression, not production code.
 Explosion-decay uses the released function, but has not been independently
 exercised by a live explosion scenario. Real-client checklist remains pending.
 
