@@ -1,0 +1,76 @@
+# The pre-commit boundary must roll back. The post-save boundary must replay
+# without adding the same cursor twice. A player-only click has no archive key.
+mods target/fixtures/abi_inventory_menu.dll
+start-crash host_before_durable_commit
+expect abi_inventory_menu ready
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+bot cmd abi_menu_preimage
+wait 0.5
+bot expect slot 0 minecraft:diamond 7
+await expect inventory ok slot 0 diamond 7
+bot inventory-click 0 right
+await-crash
+expect injected process termination at host_before_durable_commit
+start-crash host_before_checkpoint_retirement
+expect abi_inventory_menu ready
+botstart tester
+await 15 \[bot\] joined as tester
+bot cmd abi_menu_preimage
+wait 0.5
+bot expect slot 0 minecraft:diamond 7
+await expect inventory ok slot 0 diamond 7
+bot expect cursor minecraft:air 0
+await expect inventory ok cursor air 0
+bot inventory-click 0 right
+await-crash
+expect injected process termination at host_before_checkpoint_retirement
+start-crash host_after_durable_commit
+expect abi_inventory_menu ready
+botstart tester
+await 15 \[bot\] joined as tester
+bot cmd abi_menu_preimage
+wait 0.5
+bot expect slot 0 minecraft:diamond 3
+await expect inventory ok slot 0 diamond 3
+bot expect cursor minecraft:diamond 4
+await expect inventory ok cursor diamond 4
+# Cursor-to-player movement, no container edit and no archive participant.
+bot inventory-click 9 left
+await-crash
+expect injected process termination at host_after_durable_commit
+start
+expect abi_inventory_menu ready
+botstart tester
+await 15 \[bot\] joined as tester
+bot cmd abi_menu_preimage
+wait 0.5
+bot expect cursor minecraft:air 0
+await expect inventory ok cursor air 0
+bot expect slot 0 minecraft:diamond 3
+await expect inventory ok slot 0 diamond 3
+bot expect slot 9 minecraft:diamond 4
+await expect inventory ok slot 9 diamond 4
+bot inventory-close
+wait 0.5
+bot cmd abi_menu_probe_items
+await abi_preimage recovered exact=4 other=0
+bot quit
+stop
+start
+expect abi_inventory_menu ready
+botstart tester
+await 15 \[bot\] joined as tester
+bot cmd abi_menu_probe_items
+await abi_preimage recovered exact=4 other=0
+bot cmd abi_menu_preimage
+wait 0.5
+bot inventory-click 0 shift-left
+await abi_preimage id=6 before=3 after=0 passed=true
+bot inventory-close
+wait 0.5
+bot cmd abi_menu_probe_items
+await abi_preimage recovered exact=7 other=0
+bot quit
+stop

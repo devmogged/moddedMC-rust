@@ -12,7 +12,7 @@ use moddedmc_api::abi::{self, Reg, Str, code};
 use pumpkin_core::entity::player::Player;
 use pumpkin_data::item_stack::ItemStack;
 use pumpkin_inventory::{
-    native_menu::{MenuInventory, NativeMenu, SlotAccess, ValidateMenu},
+    native_menu::{MenuInventory, MenuTransfer, NativeMenu, SlotAccess, ValidateMenu},
     screen_handler::{InventoryPlayer, MenuAction},
 };
 use pumpkin_nbt::Nbt;
@@ -329,9 +329,9 @@ fn open_menu(
         player,
         inventory,
         access,
-        Arc::new(move |player, before, proposed, overflow| {
+        Arc::new(move |player, transfer| {
             let _keep_view_alive = &view;
-            persist(kind, id, player, before, proposed, overflow)
+            persist(kind, id, player, transfer)
         }),
     ) else {
         return false;
@@ -583,9 +583,7 @@ fn persist(
     kind: Kind,
     id: InventoryId,
     player: &dyn InventoryPlayer,
-    before: &[ItemStack],
-    stacks: &[ItemStack],
-    overflow: &[ItemStack],
+    transfer: &MenuTransfer<'_>,
 ) -> bool {
     let Some(callback) = kind.callback else {
         return false;
@@ -597,9 +595,22 @@ fn persist(
     if world.uuid != id.0 {
         return false;
     }
-    let (Some(before), Some(bytes), Some(overflow_bytes)) =
-        (encode(before), encode(stacks), encode(overflow))
-    else {
+    let raw_world = ptr::from_ref(world.as_ref()).cast();
+    let checkpoint = match transfer.player_save {
+        Some(_) => match crate::menu_checkpoint::Pending::prepare(player, transfer) {
+            Some(checkpoint) => Some(checkpoint),
+            None => return false,
+        },
+        None => None,
+    };
+    if !transfer.container_changed() && transfer.overflow.is_empty() {
+        return persist_player_only(player, raw_world, checkpoint.as_ref());
+    }
+    let (Some(before), Some(bytes), Some(overflow_bytes)) = (
+        encode(transfer.before_container),
+        encode(transfer.after_container),
+        encode(transfer.overflow),
+    ) else {
         return false;
     };
     let stacks: Vec<_> = bytes
@@ -611,8 +622,9 @@ fn persist(
         .flatten()
         .map(|bytes| Str::new(bytes))
         .collect();
-    let raw_world = ptr::from_ref(world.as_ref()).cast();
-    let mut transaction = Transaction::new(raw_world, kind.owner).with_before_slots(before);
+    let mut transaction = Transaction::new(raw_world, kind.owner)
+        .with_before_slots(before)
+        .with_checkpoint(checkpoint);
     let change = abi::InventoryMenuChange {
         world: raw_world,
         player_uuid: *player.gameprofile.id.as_bytes(),
@@ -626,7 +638,25 @@ fn persist(
     };
     // SAFETY: the world, trial stacks and transaction live through this synchronous callback.
     invoke_callback(|| unsafe { callback(&raw const change) });
+    transaction.publish_checkpoint(player);
     transaction.committed
+}
+
+fn persist_player_only(
+    player: &Player,
+    world: abi::WorldRef,
+    checkpoint: Option<&crate::menu_checkpoint::Pending>,
+) -> bool {
+    let Some(checkpoint) = checkpoint else {
+        return true;
+    };
+    if !crate::saved_data::commit_menu(world, checkpoint, None) {
+        return false;
+    }
+    if let Some(metadata) = crate::menu_checkpoint::metadata(&checkpoint.nbt) {
+        player.menu_checkpoint.store(metadata);
+    }
+    true
 }
 
 #[cfg(test)]

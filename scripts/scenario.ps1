@@ -6,6 +6,8 @@
 #   mods <path> [...]        copy mods (.mmc, .jar, .dll) into the run dir's mods/ (before the first start)
 #   datapack <path> <name>   copy an existing fixture directory into world/datapacks before start
 #   start                    start the server and wait until it is ready
+#   start-crash <boundary>   start with an opt-in host crash injection point
+#   await-crash              require the injected process to exit unsuccessfully
 #   cmd <console line>       send a console line
 #   wait <seconds>
 #   expect <regex>           fail unless a log line since the previous expect/start matches
@@ -98,13 +100,18 @@ function Resolve-RepoPath([string]$Path) {
     if ([IO.Path]::IsPathRooted($Path)) { $Path } else { Join-Path $root $Path }
 }
 
-function Start-Server {
+function Start-Server([string]$CrashBoundary = '') {
     $psi = [Diagnostics.ProcessStartInfo]::new((Resolve-RepoPath $Exe), $ExeArgs)
     $psi.WorkingDirectory = $RunDir
     $psi.UseShellExecute = $false
     $psi.RedirectStandardInput = $true
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
+    if ($CrashBoundary) {
+        $psi.EnvironmentVariables['MODDEDMC_CRASH_AT'] = $CrashBoundary
+    } else {
+        $psi.EnvironmentVariables.Remove('MODDEDMC_CRASH_AT')
+    }
     $script:p = [Diagnostics.Process]::new()
     $script:p.StartInfo = $psi
     $handler = { if ($EventArgs.Data) { $Event.MessageData.Enqueue($EventArgs.Data) } }
@@ -197,6 +204,12 @@ try {
                 Copy-Item -LiteralPath $sourcePath -Destination $destination -Recurse
             }
             'start' { Start-Server }
+            'start-crash' {
+                if ($arg -notmatch '^(host_before_durable_commit|host_after_durable_commit|player_before_save_replace|host_before_checkpoint_retirement)$') {
+                    throw "unknown crash boundary: $arg"
+                }
+                Start-Server $arg
+            }
             'cmd' { $script:p.StandardInput.WriteLine($arg) }
             'botstart' {
                 if ($bots.ContainsKey($arg) -and -not $bots[$arg].HasExited) {
@@ -286,10 +299,14 @@ try {
                 if ($hits) { Write-Host "  FAIL: $($hits[0])" -ForegroundColor Red; $failures++ }
                 else { Write-Host "  ok: none" -ForegroundColor Green }
             }
-            'crash' {
-                if (-not $script:p -or $script:p.HasExited) { throw 'cannot crash a stopped server' }
-                $script:p.Kill()
-                if (-not $script:p.WaitForExit(10000)) { throw 'crashed server did not exit' }
+            { $_ -in 'crash', 'await-crash' } {
+                if (-not $script:p) { throw 'no scenario server' }
+                if ($_ -eq 'crash') {
+                    if ($script:p.HasExited) { throw 'cannot crash a stopped server' }
+                    $script:p.Kill()
+                }
+                if (-not $script:p.WaitForExit(15000)) { throw 'crashed server did not exit' }
+                if ($_ -eq 'await-crash' -and $script:p.ExitCode -eq 0) { throw 'server exited normally instead of crashing' }
                 foreach ($bot in $bots.Values) {
                     if (-not $bot.HasExited) { $bot.Kill() }
                     if (-not $bot.WaitForExit(10000)) { throw 'disconnected bot did not exit' }
