@@ -390,6 +390,26 @@ impl Port {
             && valid_box(item)
             && package::match_address(package::address(item), &self.address_filter)
     }
+
+    fn has_retrieval(&self, filter: &str) -> bool {
+        self.slots().is_some_and(|slots| {
+            slots.iter().flatten().any(|item| {
+                !self.inbound(item)
+                    && (filter.trim().is_empty()
+                        || crate::logistics_address::wildcard(filter, package::address(item)))
+            })
+        })
+    }
+
+    fn matches_mail(&self, retrieve: Option<&str>, cargo: &[&crate::contraption::Blocks]) -> bool {
+        if let Some(filter) = retrieve {
+            self.has_retrieval(filter)
+        } else {
+            cargo
+                .iter()
+                .any(|blocks| blocks.any_mail(|item| self.inbound(item)))
+        }
+    }
     fn insert(&mut self, item: Value, from_network: bool) -> bool {
         if !valid_box(&item) || self.inbound(&item) != from_network {
             return false;
@@ -1035,6 +1055,29 @@ pub(crate) fn station_ports(world: World<'_>, station: Pos) -> Vec<Pos> {
     ports
 }
 
+/// Only the live inventory of a loaded port, or its offline mirror when the
+/// chunk is actually unloaded, may contribute a schedule destination.
+pub(crate) fn station_matches_mail(
+    world: World<'_>,
+    station: Pos,
+    records: &[OfflineMail],
+    retrieve: Option<&str>,
+    cargo: &[&crate::contraption::Blocks],
+) -> bool {
+    if station_ports(world, station)
+        .into_iter()
+        .any(|pos| snapshot(world, pos).is_some_and(|(_, port)| port.matches_mail(retrieve, cargo)))
+    {
+        return true;
+    }
+    records.iter().any(|record| {
+        world.dimension_id() == Some(record.dimension.as_str())
+            && record.station == coordinates(station)
+            && read(world, record.position()) == content::UNLOADED_STATE
+            && record.current.matches_mail(retrieve, cargo)
+    })
+}
+
 /// The station save owns the offline inventory while the Postbox is unloaded.
 /// `previous` is the exact still-saved chunk inventory, not another available
 /// copy of its contents. Keep it until the loaded block has accepted `current`.
@@ -1580,6 +1623,22 @@ mod tests {
         let item = box_item("A1");
         assert!(!port.insert(item.clone(), true));
         assert!(port.insert(item, false));
+    }
+
+    #[test]
+    fn mail_retrieval_filter_is_directional_and_ignores_inbound_packages() {
+        let mut port = Port {
+            address_filter: "Local".into(),
+            ..Port::default()
+        };
+        assert!(port.insert(box_item("Local"), true));
+        assert!(port.insert(box_item("Depot-1"), false));
+        assert!(port.has_retrieval(""));
+        assert!(port.has_retrieval("Depot-*"));
+        assert!(!port.has_retrieval("Local"));
+        assert!(!port.has_retrieval("Depot-2"));
+        assert!(port.insert(box_item("Other-*"), false));
+        assert!(!port.has_retrieval("Other-1"));
     }
 
     #[test]

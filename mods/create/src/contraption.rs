@@ -586,6 +586,26 @@ impl Blocks {
         false
     }
 
+    /// Inspect real mounted mail slots without removing any items.
+    pub(crate) fn any_mail(&self, accept: impl Fn(&Value) -> bool) -> bool {
+        let matches = |item: &Value| {
+            belt_inventory::count(item) == 1
+                && crate::processing_recipes::item_id(item)
+                    .is_some_and(crate::logistics_package::is_package)
+                && accept(item)
+        };
+        self.block_list.iter().any(|block| {
+            let (Some(entry), Some(tag)) = (self.palette.get(block.palette_index()), block.nbt.as_ref()) else { return false };
+            if entry.name == crate::item_vault::ID {
+                crate::item_vault::mounted::any_item(tag, matches)
+            } else if entry.is_mounted_chest() {
+                matches!(tag.get("Items"), Some(Value::List(items)) if mail_chest_slots(items).is_some() && items.iter().any(matches))
+            } else {
+                false
+            }
+        })
+    }
+
     /// Remove only exact stacks which the receiving port draft has accepted.
     pub(crate) fn unload_mail(&mut self, mut accept: impl FnMut(&Value) -> bool) {
         for block in &mut self.block_list {

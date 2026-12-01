@@ -1,0 +1,223 @@
+# A retrieval instruction selects an outbound-address Postbox, then a delivery instruction returns to the matching destination.
+mods target\mods\create.mmc
+start
+expect registered content item create:schedule
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd tp tester 2455.5 102 2438.5 90 35
+wait 6
+cmd fill 2432 100 2434 2472 108 2466 minecraft:air
+cmd fill 2432 99 2434 2472 99 2466 minecraft:stone
+cmd execute if block 2444 99 2440 minecraft:stone if block 2460 99 2440 minecraft:stone
+await 10 Test passed
+cmd item replace entity tester weapon.mainhand with create:track 64
+cmd tp tester 2444.5 101 2438.5 90 35
+wait 0.75
+bot use 2444 99 2440
+wait 0.5
+cmd tp tester 2460.5 101 2438.5 90 35
+wait 0.75
+bot use 2460 99 2440
+wait 0.5
+cmd execute if block 2444 100 2440 create:track if block 2460 100 2440 create:track
+wait 0.5
+expect Test passed
+cmd tp tester 2436.5 101 2446.5 0 35
+wait 0.75
+bot use 2436 99 2448
+wait 0.5
+cmd tp tester 2436.5 101 2450.5 0 35
+wait 0.75
+bot use 2436 99 2452
+wait 0.5
+cmd tp tester 2444.5 101 2458.5 -90 35
+wait 0.75
+bot use 2444 99 2460
+wait 0.5
+cmd tp tester 2460.5 101 2458.5 -90 35
+wait 0.75
+bot use 2460 99 2460
+wait 0.5
+cmd tp tester 2468.5 101 2450.5 180 35
+wait 0.75
+bot use 2468 99 2452
+wait 0.5
+cmd tp tester 2468.5 101 2446.5 180 35
+wait 0.75
+bot use 2468 99 2448
+wait 0.5
+
+# Join the four straight runs, then close the corners with the Track item.
+cmd tp tester 2444.5 101 2438.5 90 35
+wait 0.75
+bot use 2444 100 2440
+wait 0.5
+cmd tp tester 2460.5 101 2438.5 90 35
+wait 0.75
+bot use 2460 100 2440
+wait 0.5
+cmd tp tester 2436.5 101 2446.5 0 35
+wait 0.75
+bot use 2436 100 2448
+wait 0.5
+cmd tp tester 2436.5 101 2450.5 0 35
+wait 0.75
+bot use 2436 100 2452
+wait 0.5
+cmd tp tester 2444.5 101 2458.5 -90 35
+wait 0.75
+bot use 2444 100 2460
+wait 0.5
+cmd tp tester 2460.5 101 2458.5 -90 35
+wait 0.75
+bot use 2460 100 2460
+wait 0.5
+cmd tp tester 2468.5 101 2450.5 180 35
+wait 0.75
+bot use 2468 100 2452
+wait 0.5
+cmd tp tester 2468.5 101 2446.5 180 35
+wait 0.75
+bot use 2468 100 2448
+wait 0.5
+cmd tp tester 2444.5 101 2438.5 90 35
+wait 0.75
+bot use 2444 100 2440
+wait 0.5
+cmd tp tester 2436.5 101 2446.5 0 35
+wait 0.75
+bot use 2436 100 2448
+wait 0.5
+cmd tp tester 2436.5 101 2450.5 0 35
+wait 0.75
+bot use 2436 100 2452
+wait 0.5
+cmd tp tester 2444.5 101 2458.5 -90 35
+wait 0.75
+bot use 2444 100 2460
+wait 0.5
+cmd tp tester 2460.5 101 2458.5 -90 35
+wait 0.75
+bot use 2460 100 2460
+wait 0.5
+cmd tp tester 2468.5 101 2450.5 180 35
+wait 0.75
+bot use 2468 100 2452
+wait 0.5
+cmd tp tester 2468.5 101 2446.5 180 35
+wait 0.75
+bot use 2468 100 2448
+wait 0.5
+cmd tp tester 2460.5 101 2438.5 90 35
+wait 0.75
+bot use 2460 100 2440
+wait 0.5
+
+cmd railway 2454 100 2440
+wait 1
+expect Create railway: Graphs=1 .* Curves=4
+cmd item replace entity tester weapon.mainhand with create:track_station
+cmd tp tester 2453.5 101 2458.5 -90 35
+wait 0.75
+bot use 2454 100 2460
+wait 0.5
+bot use 2453 99 2461
+wait 0.5
+cmd station 2453 100 2461
+wait 0.5
+expect Track Station targets 2454 100 2460 Connected
+cmd tp tester 2454.5 101 2438.5 90 35
+wait 0.75
+bot use 2453 100 2440
+wait 0.5
+bot use 2454 99 2441
+wait 0.5
+# Bind mailboxes at both stations; only the remote mailbox has outgoing mail.
+cmd tp tester 2453.5 101 2462.5 180 35
+cmd item replace entity tester weapon.mainhand with create:blue_postbox
+wait 0.75
+bot use 2453 100 2461
+wait 0.5
+bot use 2454 99 2462 up
+await-cmd 8 block data:.*create:train_station && data get block 2454 100 2462 Target
+cmd data merge block 2454 100 2462 {AddressFilter:"Remote",Inventory:{Size:18,Items:[{Slot:0,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Origin",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:17}}]}}}},{Slot:1,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Remote",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:11}}]}}}}]}}
+cmd tp tester 2454.5 101 2442.5 180 35
+cmd item replace entity tester weapon.mainhand with create:red_postbox
+wait 0.75
+bot use 2454 100 2441
+wait 0.5
+bot use 2455 99 2442 up
+await-cmd 8 block data:.*create:train_station && data get block 2455 100 2442 Target
+cmd data merge block 2455 100 2442 {AddressFilter:"Origin"}
+cmd tp tester 2454.5 101 2438.5 90 35
+wait 0.75
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+bot use 2454 100 2441
+wait 0.5
+cmd item replace entity tester weapon.mainhand with create:railway_casing
+wait 0.5
+bot use 2454 100 2440
+wait 0.5
+cmd setblock 2454 102 2440 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity tester weapon.mainhand with create:super_glue
+wait 0.5
+bot use 2454 101 2440 south
+wait 0.5
+bot use 2454 102 2440 south
+wait 0.5
+cmd setblock 2455 101 2440 minecraft:chest[facing=north,type=single,waterlogged=false]
+await-cmd 8 ^Test passed && execute if block 2455 101 2440 minecraft:chest[type=single]
+cmd item replace block 2455 101 2440 container.0 with minecraft:iron_ingot 3
+await 5 Replaced a slot
+cmd item replace entity tester weapon.mainhand with create:super_glue
+wait 0.5
+bot use 2454 101 2440 south
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot input sneak
+wait 0.5
+bot use 2454 100 2441
+wait 0.5
+cmd station 2454 100 2441
+wait 0.5
+expect Track Station targets 2453 100 2440 Connected .* Docked Carriages=1 WheelPoints=2$
+bot input none
+cmd tp tester 2454.5 101 2442.5 180 35
+cmd item replace entity tester weapon.mainhand with create:schedule
+wait 0.75
+bot use-item main
+wait 0.5
+bot click-label Retrieve then deliver
+await 5 Mail schedule saved
+bot use 2454 100 2441
+await 5 Package retrieval schedule
+await-cmd 30 Track Station targets 2454 100 2460 Connected .* Docked Carriages=1 WheelPoints=2 Package delivery schedule$ && station 2453 100 2461
+await-cmd 5 block data: \[\{Slot: 1,.*Remote.*count: 11.*minecraft:emerald.*\}\]$ && data get block 2454 100 2462 Inventory.Items
+bot quit
+stop
+
+start
+await-cmd 30 Track Station targets 2453 100 2440 Unloaded Docked Carriages=1 WheelPoints=2 Schedule complete OfflineMailPorts=1 OfflineMailPackages=1$ && station 2454 100 2441
+cmd save-all flush
+await 10 Saved the game
+stop
+
+start
+botstart tester
+await 12 \[bot\] joined as tester
+cmd tp tester 2454.5 101 2442.5 180 35
+await 5 \[bot\] teleported to .*2454\.5.*2442\.5
+await-cmd 15 block data: \[\{Slot: 0,.*Origin.*count: 17.*minecraft:diamond.*\}\]$ && data get block 2455 100 2442 Inventory.Items
+await-cmd 12 block data: \[\{Slot: 1,.*Remote.*count: 11.*minecraft:emerald.*\}\]$ && data get block 2454 100 2462 Inventory.Items
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot input sneak
+wait 0.5
+bot use 2454 100 2441
+await 5 Reclaimed the Train Schedule
+bot use 2454 100 2441
+await-cmd 10 block data: \[\{Slot: 0b, components: \{\}, count: 3, id: "minecraft:iron_ingot"\}\]$ && data get block 2455 101 2440 Items
+reject (?i)panicked|trapped|could not save|\[bot\] error
+stop
