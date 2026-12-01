@@ -50,49 +50,74 @@ struct PanicState {
     until: i64,
     attacker: i32,
     attacker_uuid: [u8; 16],
+    threat_until: i64,
 }
 
 impl PanicState {
-    fn refresh(
-        now: i64,
-        until: i64,
-        attacker: Option<(i32, [u8; 16])>,
-        previous: Option<Self>,
-    ) -> Self {
-        let (attacker, attacker_uuid) = attacker
-            .or_else(|| {
-                previous
-                    .filter(|state| state.until > now && state.attacker >= 0)
-                    .map(|state| (state.attacker, state.attacker_uuid))
-            })
-            .unwrap_or((-1, [0; 16]));
+    fn empty() -> Self {
         Self {
-            until,
-            attacker,
-            attacker_uuid,
+            until: 0,
+            attacker: -1,
+            attacker_uuid: [0; 16],
+            threat_until: 0,
         }
     }
 
-    fn encode(self) -> [u8; 28] {
-        let mut bytes = [0; 28];
+    fn has_threat(self, now: i64) -> bool {
+        self.attacker >= 0 && now < self.threat_until
+    }
+
+    fn remember(mut self, attacker: i32, uuid: [u8; 16], until: i64) -> Self {
+        self.attacker = attacker;
+        self.attacker_uuid = uuid;
+        self.threat_until = until;
+        self
+    }
+
+    fn refresh(
+        now: i64,
+        until: i64,
+        attacker: Option<(i32, [u8; 16], i64)>,
+        previous: Option<Self>,
+    ) -> Self {
+        let mut state = previous
+            .filter(|state| state.has_threat(now))
+            .unwrap_or_else(Self::empty);
+        state.until = until;
+        if let Some((id, uuid, expires)) = attacker {
+            state = state.remember(id, uuid, expires);
+        }
+        state
+    }
+
+    fn encode(self) -> [u8; 36] {
+        let mut bytes = [0; 36];
         bytes[..8].copy_from_slice(&self.until.to_le_bytes());
         bytes[8..12].copy_from_slice(&self.attacker.to_le_bytes());
-        bytes[12..].copy_from_slice(&self.attacker_uuid);
+        bytes[12..28].copy_from_slice(&self.attacker_uuid);
+        bytes[28..].copy_from_slice(&self.threat_until.to_le_bytes());
         bytes
     }
 
     fn decode(bytes: &[u8]) -> Option<Self> {
-        (bytes.len() == 28).then_some(Self {
-            until: i64::from_le_bytes(bytes.get(..8)?.try_into().ok()?),
+        let until = i64::from_le_bytes(bytes.get(..8)?.try_into().ok()?);
+        let threat_until = match bytes.len() {
+            28 => until,
+            36 => i64::from_le_bytes(bytes.get(28..36)?.try_into().ok()?),
+            _ => return None,
+        };
+        Some(Self {
+            until,
             attacker: i32::from_le_bytes(bytes.get(8..12)?.try_into().ok()?),
             attacker_uuid: bytes.get(12..28)?.try_into().ok()?,
+            threat_until,
         })
     }
 }
 
 fn panic_state(world: World<'_>, mob: Entity<'_>) -> Option<PanicState> {
     let state = PanicState::decode(&mobs::require().ok()?.state(mob)?)?;
-    (world.game_time()? < state.until).then_some(state)
+    state.has_threat(world.game_time()?).then_some(state)
 }
 
 fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
@@ -113,42 +138,81 @@ fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
     if kind != GAZELLE {
         return;
     }
-    let attacker = [ai.damage_source(), ai.last_hurt_by(mob)]
-        .into_iter()
-        .flatten()
-        .map(|(id, _)| id)
-        .filter(|id| *id >= 0)
-        .find_map(|id| {
-            entities
-                .with_entity(world, id, |e| {
-                    if e.view()?.kind & entities::ENTITY_LIVING == 0 {
-                        return None;
-                    }
-                    mobs.uuid(e).map(|uuid| (id, uuid))
-                })
-                .flatten()
-        });
+    // The accepted-damage hook runs after native last-hurt history is updated.
+    // Use that history rather than treating no-anger damage as a new threat.
+    let previous = mobs.state(mob).and_then(|bytes| PanicState::decode(&bytes));
+    let attacker = ai.last_hurt_by(mob).and_then(|(id, hit)| {
+        let elapsed = mob.age()?.saturating_sub(hit).max(0);
+        if elapsed > 100 || (elapsed > 0 && previous.is_some_and(|state| state.has_threat(now))) {
+            return None;
+        }
+        entities
+            .with_entity(world, id, |e| {
+                if e.view()?.kind & entities::ENTITY_LIVING == 0
+                    || e.flags() & entities::ENTITY_ALIVE == 0
+                {
+                    return None;
+                }
+                mobs.uuid(e)
+                    .map(|uuid| (id, uuid, now + 101 - i64::from(elapsed)))
+            })
+            .flatten()
+    });
     let until = now + 100 + random(150) as i64;
-    let mark = |animal: Entity<'_>| {
-        if mobs.kind(animal) == Some(GAZELLE) {
+    let mark = |animal: Entity<'_>, threat| {
+        if mobs.kind(animal) == Some(GAZELLE) && animal.flags() & entities::ENTITY_ALIVE != 0 {
             let previous = mobs
                 .state(animal)
                 .and_then(|bytes| PanicState::decode(&bytes));
-            let state = PanicState::refresh(now, until, attacker, previous);
+            let state = PanicState::refresh(now, until, threat, previous);
             mobs.set_state(animal, &state.encode());
             health.set_attribute(animal, "minecraft:movement_speed", RUN);
         }
     };
-    mark(mob);
+    mark(mob, attacker);
     let [x, y, z] = view.position;
+    let (min, max) = mob
+        .body()
+        .map_or(([x, y, z], [x, y, z]), |body| (body.min, body.max));
     for id in entities.entities_matching(
         world,
-        [x - 15., y - 7.5, z - 15.],
-        [x + 15., y + 7.5, z + 15.],
+        [min[0] - 15., min[1] - 7.5, min[2] - 15.],
+        [max[0] + 15., max[1] + 7.5, max[2] + 15.],
         mob.id(),
         0,
     ) {
-        entities.with_entity(world, id, mark);
+        // EntityGazelle.hurt changes only the herd's running cooldown.
+        entities.with_entity(world, id, |animal| mark(animal, None));
+    }
+}
+
+// AnimalAIHerdPanic passes the living attacker to gazelles in a separate
+// 15-block cube. Inherited threats do not grant or renew the running cooldown.
+fn share_threat(world: World<'_>, mob: Entity<'_>, state: PanicState, position: [f64; 3]) {
+    let (Ok(entities), Ok(mobs), Some(now)) =
+        (entities::require(), mobs::require(), world.game_time())
+    else {
+        return;
+    };
+    let [x, y, z] = position;
+    for id in entities.entities_matching(
+        world,
+        [x - 14.5, y - 14.5, z - 14.5],
+        [x + 15.5, y + 15.5, z + 15.5],
+        mob.id(),
+        0,
+    ) {
+        entities.with_entity(world, id, |animal| {
+            if mobs.kind(animal) != Some(GAZELLE) || animal.flags() & entities::ENTITY_ALIVE == 0 {
+                return;
+            }
+            let previous = mobs
+                .state(animal)
+                .and_then(|bytes| PanicState::decode(&bytes))
+                .unwrap_or_else(PanicState::empty);
+            let next = previous.remember(state.attacker, state.attacker_uuid, now + 101);
+            mobs.set_state(animal, &next.encode());
+        });
     }
 }
 
@@ -203,15 +267,27 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         if phase == goal_phase::TICK
             && let Ok(mobs) = mobs::require()
             && let Some(state) = mobs.state(mob).and_then(|bytes| PanicState::decode(&bytes))
-            && world.game_time().is_some_and(|now| now >= state.until)
+            && let Some(now) = world.game_time()
         {
-            health.set_attribute(mob, "minecraft:movement_speed", WALK);
-            mobs.set_state(mob, &[]);
+            if state.until > 0 && now >= state.until {
+                health.set_attribute(mob, "minecraft:movement_speed", WALK);
+                mobs.set_state(mob, &[]);
+            } else if state.until == 0 && !state.has_threat(now) {
+                mobs.set_state(mob, &[]);
+            }
         }
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
     }
     if phase == goal_phase::STOP {
         ai.stop(mob);
+        return false;
+    }
+    // The released goal continues until navigation finishes, even if the
+    // attacker dies or the running cooldown expires during the current path.
+    if phase == goal_phase::CONTINUE {
+        return ai.navigating(mob);
+    }
+    if !matches!(phase, goal_phase::CAN_START | goal_phase::START) {
         return false;
     }
     let Some(state) = panic_state(world, mob) else {
@@ -227,7 +303,6 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         .flatten();
     match phase {
         goal_phase::CAN_START => threat.is_some(),
-        goal_phase::CONTINUE => ai.navigating(mob) && threat.is_some(),
         goal_phase::START => {
             let (Some(threat), Some(view)) = (threat, mob.view()) else {
                 return false;
@@ -252,6 +327,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     return false;
                 }
             }
+            // The SDK cannot select a native random path without starting it,
+            // so propagate at START rather than during Java's canUse.
+            share_threat(world, mob, state, view.position);
             let dx = x - threat[0];
             let dz = z - threat[2];
             let angle = if dx.hypot(dz) > 0.001 {
@@ -312,6 +390,7 @@ impl Mod for AlexsMobs {
         ai.require_extension(MobAiExtension::DamageSource)?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Carriers)?;
+        entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::DamageAccepted)?;
         commands::require()?;
         desert::require()?;
@@ -474,12 +553,16 @@ mod tests {
             until: 249,
             attacker: 123,
             attacker_uuid: [5; 16],
+            threat_until: 101,
         };
         let bytes = state.encode();
         let decoded = PanicState::decode(&bytes).unwrap();
         assert_eq!((decoded.until, decoded.attacker), (249, 123));
         assert_eq!(decoded.attacker_uuid, [5; 16]);
+        assert_eq!(decoded.threat_until, 101);
+        assert_eq!(PanicState::decode(&bytes[..28]).unwrap().threat_until, 249);
         assert!(PanicState::decode(&bytes[..11]).is_none());
+        assert!(PanicState::decode(&bytes[..35]).is_none());
     }
 
     #[test]
@@ -488,19 +571,34 @@ mod tests {
             until: 249,
             attacker: 123,
             attacker_uuid: [5; 16],
+            threat_until: 201,
         };
         let refreshed = PanicState::refresh(100, 300, None, Some(previous));
         assert_eq!(refreshed.until, 300);
         assert_eq!(refreshed.attacker, 123);
         assert_eq!(refreshed.attacker_uuid, [5; 16]);
+        assert_eq!(refreshed.threat_until, 201);
         assert_eq!(
             PanicState::refresh(250, 400, None, Some(previous)).attacker,
             -1
         );
         assert_eq!(
-            PanicState::refresh(100, 300, Some((9, [2; 16])), Some(previous)).attacker,
+            PanicState::refresh(100, 300, Some((9, [2; 16], 201)), Some(previous)).attacker,
             9
         );
+    }
+
+    #[test]
+    fn inherited_threat_does_not_grant_or_extend_running_cooldown() {
+        let inherited = PanicState::empty().remember(9, [2; 16], 201);
+        assert_eq!(inherited.until, 0);
+        assert!(inherited.has_threat(200));
+        assert!(!inherited.has_threat(201));
+        let running = PanicState::refresh(100, 249, None, Some(inherited));
+        let new_threat = running.remember(10, [3; 16], 300);
+        assert_eq!(new_threat.until, 249);
+        assert_eq!(new_threat.attacker, 10);
+        assert_eq!(new_threat.threat_until, 300);
     }
 
     #[test]
