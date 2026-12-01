@@ -132,3 +132,9 @@ The Survival scenario confirmed exact wheat and flavor ingredient consumption, t
 The released Melon Juice takes four melon slices, sugar and a glass bottle. It stacks to 16 and takes 32 ticks to drink. The finished drink heals exactly 2 health regardless of hunger. Survival returns one glass bottle per drink, and Creative keeps the juice and adds no bottle.
 
 The Survival scenario verified crafting, an interrupted drink, the one-heart heal at full hunger, and both single and stacked bottle returns. The Creative check also healed one heart with no item change. The Java 26.3 Fabric client rendered the original mug, animated drinking and showed the health increase and bottle. The final package includes the original shared mug model and four Melon Juice files.
+
+## Farmer's Delight Milk Bottle
+
+The 1.21.1-1.3.4 recipe fills four bottles from one milk bucket and returns the bucket. Milk Bottles stack to 16. Each serving takes 32 ticks to drink, removes one randomly selected active effect, and returns a glass bottle in Survival.
+
+The Survival scenario verified the recipe, interrupting a drink, clearing two effects in two servings, and drinking with no effects remaining. In Java 26.3 Fabric with the companion, the crafting table produced four bottles with the released model and the "Clears 1 Effect" tooltip. The first drink removed Night Vision and kept Speed. The second removed Speed. Both drinks returned empty bottles and left hunger at 20.

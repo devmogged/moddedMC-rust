@@ -30,6 +30,9 @@ green foliage and red fruit are visible on the port's block carrier.
 - Nether Salad uses crimson fungus, warped fungus and a bowl. It stacks to 16,
   restores 5 hunger and 4 saturation, and returns the bowl when eaten.
   Each serving has a 30% chance of applying Nausea for 12 seconds.
+- One milk bucket and four glass bottles craft four Milk Bottles and return the
+  bucket. Each 1.6-second drink removes one randomly selected active effect and
+  returns an empty bottle in Survival.
 - Plant onions and cabbage seeds in farmland, rice in source water over soil,
   and tomato seeds in farmland. The crops use scheduled random ticks and raw
   light, with rice forming a second block and budding tomatoes becoming a
