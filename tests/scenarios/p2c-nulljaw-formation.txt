@@ -51,6 +51,10 @@ await-cmd 10 ^Test passed\. Count: 3$ && execute if entity @e[tag=formation_surv
 # hits a wild adult. The pack should target the mount, then the player after
 # dismounting. Repeat with stacked living mounts and a nonliving vehicle.
 # A trusted/invalid source or allied mount must not be acquired.
+# Manual accepted-hit regression: after a hit, clear combat by moving the
+# attacker beyond follow range, then return it without another hit. The
+# old native last-hurt record must not re-alert the pack. A fresh accepted
+# hit must alert it again; a rejected hit must not alert it.
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

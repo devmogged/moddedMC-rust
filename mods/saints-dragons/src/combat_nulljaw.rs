@@ -41,7 +41,6 @@ struct GroupKey {
 
 #[derive(Default)]
 struct Brain {
-    last_hurt: Option<i32>,
     player_target: Option<(i32, i32)>,
     next_scan: u64,
     group: Option<GroupKey>,
@@ -857,9 +856,8 @@ pub fn damage_accepted(world: World<'_>, mob: Entity<'_>) {
     {
         return;
     }
-    if let Some((_, timestamp)) = ai.last_hurt_by(mob) {
-        brain(mob.id(), |b| b.last_hurt = Some(timestamp));
-    }
+    // Nulljaw.hurt alerts on accepted damage only. Native last-hurt memory
+    // is not another alert event and may still contain an older attacker.
     retaliate(world, mob, attacker, view.position);
 }
 
@@ -875,13 +873,6 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if !eligible(mob) {
         set_combat_target(world, mob, None);
         return false;
-    }
-    if let Some((attacker, timestamp)) = ai.last_hurt_by(mob)
-        && brain(mob.id(), |b| {
-            b.last_hurt.replace(timestamp) != Some(timestamp)
-        })
-    {
-        retaliate(world, mob, attacker, view.position);
     }
     refresh_player_target(world, mob, ai.target(mob));
     if let Some(id) = ai.target(mob) {
