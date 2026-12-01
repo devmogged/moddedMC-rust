@@ -824,14 +824,65 @@ pub(super) fn receive_from_chain(world: World<'_>, pos: Pos, item: &Value) -> bo
 pub(super) fn take_outbound(world: World<'_>, pos: Pos) -> Option<Value> {
     let (before, mut port) = snapshot(world, pos)?;
     let mut slots = port.slots()?;
-    let slot = slots
+    if let Some(slot) = slots
         .iter_mut()
-        .find(|s| s.as_ref().is_some_and(|item| !port.inbound(item)))?;
-    let item = slot.take()?;
-    if !port.update(slots) || !mutate(world, pos, &before, &port) {
+        .find(|s| s.as_ref().is_some_and(|item| !port.inbound(item)))
+    {
+        let item = slot.take()?;
+        return (port.update(slots) && mutate(world, pos, &before, &port)).then_some(item);
+    }
+    // Frogports pull from the inventory below only after their own outbound
+    // slots. Packager outputs bypass the address filter, as in Create.
+    let below = shift(pos, 0);
+    let below_state = read(world, below);
+    if state(below_state).is_some_and(|s| s.block == FROG) {
         return None;
     }
-    Some(item)
+    if crate::logistics_packager::is_packager(below_state) {
+        return crate::logistics_packager::take_held_package(world, below);
+    }
+    let container = CONTAINERS.get()?.at(world, below, 1)?;
+    for slot in 0..container.slots()? {
+        let Some(expected) = container.extract(slot, 1, true) else {
+            continue;
+        };
+        let Ok(item) = fastnbt::from_bytes::<Value>(&expected) else {
+            continue;
+        };
+        if !valid_box(&item) || port.inbound(&item) {
+            continue;
+        }
+        let Some(actual) = container.extract(slot, 1, false) else {
+            continue;
+        };
+        if fastnbt::from_bytes::<Value>(&actual).ok().as_ref() == Some(&item) {
+            return Some(item);
+        }
+        // A changed extraction must not publish the simulated stack. Restore
+        // the actual extracted contents, dropping only a rejected remainder.
+        let remainder = container.insert(slot, &actual, false).unwrap_or(actual);
+        if !remainder.is_empty() {
+            let remainder = container
+                .insert_stacked(&remainder, false)
+                .unwrap_or(remainder);
+            if !remainder.is_empty()
+                && let Some(stacks) = STACKS.get()
+            {
+                let _ = stacks.spawn(
+                    world,
+                    [
+                        f64::from(below.x) + 0.5,
+                        f64::from(below.y) + 0.5,
+                        f64::from(below.z) + 0.5,
+                    ],
+                    [0.; 3],
+                    &remainder,
+                );
+            }
+        }
+        return None;
+    }
+    None
 }
 
 pub(crate) fn configure(

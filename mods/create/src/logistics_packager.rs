@@ -642,6 +642,26 @@ fn stock_replacement(expected: &EntitySnapshot, after: &Data) -> Option<Vec<u8>>
     (bytes.len() <= 60_000).then_some(bytes)
 }
 
+/// The released PackagerItemHandler exposes its held box only after the
+/// outward animation has finished. Clear exactly that box on extraction.
+pub(super) fn take_held_package(world: World<'_>, pos: Pos) -> Option<Value> {
+    let before = world.entity_snapshot(pos)?;
+    state(before.state)?;
+    let mut data: Data = fastnbt::from_bytes(&before.nbt).ok()?;
+    if data.animation_ticks != 0 {
+        return None;
+    }
+    let item = data.held_box.take()?;
+    if count(&item) != 1
+        || !item_id(&item).is_some_and(package::is_package)
+        || package::contents(&item).is_none()
+    {
+        return None;
+    }
+    let bytes = stock_replacement(&before, &data)?;
+    world.compare_entity(pos, &before, &bytes).then_some(item)
+}
+
 /// Reserve each physical slot at most once, even for repeated order entries.
 /// The emitted packages obey stack limits, nine slots, and bulky isolation.
 fn allocate_stock(
