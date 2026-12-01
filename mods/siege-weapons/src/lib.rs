@@ -335,10 +335,10 @@ fn on_actor(event: Event<'_>) -> bool {
                         .to_owned();
                     if event.phase == Phase::Loaded {
                         let mut records = read_machines(runtime, event.world);
-                        if let Some(record) = records.get(&key) {
-                            if record.machine.revision > machine.revision {
-                                machine = record.machine.clone();
-                            }
+                        if let Some(record) = records.get(&key)
+                            && record.machine.revision > machine.revision
+                        {
+                            machine = record.machine.clone();
                         }
                         let record = MachineRecord {
                             dimension,
@@ -754,76 +754,78 @@ fn use_cart_actor(runtime: Runtime, event: Event<'_>, cart: &mut Cart) {
             })
             .flatten()
     });
-    if cart.kind == CartKind::SmallHorse && flags & PLAYER_INPUT_SNEAK != 0 {
-        if let Some(horse) = horse {
-            let _ = runtime
-                .apis
-                .entities
-                .with_entity(event.world, horse, |entity| entity.stop_riding());
-            let _ = cart.set_horse_attached(false);
-            player.action_bar("Horse detached from the cart.");
-            if let Some(data) = encode_actor(&ActorData::Cart(cart.clone())) {
-                let _ = event.actor.set_data(&data);
-            }
-            return;
+    if cart.kind == CartKind::SmallHorse
+        && flags & PLAYER_INPUT_SNEAK != 0
+        && let Some(horse) = horse
+    {
+        let _ = runtime
+            .apis
+            .entities
+            .with_entity(event.world, horse, |entity| entity.stop_riding());
+        let _ = cart.set_horse_attached(false);
+        player.action_bar("Horse detached from the cart.");
+        if let Some(data) = encode_actor(&ActorData::Cart(cart.clone())) {
+            let _ = event.actor.set_data(&data);
         }
+        return;
     }
-    if cart.kind == CartKind::SmallHorse && horse.is_none() {
-        if let Some(view) = event.actor.entity.view() {
-            let min = [
-                view.position[0] - 3.5,
-                view.position[1] - 2.0,
-                view.position[2] - 3.5,
-            ];
-            let max = [
-                view.position[0] + 3.5,
-                view.position[1] + 2.0,
-                view.position[2] + 3.5,
-            ];
-            let nearest = runtime
-                .apis
-                .entities
-                .entities_matching(
-                    event.world,
-                    min,
-                    max,
-                    event.actor.entity.id(),
-                    ENTITY_NO_PHYSICS | ENTITY_PUSH_IGNORED,
-                )
-                .into_iter()
-                .filter_map(|id| {
-                    runtime
-                        .apis
-                        .entities
-                        .with_entity(event.world, id, |entity| {
-                            if !is_horse_type(entity.type_id()) || entity.vehicle().is_some() {
-                                return None;
-                            }
-                            let position = entity.view()?.position;
-                            let distance = (0..3)
-                                .map(|axis| (position[axis] - view.position[axis]).powi(2))
-                                .sum::<f64>();
-                            Some((id, distance))
-                        })
-                        .flatten()
-                })
-                .min_by(|left, right| left.1.total_cmp(&right.1));
-            if let Some((horse_id, _)) = nearest {
-                let attached = runtime
+    if cart.kind == CartKind::SmallHorse
+        && horse.is_none()
+        && let Some(view) = event.actor.entity.view()
+    {
+        let min = [
+            view.position[0] - 3.5,
+            view.position[1] - 2.0,
+            view.position[2] - 3.5,
+        ];
+        let max = [
+            view.position[0] + 3.5,
+            view.position[1] + 2.0,
+            view.position[2] + 3.5,
+        ];
+        let nearest = runtime
+            .apis
+            .entities
+            .entities_matching(
+                event.world,
+                min,
+                max,
+                event.actor.entity.id(),
+                ENTITY_NO_PHYSICS | ENTITY_PUSH_IGNORED,
+            )
+            .into_iter()
+            .filter_map(|id| {
+                runtime
                     .apis
                     .entities
-                    .with_entity(event.world, horse_id, |horse| {
-                        horse.start_riding(event.actor.entity.id(), false)
+                    .with_entity(event.world, id, |entity| {
+                        if !is_horse_type(entity.type_id()) || entity.vehicle().is_some() {
+                            return None;
+                        }
+                        let position = entity.view()?.position;
+                        let distance = (0..3)
+                            .map(|axis| (position[axis] - view.position[axis]).powi(2))
+                            .sum::<f64>();
+                        Some((id, distance))
                     })
-                    .unwrap_or(false);
-                if attached {
-                    let _ = cart.set_horse_attached(true);
-                    if let Some(data) = encode_actor(&ActorData::Cart(cart.clone())) {
-                        let _ = event.actor.set_data(&data);
-                    }
-                    player.action_bar("Horse attached. Right-click again to drive the cart.");
-                    return;
+                    .flatten()
+            })
+            .min_by(|left, right| left.1.total_cmp(&right.1));
+        if let Some((horse_id, _)) = nearest {
+            let attached = runtime
+                .apis
+                .entities
+                .with_entity(event.world, horse_id, |horse| {
+                    horse.start_riding(event.actor.entity.id(), false)
+                })
+                .unwrap_or(false);
+            if attached {
+                let _ = cart.set_horse_attached(true);
+                if let Some(data) = encode_actor(&ActorData::Cart(cart.clone())) {
+                    let _ = event.actor.set_data(&data);
                 }
+                player.action_bar("Horse attached. Right-click again to drive the cart.");
+                return;
             }
         }
     }
@@ -1062,9 +1064,7 @@ fn draw_machine(
         world,
         uuid,
         position,
-        machine.yaw,
-        machine.pitch,
-        angle,
+        (machine.yaw, machine.pitch, angle),
         parts,
     );
 }
@@ -1088,9 +1088,7 @@ fn draw_projectile(runtime: Runtime, world: World<'_>, uuid: [u8; 16], projectil
         world,
         uuid,
         projectile.position,
-        yaw,
-        pitch,
-        0.0,
+        (yaw, pitch, 0.0),
         vec![VisualPart {
             state,
             translation: [0.0; 3],
@@ -1162,9 +1160,7 @@ fn draw_cart(runtime: Runtime, world: World<'_>, uuid: [u8; 16], position: [f64;
         world,
         uuid,
         position,
-        cart.yaw,
-        0.0,
-        cart.steering,
+        (cart.yaw, 0.0, cart.steering),
         parts,
     );
 }
@@ -1198,9 +1194,7 @@ fn update_visuals(
     world: World<'_>,
     uuid: [u8; 16],
     position: [f64; 3],
-    yaw: f32,
-    pitch: f32,
-    angle: f32,
+    (yaw, pitch, angle): (f32, f32, f32),
     parts: Vec<VisualPart>,
 ) {
     let mut visuals = VISUALS
