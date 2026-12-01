@@ -43,6 +43,7 @@ struct GroupKey {
 struct Brain {
     player_target: Option<(i32, i32)>,
     next_scan: u64,
+    next_swarm_scan: u64,
     group: Option<GroupKey>,
     formation_leader: Option<Uuid>,
     bite: Option<Bite>,
@@ -318,6 +319,10 @@ fn distance2(a: Point, b: Point) -> f64 {
 }
 fn follow_range_squared(attribute: Option<f64>) -> f64 {
     attribute.unwrap_or(FOLLOW).max(16.0).powi(2)
+}
+
+fn swarm_range(attribute: Option<f64>) -> f64 {
+    attribute.unwrap_or(FOLLOW).max(32.0)
 }
 fn radial(angle: f64) -> Point {
     [angle.cos(), 0.0, angle.sin()]
@@ -890,35 +895,78 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         set_combat_target(world, mob, None);
     }
     let now = tick_count();
-    if !brain(mob.id(), |b| {
-        if now < b.next_scan {
-            return false;
-        }
-        b.next_scan = now + 11;
-        true
-    }) {
-        return false;
-    }
-    let nearest = near(world, view.position, 16.0, mob.id())
-        .into_iter()
-        .filter_map(|id| {
-            entities
-                .with_entity(world, id, |e| {
-                    let v = e.view()?;
-                    let d = distance2(v.position, view.position);
-                    (e.type_id().trim_start_matches("minecraft:") == "shulker"
-                        && enemy(world, mob, e)
-                        && d <= 256.0
-                        && crate::senses::recognizes(mob, e))
-                    .then_some((id, d))
+    let shulker_due = brain(mob.id(), |b| scan_due(&mut b.next_scan, now));
+    let shulker = shulker_due
+        .then(|| {
+            near(world, view.position, 16.0, mob.id())
+                .into_iter()
+                .filter_map(|id| {
+                    entities
+                        .with_entity(world, id, |e| {
+                            let v = e.view()?;
+                            let d = distance2(v.position, view.position);
+                            (e.type_id().trim_start_matches("minecraft:") == "shulker"
+                                && enemy(world, mob, e)
+                                && d <= 256.0
+                                && crate::senses::recognizes(mob, e))
+                            .then_some((id, d))
+                        })
+                        .flatten()
                 })
-                .flatten()
+                .min_by(|a, b| a.1.total_cmp(&b.1))
         })
-        .min_by(|a, b| a.1.total_cmp(&b.1));
+        .flatten();
+    // Inherited DragonTargetingBehaviour supplies the swarm fallback at
+    // priority 3, below assigned targets (0) and shulker hunting (1).
+    let swarm_due = brain(mob.id(), |b| scan_due(&mut b.next_swarm_scan, now));
+    let nearest = shulker.or_else(|| {
+        if !swarm_due {
+            return None;
+        }
+        let range = swarm_range(mob.attribute_value("minecraft:follow_range"));
+        let (min, max) = mob.body().map_or_else(
+            || {
+                (
+                    view.position.map(|v| v - range),
+                    view.position.map(|v| v + range),
+                )
+            },
+            |body| (body.min.map(|v| v - range), body.max.map(|v| v + range)),
+        );
+        entities
+            .entities_matching(world, min, max, mob.id(), 0)
+            .into_iter()
+            .filter_map(|id| {
+                entities
+                    .with_entity(world, id, |e| {
+                        let d = distance2(e.view()?.position, view.position);
+                        (MOBS
+                            .get()
+                            .and_then(|m| m.kind(e))
+                            .and_then(|kind| kind.strip_prefix("saintsdragons:"))
+                            .and_then(crate::swarm::damage)
+                            .is_some()
+                            && enemy(world, mob, e)
+                            && d <= range * range
+                            && crate::senses::recognizes(mob, e))
+                        .then_some((id, d))
+                    })
+                    .flatten()
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+    });
     if let Some((id, _)) = nearest {
         set_combat_target(world, mob, Some(id));
     }
     false
+}
+
+fn scan_due(deadline: &mut u64, now: u64) -> bool {
+    if now < *deadline {
+        return false;
+    }
+    *deadline = now + 11;
+    true
 }
 
 impl Group {
@@ -1292,6 +1340,10 @@ fn point_box_distance_squared(point: Point, min: Point, max: Point) -> f64 {
         .sum()
 }
 
+fn boxes_overlap(min: Point, max: Point, other_min: Point, other_max: Point) -> bool {
+    (0..3).all(|i| min[i] < other_max[i] && max[i] > other_min[i])
+}
+
 fn bite_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
     if brain(mob.id(), |b| b.advance_bite(now)) {
         let (Some(ai), Some(entities), Some(view)) = (MOB_AI.get(), ENTITIES.get(), mob.view())
@@ -1323,7 +1375,9 @@ fn bite_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
                         entities
                             .with_entity(world, id, |e| {
                                 let body = e.body()?;
-                                enemy(world, mob, e).then_some((
+                                (enemy(world, mob, e)
+                                    && boxes_overlap(min, max, body.min, body.max))
+                                .then_some((
                                     id,
                                     point_box_distance_squared(origin, body.min, body.max),
                                 ))
@@ -1697,6 +1751,35 @@ mod tests {
         assert_eq!(follow_range_squared(Some(8.0)), 16.0 * 16.0);
         assert_eq!(follow_range_squared(Some(32.0)), 32.0 * 32.0);
         assert_eq!(follow_range_squared(Some(96.0)), 96.0 * 96.0);
+    }
+
+    #[test]
+    fn swarm_acquisition_uses_its_own_range_and_scan_deadline() {
+        assert_eq!(swarm_range(Some(16.0)), 32.0);
+        assert_eq!(swarm_range(Some(64.0)), 64.0);
+        let mut shulker = 0;
+        let mut swarm = 0;
+        assert!(scan_due(&mut shulker, 100));
+        assert!(scan_due(&mut swarm, 105));
+        assert!(!scan_due(&mut shulker, 110));
+        assert!(scan_due(&mut shulker, 111));
+        assert!(!scan_due(&mut swarm, 111));
+        assert!(scan_due(&mut swarm, 116));
+    }
+
+    #[test]
+    fn mounted_sweep_requires_positive_box_overlap() {
+        let (_, min, max) = bite_sweep([0.0; 3], 90.0, 1.2, 1.15);
+        let mut target_min = min;
+        let mut target_max = max;
+        target_min[0] = max[0];
+        target_max[0] = max[0] + 1.0;
+        assert!(!boxes_overlap(min, max, target_min, target_max));
+        target_min[0] -= 0.01;
+        assert!(boxes_overlap(min, max, target_min, target_max));
+        target_min[1] = max[1];
+        target_max[1] = max[1] + 1.0;
+        assert!(!boxes_overlap(min, max, target_min, target_max));
     }
 
     #[test]
