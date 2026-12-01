@@ -280,39 +280,6 @@ fn register_stairs_and_walls(
     Ok(())
 }
 
-#[cfg(test)]
-mod shape_tests {
-    use super::*;
-    use std::collections::HashSet;
-
-    #[test]
-    fn released_shape_families_have_complete_unique_states() {
-        let walls = wall_variants();
-        assert_eq!(walls.len(), 324);
-        assert_eq!(
-            walls.iter().map(|s| &s.0).collect::<HashSet<_>>().len(),
-            324
-        );
-        for &(base, ..) in SLABS {
-            let stairs = stair_variants(base);
-            assert_eq!(stairs.len(), 80);
-            assert_eq!(
-                stairs.iter().map(|s| &s.0).collect::<HashSet<_>>().len(),
-                80
-            );
-            let outer = stairs
-                .iter()
-                .find(|s| s.0 == "facing=north,half=top,shape=outer_right,waterlogged=true")
-                .unwrap();
-            assert_eq!((outer.3, outer.4), (180, 0));
-            assert_eq!(
-                outer.2,
-                format!("legendary_monsters:block/{base}_stairs_outer")
-            );
-        }
-    }
-}
-
 pub fn register(
     content: Content,
     physics: BlockPhysics,
@@ -513,4 +480,37 @@ pub fn register(
     }
     register_slabs(content, physics, registry)?;
     register_stairs_and_walls(content, physics, registry)
+}
+
+#[cfg(test)]
+mod shape_tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn released_shape_families_have_complete_unique_states() {
+        let walls = wall_variants();
+        assert_eq!(walls.len(), 324);
+        assert_eq!(
+            walls.iter().map(|s| &s.0).collect::<HashSet<_>>().len(),
+            324
+        );
+        for &(base, ..) in SLABS {
+            let stairs = stair_variants(base);
+            assert_eq!(stairs.len(), 80);
+            assert_eq!(
+                stairs.iter().map(|s| &s.0).collect::<HashSet<_>>().len(),
+                80
+            );
+            let outer = stairs
+                .iter()
+                .find(|s| s.0 == "facing=north,half=top,shape=outer_right,waterlogged=true")
+                .unwrap();
+            assert_eq!((outer.3, outer.4), (180, 0));
+            assert_eq!(
+                outer.2,
+                format!("legendary_monsters:block/{base}_stairs_outer")
+            );
+        }
+    }
 }
