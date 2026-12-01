@@ -254,6 +254,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if matches!(
         key,
         pack5::ANACONDA_MELEE
+            | pack5::ANACONDA_BREED
             | pack5::ANACONDA_PREY
             | pack5::ANACONDA_RETALIATION
             | pack5::TOAD_TONGUE

@@ -27,6 +27,7 @@ pub const KOMODO_BREED: u64 = 5008;
 pub const KOMODO_SIT: u64 = 5009;
 pub const KOMODO_FOLLOW: u64 = 5010;
 pub const TOAD_LEAP: u64 = 5011;
+pub const ANACONDA_BREED: u64 = 5012;
 
 fn spit_interval() -> u32 {
     24000 + super::random(12000) as u32
@@ -127,6 +128,13 @@ fn valid_target(mobs: mobs::Mobs, mob: Entity<'_>, target: Entity<'_>) -> bool {
     target.is_attackable() == Some(true)
         && !matches!(mobs.game_mode(target), Some(1 | 3))
         && !mobs.allied(mob, target)
+        && (mobs.kind(mob) != Some(ANACONDA)
+            || target.flags() & entities::ENTITY_PLAYER == 0
+            || counter(mob, PASSIVE) == 0
+            || mob_ai::require()
+                .ok()
+                .and_then(|ai| ai.last_hurt_by(mob))
+                .is_some_and(|(id, _)| id == target.id()))
         && pet(mob).is_none_or(|owner| {
             mobs.uuid(target) != Some(owner.owner)
                 && pet(target).is_none_or(|other| other.owner != owner.owner)
@@ -154,6 +162,52 @@ fn write_bytes(mob: Entity<'_>, key: &str, bytes: &[u8]) -> bool {
 
 const PET: &str = "alexsmobs:pack5_pet";
 const BREED: &str = "alexsmobs:komodo_breed";
+const PASSIVE: &str = "alexsmobs:anaconda_passive";
+
+fn counter(mob: Entity<'_>, key: &str) -> u32 {
+    read_bytes(mob, key)
+        .and_then(|b| <[u8; 4]>::try_from(b).ok())
+        .map_or(0, u32::from_le_bytes)
+}
+
+fn set_counter(mob: Entity<'_>, key: &str, count: u32) -> bool {
+    write_bytes(mob, key, &count.to_le_bytes())
+}
+
+fn fed_baby_age(age: i32) -> i32 {
+    // Animal.mobInteract converts the remaining age to whole seconds, takes
+    // ten percent, then converts that integer back to ticks.
+    age.saturating_add((age.saturating_neg() / 20 / 10) * 20)
+        .min(0)
+}
+
+fn use_anaconda(click: &mut UseMob<'_>, mob: Entity<'_>, item: &str) -> UseResult {
+    let (Ok(mobs), Ok(tags), Ok(ai)) = (mobs::require(), tags::require(), mob_ai::require()) else {
+        return UseResult::Fail;
+    };
+    if !tags.contains("item", "alexsmobs:anaconda_foodstuffs", item) {
+        // Suppress the ocelot carrier's unrelated fish/trust interaction.
+        return UseResult::Consume;
+    }
+    if !set_counter(mob, PASSIVE, 3600 + super::random(3600) as u32) {
+        return UseResult::Fail;
+    }
+    ai.set_target(click.world, mob, None);
+    ai.stop(mob);
+    let fed = match mobs.age(mob) {
+        Some(age) if age < 0 => mobs.set_age(mob, fed_baby_age(age)),
+        Some(0) if mobs.is_in_love(mob) == Some(false) => mobs.set_love_ticks(mob, 600),
+        _ => false,
+    };
+    if fed {
+        if !click.creative {
+            click.stack.shrink(1);
+        }
+        UseResult::Success
+    } else {
+        UseResult::Consume
+    }
+}
 
 #[derive(Clone, Copy)]
 struct Pet {
@@ -201,9 +255,6 @@ fn use_pet(click: &mut UseMob<'_>) -> UseResult {
     ) else {
         return UseResult::Pass;
     };
-    if mobs.kind(mob) != Some(KOMODO) {
-        return UseResult::Pass;
-    }
     let Some(uuid) = mobs.uuid(player) else {
         return UseResult::Fail;
     };
@@ -218,6 +269,12 @@ fn use_pet(click: &mut UseMob<'_>) -> UseResult {
             _ => None,
         })
         .unwrap_or("");
+    if mobs.kind(mob) == Some(ANACONDA) {
+        return use_anaconda(click, mob, item);
+    }
+    if mobs.kind(mob) != Some(KOMODO) {
+        return UseResult::Pass;
+    }
     let state = pet(mob);
     if tags.contains("item", "alexsmobs:komodo_dragon_tameables", item) {
         if state.is_none() {
@@ -318,7 +375,7 @@ fn use_pet(click: &mut UseMob<'_>) -> UseResult {
     UseResult::Success
 }
 
-fn komodo_breed(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+fn breed(phase: u32, world: World<'_>, mob: Entity<'_>, kind: &str) -> bool {
     let (Ok(mobs), Ok(ai), Ok(entities), Some(view), Some(now)) = (
         mobs::require(),
         mob_ai::require(),
@@ -350,7 +407,7 @@ fn komodo_breed(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             0,
         ) {
             entities.with_entity(world, id, |other| {
-                if mobs.kind(other) != Some(KOMODO)
+                if mobs.kind(other) != Some(kind)
                     || mobs.is_in_love(other) != Some(true)
                     || mobs.age(other) != Some(0)
                 {
@@ -369,6 +426,9 @@ fn komodo_breed(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     }
                 }
             });
+        }
+        if partner.is_none() && kind != KOMODO {
+            return false;
         }
         let state = AttackState {
             victim: partner,
@@ -393,7 +453,7 @@ fn komodo_breed(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         };
         let partner_ready = entities
             .with_entity(world, id, |partner| {
-                if mobs.kind(partner) != Some(KOMODO)
+                if mobs.kind(partner) != Some(kind)
                     || mobs.is_in_love(partner) != Some(true)
                     || mobs.age(partner) != Some(0)
                 {
@@ -426,8 +486,13 @@ fn komodo_breed(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if !mobs.set_love_ticks(mob, 0) || !mobs.set_age(mob, 6000) {
         return false;
     }
-    for _ in 0..2 + super::random(2) {
-        if let Some(id) = mobs.spawn(world, KOMODO, view.position) {
+    let offspring = if kind == KOMODO {
+        2 + super::random(2)
+    } else {
+        1
+    };
+    for _ in 0..offspring {
+        if let Some(id) = mobs.spawn(world, kind, view.position) {
             entities.with_entity(world, id, |baby| mobs.set_age(baby, -24000));
         }
     }
@@ -925,7 +990,8 @@ fn toad_tongue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     match key {
-        KOMODO_BREED => komodo_breed(phase, world, mob),
+        KOMODO_BREED => breed(phase, world, mob, KOMODO),
+        ANACONDA_BREED => breed(phase, world, mob, ANACONDA),
         KOMODO_SIT | KOMODO_FOLLOW => pet_order(phase, key, world, mob),
         TOAD_LEAP => toad_leap(phase, world, mob),
         ANACONDA_MELEE => anaconda_combat(phase, world, mob),
@@ -942,6 +1008,12 @@ fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         return;
     };
     match mobs.kind(mob) {
+        Some(ANACONDA) => {
+            let passive = counter(mob, PASSIVE);
+            if passive > 0 {
+                set_counter(mob, PASSIVE, passive - 1);
+            }
+        }
         Some(KOMODO) => {
             if mob.age() == Some(1)
                 && let Ok(goals) = mob_ai::require_goal_control()
@@ -1333,9 +1405,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for kind in [ANACONDA, KOMODO, TOAD] {
         lifecycle.configure(reg, kind, 0, Some(lifecycle_tick), Some(lifecycle_travel))?;
     }
-    interaction::require()
-        .map_err(missing)?
-        .on_use_mob(reg, KOMODO, use_pet)?;
+    let interactions = interaction::require().map_err(missing)?;
+    for kind in [ANACONDA, KOMODO] {
+        interactions.on_use_mob(reg, kind, use_pet)?;
+    }
     for (key, priority) in [(KOMODO_BREED, 6), (KOMODO_SIT, 1), (KOMODO_FOLLOW, 3)] {
         ai.add_goal(
             reg,
@@ -1349,6 +1422,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     for (key, priority, controls) in [
         (ANACONDA_MELEE, 2, goal_control::MOVE | goal_control::LOOK),
+        (ANACONDA_BREED, 5, goal_control::MOVE | goal_control::LOOK),
         (ANACONDA_PREY, 1, goal_control::TARGET),
         (ANACONDA_RETALIATION, 3, goal_control::TARGET),
     ] {
@@ -1387,6 +1461,14 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn baby_feeding_uses_vanilla_whole_seconds() {
+        assert_eq!(fed_baby_age(-24000), -21600);
+        assert_eq!(fed_baby_age(-199), -199);
+        assert_eq!(fed_baby_age(-201), -181);
+        assert_eq!(fed_baby_age(0), 0);
+    }
 
     #[test]
     fn komodo_taming_consumes_stack_against_release_threshold() {
