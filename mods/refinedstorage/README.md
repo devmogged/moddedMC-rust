@@ -351,7 +351,9 @@ The regular Controller implements the released Fabric receive-only energy
 capability when the Create stationary-energy service is already registered.
 Its saved `stored` and `capacity` long fields are guarded by an exact entity
 comparison, simulation never mutates them, and `[controller].energyCapacity`
-in the same TOML file defaults to 1000. Standalone loading does not require
+in the same TOML file defaults to 1000. The stationary-energy routing quote
+identifies the buffer by its block position and slot zero on every face, so
+composite wire graphs count its remaining capacity only once. Standalone loading does not require
 Create. The uncoloured Creative Controller is a distinct controller block,
 with infinite internal energy and no public FE capability. Both Controller
 types have a read-only energy display instead of exposing a wired Grid;
