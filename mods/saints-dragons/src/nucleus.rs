@@ -278,9 +278,47 @@ fn center(pos: Pos) -> [f64; 3] {
     ]
 }
 
-fn sound(world: World<'_>, pos: Pos, event: &str) {
+#[derive(Clone, Copy)]
+struct SummonSound {
+    pos: Pos,
+    event: &'static str,
+    time: i64,
+}
+
+static RECENT_SOUNDS: LazyLock<Mutex<HashMap<usize, Vec<SummonSound>>>> =
+    LazyLock::new(Mutex::default);
+
+fn claim_sound(recent: &mut Vec<SummonSound>, pos: Pos, event: &'static str, now: i64) -> bool {
+    recent.retain(|sound| now >= sound.time && now.saturating_sub(sound.time) <= 10);
+    if recent.iter().any(|sound| {
+        sound.event == event
+            && flight::length_squared(flight::offset(center(pos), center(sound.pos))) <= 1600.0
+    }) {
+        return false;
+    }
+    recent.push(SummonSound {
+        pos,
+        event,
+        time: now,
+    });
+    true
+}
+
+fn sound(world: World<'_>, pos: Pos, event: &'static str) {
     if let Some(effects) = EFFECTS.get() {
-        effects.play_sound(world, center(pos), event, SOUND_BLOCKS, 1.0, 1.0);
+        let claimed = claim_sound(
+            RECENT_SOUNDS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .entry(world.id())
+                .or_default(),
+            pos,
+            event,
+            game_time(world),
+        );
+        if claimed {
+            effects.play_sound(world, center(pos), event, SOUND_BLOCKS, 3.0, 1.0);
+        }
     }
 }
 
@@ -726,6 +764,20 @@ pub fn use_on_block(click: &UseOnBlock<'_>) -> Option<UseResult> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn summon_sounds_merge_only_same_event_within_forty_blocks_and_ten_ticks() {
+        let mut recent = Vec::new();
+        let origin = Pos { x: 0, y: 64, z: 0 };
+        let edge = Pos { x: 40, ..origin };
+        let outside = Pos { x: 41, ..origin };
+        assert!(claim_sound(&mut recent, origin, "summon", 100));
+        assert!(!claim_sound(&mut recent, edge, "summon", 110));
+        assert!(claim_sound(&mut recent, outside, "summon", 110));
+        assert!(claim_sound(&mut recent, origin, "later", 110));
+        assert!(claim_sound(&mut recent, origin, "summon", 111));
+        assert!(claim_sound(&mut recent, origin, "summon", 90));
+    }
 
     #[test]
     fn activation_area_inflates_the_whole_block_by_twenty() {
