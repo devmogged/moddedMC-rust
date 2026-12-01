@@ -599,12 +599,13 @@ fn dive_unit(v: [f64; 3]) -> [f64; 3] {
 }
 
 fn move_toward(world: World<'_>, mob: Entity<'_>, view: EntityView, at: [f64; 3], speed: f64) {
-    let at = if speed > 0.0 {
+    let waypoint = if speed > 0.0 {
         crate::flight_route::waypoint(world, mob, view.position, at, true)
     } else {
+        crate::flight_route::forget(mob.id());
         at
     };
-    move_direct(world, mob, view, at, speed);
+    move_waypoint(world, mob, view, waypoint, at, speed);
 }
 
 fn arrival_distance(width: f64) -> f64 {
@@ -630,17 +631,65 @@ fn waypoint_motion(
 }
 
 fn move_direct(world: World<'_>, mob: Entity<'_>, view: EntityView, at: [f64; 3], speed: f64) {
-    let delta = offset(at, view.position);
+    crate::flight_route::forget(mob.id());
+    move_waypoint(world, mob, view, at, at, speed);
+}
+
+fn local_lookahead(delta: [f64; 3]) -> [f64; 3] {
     let distance = length_squared(delta).sqrt();
-    let desired = unit(delta).map(|v| v * speed.min(distance));
-    let motion = if mob.body().is_some_and(|body| {
-        crate::flight_route::swarm_motion_clear(world, mob, body, view.position, desired)
-    }) {
-        desired
+    if distance > 4.0 {
+        delta.map(|value| value * 4.0 / distance)
     } else {
-        crate::flight_route::blocked(mob.id());
+        delta
+    }
+}
+
+fn idle_motion(previous: [f64; 3]) -> [f64; 3] {
+    if length_squared(previous) <= 1.0e-4 {
         [0.0; 3]
-    };
+    } else {
+        previous.map(|value| value * 0.86)
+    }
+}
+
+/// AsyncSwarmFlightMovementExecutor: use a safe local segment and interpolate
+/// velocity instead of immediately applying the requested chase speed.
+fn move_waypoint(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    waypoint: [f64; 3],
+    final_at: [f64; 3],
+    speed: f64,
+) {
+    let mut motion = [0.0; 3];
+    if speed > 0.0
+        && let Some(body) = mob.body()
+    {
+        let arrival = arrival_distance(body.max[0] - body.min[0]);
+        let final_distance = length_squared(offset(final_at, view.position)).sqrt();
+        let delta = local_lookahead(offset(waypoint, view.position));
+        let clear =
+            |step| crate::flight_route::swarm_motion_clear(world, mob, body, view.position, step);
+        motion = idle_motion(view.motion);
+        if final_distance > arrival && length_squared(delta) >= 0.01 {
+            if clear(delta) {
+                motion = waypoint_motion(
+                    view.motion,
+                    delta,
+                    speed,
+                    (waypoint == final_at).then_some(final_distance),
+                    arrival,
+                );
+            } else {
+                crate::flight_route::blocked(mob.id());
+            }
+        }
+        if !clear(motion) {
+            crate::flight_route::blocked(mob.id());
+            motion = [0.0; 3];
+        }
+    }
     mob.change(&EntityChange {
         mask: SET_MOTION,
         motion,
@@ -999,7 +1048,7 @@ fn tick_fight(
                 release(mob.id());
                 return;
             }
-            move_direct(world, mob, view, add(view.position, remaining), 1.5);
+            move_direct(world, mob, view, charge.destination, 1.5);
             let hits = nearby(world, mob, body, 0.85);
             let hit = hits
                 .iter()
@@ -1053,7 +1102,7 @@ fn tick_fight(
                     view,
                     true,
                 ));
-                move_toward(
+                move_direct(
                     world,
                     mob,
                     view,
@@ -1105,13 +1154,16 @@ fn tick_fight(
                 vertical = 0.45;
             }
             let velocity = add(direction.map(|v| v * forward), [0.0, vertical, 0.0]);
-            move_direct(
-                world,
-                mob,
-                view,
-                add(view.position, velocity),
-                length_squared(velocity).sqrt(),
-            );
+            let speed = length_squared(velocity).sqrt();
+            if speed >= 0.01 {
+                move_direct(
+                    world,
+                    mob,
+                    view,
+                    add(view.position, unit(velocity).map(|v| v * 8.0)),
+                    speed,
+                );
+            }
             let hits = nearby(world, mob, body, 0.85);
             let hit = hits
                 .iter()
@@ -1165,7 +1217,6 @@ fn tick_fight(
         } else {
             // DraconianSwarmCombatMovementGoal switches from a routed orbit to
             // a direct waypoint and cancels any outstanding orbit route.
-            crate::flight_route::forget(mob.id());
             move_direct(world, mob, view, at, member.speed());
         }
     }
@@ -1332,6 +1383,14 @@ fn destination(world: World<'_>, mob: Entity<'_>, from: [f64; 3], yaw: f32) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn direct_swarm_lookahead_and_idle_drag_match_release() {
+        assert_eq!(local_lookahead([0.0, 0.0, 3.0]), [0.0, 0.0, 3.0]);
+        assert_eq!(local_lookahead([0.0, 0.0, 8.0]), [0.0, 0.0, 4.0]);
+        assert_eq!(idle_motion([0.005, 0.0, 0.0]), [0.0; 3]);
+        assert_eq!(idle_motion([1.0, 0.0, -1.0]), [0.86, 0.0, -0.86]);
+    }
 
     #[test]
     fn pursuit_uses_species_height_and_velocity_prediction() {
