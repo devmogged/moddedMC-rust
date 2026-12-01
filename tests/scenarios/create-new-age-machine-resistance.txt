@@ -1,0 +1,69 @@
+# Exact released blast resistance for electrical and thermal machine families.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3104.5 303 3104.5
+await-cmd 30 ^Test passed && execute if loaded 3098 300 3098 if loaded 3112 306 3112
+cmd fill 3098 301 3098 3112 301 3112 minecraft:stone
+cmd fill 3098 302 3098 3112 306 3112 minecraft:air
+wait 2
+cmd setblock 3100 302 3100 create_new_age:generator_coil
+cmd setblock 3103 302 3100 create_new_age:carbon_brushes
+cmd setblock 3106 302 3100 create_new_age:basic_motor
+cmd setblock 3109 302 3100 create_new_age:advanced_motor
+cmd setblock 3100 302 3103 create_new_age:reinforced_motor
+cmd setblock 3103 302 3103 create_new_age:basic_motor_extension
+cmd setblock 3106 302 3103 create_new_age:advanced_motor_extension
+cmd setblock 3109 302 3103 create_new_age:heat_pipe
+cmd setblock 3100 302 3106 create_new_age:heat_pump
+cmd setblock 3103 302 3106 create_new_age:heater
+cmd setblock 3106 302 3106 create_new_age:stirling_engine
+cmd setblock 3109 302 3106 create_new_age:reactor_rod
+cmd setblock 3100 302 3109 create_new_age:reactor_heat_vent
+cmd setblock 3103 302 3109 create_new_age:reactor_fuel_acceptor
+cmd setblock 3106 302 3109 create_new_age:basic_solar_heating_plate
+cmd setblock 3109 302 3109 create_new_age:advanced_solar_heating_plate
+await-cmd 8 new_age_resistance 3100 302 3100 1$ && new_age_state 3100 302 3100
+await-cmd 8 new_age_resistance 3103 302 3100 1$ && new_age_state 3103 302 3100
+await-cmd 8 new_age_resistance 3106 302 3100 3$ && new_age_state 3106 302 3100
+await-cmd 8 new_age_resistance 3109 302 3100 3\.5$ && new_age_state 3109 302 3100
+await-cmd 8 new_age_resistance 3100 302 3103 4$ && new_age_state 3100 302 3103
+await-cmd 8 new_age_resistance 3103 302 3103 4$ && new_age_state 3103 302 3103
+await-cmd 8 new_age_resistance 3106 302 3103 4$ && new_age_state 3106 302 3103
+await-cmd 8 new_age_resistance 3109 302 3103 1\.6$ && new_age_state 3109 302 3103
+await-cmd 8 new_age_resistance 3100 302 3106 1\.6$ && new_age_state 3100 302 3106
+await-cmd 8 new_age_resistance 3103 302 3106 2$ && new_age_state 3103 302 3106
+await-cmd 8 new_age_resistance 3106 302 3106 2$ && new_age_state 3106 302 3106
+await-cmd 8 new_age_resistance 3109 302 3106 6$ && new_age_state 3109 302 3106
+await-cmd 8 new_age_resistance 3100 302 3109 6$ && new_age_state 3100 302 3109
+await-cmd 8 new_age_resistance 3103 302 3109 6$ && new_age_state 3103 302 3109
+await-cmd 8 new_age_resistance 3106 302 3109 4$ && new_age_state 3106 302 3109
+await-cmd 8 new_age_resistance 3109 302 3109 4$ && new_age_state 3109 302 3109
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 3104.5 303 3104.5
+await-cmd 30 ^Test passed && execute if loaded 3098 300 3098 if loaded 3112 306 3112
+await-cmd 8 new_age_resistance 3100 302 3100 1$ && new_age_state 3100 302 3100
+await-cmd 8 new_age_resistance 3103 302 3100 1$ && new_age_state 3103 302 3100
+await-cmd 8 new_age_resistance 3106 302 3100 3$ && new_age_state 3106 302 3100
+await-cmd 8 new_age_resistance 3109 302 3100 3\.5$ && new_age_state 3109 302 3100
+await-cmd 8 new_age_resistance 3100 302 3103 4$ && new_age_state 3100 302 3103
+await-cmd 8 new_age_resistance 3103 302 3103 4$ && new_age_state 3103 302 3103
+await-cmd 8 new_age_resistance 3106 302 3103 4$ && new_age_state 3106 302 3103
+await-cmd 8 new_age_resistance 3109 302 3103 1\.6$ && new_age_state 3109 302 3103
+await-cmd 8 new_age_resistance 3100 302 3106 1\.6$ && new_age_state 3100 302 3106
+await-cmd 8 new_age_resistance 3103 302 3106 2$ && new_age_state 3103 302 3106
+await-cmd 8 new_age_resistance 3106 302 3106 2$ && new_age_state 3106 302 3106
+await-cmd 8 new_age_resistance 3109 302 3106 6$ && new_age_state 3109 302 3106
+await-cmd 8 new_age_resistance 3100 302 3109 6$ && new_age_state 3100 302 3109
+await-cmd 8 new_age_resistance 3103 302 3109 6$ && new_age_state 3103 302 3109
+await-cmd 8 new_age_resistance 3106 302 3109 4$ && new_age_state 3106 302 3109
+await-cmd 8 new_age_resistance 3109 302 3109 4$ && new_age_state 3109 302 3109
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

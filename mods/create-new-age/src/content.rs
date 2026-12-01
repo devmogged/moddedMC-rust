@@ -257,6 +257,36 @@ impl Mod for CreateNewAge {
             physics.set(registry, &id, hardness, hardness, true, sound)?;
         }
         crate::wiring::register(*items, *content, registry)?;
+        // Released GeneratorCoilBlock/CarbonBrushesBlock constructors set both
+        // strength arguments; CNABlocks and ReactorBlock use strength(value).
+        // The iron carrier's resistance is not the released block resistance.
+        for (id, hardness, resistance) in [
+            ("generator_coil", 2.0, 1.0),
+            ("carbon_brushes", 2.5, 1.0),
+            ("basic_motor", 3.0, 3.0),
+            ("advanced_motor", 3.5, 3.5),
+            ("reinforced_motor", 4.0, 4.0),
+            ("basic_motor_extension", 4.0, 4.0),
+            ("advanced_motor_extension", 4.0, 4.0),
+            ("heat_pipe", 1.6, 1.6),
+            ("heat_pump", 1.6, 1.6),
+            ("heater", 2.0, 2.0),
+            ("stirling_engine", 2.0, 2.0),
+            ("reactor_rod", 6.0, 6.0),
+            ("reactor_heat_vent", 6.0, 6.0),
+            ("reactor_fuel_acceptor", 6.0, 6.0),
+            ("basic_solar_heating_plate", 4.0, 4.0),
+            ("advanced_solar_heating_plate", 4.0, 4.0),
+        ] {
+            physics.set(
+                registry,
+                &format!("create_new_age:{id}"),
+                hardness,
+                resistance,
+                true,
+                "minecraft:iron_block",
+            )?;
+        }
         COMMANDS
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
@@ -320,6 +350,9 @@ impl Mod for CreateNewAge {
             return 0;
         };
         command.reply(&format!("new_age_state {x} {y} {z} {state}"));
+        if let Some(resistance) = world.blast_resistance(pos) {
+            command.reply(&format!("new_age_resistance {x} {y} {z} {resistance}"));
+        }
         if let Some(r) = kinetics.read(world, pos) {
             command.reply(&format!("new_age_kinetics {x} {y} {z} rpm={} theoretical={} stress={} capacity={} overstressed={} faces={}", r.rpm, r.theoretical_rpm, r.stress, r.capacity, r.overstressed, kinetics.shaft_faces(world,pos)));
         }
