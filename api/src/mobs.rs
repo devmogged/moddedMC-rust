@@ -19,6 +19,118 @@ pub use abi::{
 /// Most bytes a mob's saved state may hold.
 pub const MAX_STATE: usize = 64 * 1024;
 
+pub use abi::carrier_behavior;
+
+#[derive(Clone, Copy)]
+pub struct MobLifecycle(&'static abi::MobLifecycleV1);
+
+pub type TickHandler = fn(World<'_>, Entity<'_>);
+pub type TravelHandler = fn(World<'_>, Entity<'_>, [f64; 3]) -> Option<[f64; 3]>;
+static MOB_TICK: OnceLock<TickHandler> = OnceLock::new();
+static MOB_TRAVEL: OnceLock<TravelHandler> = OnceLock::new();
+
+pub fn require_lifecycle() -> Result<MobLifecycle, InterfaceUnavailable> {
+    // SAFETY: this is the published mob_lifecycle v1 table.
+    unsafe { crate::require_interface(abi::MOB_LIFECYCLE, 1) }.map(MobLifecycle)
+}
+
+unsafe extern "C" fn lifecycle_tick(world: abi::WorldRef, mob: abi::EntityRef) {
+    guard("mob lifecycle tick", (), || {
+        if let (Some(callback), Some(world), Some(mob)) = (
+            MOB_TICK.get(),
+            World::borrowed(world),
+            Entity::borrowed(mob),
+        ) {
+            callback(world, mob);
+        }
+    });
+}
+
+unsafe extern "C" fn lifecycle_travel(
+    world: abi::WorldRef,
+    mob: abi::EntityRef,
+    input: *mut abi::Vec3,
+) -> bool {
+    guard("mob lifecycle travel", false, || {
+        // SAFETY: the host borrows a live input vector for this callback.
+        let (Some(callback), Some(world), Some(mob), Some(input)) = (
+            MOB_TRAVEL.get(),
+            World::borrowed(world),
+            Entity::borrowed(mob),
+            unsafe { input.as_mut() },
+        ) else {
+            return false;
+        };
+        let Some(next) = callback(world, mob, input.0) else {
+            return false;
+        };
+        if !next.into_iter().all(f64::is_finite) {
+            return false;
+        }
+        input.0 = next;
+        true
+    })
+}
+
+impl MobLifecycle {
+    /// Configure a mob type staged by this mod. Each callback is shared among the
+    /// types in this library; it can inspect the mob's kind to dispatch.
+    pub fn configure(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        suppress: u8,
+        tick: Option<TickHandler>,
+        travel: Option<TravelHandler>,
+    ) -> Result<(), RegistrationError> {
+        if suppress & !carrier_behavior::ALL != 0
+            || tick.is_some_and(|f| !std::ptr::fn_addr_eq(*MOB_TICK.get_or_init(|| f), f))
+            || travel.is_some_and(|f| !std::ptr::fn_addr_eq(*MOB_TRAVEL.get_or_init(|| f), f))
+        {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: the registration and kind are borrowed; trampolines are static.
+        RegistrationError::from_code(unsafe {
+            (self.0.configure)(
+                reg.reg,
+                s(kind),
+                suppress,
+                tick.map(|_| lifecycle_tick as abi::MobTickFn),
+                travel.map(|_| lifecycle_travel as abi::MobTravelFn),
+            )
+        })
+    }
+
+    /// Signed native age in ticks, or None for non-ageable entities.
+    pub fn age(self, entity: Entity<'_>) -> Option<i32> {
+        let mut age = 0;
+        // SAFETY: the entity and output are borrowed for this call.
+        unsafe { (self.0.age)(entity.raw(), &mut age) }.then_some(age)
+    }
+
+    /// Plain name, including a custom name if present.
+    pub fn name(self, entity: Entity<'_>) -> Option<String> {
+        let mut bytes = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut bytes).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the entity and sink are borrowed for this call.
+        if unsafe { (self.0.name)(entity.raw(), sink) } {
+            String::from_utf8(bytes).ok()
+        } else {
+            None
+        }
+    }
+
+    /// The base value, before modifiers.
+    pub fn attribute_base(self, entity: Entity<'_>, attribute: &str) -> Option<f64> {
+        let mut value = 0.0;
+        // SAFETY: the entity, identifier and output are borrowed for this call.
+        unsafe { (self.0.attribute_base)(entity.raw(), s(attribute), &mut value) }.then_some(value)
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct MobLoot(&'static abi::MobLootV1);
 

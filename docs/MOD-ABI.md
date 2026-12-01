@@ -618,6 +618,35 @@ attributes. `remove(entity, attribute, id)` is idempotent. Invalid ids, unknown 
 and nonliving entities return false. Both calls update native client attributes on a change.
 Require this table using `mobs::require_attribute_modifiers()` during startup.
 
+## Mob lifecycle (`moddedmc:mob_lifecycle` v1)
+
+This independent size-prefixed table is available through
+`mobs::require_lifecycle()`. Existing mob tables and layouts are unchanged.
+`configure(reg, kind, suppress, tick, travel)` attaches optional synchronous
+callbacks to a mob type staged in the same registration. Each type may be
+configured once; unsupported suppression bits or unstaged types are rejected.
+The SDK uses one tick and one travel handler per library; handlers may dispatch
+using `Mobs::kind`. Require the content and entities interfaces during startup
+to receive typed world and entity handles in callbacks.
+
+- `tick(world, mob)` runs once after the native mob tick for each living,
+  nonremoved managed mob. Registration applies again on chunk load.
+- `travel(world, mob, input)` runs immediately before effective-AI movement
+  (excluding client-controlled riders). Returning a finite replacement vector
+  selects standard native travel with that input, including collision, gravity
+  and friction. Returning no replacement preserves the carrier's travel.
+  This also permits zero input while an animal is stationary, without freezing
+  its physics. Entities with arbitrary callbacks use conservative tick reach.
+- `carrier_behavior::EGG_LAYING`, `FLUTTER` and `CURL` independently disable
+  native egg laying, wing flutter/slow falling and armadillo shell rolling,
+  respectively. They do not suppress the carrier's other goals or lifecycle.
+- `age(entity)` returns native signed age ticks for ageable mobs.
+  `name(entity)` returns plain text with a custom name taking priority.
+  `attribute_base(entity, attribute)` reads the unmodified base value of a
+  recognized attribute on a living entity, without serializing its NBT.
+
+Callbacks and returned data use borrowed handles for the current call only.
+
 ## Save-global data (`moddedmc:saved_data` v1)
 
 This table exposes a save-global NBT snapshot to drop-in mods without tying data to a
