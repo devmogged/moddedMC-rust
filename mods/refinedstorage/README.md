@@ -203,7 +203,12 @@ its **complete current source NBT as an exact preimage**, and re-reads after
 every partial destination acceptance. The host returns the real moved count;
 a rejected transfer leaves both slots alone. The source-facing inventory
 cannot be its own destination. Import filters default to a deny-list and
-exporters to an empty allow-list. Each port saves up to nine ghost filters,
+exporters to an empty allow-list. Importers, exporters and External Storage
+save nine positional ghost filter slots, including gaps. Their menus and the
+Detector's single filter slot support non-consuming exact-component cursor
+copies, replacement and clearing. Legacy compact lists retain their indices.
+Drive and Storage Block filters preserve their nine individual positions as well.
+Each port also saves
 ignore/high/low redstone operation, and up to four consumed speed/stack upgrades. The menu
 shows the installed stacks and allows their removal; they also drop when
 the port is mined. Installation and removal commit the exact inventory and
