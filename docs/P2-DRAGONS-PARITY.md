@@ -578,10 +578,15 @@ and carrier seating with species-specific dismount candidates; the companion
 samples the animated rider offsets. Nulljaw's collision nudge remains pending. Per-species rider movement and abilities are implemented in the species combat controllers; exact physics and live checks remain.
 [Mounting scenario](../tests/scenarios/p2-mount.txt) includes a sole owner
 disconnect/reconnect with the guest client keeping the dragon loaded, followed
-by guest boarding, owner departure and explicit seat reclaim. Pumpkin's
-`RootVehicle` restoration resolves the saved vehicle UUID and uses native
-passenger admission; restoration when another passenger occupies seat zero
-and exact collision-safe dismount placement still need host/Java oracle
+by guest boarding, reconnects of each rider while both are seated, owner
+departure and explicit seat reclaim. Vanilla's single-player RootVehicle
+save rule must be checked against the release oracle: the fixture expects
+the reconnecting player to be on foot while the other remains seated.
+Pumpkin currently saves a vehicle UUID unconditionally and its native
+restoration bypasses the mod interaction. The host needs to snapshot the
+number of player passengers before disconnect detaches the rider; it must
+not restore a two-player vehicle attachment or reorder the surviving rider.
+Exact collision-safe dismount placement still needs host/Java oracle
 verification. The mount scenario also checks that Stegonaut dismounts onto
 solid ground with clear feet and head space. New assertions await coordinator
 execution.

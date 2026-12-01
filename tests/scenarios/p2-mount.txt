@@ -222,6 +222,55 @@ bot use-entity ravager 1025.5 100 1025.5 main
 wait 1
 bot expect riding ravager
 await 30 \[bot\] expect riding ok ravager
+# A vehicle occupied by two players must not persist either player's RootVehicle
+# attachment. The remaining rider stays attached; the reconnecting rider is on foot.
+bot quit
+await 30 visitor left the game
+await-cmd 30 Test passed && execute unless entity @a[name=visitor]
+botstart visitor
+await 60 \[bot\] joined as visitor
+wait 2
+bot expect riding none
+await 30 \[bot\] expect riding ok none
+botselect tester
+bot expect riding ravager
+await 30 \[bot\] expect riding ok ravager
+botselect visitor
+cmd tp visitor 1027.5 100 1027.5
+await 30 Teleported visitor
+bot use-entity ravager 1025.5 100 1025.5 main
+wait 1
+bot expect riding ravager
+await 30 \[bot\] expect riding ok ravager
+botselect tester
+bot quit
+await 30 tester left the game
+await-cmd 30 Test passed && execute unless entity @a[name=tester]
+botstart tester
+await 60 \[bot\] joined as tester
+wait 2
+bot expect riding none
+await 30 \[bot\] expect riding ok none
+botselect visitor
+bot expect riding ravager
+await 30 \[bot\] expect riding ok ravager
+# The owner must explicitly reclaim the occupied controlling seat.
+botselect tester
+cmd tp tester 1025.5 100 1028.5
+await 30 Teleported tester
+bot use-entity ravager 1025.5 100 1025.5 main
+wait 1
+bot expect riding ravager
+await 30 \[bot\] expect riding ok ravager
+botselect visitor
+bot expect riding none
+await 30 \[bot\] expect riding ok none
+cmd tp visitor 1027.5 100 1027.5
+await 30 Teleported visitor
+bot use-entity ravager 1025.5 100 1025.5 main
+wait 1
+bot expect riding ravager
+await 30 \[bot\] expect riding ok ravager
 # Owner departure leaves the guest seated but without the controlling rider.
 botselect tester
 bot input sneak
