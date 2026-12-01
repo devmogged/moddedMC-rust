@@ -330,8 +330,19 @@ port does not yet implement fluid disks,
 full 3×3 native graphics and advanced filter variants,
 direct cursor-based Grid insertion gestures (the stock deposit selector is supported),
 full charging-machine integration, security
-manager, interdimensional network bridges, disk interfaces, the Constructor,
+manager enforcement, interdimensional network bridges, disk interfaces, the Constructor,
 Destructor fluid pickup, fuzzy ore normalization or multi-disk transactions.
+The v3.2.1 Security Card and Fallback Security Card have their released
+recipes, single-stack defaults, and six editable permissions (insert,
+extract, autocrafting, open, build, security). Unset permissions default to
+allowed. Normal cards bind to the user's UUID on first use and can be
+rebound to another loaded player in the current dimension; fallback cards
+have no player binding. Each menu edit compares the exact physical inventory
+slot and saved card components. Sneak-use clears permissions but retains the
+binding and unrelated components. The manager block and permission enforcement
+are still outstanding; these cards alone do not secure a network. The host's
+immediate-use callback does not identify the hand, so two identical held cards
+are refused rather than risk editing the wrong one.
 The Constructor needs a block placement path without a connected player, which
 the engine lacks. The Destructor breaks through the host's `destroyBlock`, so it
 shows break particles that the source's `removeBlock` does not, and it runs no
@@ -351,7 +362,9 @@ The regular Controller implements the released Fabric receive-only energy
 capability when the Create stationary-energy service is already registered.
 Its saved `stored` and `capacity` long fields are guarded by an exact entity
 comparison, simulation never mutates them, and `[controller].energyCapacity`
-in the same TOML file defaults to 1000. Standalone loading does not require
+in the same TOML file defaults to 1000. The stationary-energy routing quote
+identifies the buffer by its block position and slot zero on every face, so
+composite wire graphs count its remaining capacity only once. Standalone loading does not require
 Create. The uncoloured Creative Controller is a distinct controller block,
 with infinite internal energy and no public FE capability. Both Controller
 types have a read-only energy display instead of exposing a wired Grid;

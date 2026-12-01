@@ -236,8 +236,23 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   delivery, restart reconstruction and removal cleanup. The actual client
   appearance, manual opening, goggles application and hover nameplate remain
   unverified or unimplemented.
+  Chain packages now have independent transient body and rigging displays,
+  with release loop/straight positioning, spring sway, and reversed rigging.
+  Runtime identities follow packages between conveyors without changing the
+  saved item. `create-logistics-chain-package-visual.txt` passed fresh/restart
+  on SHA-256 `7A40DE1985373829E19A15DD045A4A1E0B60D9AC1B3BB056494A69F928ED1181`:
+  one looping and one travelling package reconstructed after restart at their
+  saved positions; delivery and removal cleared their respective displays.
+  The two directed chain strands and endpoint guards now project from the
+  released tangent geometry. `create-logistics-chain-spans.txt` passed fresh
+  and restart on SHA-256 `B838A8453C3D5C66C1B06AFDB05A6DD05494C4C69091F5004068B539EA896562`:
+  two guards, two full and two fractional segments, exact tangent positions
+  on reversal, reconstruction after restart and complete break cleanup.
+  The generated pack contains the models and released guard texture. The
+  guard is a cuboid approximation of the OBJ; UV scrolling and real-client
+  visual verification remain pending.
   Still missing:
-  rendered chains/packages, riding, general custom inventory interoperability
+  riding, direct mid-span interaction, general custom inventory interoperability
   and physical package entities. No crash-atomic claim is made.
 - Stock gameplay slice: 56 additional states (350/1,200 total), persisted
   network frequencies, tuned block items, linked Packager suppression of

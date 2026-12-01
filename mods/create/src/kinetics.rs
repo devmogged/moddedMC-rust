@@ -821,6 +821,7 @@ pub struct Kinetics {
     pub(crate) speed_controller_brackets: HashMap<Pos, (u8, crate::display_model::ModelDisplay)>,
     pub(crate) brackets: crate::bracket::Active,
     pub(crate) encased_cogwheel_visuals: crate::encased_cogwheel::Visuals,
+    pub(crate) chain_package_visuals: crate::logistics_chain::PackageVisuals,
     pub(crate) pending_arm_points: HashMap<(i32, Pos), Vec<crate::arm::Selection>>,
     pub(crate) placed_arm_points: Vec<(Pos, Vec<crate::arm::Selection>)>,
     pub dropped_bearings: Vec<(Pos, u8, Box<crate::bearing::MechanicalBearing>)>,
