@@ -5,6 +5,39 @@ use moddedmc_api::{
     interaction::UseMob, native_entity::PayloadEdit, player_transactions::SlotEdit,
 };
 
+fn machine_seat(kind: WeaponKind) -> [f64; 3] {
+    match kind {
+        WeaponKind::Catapult => [1.0, 0.0, -2.5],
+        WeaponKind::Ballista => [0.0, 0.0, -f64::from(1.8_f32)],
+    }
+}
+
+pub(super) fn orient(actor: entities::Entity<'_>, yaw: f32) {
+    let _ = actor.change(&moddedmc_api::abi::EntityChange {
+        mask: moddedmc_api::abi::SET_YAW,
+        yaw,
+        ..Default::default()
+    });
+}
+
+pub(super) fn configure_machine_seat(actor: native_entity::Actor<'_>, machine: &Machine) {
+    let seat = machine_seat(machine.kind());
+    orient(actor.entity, machine.yaw);
+    let _ = actor.configure_seats(&[seat], &[seat]);
+}
+
+pub(super) fn configure_cart_seats(actor: native_entity::Actor<'_>, cart: &Cart) {
+    orient(actor.entity, cart.yaw);
+    match cart.kind {
+        CartKind::Transport => {
+            let _ = actor.configure_seats(&[[0.0; 3]], &[[0.0; 3]]);
+        }
+        CartKind::SmallHorse => {
+            let _ = actor.configure_seats(&[[0.0, 0.8, 1.8], [0.0, 0.0, 3.1]], &[[-1.5, 0.0, 0.0]]);
+        }
+    }
+}
+
 pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
     let Some(runtime) = RUNTIME.get().copied() else {
         return false;
@@ -257,6 +290,15 @@ pub(super) fn use_vehicle(ctx: &mut UseMob<'_>) -> UseResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn weapon_seats_match_release_local_offsets() {
+        assert_eq!(machine_seat(WeaponKind::Catapult), [1.0, 0.0, -2.5]);
+        assert_eq!(
+            machine_seat(WeaponKind::Ballista),
+            [0.0, 0.0, -f64::from(1.8_f32)]
+        );
+    }
 
     #[test]
     fn vanilla_cobblestone_is_catapult_ammunition() {

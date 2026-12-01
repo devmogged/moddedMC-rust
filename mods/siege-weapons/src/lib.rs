@@ -69,6 +69,7 @@ struct Apis {
     mobs: Mobs,
     entities: Entities,
     actors: Actors,
+    actor_controls: native_entity::Controls,
     actor_transactions: Transactions,
     displays: BlockDisplays,
     saved: SavedData,
@@ -149,6 +150,7 @@ impl Mod for SiegeWeapons {
         }
         let actors = native_entity::require()?;
         actors.require_combat()?;
+        actors.require_seats()?;
         let displays = block_displays::require()?;
         let saved = saved_data::require()?;
         let effects = effects::require()?;
@@ -164,6 +166,7 @@ impl Mod for SiegeWeapons {
             mobs,
             entities,
             actors,
+            actor_controls: native_entity::require_controls()?,
             actor_transactions: native_entity::require_transactions()?,
             displays,
             saved,
@@ -327,7 +330,7 @@ fn on_actor(event: Event<'_>) -> bool {
                         let mounted = runtime.apis.mobs.passengers(event.actor.entity).is_empty()
                             && player
                                 .with_entity_context(|_, rider| {
-                                    rider.start_riding(event.actor.entity.id(), false)
+                                    event.actor.mount_seat(rider, 0, false)
                                 })
                                 .unwrap_or(false);
                         if mounted {
@@ -378,6 +381,7 @@ fn on_actor(event: Event<'_>) -> bool {
                             machine = record.machine.clone();
                         }
                         machine.apply_health_config(runtime.config);
+                        vehicle_interactions::configure_machine_seat(event.actor, &machine);
                         let record = MachineRecord {
                             dimension,
                             position,
@@ -420,20 +424,21 @@ fn on_actor(event: Event<'_>) -> bool {
                             .apis
                             .mobs
                             .passengers(event.actor.entity)
-                            .first()
-                            .copied();
+                            .into_iter()
+                            .find(|&id| event.actor.passenger_seat(id) == Some(0));
                         let control = driver.and_then(|id| {
                             runtime
                                 .apis
                                 .entities
                                 .with_entity(event.world, id, |rider| {
                                     let view = rider.view()?;
-                                    if view.kind & ENTITY_PLAYER == 0
-                                        || rider.flags() & ENTITY_ALIVE == 0
-                                    {
+                                    if rider.flags() & ENTITY_ALIVE == 0 {
                                         return None;
                                     }
-                                    let flags = runtime.apis.mobs.player_input(rider)?;
+                                    let flags = runtime
+                                        .apis
+                                        .actor_controls
+                                        .input(event.actor.entity, rider)?;
                                     let shooter = runtime.apis.mobs.uuid(rider)?;
                                     (shooter != [0; 16])
                                         .then_some((view.yaw, view.pitch, flags, shooter))
@@ -470,6 +475,7 @@ fn on_actor(event: Event<'_>) -> bool {
                             movement.map_or(0, |(_, _, flags, _)| flags),
                             movement.is_some(),
                         );
+                        vehicle_interactions::orient(event.actor.entity, machine.yaw);
                         if motion[0] != 0.0 || motion[2] != 0.0 {
                             event.actor.entity.move_by(motion);
                         }
@@ -610,6 +616,7 @@ fn on_actor(event: Event<'_>) -> bool {
                         return true;
                     }
                     if event.phase == Phase::Loaded {
+                        vehicle_interactions::configure_cart_seats(event.actor, &cart);
                         if cart.kind == CartKind::SmallHorse {
                             cart_inventory::loaded(event.world, event.actor.uuid);
                         }
@@ -625,25 +632,30 @@ fn on_actor(event: Event<'_>) -> bool {
                     let mut driver = None;
                     let mut horse_attached = false;
                     for id in passengers {
-                        let Some((is_player, is_horse, yaw, flags)) = runtime
+                        let Some((is_horse, yaw, flags)) = runtime
                             .apis
                             .entities
                             .with_entity(event.world, id, |entity| {
                                 let kind = entity.type_id();
                                 let view = entity.view()?;
                                 Some((
-                                    view.kind & ENTITY_PLAYER != 0,
                                     is_horse_type(kind),
                                     view.yaw,
-                                    runtime.apis.mobs.player_input(entity).unwrap_or(0),
+                                    runtime
+                                        .apis
+                                        .actor_controls
+                                        .input(event.actor.entity, entity),
                                 ))
                             })
                             .flatten()
                         else {
                             continue;
                         };
-                        horse_attached |= is_horse;
-                        if is_player && driver.is_none() {
+                        horse_attached |= is_horse && event.actor.passenger_seat(id) == Some(1);
+                        if !is_horse
+                            && event.actor.passenger_seat(id) == Some(0)
+                            && let Some(flags) = flags
+                        {
                             driver = Some((yaw, flags));
                         }
                     }
@@ -657,6 +669,7 @@ fn on_actor(event: Event<'_>) -> bool {
                         cart.yaw = yaw.rem_euclid(360.0);
                     }
                     let motion = cart.tick(flags, has_driver);
+                    vehicle_interactions::orient(event.actor.entity, cart.yaw);
                     if motion.iter().any(|delta| delta.abs() > f64::EPSILON) {
                         event.actor.entity.move_by(motion);
                     }
@@ -918,7 +931,7 @@ fn use_cart_actor(runtime: Runtime, event: Event<'_>, cart: &mut Cart) {
                 .apis
                 .entities
                 .with_entity(event.world, horse_id, |horse| {
-                    horse.start_riding(event.actor.entity.id(), false)
+                    event.actor.mount_seat(horse, 1, false)
                 })
                 .unwrap_or(false);
             if attached {
@@ -946,7 +959,7 @@ fn use_cart_actor(runtime: Runtime, event: Event<'_>, cart: &mut Cart) {
         return;
     }
     let mounted = player
-        .with_entity_context(|_, rider| rider.start_riding(event.actor.entity.id(), false))
+        .with_entity_context(|_, rider| event.actor.mount_seat(rider, 0, false))
         .unwrap_or(false);
     if mounted {
         player.action_bar("Mounted. W/S accelerates and brakes; A/D steers.");
