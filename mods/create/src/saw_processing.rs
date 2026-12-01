@@ -88,28 +88,47 @@ impl Processing {
             let remaining = (time - (speed.abs() / 24.0).clamp(1.0, 128.0)).max(0.0);
             self.data.remaining = Some(remaining);
             if !self.data.applied && remaining < 5.0 {
-                let recipes = recipes.saw_recipes(&self.data.items[0], &self.data.filter);
-                if !recipes.is_empty() {
-                    if self.data.recipe_index >= recipes.len() {
-                        self.data.recipe_index = 0;
+                if recipes
+                    .assembly_cut(&self.data.items[0], &self.data.filter)
+                    .is_some()
+                {
+                    if let Some(items) = recipes.cut_assembly(
+                        &self.data.items[0],
+                        &self.data.filter,
+                        INVENTORY_SLOTS - 1,
+                    ) {
+                        self.data.items = items;
                     }
-                    let mut items =
-                        recipes[self.data.recipe_index].roll_results(count(&self.data.items[0]));
-                    items.truncate(INVENTORY_SLOTS - 1);
-                    self.data.items = items;
+                } else {
+                    let recipes = recipes.saw_recipes(&self.data.items[0], &self.data.filter);
+                    if !recipes.is_empty() {
+                        if self.data.recipe_index >= recipes.len() {
+                            self.data.recipe_index = 0;
+                        }
+                        let mut items = recipes[self.data.recipe_index]
+                            .roll_results(count(&self.data.items[0]));
+                        items.truncate(INVENTORY_SLOTS - 1);
+                        self.data.items = items;
+                    }
                 }
                 self.data.applied = true;
                 self.data.duration = OUTPUT_TICKS;
                 self.data.remaining = Some(OUTPUT_TICKS);
             }
         } else {
-            let recipes = recipes.saw_recipes(&self.data.items[0], &self.data.filter);
-            let duration = if recipes.is_empty() {
-                NO_RECIPE_TICKS
+            let duration = if let Some((duration, _)) =
+                recipes.assembly_cut(&self.data.items[0], &self.data.filter)
+            {
+                (duration.max(1) * (count(&self.data.items[0]) / 5).max(1)) as f32
             } else {
-                self.data.recipe_index = (self.data.recipe_index + 1) % recipes.len();
-                let recipe = recipes[self.data.recipe_index];
-                (recipe.duration.max(1) * (count(&self.data.items[0]) / 5).max(1)) as f32
+                let recipes = recipes.saw_recipes(&self.data.items[0], &self.data.filter);
+                if recipes.is_empty() {
+                    NO_RECIPE_TICKS
+                } else {
+                    self.data.recipe_index = (self.data.recipe_index + 1) % recipes.len();
+                    let recipe = recipes[self.data.recipe_index];
+                    (recipe.duration.max(1) * (count(&self.data.items[0]) / 5).max(1)) as f32
+                }
             };
             self.data.duration = duration;
             self.data.remaining = Some(duration);
