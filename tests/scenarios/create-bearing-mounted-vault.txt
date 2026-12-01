@@ -1,0 +1,85 @@
+# A connected vault travels as physical members and reconnects with its contents after a restart.
+mods target\mods\create.mmc
+start
+botstart tester
+await 12 \[bot\] joined as tester
+cmd tp tester 2263.5 280 2263.5 135 30
+await-cmd 30 ^Test passed && execute if loaded 2256 278 2257 if loaded 2266 278 2265
+cmd fill 2256 278 2257 2266 278 2265 minecraft:stone
+cmd fill 2256 279 2257 2266 285 2265 minecraft:air
+cmd setblock 2260 279 2260 create:creative_motor[facing=up]
+await-cmd 8 Speed=16 && kinetics 2260 279 2260
+cmd kinetics 2260 279 2260 0
+await-cmd 8 Speed=0 && kinetics 2260 279 2260
+cmd setblock 2260 280 2260 create:mechanical_bearing[facing=up]
+cmd setblock 2260 281 2260 minecraft:slime_block
+cmd fill 2261 281 2260 2262 281 2260 create:item_vault[axis=x]
+await-cmd 8 following block data: 2$ && data get block 2261 281 2260 Length
+await-cmd 8 \[I; 2261, 281, 2260\] && data get block 2262 281 2260 Controller
+cmd data merge block 2261 281 2260 {Inventory:{Size:20,Items:[{Slot:0,id:"minecraft:iron_ingot",count:14,components:{"minecraft:custom_name":"FIRST"}}]}}
+cmd data merge block 2262 281 2260 {Inventory:{Size:20,Items:[{Slot:19,id:"minecraft:diamond",count:9,components:{"minecraft:custom_name":"SECOND"}}]}}
+await-cmd 5 following block data: 14$ && data get block 2261 281 2260 Inventory.Items[0].count
+await-cmd 5 following block data: 9$ && data get block 2262 281 2260 Inventory.Items[0].count
+cmd kinetics 2260 279 2260 1
+await-cmd 8 has the following block data: 1b$ && data get block 2260 280 2260 Bearing.Running
+await-cmd 8 ^Test passed && execute if block 2261 281 2260 minecraft:air if block 2262 281 2260 minecraft:air
+bot expect entity minecraft:item near 2260.5 281.5 2260.5 within 5 count 0
+await 5 ^\[bot\] expect entity ok
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 8 has the following block data: 1b$ && data get block 2260 280 2260 Bearing.Running
+cmd kinetics 2260 279 2260 5
+await-cmd 12 has the following block data: [6-9][0-9](\.[0-9]+)?f$ && data get block 2260 280 2260 Bearing.Angle
+cmd kinetics 2260 279 2260 0
+await 5 at 2260 279 2260 Speed=0
+await-cmd 8 ^Test passed && execute if block 2260 281 2259 create:item_vault[axis=z] if block 2260 281 2258 create:item_vault[axis=z]
+await-cmd 8 following block data: 2$ && data get block 2260 281 2258 Length
+await-cmd 8 \[I; 2260, 281, 2258\] && data get block 2260 281 2259 Controller
+await-cmd 8 following block data: 14$ && data get block 2260 281 2259 Inventory.Items[0].count
+await-cmd 5 FIRST && data get block 2260 281 2259 Inventory.Items[0].components."minecraft:custom_name"
+await-cmd 5 following block data: 9$ && data get block 2260 281 2258 Inventory.Items[0].count
+await-cmd 5 SECOND && data get block 2260 281 2258 Inventory.Items[0].components."minecraft:custom_name"
+await-cmd 5 following block data: 19$ && data get block 2260 281 2258 Inventory.Items[0].Slot
+bot expect entity minecraft:item near 2260.5 281.5 2260.5 within 5 count 0
+await 5 ^\[bot\] expect entity ok
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 8 following block data: 14$ && data get block 2260 281 2259 Inventory.Items[0].count
+await-cmd 8 following block data: 9$ && data get block 2260 281 2258 Inventory.Items[0].count
+await-cmd 8 \[I; 2260, 281, 2258\] && data get block 2260 281 2259 Controller
+# A sideways rotation splits a two-long vault into valid singleton inventories.
+cmd setblock 2262 280 2262 create:creative_motor[facing=south]
+await-cmd 8 Speed=16 && kinetics 2262 280 2262
+cmd kinetics 2262 280 2262 0
+await-cmd 8 Speed=0 && kinetics 2262 280 2262
+cmd setblock 2262 280 2263 create:mechanical_bearing[facing=south]
+cmd fill 2262 280 2264 2263 280 2264 create:item_vault[axis=x]
+await-cmd 8 following block data: 2$ && data get block 2262 280 2264 Length
+cmd data merge block 2262 280 2264 {Inventory:{Size:20,Items:[{Slot:0,id:"minecraft:gold_ingot",count:11}]}}
+cmd data merge block 2263 280 2264 {Inventory:{Size:20,Items:[{Slot:19,id:"minecraft:emerald",count:7}]}}
+cmd kinetics 2262 280 2262 5
+await-cmd 8 has the following block data: 1b$ && data get block 2262 280 2263 Bearing.Running
+await-cmd 12 has the following block data: [6-9][0-9](\.[0-9]+)?f$ && data get block 2262 280 2263 Bearing.Angle
+cmd kinetics 2262 280 2262 0
+await 5 at 2262 280 2262 Speed=0
+await-cmd 8 ^Test passed && execute if block 2262 280 2264 create:item_vault[axis=x] if block 2262 281 2264 create:item_vault[axis=x]
+await-cmd 8 following block data: 1$ && data get block 2262 280 2264 Length
+await-cmd 8 following block data: 1$ && data get block 2262 281 2264 Length
+await-cmd 8 following block data: 11$ && data get block 2262 280 2264 Inventory.Items[0].count
+await-cmd 8 following block data: 7$ && data get block 2262 281 2264 Inventory.Items[0].count
+stop
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 8 following block data: 11$ && data get block 2262 280 2264 Inventory.Items[0].count
+await-cmd 8 following block data: 7$ && data get block 2262 281 2264 Inventory.Items[0].count
+reject (?i)panicked|trapped|could not save|\[bot\] error
+stop
