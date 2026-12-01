@@ -108,6 +108,7 @@ impl Mod for SmallShips {
             WorldExtension::GameTime,
             WorldExtension::WeatherState,
             WorldExtension::Raycast,
+            WorldExtension::BiomeWaterColor,
             WorldExtension::ContentEntityTransaction,
         ] {
             content.require_extension(extension)?;
@@ -557,14 +558,23 @@ fn actor_event(event: Event<'_>) -> bool {
             let installed = cannons(actor.entity)
                 .filter(|data| data.installed <= pr.cannons)
                 .map_or(0, |data| data.installed);
+            let view = actor.entity.view();
+            let water_color = view.as_ref().and_then(|view| {
+                event.world.biome_water_color(Pos {
+                    x: view.position[0] as i32,
+                    y: view.position[1] as i32,
+                    z: view.position[2] as i32,
+                })
+            });
             let motion = ship.advance_with_cargo(
                 input,
                 installed,
                 cargo_fill,
                 wind::current(event.world),
+                water_color,
                 config::get(),
             );
-            if let Some(view) = actor.entity.view() {
+            if let Some(view) = view {
                 let next = std::array::from_fn(|i| view.position[i] + motion[i]);
                 if clear_hull(event.world, &ship, next) {
                     actor.entity.change(&EntityChange {

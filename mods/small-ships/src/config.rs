@@ -1,6 +1,15 @@
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum BiomeAffinity {
+    None,
+    Cold,
+    Neutral,
+    Warm,
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 pub struct Config {
@@ -12,6 +21,14 @@ pub struct Config {
     pub wind_storm_min_strength: f64,
     pub ship_general_sail_cooldown: u16,
     pub ship_general_cannon_damage: f32,
+    pub ship_general_biome_modifier: f64,
+    pub ship_modifier_cog_biome: BiomeAffinity,
+    pub ship_modifier_brigg_biome: BiomeAffinity,
+    pub ship_modifier_galley_biome: BiomeAffinity,
+    pub ship_modifier_dhow_biome: BiomeAffinity,
+    pub ship_modifier_drakkar_biome: BiomeAffinity,
+    pub ship_modifier_caravel_biome: BiomeAffinity,
+    pub ship_modifier_galleon_biome: BiomeAffinity,
 }
 
 impl Default for Config {
@@ -25,6 +42,14 @@ impl Default for Config {
             wind_storm_min_strength: 0.7,
             ship_general_sail_cooldown: 30,
             ship_general_cannon_damage: 25.,
+            ship_general_biome_modifier: 20.,
+            ship_modifier_cog_biome: BiomeAffinity::Cold,
+            ship_modifier_brigg_biome: BiomeAffinity::Cold,
+            ship_modifier_galley_biome: BiomeAffinity::Warm,
+            ship_modifier_dhow_biome: BiomeAffinity::Warm,
+            ship_modifier_drakkar_biome: BiomeAffinity::Cold,
+            ship_modifier_caravel_biome: BiomeAffinity::None,
+            ship_modifier_galleon_biome: BiomeAffinity::None,
         }
     }
 }
@@ -39,6 +64,38 @@ impl Config {
             && (0. ..=1.).contains(&self.wind_storm_min_strength)
             && self.ship_general_sail_cooldown <= 1000
             && (0. ..=100.).contains(&self.ship_general_cannon_damage)
+            && (0. ..=500.).contains(&self.ship_general_biome_modifier)
+    }
+
+    pub fn biome_speed_factor(&self, kind: usize, color: Option<u32>) -> f64 {
+        use BiomeAffinity::*;
+        let affinity = match kind {
+            0 => self.ship_modifier_cog_biome,
+            1 => self.ship_modifier_brigg_biome,
+            2 => self.ship_modifier_galley_biome,
+            3 => self.ship_modifier_dhow_biome,
+            4 => self.ship_modifier_drakkar_biome,
+            5 => self.ship_modifier_caravel_biome,
+            6 => self.ship_modifier_galleon_biome,
+            _ => None,
+        };
+        let Some(color) = color else {
+            return 1.;
+        };
+        let biome = if color < 4_100_000 {
+            Cold
+        } else if color > 4_300_000 {
+            Warm
+        } else {
+            Neutral
+        };
+        let modifier = self.ship_general_biome_modifier / 100.;
+        1. + match (affinity, biome) {
+            (None, _) => 0.,
+            (a, b) if a == b => modifier,
+            (Cold | Warm, Neutral) => -modifier / 4.,
+            _ => -modifier,
+        }
     }
 }
 
@@ -87,9 +144,39 @@ mod tests {
             r#"{"windStormMinStrength":1.1}"#,
             r#"{"shipGeneralSailCooldown":1001}"#,
             r#"{"shipGeneralCannonDamage":-1}"#,
+            r#"{"shipGeneralBiomeModifier":501}"#,
         ] {
             assert!(!serde_json::from_str::<Config>(invalid).unwrap().valid());
         }
         assert!(serde_json::from_str::<Config>(r#"{"unknown":1}"#).is_err());
+    }
+
+    #[test]
+    fn biome_color_boundaries_and_configured_affinities() {
+        let c = Config::default();
+        for (kind, expected) in [
+            (0, [1.2, 0.95, 0.95, 0.8]),
+            (1, [1.2, 0.95, 0.95, 0.8]),
+            (2, [0.8, 0.95, 0.95, 1.2]),
+            (3, [0.8, 0.95, 0.95, 1.2]),
+            (4, [1.2, 0.95, 0.95, 0.8]),
+            (5, [1.; 4]),
+            (6, [1.; 4]),
+        ] {
+            for (color, expected) in [4_099_999, 4_100_000, 4_300_000, 4_300_001]
+                .into_iter()
+                .zip(expected)
+            {
+                assert!((c.biome_speed_factor(kind, Some(color)) - expected).abs() < 1e-9);
+            }
+            assert_eq!(c.biome_speed_factor(kind, None), 1.);
+        }
+        let c: Config = serde_json::from_str(
+            r#"{"shipModifierCogBiome":"NEUTRAL","shipGeneralBiomeModifier":50}"#,
+        )
+        .unwrap();
+        assert!(c.valid());
+        assert_eq!(c.biome_speed_factor(0, Some(4_100_000)), 1.5);
+        assert_eq!(c.biome_speed_factor(0, Some(4_099_999)), 0.5);
     }
 }
