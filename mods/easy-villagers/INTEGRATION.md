@@ -216,6 +216,28 @@ against Alice's offline UUID, even after Bob attempts to claim the cure.
 The full-output trade regression now frees exactly one of four slots and checks
 one successful retry without affecting the other three slots.
 
+### Four-slot station acceptance fixtures
+
+The following independent scenarios fill all four actual station output slots
+through normal production, checkpoint with a pending fifth result, restart,
+and allow exactly one result to retry. No output NBT is injected. Source:
+`AutoTraderTileentity.java:43–90`, `BreederTileentity.java:127–161,180–230`,
+`IncubatorTileentity.java:35–80`, and `ConverterTileentity.java:49–108`.
+
+| Scenario suffix | Authoritative conservation checks |
+| --- | --- |
+| `auto-trader-full-output` | Five emeralds, four 64-bread outputs, one emerald left and four uses/120 XP while blocked. One player withdrawal allows the last trade. Total 320 bread, five uses/125 XP, original resident UUID. |
+| `utility-breeder-full-output` | Thirty bread, four babies and six bread left after a blocked cycle; one withdrawal and next scheduled boundary consume the last six bread. All five babies must release as distinct live entities, both original parent UUIDs recover. |
+| `utility-incubator-full-output` | Five known captured UUIDs, four output capsules and fifth adult retained at the native readiness sentinel (Age 21). After restart a real hopper with four full sentinel slots takes exactly one capsule, allowing the fifth to complete. Lock hopper, transfer recovered capsule through its actual menu, release all five UUIDs with original XP. |
+| `utility-converter-full-output` | Five distinct captured UUIDs, four completed outputs and fifth resident at 6,180 ticks, one reserve apple and long-weakness arrow after five starts. Only the cure timer is advanced by command. After retry, release all five UUIDs and check XP and both exact owner-targeted cure gossip values; recover the two reserve ingredients and check potion component. |
+
+The incubator port caps completed age at 21 and the converter caps progress at
+6,180 while blocked. Upstream increments these counters while waiting
+(`VillagerTileentity.java:89–100`, `ConverterTileentity.java:108`); the
+fixtures assert the native readiness sentinels rather than claiming exact
+upstream counter progression. The logical retry/ownership contract is the
+same. All four new scenarios are static-only and runtime pending.
+
 For the other machines, also test breaking/replacing an occupied station,
 unload/reload and competing player/hopper transfers; verify each resident
 UUID and item component/count on the authoritative destination. The generic
