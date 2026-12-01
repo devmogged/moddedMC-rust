@@ -420,11 +420,37 @@ impl Recruit {
         }
     }
 
+    pub fn melee_weapon_bonus(&self) -> f32 {
+        match self.equipment[0].as_deref().and_then(item_id).as_deref() {
+            Some("minecraft:bow" | "minecraft:crossbow") => 0.0,
+            _ => self.weapon_damage_bonus(),
+        }
+    }
+
     pub fn is_ranged_weapon(&self) -> bool {
         self.equipment[0]
             .as_deref()
             .and_then(item_id)
-            .is_some_and(|id| id == "minecraft:bow" || id == "minecraft:crossbow")
+            .is_some_and(|id| match self.class {
+                Class::Bowman | Class::Nomad => id == "minecraft:bow",
+                Class::Crossbowman => id == "minecraft:crossbow",
+                _ => false,
+            })
+    }
+
+    /// Vanilla weapon subset of the release's class-specific canHoldItem
+    /// methods. Allow a crossbowman to hold a bow, but it cannot fire it.
+    pub fn can_hold_mainhand(&self, id: &str) -> bool {
+        let bow = id == "minecraft:bow";
+        let crossbow = id == "minecraft:crossbow";
+        let sword = id.ends_with("_sword");
+        let shield = id == "minecraft:shield";
+        match self.class {
+            Class::Bowman | Class::Nomad => !(sword || shield || crossbow),
+            Class::Crossbowman => !(sword || shield),
+            Class::Messenger | Class::Scout => !crossbow,
+            _ => !(bow || crossbow),
+        }
     }
 
     /// Armor points and toughness derived from the saved vanilla armor slots.
@@ -830,5 +856,30 @@ mod tests {
         assert_eq!(recruit.weapon_damage_bonus(), 7.0);
         recruit.equipment[0] = stack("minecraft:iron_axe");
         assert_eq!(recruit.weapon_damage_bonus(), 9.0);
+    }
+
+    #[test]
+    fn equipment_transition_respects_class_and_actual_ranged_goal() {
+        let mut bowman = Recruit::new(Class::Bowman, [0., 64., 0.]);
+        assert!(!bowman.can_hold_mainhand("minecraft:iron_sword"));
+        assert!(!bowman.can_hold_mainhand("minecraft:crossbow"));
+        assert!(bowman.can_hold_mainhand("minecraft:iron_axe"));
+        assert_eq!(bowman.melee_weapon_bonus(), 0.0);
+        bowman.equipment[0] = stack("minecraft:iron_axe");
+        assert!(!bowman.is_ranged_weapon());
+        assert_eq!(bowman.weapon_damage_bonus(), 9.0);
+        assert_eq!(bowman.melee_weapon_bonus(), 9.0);
+        let mut crossbowman = Recruit::new(Class::Crossbowman, [0., 64., 0.]);
+        assert!(crossbowman.can_hold_mainhand("minecraft:bow"));
+        crossbowman.equipment[0] = stack("minecraft:bow");
+        assert!(!crossbowman.is_ranged_weapon());
+        let mut infantry = Recruit::new(Class::Recruit, [0., 64., 0.]);
+        assert!(!infantry.can_hold_mainhand("minecraft:bow"));
+        infantry.equipment[0] = stack("minecraft:bow");
+        assert!(
+            !Recruit::decode(&infantry.encode())
+                .unwrap()
+                .is_ranged_weapon()
+        );
     }
 }

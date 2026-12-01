@@ -137,6 +137,16 @@ Do not report any tests run until their actual output is inspected.
   slots and original-villager snapshot fit within the 64 KiB host state limit
   (60,000 + 6 × 512 + 97 bytes). The crash scenario now verifies an equipped
   item with a damage component can be returned intact after reloading.
+- `RecruitInventoryMenu` (70-118) delegates main-hand acceptance to the
+  class's `canHoldItem`. `RecruitEntity` (94-96),
+  `RecruitShieldmanEntity` (84-86), `BowmanEntity` (140-142) and
+  `CrossBowmanEntity` (148-150) distinguish permitted weapons.
+  The vanilla subset now rejects incompatible swaps before consuming items.
+  Only the actual class/weapon pair enables a ranged goal; a bow or crossbow
+  no longer adds melee damage. Multiplayer coverage checks refusal, an axe
+  swap on an archer, and the returned axe's damage component after restart.
+  Automatic weapon switching in `RecruitMeleeAttackGoal` (78-94) still
+  needs the remaining recruit inventory slots.
 - Reproduction of the generic save barrier issue: on the integration base
   `14e55057`, `recruits-recruit-crash-checkpoint.txt` confirmed recruitment,
   emerald deduction and armor 6 before `save-all flush`. It immediately

@@ -261,19 +261,7 @@ fn hostile(id: &str) -> bool {
 }
 
 fn effective_melee_damage(state: &Recruit) -> f32 {
-    let equipped = state.weapon_damage_bonus();
-    let tool = if equipped > 0.0 {
-        equipped
-    } else {
-        match state.class {
-            Class::Recruit | Class::Shieldman | Class::PatrolLeader | Class::Captain => 4.0,
-            Class::Horseman => 5.0,
-            Class::SiegeEngineer | Class::Scout => 2.0,
-            Class::Bowman | Class::Crossbowman | Class::Nomad => 1.0,
-            Class::Messenger | Class::Noble => 0.0,
-        }
-    };
-    (state.class.profile().damage + tool + f32::from(state.level - 1) * 0.10)
+    (state.class.profile().damage + state.melee_weapon_bonus() + f32::from(state.level - 1) * 0.10)
         * state.attack_multiplier()
 }
 

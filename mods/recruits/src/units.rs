@@ -239,6 +239,10 @@ fn equip(
     let Some(slot) = equipment_slot(&id, &bytes) else {
         return UseResult::Pass;
     };
+    if slot == 0 && !state.can_hold_mainhand(&id) {
+        notify(Some(player), "This recruit class cannot equip that weapon");
+        return UseResult::Success;
+    }
     let Some(item) = single_item_stack(&bytes, ctx.stack.count()) else {
         notify(Some(player), "This item cannot be equipped safely");
         return UseResult::Fail;
