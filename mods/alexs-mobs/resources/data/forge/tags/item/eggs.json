@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:egg",
+    "minecraft:blue_egg",
+    "minecraft:brown_egg",
+    "alexsmobs:emu_egg"
+  ]
+}
