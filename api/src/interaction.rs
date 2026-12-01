@@ -19,6 +19,53 @@ pub fn require_player_experience() -> Result<PlayerExperience, InterfaceUnavaila
     unsafe { crate::require_interface(abi::PLAYER_EXPERIENCE, 1) }.map(PlayerExperience)
 }
 
+/// Optional append-only point transaction extension.
+#[derive(Clone, Copy)]
+pub struct PlayerExperienceTransaction(&'static abi::PlayerExperienceV2);
+
+pub fn require_player_experience_transaction()
+-> Result<PlayerExperienceTransaction, InterfaceUnavailable> {
+    // SAFETY: require the full extended table, whose v1 prefix is unchanged.
+    unsafe { crate::require_interface(abi::PLAYER_EXPERIENCE, 1) }.map(PlayerExperienceTransaction)
+}
+
+impl PlayerExperienceTransaction {
+    /// Apply an exact point change only if the supplied second participant
+    /// commits. Live atomicity only; independent files still need a journal.
+    /// The callback must not call player experience operations or block on
+    /// locks that another experience writer may hold.
+    pub fn compare_with<F: FnOnce() -> bool>(
+        self,
+        player: &crate::Player<'_>,
+        expected: i32,
+        delta: i32,
+        commit: F,
+    ) -> bool {
+        if expected < 0 || delta == 0 {
+            return false;
+        }
+        unsafe extern "C" fn run<F: FnOnce() -> bool>(ctx: *mut std::ffi::c_void) -> bool {
+            guard("experience transaction", false, || {
+                // SAFETY: the host invokes the borrowed callback synchronously.
+                unsafe { &mut *ctx.cast::<Option<F>>() }
+                    .take()
+                    .is_some_and(|f| f())
+            })
+        }
+        let mut callback = Some(commit);
+        // SAFETY: player and callback are valid for this synchronous call.
+        unsafe {
+            (self.0.compare_with)(
+                player.raw,
+                expected,
+                delta,
+                (&raw mut callback).cast(),
+                run::<F>,
+            )
+        }
+    }
+}
+
 impl PlayerExperience {
     pub fn balance(self, player: &crate::Player<'_>) -> Option<i32> {
         // SAFETY: the player is borrowed for the synchronous call.

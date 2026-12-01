@@ -4333,6 +4333,19 @@ pub struct PlayerExperienceV1 {
     pub compare: unsafe extern "C" fn(PlayerRef, i32, i32) -> bool,
 }
 
+/// Append-only live point exchange with a fallible second participant.
+#[repr(C)]
+pub struct PlayerExperienceV2 {
+    pub base: PlayerExperienceV1,
+    pub compare_with: unsafe extern "C" fn(
+        PlayerRef,
+        i32,
+        i32,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void) -> bool,
+    ) -> bool,
+}
+
 #[repr(C)]
 pub struct WorldgenStructuresV1 {
     pub size: usize,
