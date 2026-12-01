@@ -7,7 +7,8 @@ use crate::{
     special::{SmithingPattern, StonecutterPattern},
     stack::Stack,
     task::{
-        External, Ingredient, Layout, List, Progress, SinkResult, Task, TaskPattern, TaskState,
+        External, Ingredient, Layout, List, Progress, SinkDetails, SinkResult, Task, TaskPattern,
+        TaskState,
     },
 };
 use fastnbt::{ByteArray, Value};
@@ -767,7 +768,7 @@ fn encode_task(task: &Task<Item>) -> Option<Value> {
                     ])))
                 })
                 .collect::<Option<Vec<_>>>()?;
-            let progress = match &pattern.progress {
+            let mut progress = match &pattern.progress {
                 Progress::Internal {
                     original,
                     remaining,
@@ -809,6 +810,17 @@ fn encode_task(task: &Task<Item>) -> Option<Value> {
                     ("simulated".into(), encode_list(&state.simulated_inputs)?),
                 ]),
             };
+            if let Progress::External(state) = &pattern.progress
+                && let Some(details) = &state.last_sink_details
+            {
+                progress.insert(
+                    "lastSinkDetails".into(),
+                    Value::Compound(Compound::from([
+                        ("name".into(), Value::String(details.name.clone())),
+                        ("stack".into(), details.stack.encode()),
+                    ])),
+                );
+            }
             Some(Value::Compound(Compound::from([
                 ("layout".into(), encode_layout(&pattern.layout)?),
                 ("root".into(), Value::Byte(i8::from(pattern.root))),
@@ -868,6 +880,19 @@ fn decode_task(value: &Value) -> Option<Task<Item>> {
                     last_sink_result: match *last {
                         -1 => None,
                         id => Some(sink_result(id)?),
+                    },
+                    last_sink_details: match progress.get("lastSinkDetails") {
+                        None => None,
+                        Some(details) => {
+                            let details = compound(details)?;
+                            let Value::String(name) = details.get("name")? else {
+                                return None;
+                            };
+                            Some(SinkDetails {
+                                name: name.clone(),
+                                stack: Item::decode(details.get("stack")?)?,
+                            })
+                        }
                     },
                     pending_sinks: entries(progress, "pendingSinks")?
                         .iter()

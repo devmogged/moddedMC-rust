@@ -3680,6 +3680,32 @@ impl task::Sinks<autocrafting::Item> for Patterns<'_> {
     fn id(&mut self, layout: &task::Layout<autocrafting::Item>, sink: usize) -> u64 {
         self.sink(layout, sink).map_or(0, sink_id)
     }
+    fn details(
+        &mut self,
+        layout: &task::Layout<autocrafting::Item>,
+        sink: usize,
+    ) -> Option<task::SinkDetails<autocrafting::Item>> {
+        let provider = self.sink(layout, sink)?;
+        let (root, chain) =
+            network::chain_status(|at| loaded_node(self.api, self.world, at), provider);
+        if chain == network::ChainStatus::Unresolved {
+            return None;
+        }
+        let machine = loaded_node(self.api, self.world, root)
+            .ok()
+            .flatten()
+            .and_then(|node| network::neighbor(root, node.face))?;
+        self.world.block_entity(machine)?;
+        let mut state = [content::UNLOADED_STATE];
+        if !self.world.read(&[machine], &mut state) {
+            return None;
+        }
+        let stack = Stack::of(&self.api.content.block_item(state[0])?)?;
+        Some(task::SinkDetails {
+            name: autocrafter_name(self.api, self.world, root, chain),
+            stack: autocrafting::Item(stack),
+        })
+    }
     fn received(&mut self, layout: &task::Layout<autocrafting::Item>, sink: u64) {
         let Some(site) = (0..self.count(layout))
             .filter_map(|index| self.sink(layout, index))
