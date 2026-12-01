@@ -127,6 +127,29 @@ mod extension_tests {
             ..api
         }));
     }
+
+    #[test]
+    fn filtered_outline_requires_appended_field() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::BlockWorldV1, filtered_outline),
+        };
+        let world = World {
+            raw: std::ptr::null(),
+            api,
+            scope: PhantomData,
+        };
+        assert!(!WorldExtension::FilteredOutline.available(api));
+        assert!(
+            world
+                .filtered_outline([0.; 3], [1.; 3], "minecraft:logs")
+                .is_none()
+        );
+        assert!(WorldExtension::FilteredOutline.available(InterfacePrefix {
+            size: size_of::<abi::BlockWorldV1>(),
+            ..api
+        }));
+    }
 }
 
 /// The state, process-local identity and complete saved NBT of a custom block entity.
@@ -210,6 +233,7 @@ pub enum WorldExtension {
     BlastResistance,
     TntExplosion,
     FallingBlock,
+    FilteredOutline,
 }
 
 impl WorldExtension {
@@ -362,6 +386,10 @@ impl WorldExtension {
             Self::FallingBlock => (
                 std::mem::offset_of!(abi::BlockWorldV1, fall_block),
                 "moddedmc:block_world.fall_block",
+            ),
+            Self::FilteredOutline => (
+                std::mem::offset_of!(abi::BlockWorldV1, filtered_outline),
+                "moddedmc:block_world.filtered_outline",
             ),
         }
     }
@@ -1380,6 +1408,31 @@ impl World<'_> {
             )
         };
         (hit >= 0).then_some(((hit == 1).then_some(block), (entity >= 0).then_some(entity)))
+    }
+
+    /// First tagged block outline hit (no fluids or entities), or the miss endpoint.
+    /// None means an older host, invalid input, unknown tag or unloaded traversal cell.
+    pub fn filtered_outline(
+        self,
+        from: [f64; 3],
+        to: [f64; 3],
+        tag: &str,
+    ) -> Option<abi::OutlineHit> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, filtered_outline))?;
+        let mut out = abi::OutlineHit::default();
+        // SAFETY: size-checked field, borrowed world/tag and writable output.
+        unsafe {
+            ((&raw const (*api).filtered_outline).read())(
+                self.raw,
+                abi::Vec3(from),
+                abi::Vec3(to),
+                s(tag),
+                &raw mut out,
+            )
+        }
+        .then_some(out)
     }
 
     /// Whether the biome at `pos` is `biomes`, a biome id or a `#tag`; `None` when unloaded.

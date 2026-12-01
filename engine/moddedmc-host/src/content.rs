@@ -165,6 +165,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     blast_resistance,
     tnt_explosion,
     fall_block,
+    filtered_outline,
 };
 
 unsafe extern "C" fn set_door_open(raw: WorldRef, pos: Pos, open: bool) -> bool {
@@ -493,6 +494,88 @@ unsafe extern "C" fn raycast(
         *out = crate::native::pos(hit.block_pos);
     }
     1
+}
+
+unsafe extern "C" fn filtered_outline(
+    raw: WorldRef,
+    from: abi::Vec3,
+    to: abi::Vec3,
+    tag: Str,
+    out: *mut abi::OutlineHit,
+) -> bool {
+    use pumpkin_world::clip::{
+        BlockHitResult, clip_outline_with_interaction_override, traverse_blocks,
+    };
+    // SAFETY: borrowed world and writable output for this call.
+    let (Some(world), Some(out)) = (unsafe { world(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    if !from
+        .0
+        .iter()
+        .chain(&to.0)
+        .all(|v| v.is_finite() && v.abs() < 30_000_000.0)
+    {
+        return false;
+    }
+    let [x, y, z] = from.0;
+    let from = Vector3::new(x, y, z);
+    let [x, y, z] = to.0;
+    let to = Vector3::new(x, y, z);
+    if (to - from).length_squared() > 256.0 * 256.0 {
+        return false;
+    }
+    let Some(members) = crate::tags::resolve(Str::from("block"), tag) else {
+        return false;
+    };
+    let members: HashSet<_> = members
+        .iter()
+        .filter_map(|id| Block::from_registry_key(id))
+        .map(|b| b.id)
+        .collect();
+    let read = |pos: &BlockPos| {
+        if !world.is_in_height_limit(pos.0.y) {
+            Some(Block::AIR.default_state)
+        } else {
+            world.get_block_state_if_loaded(pos)
+        }
+    };
+    let mut unavailable = false;
+    let hit = traverse_blocks(from, to, |pos| {
+        let Some(state) = read(pos) else {
+            unavailable = true;
+            // Stop the traversal immediately; the caller receives failure.
+            return Some(BlockHitResult::miss(to, BlockDirection::Up, *pos));
+        };
+        if members.contains(&state.id.to_block().id) {
+            clip_outline_with_interaction_override(state, pos, from, to)
+        } else {
+            None
+        }
+    });
+    if unavailable {
+        return false;
+    }
+    let delta = from - to;
+    let hit = hit.unwrap_or_else(|| {
+        BlockHitResult::miss(
+            to,
+            BlockDirection::get_nearest(delta.x, delta.y, delta.z),
+            BlockPos::floored_v(to),
+        )
+    });
+    let Some(state) = read(&hit.block_pos) else {
+        return false;
+    };
+    *out = abi::OutlineHit {
+        location: abi::Vec3([hit.location.x, hit.location.y, hit.location.z]),
+        block: crate::native::pos(hit.block_pos),
+        face: hit.direction as u8,
+        hit: !hit.is_miss,
+        inside: hit.is_inside,
+        tagged: members.contains(&state.id.to_block().id),
+    };
+    true
 }
 
 unsafe extern "C" fn in_biome(raw: WorldRef, pos: Pos, biomes: Str) -> i32 {

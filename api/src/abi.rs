@@ -926,6 +926,29 @@ pub struct BlockWorldV1 {
     /// Atomically replace an exact unsupported loaded block with a native falling entity.
     /// Returns the entity ID, or -1 if no transition occurred.
     pub fall_block: unsafe extern "C" fn(world: WorldRef, pos: Pos, expected: u32) -> i32,
+    /// Tag-filtered block outline ray, ignoring fluids and entities.
+    /// False for invalid inputs, unknown tag or unloaded cells; writes hit or miss on success.
+    pub filtered_outline: unsafe extern "C" fn(
+        world: WorldRef,
+        from: Vec3,
+        to: Vec3,
+        tag: Str,
+        out: *mut OutlineHit,
+    ) -> bool,
+}
+
+/// Result of a filtered outline trace, including the endpoint on a miss.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct OutlineHit {
+    pub location: Vec3,
+    pub block: Pos,
+    /// Down, up, north, south, west, east (0..=5).
+    pub face: u8,
+    pub hit: bool,
+    pub inside: bool,
+    /// Whether the block at the returned position belongs to the filter tag.
+    pub tagged: bool,
 }
 
 pub const PISTON_REACTION_NORMAL: u8 = 0;
@@ -1008,7 +1031,9 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, blast_resistance), 408);
         assert_eq!(offset_of!(BlockWorldV1, tnt_explosion), 416);
         assert_eq!(offset_of!(BlockWorldV1, fall_block), 424);
-        assert_eq!(size_of::<BlockWorldV1>(), 432);
+        assert_eq!(offset_of!(BlockWorldV1, filtered_outline), 432);
+        assert_eq!(size_of::<BlockWorldV1>(), 440);
+        assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);
         assert_eq!(size_of::<DayTime>(), 16);
