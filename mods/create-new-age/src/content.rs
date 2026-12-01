@@ -157,10 +157,12 @@ impl Mod for CreateNewAge {
         crate::motors::require()?;
         crate::thermal::require()?;
         crate::energising::require()?;
+        crate::radiation::require()?;
         Ok(())
     }
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        crate::radiation::register(registry)?;
         let items = ITEMS_API
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?;
