@@ -486,7 +486,7 @@ fn baby(mob: Entity<'_>) -> bool {
     mob_nbt(mob).as_ref().is_some_and(is_baby)
 }
 
-fn snake_sound(world: World<'_>, mob: Entity<'_>, sound: &str, volume: f32) {
+fn mob_sound(world: World<'_>, mob: Entity<'_>, sound: &str, volume: f32) {
     if let (Ok(api), Some(view)) = (effects::require(), mob.view()) {
         let base = if baby(mob) { 1.5 } else { 1. };
         let pitch = base + (random(1000) as f32 - random(1000) as f32) * 0.0002;
@@ -501,6 +501,18 @@ fn snake_sound(world: World<'_>, mob: Entity<'_>, sound: &str, volume: f32) {
     }
 }
 
+// All three release species use the same sound for hurt and death.
+// Accepted damage is dispatched after health and death processing by the host.
+pub fn hurt_sound(world: World<'_>, mob: Entity<'_>, kind: &str) {
+    let sound = match kind {
+        super::GAZELLE => "alexsmobs:gazelle_hurt",
+        ROADRUNNER => "alexsmobs:roadrunner_hurt",
+        RATTLESNAKE => "alexsmobs:rattlesnake_hurt",
+        _ => return,
+    };
+    mob_sound(world, mob, sound, 1.);
+}
+
 // EntityRattlesnake.tick: first active tick, then every 51 rattling ticks.
 fn rattle_due(counter: &mut u8) -> bool {
     let due = *counter == 0;
@@ -510,7 +522,7 @@ fn rattle_due(counter: &mut u8) -> bool {
 
 fn rattle_tick(world: World<'_>, mob: Entity<'_>, state: &mut State) {
     if rattle_due(&mut state.rattle_ticks) {
-        snake_sound(world, mob, "alexsmobs:rattlesnake_loop", 0.5);
+        mob_sound(world, mob, "alexsmobs:rattlesnake_loop", 0.5);
     }
 }
 
@@ -833,7 +845,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         }
     }
     if kind == RATTLESNAKE && state.attack_at != 0 && now == state.attack_at - 4 {
-        snake_sound(world, mob, "alexsmobs:rattlesnake_attack", 1.);
+        mob_sound(world, mob, "alexsmobs:rattlesnake_attack", 1.);
     }
     if state.attack_at != 0 && now >= state.attack_at {
         state.attack_at = 0;

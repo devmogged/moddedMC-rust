@@ -105,6 +105,13 @@ fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
     ) else {
         return;
     };
+    let Some(kind) = mobs.kind(mob) else {
+        return;
+    };
+    desert::hurt_sound(world, mob, kind);
+    if kind != GAZELLE {
+        return;
+    }
     let attacker = [ai.damage_source(), ai.last_hurt_by(mob)]
         .into_iter()
         .flatten()
@@ -385,9 +392,11 @@ impl Mod for AlexsMobs {
                 controls: 0,
             },
         )?;
-        entities::require()
-            .map_err(missing)?
-            .on_damage_accepted(reg, GAZELLE, hurt)?;
+        for kind in [GAZELLE, desert::ROADRUNNER, desert::RATTLESNAKE] {
+            entities::require()
+                .map_err(missing)?
+                .on_damage_accepted(reg, kind, hurt)?;
+        }
         let mut nodes = Vec::new();
         for (index, species) in ["gazelle", "roadrunner", "rattlesnake"]
             .into_iter()

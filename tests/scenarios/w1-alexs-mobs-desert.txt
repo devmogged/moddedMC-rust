@@ -48,6 +48,10 @@ bot use-item main
 wait 1
 await-cmd 5 following entity data: (?!.*\bpoison\b).*\bslowness\b && data get entity @e[tag=snake,limit=1] active_effects
 await-cmd 5 following entity data: (?=.*\bpoison\b).*\bslowness\b && data get entity @e[tag=poison_control,limit=1] active_effects
+cmd damage @e[tag=road,limit=1] 1 minecraft:magic
+await 10 \[bot\] sound: alexsmobs:roadrunner_hurt
+cmd damage @e[tag=snake,limit=1] 1 minecraft:magic
+await 10 \[bot\] sound: alexsmobs:rattlesnake_hurt
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop
