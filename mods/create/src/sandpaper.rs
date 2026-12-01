@@ -138,6 +138,17 @@ pub(crate) fn durability(id: &str) -> Option<u16> {
     }
 }
 
+/// Use the actual registered item defaults (including addon configuration)
+/// for both handheld and automated polishing, not a fixed addon constant.
+pub(crate) fn stack_durability(stack: &[u8]) -> Option<i32> {
+    let bytes = STACKS.get()?.component(stack, "minecraft:max_damage")?;
+    let value: std::collections::HashMap<String, Value> = fastnbt::from_bytes(&bytes).ok()?;
+    match value.get("value") {
+        Some(Value::Int(max)) if *max > 0 => Some(*max),
+        _ => None,
+    }
+}
+
 pub(crate) fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
     if !is_sandpaper(context.item) {
         return ItemUseResult::Pass;
@@ -263,8 +274,8 @@ fn complete(context: &mut ItemUse<'_>, saved: Polishing) {
         return;
     }
     if wear
-        && let Some(durability) = durability(context.item)
-        && let Some(updated) = crate::stack_after_damage(&context.stack, i32::from(durability))
+        && let Some(durability) = context.stack.read().as_deref().and_then(stack_durability)
+        && let Some(updated) = crate::stack_after_damage(&context.stack, durability)
     {
         context.stack.write(&updated);
     }

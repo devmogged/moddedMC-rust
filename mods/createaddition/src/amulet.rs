@@ -15,7 +15,6 @@ use std::{
 
 pub const ID: &str = "createaddition:electrum_amulet";
 const CHANCE: u64 = 300;
-const REQUEST: i32 = 600;
 static ENTITIES: OnceLock<Entities> = OnceLock::new();
 static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
@@ -32,10 +31,19 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 }
 
 fn charge(bytes: &[u8]) -> Option<Vec<u8>> {
-    crate::item_charge::charge(bytes, REQUEST).map(|(_, replacement)| replacement)
+    crate::item_charge::charge(
+        bytes,
+        crate::config::get()
+            .amulet_rate
+            .saturating_mul(CHANCE as i32),
+    )
+    .map(|(_, replacement)| replacement)
 }
 
 pub fn tick(world: World<'_>, tick: u64) {
+    if !crate::config::get().amulet_effect_enabled {
+        return;
+    }
     let (Some(api), Some(transactions), Some(effects)) =
         (ENTITIES.get(), TRANSACTIONS.get(), EFFECTS.get())
     else {
@@ -102,7 +110,9 @@ pub fn tick(world: World<'_>, tick: u64) {
                     true,
                     true,
                 );
-                if let Some(view) = player.view() {
+                if crate::config::get().audio_enabled
+                    && let Some(view) = player.view()
+                {
                     effects.play_sound(
                         world,
                         view.position.map(|n| n.floor() + 0.5),

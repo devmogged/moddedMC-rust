@@ -438,13 +438,18 @@ pub fn process(
         return Hold;
     }
     if matches!(recipe, Deployment::Polishing(_)) {
-        let Some(durability) = item_id(held).and_then(crate::sandpaper::durability) else {
+        let Some(durability) = item_id(held)
+            .filter(|id| crate::sandpaper::is_sandpaper(id))
+            .and_then(|_| fastnbt::to_bytes(held).ok())
+            .as_deref()
+            .and_then(crate::sandpaper::stack_durability)
+        else {
             return Pass;
         };
         let Some(Value::Compound(held)) = &mut deployer.held_item else {
             return Pass;
         };
-        match crate::wear_stack(held, i32::from(durability)) {
+        match crate::wear_stack(held, durability) {
             Some(true) => {}
             Some(false) => deployer.held_item = None,
             None => return Pass,
