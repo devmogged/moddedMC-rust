@@ -114,6 +114,8 @@ Owner defense checkpoint: gorilla, capuchin and kangaroo react to the owner's in
 
 Elephant riding checkpoint: adult owned elephants accept a player as a native passenger, set a seat offset on the carrier, and use source forward/reverse/strafe input, yaw and quarter pitch through native travel. Exact animated seat height, rider-triggered charge and passenger combat remain pending; coordinator must verify mounted movement.
 
+Elephant chest checkpoint: owner equips a wooden chest, any nearby non-riding player can sneak-open its 54 persisted slots, owner shears remove the chest and contents, and death drops the inventory. The existing managed inventory transaction validates entity UUID, live state, range and exact slot preimage. Crash-atomic world drops and chest visuals remain pending.
+
 ### am-pack-4 (5 primary creatures)
 
 - Creatures: `hummingbird`, `fly`, `crimson_mosquito`, `cockroach`, `leafcutter_ant`.

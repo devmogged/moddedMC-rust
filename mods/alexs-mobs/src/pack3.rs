@@ -1204,6 +1204,12 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
     };
     let mut state = Taming::load(mob);
     let tamed = state.owner.is_some();
+    if kind == ELEPHANT && click.sneaking {
+        let result = super::pack3_pouch::elephant_use(click, &item);
+        if !matches!(result, UseResult::Pass) {
+            return result;
+        }
+    }
     if kind == CAPUCHIN
         && tamed
         && tags.contains("item", "alexsmobs:capuchin_monkey_tameables", &item)
@@ -1300,6 +1306,10 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
             return super::pack3_capuchin::owner_use(click, &item);
         }
         if kind == ELEPHANT {
+            let result = super::pack3_pouch::elephant_use(click, &item);
+            if !matches!(result, UseResult::Pass) {
+                return result;
+            }
             return super::pack3_elephant::mount(click, &item);
         }
         return UseResult::Pass;
