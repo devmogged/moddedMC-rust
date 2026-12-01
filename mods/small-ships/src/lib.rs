@@ -79,6 +79,7 @@ impl Mod for SmallShips {
             EntitiesExtension::Carriers,
             EntitiesExtension::Data,
             EntitiesExtension::Player,
+            EntitiesExtension::PlayerInventory,
             EntitiesExtension::MayBuild,
             EntitiesExtension::MobGeometry,
         ] {
@@ -712,6 +713,15 @@ fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> u32 {
             else {
                 return 0;
             };
+            if owner_uuid == [0; 16]
+                || now < 0
+                || now.checked_add(19).is_none()
+                || !view.yaw.is_finite()
+                || !view.pitch.is_finite()
+                || !hull.yaw.is_finite()
+            {
+                return 0;
+            }
             let (right, yaw_offset, pitch) = broadside(
                 f64::from(hull.yaw),
                 f64::from(view.yaw),
@@ -762,7 +772,11 @@ fn discharge(api: &Interfaces, world: World<'_>, entity: Entity<'_>, ship: &Ship
         return;
     }
     for slot in 0..data.guns.len() {
-        let Some(charge) = data.guns[slot].charge.clone().filter(|c| now >= c.due) else {
+        let Some(charge) = data.guns[slot]
+            .charge
+            .clone()
+            .filter(|c| now >= c.due && c.valid(data.guns[slot].next_fire))
+        else {
             continue;
         };
         let Some(ammo) = Ammo::from_code(charge.ammo) else {
@@ -772,6 +786,15 @@ fn discharge(api: &Interfaces, world: World<'_>, entity: Entity<'_>, ship: &Ship
         let Some(owner) = api.mobs.by_uuid(world, &owner_uuid) else {
             continue;
         };
+        if api.entities.with_entity(world, owner, |rider| {
+            rider.as_player().is_some() && api.mobs.uuid(rider) == Some(owner_uuid)
+        }) != Some(true)
+            || !view.yaw.is_finite()
+            || !view.position.iter().all(|v| v.is_finite())
+            || now.checked_add(75).is_none()
+        {
+            continue;
+        }
         let Some(mount) = data.guns[slot].slot else {
             continue;
         };

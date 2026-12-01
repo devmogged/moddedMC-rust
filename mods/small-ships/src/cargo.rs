@@ -1,5 +1,5 @@
 //! Persistent, paged ship holds using the host's managed inventory transactions.
-use crate::{API, LIVE, ship::TYPES};
+use crate::{API, LIVE, ammo::AmmoStock, ship::TYPES};
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Menu, MenuButton, Player, RegistrationError, Registry,
@@ -93,6 +93,21 @@ pub fn page_fills(ship: Entity<'_>, kind: usize) -> [f64; 4] {
             0.
         }
     })
+}
+
+/// Read all persisted pages in release slot order, without opening a menu or
+/// writing an actor record. Player slots are sampled separately.
+pub(crate) fn ammo_snapshot(ship: Entity<'_>, kind: usize) -> Option<Vec<Option<AmmoStock>>> {
+    let (pages, count) = layout(kind)?;
+    let _guard = CARGO_LOCK.lock().unwrap();
+    let mut slots = Vec::with_capacity(pages * count);
+    for page in 0..pages {
+        let hold = Hold::load(ship, page, count)?;
+        for stack in &hold.slots {
+            slots.push(AmmoStock::from_stack(stack)?);
+        }
+    }
+    Some(slots)
 }
 
 pub fn fill_fraction(kind: usize, fills: [f64; 4]) -> f64 {

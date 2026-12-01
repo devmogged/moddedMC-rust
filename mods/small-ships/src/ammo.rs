@@ -8,9 +8,35 @@ pub enum Ammo {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct AmmoStock {
+pub(crate) struct AmmoStock {
     ammo: Ammo,
     count: u32,
+}
+
+impl AmmoStock {
+    /// Saved stack IDs are authoritative custom item IDs, not the client carrier.
+    /// The host writes an integer count for each nonempty saved stack.
+    pub(crate) fn from_stack(
+        stack: &std::collections::HashMap<String, fastnbt::Value>,
+    ) -> Option<Option<Self>> {
+        use fastnbt::Value;
+        if stack.is_empty() {
+            return Some(None);
+        }
+        let Value::String(id) = stack.get("id")? else {
+            return None;
+        };
+        let Some(ammo) = Ammo::from_item(id) else {
+            return Some(None);
+        };
+        let Value::Int(count) = stack.get("count")? else {
+            return None;
+        };
+        let count = u32::try_from(*count)
+            .ok()
+            .filter(|n| (1..=99).contains(n))?;
+        Some(Some(Self { ammo, count }))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,6 +90,14 @@ fn plan_rounds(
 }
 
 impl Ammo {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Ball => "ball",
+            Self::Chain => "chain",
+            Self::Grape => "grape",
+        }
+    }
+
     pub fn code(self) -> u8 {
         match self {
             Self::Ball => 0,
@@ -146,6 +180,17 @@ pub struct Charge {
 }
 
 impl Charge {
+    /// A released cannon cannot be both reloading and newly fuzing. Keep
+    /// invalid saved charges intact, but never spawn from them.
+    pub fn valid(&self, next_fire: i64) -> bool {
+        Ammo::from_code(self.ammo).is_some()
+            && self.owner != [0; 4]
+            && next_fire >= 0
+            && self.due >= next_fire
+            && (-10. ..=10.).contains(&self.yaw_offset)
+            && (-60. ..=20.).contains(&self.pitch)
+    }
+
     pub fn owner_uuid(&self) -> [u8; 16] {
         let mut bytes = [0; 16];
         for (index, word) in self.owner.iter().enumerate() {
@@ -162,6 +207,15 @@ pub struct Gun {
     pub next_fire: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub charge: Option<Charge>,
+}
+
+impl Gun {
+    fn ready(&self, right: bool, now: i64) -> bool {
+        self.slot.is_some_and(|slot| (slot % 2 == 0) == right)
+            && self.charge.is_none()
+            && self.next_fire >= 0
+            && now >= self.next_fire
+    }
 }
 
 /// Legacy count/deadline and contiguous guns migrate to explicit mount slots.
@@ -257,11 +311,7 @@ impl CannonData {
         if !self.normalize(capacity) {
             return 0;
         }
-        let ready = |gun: &Gun| {
-            gun.slot.is_some_and(|slot| (slot % 2 == 0) == right)
-                && gun.charge.is_none()
-                && now >= gun.next_fire
-        };
+        let ready = |gun: &Gun| gun.ready(right, now);
         let plan = plan_rounds(
             preferred,
             &[],
@@ -276,10 +326,67 @@ impl CannonData {
             if round.source != AmmoSource::Shooter(0) {
                 break;
             }
-            gun.charge = Some(charge(round.ammo));
+            let pending = charge(round.ammo);
+            if !pending.valid(gun.next_fire)
+                || pending
+                    .due
+                    .checked_sub(now)
+                    .is_none_or(|delay| !(10..=19).contains(&delay))
+            {
+                break;
+            }
+            gun.charge = Some(pending);
             used += 1;
         }
         used
+    }
+
+    /// Hypothetical independent broadsides; no source or gun is reserved.
+    pub(crate) fn preview(
+        &self,
+        now: i64,
+        hold: &[Option<AmmoStock>],
+        shooter: &[Option<AmmoStock>],
+    ) -> String {
+        let stock = |slots: &[Option<AmmoStock>]| {
+            [Ammo::Ball, Ammo::Chain, Ammo::Grape].map(|ammo| {
+                slots
+                    .iter()
+                    .flatten()
+                    .filter(|s| s.ammo == ammo)
+                    .map(|s| s.count)
+                    .sum::<u32>()
+            })
+        };
+        let [hb, hc, hg] = stock(hold);
+        let [pb, pc, pg] = stock(shooter);
+        let mut text = format!(
+            "Ammo preview (read-only; viewer as shooter). Hold ball/chain/grape: {hb}/{hc}/{hg}. Your main inventory: {pb}/{pc}/{pg}."
+        );
+        for right in [false, true] {
+            let ready = self.guns.iter().filter(|gun| gun.ready(right, now)).count();
+            let side = if right { "Starboard" } else { "Port" };
+            text.push_str(&format!("\n{side}: {ready} ready."));
+            for preferred in [Ammo::Ball, Ammo::Chain, Ammo::Grape] {
+                let plan = plan_rounds(preferred, hold, shooter, ready);
+                let hold_count = plan
+                    .iter()
+                    .filter(|round| matches!(round.source, AmmoSource::Hold(_)))
+                    .count();
+                let rounds = plan
+                    .iter()
+                    .map(|round| round.ammo.name())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let rounds = if rounds.is_empty() { "none" } else { &rounds };
+                text.push_str(&format!(
+                    " {} preference: {rounds} ({hold_count} hold, {} player).",
+                    preferred.name(),
+                    plan.len() - hold_count
+                ));
+            }
+        }
+        text
     }
 }
 
@@ -327,6 +434,94 @@ mod tests {
         assert_eq!(hold[2], stack(Ammo::Chain, 1));
         assert_eq!(shooter[2], stack(Ammo::Chain, 2));
         assert!(plan_rounds(Ammo::Ball, &[], &[stack(Ammo::Ball, 0)], 1).is_empty());
+    }
+
+    #[test]
+    fn saved_ammo_identity_and_count_drive_read_only_preview() {
+        use fastnbt::Value;
+        let stack = |id: &str, count| {
+            std::collections::HashMap::from([
+                ("id".into(), Value::String(id.into())),
+                ("count".into(), Value::Int(count)),
+            ])
+        };
+        let ball = AmmoStock::from_stack(&stack("smallships:cannon_ball", 1)).unwrap();
+        let chain = AmmoStock::from_stack(&stack("smallships:chained_shot", 2)).unwrap();
+        assert_eq!(
+            AmmoStock::from_stack(&stack("minecraft:iron_nugget", 16)),
+            Some(None)
+        );
+        assert!(AmmoStock::from_stack(&stack("smallships:cannon_ball", 0)).is_none());
+        assert!(AmmoStock::from_stack(&stack("smallships:cannon_ball", -1)).is_none());
+        let mut data = CannonData::default();
+        for _ in 0..4 {
+            assert!(data.install(4));
+        }
+        data.guns[1].next_fire = 101;
+        let before = fastnbt::to_bytes(&data).unwrap();
+        let preview = data.preview(100, &[None, ball], &[chain]);
+        assert!(preview.contains("Hold ball/chain/grape: 1/0/0. Your main inventory: 0/2/0."));
+        assert!(preview.contains("Port: 1 ready."));
+        assert!(preview.contains("Starboard: 2 ready."));
+        assert!(preview.contains("chain preference: chain, chain (0 hold, 2 player)."));
+        assert!(preview.contains("ball preference: ball, chain (1 hold, 1 player)."));
+        assert_eq!(fastnbt::to_bytes(&data).unwrap(), before);
+    }
+
+    #[test]
+    fn invalid_pending_charge_never_admits_or_becomes_ready() {
+        let charge = Charge {
+            ammo: Ammo::Ball.code(),
+            owner: [1, 2, 3, 4],
+            due: 110,
+            yaw_offset: 0.,
+            pitch: 0.,
+        };
+        assert!(charge.valid(100));
+        assert!(!charge.valid(111));
+        assert!(
+            !Charge {
+                owner: [0; 4],
+                ..charge.clone()
+            }
+            .valid(0)
+        );
+        assert!(
+            !Charge {
+                ammo: 9,
+                ..charge.clone()
+            }
+            .valid(0)
+        );
+        assert!(
+            !Charge {
+                pitch: f64::NAN,
+                ..charge.clone()
+            }
+            .valid(0)
+        );
+        assert!(
+            !Charge {
+                yaw_offset: 11.,
+                ..charge.clone()
+            }
+            .valid(0)
+        );
+        let mut data = CannonData::default();
+        assert!(data.install(2));
+        assert_eq!(
+            data.ignite(2, true, 100, Ammo::Ball, 1, |_| Charge {
+                due: 99,
+                ..charge.clone()
+            }),
+            0
+        );
+        assert!(data.guns[0].charge.is_none());
+        data.guns[0].next_fire = -1;
+        assert_eq!(
+            data.ignite(2, true, 100, Ammo::Ball, 1, |_| charge.clone()),
+            0
+        );
     }
 
     #[test]
@@ -400,7 +595,13 @@ mod tests {
             Ammo::Grape.code()
         );
         assert_eq!(restored.ignite(4, true, 184, Ammo::Chain, 1, charge), 0);
-        assert_eq!(restored.ignite(4, true, 185, Ammo::Chain, 1, charge), 1);
+        assert_eq!(
+            restored.ignite(4, true, 185, Ammo::Chain, 1, |ammo| Charge {
+                due: 195,
+                ..charge(ammo)
+            }),
+            1
+        );
         assert_eq!(
             restored.guns[0].charge.as_ref().unwrap().ammo,
             Ammo::Chain.code()

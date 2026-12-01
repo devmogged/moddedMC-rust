@@ -219,6 +219,23 @@ the preference, and plans for the selected side's ready mounts only.
 No other inventory source is admitted to ignition yet. The fixture adds
 a one-round shortage with two ready starboard guns; unit cases cover
 preference before fallback, depletion, empty slots and ready mount limits.
-The actual hold/shooter inventory snapshots, per-shooter preference input,
-powder consumption and durable cross-record admission remain outstanding.
+The dockyard's read-only Ammo preview now samples the selected hull's
+persisted hold pages in slot order and the viewer's main inventory slots
+0–35 (the release's `PlayerInventory.items`). It uses saved custom IDs and
+counts, not vanilla carrier IDs, and simulates each preference independently
+for each ready broadside. The viewer is a hypothetical shooter, not granted
+helm authority. The preview uses fresh yard/ship identity and rejects a
+working ship. Sequential slot and page reads are advisory, not a coherent
+transaction snapshot; concurrent edits can invalidate them. The cargo
+fixture exercises persisted hold ammo, player ammo, exclusion of offhand,
+and exact conservation across preview and recovery.
+
+`ShipCannon.java:123-157`, `Cannon.java:158-192`, and
+`Cannonable.java:155-184` gate ignition on reload/fuze and bound aim.
+Malformed saved charges (invalid type, owner, deadline or aim) are retained
+but cannot fire; invalid clock/aim/owner inputs cannot create a new charge.
+Discharge rechecks the resolved player's exact UUID and finite hull pose.
+This does not establish a durable ammo debit or a crash-safe refund.
+Per-shooter preference input, powder consumption and durable cross-record
+admission remain outstanding.
 All new fixtures are authored but not executed in the static-only wave.

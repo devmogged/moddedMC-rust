@@ -1,7 +1,9 @@
 //! Dockyard discovery and ship-side service reservation state. Job mutations
 //! stay disabled until a durable coordinator transaction can own the debits.
 use crate::{
-    API, LIVE, cannons,
+    API, LIVE,
+    ammo::AmmoStock,
+    cannons, cargo,
     ship::{TYPES, WOODS, profile},
 };
 use moddedmc_api::{
@@ -408,7 +410,8 @@ fn show(
             let Some(dimension) = world.dimension_id() else {
                 return;
             };
-            for (label, direction) in [("Previous ship", -1), ("Next ship", 1)] {
+            for (label, direction) in [("Previous ship", -1), ("Next ship", 1), ("Ammo preview", 0)]
+            {
                 buttons.push(MenuButton {
                     label: label.into(),
                     tooltip: String::new(),
@@ -508,7 +511,7 @@ pub fn click(player: Player<'_>, action: &str) {
     ) else {
         return;
     };
-    if !matches!(direction, -1 | 1) {
+    if !matches!(direction, -1..=1) {
         return;
     }
     let yard = Pos { x, y, z };
@@ -532,9 +535,51 @@ pub fn click(player: Player<'_>, action: &str) {
             return;
         }
         let ships = candidates(world, yard, rider.id());
+        if direction == 0 {
+            let body = ships
+                .iter()
+                .find(|ship| ship.uuid == uuid.to_be_bytes() && !ship.working)
+                .and_then(|ship| ammo_preview(world, rider, ship))
+                .unwrap_or_else(|| "Ammo preview unavailable; ship or inventory changed.".into());
+            player.show_menu(&Menu {
+                title: "Ammo preview".into(),
+                body,
+                buttons: vec![MenuButton {
+                    label: "Close".into(),
+                    tooltip: String::new(),
+                    action: "smallships:dockyard/close".into(),
+                }],
+            });
+            return;
+        }
         let index = selected(&ships, Some(uuid.to_be_bytes()), direction);
         show(&player, world, yard, incarnation, &ships, index);
     });
+}
+
+/// The release searches PlayerInventory.items, excluding armor and offhand.
+/// This is a sequential observation, not a consistent cross-record preimage.
+fn ammo_preview(world: World<'_>, rider: Entity<'_>, candidate: &Candidate) -> Option<String> {
+    let api = API.get()?;
+    let shooter = (0..36)
+        .map(|slot| match rider.player_inventory_stack(slot) {
+            Some(bytes) => AmmoStock::from_stack(&fastnbt::from_bytes(&bytes).ok()?),
+            None if rider.player_inventory_item(slot).is_none() => Some(None),
+            None => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let id = api.mobs.by_uuid(world, &candidate.uuid)?;
+    api.entities.with_entity(world, id, |ship| {
+        if api.mobs.uuid(ship) != Some(candidate.uuid) || working(world, ship) {
+            return None;
+        }
+        let mut guns = cannons(ship)?;
+        if !guns.normalize(candidate.capacity) {
+            return None;
+        }
+        let hold = cargo::ammo_snapshot(ship, candidate.kind)?;
+        Some(guns.preview(world.game_time()?, &hold, &shooter))
+    })?
 }
 
 #[cfg(test)]
