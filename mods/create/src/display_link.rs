@@ -662,16 +662,6 @@ fn ranked_items(items: Vec<Value>) -> Vec<(Value, i32)> {
     ranked
 }
 
-fn list_number(amount: i32, full: bool) -> String {
-    if !full && amount >= 1_000_000 {
-        format!("{}m ", amount / 1_000_000)
-    } else if !full && amount >= 1_000 {
-        format!("{}k ", amount / 1_000)
-    } else {
-        format!("{amount} ")
-    }
-}
-
 fn is_list(id: &str) -> bool {
     matches!(
         id,
@@ -750,14 +740,17 @@ fn source_list(
     source: &Compound,
     id: &str,
     limit: usize,
-) -> Option<Vec<String>> {
+) -> Option<crate::display_value_list::ValueList> {
+    use crate::display_value_list::{Entry, Kind, ValueList};
     let state = *states.observers.get(&read(world, pos))?;
     let observer = kinetics.content_observers.get(&pos)?;
     let full = matches!(source.get("Format"), Some(Value::Int(1)));
     let content = *CONTENT.get()?;
     if id == "create:list_items" {
-        return Some(
-            ranked_items(observer.display_items(world, pos, state))
+        return Some(ValueList {
+            kind: Kind::Items,
+            full,
+            entries: ranked_items(observer.display_items(world, pos, state))
                 .into_iter()
                 .take(limit)
                 .filter_map(|(item, amount)| {
@@ -768,27 +761,21 @@ fn source_list(
                         .as_deref()
                         == Some(id);
                     let name = depot_item_name(&item, block_item)?;
-                    serde_json::to_string(&serde_json::json!([
-                        list_number(amount, full),
-                        name,
-                        " "
-                    ]))
-                    .ok()
+                    Some(Entry { amount, name })
                 })
                 .collect(),
-        );
+        });
     }
     let Some(fluid) = observer
         .display_tank(world, pos, state)
         .flatten()
         .filter(|fluid| !fluid.is_empty())
     else {
-        return Some(Vec::new());
-    };
-    let amount = if !full && fluid.amount >= 1_000 {
-        format!("{:.1} B ", fluid.amount as f64 / 1000.0)
-    } else {
-        format!("{} mB ", fluid.amount)
+        return Some(ValueList {
+            kind: Kind::Fluids,
+            full,
+            entries: Vec::new(),
+        });
     };
     let (namespace, path) = fluid.id.split_once(':')?;
     let name = if namespace == "minecraft" {
@@ -796,13 +783,17 @@ fn source_list(
     } else {
         format!("fluid.{namespace}.{path}")
     };
-    Some(
-        serde_json::to_string(&serde_json::json!([amount, {"translate": name}, " "]))
-            .ok()
-            .into_iter()
-            .take(limit)
-            .collect(),
-    )
+    Some(ValueList {
+        kind: Kind::Fluids,
+        full,
+        entries: vec![Entry {
+            amount: i32::try_from(fluid.amount).unwrap_or(i32::MAX),
+            name: serde_json::json!({"translate": name}),
+        }]
+        .into_iter()
+        .take(limit)
+        .collect(),
+    })
 }
 
 fn gauge_rows(
@@ -810,14 +801,17 @@ fn gauge_rows(
     display_link: Pos,
     source: &Compound,
     limit: usize,
-) -> Option<Vec<String>> {
+) -> Option<crate::display_value_list::ValueList> {
+    use crate::display_value_list::{Entry, Kind, ValueList};
     let full = matches!(source.get("Format"), Some(Value::Int(1)));
     let content = *CONTENT.get()?;
-    Some(
-        crate::logistics_factory::linked_gauge_status(world, display_link)
+    Some(ValueList {
+        kind: Kind::Items,
+        full,
+        entries: crate::logistics_factory::linked_gauge_status(world, display_link)
             .into_iter()
             .take(limit)
-            .filter_map(|entry| {
+            .map(|entry| {
                 let _panel_identity = (entry.position, entry.slot);
                 let name = entry
                     .filter
@@ -845,16 +839,13 @@ fn gauge_rows(
                     "text": format!("{marker} "),
                     "color": format!("#{:06X}", entry.color & 0x00FF_FFFF),
                 });
-                serde_json::to_string(&serde_json::json!([
-                    list_number(entry.level, full),
-                    status,
-                    name,
-                    " "
-                ]))
-                .ok()
+                Entry {
+                    amount: entry.level,
+                    name: serde_json::json!({"text": "", "extra": [status, name]}),
+                }
             })
             .collect(),
-    )
+    })
 }
 
 #[derive(Deserialize)]
@@ -1959,6 +1950,7 @@ impl Active {
                 if !(0..lines).contains(&line) {
                     continue;
                 }
+                let mut value_list = None;
                 let (rows, boiler_layout) = if boiler_source {
                     let Some((levels, passive)) =
                         kinetics.boilers.display_levels(world, source_pos)
@@ -1972,9 +1964,11 @@ impl Active {
                         crate::display_board::target_width(world, states, dest),
                     )
                 } else if gauge_source {
-                    let Some(rows) = gauge_rows(world, pos, source, (lines - line) as usize) else {
+                    let Some(list) = gauge_rows(world, pos, source, lines as usize) else {
                         continue;
                     };
+                    let rows = list.text_rows();
+                    value_list = Some(list);
                     (rows, false)
                 } else if external_multi_line {
                     let Some(provider) = external else {
@@ -1995,17 +1989,19 @@ impl Active {
                     };
                     (rows, false)
                 } else {
-                    let Some(rows) = source_list(
+                    let Some(list) = source_list(
                         world,
                         states,
                         kinetics,
                         source_pos,
                         source,
                         &id,
-                        (lines - line) as usize,
+                        lines as usize,
                     ) else {
                         continue;
                     };
+                    let rows = list.text_rows();
+                    value_list = Some(list);
                     (rows, false)
                 };
                 let canonical =
@@ -2054,7 +2050,13 @@ impl Active {
                     line,
                     &rows,
                     &reserved,
-                    boiler_layout,
+                    if let Some(list) = &value_list {
+                        crate::display_board::ListLayout::Values(list)
+                    } else if boiler_layout {
+                        crate::display_board::ListLayout::Boiler
+                    } else {
+                        crate::display_board::ListLayout::Plain
+                    },
                 );
                 if let Some(mut sign) = sign_data(world, dest) {
                     let mut changed = false;
@@ -2269,9 +2271,6 @@ mod tests {
         let second = named("Second", 40);
         let ranked = ranked_items(vec![first.clone(), second.clone(), named("First", 20)]);
         assert_eq!(ranked, vec![(first, 45), (second, 40)]);
-        assert_eq!(list_number(1999, false), "1k ");
-        assert_eq!(list_number(1999, true), "1999 ");
-        assert_eq!(list_number(1_999_999, false), "1m ");
     }
     #[test]
     fn fill_level_formats_release_percent_and_target_scaled_bar() {
