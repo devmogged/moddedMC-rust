@@ -482,6 +482,7 @@ impl EventRwHandler<PlayerInteractEntityEvent> for UseMobHandler {
             }
             let Some(callback) = mobs::storage_kind(event.target.as_ref())
                 .and_then(|kind| types().get(kind).and_then(|ai| ai.use_mob))
+                .or_else(|| crate::native_entity::use_callback(event.target.as_ref()))
             else {
                 return;
             };

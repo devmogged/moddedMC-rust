@@ -539,6 +539,7 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_brewed_potion), 200);
         assert_eq!(offset_of!(InteractionV1, on_pre_use_on_block), 208);
         assert_eq!(offset_of!(InteractionV1, on_player_destroyed), 216);
+        assert_eq!(offset_of!(InteractionV1, on_use_actor), 224);
         assert_eq!(size_of::<ShapeBox>(), 12);
 
         assert_eq!(offset_of!(CommandNode, name), 0);
@@ -1585,6 +1586,8 @@ pub struct InteractionV1 {
     pub on_pre_use_on_block: unsafe extern "C" fn(reg: Reg, callback: UseOnBlockFn) -> i32,
     /// After a player successfully removes one of the mod's blocks; state is the old state.
     pub on_player_destroyed: unsafe extern "C" fn(reg: Reg, callback: PlayerWillDestroyFn) -> i32,
+    /// Right-click on this mod's registered native actor, before its legacy Used event.
+    pub on_use_actor: unsafe extern "C" fn(reg: Reg, callback: UseMobFn) -> i32,
 }
 
 /// The item identifier and saved stack NBT are borrowed for the callback.

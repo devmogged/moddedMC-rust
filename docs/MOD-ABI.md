@@ -259,6 +259,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | | `on_use_item(reg, callback)` | Immediate use of this mod?s content item from either hand, after the timed callback if it passes. Supplies the held stack and packet yaw and pitch. Require `InteractionExtension::ImmediateItemUse`. |
 | | `on_player_placed(reg, callback)` | Observe a successful player placement of this mod?s content block. Require `InteractionExtension::PlayerPlaced`. |
 | | `on_use_mob(reg, kind, callback)` | Appended. Require `InteractionExtension::MobUse`. Stage one right-click callback per registered mod mob type or the vanilla `minecraft:villager` type. It receives the world, player, mob, held stack, hand, sneaking and creative state. `PASS` lets the carrier handle the click. |
+| | `on_use_actor(reg, callback)` | Appended. Require `InteractionExtension::ActorUse`. Register the mod's native actor kind first. Same context as `on_use_mob`, with the actor in the target handle. Stack changes are written to the clicked hand. `PASS` continues to the legacy actor `Used` event; all other results consume the click. |
 | | `stack_count`, `stack_shrink` | Read or shrink the held stack. Empty stacks, including AIR with a positive raw count, report zero. |
 | | `stack_data`, `set_stack_data` | Read or replace up to 1 KiB of mod bytes stored on the stack (`custom_data` key `moddedmc:data`). Empty removes them. |
 | | `cooldown(player, item, ticks)` | Vanilla `ItemCooldowns.addCooldown`. |
@@ -842,6 +843,14 @@ have joined, and
 consume the use. `Unloaded` follows a chunk unload and leaves the saved actor
 available. `Removed` follows permanent removal. The state is still readable
 in both callbacks. The other phases ignore the callback's return value.
+
+For held-item interactions, register `Interaction::on_use_actor` after
+`Actors::register` and require the `ActorUse` extension at startup. The
+borrowed target is the actor and the held stack is the actual clicked hand,
+including offhand, empty stacks and creative state. Non-pass results prevent
+the legacy `Used` event; existing mods without this hook are unchanged.
+`Actors::data(entity)` and `Actors::set_data(entity, bytes)` expose the same
+saved actor payload to this callback without needing a lifecycle event.
 
 Use `Actor::data` and `Actor::set_data` to read and replace up to 64 KiB of
 opaque bytes. The carrier saves this data with the entity. It stays nonliving
