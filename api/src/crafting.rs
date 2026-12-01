@@ -23,6 +23,34 @@ pub struct RecipeMatch {
     pub serializer: String,
 }
 
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CookingKind {
+    Smelting = 0,
+    Smoking = 1,
+    Blasting = 2,
+}
+
+#[derive(Default, Clone, Debug, PartialEq)]
+pub struct CookingRecipe {
+    pub result: Vec<u8>,
+    pub id: String,
+    pub ticks: u32,
+    pub experience: f32,
+}
+
+unsafe extern "C" fn cooking_match(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
+    // SAFETY: caller supplies its local recipe and the sink's borrowed bytes.
+    let (recipe, value) = unsafe { (&mut *ctx.cast::<CookingRecipe>(), value.bytes()) };
+    match key {
+        0 => recipe.result = value.to_vec(),
+        1 => recipe.id = std::str::from_utf8(value).unwrap_or_default().to_owned(),
+        2 => recipe.ticks = value.try_into().map(u32::from_le_bytes).unwrap_or(0),
+        3 => recipe.experience = value.try_into().map(f32::from_le_bytes).unwrap_or(f32::NAN),
+        _ => {}
+    }
+}
+
 /// Matches in the same stable engine order as normal crafting, without
 /// deduplicating conflicting recipes that happen to share an output.
 pub struct RecipeChoices {
@@ -180,6 +208,62 @@ fn collect_choices(
 }
 
 impl Crafting {
+    pub fn cooking_recipe(
+        self,
+        world: World<'_>,
+        kind: CookingKind,
+        input: &[u8],
+    ) -> Option<CookingRecipe> {
+        let table = self.0.upto(offset_of!(abi::CraftingV1, cooking_recipe))?;
+        let mut recipe = CookingRecipe {
+            experience: f32::NAN,
+            ..Default::default()
+        };
+        let sink = abi::Sink {
+            ctx: (&raw mut recipe).cast(),
+            put: cooking_match,
+        };
+        // SAFETY: checked appended field; input and sink are borrowed synchronously.
+        let found = unsafe {
+            ((&raw const (*table).cooking_recipe).read())(
+                world.raw(),
+                kind as u8,
+                abi::Str::new(input),
+                sink,
+            )
+        };
+        (found
+            && !recipe.result.is_empty()
+            && !recipe.id.is_empty()
+            && recipe.ticks > 0
+            && recipe.experience.is_finite()
+            && recipe.experience >= 0.0)
+            .then_some(recipe)
+    }
+
+    pub fn cooking_fuel(self, kind: CookingKind, input: &[u8]) -> Option<(u32, Vec<u8>)> {
+        let table = self.0.upto(offset_of!(abi::CraftingV1, cooking_fuel))?;
+        let mut remainder = Vec::new();
+        // SAFETY: checked appended field; input and sink are borrowed synchronously.
+        let ticks = unsafe {
+            ((&raw const (*table).cooking_fuel).read())(
+                kind as u8,
+                abi::Str::new(input),
+                crate::content::sink(&mut remainder),
+            )
+        };
+        (ticks > 0).then_some((ticks, remainder))
+    }
+
+    pub fn require_cooking(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CraftingV1, cooking_fuel))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:crafting.cooking",
+                version: 1,
+            })
+    }
     /// Finish these datapack crafting recipes of this mod after they match, like a Java
     /// recipe overriding `assemble` and `getRemainingItems`. All share one function.
     pub fn finish_recipes(

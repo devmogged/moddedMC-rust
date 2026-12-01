@@ -488,6 +488,73 @@ unsafe extern "C" fn smithing_result(
     true
 }
 
+fn cooking_kind(kind: u8) -> Option<pumpkin_data::recipes::CookingRecipeKind> {
+    use pumpkin_data::recipes::CookingRecipeKind::*;
+    Some(match kind {
+        0 => Smelting,
+        1 => Smoking,
+        2 => Blasting,
+        _ => return None,
+    })
+}
+
+unsafe extern "C" fn cooking_recipe(raw: WorldRef, kind: u8, input: Str, out: Sink) -> bool {
+    // SAFETY: world and stack bytes are borrowed for this synchronous query.
+    let (Some(world), Some(kind), Some(input)) =
+        (unsafe { world(raw) }, cooking_kind(kind), read_stack(input))
+    else {
+        return false;
+    };
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    let Some(recipe) = pumpkin_core::server::recipe::cooking_recipe(world, input.item, kind) else {
+        return false;
+    };
+    let Some(experience) = server.recipe_manager.cooking_experience(&recipe.id) else {
+        return false;
+    };
+    let Ok(ticks) = u32::try_from(recipe.ticks) else {
+        return false;
+    };
+    if ticks == 0 || !experience.is_finite() || experience < 0.0 || recipe.count == 0 {
+        return false;
+    }
+    let Some(result) = saved_stack(&ItemStack::new(recipe.count, recipe.result)) else {
+        return false;
+    };
+    // SAFETY: sink copies the borrowed values before returning.
+    unsafe {
+        (out.put)(out.ctx, 0, Str::new(&result));
+        (out.put)(out.ctx, 1, Str::new(recipe.id.as_bytes()));
+        (out.put)(out.ctx, 2, Str::new(&ticks.to_le_bytes()));
+        (out.put)(out.ctx, 3, Str::new(&experience.to_le_bytes()));
+    }
+    true
+}
+
+unsafe extern "C" fn cooking_fuel(kind: u8, input: Str, out: Sink) -> u32 {
+    use pumpkin_data::data_component_impl::CookingFuelImpl;
+    let (Some(_), Some(stack)) = (cooking_kind(kind), read_stack(input)) else {
+        return 0;
+    };
+    let Some(fuel) = stack.get_data_component::<CookingFuelImpl>() else {
+        return 0;
+    };
+    let ticks = u32::from(fuel.get_burn_ticks(kind != 0));
+    if ticks == 0 {
+        return 0;
+    }
+    if let Some(remainder) = stack.crafting_remainder() {
+        let Some(saved) = saved_stack(&remainder) else {
+            return 0;
+        };
+        // SAFETY: sink copies the borrowed bytes synchronously.
+        unsafe { (out.put)(out.ctx, 0, Str::new(&saved)) };
+    }
+    ticks
+}
+
 pub static CRAFTING: abi::CraftingV1 = abi::CraftingV1 {
     size: size_of::<abi::CraftingV1>(),
     match_recipe,
@@ -501,6 +568,8 @@ pub static CRAFTING: abi::CraftingV1 = abi::CraftingV1 {
     finish_recipe,
     stonecutting_results,
     smithing_result,
+    cooking_recipe,
+    cooking_fuel,
 };
 
 type Finishers = HashMap<String, abi::CraftingFinishFn>;

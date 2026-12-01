@@ -2134,6 +2134,11 @@ pub struct CraftingV1 {
         addition: Str,
         out: Sink,
     ) -> bool,
+    /// Native cooking recipe: kind 0 smelting, 1 smoking, 2 blasting.
+    /// Sink keys: 0 result NBT, 1 recipe ID, 2 LE u32 ticks, 3 LE f32 XP.
+    pub cooking_recipe: unsafe extern "C" fn(WorldRef, u8, Str, Sink) -> bool,
+    /// Native fuel duration for the same cooking kind; key 0 is the remainder.
+    pub cooking_fuel: unsafe extern "C" fn(u8, Str, Sink) -> u32,
 }
 
 /// Finishes a matched crafting recipe like a Java recipe overriding `assemble` and
