@@ -176,7 +176,7 @@ pub struct Staging<'a> {
     equipment: Vec<(String, equipment::Hook)>,
     item_destroyed: Option<abi::ItemDestroyedFn>,
     disabled_structure_sets: Vec<String>,
-    loot_pools: Option<abi::LootPoolsFn>,
+    loot_pools: Option<container_loot::PoolCallback>,
     crafting_finishers: Vec<(String, abi::CraftingFinishFn)>,
     custom_effects: Vec<custom_effects::Registration>,
 }

@@ -3446,6 +3446,8 @@ pub struct ContainerLootV1 {
     pub generate: unsafe extern "C" fn(WorldRef, PlayerRef, Str, i64, Pos, usize, Sink) -> bool,
     /// Register a callback supplying independent pools for each named loot table.
     pub register_pools: unsafe extern "C" fn(Reg, LootPoolsFn) -> i32,
+    /// Register a pool supplier receiving the actual loot roll's tool and luck.
+    pub register_context_pools: unsafe extern "C" fn(Reg, LootContextPoolsFn) -> i32,
 }
 
 #[repr(C)]
@@ -3455,6 +3457,18 @@ pub struct LootPoolSink {
     pub put: unsafe extern "C" fn(*mut std::ffi::c_void, Str, u32, f64),
 }
 pub type LootPoolsFn = unsafe extern "C" fn(Str, LootPoolSink);
+
+/// Borrowed for the synchronous pool callback only. Empty tool fields mean no tool;
+/// an empty NBT field can also mean its serialization exceeded MAX_STACK_BYTES.
+#[repr(C)]
+pub struct LootPoolContext {
+    pub tool_id: Str,
+    pub tool_nbt: Str,
+    pub silk_touch: i32,
+    pub fortune: i32,
+    pub luck: f32,
+}
+pub type LootContextPoolsFn = unsafe extern "C" fn(Str, *const LootPoolContext, LootPoolSink);
 
 pub const CONTAINER_CONVERSION: &str = "moddedmc:container_conversion";
 pub const CONVERSION_PASS: i32 = 0;
