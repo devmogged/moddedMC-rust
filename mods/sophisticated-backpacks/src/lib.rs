@@ -35,6 +35,10 @@ const OPEN_CHILD: u64 = 16;
 const JUKEBOX_PAGE: u8 = 16;
 const JUKEBOX_PLAY: u64 = 80;
 const JUKEBOX_STOP: u64 = 81;
+const JUKEBOX_NEXT: u64 = 82;
+const JUKEBOX_PREVIOUS: u64 = 83;
+const JUKEBOX_SHUFFLE: u64 = 84;
+const JUKEBOX_REPEAT: u64 = 85;
 const TIER_RECIPES: &[&str] = &[
     "sophisticated-backpacks:copper_backpack",
     "sophisticated-backpacks:iron_backpack",
@@ -628,7 +632,7 @@ enum Destination {
     Page(u8),
     Child(usize),
     Parent,
-    Jukebox(bool),
+    Jukebox(jukebox::Control),
 }
 #[derive(Clone, Copy)]
 enum OpenRequest {
@@ -1114,8 +1118,8 @@ fn open(
                 Destination::Page(page) => {
                     Ok((context.bag, context.tier, page, context.parent, false))
                 }
-                Destination::Jukebox(play) => {
-                    if !jukebox::transport(world, entity, context, &mut store, play, now) {
+                Destination::Jukebox(control) => {
+                    if !jukebox::transport(world, entity, context, &mut store, control, now) {
                         return Err("Jukebox playback could not be changed.");
                     }
                     Ok((
@@ -1262,6 +1266,30 @@ fn open(
         control(45, u64::from(UPGRADES), "minecraft:arrow");
         control(49, JUKEBOX_PLAY, "minecraft:music_disc_cat");
         control(51, JUKEBOX_STOP, "minecraft:barrier");
+        if let Some(state) = &jukebox_state
+            && state.discs.len() > 1
+        {
+            control(48, JUKEBOX_PREVIOUS, "minecraft:spectral_arrow");
+            control(50, JUKEBOX_NEXT, "minecraft:arrow");
+            control(
+                52,
+                JUKEBOX_SHUFFLE,
+                if state.shuffle {
+                    "minecraft:lime_dye"
+                } else {
+                    "minecraft:gray_dye"
+                },
+            );
+            control(
+                53,
+                JUKEBOX_REPEAT,
+                match state.repeat {
+                    jukebox::RepeatMode::Off => "minecraft:gray_dye",
+                    jukebox::RepeatMode::All => "minecraft:lime_dye",
+                    jukebox::RepeatMode::One => "minecraft:yellow_dye",
+                },
+            );
+        }
     } else {
         if page > 0 {
             control(45, u64::from(page - 1), "minecraft:arrow");
@@ -1380,8 +1408,10 @@ fn action(event: Action<'_>) {
         } else {
             return;
         }
-    } else if ctx.jukebox_slot().is_some() && matches!(event.tag, JUKEBOX_PLAY | JUKEBOX_STOP) {
-        Destination::Jukebox(event.tag == JUKEBOX_PLAY)
+    } else if ctx.jukebox_slot().is_some()
+        && let Some(control) = jukebox::Control::from_tag(event.tag)
+    {
+        Destination::Jukebox(control)
     } else if event.tag == RETURN_PARENT && ctx.parent.is_some() {
         Destination::Parent
     } else if (ctx.page == UPGRADES

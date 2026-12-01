@@ -7,6 +7,7 @@ use moddedmc_api::{content::World, effects::SOUND_RECORDS, entities::Entity};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
+    hash::{BuildHasher, RandomState},
     sync::{LazyLock, Mutex},
 };
 
@@ -24,6 +25,31 @@ pub(super) enum RepeatMode {
     Off,
     All,
     One,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Control {
+    Play,
+    Stop,
+    Next,
+    Previous,
+    Shuffle,
+    Repeat,
+    Finished,
+}
+
+impl Control {
+    pub fn from_tag(tag: u64) -> Option<Self> {
+        Some(match tag {
+            80 => Self::Play,
+            81 => Self::Stop,
+            82 => Self::Next,
+            83 => Self::Previous,
+            84 => Self::Shuffle,
+            85 => Self::Repeat,
+            _ => return None,
+        })
+    }
 }
 
 const DATA: &str = "sophisticatedbackpacks:jukebox";
@@ -92,6 +118,10 @@ pub(super) struct Jukebox {
     pub repeat: RepeatMode,
     pub playback: Playback,
     pub active: Option<usize>,
+    #[serde(default)]
+    pending: Vec<usize>,
+    #[serde(default)]
+    history: Vec<usize>,
 }
 
 pub(super) fn capacity(raw: &[u8]) -> Option<usize> {
@@ -149,20 +179,87 @@ pub(super) fn accepts_disc(raw: &[u8]) -> bool {
 }
 
 impl Jukebox {
-    pub fn start(&mut self) -> Option<Song> {
-        let (index, song) = self
-            .discs
-            .iter()
-            .enumerate()
-            .find_map(|(index, raw)| Some((index, song(raw.as_deref()?)?)))?;
+    fn at(&self, index: usize) -> Option<Song> {
+        song(self.discs.get(index)?.as_deref()?)
+    }
+
+    fn rebuild(&mut self, exclude_active: bool, mut seed: u64) {
+        self.pending = (0..self.discs.len())
+            .filter(|&i| (!exclude_active || self.active != Some(i)) && self.at(i).is_some())
+            .collect();
+        if self.shuffle {
+            // Fisher-Yates on a maximum of twelve slots; the seed is supplied
+            // by the caller so tests can exercise a reproducible permutation.
+            for i in (1..self.pending.len()).rev() {
+                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+                self.pending.swap(i, ((seed >> 32) as usize) % (i + 1));
+            }
+        }
+    }
+
+    fn select(&mut self, index: usize) -> Option<Song> {
+        let song = self.at(index)?;
+        if let Some(old) = self.active {
+            self.history.push(old);
+            if self.history.len() > self.discs.len() {
+                self.history.remove(0);
+            }
+        }
         self.active = Some(index);
         self.playback = Playback::Playing;
         Some(song)
     }
 
+    pub fn start(&mut self, seed: u64) -> Option<Song> {
+        self.stop();
+        self.rebuild(false, seed);
+        self.next(false, seed)
+    }
+
+    fn next(&mut self, wrap: bool, seed: u64) -> Option<Song> {
+        let discs = &self.discs;
+        self.pending
+            .retain(|&i| discs.get(i).and_then(|raw| song(raw.as_deref()?)).is_some());
+        if self.pending.is_empty() && wrap {
+            self.rebuild(false, seed);
+        }
+        while !self.pending.is_empty() {
+            let index = self.pending.remove(0);
+            if let Some(song) = self.select(index) {
+                return Some(song);
+            }
+        }
+        None
+    }
+
+    fn previous(&mut self) -> Option<Song> {
+        while let Some(index) = self.history.pop() {
+            if let Some(song) = self.at(index) {
+                self.pending.retain(|&i| i != index);
+                if let Some(old) = self.active {
+                    self.pending.retain(|&i| i != old);
+                    self.pending.insert(0, old);
+                }
+                self.active = Some(index);
+                return Some(song);
+            }
+        }
+        None
+    }
+
+    fn finished(&mut self, seed: u64) -> Option<Song> {
+        if self.repeat == RepeatMode::One {
+            self.active.and_then(|i| self.at(i))
+        } else {
+            self.next(self.repeat == RepeatMode::All, seed)
+        }
+    }
+
     pub fn stop(&mut self) {
         self.active = None;
         self.playback = Playback::Stopped;
+        self.pending.clear();
+        self.history.clear();
     }
 
     pub fn load(raw: &[u8]) -> Option<Self> {
@@ -174,6 +271,8 @@ impl Jukebox {
                 repeat: RepeatMode::Off,
                 playback: Playback::Stopped,
                 active: None,
+                pending: Vec::new(),
+                history: Vec::new(),
             },
             Some(Value::ByteArray(bytes)) => {
                 let bytes: Vec<_> = bytes.iter().map(|b| *b as u8).collect();
@@ -189,6 +288,16 @@ impl Jukebox {
             return None;
         }
         state.discs.resize(capacity, None);
+        if state.pending.len() > capacity
+            || state.history.len() > capacity
+            || state
+                .pending
+                .iter()
+                .chain(&state.history)
+                .any(|&i| i >= capacity)
+        {
+            return None;
+        }
         Some(state)
     }
 
@@ -230,8 +339,16 @@ impl Jukebox {
             .active
             .is_some_and(|i| !super::same_stack(&slots[i], &self.discs[i]))
         {
-            self.active = None;
-            self.playback = Playback::Stopped;
+            self.stop();
+        } else if self.playback == Playback::Playing {
+            for (i, (new, old)) in slots.iter().zip(&self.discs).enumerate() {
+                if new.is_none() {
+                    self.pending.retain(|&slot| slot != i);
+                    self.history.retain(|&slot| slot != i);
+                } else if old.is_none() && !self.pending.contains(&i) {
+                    self.pending.push(i);
+                }
+            }
         }
         self.discs.clone_from_slice(slots);
         true
@@ -300,25 +417,35 @@ pub(super) fn transport(
     entity: Entity<'_>,
     context: Context,
     store: &mut Store,
-    play: bool,
+    control: Control,
     now: u64,
 ) -> bool {
-    let (Some(host), Some(slot), Ok(mut sessions)) =
-        (HOST.get(), context.jukebox_slot(), SESSIONS.lock())
-    else {
+    let (Some(slot), Ok(mut sessions)) = (context.jukebox_slot(), SESSIONS.lock()) else {
         return false;
     };
     let key = (world.id(), context.bag, slot);
     if !store.valid_context(context) || !context.owner.matches(entity) {
         return false;
     }
-    if let Some(current) = sessions.get(&key) {
-        if current.context.owner != context.owner {
-            return false;
-        }
-        if play {
-            return true;
-        }
+    transition(world, context, store, control, now, key, &mut sessions)
+}
+
+fn transition(
+    world: World<'_>,
+    context: Context,
+    store: &mut Store,
+    control: Control,
+    now: u64,
+    key: SessionKey,
+    sessions: &mut HashMap<SessionKey, Session>,
+) -> bool {
+    let Some(host) = HOST.get() else { return false };
+    let current = sessions.get(&key).cloned();
+    if current
+        .as_ref()
+        .is_some_and(|s| s.context.owner != context.owner)
+    {
+        return false;
     }
     let Some(raw) = upgrade(store, context) else {
         return false;
@@ -327,21 +454,73 @@ pub(super) fn transport(
     let Some(mut state) = Jukebox::load(raw) else {
         return false;
     };
-    let new_song = if play {
-        let Some(song) = state.start() else {
-            return false;
-        };
-        // The host identifies entity audio by emitter and sound key.
-        if sessions.iter().any(|(other, s)| {
-            other.0 == world.id() && s.context.owner == context.owner && s.song.sound == song.sound
-        }) {
-            return false;
+    let live = current.as_ref().is_some_and(|s| s.matches(&state));
+    let seed = RandomState::new().hash_one((context.bag, now));
+    let (new_song, stop) = match control {
+        Control::Play if live => return true,
+        Control::Play => {
+            let Some(song) = state.start(seed) else {
+                return false;
+            };
+            (Some(song), false)
         }
-        Some(song)
-    } else {
-        state.stop();
-        None
+        Control::Stop => {
+            state.stop();
+            (None, true)
+        }
+        Control::Next | Control::Previous | Control::Finished if !live => return false,
+        Control::Next => {
+            let Some(song) = state.next(true, seed) else {
+                return false;
+            };
+            (Some(song), false)
+        }
+        Control::Previous => {
+            let Some(song) = state.previous() else {
+                return true;
+            };
+            (Some(song), false)
+        }
+        Control::Finished => {
+            let song = state.finished(seed);
+            if song.is_none() {
+                state.stop();
+            }
+            let stop = song.is_none();
+            (song, stop)
+        }
+        Control::Shuffle => {
+            if state.discs.len() <= 1 {
+                return false;
+            }
+            state.shuffle = !state.shuffle;
+            if live {
+                state.rebuild(true, seed);
+            }
+            (None, false)
+        }
+        Control::Repeat => {
+            if state.discs.len() <= 1 {
+                return false;
+            }
+            state.repeat = match state.repeat {
+                RepeatMode::Off => RepeatMode::All,
+                RepeatMode::All => RepeatMode::One,
+                RepeatMode::One => RepeatMode::Off,
+            };
+            (None, false)
+        }
     };
+    if new_song.as_ref().is_some_and(|song| {
+        sessions.iter().any(|(other, s)| {
+            *other != key
+                && other.0 == world.id()
+                && s.context.owner == context.owner
+                && s.song.sound == song.sound
+        })
+    }) {
+        return false;
+    }
     let Some(replacement) = state.save(raw) else {
         return false;
     };
@@ -355,7 +534,7 @@ pub(super) fn transport(
     if let Some(song) = new_song {
         if !host.effects.start_entity_audio(
             world,
-            entity.id(),
+            context.owner.entity,
             &song.sound,
             SOUND_RECORDS,
             4.0,
@@ -369,6 +548,11 @@ pub(super) fn transport(
             write(world, store);
             return false;
         }
+        if let Some(old) = current
+            && old.song.sound != song.sound
+        {
+            old.silence(world);
+        }
         sessions.insert(
             key,
             Session {
@@ -378,13 +562,13 @@ pub(super) fn transport(
                 song,
             },
         );
-    } else if let Some(session) = sessions.remove(&key) {
+    } else if stop && let Some(session) = sessions.remove(&key) {
         session.silence(world);
     }
     true
 }
 
-/// Stop expired, removed or inaccessible playback without touching other bags.
+/// Advance completed tracks and stop removed or inaccessible playback.
 pub(super) fn tick(world: World<'_>, now: u64) {
     let Ok(_guard) = STORE_LOCK.lock() else {
         return;
@@ -396,18 +580,37 @@ pub(super) fn tick(world: World<'_>, now: u64) {
         return;
     }
     let Some(mut store) = read(world) else { return };
-    let mut changed = false;
-    sessions.retain(|key, session| {
-        if key.0 != world.id() {
-            return true;
-        }
+    let keys: Vec<_> = sessions
+        .keys()
+        .filter(|k| k.0 == world.id())
+        .copied()
+        .collect();
+    for key in keys {
+        let Some(session) = sessions.get(&key).cloned() else {
+            continue;
+        };
         let valid = store.valid_context(session.context) && session.owner_present(world);
         let state = upgrade(&mut store, session.context).and_then(|raw| Jukebox::load(raw));
         let matches = state.as_ref().is_some_and(|state| session.matches(state));
         if valid && matches && now < session.until {
-            return true;
+            continue;
+        }
+        if valid
+            && matches
+            && transition(
+                world,
+                session.context,
+                &mut store,
+                Control::Finished,
+                now,
+                key,
+                &mut sessions,
+            )
+        {
+            continue;
         }
         session.silence(world);
+        sessions.remove(&key);
         if matches
             && let Some(mut state) = state
             && let Some(raw) = upgrade(&mut store, session.context)
@@ -415,13 +618,9 @@ pub(super) fn tick(world: World<'_>, now: u64) {
             state.stop();
             if let Some(replacement) = state.save(raw) {
                 *raw = replacement;
-                changed = true;
+                write(world, &store);
             }
         }
-        false
-    });
-    if changed {
-        write(world, &store);
     }
 }
 
@@ -434,10 +633,10 @@ mod tests {
     fn start_selects_first_playable_disc_and_stop_clears_selection() {
         let raw = marker("sophisticatedbackpacks:advanced_jukebox_upgrade").unwrap();
         let mut state = Jukebox::load(&raw).unwrap();
-        assert_eq!(state.start(), None);
+        assert_eq!(state.start(0), None);
         state.discs[3] = marker("minecraft:music_disc_cat");
         assert_eq!(
-            state.start(),
+            state.start(0),
             Some(Song {
                 sound: "minecraft:music_disc.cat".into(),
                 ticks: 3700,
@@ -448,6 +647,67 @@ mod tests {
         assert_eq!(state.active, None);
         assert_eq!(state.playback, Playback::Stopped);
         assert!(state.discs[3].is_some());
+    }
+
+    fn playlist() -> (Vec<u8>, Jukebox) {
+        let raw = marker("sophisticatedbackpacks:advanced_jukebox_upgrade").unwrap();
+        let mut state = Jukebox::load(&raw).unwrap();
+        state.discs[0] = marker("minecraft:music_disc_cat");
+        state.discs[3] = marker("minecraft:music_disc_13");
+        state.discs[9] = marker("minecraft:music_disc_5");
+        (raw, state)
+    }
+
+    #[test]
+    fn sequential_finish_wrap_and_previous_follow_source_controls() {
+        let (raw, mut state) = playlist();
+        assert!(state.start(42).is_some());
+        assert_eq!(state.active, Some(0));
+        assert!(state.finished(42).is_some());
+        assert_eq!(state.active, Some(3));
+        assert!(state.previous().is_some());
+        assert_eq!(state.active, Some(0));
+        assert!(state.next(true, 42).is_some());
+        assert_eq!(state.active, Some(3));
+        // Menu updates round-trip the pending playlist without restarting it.
+        state = Jukebox::load(&state.save(&raw).unwrap()).unwrap();
+        assert!(state.finished(42).is_some());
+        assert_eq!(state.active, Some(9));
+        assert!(state.finished(42).is_none());
+        state.repeat = RepeatMode::All;
+        assert!(state.finished(42).is_some());
+        assert_eq!(state.active, Some(0));
+        state.repeat = RepeatMode::One;
+        assert!(state.finished(42).is_some());
+        assert_eq!(state.active, Some(0));
+        assert!(state.next(true, 42).is_some());
+        assert_eq!(state.active, Some(3));
+    }
+
+    #[test]
+    fn shuffle_visits_each_disc_once_and_inventory_changes_update_queue() {
+        let (_, mut state) = playlist();
+        state.shuffle = true;
+        assert!(state.start(42).is_some());
+        let active = state.active.unwrap();
+        let mut seen = vec![active];
+        while state.finished(42).is_some() {
+            seen.push(state.active.unwrap());
+        }
+        seen.sort_unstable();
+        assert_eq!(seen, vec![0, 3, 9]);
+
+        state.shuffle = false;
+        assert!(state.start(42).is_some());
+        let mut slots = state.discs.clone();
+        slots[3] = None;
+        slots[5] = marker("minecraft:music_disc_stal");
+        assert!(state.replace_discs(&slots));
+        assert!(state.finished(42).is_some());
+        assert_eq!(state.active, Some(9));
+        assert!(state.finished(42).is_some());
+        assert_eq!(state.active, Some(5));
+        assert!(state.finished(42).is_none());
     }
 
     #[test]
