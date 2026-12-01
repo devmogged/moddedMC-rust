@@ -1,0 +1,425 @@
+//! Persistent, paged ship holds using the host's managed inventory transactions.
+use crate::{API, LIVE, ammo::AmmoStock, ship::TYPES};
+use fastnbt::Value;
+use moddedmc_api::{
+    InterfaceUnavailable, Menu, MenuButton, Player, RegistrationError, Registry,
+    abi::MENU_ROUTE_PLAYER_FALLBACK,
+    content::World,
+    entities::Entity,
+    inventory_menu::{
+        self, Access, Action, Managed, ManagedChange, ManagedSlots, MenuKind, Validity,
+    },
+    stacks::{self, ItemStacks},
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashMap,
+    sync::{Mutex, OnceLock},
+};
+
+type Stack = HashMap<String, Value>;
+static MENUS: OnceLock<Managed> = OnceLock::new();
+static MENU: OnceLock<MenuKind> = OnceLock::new();
+static STACKS: OnceLock<ItemStacks> = OnceLock::new();
+static CARGO_LOCK: Mutex<()> = Mutex::new(());
+
+// ContainerShip divides released capacities into equal pages of at most six rows.
+fn layout(kind: usize) -> Option<(usize, usize)> {
+    let total = *[108, 162, 54, 135, 54, 81, 216].get(kind)?;
+    let page = (1..=6)
+        .rev()
+        .map(|rows| rows * 9)
+        .find(|n| total % n == 0)?;
+    Some((total / page, page))
+}
+
+#[derive(Serialize, Deserialize)]
+struct Hold {
+    slots: Vec<Stack>,
+}
+
+fn key(page: usize) -> String {
+    format!("smallships:cargo/{page}")
+}
+
+impl Hold {
+    fn load(ship: Entity<'_>, page: usize, count: usize) -> Option<Self> {
+        match ship.data(&key(page)) {
+            None => Some(Self {
+                slots: vec![Stack::new(); count],
+            }),
+            Some(bytes) => {
+                let hold: Self = fastnbt::from_bytes(&bytes).ok()?;
+                (hold.slots.len() == count).then_some(hold)
+            }
+        }
+    }
+
+    fn encode_slots(&self) -> Option<Vec<Option<Vec<u8>>>> {
+        self.slots
+            .iter()
+            .map(|stack| {
+                if stack.is_empty() {
+                    Some(None)
+                } else {
+                    fastnbt::to_bytes(stack).ok().map(Some)
+                }
+            })
+            .collect()
+    }
+
+    fn fill(&self) -> f64 {
+        let Some(stacks) = STACKS.get() else {
+            return 0.;
+        };
+        self.slots
+            .iter()
+            .filter(|slot| !slot.is_empty())
+            .filter_map(|slot| stacks.info(&fastnbt::to_bytes(slot).ok()?))
+            .map(|info| f64::from(info.count) / f64::from(info.max_count.max(1)))
+            .sum::<f64>()
+            / self.slots.len() as f64
+    }
+}
+
+pub fn page_fills(ship: Entity<'_>, kind: usize) -> [f64; 4] {
+    let Some((pages, count)) = layout(kind) else {
+        return [0.; 4];
+    };
+    std::array::from_fn(|page| {
+        if page < pages {
+            Hold::load(ship, page, count).map_or(0., |hold| hold.fill())
+        } else {
+            0.
+        }
+    })
+}
+
+/// Read all persisted pages in release slot order, without opening a menu or
+/// writing an actor record. Player slots are sampled separately.
+pub(crate) fn ammo_snapshot(ship: Entity<'_>, kind: usize) -> Option<Vec<Option<AmmoStock>>> {
+    let (pages, count) = layout(kind)?;
+    let _guard = CARGO_LOCK.lock().unwrap();
+    let mut slots = Vec::with_capacity(pages * count);
+    for page in 0..pages {
+        let hold = Hold::load(ship, page, count)?;
+        for stack in &hold.slots {
+            slots.push(AmmoStock::from_stack(stack)?);
+        }
+    }
+    Some(slots)
+}
+
+pub fn fill_fraction(kind: usize, fills: [f64; 4]) -> f64 {
+    layout(kind).map_or(0., |(pages, _)| {
+        fills[..pages].iter().sum::<f64>() / pages as f64
+    })
+}
+
+pub fn start() -> Result<(), InterfaceUnavailable> {
+    let _ = MENUS.set(inventory_menu::require_managed()?);
+    let _ = STACKS.set(stacks::require()?);
+    Ok(())
+}
+
+pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let menus = MENUS.get().ok_or(RegistrationError::InvalidDefinition)?;
+    let _ = MENU.set(menus.register(registry, changed, action, valid, accepts, route)?);
+    Ok(())
+}
+
+fn action(_: Action<'_>) {}
+
+// Context carries full UUID, hull kind, page. Numeric entity IDs may be recycled.
+fn context(uuid: [u8; 16], kind: usize, page: usize) -> [u8; 18] {
+    let mut data = [0; 18];
+    data[..16].copy_from_slice(&uuid);
+    data[16] = kind as u8;
+    data[17] = page as u8;
+    data
+}
+
+fn decode(data: &[u8]) -> Option<([u8; 16], usize, usize, usize)> {
+    let data: &[u8; 18] = data.try_into().ok()?;
+    let kind = usize::from(data[16]);
+    let page = usize::from(data[17]);
+    let (pages, count) = layout(kind)?;
+    (page < pages).then(|| (data[..16].try_into().unwrap(), kind, page, count))
+}
+
+fn inventory(ship: i32, page: usize) -> u64 {
+    (page as u64) << 32 | u64::from(ship as u32)
+}
+
+fn identity(ship: Entity<'_>, uuid: [u8; 16], kind: usize) -> bool {
+    API.get()
+        .is_some_and(|api| api.mobs.uuid(ship) == Some(uuid))
+        && LIVE
+            .lock()
+            .unwrap()
+            .get(&ship.id())
+            .is_some_and(|live| live.uuid == uuid && live.kind == kind)
+}
+
+fn nearby(player: Entity<'_>, ship: Entity<'_>) -> bool {
+    player.view().zip(ship.view()).is_some_and(|(p, s)| {
+        p.position
+            .iter()
+            .zip(s.position)
+            .map(|(a, b)| (a - b).powi(2))
+            .sum::<f64>()
+            < 64.
+    })
+}
+
+fn open(
+    player: &Player<'_>,
+    world: World<'_>,
+    ship: Entity<'_>,
+    uuid: [u8; 16],
+    kind: usize,
+    page: usize,
+) -> bool {
+    let (Some(menus), Some(menu), Some((pages, count))) = (MENUS.get(), MENU.get(), layout(kind))
+    else {
+        return false;
+    };
+    if page >= pages || !identity(ship, uuid, kind) || crate::dockyard::working(world, ship) {
+        return false;
+    }
+    let ctx = context(uuid, kind, page);
+    let access = vec![
+        Access {
+            take: true,
+            insert: true
+        };
+        count
+    ];
+    menus.open(
+        player,
+        *menu,
+        inventory(ship.id(), page),
+        &format!("{} hold ({}/{})", TYPES[kind], page + 1, pages),
+        ManagedSlots {
+            world,
+            access: &access,
+            controls: &[],
+            context: &ctx,
+        },
+        || Hold::load(ship, page, count)?.encode_slots(),
+    )
+}
+
+pub fn choose(
+    player: &Player<'_>,
+    world: World<'_>,
+    ship: Entity<'_>,
+    uuid: [u8; 16],
+    kind: usize,
+) -> bool {
+    let Some((pages, _)) = layout(kind) else {
+        return false;
+    };
+    if !identity(ship, uuid, kind) {
+        return false;
+    }
+    if pages == 1 {
+        return open(player, world, ship, uuid, kind, 0);
+    }
+    let uuid_text = uuid
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    player.show_menu(&Menu {
+        title: format!("{} hold", TYPES[kind]),
+        body: "Choose a cargo page".into(),
+        buttons: (0..pages)
+            .map(|page| MenuButton {
+                label: format!("Page {}", page + 1),
+                tooltip: String::new(),
+                action: format!("smallships:hold/{}/{uuid_text}/{kind}/{page}", ship.id()),
+            })
+            .collect(),
+    });
+    true
+}
+
+pub fn click(player: Player<'_>, action: &str) {
+    let Some(path) = action.strip_prefix("smallships:hold/") else {
+        return;
+    };
+    let parts: Vec<_> = path.split('/').collect();
+    let [id, uuid, kind, page] = parts.as_slice() else {
+        return;
+    };
+    let (Ok(id), Ok(kind), Ok(page)) = (
+        id.parse::<i32>(),
+        kind.parse::<usize>(),
+        page.parse::<usize>(),
+    ) else {
+        return;
+    };
+    if uuid.len() != 32 || !uuid.is_ascii() {
+        return;
+    }
+    let mut bytes = [0; 16];
+    for (i, byte) in bytes.iter_mut().enumerate() {
+        let Ok(value) = u8::from_str_radix(&uuid[i * 2..i * 2 + 2], 16) else {
+            return;
+        };
+        *byte = value;
+    }
+    let Some(api) = API.get() else { return };
+    player.with_entity_context(|world, rider| {
+        api.entities.with_entity(world, id, |ship| {
+            if nearby(rider, ship) {
+                open(&player, world, ship, bytes, kind, page);
+            }
+        });
+    });
+}
+
+fn valid(view: Validity<'_>) -> bool {
+    let (Some(api), Some((uuid, kind, page, _))) = (API.get(), decode(view.context)) else {
+        return false;
+    };
+    let id = view.inventory as i32;
+    if view.inventory != inventory(id, page) {
+        return false;
+    }
+    view.player
+        .with_entity_context(|world, rider| {
+            world.id() == view.world.id()
+                && api.entities.with_entity(world, id, |ship| {
+                    identity(ship, uuid, kind)
+                        && nearby(rider, ship)
+                        && !crate::dockyard::working(world, ship)
+                }) == Some(true)
+        })
+        .unwrap_or(false)
+}
+
+fn accepts(ctx: &[u8], slot: u8, _: &[u8]) -> bool {
+    decode(ctx).is_some_and(|(_, _, _, count)| usize::from(slot) < count)
+}
+
+fn route(ctx: &[u8], _: &[u8]) -> u64 {
+    decode(ctx).map_or(MENU_ROUTE_PLAYER_FALLBACK, |(_, _, _, count)| {
+        ((1u64 << count) - 1) | MENU_ROUTE_PLAYER_FALLBACK
+    })
+}
+
+fn changed(mut event: ManagedChange<'_>) {
+    let (Some(api), Some((uuid, kind, page, count))) = (API.get(), decode(event.context)) else {
+        return;
+    };
+    let id = event.change.inventory as i32;
+    if event.change.inventory != inventory(id, page)
+        || event.change.slots().len() != count
+        || event.change.overflow().len() != 0
+    {
+        return;
+    }
+    let Some(slots) = event
+        .change
+        .slots()
+        .map(|slot| {
+            slot.map_or_else(
+                || Some(Stack::new()),
+                |bytes| fastnbt::from_bytes(bytes).ok(),
+            )
+        })
+        .collect::<Option<Vec<Stack>>>()
+    else {
+        return;
+    };
+    let hold = Hold { slots };
+    let fill = hold.fill();
+    let Ok(bytes) = fastnbt::to_bytes(&hold) else {
+        return;
+    };
+    let world = event.change.world;
+    let Some(rider) = api.mobs.by_uuid(world, &event.change.player_uuid) else {
+        return;
+    };
+    let _guard = CARGO_LOCK.lock().unwrap();
+    api.entities.with_entity(world, id, |ship| {
+        if !identity(ship, uuid, kind)
+            || crate::dockyard::working(world, ship)
+            || api
+                .entities
+                .with_entity(world, rider, |rider| nearby(rider, ship))
+                != Some(true)
+        {
+            return;
+        }
+        if event.commit_external(|| ship.set_data(&key(page), &bytes)) {
+            if let Some(live) = LIVE
+                .lock()
+                .unwrap()
+                .get_mut(&id)
+                .filter(|live| live.uuid == uuid)
+            {
+                live.cargo_fills[page] = fill;
+            }
+        }
+    });
+}
+
+pub fn drop_contents(world: World<'_>, ship: Entity<'_>, kind: usize) {
+    let (Some(stacks), Some((pages, count)), Some(view)) =
+        (STACKS.get(), layout(kind), ship.view())
+    else {
+        return;
+    };
+    let _guard = CARGO_LOCK.lock().unwrap();
+    for page in 0..pages {
+        let Some(hold) = Hold::load(ship, page, count) else {
+            continue;
+        };
+        let Some(slots) = hold.encode_slots() else {
+            continue;
+        };
+        for bytes in slots.into_iter().flatten() {
+            stacks.spawn(world, view.position, [0., 0.1, 0.], &bytes);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn released_hold_sizes_and_context_validation() {
+        for (kind, total) in [108, 162, 54, 135, 54, 81, 216].into_iter().enumerate() {
+            let (pages, count) = layout(kind).unwrap();
+            assert_eq!(pages * count, total);
+            assert!(count <= 54 && count % 9 == 0);
+            assert!(decode(&context([7; 16], kind, pages)).is_none());
+            assert_eq!(
+                decode(&context([7; 16], kind, pages - 1)),
+                Some(([7; 16], kind, pages - 1, count))
+            );
+        }
+    }
+    #[test]
+    fn hold_round_trip_preserves_components_and_empty_slots() {
+        let mut slots = vec![Stack::new(); 54];
+        slots[13] = HashMap::from([
+            ("id".into(), Value::String("minecraft:diamond".into())),
+            ("count".into(), Value::Int(7)),
+            (
+                "components".into(),
+                Value::Compound(HashMap::from([(
+                    "minecraft:custom_name".into(),
+                    Value::String("Cargo".into()),
+                )])),
+            ),
+        ]);
+        let expected = slots.clone();
+        let restored: Hold =
+            fastnbt::from_bytes(&fastnbt::to_bytes(&Hold { slots }).unwrap()).unwrap();
+        assert_eq!(restored.slots, expected);
+        assert!(restored.encode_slots().unwrap()[12].is_none());
+    }
+}

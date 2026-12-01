@@ -78,7 +78,7 @@ await 15 \[bot\] expect inventory ok slot 36 air 0
 cmd item replace entity captain hotbar.0 with minecraft:iron_nugget 2
 await 15 Replaced a slot on captain with
 wait 1
-bot look 0 0
+bot look 90 0
 bot use-item main
 wait 1
 bot expect slot 36 minecraft:iron_nugget 2
@@ -88,6 +88,14 @@ await 15 Found 2 matching item
 cmd item replace entity captain hotbar.0 with smallships:chained_shot 2
 await 15 Replaced a slot on captain with \[Chained shot\]
 wait 1
+bot look -90 0
+bot use-item main
+wait 1
+bot expect slot 36 minecraft:iron_nugget 2
+await 15 \[bot\] expect inventory ok slot 36 iron_nugget 2
+cmd clear captain smallships:chained_shot 0
+await 15 Found 2 matching item
+bot look 90 0
 bot use-item main
 bot use-item main
 wait 1
@@ -95,7 +103,7 @@ bot expect slot 36 minecraft:iron_nugget 1
 await 15 \[bot\] expect inventory ok slot 36 iron_nugget 1
 cmd clear captain smallships:chained_shot 0
 await 15 Found 1 matching item
-# 75 game ticks of reload, allowing some margin for integration-server load.
+# 10–19 fuse ticks followed by 75 reload ticks, allowing integration-server margin.
 wait 6
 cmd item replace entity captain hotbar.0 with smallships:grape_shot 2
 await 15 Replaced a slot on captain with \[Grape shot\]
@@ -132,9 +140,50 @@ wait 1
 bot expect riding minecraft:interaction
 await 15 \[bot\] expect riding ok minecraft:interaction
 wait 6
-bot look 0 0
+bot look 90 0
 bot use-item main
 await-cmd 15 No items were found on player captain && clear captain smallships:grape_shot 0
+wait 1
+bot expect slot 36 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 36 air 0
+# Occupy slots 1 and 2: the starboard volley now has two guns and port has one.
+wait 6
+cmd item replace entity captain hotbar.0 with smallships:cannon 1
+await 15 Replaced a slot on captain with \[Ship cannon\]
+wait 1
+bot use-item main
+await-cmd 15 No items were found on player captain && clear captain smallships:cannon 0
+cmd item replace entity captain hotbar.0 with smallships:cannon 1
+await 15 Replaced a slot on captain with \[Ship cannon\]
+wait 1
+bot use-item main
+await-cmd 15 No items were found on player captain && clear captain smallships:cannon 0
+cmd item replace entity captain hotbar.0 with smallships:cannon_ball 3
+await 15 Replaced a slot on captain with \[Cannon ball\]
+wait 1
+bot look 90 0
+bot use-item main
+bot use-item main
+wait 1
+bot expect slot 36 minecraft:iron_nugget 1
+await 15 \[bot\] expect inventory ok slot 36 iron_nugget 1
+cmd clear captain smallships:cannon_ball 0
+await 15 Found 1 matching item
+# Port can ignite while the starboard guns are still reloading.
+bot look -90 0
+bot use-item main
+await-cmd 15 No items were found on player captain && clear captain smallships:cannon_ball 0
+wait 1
+bot expect slot 36 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 36 air 0
+# A single held round must not supply both ready starboard guns.
+wait 6
+cmd item replace entity captain hotbar.0 with smallships:chained_shot 1
+await 15 Replaced a slot on captain with \[Chained shot\]
+wait 1
+bot look 90 0
+bot use-item main
+await-cmd 15 No items were found on player captain && clear captain smallships:chained_shot 0
 wait 1
 bot expect slot 36 minecraft:air 0
 await 15 \[bot\] expect inventory ok slot 36 air 0

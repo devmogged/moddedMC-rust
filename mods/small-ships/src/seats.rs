@@ -12,6 +12,14 @@ fn uuid_words(uuid: [u8; 16]) -> [i32; 4] {
 }
 
 impl Seats {
+    /// Missing state is an unused helm; malformed saved state is not.
+    pub fn decode(data: Option<&[u8]>) -> Option<Self> {
+        match data {
+            Some(bytes) => fastnbt::from_bytes(bytes).ok(),
+            None => Some(Self::default()),
+        }
+    }
+
     pub fn is_driver(&self, uuid: [u8; 16]) -> bool {
         self.driver != [0; 4] && self.driver == uuid_words(uuid)
     }
@@ -40,6 +48,15 @@ impl Seats {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn malformed_helm_state_is_not_a_vacant_helm() {
+        assert!(Seats::decode(None).unwrap().vacant());
+        assert!(Seats::decode(Some(&[0])).is_none());
+        let bytes = fastnbt::to_bytes(&Seats::default()).unwrap();
+        assert!(Seats::decode(Some(&bytes)).unwrap().vacant());
+        assert!(!Seats::default().assign_driver([0; 16]));
+    }
 
     #[test]
     fn helm_is_persistent_and_never_passes_to_a_guest_implicitly() {
