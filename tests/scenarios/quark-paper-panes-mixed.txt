@@ -1,0 +1,133 @@
+# All native pane connection masks, real Create and vanilla neighbors, and restart.
+mods target/mods/create.mmc target/mods/quark.mmc
+start
+expect-all registered content block quark:paper_wall \(32 states\) && registered content block create:oak_window_pane \(32 states\)
+botstart tester
+await 10 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 1028.5 105 1024.5 0 0
+await 10 \[bot\] teleported to .*1028\.5.*1024\.5
+wait 2
+cmd fill 1024 105 1024 1034 109 1034 minecraft:air
+cmd fill 1024 104 1024 1034 104 1034 minecraft:stone
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with quark:paper_wall
+wait 0.5
+bot place 1028 104 1027 up
+wait 1
+cmd execute if block 1028 105 1027 #minecraft:mineable/axe unless block 1028 105 1027 #c:glass_panes unless block 1028 105 1027 #minecraft:bars
+await 5 Test passed
+cmd execute if block 1028 105 1027 quark:paper_wall[north=false,east=false,south=false,west=false,waterlogged=false]
+await 5 Test passed
+cmd execute if entity @e[type=minecraft:item_display,x=1028.5,y=105,z=1027.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"quark:moddedmc/pane/paper_wall/0"}}}]
+await 5 Test passed
+cmd setblock 1028 105 1026 minecraft:glass_pane
+wait 0.5
+cmd execute if block 1028 105 1027 quark:paper_wall[north=true,east=false,south=false,west=false,waterlogged=false] if block 1028 105 1026 minecraft:glass_pane[south=true]
+await 5 Test passed
+cmd execute if entity @e[type=minecraft:item_display,x=1028.5,y=105,z=1027.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"quark:moddedmc/pane/paper_wall/1"}}}]
+await 5 Test passed
+cmd setblock 1029 105 1027 create:oak_window_pane
+wait 0.5
+cmd execute if block 1028 105 1027 quark:paper_wall[north=true,east=true,south=false,west=false,waterlogged=false] if block 1028 105 1026 minecraft:glass_pane[south=true] if block 1029 105 1027 create:oak_window_pane[west=true]
+await 5 Test passed
+cmd execute if entity @e[type=minecraft:item_display,x=1028.5,y=105,z=1027.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"quark:moddedmc/pane/paper_wall/3"}}}]
+await 5 Test passed
+cmd setblock 1028 105 1026 minecraft:air
+wait 0.5
+cmd execute if block 1028 105 1027 quark:paper_wall[north=false,east=true,south=false,west=false,waterlogged=false] if block 1029 105 1027 create:oak_window_pane[west=true]
+await 5 Test passed
+cmd execute if entity @e[type=minecraft:item_display,x=1028.5,y=105,z=1027.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"quark:moddedmc/pane/paper_wall/2"}}}]
+await 5 Test passed
+cmd setblock 1028 105 1028 quark:paper_wall_big
+wait 0.5
+cmd execute if block 1028 105 1027 quark:paper_wall[north=false,east=true,south=true,west=false,waterlogged=false] if block 1029 105 1027 create:oak_window_pane[west=true] if block 1028 105 1028 quark:paper_wall_big[north=true]
+await 5 Test passed
+cmd execute if entity @e[type=minecraft:item_display,x=1028.5,y=105,z=1027.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"quark:moddedmc/pane/paper_wall/6"}}}]
+await 5 Test passed
+cmd setblock 1028 105 1026 minecraft:glass_pane
+wait 0.5
+cmd execute if block 1028 105 1027 quark:paper_wall[north=true,east=true,south=true,west=false,waterlogged=false] if block 1028 105 1026 minecraft:glass_pane[south=true] if block 1029 105 1027 create:oak_window_pane[west=true] if block 1028 105 1028 quark:paper_wall_big[north=true]
+await 5 Test passed
+cmd execute if entity @e[type=minecraft:item_display,x=1028.5,y=105,z=1027.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"quark:moddedmc/pane/paper_wall/7"}}}]
+await 5 Test passed
+cmd setblock 1029 105 1027 minecraft:air
+wait 0.5
+cmd execute if block 1028 105 1027 quark:paper_wall[north=true,east=false,south=true,west=false,waterlogged=false] if block 1028 105 1026 minecraft:glass_pane[south=true] if block 1028 105 1028 quark:paper_wall_big[north=true]
+await 5 Test passed
+cmd execute if entity @e[type=minecraft:item_display,x=1028.5,y=105,z=1027.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"quark:moddedmc/pane/paper_wall/5"}}}]
+await 5 Test passed
+cmd setblock 1028 105 1026 minecraft:air
+wait 0.5
+cmd execute if block 1028 105 1027 quark:paper_wall[north=false,east=false,south=true,west=false,waterlogged=false] if block 1028 105 1028 quark:paper_wall_big[north=true]
+await 5 Test passed
+cmd execute if entity @e[type=minecraft:item_display,x=1028.5,y=105,z=1027.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"quark:moddedmc/pane/paper_wall/4"}}}]
+await 5 Test passed
+cmd setblock 1027 105 1027 minecraft:iron_bars
+wait 0.5
+cmd execute if block 1028 105 1027 quark:paper_wall[north=false,east=false,south=true,west=true,waterlogged=false] if block 1028 105 1028 quark:paper_wall_big[north=true] if block 1027 105 1027 minecraft:iron_bars[east=true]
+await 5 Test passed
+cmd execute if entity @e[type=minecraft:item_display,x=1028.5,y=105,z=1027.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"quark:moddedmc/pane/paper_wall/12"}}}]
+await 5 Test passed
+cmd setblock 1028 105 1026 minecraft:glass_pane
+wait 0.5
+cmd execute if block 1028 105 1027 quark:paper_wall[north=true,east=false,south=true,west=true,waterlogged=false] if block 1028 105 1026 minecraft:glass_pane[south=true] if block 1028 105 1028 quark:paper_wall_big[north=true] if block 1027 105 1027 minecraft:iron_bars[east=true]
+await 5 Test passed
+cmd execute if entity @e[type=minecraft:item_display,x=1028.5,y=105,z=1027.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"quark:moddedmc/pane/paper_wall/13"}}}]
+await 5 Test passed
+cmd setblock 1029 105 1027 create:oak_window_pane
+wait 0.5
+cmd execute if block 1028 105 1027 quark:paper_wall[north=true,east=true,south=true,west=true,waterlogged=false] if block 1028 105 1026 minecraft:glass_pane[south=true] if block 1029 105 1027 create:oak_window_pane[west=true] if block 1028 105 1028 quark:paper_wall_big[north=true] if block 1027 105 1027 minecraft:iron_bars[east=true]
+await 5 Test passed
+cmd execute if entity @e[type=minecraft:item_display,x=1028.5,y=105,z=1027.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"quark:moddedmc/pane/paper_wall/15"}}}]
+await 5 Test passed
+cmd setblock 1028 105 1026 minecraft:air
+wait 0.5
+cmd execute if block 1028 105 1027 quark:paper_wall[north=false,east=true,south=true,west=true,waterlogged=false] if block 1029 105 1027 create:oak_window_pane[west=true] if block 1028 105 1028 quark:paper_wall_big[north=true] if block 1027 105 1027 minecraft:iron_bars[east=true]
+await 5 Test passed
+cmd execute if entity @e[type=minecraft:item_display,x=1028.5,y=105,z=1027.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"quark:moddedmc/pane/paper_wall/14"}}}]
+await 5 Test passed
+cmd setblock 1028 105 1028 minecraft:air
+wait 0.5
+cmd execute if block 1028 105 1027 quark:paper_wall[north=false,east=true,south=false,west=true,waterlogged=false] if block 1029 105 1027 create:oak_window_pane[west=true] if block 1027 105 1027 minecraft:iron_bars[east=true]
+await 5 Test passed
+cmd execute if entity @e[type=minecraft:item_display,x=1028.5,y=105,z=1027.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"quark:moddedmc/pane/paper_wall/10"}}}]
+await 5 Test passed
+cmd setblock 1028 105 1026 minecraft:glass_pane
+wait 0.5
+cmd execute if block 1028 105 1027 quark:paper_wall[north=true,east=true,south=false,west=true,waterlogged=false] if block 1028 105 1026 minecraft:glass_pane[south=true] if block 1029 105 1027 create:oak_window_pane[west=true] if block 1027 105 1027 minecraft:iron_bars[east=true]
+await 5 Test passed
+cmd execute if entity @e[type=minecraft:item_display,x=1028.5,y=105,z=1027.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"quark:moddedmc/pane/paper_wall/11"}}}]
+await 5 Test passed
+cmd setblock 1029 105 1027 minecraft:air
+wait 0.5
+cmd execute if block 1028 105 1027 quark:paper_wall[north=true,east=false,south=false,west=true,waterlogged=false] if block 1028 105 1026 minecraft:glass_pane[south=true] if block 1027 105 1027 minecraft:iron_bars[east=true]
+await 5 Test passed
+cmd execute if entity @e[type=minecraft:item_display,x=1028.5,y=105,z=1027.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"quark:moddedmc/pane/paper_wall/9"}}}]
+await 5 Test passed
+cmd setblock 1028 105 1026 minecraft:air
+wait 0.5
+cmd execute if block 1028 105 1027 quark:paper_wall[north=false,east=false,south=false,west=true,waterlogged=false] if block 1027 105 1027 minecraft:iron_bars[east=true]
+await 5 Test passed
+cmd execute if entity @e[type=minecraft:item_display,x=1028.5,y=105,z=1027.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"quark:moddedmc/pane/paper_wall/8"}}}]
+await 5 Test passed
+cmd setblock 1028 105 1026 minecraft:glass_pane
+cmd setblock 1029 105 1027 create:oak_window_pane
+wait 0.5
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+wait 2
+cmd execute if block 1028 105 1027 quark:paper_wall[north=true,east=true,west=true,south=false] if block 1029 105 1027 create:oak_window_pane[west=true]
+await 5 Test passed
+cmd setblock 1028 105 1027 minecraft:air
+wait 0.5
+cmd execute if block 1029 105 1027 create:oak_window_pane[west=false] if block 1028 105 1026 minecraft:glass_pane[south=false] if block 1027 105 1027 minecraft:iron_bars[east=false]
+await 5 Test passed
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|some content pack assets are missing|\[bot\] error
+bot quit
+stop
