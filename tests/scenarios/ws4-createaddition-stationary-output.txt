@@ -1,0 +1,37 @@
+# Finite direct producer energy and receiving owner state across restart.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1026.5 100 1023.5
+await-cmd 30 Test passed && execute if loaded 1020 99 1018 if loaded 1033 108 1033
+cmd fill 1020 99 1018 1033 99 1033 minecraft:stone
+cmd fill 1020 100 1018 1033 108 1033 minecraft:air
+cmd setblock 1024 100 1025 create:creative_motor[facing=east]
+cmd setblock 1025 100 1025 createaddition:alternator[facing=east]
+await-cmd 8 rpm=16 && createaddition_energy 1025 100 1025
+cmd kinetics 1024 100 1025 256
+await-cmd 20 energy=5000 .*rpm=256 && createaddition_energy 1025 100 1025
+cmd setblock 1024 100 1025 minecraft:air
+await-cmd 8 energy=5000 .*rpm=0 && createaddition_energy 1025 100 1025
+cmd setblock 1026 100 1025 createaddition:modular_accumulator
+await-cmd 8 block data: 5000$ && data get block 1026 100 1025 EnergyContent.energy
+await-cmd 8 energy=0 .*rpm=0 && createaddition_energy 1025 100 1025
+cmd setblock 1026 101 1025 createaddition:tesla_coil[facing=up,powered=false]
+await-cmd 8 block data: 5000$ && data get block 1026 101 1025 energy
+await-cmd 8 block data: 0$ && data get block 1026 100 1025 EnergyContent.energy
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 1026.5 100 1023.5
+await-cmd 8 block data: 5000$ && data get block 1026 101 1025 energy
+await-cmd 8 block data: 0$ && data get block 1026 100 1025 EnergyContent.energy
+await-cmd 8 energy=0 .*rpm=0 && createaddition_energy 1025 100 1025
+reject (?i)panicked|trapped|reservation refund failed|failed to register|dependencies missing
+bot quit
+stop

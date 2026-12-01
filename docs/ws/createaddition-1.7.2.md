@@ -492,3 +492,19 @@ the held stack and Marker 7, completed exactly with 1 FE remaining, and passed
 a full capacitor along a belt without consuming the energiser's 1000 FE.
 See the W2 evidence and hashes in create-addons.md. Generic block FE, forced
 crash atomicity and real-client checks remain open.
+
+Stationary FE: #458 exposes the shared sided synchronous capability, and
+#460 (ca93df1d) registers eight Additions leaf stores and routes wire
+connections through it. Direct producer output now routes foreign and
+non-machine receivers via that same service after releasing the machine
+cache lock; finite sources reserve FE and refund any unaccepted remainder.
+Fresh/restart `ws4-createaddition-stationary-output.txt` V2 passed with
+exactly 5000 FE moving from a stopped alternator to an accumulator and then
+a Tesla coil, both sources empty after the transfer and after restart.
+V1 failed only the initial RPM assertion because the kinetics command ran
+before registration; V2 waits for the initial 16 RPM reading.
+Log `run/ca-stationary-output-v2/scenario.log`, port 25610, seed 20261126.
+Create SHA-256 `02b97b0e049a3f94ad0ea0a40463b7a4bfef001405e9edbd7a76583b39b47eae`;
+Additions SHA-256 `4d951b3b8ade2c6177cc5ad96b9f21f9b5c37ea904fb0726a7d6fb6ef9ac757d`.
+Cross-DLL stationary consumers and crash-atomic source/target commit remain
+separate acceptance requirements.

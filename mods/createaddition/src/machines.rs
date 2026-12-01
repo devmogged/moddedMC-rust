@@ -381,39 +381,15 @@ struct Machines {
 }
 
 impl Machines {
-    fn output(&mut self, world: World<'_>, from: Pos, to: Pos) {
+    fn output(&mut self, from: Pos, face: u8, deferred: &mut Vec<(Pos, u8)>) {
+        let to = offset(from, face);
         if self.by_pos.contains_key(&to) {
             self.transfer(from, to);
             return;
         }
-        let accumulator = crate::accumulator::is_accumulator(world, to);
-        let portable = crate::portable_energy::is_interface(world, to);
-        if !accumulator && !portable && !crate::tesla::is_coil(world, to) {
-            return;
-        }
-        let Some(source) = self.by_pos.get_mut(&from) else {
-            return;
-        };
-        let available = match source.kind {
-            Kind::Creative => i32::MAX,
-            Kind::Alternator { .. } => source.energy.extract(MAX_TRANSFER, true),
-            _ => return,
-        };
-        if available <= 0 {
-            return;
-        }
-        let sent = if accumulator {
-            crate::accumulator::transfer(world, to, available, true, false)
-        } else if portable {
-            crate::portable_energy::transfer(world, to, available, true, false)
-        } else {
-            crate::tesla::receive(world, to, available, false)
-        };
-        if source.kind != Kind::Creative && sent > 0 {
-            let debit = source.energy.extract(sent, false);
-            debug_assert_eq!(debit, sent);
-            source.dirty = true;
-        }
+        // Foreign owners may use other mod services. Do not call them with
+        // the machine cache mutex held.
+        deferred.push((from, face));
     }
 
     /// NeoForge alternator simulation followed by extraction and insertion;
@@ -1249,7 +1225,8 @@ fn detach(world: World<'_>, pos: Pos, kind: Kind, incarnation: u64, unload: bool
 fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     let kinetics = KINETICS.get().unwrap();
     let states = states();
-    with_world(world, |machines| {
+    let deferred = with_world(world, |machines| {
+        let mut deferred = Vec::new();
         for event in events {
             let pos = event.position;
             match event.reason {
@@ -1340,7 +1317,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                         machine.produce(reading.rpm);
                     }
                     for face in 0..6 {
-                        machines.output(world, pos, offset(pos, face));
+                        machines.output(pos, face, &mut deferred);
                     }
                 }
                 Kind::Servo {
@@ -1412,7 +1389,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 }
                 Kind::Creative => {
                     for face in 0..6 {
-                        machines.output(world, pos, offset(pos, face));
+                        machines.output(pos, face, &mut deferred);
                     }
                 }
             }
@@ -1423,13 +1400,61 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             }
         }
         machines.order = order;
+        deferred
     });
+    for (source, face) in deferred {
+        output_external(world, source, face);
+    }
     crate::rolling_runtime::tick(world, events, *kinetics);
     crate::accumulator::tick(world, tick, events);
     crate::wire_runtime::tick(world, tick, events);
     crate::tesla::tick(world, events);
     crate::liquid_burner::tick(world, events);
     crate::amulet::tick(world, tick);
+}
+
+fn output_external(world: World<'_>, source: Pos, face: u8) {
+    let target = offset(source, face);
+    if STATIONARY.get().unwrap().access(world, target, face ^ 1) & RECEIVE == 0 {
+        return;
+    }
+    let demand = endpoint_transfer(world, target, face ^ 1, MAX_TRANSFER, true, true);
+    let Some((available, creative)) = with_world(world, |machines| {
+        let machine = machines.by_pos.get_mut(&source)?;
+        match machine.kind {
+            Kind::Creative => Some((i32::MAX, true)),
+            Kind::Alternator { .. } => Some((machine.energy.extract(demand, true), false)),
+            _ => None,
+        }
+    }) else {
+        return;
+    };
+    if creative {
+        // The released creative source offers Integer.MAX_VALUE, not the
+        // alternator's 5,000 FE limit.
+        endpoint_transfer(world, target, face ^ 1, available, true, false);
+        return;
+    }
+    if available <= 0 {
+        return;
+    }
+    let reserved = transfer_machine(world, source, available, false, false);
+    let accepted = endpoint_transfer(world, target, face ^ 1, reserved, true, false);
+    if accepted < reserved {
+        // The alternator cannot receive FE through its public capability.
+        // Refund the unaccepted reservation to its own store instead.
+        with_world(world, |machines| {
+            if let Some(machine) = machines.by_pos.get_mut(&source) {
+                let returned = machine.energy.produce_internal(reserved - accepted);
+                machine.dirty |= returned > 0;
+                if returned != reserved - accepted || !flush_checked(world, source, machine) {
+                    moddedmc_api::error(
+                        "createaddition stationary energy reservation refund failed",
+                    );
+                }
+            }
+        });
+    }
 }
 
 // All six faces expose the released leaf-machine energy capability.
