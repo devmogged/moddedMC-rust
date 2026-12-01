@@ -93,6 +93,7 @@ unsafe extern "C" fn exchange(
                     super::cei_lantern::CAPACITY
                 }
                 EndpointKind::Spout => spout::TANK_CAPACITY,
+                EndpointKind::CeiPrinter => super::cei_printer::CAPACITY,
                 _ => return 0,
             };
             let Some(mut tank) = smart_tank::load(&data, capacity) else {
