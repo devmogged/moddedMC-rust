@@ -41,12 +41,12 @@ static NONCE: LazyLock<AtomicU64> = LazyLock::new(|| {
 struct Config {
     grid: i64,
     monitor: i64,
-    costs: [i64; 5],
+    costs: [i64; 6],
 }
 const DEFAULT: Config = Config {
     grid: 1000,
     monitor: 1000,
-    costs: [5; 5],
+    costs: [5; 6],
 };
 
 impl Config {
@@ -74,6 +74,7 @@ impl Config {
             ("wirelessAutocraftingMonitor", "openEnergyUsage"),
             ("wirelessAutocraftingMonitor", "cancelEnergyUsage"),
             ("wirelessAutocraftingMonitor", "cancelAllEnergyUsage"),
+            ("wirelessGrid", "insertEnergyUsage"),
         ]
         .into_iter()
         .enumerate()
@@ -235,6 +236,7 @@ pub enum Cost {
     Extract,
     Cancel,
     CancelAll,
+    Insert,
 }
 
 pub struct Charge {
@@ -344,6 +346,7 @@ fn charge_bytes(
                 Cost::Extract => 1,
                 Cost::Cancel => 3,
                 Cost::CancelAll => 4,
+                Cost::Insert => 5,
             }];
             set_stored(&mut root, stored.saturating_sub(amount).max(0))?;
             fastnbt::to_bytes(&root).ok()?
@@ -479,7 +482,7 @@ mod tests {
     #[test]
     fn release_capacity_defaults_and_configured_longs() {
         assert_eq!(Config::parse("").unwrap(), DEFAULT);
-        assert_eq!(Config::parse("[wirelessGrid]\nenergyCapacity = 0\n[wirelessAutocraftingMonitor]\nenergyCapacity = 8000000000").unwrap(), Config { grid: 1, monitor: 8000000000, costs: [5; 5] });
+        assert_eq!(Config::parse("[wirelessGrid]\nenergyCapacity = 0\n[wirelessAutocraftingMonitor]\nenergyCapacity = 8000000000").unwrap(), Config { grid: 1, monitor: 8000000000, costs: [5; 6] });
         assert!(Config::parse("[wirelessGrid]\nenergyCapacity = 'bad'").is_err());
     }
 
