@@ -19,7 +19,13 @@ use std::{
 use moddedmc_api::abi::{self, Reg, Sink, Str, WorldRef, code};
 use pumpkin_nbt::{Nbt, compound::NbtCompound, deserializer::NbtReadHelperJava, tag::NbtTag};
 
+use crate::menu_checkpoint::{self, Journal, Pending};
 use crate::{content, native};
+use pumpkin_core::data::player_server::ServerPlayerData;
+use pumpkin_world::data::player_data::PlayerDataError;
+use uuid::Uuid;
+
+pub(crate) const CHECKPOINT_PREFIX: &str = "@menu/";
 
 const MAX_TOTAL_BYTES: usize = 64 << 20;
 const MAX_KEYS: usize = 4096;
@@ -55,6 +61,9 @@ pub struct Transaction {
     owner: &'static str,
     pub committed: bool,
     before_slots: Option<Vec<Option<bytes::Bytes>>>,
+    checkpoint: Option<Pending>,
+    checkpoint_required: bool,
+    pub checkpoint_committed: bool,
 }
 
 impl Transaction {
@@ -64,12 +73,30 @@ impl Transaction {
             owner,
             committed: false,
             before_slots: None,
+            checkpoint: None,
+            checkpoint_required: false,
+            checkpoint_committed: false,
         }
     }
 
     pub fn with_before_slots(mut self, before_slots: Vec<Option<bytes::Bytes>>) -> Self {
         self.before_slots = Some(before_slots);
         self
+    }
+
+    pub fn with_checkpoint(mut self, checkpoint: Option<Pending>, required: bool) -> Self {
+        self.checkpoint = checkpoint;
+        self.checkpoint_required = required;
+        self
+    }
+
+    pub fn publish_checkpoint(&self, player: &pumpkin_core::entity::player::Player) {
+        if self.checkpoint_committed
+            && let Some(checkpoint) = &self.checkpoint
+            && let Some(metadata) = menu_checkpoint::metadata(&checkpoint.nbt)
+        {
+            player.menu_checkpoint.store(metadata);
+        }
     }
 
     pub unsafe extern "C" fn before_slots(
@@ -104,9 +131,33 @@ impl Transaction {
         if transaction.committed {
             return false;
         }
+        if transaction.checkpoint_required && transaction.checkpoint.is_none() {
+            return false;
+        }
         // SAFETY: world and bytes are live until the synchronous write returns.
-        transaction.committed =
-            unsafe { write_value(transaction.world, key, value, Some(transaction.owner), true) };
+        transaction.committed = if let Some(checkpoint) = &transaction.checkpoint {
+            let Some(key) = keys().get(&key).cloned() else {
+                return false;
+            };
+            if value.len > abi::MAX_SAVED_DATA_BYTES
+                || key
+                    .stored
+                    .split_once(':')
+                    .is_none_or(|(owner, _)| owner != transaction.owner)
+            {
+                return false;
+            }
+            // SAFETY: value is borrowed for the synchronous commit.
+            let result = commit_menu(
+                transaction.world,
+                checkpoint,
+                Some((key.stored, unsafe { value.bytes() })),
+            );
+            transaction.checkpoint_committed = result;
+            result
+        } else {
+            unsafe { write_value(transaction.world, key, value, Some(transaction.owner), true) }
+        };
         transaction.committed
     }
 }
@@ -127,6 +178,11 @@ fn valid_name(name: &str) -> bool {
         && name
             .bytes()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_.-/".contains(&c))
+}
+
+pub(crate) fn valid_checkpoint_participant(name: &str) -> bool {
+    name.split_once(':')
+        .is_some_and(|(owner, name)| crate::valid_namespace(owner) && valid_name(name))
 }
 
 pub static SAVED_DATA: abi::SavedDataV1Commit = abi::SavedDataV1Commit {
@@ -321,6 +377,9 @@ unsafe fn write_value(
     let Loaded::Ready(save) = get_or_load(&mut all, &path) else {
         return false;
     };
+    if !participant_available(&save.values, &key.stored) {
+        return false;
+    }
     if !save.values.contains_key(&key.stored) && save.values.len() >= MAX_KEYS {
         return false;
     }
@@ -362,6 +421,212 @@ fn replace_committed(
         return Err(error);
     }
     Ok(())
+}
+
+fn checkpoint_key(player: Uuid) -> String {
+    format!("{CHECKPOINT_PREFIX}{player}")
+}
+
+fn participant_available(values: &HashMap<String, Vec<u8>>, key: &str) -> bool {
+    values
+        .iter()
+        .filter(|(name, _)| name.starts_with(CHECKPOINT_PREFIX))
+        .all(|(name, bytes)| {
+            name.strip_prefix(CHECKPOINT_PREFIX)
+                .and_then(|name| Uuid::parse_str(name).ok())
+                .and_then(|player| Journal::decode(player, bytes))
+                .is_some_and(|journal| {
+                    journal
+                        .participant
+                        .is_none_or(|(participant, _, _)| participant != key)
+                })
+        })
+}
+
+fn replace_values(save: &mut Save, path: &Path, values: HashMap<String, Vec<u8>>) -> bool {
+    if values.len() > MAX_KEYS || encoded_size(&values) > MAX_TOTAL_BYTES {
+        return false;
+    }
+    if let Err(error) = persist(path, &values) {
+        tracing::error!("moddedmc: cannot commit {}: {error}", path.display());
+        return false;
+    }
+    save.values = values;
+    save.dirty = false;
+    save.revision = save.revision.wrapping_add(1);
+    true
+}
+
+fn crash_at(boundary: &str) {
+    if std::env::var_os("MODDEDMC_CRASH_AT").is_some_and(|value| value == boundary) {
+        tracing::error!("moddedmc: injected process termination at {boundary}");
+        std::process::abort();
+    }
+}
+
+fn fail_stop(reason: &str) -> ! {
+    tracing::error!("moddedmc: durable menu transaction requires restart: {reason}");
+    std::process::abort()
+}
+
+pub fn commit_menu(raw: WorldRef, pending: &Pending, participant: Option<(String, &[u8])>) -> bool {
+    let Some(path) = data_path(raw) else {
+        return false;
+    };
+    // SAFETY: raw is the world borrowed by the live menu callback.
+    let Some(server) = (unsafe { content::world(raw) }).and_then(|world| world.server.upgrade())
+    else {
+        return false;
+    };
+    // A custom independent world root has a separate archive but shares the
+    // server's player file directory. Do not create a checkpoint that login
+    // recovery cannot discover.
+    if server
+        .player_data_storage
+        .save_root()
+        .is_none_or(|root| root.join("moddedmc").join("saved_data.nbt") != path)
+    {
+        return false;
+    }
+    let key = checkpoint_key(pending.player);
+    let _flush = FLUSH.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut all = saves();
+    let Loaded::Ready(save) = get_or_load(&mut all, &path) else {
+        return false;
+    };
+    if save.values.contains_key(&key) {
+        return false;
+    }
+    let mut values = save.values.clone();
+    let participant = if let Some((name, value)) = participant {
+        if !participant_available(&values, &name) {
+            return false;
+        }
+        let before = values
+            .insert(name.clone(), value.to_vec())
+            .map(|bytes| menu_checkpoint::digest(&bytes));
+        Some((name, before, menu_checkpoint::digest(value)))
+    } else {
+        None
+    };
+    let journal = Journal {
+        pending: Pending {
+            player: pending.player,
+            before_order: pending.before_order,
+            order: pending.order,
+            predecessor: pending.predecessor,
+            before: pending.before.clone(),
+            after: pending.after.clone(),
+            nbt: pending.nbt.clone(),
+            before_nbt: None,
+            trial: pending.trial.clone(),
+        },
+        participant,
+    };
+    let Some(encoded) = journal.encode() else {
+        return false;
+    };
+    if Journal::decode(pending.player, &encoded).is_none() {
+        return false;
+    }
+    values.insert(key.clone(), encoded);
+    if values.len() > MAX_KEYS || encoded_size(&values) > MAX_TOTAL_BYTES {
+        return false;
+    }
+    let Some(before) = pending.before_nbt.clone() else {
+        return false;
+    };
+    if !journal.matches_preimage(&before) {
+        return false;
+    }
+    let Ok(saved_before) = server.player_data_storage.save_menu_preimage(
+        &pending.player,
+        pending.before_order,
+        before,
+    ) else {
+        return false;
+    };
+    if !journal.matches_preimage(&saved_before) {
+        return false;
+    }
+    crash_at("host_before_durable_commit");
+    if !replace_values(save, &path, values) {
+        return false;
+    }
+    crash_at("host_after_durable_commit");
+    let saved = match server.player_data_storage.save_menu_snapshot(
+        &pending.player,
+        Some(pending.order),
+        pending.nbt.clone(),
+    ) {
+        Ok(saved) => saved,
+        Err(error) => fail_stop(&error.to_string()),
+    };
+    if !journal.acknowledges(&saved) {
+        fail_stop("player file does not acknowledge the committed after-image");
+    }
+    crash_at("host_before_checkpoint_retirement");
+    let mut values = save.values.clone();
+    values.remove(&key);
+    if !replace_values(save, &path, values) {
+        fail_stop("cannot retire acknowledged checkpoint");
+    }
+    true
+}
+
+pub fn recover_menu(
+    storage: &ServerPlayerData,
+    root: &Path,
+    player: &Uuid,
+    data: Option<NbtCompound>,
+) -> Result<Option<NbtCompound>, PlayerDataError> {
+    let path = root.join("moddedmc").join("saved_data.nbt");
+    let key = checkpoint_key(*player);
+    let invalid = || PlayerDataError::Nbt("invalid or stale native menu checkpoint".into());
+    let _flush = FLUSH.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut all = saves();
+    let Loaded::Ready(save) = get_or_load(&mut all, &path) else {
+        return Err(invalid());
+    };
+    let Some(encoded) = save.values.get(&key) else {
+        if data
+            .as_ref()
+            .is_some_and(|data| menu_checkpoint::metadata(data).is_none())
+        {
+            return Err(invalid());
+        }
+        return Ok(data);
+    };
+    let journal = Journal::decode(*player, encoded).ok_or_else(invalid)?;
+    if let Some((name, _, after)) = &journal.participant
+        && save
+            .values
+            .get(name)
+            .is_none_or(|bytes| menu_checkpoint::digest(bytes) != *after)
+    {
+        return Err(invalid());
+    }
+    let saved = if let Some(data) = data.as_ref().filter(|data| journal.acknowledges(data)) {
+        data.clone()
+    } else {
+        if data
+            .as_ref()
+            .is_none_or(|data| !journal.matches_preimage(data))
+        {
+            return Err(invalid());
+        }
+        let saved = storage.save_menu_snapshot(player, None, journal.pending.nbt.clone())?;
+        if !journal.acknowledges(&saved) {
+            return Err(invalid());
+        }
+        saved
+    };
+    let mut values = save.values.clone();
+    values.remove(&key);
+    if !replace_values(save, &path, values) {
+        return Err(invalid());
+    }
+    Ok(Some(saved))
 }
 
 fn encoded_size(values: &HashMap<String, Vec<u8>>) -> usize {
@@ -432,7 +697,9 @@ pub fn flush_all() {
 
 #[cfg(test)]
 mod tests {
+    use super::{checkpoint_key, participant_available, recover_menu, saves};
     use super::{decode, encode, encoded_size, persist, replace_committed, valid_name};
+    use crate::menu_checkpoint::fixture_journal;
     use std::collections::HashMap;
 
     #[test]
@@ -450,6 +717,16 @@ mod tests {
             assert!(output[1].bytes().is_empty());
             assert!(!Transaction::before_slots(ptr, std::ptr::null_mut(), 2));
         }
+    }
+
+    #[test]
+    fn a_required_checkpoint_cannot_fall_back_to_archive_only_commit() {
+        use super::{Str, Transaction};
+        let mut tx = Transaction::new(std::ptr::null(), "fixture").with_checkpoint(None, true);
+        // SAFETY: transaction is live, and a missing required checkpoint must
+        // be rejected before either the key or world pointer is inspected.
+        assert!(!unsafe { Transaction::commit((&raw mut tx).cast(), 0, Str::EMPTY) });
+        assert!(!tx.committed);
     }
 
     #[test]
@@ -511,6 +788,55 @@ mod tests {
         let persisted = std::fs::read(&path)?;
         std::fs::remove_file(path)?;
         assert_eq!(decode(&persisted).ok(), Some(values));
+        Ok(())
+    }
+
+    #[test]
+    fn shared_archive_is_fenced_until_exact_player_recovery_and_retirement() -> std::io::Result<()>
+    {
+        let root = std::env::temp_dir().join(format!("mmc-menu-recovery-{}", uuid::Uuid::new_v4()));
+        let path = root.join("moddedmc").join("saved_data.nbt");
+        let storage = pumpkin_core::data::player_server::ServerPlayerData::new(
+            root.join("players").join("data"),
+            std::time::Duration::from_secs(60),
+            true,
+        );
+        let player = uuid::Uuid::new_v4();
+        let witness = uuid::Uuid::new_v4();
+        let key = "fixture:shared";
+        let (journal, before) = fixture_journal(player, key, b"remaining");
+        let values = HashMap::from([
+            (key.to_owned(), b"remaining".to_vec()),
+            (checkpoint_key(player), journal.encode().unwrap()),
+        ]);
+        persist(&path, &values)?;
+        assert!(!participant_available(&values, key));
+        assert!(participant_available(&values, "corpse:records"));
+        assert!(
+            recover_menu(&storage, &root, &witness, None)
+                .unwrap()
+                .is_none()
+        );
+        let mut stale = before.clone();
+        stale.put_int("SelectedItemSlot", 1);
+        assert!(recover_menu(&storage, &root, &player, Some(stale)).is_err());
+        assert_eq!(decode(&std::fs::read(&path)?).unwrap(), values);
+        let recovered = recover_menu(&storage, &root, &player, Some(before))
+            .unwrap()
+            .unwrap();
+        assert!(journal.acknowledges(&recovered));
+        let final_values = decode(&std::fs::read(&path)?).unwrap();
+        assert_eq!(
+            final_values,
+            HashMap::from([(key.to_owned(), b"remaining".to_vec())])
+        );
+        assert!(participant_available(&final_values, key));
+        let repeated = recover_menu(&storage, &root, &player, Some(recovered.clone()))
+            .unwrap()
+            .unwrap();
+        assert_eq!(recovered, repeated);
+        saves().remove(&path);
+        std::fs::remove_dir_all(root)?;
         Ok(())
     }
 }

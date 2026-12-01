@@ -34,6 +34,7 @@ mod interfaces;
 mod inventory_menu;
 mod live_stats;
 mod load_order;
+mod menu_checkpoint;
 mod mob_ai;
 mod mobs;
 mod native;
@@ -247,6 +248,7 @@ pub fn load_mods() {
 /// Call before the server starts ticking.
 pub fn attach(server: &Arc<Server>) {
     let _ = native::SERVER.set(server.clone());
+    let _ = pumpkin_core::data::player_server::install_menu_recovery(saved_data::recover_menu);
     companion::attach(server, HAS_MODS.load(Ordering::Relaxed));
     player_actions::attach(server);
     let _ = pumpkin_core::entity::item::install_item_destroyed_hook(entities::item_destroyed);

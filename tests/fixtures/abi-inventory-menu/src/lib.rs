@@ -192,6 +192,11 @@ fn check_preimage(mut change: Change<'_>) {
             "abi_preimage id={} before={count} after={after_count} passed=true",
             change.inventory
         ));
+    } else {
+        moddedmc_api::info(&format!(
+            "abi_preimage id={} commit rejected",
+            change.inventory
+        ));
     }
 }
 
@@ -215,9 +220,13 @@ struct Fixture;
 impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         entities::require()?.require_extension(EntitiesExtension::Player)?;
+        entities::require()?.require_extension(EntitiesExtension::PlayerInventory)?;
         let _ = MENUS.set(inventory_menu::require_actions()?);
         saved_data::require()?;
         inventory_menu::require_before_slots()?;
+        if inventory_menu::require_durable_checkpoint().is_ok() {
+            moddedmc_api::info("abi_inventory_menu durable checkpoint available");
+        }
         let _ = MANAGED.set(inventory_menu::require_managed()?);
         Ok(())
     }
@@ -243,6 +252,17 @@ impl Mod for Fixture {
             managed_route,
         )?);
         registry.add_command("abi_menu_preimage", "Open legacy preimage fixture", 6)?;
+        registry.add_command("abi_menu_probe_fence", "Probe a pending archive write", 8)?;
+        registry.add_command(
+            "abi_menu_probe_stale",
+            "Change the backing record behind a view",
+            10,
+        )?;
+        registry.add_command(
+            "abi_menu_probe_items",
+            "Count exact recovered diamond components",
+            9,
+        )?;
         registry.add_command(
             "abi_menu_preimage_managed",
             "Open managed preimage fixture",
@@ -282,6 +302,75 @@ impl Mod for Fixture {
                 moddedmc_api::info("abi_inventory_menu rejected unlocked alias");
             }
             return i32::from(!opened);
+        }
+        if tag == 8 {
+            return i32::from(
+                player.with_entity_context(|world, _| {
+                    let Some(key) = preimage_key(6) else {
+                        return false;
+                    };
+                    let Some(record) = preimage_record(&world, 6) else {
+                        return false;
+                    };
+                    let Ok(save) = saved_data::require() else {
+                        return false;
+                    };
+                    let write = save.write(&world, key, &record);
+                    let commit = save.commit(&world, key, &record);
+                    moddedmc_api::info(&format!(
+                        "abi_preimage fence write={write} commit={commit:?}"
+                    ));
+                    true
+                }) == Some(true),
+            );
+        }
+        if tag == 9 {
+            return i32::from(player.with_entity_context(|_, entity| {
+                use fastnbt::Value;
+                let mut exact = 0;
+                let mut other = 0;
+                for slot in 0..41 {
+                    let Some(bytes) = entity.player_inventory_stack(slot) else { continue; };
+                    let Ok(Value::Compound(stack)) = fastnbt::from_bytes::<Value>(&bytes) else { return false; };
+                    if stack.get("id") != Some(&Value::String("minecraft:diamond".to_owned())) {
+                        continue;
+                    }
+                    let Some(Value::Int(count)) = stack.get("count") else { return false; };
+                    let marked = matches!(stack.get("components"), Some(Value::Compound(components))
+                        if matches!(components.get("minecraft:custom_data"), Some(Value::Compound(custom))
+                            if custom.get("w7_marker") == Some(&Value::String("exact".to_owned()))));
+                    if marked { exact += count; } else { other += count; }
+                }
+                moddedmc_api::info(&format!("abi_preimage recovered exact={exact} other={other}"));
+                true
+            }) == Some(true));
+        }
+        if tag == 10 {
+            return i32::from(
+                player.with_entity_context(|world, _| {
+                    use fastnbt::Value;
+                    let Some(key) = preimage_key(6) else {
+                        return false;
+                    };
+                    let Some(record) = preimage_record(&world, 6) else {
+                        return false;
+                    };
+                    let Ok(Value::Compound(mut stack)) = fastnbt::from_bytes::<Value>(&record)
+                    else {
+                        return false;
+                    };
+                    stack.insert("count".to_owned(), Value::Int(5));
+                    let Ok(bytes) = fastnbt::to_bytes(&Value::Compound(stack)) else {
+                        return false;
+                    };
+                    let Ok(save) = saved_data::require() else {
+                        return false;
+                    };
+                    let committed = save.commit(&world, key, &bytes) == Some(true);
+                    moddedmc_api::info(&format!("abi_preimage stale backing change={committed}"));
+                    committed
+                }) == Some(true),
+            );
         }
         if (6..=7).contains(&tag) {
             let access = [Access {

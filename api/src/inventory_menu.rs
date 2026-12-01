@@ -230,6 +230,25 @@ pub fn require_before_slots() -> Result<(), InterfaceUnavailable> {
     before_slots_api().map(|_| ())
 }
 
+/// Require the host's joint saved-data, player inventory and cursor journal.
+/// A preimage-only host is insufficient. Saves that cannot safely participate
+/// in the checkpoint are rejected rather than falling back to an archive write.
+/// This does not cover arbitrary external block/entity persistence callbacks.
+pub fn require_durable_checkpoint() -> Result<(), InterfaceUnavailable> {
+    require_before_slots()?;
+    // SAFETY: this named v1 table is append-only; the full extension is required.
+    let api: &abi::InventoryMenuV1Checkpoint =
+        unsafe { require_interface(abi::INVENTORY_MENU, 1) }?;
+    if api.checkpoint_version >= abi::MENU_CHECKPOINT_VERSION {
+        Ok(())
+    } else {
+        Err(InterfaceUnavailable {
+            name: abi::INVENTORY_MENU,
+            version: 1,
+        })
+    }
+}
+
 impl Cursor {
     fn table(self) -> Option<*const abi::InventoryMenuV1Managed> {
         self.0.upto(std::mem::offset_of!(
@@ -833,6 +852,21 @@ mod preimage_tests {
             api.upto(std::mem::offset_of!(
                 abi::InventoryMenuV1BeforeSlots,
                 before_slots
+            ))
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn preimage_only_host_does_not_advertise_durable_checkpoints() {
+        let api = InterfacePrefix::<abi::InventoryMenuV1Checkpoint> {
+            ptr: std::ptr::null(),
+            size: size_of::<abi::InventoryMenuV1BeforeSlots>(),
+        };
+        assert!(
+            api.upto(std::mem::offset_of!(
+                abi::InventoryMenuV1Checkpoint,
+                checkpoint_version
             ))
             .is_none()
         );

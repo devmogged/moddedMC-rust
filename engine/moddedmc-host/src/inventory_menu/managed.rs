@@ -178,8 +178,8 @@ fn open_impl(raw: *const abi::InventoryMenuManagedOpen, limits: *const u8) -> bo
         &rule,
         route,
         &limits,
-        Arc::new(move |player, before, stacks| {
-            persist_managed(kind, callback, id, &context, player, before, stacks)
+        Arc::new(move |player, transfer| {
+            persist_managed(kind, callback, id, &context, player, transfer)
         }),
     ) else {
         return false;
@@ -288,8 +288,7 @@ fn persist_managed(
     id: InventoryId,
     context: &[u8],
     player: &dyn InventoryPlayer,
-    before: &[ItemStack],
-    proposed: &[ItemStack],
+    transfer: &super::MenuTransfer<'_>,
 ) -> bool {
     let Some(player) = player.as_any().downcast_ref::<Player>() else {
         return false;
@@ -298,15 +297,30 @@ fn persist_managed(
     if world.uuid != id.0 {
         return false;
     }
-    let (Some(before), Some(bytes)) = (encode(before), encode(proposed)) else {
+    let raw_world = ptr::from_ref(world.as_ref()).cast();
+    let checkpoint = match transfer.player_save {
+        Some(_) => match crate::menu_checkpoint::Pending::prepare(player, transfer) {
+            Some(checkpoint) => Some(checkpoint),
+            None => return false,
+        },
+        None => None,
+    };
+    if !transfer.container_changed() {
+        return super::persist_player_only(player, raw_world, checkpoint.as_ref());
+    }
+    let (Some(before), Some(bytes)) = (
+        encode(transfer.before_container),
+        encode(transfer.after_container),
+    ) else {
         return false;
     };
     let slots: Vec<_> = bytes
         .iter()
         .map(|bytes| bytes.as_deref().map_or(Str::EMPTY, Str::new))
         .collect();
-    let raw_world = ptr::from_ref(world.as_ref()).cast();
-    let mut transaction = Transaction::new(raw_world, kind.owner).with_before_slots(before);
+    let mut transaction = Transaction::new(raw_world, kind.owner)
+        .with_before_slots(before)
+        .with_checkpoint(checkpoint, player.requires_durable_menu_checkpoint());
     let change = abi::InventoryMenuManagedChange {
         base: abi::InventoryMenuChange {
             world: raw_world,
@@ -324,6 +338,7 @@ fn persist_managed(
     };
     // SAFETY: the change and all its borrowed fields are live for the callback.
     invoke_callback(|| unsafe { callback(&raw const change) });
+    transaction.publish_checkpoint(player);
     transaction.committed
 }
 

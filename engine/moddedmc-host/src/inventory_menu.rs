@@ -12,7 +12,7 @@ use moddedmc_api::abi::{self, Reg, Str, code};
 use pumpkin_core::entity::player::Player;
 use pumpkin_data::item_stack::ItemStack;
 use pumpkin_inventory::{
-    native_menu::{MenuInventory, NativeMenu, SlotAccess, ValidateMenu},
+    native_menu::{MenuInventory, MenuTransfer, NativeMenu, SlotAccess, ValidateMenu},
     screen_handler::{InventoryPlayer, MenuAction},
 };
 use pumpkin_nbt::Nbt;
@@ -63,30 +63,33 @@ fn invoke_callback<T>(call: impl FnOnce() -> T) -> T {
     result
 }
 
-pub static INVENTORY_MENU: abi::InventoryMenuV1BeforeSlots = abi::InventoryMenuV1BeforeSlots {
-    base: abi::InventoryMenuV1Managed {
-        base: abi::InventoryMenuV1Validity {
-            base: abi::InventoryMenuV1Actions {
-                base: abi::InventoryMenuV1 {
-                    size: size_of::<abi::InventoryMenuV1BeforeSlots>(),
-                    register: stage_kind,
-                    open,
-                    restore_matching,
+pub static INVENTORY_MENU: abi::InventoryMenuV1Checkpoint = abi::InventoryMenuV1Checkpoint {
+    base: abi::InventoryMenuV1BeforeSlots {
+        base: abi::InventoryMenuV1Managed {
+            base: abi::InventoryMenuV1Validity {
+                base: abi::InventoryMenuV1Actions {
+                    base: abi::InventoryMenuV1 {
+                        size: size_of::<abi::InventoryMenuV1Checkpoint>(),
+                        register: stage_kind,
+                        open,
+                        restore_matching,
+                    },
+                    on_action: stage_action,
+                    open_with_actions,
                 },
-                on_action: stage_action,
-                open_with_actions,
+                open_validated,
             },
-            open_validated,
+            register_managed: stage_managed,
+            open_managed: managed::open,
+            mutate: managed::mutate,
+            open_limited: managed::open_limited,
+            accept_cursor,
+            cursor,
+            replace_cursor,
         },
-        register_managed: stage_managed,
-        open_managed: managed::open,
-        mutate: managed::mutate,
-        open_limited: managed::open_limited,
-        accept_cursor,
-        cursor,
-        replace_cursor,
+        before_slots: Transaction::before_slots,
     },
-    before_slots: Transaction::before_slots,
+    checkpoint_version: abi::MENU_CHECKPOINT_VERSION,
 };
 
 unsafe extern "C" fn stage_kind(
@@ -329,9 +332,9 @@ fn open_menu(
         player,
         inventory,
         access,
-        Arc::new(move |player, before, proposed, overflow| {
+        Arc::new(move |player, transfer| {
             let _keep_view_alive = &view;
-            persist(kind, id, player, before, proposed, overflow)
+            persist(kind, id, player, transfer)
         }),
     ) else {
         return false;
@@ -346,18 +349,18 @@ fn open_menu(
     }
     // SAFETY: the title bytes are borrowed from the caller through this call.
     let title = TextComponent::text(unsafe { request.title.str() }.to_owned());
-    carry_cursor(player, &mut menu);
+    carry_cursor(player);
     player.open_handled_screen_direct(Arc::new(Mutex::new(menu)), &title);
     true
 }
 
 /// Mods refresh a view by reopening it, where source mods update it in place, so the held
 /// stack moves to the new view instead of dropping back into the inventory on close.
-fn carry_cursor(player: &Player, menu: &mut NativeMenu) {
+fn carry_cursor(player: &Player) {
     let handler = lock(&player.current_screen_handler).clone();
     let mut handler = lock(&handler);
     if let Some(previous) = handler.as_any_mut().downcast_mut::<NativeMenu>() {
-        menu.set_cursor(previous.take_cursor());
+        previous.preserve_cursor_for_reopen();
     }
 }
 
@@ -583,9 +586,7 @@ fn persist(
     kind: Kind,
     id: InventoryId,
     player: &dyn InventoryPlayer,
-    before: &[ItemStack],
-    stacks: &[ItemStack],
-    overflow: &[ItemStack],
+    transfer: &MenuTransfer<'_>,
 ) -> bool {
     let Some(callback) = kind.callback else {
         return false;
@@ -597,9 +598,22 @@ fn persist(
     if world.uuid != id.0 {
         return false;
     }
-    let (Some(before), Some(bytes), Some(overflow_bytes)) =
-        (encode(before), encode(stacks), encode(overflow))
-    else {
+    let raw_world = ptr::from_ref(world.as_ref()).cast();
+    let checkpoint = match transfer.player_save {
+        Some(_) => match crate::menu_checkpoint::Pending::prepare(player, transfer) {
+            Some(checkpoint) => Some(checkpoint),
+            None => return false,
+        },
+        None => None,
+    };
+    if !transfer.container_changed() && transfer.overflow.is_empty() {
+        return persist_player_only(player, raw_world, checkpoint.as_ref());
+    }
+    let (Some(before), Some(bytes), Some(overflow_bytes)) = (
+        encode(transfer.before_container),
+        encode(transfer.after_container),
+        encode(transfer.overflow),
+    ) else {
         return false;
     };
     let stacks: Vec<_> = bytes
@@ -611,8 +625,9 @@ fn persist(
         .flatten()
         .map(|bytes| Str::new(bytes))
         .collect();
-    let raw_world = ptr::from_ref(world.as_ref()).cast();
-    let mut transaction = Transaction::new(raw_world, kind.owner).with_before_slots(before);
+    let mut transaction = Transaction::new(raw_world, kind.owner)
+        .with_before_slots(before)
+        .with_checkpoint(checkpoint, player.requires_durable_menu_checkpoint());
     let change = abi::InventoryMenuChange {
         world: raw_world,
         player_uuid: *player.gameprofile.id.as_bytes(),
@@ -626,7 +641,25 @@ fn persist(
     };
     // SAFETY: the world, trial stacks and transaction live through this synchronous callback.
     invoke_callback(|| unsafe { callback(&raw const change) });
+    transaction.publish_checkpoint(player);
     transaction.committed
+}
+
+fn persist_player_only(
+    player: &Player,
+    world: abi::WorldRef,
+    checkpoint: Option<&crate::menu_checkpoint::Pending>,
+) -> bool {
+    let Some(checkpoint) = checkpoint else {
+        return !player.requires_durable_menu_checkpoint();
+    };
+    if !crate::saved_data::commit_menu(world, checkpoint, None) {
+        return false;
+    }
+    if let Some(metadata) = crate::menu_checkpoint::metadata(&checkpoint.nbt) {
+        player.menu_checkpoint.store(metadata);
+    }
+    true
 }
 
 #[cfg(test)]

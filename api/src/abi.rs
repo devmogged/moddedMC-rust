@@ -3315,6 +3315,16 @@ pub struct InventoryMenuV1BeforeSlots {
     pub before_slots: unsafe extern "C" fn(*mut c_void, *mut Str, usize) -> bool,
 }
 
+/// Capability revision for the joint saved-data/player/cursor checkpoint.
+pub const MENU_CHECKPOINT_VERSION: usize = 1;
+
+#[repr(C)]
+pub struct InventoryMenuV1Checkpoint {
+    pub base: InventoryMenuV1BeforeSlots,
+    /// Nonzero only on a host implementing the durable saved-data menu commit.
+    pub checkpoint_version: usize,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn inventory_menu_v1_managed_layout() {
@@ -3332,6 +3342,11 @@ fn inventory_menu_v1_managed_layout() {
     assert_eq!(size_of::<InventoryMenuV1Managed>(), 112);
     assert_eq!(offset_of!(InventoryMenuV1BeforeSlots, before_slots), 112);
     assert_eq!(size_of::<InventoryMenuV1BeforeSlots>(), 120);
+    assert_eq!(
+        offset_of!(InventoryMenuV1Checkpoint, checkpoint_version),
+        120
+    );
+    assert_eq!(size_of::<InventoryMenuV1Checkpoint>(), 128);
     assert_eq!(
         offset_of!(InventoryMenuManagedChange, context),
         size_of::<InventoryMenuChange>()

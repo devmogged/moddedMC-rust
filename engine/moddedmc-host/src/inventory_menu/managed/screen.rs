@@ -3,20 +3,18 @@
 //! machinery itself is shared via `ScreenHandler`.
 use std::{
     any::Any,
-    sync::{Arc, Mutex, TryLockError, atomic::Ordering},
+    sync::{Arc, Mutex},
 };
 
 use moddedmc_api::abi::MENU_ROUTE_PLAYER_FALLBACK;
 use pumpkin_data::{
-    data_component_impl::{BundleContentsImpl, EquipmentSlot},
-    item_stack::ItemStack,
-    screen::WindowType,
+    data_component_impl::BundleContentsImpl, item_stack::ItemStack, screen::WindowType,
 };
 use pumpkin_inventory::{
     SimpleInventory,
     entity_equipment::EntityEquipment,
     inventory::Inventory,
-    native_menu::{SlotAccess, ValidateMenu},
+    native_menu::{MenuTransfer, PersistMenu, PlayerSnapshot, SlotAccess, ValidateMenu},
     player::player_inventory::PlayerInventory,
     screen_handler::{
         InventoryPlayer, MenuAction, ScreenHandler, ScreenHandlerBehaviour, SlotClickEffect,
@@ -36,7 +34,6 @@ pub(super) struct State {
 pub(super) type View = Arc<Mutex<Option<State>>>;
 pub(super) type Rule = dyn Fn(u8, &ItemStack) -> bool + Send + Sync;
 pub(super) type Route = dyn Fn(&ItemStack) -> u64 + Send + Sync;
-type Persist = dyn Fn(&dyn InventoryPlayer, &[ItemStack], &[ItemStack]) -> bool + Send + Sync;
 
 struct MenuSlot {
     slot: NormalSlot,
@@ -184,93 +181,6 @@ impl ScreenHandler for TrialScreen {
     }
 }
 
-struct PlayerSnapshot {
-    main: [ItemStack; PlayerInventory::MAIN_SIZE],
-    equipment: EntityEquipment,
-    selected: u8,
-}
-
-impl PlayerSnapshot {
-    fn capture(inventory: &PlayerInventory) -> Self {
-        let main = inventory
-            .main_inventory
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone();
-        let equipment = lock(&inventory.entity_equipment).clone();
-        Self {
-            main,
-            equipment,
-            selected: inventory.get_selected_slot(),
-        }
-    }
-
-    fn project(&self, inventory: &PlayerInventory) {
-        inventory
-            .main_inventory
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone_from(&self.main);
-        lock(&inventory.entity_equipment).clone_from(&self.equipment);
-        inventory
-            .selected_slot
-            .store(self.selected, Ordering::Relaxed);
-    }
-
-    fn commit(
-        self,
-        inventory: &PlayerInventory,
-        expected: &Self,
-        persist: impl FnOnce() -> bool,
-    ) -> bool {
-        let mut equipment = lock(&inventory.entity_equipment);
-        // Match Pumpkin's lock order: other operations can hold main before equipment.
-        let mut main = match inventory.main_inventory.try_write() {
-            Ok(main) => main,
-            Err(TryLockError::Poisoned(error)) => error.into_inner(),
-            Err(TryLockError::WouldBlock) => return false,
-        };
-        if inventory.get_selected_slot() != expected.selected
-            || !same_stacks(&main[..], &expected.main)
-            || equipment.equipment.len() != expected.equipment.equipment.len()
-            || equipment.equipment.iter().any(|(slot, stack)| {
-                expected
-                    .equipment
-                    .equipment
-                    .get(slot)
-                    .is_none_or(|other| !same_stack(stack, other))
-            })
-            || !persist()
-        {
-            return false;
-        }
-        *main = self.main;
-        *equipment = self.equipment;
-        true
-    }
-
-    fn record_equipment_changes(
-        &self,
-        before: &Self,
-        inventory: &PlayerInventory,
-        effects: &mut Vec<SlotClickEffect>,
-    ) {
-        for slot in inventory.equipment_slots.values() {
-            let stack = self.equipment.get(slot);
-            if !same_stack(&before.equipment.get(slot), &stack) {
-                effects.push(SlotClickEffect::Equipment(slot.clone(), stack));
-            }
-        }
-        let main_hand = &self.main[usize::from(self.selected)];
-        if !same_stack(&before.main[usize::from(before.selected)], main_hand) {
-            effects.push(SlotClickEffect::Equipment(
-                EquipmentSlot::MAIN_HAND,
-                main_hand.clone(),
-            ));
-        }
-    }
-}
-
 fn same_stack(left: &ItemStack, right: &ItemStack) -> bool {
     (left.is_empty() && right.is_empty())
         || (left.item_count == right.item_count && left.are_items_and_components_equal(right))
@@ -294,7 +204,7 @@ pub(super) struct ManagedScreen {
     validity: Arc<ValidateMenu>,
     actions: Vec<(usize, MenuAction)>,
     pending_action: Option<MenuAction>,
-    persist: Arc<Persist>,
+    persist: Arc<PersistMenu>,
 }
 
 impl ManagedScreen {
@@ -308,7 +218,7 @@ impl ManagedScreen {
         accepts: &Arc<Rule>,
         route: Arc<Route>,
         limits: &[u8],
-        persist: Arc<Persist>,
+        persist: Arc<PersistMenu>,
     ) -> Option<Self> {
         let count = lock(&view).as_ref()?.stacks.len();
         let window = match count / 9 {
@@ -407,6 +317,15 @@ impl ScreenHandler for ManagedScreen {
     fn quick_move(&mut self, player: &dyn InventoryPlayer, slot: i32) -> ItemStack {
         self.inner.quick_move(player, slot)
     }
+    fn on_closed(&mut self, player: &dyn InventoryPlayer) {
+        pumpkin_inventory::native_menu::settle_cursor(
+            player,
+            &self.player_inventory,
+            &self.trial_player,
+            &self.inner.behaviour.cursor_stack,
+            &*self.persist,
+        );
+    }
     fn send_content_updates(&mut self) {
         self.refresh();
         self.inner.send_content_updates();
@@ -496,8 +415,36 @@ impl ScreenHandler for ManagedScreen {
         let changed = !same_stacks(&state.stacks, &proposed);
         let after = PlayerSnapshot::capture(&self.trial_player);
         after.record_equipment_changes(&before, &self.player_inventory, &mut effects);
-        let committed = after.commit(&self.player_inventory, &before, || {
-            !changed || (self.persist)(player, &state.stacks, &proposed)
+        let new_cursor = lock(&cursor).clone();
+        let drops: Vec<_> = effects
+            .iter()
+            .filter_map(|effect| match effect {
+                SlotClickEffect::Drop(stack, _) => Some(stack.clone()),
+                _ => None,
+            })
+            .collect();
+        let player_changed = !before.same_state(&after)
+            || !same_stack(&old_cursor, &new_cursor)
+            || !drops.is_empty();
+        let save = (changed || player_changed)
+            .then(|| player.prepare_menu_save(&old_cursor))
+            .flatten();
+        let committed = after.commit(&self.player_inventory, &before, |after| {
+            (!changed && !player_changed)
+                || (self.persist)(
+                    player,
+                    &MenuTransfer {
+                        before_container: &state.stacks,
+                        after_container: &proposed,
+                        overflow: &[],
+                        before_player: &before,
+                        after_player: after,
+                        before_cursor: &old_cursor,
+                        after_cursor: &new_cursor,
+                        drops: &drops,
+                        player_save: save.as_ref(),
+                    },
+                )
         });
         if committed {
             if changed {

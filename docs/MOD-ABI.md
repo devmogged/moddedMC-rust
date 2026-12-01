@@ -706,7 +706,13 @@ including empty entries, for both legacy and managed callbacks and matching-slot
 restoration. Compare these saved stacks with the current backing record before
 committing; stale views must not overwrite current claims. Older hosts return
 interface unavailable, and the original callback structs are unchanged. This
-extension by itself does not provide crash-atomic player persistence.
+extension by itself does not establish that the host supports crash-atomic
+player persistence: hosts containing only the preimage implementation can
+still expose this prefix. The checkpoint table appends the pointer-sized
+`checkpoint_version` at offset 120 (128 bytes total on 64-bit hosts).
+Call `inventory_menu::require_durable_checkpoint()` during startup when
+joint saved-data/player recovery is mandatory; it requires both the appended
+field and checkpoint version 1 or later.
 
 The entities table appends `with_entity_uuid` at offset 488. Require
 `EntitiesExtension::GlobalLookup` to visit a loaded entity by UUID in any
@@ -796,8 +802,25 @@ from a change, predicate, initializer, or validity callback. Release mod
 record locks before calling menu operations; acquire them inside the
 persistence closure. Managed views do not support legacy restore_matching.
 
-These transactions cover live interactions and clean restarts. Cross-file
-crash recovery between the player save and mod data requires a joint journal.
+On hosts with the durable native menu checkpoint implementation (#407),
+`Change::commit` jointly journals the exact native inventory trial, player
+inventory (including equipment), held cursor, and archive overflow before
+publishing the click. The archive key is host-owned and fenced against
+ordinary writes while a committed checkpoint awaits player recovery.
+Recovery verifies the player-file lineage and exact preimage or after-image,
+then retires the checkpoint; repeating recovery cannot transfer the stack
+again. Player-only edits in these menus use the same checkpoint machinery.
+The mod must still check the exact native preimage against its current record,
+hold its backing-record lock across validation and commit, and include all
+overflow in its proposed archive value.
+
+World item entities are not a participant in this journal: native-menu throws
+that would spawn them fail closed before changing inventory or archive.
+Full-inventory closes retain the cursor rather than spilling an unjournaled
+entity. `ManagedChange::commit_external` retains its live compare-and-write
+semantics, not this saved-data crash guarantee; external block/entity storage
+requires its own durable participant protocol. Checkpoints require persistent
+player data and the server's shared save root.
 
 `tests/scenarios/abi-inventory-menu.txt` exercises taking and quick moves,
 two viewers, rejected changes, and equipment restoration with overflow.
