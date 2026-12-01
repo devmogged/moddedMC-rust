@@ -761,6 +761,13 @@ maximum. A whole-stack swap that cannot fit the native destination is
 refused; a throw-all click drops at most one native stack. Custom bundle
 component interactions within wide slots are not yet implemented.
 
+Negotiated companions receive a read-only play payload on
+`moddedmc:player_actions`: version 1, opcode 32, one unsigned screen id,
+one unsigned slot count (9 through 54, multiple of nine), then that many
+big-endian u32 quantities. It follows the vanilla slot projection; the
+companion binds it to the current chest menu and renders exact counts
+without creating oversized client-side item stacks.
+
 The entities table appends `with_entity_uuid` at offset 488. Require
 `EntitiesExtension::GlobalLookup` to visit a loaded entity by UUID in any
 dimension, with its actual world. The mob storage table appends `transfer`:

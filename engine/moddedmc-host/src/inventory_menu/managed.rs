@@ -214,6 +214,9 @@ fn open_impl(
         return false;
     }
     player.increment_screen_handler_sync_id();
+    let owner = world
+        .get_player_by_id(player.entity_id())
+        .map(|p| Arc::downgrade(&p));
     let Some(menu) = ManagedScreen::new(
         player.screen_handler_sync_id.load(Ordering::Relaxed),
         player,
@@ -225,6 +228,12 @@ fn open_impl(
         &limits,
         Arc::new(move |player, transfer, wide| {
             persist_managed(kind, callback, id, &context, player, transfer, wide)
+        }),
+        Arc::new(move |sync_id, counts| {
+            owner
+                .as_ref()
+                .and_then(Weak::upgrade)
+                .is_some_and(|p| crate::player_actions::wide_menu_counts(&p, sync_id, counts))
         }),
     ) else {
         return false;
@@ -257,6 +266,9 @@ fn decode_wide(stacks: &[Str], limits: &[u32]) -> Option<WideState> {
         .iter()
         .zip(limits)
         .map(|(stack, &limit)| {
+            if stack.len > abi::MAX_STACK_BYTES {
+                return None;
+            }
             let stack = if stack.len == 0 {
                 WideStack::empty()
             } else {

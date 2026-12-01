@@ -229,8 +229,11 @@ pub(super) struct ManagedScreen {
     pending_action: Option<MenuAction>,
     persist: Arc<PersistManaged>,
     seen_wide: Mutex<Option<WideState>>,
+    send_counts: Arc<SendCounts>,
+    last_counts: Option<Vec<u32>>,
 }
 
+type SendCounts = dyn Fn(u8, &[u32]) -> bool + Send + Sync;
 pub(super) type PersistManaged = dyn Fn(&dyn InventoryPlayer, &MenuTransfer<'_>, Option<(&[WideStack], &[WideStack])>) -> bool
     + Send
     + Sync;
@@ -247,6 +250,7 @@ impl ManagedScreen {
         route: Arc<Route>,
         limits: &[u8],
         persist: Arc<PersistManaged>,
+        send_counts: Arc<SendCounts>,
     ) -> Option<Self> {
         let count = lock(&view).as_ref()?.stacks.len();
         let window = match count / 9 {
@@ -295,6 +299,8 @@ impl ManagedScreen {
             pending_action: None,
             persist,
             seen_wide: Mutex::new(None),
+            send_counts,
+            last_counts: None,
         };
         menu.refresh();
         Some(menu)
@@ -323,6 +329,21 @@ impl ManagedScreen {
             self.project(state);
         }
         PlayerSnapshot::capture(&self.player_inventory).project(&self.trial_player);
+    }
+
+    fn send_exact_counts(&mut self) {
+        if self.inner.behaviour.sync_handler.is_none() {
+            return;
+        }
+        let counts = lock(&self.seen_wide)
+            .as_ref()
+            .map(|state| state.slots.iter().map(WideStack::count).collect::<Vec<_>>());
+        if let Some(counts) = counts
+            && self.last_counts.as_ref() != Some(&counts)
+            && (self.send_counts)(self.inner.behaviour.sync_id, &counts)
+        {
+            self.last_counts = Some(counts);
+        }
     }
 }
 
@@ -364,6 +385,13 @@ impl ScreenHandler for ManagedScreen {
     fn send_content_updates(&mut self) {
         self.refresh();
         self.inner.send_content_updates();
+        self.send_exact_counts();
+    }
+
+    fn sync_state(&mut self) {
+        self.refresh();
+        self.inner.sync_state();
+        self.send_exact_counts();
     }
 
     fn set_selected_bundle_item_index(&mut self, slot_index: i32, selected_item_index: i32) {
