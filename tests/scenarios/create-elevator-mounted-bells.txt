@@ -1,0 +1,56 @@
+# Ordinary mounted bells ring on arrival (not departure) of an elevator.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2392.5 106 2394.5
+await-cmd 20 ^Test passed$ && execute if loaded 2386 96 2386 if loaded 2396 110 2396
+cmd fill 2386 96 2386 2396 96 2396 minecraft:stone
+cmd fill 2386 97 2386 2396 110 2396 minecraft:air
+cmd setblock 2389 108 2390 create:creative_motor[facing=east]
+await-cmd 5 ^create:creative_motor.*Speed= && kinetics 2389 108 2390
+cmd kinetics 2389 108 2390 64
+cmd setblock 2390 108 2390 create:elevator_pulley[facing=north]
+cmd setblock 2390 100 2390 minecraft:slime_block
+cmd setblock 2390 100 2391 minecraft:slime_block
+cmd setblock 2390 100 2389 minecraft:slime_block
+cmd setblock 2390 101 2391 create:desk_bell[facing=up,powered=false,waterlogged=false]
+cmd setblock 2390 101 2389 create:peculiar_bell[attachment=floor,facing=east,powered=false]
+cmd setblock 2391 100 2390 create:redstone_contact[facing=east,powered=false]
+cmd setblock 2392 100 2390 create:redstone_contact[facing=west,powered=false]
+cmd setblock 2392 104 2390 create:redstone_contact[facing=west,powered=false]
+cmd setblock 2393 100 2390 minecraft:redstone_lamp
+cmd setblock 2393 104 2390 minecraft:redstone_lamp
+cmd tp tester 2390.5 107 2393.5
+wait 0.5
+bot use 2390 108 2390
+await-cmd 5 ^Test passed$ && execute if block 2390 101 2391 minecraft:air if block 2390 101 2389 minecraft:air if block 2393 100 2390 minecraft:redstone_lamp[lit=true]
+cmd tick rate 5
+await 5 Set the target tick rate to 5
+cmd setblock 2392 104 2391 minecraft:redstone_block
+wait 0.6
+reject \[bot\] sound: create:(desk_bell|peculiar_bell_use)
+await-cmd 5 ElevatorMoved: 1b && data get block 2390 108 2390 Pulley.Blocks.BellActors
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+await 12 \[bot\] joined as tester
+cmd tick rate 20
+await 5 Set the target tick rate to 20
+wait 5
+expect-all \[bot\] sound: create:desk_bell && \[bot\] sound: create:peculiar_bell_use
+await-cmd 8 ^Test passed$ && execute if block 2393 104 2390 minecraft:redstone_lamp[lit=true]
+cmd setblock 2392 104 2391 minecraft:air
+cmd setblock 2392 100 2391 minecraft:redstone_block
+wait 0.3
+reject \[bot\] sound: create:(desk_bell|peculiar_bell_use)
+wait 5
+expect-all \[bot\] sound: create:desk_bell && \[bot\] sound: create:peculiar_bell_use
+await-cmd 8 ^Test passed$ && execute if block 2393 100 2390 minecraft:redstone_lamp[lit=true]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop
