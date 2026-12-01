@@ -172,21 +172,32 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                         {
                             return;
                         }
-                        let killed = entities
+                        let impact = entities
                             .with_entity(world, target, |enemy| {
-                                mobs.hurt_from(
+                                let kind = enemy.type_id();
+                                let hurt = mobs.hurt_from(
                                     enemy,
                                     arrow,
                                     shooter,
                                     "minecraft:arrow",
                                     shot.damage * multiplier,
-                                ) == Some(true)
-                                    && enemy.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
+                                );
+                                hurt.map(|success| {
+                                    (success
+                                        && enemy.flags() & moddedmc_api::entities::ENTITY_ALIVE
+                                            == 0)
+                                        .then_some(kind)
+                                })
                             })
-                            .unwrap_or(false);
-                        if killed {
-                            state.reward_kill();
-                            let _ = mobs.set_state(shooter, &state.encode());
+                            .flatten();
+                        if let Some(killed) = impact {
+                            let mut heals = u8::from(state.reward_hit(true));
+                            if let Some(kind) = killed {
+                                heals += u8::from(state.reward_kill(kind));
+                            }
+                            if mobs.set_state(shooter, &state.encode()) && heals > 0 {
+                                let _ = mobs.heal(shooter, f32::from(heals) * 10.0);
+                            }
                         }
                     });
                 }

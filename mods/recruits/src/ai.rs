@@ -586,19 +586,27 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     last.insert(mob.id(), now);
                     drop(last);
                     let amount = effective_melee_damage(state);
-                    if ai.attack(world, mob, target, amount) {
+                    if ai.attack(world, mob, target, amount)
+                        && let Some(mobs) = MOBS.get()
+                    {
                         let killed = ENTITIES
                             .get()
                             .and_then(|entities| {
                                 entities.with_entity(world, target, |enemy| {
-                                    enemy.flags() & ENTITY_ALIVE == 0
+                                    (enemy.flags() & ENTITY_ALIVE == 0).then(|| enemy.type_id())
                                 })
                             })
-                            .unwrap_or(false);
-                        if killed && let Some(mobs) = MOBS.get() {
-                            let mut next = state.clone();
-                            next.reward_kill();
-                            let _ = mobs.set_state(mob, &next.encode());
+                            .flatten();
+                        let mut next = state.clone();
+                        // Java's melee kill callback runs inside doHurtTarget,
+                        // before the separate attack XP check.
+                        let mut heals = 0;
+                        if let Some(kind) = killed {
+                            heals += u8::from(next.reward_kill(kind));
+                        }
+                        heals += u8::from(next.reward_hit(false));
+                        if mobs.set_state(mob, &next.encode()) && heals > 0 {
+                            let _ = mobs.heal(mob, f32::from(heals) * 10.0);
                         }
                     }
                 }

@@ -516,14 +516,35 @@ impl Recruit {
         self.order = order;
     }
 
-    pub fn reward_kill(&mut self) {
-        self.kills = self.kills.saturating_add(1);
-        self.xp = self.xp.saturating_add(10);
-        while self.xp >= 250 && self.level < 20 {
-            self.xp -= 250;
-            self.level += 1;
+    /// The release checks once per XP event and discards overflow, including
+    /// at the maximum level. Return whether its ten-point heal is due.
+    fn add_combat_xp(&mut self, amount: u32) -> bool {
+        self.xp = self.xp.saturating_add(amount);
+        if self.xp < 250 {
+            return false;
         }
-        self.xp = self.xp.min(250);
+        self.xp = 0;
+        self.level = self.level.saturating_add(1).min(20);
+        self.morale = self.morale.saturating_add(5).min(100);
+        true
+    }
+
+    pub fn reward_hit(&mut self, ranged: bool) -> bool {
+        self.add_combat_xp(if ranged { 2 } else { 1 })
+    }
+
+    pub fn reward_kill(&mut self, kind: &str) -> bool {
+        self.kills = self.kills.saturating_add(1);
+        // Only target classes currently admitted by can_attack are rewarded
+        // here. Player, villager and golem kills require host permissions.
+        let (xp, morale) = match kind.strip_prefix("minecraft:").unwrap_or(kind) {
+            "pillager" | "vindicator" | "evoker" | "ravager" | "witch" | "illusioner" => (10, 3),
+            "wither" => (104, 10),
+            "ender_dragon" => (1004, 50),
+            _ => (5, 1),
+        };
+        self.morale = self.morale.saturating_add(morale).min(100);
+        self.add_combat_xp(xp)
     }
 
     /// Advance a loaded 1,200-tick source hunger/morale interval. No chunk
@@ -817,12 +838,37 @@ mod tests {
     fn xp_levels_up_without_overflow_or_exceeding_the_source_cap() {
         let mut unit = Recruit::new(Class::Captain, [0., 65., 0.]);
         for _ in 0..80_000 {
-            unit.reward_kill();
+            unit.reward_kill("minecraft:zombie");
         }
         assert_eq!(unit.level, 20);
-        assert_eq!(unit.xp, 250);
+        assert_eq!(unit.xp, 0);
         assert_eq!(unit.kills, 80_000);
         assert!(Recruit::decode(&unit.encode()).is_some());
+    }
+
+    #[test]
+    fn combat_rewards_hits_kills_and_one_level_per_source_check() {
+        let mut soldier = Recruit::new(Class::Recruit, [0., 65., 0.]);
+        soldier.morale = 40;
+        assert!(!soldier.reward_hit(false));
+        assert!(!soldier.reward_hit(true));
+        assert_eq!((soldier.xp, soldier.kills), (3, 0));
+        assert!(!soldier.reward_kill("minecraft:zombie"));
+        assert!(!soldier.reward_kill("pillager"));
+        assert_eq!((soldier.xp, soldier.kills, soldier.morale), (18, 2, 44));
+        soldier.xp = 249;
+        assert!(soldier.reward_hit(true));
+        assert_eq!((soldier.xp, soldier.level, soldier.morale), (0, 2, 49));
+        assert!(soldier.reward_kill("minecraft:ender_dragon"));
+        assert_eq!((soldier.xp, soldier.level, soldier.morale), (0, 3, 100));
+        assert!(soldier.promoted([1; 16], Class::Scout).is_none());
+        soldier.owner = Some([1; 16]);
+        assert!(soldier.promoted([1; 16], Class::Scout).is_some());
+        assert_eq!(Recruit::decode(&soldier.encode()), Some(soldier.clone()));
+        soldier.level = 20;
+        soldier.xp = 249;
+        assert!(soldier.reward_hit(false));
+        assert_eq!((soldier.xp, soldier.level), (0, 20));
     }
 
     #[test]

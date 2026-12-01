@@ -149,6 +149,21 @@ Do not report any tests run until their actual output is inspected.
   status effects remain separate parity gaps. The boundary and saved-record
   regression is static-only until the coordinator executes it. Starvation
   damage remains disabled by the pinned default.
+- Combat progression: `AbstractRecruitEntity.doHurtTarget` (1420–1430)
+  grants one XP per melee attack, `RecruitEvents` (309–316) grants two
+  for an allowed projectile impact, and `killedEntity` (1806–1846)
+  grants five plus target-specific bonuses and morale. The port now
+  awards XP on successful native melee attacks and allowed projectile
+  impacts with a resolved damage operation, plus confirmed kills
+  (ordinary, raider, wither and dragon). Each XP check resets the counter
+  at 250, caps the level at 20 and grants five morale and a ten-point
+  heal, including at cap (1630–1643; config 150–164).
+  Fractional attack hunger/morale changes, source attribute modifiers,
+  price recalculation and failed native melee attacks are not replicated
+  by this slice. Kill credit still requires a loaded target whose dead
+  state can be observed. Model regressions cover nonlethal XP, kill
+  classes, overflow reset, cap behavior and reaching promotion eligibility.
+  Compile, scenario and real-client acceptance remain pending.
 - `RecruitInventoryMenu` (70-118) delegates main-hand acceptance to the
   class's `canHoldItem`. `RecruitEntity` (94-96),
   `RecruitShieldmanEntity` (84-86), `BowmanEntity` (140-142) and
