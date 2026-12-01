@@ -54,11 +54,12 @@ impl Storage for LiveEntityStorage<'_, '_> {
             Target::Entity(id) if *id == self.id => {
                 let record = self
                     .world
-                    .checkpointed_entity_record(self.gate, self.pos, *id)
-                    .ok_or(ReplayError::Unavailable)?;
-                encode(&self.dimension, *id, &record)
-                    .map(Some)
-                    .ok_or(ReplayError::Stale)
+                    .checkpointed_root_record(self.gate, self.pos, *id)
+                    .map_err(|_| ReplayError::Unavailable)?;
+                record
+                    .as_ref()
+                    .map(|record| encode(&self.dimension, *id, record).ok_or(ReplayError::Stale))
+                    .transpose()
             }
             _ => Err(ReplayError::Unavailable),
         }
@@ -76,11 +77,20 @@ impl Storage for LiveEntityStorage<'_, '_> {
             (dimension == self.dimension).then_some(record)
         };
         let before = parse(&edit.before).ok_or(ReplayError::Stale)?;
-        let after = parse(&edit.after).ok_or(ReplayError::Stale)?;
+        let after = edit
+            .after
+            .as_ref()
+            .map(|_| parse(&edit.after).ok_or(ReplayError::Stale))
+            .transpose()?;
         wait(
             self.server,
-            self.world
-                .replace_checkpointed_entity_record(self.gate, self.pos, self.id, &before, &after),
+            self.world.replace_checkpointed_root_record(
+                self.gate,
+                self.pos,
+                self.id,
+                &before,
+                after.as_ref(),
+            ),
         )
         .map_err(|_| ReplayError::Unavailable)
     }

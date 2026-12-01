@@ -2707,6 +2707,47 @@ pub struct ItemTransferHooksV1 {
     pub on_block_pick: unsafe extern "C" fn(Reg, BlockPickFn) -> i32,
 }
 
+pub const ARCHIVE_ITEM_TRANSFER: &str = "moddedmc:archive_item_transfer";
+
+#[repr(C)]
+pub struct StackCompare {
+    pub expected: Str,
+    pub replacement: Str,
+}
+
+#[repr(C)]
+pub struct DroppedItemCompare {
+    pub entity: EntityRef,
+    pub uuid: [u8; 16],
+    pub stack: StackCompare,
+}
+
+#[repr(C)]
+pub struct ArchiveItemEdit {
+    pub key: u64,
+    pub expected_present: bool,
+    pub expected: Str,
+    pub replacement: Str,
+    pub slots: *const PlayerSlotEdit,
+    pub slot_count: usize,
+    /// -1 ignores selection; 0..=8 compares the selected hotbar slot.
+    pub selected: i32,
+    /// -1 preserves selection; otherwise the journaled replacement (0..=8).
+    pub selected_after: i32,
+    pub cursor: *const StackCompare,
+    pub item: *const DroppedItemCompare,
+}
+
+#[repr(C)]
+pub struct ArchiveItemTransferV1 {
+    pub size: usize,
+    pub compare: unsafe extern "C" fn(WorldRef, EntityRef, *const ArchiveItemEdit) -> bool,
+    /// 0 unavailable, 1 absent, 2 present (including empty).
+    pub read_archive: unsafe extern "C" fn(WorldRef, u64, Sink) -> u8,
+    /// Sink indices 0..=40 physical slots, 41 cursor, 42 selected (one byte).
+    pub snapshot_player: unsafe extern "C" fn(EntityRef, Sink) -> bool,
+}
+
 /// A physical player inventory slot, with full saved stack NBT on either
 /// side. Empty bytes denote an empty slot. Armor slots 36..=39 require
 /// compare_equipped.

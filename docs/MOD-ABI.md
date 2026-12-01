@@ -1171,6 +1171,17 @@ cannot find the requested stack in the inventory. Handles and complete stack
 NBT are borrowed for the call. Registration is staged with the owning mod;
 the hooks do not themselves transfer or persist any items.
 
+`moddedmc:archive_item_transfer` v1 (SDK `player_transactions::require_archive_transfers`)
+provides an exact archive read, a coherent player snapshot (41 physical slots,
+cursor and selected hotbar slot), and a journaled compare-and-replace. Compare
+accepts a registered saved-data key, exact old and new archive bytes, optional
+slot/cursor/selection edits and an optional live dropped-item UUID and exact
+stack debit. Empty stack bytes mean absence; archive absence is separately
+represented. Unchanged slots may guard carrier identity. The host persists the
+decision before applying the live changes, rejects contention and stale
+preimages, and fails closed if a committed decision requires recovery.
+The mod remains responsible for accounting within its opaque archive.
+
 `moddedmc:actor_transaction` v1 is a separate named interface; require it
 with `native_entity::require_transactions()`. It compares the actor's full
 UUID (a borrowed 16-byte array in the C ABI), optional opaque payload, up to 32 distinct namespaced saved compounds

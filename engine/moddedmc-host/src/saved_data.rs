@@ -336,6 +336,35 @@ fn data_path(raw: WorldRef) -> Option<PathBuf> {
     )
 }
 
+/// Registered keys are capabilities allocated to the owning mod during
+/// registration. The durable adapter never accepts an arbitrary archive name.
+pub(crate) fn transfer_key_name(handle: u64) -> Option<String> {
+    keys().get(&handle).map(|key| key.stored.clone())
+}
+
+pub(crate) unsafe extern "C" fn read_transfer_value(raw: WorldRef, handle: u64, out: Sink) -> u8 {
+    let (Some(path), Some(key)) = (data_path(raw), transfer_key_name(handle)) else {
+        return 0;
+    };
+    let value = {
+        let mut all = saves();
+        let Loaded::Ready(save) = get_or_load(&mut all, &path) else {
+            return 0;
+        };
+        if !participant_available(&save.values, &key) {
+            return 0;
+        }
+        save.values.get(&key).cloned()
+    };
+    if let Some(value) = value {
+        // SAFETY: output borrows these bytes for the call.
+        unsafe { (out.put)(out.ctx, 0, Str::new(&value)) };
+        2
+    } else {
+        1
+    }
+}
+
 fn decode(bytes: &[u8]) -> Result<HashMap<String, Vec<u8>>, String> {
     if bytes.len() > MAX_TOTAL_BYTES {
         return Err("saved data exceeds maximum file size".into());
