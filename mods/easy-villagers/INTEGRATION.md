@@ -205,9 +205,32 @@ space is insufficient.
 All fixtures in this section are authored and statically reviewed, not executed.
 The coordinator must run the exact-commit locked crate test and Clippy,
 package the verified binary, and run scenarios on fresh dedicated ports.
-For all eight machines, also test breaking/replacing an occupied station,
-unload/reload and concurrent player/hopper transfers; verify each resident
+The `utility-viewer-lifecycle` fixture covers fixed-slot identity, distinct
+custom-data markers on player/hopper transfers, confirmed chunk unload/reload,
+occupied replacement, capsule recovery, reinstallation and final UUID,
+equipment and inventory component checks. The new unit regression stages a
+hopper peek before a player removes its item; the stale peek cannot consume a
+different component-bearing item, including after save/reload. The converter
+fixture also asserts the original captured UUID and both exact gossip values
+against Alice's offline UUID, even after Bob attempts to claim the cure.
+The full-output trade regression now frees exactly one of four slots and checks
+one successful retry without affecting the other three slots.
+
+For the other machines, also test breaking/replacing an occupied station,
+unload/reload and competing player/hopper transfers; verify each resident
 UUID and item component/count on the authoritative destination. The generic
 durable cross-participant journal and unloaded UUID ledger are still required
 for guarantees against arbitrary process termination. Real-client animations,
 sounds and original interactive screens remain separate acceptance checks.
+
+**Portable stations:** The seven craftable station loot tables in the pinned
+1.1.49 release use `easy_villagers:copy_block_entity`.
+`CopyBlockEntityData.java:27–36` copies the block entity into the dropped
+block item's data component, including inventories and progress. The current
+port instead spawns individual contents on replacement; the viewer fixture
+checks that conservation behavior, not portable-station parity. The
+`content.on_replaced` observer has no mutable pending loot or held placement
+stack, and `interaction.on_player_will_destroy` only observes player breaks.
+Exact portable item behavior requires a coordinator-owned generic
+block-entity-aware drop and placement transfer that handles player breaks,
+explosions and non-dropping replacements without duplicate drops.

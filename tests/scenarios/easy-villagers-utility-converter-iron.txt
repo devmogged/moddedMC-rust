@@ -14,7 +14,10 @@ wait 3
 cmd gamemode survival alice
 cmd tp alice 1023.5 101 1024.5
 wait 1
-cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:librarian",level:4},Xp:144}
+# The harness uses offline UUIDs (MD5 of OfflinePlayer:alice, version 3).
+cmd data get entity alice UUID
+await 3 following entity data: \[I; 1089854291, -1535495186, -1309222130, 551476948\]$
+cmd summon minecraft:villager 1025.5 101 1025.5 {UUID:[I;123,456,789,1041],NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:librarian",level:4},Xp:144}
 wait 1
 cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.6,limit=1] Xp
 await 3 Villager has the following entity data: 144
@@ -67,10 +70,12 @@ bot use 1030 100 1025 up
 wait 2
 cmd execute positioned 1030.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.5,limit=1] Xp
 await 3 Villager has the following entity data: 144
-cmd execute positioned 1030.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.5,limit=1] Gossips
-await 3 major_positive
-cmd execute positioned 1030.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.5,limit=1] Gossips
-await 3 minor_positive
+cmd execute positioned 1030.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.5,limit=1] UUID
+await 3 following entity data: \[I; 123, 456, 789, 1041\]$
+cmd execute positioned 1030.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.5,limit=1] Gossips[{Type:"major_positive",Target:[I;1089854291,-1535495186,-1309222130,551476948]}].Value
+await 3 following entity data: 20$
+cmd execute positioned 1030.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.5,limit=1] Gossips[{Type:"minor_positive",Target:[I;1089854291,-1535495186,-1309222130,551476948]}].Value
+await 3 following entity data: 25$
 # A second villager drives the iron-farm timer to its output boundary.
 cmd tp alice 1024.5 101 1025.5
 wait 1

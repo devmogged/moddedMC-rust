@@ -590,7 +590,16 @@ fn viewer_replace(villager: &[u8], slots: &[Option<Vec<u8>>]) -> Option<Vec<u8>>
         return None;
     }
     let mut data: Compound = fastnbt::from_bytes(villager).ok()?;
-    let tagged = matches!(data.get("Inventory"), Some(Value::List(items)) if items.iter().any(|item| matches!(item, Value::Compound(fields) if fields.contains_key("Slot"))));
+    // Native villager snapshots are compact lists. While installed, the
+    // viewer exposes fixed slots: taking an earlier item must not move a
+    // later item under a player's selection or a pending hopper peek.
+    // Preserve holes with slot tags; the native release loader reads the
+    // item compounds themselves and ignores the extra Slot field.
+    let tagged = matches!(data.get("Inventory"), Some(Value::List(items)) if items.iter().any(|item| matches!(item, Value::Compound(fields) if fields.contains_key("Slot"))))
+        || slots
+            .iter()
+            .skip_while(|slot| slot.is_some())
+            .any(Option::is_some);
     let mut items = Vec::new();
     for (index, saved) in slots.iter().enumerate() {
         let Some(saved) = saved.as_deref() else {
@@ -3129,6 +3138,48 @@ mod tests {
         assert_eq!(
             stack_count(viewer_items(&mob).unwrap()[0].as_deref().unwrap()),
             Some(1)
+        );
+    }
+
+    #[test]
+    fn viewer_hopper_peek_and_player_withdrawal_keep_fixed_slot_identity() {
+        let mut viewer = saved(Kind::InventoryViewer);
+        let marked = |marker| {
+            let mut item: Compound =
+                fastnbt::from_bytes(&make_stack("minecraft:bread", 3).unwrap()).unwrap();
+            item.insert(
+                "components".into(),
+                Value::Compound(Compound::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(Compound::from([("Marker".into(), Value::Int(marker))])),
+                )])),
+            );
+            fastnbt::to_bytes(&item).unwrap()
+        };
+        let first = marked(1);
+        let second = marked(2);
+        assert_eq!(viewer.receive(&first, 64), 3);
+        assert_eq!(viewer.receive_automation(&second, 64), 3);
+        let stale = viewer.take_automation(0, None).unwrap();
+        let removed = viewer_take(viewer.villagers[0].as_mut().unwrap(), 0, false).unwrap();
+        assert_same_nbt(&removed, &first);
+        let mut viewer = Machine::read(Kind::InventoryViewer, &viewer.write(POS).unwrap()).unwrap();
+        assert!(viewer.take_automation(0, Some(&stale)).is_none());
+        let slots = viewer_items(viewer.villagers[0].as_deref().unwrap()).unwrap();
+        assert!(slots[0].is_none());
+        assert_same_nbt(slots[1].as_deref().unwrap(), &second);
+        let peek = viewer.take_automation(1, None).unwrap();
+        assert!(viewer.take_automation(1, Some(&stale)).is_none());
+        assert!(viewer.take_automation(1, Some(&peek)).is_some());
+        let drops = viewer.drops();
+        assert_eq!(drops.len(), 1);
+        let resident = capsule::decode_item(&drops[0]).unwrap();
+        assert_eq!(capsule::validate_mob(&resident).unwrap(), [1, 2, 3, 4]);
+        let slots = viewer_items(&resident).unwrap();
+        assert!(slots[0].is_none());
+        assert_same_nbt(
+            slots[1].as_deref().unwrap(),
+            &with_count(&second, 2).unwrap(),
         );
     }
 

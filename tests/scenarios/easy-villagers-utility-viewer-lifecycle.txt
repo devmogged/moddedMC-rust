@@ -1,0 +1,127 @@
+# Fixed viewer slots across player withdrawal, real hoppers, chunk unload,
+# replacement and release. Distinguish equal item IDs by their components.
+mods target\mods\easy-villagers.mmc
+start
+expect moddedmc: loaded easy-villagers
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1033 1033
+wait 2
+cmd fill 1020 101 1020 1033 108 1033 minecraft:air
+cmd fill 1020 100 1020 1033 100 1033 minecraft:stone
+cmd setblock 1027 101 1025 easy_villagers:inventory_viewer
+botstart alice
+wait 3
+cmd gamemode survival alice
+cmd tp alice 1024.5 101 1024.5
+wait 1
+cmd summon minecraft:villager 1025.5 101 1025.5 {UUID:[I;123,456,789,1040],NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:2},Xp:32,equipment:{head:{id:"minecraft:iron_helmet",count:1}}}
+await-cmd 8 following entity data: 32$ && execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.6,limit=1] Xp
+bot hotbar 0
+bot input sneak
+bot use-entity villager 1025.5 101 1025.5 main
+bot input none
+wait 1
+bot use 1027 101 1025
+wait 1
+cmd item replace entity alice hotbar.0 with minecraft:bread[minecraft:custom_data={Marker:1}] 3
+bot use 1027 101 1025
+wait 1
+bot expect slot 36 minecraft:air 0
+cmd setblock 1026 101 1025 minecraft:hopper[facing=east]
+cmd item replace block 1026 101 1025 container.0 with minecraft:bread[minecraft:custom_data={Marker:2}] 3
+wait 3
+bot use 1027 101 1025
+wait 1
+bot expect slot 0 minecraft:bread 3
+bot expect slot 1 minecraft:bread 3
+bot expect slot 11 minecraft:iron_helmet 1
+bot inventory-close
+cmd item replace entity alice hotbar.0 with minecraft:hopper
+bot use 1027 101 1025
+wait 1
+cmd data get entity alice Inventory[{id:"minecraft:bread"}].count
+await 3 following entity data: 3$
+cmd data get entity alice Inventory[{id:"minecraft:bread"}].components."minecraft:custom_data".Marker
+await 3 following entity data: 1$
+cmd item replace entity alice hotbar.0 with minecraft:air
+bot use 1027 101 1025
+wait 1
+bot expect slot 0 minecraft:air 0
+bot expect slot 1 minecraft:bread 3
+bot inventory-close
+# Force a real chunk unload, not merely a server restart.
+cmd gamemode spectator alice
+cmd tp alice 2048.5 300 2048.5
+cmd forceload remove 1020 1020 1033 1033
+await-cmd 45 ^Test passed$ && execute unless loaded 1027 101 1025
+cmd forceload add 1020 1020 1033 1033
+await-cmd 30 ^Test passed$ && execute if loaded 1027 101 1025
+cmd tp alice 1024.5 101 1024.5
+wait 2
+cmd gamemode survival alice
+bot use 1027 101 1025
+wait 1
+bot expect slot 0 minecraft:air 0
+bot expect slot 1 minecraft:bread 3
+bot expect slot 11 minecraft:iron_helmet 1
+bot inventory-close
+# The lower hopper must skip the empty slot and preserve Marker:2.
+cmd setblock 1027 100 1025 minecraft:hopper[facing=down]
+await-cmd 12 following block data: 3$ && data get block 1027 100 1025 Items[0].count
+cmd data get block 1027 100 1025 Items[0].components."minecraft:custom_data".Marker
+await 3 following block data: 2$
+cmd setblock 1027 99 1025 minecraft:redstone_block
+await-cmd 5 ^Test passed$ && execute if block 1027 100 1025 minecraft:hopper[enabled=false]
+# Retain the receiving hopper and lock it before refilling the viewer with
+# a new item, then replace the occupied viewer. This tests the port's separate
+# capsule-drop behavior; upstream portable block items require a host hook.
+cmd item replace entity alice hotbar.0 with minecraft:diamond[minecraft:custom_data={Marker:3}] 7
+bot use 1027 101 1025
+wait 1
+bot expect slot 36 minecraft:air 0
+cmd tp alice 1023.5 101 1024.5
+cmd setblock 1027 101 1025 minecraft:air
+wait 1
+cmd execute positioned 1027.5 101 1025.5 run data get entity @e[type=minecraft:item,nbt={Item:{id:"easy_villagers:villager"}},distance=..2,limit=1] Item.count
+await 3 following entity data: 1$
+cmd tp alice 1027.5 101 1025.5
+wait 3
+cmd clear alice easy_villagers:villager 0
+await 3 Found 1 matching item
+# Reinstall only the recovered capsule and inspect the new station.
+bot hotbar 0
+cmd tp alice 1024.5 101 1024.5
+wait 1
+cmd setblock 1027 101 1025 easy_villagers:inventory_viewer
+bot use 1027 101 1025
+wait 1
+cmd clear alice easy_villagers:villager 0
+await 3 No items were found
+bot use 1027 101 1025
+wait 1
+bot expect slot 0 minecraft:diamond 7
+bot expect slot 11 minecraft:iron_helmet 1
+bot inventory-close
+bot input sneak
+bot use 1027 101 1025
+bot input none
+wait 1
+cmd tp alice 1026.5 101 1024.5
+wait 1
+bot use 1028 100 1025 up
+await-cmd 10 following entity data: \[I; 123, 456, 789, 1040\]$ && execute positioned 1028.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.5,limit=1] UUID
+cmd execute positioned 1028.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.5,limit=1] Inventory[0].count
+await 3 following entity data: 7$
+cmd execute positioned 1028.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.5,limit=1] Inventory[0].components."minecraft:custom_data".Marker
+await 3 following entity data: 3$
+cmd execute positioned 1028.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1.5,limit=1] equipment.head.id
+await 3 following entity data: "minecraft:iron_helmet"$
+cmd clear alice easy_villagers:villager 0
+await 3 No items were found
+cmd data get block 1027 100 1025 Items[0].count
+await 3 following block data: 3$
+cmd data get block 1027 100 1025 Items[0].components."minecraft:custom_data".Marker
+await 3 following block data: 2$
+bot quit
+reject (?i)panic|panicked|failed to drop utility station contents|\[bot\] error:
+stop
