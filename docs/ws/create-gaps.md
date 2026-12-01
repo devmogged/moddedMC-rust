@@ -255,7 +255,14 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   incoming connection, and both results survive restart. The wrench cycles all
   four outgoing arrow bend modes, preserving connections and the selected mode
   across restart (`create-logistics-factory-arrow.txt`, SHA-256
-  `7DBFD1BE084EA2F984B45AEC5FBD3D3DF73E301928549D11E56BDF13A0F37AE6`). Unloaded-peer
+  `7DBFD1BE084EA2F984B45AEC5FBD3D3DF73E301928549D11E56BDF13A0F37AE6`). Display
+  Links now participate in the same factory support connections as Redstone Links.
+  The ordered reciprocal links, passive powered state, restart, manual unlink and
+  destruction of either endpoint pass `create-logistics-factory-display-link.txt`
+  (SHA-256 `5FDFCD19F7D54EE6CD51B6DCCAFB73CB460AA515B6A0EF1309566817066F216D`).
+  `logistics_factory::linked_gauge_status` exposes ordered exact filter stacks,
+  quantities, demand, promises, satisfaction and release status colors to #71;
+  display formatting and official-client verification remain separate. Unloaded-peer
   cleanup, other mounting orientations, crafting UI, dynamic models
   and exact promise accounting across aliased inventories/unloads remain pending.
   Global table and stock observation performance need improvement; no crash-atomic claim.

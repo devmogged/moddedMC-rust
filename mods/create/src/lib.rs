@@ -2892,6 +2892,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
     if let Some(result) = display_board::use_block(context) {
         return result;
     }
+    if let Some(result) = logistics_factory::use_block(context) {
+        return result;
+    }
     if let Some(result) = display_link::use_block(context) {
         return result;
     }
@@ -2902,9 +2905,6 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         return result;
     }
     if let Some(result) = logistics_table::use_block(context) {
-        return result;
-    }
-    if let Some(result) = logistics_factory::use_block(context) {
         return result;
     }
     if let Some(result) = logistics_stock::use_block(context) {

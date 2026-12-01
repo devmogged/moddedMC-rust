@@ -28,7 +28,7 @@ const REFRESH: u64 = 100;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Link {
-    facing: u8,
+    pub(crate) facing: u8,
     powered: bool,
 }
 impl Link {
