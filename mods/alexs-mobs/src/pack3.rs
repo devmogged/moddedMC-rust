@@ -6,12 +6,19 @@ use moddedmc_api::{
     entities::{self, EntitiesExtension, Entity},
     interaction::{self, InteractionExtension, UseMob, UseResult},
     items::{self, Item},
+    mob_ai::{self, Goal, goal_control, goal_phase},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
-    tags,
+    stacks, tags,
 };
 use std::collections::HashMap;
 
 const TAME_STATE: &str = "alexsmobs:pack3_taming";
+const MEAL_STATE: &str = "alexsmobs:pack3_meal";
+const FOOD_TARGET: &str = "alexsmobs:pack3_food_target";
+const ELEPHANT: &str = "alexsmobs:elephant";
+const GORILLA: &str = "alexsmobs:gorilla";
+pub const EAT: u64 = 11;
+pub const PICK_UP_FOOD: u64 = 12;
 
 #[derive(Default)]
 struct Taming {
@@ -59,11 +66,259 @@ fn kangaroo_tame(feedings: u8, coin: bool) -> bool {
     feedings > 15 || (feedings > 10 && coin)
 }
 
+pub fn owner(mob: Entity<'_>) -> Option<[u8; 16]> {
+    Taming::load(mob).owner
+}
+
+fn food_tag(kind: &str) -> Option<&'static str> {
+    match kind {
+        ELEPHANT => Some("alexsmobs:elephant_foodstuffs"),
+        GORILLA => Some("alexsmobs:gorilla_foodstuffs"),
+        _ => None,
+    }
+}
+
+fn tame_tag(kind: &str) -> Option<&'static str> {
+    match kind {
+        ELEPHANT => Some("alexsmobs:elephant_tameables"),
+        GORILLA => Some("alexsmobs:gorilla_tameables"),
+        _ => None,
+    }
+}
+
+fn stack_id(bytes: &[u8]) -> Option<String> {
+    let mut stack: super::MobNbt = fastnbt::from_bytes(bytes).ok()?;
+    match stack.remove("id")? {
+        Value::String(id) => Some(id),
+        _ => None,
+    }
+}
+
+fn read_state(mob: Entity<'_>, key: &str) -> Option<super::MobNbt> {
+    fastnbt::from_bytes(&mob.data(key)?).ok()
+}
+
+fn write_state(mob: Entity<'_>, key: &str, state: &super::MobNbt) -> bool {
+    fastnbt::to_bytes(state).is_ok_and(|bytes| mob.set_data(key, &bytes))
+}
+
+fn uuid_value(uuid: [u8; 16]) -> Value {
+    Value::ByteArray(fastnbt::ByteArray::new(uuid.map(|b| b as i8).to_vec()))
+}
+
+fn read_uuid(state: &super::MobNbt, key: &str) -> Option<[u8; 16]> {
+    let Value::ByteArray(bytes) = state.get(key)? else {
+        return None;
+    };
+    let bytes: [i8; 16] = bytes[..].try_into().ok()?;
+    Some(bytes.map(|b| b as u8))
+}
+
+fn meal(mob: Entity<'_>) -> Option<super::MobNbt> {
+    read_state(mob, MEAL_STATE).filter(|state| state.contains_key("Food"))
+}
+
+fn eat_delay(kind: &str) -> i64 {
+    if kind == ELEPHANT { 17 } else { 101 }
+}
+
+fn begin_meal(
+    mob: Entity<'_>,
+    kind: &str,
+    item: String,
+    thrower: Option<[u8; 16]>,
+    now: i64,
+) -> bool {
+    if meal(mob).is_some() {
+        return false;
+    }
+    let mut state = HashMap::from([
+        ("Food".into(), Value::String(item)),
+        ("Ready".into(), Value::Long(now + eat_delay(kind))),
+    ]);
+    if let Some(uuid) = thrower {
+        state.insert("Thrower".into(), uuid_value(uuid));
+    }
+    write_state(mob, MEAL_STATE, &state)
+}
+
+fn elephant_tameable(tusked: bool, baby: bool) -> bool {
+    !tusked || baby
+}
+
+fn eat(world: World<'_>, mob: Entity<'_>, kind: &str, state: super::MobNbt) {
+    let (Ok(mobs), Ok(tags), Some(Value::String(item))) =
+        (mobs::require(), tags::require(), state.get("Food"))
+    else {
+        return;
+    };
+    if !write_state(mob, MEAL_STATE, &HashMap::new()) {
+        return;
+    }
+    let mut taming = Taming::load(mob);
+    let tusked = read_state(mob, "alexsmobs:pack3_variant")
+        .is_some_and(|variant| matches!(variant.get("Tusked"), Some(Value::Byte(1))));
+    let eligible =
+        kind == GORILLA || elephant_tameable(tusked, mobs.age(mob).is_some_and(|age| age < 0));
+    if taming.owner.is_none()
+        && eligible
+        && tame_tag(kind).is_some_and(|tag| tags.contains("item", tag, item))
+        && let Some(thrower) = read_uuid(&state, "Thrower")
+    {
+        let success = if kind == ELEPHANT {
+            super::random(3) == 0
+        } else {
+            super::random(10) < 3
+        };
+        if success {
+            taming.owner = Some(thrower);
+            if taming.save(mob) {
+                mobs.make_persistent(mob);
+                mobs.tame_effect(world, mob, true);
+            }
+        } else {
+            mobs.tame_effect(world, mob, false);
+        }
+    }
+    mobs.heal(mob, if kind == ELEPHANT { 10. } else { 4. });
+}
+
+fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
+}
+
+fn find_food(world: World<'_>, mob: Entity<'_>, kind: &str) -> Option<super::MobNbt> {
+    let (entities, mobs, stacks, tags) = (
+        entities::require().ok()?,
+        mobs::require().ok()?,
+        stacks::require().ok()?,
+        tags::require().ok()?,
+    );
+    let origin = mob.view()?.position;
+    let tag = food_tag(kind)?;
+    let (id, uuid, _) = entities
+        .entities_in(
+            world,
+            origin.map(|v| v - 8.5),
+            origin.map(|v| v + 9.5),
+            mob.id(),
+        )
+        .into_iter()
+        .filter_map(|id| {
+            entities
+                .with_entity(world, id, |entity| {
+                    let item = stack_id(&stacks.entity_stack(entity)?)?;
+                    if !tags.contains("item", tag, &item) {
+                        return None;
+                    }
+                    Some((
+                        id,
+                        mobs.uuid(entity)?,
+                        distance_squared(origin, entity.view()?.position),
+                    ))
+                })
+                .flatten()
+        })
+        .min_by(|a, b| a.2.total_cmp(&b.2))?;
+    Some(HashMap::from([
+        ("Id".into(), Value::Int(id)),
+        ("Uuid".into(), uuid_value(uuid)),
+    ]))
+}
+
+pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Ok(mobs), Ok(ai), Ok(entities), Ok(stacks), Ok(tags), Some(now)) = (
+        mobs::require(),
+        mob_ai::require(),
+        entities::require(),
+        stacks::require(),
+        tags::require(),
+        world.game_time(),
+    ) else {
+        return false;
+    };
+    let Some(kind) = mobs.kind(mob) else {
+        return false;
+    };
+    if key == EAT {
+        let Some(state) = meal(mob) else { return false };
+        if phase == goal_phase::TICK
+            && matches!(state.get("Ready"), Some(Value::Long(ready)) if now >= *ready)
+        {
+            eat(world, mob, kind, state);
+        }
+        return true;
+    }
+    if phase == goal_phase::STOP {
+        ai.stop(mob);
+        write_state(mob, FOOD_TARGET, &HashMap::new());
+        return false;
+    }
+    if meal(mob).is_some() || !mobs.passengers(mob).is_empty() {
+        return false;
+    }
+    if phase == goal_phase::CAN_START {
+        return (now % 10 == 0 || super::random(10) == 0)
+            && find_food(world, mob, kind)
+                .is_some_and(|target| write_state(mob, FOOD_TARGET, &target));
+    }
+    let Some(state) = read_state(mob, FOOD_TARGET) else {
+        return false;
+    };
+    let (Some(Value::Int(id)), Some(uuid), Some(view), Some(tag)) = (
+        state.get("Id"),
+        read_uuid(&state, "Uuid"),
+        mob.view(),
+        food_tag(kind),
+    ) else {
+        return false;
+    };
+    entities
+        .with_entity(world, *id, |entity| {
+            if mobs.uuid(entity) != Some(uuid) {
+                return false;
+            }
+            let (Some(bytes), Some(target)) = (stacks.entity_stack(entity), entity.view()) else {
+                return false;
+            };
+            let Some(item) = stack_id(&bytes) else {
+                return false;
+            };
+            if !tags.contains("item", tag, &item) {
+                return false;
+            }
+            if phase == goal_phase::TICK || phase == goal_phase::START {
+                let reach_squared = if kind == ELEPHANT {
+                    // The original elephant's pickup range is its width plus three blocks.
+                    mob.body()
+                        .map_or(2., |body| (body.max[0] - body.min[0] + 3.).powi(2))
+                } else {
+                    2.
+                };
+                if distance_squared(view.position, target.position) < reach_squared {
+                    let thrower = stacks.thrower(entity);
+                    if let Some(single) = stacks.take_one(entity, &bytes) {
+                        if !begin_meal(mob, kind, item, thrower, now) {
+                            stacks.spawn(world, target.position, [0.; 3], &single);
+                        }
+                        ai.stop(mob);
+                    }
+                } else {
+                    ai.walk_to(mob, target.position, 1.);
+                }
+            }
+            true
+        })
+        .unwrap_or(false)
+}
+
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::MobUse)?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
     entities::require()?.require_extension(EntitiesExtension::Data)?;
+    entities::require()?.require_extension(EntitiesExtension::Movement)?;
+    stacks::require()?.require_pickup()?;
     mobs::require()?.require_extension(mobs::MobsExtension::AgeAndBreeding)?;
     mobs::require()?.require_extension(mobs::MobsExtension::LogicalBreeding)?;
     mobs::require()?.require_extension(mobs::MobsExtension::EggLaying)?;
@@ -97,6 +352,33 @@ fn use_mob(click: &mut UseMob<'_>) -> UseResult {
     };
     let mut state = Taming::load(mob);
     let tamed = state.owner.is_some();
+    if kind == GORILLA
+        && tamed
+        && tame_tag(kind).is_some_and(|tag| tags.contains("item", tag, &item))
+        && mobs.health(mob).is_some_and(|(health, max)| health < max)
+    {
+        if click.stack.count() == 0 {
+            return UseResult::Fail;
+        }
+        if !click.creative {
+            click.stack.shrink(1);
+        }
+        mobs.heal(mob, 5.);
+        return UseResult::Success;
+    }
+    if kind == ELEPHANT
+        && food_tag(kind).is_some_and(|tag| tags.contains("item", tag, &item))
+        && !breeding_tag(kind, tamed).is_some_and(|tag| tags.contains("item", tag, &item))
+    {
+        let (Some(now), Some(uuid)) = (click.world.game_time(), mobs.uuid(player)) else {
+            return UseResult::Fail;
+        };
+        if click.stack.count() == 0 || !begin_meal(mob, kind, item, Some(uuid), now) {
+            return UseResult::Fail;
+        }
+        click.stack.shrink(1);
+        return UseResult::Success;
+    }
     if tamed || !tag.is_some_and(|tag| tags.contains("item", tag, &item)) {
         if breeding_tag(kind, tamed).is_some_and(|tag| tags.contains("item", tag, &item)) {
             return if mobs.feed_breeding(mob, player, &mut click.stack) {
@@ -298,6 +580,27 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     }
     let interaction = interaction::require().map_err(missing)?;
+    let ai = mob_ai::require().map_err(missing)?;
+    for (kind, priority) in [(ELEPHANT, 4), (GORILLA, 1)] {
+        ai.add_goal(
+            reg,
+            &Goal {
+                kind,
+                key: EAT,
+                priority: 0,
+                controls: 0,
+            },
+        )?;
+        ai.add_goal(
+            reg,
+            &Goal {
+                kind,
+                key: PICK_UP_FOOD,
+                priority,
+                controls: goal_control::MOVE,
+            },
+        )?;
+    }
     for (kind, priority) in [
         ("alexsmobs:elephant", 3),
         ("alexsmobs:gorilla", 5),
@@ -551,6 +854,21 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn elephant_and_gorilla_eat_at_release_ticks() {
+        assert_eq!(eat_delay(ELEPHANT), 17);
+        assert_eq!(eat_delay(GORILLA), 101);
+        assert!(elephant_tameable(false, false));
+        assert!(elephant_tameable(true, true));
+        assert!(!elephant_tameable(true, false));
+        let thrower = [0xab; 16];
+        let state = super::super::MobNbt::from([("Thrower".into(), uuid_value(thrower))]);
+        let saved: super::super::MobNbt =
+            fastnbt::from_bytes(&fastnbt::to_bytes(&state).unwrap()).unwrap();
+        assert_eq!(read_uuid(&saved, "Thrower"), Some(thrower));
+        assert_eq!(read_uuid(&saved, "Unknown"), None);
+    }
 
     #[test]
     fn kangaroo_taming_requires_eleven_feedings_and_is_guaranteed_at_sixteen() {

@@ -464,6 +464,14 @@ mod layout {
             size_of::<ItemStacksV1MaxEnchantment>()
         );
         assert_eq!(
+            offset_of!(ItemStacksV1Pickup, thrower),
+            size_of::<ItemStacksV1Damage>()
+        );
+        assert_eq!(
+            offset_of!(ItemStacksV1Pickup, take_one),
+            size_of::<ItemStacksV1Damage>() + size_of::<usize>()
+        );
+        assert_eq!(
             offset_of!(MobStorageV1Transfer, transfer),
             size_of::<MobStorageV1>()
         );
@@ -2015,6 +2023,15 @@ pub struct ItemStacksV1Damage {
     pub base: ItemStacksV1MaxEnchantment,
     /// Apply native durability damage; a successful empty output means the stack broke.
     pub damage: unsafe extern "C" fn(Str, i32, Sink) -> bool,
+}
+
+#[repr(C)]
+pub struct ItemStacksV1Pickup {
+    pub base: ItemStacksV1Damage,
+    /// UUID of the entity that threw a dropped item, if recorded.
+    pub thrower: unsafe extern "C" fn(EntityRef, *mut [u8; 16]) -> bool,
+    /// Atomically take one item if the entity still holds the expected saved stack.
+    pub take_one: unsafe extern "C" fn(EntityRef, Str, Sink) -> bool,
 }
 
 #[repr(C)]

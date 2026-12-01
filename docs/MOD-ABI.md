@@ -728,6 +728,9 @@ prepare and spawn a registered mob from its NBT in a loaded, collision-free
 destination, then discard the source; a rejected destination leaves the source
 intact. `ItemStacksV1Damage` appends native durability wear, which returns
 an updated saved stack or an empty result when it breaks.
+`ItemStacksV1Pickup` appends dropped-item thrower UUID lookup and an atomic
+one-item removal conditioned on the exact observed saved stack.
+Require `ItemStacks::require_pickup` before using either operation.
 
 The entities table appends `set_incoming_damage` at offset 496. Require
 `EntitiesExtension::IncomingDamage` for raw damage changes within a synchronous

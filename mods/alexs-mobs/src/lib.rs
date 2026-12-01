@@ -251,6 +251,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if matches!(key, pack3::EAT | pack3::PICK_UP_FOOD) {
+        return pack3::goal(phase, key, world, mob);
+    }
     if key == food::TEMPT {
         return food::goal(phase, world, mob);
     }

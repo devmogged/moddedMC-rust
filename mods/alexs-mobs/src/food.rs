@@ -249,7 +249,7 @@ fn nearest(world: World<'_>, mob: Entity<'_>) -> Option<Target> {
     );
     let kind = mobs.kind(mob)?;
     // Gorilla uses TameableAITempt, which only runs before taming.
-    if kind == "alexsmobs:gorilla" && mobs.pet_owner(mob).is_some() {
+    if kind == "alexsmobs:gorilla" && super::pack3::owner(mob).is_some() {
         return None;
     }
     let tag = food_tag(kind)?;
