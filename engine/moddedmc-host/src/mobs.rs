@@ -89,7 +89,67 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     replace_trade_offers,
     movement_collided,
     step_controlled_projectile_hit: crate::entities::step_controlled_projectile_hit,
+    villager_workstation,
+    villager_ensure_offers,
+    villager_advance_career,
+    villager_cycle_offers,
 };
+
+unsafe extern "C" fn villager_workstation(raw: EntityRef, block: Str) -> bool {
+    use pumpkin_core::entity::passive::villager::VillagerEntity;
+    // SAFETY: the entity and block ID are borrowed for the call.
+    let (Some(mob), block) = (
+        unsafe { entity(raw) }.and_then(EntityBase::get_mob),
+        unsafe { block.str() },
+    ) else {
+        return false;
+    };
+    let Some(villager) = mob.cast_any().downcast_ref::<VillagerEntity>() else {
+        return false;
+    };
+    let Some(block) =
+        pumpkin_data::Block::from_name(block.strip_prefix("minecraft:").unwrap_or(block))
+    else {
+        return false;
+    };
+    villager.set_merchant_workstation(block.default_state.id.as_u16())
+}
+
+unsafe extern "C" fn villager_ensure_offers(raw: EntityRef) -> bool {
+    use pumpkin_core::entity::passive::villager::VillagerEntity;
+    // SAFETY: the entity is borrowed for the call.
+    unsafe { entity(raw) }
+        .and_then(EntityBase::get_mob)
+        .and_then(|mob| mob.cast_any().downcast_ref::<VillagerEntity>())
+        .is_some_and(VillagerEntity::ensure_merchant_offers)
+}
+
+unsafe extern "C" fn villager_advance_career(raw: EntityRef) -> bool {
+    use pumpkin_core::entity::passive::villager::VillagerEntity;
+    // SAFETY: the entity is borrowed for the call.
+    unsafe { entity(raw) }
+        .and_then(EntityBase::get_mob)
+        .and_then(|mob| mob.cast_any().downcast_ref::<VillagerEntity>())
+        .is_some_and(VillagerEntity::advance_merchant_career_if_eligible)
+}
+
+unsafe extern "C" fn villager_cycle_offers(raw: EntityRef, player: EntityRef) -> bool {
+    use pumpkin_core::entity::passive::villager::VillagerEntity;
+    // SAFETY: the entities are borrowed for the call.
+    let (Some(mob), Some(player)) = (
+        unsafe { entity(raw) }.and_then(EntityBase::get_mob),
+        unsafe { entity(player) }.and_then(EntityBase::get_player),
+    ) else {
+        return false;
+    };
+    let Some(villager) = mob.cast_any().downcast_ref::<VillagerEntity>() else {
+        return false;
+    };
+    let Some(player) = player.world().get_player_by_uuid(player.gameprofile.id) else {
+        return false;
+    };
+    villager.cycle_merchant_offers(&player)
+}
 
 unsafe extern "C" fn movement_collided(raw: EntityRef) -> bool {
     // SAFETY: the entity is borrowed for this call.

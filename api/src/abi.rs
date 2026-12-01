@@ -2648,6 +2648,14 @@ pub struct MobsV1 {
         *mut i32,
         *mut f32,
     ) -> i32,
+    /// Assign an inexperienced villager's profession from a workstation block ID.
+    pub villager_workstation: unsafe extern "C" fn(EntityRef, Str) -> bool,
+    /// Generate initial offers using the native profession and trade registry.
+    pub villager_ensure_offers: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Append the next career level's offers when the villager has sufficient XP.
+    pub villager_advance_career: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Reroll offers for the player's current merchant if no trade has begun.
+    pub villager_cycle_offers: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
 }
 
 #[repr(C)]
@@ -2866,7 +2874,11 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobsV1, replace_trade_offers), 376);
         assert_eq!(offset_of!(MobsV1, movement_collided), 384);
         assert_eq!(offset_of!(MobsV1, step_controlled_projectile_hit), 392);
-        assert_eq!(size_of::<MobsV1>(), 400);
+        assert_eq!(offset_of!(MobsV1, villager_workstation), 400);
+        assert_eq!(offset_of!(MobsV1, villager_ensure_offers), 408);
+        assert_eq!(offset_of!(MobsV1, villager_advance_career), 416);
+        assert_eq!(offset_of!(MobsV1, villager_cycle_offers), 424);
+        assert_eq!(size_of::<MobsV1>(), 432);
         assert_eq!(offset_of!(SpawnDefinition, weight), 48);
         assert_eq!(size_of::<SpawnDefinition>(), 64);
         assert_eq!(offset_of!(SpawnCheck, biome), 32);

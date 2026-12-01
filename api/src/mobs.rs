@@ -256,6 +256,8 @@ pub enum MobsExtension {
     TradeRestock,
     MovementCollision,
     ControlledProjectileHit,
+    /// Native villager profession, offer generation, career advancement and cycling.
+    VillagerMerchant,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -649,6 +651,10 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, step_controlled_projectile_hit),
                 "moddedmc:mobs.controlled_projectile_hit",
             ),
+            MobsExtension::VillagerMerchant => (
+                std::mem::offset_of!(abi::MobsV1, villager_cycle_offers),
+                "moddedmc:mobs.villager_merchant",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -722,6 +728,57 @@ impl Mobs {
                 mob.raw(),
                 abi::Str::new(offers),
             )
+        }
+    }
+
+    /// Set an untraded villager's profession using a workstation's default state.
+    /// Use `minecraft:air` to remove the workstation.
+    pub fn villager_workstation(self, mob: Entity<'_>, block: &str) -> bool {
+        if self
+            .require_extension(MobsExtension::VillagerMerchant)
+            .is_err()
+        {
+            return false;
+        }
+        // SAFETY: the extension is present and both arguments are borrowed for the call.
+        unsafe { ((&raw const (*self.0.ptr).villager_workstation).read())(mob.raw(), s(block)) }
+    }
+
+    /// Generate initial native offers if needed, returning true when offers are available.
+    pub fn villager_ensure_offers(self, mob: Entity<'_>) -> bool {
+        if self
+            .require_extension(MobsExtension::VillagerMerchant)
+            .is_err()
+        {
+            return false;
+        }
+        // SAFETY: the extension is present and the entity is borrowed for the call.
+        unsafe { ((&raw const (*self.0.ptr).villager_ensure_offers).read())(mob.raw()) }
+    }
+
+    /// Advance one career level if the recorded XP meets the native threshold.
+    pub fn villager_advance_career(self, mob: Entity<'_>) -> bool {
+        if self
+            .require_extension(MobsExtension::VillagerMerchant)
+            .is_err()
+        {
+            return false;
+        }
+        // SAFETY: the extension is present and the entity is borrowed for the call.
+        unsafe { ((&raw const (*self.0.ptr).villager_advance_career).read())(mob.raw()) }
+    }
+
+    /// Reroll the current merchant screen's offers if it has zero XP and no active offer.
+    pub fn villager_cycle_offers(self, mob: Entity<'_>, player: Entity<'_>) -> bool {
+        if self
+            .require_extension(MobsExtension::VillagerMerchant)
+            .is_err()
+        {
+            return false;
+        }
+        // SAFETY: the extension is present and both entities are borrowed for the call.
+        unsafe {
+            ((&raw const (*self.0.ptr).villager_cycle_offers).read())(mob.raw(), player.raw())
         }
     }
 
