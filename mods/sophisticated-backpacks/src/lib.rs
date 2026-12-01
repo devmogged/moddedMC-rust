@@ -137,10 +137,13 @@ impl Bag {
         true
     }
     fn has_inception(&self) -> bool {
-        self.upgrades
+        self.upgrades.iter().flatten().any(|s| is_inception(s))
+    }
+    fn has_children(&self) -> bool {
+        self.items
             .iter()
             .flatten()
-            .any(|s| item_id(s).as_deref() == Some(INCEPTION))
+            .any(|s| item_id(s).is_some_and(|id| tier(&id).is_some()))
     }
     fn count(&self, page: u8) -> usize {
         if page == UPGRADES {
@@ -291,15 +294,8 @@ impl Store {
         if ctx.page == UPGRADES {
             return valid_upgrades(previous, slots)
                 && (!bag.has_inception()
-                    || slots
-                        .iter()
-                        .flatten()
-                        .any(|s| item_id(s).as_deref() == Some(INCEPTION))
-                    || !bag
-                        .items
-                        .iter()
-                        .flatten()
-                        .any(|s| item_id(s).is_some_and(|id| tier(&id).is_some())));
+                    || slots.iter().flatten().any(|s| is_inception(s))
+                    || !bag.has_children());
         }
         let mut proposed = bag.clone();
         if !proposed.replace_page(ctx.page, slots) {
@@ -331,10 +327,9 @@ impl Store {
                                 .and_then(stack_bag)
                                 .is_some_and(|(id, _)| id == child)
                     })
-                    || !self
-                        .bags
-                        .get(&child)
-                        .is_some_and(|b| b.valid() && b.tier <= child_tier && !b.has_inception())
+                    || !self.bags.get(&child).is_some_and(|b| {
+                        b.valid() && b.tier <= child_tier && !b.has_inception() && !b.has_children()
+                    })
                     || self.bags.iter().any(|(&id, b)| {
                         id != ctx.bag
                             && b.items
@@ -423,14 +418,17 @@ fn upgrade(id: &str) -> bool {
     id.strip_prefix(NS)
         .is_some_and(|id| UPGRADE_ITEMS.contains(&id))
 }
-fn upgrade_counts(slots: &[Stack]) -> Option<[usize; 7]> {
+fn upgrade_counts(slots: &[Stack]) -> [usize; 7] {
     let mut groups = [0; 7];
     for stack in slots.iter().flatten() {
-        let id = item_id(stack)?;
-        let id = id.strip_prefix(NS)?;
-        if !UPGRADE_ITEMS.contains(&id) {
-            return None;
-        }
+        // Unknown legacy items have no upgrade family. The insertion predicate
+        // rejects new invalid items; counting them here would trap them.
+        let Some(id) = item_id(stack) else {
+            continue;
+        };
+        let Some(id) = id.strip_prefix(NS).filter(|id| UPGRADE_ITEMS.contains(id)) else {
+            continue;
+        };
         let group = match id {
             id if id.starts_with("stack_upgrade_") || id.starts_with("stack_downgrade_") => 0,
             "smelting_upgrade"
@@ -448,12 +446,10 @@ fn upgrade_counts(slots: &[Stack]) -> Option<[usize; 7]> {
         };
         groups[group] += 1;
     }
-    Some(groups)
+    groups
 }
 fn valid_upgrades(previous: &[Stack], slots: &[Stack]) -> bool {
-    let (Some(old), Some(new)) = (upgrade_counts(previous), upgrade_counts(slots)) else {
-        return false;
-    };
+    let (old, new) = (upgrade_counts(previous), upgrade_counts(slots));
     // Existing worlds may contain upgrades installed before all conflicts were enforced.
     // Allow taking them out, but never increase an over-limit group.
     new.into_iter()
@@ -488,15 +484,21 @@ fn stack_bag(bytes: &[u8]) -> Option<(u64, u8)> {
     let data: Vec<u8> = raw.iter().map(|v| *v as u8).collect();
     Some((decode_id(&data)?, tier))
 }
-fn single_bag_tier(bytes: &[u8]) -> Option<u8> {
-    let fields = stack_fields(bytes)?;
+fn single_item_id(bytes: &[u8]) -> Option<String> {
+    let mut fields = stack_fields(bytes)?;
     if fields.get("count") != Some(&Value::Int(1)) {
         return None;
     }
-    let Value::String(id) = fields.get("id")? else {
+    let Value::String(id) = fields.remove("id")? else {
         return None;
     };
-    tier(id)
+    Some(id)
+}
+fn single_bag_tier(bytes: &[u8]) -> Option<u8> {
+    tier(&single_item_id(bytes)?)
+}
+fn is_inception(bytes: &[u8]) -> bool {
+    single_item_id(bytes).as_deref() == Some(INCEPTION)
 }
 fn single_bag(bytes: &[u8]) -> Option<(u64, u8)> {
     single_bag_tier(bytes)?;
@@ -635,12 +637,13 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     if ctx.selector_page().is_some() || usize::from(slot) >= ctx.slots {
         return false;
     }
-    let Some(id) = item_id(stack) else {
-        return false;
-    };
     if ctx.page == UPGRADES {
-        upgrade(&id) && (ctx.parent.is_none() || id != INCEPTION)
+        single_item_id(stack)
+            .is_some_and(|id| upgrade(&id) && (ctx.parent.is_none() || id != INCEPTION))
     } else {
+        let Some(id) = item_id(stack) else {
+            return false;
+        };
         // The release disallows container items that cannot fit inside containers
         // by default. Vanilla shulker boxes are such items; backpacks are the
         // explicit exception governed by Inception.
@@ -1739,5 +1742,87 @@ mod tests {
         let mut page = store.bags[&1].page(0).unwrap().to_vec();
         page[0] = None;
         assert!(store.valid_change(first, &page));
+    }
+    #[test]
+    fn legacy_upgrade_slots_are_recoverable_without_authorizing_inception() {
+        let mut store = Store::default();
+        let mut root = Bag::new(3);
+        let mut fields = stack_fields(&marker(INCEPTION).unwrap()).unwrap();
+        fields.insert("count".into(), Value::Int(2));
+        let malformed = Some(fastnbt::to_bytes(&fields).unwrap());
+        root.upgrades[0] = malformed.clone();
+        root.upgrades[1] = marker("minecraft:stone");
+        root.upgrades[2] = marker("minecraft:dirt");
+        root.items[0] = marker("sophisticatedbackpacks:backpack");
+        assert!(!root.has_inception());
+        store.bags.insert(1, root);
+        let ctx = Context {
+            bag: 1,
+            entity: 1,
+            tier: 3,
+            page: UPGRADES,
+            menu: 1,
+            slots: 3,
+            inception: false,
+            parent: None,
+        };
+        let mut page = store.bags[&1].upgrades.clone();
+        page[1] = malformed;
+        assert!(!store.valid_change(ctx, &page));
+        page[1] = None;
+        assert!(store.valid_change(ctx, &page));
+        assert!(
+            store
+                .bags
+                .get_mut(&1)
+                .unwrap()
+                .replace_page(UPGRADES, &page)
+        );
+        page[2] = None;
+        assert!(store.valid_change(ctx, &page));
+        assert!(
+            store
+                .bags
+                .get_mut(&1)
+                .unwrap()
+                .replace_page(UPGRADES, &page)
+        );
+        page[0] = marker(INCEPTION);
+        assert!(store.valid_change(ctx, &page));
+        assert!(
+            store
+                .bags
+                .get_mut(&1)
+                .unwrap()
+                .replace_page(UPGRADES, &page)
+        );
+        assert!(store.bags[&1].has_inception());
+        page[0] = None;
+        assert!(!store.valid_change(ctx, &page));
+    }
+    #[test]
+    fn child_with_legacy_descendants_cannot_be_inserted_again() {
+        let mut store = Store::default();
+        let mut root = Bag::new(0);
+        root.upgrades[0] = marker(INCEPTION);
+        let mut child = Bag::new(0);
+        child.items[0] = marker("sophisticatedbackpacks:backpack");
+        store.bags.insert(1, root);
+        store.bags.insert(2, child);
+        let ctx = Context {
+            bag: 1,
+            entity: 1,
+            tier: 0,
+            page: 0,
+            menu: 1,
+            slots: 27,
+            inception: true,
+            parent: None,
+        };
+        let mut page = vec![None; 27];
+        page[0] = Some(identified("sophisticatedbackpacks:backpack", 2));
+        assert!(!store.valid_change(ctx, &page));
+        store.bags.get_mut(&2).unwrap().items[0] = None;
+        assert!(store.valid_change(ctx, &page));
     }
 }

@@ -27,12 +27,16 @@ and the parent's Inception upgrade. A carrier must contain exactly one backpack;
 malformed stacked carriers cannot open storage or be inserted as children.
 Legacy invalid nested carriers can be extracted individually even when other
 invalid carriers remain; new insertions must still pass every nesting check.
+Previously corrupted bags containing descendants cannot be newly nested.
 This adapts the release's slot-selected
 navigation (BackpackOpenPayload.java:60–70) to stock inventory screens.
 Storage rejects vanilla shulker boxes by default. Upgrade slots accept registered
 upgrades and enforce the release's default stack, cooking and jukebox group limits
 and unique Inception, Everlasting, tool-swapper and mob-catcher families. Previously
 stored shulker boxes and excess upgrades can be removed without being trapped.
+Unknown legacy upgrade-slot items are also extractable. Only a single-item
+Inception stack grants nesting access; malformed stacked upgrades cannot be
+installed.
 Tier crafting retains the input components and identity; capacity expands
 when the upgraded carrier is next opened. The shaped tier finisher rejects
 non-singleton inputs and results to avoid copying a shared identity. Netherite
