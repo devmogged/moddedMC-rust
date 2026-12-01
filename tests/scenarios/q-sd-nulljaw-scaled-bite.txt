@@ -1,0 +1,55 @@
+# A scaled adult Nulljaw must use its live body dimensions for a ridden bite.
+mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+start
+botstart tester
+await 60 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+await 15 Set tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1025.5 100 1028.5 0 0
+await 15 \[bot\] teleported to Vector3
+cmd forceload add 1013 1013 1037 1037
+await-cmd 60 Test passed && execute if loaded 1025 100 1025
+cmd fill 1013 99 1013 1037 99 1037 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1013 100 1013 1037 112 1037 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd saintsdragons spawn nulljaw 1025 100 1025
+await 30 saintsdragons:nulljaw: spawned
+cmd data merge entity @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},limit=1] {NoAI:1b,NoGravity:1b,Tags:["q_nulljaw"]}
+await 15 Modified entity data
+cmd tp @e[tag=q_nulljaw,limit=1] 1025.5 100 1025.5 0 0
+await 15 Teleported
+cmd item replace entity tester weapon.offhand with saintsdragons:creative_dragon_tame_meal
+await 15 Replaced a slot
+bot use-entity spider 1025.5 100 1025.5 off
+await 15 Dragon tamed\.
+cmd item replace entity tester weapon.offhand with minecraft:air
+await 15 Replaced a slot
+cmd item replace entity tester weapon.mainhand with minecraft:saddle
+await 15 Replaced a slot
+cmd gamemode survival tester
+await 15 Set tester
+bot use-entity spider 1025.5 100 1025.5 main
+await 15 \[bot\] did: use-entity
+bot expect riding spider
+await 15 \[bot\] expect riding ok spider
+cmd attribute @e[tag=q_nulljaw,limit=1] minecraft:scale base set 4
+await 15 The base value for attribute Scale
+bot look 0 0
+await 15 \[bot\] did: look 0 0
+# At 9.2 blocks forward, the target is beyond the original fixed sweep but
+# intersects the expanded sweep of the scaled dragon (no armor or movement).
+cmd summon minecraft:husk 1025.5 100 1034.7 {NoAI:1b,Tags:["q_nulljaw_bite_target"]}
+await 15 Summoned new Husk
+cmd attribute @e[tag=q_nulljaw_bite_target,limit=1] minecraft:armor base set 0
+await 15 The base value for attribute Armor
+bot action moddedmc:mounted_attack pressed
+await 15 \[bot\] did: action moddedmc:mounted_attack pressed
+await-cmd 20 has the following entity data: (?:[0-9]|1[0-9])(?:\.[0-9]+)?f$ && data get entity @e[tag=q_nulljaw_bite_target,limit=1] Health
+bot expect riding spider
+await 15 \[bot\] expect riding ok spider
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

@@ -209,6 +209,56 @@ pub struct HostApi {
     pub dimension: unsafe extern "C" fn(index: usize) -> Str,
     /// Finds a process-lifetime interface table by exact name and version, or returns null.
     pub get_interface: unsafe extern "C" fn(name: Str, version: u32) -> *const c_void,
+    /// Native carrier goal and attack-target control (optional ABI 1 suffix).
+    pub mob_goal_control: *const MobGoalControlV1,
+}
+
+/// Native goal classes, independent of Pumpkin's Rust types.
+pub mod native_goal_kind {
+    pub const SWIM: u32 = 0;
+    pub const MELEE_ATTACK: u32 = 1;
+    pub const WANDER: u32 = 2;
+    pub const LOOK_AROUND: u32 = 3;
+    pub const LEAP_AT_TARGET: u32 = 4;
+    pub const REVENGE: u32 = 5;
+    pub const ACTIVE_TARGET: u32 = 6;
+    pub const ESCAPE_DANGER: u32 = 7;
+    pub const FOLLOW_PARENT: u32 = 8;
+    pub const RANDOM_SWIMMING: u32 = 9;
+    pub const MOVE_TOWARDS_RESTRICTION: u32 = 10;
+    pub const ZOMBIE_ATTACK: u32 = 11;
+}
+
+/// Native checks of a loaded candidate, returned by `MobGoalControlV1::target_predicates`.
+pub mod native_target_predicate {
+    pub const VALID: u32 = 1;
+    pub const CAN_ATTACK: u32 = 1 << 1;
+    pub const IN_MELEE_RANGE: u32 = 1 << 2;
+    pub const WITHIN_HOME: u32 = 1 << 3;
+    pub const INVISIBLE: u32 = 1 << 4;
+    pub const ANGRY_AT: u32 = 1 << 5;
+    pub const LINE_OF_SIGHT: u32 = 1 << 6;
+}
+
+pub type TargetChangedCallback = unsafe extern "C" fn(WorldRef, EntityRef, i32, i32);
+
+#[repr(C)]
+pub struct MobGoalControlV1 {
+    pub size: usize,
+    /// Add a native goal at priority. Speed applies to melee/wander/leap;
+    /// target_type names the vanilla entity type for ACTIVE_TARGET (empty means any).
+    pub add: unsafe extern "C" fn(EntityRef, u32, u8, f64, Str) -> bool,
+    /// Remove matching native registrations; priority -1 matches every priority.
+    pub remove: unsafe extern "C" fn(EntityRef, u32, i32) -> usize,
+    /// Clear one native selector, preserving mod callback goals.
+    pub clear: unsafe extern "C" fn(EntityRef, bool) -> usize,
+    /// Set a valid loaded attack target, or clear with -1.
+    pub set_target: unsafe extern "C" fn(WorldRef, EntityRef, i32) -> bool,
+    pub target: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Register a committed target change observer for a mod mob type.
+    pub on_target_changed: unsafe extern "C" fn(Reg, Str, TargetChangedCallback) -> i32,
+    /// Evaluate native combat predicates on a loaded candidate in the mob's world.
+    pub target_predicates: unsafe extern "C" fn(EntityRef, i32) -> u32,
 }
 
 pub const WORLD: &str = "moddedmc:world";
@@ -386,6 +436,7 @@ mod layout {
             (offset_of!(HostApi, tick_count), 128),
             (offset_of!(HostApi, dimension), 136),
             (offset_of!(HostApi, get_interface), 144),
+            (offset_of!(HostApi, mob_goal_control), 152),
         ];
         for (i, (actual, expected)) in fields.into_iter().enumerate() {
             assert_eq!(actual, expected, "HostApi field #{i} moved");
@@ -462,6 +513,18 @@ mod layout {
         assert_eq!(
             offset_of!(ItemStacksV1Damage, damage),
             size_of::<ItemStacksV1MaxEnchantment>()
+        );
+        assert_eq!(
+            offset_of!(ItemStacksV1Portable, portable_block_entity),
+            size_of::<ItemStacksV1Damage>()
+        );
+        assert_eq!(
+            offset_of!(ItemStacksV1Pickup, thrower),
+            size_of::<ItemStacksV1Portable>()
+        );
+        assert_eq!(
+            offset_of!(ItemStacksV1Pickup, take_one),
+            size_of::<ItemStacksV1Portable>() + size_of::<usize>()
         );
         assert_eq!(
             offset_of!(MobStorageV1Transfer, transfer),
@@ -570,6 +633,33 @@ pub const BLOCK_WORLD: &str = "moddedmc:block_world";
 pub const FLUID_WORLD: &str = "moddedmc:fluid_world";
 pub const ITEMS: &str = "moddedmc:items";
 pub const ITEM_DEFAULTS: &str = "moddedmc:item_defaults";
+pub const COMPOSTABILITY: &str = "moddedmc:compostability";
+pub const WANDERING_TRADES: &str = "moddedmc:wandering_trades";
+
+#[repr(C)]
+pub struct CompostabilityV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, Str, f32) -> i32,
+}
+
+#[repr(C)]
+pub struct WanderingTradeDefinition {
+    pub cost: Str,
+    pub result: Str,
+    pub cost_count: u8,
+    pub result_count: u8,
+    /// 0: common (generic), 1: uncommon (rare).
+    pub pool: u8,
+    pub max_uses: i32,
+    pub xp: i32,
+    pub price_multiplier: f32,
+}
+
+#[repr(C)]
+pub struct WanderingTradesV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, *const WanderingTradeDefinition) -> i32,
+}
 
 pub const WEATHERING_COPPER: &str = "moddedmc:weathering_copper";
 
@@ -1886,6 +1976,10 @@ pub struct EffectsV1 {
     ) -> i32,
     /// Active duration (-1 infinite), amplifier and flags. False if absent.
     pub effect_instance: unsafe extern "C" fn(EntityRef, Str, *mut EffectInstance) -> bool,
+    /// Emit a vanilla game event at a position, with a loaded source entity ID or -1.
+    pub emit_game_event: unsafe extern "C" fn(WorldRef, Str, Vec3, i32) -> bool,
+    /// Replace a staged mob's ambient, hurt, death and step sounds. Empty keys suppress.
+    pub mob_sounds: unsafe extern "C" fn(Reg, Str, Str, Str, Str, Str) -> i32,
 }
 
 #[repr(C)]
@@ -1956,7 +2050,9 @@ fn effects_v1_layout() {
     assert_eq!(offset_of!(EffectsV1, custom_explosion), 232);
     assert_eq!(offset_of!(EffectsV1, register_custom_effect), 240);
     assert_eq!(offset_of!(EffectsV1, effect_instance), 248);
-    assert_eq!(size_of::<EffectsV1>(), 256);
+    assert_eq!(offset_of!(EffectsV1, emit_game_event), 256);
+    assert_eq!(offset_of!(EffectsV1, mob_sounds), 264);
+    assert_eq!(size_of::<EffectsV1>(), 272);
     assert_eq!(size_of::<EffectInstance>(), 8);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
@@ -2019,6 +2115,23 @@ pub struct ItemStacksV1Damage {
     pub base: ItemStacksV1MaxEnchantment,
     /// Apply native durability damage; a successful empty output means the stack broke.
     pub damage: unsafe extern "C" fn(Str, i32, Sink) -> bool,
+}
+
+#[repr(C)]
+pub struct ItemStacksV1Portable {
+    pub base: ItemStacksV1Damage,
+    /// Attach a full saved custom block entity to its matching single block item.
+    pub portable_block_entity: unsafe extern "C" fn(Str, Str, Sink) -> bool,
+}
+
+#[repr(C)]
+pub struct ItemStacksV1Pickup {
+    pub base: ItemStacksV1Damage,
+    pub portable_block_entity: unsafe extern "C" fn(Str, Str, Sink) -> bool,
+    /// UUID of the entity that threw a dropped item, if recorded.
+    pub thrower: unsafe extern "C" fn(EntityRef, *mut [u8; 16]) -> bool,
+    /// Atomically take one item if the entity still holds the expected saved stack.
+    pub take_one: unsafe extern "C" fn(EntityRef, Str, Sink) -> bool,
 }
 
 #[repr(C)]
@@ -2727,6 +2840,24 @@ pub struct MobsV1 {
     pub set_love_ticks: unsafe extern "C" fn(EntityRef, i32) -> bool,
     /// Test the carrier animal's native food predicate for an item ID.
     pub is_breeding_food: unsafe extern "C" fn(EntityRef, Str) -> bool,
+    /// Assign an inexperienced villager's profession from a workstation block ID.
+    pub villager_workstation: unsafe extern "C" fn(EntityRef, Str) -> bool,
+    /// Generate initial offers using the native profession and trade registry.
+    pub villager_ensure_offers: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Append the next career level's offers when the villager has sufficient XP.
+    pub villager_advance_career: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Reroll offers for the player's current merchant if no trade has begun.
+    pub villager_cycle_offers: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
+    /// Prepare a stored villager's profession and offers without spawning it.
+    pub villager_saved_update: unsafe extern "C" fn(WorldRef, Vec3, Str, Str, bool, Sink) -> bool,
+    /// Replace the carrier's breed goal with a logical species breed goal.
+    pub add_breeding_goal: unsafe extern "C" fn(Reg, Str, u8, f64) -> i32,
+    /// Feed a caller-validated breeding food using native animal interaction.
+    pub feed_breeding: unsafe extern "C" fn(EntityRef, EntityRef, StackRef) -> bool,
+    /// Override the native chicken carrier's egg laying loot table.
+    pub set_egg_lay_table: unsafe extern "C" fn(Reg, Str, Str) -> i32,
+    /// Initialize a successfully bred logical offspring before it enters the world.
+    pub on_bred: unsafe extern "C" fn(Reg, Str, MobBredFn) -> i32,
 }
 
 #[repr(C)]
@@ -2739,6 +2870,7 @@ pub struct MultipartRegion {
 
 /// The callback may claim the current group; subsequent successful members see that flag.
 pub type MobSpawnedFn = unsafe extern "C" fn(WorldRef, EntityRef, u8, u64, bool) -> bool;
+pub type MobBredFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, EntityRef);
 
 pub mod natural_spawn_reason {
     pub const NATURAL: u8 = 0;
@@ -2807,6 +2939,8 @@ pub struct MobLootV1 {
     pub size: usize,
     /// Save an empty death loot table override on a registered mob.
     pub suppress: unsafe extern "C" fn(entity: EntityRef) -> bool,
+    /// Select an alternate native table only when the registered default is still active.
+    pub select_default: unsafe extern "C" fn(entity: EntityRef, table: Str) -> bool,
 }
 
 pub const STRUCTURE_MOBS: &str = "moddedmc:structure_mobs";
@@ -2871,6 +3005,21 @@ pub const ARROW_AMMO: &str = "moddedmc:arrow_ammo";
 /// A living target was successfully damaged by this arrow. The target is borrowed for the call.
 pub type ArrowHurtFn = unsafe extern "C" fn(item: Str, target: EntityRef);
 
+/// Additional effects after a successful native arrow hit.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ArrowPostHit {
+    pub bonus_damage: f32,
+    pub blocking_item_damage: u32,
+}
+
+pub type ArrowPostHitFn = unsafe extern "C" fn(
+    item: Str,
+    target: EntityRef,
+    base_damage: f64,
+    breathes_underwater: bool,
+) -> ArrowPostHit;
+
 #[repr(C)]
 pub struct ArrowAmmoV1 {
     pub size: usize,
@@ -2882,9 +3031,37 @@ pub struct ArrowAmmoV1 {
         water_inertia: f64,
         after_hurt: ArrowHurtFn,
     ) -> i32,
+    /// Optional contextual effects, applied with the native projectile and owner.
+    pub bind_post_hit: unsafe extern "C" fn(Reg, Str, ArrowPostHitFn) -> i32,
 }
 
 pub const MOB_HEALTH: &str = "moddedmc:mob_health";
+
+pub const ATTRIBUTE_MODIFIERS: &str = "moddedmc:attribute_modifiers";
+
+/// Native attribute modifier operations.
+pub const ATTRIBUTE_ADD_VALUE: u8 = 0;
+pub const ATTRIBUTE_ADD_MULTIPLIED_BASE: u8 = 1;
+pub const ATTRIBUTE_ADD_MULTIPLIED_TOTAL: u8 = 2;
+
+#[repr(C)]
+pub struct AttributeModifiersV1 {
+    pub size: usize,
+    /// Add or replace a namespaced modifier on a living entity, including players.
+    pub set: unsafe extern "C" fn(EntityRef, Str, Str, f64, u8, bool) -> bool,
+    /// Remove only the named modifier. Removing an absent modifier is successful.
+    pub remove: unsafe extern "C" fn(EntityRef, Str, Str) -> bool,
+}
+
+pub const MOB_PRESENTATION: &str = "moddedmc:mob_presentation";
+
+#[repr(C)]
+pub struct MobPresentationV1 {
+    pub size: usize,
+    /// Publish a transient visual pose and variant for a registered mod mob.
+    /// The host sends these to tracking companion clients; gameplay data stays private.
+    pub set: unsafe extern "C" fn(WorldRef, EntityRef, Str, Str) -> bool,
+}
 
 #[repr(C)]
 pub struct MobHealthV1 {
@@ -2896,6 +3073,36 @@ pub struct MobHealthV1 {
         unsafe extern "C" fn(entity: EntityRef, attribute: Str, value: f64) -> bool,
     /// Set the removal delay for a dying registered mob (vanilla default: 20 ticks).
     pub set_death_animation_ticks: unsafe extern "C" fn(entity: EntityRef, ticks: u8) -> bool,
+}
+
+pub const MOB_LIFECYCLE: &str = "moddedmc:mob_lifecycle";
+
+/// Carrier features that a registered mob can suppress independently of its goals.
+pub mod carrier_behavior {
+    pub const EGG_LAYING: u8 = 1;
+    pub const FLUTTER: u8 = 2;
+    pub const CURL: u8 = 4;
+    pub const ALL: u8 = EGG_LAYING | FLUTTER | CURL;
+}
+
+pub type MobTickFn = unsafe extern "C" fn(WorldRef, EntityRef);
+/// Return true to use the supplied movement input in standard native travel.
+pub type MobTravelFn = unsafe extern "C" fn(WorldRef, EntityRef, *mut Vec3) -> bool;
+
+#[repr(C)]
+pub struct MobLifecycleV1 {
+    pub size: usize,
+    pub configure: unsafe extern "C" fn(
+        reg: Reg,
+        kind: Str,
+        suppress: u8,
+        tick: Option<MobTickFn>,
+        travel: Option<MobTravelFn>,
+    ) -> i32,
+    pub age: unsafe extern "C" fn(entity: EntityRef, out: *mut i32) -> bool,
+    pub name: unsafe extern "C" fn(entity: EntityRef, out: Sink) -> bool,
+    pub attribute_base:
+        unsafe extern "C" fn(entity: EntityRef, attribute: Str, out: *mut f64) -> bool,
 }
 
 /// Vanilla `Input` bits, as the client sends them.
@@ -2913,11 +3120,33 @@ mod mobs_layout {
     use std::mem::offset_of;
 
     #[test]
+    fn mob_lifecycle_v1() {
+        assert_eq!(offset_of!(MobLifecycleV1, configure), 8);
+        assert_eq!(offset_of!(MobLifecycleV1, age), 16);
+        assert_eq!(offset_of!(MobLifecycleV1, name), 24);
+        assert_eq!(offset_of!(MobLifecycleV1, attribute_base), 32);
+        assert_eq!(std::mem::size_of::<MobLifecycleV1>(), 40);
+    }
+
+    #[test]
     fn mob_health_v1() {
         assert_eq!(offset_of!(MobHealthV1, set_health), 8);
         assert_eq!(offset_of!(MobHealthV1, set_attribute_base), 16);
         assert_eq!(offset_of!(MobHealthV1, set_death_animation_ticks), 24);
         assert_eq!(std::mem::size_of::<MobHealthV1>(), 32);
+    }
+
+    #[test]
+    fn attribute_modifiers_v1() {
+        assert_eq!(offset_of!(AttributeModifiersV1, set), 8);
+        assert_eq!(offset_of!(AttributeModifiersV1, remove), 16);
+        assert_eq!(size_of::<AttributeModifiersV1>(), 24);
+    }
+
+    #[test]
+    fn mob_presentation_v1() {
+        assert_eq!(offset_of!(MobPresentationV1, set), 8);
+        assert_eq!(size_of::<MobPresentationV1>(), 16);
     }
 
     #[test]
@@ -2967,7 +3196,16 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobsV1, love_ticks), 416);
         assert_eq!(offset_of!(MobsV1, set_love_ticks), 424);
         assert_eq!(offset_of!(MobsV1, is_breeding_food), 432);
-        assert_eq!(size_of::<MobsV1>(), 440);
+        assert_eq!(offset_of!(MobsV1, villager_workstation), 440);
+        assert_eq!(offset_of!(MobsV1, villager_ensure_offers), 448);
+        assert_eq!(offset_of!(MobsV1, villager_advance_career), 456);
+        assert_eq!(offset_of!(MobsV1, villager_cycle_offers), 464);
+        assert_eq!(offset_of!(MobsV1, villager_saved_update), 472);
+        assert_eq!(offset_of!(MobsV1, add_breeding_goal), 480);
+        assert_eq!(offset_of!(MobsV1, feed_breeding), 488);
+        assert_eq!(offset_of!(MobsV1, set_egg_lay_table), 496);
+        assert_eq!(offset_of!(MobsV1, on_bred), 504);
+        assert_eq!(size_of::<MobsV1>(), 512);
         assert_eq!(offset_of!(SpawnDefinition, weight), 48);
         assert_eq!(size_of::<SpawnDefinition>(), 64);
         assert_eq!(offset_of!(SpawnCheck, biome), 32);
@@ -3738,6 +3976,11 @@ pub struct EquipmentV1 {
         unsafe extern "C" fn(reg: Reg, item: Str, callback: SuccessfulWeaponHitFn) -> i32,
     /// Read any living entity's head, chest, legs and feet, using the worn_armor sink format.
     pub living_armor: unsafe extern "C" fn(entity: EntityRef, out: Sink) -> bool,
+    /// Native preferred equipment slot index (0 main hand, 1 feet, 2 legs,
+    /// 3 chest, 4 head, 5 offhand, 6 body, 7 saddle); -1 for invalid stacks.
+    pub stack_slot: unsafe extern "C" fn(stack: Str) -> i32,
+    /// Effective enchantment prevents armor removal: 1 yes, 0 no, -1 invalid.
+    pub stack_prevents_armor_change: unsafe extern "C" fn(stack: Str) -> i32,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -3752,6 +3995,8 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, worn_armor), 24);
         assert_eq!(offset_of!(EquipmentV1, on_successful_weapon_hit), 32);
         assert_eq!(offset_of!(EquipmentV1, living_armor), 40);
-        assert_eq!(size_of::<EquipmentV1>(), 48);
+        assert_eq!(offset_of!(EquipmentV1, stack_slot), 48);
+        assert_eq!(offset_of!(EquipmentV1, stack_prevents_armor_change), 56);
+        assert_eq!(size_of::<EquipmentV1>(), 64);
     }
 }

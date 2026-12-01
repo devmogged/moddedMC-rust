@@ -43,7 +43,12 @@ testing in a real client.
 
 ## While working
 
-- Work in your own worktree under `N:\mmc-wt\<issue>-<slug>`, made from fresh `origin/main`.
+- Keep one worktree and one target dir for all your jobs. Start each new job's branch from fresh
+  `origin/main` inside that worktree (`git fetch`, then `git switch -c <branch> origin/main` once
+  the previous branch is pushed and the tree is clean). Make a new worktree only when you have
+  none, or when the issue is assigned with a specific one. A new worktree or target rebuilds the
+  whole engine (20 to 35 GB written to the owner's SSD); switching branches in place rebuilds only
+  what changed.
   Never edit `N:\git repos\moddedMC-rust` itself: that is the Create worker's checkout.
 - Port from the exact release source (the "Latest" column of docs/BUJA.md). Read the Java class
   and every override it inherits before implementing a behavior, and match it. When a scenario

@@ -704,6 +704,7 @@ mod registration_tests {
             loot_pools: None,
             crafting_finishers: Vec::new(),
             custom_effects: Vec::new(),
+            trade_compost: crate::trade_compost::Registration::default(),
         };
         let reg = (&raw mut staging).cast();
         let mut legacy_id = 0;

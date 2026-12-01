@@ -57,6 +57,7 @@ static LIFECYCLE: abi::LifecycleV1 = abi::LifecycleV1 {
     on_stopping,
 };
 
+#[allow(clippy::too_many_lines)] // One flat name→table match; splitting hides the registry.
 pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void {
     // SAFETY: the name is borrowed for this call.
     match (unsafe { name.str() }, version) {
@@ -75,6 +76,14 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ITEM_DEFAULTS, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::content::ITEM_DEFAULTS).cast()
+        }
+        (abi::COMPOSTABILITY, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::trade_compost::COMPOSTABILITY).cast()
+        }
+        (abi::WANDERING_TRADES, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::trade_compost::WANDERING_TRADES).cast()
         }
         (abi::ARROW_AMMO, 1) => {
             native::request_pre_world();
@@ -98,6 +107,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MOB_STORAGE, 1) => ptr::from_ref(&crate::mobs::MOB_STORAGE).cast(),
         (abi::STRUCTURE_MOBS, 1) => ptr::from_ref(&crate::mobs::STRUCTURE_MOBS).cast(),
         (abi::MOB_HEALTH, 1) => ptr::from_ref(&crate::mobs::MOB_HEALTH).cast(),
+        (abi::ATTRIBUTE_MODIFIERS, 1) => ptr::from_ref(&crate::mobs::ATTRIBUTE_MODIFIERS).cast(),
+        (abi::MOB_LIFECYCLE, 1) => ptr::from_ref(&crate::mobs::MOB_LIFECYCLE).cast(),
+
+        (abi::MOB_PRESENTATION, 1) => ptr::from_ref(&crate::mob_presentation::TABLE).cast(),
         (abi::MOB_AI, 1) => ptr::from_ref(&crate::mob_ai::MOB_AI).cast(),
         (abi::RESOURCES, 1) => {
             native::request_pre_world();

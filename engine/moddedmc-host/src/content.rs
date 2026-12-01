@@ -107,6 +107,7 @@ pub static ITEM_DEFAULTS: abi::ItemDefaultsV1 = abi::ItemDefaultsV1 {
 pub static ARROW_AMMO: abi::ArrowAmmoV1 = abi::ArrowAmmoV1 {
     size: size_of::<abi::ArrowAmmoV1>(),
     bind: bind_arrow_ammo,
+    bind_post_hit: bind_arrow_post_hit,
 };
 pub static FISH_BUCKETS: abi::FishBucketsV1 = abi::FishBucketsV1 {
     size: size_of::<abi::FishBucketsV1>(),
@@ -730,6 +731,7 @@ struct ArrowRegistration {
     water_inertia: f64,
     after_hurt: abi::ArrowHurtFn,
     lifecycle: Option<(abi::ArrowTickFn, abi::ArrowImpactFn)>,
+    post_hit: Option<abi::ArrowPostHitFn>,
 }
 
 pub struct RegisteredState {
@@ -839,6 +841,20 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
     redstone: BTreeMap::new(),
 });
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
+
+pub fn staged_item(reg: &crate::Staging<'_>, id: &str) -> bool {
+    reg.content.iter().any(|entry| entry.id == id)
+        || reg.content_items.iter().any(|entry| entry.id == id)
+}
+
+pub fn known_item(reg: &crate::Staging<'_>, id: &str) -> bool {
+    if Item::from_registry_key(id).is_some_and(|item| item != &Item::AIR) || staged_item(reg, id) {
+        return true;
+    }
+    let pending = lock(&PENDING);
+    pending.blocks.iter().any(|(_, entry)| entry.id == id)
+        || pending.items.iter().any(|(_, entry)| entry.id == id)
+}
 static WORLDS: LazyLock<Mutex<HashMap<Uuid, WorldState>>> = LazyLock::new(Mutex::default);
 
 #[derive(Default)]
@@ -1381,6 +1397,7 @@ unsafe extern "C" fn bind_arrow_ammo(
         water_inertia,
         after_hurt,
         lifecycle: None,
+        post_hit: None,
     });
     code::OK
 }
@@ -1405,6 +1422,28 @@ pub unsafe extern "C" fn bind_arrow_lifecycle(
         return code::DUPLICATE_ID;
     }
     arrow.lifecycle = Some((tick, impact));
+    code::OK
+}
+
+unsafe extern "C" fn bind_arrow_post_hit(
+    reg: Reg,
+    item: Str,
+    callback: abi::ArrowPostHitFn,
+) -> i32 {
+    // SAFETY: staging and item are borrowed for registration.
+    let (staging, item) = unsafe { (native::staging(reg), item.str()) };
+    let Some(arrow) = staging
+        .content_items
+        .iter_mut()
+        .find(|entry| entry.id == item)
+        .and_then(|entry| entry.arrow.as_mut())
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if arrow.post_hit.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    arrow.post_hit = Some(callback);
     code::OK
 }
 
@@ -1462,6 +1501,23 @@ fn install_arrow_ammo(bindings: Vec<(String, ArrowRegistration)>) -> io::Result<
                         },
                     )
                         as Box<pumpkin_core::entity::projectile::arrow::ArrowImpact>
+                }),
+                post_hit: definition.post_hit.map(|callback| {
+                    Box::new(
+                        move |target: &dyn EntityBase, base_damage, breathes_underwater| {
+                            // SAFETY: target and the registered item identifier live for this call.
+                            let effects = unsafe {
+                                callback(
+                                    Str::from(item.registry_key),
+                                    ptr::from_ref(&target).cast(),
+                                    base_damage,
+                                    breathes_underwater,
+                                )
+                            };
+                            (effects.bonus_damage, effects.blocking_item_damage)
+                        },
+                    )
+                        as Box<pumpkin_core::entity::projectile::arrow::ArrowPostHit>
                 }),
             },
         );
@@ -2128,6 +2184,9 @@ fn assign_block_display_carriers(
     reason = "install the registry, callbacks, and pack together"
 )]
 pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result<()> {
+    let _ = pumpkin_core::server::install_world_recovery_hook(
+        crate::menu_checkpoint::transfer::recover_startup,
+    );
     load_mods();
     let Pending {
         mut blocks,
@@ -2264,6 +2323,8 @@ fn install_runtime(runtime: Runtime) -> io::Result<()> {
         )
         || !crate::mobs::install_structure_mobs()
         || !crate::mobs::install_natural_spawns()
+        || !crate::mobs::install_breeding()
+        || !crate::mobs::install_egg_laying()
         || (has_conversion && !container_conversion::install(propose_container_conversion))
         || !engine::observe(observe)
     {
@@ -4120,6 +4181,7 @@ unsafe extern "C" fn entity_change(raw: abi::EntityRef, change: *const abi::Enti
         return false;
     };
     let entity = base.get_entity();
+    let _mutation = entity.checkpoint_mutation();
     if change.mask & abi::SET_MOTION != 0 {
         let [x, y, z] = change.motion;
         if !(x.is_finite() && y.is_finite() && z.is_finite()) {

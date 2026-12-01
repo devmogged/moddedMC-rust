@@ -1716,6 +1716,7 @@ unsafe fn store_data(entity: &Entity, key: Str, nbt: Str) -> bool {
         }
         Some(nbt.root_tag)
     };
+    let _mutation = entity.checkpoint_mutation();
     let mut data = entity
         .custom_data
         .lock()

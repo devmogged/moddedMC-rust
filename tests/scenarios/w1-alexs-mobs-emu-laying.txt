@@ -1,0 +1,30 @@
+# Adult emus lay their own eggs; baby emus preserve their laying timer.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+await 15 Marked chunk|already marked
+cmd fill 1024 104 1024 1039 104 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 105 1024 1039 110 1039 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd alexsmobs emu 1030 105 1030
+await 15 Emu spawned:
+cmd tag @e[x=1030.5,y=105,z=1030.5,distance=..3,nbt={data:{moddedmc:{mob:"alexsmobs:emu"}}},limit=1] add laying_emu
+await 15 Added tag 'laying_emu'
+cmd data merge entity @e[tag=laying_emu,limit=1] {Age:-24000,EggLayTime:1}
+await 15 Modified entity data
+wait 3
+await-cmd 5 following entity data: 1$ && data get entity @e[tag=laying_emu,limit=1] EggLayTime
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1030.5,y=105,z=1030.5,distance=..10]
+cmd data merge entity @e[tag=laying_emu,limit=1] {Age:0}
+await 15 Modified entity data
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:item,x=1030.5,y=105,z=1030.5,distance=..10,nbt={Item:{id:"alexsmobs:emu_egg"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1030.5,y=105,z=1030.5,distance=..10,nbt={Item:{id:"minecraft:egg"}}]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

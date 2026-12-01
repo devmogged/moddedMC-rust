@@ -99,7 +99,7 @@ struct State {
     right: bool,
     yaw: f32,
     last_hurt: i32,
-    owner_hurt: i32,
+    player_poll: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     combo_target: Option<[i8; 16]>,
     combo_until: i64,
@@ -239,13 +239,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn eligible(mob: Entity<'_>) -> bool {
-    !crate::eggs::is_juvenile(mob)
-        && taming::order_name(mob) != "stay"
-        && mob.vehicle().is_none()
-        && MOBS.get().is_some_and(|m| {
-            m.passengers(mob).is_empty()
-                && (taming::is_tamed(mob) || m.health(mob).is_some_and(|(hp, _)| hp > 60.0))
-        })
+    crate::senses::free(mob)
 }
 fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     std::array::from_fn(|i| a[i] - b[i])
@@ -274,21 +268,30 @@ fn width(b: EntityBody) -> f64 {
 fn gap(a: EntityView, b: EntityView, aw: f64, bw: f64) -> f64 {
     (length(sub(a.position, b.position)) - (aw + bw) * 0.5).max(0.0)
 }
-fn wet(world: World<'_>, position: [f64; 3]) -> bool {
-    crate::eggs::water_at(world, crate::flight::cell(position))
+fn wet(world: World<'_>, entity: Entity<'_>) -> bool {
+    entity
+        .water_contact()
+        .map(|(water, _, _)| water)
+        .unwrap_or_else(|| {
+            entity
+                .view()
+                .is_some_and(|v| crate::eggs::water_at(world, crate::flight::cell(v.position)))
+        })
 }
-fn sight(world: World<'_>, mob: Entity<'_>, a: EntityBody, b: EntityBody) -> bool {
-    // shortcut: eye heights are not exposed; approximate them from collision boxes.
-    let eye = |body: EntityBody| {
-        [
-            (body.min[0] + body.max[0]) * 0.5,
-            body.min[1] + (body.max[1] - body.min[1]) * 0.85,
-            (body.min[2] + body.max[2]) * 0.5,
-        ]
+fn sight(world: World<'_>, mob: Entity<'_>, target: i32) -> bool {
+    let eye = |entity: Entity<'_>| {
+        let v = entity.view()?;
+        Some(inflate(v.position, [0.0, entity.eye_height()?, 0.0]))
     };
-    world
-        .raycast(eye(a), eye(b), Some(mob.id()))
-        .is_some_and(|(block, _)| block.is_none())
+    let Some(from) = eye(mob) else { return false };
+    let to = ENTITIES
+        .get()
+        .and_then(|entities| entities.with_entity(world, target, eye).flatten());
+    to.is_some_and(|to| {
+        world
+            .raycast(from, to, Some(mob.id()))
+            .is_some_and(|(block, _)| block.is_none())
+    })
 }
 fn clear_lane(mob: Entity<'_>, mut body: EntityBody, direction: [f64; 3], gap: f64) -> bool {
     body.min = inflate(body.min, [0.05, 0.02, 0.05]);
@@ -330,48 +333,48 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase != goal_phase::TICK {
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
     }
-    let (Some(ai), Some(mobs), Some(entities), Some(view)) =
-        (MOB_AI.get(), MOBS.get(), ENTITIES.get(), mob.view())
-    else {
+    let (Some(ai), Some(view)) = (MOB_AI.get(), mob.view()) else {
         return false;
     };
-    if !eligible(mob) {
+    if !eligible(mob) || crate::stun::goal(goal_phase::CAN_START, world, mob) {
         if ai.target(mob).is_some() {
             ai.set_target(world, mob, None);
         }
         return false;
     }
-    let usable = |id| {
-        locate(world, mob, id)
-            .is_some_and(|(v, _, _)| length(sub(v.position, view.position)) <= FOLLOW)
-    };
-    if ai.target(mob).is_some_and(|id| !usable(id)) {
+    let usable = |id| locate(world, mob, id).is_some();
+    let range = mob
+        .attribute_value("minecraft:follow_range")
+        .unwrap_or(FOLLOW)
+        .max(32.0);
+    if ai.target(mob).is_some_and(|id| {
+        !locate(world, mob, id)
+            .is_some_and(|(v, _, _)| length(sub(v.position, view.position)) <= range)
+    }) {
         ai.set_target(world, mob, None);
     }
     let mut state = State::load(mob);
-    let owner_threat = taming::owner(mob)
-        .and_then(|u| mobs.by_uuid(world, &u))
-        .and_then(|id| {
-            entities
-                .with_entity(world, id, |owner| ai.last_hurt_by(owner))
-                .flatten()
-        });
-    if let Some((id, stamp)) = owner_threat
-        && stamp != state.owner_hurt
-        && usable(id)
-    {
-        state.owner_hurt = stamp;
-        state.save(mob);
-        ai.set_target(world, mob, Some(id));
+    let busy = state.active.is_some();
+    if let Some(id) = crate::senses::owner_target(world, mob, true, usable) {
+        crate::senses::choose_ground_target(world, mob, id, 0, true, busy);
     } else if let Some(id) = crate::senses::owner_attack(world, mob, usable) {
-        ai.set_target(world, mob, Some(id));
+        crate::senses::choose_ground_target(world, mob, id, 1, true, busy);
     } else if let Some((id, stamp)) = ai.last_hurt_by(mob)
         && stamp != state.last_hurt
         && usable(id)
     {
         state.last_hurt = stamp;
         state.save(mob);
-        ai.set_target(world, mob, Some(id));
+        crate::senses::choose_ground_target(world, mob, id, 2, true, busy);
+    } else if now() >= state.player_poll {
+        state.player_poll = now() + 10;
+        state.save(mob);
+        if !taming::is_tamed(mob)
+            && crate::dragon_config::aggressive_wild(KIND)
+            && let Some(id) = crate::senses::recognized_player(world, mob, usable)
+        {
+            crate::senses::choose_ground_target(world, mob, id, 3, false, busy);
+        }
     }
     false
 }
@@ -612,7 +615,7 @@ fn controlling(mob: Entity<'_>, player: Entity<'_>) -> bool {
 }
 
 fn grounded(world: World<'_>, mob: Entity<'_>, v: EntityView) -> bool {
-    !wet(world, v.position)
+    !wet(world, mob)
         && v.motion[1] <= 0.08
         && (v.on_ground
             || mob
@@ -623,7 +626,7 @@ fn grounded(world: World<'_>, mob: Entity<'_>, v: EntityView) -> bool {
 fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut RiderState, a: RiderAbility) {
     let Some(v) = mob.view() else { return };
     let allowed = if a == RiderAbility::Combat(Attack::Bite) {
-        wet(world, v.position)
+        wet(world, mob)
     } else {
         grounded(world, mob, v)
     };
@@ -666,7 +669,6 @@ pub fn rider_action(
     if !controlling(mob, player) {
         return;
     }
-    let Some(v) = mob.view() else { return };
     let mut s = RiderState::load(mob);
     let t = now();
     let a = match (action, phase) {
@@ -683,7 +685,7 @@ pub fn rider_action(
             None
         }
         ("saintsdragons:toggle_melee", ACTION_PRESSED)
-            if !wet(world, v.position) && s.active.is_none() =>
+            if !wet(world, mob) && s.active.is_none() =>
         {
             s.swipe = !s.swipe;
             None
@@ -722,7 +724,7 @@ pub fn rider_action(
         }),
         ("saintsdragons:flex", ACTION_PRESSED) => Some(RiderAbility::Flex),
         ("moddedmc:mounted_attack", ACTION_PRESSED) => {
-            Some(RiderAbility::Combat(if wet(world, v.position) {
+            Some(RiderAbility::Combat(if wet(world, mob) {
                 Attack::Bite
             } else if s.swipe {
                 Attack::Swipe
@@ -797,7 +799,7 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
     let forward = body.input[2] * if body.input[2] < 0.0 { 0.5 } else { 1.0 };
     let strafe = body.input[0];
-    let motion = if wet(world, v.position) {
+    let motion = if wet(world, mob) {
         let up = s.ascend || keys & PLAYER_INPUT_JUMP != 0;
         let down = s.descend;
         let pitch = f64::from(if up {
@@ -912,7 +914,7 @@ fn rider_tick(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
         a.duration()
     };
     if !mounted
-        || wet(world, v.position) != (a == RiderAbility::Combat(Attack::Bite))
+        || wet(world, mob) != (a == RiderAbility::Combat(Attack::Bite))
         || elapsed >= duration
     {
         s.end(t);
@@ -1025,7 +1027,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         goal_phase::TICK => {
             let t = now();
-            let swimming = wet(world, view.position);
+            let swimming = wet(world, mob);
             if let Some(a) = s.active {
                 let elapsed = t - s.started;
                 if elapsed >= a.pacing().0 || swimming != (a == Attack::Bite) {
@@ -1051,8 +1053,8 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             };
             let delta = sub(at.position, view.position);
             let g = gap(view, at, width(body), width(target_body));
-            let visible = sight(world, mob, body, target_body);
-            let (uuid, frozen) = ENTITIES
+            let visible = sight(world, mob, id);
+            let (uuid, frozen, target_on_ground) = ENTITIES
                 .get()
                 .and_then(|entities| {
                     entities.with_entity(world, id, |target| {
@@ -1060,9 +1062,13 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                             MOBS.get()
                                 .and_then(|mobs| mobs.uuid(target))
                                 .map(|uuid| uuid.map(|byte| byte as i8)),
-                            target
-                                .ticks_frozen()
-                                .is_some_and(|ticks| ticks >= FREEZE_THRESHOLD),
+                            target.can_freeze() == Some(true)
+                                && target
+                                    .ticks_frozen()
+                                    .is_some_and(|ticks| ticks >= FREEZE_THRESHOLD),
+                            target.vehicle().is_none()
+                                && !wet(world, target)
+                                && target.flags() & moddedmc_api::entities::ENTITY_FLYING == 0,
                         )
                     })
                 })
@@ -1105,7 +1111,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 kite: s.kite,
                 retreat,
                 lateral,
-                grounded: !wet(world, at.position)
+                grounded: target_on_ground
                     && at.motion[1] <= 0.08
                     && (at.on_ground
                         || !crate::flight::clear_body(world, target_body, [0.0, -0.12, 0.0])),
@@ -1280,14 +1286,30 @@ fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack, mut spec: Hit, pull: b
         return;
     };
     let radial = matches!(attack, Attack::Sweep | Attack::Quake);
-    let dir = forward(v.yaw);
+    let dir = if attack == Attack::Bite {
+        let aim = MOBS
+            .get()
+            .and_then(|m| m.passengers(mob).first().copied())
+            .and_then(|id| {
+                entities
+                    .with_entity(world, id, |rider| rider.view())
+                    .flatten()
+            })
+            .unwrap_or(v);
+        let (s, c) = f64::from(aim.pitch).to_radians().sin_cos();
+        let f = forward(aim.yaw);
+        [f[0] * c, -s, f[2] * c]
+    } else {
+        forward(v.yaw)
+    };
+    let horizontal_dir = horizontal(dir, forward(v.yaw));
     let offset = width(body) * 0.35 + if attack == Attack::Gungnir { 1.0 } else { 0.0 };
     let origin = inflate(
         v.position,
         [
-            dir[0] * offset,
+            horizontal_dir[0] * offset,
             (body.max[1] - body.min[1]) * 0.52,
-            dir[2] * offset,
+            horizontal_dir[2] * offset,
         ],
     );
     let end = inflate(origin, dir.map(|d| d * spec.range));
@@ -1335,7 +1357,11 @@ fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack, mut spec: Hit, pull: b
                     b,
                     spec.range,
                     spec.horizontal,
-                    spec.range * 0.45,
+                    if attack == Attack::Bite {
+                        2.5
+                    } else {
+                        spec.range * 0.45
+                    },
                     spec.angle,
                 ),
             };
@@ -1557,7 +1583,10 @@ fn execute(world: World<'_>, mob: Entity<'_>, a: Attack, t: i64, target: Option<
                         * crate::hunger::melee_multiplier(mob),
                 );
                 if let Some(entities) = ENTITIES.get() {
-                    entities.with_entity(world, id, |e| push(e, forward(v.yaw), 0.2, 0.05));
+                    let (s, c) = f64::from(v.pitch).to_radians().sin_cos();
+                    let f = forward(v.yaw);
+                    entities
+                        .with_entity(world, id, |e| push(e, [f[0] * c, -s, f[2] * c], 0.2, 0.05));
                 }
             }
             return;

@@ -55,6 +55,8 @@ public final class Companion implements ClientModInitializer {
         PackScreens.register();
         LoopMusic.register();
         EntityAudio.register();
+        MobPresentation.register();
+        MobModels.register();
         if (FabricLoader.getInstance().isModLoaded("geckolib")) {
             BlockDisplayAudio.register();
         }
