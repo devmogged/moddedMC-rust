@@ -1910,7 +1910,7 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                         ctx.action_bar("The selected villager inventory slot is empty");
                         return BlockUseResult::Success;
                     };
-                    return give_extracted(ctx, &snapshot, &machine, &item);
+                    return give_extracted(ctx, &snapshot, &machine, &item, None);
                 }
                 _ => {}
             }
@@ -1935,6 +1935,9 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             .stacks
             .and_then(|stacks| stacks.info(&saved))
             .map_or(0, |info| info.max_count);
+        let residents = machine.villagers.iter().flatten().count();
+        let had_seed = machine.seed.is_some();
+        let had_workstation = machine.workstation.is_some();
         let accepted = machine.receive(&saved, maximum);
         if accepted == 0 {
             ctx.action_bar("This station cannot accept that item");
@@ -1945,6 +1948,48 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         };
         if !deposit_held(ctx, &snapshot, &saved, accepted, &next) {
             return BlockUseResult::Fail;
+        }
+        if machine.villagers.iter().flatten().count() > residents {
+            match kind {
+                Kind::Breeder | Kind::Farmer => {
+                    crate::sound::play(ctx.world, ctx.position, crate::sound::YES)
+                }
+                Kind::IronFarm => crate::sound::play(ctx.world, ctx.position, crate::sound::NO),
+                Kind::InventoryViewer => {
+                    crate::sound::play(ctx.world, ctx.position, crate::sound::CELEBRATE)
+                }
+                Kind::Trader => {
+                    let profession = machine.villagers[0]
+                        .as_deref()
+                        .and_then(villager_profession);
+                    crate::sound::trader_install(
+                        ctx.world,
+                        ctx.position,
+                        machine.workstation.as_deref(),
+                        profession.as_deref(),
+                    );
+                }
+                _ => {}
+            }
+        } else if kind == Kind::Farmer && !had_seed && machine.seed.is_some() {
+            if residents > 0 {
+                crate::sound::play(ctx.world, ctx.position, crate::sound::FARMER);
+            }
+            crate::sound::play(ctx.world, ctx.position, "minecraft:item.crop.plant");
+        } else if kind == Kind::Trader
+            && !had_workstation
+            && machine.workstation.is_some()
+            && residents > 0
+        {
+            let profession = machine.villagers[0]
+                .as_deref()
+                .and_then(villager_profession);
+            crate::sound::trader_install(
+                ctx.world,
+                ctx.position,
+                machine.workstation.as_deref(),
+                profession.as_deref(),
+            );
         }
         return BlockUseResult::Success;
     }
@@ -2007,6 +2052,7 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             return BlockUseResult::Success;
         }
     }
+    let residents = machine.villagers.iter().flatten().count();
     let Some(item) = machine.extract(ctx.sneaking) else {
         // A command-placed converter can be supplied entirely by hoppers.
         // Persist its first player's ownership even if this click has no item
@@ -2030,7 +2076,23 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         });
         return BlockUseResult::Success;
     };
-    give_extracted(ctx, &snapshot, &machine, &item)
+    let cue = (matches!(
+        kind,
+        Kind::Breeder | Kind::Farmer | Kind::IronFarm | Kind::Trader | Kind::InventoryViewer
+    ) && machine.villagers.iter().flatten().count() < residents)
+        .then_some(crate::sound::CELEBRATE);
+    give_extracted(ctx, &snapshot, &machine, &item, cue)
+}
+
+fn villager_profession(saved: &[u8]) -> Option<String> {
+    let mob: Compound = fastnbt::from_bytes(saved).ok()?;
+    let Value::Compound(data) = mob.get("VillagerData")? else {
+        return None;
+    };
+    let Value::String(profession) = data.get("profession")? else {
+        return None;
+    };
+    Some(profession.clone())
 }
 
 fn give_extracted(
@@ -2038,11 +2100,12 @@ fn give_extracted(
     snapshot: &content::EntitySnapshot,
     machine: &Machine,
     item: &[u8],
+    cue: Option<&str>,
 ) -> BlockUseResult {
     let Some(next) = machine.write(ctx.position) else {
         return BlockUseResult::Fail;
     };
-    withdraw_to_player(ctx, snapshot, &next, item)
+    withdraw_to_player(ctx, snapshot, &next, item, cue)
 }
 
 /// The callback's hand stack is detached. Debit the physical slot together
@@ -2167,6 +2230,7 @@ pub(crate) fn withdraw_to_player(
     snapshot: &content::EntitySnapshot,
     next: &[u8],
     item: &[u8],
+    cue: Option<&str>,
 ) -> BlockUseResult {
     let Some(runtime) = RUNTIME.get() else {
         return BlockUseResult::Fail;
@@ -2206,6 +2270,9 @@ pub(crate) fn withdraw_to_player(
             replacement: next,
         }),
     ) {
+        if let Some(cue) = cue {
+            crate::sound::play(ctx.world, ctx.position, cue);
+        }
         BlockUseResult::Success
     } else {
         BlockUseResult::Fail

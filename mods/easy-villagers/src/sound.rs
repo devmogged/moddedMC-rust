@@ -6,6 +6,8 @@ pub(crate) const AMBIENT: &str = "minecraft:entity.villager.ambient";
 pub(crate) const ZOMBIE: &str = "minecraft:entity.zombie.ambient";
 pub(crate) const ZOMBIE_VILLAGER: &str = "minecraft:entity.zombie_villager.ambient";
 pub(crate) const CELEBRATE: &str = "minecraft:entity.villager.celebrate";
+pub(crate) const YES: &str = "minecraft:entity.villager.yes";
+pub(crate) const NO: &str = "minecraft:entity.villager.no";
 pub(crate) const FARMER: &str = "minecraft:entity.villager.work_farmer";
 
 pub(crate) fn play(world: World<'_>, pos: Pos, sound: &str) {
@@ -68,6 +70,23 @@ pub(crate) fn work(world: World<'_>, pos: Pos, workstation: &str) {
             pos,
             &format!("minecraft:entity.villager.work_{profession}"),
         );
+    }
+}
+
+pub(crate) fn trader_install(
+    world: World<'_>,
+    pos: Pos,
+    workstation: Option<&str>,
+    profession: Option<&str>,
+) {
+    match workstation {
+        None => play(world, pos, CELEBRATE),
+        Some(id)
+            if crate::station::workstation_profession(id) == profession && profession.is_some() =>
+        {
+            work(world, pos, id)
+        }
+        Some(_) => play(world, pos, NO),
     }
 }
 

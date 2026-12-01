@@ -85,7 +85,9 @@ Utility stations still batch work in 20-tick steps, so completion can be rounded
 up to the next callback. The source's `villager_sound_amount` controls the
 ambient sound opportunity interval (one chance in 40 per eligible tick,
 minimum 1); station sounds use the vanilla Blocks sound category. Production
-and conversion cues follow committed station transitions. Audio is batched
+and conversion cues follow committed station transitions. Installing or removing
+residents and planting seeds emits the corresponding source cue only after
+the player inventory and station state have committed together. Audio is batched
 with station work, so cues may be delayed by up to one station interval.
 Client rendering, pickup key bindings, trade-cycle UI, independent villager
 volume and carried-capsule sounds remain separate client/host work.

@@ -390,6 +390,7 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             return BlockUseResult::Fail;
         };
         let item_id = stack_id(&stack);
+        let had_workstation = station.workstation.is_some();
         let accepted = if item_id.as_deref() == Some(crate::capsule::ITEM) {
             u32::from(station.place_villager(&stack))
         } else if !ctx.sneaking
@@ -420,6 +421,18 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         if !crate::utility::deposit_held(ctx, &snapshot, &stack, accepted, &bytes) {
             return BlockUseResult::Fail;
         }
+        if item_id.as_deref() == Some(crate::capsule::ITEM)
+            || (!had_workstation
+                && station.workstation.is_some()
+                && !station.machine.villager.is_empty())
+        {
+            crate::sound::trader_install(
+                ctx.world,
+                ctx.position,
+                station.workstation.as_deref(),
+                station.machine.profession().as_deref(),
+            );
+        }
         return BlockUseResult::Success;
     }
 
@@ -427,6 +440,7 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     // retrieves the stored villager first, followed by unused input stacks,
     // then the installed workstation. This permits lossless deconstruction
     // without breaking the custom block.
+    let had_villager = !station.machine.villager.is_empty();
     let item = if ctx.sneaking {
         station
             .machine
@@ -443,7 +457,9 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(bytes) = station.write(ctx.position) else {
         return BlockUseResult::Fail;
     };
-    crate::utility::withdraw_to_player(ctx, &snapshot, &bytes, &item)
+    let cue =
+        (had_villager && station.machine.villager.is_empty()).then_some(crate::sound::CELEBRATE);
+    crate::utility::withdraw_to_player(ctx, &snapshot, &bytes, &item, cue)
 }
 
 fn stack_id(stack: &[u8]) -> Option<String> {
