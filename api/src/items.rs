@@ -23,6 +23,27 @@ pub fn require_defaults() -> Result<ItemDefaults, InterfaceUnavailable> {
     unsafe { require_interface(abi::ITEM_DEFAULTS, 1) }.map(ItemDefaults)
 }
 
+#[derive(Clone, Copy)]
+pub struct Compostability(&'static abi::CompostabilityV1);
+
+pub fn require_compostability() -> Result<Compostability, InterfaceUnavailable> {
+    // SAFETY: this is the published table type for moddedmc:compostability v1.
+    unsafe { require_interface(abi::COMPOSTABILITY, 1) }.map(Compostability)
+}
+
+impl Compostability {
+    /// Register an exact server-side composting probability for a custom item or block item.
+    pub fn register(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        chance: f32,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: registrar and item ID are borrowed during this call.
+        RegistrationError::from_code(unsafe { (self.0.register)(reg.reg, s(item), chance) })
+    }
+}
+
 impl ItemDefaults {
     pub fn add_item(
         self,
@@ -131,14 +152,43 @@ mod tests {
 
 /// Additional behaviour for content items used in bows and crossbows.
 #[derive(Clone, Copy)]
-pub struct ArrowAmmo(&'static abi::ArrowAmmoV1);
+pub struct ArrowAmmo(InterfacePrefix<abi::ArrowAmmoV1>);
 
 pub type ArrowHurt = fn(&str, Entity<'_>);
 static AFTER_ARROW_HURT: OnceLock<ArrowHurt> = OnceLock::new();
+pub type ArrowPostHit = fn(&str, Entity<'_>, f64, bool) -> abi::ArrowPostHit;
+static ARROW_POST_HIT: OnceLock<ArrowPostHit> = OnceLock::new();
 
 pub fn require_arrow_ammo() -> Result<ArrowAmmo, InterfaceUnavailable> {
     // SAFETY: this is the published table type for moddedmc:arrow_ammo v1.
-    unsafe { require_interface(abi::ARROW_AMMO, 1) }.map(ArrowAmmo)
+    unsafe {
+        InterfacePrefix::require(
+            abi::ARROW_AMMO,
+            1,
+            std::mem::offset_of!(abi::ArrowAmmoV1, bind_post_hit),
+        )
+    }
+    .map(ArrowAmmo)
+}
+
+unsafe extern "C" fn arrow_post_hit(
+    item: abi::Str,
+    raw: abi::EntityRef,
+    base_damage: f64,
+    breathes_underwater: bool,
+) -> abi::ArrowPostHit {
+    guard("arrow post hit", abi::ArrowPostHit::default(), || {
+        if let (Some(callback), Some(target)) = (ARROW_POST_HIT.get(), Entity::borrowed(raw)) {
+            // SAFETY: the host borrows the item identifier for this call.
+            return callback(
+                unsafe { item.str() },
+                target,
+                base_damage,
+                breathes_underwater,
+            );
+        }
+        abi::ArrowPostHit::default()
+    })
 }
 
 unsafe extern "C" fn after_arrow_hurt(item: abi::Str, raw: abi::EntityRef) {
@@ -151,6 +201,35 @@ unsafe extern "C" fn after_arrow_hurt(item: abi::Str, raw: abi::EntityRef) {
 }
 
 impl ArrowAmmo {
+    pub fn require_post_hit(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ArrowAmmoV1, bind_post_hit))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:arrow_ammo.bind_post_hit",
+                version: 1,
+            })
+    }
+
+    /// Configure contextual damage and active blocking item wear for an already bound arrow.
+    pub fn bind_post_hit(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        callback: ArrowPostHit,
+    ) -> Result<(), RegistrationError> {
+        self.require_post_hit()
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        let first = ARROW_POST_HIT.get_or_init(|| callback);
+        if !std::ptr::fn_addr_eq(*first, callback) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: the checked table contains the appended field; the arguments are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).bind_post_hit).read())(reg.reg, s(item), arrow_post_hit)
+        })
+    }
+
     /// Bind an already-staged item with the `minecraft:arrow` carrier. The velocity
     /// multiplier must be finite and positive, and water inertia must be within 0 to 1.
     /// Mods that use the callback must require `moddedmc:entities` in `Mod::start`.
@@ -168,7 +247,7 @@ impl ArrowAmmo {
         }
         // SAFETY: the registration and item id are borrowed and the trampoline is static.
         RegistrationError::from_code(unsafe {
-            (self.0.bind)(
+            ((&raw const (*self.0.ptr).bind).read())(
                 reg.reg,
                 s(item),
                 velocity_multiplier,

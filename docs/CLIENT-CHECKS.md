@@ -2,6 +2,12 @@
 
 Run these checks with the official client and the server resource pack.
 
+## Alex's Mobs desert presentation (pending coordinator execution)
+
+- Stage the permitted 1.22.9 assets as described in COMPANION.md. Join with two matching 26.3 companions, summon a gazelle, roadrunner and rattlesnake with unique tags, and verify that both clients see the corresponding source textures and geometry in place of their vanilla carriers. Check a nearby ordinary carrier of each species to ensure it retains its vanilla model and layers.
+- Name the exact roadrunner Meep and verify its alternate texture on both clients. Trigger the tagged rattlesnake's bite with a nearby target; compare the explicit keyframe timing with the release. Walk one viewer out of tracking range, then re-enter during a later pose and verify that its state agrees with the other viewer.
+- Unload or kill the tagged mobs, reconnect, change dimension and reload the pack; verify that reused entity IDs do not inherit stale presentation. Repeat with the optional model assets absent and verify ordinary carrier rendering. Check zero-thickness model planes, lighting, hurt overlay, visibility, and fallback audio. Procedural locomotion and juvenile rendering are not yet equivalent to the release.
+
 ## Farmer's Delight Nether Salad (issue #18)
 
 - In Java 26.3 Fabric with the companion, collect crimson fungus, warped fungus and a bowl. Check that the recipe unlocks and that placing all three ingredients in a crafting table produces the released Nether Salad model.
@@ -869,6 +875,8 @@ value-box appearance and feedback sounds remain client checks.
 - Refined Storage Configuration Card: copy an Importer with a marked speed upgrade and configured filter, reject an Exporter, then apply to another Importer with and without matching inventory upgrades. Confirm only matching upgrades are consumed, the card survives restart and sneak-use in air clears it. Verify the actual item and messages in a stock client. Autocrafter upgrades must retain their components through indexed removal, full-inventory refusal, restart and mining. [Card scenario](../tests/scenarios/refinedstorage-configuration-card.txt), [upgrade scenario](../tests/scenarios/refinedstorage-autocrafter-speed.txt).
 - Refined Storage clear-to-inventory: put seven diamonds in a Crafting Grid cell, fill the inventory, and click the chest in slot 35. Nothing should move while inventory is full. Free four spaces in an existing diamond stack, click again, and expect three diamonds to remain in the cell. Restart, free another slot, and click to receive the final three. Protocol checks cover the exact counts and restart; check menu synchronization and tooltip in a real client.
 - Refined Storage last-modified sorting: deposit emeralds into a drive, then diamonds into a Storage Block. Cycle the sorting type to the clock and check that ascending shows emeralds first; withdraw part of the emeralds and check that their timestamp moves them last. Reverse sorting, eject and reinstall the disk, then restart and verify the order and preference. The bot verifies order, player tracking NBT and restart. Check the clock tooltip in the stock client.
+
+- Refined Storage security cards and manager: as Alice, place a Security Manager and install a bound card for Alice, then a fallback card. As Bob, open the Grid, then have Alice install a Bob card denying insertion and extraction. Verify that Bob's old menu cannot withdraw and that a held emerald stack cannot deposit. Restart, remove Bob's card and verify the fallback permits withdrawal again. Check the manager's slot labels, card editor permission icons, binding names, redstone switch and feedback on an official client. The two-player protocol scenarios verify card edits, paid installation, live policy enforcement and restart. Physical BUILD veto and operator override remain host dependencies (#540, #43).
 
 ## Nature's Compass 26.3-3.3.1 and Explorer's Compass 26.3-3.3.2 (#34; pending graphical client)
 

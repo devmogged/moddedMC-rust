@@ -1,0 +1,68 @@
+# Alex's Mobs pack 2: release IDs, attributes and spawn-egg survival consumption.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+await-cmd 15 ^Test passed && execute if loaded 1025 105 1025
+cmd fill 1020 104 1020 1031 104 1031 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1020 105 1020 1031 109 1031 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd tick freeze
+cmd gamemode survival tester
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_crocodile
+await-cmd 5 following entity data: "alexsmobs:spawn_egg_crocodile"$ && data get entity tester Inventory[{Slot:0b}].id
+bot use 1024 104 1026 up
+await-cmd 15 ^Test passed && execute if entity @e[x=1024.5,y=105,z=1026.5,distance=..0.75,nbt={data:{moddedmc:{mob:"alexsmobs:crocodile"}}}]
+cmd tag @e[x=1024.5,y=105,z=1026.5,distance=..0.75,nbt={data:{moddedmc:{mob:"alexsmobs:crocodile"}}}] add pack2_crocodile
+await-cmd 5 following entity data: "alexsmobs:crocodile"$ && data get entity @e[tag=pack2_crocodile,limit=1] data.moddedmc.mob
+await-cmd 5 following entity data: 30(\.0)?f$ && data get entity @e[tag=pack2_crocodile,limit=1] Health
+await-cmd 5 10(\.0)?$ && attribute @e[tag=pack2_crocodile,limit=1] minecraft:attack_damage base get
+bot expect slot 36 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 36
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_mimic_octopus
+await-cmd 5 following entity data: "alexsmobs:spawn_egg_mimic_octopus"$ && data get entity tester Inventory[{Slot:0b}].id
+bot use 1026 104 1026 up
+await-cmd 15 ^Test passed && execute if entity @e[x=1026.5,y=105,z=1026.5,distance=..0.75,nbt={data:{moddedmc:{mob:"alexsmobs:mimic_octopus"}}}]
+cmd tag @e[x=1026.5,y=105,z=1026.5,distance=..0.75,nbt={data:{moddedmc:{mob:"alexsmobs:mimic_octopus"}}}] add pack2_mimic_octopus
+await-cmd 5 following entity data: "alexsmobs:mimic_octopus"$ && data get entity @e[tag=pack2_mimic_octopus,limit=1] data.moddedmc.mob
+await-cmd 5 following entity data: 16(\.0)?f$ && data get entity @e[tag=pack2_mimic_octopus,limit=1] Health
+await-cmd 5 2(\.0)?$ && attribute @e[tag=pack2_mimic_octopus,limit=1] minecraft:attack_damage base get
+bot expect slot 36 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 36
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_grizzly_bear
+await-cmd 5 following entity data: "alexsmobs:spawn_egg_grizzly_bear"$ && data get entity tester Inventory[{Slot:0b}].id
+bot use 1025 104 1024 up
+await-cmd 15 ^Test passed && execute if entity @e[x=1025.5,y=105,z=1024.5,distance=..0.75,nbt={data:{moddedmc:{mob:"alexsmobs:grizzly_bear"}}}]
+cmd tag @e[x=1025.5,y=105,z=1024.5,distance=..0.75,nbt={data:{moddedmc:{mob:"alexsmobs:grizzly_bear"}}}] add pack2_grizzly_bear
+await-cmd 5 following entity data: "alexsmobs:grizzly_bear"$ && data get entity @e[tag=pack2_grizzly_bear,limit=1] data.moddedmc.mob
+await-cmd 5 following entity data: 55(\.0)?f$ && data get entity @e[tag=pack2_grizzly_bear,limit=1] Health
+await-cmd 5 8(\.0)?$ && attribute @e[tag=pack2_grizzly_bear,limit=1] minecraft:attack_damage base get
+bot expect slot 36 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 36
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_raccoon
+await-cmd 5 following entity data: "alexsmobs:spawn_egg_raccoon"$ && data get entity tester Inventory[{Slot:0b}].id
+bot use 1023 104 1025 up
+await-cmd 15 ^Test passed && execute if entity @e[x=1023.5,y=105,z=1025.5,distance=..0.75,nbt={data:{moddedmc:{mob:"alexsmobs:raccoon"}}}]
+cmd tag @e[x=1023.5,y=105,z=1025.5,distance=..0.75,nbt={data:{moddedmc:{mob:"alexsmobs:raccoon"}}}] add pack2_raccoon
+await-cmd 5 following entity data: "alexsmobs:raccoon"$ && data get entity @e[tag=pack2_raccoon,limit=1] data.moddedmc.mob
+await-cmd 5 following entity data: 9(\.0)?f$ && data get entity @e[tag=pack2_raccoon,limit=1] Health
+await-cmd 5 2(\.0)?$ && attribute @e[tag=pack2_raccoon,limit=1] minecraft:attack_damage base get
+bot expect slot 36 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 36
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_crow
+await-cmd 5 following entity data: "alexsmobs:spawn_egg_crow"$ && data get entity tester Inventory[{Slot:0b}].id
+bot use 1027 104 1025 up
+await-cmd 15 ^Test passed && execute if entity @e[x=1027.5,y=105,z=1025.5,distance=..0.75,nbt={data:{moddedmc:{mob:"alexsmobs:crow"}}}]
+cmd tag @e[x=1027.5,y=105,z=1025.5,distance=..0.75,nbt={data:{moddedmc:{mob:"alexsmobs:crow"}}}] add pack2_crow
+await-cmd 5 following entity data: "alexsmobs:crow"$ && data get entity @e[tag=pack2_crow,limit=1] data.moddedmc.mob
+await-cmd 5 following entity data: 8(\.0)?f$ && data get entity @e[tag=pack2_crow,limit=1] Health
+await-cmd 5 1(\.0)?$ && attribute @e[tag=pack2_crow,limit=1] minecraft:attack_damage base get
+bot expect slot 36 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 36
+stop

@@ -1,0 +1,553 @@
+//! Pack 6a: release 1.22.9 base attributes, spawning and items.
+use moddedmc_api::{
+    InterfaceUnavailable, RegistrationError, Registry,
+    content::{self, World, WorldExtension},
+    effects::{self, EffectCategory, EffectInstance, EffectModifier, EffectModifierOperation},
+    entities::{self, EntitiesExtension, Entity},
+    items::{self, Item},
+    mob_ai::{self, Goal, goal_phase},
+    mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
+    tags,
+};
+
+pub const ORCA: &str = "alexsmobs:orca";
+pub const SUNBIRD: &str = "alexsmobs:sunbird";
+pub const ENDERGRADE: &str = "alexsmobs:endergrade";
+pub const SHARK: &str = "alexsmobs:hammerhead_shark";
+pub const LOBSTER: &str = "alexsmobs:lobster";
+pub const SUNBIRD_TICK: u64 = 19;
+pub const ENDERGRADE_TICK: u64 = 15;
+const BLESSING: &str = "alexsmobs:sunbird_blessing";
+const CURSE: &str = "alexsmobs:sunbird_curse";
+const MIGHT: &str = "alexsmobs:orcas_might";
+
+pub fn is_species(kind: &str) -> bool {
+    matches!(kind, ORCA | SUNBIRD | ENDERGRADE | SHARK | LOBSTER)
+}
+
+struct Species {
+    kind: &'static str,
+    carrier: &'static str,
+    attributes: &'static [(&'static str, f64)],
+    biomes: &'static [&'static str],
+    category: SpawnCategory,
+    location: SpawnLocation,
+    weight: i32,
+    group: (i32, i32),
+}
+
+// AMEntityRegistry, AMWorldRegistry, AMConfig, each entity's bakeAttributes
+// and DefaultBiomes. The existing ABI takes a single biome selector.
+// shortcut: use vanilla members of the Forge temperature intersections until
+// host-spawn-config supports arbitrary tag intersections and reload.
+const SPECIES: &[Species] = &[
+    Species {
+        kind: ORCA,
+        carrier: "minecraft:dolphin",
+        attributes: &[
+            ("minecraft:max_health", 60.0),
+            ("minecraft:follow_range", 64.0),
+            ("minecraft:armor", 0.0),
+            ("minecraft:attack_damage", 10.0),
+            ("minecraft:knockback_resistance", 0.7_f32 as f64),
+            ("minecraft:movement_speed", 1.35_f32 as f64),
+        ],
+        biomes: &[
+            "minecraft:cold_ocean",
+            "minecraft:deep_cold_ocean",
+            "minecraft:frozen_ocean",
+            "minecraft:deep_frozen_ocean",
+        ],
+        category: SpawnCategory::WaterCreature,
+        location: SpawnLocation::InWater,
+        weight: 2,
+        group: (3, 4),
+    },
+    Species {
+        kind: SUNBIRD,
+        carrier: "minecraft:parrot",
+        attributes: &[
+            ("minecraft:max_health", 20.0),
+            ("minecraft:follow_range", 64.0),
+            ("minecraft:attack_damage", 2.0),
+            ("minecraft:movement_speed", 1.0),
+        ],
+        biomes: &[
+            "minecraft:snowy_slopes",
+            "minecraft:frozen_peaks",
+            "minecraft:jagged_peaks",
+            "minecraft:stony_peaks",
+            "minecraft:meadow",
+            "minecraft:grove",
+            "terralith:blooming_valley",
+            "terralith:emerald_peaks",
+            "terralith:painted_mountains",
+            "terralith:rocky_mountains",
+            "terralith:scarlet_mountains",
+            "terralith:stony_spires",
+            "terralith:volcanic_crater",
+            "terralith:volcanic_peaks",
+            "terralith:skylands_autumn",
+            "terralith:skylands_spring",
+            "terralith:skylands_summer",
+            "terralith:skylands_winter",
+            "terralith:savanna_badlands",
+            "terralith:savanna_slopes",
+            "terralith:yellowstone",
+            "terralith:yosemite_cliffs",
+            "terralith:bryce_canyon",
+            "terralith:jungle_mountains",
+            "terralith:haze_mountain",
+            "terralith:windswept_spires",
+            "terralith:desert_spires",
+            "terralith:desert_canyon",
+            "terralith:basalt_cliffs",
+            "terralith:granite_cliffs",
+            "terralith:white_cliffs",
+        ],
+        category: SpawnCategory::Creature,
+        location: SpawnLocation::Unrestricted,
+        weight: 5,
+        group: (1, 1),
+    },
+    Species {
+        kind: ENDERGRADE,
+        carrier: "minecraft:pig",
+        attributes: &[
+            ("minecraft:max_health", 20.0),
+            ("minecraft:armor", 0.0),
+            ("minecraft:attack_damage", 2.0),
+            ("minecraft:movement_speed", 0.15_f32 as f64),
+        ],
+        biomes: &[
+            "minecraft:end_highlands",
+            "minecraft:end_midlands",
+            "minecraft:end_barrens",
+            "minecraft:small_end_islands",
+        ],
+        category: SpawnCategory::Creature,
+        location: SpawnLocation::Unrestricted,
+        weight: 10,
+        group: (2, 6),
+    },
+    Species {
+        kind: SHARK,
+        carrier: "minecraft:cod",
+        attributes: &[
+            ("minecraft:max_health", 30.0),
+            ("minecraft:armor", 0.0),
+            ("minecraft:attack_damage", 5.0),
+            ("minecraft:movement_speed", 0.5_f32 as f64),
+        ],
+        biomes: &[
+            "minecraft:warm_ocean",
+            "minecraft:lukewarm_ocean",
+            "minecraft:deep_lukewarm_ocean",
+        ],
+        category: SpawnCategory::WaterCreature,
+        location: SpawnLocation::InWater,
+        weight: 8,
+        group: (2, 3),
+    },
+    Species {
+        kind: LOBSTER,
+        carrier: "minecraft:cod",
+        attributes: &[
+            ("minecraft:max_health", 5.0),
+            ("minecraft:armor", 2.0),
+            ("minecraft:attack_damage", 2.0),
+            ("minecraft:movement_speed", 0.15_f32 as f64),
+        ],
+        biomes: &[
+            "#minecraft:is_beach",
+            "terralith:gravel_beach",
+            "minecraft:stony_shore",
+        ],
+        category: SpawnCategory::WaterAmbient,
+        location: SpawnLocation::InWater,
+        weight: 7,
+        group: (3, 5),
+    },
+];
+
+pub fn require() -> Result<(), InterfaceUnavailable> {
+    content::require()?.require_extension(WorldExtension::DescribeState)?;
+    mobs::require_fish_buckets()?;
+    items::require_arrow_ammo()?.require_post_hit()?;
+    items::require_defaults()?;
+    effects::require()?.require_custom_effects()?;
+    entities::require()?.require_extension(EntitiesExtension::PlayerFlight)?;
+    entities::require()?.require_extension(EntitiesExtension::CombatEffects)?;
+    tags::require()?;
+    Ok(())
+}
+
+pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let missing = |_| RegistrationError::InvalidDefinition;
+    let mobs = mobs::require().map_err(missing)?;
+    // shortcut: carrier movement, models and goals are placeholders pending the
+    // native lifecycle, navigation and client asset capabilities.
+    for species in SPECIES {
+        mobs.add_mob(
+            reg,
+            &Mob {
+                id: species.kind,
+                carrier: species.carrier,
+                attributes: species.attributes,
+            },
+        )?;
+        for &biomes in species.biomes {
+            mobs.add_spawn(
+                reg,
+                &Spawn {
+                    kind: species.kind,
+                    biomes,
+                    category: species.category,
+                    weight: species.weight,
+                    min_count: species.group.0,
+                    max_count: species.group.1,
+                    location: species.location,
+                    carrier_rules: false,
+                },
+                super::spawn_rule,
+            )?;
+        }
+    }
+    mob_ai::require()
+        .map_err(missing)?
+        .on_hurt(reg, SUNBIRD, super::hurt_veto)?;
+    mob_ai::require()
+        .map_err(missing)?
+        .on_hurt(reg, LOBSTER, super::hurt_veto)?;
+    mob_ai::require()
+        .map_err(missing)?
+        .on_hurt(reg, ENDERGRADE, super::hurt_veto)?;
+    mob_ai::require().map_err(missing)?.add_goal(
+        reg,
+        &Goal {
+            kind: ENDERGRADE,
+            key: ENDERGRADE_TICK,
+            priority: 0,
+            controls: 0,
+        },
+    )?;
+    mob_ai::require().map_err(missing)?.add_goal(
+        reg,
+        &Goal {
+            kind: SUNBIRD,
+            key: SUNBIRD_TICK,
+            priority: 0,
+            controls: 0,
+        },
+    )?;
+    let effects = effects::require().map_err(missing)?;
+    effects.register_custom_effect(
+        reg,
+        BLESSING,
+        EffectCategory::Beneficial,
+        0xffeab9,
+        &[],
+        blessing,
+    )?;
+    effects.register_custom_effect(reg, CURSE, EffectCategory::Harmful, 0xffeab9, &[], curse)?;
+    effects.register_custom_effect(
+        reg,
+        MIGHT,
+        EffectCategory::Beneficial,
+        0x4a4a52,
+        &[EffectModifier {
+            attribute: "minecraft:attack_speed",
+            id: "alexsmobs:orcas_might",
+            amount: 3.0,
+            operation: EffectModifierOperation::AddValue,
+        }],
+        might,
+    )?;
+    let items = items::require().map_err(missing)?;
+    for (id, display_name, carrier, model) in [
+        (
+            "alexsmobs:halo",
+            "Halo",
+            "minecraft:paper",
+            "minecraft:item/gold_nugget",
+        ),
+        (
+            "alexsmobs:shark_tooth_arrow",
+            "Shark Tooth Arrow",
+            "minecraft:arrow",
+            "minecraft:item/arrow",
+        ),
+        (
+            "alexsmobs:lobster_bucket",
+            "Bucket of Lobster",
+            "minecraft:cod_bucket",
+            "minecraft:item/cod_bucket",
+        ),
+    ] {
+        items.add_item(
+            reg,
+            &Item {
+                id,
+                display_name,
+                carrier,
+                model,
+            },
+        )?;
+    }
+    // The released item is an ordinary, nondamageable stack of size one.
+    let defaults = fastnbt::to_bytes(&std::collections::HashMap::from([
+        ("id", fastnbt::Value::String("minecraft:paper".into())),
+        (
+            "components",
+            fastnbt::Value::Compound(std::collections::HashMap::from([(
+                "minecraft:max_stack_size".into(),
+                fastnbt::Value::Int(1),
+            )])),
+        ),
+    ]))
+    .map_err(|_| RegistrationError::InvalidDefinition)?;
+    items::require_defaults().map_err(missing)?.add_item(
+        reg,
+        &Item {
+            id: "alexsmobs:chorus_on_a_stick",
+            display_name: "Chorus Fruit on a Stick",
+            carrier: "minecraft:paper",
+            model: "minecraft:item/carrot_on_a_stick",
+        },
+        &defaults,
+    )?;
+    mobs::require_fish_buckets().map_err(missing)?.bind(
+        reg,
+        "alexsmobs:lobster_bucket",
+        LOBSTER,
+    )?;
+    // The source Arrow.isInWater always returns false, retaining ordinary
+    // air drag in water. The native binding retains pickup item identity.
+    items::require_arrow_ammo().map_err(missing)?.bind(
+        reg,
+        "alexsmobs:shark_tooth_arrow",
+        1.0,
+        0.99_f32 as f64,
+        arrow_hurt,
+    )?;
+    items::require_arrow_ammo()
+        .map_err(missing)?
+        .bind_post_hit(reg, "alexsmobs:shark_tooth_arrow", shark_tooth_post_hit)?;
+    Ok(())
+}
+
+fn arrow_hurt(_: &str, _: Entity<'_>) {}
+
+fn shark_tooth_post_hit(
+    _: &str,
+    target: Entity<'_>,
+    base_damage: f64,
+    breathes_underwater: bool,
+) -> moddedmc_api::abi::ArrowPostHit {
+    let kind = mobs::require()
+        .ok()
+        .and_then(|m| m.kind(target))
+        .unwrap_or_else(|| target.type_id());
+    let (aquatic, undead) = tags::require().ok().map_or((false, false), |tags| {
+        (
+            tags.contains("entity_type", "minecraft:aquatic", kind),
+            tags.contains("entity_type", "minecraft:undead", kind),
+        )
+    });
+    let bonus = matches!(kind, ORCA | SHARK | LOBSTER | "minecraft:drowned")
+        || aquatic
+        || (!undead && breathes_underwater && !matches!(kind, SUNBIRD | ENDERGRADE));
+    moddedmc_api::abi::ArrowPostHit {
+        bonus_damage: if bonus { 7.0 } else { 0.0 },
+        blocking_item_damage: if base_damage >= 3.0 {
+            (base_damage.floor() as u32).saturating_add(1)
+        } else {
+            0
+        },
+    }
+}
+
+fn might(_: World<'_>, _: Entity<'_>, _: EffectInstance) -> bool {
+    true
+}
+
+fn set_vertical(entity: Entity<'_>, mut motion: [f64; 3], vertical: f64) {
+    motion[1] = vertical;
+    entity.change(&entities::EntityChange {
+        mask: entities::SET_MOTION,
+        motion,
+        ..Default::default()
+    });
+}
+
+// EntityEndergrade.isNoGravity and checkFallDamage are unconditional, even
+// when the animal is idle or being ridden.
+pub fn endergrade_tick(phase: u32, grade: Entity<'_>) -> bool {
+    if phase == goal_phase::TICK {
+        if let Ok(mobs) = mobs::require() {
+            mobs.set_no_gravity(grade, true);
+        }
+        grade.reset_fall_distance();
+    }
+    true
+}
+
+// EffectSunbird.applyEffectTick. The host exposes player elytra flight but
+// currently cannot query fall-flying for other living entities.
+fn blessing(_: World<'_>, entity: Entity<'_>, _: EffectInstance) -> bool {
+    entity.reset_fall_distance();
+    if let Some(view) = entity.view() {
+        if entity.player_fall_flying() == Some(true) {
+            if view.pitch < -10.0 {
+                let lift = 0.02 + f64::from(view.pitch.abs() / 90.0) * 0.02;
+                set_vertical(entity, view.motion, view.motion[1] + lift);
+            }
+        } else if !view.on_ground
+            && entity.flags() & entities::ENTITY_SNEAKING == 0
+            && view.motion[1] < 0.0
+        {
+            set_vertical(entity, view.motion, view.motion[1] * 0.6);
+        }
+    }
+    true
+}
+
+fn curse(_: World<'_>, entity: Entity<'_>, _: EffectInstance) -> bool {
+    if let Some(view) = entity.view() {
+        let player = view.kind & entities::ENTITY_PLAYER != 0;
+        if player && entity.player_fall_flying() == Some(true) {
+            entity.set_player_fall_flying(false);
+        }
+        let creative_flight = player
+            && mobs::require().ok().and_then(|mobs| mobs.game_mode(entity)) == Some(1)
+            && entity.flags() & entities::ENTITY_FLYING != 0;
+        if !view.on_ground && !creative_flight {
+            set_vertical(entity, view.motion, view.motion[1] - 0.2_f32 as f64);
+        }
+    }
+    true
+}
+
+pub fn sunbird_hurt(world: World<'_>) {
+    let (Ok(ai), Ok(entities)) = (mob_ai::require(), entities::require()) else {
+        return;
+    };
+    if let Some((attacker, _)) = ai.damage_source() {
+        entities.with_entity(world, attacker, |entity| {
+            if entity
+                .view()
+                .is_some_and(|v| v.kind & entities::ENTITY_LIVING != 0)
+            {
+                entity.remove_effect(BLESSING);
+                entity.add_effect(CURSE, 600, 0, false, true);
+            }
+        });
+    }
+}
+
+// EntitySunbird.tick: 100-tick scans, 20-tick charge, then 7 pulses over
+// 31 ticks. Store progress per entity rather than global transient state.
+pub fn sunbird_goal(phase: u32, world: World<'_>, bird: Entity<'_>) -> bool {
+    if phase != goal_phase::TICK {
+        return true;
+    }
+    let (Ok(mobs), Ok(entities), Ok(effects), Ok(tags), Some(body), Some(age)) = (
+        mobs::require(),
+        entities::require(),
+        effects::require(),
+        tags::require(),
+        bird.body(),
+        bird.age(),
+    ) else {
+        return true;
+    };
+    mobs.set_no_gravity(bird, true);
+    let mut state = mobs
+        .state(bird)
+        .and_then(|s| <[u8; 2]>::try_from(s).ok())
+        .unwrap_or([0, 0]);
+    let scan = age % 100 == 0;
+    if scan || (state[0] >= 19 && (state[0] - 19) % 5 == 0 && state[0] <= 49) {
+        let min = [body.min[0] - 15.0, body.min[1] - 32.0, body.min[2] - 15.0];
+        let max = [body.max[0] + 15.0, body.max[1] + 32.0, body.max[2] + 15.0];
+        let mut target = false;
+        for id in entities.entities_matching(world, min, max, bird.id(), 0) {
+            entities.with_entity(world, id, |entity| {
+                let Some(view) = entity.view() else { return };
+                if scan
+                    && view.kind & entities::ENTITY_PLAYER != 0
+                    && effects.effect_instance(entity, BLESSING).is_none()
+                    && effects.effect_instance(entity, CURSE).is_none()
+                {
+                    entity.add_effect(BLESSING, 600, 0, false, true);
+                }
+                if entity.flags() & entities::ENTITY_ALIVE != 0
+                    && view.kind & entities::ENTITY_LIVING != 0
+                    && tags.contains(
+                        "entity_type",
+                        "alexsmobs:sunbird_scorch_targets",
+                        mobs.kind(entity).unwrap_or_else(|| entity.type_id()),
+                    )
+                {
+                    target = true;
+                    if state[0] >= 19 && state[0] <= 49 && (state[0] - 19) % 5 == 0 {
+                        mobs.set_on_fire(entity, 80);
+                        if entity.type_id() == "minecraft:phantom" {
+                            entity.add_effect(CURSE, 200, 0, false, true);
+                        }
+                    }
+                }
+            });
+        }
+        if scan && state[0] == 0 && target {
+            state[0] = 1;
+            mobs.set_state(bird, &state);
+            return true;
+        }
+    }
+    if state[0] != 0 {
+        state[0] = if state[0] == 50 { 0 } else { state[0] + 1 };
+    }
+    mobs.set_state(bird, &state);
+    true
+}
+
+pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
+    let water = || {
+        world
+            .fluid_id(check.position)
+            .is_some_and(|id| matches!(id.as_str(), "minecraft:water" | "minecraft:flowing_water"))
+    };
+    match check.kind {
+        // shortcut: sea level is the vanilla overworld default until
+        // host-mob-world-queries exposes the generator's actual sea level.
+        ORCA | SHARK => {
+            check.position.y > 45
+                && check.position.y < 63
+                && water()
+                && (check.kind != ORCA || super::random(6) == 0)
+        }
+        SUNBIRD => super::random(6) == 0,
+        ENDERGRADE => {
+            let below = moddedmc_api::Pos {
+                y: check.position.y - 1,
+                ..check.position
+            };
+            let mut states = [0];
+            world.read(&[below], &mut states)
+                && content::require()
+                    .ok()
+                    .and_then(|content| content.describe_state(states[0]))
+                    .is_some_and(|state| {
+                        !matches!(
+                            state.split('[').next(),
+                            Some("minecraft:air" | "minecraft:cave_air" | "minecraft:void_air")
+                        )
+                    })
+        }
+        // InWater placement already requires water. The additional Java floor
+        // tag OR water predicate cannot permit a nonwater natural candidate.
+        LOBSTER => water(),
+        _ => false,
+    }
+}
