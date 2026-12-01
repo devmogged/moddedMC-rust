@@ -742,6 +742,18 @@ pub struct ActorLeashesV1 {
     pub detach: unsafe extern "C" fn(EntityRef, expected: i32, drop_lead: bool) -> bool,
 }
 
+pub const ACTOR_CONTROLS: &str = "moddedmc:actor_controls";
+
+#[repr(C)]
+pub struct ActorControlsV1 {
+    pub size: usize,
+    /// Submit PLAYER_INPUT_* bits for a living, non-player direct rider.
+    /// Valid through the next world tick.
+    pub submit: unsafe extern "C" fn(actor: EntityRef, rider: EntityRef, keys: i32) -> bool,
+    /// Read current keys of a direct rider. -1 means invalid or no fresh input.
+    pub input: unsafe extern "C" fn(actor: EntityRef, rider: EntityRef) -> i32,
+}
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct ShapeBox {

@@ -15,6 +15,30 @@ pub struct Actors(&'static abi::NativeEntitiesV1);
 #[derive(Clone, Copy)]
 pub struct Leashes(&'static abi::ActorLeashesV1);
 
+#[derive(Clone, Copy)]
+pub struct Controls(&'static abi::ActorControlsV1);
+
+pub fn require_controls() -> Result<Controls, InterfaceUnavailable> {
+    // SAFETY: this is the registered actor controls table.
+    unsafe { require_interface(abi::ACTOR_CONTROLS, 1) }.map(Controls)
+}
+
+impl Controls {
+    /// AI or another mod can submit the same key bits as a player. The
+    /// actor's owning mod must still validate the selected helm/seat.
+    pub fn submit(self, actor: Entity<'_>, rider: Entity<'_>, keys: i32) -> bool {
+        // SAFETY: both entities are borrowed for this call.
+        unsafe { (self.0.submit)(actor.raw(), rider.raw(), keys) }
+    }
+
+    /// Read native player keys or the NPC's current submitted frame.
+    pub fn input(self, actor: Entity<'_>, rider: Entity<'_>) -> Option<i32> {
+        // SAFETY: both entities are borrowed for this call.
+        let keys = unsafe { (self.0.input)(actor.raw(), rider.raw()) };
+        (keys >= 0).then_some(keys)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LeashHolder {
     Unbound,

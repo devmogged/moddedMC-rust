@@ -50,6 +50,48 @@ impl CellReplace {
     }
 }
 
+/// Positive-volume intersection of two yaw-rotated cuboids. Used for
+/// mod-defined hulls whose geometry is not represented by native hitboxes.
+/// Invalid bounds or nonfinite angles are rejected.
+pub fn overlaps(a: abi::RotatedBox, b: abi::RotatedBox) -> Option<bool> {
+    fn axes(volume: abi::RotatedBox) -> Option<[[f64; 2]; 2]> {
+        if !volume.yaw_degrees.is_finite()
+            || (0..3).any(|i| {
+                !volume.bounds.min[i].is_finite()
+                    || !volume.bounds.max[i].is_finite()
+                    || volume.bounds.min[i] >= volume.bounds.max[i]
+            })
+        {
+            return None;
+        }
+        let (sin, cos) = volume.yaw_degrees.rem_euclid(360.0).to_radians().sin_cos();
+        Some([[cos, sin], [-sin, cos]])
+    }
+    let aa = axes(a)?;
+    let ba = axes(b)?;
+    if a.bounds.min[1] >= b.bounds.max[1] || b.bounds.min[1] >= a.bounds.max[1] {
+        return Some(false);
+    }
+    let center = |v: abi::RotatedBox, i: usize| v.bounds.min[i] * 0.5 + v.bounds.max[i] * 0.5;
+    let half = |v: abi::RotatedBox, i: usize| v.bounds.max[i] * 0.5 - v.bounds.min[i] * 0.5;
+    let delta = [center(b, 0) - center(a, 0), center(b, 2) - center(a, 2)];
+    let dot = |a: [f64; 2], b: [f64; 2]| a[0] * b[0] + a[1] * b[1];
+    for axis in aa.into_iter().chain(ba) {
+        let radius = |v, axes: [[f64; 2]; 2]| {
+            half(v, 0) * dot(axes[0], axis).abs() + half(v, 2) * dot(axes[1], axis).abs()
+        };
+        let distance = dot(delta, axis).abs();
+        let total = radius(a, aa) + radius(b, ba);
+        if !distance.is_finite() || !total.is_finite() {
+            return None;
+        }
+        if distance >= total {
+            return Some(false);
+        }
+    }
+    Some(true)
+}
+
 impl Contacts {
     /// Return every matching cell overlapping the rotated volume, including
     /// non-solid plants. Unknown block IDs or unloaded terrain return None.
@@ -186,6 +228,45 @@ impl LoadedVolume {
 #[cfg(test)]
 mod contact_tests {
     use super::*;
+
+    #[test]
+    fn rotated_hulls_do_not_collide_at_empty_envelope_corners() {
+        let hull = abi::RotatedBox {
+            bounds: abi::CollisionBox {
+                min: [-2., 0., -0.5],
+                max: [2., 1., 0.5],
+            },
+            yaw_degrees: 45.,
+        };
+        let corner = abi::RotatedBox {
+            bounds: abi::CollisionBox {
+                min: [-1.5, 0., 1.],
+                max: [-1., 1., 1.5],
+            },
+            yaw_degrees: 0.,
+        };
+        assert_eq!(overlaps(hull, corner), Some(false));
+        assert_eq!(overlaps(hull, hull), Some(true));
+        assert_eq!(overlaps(corner, hull), Some(false));
+        let above = abi::RotatedBox {
+            bounds: abi::CollisionBox {
+                min: [-2., 1., -0.5],
+                max: [2., 2., 0.5],
+            },
+            ..hull
+        };
+        assert_eq!(overlaps(hull, above), Some(false));
+        assert_eq!(
+            overlaps(
+                hull,
+                abi::RotatedBox {
+                    yaw_degrees: f64::NAN,
+                    ..hull
+                }
+            ),
+            None
+        );
+    }
 
     #[test]
     fn contact_queries_never_report_a_partial_result_as_complete() {
