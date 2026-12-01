@@ -102,4 +102,25 @@ rejects the transaction, and no player items should be lost. Destructive
 removal drops through the host's ordinary item spawn path (spawn failure
 cannot be retried once the actor is destroyed).
 
+Dockyard and ammunition follow-up: `DockyardBlockEntity.java:205-273`
+selects the nearest eligible hull within a 16-block expanded area;
+`390-611,678-759,807-852,929+` covers debiting, timed work, applying
+upgrades/repairs and restoring jobs. `Ship.java:1017-1044,1532-1543`
+uses a position-scoped service claim refreshed every second and expiring
+after 40 ticks, not permanent player ownership. `Ship.java:414-420,723-735,1196-1198`
+also disables boarding and interaction during work. The current carrier
+has neither a dockyard block/task nor a service claim. Do not substitute
+permanent player ownership for that claim.
+
+The existing `player_transactions.rs:16-43` can reserve items against a
+custom block-entity preimage but cannot update a native ship actor in the
+same transaction. `inventory_menu.rs:391-430` supports replacing one live
+hold page with its backing NBT write, not a transaction spanning several
+pages, held ammunition and cannon state. A complete dockyard needs a
+persisted reservation/job identifier and idempotent actor completion
+(including expired claims, missing targets and refund recovery); hold-first
+ammo needs a comparable reservation or a generic multi-record transaction.
+These are unresolved implementation and verification tasks, not evidence
+that the existing temporary held-item cannon route has dockyard parity.
+
 No ABI fields or engine changes in this slice.
