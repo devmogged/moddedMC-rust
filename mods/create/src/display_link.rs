@@ -578,7 +578,14 @@ fn source_choices(source: &str) -> Vec<SourceChoice> {
         "create:enchant_power" => &[("create:enchant_power", 0, "Max Enchanting Cost")],
         "create:boiler" => &[("create:boiler", 0, "Boiler Status")],
         "create:current_floor" => &[("create:current_floor", 0, "Current Floor")],
-        "create:gauge_status" => &[("create:gauge_status", 0, "Factory Gauge Status")],
+        "create:gauge_status" => &[
+            ("create:gauge_status", 0, "Factory Gauge Status"),
+            (
+                "create:gauge_status",
+                1,
+                "Factory Gauge Status - Full Number",
+            ),
+        ],
         "create:accumulate_items" => &[
             ("create:accumulate_items", 0, "Accumulate Items"),
             ("create:item_throughput", 0, "Item Throughput - Second"),
@@ -841,7 +848,8 @@ fn gauge_rows(
                 serde_json::to_string(&serde_json::json!([
                     list_number(entry.level, full),
                     status,
-                    name
+                    name,
+                    " "
                 ]))
                 .ok()
             })
