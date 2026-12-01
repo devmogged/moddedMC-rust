@@ -4,13 +4,19 @@ start-crash host_after_drop_entity_persist
 expect abi_inventory_menu ready
 botstart tester
 await 15 \[bot\] joined as tester
-cmd gamemode survival tester
+cmd gamemode spectator tester
 cmd forceload add 1024 1024
+cmd tp tester 1026.5 300 1026.5
+wait 3
 cmd fill 1024 299 1024 1039 299 1039 minecraft:stone
+await 15 Successfully filled 256 block
+cmd gamemode survival tester
 cmd tp tester 1026.5 300 1026.5 0 90
 cmd give tester minecraft:cobblestone 2304
 cmd save-all flush
 await 30 Saved the game
+await-cmd 15 ^Test passed$ && execute if block 1026 299 1026 minecraft:stone if block 1032 299 1032 minecraft:stone
+wait 2
 bot cmd abi_menu_preimage_managed
 wait 0.5
 bot expect slot 0 minecraft:diamond 7
