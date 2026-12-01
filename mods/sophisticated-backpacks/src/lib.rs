@@ -2,6 +2,7 @@
 mod filters;
 mod linked;
 mod loot;
+pub mod player_upgrades;
 mod settings;
 mod stack_effects;
 use fastnbt::Value;

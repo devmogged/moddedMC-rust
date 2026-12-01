@@ -2307,6 +2307,44 @@ pub struct ItemStacksV1Damage {
     pub damage: unsafe extern "C" fn(Str, i32, Sink) -> bool,
 }
 
+/// Read-only native stack and player predicates for inventory automation.
+pub const ITEM_INSPECTION: &str = "moddedmc:item_inspection";
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FoodInfo {
+    pub nutrition: i32,
+    pub saturation: f32,
+    pub always_edible: bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct HungerInfo {
+    pub food: u8,
+    pub saturation: f32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ToolInfo {
+    pub speed: f32,
+    pub correct_for_drops: bool,
+    pub requires_correct_tool: bool,
+}
+
+pub type PotionEffectVisitor = unsafe extern "C" fn(*mut c_void, Str, i32, u8);
+
+#[repr(C)]
+pub struct ItemInspectionV1 {
+    pub size: usize,
+    pub food: unsafe extern "C" fn(Str, *mut FoodInfo) -> bool,
+    pub hunger: unsafe extern "C" fn(EntityRef, *mut HungerInfo) -> bool,
+    pub tool: unsafe extern "C" fn(Str, u32, *mut ToolInfo) -> bool,
+    /// Effective base potion plus custom effects in native order, unscaled.
+    pub potion_effects: unsafe extern "C" fn(Str, *mut c_void, PotionEffectVisitor) -> bool,
+}
+
 #[repr(C)]
 pub struct ItemStacksV1Portable {
     pub base: ItemStacksV1Damage,
