@@ -1,0 +1,64 @@
+# Exact release cake filling: one baked base and 1000 mB of milk from a bucket.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1027.5 101 1024.5
+await-cmd 30 Test passed && execute if loaded 1020 99 1018 if loaded 1032 110 1031
+cmd fill 1020 99 1018 1032 99 1031 minecraft:stone
+cmd fill 1020 100 1018 1032 110 1031 minecraft:air
+cmd setblock 1027 100 1026 create:depot
+cmd setblock 1027 102 1026 create:spout
+cmd setblock 1027 103 1026 create:fluid_pipe[down=true,up=true,north=false,south=false,west=false,east=false,waterlogged=false]
+cmd setblock 1027 104 1026 create:mechanical_pump[facing=down,waterlogged=false]
+cmd setblock 1027 105 1026 create:fluid_pipe[down=true,up=true,north=false,south=false,west=false,east=false,waterlogged=false]
+cmd setblock 1027 106 1026 create:item_drain
+cmd setblock 1025 102 1025 create:creative_motor[facing=up]
+cmd setblock 1025 103 1025 create:shaft[axis=y,waterlogged=false]
+cmd setblock 1025 104 1025 create:large_cogwheel[axis=y,waterlogged=false]
+cmd setblock 1026 104 1026 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 10 ^create:creative_motor.*Speed= && kinetics 1025 102 1025
+cmd kinetics 1025 102 1025 0
+await-cmd 10 ^create:creative_motor.*Speed=0 && kinetics 1025 102 1025
+cmd setblock 1027 103 1024 minecraft:stone
+cmd tp tester 1027.5 104 1024.5
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with minecraft:milk_bucket
+wait 0.5
+bot use 1027 106 1026
+await-cmd 8 create:item_drain.*Tank\(minecraft:milk 1000/1500 mB\) && fluidpipe 1027 106 1026
+await-cmd 5 Found 1 matching item && clear tester minecraft:bucket 0
+await-cmd 5 No items were found && clear tester minecraft:milk_bucket 0
+cmd tp tester 1027.5 100 1024.5
+cmd item replace entity tester weapon.mainhand with createaddition:cake_base_baked
+wait 0.5
+bot use 1027 100 1026
+await-cmd 8 block data: "createaddition:cake_base_baked"$ && data get block 1027 100 1026 HeldItem.Item.id
+await-cmd 5 No items were found && clear tester createaddition:cake_base_baked 0
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 1027.5 100 1024.5
+await-cmd 8 block data: "createaddition:cake_base_baked"$ && data get block 1027 100 1026 HeldItem.Item.id
+await-cmd 8 create:item_drain.*Tank\(minecraft:milk 1000/1500 mB\) && fluidpipe 1027 106 1026
+cmd kinetics 1025 102 1025 64
+await-cmd 20 block data: "minecraft:cake"$ && data get block 1027 100 1026 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 1027 100 1026 HeldItem.Item.count
+await-cmd 8 create:item_drain.*Tank\(empty 0/1500 mB\) && fluidpipe 1027 106 1026
+await-cmd 8 create:spout.*Tank\(empty 0/1000 mB\) && fluidpipe 1027 102 1026
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 1027.5 100 1024.5
+await-cmd 8 block data: "minecraft:cake"$ && data get block 1027 100 1026 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 1027 100 1026 HeldItem.Item.count
+await-cmd 8 create:spout.*Tank\(empty 0/1000 mB\) && fluidpipe 1027 102 1026
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+bot quit
+stop
