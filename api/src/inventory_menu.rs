@@ -129,6 +129,19 @@ pub struct ManagedChange<'a> {
 }
 
 impl ManagedChange<'_> {
+    /// Commit block entity data under the menu transaction lock. The snapshot must
+    /// belong to this view's original incarnation, and its decoded slots must
+    /// match the click's preimage. A concurrent write or replacement rejects the click.
+    pub fn commit_block_entity(
+        &mut self,
+        position: abi::Pos,
+        expected: &content::EntitySnapshot,
+        replacement: &[u8],
+    ) -> bool {
+        let world = self.change.world;
+        self.commit_external(|| world.compare_entity(position, expected, replacement))
+    }
+
     /// Write the backing record while the host holds the inventory transaction lock.
     /// A false return must leave the record unchanged.
     pub fn commit_external<F: FnOnce() -> bool>(&mut self, persist: F) -> bool {

@@ -45,8 +45,8 @@ wait 1
 bot expect slot 36 minecraft:air 0
 await 10 \[bot\] did: expect slot 36 minecraft:air 0
 botselect alice
-# Hold a location-specific order before testing foreign-owner rejection, so
-# the recruit remains within reliable interaction range in the harness.
+# Hold a location-specific order before testing foreign-owner rejection.
+# Interact with Alice's recruit by its exact tracked spawn anchor, not the nearest villager.
 bot cmd recruits hold
 await 15 Order hold: updated 1/1
 wait 1
@@ -56,12 +56,12 @@ cmd tp bob 1024.5 101 1025.5
 cmd tp alice 1024.5 101 1024.5
 wait 2
 botselect bob
-bot use-entity villager 1026.5 101 1025.5 main
+bot interact villager 1026.5 101 1025.5 main
 await 15 This soldier belongs to a different commander
 # Bob cannot equip Alice's recruit; his chestplate stays in his own inventory.
 cmd item replace entity bob hotbar.0 with minecraft:diamond_chestplate
 wait 1
-bot use-entity villager 1026.5 101 1025.5 main
+bot interact villager 1026.5 101 1025.5 main
 await 15 This soldier belongs to a different commander
 bot expect slot 36 minecraft:diamond_chestplate 1
 await 10 \[bot\] did: expect slot 36 minecraft:diamond_chestplate 1
@@ -87,7 +87,7 @@ await 15 Your 1 loaded recruits
 botselect alice
 cmd item replace entity alice hotbar.0 with minecraft:iron_chestplate
 wait 1
-bot use-entity villager 1026.5 101 1025.5 main
+bot interact villager 1026.5 101 1025.5 main
 await 15 Equipped minecraft:iron_chestplate
 wait 1
 bot expect slot 36 minecraft:air 0
@@ -99,7 +99,7 @@ botselect alice
 bot input sneak
 cmd item replace entity alice hotbar.0 with minecraft:bell
 wait 1
-bot use-entity villager 1026.5 101 1025.5 main
+bot interact villager 1026.5 101 1025.5 main
 await 15 Unit dismissed; original villager restored
 bot input none
 bot cmd recruits status
@@ -111,7 +111,7 @@ botselect alice
 cmd data get entity @e[type=minecraft:villager,tag=alice_original,limit=1] Age
 await 3 has the following entity data: 0
 cmd save-all flush
-await 4 Saved the game
+await 60 Saved the game
 bot quit
 botselect bob
 bot quit

@@ -136,6 +136,12 @@ pub const BLOCKS: &[Definition] = &[
         role: Role::Detector,
         model: "minecraft:block/target",
     },
+    Definition {
+        id: crate::security_manager::ID,
+        label: "Security Manager",
+        role: Role::SecurityManager,
+        model: "minecraft:block/iron_block",
+    },
 ];
 const FACING: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 
@@ -146,6 +152,7 @@ fn variants(def: &Definition) -> Vec<(String, u8, bool)> {
     FACING
         .iter()
         .zip(0u8..)
+        .filter(|(_, face)| def.role != Role::SecurityManager || *face >= 2)
         .flat_map(|(name, face)| {
             powered.iter().map(move |&on| {
                 let properties = if detector {

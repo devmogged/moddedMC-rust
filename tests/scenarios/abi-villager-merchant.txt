@@ -1,0 +1,24 @@
+# Build tests/fixtures/host-villager-merchant/Cargo.toml in dev; copy DLL to target/fixtures/.
+mods target\fixtures\host_villager_merchant_fixture.dll
+start
+await 15 abi merchant ready
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 3000 3000
+cmd fill 3000 299 3000 3010 299 3010 minecraft:stone
+cmd tp tester 3005.5 300 3007.5
+bot cmd abi_merchant_spawn
+await 10 abi merchant operation 0 passed=true
+bot cmd abi_merchant_open
+await 10 abi merchant operation 1 passed=true
+bot cmd abi_merchant_cycle
+await 10 abi merchant operation 2 passed=true
+bot inventory-close
+bot cmd abi_merchant_closed
+await 10 abi merchant operation 3 passed=true
+bot cmd abi_merchant_saved
+await 10 abi merchant operation 4 passed=true
+bot quit
+stop
