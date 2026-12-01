@@ -25,6 +25,8 @@ returns to the parent page. Child identity initialization and the parent slot
 update are saved together. All child writes revalidate that exact parent slot
 and the parent's Inception upgrade. A carrier must contain exactly one backpack;
 malformed stacked carriers cannot open storage or be inserted as children.
+Legacy invalid nested carriers can be extracted individually even when other
+invalid carriers remain; new insertions must still pass every nesting check.
 This adapts the release's slot-selected
 navigation (BackpackOpenPayload.java:60–70) to stock inventory screens.
 Storage rejects vanilla shulker boxes by default. Upgrade slots accept registered

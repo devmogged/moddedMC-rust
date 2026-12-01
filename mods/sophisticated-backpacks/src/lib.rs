@@ -280,7 +280,7 @@ impl Store {
                 .zip(previous)
                 .enumerate()
                 .any(|(i, (new, old))| {
-                    new != old
+                    !same_stack(new, old)
                         && new
                             .as_ref()
                             .is_some_and(|stack| !accepts_item(ctx, i as u8, stack))
@@ -290,10 +290,11 @@ impl Store {
         }
         if ctx.page == UPGRADES {
             return valid_upgrades(previous, slots)
-                && (slots
-                    .iter()
-                    .flatten()
-                    .any(|s| item_id(s).as_deref() == Some(INCEPTION))
+                && (!bag.has_inception()
+                    || slots
+                        .iter()
+                        .flatten()
+                        .any(|s| item_id(s).as_deref() == Some(INCEPTION))
                     || !bag
                         .items
                         .iter()
@@ -304,8 +305,15 @@ impl Store {
         if !proposed.replace_page(ctx.page, slots) {
             return false;
         }
-        let mut children = std::collections::HashSet::new();
-        for raw in proposed.items.iter().flatten() {
+        for (index, (new, old)) in proposed.items.iter().zip(&bag.items).enumerate() {
+            // Legacy invalid contents must remain extractable one at a time.
+            // Only new or replaced carriers need to pass insertion checks.
+            if same_stack(new, old) {
+                continue;
+            }
+            let Some(raw) = new else {
+                continue;
+            };
             if !item_id(raw).is_some_and(|id| tier(&id).is_some()) {
                 continue;
             }
@@ -316,7 +324,13 @@ impl Store {
             // distinct, backed by saved data, and not itself an Inception bag.
             if let Some((child, child_tier)) = stack_bag(raw) {
                 if child == ctx.bag
-                    || !children.insert(child)
+                    || proposed.items.iter().enumerate().any(|(other, raw)| {
+                        other != index
+                            && raw
+                                .as_deref()
+                                .and_then(stack_bag)
+                                .is_some_and(|(id, _)| id == child)
+                    })
                     || !self
                         .bags
                         .get(&child)
@@ -449,6 +463,16 @@ fn valid_upgrades(previous: &[Stack], slots: &[Stack]) -> bool {
 }
 fn stack_fields(bytes: &[u8]) -> Option<HashMap<String, Value>> {
     fastnbt::from_bytes(bytes).ok()
+}
+// The host canonicalizes NBT, while locally initialized carriers may have
+// been serialized in a different compound key order.
+fn same_stack(a: &Stack, b: &Stack) -> bool {
+    a == b
+        || match (a, b) {
+            (Some(a), Some(b)) => stack_fields(a)
+                .is_some_and(|fields| stack_fields(b).is_some_and(|other| fields == other)),
+            _ => false,
+        }
 }
 fn item_id(bytes: &[u8]) -> Option<String> {
     let Value::String(id) = stack_fields(bytes)?.remove("id")? else {
@@ -1615,5 +1639,79 @@ mod tests {
         assert!(store.bags.get_mut(&1).unwrap().replace_page(0, &first_page));
         assert!(!store.nested(2));
         assert_eq!(store.bags[&2].items[0], diamond);
+    }
+    #[test]
+    fn legacy_nested_conflicts_can_be_extracted_one_at_a_time() {
+        let mut store = Store::default();
+        let mut root = Bag::new(3);
+        root.upgrades[0] = marker(INCEPTION);
+        let child = identified("sophisticatedbackpacks:backpack", 2);
+        root.items[0] = Some(child.clone());
+        root.items[45] = Some(child.clone());
+        root.items[46] = Some(child.clone());
+        let mut malformed = stack_fields(&child).unwrap();
+        malformed.insert("count".into(), Value::Int(2));
+        root.items[47] = Some(fastnbt::to_bytes(&malformed).unwrap());
+        store.bags.insert(1, root);
+        store.bags.insert(2, Bag::new(0));
+        let mut store: Store =
+            serde_json::from_slice(&serde_json::to_vec(&store).unwrap()).unwrap();
+        let ctx = Context {
+            bag: 1,
+            entity: 1,
+            tier: 3,
+            page: 1,
+            menu: 1,
+            slots: 36,
+            inception: true,
+            parent: None,
+        };
+        let mut page = store.bags[&1].page(1).unwrap().to_vec();
+        // New duplicates still fail, even when the existing ones are invalid.
+        page[3] = Some(child.clone());
+        assert!(!store.valid_change(ctx, &page));
+        page[3] = None;
+        // Moving a malformed carrier to a new slot is not an extraction.
+        page[3] = page[2].take();
+        assert!(!store.valid_change(ctx, &page));
+        page = store.bags[&1].page(1).unwrap().to_vec();
+        for slot in 0..3 {
+            page[slot] = None;
+            assert!(store.valid_change(ctx, &page));
+            assert!(store.bags.get_mut(&1).unwrap().replace_page(1, &page));
+        }
+        let parent = Parent {
+            bag: 1,
+            tier: 3,
+            slot: 0,
+        };
+        assert!(store.accessible(2, 0, Some(parent)));
+        assert!(!store.accessible(2, 0, None));
+        // Even a legacy parent lacking Inception can remove unrelated upgrades
+        // and extract children; it cannot add new ones.
+        let root = store.bags.get_mut(&1).unwrap();
+        root.upgrades[0] = marker("sophisticatedbackpacks:pickup_upgrade");
+        let ctx = Context {
+            inception: false,
+            ..ctx
+        };
+        assert!(store.valid_change(
+            Context {
+                page: UPGRADES,
+                slots: 3,
+                ..ctx
+            },
+            &[None, None, None],
+        ));
+        page[0] = Some(child);
+        assert!(!store.valid_change(ctx, &page));
+        let first = Context {
+            page: 0,
+            slots: 45,
+            ..ctx
+        };
+        let mut page = store.bags[&1].page(0).unwrap().to_vec();
+        page[0] = None;
+        assert!(store.valid_change(first, &page));
     }
 }
