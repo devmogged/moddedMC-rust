@@ -1429,16 +1429,14 @@ impl Machine {
         };
         let poppies = (scramble(seed) % 3) as i32;
         let mut output = self.output.clone();
-        if insert(&mut output, &iron, 64) != stack_count(&iron).unwrap_or_default() as u32 {
-            return;
-        }
+        // The source commits whatever fits and discards the overflow, then
+        // starts the next golem cycle even when every slot is full.
+        insert(&mut output, &iron, 64);
         if poppies > 0 {
             let Some(flowers) = make_stack("minecraft:poppy", poppies) else {
                 return;
             };
-            if insert(&mut output, &flowers, 64) != poppies as u32 {
-                return;
-            }
+            insert(&mut output, &flowers, 64);
         }
         self.output = output;
         self.progress = 0;
@@ -1474,17 +1472,14 @@ impl Machine {
             return;
         };
         let mut output = self.output.clone();
-        if insert(&mut output, &stack, 64) != amount as u32 {
-            return;
-        }
+        // A harvested crop resets even if some or all of its loot cannot fit.
+        insert(&mut output, &stack, 64);
         if seed == "minecraft:wheat_seeds" || seed == "minecraft:beetroot_seeds" {
             let seeds = (1 + random_seed(pos, now + 2) % 3) as i32;
             let Some(stack) = make_stack(seed, seeds) else {
                 return;
             };
-            if insert(&mut output, &stack, 64) != seeds as u32 {
-                return;
-            }
+            insert(&mut output, &stack, 64);
         }
         self.output = output;
         self.crop_age = 0;
@@ -2176,7 +2171,7 @@ mod tests {
     }
 
     #[test]
-    fn active_machine_commits_only_real_progress_and_stops_writing_at_full_output() {
+    fn active_machine_commits_cycle_progress_even_at_full_output() {
         let mut iron = Machine::empty(Kind::IronFarm);
         let mut villager: Compound = fastnbt::from_bytes(&capsule::tests::sample()).unwrap();
         villager.insert("Age".into(), Value::Int(0));
@@ -2184,14 +2179,16 @@ mod tests {
         iron.output = std::array::from_fn(|_| make_stack("minecraft:stone", 64));
         iron.progress = IRON_TIME - 20;
         assert!(iron.tick(POS, IRON_TIME, None, |_| false));
-        assert_eq!(iron.progress, IRON_TIME);
-        let before = iron.write(POS).unwrap();
-        assert!(!iron.tick(POS, IRON_TIME + 20, None, |_| false));
-        assert_same_nbt(&before, &iron.write(POS).unwrap());
+        assert_eq!(iron.progress, 0);
+        let mut iron = Machine::read(Kind::IronFarm, &iron.write(POS).unwrap()).unwrap();
+        assert!(iron.tick(POS, IRON_TIME + 20, None, |_| false));
+        assert_eq!(iron.progress, 20);
         iron.output[0] = None;
         iron.output[1] = None;
         assert!(iron.tick(POS, IRON_TIME + 40, None, |_| false));
-        assert_eq!(iron.progress, 0);
+        assert_eq!(iron.progress, 40);
+        assert!(iron.output[0].is_none());
+        assert!(iron.output[1].is_none());
         let mut incubator = Machine::empty(Kind::Incubator);
         let mut baby: Compound = fastnbt::from_bytes(&capsule::tests::sample()).unwrap();
         baby.insert("Age".into(), Value::Int(-40));
@@ -2493,7 +2490,7 @@ mod tests {
     }
 
     #[test]
-    fn iron_farm_and_farmer_hold_outputs_when_bank_is_full() {
+    fn iron_farm_and_farmer_discard_overflow_and_reset_cycles() {
         let mut iron = saved(Kind::IronFarm);
         if let Some(villager) = iron.villagers[0].as_mut() {
             let _ = advance_age(villager, 2400);
@@ -2501,10 +2498,20 @@ mod tests {
         iron.progress = IRON_TIME - 20;
         iron.output = std::array::from_fn(|_| make_stack("minecraft:stone", 64));
         iron.iron(POS, 4800, 20);
-        assert_eq!(iron.progress, IRON_TIME);
+        assert_eq!(iron.progress, 0);
+        assert!(
+            iron.output
+                .iter()
+                .flatten()
+                .all(|item| stack_count(item) == Some(64))
+        );
         iron.output[0] = None;
         iron.output[1] = None;
         iron.iron(POS, 4820, 20);
+        assert_eq!(iron.progress, 20);
+        assert!(iron.output[0].is_none());
+        iron.progress = IRON_TIME - 20;
+        iron.iron(POS, 4840, 20);
         assert_eq!(iron.progress, 0);
         assert!(
             iron.output
@@ -2531,23 +2538,28 @@ mod tests {
             .find(|now| random_seed(POS, *now).is_multiple_of(10))
             .unwrap();
         farmer.farm(POS, now);
-        assert_eq!(farmer.crop_age, 7);
+        assert_eq!(farmer.crop_age, 0);
         assert!(
             farmer.output.iter().all(
                 |slot| stack_id(slot.as_deref().unwrap()).as_deref() == Some("minecraft:stone")
             )
         );
-        farmer.output[0] = None;
-        farmer.output[1] = None;
+        let mut farmer = Machine::read(Kind::Farmer, &farmer.write(POS).unwrap()).unwrap();
+        farmer.output[0] = make_stack("minecraft:wheat", 63);
+        farmer.farm(POS, now);
+        assert_eq!(farmer.crop_age, 1);
+        assert_eq!(stack_count(farmer.output[0].as_deref().unwrap()), Some(63));
+        farmer.crop_age = 7;
         farmer.farm(POS, now);
         assert_eq!(farmer.crop_age, 0);
         assert_eq!(
             stack_id(farmer.output[0].as_deref().unwrap()).as_deref(),
             Some("minecraft:wheat")
         );
+        assert_eq!(stack_count(farmer.output[0].as_deref().unwrap()), Some(64));
         assert_eq!(
             stack_id(farmer.output[1].as_deref().unwrap()).as_deref(),
-            Some("minecraft:wheat_seeds")
+            Some("minecraft:stone")
         );
     }
 

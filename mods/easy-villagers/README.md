@@ -45,8 +45,10 @@ crafting recipe. The module supplies its required `c:` item-tag fallbacks
 under `resources/data/c/tags/item/`. Native timers advance only while
 the corresponding chunks are ticking. Every harvest, trade, birth and
 conversion updates consumed inputs, outputs and villager state in **one**
-validated block-entity commit; a full output bank pauses extraction or
-production without destroying ingredients.
+validated block-entity commit. A full output bank stalls villager production
+and trades without consuming inputs. Farmer and iron-farm cycles instead
+retain the loot that fits, discard overflow and restart, as in the pinned
+Java release.
 
 ## Remaining parity and safety boundaries
 
@@ -59,7 +61,7 @@ deterministic vanilla defaults.
 The mod rejects live riders and direct passengers using the entity/mob
 relationship APIs; the host also rejects these for vanilla villagers.
 The empty-hand restriction, preserved original UUID, single block state per
-station (eight total), and waiting on full output slots are deliberate safety
+station (eight total) are deliberate safety
 and stock-client compatibility deviations from the Java mod. Held-item
 pickup, dispenser release and exact GUI/rendering are not yet reproduced.
 UUID lookup covers loaded entities,

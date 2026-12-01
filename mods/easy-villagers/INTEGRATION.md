@@ -50,6 +50,14 @@ Target is Easy Villagers **1.1.49+26.3** with unmodified Java 26.3 clients.
 - The converter waits at its completed timer until the recorded owner is
   online in any dimension, preserving its consumed ingredients and resident
   snapshot while offline. Auto Traders age baby residents even when idle.
+- Farmer and iron-farm cycles now commit partial loot and reset even when
+  output is full (cached 1.1.49 FarmerTileentity.java:140–155 and
+  IronFarmTileentity.java:77–90). Regression tests cover a full bank,
+  partial harvest, and restart before capacity becomes available.
+  Live checklist: fill all four output slots, advance the crop/golem cycle,
+  save/restart, free a slot, and verify no old harvest appears before the
+  next cycle. The converter, incubator, breeder and trader retain their
+  separate transactional output semantics.
 - `trading.rs` rejects villager capsules as merchant inputs or results and
   rejects malformed/non-stackable-overflow output items before any trade
   mutates the staged inventory or villager NBT.
