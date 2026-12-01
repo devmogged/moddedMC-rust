@@ -101,6 +101,15 @@ const TOOLS: &[Tool] = &[
 ];
 
 pub fn melee_damage(item: &str, target: &str, damage: f32) -> f32 {
+    melee_damage_with(item, target, damage, crate::config::melee_multipliers())
+}
+
+fn melee_damage_with(
+    item: &str,
+    target: &str,
+    damage: f32,
+    config: crate::config::MeleeMultipliers,
+) -> f32 {
     if damage <= 0.0 {
         return damage;
     }
@@ -108,8 +117,8 @@ pub fn melee_damage(item: &str, target: &str, damage: f32) -> f32 {
         return damage;
     };
     let multiplier = match (item, kind) {
-        ("saintsdragons:dragonlord_sword", "ignivorus") => 5.0,
-        ("saintsdragons:blood_tempest_katana", "raevyx") => 3.0,
+        ("saintsdragons:dragonlord_sword", "ignivorus") => config.dragonlord,
+        ("saintsdragons:blood_tempest_katana", "raevyx") => config.blood_tempest,
         (
             "saintsdragons:worldroot_sword"
             | "saintsdragons:worldroot_pickaxe"
@@ -118,10 +127,10 @@ pub fn melee_damage(item: &str, target: &str, damage: f32) -> f32 {
             | "saintsdragons:worldroot_hoe",
             "cindervane" | "raevyx" | "stegonaut" | "varasuchus" | "ignivorus" | "volitans"
             | "nulljaw" | "atroxiia",
-        ) => 1.5,
+        ) => config.worldroot,
         _ => return damage,
     };
-    damage * multiplier
+    (f64::from(damage) * multiplier) as f32
 }
 
 pub fn names() -> impl Iterator<Item = (&'static str, &'static str)> {
@@ -317,7 +326,10 @@ mod tests {
             "nulljaw",
             "atroxiia",
         ];
-        for tool in TOOLS.iter().filter(|tool| tool.path.starts_with("worldroot_")) {
+        for tool in TOOLS
+            .iter()
+            .filter(|tool| tool.path.starts_with("worldroot_"))
+        {
             let item = format!("saintsdragons:{}", tool.path);
             for dragon in dragons {
                 assert_eq!(
@@ -344,7 +356,34 @@ mod tests {
                 melee_damage(BLOOD_TEMPEST_KATANA, &kind, damage),
                 if dragon == "raevyx" { 24.0 } else { damage },
             );
-            assert_eq!(melee_damage("minecraft:diamond_sword", &kind, damage), damage);
+            assert_eq!(
+                melee_damage("minecraft:diamond_sword", &kind, damage),
+                damage
+            );
+        }
+    }
+
+    #[test]
+    fn configured_melee_multipliers_only_affect_matching_positive_hits() {
+        let config = crate::config::MeleeMultipliers {
+            worldroot: 2.25,
+            blood_tempest: 0.0,
+            dragonlord: 7.5,
+        };
+        for (item, target, damage, expected) in [
+            (
+                "saintsdragons:worldroot_axe",
+                "saintsdragons:nulljaw",
+                8.0,
+                18.0,
+            ),
+            (BLOOD_TEMPEST_KATANA, "saintsdragons:raevyx", 8.0, 0.0),
+            (DRAGONLORD_SWORD, "saintsdragons:ignivorus", 8.0, 60.0),
+            (DRAGONLORD_SWORD, "saintsdragons:nulljaw", 8.0, 8.0),
+            ("saintsdragons:worldroot_axe", "minecraft:ravager", 8.0, 8.0),
+            (BLOOD_TEMPEST_KATANA, "saintsdragons:raevyx", -8.0, -8.0),
+        ] {
+            assert_eq!(melee_damage_with(item, target, damage, config), expected);
         }
     }
 

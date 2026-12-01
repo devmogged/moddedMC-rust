@@ -7,6 +7,24 @@ struct Settings {
     spawning: Option<Value>,
     server: Option<Value>,
     tools_armor: Option<Value>,
+    melee: MeleeMultipliers,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct MeleeMultipliers {
+    pub worldroot: f64,
+    pub blood_tempest: f64,
+    pub dragonlord: f64,
+}
+
+impl Default for MeleeMultipliers {
+    fn default() -> Self {
+        Self {
+            worldroot: 1.5,
+            blood_tempest: 3.0,
+            dragonlord: 5.0,
+        }
+    }
 }
 
 static SETTINGS: OnceLock<Settings> = OnceLock::new();
@@ -36,10 +54,14 @@ fn read(name: &str) -> Option<Value> {
 }
 
 pub fn load() {
-    SETTINGS.get_or_init(|| Settings {
-        spawning: read("spawning.toml"),
-        server: read("servercommon.toml"),
-        tools_armor: read("tools_armor.toml"),
+    SETTINGS.get_or_init(|| {
+        let tools_armor = read("tools_armor.toml").or_else(|| read("tools_and_armor.toml"));
+        Settings {
+            spawning: read("spawning.toml"),
+            server: read("servercommon.toml"),
+            melee: melee_multipliers_from(tools_armor.as_ref()),
+            tools_armor,
+        }
     });
 }
 
@@ -55,6 +77,42 @@ fn number(root: Option<&Value>, key: &str, default: i32, min: i32, max: i32) -> 
         .and_then(|v| i32::try_from(v).ok())
         .filter(|v| (min..=max).contains(v))
         .unwrap_or(default)
+}
+
+fn decimal(root: Option<&Value>, key: &str, default: f64, min: f64, max: f64) -> f64 {
+    root.and_then(|root| root.get(key))
+        .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|n| n as f64)))
+        .filter(|v| (min..=max).contains(v))
+        .unwrap_or(default)
+}
+
+/// Released ToolsArmorConfig direct-hit multipliers, sampled at startup.
+pub(crate) fn melee_multipliers() -> MeleeMultipliers {
+    SETTINGS.get().map(|s| s.melee).unwrap_or_default()
+}
+
+fn melee_multipliers_from(root: Option<&Value>) -> MeleeMultipliers {
+    let defaults = MeleeMultipliers::default();
+    let read_multiplier = |section: &str, key: &str, default: f64| {
+        decimal(root.and_then(|r| r.get(section)), key, default, 0.0, 1000.0)
+    };
+    MeleeMultipliers {
+        worldroot: read_multiplier(
+            "worldroot_tools",
+            "worldrootDragonDamageMultiplier",
+            defaults.worldroot,
+        ),
+        blood_tempest: read_multiplier(
+            "blood_tempest",
+            "bloodTempestRaevyxDamageMultiplier",
+            defaults.blood_tempest,
+        ),
+        dragonlord: read_multiplier(
+            "dragonlord",
+            "dragonlordIgnivorusDamageMultiplier",
+            defaults.dragonlord,
+        ),
+    }
 }
 
 fn spawning() -> Option<&'static Value> {
@@ -93,15 +151,9 @@ fn fissure_settings_from(root: Option<&Value>) -> Option<(f32, f64, u32)> {
     if !boolean(root, "dragonlordLavaFissureEnabled", true) {
         return None;
     }
-    let decimal = |key: &str, default: f64, min: f64, max: f64| {
-        root.and_then(|root| root.get(key))
-            .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|n| n as f64)))
-            .filter(|v| (min..=max).contains(v))
-            .unwrap_or(default)
-    };
     Some((
-        decimal("dragonlordLavaFissureDamage", 10.0, 0.0, 100000.0) as f32,
-        decimal("dragonlordLavaFissureRadius", 9.0, 0.5, 100.0),
+        decimal(root, "dragonlordLavaFissureDamage", 10.0, 0.0, 100000.0) as f32,
+        decimal(root, "dragonlordLavaFissureRadius", 9.0, 0.5, 100.0),
         number(root, "dragonlordLavaFissureDurationTicks", 140, 1, 72000) as u32,
     ))
 }
@@ -140,6 +192,25 @@ fn spawn_settings_from(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn melee_multipliers_accept_release_range_and_default_invalid_values() {
+        assert_eq!(melee_multipliers_from(None), MeleeMultipliers::default());
+        let root: Value = toml::from_str("[worldroot_tools]\nworldrootDragonDamageMultiplier = 2.25\n[blood_tempest]\nbloodTempestRaevyxDamageMultiplier = 0\n[dragonlord]\ndragonlordIgnivorusDamageMultiplier = 1000").unwrap();
+        assert_eq!(
+            melee_multipliers_from(Some(&root)),
+            MeleeMultipliers {
+                worldroot: 2.25,
+                blood_tempest: 0.0,
+                dragonlord: 1000.0,
+            }
+        );
+        let invalid: Value = toml::from_str("[worldroot_tools]\nworldrootDragonDamageMultiplier = -1\n[blood_tempest]\nbloodTempestRaevyxDamageMultiplier = 1001\n[dragonlord]\ndragonlordIgnivorusDamageMultiplier = 'invalid'").unwrap();
+        assert_eq!(
+            melee_multipliers_from(Some(&invalid)),
+            MeleeMultipliers::default()
+        );
+    }
 
     #[test]
     fn fissure_settings_validate_and_disable() {
