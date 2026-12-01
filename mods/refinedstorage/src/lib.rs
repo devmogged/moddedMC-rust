@@ -65,6 +65,7 @@ const CRAFT_RECIPE: u64 = 503;
 const PORT_TOGGLE: u64 = 504;
 const PORT_POWER: u64 = 505;
 const PORT_CLEAR: u64 = 506;
+const PORT_FUZZY: u64 = 517;
 const CYCLE_RECIPE: u64 = 507;
 const VIEW_TYPE: u64 = 508;
 const CRAFT_STACK: u64 = 509;
@@ -96,6 +97,7 @@ const EXTERNAL_PRIORITY_UP: u64 = 603;
 const EXTERNAL_PRIORITY_DOWN: u64 = 604;
 const EXTERNAL_POWER: u64 = 605;
 const EXTERNAL_CLEAR: u64 = 606;
+const EXTERNAL_FUZZY: u64 = 607;
 const AUTO_QUEUE: u64 = 900;
 const AUTO_EJECT: u64 = 920;
 const AUTO_POWER: u64 = 950;
@@ -1190,6 +1192,23 @@ fn show_view(
             } else {
                 "minecraft:lever"
             });
+            slots[51] = Stack::of(if policy.fuzzy {
+                "minecraft:lime_dye"
+            } else {
+                "minecraft:gray_dye"
+            })
+            .and_then(|icon| {
+                decorated(
+                    &icon,
+                    Some(if policy.fuzzy {
+                        "Fuzzy mode: On"
+                    } else {
+                        "Fuzzy mode: Off"
+                    }),
+                    &[],
+                    false,
+                )
+            });
             slots[53] = indicator("minecraft:barrier");
             controls.extend([
                 Control {
@@ -1199,6 +1218,10 @@ fn show_view(
                 Control {
                     slot: 49,
                     tag: PORT_POWER,
+                },
+                Control {
+                    slot: 51,
+                    tag: PORT_FUZZY,
                 },
                 Control {
                     slot: 53,
@@ -1362,6 +1385,23 @@ fn show_view(
             } else {
                 "minecraft:lever"
             });
+            slots[51] = Stack::of(if policy.fuzzy {
+                "minecraft:lime_dye"
+            } else {
+                "minecraft:gray_dye"
+            })
+            .and_then(|icon| {
+                decorated(
+                    &icon,
+                    Some(if policy.fuzzy {
+                        "Fuzzy mode: On"
+                    } else {
+                        "Fuzzy mode: Off"
+                    }),
+                    &[],
+                    false,
+                )
+            });
             slots[53] = indicator("minecraft:barrier");
             controls.extend([
                 Control {
@@ -1387,6 +1427,10 @@ fn show_view(
                 Control {
                     slot: 50,
                     tag: EXTERNAL_POWER,
+                },
+                Control {
+                    slot: 51,
+                    tag: EXTERNAL_FUZZY,
                 },
                 Control {
                     slot: 53,
@@ -3634,6 +3678,10 @@ fn action(ctx: Action<'_>) {
                     port.needs_signal = !port.needs_signal;
                     true
                 }),
+                PORT_FUZZY => transfer::update(ctx.world, session.site, exporter, |port| {
+                    port.fuzzy = !port.fuzzy;
+                    true
+                }),
                 PORT_CLEAR => transfer::update(ctx.world, session.site, exporter, |port| {
                     if port.filters.is_empty() {
                         return false;
@@ -3798,6 +3846,10 @@ fn action(ctx: Action<'_>) {
                 }
                 EXTERNAL_POWER => transfer::update_external(ctx.world, session.site, |policy| {
                     policy.needs_signal = !policy.needs_signal;
+                    true
+                }),
+                EXTERNAL_FUZZY => transfer::update_external(ctx.world, session.site, |policy| {
+                    policy.fuzzy = !policy.fuzzy;
                     true
                 }),
                 EXTERNAL_CLEAR => transfer::update_external(ctx.world, session.site, |policy| {

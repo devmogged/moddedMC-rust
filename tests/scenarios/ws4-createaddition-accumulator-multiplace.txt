@@ -1,0 +1,60 @@
+# Release multi-place: collision rejection, survival layers, insufficient stack, restart, bottom extension.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 3102.5 99 3099.5
+await-cmd 30 ^Test passed && execute if loaded 3096 97 3096 if loaded 3108 108 3108
+cmd fill 3096 98 3096 3108 108 3108 minecraft:air
+cmd fill 3096 97 3096 3108 97 3108 minecraft:stone
+cmd fill 3100 98 3100 3101 98 3101 createaddition:modular_accumulator
+await-cmd 10 block data: 8000000$ && data get block 3100 98 3100 EnergyCapacity
+cmd data merge block 3100 98 3100 {EnergyContent:{energy:7500000}}
+cmd item replace entity tester weapon.mainhand with createaddition:modular_accumulator 8
+cmd tp tester 3101.5 99 3101.5 0 90
+wait 1
+bot use 3101 98 3101 up
+wait 1
+await-cmd 5 Found 8 matching item && clear tester createaddition:modular_accumulator 0
+await-cmd 5 ^Test passed && execute if block 3100 99 3100 minecraft:air if block 3100 99 3101 minecraft:air if block 3101 99 3100 minecraft:air if block 3101 99 3101 minecraft:air
+cmd tp tester 3102.5 99 3099.5
+wait 0.5
+bot use 3101 98 3101 up
+await-cmd 10 block data: 16000000$ && data get block 3100 98 3100 EnergyCapacity
+await-cmd 5 Found 4 matching item && clear tester createaddition:modular_accumulator 0
+await-cmd 5 block data: 7500000$ && data get block 3100 98 3100 EnergyContent.energy
+cmd item replace entity tester weapon.mainhand with createaddition:modular_accumulator 2
+wait 0.5
+bot use 3101 99 3101 up
+await-cmd 5 ^Test passed && execute if block 3101 100 3101 createaddition:modular_accumulator[bottom=true,top=true]
+await-cmd 5 Found no elements matching Controller && execute unless data block 3101 100 3101 Controller
+await-cmd 5 Found 1 matching item && clear tester createaddition:modular_accumulator 0
+await-cmd 5 ^Test passed && execute if block 3100 100 3100 minecraft:air if block 3100 100 3101 minecraft:air if block 3101 100 3100 minecraft:air
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 10 block data: 16000000$ && data get block 3100 98 3100 EnergyCapacity
+await-cmd 5 block data: 7500000$ && data get block 3100 98 3100 EnergyContent.energy
+cmd fill 3100 97 3100 3101 97 3101 minecraft:air
+cmd item replace entity tester weapon.mainhand with createaddition:modular_accumulator 8
+wait 0.5
+bot use 3101 98 3101 down
+await-cmd 10 block data: 24000000$ && data get block 3100 97 3100 EnergyCapacity
+await-cmd 5 block data: 7500000$ && data get block 3100 97 3100 EnergyContent.energy
+await-cmd 5 Found 4 matching item && clear tester createaddition:modular_accumulator 0
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 10 block data: 24000000$ && data get block 3100 97 3100 EnergyCapacity
+await-cmd 5 block data: 7500000$ && data get block 3100 97 3100 EnergyContent.energy
+await-cmd 5 ^Test passed && execute if block 3101 100 3101 createaddition:modular_accumulator[bottom=true,top=true]
+await-cmd 5 Found no elements matching Controller && execute unless data block 3101 100 3101 Controller
+reject (?i)panicked|trapped|accumulator rollback failed|invalid accumulator split data|failed to register|\[bot\] error
+bot quit
+stop
