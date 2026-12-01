@@ -998,6 +998,59 @@ fn prepend_label(raw: String, label: &str) -> Option<String> {
     .ok()
 }
 
+/// The non-board targets use the combined component. Boards instead allocate
+/// separate flaps for the configured label and the value.
+fn board_value(raw: &str, label: &str) -> String {
+    if label.is_empty() {
+        return raw.to_owned();
+    }
+    let Ok(component) = serde_json::from_str::<serde_json::Value>(raw) else {
+        return raw.to_owned();
+    };
+    let prefix = format!("{label} ");
+    match &component {
+        serde_json::Value::String(text) => text
+            .strip_prefix(&prefix)
+            .map(|value| serde_json::Value::String(value.into()).to_string()),
+        serde_json::Value::Object(fields)
+            if fields.get("text").and_then(serde_json::Value::as_str) == Some(prefix.as_str()) =>
+        {
+            fields
+                .get("extra")
+                .and_then(serde_json::Value::as_array)
+                .filter(|extra| extra.len() == 1)
+                .map(|extra| extra[0].to_string())
+        }
+        _ => None,
+    }
+    .unwrap_or_else(|| raw.to_owned())
+}
+
+fn board_layout(id: &str, mode: i32, value: &str) -> crate::display_board::SingleLayout {
+    use crate::display_board::SingleLayout;
+    match id {
+        "create:redstone_power" | "create:fill_level" if mode != 0 => SingleLayout::Progress,
+        "create:redstone_power"
+        | "create:fill_level"
+        | "create:count_items"
+        | "create:enchant_power"
+        | "create:accumulate_items"
+        | "create:item_throughput" => SingleLayout::Number,
+        "create:nixie_tube" => {
+            let mut text = String::new();
+            if let Ok(component) = serde_json::from_str::<serde_json::Value>(value) {
+                literal_component(&component, &mut text, &mut 32, 0);
+            }
+            if text.parse::<i32>().is_ok() {
+                SingleLayout::Number
+            } else {
+                SingleLayout::Default
+            }
+        }
+        _ => SingleLayout::Default,
+    }
+}
+
 fn progress_width(world: World<'_>, states: &StateIds, dest: Pos) -> (usize, (usize, usize)) {
     if let Some(width) = crate::nixie_tube::target_width(world, states, dest) {
         (width, (1, 1))
@@ -2004,38 +2057,6 @@ impl Active {
                     value_list = Some(list);
                     (rows, false)
                 };
-                let canonical =
-                    crate::display_board::controller(world, states, dest).unwrap_or(dest);
-                let index = reservations.get_or_insert_with(|| {
-                    let mut index: HashMap<Pos, Vec<(Pos, i32)>> = HashMap::new();
-                    for other in self.links.keys().copied() {
-                        let Some(data) = world
-                            .entity(other)
-                            .and_then(|bytes| fastnbt::from_bytes::<Compound>(&bytes).ok())
-                        else {
-                            continue;
-                        };
-                        if !matches!(data.get("Source"), Some(Value::Compound(_))) {
-                            continue;
-                        }
-                        let Some(other_dest) = offset(&data).and_then(|o| target(other, o)) else {
-                            continue;
-                        };
-                        let other_dest =
-                            crate::display_board::controller(world, states, other_dest)
-                                .unwrap_or(other_dest);
-                        if let Some(Value::Int(line)) = data.get("TargetLine") {
-                            index.entry(other_dest).or_default().push((other, *line));
-                        }
-                    }
-                    index
-                });
-                let reserved: Vec<i32> = index
-                    .get(&canonical)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|&(other, line)| (other != pos).then_some(line))
-                    .collect();
                 let empty = "\"\"";
                 crate::nixie_tube::display_from_link(
                     world,
@@ -2049,7 +2070,7 @@ impl Active {
                     dest,
                     line,
                     &rows,
-                    &reserved,
+                    pos,
                     if let Some(list) = &value_list {
                         crate::display_board::ListLayout::Values(list)
                     } else if boiler_layout {
@@ -2059,6 +2080,30 @@ impl Active {
                     },
                 );
                 if let Some(mut sign) = sign_data(world, dest) {
+                    // Vanilla sign entities discard unknown NBT. Until the host
+                    // exposes target-local metadata, protect loaded sign links.
+                    let index = reservations.get_or_insert_with(|| {
+                        let mut index: HashMap<Pos, Vec<(Pos, i32)>> = HashMap::new();
+                        for other in self.links.keys().copied() {
+                            let Some(data) = world
+                                .entity(other)
+                                .and_then(|bytes| fastnbt::from_bytes::<Compound>(&bytes).ok())
+                            else {
+                                continue;
+                            };
+                            if !matches!(data.get("Source"), Some(Value::Compound(_))) {
+                                continue;
+                            }
+                            let Some(other_dest) = offset(&data).and_then(|o| target(other, o))
+                            else {
+                                continue;
+                            };
+                            if let Some(Value::Int(line)) = data.get("TargetLine") {
+                                index.entry(other_dest).or_default().push((other, *line));
+                            }
+                        }
+                        index
+                    });
                     let mut changed = false;
                     for (i, row) in rows
                         .iter()
@@ -2067,7 +2112,13 @@ impl Active {
                         .enumerate()
                     {
                         let at = line + i as i32;
-                        if i > 0 && reserved.contains(&at) {
+                        if i > 0
+                            && index.get(&dest).is_some_and(|entries| {
+                                entries
+                                    .iter()
+                                    .any(|&(other, line)| other != pos && line == at)
+                            })
+                        {
                             break;
                         }
                         changed |= set_sign_line(&mut sign, at as usize, row);
@@ -2097,7 +2148,29 @@ impl Active {
                 continue;
             };
             crate::nixie_tube::display_from_link(world, states, dest, &text);
-            crate::display_board::display_from_link(world, states, dest, line, &text);
+            if crate::display_board::target_width(world, states, dest).is_some() {
+                let board_label = if allows_label(&id, false)
+                    || external.is_some_and(|provider| {
+                        provider.flags & external_display_sources::ALLOW_LABEL != 0
+                    }) {
+                    label(source)
+                } else {
+                    ""
+                };
+                let value = board_value(&text, board_label);
+                crate::display_board::display_from_link(
+                    world,
+                    states,
+                    dest,
+                    line,
+                    crate::display_board::LinkedLine {
+                        source: pos,
+                        value: &value,
+                        label: board_label,
+                        layout: board_layout(&id, mode, &value),
+                    },
+                );
+            }
             display_on_sign(world, dest, line, &text);
             // The release marks inactivity on this refresh but returns the old rate;
             // the next refresh is the first to display zero.
@@ -2119,6 +2192,23 @@ impl Active {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn board_value_separates_label_without_losing_components() {
+        let raw = r#"{"translate":"item.minecraft.iron_ingot"}"#;
+        let combined = prepend_label(raw.into(), "Ingot").unwrap();
+        assert_eq!(board_value(&combined, "Ingot"), raw);
+        assert_eq!(board_value("\"P 7\"", "P"), "\"7\"");
+        assert_eq!(board_value("\"\"", "Long"), "\"\"");
+        assert_eq!(
+            board_layout("create:nixie_tube", 0, "\"15\""),
+            crate::display_board::SingleLayout::Number
+        );
+        assert_eq!(
+            board_layout("create:nixie_tube", 0, "\"15 RPM\""),
+            crate::display_board::SingleLayout::Default
+        );
+    }
 
     unsafe extern "C" fn empty_external_read(
         _context: *const external_display_sources::Context,

@@ -8,6 +8,7 @@ pub mod capacitor;
 mod charging;
 mod config;
 mod content;
+mod display_sources;
 pub mod electricity;
 pub mod energy_storage;
 mod item_charge;

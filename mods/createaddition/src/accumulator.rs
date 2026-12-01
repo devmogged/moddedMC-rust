@@ -930,6 +930,11 @@ pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         }
     }
 }
+pub(crate) fn display_energy(world: World<'_>, p: Pos) -> Option<(i32, i32)> {
+    let (_, _, _, a) = canonical(world, p)?;
+    Some((a.energy, a.capacity()))
+}
+
 pub(crate) fn energy_quote(world: World<'_>, p: Pos, receive: bool) -> Option<(Pos, i64)> {
     let (owner, _, _, a) = canonical(world, p)?;
     if blocked(world, owner) {

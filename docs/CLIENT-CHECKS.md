@@ -476,6 +476,8 @@ Clipboard checklist (pending real-client execution): copy an inverted diode with
 - Link two Factory Gauge panels to a Display Link, target a powered 2×2 board, and select Factory Gauge Status and Full Number. Check the panel order, status colors, item names, numeric formatting and persistence. Server assertions pass across restart; visible flap layout and glyphs remain pending. With a compatible add-on installed, also check its registered source modes, labels and output on the selected target.
 - Bind a Smart Observer watching a hopper to a powered 2x2 Display Board; choose List Items - Full Number. Put 25 and 20 identically named iron ingots and 40 differently named ingots in separate slots. Confirm descending merged counts, manual final row and a second link on line 3; restart, remove the second link and shrink the list. Replace hopper with a filled fluid tank and switch between shortened and full-number fluid lists. Server scenario checks persisted components, stale-row clearing and reservation behavior; verify numeric layout, actual glyphs, sign localization and Nixie rendering with a real client. [Scenario](../tests/scenarios/create-display-lists.txt)
 - Build a 2×2 Display Board, drive it using an adjacent small cog at 64 RPM, name a line with a name tag, dye it blue, and use glow ink. Link a Target block to the board and change its signal. Verify the board frame and mounting, then stop the drive and split the bottom row. The server scenario verifies controller selection, speed gating, line data and restart persistence; flap glyph rendering remains a client gap. [Scenario](../tests/scenarios/create-display-board.txt)
+- With a driven board, edit a linked redstone source label to P, switch to Progress Bar, and raise the signal to 15. Expect a separate alphabet label section and wide pixel value section with four filled flaps. Restart, clear the label and switch back to numeric; check numeric Nixie text uses numeric flaps too. The server verifies section data and restart; compare the actual flap animation, spacing and glyphs with Create 6.0.10. [Board scenario](../tests/scenarios/create-display-board.txt)
+- Watch a joined three-member Item Vault with a Smart Observer, display counts and lists, then split the vault. Replace the watched block with a Toolbox, change the filter to reject its stored items, and replace it with a Creative Crate supplying the matching item. Check count/list changes, the crate's full-stack sample, and clearing the sample after restart. The server verifies these inventory reads and conservation; check the visual observer filter and board text. [Scenario](../tests/scenarios/create-display-owned-storage.txt)
 - Use a written clipboard with multiple entries and newline-separated text on the second line of the powered board. Expect the last-viewed page to fill successive lines without overwriting the first line or consuming the clipboard; overflow is ignored. Repeat while stopped and after restart. The server scenario verifies literal multiline import; translated/dynamic text and visual glyphs remain unverified. [Scenario](../tests/scenarios/create-display-board-clipboard.txt)
 
 ## Create sneak-wrench pickup ([issue #65](https://github.com/devmogged/moddedMC-rust/issues/65))
@@ -756,8 +758,13 @@ and the remaining controls are pending.
 Digital adapter: give and place the block, compare the released model and item
 icon, and break it with a pickaxe. Restart with an adapter placed. The bot
 verified registration, block identity, mining tag, loot and restart using the
-full packages. Display Link and optional ComputerCraft interactions
-remain pending.
+full packages. Bind a Display Link on an accumulator member and select each
+of its five modes; confirm the value, SI suffix, percentage, bar width and
+label as stored FE changes. Bind the adapter to a sign and check that the
+initially empty lines clear its text. Restart and verify the source settings.
+The headless scenario verifies these sign values and persistence. Check the
+actual glyphs and flap layouts; external progress flap layout and optional
+ComputerCraft interactions remain pending.
 
 Mechanical crafting: arrange the released alternator, motor, pump and Tesla
 recipes in sparse crafter grids, insert ingredients in survival and power the
