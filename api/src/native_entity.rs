@@ -57,6 +57,62 @@ pub struct SleepingVisual<'a> {
 }
 
 impl Actor<'_> {
+    /// Configure one seat per offset and ordered dismount candidates, in local blocks.
+    /// Reapply on Loaded; the configuration is runtime state.
+    pub fn configure_seats(self, seats: &[[f64; 3]], dismounts: &[[f64; 3]]) -> bool {
+        let Some(table) = SEATS.get() else {
+            return false;
+        };
+        // SAFETY: Vec3 is a repr(C) single array field; both slices are borrowed for the call.
+        unsafe {
+            (table.configure_seats)(
+                self.raw,
+                seats.as_ptr().cast(),
+                seats.len(),
+                dismounts.as_ptr().cast(),
+                dismounts.len(),
+            )
+        }
+    }
+
+    /// Mount a rider in the specified vacant seat.
+    pub fn mount_seat(self, rider: Entity<'_>, seat: usize, force: bool) -> bool {
+        let Some(table) = SEATS.get() else {
+            return false;
+        };
+        // SAFETY: both handles are borrowed for this call.
+        unsafe { (table.mount_seat)(self.raw, rider.raw(), seat, force) }
+    }
+
+    /// Return the assigned seat index for a direct passenger.
+    pub fn passenger_seat(self, passenger_id: i32) -> Option<usize> {
+        let table = SEATS.get()?;
+        // SAFETY: the actor is borrowed for this call.
+        usize::try_from(unsafe { (table.passenger_seat)(self.raw, passenger_id) }).ok()
+    }
+
+    pub fn switch_seat(self, passenger_id: i32, seat: usize) -> bool {
+        let Some(table) = SEATS.get() else {
+            return false;
+        };
+        // SAFETY: the actor is borrowed for this call.
+        unsafe { (table.switch_seat)(self.raw, passenger_id, seat) }
+    }
+
+    /// Set one exact dismount offset per seat, or clear the override with an empty slice.
+    pub fn set_seat_dismounts(self, offsets: &[[f64; 3]]) -> bool {
+        let Some(table) = SEATS.get() else {
+            return false;
+        };
+        // SAFETY: Vec3 has one repr(C) array field; the slice is borrowed for this call.
+        unsafe { (table.seat_dismounts)(self.raw, offsets.as_ptr().cast(), offsets.len()) }
+    }
+
+    /// Entity-relative hit in world axes, present during a positioned use callback.
+    pub fn clicked_hit(self) -> Option<[f64; 3]> {
+        Actors(self.table).clicked_hit(self.entity)
+    }
+
     pub fn data(self) -> Option<Vec<u8>> {
         Actors(self.table).data(self.entity)
     }
@@ -98,6 +154,7 @@ pub type OnEvent = fn(Event<'_>) -> bool;
 static CALLBACK: OnceLock<OnEvent> = OnceLock::new();
 static TABLE: OnceLock<&'static abi::NativeEntitiesV1> = OnceLock::new();
 static VISUALS: OnceLock<&'static abi::NativeEntitiesV1Visual> = OnceLock::new();
+static SEATS: OnceLock<&'static abi::NativeEntitiesV1Seats> = OnceLock::new();
 
 pub fn require() -> Result<Actors, InterfaceUnavailable> {
     content::require()?;
@@ -110,6 +167,21 @@ pub fn require() -> Result<Actors, InterfaceUnavailable> {
 }
 
 impl Actors {
+    pub fn require_seats(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: the published seats extension starts with the original visual table.
+        let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
+        let _ = SEATS.set(table);
+        Ok(())
+    }
+
+    /// Read the exact click in either an actor event or held-item use callback.
+    pub fn clicked_hit(self, actor: Entity<'_>) -> Option<[f64; 3]> {
+        let table = SEATS.get()?;
+        let mut hit = abi::Vec3::default();
+        // SAFETY: the entity and output are borrowed for this call.
+        unsafe { (table.clicked_hit)(actor.raw(), &raw mut hit) }.then_some(hit.0)
+    }
+
     /// Read a native actor's saved payload from a borrowed entity, including in
     /// `Interaction::on_use_actor` callbacks.
     pub fn data(self, actor: Entity<'_>) -> Option<Vec<u8>> {

@@ -624,6 +624,11 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_pre_use_on_block), 208);
         assert_eq!(offset_of!(InteractionV1, on_player_destroyed), 216);
         assert_eq!(offset_of!(InteractionV1, on_use_actor), 224);
+        assert_eq!(size_of::<NativeEntitiesV1>(), 40);
+        assert_eq!(size_of::<NativeEntitiesV1Visual>(), 56);
+        assert_eq!(offset_of!(NativeEntitiesV1Seats, configure_seats), 56);
+        assert_eq!(offset_of!(NativeEntitiesV1Seats, clicked_hit), 96);
+        assert_eq!(size_of::<NativeEntitiesV1Seats>(), 104);
         assert_eq!(size_of::<ShapeBox>(), 12);
 
         assert_eq!(offset_of!(CommandNode, name), 0);
@@ -3453,6 +3458,24 @@ pub struct NativeEntitiesV1Visual {
     pub base: NativeEntitiesV1,
     pub player_profile: unsafe extern "C" fn(PlayerRef, Sink) -> bool,
     pub show_sleeping: unsafe extern "C" fn(EntityRef, *const NativeEntityVisual) -> bool,
+}
+
+#[repr(C)]
+pub struct NativeEntitiesV1Seats {
+    pub visual: NativeEntitiesV1Visual,
+    /// Configure local passenger offsets and ordered safe dismount candidates.
+    pub configure_seats:
+        unsafe extern "C" fn(EntityRef, *const Vec3, usize, *const Vec3, usize) -> bool,
+    /// Mount the rider in a specific vacant seat.
+    pub mount_seat: unsafe extern "C" fn(EntityRef, EntityRef, usize, bool) -> bool,
+    /// Assigned seat index, or -1 if the entity is not a seated passenger.
+    pub passenger_seat: unsafe extern "C" fn(EntityRef, i32) -> i32,
+    /// Move a mounted passenger to a vacant seat.
+    pub switch_seat: unsafe extern "C" fn(EntityRef, i32, usize) -> bool,
+    /// Set exact local dismount points by seat index, or clear them with an empty slice.
+    pub seat_dismounts: unsafe extern "C" fn(EntityRef, *const Vec3, usize) -> bool,
+    /// Exact entity-relative hit in world axes, available only during the use callback.
+    pub clicked_hit: unsafe extern "C" fn(EntityRef, *mut Vec3) -> bool,
 }
 
 pub const INVENTORY_MENU: &str = "moddedmc:inventory_menu";

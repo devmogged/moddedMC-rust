@@ -834,13 +834,19 @@ impl EventRwHandler<PlayerInteractEntityEvent> for UseMobHandler {
                 creative: player.is_creative(),
                 main_hand: hand == pumpkin_util::Hand::Right,
             };
-            let result = crate::interaction::use_mob(
-                callback,
-                &world,
-                &player,
-                (&mut stack, hand),
+            let result = crate::native_entity::with_clicked_hit(
                 event.target.as_ref(),
-                &context,
+                event.target_position,
+                || {
+                    crate::interaction::use_mob(
+                        callback,
+                        &world,
+                        &player,
+                        (&mut stack, hand),
+                        event.target.as_ref(),
+                        &context,
+                    )
+                },
             );
             if !stack.are_equal(&before) {
                 inventory.set_stack_in_hand(hand, stack);

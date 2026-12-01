@@ -1,4 +1,5 @@
 use std::{
+    cell::Cell,
     collections::HashMap,
     ptr,
     sync::{
@@ -47,17 +48,209 @@ type KindMap = HashMap<&'static str, Kind>;
 static NEXT_KIND: AtomicU64 = AtomicU64::new(1);
 static KINDS: LazyLock<Mutex<KindMap>> = LazyLock::new(Mutex::default);
 
-pub static NATIVE_ENTITIES: abi::NativeEntitiesV1Visual = abi::NativeEntitiesV1Visual {
-    base: abi::NativeEntitiesV1 {
-        size: size_of::<abi::NativeEntitiesV1Visual>(),
-        register: stage,
-        spawn,
-        data,
-        set_data,
+pub static NATIVE_ENTITIES: abi::NativeEntitiesV1Seats = abi::NativeEntitiesV1Seats {
+    visual: abi::NativeEntitiesV1Visual {
+        base: abi::NativeEntitiesV1 {
+            size: size_of::<abi::NativeEntitiesV1Seats>(),
+            register: stage,
+            spawn,
+            data,
+            set_data,
+        },
+        player_profile: crate::actor_visual::player_profile,
+        show_sleeping: crate::actor_visual::show_sleeping,
     },
-    player_profile: crate::actor_visual::player_profile,
-    show_sleeping: crate::actor_visual::show_sleeping,
+    configure_seats,
+    mount_seat,
+    passenger_seat,
+    switch_seat,
+    seat_dismounts,
+    clicked_hit,
 };
+
+type ClickedHit = Option<(i32, [f64; 3])>;
+thread_local! {
+    static CLICKED_HIT: Cell<ClickedHit> = const { Cell::new(None) };
+}
+
+pub(crate) fn with_clicked_hit<R>(
+    target: &dyn EntityBase,
+    hit: Option<Vector3<f64>>,
+    callback: impl FnOnce() -> R,
+) -> R {
+    struct Reset<'a>(&'a Cell<ClickedHit>, ClickedHit);
+    impl Drop for Reset<'_> {
+        fn drop(&mut self) {
+            self.0.set(self.1);
+        }
+    }
+    CLICKED_HIT.with(|slot| {
+        let hit = hit
+            .map(|hit| [hit.x, hit.y, hit.z])
+            .filter(|hit| hit.iter().all(|v| v.is_finite()))
+            .map(|hit| (target.get_entity().entity_id, hit));
+        let _reset = Reset(slot, slot.replace(hit));
+        callback()
+    })
+}
+
+unsafe extern "C" fn clicked_hit(raw: abi::EntityRef, out: *mut abi::Vec3) -> bool {
+    if out.is_null() {
+        return false;
+    }
+    // SAFETY: the entity is borrowed for the callback.
+    let Some(carrier) = (unsafe { content::entity(raw) })
+        .and_then(|base| base.cast_any().downcast_ref::<InteractionEntity>())
+    else {
+        return false;
+    };
+    let Some((_, hit)) = CLICKED_HIT
+        .get()
+        .filter(|(id, _)| *id == carrier.entity.entity_id)
+    else {
+        return false;
+    };
+    // SAFETY: output is borrowed by the caller.
+    unsafe { out.write(abi::Vec3(hit)) };
+    true
+}
+
+unsafe extern "C" fn configure_seats(
+    raw: abi::EntityRef,
+    seats: *const abi::Vec3,
+    count: usize,
+    dismounts: *const abi::Vec3,
+    dismount_count: usize,
+) -> bool {
+    // SAFETY: the entity is borrowed during the callback.
+    let Some(carrier) = (unsafe { content::entity(raw) })
+        .and_then(|base| base.cast_any().downcast_ref::<InteractionEntity>())
+        .filter(|carrier| {
+            !carrier.entity.is_removed()
+                && matches!(
+                    carrier.entity.get_custom_data(DATA_NAMESPACE, OWNER_KEY),
+                    Some(NbtTag::String(_))
+                )
+        })
+    else {
+        return false;
+    };
+    if count == 0
+        || count > 512
+        || seats.is_null()
+        || dismount_count > 512
+        || (dismount_count != 0 && dismounts.is_null())
+    {
+        return false;
+    }
+    // SAFETY: the nonempty inputs are borrowed arrays for this call.
+    let seats = unsafe { std::slice::from_raw_parts(seats, count) };
+    let dismounts = if dismount_count == 0 {
+        &[]
+    } else {
+        // SAFETY: the nonempty array is borrowed for this call.
+        unsafe { std::slice::from_raw_parts(dismounts, dismount_count) }
+    };
+    if !seats
+        .iter()
+        .chain(dismounts)
+        .all(|v| v.0.iter().all(|n| n.is_finite() && n.abs() <= 64.0))
+    {
+        return false;
+    }
+    if !carrier.entity.configure_stable_seats(count) {
+        return false;
+    }
+    for (index, offset) in seats.iter().enumerate() {
+        carrier.entity.set_custom_seat(index, offset.0);
+    }
+    carrier
+        .entity
+        .set_custom_dismount(dismounts.iter().map(|v| v.0).collect());
+    carrier.set_passenger_limit(count);
+    true
+}
+
+fn seated_carrier(base: &dyn EntityBase) -> Option<&InteractionEntity> {
+    base.cast_any()
+        .downcast_ref::<InteractionEntity>()
+        .filter(|carrier| {
+            !carrier.entity.is_removed()
+                && carrier.forced_passenger_limit().is_some()
+                && matches!(
+                    carrier.entity.get_custom_data(DATA_NAMESPACE, OWNER_KEY),
+                    Some(NbtTag::String(_))
+                )
+        })
+}
+
+unsafe extern "C" fn mount_seat(
+    raw: abi::EntityRef,
+    rider: abi::EntityRef,
+    seat: usize,
+    force: bool,
+) -> bool {
+    // SAFETY: both handles are borrowed by the callback.
+    let (Some(carrier), Some(rider)) = (
+        (unsafe { content::entity(raw) }).and_then(seated_carrier),
+        unsafe { content::entity(rider) },
+    ) else {
+        return false;
+    };
+    if !Arc::ptr_eq(
+        &carrier.entity.world.load(),
+        &rider.get_entity().world.load(),
+    ) {
+        return false;
+    }
+    crate::entities::start_riding_in_seat(rider, carrier.entity.entity_id, force, Some(seat))
+}
+
+unsafe extern "C" fn passenger_seat(raw: abi::EntityRef, rider: i32) -> i32 {
+    // SAFETY: the entity is borrowed during the callback.
+    (unsafe { content::entity(raw) })
+        .and_then(seated_carrier)
+        .and_then(|carrier| carrier.entity.passenger_seat(rider))
+        .and_then(|seat| i32::try_from(seat).ok())
+        .unwrap_or(-1)
+}
+
+unsafe extern "C" fn switch_seat(raw: abi::EntityRef, rider: i32, seat: usize) -> bool {
+    // SAFETY: the entity is borrowed for the callback.
+    let Some(carrier) = (unsafe { content::entity(raw) }).and_then(seated_carrier) else {
+        return false;
+    };
+    carrier.entity.switch_passenger_seat(carrier, rider, seat)
+}
+
+unsafe extern "C" fn seat_dismounts(
+    raw: abi::EntityRef,
+    offsets: *const abi::Vec3,
+    count: usize,
+) -> bool {
+    // SAFETY: the entity is borrowed for the callback.
+    let Some(carrier) = (unsafe { content::entity(raw) }).and_then(seated_carrier) else {
+        return false;
+    };
+    if count > 512 || (count != 0 && offsets.is_null()) {
+        return false;
+    }
+    let offsets = if count == 0 {
+        &[]
+    } else {
+        // SAFETY: the caller borrows the nonempty array through the call.
+        unsafe { std::slice::from_raw_parts(offsets, count) }
+    };
+    if !offsets
+        .iter()
+        .all(|v| v.0.iter().all(|n| n.is_finite() && n.abs() <= 64.0))
+    {
+        return false;
+    }
+    carrier
+        .entity
+        .set_stable_seat_dismounts(offsets.iter().map(|v| v.0).collect())
+}
 
 unsafe extern "C" fn stage(reg: Reg, callback: abi::NativeEntityCallback, out: *mut u64) -> i32 {
     if out.is_null() {
@@ -177,13 +370,24 @@ impl InteractionBehavior for Kind {
     }
 
     fn interact(&self, carrier: &InteractionEntity, player: &Player) -> bool {
+        self.interact_at(carrier, player, None)
+    }
+
+    fn interact_at(
+        &self,
+        carrier: &InteractionEntity,
+        player: &Player,
+        hit: Option<Vector3<f64>>,
+    ) -> bool {
         !carrier.entity.is_removed()
-            && self.send(
-                &carrier.entity.world.load(),
-                carrier,
-                Some(player),
-                phase::USED,
-            )
+            && with_clicked_hit(carrier, hit, || {
+                self.send(
+                    &carrier.entity.world.load(),
+                    carrier,
+                    Some(player),
+                    phase::USED,
+                )
+            })
     }
 
     fn removed(&self, carrier: &InteractionEntity, reason: RemovalReason) {
