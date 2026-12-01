@@ -2451,7 +2451,29 @@ pub struct CraftingV1 {
         addition: Str,
         out: Sink,
     ) -> bool,
+    /// Native cooking recipe: kind 0 smelting, 1 smoking, 2 blasting.
+    /// Sink keys: 0 result NBT, 1 recipe ID, 2 LE u32 ticks, 3 LE f32 XP.
+    pub cooking_recipe: unsafe extern "C" fn(WorldRef, u8, Str, Sink) -> bool,
+    /// Native fuel duration for the same cooking kind; key 0 is the remainder.
+    pub cooking_fuel: unsafe extern "C" fn(u8, Str, Sink) -> u32,
+    /// Native anvil preview or paid transaction. Empty addition means no second input.
+    /// When rename is false, preserve the input name. Otherwise name may be empty to clear it.
+    /// The callback receives result, level cost, and both consumed counts. With pay=true,
+    /// a true callback commits the caller's record and the host debits the player's levels.
+    pub anvil: unsafe extern "C" fn(
+        PlayerRef,
+        Str,
+        Str,
+        bool,
+        Str,
+        bool,
+        *mut c_void,
+        AnvilCommitFn,
+    ) -> bool,
 }
+
+/// Called synchronously at most once. False must leave the caller's record unchanged.
+pub type AnvilCommitFn = unsafe extern "C" fn(*mut c_void, Str, i32, u8, u8) -> bool;
 
 /// Finishes a matched crafting recipe like a Java recipe overriding `assemble` and
 /// `getRemainingItems`. `grid` holds `count` saved stacks in slot order (empty for an
@@ -3800,6 +3822,10 @@ fn native_actor_combat_preserves_original_table_prefix() {
 pub const INVENTORY_MENU: &str = "moddedmc:inventory_menu";
 pub const MENU_TAKE: u8 = 1;
 pub const MENU_INSERT: u8 = 2;
+/// Managed-only slots that retain their occupied seed when extracted.
+pub const MENU_INFINITE: u8 = 4;
+/// Like MENU_INFINITE, but only a gamemaster may seed an empty slot.
+pub const MENU_INFINITE_ADMIN: u8 = 8;
 pub const MENU_ANY_SLOT: u8 = u8::MAX;
 
 #[repr(C)]
@@ -3980,6 +4006,13 @@ pub struct InventoryMenuV1Wide {
     pub mutate_wide: unsafe extern "C" fn(*const InventoryMenuMutation, *const u32) -> bool,
 }
 
+#[repr(C)]
+pub struct InventoryMenuV1Infinity {
+    pub base: InventoryMenuV1Wide,
+    /// Live gamemaster permission, for admin-only inventory configuration.
+    pub gamemaster: unsafe extern "C" fn(PlayerRef) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn inventory_menu_v1_managed_layout() {
@@ -4005,6 +4038,11 @@ fn inventory_menu_v1_managed_layout() {
     assert_eq!(offset_of!(InventoryMenuV1Wide, open_wide), 128);
     assert_eq!(offset_of!(InventoryMenuV1Wide, mutate_wide), 136);
     assert_eq!(size_of::<InventoryMenuV1Wide>(), 144);
+    assert_eq!(
+        offset_of!(InventoryMenuV1Infinity, gamemaster),
+        size_of::<InventoryMenuV1Wide>()
+    );
+    assert_eq!(size_of::<InventoryMenuV1Infinity>(), 152);
     assert_eq!(
         offset_of!(InventoryMenuManagedChange, context),
         size_of::<InventoryMenuChange>()
