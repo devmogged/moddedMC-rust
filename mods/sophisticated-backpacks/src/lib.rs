@@ -221,7 +221,7 @@ impl Store {
             .values()
             .any(|bag| bag.references().any(|child| child == id))
     }
-    fn root_lockout(&self, id: u64, tier: u8) -> Option<&'static str> {
+    fn record_lockout(&self, id: u64, tier: u8) -> Option<&'static str> {
         let Some(bag) = self.bags.get(&id) else {
             return Some("Backpack storage record is missing or unavailable.");
         };
@@ -231,77 +231,122 @@ impl Store {
         if bag.tier > tier {
             return Some("Backpack tier is lower than its saved storage tier.");
         }
+        None
+    }
+    fn root_lockout(&self, id: u64, tier: u8) -> Option<&'static str> {
+        if let Some(message) = self.record_lockout(id, tier) {
+            return Some(message);
+        }
         // A self-reference or a cycle is also an incoming carrier.
         // Opening it would let a second physical carrier escape.
         self.nested(id)
             .then_some("Backpack storage is referenced by another stored carrier.")
     }
+    fn lockout(&self, id: u64, tier: u8, parent: Option<Parent>) -> Option<&'static str> {
+        parent.map_or_else(
+            || self.root_lockout(id, tier),
+            |parent| self.child_lockout(id, tier, parent),
+        )
+    }
+    #[cfg(test)]
     fn accessible(&self, id: u64, tier: u8, parent: Option<Parent>) -> bool {
-        let Some(parent) = parent else {
-            return self.root_lockout(id, tier).is_none();
-        };
-        let Some(bag) = self.bags.get(&id) else {
-            return false;
-        };
-        if !bag.valid() || bag.tier > tier {
-            return false;
+        self.lockout(id, tier, parent).is_none()
+    }
+    fn child_lockout(&self, id: u64, tier: u8, parent: Parent) -> Option<&'static str> {
+        if let Some(message) = self.record_lockout(id, tier) {
+            return Some(message);
         }
-        let Some(root) = self.bags.get(&parent.bag) else {
-            return false;
-        };
-        if id == parent.bag
-            || !root.valid()
-            || root.tier != parent.tier
-            || !root.has_inception()
-            || self.nested(parent.bag)
-            || bag.has_inception()
-            || root
-                .items
-                .get(parent.slot)
-                .and_then(Option::as_deref)
-                .and_then(single_bag)
-                != Some((id, tier))
+        if id == parent.bag || self.root_lockout(parent.bag, parent.tier).is_some() {
+            return Some("Nested backpack parent storage is inaccessible.");
+        }
+        let root = &self.bags[&parent.bag];
+        if root.tier != parent.tier || !root.has_inception() {
+            return Some("Nested backpack parent tier or Inception upgrade changed.");
+        }
+        if root
+            .items
+            .get(parent.slot)
+            .and_then(Option::as_deref)
+            .and_then(single_bag)
+            != Some((id, tier))
         {
-            return false;
+            return Some("Nested backpack carrier changed or is missing.");
+        }
+        if self.bags[&id].has_inception() {
+            return Some("Nested backpack cannot have an Inception upgrade.");
         }
         // A nested view is tied to a single parent slot; duplicated carriers
         // must never expose independent editable views of the same contents.
-        self.bags
+        (self
+            .bags
             .values()
             .flat_map(Bag::references)
             .filter(|&child| child == id)
             .count()
-            == 1
+            != 1)
+            .then_some("Nested backpack storage is referenced by multiple stored carriers.")
     }
     fn valid_context(&self, ctx: Context) -> bool {
-        self.accessible(ctx.bag, ctx.tier, ctx.parent) && self.bags[&ctx.bag].tier == ctx.tier
+        self.context_lockout(ctx).is_none()
     }
-    fn select_child(&mut self, ctx: Context, slot: usize) -> Option<(u64, u8, Parent, bool)> {
-        let page = ctx.selector_page()?;
+    fn context_lockout(&self, ctx: Context) -> Option<&'static str> {
+        let lockout = self.lockout(ctx.bag, ctx.tier, ctx.parent);
+        lockout.or_else(|| {
+            (self.bags[&ctx.bag].tier != ctx.tier)
+                .then_some("Backpack storage tier changed. Reopen the backpack.")
+        })
+    }
+    fn select_child(
+        &mut self,
+        ctx: Context,
+        slot: usize,
+        expected: &Stack,
+    ) -> Result<(u64, u8, Parent, bool), &'static str> {
+        let page = ctx
+            .selector_page()
+            .ok_or("Nested backpack selector is no longer valid.")?;
         if ctx.parent.is_some() || slot >= ctx.slots || !self.valid_context(ctx) {
-            return None;
+            return Err("Nested backpack parent storage changed or is inaccessible.");
         }
         let parent = Parent {
             bag: ctx.bag,
             tier: ctx.tier,
             slot: usize::from(page) * PAGE_SIZE + slot,
         };
-        let root = self.bags.get(&parent.bag)?;
+        let root = &self.bags[&parent.bag];
         if !root.has_inception() {
-            return None;
+            return Err("Nested backpack parent no longer has Inception.");
         }
-        let raw = root.items.get(parent.slot)?.clone()?;
-        let (tier, identity) = carrier(&raw)?;
+        let current = root
+            .items
+            .get(parent.slot)
+            .ok_or("Nested backpack slot is no longer valid.")?;
+        if !same_stack(current, expected) {
+            return Err("Nested backpack carrier changed or is missing.");
+        }
+        let raw = current
+            .clone()
+            .ok_or("Nested backpack carrier changed or is missing.")?;
+        let (tier, identity) =
+            carrier(&raw).ok_or("Nested backpack carrier is malformed or invalid.")?;
         if let Identity::Existing(id) = identity {
-            return self
-                .accessible(id, tier, Some(parent))
-                .then_some((id, tier, parent, false));
+            return match self.child_lockout(id, tier, parent) {
+                Some(message) => Err(message),
+                None => Ok((id, tier, parent, false)),
+            };
         }
-        let id = self.next_id()?;
-        let replacement = with_new_identity(&raw, id)?;
-        self.reserve(tier)?;
-        self.bags.get_mut(&parent.bag)?.items[parent.slot] = Some(replacement);
-        Some((id, tier, parent, true))
+        let id = self
+            .next_id()
+            .ok_or("Nested backpack identity could not be reserved.")?;
+        let replacement = with_new_identity(&raw, id)
+            .ok_or("Nested backpack carrier could not be initialized.")?;
+        self.reserve(tier)
+            .ok_or("Nested backpack identity could not be reserved.")?;
+        self.bags
+            .get_mut(&parent.bag)
+            .ok_or("Nested backpack parent storage is inaccessible.")?
+            .items[parent.slot] = Some(replacement);
+        Ok((id, tier, parent, true))
     }
     fn valid_change(&self, ctx: Context, slots: &[Stack]) -> bool {
         if ctx.selector_page().is_some() || !self.valid_context(ctx) {
@@ -444,7 +489,19 @@ static KIND: OnceLock<MenuKind> = OnceLock::new();
 // Serialize read/modify/write operations across dimensions. Menu validity never takes this lock.
 static STORE_LOCK: Mutex<()> = Mutex::new(());
 static NEXT_MENU: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-static ACTIVE: LazyLock<Mutex<HashMap<u64, Context>>> =
+struct ActiveView {
+    context: Context,
+    selector: Option<Vec<Stack>>,
+}
+impl ActiveView {
+    fn displayed_child(&self, context: Context, slot: usize) -> Option<&Stack> {
+        if self.context != context {
+            return None;
+        }
+        self.selector.as_ref()?.get(slot)
+    }
+}
+static ACTIVE: LazyLock<Mutex<HashMap<u64, ActiveView>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 #[derive(Clone, Copy)]
 enum Destination {
@@ -699,9 +756,16 @@ fn unique_carrier(stacks: impl IntoIterator<Item = Vec<u8>>, id: u64, tier: u8) 
     matching.next().as_deref().and_then(single_bag) == Some((id, tier)) && matching.next().is_none()
 }
 fn active(context: Context) -> bool {
-    ACTIVE
-        .lock()
-        .is_ok_and(|active| active.get(&context.root().0) == Some(&context))
+    ACTIVE.lock().is_ok_and(|active| {
+        active
+            .get(&context.root().0)
+            .is_some_and(|view| view.context == context)
+    })
+}
+fn displayed_child(context: Context, slot: usize) -> Option<Stack> {
+    let active = ACTIVE.lock().ok()?;
+    let view = active.get(&context.root().0)?;
+    view.displayed_child(context, slot).cloned()
 }
 fn valid(event: Validity<'_>) -> bool {
     let Ok(context) = serde_json::from_slice::<Context>(event.context) else {
@@ -813,66 +877,73 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         OpenRequest::Root { bag, tier } => (bag, tier),
         OpenRequest::From { context, .. } => context.root(),
     };
-    let root_request = matches!(request, OpenRequest::Root { .. });
+    if let OpenRequest::From { context, .. } = request
+        && context.owner != owner
+    {
+        return false;
+    }
     if !has_bag(entity, root_id, root_tier) {
-        if root_request {
-            player.action_bar("Backpack carrier changed, is missing, or is duplicated.");
-        }
+        player.action_bar("Backpack carrier changed, is missing, or is duplicated.");
         return false;
     }
     let Some(store_lock) = STORE_LOCK.lock().ok() else {
-        if root_request {
-            player.action_bar("Backpack storage is unavailable.");
-        }
+        player.action_bar("Backpack storage is unavailable.");
         return false;
     };
     let Some(mut store) = read(world) else {
         drop(store_lock);
-        if root_request {
-            player.action_bar("Backpack storage is unavailable.");
-        }
+        player.action_bar("Backpack storage is unavailable.");
         return false;
     };
-    let (bag_id, tier, page, parent, initialized) = match request {
-        OpenRequest::Root { bag, tier } => (bag, tier, 0, None, false),
+    let selected = (|| match request {
+        OpenRequest::Root { bag, tier } => Ok((bag, tier, 0, None, false)),
         OpenRequest::From {
             context,
             destination,
         } => {
-            if context.owner != owner || !active(context) || !store.valid_context(context) {
-                return false;
+            if !active(context) {
+                return Err("Backpack menu is no longer active.");
+            }
+            if let Some(message) = store.context_lockout(context) {
+                return Err(message);
             }
             match destination {
-                Destination::Page(page) => (context.bag, context.tier, page, context.parent, false),
+                Destination::Page(page) => {
+                    Ok((context.bag, context.tier, page, context.parent, false))
+                }
                 Destination::Parent => {
                     let Some(parent) = context.parent else {
-                        return false;
+                        return Err("Nested backpack parent is no longer available.");
                     };
-                    (
+                    Ok((
                         parent.bag,
                         parent.tier,
                         (parent.slot / PAGE_SIZE) as u8,
                         None,
                         false,
-                    )
+                    ))
                 }
                 Destination::Child(slot) => {
-                    let Some((id, tier, parent, initialized)) = store.select_child(context, slot)
-                    else {
-                        return false;
-                    };
-                    (id, tier, 0, Some(parent), initialized)
+                    let expected = displayed_child(context, slot)
+                        .ok_or("Nested backpack selector is no longer active.")?;
+                    let (id, tier, parent, initialized) =
+                        store.select_child(context, slot, &expected)?;
+                    Ok((id, tier, 0, Some(parent), initialized))
                 }
             }
         }
-    };
-    if root_request {
-        if let Some(message) = store.root_lockout(bag_id, tier) {
+    })();
+    let (bag_id, tier, page, parent, initialized) = match selected {
+        Ok(selected) => selected,
+        Err(message) => {
             drop(store_lock);
             player.action_bar(message);
             return false;
         }
-    } else if !store.accessible(bag_id, tier, parent) {
+    };
+    if let Some(message) = store.lockout(bag_id, tier, parent) {
+        drop(store_lock);
+        player.action_bar(message);
         return false;
     }
     let selector = (SELECTOR..SELECTOR + UPGRADES).contains(&page);
@@ -893,9 +964,7 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
     let bag = bag.clone();
     if (grew || initialized) && !write(world, &store) {
         drop(store_lock);
-        if root_request {
-            player.action_bar("Backpack storage could not be saved.");
-        }
+        player.action_bar("Backpack storage could not be saved.");
         return false;
     }
     let Some(contents) = bag.page(storage_page) else {
@@ -983,7 +1052,20 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         )
     };
     if let Ok(mut active) = ACTIVE.lock() {
-        active.insert(root_id, ctx);
+        active.insert(
+            root_id,
+            ActiveView {
+                context: ctx,
+                // Keep preimages only for displayed child markers.
+                selector: selector.then(|| {
+                    contents
+                        .iter()
+                        .zip(&stacks)
+                        .map(|(raw, marker)| marker.as_ref().and(raw.as_ref()).cloned())
+                        .collect()
+                }),
+            },
+        );
     } else {
         return false;
     }
@@ -1008,17 +1090,19 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
     );
     if !result
         && let Ok(mut active) = ACTIVE.lock()
-        && active.get(&root_id) == Some(&ctx)
+        && active.get(&root_id).is_some_and(|view| view.context == ctx)
     {
         active.remove(&root_id);
     }
     result
 }
 fn action(event: Action<'_>) {
-    let ctx = ACTIVE
-        .lock()
-        .ok()
-        .and_then(|active| active.values().find(|c| c.menu == event.inventory).copied());
+    let ctx = ACTIVE.lock().ok().and_then(|active| {
+        active
+            .values()
+            .find(|view| view.context.menu == event.inventory)
+            .map(|view| view.context)
+    });
     let Some(ctx) = ctx else {
         return;
     };
@@ -1342,6 +1426,22 @@ moddedmc_api::export_mod!(Backpacks);
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn select_current_child(
+        store: &mut Store,
+        ctx: Context,
+        slot: usize,
+    ) -> Result<(u64, u8, Parent, bool), &'static str> {
+        let expected = store
+            .bags
+            .get(&ctx.bag)
+            .and_then(|bag| {
+                bag.items
+                    .get(usize::from(ctx.selector_page().unwrap()) * PAGE_SIZE + slot)
+            })
+            .cloned()
+            .flatten();
+        store.select_child(ctx, slot, &expected)
+    }
     fn owner(entity: i32) -> Owner {
         Owner {
             entity,
@@ -1507,7 +1607,7 @@ mod tests {
             assert!(!store.valid_change(ctx, &page));
             store.bags.get_mut(&1).unwrap().items[0] = Some(raw);
             let before = serde_json::to_vec(&store).unwrap();
-            assert!(store.select_child(selector, 0).is_none());
+            assert!(select_current_child(&mut store, selector, 0).is_err());
             assert_eq!(serde_json::to_vec(&store).unwrap(), before);
             page[0] = None;
             assert!(store.valid_change(ctx, &page));
@@ -1587,7 +1687,7 @@ mod tests {
             page: SELECTOR,
             ..ctx
         };
-        assert!(store.select_child(selector, 0).is_none());
+        assert!(select_current_child(&mut store, selector, 0).is_err());
         let parent = Parent {
             bag: 1,
             tier: 0,
@@ -1640,7 +1740,7 @@ mod tests {
             inception: true,
             parent: None,
         };
-        assert!(store.select_child(ctx, 0).is_none());
+        assert!(select_current_child(&mut store, ctx, 0).is_err());
         // Remove both dangling carriers before allocating any identity.
         for (page, slot) in [(1, 0), (UPGRADES, 1)] {
             let mut slots = store.bags[&1].page(page).unwrap().to_vec();
@@ -1656,7 +1756,7 @@ mod tests {
             assert!(store.bags.get_mut(&1).unwrap().replace_page(page, &slots));
         }
         let mut store = Store::decode(&serde_json::to_vec(&store).unwrap()).unwrap();
-        let (id, _, _, created) = store.select_child(ctx, 1).unwrap();
+        let (id, _, _, created) = select_current_child(&mut store, ctx, 1).unwrap();
         assert!(created);
         assert_eq!(id, 51);
         assert!(!store.bags.contains_key(&40));
@@ -1731,15 +1831,15 @@ mod tests {
         assert!(!store.accessible(1, 0, None));
         assert!(!store.valid_change(ctx, &vec![None; 27]));
         assert!(
-            store
-                .select_child(
-                    Context {
-                        page: SELECTOR,
-                        ..ctx
-                    },
-                    0
-                )
-                .is_none()
+            select_current_child(
+                &mut store,
+                Context {
+                    page: SELECTOR,
+                    ..ctx
+                },
+                0
+            )
+            .is_err()
         );
         assert_eq!(serde_json::to_vec(&store).unwrap(), before);
 
@@ -1936,6 +2036,127 @@ mod tests {
         assert!(store.valid_change(ctx, &[marker(INCEPTION), None]));
     }
     #[test]
+    fn selector_lockouts_preserve_storage_and_bind_displayed_child_to_owner() {
+        let mut store = Store::default();
+        let child = Some(identified("sophisticatedbackpacks:backpack", 2));
+        let fresh = marker("sophisticatedbackpacks:backpack");
+        let mut root = Bag::new(0);
+        root.upgrades[0] = marker(INCEPTION);
+        root.items[0] = child.clone();
+        store.bags.insert(1, root);
+        store.bags.insert(2, Bag::new(0));
+        let ctx = Context {
+            bag: 1,
+            owner: owner(7),
+            tier: 0,
+            page: SELECTOR,
+            menu: 9,
+            slots: 27,
+            inception: true,
+            parent: None,
+        };
+        let view = ActiveView {
+            context: ctx,
+            selector: Some(store.bags[&1].items.clone()),
+        };
+        assert_eq!(view.displayed_child(ctx, 0), Some(&child));
+        assert!(
+            view.displayed_child(
+                Context {
+                    owner: owner(8),
+                    ..ctx
+                },
+                0
+            )
+            .is_none()
+        );
+        assert!(
+            view.displayed_child(Context { menu: 10, ..ctx }, 0)
+                .is_none()
+        );
+        assert!(
+            view.displayed_child(
+                Context {
+                    owner: Owner {
+                        uuid: [8; 16],
+                        ..ctx.owner
+                    },
+                    ..ctx
+                },
+                0
+            )
+            .is_none()
+        );
+        assert!(view.displayed_child(ctx, 27).is_none());
+        let deny = |store: &mut Store, expected: &Stack, reason: &str| {
+            let before = serde_json::to_vec(store).unwrap();
+            assert_eq!(store.select_child(ctx, 0, expected).err(), Some(reason));
+            assert_eq!(serde_json::to_vec(store).unwrap(), before);
+        };
+        // A different (including uninitialized) carrier cannot replace the
+        // displayed target, and no reservation is made for that replacement.
+        store.bags.get_mut(&1).unwrap().items[0] = fresh;
+        deny(
+            &mut store,
+            &child,
+            "Nested backpack carrier changed or is missing.",
+        );
+        store.bags.get_mut(&1).unwrap().items[0] = child.clone();
+        store.bags.remove(&2);
+        deny(
+            &mut store,
+            &child,
+            "Backpack storage record is missing or unavailable.",
+        );
+        let mut invalid = Bag::new(0);
+        invalid.items.pop();
+        store.bags.insert(2, invalid);
+        deny(&mut store, &child, "Backpack storage record is invalid.");
+        store.bags.insert(2, Bag::new(1));
+        deny(
+            &mut store,
+            &child,
+            "Backpack tier is lower than its saved storage tier.",
+        );
+        store.bags.insert(2, Bag::new(0));
+        store.bags.get_mut(&1).unwrap().items[1] = child.clone();
+        deny(
+            &mut store,
+            &child,
+            "Nested backpack storage is referenced by multiple stored carriers.",
+        );
+        store.bags.get_mut(&1).unwrap().items[1] = None;
+        store.bags.get_mut(&2).unwrap().upgrades[0] = marker(INCEPTION);
+        deny(
+            &mut store,
+            &child,
+            "Nested backpack cannot have an Inception upgrade.",
+        );
+        store.bags.get_mut(&2).unwrap().upgrades[0] = None;
+        store.bags.get_mut(&1).unwrap().upgrades[0] = None;
+        deny(
+            &mut store,
+            &child,
+            "Nested backpack parent no longer has Inception.",
+        );
+        store.bags.get_mut(&1).unwrap().upgrades[0] = marker(INCEPTION);
+        let malformed = Some(identified("sophisticatedbackpacks:backpack", 0));
+        store.bags.get_mut(&1).unwrap().items[0] = malformed.clone();
+        deny(
+            &mut store,
+            &malformed,
+            "Nested backpack carrier is malformed or invalid.",
+        );
+        store.bags.get_mut(&1).unwrap().items[0] = child.clone();
+        let (id, tier, parent, created) = store.select_child(ctx, 0, &child).unwrap();
+        assert_eq!((id, tier, created), (2, 0, false));
+        store.bags.get_mut(&1).unwrap().items[0] = None;
+        assert_eq!(
+            store.child_lockout(id, tier, parent),
+            Some("Nested backpack carrier changed or is missing.")
+        );
+    }
+    #[test]
     fn nested_selection_reserves_once_and_revalidates_parent_after_reload() {
         let mut store = Store::default();
         let mut root = Bag::new(3);
@@ -1953,8 +2174,8 @@ mod tests {
             parent: None,
         };
         assert!(!store.valid_change(selector, &vec![None; 36]));
-        assert!(store.select_child(selector, 0).is_none());
-        let (id, tier, parent, created) = store.select_child(selector, 2).unwrap();
+        assert!(select_current_child(&mut store, selector, 0).is_err());
+        let (id, tier, parent, created) = select_current_child(&mut store, selector, 2).unwrap();
         assert!(created);
         assert_eq!(parent.slot, 47);
         assert_eq!(
@@ -1992,7 +2213,7 @@ mod tests {
         assert!(store.bags.get_mut(&id).unwrap().replace_page(0, &proposed));
         let mut store: Store =
             serde_json::from_slice(&serde_json::to_vec(&store).unwrap()).unwrap();
-        let (again, _, _, created) = store.select_child(selector, 2).unwrap();
+        let (again, _, _, created) = select_current_child(&mut store, selector, 2).unwrap();
         assert_eq!(again, id);
         assert!(!created);
         assert_eq!(store.bags[&id].items[0], proposed[0]);
