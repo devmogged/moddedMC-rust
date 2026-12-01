@@ -27,6 +27,7 @@ use std::sync::{LazyLock, Mutex, OnceLock};
 struct Interfaces {
     conversion: Conversion,
     content: Content,
+    physics: moddedmc_api::block_physics::BlockPhysics,
     interaction: Interaction,
     menus: Validated,
     mobs: Mobs,
@@ -94,6 +95,7 @@ impl Mod for Lootr {
         let _ = API.set(Interfaces {
             conversion: container_conversion::require()?,
             content,
+            physics: moddedmc_api::block_physics::require()?,
             interaction,
             menus: inventory_menu::require_validity()?,
             mobs,
@@ -126,7 +128,13 @@ impl Mod for Lootr {
                 .register(registry, &format!("inventories/v2/{i:02x}"))?;
         }
         let menu = api.menus.register(registry, changed, valid)?;
-        variants::register(api.content, registry, policy.power_comparators)?;
+        variants::register(
+            api.content,
+            registry,
+            policy.power_comparators,
+            api.physics,
+            policy.blast_resistance,
+        )?;
         api.content.on_tick(registry, lifecycle_tick)?;
         commands::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
