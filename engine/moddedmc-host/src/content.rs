@@ -100,10 +100,39 @@ pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     add_item,
     item_durability,
 };
-pub static ITEM_DEFAULTS: abi::ItemDefaultsV1 = abi::ItemDefaultsV1 {
-    size: size_of::<abi::ItemDefaultsV1>(),
-    add_item: add_item_defaults,
+pub static ITEM_DEFAULTS: abi::ItemDefaultsV1Block = abi::ItemDefaultsV1Block {
+    base: abi::ItemDefaultsV1 {
+        size: size_of::<abi::ItemDefaultsV1Block>(),
+        add_item: add_item_defaults,
+    },
+    set_block: set_block_item_defaults,
 };
+
+pub static STUCK_MOVEMENT: abi::StuckMovementV1 = abi::StuckMovementV1 {
+    size: size_of::<abi::StuckMovementV1>(),
+    apply: apply_stuck_movement,
+};
+
+unsafe extern "C" fn apply_stuck_movement(
+    raw: abi::EntityRef,
+    state: u32,
+    abi::Vec3([x, y, z]): abi::Vec3,
+) -> bool {
+    if ![x, y, z].iter().all(|v| v.is_finite() && *v >= 0.0) || [x, y, z] == [0.0; 3] {
+        return false;
+    }
+    let Some(state) = BlockStateId::from_runtime_id(state) else {
+        return false;
+    };
+    // SAFETY: borrowed entity remains live during this call.
+    let Some(entity) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    entity
+        .get_entity()
+        .slow_movement(state.to_state(), Vector3::new(x, y, z));
+    true
+}
 pub static ARROW_AMMO: abi::ArrowAmmoV1 = abi::ArrowAmmoV1 {
     size: size_of::<abi::ArrowAmmoV1>(),
     bind: bind_arrow_ammo,
@@ -734,6 +763,7 @@ pub struct Registration {
     entity: String,
     default_entity: bool,
     item_model: String,
+    item_components: Option<DefaultComponents>,
     states: Vec<RegisteredState>,
     material: Option<BlockMaterial>,
     placement: Option<abi::ContentPlacement>,
@@ -1081,6 +1111,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         entity: if entity.is_empty() { id } else { entity }.into(),
         default_entity: entity.is_empty(),
         item_model: item_model.into(),
+        item_components: None,
         states: registered,
         material: None,
         placement: def.on_place,
@@ -1682,6 +1713,49 @@ fn install_fish_buckets(bindings: Vec<(String, String)>) -> io::Result<()> {
     Ok(())
 }
 
+unsafe extern "C" fn set_block_item_defaults(reg: Reg, id: Str, defaults: Str) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registration handle and identifier are borrowed for the call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.item_components.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    let Some(components) = read_default_components(defaults, &Item::PAPER) else {
+        return code::INVALID_DEFINITION;
+    };
+    block.item_components = Some(components);
+    code::OK
+}
+
+type DefaultComponents = Vec<(DataComponent, Box<dyn DataComponentImpl>)>;
+
+fn read_default_components(defaults: Str, carrier: &Item) -> Option<DefaultComponents> {
+    let stack = crate::stacks::read_stack(defaults)?;
+    if stack.item_count != 1 || stack.item != carrier {
+        return None;
+    }
+    let components = stack
+        .patch
+        .into_iter()
+        .map(|(id, value)| Some((id, value?)))
+        .collect::<Option<Vec<_>>>()?;
+    for (index, (id, _)) in components.iter().enumerate() {
+        if *id == DataComponent::ItemModel
+            || components[..index]
+                .iter()
+                .any(|(previous, _)| previous == id)
+        {
+            return None;
+        }
+    }
+    Some(components)
+}
+
 unsafe extern "C" fn add_item_defaults(
     reg: Reg,
     def: *const abi::ContentItemDefinition,
@@ -1691,31 +1765,13 @@ unsafe extern "C" fn add_item_defaults(
     let Some(definition) = (unsafe { def.as_ref() }) else {
         return code::INVALID_DEFINITION;
     };
-    let Some(stack) = crate::stacks::read_stack(defaults) else {
-        return code::INVALID_DEFINITION;
-    };
     // SAFETY: the carrier string belongs to the live definition.
-    let carrier = Item::from_registry_key(unsafe { definition.carrier.str() });
-    if stack.item_count != 1 || carrier != Some(stack.item) {
-        return code::INVALID_DEFINITION;
-    }
-    let Some(components) = stack
-        .patch
-        .into_iter()
-        .map(|(id, value)| Some((id, value?)))
-        .collect::<Option<Vec<_>>>()
-    else {
+    let Some(carrier) = Item::from_registry_key(unsafe { definition.carrier.str() }) else {
         return code::INVALID_DEFINITION;
     };
-    for (index, (id, _)) in components.iter().enumerate() {
-        if *id == DataComponent::ItemModel
-            || components[..index]
-                .iter()
-                .any(|(previous, _)| previous == id)
-        {
-            return code::INVALID_DEFINITION;
-        }
-    }
+    let Some(components) = read_default_components(defaults, carrier) else {
+        return code::INVALID_DEFINITION;
+    };
     // SAFETY: the same borrowed definition and registration are still live.
     let result = unsafe { add_item(reg, def) };
     if result != code::OK {
@@ -2125,6 +2181,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             display_name: block.name.clone(),
             entity: Some(block.entity.clone()),
             item_carrier: &Item::PAPER,
+            item_components: block.item_components.take().unwrap_or_default(),
             material: block.material.take(),
             states,
         });
@@ -4642,6 +4699,7 @@ mod tests {
                     entity: "test:cube".into(),
                     default_entity: false,
                     item_model: String::new(),
+                    item_components: None,
                     states: vec![state],
                     material: None,
                     placement: None,

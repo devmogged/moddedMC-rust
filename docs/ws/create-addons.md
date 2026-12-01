@@ -165,6 +165,23 @@ Full root formatting, Clippy and test gates also passed after rebase. Artifact
 SHA-256 `8DB664520B63F8AC56DEC2C4C6250B0DE0844C0CE6EB87753171A56AFDDA0587`;
 scenario log `run/additions-liquid-burner-config-20261202-v5/scenario.log`.
 
+W1 network and storage configuration: all released wire buffer, connector
+input/output/range, light consumption, support-check, passive-I/O, accumulator
+capacity/shape/rate and portable-interface rate settings now load from the
+same common TOML. Disabling passive connector I/O leaves its own active
+push/pull path working. Saved accumulator controllers normalize capacity on
+load and new isolated cells write capacity metadata immediately. With the
+configured 100,000 FE per cell, 2-wide/4-high limits, a 2x2 accumulator held
+400,000 FE after restart and splitting left 100,000 FE per survivor; extra
+cells remained standalone. The wire scenario linked copper at 20 blocks
+and gold at 40 blocks, drained finite FE through the light, and restored
+all three links after restart. The portable-interface scenario charged a
+mounted accumulator to its configured capacity and restored it on
+disassembly after restart. No additional block states (364/400). The
+optional Aeronautics docking capacity is parsed but has no active integration;
+the support-check implementation uses the host's sturdy-face test, not
+the release's full center-support and neighbor-removal semantics.
+
 W1 Tesla discharge: full chainmail protects any living entity (#316). The
 original loud and periodic quiet zap sound packets passed the full-package
 fresh/restart scenario along with damage, energy and powered-state decay.
@@ -615,3 +632,5 @@ W2 wiring material follow-up: exact release CNABlocks bytecode confirms copper s
 W2 Stirling release geometry: convert the exact Create 6.0.10 shaftless flywheel OBJ into 260 single-face elements, preserving 132 rectangular faces and their UV coordinates and using four strips for each of 16 triangular hub and 16 tapered rim faces. Three generator tests and three existing coil tests passed. Fresh/restart shaft scenario passed all three flywheel identities, 0.2 scale, driven axis-specific quaternion components and removal cleanup. The delivered resource pack model matches the generated JSON and the Create texture is byte-identical to the release. Wiring material fixture also passed on the integrated engine. Base fe893605, engine 8ca489424864, New Age package SHA-256 FEB5CCF1A34E4A6B241065ED523C9F0A32CE5AC4289C39F27950F94068A8A82F (960038 bytes), Create SHA-256 1D4CE27E8F0348AD4AA85C202F233445165766C4E3AC3199D7030CD934F4A1A3. Resource pack d03fbf003842963f050ae98d98ffd6ccc3e2dbf8 (4147996 bytes); logs run/w2-stirling-geometry-v1/scenario.log and run/w2-wiring-materials-integrated/scenario.log. Full gated workspace check passed. No new runtime states. Actual rendering remains pending.
 
 W2 sound packet regression: baseline depot/belt completion sound passed, but both Geiger sound assertions failed while exposure still applied. Pumpkin vanilla entity type resource names omit the namespace, so the player-only sound condition was unreachable. Use the ENTITY_PLAYER bit on the host entity view. Rebuilt package passed actual custom Geiger packets before/after restart, all previous exposure checks, and depot/belt completion sound, consumption and restart checks. Base 4b0b2806 (engine changes confined to manual flush test accessor); tested cached shared engine 8ca489424864. New Age SHA-256 F57AA8CA50733A34A7BEB0FFB3DE9A8241713190A34D445815962395EE5A9ABA (960095 bytes); Create SHA-256 1D4CE27E8F0348AD4AA85C202F233445165766C4E3AC3199D7030CD934F4A1A3. Logs run/w2-geiger-sound-v1/scenario.log (two failures), run/w2-geiger-sound-v2/scenario.log and run/w2-energiser-sound-v2/scenario.log (passed). Full gated workspace check passed. No new runtime states; audible playback, subtitles and exact volume/pitch remain client checks.
+
+W3 Printer: Fabric 2.5.4 stationary directional printer (4 states; CEI total 116), exact ghost name-tag template, 4000 mB tank, 10 mB ordinary XP custom-name printing via Create transport proposals, component preservation and guarded debit. Fresh/restart cei-printer-name.txt passed on server 8ca489424864: ghost template survives, 9 mB insufficient, refill to 21 mB leaves 11 mB after exactly one item named CEI Print, both persist across second restart. Log run/cei-printer-v1/scenario.log; CEI package 602813 bytes SHA256 12B9DAE279D047F76529F5B18B7466910A6A9A1EC2D5EA88FCBC415E41A9499C; Create 4431333 bytes D2A815307C8E45578AC1A95C06E4F323B36C284EB29978AF8109589ADEE06CD0. Focused Create and CEI tests passed. Ink/dye, enchanted/written books, patterns, package addresses, renderer, sound, config and exact client checks remain pending.

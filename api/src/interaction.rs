@@ -10,6 +10,39 @@ use crate::{
 
 pub use abi::MAX_STACK_DATA;
 
+/// Synchronous native food consumption (without consuming a held item).
+#[derive(Clone, Copy)]
+pub struct PlayerFood(&'static abi::PlayerFoodV1);
+
+pub fn require_player_food() -> Result<PlayerFood, InterfaceUnavailable> {
+    // SAFETY: require the whole published table.
+    unsafe { crate::require_interface(abi::PLAYER_FOOD, 1) }.map(PlayerFood)
+}
+
+impl PlayerFood {
+    /// False leaves hunger, saturation and statistics unchanged. Native creative
+    /// food acceptance applies. The caller owns block state and game-event policy.
+    pub fn eat(
+        self,
+        player: Entity<'_>,
+        nutrition: u8,
+        saturation_modifier: f32,
+        always_edible: bool,
+        custom_stat: Option<&str>,
+    ) -> bool {
+        // SAFETY: player and stat are borrowed during this synchronous call.
+        unsafe {
+            (self.0.eat)(
+                player.raw(),
+                nutrition,
+                saturation_modifier,
+                always_edible,
+                abi::Str::new(custom_stat.unwrap_or("").as_bytes()),
+            )
+        }
+    }
+}
+
 /// Direct point exchange with the player's live experience balance.
 #[derive(Clone, Copy)]
 pub struct PlayerExperience(&'static abi::PlayerExperienceV1);

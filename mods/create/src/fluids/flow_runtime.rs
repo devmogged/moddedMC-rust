@@ -32,6 +32,7 @@ pub(super) enum EndpointKind {
     ItemDrain,
     CeiDrain(u8),
     CeiLantern(u8),
+    CeiPrinter,
     Spout,
     Hose(u8),
     Basin,
@@ -45,7 +46,7 @@ impl EndpointKind {
             Self::ItemDrain => face != 1,
             Self::CeiDrain(facing) => super::cei_drain::accessible(facing, face),
             Self::CeiLantern(facing) => face == (facing ^ 1),
-            Self::Spout => face != 0,
+            Self::Spout | Self::CeiPrinter => face != 0,
             Self::Hose(facing) => face == hose_pulley::pipe_side(facing),
             Self::Addon(state) => {
                 addon_tanks::spec(state).is_some_and(|spec| spec.accessible(face))
@@ -59,6 +60,7 @@ impl EndpointKind {
             Self::ItemDrain => item_drain::load(world, pos),
             Self::CeiDrain(_) => super::cei_drain::load(world, pos),
             Self::CeiLantern(_) => super::cei_lantern::load(world, pos),
+            Self::CeiPrinter => super::cei_printer::load(world, pos),
             Self::Spout => spout::load_tank(world, pos),
             Self::Hose(_) => hose_pulley::load_tank(world, pos),
             Self::Basin => BasinTransfer::describe(world, pos),
@@ -71,9 +73,11 @@ impl EndpointKind {
     fn save(self, world: World<'_>, pos: Pos, tank: &TankInventory) -> bool {
         match self {
             Self::Tank => tank_runtime::save(world, pos, tank),
-            Self::ItemDrain | Self::Spout | Self::CeiDrain(_) | Self::CeiLantern(_) => {
-                smart_tank::save(world, pos, tank)
-            }
+            Self::ItemDrain
+            | Self::Spout
+            | Self::CeiDrain(_)
+            | Self::CeiLantern(_)
+            | Self::CeiPrinter => smart_tank::save(world, pos, tank),
             Self::Hose(_) | Self::Basin | Self::Addon(_) => false,
         }
     }
