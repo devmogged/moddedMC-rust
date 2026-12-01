@@ -206,6 +206,11 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   panels drop two gauges and the loaded peer loses its connection, including
   after restart. Plain wrench clicks cycle the four arrow path modes (bot-tested
   across restart); verify the actual arrow geometry and feedback in the client.
+  Connect two panels to a Display Link on the same surface. Check ordered status
+  rows, absence of gauge inhibition when the Display Link receives redstone,
+  and removal of connections on either endpoint's destruction. The ordered
+  connection state, passive redstone, restart and cleanup pass the bot scenario;
+  the actual status display is tracked under #71.
   Wall/ceiling placement, real-client visual checks and dynamic
   shapes remain pending. Connect a satisfied gauge to a
   transmitting Redstone Link and a receiving link to another gauge; expect the
