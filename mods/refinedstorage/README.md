@@ -229,8 +229,10 @@ transmitter connection and player range at click time, including after restart.
 
 The host has no multi-stack container transaction, so an iteration is simulated one stack at a
 time. Chained Autocrafters route processing to their shared machine and its
-lock, but the source's chain-aware names and menu indicators are not yet
-represented. Fluid ingredients and outputs are unsupported
+lock. Menus identify the head and members, use the head's machine name on
+opening, and expose lock controls only at the head or on an independent
+Autocrafter. Free-text renaming, client localization and live title updates
+remain unsupported. Fluid ingredients and outputs are unsupported
 and rejected fail-closed. The view type and sorting are kept in memory, not saved across a
 restart like the source's client config. The preview is a flat list, not the source's tree view. The
 monitor shows up to 36 items of the current task and does not update while open;

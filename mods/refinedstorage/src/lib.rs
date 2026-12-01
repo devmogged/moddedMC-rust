@@ -236,6 +236,7 @@ impl Mod for RefinedStorage {
         content.require_extension(WorldExtension::Destroy)?;
         content.require_extension(WorldExtension::PlayerActorBlockDrops)?;
         content.require_extension(WorldExtension::Survival)?;
+        content.require_extension(WorldExtension::BlockEntities)?;
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::PlayerWillDestroy)?;
@@ -1062,6 +1063,31 @@ fn show_view(
             let Some(state) = autocrafting::load(world, site) else {
                 return false;
             };
+            let (root, chain) = network::chain_status(|at| loaded_node(api, world, at), site);
+            let (status, detail, chain_icon) = match chain {
+                network::ChainStatus::Independent => (
+                    "Not chained",
+                    "If another autocrafter is facing this one, they'll form a chain, allowing you to have more patterns going into a single machine.",
+                    "minecraft:iron_nugget",
+                ),
+                network::ChainStatus::Head => (
+                    "Chained",
+                    "This autocrafter is the head of the chain.",
+                    "minecraft:lead",
+                ),
+                network::ChainStatus::Member => (
+                    "Chained",
+                    "This autocrafter is part of a chain.",
+                    "minecraft:lead",
+                ),
+                network::ChainStatus::Unresolved => (
+                    "Unresolved chain",
+                    "The machine-side autocrafter could not be resolved.",
+                    "minecraft:barrier",
+                ),
+            };
+            slots[50] = Stack::of(chain_icon)
+                .and_then(|icon| decorated(&icon, Some(status), &[detail.to_owned()], false));
             slots[53] = indicator(if state.needs_signal {
                 "minecraft:redstone_torch"
             } else {
@@ -1080,12 +1106,18 @@ fn show_view(
                 autocrafting::LockMode::UntilHighRedstoneSignal => "minecraft:redstone_block",
                 autocrafting::LockMode::UntilLowRedstoneSignal => "minecraft:redstone",
             };
-            slots[52] = Stack::of(icon)
-                .and_then(|icon| decorated(&icon, Some(state.lock_mode.name()), &[], state.locked));
-            controls.push(Control {
-                slot: 52,
-                tag: AUTO_LOCK_MODE,
-            });
+            if matches!(
+                chain,
+                network::ChainStatus::Independent | network::ChainStatus::Head
+            ) {
+                slots[52] = Stack::of(icon).and_then(|icon| {
+                    decorated(&icon, Some(state.lock_mode.name()), &[], state.locked)
+                });
+                controls.push(Control {
+                    slot: 52,
+                    tag: AUTO_LOCK_MODE,
+                });
+            }
             for (slot, upgrade) in slots[45..]
                 .iter_mut()
                 .take(usize::from(state.speed_upgrades))
@@ -1125,7 +1157,9 @@ fn show_view(
                 }
             }
             format!(
-                "Autocrafter - {} patterns / {} tasks / {}",
+                "{} - {} / {} patterns / {} tasks / {}",
+                autocrafter_name(api, world, root, chain),
+                status,
                 state.patterns.len(),
                 state.tasks.len(),
                 if state.needs_signal {
@@ -2834,6 +2868,12 @@ fn action(ctx: Action<'_>) {
                     let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
                 }
             } else if matches!(ctx.tag, AUTO_POWER | AUTO_LOCK_MODE) {
+                if ctx.tag == AUTO_LOCK_MODE
+                    && chaining_root(api, ctx.world, session.site) != Some(session.site)
+                {
+                    let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
+                    return;
+                }
                 if autocrafting::update(ctx.world, session.site, |state| {
                     if ctx.tag == AUTO_POWER {
                         state.needs_signal = !state.needs_signal;
@@ -3321,16 +3361,67 @@ impl task::Sinks<autocrafting::Item> for Patterns<'_> {
 /// The provider remains the owner of its patterns, speed, tasks and saved
 /// sink id; accepts and completion notifications delegate to the root.
 fn chaining_root(api: Runtime, world: World<'_>, provider: Pos) -> Option<Pos> {
-    network::chaining_root(
-        |at| {
-            let mut state = [content::UNLOADED_STATE];
-            if !world.read(&[at], &mut state) || state[0] == content::UNLOADED_STATE {
-                return Err(());
-            }
-            Ok(blocks::node(api.content, state[0]))
+    network::chaining_root(|at| loaded_node(api, world, at), provider)
+}
+
+fn loaded_node(api: Runtime, world: World<'_>, at: Pos) -> Result<Option<network::Node>, ()> {
+    let mut state = [content::UNLOADED_STATE];
+    if !world.read(&[at], &mut state) || state[0] == content::UNLOADED_STATE {
+        return Err(());
+    }
+    Ok(blocks::node(api.content, state[0]))
+}
+
+fn block_custom_name(nbt: &[u8]) -> Option<String> {
+    let root: HashMap<String, fastnbt::Value> = fastnbt::from_bytes(nbt).ok()?;
+    match root.get("CustomName")? {
+        fastnbt::Value::String(name) => Some(name.clone()),
+        fastnbt::Value::Compound(component) => match component.get("text")? {
+            fastnbt::Value::String(name) => Some(name.clone()),
+            _ => None,
         },
-        provider,
-    )
+        _ => None,
+    }
+}
+
+/// A chain member takes its display name from the machine-side provider.
+fn autocrafter_name(
+    api: Runtime,
+    world: World<'_>,
+    root: Pos,
+    chain: network::ChainStatus,
+) -> String {
+    let fallback = || "Autocrafter".to_owned();
+    if let Some(name) = world
+        .block_entity(root)
+        .and_then(|nbt| block_custom_name(&nbt))
+    {
+        return name;
+    }
+    if chain == network::ChainStatus::Unresolved {
+        return fallback();
+    }
+    let Some(machine) = loaded_node(api, world, root)
+        .ok()
+        .flatten()
+        .and_then(|node| network::neighbor(root, node.face))
+    else {
+        return fallback();
+    };
+    let Some(nbt) = world.block_entity(machine) else {
+        return fallback();
+    };
+    if let Some(name) = block_custom_name(&nbt) {
+        return name;
+    }
+    let mut state = [content::UNLOADED_STATE];
+    if !world.read(&[machine], &mut state) {
+        return fallback();
+    }
+    api.content
+        .block_item(state[0])
+        .and_then(|id| Stack::of(&id))
+        .map_or_else(fallback, |item| item.sort_name())
 }
 
 /// The container an Autocrafter faces, through the face touching it.

@@ -79,6 +79,8 @@ await Replaced a slot on tester
 # Configure the upper root to wait for all outputs.
 bot use 1025 102 1025
 wait 0.5
+bot expect slot 50 minecraft:lead 1
+bot expect slot 52 minecraft:tripwire_hook 1
 bot inventory-click 52 left
 wait 0.5
 bot inventory-click 52 left
@@ -88,6 +90,8 @@ wait 0.5
 bot inventory-close
 bot use 1025 101 1025
 wait 0.5
+bot expect slot 50 minecraft:lead 1
+bot expect slot 52 minecraft:air 0
 bot expect slot 0 minecraft:stone 1
 bot inventory-click 0 left
 wait 0.5

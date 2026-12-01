@@ -130,6 +130,41 @@ pub fn chaining_root(
     None
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ChainStatus {
+    Independent,
+    Head,
+    Member,
+    Unresolved,
+}
+
+/// The source menu distinguishes a member pointing into another Autocrafter
+/// from a root with at least one adjacent Autocrafter pointing towards it.
+pub fn chain_status(
+    mut probe: impl FnMut(Pos) -> Result<Option<Node>, ()>,
+    site: Pos,
+) -> (Pos, ChainStatus) {
+    let Some(root) = chaining_root(&mut probe, site) else {
+        return (site, ChainStatus::Unresolved);
+    };
+    if root != site {
+        return (root, ChainStatus::Member);
+    }
+    let head = (0..6).any(|face| {
+        neighbor(site, face)
+            .and_then(|at| probe(at).ok().flatten())
+            .is_some_and(|node| node.role == Role::Autocrafter && node.face == face ^ 1)
+    });
+    (
+        root,
+        if head {
+            ChainStatus::Head
+        } else {
+            ChainStatus::Independent
+        },
+    )
+}
+
 /// Probe returns Err for an unloaded world region. An absent or ordinary
 /// vanilla block is Ok(None). Boundary failures do not widen the graph.
 pub fn discover(
@@ -364,6 +399,8 @@ mod tests {
         assert_eq!(chaining_root(probe, p(1, 0)), Some(p(1, 1)));
         assert_eq!(chaining_root(probe, p(1, 1)), Some(p(1, 1)));
         assert_eq!(chaining_root(probe, p(2, 0)), None);
+        assert_eq!(chain_status(probe, p(0, 0)), (p(1, 1), ChainStatus::Member));
+        assert_eq!(chain_status(probe, p(1, 1)), (p(1, 1), ChainStatus::Head));
     }
 
     #[test]
