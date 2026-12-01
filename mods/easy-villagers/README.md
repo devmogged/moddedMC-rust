@@ -89,8 +89,12 @@ and conversion cues follow committed station transitions. Installing or removing
 residents and planting seeds emits the corresponding source cue only after
 the player inventory and station state have committed together. Audio is batched
 with station work, so cues may be delayed by up to one station interval.
-Client rendering, pickup key bindings, trade-cycle UI, independent villager
-volume and carried-capsule sounds remain separate client/host work.
+With the companion, set `easy_villagers\:villager_volume=0.25` in the local
+`config/moddedmc-sound-volumes.properties` file, then reload resources (F3+T).
+The default is 1; 0 mutes these station cues. The override applies only to the
+source's selected Blocks-category sounds, preserving ordinary living villagers'
+and unrelated block sounds. Client rendering, pickup key bindings, trade-cycle
+UI and carried-capsule sounds remain separate client/host work.
 
 ## Remaining parity and safety boundaries
 

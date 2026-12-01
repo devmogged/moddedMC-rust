@@ -9,8 +9,10 @@ and seed planting; failed deposits and full-inventory withdrawals must be
 silent. Restart
 between phases and verify completed cues do not replay. Failed production
 must not play a success cue. Sound timing follows the existing batched
-station tick; client volume, inventory sound delivery and original GUI
-controls still require separate work. This is a real-client check for the
+station tick. Set the companion's local `easy_villagers\:villager_volume`
+property to 0, 0.25 and 1, reload resources each time, and verify ordinary
+villagers and unrelated block sounds are unaffected. Inventory sound delivery
+and original GUI controls still require separate work. This is a real-client check for the
 coordinator, not an executed audio test.
 
 Worker owns `mods/easy-villagers/**`, including scenarios. Prime owns the
