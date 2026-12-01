@@ -470,7 +470,7 @@ fn construction_preview(
     for (kind, name) in TYPES.iter().enumerate() {
         buttons.push(MenuButton {
             label: format!("{name} water site"),
-            tooltip: "Inspect loaded water and overhead air only.".into(),
+            tooltip: "Inspect loaded water, overhead air and observed vessels.".into(),
             action: quote_action(yard, incarnation, dimension, WOODS.len() + kind),
         });
     }
@@ -653,7 +653,12 @@ pub fn click(player: Player<'_>, action: &str) {
             if selection >= WOODS.len() {
                 player.show_menu(&Menu {
                     title: "Water site preview".into(),
-                    body: crate::water_site::preview(world, yard, selection - WOODS.len()),
+                    body: crate::water_site::preview(
+                        world,
+                        yard,
+                        selection - WOODS.len(),
+                        rider.id(),
+                    ),
                     buttons: vec![MenuButton {
                         label: "Close".into(),
                         tooltip: String::new(),

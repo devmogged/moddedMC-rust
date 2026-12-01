@@ -307,9 +307,13 @@ establish a negative result. The preview is advisory and only reports a
 terrain candidate; it neither loads chunks nor changes blocks or items.
 
 `WaterSpawnFinder.java:162-175` also requires hull-versus-hull/vanilla
-boat clearance with a 0.5-block margin. The existing bounded entity
-query cannot guarantee complete occupancy, so the preview explicitly
-leaves this unchecked. Final admission needs a complete occupancy
+boat clearance with a 0.5-block margin. The preview takes one bounded
+snapshot of nearby entities, reconstructs observed Small Ships hull boxes
+from UUID-verified live actors and uses vanilla boat/raft body boxes.
+Known overlaps are skipped and counted; the search continues in release
+ring order. The capped query and sequential poses cannot establish
+complete occupancy, so the dialog remains explicitly advisory.
+Final admission needs a complete occupancy
 query and revalidation at both debit and completion; a terrain preview
 does not reserve the location. Unit and scenario fixtures are authored
 but not executed in this static-only wave.
