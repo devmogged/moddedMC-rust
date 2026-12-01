@@ -76,14 +76,19 @@ cmd fill 1024 106 1027 1027 106 1031 minecraft:stone
 cmd setblock 1025 107 1029 minecraft:red_bed[facing=south,part=foot]
 cmd setblock 1025 107 1030 minecraft:red_bed[facing=south,part=head]
 cmd tp tester 1025.5 107 1028.5
+cmd data merge entity @e[tag=grooming,limit=1] {data:{"saintsdragons:sleep":{SleepPressure:75.0f,age:600L,delay:1200L}}}
+await 10 Modified entity data
 wait 0.5
 bot use 1025 107 1029 up
 await-cmd 45 has the following entity data: "animation.varasuchus.sleep" && execute at @e[tag=grooming,limit=1] as @e[type=minecraft:item_display,distance=..8] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+await-cmd 10 Ravager has the following entity data: 0L$ && data get entity @e[tag=grooming,limit=1] data."saintsdragons:sleep".delay
 cmd time set day
 wait 1
 cmd execute at @e[tag=grooming,limit=1] as @e[type=minecraft:item_display,distance=..8] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
 wait 0.5
 expect has the following entity data: "animation.varasuchus.wake_up"
+await-cmd 3 Ravager has the following entity data: 0L$ && data get entity @e[tag=grooming,limit=1] data."saintsdragons:sleep".delay
+await-cmd 30 Ravager has the following entity data: [1-6][0-9]L$ && data get entity @e[tag=grooming,limit=1] data."saintsdragons:sleep".delay
 reject (?i)panic|panicked|\[bot\] error
 botselect witness
 bot quit

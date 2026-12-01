@@ -539,8 +539,12 @@ accumulation and rest rates, and saves pressure in entity NBT. Volitans seeks
 water ten blocks above its body using the released column search bounds; the
 async swimming controller is approximated by collision-checked motion.
 Repeated passive sounds from familiar sources attenuate sleep disturbance.
-Owner bed sleep clears reentry suppression, as in the released
-`DragonSleepComponent.handleTamedDragonSleep`. Cindervane cannot sleep while
+Owner bed sleep clears reentry suppression and the action cooldown, as in the
+released `DragonSleepComponent.handleTamedDragonSleep`. The action cooldown
+also clears during owner wake-up and resumes at completed wake unless the
+owner is back in bed. Volitans decides whether to sit up using water contact
+at the end of its wake timer and the saved command, rather than its entry
+posture; once the sit-up begins it runs to completion. Cindervane cannot sleep while
 breathing fire or using an ability; Volitans cannot sleep or seek a sleep depth
 while using an ability; Varasuchus cannot sleep during phase two or an active
 ability, including at its roost. Immediate wake clears a saved command snapshot

@@ -55,6 +55,18 @@ impl Pressure {
         fastnbt::from_bytes(&mob.data(PRESSURE_DATA)?).ok()
     }
 
+    fn save(self, mob: Entity<'_>) {
+        if let Ok(nbt) = fastnbt::to_bytes(&self) {
+            mob.set_data(PRESSURE_DATA, &nbt);
+        }
+    }
+
+    fn clear_owner_delay(&mut self, tamed: bool, owner_bed: bool, active: bool) {
+        if tamed && (owner_bed || active) {
+            self.delay = 0;
+        }
+    }
+
     fn tick(&mut self, clip: Option<&str>, preferred: bool, hunger: i32, health: f32) {
         self.age = self.age.saturating_add(1);
         self.delay = (self.delay - 1).max(0);
@@ -299,10 +311,32 @@ struct OwnerSleep {
     wake: u64,
     sit_up: u64,
     waking: Option<u64>,
+    sit_up_started: Option<u64>,
     seen: u64,
     exhaustion: bool,
     command_snapshot: Option<i32>,
     loop_lead: u64,
+}
+
+impl OwnerSleep {
+    // The release checks water contact and the saved command when the wake
+    // timer expires, then commits to the sit-up animation once triggered.
+    fn wake_finished(&mut self, now: u64, name: &str, wet: bool) -> bool {
+        let Some(waking) = self.waking else {
+            return false;
+        };
+        if let Some(started) = self.sit_up_started {
+            return now.saturating_sub(started) >= self.sit_up;
+        }
+        if now.saturating_sub(waking) < self.wake {
+            return false;
+        }
+        if self.sit_up == 0 || (name == "volitans" && wet) || self.command_snapshot == Some(1) {
+            return true;
+        }
+        self.sit_up_started = Some(now);
+        false
+    }
 }
 
 fn owner_durations(name: &str) -> Option<(u64, u64, u64, u64)> {
@@ -322,11 +356,11 @@ fn owner_clip(id: i32) -> Option<&'static str> {
     let lock = OWNER_SLEEP.lock().unwrap_or_else(PoisonError::into_inner);
     let state = lock.as_ref()?.get(&id)?;
     let now = tick_count();
-    Some(if let Some(waking) = state.waking {
-        if now.saturating_sub(waking) < state.wake {
-            "wake_up"
-        } else {
+    Some(if state.waking.is_some() {
+        if state.sit_up_started.is_some() {
             "sit_up"
+        } else {
+            "wake_up"
         }
     } else if now.saturating_sub(state.since) < state.sit_down {
         "sit_down"
@@ -355,15 +389,13 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     let hunger = crate::hunger::level(mob);
     let mut pressure = Pressure::read(mob).unwrap_or_else(|| Pressure::initial(preferred));
     pressure.tick(sleep_clip(mob.id()), preferred, hunger, health);
-    if let Ok(nbt) = fastnbt::to_bytes(&pressure) {
-        mob.set_data(PRESSURE_DATA, &nbt);
-    }
     let tamed = taming::is_tamed(mob);
     if !tamed
         && !crate::eggs::is_juvenile(mob)
         && mob.data(DATA).is_some()
         && Profile::for_mob(mob).is_some()
     {
+        pressure.save(mob);
         return;
     }
     let owner_asleep = taming::owner(mob)
@@ -381,10 +413,12 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         .unwrap_or_else(PoisonError::into_inner)
         .as_mut()
         .is_some_and(|all| sleep_suppressed(all, mob.id(), now, owner_bed));
+    let current = owner_clip(mob.id());
+    pressure.clear_owner_delay(tamed, owner_bed, current.is_some());
     let Some((wet, _, lava)) = mob.water_contact() else {
+        pressure.save(mob);
         return;
     };
-    let current = owner_clip(mob.id());
     let can_sleep = ai.target(mob).is_none()
         && !recent_combat(world, mob)
         && !crate::hunt::active(mob.id())
@@ -412,9 +446,7 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         let seated = wet || taming::order_name(mob) == "stay";
         let snapshot = taming::sleep_lock_command(mob, name);
         pressure.command_snapshot = snapshot;
-        if let Ok(nbt) = fastnbt::to_bytes(&pressure) {
-            mob.set_data(PRESSURE_DATA, &nbt);
-        }
+        pressure.delay = 20 + crate::ai::random(21) as i64;
         all.insert(
             mob.id(),
             OwnerSleep {
@@ -422,8 +454,9 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 sit_down: if seated { 0 } else { sit_down },
                 fall,
                 wake,
-                sit_up: if seated { 0 } else { sit_up },
+                sit_up,
                 waking: None,
+                sit_up_started: None,
                 seen: now,
                 exhaustion: !preferred && pressure.value >= CRITICAL_PRESSURE,
                 command_snapshot: snapshot,
@@ -433,27 +466,28 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     }
     if let Some(state) = all.get_mut(&mob.id()) {
         state.seen = now;
-        if !can_sleep
+        if (!can_sleep
             || (tamed && !wants_sleep)
             || (!tamed
                 && (pressure.value <= RESTED_PRESSURE
-                    || (!preferred && !state.exhaustion && pressure.value < CRITICAL_PRESSURE)))
+                    || (!preferred && !state.exhaustion && pressure.value < CRITICAL_PRESSURE))))
+            && state.waking.is_none()
         {
-            state.waking.get_or_insert(now);
+            state.waking = Some(now);
+            pressure.delay = 20 + crate::ai::random(21) as i64;
         }
-        if state
-            .waking
-            .is_some_and(|since| now.saturating_sub(since) >= state.wake + state.sit_up)
-        {
+        if state.wake_finished(now, name, wet) {
             if let Some(snapshot) = state.command_snapshot {
                 taming::sleep_unlock_command(mob, name, snapshot);
             }
             all.remove(&mob.id());
             pressure.command_snapshot = None;
-            pressure.delay = 40 + crate::ai::random(21) as i64;
-            if let Ok(nbt) = fastnbt::to_bytes(&pressure) {
-                mob.set_data(PRESSURE_DATA, &nbt);
-            }
+            // updatePhase applies the idle delay before the owner-bed handler.
+            pressure.delay = if owner_bed {
+                0
+            } else {
+                40 + crate::ai::random(21) as i64
+            };
         } else {
             ai.stop(mob);
             mob.change(&moddedmc_api::entities::EntityChange {
@@ -463,6 +497,7 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             });
         }
     }
+    pressure.save(mob);
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -1242,12 +1277,62 @@ mod tests {
     }
 
     #[test]
-    fn owner_bed_overrides_reentry_suppression_only() {
+    fn owner_bed_and_active_wake_clear_action_delay() {
         let mut all = HashMap::from([(1, 100), (2, 100)]);
         assert!(sleep_suppressed(&mut all, 1, 50, false));
         assert!(!sleep_suppressed(&mut all, 1, 50, true));
         assert!(!sleep_suppressed(&mut all, 1, 51, false));
         assert!(sleep_suppressed(&mut all, 2, 51, false));
         assert!(!sleep_suppressed(&mut all, 2, 100, false));
+        let mut pressure = Pressure {
+            value: 10.0,
+            age: 600,
+            delay: 100,
+            command_snapshot: None,
+        };
+        pressure.clear_owner_delay(true, false, false);
+        assert_eq!(pressure.delay, 100);
+        pressure.clear_owner_delay(false, false, true);
+        assert_eq!(pressure.delay, 100);
+        pressure.clear_owner_delay(true, true, false);
+        assert_eq!(pressure.delay, 0);
+        pressure.delay = 25;
+        pressure.clear_owner_delay(true, false, true);
+        assert_eq!(pressure.delay, 0);
+    }
+
+    #[test]
+    fn volitans_chooses_sit_up_at_wake_boundary() {
+        let state = || OwnerSleep {
+            since: 0,
+            sit_down: 0,
+            fall: 51,
+            wake: 43,
+            sit_up: 26,
+            waking: Some(100),
+            sit_up_started: None,
+            seen: 100,
+            exhaustion: false,
+            command_snapshot: Some(0),
+            loop_lead: 0,
+        };
+        // Entered sleep in water but reaches dry land before the wake ends.
+        let mut dry = state();
+        assert!(!dry.wake_finished(142, "volitans", true));
+        assert!(!dry.wake_finished(143, "volitans", false));
+        assert_eq!(dry.sit_up_started, Some(143));
+        // A later water contact cannot restart or cancel the sit-up timer.
+        assert!(!dry.wake_finished(168, "volitans", true));
+        assert!(dry.wake_finished(169, "volitans", false));
+        let mut wet = state();
+        assert!(!wet.wake_finished(142, "volitans", false));
+        assert!(wet.wake_finished(143, "volitans", true));
+        assert_eq!(wet.sit_up_started, None);
+        let mut seated = state();
+        seated.command_snapshot = Some(1);
+        assert!(seated.wake_finished(143, "volitans", false));
+        let mut ignivorus = state();
+        ignivorus.sit_up = 0;
+        assert!(ignivorus.wake_finished(143, "ignivorus", false));
     }
 }
