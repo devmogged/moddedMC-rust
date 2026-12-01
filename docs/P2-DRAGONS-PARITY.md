@@ -891,6 +891,14 @@ Ground AI follow-up: ground wander ranks each ten-candidate sample by the inheri
 
 ## Ranked remaining parity work (source audit at `f07c64d`)
 
+Mounted Cindervane, Ignivorus and Raevyx now retain their species throttle,
+takeoff/landing locks, dive momentum and barrel-roll visual state during a ride.
+Rescue start also respects Cindervane flex and Ignivorus combat/recovery locks;
+catching requires strict overlap with the inflated dragon body. The landing
+column scan rejects unloaded cells and does not let water below an earlier
+solid collision override the collision. Exact fluid-surface raycasts and
+live rider/catch acceptance remain pending.
+
 This audit compares the 0.9.88 Java source with the Rust and companion implementation on main. "Implemented" means code exists, not that a scenario or live-client check passed. Historical scenario reports above are retained; the current manual acceptance list is in [CLIENT-CHECKS.md](CLIENT-CHECKS.md#saints-dragons-0988). Rank prioritizes player-visible correctness and shared dependencies.
 
 Pass 21 host motion: native pitch writes now feed aerial combat and swimming; air supply reads/writes and ordinary mob drowning ticks support water escape and species refill; native path done/reachability/stuck status feeds Volitans water-entry rejection. Exact controller and animation parity remains separate. [Air scenario](../tests/scenarios/p21-host-motion.txt) (pending coordinator run).
