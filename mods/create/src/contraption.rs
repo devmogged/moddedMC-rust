@@ -201,6 +201,7 @@ impl BlockMovementChecks {
             || matches!(
                 entry.name.as_str(),
                 BELT | sticker::ID
+                    | crate::desk_bell::ID
                     | crate::elevator::CONTACT
                     | drill::ID
                     | saw::ID
@@ -370,6 +371,8 @@ pub struct Blocks {
     glue_to_remove: Vec<i32>,
     #[serde(default, rename = "Actors", skip_serializing_if = "Vec::is_empty")]
     breakers: Vec<BlockBreakingMovementBehaviour>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    bell_actors: Option<Vec<crate::mounted_bells::Actor>>,
 }
 
 fn mail_chest_slots(items: &[Value]) -> Option<HashSet<i8>> {
@@ -391,6 +394,25 @@ fn mail_chest_slots(items: &[Value]) -> Option<HashSet<i8>> {
 }
 
 impl Blocks {
+    pub(crate) fn tick_bells(
+        &mut self,
+        world: World<'_>,
+        before: Frame,
+        after: Frame,
+        elevator: Option<bool>,
+    ) -> bool {
+        if self.bell_actors.is_none() {
+            self.bell_actors = Some(crate::mounted_bells::capture(self));
+        }
+        crate::mounted_bells::tick(
+            self.bell_actors.as_mut().unwrap(),
+            world,
+            before,
+            after,
+            elevator,
+        )
+    }
+
     pub fn harvest(&mut self, world: World<'_>, before: Frame, after: Frame) {
         let mut harvests = Vec::new();
         for block in &self.block_list {
@@ -1091,6 +1113,9 @@ impl Blocks {
     ) -> bool {
         if !self.place_structure(world, checks, transform, controller) {
             return false;
+        }
+        if let Some(actors) = &self.bell_actors {
+            crate::mounted_bells::stop(actors, world, previous);
         }
         self.settle_seats(world, transform, previous);
         true
@@ -2244,6 +2269,17 @@ impl PaletteEntry {
         if self.name == smart_pipe::ID {
             return smart_pipe::support_face(self);
         }
+        if matches!(
+            self.name.as_str(),
+            "minecraft:bell" | "create:peculiar_bell" | "create:haunted_bell"
+        ) {
+            return match self.properties.get("attachment")?.as_str() {
+                "floor" => Some(1),
+                "ceiling" => Some(0),
+                "single_wall" | "double_wall" => self.facing().map(|face| face ^ 1),
+                _ => None,
+            };
+        }
         match self.name.strip_prefix("minecraft:")? {
             "torch" | "soul_torch" | "copper_torch" | "redstone_torch" => Some(1),
             "wall_torch"
@@ -2284,6 +2320,7 @@ impl PaletteEntry {
         matches!(
             self.name.as_str(),
             BELT | drill::ID
+                | crate::desk_bell::ID
                 | harvester::ID
                 | plough::ID
                 | controls::ID
@@ -2545,6 +2582,20 @@ impl StructureTransform {
     pub fn block_state(self, entry: &PaletteEntry) -> PaletteEntry {
         let mut rotated = entry.clone();
         let turns = self.quarter_turns();
+        if self.axis == 1
+            && matches!(
+                entry.name.as_str(),
+                "minecraft:bell" | "create:peculiar_bell" | "create:haunted_bell"
+            )
+            && rotated
+                .properties
+                .get("attachment")
+                .is_some_and(|value| value == "double_wall")
+        {
+            rotated
+                .properties
+                .insert("attachment".into(), "single_wall".into());
+        }
         if turns == 0 {
             return rotated;
         }
@@ -2599,7 +2650,7 @@ impl StructureTransform {
             return rotated;
         };
         let stair = entry.name.ends_with("_stairs");
-        if entry.name == PUMP {
+        if matches!(entry.name.as_str(), PUMP | crate::desk_bell::ID) {
             face = self.rotate_face(face);
         } else if self.axis == 1 || (turns == 2 && !stair) {
             if self.axis == 1 || face_axis(face) != self.axis {

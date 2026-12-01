@@ -508,7 +508,7 @@ impl RopePulley {
                 None,
             ) {
                 self.data.offset = next;
-                collider::collide_entities(
+                collider::collide_elevator(
                     world,
                     &mut self.data.blocks,
                     below(pos, 1),
@@ -523,6 +523,12 @@ impl RopePulley {
         let floor_y = (f64::from(pos.y + motion.contact_y - 1) + 0.5 - f64::from(self.data.offset))
             .floor() as i32;
         let floor_changed = motion.report_floor(world, states, floor_y, links);
+        let bell_changed = self.data.blocks.tick_bells(
+            world,
+            collider::Frame::translated(below(pos, 1), [0.0, -f64::from(before), 0.0]),
+            collider::Frame::translated(below(pos, 1), [0.0, -f64::from(self.data.offset), 0.0]),
+            Some(!motion.arrived),
+        );
         let crossed_block = (0.5 - before).floor() != (0.5 - self.data.offset).floor();
         motion.door_moved |= crossed_block;
         let doors_changed = if self.displays.has_doors(&self.data.blocks) {
@@ -548,6 +554,7 @@ impl RopePulley {
             false
         };
         let dirty = doors_changed
+            || bell_changed
             || floor_changed
             || stalled
             || before != self.data.offset

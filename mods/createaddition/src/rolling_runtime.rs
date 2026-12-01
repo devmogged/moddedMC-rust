@@ -636,6 +636,9 @@ fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
     if wire != BlockUseResult::Pass {
         return wire;
     }
+    if let Some(result) = crate::accumulator::use_block(args) {
+        return result;
+    }
     if facing(args.state).is_none() || !args.with_item {
         return BlockUseResult::Pass;
     }
