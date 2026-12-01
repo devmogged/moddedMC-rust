@@ -53,6 +53,8 @@ const FILTER_BLOCK_PICK: u64 = 126;
 const FILTER_TAG_ADD: u64 = 127;
 const FILTER_TAG_REMOVE: u64 = 128;
 const FILTER_ANY_TAG: u64 = 129;
+const COMPACT_NON_REVERSIBLE: u64 = 130;
+const COMPACT_IN_GUI: u64 = 131;
 const FILTER_TARGET: u64 = 140;
 const MEMORY_PAGE: u8 = 24;
 const NOSORT_PAGE: u8 = 27;
@@ -1911,6 +1913,26 @@ fn open(
                 },
             );
         }
+        if *kind == filters::Kind::Compacting {
+            control(
+                48,
+                COMPACT_NON_REVERSIBLE,
+                if settings.compact_non_reversible {
+                    "minecraft:bricks"
+                } else {
+                    "minecraft:iron_block"
+                },
+            );
+            control(
+                52,
+                COMPACT_IN_GUI,
+                if settings.compact_in_gui {
+                    "minecraft:lime_dye"
+                } else {
+                    "minecraft:gray_dye"
+                },
+            );
+        }
         if *advanced && *kind != filters::Kind::Refill {
             control(
                 49,
@@ -2553,7 +2575,9 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
         }
         FILTER_ENABLED => filter.enabled = !filter.enabled,
         FILTER_MODE if kind != Kind::Refill => {
-            if filter.storage {
+            if kind == Kind::Compacting {
+                filter.allow = !filter.allow;
+            } else if filter.storage {
                 filter.storage = false;
                 filter.allow = false;
             } else if filter.allow {
@@ -2568,6 +2592,22 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
                 Direction::Input => Direction::Output,
                 Direction::Output => Direction::Both,
             }
+        }
+        COMPACT_NON_REVERSIBLE if kind == Kind::Compacting => {
+            filter.compact_non_reversible = !filter.compact_non_reversible;
+            event.player.action_bar(if filter.compact_non_reversible {
+                "Compact reversible and non-reversible recipes"
+            } else {
+                "Compact reversible recipes only"
+            });
+        }
+        COMPACT_IN_GUI if kind == Kind::Compacting => {
+            filter.compact_in_gui = !filter.compact_in_gui;
+            event.player.action_bar(if filter.compact_in_gui {
+                "Automatic compaction in storage screen enabled"
+            } else {
+                "Automatic compaction in storage screen disabled"
+            });
         }
         FILTER_PRIMARY if advanced && kind != Kind::Refill => {
             filter.primary = match filter.primary {
