@@ -653,6 +653,31 @@ shard log `1EEF59D58977E269838088EA4083A19B008E3A71CF8634AA846C78754BB33C2B`,
 framed-glass log `6586A5B25B2D32AC76B3A486AC51404C65DF8D6EFE896A8822C394683A48752B`.
 Rebase to `706b89d4` did not change the Quark, API, engine or scenario inputs.
 
+## Thatch building family
+
+`ThatchModule` adds a full cube, six slab states and eighty stair states.
+The source uses grass sound, yellow map color, hardness/resistance 0.5 and
+no required tool; the existing release hoe/slab/stair tags apply. The
+full-cube moss template avoids borrowing vanilla hay's fall reduction.
+Four release crafting recipes (including reversible wheat conversion)
+and three loot tables are copied byte-for-byte. The source's full-block
+fall-damage multiplier (default 0.5) needs #396; the slab and stair
+classes inherit flammability but not the fall override. Fire behavior
+(flammability 300), compost chance 0.65 and module settings remain
+pending (#279), vertical slabs require #293, and the stone slab/stair
+carrier's inherited pickaxe tag is tracked by #317.
+
+Fresh `quark-thatch.txt` passed on base `a9b1c435`, engine
+`10ad761367cabb4c991d8315684ec4a5f2ebb461`: wheat-to-thatch and back,
+slab/stair crafting and ingredient conservation, survival placement,
+double slab and two-item loot, waterlogged top stair, hoe tag, bare-hand
+loot and restart persistence. Client checklist remains pending.
+
+SHA-256: DLL `75656A5AC1765BC640ED4C5A3BEBED62B23F5DF6FD6757606A54D42883859052`,
+MMC `9C213C0228867C2E4B96355504063450528CAC0503E1C6AF8A33E5D25405C9A9`,
+scenario `726A95AA77AA9B5498075652EA1DE8220AE92E5FAC39EB5DBA36D6075C7E0DAF`,
+log `2F6F6FF43210821EB8490C0D5CC1990AD33DF3EF9BC03A3EFD5832B011468632`.
+
 ## Assets and license
 
 Use the original release jar via `MODDEDMC_ASSET_JARS` (or the host's local asset lookup). Do not

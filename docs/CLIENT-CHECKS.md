@@ -97,6 +97,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 - Compare all 18 shard inventory models and stack behavior. Craft four identical shards into their corresponding glass, place dirty glass, compare color, translucency, internal faces, collision, sound and map appearance. Mine it normally, with Fortune and with Silk Touch, then restart and confirm shard inventory and placed glass persist. Bot verified representative uniform recipes, loot-table outputs and persistence; survival vanilla shard acquisition and mixed recipe need #408, panes #354, exact rendering #400, and the dirty glass beacon multiplier #409.
 
+## Quark thatch (issue #270; pending manual execution)
+
+- Craft four thatch from four wheat and reverse them, craft slabs and stairs, place and merge slabs and recover two, waterlog upside-down stairs and restart. Compare the release textures, UV orientation, grass sound, yellow map color, hardness and hoe mining. Compare landing damage on a full block (default 0.5 multiplier) versus its slab and stair variants, fire behavior and composting when #396/#279 are implemented; check tool-tag isolation (#317). Bot verified recipes, conservation, survival placement, drops, waterlogging and restart; actual client and these host gaps remain pending.
+
 ## Create logistics (issue #70; pending)
 
 - Place each package style on a floor, wall and underside. Check the release
