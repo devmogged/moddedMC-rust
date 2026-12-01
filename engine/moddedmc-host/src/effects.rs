@@ -1394,6 +1394,120 @@ unsafe extern "C" fn custom_explosion(
     true
 }
 
+fn valid_mob_explosion_power(power: f32) -> bool {
+    power.is_finite() && power > 0.0 && power <= 64.0
+}
+
+unsafe extern "C" fn mob_explosion(
+    raw: WorldRef,
+    position: abi::Vec3,
+    power: f32,
+    fire: bool,
+    source: i32,
+) -> bool {
+    use pumpkin_core::world::explosion::ExplosionInteraction;
+    if !valid_mob_explosion_power(power) {
+        return false;
+    }
+    // SAFETY: the world is borrowed for this call.
+    let (Some(world), Some(position)) = (
+        (unsafe { world(raw) }).and_then(crate::content::shared),
+        finite(position),
+    ) else {
+        return false;
+    };
+    if !world.is_loaded(&BlockPos::floored(position.x, position.y, position.z)) {
+        return false;
+    }
+    let source = if source == -1 {
+        None
+    } else {
+        let Some(entity) = world.get_entity_by_id(source) else {
+            return false;
+        };
+        Some(entity)
+    };
+    let blast = Explosion::new(
+        power,
+        position,
+        world.get_block_interaction(ExplosionInteraction::Mob),
+    )
+    .with_fire(fire);
+    let blast = match source.as_deref() {
+        Some(source) => blast.with_source(source),
+        None => blast,
+    };
+    world.run_explosion(&blast);
+    true
+}
+
+unsafe extern "C" fn teams_allow_damage(raw: WorldRef, owner: i32, target: i32) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    let (Some(owner), Some(target)) = (
+        world.get_entity_by_id(owner),
+        world.get_entity_by_id(target),
+    ) else {
+        return false;
+    };
+    owner.do_teams_allow_damage(target.as_ref())
+}
+
+unsafe extern "C" fn projectile_left_owner(
+    raw: WorldRef,
+    owner: i32,
+    min: abi::Vec3,
+    max: abi::Vec3,
+) -> bool {
+    use pumpkin_core::entity::projectile::owner::ProjectileOwner;
+    use pumpkin_util::math::boundingbox::BoundingBox;
+    // SAFETY: the world is borrowed for this call.
+    let (Some(world), Some(min), Some(max)) = (unsafe { world(raw) }, finite(min), finite(max))
+    else {
+        return false;
+    };
+    if min.x > max.x || min.y > max.y || min.z > max.z {
+        return false;
+    }
+    world.get_entity_by_id(owner).is_none_or(|owner| {
+        ProjectileOwner::outside_owner_collision_box(&BoundingBox::new(min, max), owner.as_ref())
+    })
+}
+
+unsafe extern "C" fn projectile_can_hit(
+    raw: WorldRef,
+    owner: i32,
+    target: i32,
+    left_owner: bool,
+) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    let Some(target) = world.get_entity_by_id(target) else {
+        return false;
+    };
+    target.can_be_hit_by_projectile()
+        && (left_owner
+            || world
+                .get_entity_by_id(owner)
+                .is_none_or(|owner| !owner.is_passenger_of_same_vehicle(target.as_ref())))
+}
+
+unsafe extern "C" fn ignite_at(raw: WorldRef, pos: abi::Pos, volume: f32) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }).and_then(crate::content::shared) else {
+        return false;
+    };
+    pumpkin_core::item::items::ignite::ignition::Ignition::ignite_at(
+        &world,
+        crate::content::block_pos(pos),
+        volume,
+    )
+}
+
 pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     size: size_of::<abi::EffectsV1>(),
     play_sound,
@@ -1429,11 +1543,26 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     effect_instance: crate::custom_effects::instance,
     emit_game_event,
     mob_sounds: crate::mobs::mob_sounds,
+    mob_explosion,
+    teams_allow_damage,
+    projectile_left_owner,
+    projectile_can_hit,
+    ignite_at,
 };
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mob_explosions_reject_unbounded_or_nonfinite_power() {
+        for invalid in [0.0, -1.0, 64.01, f32::NAN, f32::INFINITY] {
+            assert!(!valid_mob_explosion_power(invalid));
+        }
+        for valid in [0.01, 2.5, 3.5, 64.0] {
+            assert!(valid_mob_explosion_power(valid));
+        }
+    }
 
     #[test]
     fn shake_snapshot_keeps_remaining_hold_and_clears_on_expiry() {

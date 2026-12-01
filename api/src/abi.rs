@@ -1976,6 +1976,16 @@ pub struct EffectsV1 {
     pub emit_game_event: unsafe extern "C" fn(WorldRef, Str, Vec3, i32) -> bool,
     /// Replace a staged mob's ambient, hurt, death and step sounds. Empty keys suppress.
     pub mob_sounds: unsafe extern "C" fn(Reg, Str, Str, Str, Str, Str) -> i32,
+    /// Native mob explosion; source is a loaded entity ID or -1.
+    pub mob_explosion: unsafe extern "C" fn(WorldRef, Vec3, f32, bool, i32) -> bool,
+    /// Native scoreboard friendly-fire admission for two loaded entities.
+    pub teams_allow_damage: unsafe extern "C" fn(WorldRef, i32, i32) -> bool,
+    /// Test owner/vehicle clearance of an expanded projectile sweep.
+    pub projectile_left_owner: unsafe extern "C" fn(WorldRef, i32, Vec3, Vec3) -> bool,
+    /// True when the target may be hit given native collision and owner-group rules.
+    pub projectile_can_hit: unsafe extern "C" fn(WorldRef, i32, i32, bool) -> bool,
+    /// Native fire placement or lighting of a fixture at a loaded position.
+    pub ignite_at: unsafe extern "C" fn(WorldRef, Pos, f32) -> bool,
 }
 
 #[repr(C)]
@@ -2048,7 +2058,12 @@ fn effects_v1_layout() {
     assert_eq!(offset_of!(EffectsV1, effect_instance), 248);
     assert_eq!(offset_of!(EffectsV1, emit_game_event), 256);
     assert_eq!(offset_of!(EffectsV1, mob_sounds), 264);
-    assert_eq!(size_of::<EffectsV1>(), 272);
+    assert_eq!(offset_of!(EffectsV1, mob_explosion), 272);
+    assert_eq!(offset_of!(EffectsV1, teams_allow_damage), 280);
+    assert_eq!(offset_of!(EffectsV1, projectile_left_owner), 288);
+    assert_eq!(offset_of!(EffectsV1, projectile_can_hit), 296);
+    assert_eq!(offset_of!(EffectsV1, ignite_at), 304);
+    assert_eq!(size_of::<EffectsV1>(), 312);
     assert_eq!(size_of::<EffectInstance>(), 8);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);

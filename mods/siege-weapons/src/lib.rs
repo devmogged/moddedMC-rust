@@ -15,10 +15,9 @@ use std::{
 use moddedmc_api::{
     InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     abi::{
-        BlockUpdate, ENTITY_ALIVE, ENTITY_LIVING, ENTITY_NO_PHYSICS, ENTITY_PLAYER,
-        ENTITY_PUSH_IGNORED, PLAYER_INPUT_BACKWARD, PLAYER_INPUT_FORWARD, PLAYER_INPUT_JUMP,
-        PLAYER_INPUT_LEFT, PLAYER_INPUT_RIGHT, PLAYER_INPUT_SNEAK, UNLOADED_STATE, UPDATE_ALL,
-        UPDATE_FROM_NEIGHBOR_SHAPES,
+        ENTITY_ALIVE, ENTITY_LIVING, ENTITY_NO_PHYSICS, ENTITY_PLAYER, ENTITY_PUSH_IGNORED,
+        PLAYER_INPUT_BACKWARD, PLAYER_INPUT_FORWARD, PLAYER_INPUT_JUMP, PLAYER_INPUT_LEFT,
+        PLAYER_INPUT_RIGHT, PLAYER_INPUT_SNEAK, UNLOADED_STATE,
     },
     block_displays::{self, BlockDisplay, BlockDisplays},
     content::{self, Block, BlockMaterial, Content, State, World, WorldExtension},
@@ -118,15 +117,12 @@ impl Mod for SiegeWeapons {
         content.require_block_material()?;
         for extension in [
             WorldExtension::CollisionShape,
-            WorldExtension::CompareState,
             WorldExtension::DescribeState,
-            WorldExtension::Destroy,
             WorldExtension::Dimension,
             WorldExtension::FaceSturdy,
             WorldExtension::FluidId,
             WorldExtension::GameTime,
             WorldExtension::MovementProperties,
-            WorldExtension::NeighborShapes,
             WorldExtension::Survival,
         ] {
             content.require_extension(extension)?;
@@ -151,9 +147,14 @@ impl Mod for SiegeWeapons {
         let actors = native_entity::require()?;
         let displays = block_displays::require()?;
         let saved = saved_data::require()?;
+        let effects = effects::require()?;
+        effects.require_mob_explosion()?;
+        effects.require_game_events()?;
+        effects.require_projectile_owner()?;
+        effects.require_ignition()?;
         let _ = APIS.set(Apis {
             content,
-            effects: effects::require()?,
+            effects,
             interaction,
             items: items::require()?,
             mobs,
@@ -1463,6 +1464,26 @@ fn tick_projectile(
     }
     let previous = projectile.position;
     let incoming = projectile.velocity;
+    let causing = runtime
+        .apis
+        .mobs
+        .by_uuid(world, &projectile.causing_owner());
+    if projectile.age == 0 {
+        let _ = runtime.apis.effects.emit_game_event(
+            world,
+            "minecraft:projectile_shoot",
+            previous,
+            causing,
+        );
+    }
+    if !projectile.left_owner {
+        let (min, max) = projectile.owner_clearance_bounds();
+        projectile.left_owner =
+            runtime
+                .apis
+                .effects
+                .projectile_left_owner(world, causing.unwrap_or(-1), min, max);
+    }
     let speed = projectile
         .velocity
         .iter()
@@ -1516,6 +1537,14 @@ fn tick_projectile(
             {
                 return None;
             }
+            if !runtime.apis.effects.projectile_can_hit(
+                world,
+                causing.unwrap_or(-1),
+                id,
+                projectile.left_owner,
+            ) {
+                return None;
+            }
             let target_id = runtime
                 .apis
                 .mobs
@@ -1534,14 +1563,23 @@ fn tick_projectile(
     }
     // Collision order must depend on geometry, not the host's entity iteration order.
     hits.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-    let causing = runtime
-        .apis
-        .mobs
-        .by_uuid(world, &projectile.causing_owner());
     for (fraction, target_id, target) in hits {
         // Both release entity-hit overrides return early when their owner
         // cannot be resolved. This also applies to nonliving siege targets.
         let Some(shooter) = causing else { break };
+        let Some(target_entity) = (match &target {
+            ProjectileTarget::Machine(_) => runtime.apis.mobs.by_uuid(world, &target_id),
+            ProjectileTarget::Living(id) => Some(*id),
+        }) else {
+            continue;
+        };
+        if !runtime
+            .apis
+            .effects
+            .teams_allow_damage(world, shooter, target_entity)
+        {
+            continue;
+        }
         let damage = projectile.impact_damage(speed);
         let damage_type = if projectile.ammunition == Ammunition::BallistaBolt {
             "minecraft:arrow"
@@ -1589,6 +1627,15 @@ fn tick_projectile(
             }
             return true;
         }
+        if hurt.is_some() {
+            let impact = std::array::from_fn(|i| previous[i] + (end[i] - previous[i]) * fraction);
+            let _ = runtime.apis.effects.emit_game_event(
+                world,
+                "minecraft:projectile_land",
+                impact,
+                Some(actor.entity.id()),
+            );
+        }
         if !projectile.record_entity_contact(target_id, hurt) {
             continue;
         }
@@ -1615,8 +1662,14 @@ fn tick_projectile(
         }
         let hit = contact.position;
         let t = contact.fraction;
+        let impact = std::array::from_fn(|i| previous[i] + (end[i] - previous[i]) * t);
+        let _ = runtime.apis.effects.emit_game_event(
+            world,
+            "minecraft:projectile_land",
+            impact,
+            Some(actor.entity.id()),
+        );
         if projectile.ammunition == Ammunition::BallistaBolt {
-            let impact = std::array::from_fn(|i| previous[i] + (end[i] - previous[i]) * t);
             projectile.embed([hit.x, hit.y, hit.z], impact, incoming);
             actor.entity.set_position(projectile.position);
             if let Some(data) = encode_actor(&ActorData::Projectile(projectile.clone())) {
@@ -1624,7 +1677,7 @@ fn tick_projectile(
             }
             return true;
         }
-        projectile_impact(runtime, world, actor, hit, projectile, in_water);
+        projectile_impact(runtime, world, hit, impact, projectile, in_water);
         actor.entity.discard();
         return false;
     }
@@ -1788,107 +1841,33 @@ fn block_hit(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> Option<BlockCont
 fn projectile_impact(
     runtime: Runtime,
     world: World<'_>,
-    actor: native_entity::Actor<'_>,
     position: Pos,
+    center: [f64; 3],
     projectile: &Projectile,
     in_water: bool,
 ) {
     if in_water {
         return;
     }
-    let center = [
-        f64::from(position.x) + 0.5,
-        f64::from(position.y) + 0.5,
-        f64::from(position.z) + 0.5,
-    ];
     if projectile.ammunition == Ammunition::FirePot {
         ignite_area(runtime, world, position, projectile.fire_radius);
     }
-    let radius = f64::from(projectile.blast_power);
-    if radius > 0.0 {
+    if projectile.blast_power > 0.0 {
         let causing = runtime
             .apis
             .mobs
             .by_uuid(world, &projectile.causing_owner());
-        let min = [center[0] - radius, center[1] - radius, center[2] - radius];
-        let max = [center[0] + radius, center[1] + radius, center[2] + radius];
-        for id in runtime.apis.entities.entities_matching(
+        if !runtime.apis.effects.mob_explosion(
             world,
-            min,
-            max,
-            -1,
-            ENTITY_NO_PHYSICS | ENTITY_PUSH_IGNORED,
+            center,
+            projectile.blast_power,
+            projectile.ammunition == Ammunition::FirePot,
+            causing,
         ) {
-            let _ = runtime.apis.entities.with_entity(world, id, |target| {
-                let Some(view) = target.view() else { return };
-                if view.kind & (ENTITY_PLAYER | ENTITY_LIVING) == 0 {
-                    return;
-                }
-                let uuid = runtime
-                    .apis
-                    .mobs
-                    .uuid(target)
-                    .unwrap_or_else(|| (target.id() as u128).to_le_bytes());
-                if projectile.is_launch_crew(uuid) {
-                    return;
-                }
-                let distance = ((view.position[0] - center[0]).powi(2)
-                    + (view.position[1] - center[1]).powi(2)
-                    + (view.position[2] - center[2]).powi(2))
-                .sqrt();
-                if distance > radius {
-                    return;
-                }
-                let falloff = (1.0 - distance / radius.max(0.1)).max(0.0) as f32;
-                let amount = projectile.blast_power * falloff;
-                if amount > 0.0 {
-                    if let Some(causing) = causing {
-                        let _ = runtime.apis.entities.with_entity(world, causing, |owner| {
-                            runtime.apis.mobs.hurt_from(
-                                target,
-                                actor.entity,
-                                owner,
-                                "minecraft:explosion",
-                                amount,
-                            )
-                        });
-                    } else {
-                        // The release's block explosion still runs with a null owner.
-                        let _ = target.hurt("minecraft:explosion", amount);
-                    }
-                }
-            });
+            return;
         }
-    }
-    if projectile.blast_power > 0.0
-        && runtime
-            .apis
-            .mobs
-            .boolean_gamerule(world, "minecraft:mob_griefing")
-            == Some(true)
-    {
-        let blocks = projectile.blast_power.ceil() as i32;
-        for dx in -blocks..=blocks {
-            for dy in -blocks..=blocks {
-                for dz in -blocks..=blocks {
-                    if (dx * dx + dy * dy + dz * dz) as f32 > projectile.blast_power.powi(2) {
-                        continue;
-                    }
-                    let target = Pos {
-                        x: position.x + dx,
-                        y: position.y + dy,
-                        z: position.z + dz,
-                    };
-                    if world.destroy_speed(target).is_some_and(|hardness| {
-                        hardness >= 0.0 && hardness <= projectile.blast_power * 1.4
-                    }) {
-                        let _ = world.destroy(target, true);
-                    }
-                }
-            }
-        }
-    }
-    if projectile.blast_power > 0.0 {
+        // shortcut: interaction-carrier weapons still have separate health until native
+        // actor combat is integrated.
         damage_nearby_machines(
             runtime,
             world,
@@ -1924,7 +1903,6 @@ fn ignite_area(runtime: Runtime, world: World<'_>, center: Pos, radius: u8) {
     let Some(fire) = runtime.apis.content.state("minecraft:fire") else {
         return;
     };
-    let soul_fire = runtime.apis.content.state("minecraft:soul_fire");
     let air_states = ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"]
         .into_iter()
         .filter_map(|name| runtime.apis.content.state(name))
@@ -1942,15 +1920,14 @@ fn ignite_area(runtime: Runtime, world: World<'_>, center: Pos, radius: u8) {
                 if !world.read(&[pos], &mut state) || state[0] == UNLOADED_STATE {
                     continue;
                 }
-                if let Some(lit) = runtime
+                if runtime
                     .apis
                     .content
                     .describe_state(state[0])
                     .and_then(|selector| lit_fire_target(&selector))
+                    .is_some()
                 {
-                    if let Some(next) = runtime.apis.content.state(&lit) {
-                        let _ = world.compare_state(pos, state[0], next);
-                    }
+                    let _ = runtime.apis.effects.ignite_at(world, pos, 1.0);
                     continue;
                 }
                 // Match the release's ordered adjacent placement search. Use
@@ -1975,16 +1952,7 @@ fn ignite_area(runtime: Runtime, world: World<'_>, center: Pos, radius: u8) {
                     {
                         continue;
                     }
-                    let next = soul_fire
-                        .filter(|&soul| world.can_survive(adjacent, soul) == Some(true))
-                        .unwrap_or(fire);
-                    if world.can_survive(adjacent, next) == Some(true)
-                        && world.write_with_neighbor_shapes(&[BlockUpdate {
-                            position: adjacent,
-                            state: next,
-                            flags: UPDATE_ALL | UPDATE_FROM_NEIGHBOR_SHAPES,
-                        }]) == 1
-                    {
+                    if runtime.apis.effects.ignite_at(world, adjacent, 2.0) {
                         break;
                     }
                 }
@@ -2002,11 +1970,7 @@ fn ignite_area(runtime: Runtime, world: World<'_>, center: Pos, radius: u8) {
                     && world.face_sturdy(below, 1)
                     && world.can_survive(pos, fire) == Some(true)
                 {
-                    let _ = world.write(&[BlockUpdate {
-                        position: pos,
-                        state: fire,
-                        flags: UPDATE_ALL,
-                    }]);
+                    let _ = runtime.apis.effects.ignite_at(world, pos, 1.0);
                 }
             }
         }
@@ -2065,7 +2029,7 @@ fn machine_hits(
         .filter(|(_, record)| record.dimension == dimension && record.machine.health > 0.0)
         .filter_map(|(key, record)| {
             let uuid = u128::from_str_radix(key, 16).ok()?.to_be_bytes();
-            if projectile.source_machine == Some(uuid) || projectile.hit_entities.contains(&uuid) {
+            if projectile.is_launch_crew(uuid) || projectile.hit_entities.contains(&uuid) {
                 return None;
             }
             let (width, height) = record.machine.kind().dimensions();
@@ -2155,8 +2119,8 @@ fn spawn_projectile(runtime: Runtime, world: World<'_>, shot: Shot, parent: [u8;
     let spawn = Spawn {
         uuid,
         position: shot.origin,
-        width: 0.22,
-        height: 0.22,
+        width: shot.ammunition.projectile_size(),
+        height: shot.ammunition.projectile_size(),
         physics: false,
         data: &data,
     };
