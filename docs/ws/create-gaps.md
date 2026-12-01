@@ -244,7 +244,11 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   local promise across restart, and clears it on actual package delivery; removing
   the destination chest retains restocker mode and marks it waiting. Verified package
   SHA-256 `1B285FFDE548BC5B39152472A949E3CA7FBD73C407EB3012CE43FFE755A0FA9F`.
-  225 unit tests and strict Clippy. Normal block-break multi-panel drops, unloaded-peer
+  225 unit tests and strict Clippy. Normal survival multi-panel breaking is now
+  covered by `create-logistics-factory-break.txt` (SHA-256
+  `7029B277A781BB419ADE7BDC5511574D0B9F51810CFC2DFC92ED4E5D296FFB3D`):
+  a pickaxe break returns exactly two gauge items, clears the loaded peer's
+  incoming connection, and both results survive restart. Unloaded-peer
   cleanup, other mounting orientations, crafting UI, dynamic models
   and exact promise accounting across aliased inventories/unloads remain pending.
   Global table and stock observation performance need improvement; no crash-atomic claim.
