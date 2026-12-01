@@ -107,6 +107,7 @@ pub static ITEM_DEFAULTS: abi::ItemDefaultsV1 = abi::ItemDefaultsV1 {
 pub static ARROW_AMMO: abi::ArrowAmmoV1 = abi::ArrowAmmoV1 {
     size: size_of::<abi::ArrowAmmoV1>(),
     bind: bind_arrow_ammo,
+    bind_post_hit: bind_arrow_post_hit,
 };
 pub static FISH_BUCKETS: abi::FishBucketsV1 = abi::FishBucketsV1 {
     size: size_of::<abi::FishBucketsV1>(),
@@ -730,6 +731,7 @@ struct ArrowRegistration {
     water_inertia: f64,
     after_hurt: abi::ArrowHurtFn,
     lifecycle: Option<(abi::ArrowTickFn, abi::ArrowImpactFn)>,
+    post_hit: Option<abi::ArrowPostHitFn>,
 }
 
 pub struct RegisteredState {
@@ -1397,6 +1399,7 @@ unsafe extern "C" fn bind_arrow_ammo(
         water_inertia,
         after_hurt,
         lifecycle: None,
+        post_hit: None,
     });
     code::OK
 }
@@ -1421,6 +1424,19 @@ pub unsafe extern "C" fn bind_arrow_lifecycle(
         return code::DUPLICATE_ID;
     }
     arrow.lifecycle = Some((tick, impact));
+    code::OK
+}
+
+unsafe extern "C" fn bind_arrow_post_hit(reg: Reg, item: Str, callback: abi::ArrowPostHitFn) -> i32 {
+    // SAFETY: staging and item are borrowed for registration.
+    let (staging, item) = unsafe { (native::staging(reg), item.str()) };
+    let Some(arrow) = staging.content_items.iter_mut()
+        .find(|entry| entry.id == item)
+        .and_then(|entry| entry.arrow.as_mut()) else {
+        return code::INVALID_DEFINITION;
+    };
+    if arrow.post_hit.is_some() { return code::DUPLICATE_ID; }
+    arrow.post_hit = Some(callback);
     code::OK
 }
 
@@ -1478,6 +1494,13 @@ fn install_arrow_ammo(bindings: Vec<(String, ArrowRegistration)>) -> io::Result<
                         },
                     )
                         as Box<pumpkin_core::entity::projectile::arrow::ArrowImpact>
+                }),
+                post_hit: definition.post_hit.map(|callback| {
+                    Box::new(move |target: &dyn EntityBase, base_damage, breathes_underwater| {
+                        // SAFETY: target and the registered item identifier live for this call.
+                        let effects = unsafe { callback(Str::from(item.registry_key), ptr::from_ref(&target).cast(), base_damage, breathes_underwater) };
+                        (effects.bonus_damage, effects.blocking_item_damage)
+                    }) as Box<pumpkin_core::entity::projectile::arrow::ArrowPostHit>
                 }),
             },
         );

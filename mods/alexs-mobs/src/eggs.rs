@@ -39,6 +39,36 @@ const EGGS: &[(&str, &str, &str, &str)] = &[
         "minecraft:item/wolf_spawn_egg",
     ),
     (
+        "alexsmobs:spawn_egg_orca",
+        super::pack6a::ORCA,
+        "Orca Spawn Egg",
+        "minecraft:item/dolphin_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_sunbird",
+        super::pack6a::SUNBIRD,
+        "Sunbird Spawn Egg",
+        "minecraft:item/parrot_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_endergrade",
+        super::pack6a::ENDERGRADE,
+        "Endergrade Spawn Egg",
+        "minecraft:item/pig_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_hammerhead_shark",
+        super::pack6a::SHARK,
+        "Hammerhead Shark Spawn Egg",
+        "minecraft:item/cod_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_lobster",
+        super::pack6a::LOBSTER,
+        "Lobster Spawn Egg",
+        "minecraft:item/cod_spawn_egg",
+    ),
+    (
         "alexsmobs:spawn_egg_jerboa",
         super::jerboa::JERBOA,
         "Jerboa Spawn Egg",

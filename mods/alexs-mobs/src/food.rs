@@ -124,6 +124,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         ("alexsmobs:fly", 2),
         ("alexsmobs:cockroach", 3),
         ("alexsmobs:leafcutter_ant", 3),
+        (super::pack6a::ENDERGRADE, 3),
     ] {
         ai.add_goal(
             reg,
@@ -151,6 +152,7 @@ fn food_tags(kind: &str) -> &'static [&'static str] {
         "alexsmobs:kangaroo" => &["alexsmobs:kangaroo_tameables"],
         "alexsmobs:emu" => &["alexsmobs:emu_breedables"],
         "alexsmobs:capuchin_monkey" => &["alexsmobs:capuchin_monkey_tameables"],
+        super::pack6a::ENDERGRADE => &["alexsmobs:endergrade_breedables"],
         _ => &[],
     }
 }

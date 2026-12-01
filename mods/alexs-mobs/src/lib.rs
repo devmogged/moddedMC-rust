@@ -11,6 +11,8 @@ mod pack5;
 mod jerboa;
 mod pack6_food;
 mod pack6_ingredients;
+mod pack6a;
+mod pack6a_combat;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
@@ -152,6 +154,10 @@ fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
         return;
     };
     desert::hurt_sound(world, mob, kind);
+    if kind == pack6a::SUNBIRD {
+        pack6a::sunbird_hurt(world);
+        return;
+    }
     if kind != GAZELLE {
         return;
     }
@@ -294,6 +300,15 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     ) {
         return pack5::goal(phase, key, world, mob);
     }
+    if pack6a_combat::owns(key) {
+        return pack6a_combat::goal(phase, key, world, mob);
+    }
+    if key == pack6a::SUNBIRD_TICK {
+        return pack6a::sunbird_goal(phase, world, mob);
+    }
+    if key == pack6a::ENDERGRADE_TICK {
+        return pack6a::endergrade_tick(phase, mob);
+    }
     if key == food::TEMPT {
         return food::goal(phase, world, mob);
     }
@@ -421,6 +436,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if pack5::owns(check.kind) {
         return pack5::spawn_rule(world, check);
     }
+    if pack6a::is_species(check.kind) {
+        return pack6a::spawn_rule(world, check);
+    }
     if check.kind == jerboa::JERBOA {
         return jerboa::spawn_rule(world, check);
     }
@@ -444,7 +462,9 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
     let kind = mobs::require().ok().and_then(|m| m.kind(mob));
     match kind {
         Some(desert::ROADRUNNER) => !desert::roadrunner_immune(damage),
-        Some(jerboa::JERBOA) => damage != "minecraft:fall",
+        Some(jerboa::JERBOA | pack6a::ENDERGRADE) => damage != "minecraft:fall",
+        Some(pack6a::LOBSTER) => damage != "minecraft:dry_out",
+        Some(pack6a::SUNBIRD) => !matches!(damage, "minecraft:fall" | "minecraft:in_fire" | "minecraft:on_fire" | "minecraft:lava" | "minecraft:hot_floor"),
         Some(pack5::TOAD | pack5::SERPENT) => !matches!(
             damage,
             "minecraft:in_fire" | "minecraft:on_fire" | "minecraft:lava" | "minecraft:hot_floor"
@@ -502,6 +522,7 @@ impl Mod for AlexsMobs {
         insects::require()?;
         feeder::require()?;
         jerboa::require()?;
+        pack6a::require()?;
         Ok(())
     }
 
@@ -567,6 +588,8 @@ impl Mod for AlexsMobs {
         feeder::register(reg)?;
         pack5::register(reg)?;
         jerboa::register(reg)?;
+        pack6a::register(reg)?;
+        pack6a_combat::register(reg)?;
         eggs::register(reg)?;
         food::register(reg)?;
         pack6_food::register(reg)?;
@@ -595,6 +618,7 @@ impl Mod for AlexsMobs {
             desert::ROADRUNNER,
             desert::RATTLESNAKE,
             "alexsmobs:cockroach",
+            pack6a::SUNBIRD,
         ] {
             entities::require()
                 .map_err(missing)?
