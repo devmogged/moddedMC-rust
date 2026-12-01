@@ -71,6 +71,8 @@ Emu egg laying uses its native carrier's matching 6000–11999 tick saved timer,
 
 Variant checkpoint: native natural spawns assign tusks, silverback state, emu variants and a shared capuchin group variant. The new offspring callback initializes logical babies before insertion: emus and capuchins inherit the initiating parent's variant, elephants choose tusks using nearby tusked elephants and the source coin roll, and gorillas start without silverback status. Tusked elephant and silverback attributes are applied, but exact geometry, visual models, growth transitions and non-natural spawn initialization remain outstanding. The emu breeding scenario now checks inherited variant data and still needs integrated validation.
 
+Gorilla incoming damage now uses the release's pre-mitigation `(amount + 1) / 2` formula when tamed and the causing entity is neither a player nor an arrow (EntityGorilla.java:133–143). The damage scenario distinguishes wild, tamed, and player damage. Ordered-to-sit cancellation and outgoing combat remain outstanding; runtime validation is pending.
+
 ### am-pack-4 (5 primary creatures)
 
 - Creatures: `hummingbird`, `fly`, `crimson_mosquito`, `cockroach`, `leafcutter_ant`.

@@ -121,6 +121,17 @@ fn panic_state(world: World<'_>, mob: Entity<'_>) -> Option<PanicState> {
     state.has_threat(world.game_time()?).then_some(state)
 }
 
+fn before_hurt(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
+    match mobs::require().ok().and_then(|mobs| mobs.kind(mob)) {
+        Some(desert::ROADRUNNER) => !desert::roadrunner_immune(damage),
+        Some("alexsmobs:gorilla") => {
+            pack3::gorilla_hurt(world, mob, amount);
+            true
+        }
+        _ => true,
+    }
+}
+
 fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
     let (Ok(mobs), Ok(ai), Ok(entities), Ok(health), Some(view), Some(now)) = (
         mobs::require(),

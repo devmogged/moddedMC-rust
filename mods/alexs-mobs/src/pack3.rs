@@ -73,6 +73,38 @@ pub fn owner(mob: Entity<'_>) -> Option<[u8; 16]> {
     Taming::load(mob).owner
 }
 
+// EntityGorilla.hurt adjusts the incoming amount before armor and other
+// mitigation. The Java check is against the causing entity, not the direct
+// projectile; a player's arrows therefore keep their original damage.
+pub fn gorilla_hurt(world: World<'_>, mob: Entity<'_>, amount: f32) {
+    if owner(mob).is_none() {
+        return;
+    }
+    let (Ok(ai), Ok(entities)) = (mob_ai::require(), entities::require()) else {
+        return;
+    };
+    let Some((causing, _)) = ai.damage_source() else {
+        return;
+    };
+    if causing < 0 {
+        return;
+    }
+    let reduce = entities
+        .with_entity(world, causing, |source| {
+            !matches!(
+                source.type_id(),
+                "minecraft:player"
+                    | "minecraft:arrow"
+                    | "minecraft:spectral_arrow"
+                    | "minecraft:trident"
+            )
+        })
+        .unwrap_or(false);
+    if reduce {
+        mob.set_incoming_damage((amount + 1.0) / 2.0);
+    }
+}
+
 fn food_tag(kind: &str) -> Option<&'static str> {
     match kind {
         ELEPHANT => Some("alexsmobs:elephant_foodstuffs"),
@@ -426,6 +458,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     interaction.require_extension(InteractionExtension::BlockUse)?;
     entities::require()?.require_extension(EntitiesExtension::Data)?;
     entities::require()?.require_extension(EntitiesExtension::Movement)?;
+    entities::require()?.require_extension(EntitiesExtension::IncomingDamage)?;
     stacks::require()?.require_pickup()?;
     mobs::require()?.require_extension(mobs::MobsExtension::AgeAndBreeding)?;
     mobs::require()?.require_extension(mobs::MobsExtension::LogicalBreeding)?;
@@ -691,6 +724,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     let interaction = interaction::require().map_err(missing)?;
     let ai = mob_ai::require().map_err(missing)?;
+    ai.on_hurt(reg, GORILLA, super::before_hurt)?;
     for (kind, priority) in [(ELEPHANT, 4), (GORILLA, 1)] {
         ai.add_goal(
             reg,
