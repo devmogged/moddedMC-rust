@@ -22,6 +22,7 @@ const EXTERNAL_POLICY: &str = "refinedstorage_external";
 pub struct External {
     pub priority: i32,
     pub allowlist: bool,
+    pub fuzzy: bool,
     pub filters: Vec<Stack>,
     pub can_insert: bool,
     pub can_extract: bool,
@@ -32,6 +33,7 @@ impl Default for External {
         Self {
             priority: 0,
             allowlist: false,
+            fuzzy: false,
             filters: Vec::new(),
             can_insert: true,
             can_extract: true,
@@ -44,7 +46,10 @@ impl External {
         if self.filters.is_empty() {
             return !self.allowlist;
         }
-        let found = self.filters.iter().any(|pattern| pattern.same_item(item));
+        let found = self
+            .filters
+            .iter()
+            .any(|pattern| matches_filter(pattern, item, self.fuzzy));
         if self.allowlist { found } else { !found }
     }
     pub fn add(&mut self, item: &Stack) -> bool {
@@ -109,6 +114,7 @@ impl External {
         Some(Self {
             priority: *priority,
             allowlist: *allow != 0,
+            fuzzy: fuzzy_flag(raw)?,
             filters,
             can_insert: *insert != 0,
             can_extract: *extract != 0,
@@ -130,6 +136,7 @@ impl External {
             Value::Compound(Compound::from([
                 ("priority".into(), Value::Int(self.priority)),
                 ("allow".into(), Value::Byte(i8::from(self.allowlist))),
+                ("fuzzy".into(), Value::Byte(i8::from(self.fuzzy))),
                 ("insert".into(), Value::Byte(i8::from(self.can_insert))),
                 ("extract".into(), Value::Byte(i8::from(self.can_extract))),
                 ("signal".into(), Value::Byte(i8::from(self.needs_signal))),
@@ -170,6 +177,7 @@ pub fn update_external(
 #[derive(Clone, Debug)]
 pub struct Port {
     pub allowlist: bool,
+    pub fuzzy: bool,
     pub filters: Vec<Stack>,
     pub needs_signal: bool,
     pub upgrades: Vec<Stack>,
@@ -200,6 +208,7 @@ impl Port {
     pub fn defaults(exporter: bool) -> Self {
         Self {
             allowlist: exporter,
+            fuzzy: false,
             filters: Vec::new(),
             needs_signal: false,
             upgrades: Vec::new(),
@@ -243,7 +252,10 @@ impl Port {
         }
     }
     pub fn allows(&self, item: &Stack) -> bool {
-        let found = self.filters.iter().any(|pattern| pattern.same_item(item));
+        let found = self
+            .filters
+            .iter()
+            .any(|pattern| matches_filter(pattern, item, self.fuzzy));
         if self.filters.is_empty() {
             return !self.allowlist;
         }
@@ -313,6 +325,7 @@ impl Port {
         // from paid upgrades. Never accept an unexplained saved rate.
         let mut port = Self {
             allowlist: *allow != 0,
+            fuzzy: fuzzy_flag(saved)?,
             filters: Vec::new(),
             needs_signal: *signal != 0,
             upgrades,
@@ -356,6 +369,7 @@ impl Port {
             POLICY.into(),
             Value::Compound(Compound::from([
                 ("allow".into(), Value::Byte(i8::from(self.allowlist))),
+                ("fuzzy".into(), Value::Byte(i8::from(self.fuzzy))),
                 ("signal".into(), Value::Byte(i8::from(self.needs_signal))),
                 ("rate".into(), Value::Int(i32::try_from(self.rate()).ok()?)),
                 (
@@ -371,6 +385,24 @@ impl Port {
             ])),
         );
         Some(())
+    }
+}
+
+/// ItemResource.normalize in the released mod strips the component patch.
+/// This changes only filter matching, never the transferred stack identity.
+fn matches_filter(pattern: &Stack, item: &Stack, fuzzy: bool) -> bool {
+    if fuzzy {
+        pattern.id == item.id
+    } else {
+        pattern.same_item(item)
+    }
+}
+
+fn fuzzy_flag(fields: &Compound) -> Option<bool> {
+    match fields.get("fuzzy") {
+        None | Some(Value::Byte(0)) => Some(false),
+        Some(Value::Byte(1)) => Some(true),
+        _ => None,
     }
 }
 
@@ -747,6 +779,70 @@ mod tests {
         let restored = Port::decode(&nbt, true).unwrap();
         assert_eq!(restored.filters.len(), 1);
         assert!(restored.allows(&diamond));
+    }
+    #[test]
+    fn fuzzy_filter_normalizes_only_matching_not_transferred_components() {
+        let plain = Stack::of("minecraft:iron_ingot").unwrap();
+        let mut fields = plain.key.clone();
+        fields.insert("count".into(), Value::Int(3));
+        fields.insert(
+            "components".into(),
+            Value::Compound(Compound::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(Compound::from([("Marker".into(), Value::Int(17))])),
+            )])),
+        );
+        let marked = Stack::parse(&fastnbt::to_bytes(&fields).unwrap()).unwrap();
+        let other = Stack::of("minecraft:gold_ingot").unwrap();
+        let mut port = Port::defaults(true);
+        let mut external = External {
+            allowlist: true,
+            ..External::default()
+        };
+        assert!(port.add(&plain));
+        assert!(external.add(&plain));
+        assert!(!port.allows(&marked));
+        assert!(!external.allows(&marked));
+        port.fuzzy = true;
+        external.fuzzy = true;
+        assert!(port.allows(&marked));
+        assert!(external.allows(&marked));
+        assert!(!port.allows(&other));
+        assert!(!external.allows(&other));
+        let mut nbt = Compound::new();
+        port.encode(&mut nbt).unwrap();
+        external.encode(&mut nbt).unwrap();
+        let loaded_port = Port::decode(&nbt, true).unwrap();
+        let loaded_external = External::decode(&nbt).unwrap();
+        assert!(loaded_port.fuzzy && loaded_external.fuzzy);
+        let mut io = Fake::default();
+        let source = Endpoint { pos: p(1), face: 5 };
+        let target = Endpoint { pos: p(2), face: 4 };
+        io.bins.insert(source.pos, vec![Some(marked.raw.clone())]);
+        io.bins.insert(target.pos, vec![None]);
+        assert_eq!(
+            route_configured(
+                &mut io,
+                source,
+                &[(target, loaded_external)],
+                &loaded_port,
+                None
+            ),
+            1
+        );
+        let received = Stack::parse(&io.stack(target, 0).unwrap()).unwrap();
+        assert_eq!(received.count, 1);
+        assert!(received.same_item(&marked));
+        let Value::Compound(saved) = nbt.get_mut(POLICY).unwrap() else {
+            unreachable!()
+        };
+        saved.remove("fuzzy");
+        assert!(!Port::decode(&nbt, true).unwrap().fuzzy);
+        let Value::Compound(saved) = nbt.get_mut(EXTERNAL_POLICY).unwrap() else {
+            unreachable!()
+        };
+        saved.insert("fuzzy".into(), Value::Byte(2));
+        assert!(External::decode(&nbt).is_none());
     }
     #[test]
     fn upgrades_are_real_paid_items_with_persisted_rate() {
