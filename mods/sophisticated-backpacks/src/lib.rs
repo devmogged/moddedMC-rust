@@ -37,6 +37,7 @@ const TIER_RECIPES: &[&str] = &[
     "sophisticated-backpacks:gold_backpack",
     "sophisticated-backpacks:diamond_backpack",
 ];
+const NETHERITE_RECIPE: &str = "sophisticated-backpacks:netherite_backpack";
 // The core's next-tier recipes carry the source upgrade's component patch.
 // Entries are (recipe, input upgrade, output upgrade), without namespaces.
 const UPGRADE_TRANSITIONS: &[(&str, &str, &str)] = &[
@@ -805,6 +806,26 @@ fn finish_tier(finish: &Finish<'_>) -> Option<Finished> {
     })
 }
 fn finish_recipe(finish: &Finish<'_>) -> Option<Finished> {
+    if finish.recipe == NETHERITE_RECIPE {
+        let [template, base, addition] = finish.grid.as_slice() else {
+            return None;
+        };
+        if item_id(template).as_deref() != Some("minecraft:netherite_upgrade_smithing_template")
+            || item_id(addition).as_deref() != Some("minecraft:netherite_ingot")
+        {
+            return None;
+        }
+        let (4, identity) = carrier(base)? else {
+            return None;
+        };
+        if carrier(finish.result) != Some((5, identity)) {
+            return None;
+        }
+        return Some(Finished {
+            result: finish.result.to_vec(),
+            remainders: Vec::new(),
+        });
+    }
     if TIER_RECIPES.contains(&finish.recipe) {
         return finish_tier(finish);
     }
@@ -1579,6 +1600,7 @@ impl Mod for Backpacks {
         let recipe_ids: Vec<_> = TIER_RECIPES
             .iter()
             .copied()
+            .chain(std::iter::once(NETHERITE_RECIPE))
             .chain(upgrade_recipes.iter().map(String::as_str))
             .collect();
         crafting::require()
@@ -1650,6 +1672,30 @@ moddedmc_api::export_mod!(Backpacks);
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn smithing_rejects_malformed_or_stacked_carriers_and_preserves_identity() {
+        let template = marker("minecraft:netherite_upgrade_smithing_template").unwrap();
+        let ingot = marker("minecraft:netherite_ingot").unwrap();
+        let base = identified("sophisticatedbackpacks:diamond_backpack", 7);
+        let result = identified("sophisticatedbackpacks:netherite_backpack", 7);
+        let changed = identified("sophisticatedbackpacks:netherite_backpack", 8);
+        let finish = |base: &[u8], result: &[u8]| {
+            finish_recipe(&Finish {
+                recipe: NETHERITE_RECIPE,
+                grid: vec![&template, base, &ingot],
+                result,
+            })
+        };
+        assert_eq!(finish(&base, &result).unwrap().result, result);
+        assert!(finish(&base, &changed).is_none());
+        let mut fields = stack_fields(&base).unwrap();
+        fields.insert("count".into(), Value::Int(2));
+        assert!(finish(&fastnbt::to_bytes(&fields).unwrap(), &result).is_none());
+        let fresh = marker("sophisticatedbackpacks:diamond_backpack").unwrap();
+        let fresh_out = marker("sophisticatedbackpacks:netherite_backpack").unwrap();
+        assert!(finish(&fresh, &fresh_out).is_some());
+        assert!(finish(&fresh, &result).is_none());
+    }
     #[test]
     fn everlasting_requires_a_valid_identified_bag_with_the_upgrade() {
         let mut store = Store::default();
