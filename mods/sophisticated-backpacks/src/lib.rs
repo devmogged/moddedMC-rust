@@ -5,9 +5,9 @@ mod jukebox;
 mod linked;
 mod loot;
 pub mod player_upgrades;
+mod processing;
 mod settings;
 mod stack_effects;
-mod processing;
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
@@ -769,7 +769,11 @@ struct Context {
 }
 impl Context {
     fn storage_page(self) -> u8 {
-        if self.page == processing::PAGE { 0 } else { self.page }
+        if self.page == processing::PAGE {
+            0
+        } else {
+            self.page
+        }
     }
     fn jukebox_slot(self) -> Option<usize> {
         jukebox_slot(self.page)
@@ -1419,7 +1423,10 @@ fn changed(mut event: ManagedChange<'_>) {
         && bag.infinity() == 0
         && infinity_mode(&slots) != 0
         && HOST.get().is_none_or(|host| {
-            bag.items.iter().flatten().any(|raw| !processing::fits_native(raw, host.stacks))
+            bag.items
+                .iter()
+                .flatten()
+                .any(|raw| !processing::fits_native(raw, host.stacks))
         })
     {
         return;
@@ -1450,10 +1457,14 @@ fn changed(mut event: ManagedChange<'_>) {
         && event.change.commit(key, &bytes)
     {
         if auto {
-            queue(world, ctx.owner, OpenRequest::From {
-                context: ctx,
-                destination: Destination::Page(ctx.page),
-            });
+            queue(
+                world,
+                ctx.owner,
+                OpenRequest::From {
+                    context: ctx,
+                    destination: Destination::Page(ctx.page),
+                },
+            );
         }
         if let Ok(mut views) = ACTIVE.lock()
             && let Some(view) = views.get_mut(&ctx.root().0)
@@ -2046,17 +2057,17 @@ fn open(
     if parent.is_some() && filter.is_none() && ctx.settings_page().is_none() {
         control(47, RETURN_PARENT, "minecraft:arrow");
     }
-    if page == processing::PAGE {
-        for (slot, tag, item, label) in processing::controls(&bag) {
-            controls.push(Control { slot, tag });
-            stacks[usize::from(slot)] = processing::icon(item, label);
-        }
-    }
     if parent.is_none() && page == 0 {
         control(45, linked::LINK, linked::LINKER);
         control(46, linked::CLEAR, "minecraft:grindstone");
         if link.is_some_and(|view| view.canonical != bag_id) {
             control(48, linked::UNLINK, "minecraft:shears");
+        }
+    }
+    if page == processing::PAGE {
+        for (slot, tag, item, label) in processing::controls(&bag) {
+            controls.push(Control { slot, tag });
+            stacks[usize::from(slot)] = processing::icon(item, label);
         }
     }
     let prefix = if parent.is_some() {
@@ -2089,7 +2100,11 @@ fn open(
     } else if choice_page {
         format!(
             "Choose {} recipe",
-            if page == processing::CRAFT_CHOICES { "crafting" } else { "stonecutting" }
+            if page == processing::CRAFT_CHOICES {
+                "crafting"
+            } else {
+                "stonecutting"
+            }
         )
     } else if let Some((memory, storage_page)) = ctx.settings_page() {
         format!(
@@ -2178,13 +2193,28 @@ fn open(
         context: &context,
     };
     let result = if storage_view && ctx.infinity != 0 {
-        host.menus.open_infinite(&player, kind, ctx.menu, &title, managed, &limits, &policies, || Some(stacks))
+        host.menus.open_infinite(
+            &player,
+            kind,
+            ctx.menu,
+            &title,
+            managed,
+            &limits,
+            &policies,
+            || Some(stacks),
+        )
     } else if storage_view && link.is_none() && processing::native_cooking_view(&bag) {
-        host.menus.open_limited(&player, kind, ctx.menu, &title, managed, &limits, || Some(stacks))
+        host.menus
+            .open_limited(&player, kind, ctx.menu, &title, managed, &limits, || {
+                Some(stacks)
+            })
     } else if jukebox_index.is_some() {
         let mut limits = [0; SLOTS];
         limits[..ctx.slots].fill(1);
-        host.menus.open_limited(&player, kind, ctx.menu, &title, managed, &limits, || Some(stacks))
+        host.menus
+            .open_limited(&player, kind, ctx.menu, &title, managed, &limits, || {
+                Some(stacks)
+            })
     } else {
         let mut limits = [0; SLOTS];
         if page == UPGRADES {
@@ -2309,7 +2339,10 @@ fn action(event: Action<'_>) {
         || (ctx.page == UPGRADES
             && ((u64::from(FILTER_PAGE)..u64::from(FILTER_PAGE + 7)).contains(&event.tag)
                 || (ctx.link.is_none()
-                    && u8::try_from(event.tag).ok().and_then(jukebox_slot).is_some())))
+                    && u8::try_from(event.tag)
+                        .ok()
+                        .and_then(jukebox_slot)
+                        .is_some())))
     {
         Destination::Page(event.tag as u8)
     } else if event.tag == RETURN_PARENT && ctx.parent.is_some() {
@@ -2665,16 +2698,18 @@ fn tick_cooking(world: World<'_>, host: &Host, owner: Owner, id: u64, tier: u8) 
         let context = views.get(&id).map(|view| view.context);
         let projection = views.get(&id).and_then(|view| {
             let ctx = view.context;
-            if ctx.bag != id
-                || (ctx.page >= UPGRADES && ctx.page != processing::PAGE)
-            {
+            if ctx.bag != id || (ctx.page >= UPGRADES && ctx.page != processing::PAGE) {
                 return None;
             }
             let page = bag.page(ctx.page)?;
             if page.len() != ctx.slots || view.projection.len() != SLOTS {
                 return None;
             }
-            if page.iter().zip(&view.projection).all(|(a, b)| same_stack(a, b)) {
+            if page
+                .iter()
+                .zip(&view.projection)
+                .all(|(a, b)| same_stack(a, b))
+            {
                 return None;
             }
             let mut projection = view.projection.clone();
@@ -2710,29 +2745,38 @@ fn tick_cooking(world: World<'_>, host: &Host, owner: Owner, id: u64, tier: u8) 
         }
         true
     };
-    let committed =
-        if native_view && let (Some(ctx), Some(projection), Some(&kind)) = (context, &projection, KIND.get()) {
-            let mut access = vec![
-                Access {
-                    take: false,
-                    insert: false
-                };
-                SLOTS
-            ];
-            access[..ctx.slots].fill(Access {
-                take: true,
-                insert: true,
-            });
-            host.menus
-                .mutate(world, kind, ctx.menu, &access, projection, persist)
-        } else {
-            persist()
-        };
-    if committed && !native_view && projection.is_some() && let Some(context) = context {
-        queue(world, owner, OpenRequest::From {
-            context,
-            destination: Destination::Page(context.page),
+    let committed = if native_view
+        && let (Some(ctx), Some(projection), Some(&kind)) = (context, &projection, KIND.get())
+    {
+        let mut access = vec![
+            Access {
+                take: false,
+                insert: false
+            };
+            SLOTS
+        ];
+        access[..ctx.slots].fill(Access {
+            take: true,
+            insert: true,
         });
+        host.menus
+            .mutate(world, kind, ctx.menu, &access, projection, persist)
+    } else {
+        persist()
+    };
+    if committed
+        && !native_view
+        && projection.is_some()
+        && let Some(context) = context
+    {
+        queue(
+            world,
+            owner,
+            OpenRequest::From {
+                context,
+                destination: Destination::Page(context.page),
+            },
+        );
     }
     if committed { xp } else { 0 }
 }
@@ -3735,6 +3779,8 @@ mod tests {
             menu: 1,
             slots: 27,
             inception: false,
+            infinity: 0,
+            admin: false,
             parent: None,
             link: None,
         };
