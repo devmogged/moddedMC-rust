@@ -486,3 +486,34 @@ pub const MATERIALS: &[(&str, &str)] = &[
     ("barding", "diamond_horse_armor"),
 ];
 include!("armor_catalog.rs");
+
+// Standalone armor decorations have a stack limit of one. Attachment and
+// rendering require the decoration recipe and client support.
+pub const DECORATIONS: &[&str] = &[
+    "torse_and_mantle_decoration",
+    "gazelle_horns_decoration",
+    "duck_decoration",
+    "spike_decoration",
+    "horse_decoration",
+    "unicorn_decoration",
+    "bullhorns_decoration",
+    "dragon_decoration",
+    "torse_decoration",
+    "two_plumes_decoration",
+    "antlers_decoration",
+    "big_plume_decoration",
+    "plume_left_decoration",
+    "plume_middle_decoration",
+    "plume_right_decoration",
+    "bear_decoration",
+    "lily_decoration",
+    "lion_decoration",
+    "demon_horns_decoration",
+    "feathers_decoration",
+    "viking_horns_decoration",
+    "griffin_decoration",
+    "hood_decoration",
+    "ecranche_decoration",
+    "rondel_decoration",
+    "cat_ears_decoration",
+];
