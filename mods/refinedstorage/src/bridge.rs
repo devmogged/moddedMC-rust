@@ -314,6 +314,11 @@ pub fn render(
     controls: &mut Vec<Control>,
 ) -> Option<String> {
     let state = settings::load::<Transmitter>(world, site)?;
+    let network = state
+        .redstone
+        .active(world.has_neighbor_signal(site))
+        .then(|| crate::graph(api, world, site).ok())
+        .flatten();
     let mut status = "Inactive".to_string();
     if let Some(card) = &state.card {
         let location = Location::decode(card)?;
@@ -324,14 +329,13 @@ pub fn render(
             slot: 0,
             tag: EJECT,
         });
-        if crate::graph(api, world, site).is_ok() {
+        if let Some(network) = &network {
             status = "Receiver unreachable".into();
             if world.dimension_id() == Some(location.dimension.as_str())
-                && crate::graph(api, world, site).is_ok_and(|net| {
-                    net.nodes
-                        .get(&pos)
-                        .is_some_and(|node| node.role == Role::NetworkReceiver)
-                })
+                && network
+                    .nodes
+                    .get(&pos)
+                    .is_some_and(|node| node.role == Role::NetworkReceiver)
             {
                 status = format!(
                     "Transmitting - {:.1} blocks",
@@ -342,7 +346,7 @@ pub fn render(
                 );
             }
         }
-    } else if crate::graph(api, world, site).is_ok() {
+    } else if network.is_some() {
         status = "Missing Network Card".into();
     }
     slots[49] = Stack::of(state.redstone.icon())
