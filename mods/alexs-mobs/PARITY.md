@@ -17,6 +17,8 @@ Scenarios require coordinator runtime validation; carrier visuals do not establi
 
 ## Pack 2 (work in progress)
 
+- Crow: dropped food retrieval, arbitrary item retrieval when tamed, 61-tick meal and pumpkin-seed thrower taming, home-block recording and healing, owner follow/sit/home commands and held-stack retrieval. Native aerial navigation/orbit, shoulder attachment, chest deposit, held-item rendering and pet synchronization remain provisional. Source: EntityCrow.java:241–275,325–392,591–617,642–750.
+
 - Raccoon: wild food theft from nearby containers (mob griefing gated), dropped food acquisition, shore search, washing with separate dissolving-food timing, healing and post-wash taming, and begging for player-held food. Villager offer theft, container animation and arbitrary modded food detection still need native support; runtime validation pending.
 
 - Grizzly bear: tagged dropped food pickup and 101-tick meals, honey healing and 700-tick honeyed window, salmon-thrower taming, timed resting/sitting, and standing maul/swipe hit windows. The release uses sitting rather than a separate sleeping goal. Native pet synchronization, held-item rendering, beehive occupants/raid, precise knockback and runtime checks remain open.

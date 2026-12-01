@@ -215,6 +215,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 fn use_mob(click: &mut UseMob<'_>) -> UseResult {
     match click.mob.and_then(|mob| mobs::require().ok()?.kind(mob)) {
         Some(CROCODILE) => super::crocodile::interact(click),
+        Some(CROW) => super::crow::interact(click),
         Some(super::pack5::KOMODO) => super::pack5::use_pet(click),
         Some("alexsmobs:fly" | "alexsmobs:cockroach") => super::insects::interact(click),
         _ => super::pack3::use_mob(click),
@@ -584,9 +585,12 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     super::crocodile::register(reg)?;
     super::grizzly::register(reg)?;
     super::raccoon::register(reg)?;
-    interaction::require()
-        .map_err(missing)?
-        .on_use_mob(reg, CROCODILE, use_mob)
+    super::crow::register(reg)?;
+    let interaction = interaction::require().map_err(missing)?;
+    for kind in [CROCODILE, CROW] {
+        interaction.on_use_mob(reg, kind, use_mob)?;
+    }
+    Ok(())
 }
 
 pub fn use_item(context: &mut UseItem<'_>) -> UseResult {

@@ -1,5 +1,6 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
 mod crocodile;
+mod crow;
 mod desert;
 mod eggs;
 mod equipment;
