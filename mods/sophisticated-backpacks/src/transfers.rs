@@ -159,6 +159,8 @@ fn candidates(store: &Store, snapshot: &InventorySnapshot) -> Option<Vec<u64>> {
     Some(result)
 }
 
+// Keep every compared participant explicit at the durable commit boundary.
+#[allow(clippy::too_many_arguments)]
 fn commit(
     world: World<'_>,
     player: Entity<'_>,
@@ -341,6 +343,8 @@ fn pick_inner(world: World<'_>, player: Entity<'_>, raw: &[u8]) -> Option<bool> 
     Some(false)
 }
 
+// The cursor and selected slot are distinct authoritative inventory preimages.
+#[allow(clippy::too_many_arguments)]
 fn refill_one(
     bag: &mut Bag,
     slots: &mut [Vec<u8>],
