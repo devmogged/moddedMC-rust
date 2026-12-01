@@ -8,6 +8,7 @@ use std::sync::OnceLock;
 
 mod bamboo_mats;
 mod bookshelves;
+mod map_washing;
 mod paper_decor;
 mod stone_palette;
 mod vertical_planks;
@@ -318,6 +319,7 @@ impl Mod for Quark {
         let _ = CONTENT.set(content);
         let _ = PHYSICS.set(physics);
         let _ = ITEMS.set(items);
+        map_washing::require()?;
         Ok(())
     }
 
@@ -357,7 +359,8 @@ impl Mod for Quark {
         register_solid(content, physics, registry, &STONE_LAMP)?;
         register_solid(content, physics, registry, &STONE_BRICK_LAMP)?;
         bookshelves::register(content, physics, registry)?;
-        bamboo_mats::register(content, physics, registry)
+        bamboo_mats::register(content, physics, registry)?;
+        map_washing::register(registry)
     }
 }
 

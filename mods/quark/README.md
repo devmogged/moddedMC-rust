@@ -478,6 +478,45 @@ scenario `016657BE6E0520383E13F5566B836D8CBA27A972A78B4A30AFD8D66F9D29F628`,
 log `0C0DF10EFEFB69C42F00A7649D6B6C712A33A8344EBC23204EAB00BCE2F60E88`.
 Failed initial run: MMC `96976254DCE13073728E911AD5A16B5729B2CB4AF655F2B48E94A390D7F0FDD9`,
 log `B25C89E49E1F09D1F1265FF76C26DFA8A714ECD1E0A3065BDB191FE28757EB66`.
+## Map washing
+
+`MapWashingModule` (default enabled without Supplementaries) intercepts vanilla
+filled-map use on a water cauldron. It replaces the entire held stack with
+fresh blank maps of the same count, removing all old components, and lowers
+the water one level. Sneak-use and non-water cauldrons pass through. The
+implementation uses compare-state for levels 3 and 2; for level 1, whose
+replacement is a different block type, the current ABI permits a preimage
+reread followed by an ordinary notify-all write. It restores the held stack
+if a transition fails. Cross-type conditional replacement and vanilla
+BLOCK_CHANGE vibration emission remain pending #397; module configuration
+and anti-overlap detection when Supplementaries is installed remain pending.
+
+`quark-map-washing.txt` passed on base `da04d96774f01bd0966b256743109a4ee90076e9`,
+engine `ef6410af9d14ec0cbf1998b1d612147a59abdef0`: actual survival and creative
+stack conversion, no map ID/custom data after washing, all three water levels,
+non-water and sneak negative controls, offhand use, empty cauldron and restart.
+Strict Quark Clippy and six unit tests passed. Manual client checks remain
+pending. The original shared root gate was blocked by #179, subsequently
+restored by #405.
+
+SHA-256: DLL `4C2EC4B3CA566ECA50151E5050AF79948B949226DE345B3B9620CD6EFCFCD1D0`,
+MMC `19794AD95B21563765C973B87DE33D35ABA48BEFD779B1A35E3AFAA648BF8E95`,
+scenario `7900D95AC3157B0E5DEB8C54CEEDE7FAB5E5C491B91A0D4073E4AE4258E1774B`,
+log `24847A6895500A9661EEAB8DE9050F4466BFC0CDDEC9A71E5397670F3ADE799B`.
+
+Rebuilt and packaged the integrated slice on `f7f88e9d`, engine tree
+`10ad761367cabb4c991d8315684ec4a5f2ebb461`. The fresh/restart scenario
+passed all assertions, and the full workspace gate printed `check: passed`.
+DLL SHA-256 `6F0414DB1D8C772432F054FE9E7E8B75F6D69D17B707189BA276BC373538F76D`,
+MMC `49C519F65A1D3BD2D89A703A251FE47AB2BF6DA0433B326D382CA2265F4A365F`,
+scenario `D5A78837DB819464B7AE50E0500ABE09913DBEB8326FE9876A952CB25D9F6F3A`,
+log `476DE7A89AFE74517F3CA834CA0F856333FF78B1C13EC95D03282C1F64F66D7D`.
+An initial packaging invocation failed to launch Python and left the previous
+MMC in place; its 15 failed assertions are not evidence against this build.
+That stale-package log is `6939E916A8B524D23146A4991A594C2FDA216C9E192CD97A70AE7A438EE45F86`.
+The corrected run used the installed Python 3.11 launcher and verified the
+copied MMC hash. The subsequent rebase onto `253bed2e` did not change the
+Quark, API, engine or map-washing scenario inputs.
 
 ## Assets and license
 

@@ -84,6 +84,9 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 ## Quark bamboo mats (issue #270; checkpoint, pending manual execution)
 
 - Craft two Bamboo Mat Blocks from four sticks/five bamboo and four Bamboo Mats from two blocks; compare the four horizontal orientations and steep-down borderless model with Quark 4.1-489. Place adjacent mats facing the same and opposite directions, including both possible neighbors; compare border pairing, top/side textures and UV rotations. Test full cube and 1/16-height carpet collision, bamboo sounds, yellow map color, axe mining, normal loot, support removal, piston destruction and restart. Check full-mat skylight/face support and nonconducting redstone behavior (#388), unsupported carpet placement rejection with no item consumption (#389), and fire/lava behavior (#279). The bot verifies representative recipes, orientation, loot, support removal, pistons and persistence; real-client collision and exact host predicates remain pending.
+## Quark map washing (issue #270; checkpoint, pending manual execution)
+
+- In survival and creative, right-click a water cauldron with a stack of filled maps, including named maps and maps with custom data. Expect the entire stack replaced with plain blank maps of the same count, exactly one layer consumed, and matching hand animation. Repeat in the offhand, sneak-use, and on empty, lava and powder-snow cauldrons; compare the original's behavior and save/rejoin. Check simultaneous clicks and a nearby sculk sensor after #397; runtime checks cover the ordinary interactions, not atomic last-layer transition or vibration emission.
 
 ## Create logistics (issue #70; pending)
 
