@@ -370,7 +370,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 enum Action {
     Melee(u64),
     Charge(u64, [f64; 3], [f64; 3]),
-    Dive(u64, [f64; 3], f64, f64),
+    Dive(u64, Option<[f64; 3]>, f64, f64),
 }
 
 #[derive(Default)]
@@ -464,6 +464,28 @@ fn unit(v: [f64; 3]) -> [f64; 3] {
         [0.0, 0.0, 1.0]
     } else {
         v.map(|x| x / distance)
+    }
+}
+
+fn dive_horizontal(v: [f64; 3], view: EntityView, reverse: bool) -> [f64; 3] {
+    if length_squared(v) >= 1.0e-4 {
+        return v;
+    }
+    let yaw = f64::from(view.yaw).to_radians();
+    let pitch = f64::from(view.pitch).to_radians();
+    let sign = if reverse { -1.0 } else { 1.0 };
+    [
+        -yaw.sin() * pitch.cos() * sign,
+        0.0,
+        yaw.cos() * pitch.cos() * sign,
+    ]
+}
+
+fn dive_unit(v: [f64; 3]) -> [f64; 3] {
+    if length_squared(v) < 1.0e-8 {
+        [0.0; 3]
+    } else {
+        unit(v)
     }
 }
 
@@ -732,7 +754,7 @@ fn tick_fight(
             f.action = Some(Action::Charge(now, [0.0; 3], [0.0; 3]));
         } else if member == Member::Winged && f.pulls >= 2 && distance_sq <= 256.0 {
             f.pulls = 0;
-            f.action = Some(Action::Dive(now, [0.0; 3], 1.0, 1.0));
+            f.action = Some(Action::Dive(now, None, 1.0, 1.0));
         } else if in_reach && now >= f.next_melee && !(member == Member::Winged && f.pulls >= 2) {
             f.action = Some(Action::Melee(now));
             f.next_melee = now + member.melee().2 + 1;
@@ -850,17 +872,21 @@ fn tick_fight(
         }
         Some(Action::Dive(
             start,
-            mut direction,
+            committed,
             mut horizontal_correction,
             mut vertical_correction,
         )) => {
             let elapsed = now - start;
             if elapsed <= 8 {
-                let away = unit([
-                    center[0] - target.center[0],
-                    0.0,
-                    center[2] - target.center[2],
-                ]);
+                let away = dive_unit(dive_horizontal(
+                    [
+                        center[0] - target.center[0],
+                        0.0,
+                        center[2] - target.center[2],
+                    ],
+                    view,
+                    true,
+                ));
                 move_toward(
                     world,
                     mob,
@@ -874,13 +900,17 @@ fn tick_fight(
             let frame = ((elapsed - 9) as f64 / 21.0).clamp(0.0, 1.0);
             let difference = offset(target.center, center);
             let horizontal = [difference[0], 0.0, difference[2]];
-            if direction == [0.0; 3] {
-                direction = unit(horizontal);
-                horizontal_correction = (0.1 * length_squared(horizontal).sqrt()).min(1.8);
+            let mut direction = if let Some(direction) = committed {
+                direction
+            } else {
+                let approach = dive_horizontal(horizontal, view, false);
+                horizontal_correction = (0.1 * length_squared(approach).sqrt()).min(1.8);
                 vertical_correction = (0.09 * difference[1].abs()).min(2.0);
                 start_clip(world, mob, f, "attack2", now + 21, None);
-            } else if frame < 0.55 && length_squared(horizontal) > 0.0001 {
-                direction = unit(add(
+                dive_unit(approach)
+            };
+            if frame < 0.55 && length_squared(horizontal) > 0.0001 {
+                direction = dive_unit(add(
                     direction.map(|v| v * 0.82),
                     unit(horizontal).map(|v| v * 0.18),
                 ));
@@ -889,7 +919,7 @@ fn tick_fight(
             }
             f.action = Some(Action::Dive(
                 start,
-                direction,
+                Some(direction),
                 horizontal_correction,
                 vertical_correction,
             ));
@@ -1132,6 +1162,25 @@ fn destination(world: World<'_>, mob: Entity<'_>, from: [f64; 3], yaw: f32) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dive_alignment_falls_back_to_look_in_each_phase() {
+        let view = EntityView {
+            yaw: 90.0,
+            pitch: 60.0,
+            ..EntityView::default()
+        };
+        let approach = dive_horizontal([0.0; 3], view, false);
+        let away = dive_horizontal([0.0; 3], view, true);
+        assert!((approach[0] + 0.5).abs() < 1.0e-10);
+        assert!((away[0] - 0.5).abs() < 1.0e-10);
+        assert!((dive_unit(approach)[0] + 1.0).abs() < 1.0e-10);
+        assert_eq!(
+            dive_horizontal([2.0, 0.0, 3.0], view, false),
+            [2.0, 0.0, 3.0]
+        );
+        assert_eq!(dive_unit([0.0; 3]), [0.0; 3]);
+    }
 
     #[test]
     fn retreat_uses_body_centers_and_reverses_look_if_overlapping() {
