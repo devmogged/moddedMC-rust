@@ -425,3 +425,14 @@ repeated both complete scenarios successfully on shared server `8ca489424864`
 (seed 20261126, port 25720). Logs:
 `run/w9-lootr-conversion-restrictions-v2/scenario.log` and
 `run/w9-lootr-durable-world-drops-v4/scenario.log`.
+
+Set `disable=true` in `config/lootr/lifecycle.txt` to stop automatic
+conversion without disabling existing Lootr containers. Default: `false`.
+This follows the release's `Conversion.disable` and `BlockEntityTicker`.
+The fresh gated debug package (560965 bytes, SHA-256
+`26FFAB0235F8611A92E9DAEBCA7892596FBCD1CED0B39F9C128C56B3B4721216`)
+passed `lootr-conversion-disabled` v1 on shared server `ef192e716cb1`:
+the vanilla chest retained its original seed and type, while an explicit
+Lootr chest stored seven diamonds before and after restart. The full root
+gate at `1c1a6283` printed `check: passed`. Log:
+`run/w9-lootr-conversion-disabled-v1/scenario.log`.
