@@ -1,0 +1,146 @@
+# Real Lootr private archive: durable slot throw and outside cursor throw.
+mods target/mods/lootr.mmc
+start
+expect moddedmc: loaded lootr
+botstart alice
+await 15 \[bot\] joined as alice
+cmd gamemode spectator alice
+cmd forceload add 1024 1024
+cmd tp alice 1026.5 300 1026.5
+wait 3
+cmd fill 1024 299 1024 1039 299 1039 minecraft:stone
+await 15 Successfully filled 256 block
+cmd setblock 1026 300 1028 lootr:chest
+cmd gamemode survival alice
+cmd tp alice 1026.5 300 1026.5 0 0
+cmd item replace entity alice hotbar.0 with minecraft:diamond[minecraft:custom_name="Private drop",minecraft:custom_data={Marker:71}] 7
+cmd item replace entity alice hotbar.1 with minecraft:gold_ingot[minecraft:custom_name="Private cursor",minecraft:custom_data={Marker:32}] 5
+wait 1
+bot use 1026 300 1028
+wait 0.5
+bot inventory-click 54 shift-left
+wait 0.5
+bot inventory-click 55 shift-left
+wait 0.5
+bot expect slot 0 minecraft:diamond 7
+await expect inventory ok slot 0 diamond 7
+bot expect slot 1 minecraft:gold_ingot 5
+await expect inventory ok slot 1 gold_ingot 5
+bot inventory-close
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start-crash host_before_drop_entity_persist
+expect moddedmc: loaded lootr
+botstart alice
+await 15 \[bot\] joined as alice
+cmd tp alice 1026.5 300 1026.5 0 90
+wait 1
+bot use 1026 300 1028
+wait 0.5
+bot expect slot 0 minecraft:diamond 7
+await expect inventory ok slot 0 diamond 7
+bot inventory-click 0 drop-stack
+await-crash
+expect injected process termination at host_before_drop_entity_persist
+start
+expect moddedmc: loaded lootr
+botstart alice
+await 15 \[bot\] joined as alice
+cmd tp alice 1026.5 300 1026.5 0 90
+wait 1
+bot use 1026 300 1028
+wait 0.5
+bot expect slot 0 minecraft:air 0
+await expect inventory ok slot 0 air 0
+bot expect slot 1 minecraft:gold_ingot 5
+await expect inventory ok slot 1 gold_ingot 5
+bot expect cursor minecraft:air 0
+await expect inventory ok cursor air 0
+bot inventory-close
+cmd tp alice 1033.5 300 1033.5
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1026.5,y=300,z=1026.5,distance=..8,nbt={Item:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Marker:71}}}}]
+# Move the already verified first throw away from Alice's next login and chest.
+# Otherwise she can legitimately pick it up while performing the second throw.
+cmd tp @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Marker:71}}}}] 1037.5 300 1037.5
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1037.5,y=300,z=1037.5,distance=..2,nbt={Item:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Marker:71}}}}]
+cmd tp alice 1024.5 300 1037.5
+bot quit
+stop
+start-crash host_after_drop_entity_persist
+expect moddedmc: loaded lootr
+botstart alice
+await 15 \[bot\] joined as alice
+cmd tp alice 1026.5 300 1026.5 0 90
+wait 1
+bot use 1026 300 1028
+wait 0.5
+bot expect slot 1 minecraft:gold_ingot 5
+await expect inventory ok slot 1 gold_ingot 5
+bot inventory-click 1 right
+wait 0.5
+bot expect slot 1 minecraft:gold_ingot 2
+await expect inventory ok slot 1 gold_ingot 2
+bot expect cursor minecraft:gold_ingot 3
+await expect inventory ok cursor gold_ingot 3
+bot inventory-click -999 left
+await-crash
+expect injected process termination at host_after_drop_entity_persist
+start
+expect moddedmc: loaded lootr
+botstart alice
+await 15 \[bot\] joined as alice
+cmd tp alice 1026.5 300 1026.5
+wait 1
+bot use 1026 300 1028
+wait 0.5
+bot expect slot 0 minecraft:air 0
+await expect inventory ok slot 0 air 0
+bot expect slot 1 minecraft:gold_ingot 2
+await expect inventory ok slot 1 gold_ingot 2
+bot expect cursor minecraft:air 0
+await expect inventory ok cursor air 0
+bot inventory-close
+cmd tp alice 1033.5 300 1033.5
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1026.5,y=300,z=1026.5,distance=..8,nbt={Item:{id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{Marker:32}}}}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1037.5,y=300,z=1037.5,distance=..2,nbt={Item:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Marker:71}}}}]
+bot quit
+stop
+start
+expect moddedmc: loaded lootr
+botstart bob
+await 15 \[bot\] joined as bob
+cmd gamemode survival bob
+cmd tp bob 1026.5 300 1030.5
+wait 1
+bot use 1026 300 1028
+wait 0.5
+bot expect slot 0 minecraft:air 0
+await expect inventory ok slot 0 air 0
+bot expect slot 1 minecraft:air 0
+await expect inventory ok slot 1 air 0
+bot inventory-close
+cmd execute as @e[type=minecraft:item,x=1037.5,y=300,z=1037.5,distance=..2,nbt={Item:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Marker:71}}}}] at @s run tp bob ~ ~ ~
+wait 3
+cmd execute as @e[type=minecraft:item,x=1026.5,y=300,z=1026.5,distance=..8,nbt={Item:{id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{Marker:32}}}}] at @s run tp bob ~ ~ ~
+wait 3
+cmd clear bob minecraft:diamond 0
+await Found 7 matching item
+cmd clear bob minecraft:gold_ingot 0
+await Found 3 matching item
+await-cmd 5 following entity data: 71$ && data get entity bob Inventory[{id:"minecraft:diamond",count:7}].components."minecraft:custom_data".Marker
+await-cmd 5 following entity data: 32$ && data get entity bob Inventory[{id:"minecraft:gold_ingot",count:3}].components."minecraft:custom_data".Marker
+bot quit
+stop
+start
+expect moddedmc: loaded lootr
+botstart bob
+await 15 \[bot\] joined as bob
+cmd clear bob minecraft:diamond 0
+await Found 7 matching item
+cmd clear bob minecraft:gold_ingot 0
+await Found 3 matching item
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{Marker:71}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{Marker:32}}}}]
+bot quit
+stop

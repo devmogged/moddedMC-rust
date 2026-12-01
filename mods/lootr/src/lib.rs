@@ -774,6 +774,14 @@ fn assign_chest_id(bytes: &[u8], id: &str) -> Option<Vec<u8>> {
 }
 
 fn convert(candidate: Candidate<'_>) -> Decision {
+    let Some(policy) = POLICY.get() else {
+        return Decision::Defer;
+    };
+    // The release's Conversion.disable prevents automatic conversion, but
+    // deliberately leaves existing Lootr blocks and private inventories usable.
+    if policy.disable_conversion {
+        return Decision::Pass;
+    }
     let Some(api) = API.get() else {
         return Decision::Defer;
     };
@@ -784,6 +792,16 @@ fn convert(candidate: Candidate<'_>) -> Decision {
         return Decision::Pass;
     };
     if metadata.locked() || metadata.reference != 0 {
+        return Decision::Pass;
+    }
+    let Some(dimension) = candidate.world.dimension_id() else {
+        return Decision::Defer;
+    };
+    let Some(table) = metadata.table.as_deref() else {
+        return Decision::Pass;
+    };
+    if policy.restrictions.dimension_blocked(dimension) || policy.restrictions.table_blocked(table)
+    {
         return Decision::Pass;
     }
     let Some(nbt) = assign_chest_id(candidate.nbt, &format!("{:032x}", rand::random::<u128>()))
