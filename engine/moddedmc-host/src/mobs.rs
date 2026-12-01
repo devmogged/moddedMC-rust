@@ -1456,6 +1456,10 @@ fn types() -> std::sync::MutexGuard<'static, BTreeMap<&'static str, Registration
     TYPES.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+pub(crate) fn registered_kinds() -> Vec<&'static str> {
+    types().keys().copied().collect()
+}
+
 /// Whether a staged mob uses a vanilla carrier with fish bucket behavior.
 pub fn staged_fish(staged: &[Registration], kind: &str) -> bool {
     staged.iter().any(|mob| {

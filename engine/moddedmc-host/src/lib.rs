@@ -36,6 +36,7 @@ mod live_stats;
 mod load_order;
 mod menu_checkpoint;
 mod mob_ai;
+mod mob_presentation;
 mod mobs;
 mod native;
 mod native_entity;
@@ -541,6 +542,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
             content::tick(server, event.tick as u64);
             beam_wires::tick(server);
             effects::tick_display(event.tick as u64);
+            mob_presentation::tick(server, event.tick as u64);
         })
     }
 }

@@ -321,6 +321,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             | desert::JERBOA_TARGET
             | desert::RETALIATION_TARGET
             | desert::PLAYER_TARGET
+            | desert::PRESENTATION
     ) {
         return desert::goal(phase, key, world, mob);
     }
@@ -334,14 +335,20 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if key == RUNNING {
         if phase == goal_phase::TICK
             && let Ok(mobs) = mobs::require()
-            && let Some(state) = mobs.state(mob).and_then(|bytes| PanicState::decode(&bytes))
             && let Some(now) = world.game_time()
         {
-            if state.until > 0 && now >= state.until {
-                health.set_attribute(mob, "minecraft:movement_speed", WALK);
-                mobs.set_state(mob, &[]);
-            } else if state.until == 0 && !state.has_threat(now) {
-                mobs.set_state(mob, &[]);
+            let state = mobs.state(mob).and_then(|bytes| PanicState::decode(&bytes));
+            let running = state.is_some_and(|state| now < state.until);
+            if let Some(state) = state {
+                if state.until > 0 && now >= state.until {
+                    health.set_attribute(mob, "minecraft:movement_speed", WALK);
+                    mobs.set_state(mob, &[]);
+                } else if state.until == 0 && !state.has_threat(now) {
+                    mobs.set_state(mob, &[]);
+                }
+            }
+            if let Ok(presentation) = mobs::require_presentation() {
+                presentation.set(world, mob, if running { "running" } else { "" }, "");
             }
         }
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
@@ -737,7 +744,7 @@ mod tests {
     #[test]
     fn goal_keys_are_unique_across_packs() {
         let keys = [
-            PANIC, RUNNING, desert::COMBAT, desert::FEATHERS, desert::CURL,
+            PANIC, RUNNING, desert::COMBAT, desert::FEATHERS, desert::CURL, desert::PRESENTATION,
             food::TEMPT, desert::PREY_TARGET, desert::JERBOA_TARGET,
             desert::RETALIATION_TARGET, desert::PLAYER_TARGET,
             insects::ROACH_TICK, insects::FLY_TICK, feeder::SIP, feeder::COOLDOWNS,

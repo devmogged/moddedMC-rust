@@ -2989,6 +2989,16 @@ pub struct AttributeModifiersV1 {
     pub remove: unsafe extern "C" fn(EntityRef, Str, Str) -> bool,
 }
 
+pub const MOB_PRESENTATION: &str = "moddedmc:mob_presentation";
+
+#[repr(C)]
+pub struct MobPresentationV1 {
+    pub size: usize,
+    /// Publish a transient visual pose and variant for a registered mod mob.
+    /// The host sends these to tracking companion clients; gameplay data stays private.
+    pub set: unsafe extern "C" fn(WorldRef, EntityRef, Str, Str) -> bool,
+}
+
 #[repr(C)]
 pub struct MobHealthV1 {
     pub size: usize,
@@ -3067,6 +3077,12 @@ mod mobs_layout {
         assert_eq!(offset_of!(AttributeModifiersV1, set), 8);
         assert_eq!(offset_of!(AttributeModifiersV1, remove), 16);
         assert_eq!(size_of::<AttributeModifiersV1>(), 24);
+    }
+
+    #[test]
+    fn mob_presentation_v1() {
+        assert_eq!(offset_of!(MobPresentationV1, set), 8);
+        assert_eq!(size_of::<MobPresentationV1>(), 16);
     }
 
     #[test]
