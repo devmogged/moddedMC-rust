@@ -2783,6 +2783,15 @@ pub struct FishBucketsV1 {
     pub bind: unsafe extern "C" fn(reg: Reg, item: Str, mob: Str) -> i32,
 }
 
+pub const SPAWN_EGGS: &str = "moddedmc:spawn_eggs";
+
+#[repr(C)]
+pub struct SpawnEggsV1 {
+    pub size: usize,
+    /// Bind a staged custom spawn-egg item to a staged mob.
+    pub bind: unsafe extern "C" fn(reg: Reg, item: Str, mob: Str) -> i32,
+}
+
 pub const ARROW_AMMO: &str = "moddedmc:arrow_ammo";
 
 /// A living target was successfully damaged by this arrow. The target is borrowed for the call.

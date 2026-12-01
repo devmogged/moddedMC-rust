@@ -789,6 +789,19 @@ pub fn staged_fish(staged: &[Registration], kind: &str) -> bool {
     })
 }
 
+pub fn staged_mob(staged: &[Registration], kind: &str) -> bool {
+    staged.iter().any(|mob| mob.id == kind)
+}
+
+pub fn egg_target(kind: &str) -> Option<pumpkin_core::item::items::spawn_egg::CustomEggTarget> {
+    let types = types();
+    let entry = types.get(kind)?;
+    Some(pumpkin_core::item::items::spawn_egg::CustomEggTarget {
+        kind: entry.id,
+        carrier: entry.carrier,
+    })
+}
+
 fn vanilla(name: &str) -> Option<&'static EntityType> {
     EntityType::from_name(name.strip_prefix("minecraft:").unwrap_or(name))
 }
