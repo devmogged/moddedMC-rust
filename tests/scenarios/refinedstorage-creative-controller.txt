@@ -37,15 +37,27 @@ await Replaced a slot on tester
 bot use 1026 100 1025
 wait 0.5
 expect Stored 7 items
-cmd item replace entity tester hotbar.0 with refinedstorage:wireless_grid 1
+cmd item replace entity tester hotbar.0 with refinedstorage:creative_wireless_grid 1
 await Replaced a slot on tester
 bot use 1025 100 1025
 wait 0.5
-expect Wireless Grid bound to this Controller
+expect Creative Wireless Grid bound to this Controller
 bot use-item main
 wait 0.5
 bot expect slot 0 minecraft:diamond 7
 bot inventory-close
+cmd item replace entity tester hotbar.1 with refinedstorage:creative_wireless_autocrafting_monitor 1
+await Replaced a slot on tester
+bot hotbar 1
+bot use 1025 100 1025
+wait 0.5
+expect Creative Wireless Autocrafting Monitor bound to this Controller
+bot use-item main
+wait 0.5
+bot expect slot 0 minecraft:air 0
+bot expect slot 48 minecraft:air 0
+bot inventory-close
+bot hotbar 0
 cmd setblock 1027 100 1025 refinedstorage:cable
 await Changed the block
 bot use-item main
@@ -65,6 +77,12 @@ bot hotbar 0
 bot use-item main
 wait 0.5
 bot expect slot 0 minecraft:diamond 7
+bot inventory-close
+bot hotbar 1
+bot use-item main
+wait 0.5
+bot expect slot 0 minecraft:air 0
+bot expect slot 48 minecraft:air 0
 bot inventory-close
 bot hotbar 8
 bot use 1025 100 1025

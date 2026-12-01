@@ -244,8 +244,11 @@ an empty deny-list permits every item. Tied priorities use stable coordinates;
 an unavailable or unpowered interface is not offered a transfer.
 
 The `wireless_grid` and `wireless_autocrafting_monitor` items bind to a specific
-Controller; the monitor opens the Autocrafting Monitor view of that network. A connected
-`wireless_transmitter` reaches 16 blocks from its position plus 8 per consumed
+Controller; the monitor opens the Autocrafting Monitor view of that network.
+The corresponding `creative_wireless_grid` and `creative_wireless_autocrafting_monitor`
+are separate registered items with their own menu names. All four wireless items
+have the released single-item stack limit. Ordinary wireless item FE consumption
+is still outstanding. A connected `wireless_transmitter` reaches 16 blocks from its position plus 8 per consumed
 `range_upgrade`, up to four, the source's default config. The
 `creative_range_upgrade` occupies one of those slots and overrides range to
 `Integer.MAX_VALUE`, as in the released range modifier. Both upgrade types
