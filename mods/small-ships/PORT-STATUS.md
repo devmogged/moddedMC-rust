@@ -56,7 +56,7 @@ land launch and full buoyancy; wind, biome speed penalties, automatic
 mob boarding, fixed seats, seat switching, individual gunner stations,
 hold-first ammo selection, hull/mast-specific ammo impacts, block destruction, fine-grain powder,
 ground cannons, sail dyes/banners/shields, sails/hull damage and repair,
-leashing, ship upgrades, dockyard, recipes, loot, sounds and animations remain.
+leashing, ship upgrades, dockyard jobs, recipes, loot, sounds and animations remain.
 The release mounts cannons through dockyard work; field installation is a
 temporary shortcut until that system exists. Dyeing an actor needs a held-stack
 interaction with the actual hand, which the native actor callback lacks.
@@ -108,9 +108,10 @@ selects the nearest eligible hull within a 16-block expanded area;
 upgrades/repairs and restoring jobs. `Ship.java:1017-1044,1532-1543`
 uses a position-scoped service claim refreshed every second and expiring
 after 40 ticks, not permanent player ownership. `Ship.java:414-420,723-735,1196-1198`
-also disables boarding and interaction during work. The current carrier
-has neither a dockyard block/task nor a service claim. Do not substitute
-permanent player ownership for that claim.
+also disables boarding and interaction during work. The port now registers
+the dockyard and reads a ship-side service reservation; job issuance and
+completion remain disabled. Do not substitute permanent player ownership
+for that claim.
 
 The existing `player_transactions.rs:16-43` can reserve items against a
 custom block-entity preimage but cannot update a native ship actor in the
@@ -142,3 +143,25 @@ now supplies these components while preserving the vanilla carrier models.
 The ammo and hull fixtures install single cannons one at a time and retain
 the exact-count assertions for rejected installation and broadside use.
 Native inventory merge and wire component acceptance remain runtime pending.
+
+Dockyard discovery uses the release's non-mast hull-part dimensions
+(`ShipPartEntity.java:133-138,687-706` and the seven hull entity classes),
+rather than distance to the stock interaction carrier's center. The stock
+barrel-backed dockyard has four horizontal facings and wood hardness 3.5
+(`DockyardBlock.java:34-50,84-93`, Fabric `ModBlocksImpl.java:24-29`).
+Using it reports the nearest eligible hull and cannon occupancy; opening
+an idle yard never claims or changes the ship. The bounded host entity
+query can omit candidates in a very crowded area. The stock action bar
+stands in for the upstream GUI; selection cycling and recipes are absent.
+
+An actor-side reservation record holds dimension, yard position, nonzero
+job identity and last refresh tick. A 40-tick expiry follows the source's
+exclusive service claim; malformed records and unavailable clocks fail
+closed. Active claims prevent new boarding, helm input, cannon ignition
+and cargo opening/commits; an already committed charge is not discarded.
+There is deliberately no producer or refresher for the record until
+durable job admission, completion and refunds can be coordinated. Expiry
+alone proves neither completion nor eligibility for a refund. Added
+reservation/geometry unit fixtures and launch-scenario idle discovery,
+two-yard selection, reload and subsequent boarding assertions. All
+execution, including registration and wire acceptance, remains pending.

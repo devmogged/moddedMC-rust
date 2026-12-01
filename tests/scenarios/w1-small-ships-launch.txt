@@ -28,6 +28,12 @@ cmd tp captain 1025.5 301 1020.5
 await 15 \[bot\] teleported to .*1025\.5.*301\.0.*1020\.5
 cmd gamemode survival captain
 await 15 Set captain's game mode to Survival Mode
+cmd setblock 1024 300 1020 smallships:dockyard[facing=north]
+await 15 Changed the block at 1024, 300, 1020
+cmd setblock 1026 300 1020 smallships:dockyard[facing=north]
+await 15 Changed the block at 1026, 300, 1020
+bot use 1024 300 1020
+await 15 \[bot\] chat: .*Dockyard: no serviceable ship in range\.
 cmd item replace entity captain hotbar.0 with smallships:oak_cog 1
 await 15 Replaced a slot on captain with \[oak cog\]
 wait 1
@@ -42,11 +48,17 @@ bot expect entity minecraft:interaction near 1025.5 299.99 1024.3 within 1 count
 await 15 \[bot\] expect entity ok
 bot expect slot 36 minecraft:air 0
 await 15 \[bot\] expect inventory ok slot 36 air 0
+# Idle selection must not reserve the ship or debit an item.
+bot use 1024 300 1020
+await 15 \[bot\] chat: .*Dockyard: cog \(0/4 cannons\)\. Work unavailable\.
+bot use 1026 300 1020
+await 15 \[bot\] chat: .*Dockyard: cog \(0/4 cannons\)\. Work unavailable\.
 cmd item replace entity captain hotbar.0 with smallships:oak_cog 1
 await 15 Replaced a slot on captain with \[oak cog\]
 wait 1
 bot expect slot 36 minecraft:oak_boat 1
 await 15 \[bot\] expect inventory ok slot 36 oak_boat 1
+bot look 0 35
 bot use-item main
 wait 2
 # The stock bot sees the vanilla carrier; the server checks the exact custom item.
@@ -70,6 +82,8 @@ bot expect entity minecraft:interaction near 1025.5 299.99 1024.3 within 1 count
 await 15 \[bot\] expect entity ok
 bot expect entity minecraft:block_display near 1025.5 299.99 1024.3 within 1 count 4
 await 15 \[bot\] expect entity ok
+bot use 1024 300 1020
+await 15 \[bot\] chat: .*Dockyard: cog \(0/4 cannons\)\. Work unavailable\.
 # Boarding must precede cannon installation; consumption proves the held
 # item handler recognizes the rider as this ship's helmsman.
 cmd tp captain 1025.5 300.1 1023.5

@@ -1,6 +1,7 @@
 //! Independent server-side implementation of Small Ships 2.0.2.
 mod ammo;
 mod cargo;
+mod dockyard;
 mod seats;
 mod ship;
 
@@ -11,7 +12,10 @@ use moddedmc_api::{
     block_displays::{self, BlockDisplay, BlockDisplays},
     content::{self, Content, ContentEvent, World, WorldExtension},
     entities::{self, Entities, EntitiesExtension, Entity},
-    interaction::{self, Interaction, ItemUse, ItemUsePhase, ItemUseResult, UseOnBlock, UseResult},
+    interaction::{
+        self, Interaction, InteractionExtension, ItemUse, ItemUsePhase, ItemUseResult, UseOnBlock,
+        UseResult,
+    },
     items::{self, Item, ItemDefaults, Items},
     mobs::{self, Mobs, MobsExtension, ProjectileStep},
     native_entity::{self, ActorKind, Actors, Event, Phase, Spawn},
@@ -54,6 +58,9 @@ impl Mod for SmallShips {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         cargo::start()?;
         let content = content::require()?;
+        content.require_block_material()?;
+        let interaction = interaction::require()?;
+        interaction.require_extension(InteractionExtension::BlockUse)?;
         for extension in [
             WorldExtension::FluidId,
             WorldExtension::CollisionShape,
@@ -86,7 +93,7 @@ impl Mod for SmallShips {
             content,
             entities,
             mobs,
-            interaction: interaction::require()?,
+            interaction,
             items: items::require()?,
             defaults: items::require_defaults()?,
             actors: native_entity::require()?,
@@ -156,6 +163,8 @@ impl Mod for SmallShips {
         }
         let _ = KIND.set(api.actors.register(registry, actor_event)?);
         cargo::register(registry)?;
+        dockyard::register(api.content, registry)?;
+        api.interaction.on_use_block(registry, dockyard::used)?;
         api.interaction.on_item_use(registry, item_use)?;
         api.interaction.on_use_on_block(registry, use_on_block)?;
         api.content.on_tick(registry, tick_shots)?;
@@ -373,6 +382,9 @@ fn actor_event(event: Event<'_>) -> bool {
     // Opening a managed inventory can acquire the host menu lock. Do so
     // outside the ship action lock used for movement and helm changes.
     if matches!(event.phase, Phase::Used) {
+        if dockyard::working(event.world, actor.entity) {
+            return false;
+        }
         if let Some(player) = event.player.as_ref() {
             let kind = LIVE.lock().unwrap().get(&id).map(|live| live.kind);
             if let Some(kind) = kind {
@@ -426,6 +438,9 @@ fn actor_event(event: Event<'_>) -> bool {
             );
         }
         Phase::Used => {
+            if dockyard::working(event.world, actor.entity) {
+                return false;
+            }
             let Some(mut guns) = cannons(actor.entity) else {
                 return false;
             };
@@ -477,11 +492,13 @@ fn actor_event(event: Event<'_>) -> bool {
         Phase::Tick => {
             let passengers = api.mobs.passengers(actor.entity);
             let (_, driver) = current_seats(api, event.world, actor.entity, &passengers);
-            let input = driver.and_then(|rider| {
-                api.entities
-                    .with_entity(event.world, rider, |p| api.mobs.player_input(p))
-                    .flatten()
-            });
+            let input = driver
+                .filter(|_| !dockyard::working(event.world, actor.entity))
+                .and_then(|rider| {
+                    api.entities
+                        .with_entity(event.world, rider, |p| api.mobs.player_input(p))
+                        .flatten()
+                });
             let jumping = input.is_some_and(|bits| bits & PLAYER_INPUT_JUMP != 0);
             let mut cargo_fill = 0.;
             if let Some(live) = LIVE.lock().unwrap().get_mut(&id) {
@@ -645,6 +662,9 @@ fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> u32 {
     api.entities
         .with_entity(ctx.world, vehicle, |entity| {
             if api.mobs.uuid(entity) != Some(uuid) {
+                return 0;
+            }
+            if dockyard::working(ctx.world, entity) {
                 return 0;
             }
             let passengers = api.mobs.passengers(entity);

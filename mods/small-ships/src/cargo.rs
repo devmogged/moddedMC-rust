@@ -169,7 +169,7 @@ fn open(
     else {
         return false;
     };
-    if page >= pages || !identity(ship, uuid, kind) {
+    if page >= pages || !identity(ship, uuid, kind) || crate::dockyard::working(world, ship) {
         return false;
     }
     let ctx = context(uuid, kind, page);
@@ -276,7 +276,9 @@ fn valid(view: Validity<'_>) -> bool {
         .with_entity_context(|world, rider| {
             world.id() == view.world.id()
                 && api.entities.with_entity(world, id, |ship| {
-                    identity(ship, uuid, kind) && nearby(rider, ship)
+                    identity(ship, uuid, kind)
+                        && nearby(rider, ship)
+                        && !crate::dockyard::working(world, ship)
                 }) == Some(true)
         })
         .unwrap_or(false)
@@ -328,6 +330,7 @@ fn changed(mut event: ManagedChange<'_>) {
     let _guard = CARGO_LOCK.lock().unwrap();
     api.entities.with_entity(world, id, |ship| {
         if !identity(ship, uuid, kind)
+            || crate::dockyard::working(world, ship)
             || api
                 .entities
                 .with_entity(world, rider, |rider| nearby(rider, ship))
