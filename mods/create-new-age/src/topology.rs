@@ -4,7 +4,10 @@ use std::collections::{HashMap, HashSet};
 
 use moddedmc_api::Pos;
 
-use crate::{electrical_network::ElectricalNetwork, wiring::WireType};
+use crate::{
+    electrical_network::{ElectricalNetwork, PathBudget, Reservation},
+    wiring::WireType,
+};
 
 pub type Links = HashMap<Pos, WireType>;
 
@@ -182,6 +185,32 @@ impl Topology {
             .simulate_with(source, requested, &consumers, |id, n| {
                 accept(self.positions[&id], n)
             })
+    }
+
+    /// Capture a deterministic component list, releasing the topology lock
+    /// before asking other owners for capabilities.
+    pub(crate) fn component_positions(&self, source: Pos) -> Vec<Pos> {
+        let Some((_, ids)) = self.consumer_ids(source, |_| true) else {
+            return Vec::new();
+        };
+        ids.into_iter().map(|id| self.positions[&id]).collect()
+    }
+
+    pub(crate) fn path_budget(&self, source: Pos, target: Pos) -> Option<PathBudget> {
+        self.graph
+            .path_budget(self.nodes.get(&source)?.id, self.nodes.get(&target)?.id)
+    }
+
+    pub(crate) fn reserve(&mut self, source: Pos, target: Pos, amount: i64) -> Option<Reservation> {
+        self.graph.reserve(
+            self.nodes.get(&source)?.id,
+            self.nodes.get(&target)?.id,
+            amount,
+        )
+    }
+
+    pub(crate) fn settle(&mut self, reservation: Reservation, accepted: i64) {
+        self.graph.settle(reservation, accepted);
     }
 
     fn consumer_ids(

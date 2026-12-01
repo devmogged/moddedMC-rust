@@ -14,7 +14,7 @@ use moddedmc_api::{
     content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State, World},
     services::create_fluid_pumps::{self, Pumps},
     services::create_kinetics::{self, Drive, Kinetics},
-    services::stationary_energy::{self, BOTH, EXTRACT, RECEIVE, StationaryEnergy},
+    services::stationary_energy::{self, BOTH, EXTRACT, RECEIVE, StationaryEnergy, StoreQuote},
 };
 
 use crate::{
@@ -937,11 +937,12 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "createaddition:small_light_connector",
         "createaddition:large_connector",
     ] {
-        if !STATIONARY
-            .get()
-            .unwrap()
-            .declare(block, energy_access, energy_transfer)
-        {
+        if !STATIONARY.get().unwrap().declare_identified(
+            block,
+            energy_access,
+            energy_transfer,
+            energy_quote,
+        ) {
             return Err(RegistrationError::InvalidDefinition);
         }
     }
@@ -1486,6 +1487,60 @@ fn energy_access(world: World<'_>, pos: Pos, face: u8) -> u8 {
         Some(Kind::Motor { .. } | Kind::Pump { .. } | Kind::Servo { .. }) => RECEIVE,
         _ => 0,
     }
+}
+
+fn energy_quote(world: World<'_>, pos: Pos, face: u8, receive: bool) -> Option<StoreQuote> {
+    let needed = if receive { RECEIVE } else { EXTRACT };
+    if energy_access(world, pos, face) & needed == 0 {
+        return None;
+    }
+    if crate::wire_runtime::passive_access(world, pos, face).is_some() {
+        let (pos, slot, available) = crate::wire_runtime::passive_quote(world, pos, face, receive)?;
+        return Some(StoreQuote {
+            pos,
+            slot,
+            available,
+        });
+    }
+    let (pos, available) = if crate::accumulator::is_accumulator(world, pos) {
+        crate::accumulator::energy_quote(world, pos, receive)?
+    } else if crate::tesla::is_coil(world, pos) {
+        (pos, crate::tesla::energy_quote(world, pos)?)
+    } else if crate::portable_energy::is_interface(world, pos) {
+        // The mounted body can have several stationary docks. Until its
+        // owner exposes a canonical body quote, reject composite access.
+        return None;
+    } else {
+        let worlds = WORLDS.try_lock().ok()?;
+        let machine = worlds.as_ref()?.get(&world.id())?.by_pos.get(&pos)?;
+        let snapshot = world.entity_snapshot(pos)?;
+        if snapshot.incarnation != machine.incarnation
+            || !states()
+                .get(&snapshot.state)
+                .is_some_and(|kind| kind.same_block(machine.kind))
+        {
+            return None;
+        }
+        let available = if machine.kind == Kind::Creative {
+            if receive { 0 } else { i64::MAX }
+        } else if receive {
+            i64::from(
+                machine
+                    .energy
+                    .capacity
+                    .saturating_sub(machine.energy.energy)
+                    .max(0),
+            )
+        } else {
+            i64::from(machine.energy.energy.max(0))
+        };
+        (pos, available)
+    };
+    Some(StoreQuote {
+        pos,
+        slot: 0,
+        available,
+    })
 }
 
 fn energy_transfer(

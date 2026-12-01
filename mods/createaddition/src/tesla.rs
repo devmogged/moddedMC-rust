@@ -255,6 +255,12 @@ pub fn is_coil(world: World<'_>, p: Pos) -> bool {
     let mut state = [content::UNLOADED_STATE];
     world.read(&[p], &mut state) && states().contains_key(&state[0])
 }
+pub(crate) fn energy_quote(world: World<'_>, p: Pos) -> Option<i64> {
+    let (_, _, _, store) = snapshot(world, p)?;
+    Some(i64::from(
+        store.capacity.saturating_sub(store.energy).max(0),
+    ))
+}
 fn save(world: World<'_>, p: Pos, s: &EntitySnapshot, mut tag: Tag, store: EnergyStore) -> bool {
     tag.insert("energy".into(), Value::Int(store.energy));
     fastnbt::to_bytes(&tag).is_ok_and(|new| world.compare_entity(p, s, &new))
