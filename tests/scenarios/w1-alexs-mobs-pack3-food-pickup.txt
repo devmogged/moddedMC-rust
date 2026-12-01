@@ -1,0 +1,43 @@
+# Elephant hand feeding and gorilla dropped food heal only after the meal.
+# A two-item drop must leave one item when the gorilla takes its first bite.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+cmd tp tester 1028.5 105 1026.5
+cmd forceload add 1025 1025
+await 15 Marked chunk|already marked
+cmd fill 1024 104 1024 1039 104 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 105 1024 1039 110 1039 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd alexsmobs elephant 1028 105 1028
+await 15 Elephant spawned:
+cmd tag @e[x=1028.5,y=105,z=1028.5,distance=..2,nbt={data:{moddedmc:{mob:"alexsmobs:elephant"}}},limit=1] add feeding_elephant
+await 15 Added tag 'feeding_elephant'
+cmd data merge entity @e[tag=feeding_elephant,limit=1] {Health:50.0f,NoAI:1b}
+await 15 Modified entity data
+cmd item replace entity tester weapon.mainhand with alexsmobs:acacia_blossom 2
+await-cmd 5 Found 2 matching item && clear tester alexsmobs:acacia_blossom 0
+bot use-entity cow 1028.5 105 1028.5 main
+await-cmd 5 Found 1 matching item && clear tester alexsmobs:acacia_blossom 0
+cmd data merge entity @e[tag=feeding_elephant,limit=1] {NoAI:0b}
+await 15 Modified entity data
+await-cmd 10 following entity data: 60.0f && data get entity @e[tag=feeding_elephant,limit=1] Health
+cmd kill @e[tag=feeding_elephant]
+cmd alexsmobs gorilla 1034 105 1034
+await 15 Gorilla spawned:
+cmd tag @e[x=1034.5,y=105,z=1034.5,distance=..2,nbt={data:{moddedmc:{mob:"alexsmobs:gorilla"}}},limit=1] add feeding_gorilla
+await 15 Added tag 'feeding_gorilla'
+cmd data merge entity @e[tag=feeding_gorilla,limit=1] {Health:20.0f}
+await 15 Modified entity data
+cmd summon minecraft:item 1034.5 105 1034.5 {Tags:["gorilla_food"],Item:{id:"alexsmobs:banana",count:2},PickupDelay:32767s}
+await-cmd 10 following entity data: 1$ && data get entity @e[tag=gorilla_food,limit=1] Item.count
+await-cmd 10 following entity data: 24.0f && data get entity @e[tag=feeding_gorilla,limit=1] Health
+await-cmd 10 ^Test passed && execute unless entity @e[tag=gorilla_food]
+await-cmd 10 following entity data: 28.0f && data get entity @e[tag=feeding_gorilla,limit=1] Health
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

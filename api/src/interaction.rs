@@ -1316,6 +1316,10 @@ impl UseOnBlock<'_> {
 }
 
 impl Stack<'_> {
+    pub(crate) const fn raw(&mut self) -> abi::StackRef {
+        self.raw
+    }
+
     /// Replace the callback stack's mod data and lodestone target in one operation.
     pub fn set_lodestone(&mut self, data: &[u8], tracker: Option<(&str, Pos)>) -> bool {
         if self.api.size

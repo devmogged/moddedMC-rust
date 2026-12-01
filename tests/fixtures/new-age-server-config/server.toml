@@ -1,0 +1,16 @@
+# Non-default values accepted by the released ServerConfig constructor.
+suToEnergy = 0.03125
+maxCoils = 1
+streetLightCapacity = 500
+streetLightLevelExtraction = 2
+
+[Motors]
+motorSuMultiplier = 2.0
+basicMotorCapacity = 20000
+basicMotorSpeed = 32.0
+basicMotorStress = 256.0
+
+["Motor Extensions"]
+basicMotorExtensionMultiplier = 3.0
+basicMotorExtensionExtraCapacity = 2000
+basicMotorExtensionScrollStep = 5

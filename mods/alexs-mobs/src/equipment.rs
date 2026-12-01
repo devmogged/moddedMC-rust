@@ -102,7 +102,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 
 fn use_maraca(context: &mut UseItem<'_>) -> UseResult {
     if context.item != MARACA {
-        return UseResult::Pass;
+        return super::pack2::use_item(context);
     }
     let (Some(view), Ok(effects)) = (
         context.player.and_then(|player| player.view()),

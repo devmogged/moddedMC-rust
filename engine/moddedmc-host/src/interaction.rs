@@ -673,7 +673,7 @@ pub fn install() -> bool {
 
 /// # Safety
 /// `raw` is the stack a use callback passed, still live and not otherwise borrowed.
-const unsafe fn stack<'a>(raw: abi::StackRef) -> Option<&'a mut ItemStack> {
+pub const unsafe fn stack<'a>(raw: abi::StackRef) -> Option<&'a mut ItemStack> {
     // SAFETY: the caller's contract.
     unsafe { raw.cast::<ItemStack>().as_mut() }
 }

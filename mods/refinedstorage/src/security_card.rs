@@ -40,12 +40,12 @@ pub fn is_card(id: &str) -> bool {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Actor {
-    uuid: String,
-    name: String,
+pub(crate) struct Actor {
+    pub(crate) uuid: String,
+    pub(crate) name: String,
 }
 
-fn actor(entity: Entity<'_>) -> Option<Actor> {
+pub(crate) fn actor(entity: Entity<'_>) -> Option<Actor> {
     let uuid = mobs::require().ok()?.uuid(entity)?;
     let player = entity.as_player()?;
     Some(Actor {
@@ -55,18 +55,18 @@ fn actor(entity: Entity<'_>) -> Option<Actor> {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct Card {
-    bound: Option<Actor>,
+pub(crate) struct Card {
+    pub(crate) bound: Option<Actor>,
     permissions: [Option<bool>; 6],
     nonce: u64,
 }
 
 impl Card {
-    fn allowed(&self, index: usize) -> bool {
+    pub(crate) fn allowed(&self, index: usize) -> bool {
         self.permissions[index].unwrap_or(true)
     }
 
-    fn decode(stack: &Stack) -> Option<Self> {
+    pub(crate) fn decode(stack: &Stack) -> Option<Self> {
         if !is_card(&stack.id) || stack.count != 1 {
             return None;
         }

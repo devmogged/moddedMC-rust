@@ -1,4 +1,4 @@
-//! Released gazelle/roadrunner TemptGoal and its item tags.
+//! Released TemptGoal variants and their item tags.
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
@@ -63,45 +63,75 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
-    // AMItemRegistry: nutrition 1, saturation modifier 0.2; regular eating time.
-    let food = Value::Compound(HashMap::from([
-        ("nutrition".into(), Value::Int(1)),
-        ("saturation".into(), Value::Float(0.4)),
-    ]));
-    let consumable = Value::Compound(HashMap::from([
-        ("consume_seconds".into(), Value::Float(1.6)),
-        ("animation".into(), Value::String("eat".into())),
-        ("has_consume_particles".into(), Value::Byte(1)),
-    ]));
-    let stack = HashMap::from([
-        ("id".to_owned(), Value::String("minecraft:paper".into())),
+    // AMItemRegistry: saturation is nutrition * modifier * 2.
+    for (id, name, model, nutrition, saturation) in [
         (
-            "components".to_owned(),
-            Value::Compound(HashMap::from([
-                ("minecraft:food".into(), food),
-                ("minecraft:consumable".into(), consumable),
-            ])),
+            "alexsmobs:maggot",
+            "Maggot",
+            "minecraft:item/wheat_seeds",
+            1,
+            0.4,
         ),
-    ]);
-    let bytes = fastnbt::to_bytes(&stack).map_err(|_| RegistrationError::InvalidDefinition)?;
-    items::require_defaults().map_err(missing)?.add_item(
-        reg,
-        &Item {
-            id: "alexsmobs:maggot",
-            display_name: "Maggot",
-            carrier: "minecraft:paper",
-            model: "minecraft:item/wheat_seeds",
-        },
-        &bytes,
-    )?;
+        (
+            "alexsmobs:gongylidia",
+            "Gongylidia",
+            "minecraft:item/brown_mushroom",
+            3,
+            7.2,
+        ),
+    ] {
+        let food = Value::Compound(HashMap::from([
+            ("nutrition".into(), Value::Int(nutrition)),
+            ("saturation".into(), Value::Float(saturation)),
+        ]));
+        let consumable = Value::Compound(HashMap::from([
+            ("consume_seconds".into(), Value::Float(1.6)),
+            ("animation".into(), Value::String("eat".into())),
+            ("has_consume_particles".into(), Value::Byte(1)),
+        ]));
+        let stack = HashMap::from([
+            ("id".to_owned(), Value::String("minecraft:paper".into())),
+            (
+                "components".to_owned(),
+                Value::Compound(HashMap::from([
+                    ("minecraft:food".into(), food),
+                    ("minecraft:consumable".into(), consumable),
+                ])),
+            ),
+        ]);
+        let bytes = fastnbt::to_bytes(&stack).map_err(|_| RegistrationError::InvalidDefinition)?;
+        items::require_defaults().map_err(missing)?.add_item(
+            reg,
+            &Item {
+                id,
+                display_name: name,
+                carrier: "minecraft:paper",
+                model,
+            },
+            &bytes,
+        )?;
+    }
     let ai = mob_ai::require().map_err(missing)?;
-    for kind in [super::GAZELLE, super::desert::ROADRUNNER] {
+    for (kind, priority) in [
+        (super::GAZELLE, 4),
+        (super::desert::ROADRUNNER, 4),
+        ("alexsmobs:elephant", 4),
+        ("alexsmobs:gorilla", 4),
+        ("alexsmobs:kangaroo", 4),
+        ("alexsmobs:emu", 4),
+        ("alexsmobs:capuchin_monkey", 4),
+        ("alexsmobs:hummingbird", 2),
+        ("alexsmobs:fly", 2),
+        ("alexsmobs:cockroach", 3),
+        ("alexsmobs:leafcutter_ant", 3),
+        (super::pack6a::ENDERGRADE, 3),
+    ] {
         ai.add_goal(
             reg,
             &Goal {
                 kind,
                 key: TEMPT,
-                priority: 4,
+                priority,
                 controls: goal_control::MOVE | goal_control::LOOK,
             },
         )?;
@@ -109,11 +139,30 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     Ok(())
 }
 
-fn food_tag(kind: &str) -> Option<&'static str> {
+fn food_tags(kind: &str) -> &'static [&'static str] {
     match kind {
-        super::GAZELLE => Some("alexsmobs:gazelle_breedables"),
-        super::desert::ROADRUNNER => Some("alexsmobs:roadrunner_breedables"),
-        _ => None,
+        super::GAZELLE => &["alexsmobs:gazelle_breedables"],
+        super::desert::ROADRUNNER => &["alexsmobs:roadrunner_breedables"],
+        "alexsmobs:hummingbird" => &["alexsmobs:hummingbird_breedables"],
+        "alexsmobs:fly" => &["alexsmobs:fly_breedables", "alexsmobs:fly_foodstuffs"],
+        "alexsmobs:cockroach" => &["alexsmobs:cockroach_foodstuffs"],
+        "alexsmobs:leafcutter_ant" => &["alexsmobs:leafcutter_ant_foodstuffs"],
+        "alexsmobs:elephant" => &["alexsmobs:elephant_tameables"],
+        "alexsmobs:gorilla" => &["alexsmobs:gorilla_tameables"],
+        "alexsmobs:kangaroo" => &["alexsmobs:kangaroo_tameables"],
+        "alexsmobs:emu" => &["alexsmobs:emu_breedables"],
+        "alexsmobs:capuchin_monkey" => &["alexsmobs:capuchin_monkey_tameables"],
+        super::pack6a::ENDERGRADE => &["alexsmobs:endergrade_breedables"],
+        _ => &[],
+    }
+}
+
+fn speed(kind: &str) -> f64 {
+    match kind {
+        "alexsmobs:elephant" | "alexsmobs:hummingbird" | "alexsmobs:cockroach" => 1.,
+        "alexsmobs:fly" => 1.25,
+        "alexsmobs:kangaroo" => 1.2,
+        _ => 1.1,
     }
 }
 
@@ -158,13 +207,80 @@ fn distance_squared(origin: [f64; 3], position: [f64; 3]) -> f64 {
         .sum()
 }
 
+#[derive(Clone, Copy)]
+struct ScareSample {
+    position: [f64; 3],
+    yaw: f32,
+    pitch: f32,
+}
+
+impl ScareSample {
+    fn read(player: Entity<'_>) -> Option<Self> {
+        let view = player.view()?;
+        Some(Self {
+            position: view.position,
+            yaw: view.yaw,
+            pitch: view.pitch,
+        })
+    }
+
+    fn decode(state: &super::MobNbt) -> Option<Self> {
+        let (Value::List(pos), Value::Float(yaw), Value::Float(pitch)) =
+            (state.get("Pos")?, state.get("Yaw")?, state.get("Pitch")?)
+        else {
+            return None;
+        };
+        let [Value::Double(x), Value::Double(y), Value::Double(z)] = pos.as_slice() else {
+            return None;
+        };
+        Some(Self {
+            position: [*x, *y, *z],
+            yaw: *yaw,
+            pitch: *pitch,
+        })
+    }
+
+    fn encode(self, state: &mut super::MobNbt) {
+        state.insert(
+            "Pos".into(),
+            Value::List(self.position.into_iter().map(Value::Double).collect()),
+        );
+        state.insert("Yaw".into(), Value::Float(self.yaw));
+        state.insert("Pitch".into(), Value::Float(self.pitch));
+    }
+
+    fn scared(self, current: Self, mob: [f64; 3]) -> bool {
+        distance_squared(mob, current.position) < 36.
+            && (distance_squared(self.position, current.position) > 0.01
+                || (self.pitch - current.pitch).abs() > 5.
+                || (self.yaw - current.yaw).abs() > 5.)
+    }
+}
+
+fn sample(world: World<'_>, target: Target) -> Option<ScareSample> {
+    let (entities, mobs) = (entities::require().ok()?, mobs::require().ok()?);
+    entities
+        .with_entity(world, target.id, |player| {
+            if mobs.uuid(player) != Some(target.uuid) {
+                return None;
+            }
+            ScareSample::read(player)
+        })
+        .flatten()
+}
+
 fn nearest(world: World<'_>, mob: Entity<'_>) -> Option<Target> {
     let (entities, mobs, tags) = (
         entities::require().ok()?,
         mobs::require().ok()?,
         tags::require().ok()?,
     );
-    let tag = food_tag(mobs.kind(mob)?)?;
+    let kind = mobs.kind(mob)?;
+    // Gorilla uses TameableAITempt, which only runs before taming.
+    if kind == "alexsmobs:gorilla" && super::pack3::owner(mob).is_some() {
+        return None;
+    }
+    let food = food_tags(kind);
     let origin = mob.view()?.position;
     entities
         .players(world)
@@ -186,9 +302,9 @@ fn nearest(world: World<'_>, mob: Entity<'_>) -> Option<Target> {
                         .into_iter()
                         .flatten()
                         .any(|slot| {
-                            player
-                                .player_inventory_item(slot)
-                                .is_some_and(|item| tags.contains("item", tag, &item))
+                            player.player_inventory_item(slot).is_some_and(|item| {
+                                food.iter().any(|tag| tags.contains("item", tag, &item))
+                            })
                         });
                     if !held {
                         return None;
@@ -236,6 +352,34 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let Some(target) = nearest(world, mob) else {
                 return false;
             };
+            if mobs::require().ok().and_then(|mobs| mobs.kind(mob))
+                == Some("alexsmobs:capuchin_monkey")
+            {
+                let (Some(current), Some(view)) = (sample(world, target), mob.view()) else {
+                    return false;
+                };
+                let mut next = target.encode();
+                let mut stored = current;
+                if phase == goal_phase::CONTINUE
+                    && let Some((previous_target, previous)) = state.as_ref().and_then(|state| {
+                        Some((Target::decode(state)?, ScareSample::decode(state)?))
+                    })
+                    && let Some(previous_current) = sample(world, previous_target)
+                {
+                    if previous.scared(previous_current, view.position) {
+                        return false;
+                    }
+                    // Vanilla retains the position anchor inside six blocks,
+                    // but updates its rotation on each continuation.
+                    if distance_squared(view.position, previous_current.position) < 36. {
+                        stored.position = previous.position;
+                    }
+                    stored.yaw = previous_current.yaw;
+                    stored.pitch = previous_current.pitch;
+                }
+                stored.encode(&mut next);
+                return fastnbt::to_bytes(&next).is_ok_and(|bytes| mob.set_data(STATE, &bytes));
+            }
             if state.as_ref().and_then(Target::decode) == Some(target) {
                 return true;
             }
@@ -267,7 +411,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 if distance_squared(view.position, position) < 6.25 {
                     ai.stop(mob);
                 } else {
-                    ai.walk_to(mob, position, 1.1);
+                    ai.walk_to(mob, position, speed(mobs.kind(mob).unwrap_or_default()));
                 }
                 true
             });
@@ -285,16 +429,58 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_two_released_tempt_goals_use_food_tags() {
+    fn released_tempt_goals_use_species_food_tags_and_speed() {
         assert_eq!(
-            food_tag(super::super::GAZELLE),
-            Some("alexsmobs:gazelle_breedables")
+            food_tags(super::super::GAZELLE),
+            ["alexsmobs:gazelle_breedables"]
         );
         assert_eq!(
-            food_tag(super::super::desert::ROADRUNNER),
-            Some("alexsmobs:roadrunner_breedables")
+            food_tags(super::super::desert::ROADRUNNER),
+            ["alexsmobs:roadrunner_breedables"]
         );
-        assert_eq!(food_tag(super::super::desert::RATTLESNAKE), None);
+        assert_eq!(
+            food_tags("alexsmobs:elephant"),
+            ["alexsmobs:elephant_tameables"]
+        );
+        assert_eq!(
+            food_tags("alexsmobs:gorilla"),
+            ["alexsmobs:gorilla_tameables"]
+        );
+        assert_eq!(
+            food_tags("alexsmobs:kangaroo"),
+            ["alexsmobs:kangaroo_tameables"]
+        );
+        assert_eq!(food_tags("alexsmobs:emu"), ["alexsmobs:emu_breedables"]);
+        assert_eq!(
+            food_tags("alexsmobs:capuchin_monkey"),
+            ["alexsmobs:capuchin_monkey_tameables"]
+        );
+        assert_eq!(speed("alexsmobs:elephant"), 1.);
+        assert_eq!(speed("alexsmobs:kangaroo"), 1.2);
+        assert!(food_tags(super::super::desert::RATTLESNAKE).is_empty());
+        assert_eq!(
+            food_tags("alexsmobs:fly"),
+            ["alexsmobs:fly_breedables", "alexsmobs:fly_foodstuffs"]
+        );
+        assert_eq!(speed("alexsmobs:fly"), 1.25);
+        assert_eq!(speed("alexsmobs:cockroach"), 1.);
+    }
+
+    #[test]
+    fn scared_tempt_uses_close_range_motion_and_rotation_thresholds() {
+        let base = ScareSample {
+            position: [0.; 3],
+            yaw: 0.,
+            pitch: 0.,
+        };
+        let moved = ScareSample {
+            position: [0.11, 0., 0.],
+            ..base
+        };
+        assert!(base.scared(moved, [1., 0., 0.]));
+        assert!(!base.scared(moved, [8., 0., 0.]));
+        assert!(!base.scared(ScareSample { yaw: 5., ..base }, [1., 0., 0.]));
+        assert!(base.scared(ScareSample { pitch: 5.1, ..base }, [1., 0., 0.]));
     }
 
     #[test]
