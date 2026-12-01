@@ -18,14 +18,186 @@ const FOOD_TARGET: &str = "alexsmobs:pack3_food_target";
 const VARIANT_STATE: &str = "alexsmobs:pack3_variant";
 const ELEPHANT: &str = "alexsmobs:elephant";
 const GORILLA: &str = "alexsmobs:gorilla";
+const KANGAROO: &str = "alexsmobs:kangaroo";
 const EMU: &str = "alexsmobs:emu";
 const CAPUCHIN: &str = "alexsmobs:capuchin_monkey";
 pub const EAT: u64 = 17;
 pub const PICK_UP_FOOD: u64 = 18;
 pub const GORILLA_MELEE: u64 = 3001;
 pub const ELEPHANT_MELEE: u64 = 3002;
+pub const KANGAROO_MELEE: u64 = 3003;
+const KANGAROO_ATTACK: &str = "alexsmobs:kangaroo_attack";
 const ELEPHANT_ATTACK: &str = "alexsmobs:elephant_attack";
 const ELEPHANT_CHARGE: &str = "alexsmobs:elephant_charge";
+
+// EntityKangaroo's kick lasts 15 ticks; both punches last 13.
+fn kangaroo_attack_window(attack: i32) -> (i64, i64, f64, f32) {
+    match attack {
+        1 => (6, 13, 0.85, 90.),
+        2 => (6, 13, 0.85, -90.),
+        _ => (8, 15, 1.3, 0.),
+    }
+}
+
+fn kangaroo_knockback(
+    motion: [f64; 3],
+    yaw: f32,
+    strength: f64,
+    resistance: f64,
+    grounded: bool,
+) -> [f64; 3] {
+    let force = strength * (1. - resistance.clamp(0., 1.));
+    if force <= 0. {
+        return motion;
+    }
+    let yaw = f64::from(yaw).to_radians();
+    [
+        motion[0] * 0.5 - yaw.sin() * force,
+        if grounded {
+            (motion[1] * 0.5 + force).min(0.4)
+        } else {
+            motion[1]
+        },
+        motion[2] * 0.5 + yaw.cos() * force,
+    ]
+}
+
+fn kangaroo_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (
+        Ok(ai),
+        Ok(entities),
+        Ok(mobs),
+        Ok(lifecycle),
+        Ok(goals),
+        Some(now),
+        Some(view),
+        Some(body),
+    ) = (
+        mob_ai::require(),
+        entities::require(),
+        mobs::require(),
+        mobs::require_lifecycle(),
+        mob_ai::require_goal_control(),
+        world.game_time(),
+        mob.view(),
+        mob.body(),
+    )
+    else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        mob.set_data(KANGAROO_ATTACK, &[]);
+        ai.stop(mob);
+        return false;
+    }
+    if lifecycle.age(mob).is_none_or(|age| age < 0) {
+        ai.set_target(world, mob, None);
+        return false;
+    }
+    let Some(target) = ai.target(mob) else {
+        return false;
+    };
+    let Some((uuid, position, width)) = entities
+        .with_entity(world, target, |other| {
+            if mobs.health(other).is_none_or(|(health, _)| health <= 0.) {
+                return None;
+            }
+            let body = other.body()?;
+            Some((
+                mobs.uuid(other)?,
+                other.view()?.position,
+                body.max[0] - body.min[0],
+            ))
+        })
+        .flatten()
+    else {
+        return false;
+    };
+    if owner(mob) == Some(uuid) {
+        ai.set_target(world, mob, None);
+        return false;
+    }
+    if phase != goal_phase::TICK {
+        return true;
+    }
+    ai.look_at(mob, position);
+    let own_width = body.max[0] - body.min[0];
+    let distance = distance_squared(view.position, position);
+    let visible =
+        goals.target_predicates(mob, target) & mob_ai::native_target_predicate::LINE_OF_SIGHT != 0;
+    let state = read_state(mob, KANGAROO_ATTACK).unwrap_or_default();
+    let attack = match state.get("Attack") {
+        Some(Value::Int(kind)) => *kind,
+        _ => 0,
+    };
+    let (strike, duration, strength, angle) = kangaroo_attack_window(attack);
+    let elapsed = match state.get("Start") {
+        Some(Value::Long(start)) if read_uuid(&state, "Target") == Some(uuid) => {
+            now.checked_sub(*start)
+        }
+        _ => None,
+    };
+    if let Some(elapsed) = elapsed.filter(|tick| (0..duration).contains(tick)) {
+        if elapsed == strike
+            && visible
+            && distance < (width + own_width + 1.).powi(2)
+            && state.get("Hit") != Some(&Value::Byte(1))
+        {
+            let mut state = state;
+            state.insert("Hit".into(), Value::Byte(1));
+            if write_state(mob, KANGAROO_ATTACK, &state) {
+                entities.with_entity(world, target, |other| {
+                    if mobs.uuid(other) != Some(uuid) {
+                        return;
+                    }
+                    if let Some(other_view) = other.view() {
+                        // shortcut: effective knockback modifiers require native knockback.
+                        let resistance = lifecycle
+                            .attribute_base(other, "minecraft:knockback_resistance")
+                            .unwrap_or(0.);
+                        other.change(&entities::EntityChange {
+                            mask: entities::SET_MOTION,
+                            motion: kangaroo_knockback(
+                                other_view.motion,
+                                view.yaw + angle,
+                                strength,
+                                resistance,
+                                other_view.on_ground,
+                            ),
+                            ..Default::default()
+                        });
+                    }
+                });
+                let damage = lifecycle
+                    .attribute_base(mob, "minecraft:attack_damage")
+                    .unwrap_or(4.) as f32;
+                ai.attack(world, mob, target, damage);
+            }
+        }
+    } else if visible && distance <= (2. * own_width).powi(2) + width + 5. {
+        // Half kick, one quarter for each punch when no weapon is equipped.
+        let attack = match super::random(4) {
+            0 | 1 => 0,
+            2 => 1,
+            _ => 2,
+        };
+        write_state(
+            mob,
+            KANGAROO_ATTACK,
+            &HashMap::from([
+                ("Start".into(), Value::Long(now)),
+                ("Attack".into(), Value::Int(attack)),
+                ("Target".into(), uuid_value(uuid)),
+            ]),
+        );
+    }
+    if distance > (width + own_width + 1.).powi(2) {
+        ai.walk_to(mob, position, 1.2);
+    } else {
+        ai.stop(mob);
+    }
+    true
+}
 
 fn launch_motion(
     current: [f64; 3],
@@ -581,7 +753,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         return;
     };
     let Some(kind) = mobs.kind(mob) else { return };
-    if read_state(mob, VARIANT_STATE).is_none() {
+    if kind != KANGAROO && read_state(mob, VARIANT_STATE).is_none() {
         match kind {
             ELEPHANT => set_tusked(mob, super::random(2) == 0),
             GORILLA => set_variant(
@@ -599,7 +771,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         }
     }
     let baby = lifecycle.age(mob).is_some_and(|age| age < 0);
-    if matches!(kind, GORILLA | ELEPHANT)
+    if matches!(kind, GORILLA | ELEPHANT | KANGAROO)
         && mob.age() == Some(1)
         && let Ok(goals) = mob_ai::require_goal_control()
     {
@@ -612,7 +784,16 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
             goals.remove(mob, goal, None);
         }
         goals.remove(mob, native::REVENGE, None);
-        goals.add(mob, native::REVENGE, 1, 1., "");
+        if kind == KANGAROO {
+            goals.remove(mob, native::ESCAPE_DANGER, None);
+        }
+        goals.add(
+            mob,
+            native::REVENGE,
+            if kind == KANGAROO { 3 } else { 1 },
+            1.,
+            "",
+        );
     }
     if kind == GORILLA && !baby {
         let silverback = variant(mob, "Silverback") != 0;
@@ -793,6 +974,9 @@ fn find_food(world: World<'_>, mob: Entity<'_>, kind: &str) -> Option<super::Mob
 }
 
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if key == KANGAROO_MELEE {
+        return kangaroo_melee(phase, world, mob);
+    }
     if key == GORILLA_MELEE {
         return gorilla_melee(phase, world, mob);
     }
@@ -1178,6 +1362,22 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     ai.add_goal(
         reg,
         &Goal {
+            kind: KANGAROO,
+            key: KANGAROO_MELEE,
+            priority: 1,
+            controls: goal_control::MOVE | goal_control::LOOK,
+        },
+    )?;
+    mobs::require_lifecycle().map_err(missing)?.configure(
+        reg,
+        KANGAROO,
+        0,
+        Some(super::pack5::lifecycle_tick),
+        None,
+    )?;
+    ai.add_goal(
+        reg,
+        &Goal {
             kind: ELEPHANT,
             key: ELEPHANT_MELEE,
             priority: 2,
@@ -1485,6 +1685,25 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kangaroo_kick_and_punch_windows_and_knockback() {
+        assert_eq!(kangaroo_attack_window(0), (8, 15, 1.3, 0.));
+        assert_eq!(kangaroo_attack_window(1), (6, 13, 0.85, 90.));
+        assert_eq!(kangaroo_attack_window(2), (6, 13, 0.85, -90.));
+        assert_eq!(
+            kangaroo_knockback([0.; 3], 0., 1.3, 0., true),
+            [0., 0.4, 1.3]
+        );
+        assert_eq!(
+            kangaroo_knockback([0.2, 0.1, 0.4], 0., 1.3, 1., true),
+            [0.2, 0.1, 0.4]
+        );
+        let punch = kangaroo_knockback([0.; 3], 90., 0.85, 0.5, false);
+        assert!((punch[0] + 0.425).abs() < 1e-12);
+        assert_eq!(punch[1], 0.);
+        assert!(punch[2].abs() < 1e-12);
+    }
 
     #[test]
     fn elephant_charge_contact_and_launch() {

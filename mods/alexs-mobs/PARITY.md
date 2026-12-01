@@ -87,6 +87,8 @@ Elephant melee checkpoint: logical melee chooses fling (tick 15 of 25) or stomp 
 
 Elephant charge checkpoint: tusked unridden elephants prepare for 20 ticks, approach at increased navigation speed and apply 2.4 times base damage with launch at distance below 2.1; successful contact starts a 400-tick cooldown. Fling and stomp also apply directional motion. Charge timeout and navigation are approximations; exact native knockback resistance, source launch routine, rider charge controls and collision attacks remain outstanding.
 
+Kangaroo combat checkpoint: source adult retaliation, kick (tick 8 of 15), left/right punch (tick 6 of 13), visibility and width-based strike range, and direction-dependent knockback (EntityKangaroo.java:543–565; KangarooAIMelee.java:106–126). Native horse panic is removed for combat; water-luring, effective attribute modifiers, equipment selection, owner defense and pouch behavior remain outstanding. Carrier collision geometry is provisional; integrated validation is pending.
+
 ### am-pack-4 (5 primary creatures)
 
 - Creatures: `hummingbird`, `fly`, `crimson_mosquito`, `cockroach`, `leafcutter_ant`.
