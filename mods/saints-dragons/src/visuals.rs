@@ -15,7 +15,7 @@ use moddedmc_api::{
     tick_count,
 };
 
-use crate::{ENTITIES, abilities::Attack, appearance::Appearance};
+use crate::{ENTITIES, abilities::Attack, appearance::Appearance, combat::FlightPhase};
 
 const PARTS: usize = 5;
 const SCALE: f64 = 1.85;
@@ -84,16 +84,24 @@ impl Pose {
         now: u64,
         autonomous_landing: Option<bool>,
         attack: Option<Attack>,
+        combat_flight: Option<FlightPhase>,
     ) -> &'static str {
         if self.grounded != view.on_ground {
             self.grounded = view.on_ground;
             self.transition = if view.on_ground {
                 Some(("landed", now + 34))
+            } else if combat_flight == Some(FlightPhase::Launch) {
+                None
             } else if view.motion[1] > 0.08 {
                 Some(("takeoff", now + 23))
             } else {
                 None
             };
+        }
+        if combat_flight == Some(FlightPhase::Launch) {
+            self.transition = None;
+            self.attack = None;
+            return "takeoff";
         }
         if let Some(attack) = attack {
             self.transition = None;
@@ -128,8 +136,12 @@ impl Pose {
             } else {
                 "idle"
             }
-        } else if autonomous_landing == Some(true) && vertical < -0.08 {
+        } else if combat_flight == Some(FlightPhase::Landing)
+            || autonomous_landing == Some(true) && vertical < -0.08
+        {
             "landing"
+        } else if combat_flight == Some(FlightPhase::Dive) {
+            "glide"
         } else if speed < 0.13 && vertical < -0.2 {
             "falling"
         } else if speed > 1.6 && vertical >= -0.15 {
@@ -391,6 +403,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     crate::audio::tick(world, mob.id(), view, tick_count());
     let attack = crate::combat::active_attack(mob);
     let landing = crate::flight::landing(mob.id());
+    let combat_flight = crate::combat::flight_phase(mob);
     let descriptions = frames(view, now + (mob.id() as u64 % 47), attack.is_some());
     draw(world, mob, "cindervane", view, &descriptions, |pose| {
         hurt_clip(mob.id(), now)
@@ -401,7 +414,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                 } else if attack.is_none() && crate::cindervane_wild::drinking(mob.id()) {
                     "drinking"
                 } else {
-                    pose.clip(view, now, landing, attack)
+                    pose.clip(view, now, landing, attack, combat_flight)
                 }
             })
     });
@@ -861,36 +874,77 @@ mod tests {
             ..rising
         };
         let mut pose = Pose::new(ground);
-        assert_eq!(pose.clip(ground, 0, None, None), "idle");
-        assert_eq!(pose.clip(rising, 1, Some(false), None), "takeoff");
-        assert_eq!(pose.clip(rising, 23, Some(false), None), "takeoff");
-        assert_eq!(pose.clip(rising, 24, Some(false), None), "flap");
-        assert_eq!(pose.clip(cruising, 37, Some(false), None), "glide");
-        assert_eq!(pose.clip(descending, 60, Some(true), None), "landing");
-        assert_eq!(pose.clip(ground, 70, None, None), "landed");
+        assert_eq!(pose.clip(ground, 0, None, None, None), "idle");
+        assert_eq!(pose.clip(rising, 1, Some(false), None, None), "takeoff");
+        assert_eq!(pose.clip(rising, 23, Some(false), None, None), "takeoff");
+        assert_eq!(pose.clip(rising, 24, Some(false), None, None), "flap");
+        assert_eq!(pose.clip(cruising, 37, Some(false), None, None), "glide");
+        assert_eq!(pose.clip(descending, 60, Some(true), None, None), "landing");
+        assert_eq!(pose.clip(ground, 70, None, None, None), "landed");
         for (attack, clip) in [
             (Attack::Bite, "bite"),
             (Attack::DoubleBite, "double_bite"),
             (Attack::SlashGrab, "cindervane_slash_left"),
             (Attack::MagmaVolley, "magma_volley"),
         ] {
-            assert_eq!(pose.clip(ground, 71, None, Some(attack)), clip);
+            assert_eq!(pose.clip(ground, 71, None, Some(attack), None), clip);
         }
-        assert_eq!(pose.clip(ground, 100, None, None), "idle");
+        assert_eq!(pose.clip(ground, 100, None, None, None), "idle");
 
         assert_eq!(
-            pose.clip(ground, 101, None, Some(Attack::DoubleBite)),
+            pose.clip(ground, 101, None, Some(Attack::DoubleBite), None),
             "double_bite"
         );
         assert_eq!(
-            pose.clip(rising, 102, None, Some(Attack::DoubleBite)),
+            pose.clip(rising, 102, None, Some(Attack::DoubleBite), None),
             "double_bite"
         );
-        pose.clip(cruising, 103, None, None);
+        pose.clip(cruising, 103, None, None, None);
         assert_eq!(
-            pose.clip(cruising, 104, None, Some(Attack::DoubleBite)),
+            pose.clip(cruising, 104, None, Some(Attack::DoubleBite), None),
             "double_bite_air"
         );
+    }
+
+    #[test]
+    fn combat_launch_dive_landing_and_recovery_use_release_clips() {
+        let ground = EntityView {
+            on_ground: true,
+            ..Default::default()
+        };
+        let rising = EntityView {
+            on_ground: false,
+            motion: [0.0, 0.12, 0.0],
+            ..ground
+        };
+        let descending = EntityView {
+            motion: [0.0, -0.42, 0.0],
+            ..rising
+        };
+        let mut pose = Pose::new(ground);
+        assert_eq!(
+            pose.clip(ground, 10, None, None, Some(FlightPhase::Launch)),
+            "takeoff"
+        );
+        assert_eq!(
+            pose.clip(rising, 11, None, None, Some(FlightPhase::Launch)),
+            "takeoff"
+        );
+        assert_eq!(
+            pose.clip(rising, 33, None, None, Some(FlightPhase::Cruise)),
+            "flap"
+        );
+        assert_eq!(
+            pose.clip(descending, 40, None, None, Some(FlightPhase::Dive)),
+            "glide"
+        );
+        assert_eq!(
+            pose.clip(descending, 41, None, None, Some(FlightPhase::Landing)),
+            "landing"
+        );
+        assert_eq!(pose.clip(ground, 50, None, None, None), "landed");
+        assert_eq!(pose.clip(ground, 83, None, None, None), "landed");
+        assert_eq!(pose.clip(ground, 84, None, None, None), "idle");
     }
 
     #[test]

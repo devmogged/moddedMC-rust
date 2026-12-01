@@ -1,6 +1,7 @@
 //! Cindervane retaliation, attack selection and navigation.
 pub(crate) mod air;
 mod cinder_air;
+pub(crate) use cinder_air::FlightPhase;
 
 use std::{
     collections::HashMap,
@@ -495,6 +496,7 @@ pub fn ground_combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let flying = with_combat(mob, |c| std::mem::take(&mut c.air).active());
             if flying {
                 air::stop(mob);
+                crate::landing::forget(mob.id());
             }
             let mut attacks = with_combat(mob, |c| std::mem::take(&mut c.abilities));
             if !attacks.rider_attack() {
@@ -525,6 +527,26 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
     if wet || target.is_none() {
         attacks.end_ai_fire();
     }
+    // The airborne behaviour force-ends its committed ability when the
+    // flight medium is lost. Do this before the busy fast path can hover
+    // a grounded or submerged carrier.
+    let grounded = mob.view().is_some_and(|v| v.on_ground);
+    let target_lost = target.is_none_or(|(_, (at, _))| distance(at, position) > FOLLOW_RANGE);
+    let stop_air = with_combat(mob, |c| {
+        if c.air.active() && (wet || target_lost || (grounded && attacks.busy())) {
+            c.air = Default::default();
+            true
+        } else {
+            false
+        }
+    });
+    if stop_air {
+        attacks.cancel(world, mob);
+        air::stop(mob);
+        crate::landing::forget(mob.id());
+        with_combat(mob, |c| c.abilities = attacks);
+        return;
+    }
     if attacks.busy() {
         if let Some((_, (at, _))) = target {
             ai.look_at(mob, [at[0], at[1] + 1.0, at[2]]);
@@ -533,6 +555,7 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
         with_combat(mob, |c| {
             if !attacks.busy() {
                 c.chase_commit = c.chase_commit.max(8);
+                c.air.attack_finished(moddedmc_api::tick_count());
             }
             c.abilities = attacks;
         });
@@ -884,6 +907,10 @@ pub fn suppress_fire(mob: Entity<'_>) {
 
 pub fn active_attack(mob: Entity<'_>) -> Option<Attack> {
     with_combat(mob, |c| c.abilities.active())
+}
+
+pub(crate) fn flight_phase(mob: Entity<'_>) -> Option<FlightPhase> {
+    with_combat(mob, |c| c.air.phase(moddedmc_api::tick_count()))
 }
 
 pub fn debug_snapshot(mob: Entity<'_>) -> serde_json::Value {

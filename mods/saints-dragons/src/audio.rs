@@ -491,11 +491,38 @@ struct AudioState {
     on_ground: Option<bool>,
     swarm_ambient: i32,
     fire_body_loop: bool,
+    cindervane_takeoff_cued: bool,
 }
 
 impl AudioState {
     fn fire_body_transition(&mut self, active: bool) -> Option<bool> {
         (std::mem::replace(&mut self.fire_body_loop, active) != active).then_some(active)
+    }
+
+    fn cindervane_flight_transition(
+        &mut self,
+        grounded: bool,
+        launching: bool,
+        takeoff_clip: bool,
+        wet: bool,
+    ) -> Option<bool> {
+        let contact = self.on_ground.filter(|old| *old != grounded);
+        self.on_ground = Some(grounded);
+        if wet {
+            self.cindervane_takeoff_cued = false;
+            return None;
+        }
+        if grounded && !launching {
+            self.cindervane_takeoff_cued = false;
+            if contact == Some(false) {
+                return Some(true);
+            }
+        }
+        if !self.cindervane_takeoff_cued && (launching || (contact == Some(true) && takeoff_clip)) {
+            self.cindervane_takeoff_cued = true;
+            return Some(false);
+        }
+        None
     }
 }
 
@@ -571,6 +598,11 @@ pub fn tick_clip(
     let (pause_vocal, mute_vocal) = ambient_gate(name, juvenile, sitting, targeting);
     let cindervane_attack = name == "cindervane"
         && (crate::combat::active_attack(mob).is_some() || crate::combat::fire_active(mob));
+    let cindervane_launch = name == "cindervane"
+        && crate::combat::flight_phase(mob) == Some(crate::combat::FlightPhase::Launch);
+    let cindervane_wet = name == "cindervane"
+        && (mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0
+            || crate::combat::air::water(world, view.position));
     let tick_vocal = !pause_vocal
         && !sleeping
         && !riding
@@ -603,10 +635,19 @@ pub fn tick_clip(
             let i = p.voice(random_float());
             Some((i, p.voices[i]))
         });
-        let transition = state
-            .on_ground
-            .filter(|old| *old != view.on_ground)
-            .map(|_| view.on_ground);
+        let transition = if name == "cindervane" {
+            state.cindervane_flight_transition(
+                view.on_ground,
+                cindervane_launch,
+                clip == "takeoff",
+                cindervane_wet,
+            )
+        } else {
+            state
+                .on_ground
+                .filter(|old| *old != view.on_ground)
+                .map(|_| view.on_ground)
+        };
         // AbstractDraconianSwarmEntity.getAmbientSound uses the vanilla Mob timer.
         let swarm_voice = if swarm {
             let due = (crate::ai::random(1000) as i32) < state.swarm_ambient;
@@ -644,7 +685,7 @@ pub fn tick_clip(
         // shortcut: ground contact is the available flight transition signal for roster carriers.
         let params = match (name, landed) {
             ("cindervane" | "raevyx", true) => Some((1.0, 1.0)),
-            ("cindervane", false) if clip == "takeoff" => Some((1.2, 1.0)),
+            ("cindervane", false) => Some((1.2, 1.0)),
             ("raevyx", false) if view.motion[1] > 0.08 => Some((1.2, 0.94 + random_float() * 0.12)),
             ("ignivorus", true) => Some((1.0, 1.0)),
             ("ignivorus", false) if view.motion[1] > 0.08 => Some((1.0, 1.0)),
@@ -669,6 +710,42 @@ pub fn tick_clip(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cindervane_cues_launch_once_and_only_dry_touchdown() {
+        let mut s = AudioState::default();
+        assert_eq!(
+            s.cindervane_flight_transition(true, false, false, false),
+            None
+        );
+        assert_eq!(
+            s.cindervane_flight_transition(true, true, true, false),
+            Some(false)
+        );
+        assert_eq!(
+            s.cindervane_flight_transition(false, true, true, false),
+            None
+        );
+        assert_eq!(
+            s.cindervane_flight_transition(false, false, false, false),
+            None
+        );
+        assert_eq!(
+            s.cindervane_flight_transition(true, false, false, false),
+            Some(true)
+        );
+        assert_eq!(
+            s.cindervane_flight_transition(true, false, false, false),
+            None
+        );
+        assert_eq!(
+            s.cindervane_flight_transition(false, false, false, false),
+            None
+        );
+        assert_eq!(
+            s.cindervane_flight_transition(true, false, false, true),
+            None
+        );
+    }
     #[test]
     fn fire_body_loop_starts_and_stops_once_per_activation() {
         let mut state = AudioState::default();
