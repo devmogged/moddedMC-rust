@@ -39,8 +39,27 @@ pub struct Settings {
     pub barbed_wire_damage: f64,
     pub burner_capacity: i32,
     pub burner_max_heat: i32,
+    pub connector_network_internal_buffer: i32,
+    pub small_connector_max_input: i32,
+    pub small_connector_max_output: i32,
+    pub small_connector_wire_length: i32,
+    pub small_light_connector_consumption: i32,
+    pub large_connector_max_input: i32,
+    pub large_connector_max_output: i32,
+    pub large_connector_wire_length: i32,
+    pub connector_ignore_face_check: bool,
+    pub connector_allow_passive_io: bool,
+    pub accumulator_max_input: i32,
+    pub accumulator_max_output: i32,
+    pub accumulator_capacity: i32,
+    pub accumulator_max_height: i32,
+    pub accumulator_max_width: i32,
+    pub pei_max_input: i32,
+    pub pei_max_output: i32,
+    #[allow(dead_code)] // Read only by the optional Create Aeronautics compatibility mixin.
+    pub docking_connector_capacity: i32,
 }
-const DEFAULT: Settings = Settings {
+pub(crate) const DEFAULT: Settings = Settings {
     fe_at_max_rpm: 480,
     max_stress: 16384,
     motor_rpm_range: 256,
@@ -76,6 +95,24 @@ const DEFAULT: Settings = Settings {
     barbed_wire_damage: 2.0,
     burner_capacity: 1000,
     burner_max_heat: 10000,
+    connector_network_internal_buffer: 80_000,
+    small_connector_max_input: 1000,
+    small_connector_max_output: 1000,
+    small_connector_wire_length: 16,
+    small_light_connector_consumption: 1,
+    large_connector_max_input: 5000,
+    large_connector_max_output: 5000,
+    large_connector_wire_length: 32,
+    connector_ignore_face_check: true,
+    connector_allow_passive_io: true,
+    accumulator_max_input: 5000,
+    accumulator_max_output: 5000,
+    accumulator_capacity: 2_000_000,
+    accumulator_max_height: 5,
+    accumulator_max_width: 3,
+    pei_max_input: 5000,
+    pei_max_output: 5000,
+    docking_connector_capacity: 80_000,
 };
 static SETTINGS: OnceLock<Settings> = OnceLock::new();
 
@@ -92,7 +129,7 @@ fn integer(root: &Value, section: &str, key: &str, default: i32, min: i32, max: 
         .unwrap_or(default)
 }
 
-fn parse(root: &Value) -> Settings {
+pub(crate) fn parse(root: &Value) -> Settings {
     Settings {
         fe_at_max_rpm: integer(
             root,
@@ -364,6 +401,144 @@ fn parse(root: &Value) -> Settings {
             0,
             i32::MAX,
         ),
+        connector_network_internal_buffer: integer(
+            root,
+            "wires",
+            "connector_network_internal_buffer",
+            DEFAULT.connector_network_internal_buffer,
+            80_000,
+            i32::MAX,
+        ),
+        small_connector_max_input: integer(
+            root,
+            "wires",
+            "small_connector_max_input",
+            DEFAULT.small_connector_max_input,
+            0,
+            i32::MAX,
+        ),
+        small_connector_max_output: integer(
+            root,
+            "wires",
+            "small_connector_max_output",
+            DEFAULT.small_connector_max_output,
+            0,
+            i32::MAX,
+        ),
+        small_connector_wire_length: integer(
+            root,
+            "wires",
+            "small_connector_wire_length",
+            DEFAULT.small_connector_wire_length,
+            0,
+            256,
+        ),
+        small_light_connector_consumption: integer(
+            root,
+            "wires",
+            "small_light_connector_consumption",
+            DEFAULT.small_light_connector_consumption,
+            0,
+            i32::MAX,
+        ),
+        large_connector_max_input: integer(
+            root,
+            "wires",
+            "large_connector_max_input",
+            DEFAULT.large_connector_max_input,
+            0,
+            i32::MAX,
+        ),
+        large_connector_max_output: integer(
+            root,
+            "wires",
+            "large_connector_max_output",
+            DEFAULT.large_connector_max_output,
+            0,
+            i32::MAX,
+        ),
+        large_connector_wire_length: integer(
+            root,
+            "wires",
+            "large_connector_wire_length",
+            DEFAULT.large_connector_wire_length,
+            0,
+            256,
+        ),
+        connector_ignore_face_check: root
+            .get("wires")
+            .and_then(|v| v.get("connector_ignore_face_check"))
+            .and_then(Value::as_bool)
+            .unwrap_or(DEFAULT.connector_ignore_face_check),
+        connector_allow_passive_io: root
+            .get("wires")
+            .and_then(|v| v.get("connector_allow_passive_io"))
+            .and_then(Value::as_bool)
+            .unwrap_or(DEFAULT.connector_allow_passive_io),
+        accumulator_max_input: integer(
+            root,
+            "accumulator",
+            "accumulator_max_input",
+            DEFAULT.accumulator_max_input,
+            0,
+            i32::MAX,
+        ),
+        accumulator_max_output: integer(
+            root,
+            "accumulator",
+            "accumulator_max_output",
+            DEFAULT.accumulator_max_output,
+            0,
+            i32::MAX,
+        ),
+        accumulator_capacity: integer(
+            root,
+            "accumulator",
+            "accumulator_capacity",
+            DEFAULT.accumulator_capacity,
+            0,
+            i32::MAX,
+        ),
+        accumulator_max_height: integer(
+            root,
+            "accumulator",
+            "accumulator_max_height",
+            DEFAULT.accumulator_max_height,
+            1,
+            8,
+        ),
+        accumulator_max_width: integer(
+            root,
+            "accumulator",
+            "accumulator_max_width",
+            DEFAULT.accumulator_max_width,
+            1,
+            8,
+        ),
+        pei_max_input: integer(
+            root,
+            "portable_energy_interface",
+            "pei_max_input",
+            DEFAULT.pei_max_input,
+            0,
+            i32::MAX,
+        ),
+        pei_max_output: integer(
+            root,
+            "portable_energy_interface",
+            "pei_max_output",
+            DEFAULT.pei_max_output,
+            0,
+            i32::MAX,
+        ),
+        docking_connector_capacity: integer(
+            root,
+            "compatibility",
+            "docking_connector_capacity",
+            DEFAULT.docking_connector_capacity,
+            1,
+            i32::MAX,
+        ),
     }
 }
 
@@ -471,5 +646,58 @@ mod tests {
         );
         assert_eq!(invalid.burner_capacity, DEFAULT.burner_capacity);
         assert_eq!(invalid.burner_max_heat, DEFAULT.burner_max_heat);
+    }
+
+    #[test]
+    fn network_and_storage_fixture_and_invalid_values() {
+        let configured = parse(
+            &toml::from_str(include_str!(
+                "../../../tests/fixtures/createaddition-network-config/createaddition-common.toml"
+            ))
+            .unwrap(),
+        );
+        assert_eq!(configured.connector_network_internal_buffer, 160_000);
+        assert_eq!(configured.small_connector_max_input, 250);
+        assert_eq!(configured.small_connector_max_output, 350);
+        assert_eq!(configured.small_connector_wire_length, 24);
+        assert_eq!(configured.small_light_connector_consumption, 4);
+        assert_eq!(configured.large_connector_max_input, 6000);
+        assert_eq!(configured.large_connector_max_output, 7000);
+        assert_eq!(configured.large_connector_wire_length, 48);
+        assert!(!configured.connector_ignore_face_check);
+        assert!(!configured.connector_allow_passive_io);
+        assert_eq!(configured.accumulator_max_input, 200);
+        assert_eq!(configured.accumulator_max_output, 300);
+        assert_eq!(configured.accumulator_capacity, 100_000);
+        assert_eq!(configured.accumulator_max_height, 4);
+        assert_eq!(configured.accumulator_max_width, 2);
+        assert_eq!(configured.pei_max_input, 400);
+        assert_eq!(configured.pei_max_output, 500);
+        assert_eq!(configured.docking_connector_capacity, 90_000);
+
+        let invalid = parse(
+            &toml::from_str(
+                "[wires]\nconnector_network_internal_buffer = 79999\nsmall_connector_wire_length = 257\n[accumulator]\naccumulator_max_height = 9\naccumulator_max_width = 0\n[portable_energy_interface]\npei_max_input = -1\n[compatibility]\ndocking_connector_capacity = 0",
+            )
+            .unwrap(),
+        );
+        assert_eq!(
+            invalid.connector_network_internal_buffer,
+            DEFAULT.connector_network_internal_buffer
+        );
+        assert_eq!(
+            invalid.small_connector_wire_length,
+            DEFAULT.small_connector_wire_length
+        );
+        assert_eq!(
+            invalid.accumulator_max_height,
+            DEFAULT.accumulator_max_height
+        );
+        assert_eq!(invalid.accumulator_max_width, DEFAULT.accumulator_max_width);
+        assert_eq!(invalid.pei_max_input, DEFAULT.pei_max_input);
+        assert_eq!(
+            invalid.docking_connector_capacity,
+            DEFAULT.docking_connector_capacity
+        );
     }
 }

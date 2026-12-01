@@ -62,6 +62,23 @@ static KEY: OnceLock<Key> = OnceLock::new();
 static STATES: OnceLock<HashMap<u32, Spec>> = OnceLock::new();
 static WORLDS: Mutex<Option<HashMap<usize, Runtime>>> = Mutex::new(None);
 
+// The dispatcher must access our own endpoint during a synchronous active
+// move even when the operator disables externally initiated passive I/O.
+thread_local! {
+    static ACTIVE_ENDPOINT: std::cell::Cell<Option<(usize, Pos, u8)>> = const { std::cell::Cell::new(None) };
+}
+
+fn with_active_endpoint<T>(world: World<'_>, p: Pos, face: u8, f: impl FnOnce() -> T) -> T {
+    struct Restore(Option<(usize, Pos, u8)>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            ACTIVE_ENDPOINT.with(|slot| slot.set(self.0));
+        }
+    }
+    let _restore = Restore(ACTIVE_ENDPOINT.with(|slot| slot.replace(Some((world.id(), p, face)))));
+    f()
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct Spec {
     block: u8,
@@ -110,8 +127,22 @@ impl Spec {
             .get()?
             .state(&format!("{}[{}]", self.id(), self.props()))
     }
-    fn limit(self) -> i32 {
-        if self.block == 2 { 5000 } else { 1000 }
+    fn limit(self, receive: bool) -> i32 {
+        self.limit_with(receive, crate::config::get())
+    }
+    fn limit_with(self, receive: bool, settings: &crate::config::Settings) -> i32 {
+        let (input, output) = if self.block == 2 {
+            (
+                settings.large_connector_max_input,
+                settings.large_connector_max_output,
+            )
+        } else {
+            (
+                settings.small_connector_max_input,
+                settings.small_connector_max_output,
+            )
+        };
+        if receive { input } else { output }
     }
     fn model(self) -> String {
         if self.block == 3 {
@@ -446,6 +477,13 @@ pub(crate) fn placement(args: Placement<'_>) -> Option<u32> {
         // The host placement direction points from the new block to its
         // support, i.e. opposite the Java BlockPlaceContext clicked face.
         spec.face = args.face;
+        if !crate::config::get().connector_ignore_face_check
+            && !args
+                .world
+                .face_sturdy(offset(args.position, spec.face), spec.face ^ 1)
+        {
+            return None;
+        }
         spec.mode = crate::machines::connector_mode(
             args.world,
             offset(args.position, spec.face),
@@ -604,11 +642,16 @@ impl Runtime {
 // Pull mode accepts passive input, push mode provides passive extraction.
 pub(crate) fn passive_access(world: World<'_>, p: Pos, face: u8) -> Option<u8> {
     let spec = *states().get(&actual(world, p)?)?;
-    Some(passive_flags(spec, face))
+    let own_move = ACTIVE_ENDPOINT.with(|slot| slot.get() == Some((world.id(), p, face)));
+    Some(passive_flags_with(
+        spec,
+        face,
+        own_move || crate::config::get().connector_allow_passive_io,
+    ))
 }
-fn passive_flags(spec: Spec, face: u8) -> u8 {
+fn passive_flags_with(spec: Spec, face: u8, allow_passive_io: bool) -> u8 {
     use moddedmc_api::services::stationary_energy::{EXTRACT, RECEIVE};
-    if spec.block == 3 || spec.face != face {
+    if !allow_passive_io || spec.block == 3 || spec.face != face {
         0
     } else {
         match spec.mode {
@@ -640,11 +683,12 @@ pub(crate) fn passive_quote(
     }
     let (key, net) = r.graph.inspect_network(Port(bp(p), 0))?;
     let (input, output) = net.stored();
-    let available = if receive {
+    let available = (if receive {
         net.max_buffer().wrapping_sub(input)
     } else {
         output
-    };
+    })
+    .min(ep.spec.limit(receive));
     Some((
         pos(key.0),
         u32::from(key.1) + 1,
@@ -672,7 +716,7 @@ pub(crate) fn passive_transfer(
             return 0;
         };
         return amount
-            .min(ep.spec.limit())
+            .min(ep.spec.limit(receive))
             .min(available.min(i64::from(i32::MAX)) as i32);
     }
     let Some(ep) = endpoint(world, bp(p)) else {
@@ -696,7 +740,7 @@ pub(crate) fn passive_transfer(
         return 0;
     };
     let before = net.clone();
-    let amount = amount.min(ep.spec.limit());
+    let amount = amount.min(ep.spec.limit(receive));
     let accepted = if receive {
         net.push(amount, simulate)
     } else {
@@ -1367,7 +1411,10 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             let net = r.graph.network(Port(p, 0))?;
             if s.block == 1 {
                 net.demand(1);
-                let has = net.pull(1, false) > 0;
+                let has = net.pull(
+                    crate::config::get().small_light_connector_consumption,
+                    false,
+                ) > 0;
                 if let Some(ep) = endpoint(world, p) {
                     let mut data = ep.data;
                     let before = match data.get("tick_toggle_timer") {
@@ -1415,15 +1462,19 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             {
                 // Adjacent connectors share the same runtime lock. Their
                 // passive capability must be serviced directly by the graph.
-                if other.face == s.face ^ 1 {
+                if crate::config::get().connector_allow_passive_io && other.face == s.face ^ 1 {
                     let here = Port(p, 0);
                     let there = Port(bp(adjacent), 0);
-                    let limit = s.limit().min(other.limit());
+                    let limit = match (s.mode, other.mode) {
+                        (1, 2) => s.limit(true).min(other.limit(false)),
+                        (2, 1) => s.limit(false).min(other.limit(true)),
+                        _ => 0,
+                    };
                     match (s.mode, other.mode) {
-                        (1, 2) => {
+                        (1, 2) if limit > 0 => {
                             r.graph.transfer_between(there, here, limit, false);
                         }
-                        (2, 1) => {
+                        (2, 1) if limit > 0 => {
                             r.graph.transfer_between(here, there, limit, true);
                         }
                         _ => {}
@@ -1439,13 +1490,22 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         // The service can route back into a different network in this DLL.
         // Never hold the graph lock across simulation or settlement.
         if s.mode == 1 {
-            crate::machines::move_energy(world, adjacent, s.face ^ 1, pos(p), s.face, s.limit());
+            with_active_endpoint(world, pos(p), s.face, || {
+                crate::machines::move_energy(
+                    world,
+                    adjacent,
+                    s.face ^ 1,
+                    pos(p),
+                    s.face,
+                    s.limit(true),
+                )
+            });
         } else {
             let demand = crate::machines::endpoint_transfer(
                 world,
                 adjacent,
                 s.face ^ 1,
-                s.limit(),
+                s.limit(false),
                 true,
                 true,
             );
@@ -1458,7 +1518,9 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                     net.pull(requested, true)
                 })
             });
-            crate::machines::move_energy(world, pos(p), s.face, adjacent, s.face ^ 1, amount);
+            with_active_endpoint(world, pos(p), s.face, || {
+                crate::machines::move_energy(world, pos(p), s.face, adjacent, s.face ^ 1, amount)
+            });
         }
     }
     with_runtime(world, |r| {
@@ -1565,10 +1627,32 @@ mod tests {
                         (0..=2, 2, true) => EXTRACT,
                         _ => 0,
                     };
-                    assert_eq!(passive_flags(spec, face), expected);
+                    assert_eq!(passive_flags_with(spec, face, true), expected);
                 }
             }
         }
+    }
+    #[test]
+    fn connector_limits_use_configured_input_and_output_rates() {
+        let settings = crate::config::parse(
+            &toml::from_str(include_str!(
+                "../../../tests/fixtures/createaddition-network-config/createaddition-common.toml"
+            ))
+            .unwrap(),
+        );
+        let small = specs(0)[0];
+        let large = specs(2)[0];
+        assert_eq!(small.limit_with(true, &settings), 250);
+        assert_eq!(small.limit_with(false, &settings), 350);
+        assert_eq!(large.limit_with(true, &settings), 6000);
+        assert_eq!(large.limit_with(false, &settings), 7000);
+    }
+    #[test]
+    fn passive_io_setting_disables_both_directions() {
+        use moddedmc_api::services::stationary_energy::RECEIVE;
+        let spec = specs(0).into_iter().find(|spec| spec.mode == 1).unwrap();
+        assert_eq!(passive_flags_with(spec, spec.face, true), RECEIVE);
+        assert_eq!(passive_flags_with(spec, spec.face, false), 0);
     }
     #[test]
     fn spool_selection_keeps_other_components_until_second_click() {

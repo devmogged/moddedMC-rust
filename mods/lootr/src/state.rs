@@ -441,20 +441,26 @@ impl Archive {
 
     /// The upstream administrative clear removes a player's stored inventories.
     pub fn clear_player(&mut self, uuid: [u8; 16]) -> usize {
+        self.clear_player_sites(uuid).0
+    }
+
+    pub(crate) fn clear_player_sites(&mut self, uuid: [u8; 16]) -> (usize, Vec<Site>) {
         let owner = owner_key(uuid);
         let before = self.records.len();
+        let mut sites = Vec::new();
         self.records.retain(|record| {
             if record.owner != owner {
                 return true;
             }
             if let Some(site) = &record.site {
+                sites.push(site.clone());
                 self.bindings
                     .entry(record.container.clone())
                     .or_insert_with(|| site.clone());
             }
             false
         });
-        before - self.records.len()
+        (before - self.records.len(), sites)
     }
 }
 
