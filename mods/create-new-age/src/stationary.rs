@@ -84,7 +84,9 @@ pub(crate) fn register() -> Result<(), RegistrationError> {
         if !declared {
             return Err(RegistrationError::InvalidDefinition);
         }
-        if id.ends_with("_energiser") && !service.declare_extractor(id, extract_to) {
+        if (id.ends_with("_energiser") || id == "create_new_age:carbon_brushes")
+            && !service.declare_extractor(id, extract_to)
+        {
             return Err(RegistrationError::InvalidDefinition);
         }
     }
@@ -92,10 +94,18 @@ pub(crate) fn register() -> Result<(), RegistrationError> {
 }
 
 fn extract_to(world: World<'_>, pos: Pos, face: u8, amount: i64, sink: Sink<'_>) -> i64 {
-    let Some((content, Leaf::Energiser)) = leaf(world, pos) else {
+    if face >= 6 || amount <= 0 {
+        return 0;
+    }
+    let Some((content, kind)) = leaf(world, pos) else {
         return 0;
     };
-    if face >= 6 || amount <= 0 {
+    if kind == Leaf::Brush {
+        return crate::machines::deliver_brush(content, world, pos, amount, |reserved| {
+            sink.accept(reserved)
+        });
+    }
+    if kind != Leaf::Energiser {
         return 0;
     }
     let Some(before) = world.entity_snapshot(pos) else {
