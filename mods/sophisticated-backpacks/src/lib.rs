@@ -2854,6 +2854,9 @@ fn tick(world: World<'_>, now: u64, _: &[content::ContentEvent]) {
         if now.is_multiple_of(20) {
             carried_cooking(world, host);
         }
+        if now.is_multiple_of(5) {
+            transfers::tick(world, host);
+        }
     }
 }
 fn use_item(event: &mut UseItem<'_>) -> UseResult {

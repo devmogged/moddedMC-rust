@@ -341,6 +341,140 @@ fn pick_inner(world: World<'_>, player: Entity<'_>, raw: &[u8]) -> Option<bool> 
     Some(false)
 }
 
+fn refill_one(
+    bag: &mut Bag,
+    slots: &mut [Vec<u8>],
+    cursor: &[u8],
+    selected: u8,
+    raw: &[u8],
+    target: u8,
+    limit: u32,
+    native: &impl filters::Native,
+) -> Option<u32> {
+    if !ordinary(raw) || limit == 0 || selected >= 9 || slots.len() != 41 {
+        return Some(0);
+    }
+    let indices: Vec<usize> = match target {
+        0 => (0..36).chain(std::iter::once(40)).collect(),
+        1 => vec![usize::from(selected)],
+        2 => vec![40],
+        3..=11 => vec![usize::from(target - 3)],
+        _ => return None,
+    };
+    let present = indices
+        .iter()
+        .filter_map(|&i| {
+            equal_resource(&slots[i], raw, native)
+                .then(|| amount(&slots[i]))
+                .flatten()
+        })
+        .fold(0u32, u32::saturating_add);
+    let carried = if equal_resource(cursor, raw, native) {
+        amount(cursor)?
+    } else {
+        0
+    };
+    let missing = limit.saturating_sub(present).saturating_sub(carried);
+    if missing == 0 {
+        return Some(0);
+    }
+    let mut source = bag.clone();
+    let available = extract(&mut source, raw, missing, native)?;
+    let mut remaining = available;
+    let mut dest = slots.to_vec();
+    for empty in [false, true] {
+        for &i in &indices {
+            if remaining == 0 {
+                break;
+            }
+            if dest[i].is_empty() != empty {
+                continue;
+            }
+            let count = if empty {
+                0
+            } else if equal_resource(&dest[i], raw, native) {
+                amount(&dest[i])?
+            } else {
+                continue;
+            };
+            let added = remaining.min(limit.saturating_sub(count));
+            if added > 0 {
+                dest[i] = counted(if empty { raw } else { &dest[i] }, count + added)?;
+                remaining -= added;
+            }
+        }
+    }
+    let moved = available - remaining;
+    if moved > 0 {
+        if moved == available {
+            *bag = source;
+        } else if extract(bag, raw, moved, native)? != moved {
+            return None;
+        }
+        slots.clone_from_slice(&dest);
+    }
+    Some(moved)
+}
+
+fn refill(world: World<'_>, player: Entity<'_>) -> Option<bool> {
+    let _lock = STORE_LOCK.try_lock().ok()?;
+    let host = HOST.get()?;
+    let key = *KEY.get()?;
+    let before = host.transfers.read(world, key)??;
+    let mut store = Store::decode(&before)?;
+    let snapshot = host.transfers.snapshot(player)?;
+    let ids = candidates(&store, &snapshot)?;
+    let mut slots = snapshot.slots.clone();
+    let mut changed = false;
+    for id in ids {
+        let bag = store.bags.get_mut(&id)?;
+        let filters: Vec<_> = bag
+            .upgrades
+            .iter()
+            .flatten()
+            .filter_map(|upgrade| {
+                (filters::kind(upgrade)?.0 == filters::Kind::Refill)
+                    .then(|| filters::Filter::read(upgrade))
+                    .flatten()
+            })
+            .filter(|filter| filter.enabled)
+            .collect();
+        for filter in filters {
+            for (template, target) in filter.templates.iter().zip(filter.targets) {
+                let Some(raw) = template.as_deref() else {
+                    continue;
+                };
+                let Some(info) = host.stacks.info(raw) else {
+                    continue;
+                };
+                changed |= refill_one(
+                    bag,
+                    &mut slots,
+                    &snapshot.cursor,
+                    snapshot.selected,
+                    raw,
+                    target,
+                    info.max_count,
+                    &host.stacks,
+                )? > 0;
+            }
+        }
+    }
+    if !changed {
+        return Some(false);
+    }
+    commit(
+        world, player, host, key, &before, &store, &snapshot, &slots, None, None,
+    )
+}
+
+pub(super) fn tick(world: World<'_>, host: &Host) {
+    for player in host.entities.players(world) {
+        host.entities
+            .with_entity(world, player, |entity| refill(world, entity));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -382,5 +516,27 @@ mod tests {
             extract(&mut bag, &marker("minecraft:diamond").unwrap(), 64, &Exact),
             Some(0)
         );
+    }
+
+    #[test]
+    fn refill_counts_cursor_and_rejects_incompatible_target() {
+        let raw = marker("minecraft:diamond").unwrap();
+        let mut bag = Bag::new(0);
+        bag.items[0] = Some(counted(&raw, 10).unwrap());
+        let mut slots = vec![Vec::new(); 41];
+        slots[0] = counted(&raw, 60).unwrap();
+        let cursor = counted(&raw, 2).unwrap();
+        assert_eq!(
+            refill_one(&mut bag, &mut slots, &cursor, 0, &raw, 1, 64, &Exact),
+            Some(2)
+        );
+        assert_eq!(amount(&slots[0]), Some(62));
+        assert_eq!(amount(bag.items[0].as_deref().unwrap()), Some(8));
+        slots[40] = marker("minecraft:stone").unwrap();
+        assert_eq!(
+            refill_one(&mut bag, &mut slots, &[], 0, &raw, 2, 64, &Exact),
+            Some(0)
+        );
+        assert_eq!(amount(bag.items[0].as_deref().unwrap()), Some(8));
     }
 }
