@@ -738,6 +738,7 @@ value-box appearance and feedback sounds remain client checks.
 
 - With three Java 26.3 clients connected to the same private chest, have each open it, take a different stack and deposit a named item. Each view must show only its owner's changes. Close and reopen, then restart and repeat. Compare the released unopened/opened chest models, open/close animation and sound, cursor corrections, shift-click and tooltip components. The protocol scenarios cover three independent claims, successive clicks, replacement and reload with a held cursor, and orderly restart conservation.
 - Enable tick-managed refresh, open a claim with a stack on the cursor and let the timer expire. Expect the screen to close, the stack to return exactly once and the next opening to show refreshed loot. With open-only refresh, the screen remains usable until reopened. Have an operator reset the timer while another player keeps the screen open; the reset must extend the current deadline. Check the visual refresh/decay markers and source status feedback manually. Forced-termination recovery remains gated on #407.
+- Deposit two separately named stacks of the same item, split one with right-click, merge it back and restart before withdrawing both. The exact-preimage protocol regression preserves both custom data markers and all ten diamonds; inspect the actual names and cursor prediction with an official client.
 
 ## Legendary Monsters 2.2.4 (#35; pending graphical client)
 

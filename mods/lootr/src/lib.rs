@@ -87,6 +87,9 @@ impl Mod for Lootr {
         entities::require()?.require_extension(EntitiesExtension::Player)?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
+        // Never accept a menu mutation without its authoritative pre-click
+        // image. Older hosts cannot safely serve writable private claims.
+        inventory_menu::require_before_slots()?;
         let _ = API.set(Interfaces {
             conversion: container_conversion::require()?,
             content,
@@ -1256,7 +1259,12 @@ fn changed(mut change: Change<'_>) {
     }) {
         return;
     }
-    if record.replace(change.slots()).is_none() {
+    let Some(before) = change.before_slots() else {
+        trace("menu preimage unavailable; rejected click");
+        return;
+    };
+    if record.replace_if_matches(before, change.slots()).is_none() {
+        trace("menu preimage or proposed stack mismatch; rejected click");
         return;
     }
     if let Some(bytes) = shard.encode() {

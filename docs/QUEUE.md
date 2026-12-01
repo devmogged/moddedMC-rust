@@ -21,7 +21,7 @@ verify it, and land it in that job's own PR. Never merge the snapshot as a whole
    `Player` and there is no fake player, so `BlockItem.place` from a block has no path.
 3. **Finish the merged ports.** Lootr, Legendary Monsters and Polymorph have unlanded
    changes in the snapshot. ~~Chunky (#160).~~ One mod per PR. As of 2026-12-01:
-   Lootr (#36) lifecycle, archive validation and orderly restart regressions pass;
+   Lootr (#36) lifecycle, archive validation, live exact preimage CAS and orderly restart regressions pass;
    forced-termination recovery waits on the shared host checkpoint contract (#407, W7).
    Legendary Monsters (#35) restores the native encounter snapshot, spawn eggs,
    natural spawns, records and equipment actions; remaining release and host

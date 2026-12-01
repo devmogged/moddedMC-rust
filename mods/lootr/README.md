@@ -183,10 +183,14 @@ stages player and container changes together in memory, but the host persists
 player inventories and mod saved data through separate normal save paths.
 Crash-consistent cross-file commit needs a host journal/checkpoint protocol;
 the current archive does not claim that stronger guarantee.
-The archive's exact slot comparator and reference journal recovery tests
-prepare the mod side for that contract (#407). The live host does not yet
-provide the before-image and durable player/cursor checkpoint; these tests
-do not establish live crash-atomic transfers.
+The live host's exact before-image extension (#431) is required at mod start.
+Every inventory click compares all occupied and empty slots with the current
+private archive record under its mutation lock. Unavailable, stale or malformed
+preimages reject the entire click, including its proposed player/cursor changes.
+The comparator preserves all item components, treating only NBT compound order
+and absent versus empty component compounds as equivalent. The remaining
+durable player/cursor checkpoint contract (#407) and forced-crash regressions
+are separate; exact preimages alone do not establish crash-atomic transfers.
 
 ## Scenarios
 
@@ -340,3 +344,19 @@ host-backed exact trial preimage and forced-termination recovery scenarios
 remain outstanding under #407. The filesystem journal tests are not evidence
 of a live atomic player-inventory checkpoint. Graphical client checks are
 listed in `docs/CLIENT-CHECKS.md`.
+
+### Live preimage integration (2026-12-01)
+
+The gated debug package (558274 bytes, SHA-256
+`940A733950C262AB45198313E93800C9C8875E9D76EF4963996789113835A923`)
+passed `lootr-preimage-cas-restart` and `lootr-component-preimages` on
+shared server `750e9769b49a` (seed 20261126, port 25720).
+The first regression conserved seven diamonds across successive clicks and
+restart, while a second player's private view remained empty. The second
+deposited two distinct named diamond stacks (7 and 3), split and recombined
+the cursor, restarted, withdrew both stacks, and checked the exact custom
+data markers 71 and 32 and total count 10. No preimage rejection occurred on
+valid clicks. The existing archive unit tests explicitly inject stale
+components, occupancy and slot count; these protocol scenarios exercise valid
+host preimages, not a live stale-image injection. Forced termination and
+durable player/cursor checkpoint integration remain pending #407.
