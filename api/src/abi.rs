@@ -724,6 +724,24 @@ pub struct LoadedCellReplaceV1 {
     pub replace: unsafe extern "C" fn(WorldRef, VolumeCell, next_state: u32) -> bool,
 }
 
+pub const ACTOR_LEASHES: &str = "moddedmc:actor_leashes";
+pub const LEASH_NONE: i32 = 0;
+pub const LEASH_EXPIRED: i32 = -1;
+pub const LEASH_INVALID: i32 = -2;
+
+#[repr(C)]
+pub struct ActorLeashesV1 {
+    pub size: usize,
+    /// Positive holder entity ID, or one of LEASH_*.
+    pub holder: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Attach when unbound or transfer from the exact observed holder.
+    pub attach: unsafe extern "C" fn(EntityRef, expected: i32, holder: i32) -> bool,
+    /// Attach to an existing or new knot on a loaded fence.
+    pub attach_fence: unsafe extern "C" fn(EntityRef, expected: i32, Pos) -> bool,
+    /// Detach only the observed holder (including LEASH_EXPIRED).
+    pub detach: unsafe extern "C" fn(EntityRef, expected: i32, drop_lead: bool) -> bool,
+}
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct ShapeBox {

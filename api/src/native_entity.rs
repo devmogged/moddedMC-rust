@@ -13,6 +13,60 @@ use crate::{
 pub struct Actors(&'static abi::NativeEntitiesV1);
 
 #[derive(Clone, Copy)]
+pub struct Leashes(&'static abi::ActorLeashesV1);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeashHolder {
+    Unbound,
+    Expired,
+    Entity(i32),
+}
+
+impl LeashHolder {
+    fn raw(self) -> i32 {
+        match self {
+            Self::Unbound => abi::LEASH_NONE,
+            Self::Expired => abi::LEASH_EXPIRED,
+            Self::Entity(id) if id > 0 => id,
+            Self::Entity(_) => abi::LEASH_INVALID,
+        }
+    }
+}
+
+pub fn require_leashes() -> Result<Leashes, InterfaceUnavailable> {
+    // SAFETY: this is the registered actor leash table.
+    unsafe { require_interface(abi::ACTOR_LEASHES, 1) }.map(Leashes)
+}
+
+impl Leashes {
+    /// Live native connection, independent of the mod's saved rope target.
+    pub fn holder(self, actor: Entity<'_>) -> Option<LeashHolder> {
+        // SAFETY: the actor is borrowed for this call.
+        match unsafe { (self.0.holder)(actor.raw()) } {
+            abi::LEASH_NONE => Some(LeashHolder::Unbound),
+            abi::LEASH_EXPIRED => Some(LeashHolder::Expired),
+            id if id > 0 => Some(LeashHolder::Entity(id)),
+            _ => None,
+        }
+    }
+
+    pub fn attach(self, actor: Entity<'_>, expected: LeashHolder, holder: i32) -> bool {
+        // SAFETY: the actor is borrowed for this call.
+        unsafe { (self.0.attach)(actor.raw(), expected.raw(), holder) }
+    }
+
+    pub fn attach_fence(self, actor: Entity<'_>, expected: LeashHolder, pos: abi::Pos) -> bool {
+        // SAFETY: the actor is borrowed for this call.
+        unsafe { (self.0.attach_fence)(actor.raw(), expected.raw(), pos) }
+    }
+
+    pub fn detach(self, actor: Entity<'_>, expected: LeashHolder, drop_lead: bool) -> bool {
+        // SAFETY: the actor is borrowed for this call.
+        unsafe { (self.0.detach)(actor.raw(), expected.raw(), drop_lead) }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct ActorKind(u64);
 
 pub struct Spawn<'a> {
