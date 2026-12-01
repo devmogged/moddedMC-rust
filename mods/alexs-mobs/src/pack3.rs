@@ -9,6 +9,19 @@ use moddedmc_api::{
 };
 use std::collections::HashMap;
 
+/// Released isFood predicates. The elephant, gorilla and capuchin
+/// only accept breeding food once tamed; emus and kangaroos do not.
+pub fn breeding_tag(kind: &str, tamed: bool) -> Option<&'static str> {
+    match kind {
+        "alexsmobs:elephant" if tamed => Some("alexsmobs:elephant_breedables"),
+        "alexsmobs:gorilla" if tamed => Some("alexsmobs:gorilla_breedables"),
+        "alexsmobs:capuchin_monkey" if tamed => Some("alexsmobs:capuchin_monkey_breedables"),
+        "alexsmobs:kangaroo" => Some("alexsmobs:kangaroo_breedables"),
+        "alexsmobs:emu" => Some("alexsmobs:emu_breedables"),
+        _ => None,
+    }
+}
+
 type Species = (
     &'static str,
     &'static str,
