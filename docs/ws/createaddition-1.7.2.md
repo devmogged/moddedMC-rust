@@ -418,3 +418,21 @@ All V3 assertions also passed. Log `run/additions-wire-wrench-v4/scenario.log`;
 Additions SHA-256 `4812fde75de1cdf5ce6a65dd093b25b1f0cc00a65d420c535c5b55d418a44242`.
 60 focused tests and strict Clippy passed; no added states. Sound pitch is
 sampled within the source range, not from the Java world's random stream.
+
+Rolling transport checkpoint: the released RollingMillBlockEntity registers
+DirectBeltInputBehaviour. All four native facing states now declare the existing
+Create direct item-input service. The recipe-checked pure NBT proposal preserves
+other entity fields and returns only the accepted count, including partial
+stacks; Create commits the exact destination before debiting transport.
+Fresh/restart `ws4-createaddition-rolling-transport.txt` V2 passed with three
+copper ingots from a running belt and two from a vanilla hopper; the stopped
+mill retained all five across restart, rejected a stick, and delivered exactly
+ten copper rods through its output hopper to a barrel. Both mill inventories
+were empty afterward. V1 failed at belt construction (the bot had no standing
+platform); V2 adds a platform and waits for the two actual shaft states.
+Log `run/additions-rolling-transport-v2/scenario.log`, engine 10ad761367ca,
+port 25610, seed 20261126, base a1c62ae5. Create SHA-256
+`d94b64be3b9d67b48898f52044a1af7a043c8d72a521a996430a761fd28a494e`;
+Additions SHA-256 `b5b96d23763b0d5176a7f863b9058dc8bc89f37d6fa2632bfe47479bf0a445ca`.
+No new states. Direct funnel acceptance, all recipe variants and real-client
+roller/particle/sound checks remain separate evidence requirements.

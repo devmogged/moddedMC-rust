@@ -1,0 +1,59 @@
+# A stopped rolling mill accepts direct belt and hopper input; only output is extractable.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 4
+cmd gamemode creative tester
+cmd tp tester 1028.5 104 1025.5 90 20
+await-cmd 30 Test passed && execute if loaded 1020 99 1018 if loaded 1032 110 1031
+cmd fill 1020 100 1018 1032 110 1031 minecraft:air
+cmd fill 1020 99 1018 1032 99 1031 minecraft:stone
+cmd fill 1020 103 1018 1032 103 1031 minecraft:stone
+cmd setblock 1027 104 1026 createaddition:rolling_mill[facing=east]
+cmd setblock 1027 103 1026 minecraft:hopper[facing=east]
+cmd setblock 1028 103 1026 minecraft:barrel
+cmd setblock 1026 104 1022 create:creative_motor[facing=east]
+cmd setblock 1027 104 1022 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1027 104 1025 create:shaft[axis=x,waterlogged=false]
+await-cmd 8 Test passed && execute if block 1027 104 1022 create:shaft if block 1027 104 1025 create:shaft
+cmd tp tester 1028.5 104 1023.5 90 20
+wait 1
+cmd item replace entity tester hotbar.1 with create:belt_connector
+bot hotbar 1
+wait 1
+bot use 1027 104 1022
+cmd tick sprint 10t
+await 8 \[bot\].*commands.tick.sprint.report
+bot use 1027 104 1025
+await-cmd 8 Test passed && execute if block 1027 104 1024 create:belt
+cmd kinetics 1026 104 1022 128
+cmd summon minecraft:item 1027.5 105.1 1022.5 {Item:{id:"minecraft:copper_ingot",count:3},PickupDelay:32767s}
+await-cmd 15 block data: 3$ && data get block 1027 104 1026 InputInventory.Items[0].count
+await-cmd 5 block data: "minecraft:copper_ingot" && data get block 1027 104 1026 InputInventory.Items[0].id
+cmd setblock 1027 105 1026 minecraft:hopper[facing=down]
+cmd item replace block 1027 105 1026 container.0 with minecraft:copper_ingot 2
+await-cmd 10 block data: 5$ && data get block 1027 104 1026 InputInventory.Items[0].count
+cmd item replace block 1027 105 1026 container.0 with minecraft:stick 1
+wait 2
+await-cmd 5 block data: 1$ && data get block 1027 105 1026 Items[0].count
+await-cmd 5 Found no elements matching Items\[0\] && data get block 1028 103 1026 Items[0]
+await-cmd 5 block data: 5$ && data get block 1027 104 1026 InputInventory.Items[0].count
+bot quit
+stop
+start
+botstart tester
+wait 4
+cmd tp tester 1028.5 104 1025.5
+await-cmd 10 block data: 5$ && data get block 1027 104 1026 InputInventory.Items[0].count
+cmd setblock 1028 104 1026 create:creative_motor[facing=west]
+wait 1
+cmd kinetics 1028 104 1026 256
+await-cmd 25 block data: 10$ && data get block 1028 103 1026 Items[0].count
+await-cmd 5 block data: "createaddition:copper_rod" && data get block 1028 103 1026 Items[0].id
+await-cmd 5 Found no elements matching InputInventory.Items\[0\] && data get block 1027 104 1026 InputInventory.Items[0]
+await-cmd 5 Found no elements matching OutputInventory.Items\[0\] && data get block 1027 104 1026 OutputInventory.Items[0]
+await-cmd 5 block data: "minecraft:stick" && data get block 1027 105 1026 Items[0].id
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+bot quit
+stop
