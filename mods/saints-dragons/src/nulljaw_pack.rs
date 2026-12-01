@@ -6,7 +6,8 @@ use crate::{
 use moddedmc_api::{
     content::World,
     entities::{
-        ENTITY_ALIVE, Entity, EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_YAW,
+        ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity, EntityChange, SET_BODY_YAW,
+        SET_HEAD_YAW, SET_MOTION, SET_YAW,
     },
     mob_ai::goal_phase,
     tick_count,
@@ -725,6 +726,10 @@ pub fn tempt(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
+fn owner_follow_target_blocks(target_flags: Option<u32>) -> bool {
+    target_flags.is_some_and(|flags| flags & ENTITY_ALIVE != 0)
+}
+
 pub fn follow_owner(phase: u32, world: World<'_>, mob: Entity<'_>, owner: Uuid) -> bool {
     let (Some(ai), Some(mobs), Some(entities), Some(v)) =
         (MOB_AI.get(), MOBS.get(), ENTITIES.get(), mob.view())
@@ -746,7 +751,10 @@ pub fn follow_owner(phase: u32, world: World<'_>, mob: Entity<'_>, owner: Uuid) 
         || crate::breed::in_love(mob)
         || !mobs.passengers(mob).is_empty()
         || mob.vehicle().is_some()
-        || ai.target(mob).is_some()
+        || owner_follow_target_blocks(
+            ai.target(mob)
+                .and_then(|id| entities.with_entity(world, id, |e| e.flags())),
+        )
         || crate::combat_nulljaw::has_intercept(world, mob, v.position)
     {
         return false;
@@ -754,18 +762,31 @@ pub fn follow_owner(phase: u32, world: World<'_>, mob: Entity<'_>, owner: Uuid) 
     let Some(id) = mobs.by_uuid(world, &owner) else {
         return false;
     };
-    if entities.with_entity(world, id, |e| e.flags() & ENTITY_ALIVE != 0) != Some(true) {
+    let Some(owner_kind) = entities
+        .with_entity(world, id, |e| {
+            let view = e.view()?;
+            (view.kind & ENTITY_LIVING != 0 && e.flags() & ENTITY_ALIVE != 0).then_some(view.kind)
+        })
+        .flatten()
+    else {
         return false;
-    }
+    };
     let mut anchor = id;
-    for _ in 0..16 {
-        let Some(parent) = entities
-            .with_entity(world, anchor, |e| e.vehicle())
-            .flatten()
-        else {
-            break;
-        };
-        anchor = parent;
+    // DragonTargetingHelper.movementAnchor uses a live root vehicle only
+    // for a player owner. Nonplayer owners follow their own position.
+    if owner_kind & ENTITY_PLAYER != 0 {
+        for _ in 0..16 {
+            let Some(parent) = entities
+                .with_entity(world, anchor, |e| e.vehicle())
+                .flatten()
+            else {
+                break;
+            };
+            anchor = parent;
+        }
+        if entities.with_entity(world, anchor, |e| e.flags() & ENTITY_ALIVE != 0) != Some(true) {
+            anchor = id;
+        }
     }
     let Some((av, height, look_height)) = entities
         .with_entity(world, anchor, |e| {
@@ -1310,6 +1331,34 @@ mod tests {
         // The existing follower can retain its assignment outside the search
         // box when the leader has no more than three visible followers.
         assert!(capacity(&followers[..3], followers[3], leader));
+    }
+
+    #[test]
+    fn ordinary_pack_prefers_usable_stored_leader_before_health_and_uuid() {
+        let follower = m(5, Some(9), true, 1.0);
+        let candidates = [
+            m(9, None, false, 0.2),
+            m(3, None, false, 0.9),
+            m(2, None, false, 0.9),
+            m(1, None, true, 1.0),
+        ];
+        assert_eq!(select(follower, &candidates, |_| true).unwrap().id, 9);
+        assert_eq!(select(follower, &candidates, |c| c.id != 9).unwrap().id, 2);
+        assert_eq!(
+            select(follower, &candidates, |c| c.id != 9 && c.id != 2)
+                .unwrap()
+                .id,
+            3
+        );
+        assert!(select(m(1, None, false, 1.0), &candidates, |_| true).is_none());
+        assert!(select(follower, &candidates, |_| false).is_none());
+    }
+
+    #[test]
+    fn owner_follow_yields_only_to_a_living_combat_target() {
+        assert!(!owner_follow_target_blocks(None));
+        assert!(!owner_follow_target_blocks(Some(0)));
+        assert!(owner_follow_target_blocks(Some(ENTITY_ALIVE)));
     }
 
     #[test]
