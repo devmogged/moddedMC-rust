@@ -472,6 +472,14 @@ struct Roost {
 }
 
 impl Roost {
+    fn at_sleep_site(&self, position: [f64; 3], radius: f64) -> bool {
+        let site = self.anchor.unwrap_or(self.home);
+        flight::length_squared(flight::offset(
+            block(position).map(f64::from),
+            site.map(f64::from),
+        )) <= radius.powi(2)
+    }
+
     fn save(self, mob: Entity<'_>) {
         if let Ok(nbt) = fastnbt::to_bytes(&self) {
             mob.set_data(DATA, &nbt);
@@ -563,15 +571,19 @@ struct Return {
     ground_attempt: Option<(u64, f64)>,
     water_entry: Option<crate::combat_volitans::water::Entry>,
     route_retry_at: u64,
+    returning_to_territory: bool,
 }
 
 impl Return {
     fn at_sleep_site(&self, position: [f64; 3]) -> bool {
-        let site = self.roost.anchor.unwrap_or(self.roost.home);
-        flight::length_squared(flight::offset(
-            block(position).map(f64::from),
-            site.map(f64::from),
-        )) <= self.profile.sleep_radius.powi(2)
+        self.roost
+            .at_sleep_site(position, self.profile.sleep_radius)
+    }
+
+    fn needs_territory_return(&mut self, position: [f64; 3]) -> bool {
+        let distance = horizontal_distance(position, self.roost.home);
+        self.returning_to_territory |= distance > self.profile.territory;
+        self.returning_to_territory && distance > self.profile.return_radius
     }
 
     // DragonRoostComponent.tickSleepReadiness: an interrupted settling period
@@ -656,6 +668,18 @@ fn night(world: World<'_>) -> bool {
     world
         .day_time()
         .is_some_and(|time| !time.fixed_time && time.ticks.rem_euclid(24000) >= 12000)
+}
+
+// DragonRoostComponent.wantsToReturnToSleepSite includes critical pressure
+// outside the preferred period. Movement intent ignores the sleep action delay.
+fn wants_sleep_return(night: bool, pressure: Option<Pressure>) -> bool {
+    night || pressure.is_some_and(|p| p.value >= CRITICAL_PRESSURE)
+}
+
+// This goal also owns nighttime settling and sleep, unlike Java's separate
+// return behavior. In daylight it must release movement after dry arrival.
+fn needs_sleep_goal(night: bool, at_site: bool, wet: bool) -> bool {
+    night || !at_site || wet
 }
 
 /// A wild resident returning to its territory or entering its normal sleep period.
@@ -854,7 +878,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 
     let is_night = night(world);
     if phase == goal_phase::CAN_START {
-        if ai.target(mob).is_some() || suppressed(id, now) {
+        if ai.target(mob).is_some() || suppressed(id, now) || crate::breed::in_love(mob) {
             return false;
         }
         let Some((mut roost, profile)) = mob
@@ -864,11 +888,24 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         else {
             return false;
         };
-        if !is_night && horizontal_distance(view.position, roost.home) <= profile.territory {
+        let sleep_return = wants_sleep_return(is_night, Pressure::read(mob));
+        let outside = horizontal_distance(view.position, roost.home) > profile.territory;
+        if !sleep_return && !outside {
             return false;
         }
         if roost.anchor.is_none() {
             roost.resolve_anchor(world, mob);
+        }
+        let wet = mob.water_contact().is_some_and(|(wet, _, _)| wet);
+        if sleep_return
+            && !needs_sleep_goal(
+                is_night,
+                roost.at_sleep_site(view.position, profile.sleep_radius),
+                wet,
+            )
+            && !outside
+        {
+            return false;
         }
         active.insert(
             id,
@@ -884,6 +921,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 ground_attempt: None,
                 water_entry: None,
                 route_retry_at: 0,
+                returning_to_territory: !sleep_return && outside,
             },
         );
         return true;
@@ -937,13 +975,14 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             if state.sleep_since.is_some() {
                 return true;
             }
-            if target || suppressed(id, now) {
+            if target || suppressed(id, now) || crate::breed::in_love(mob) {
                 return false;
             }
-            crate::swim_route::wet(world, view.position)
-                || is_night
-                || horizontal_distance(view.position, state.roost.home)
-                    > state.profile.return_radius
+            let wet = mob.water_contact().is_some_and(|(wet, _, _)| wet);
+            if wants_sleep_return(is_night, Pressure::read(mob)) {
+                return needs_sleep_goal(is_night, state.at_sleep_site(view.position), wet);
+            }
+            state.needs_territory_return(view.position)
         }
         goal_phase::START => {
             ai.stop(mob);
@@ -994,10 +1033,19 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 
             state.settled_since = None;
             state.sleep_since = None;
-            if now >= state.next_path && is_night && state.roost.anchor.is_none() {
+            let sleep_return = wants_sleep_return(is_night, Pressure::read(mob));
+            if now >= state.next_path && sleep_return && state.roost.anchor.is_none() {
                 state.roost.resolve_anchor(world, mob);
             }
-            let [x, y, z] = if is_night {
+            if (sleep_return
+                && !needs_sleep_goal(is_night, state.at_sleep_site(view.position), wet))
+                || (!sleep_return && !state.needs_territory_return(view.position))
+            {
+                ai.stop(mob);
+                state.reset_route();
+                return false;
+            }
+            let [x, y, z] = if sleep_return {
                 state.roost.anchor.unwrap_or(state.roost.home)
             } else {
                 state.roost.home
@@ -1096,10 +1144,15 @@ mod tests {
             ground_attempt: None,
             water_entry: None,
             route_retry_at: 0,
+            returning_to_territory: false,
         };
         assert!(state.at_sleep_site([3.9, 0.0, 0.0]));
         assert!(!state.at_sleep_site([4.0, 0.0, 0.0]));
         assert!(!state.at_sleep_site([0.0, 4.0, 0.0]));
+        assert!(!state.needs_territory_return([40.5, 0.0, 0.5]));
+        assert!(state.needs_territory_return([49.5, 0.0, 0.5]));
+        assert!(state.needs_territory_return([40.5, 0.0, 0.5]));
+        assert!(!state.needs_territory_return([32.5, 0.0, 0.5]));
         assert!(!state.settled(99, false));
         assert!(!state.settled(100, true));
         assert!(!state.settled(159, true));
@@ -1135,6 +1188,31 @@ mod tests {
         assert_eq!(state.clip(429), Some("sit_up"));
         state.wake(429, true);
         assert_eq!(state.clip(429), None);
+    }
+
+    #[test]
+    fn critical_pressure_returns_to_anchor_without_daytime_settling() {
+        let mut pressure = Pressure {
+            value: CRITICAL_PRESSURE - 0.01,
+            age: 600,
+            delay: 40,
+            command_snapshot: None,
+        };
+        assert!(!wants_sleep_return(false, Some(pressure)));
+        assert!(wants_sleep_return(true, Some(pressure)));
+        pressure.value = CRITICAL_PRESSURE;
+        assert!(wants_sleep_return(false, Some(pressure)));
+        assert!(!pressure.ready(false, 100, 1.0));
+        assert!(needs_sleep_goal(false, false, false));
+        assert!(needs_sleep_goal(false, true, true));
+        assert!(!needs_sleep_goal(false, true, false));
+        assert!(needs_sleep_goal(true, true, false));
+        let roost = Roost {
+            home: [0; 3],
+            anchor: Some([10, 0, 0]),
+        };
+        assert!(!roost.at_sleep_site([0.5, 0.0, 0.5], 3.0));
+        assert!(roost.at_sleep_site([10.5, 0.0, 0.5], 3.0));
     }
 
     #[test]

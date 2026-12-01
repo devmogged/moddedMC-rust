@@ -95,10 +95,21 @@ cmd fill 1013 100 1049 1037 110 1073 minecraft:air
 await 30 Successfully filled|No blocks were filled
 cmd kill @e[type=minecraft:ravager,x=1025,y=100,z=1061,distance=..24]
 await-cmd 45 Test passed && execute unless entity @e[type=minecraft:ravager,x=1025,y=100,z=1061,distance=..24]
-cmd time set midnight
+cmd time set noon
 cmd saintsdragons spawn varasuchus 1025 100 1061
 await 30 saintsdragons:varasuchus: spawned
-cmd data merge entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},x=1025,y=100,z=1061,distance=..6,sort=nearest,limit=1] {Tags:["sense_sleeper"],data:{"saintsdragons:roost":{home:[1025,100,1061],anchor:[1025,100,1061]},"saintsdragons:sleep":{SleepPressure:75.0f,age:600L,delay:0L}}}
+# Critical pressure outside preferred hours requests the sleep anchor, not the
+# distinct territory home. Arrival during daylight does not begin sleep.
+cmd data merge entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},x=1025,y=100,z=1061,distance=..6,sort=nearest,limit=1] {Tags:["sense_sleeper"],data:{"saintsdragons:roost":{home:[1033,100,1061],anchor:[1025,100,1061]},"saintsdragons:sleep":{SleepPressure:100.0f,age:600L,delay:40L}}}
+await 10 Modified entity data of Ravager
+cmd tp @e[tag=sense_sleeper,limit=1] 1033.5 100 1061.5
+await 10 Teleported Ravager
+await-cmd 60 Test passed && execute positioned 1025.5 100 1061.5 if entity @e[tag=sense_sleeper,distance=..3.5]
+wait 6
+cmd data get entity @e[tag=sense_sleeper,limit=1] data."saintsdragons:sleep".SleepPressure
+await 10 Ravager has the following entity data: 100(?:\.0)?f
+cmd time set midnight
+cmd data merge entity @e[tag=sense_sleeper,limit=1] {data:{"saintsdragons:roost":{home:[1025,100,1061],anchor:[1025,100,1061]},"saintsdragons:sleep":{SleepPressure:75.0f,age:600L,delay:0L}}}
 await 10 Modified entity data of Ravager
 cmd tp @e[tag=sense_sleeper,limit=1] 1025.5 100 1061.5
 await 10 Teleported Ravager

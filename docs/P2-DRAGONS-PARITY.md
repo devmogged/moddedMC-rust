@@ -631,6 +631,16 @@ entry phase, including Varasuchus's three-tick animation loop lead. Release
 crosses dawn at critical pressure and then lowers pressure to trigger waking;
 runtime acceptance remains pending.
 
+Critical sleep pressure also requests the roost anchor during daylight,
+independent of the sleep action delay. The return goal releases movement on
+dry daytime arrival without starting the nighttime settling period.
+Ordinary territory return retains its separate outer and inner radii;
+breeding interrupts return. Release `DragonRoostComponent.wantsToReturnToSleepSite`
+(106–110), `DragonSleepComponent.wantsToSleep` (117–135), and
+`ReturnToRoostBehaviour` (133–157, 215–238). The sensing scenario approaches
+a distinct anchor from the territory home at noon and checks pressure stays
+at 100 before switching to midnight; runtime acceptance remains pending.
+
 Nulljaw juveniles accept chorus fruit, with a one-in-five wild taming roll and
 no wild feeding cooldown or hunger reward. Once tame, chorus fruit advances
 growth by 2,400 ticks and adds 10 hunger; raw moop stunts growth for the owner.
