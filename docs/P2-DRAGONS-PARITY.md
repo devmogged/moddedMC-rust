@@ -303,7 +303,12 @@ The full Draconian armor set pacifies swarm members
 unless the wearer is their last attacker. Target selection and attacks read
 the four worn item IDs through the generic equipment interface.
 Target sight checks use native eye heights; invalid targets release attack
-reservations and clear the active movement route immediately. Winged and
+reservations, stop motion and clear the active movement route immediately.
+Interrupted horn charges enter their 55-tick cooldown. Winged and Whettled
+approach with the released 55%-body-height prediction and direct waypoints;
+Latcher retains its routed half-height pursuit. Committed horn charge locks
+its facing and uses the fixed destination; dive tracking uses direct movement.
+Winged and
 Whettled retreat after accepted surviving hits, using the released body-center
 direction, reverse-look fallback and direct retreat waypoint. Idle encounter
 members beyond 20 blocks return toward the nucleus. Static implementation;

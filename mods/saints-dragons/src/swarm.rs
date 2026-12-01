@@ -241,6 +241,7 @@ fn can_hit(mob: Entity<'_>, target: Entity<'_>) -> bool {
 struct Victim {
     view: EntityView,
     width: f64,
+    height: f64,
     center: [f64; 3],
     eye: [f64; 3],
 }
@@ -256,6 +257,7 @@ fn victim(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<Victim> {
         Some(Victim {
             view,
             width: body.max[0] - body.min[0],
+            height: body.max[1] - body.min[1],
             center: std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5),
             eye,
         })
@@ -338,7 +340,8 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if current.is_none() && ai.target(mob).is_some() {
         ai.set_target(world, mob, None);
         with_fight(mob.id(), |f| f.unseen_since = None);
-        clear_combat(mob.id());
+        clear_combat(mob.id(), now);
+        stop_motion(mob);
     }
     if !scan || current.is_some_and(|(_, v)| v.view.kind & ENTITY_PLAYER != 0) {
         return false;
@@ -458,8 +461,25 @@ fn restore_fight(id: i32, mut fight: Fight) {
     });
 }
 
+// WhettledHornChargeGoal.stop always sets its cooldown, even if the target
+// disappeared during the warning or committed charge.
+fn cancel_action(f: &mut Fight, now: u64) {
+    if matches!(f.action.take(), Some(Action::Charge(..))) {
+        f.next_charge = now + 55;
+    }
+    f.next_melee = now;
+}
+
+fn stop_motion(mob: Entity<'_>) {
+    mob.change(&EntityChange {
+        mask: SET_MOTION,
+        motion: [0.0; 3],
+        ..EntityChange::default()
+    });
+}
+
 /// Clear the attack window, reservation and waypoint as soon as the target is lost.
-fn clear_combat(id: i32) {
+fn clear_combat(id: i32, now: u64) {
     crate::flight_route::forget(id);
     if let Some(f) = FIGHTS
         .lock()
@@ -468,8 +488,9 @@ fn clear_combat(id: i32) {
         .and_then(|fights| fights.get_mut(&id))
     {
         f.target = None;
-        f.action = None;
+        cancel_action(f, now);
         f.retreat = None;
+        f.orbit_point = None;
     }
     release(id);
 }
@@ -512,6 +533,19 @@ fn unit(v: [f64; 3]) -> [f64; 3] {
     } else {
         v.map(|x| x / distance)
     }
+}
+
+fn predicted_approach(member: Member, feet: [f64; 3], height: f64, velocity: [f64; 3]) -> [f64; 3] {
+    let prediction = if member == Member::Winged { 3.0 } else { 2.0 };
+    let fraction = if member == Member::Latcher { 0.5 } else { 0.55 };
+    add(
+        feet,
+        [
+            velocity[0] * prediction,
+            height * fraction + velocity[1],
+            velocity[2] * prediction,
+        ],
+    )
 }
 
 fn move_toward(world: World<'_>, mob: Entity<'_>, view: EntityView, at: [f64; 3], speed: f64) {
@@ -613,7 +647,7 @@ fn retreat(
         ),
         now + 30,
     ));
-    f.action = None;
+    cancel_action(f, now);
 }
 
 fn retreat_point(
@@ -715,13 +749,16 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .target(mob)
         .and_then(|id| victim(world, mob, id).map(|v| (id, v)));
     if phase == goal_phase::STOP {
-        clear_combat(mob.id());
+        clear_combat(mob.id(), tick_count());
+        stop_motion(mob);
         return false;
     }
     if phase != goal_phase::TICK {
         return target.is_some() && matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
     }
     let Some((id, target)) = target else {
+        clear_combat(mob.id(), tick_count());
+        stop_motion(mob);
         return false;
     };
     let now = tick_count();
@@ -730,7 +767,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::flight_route::forget(mob.id());
         release(mob.id());
         f.target = Some(id);
-        f.action = None;
+        cancel_action(&mut f, now);
         f.retreat = None;
         if member == Member::Winged {
             f.pulls = mob
@@ -796,8 +833,12 @@ fn tick_fight(
             && now >= f.next_charge
             && (12.25..=225.0).contains(&distance_sq)
         {
+            crate::flight_route::forget(mob.id());
+            f.orbit_point = None;
             f.action = Some(Action::Charge(now, [0.0; 3], [0.0; 3]));
         } else if member == Member::Winged && f.pulls >= 2 && distance_sq <= 256.0 {
+            crate::flight_route::forget(mob.id());
+            f.orbit_point = None;
             f.pulls = 0;
             save_pull_hits(mob, f.pulls);
             f.action = Some(Action::Dive(now, [0.0; 3], 1.0, 1.0));
@@ -877,12 +918,20 @@ fn tick_fight(
             }
             let remaining = offset(destination, center);
             if elapsed >= 36 || (0..3).map(|i| remaining[i] * direction[i]).sum::<f64>() <= 0.0 {
-                f.action = None;
-                f.next_charge = now + 55;
+                cancel_action(f, now);
                 release(mob.id());
+                stop_motion(mob);
                 return;
             }
-            move_direct(world, mob, view, add(view.position, remaining), 1.5);
+            move_direct(world, mob, view, destination, 1.5);
+            let yaw = -direction[0].atan2(direction[2]).to_degrees() as f32;
+            mob.change(&EntityChange {
+                mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
+                yaw,
+                body_yaw: yaw,
+                head_yaw: yaw,
+                ..EntityChange::default()
+            });
             let hits = nearby(world, mob, 0.85);
             let hit = hits
                 .iter()
@@ -925,7 +974,7 @@ fn tick_fight(
                     0.0,
                     center[2] - target.center[2],
                 ]);
-                move_toward(
+                move_direct(
                     world,
                     mob,
                     view,
@@ -1024,19 +1073,25 @@ fn tick_fight(
         if let Some(at) = f.orbit_point {
             move_toward(world, mob, view, at, member.speed() * 0.85);
         }
-    } else if in_reach {
-        move_toward(world, mob, view, view.position, 0.0);
     } else {
-        let prediction = if member == Member::Winged { 3.0 } else { 2.0 };
-        let at = add(
-            target.center,
-            [
-                target.view.motion[0] * prediction,
-                target.view.motion[1],
-                target.view.motion[2] * prediction,
-            ],
+        if f.orbit_point.take().is_some() {
+            crate::flight_route::forget(mob.id());
+        }
+        let at = predicted_approach(
+            member,
+            target.view.position,
+            target.height,
+            target.view.motion,
         );
-        move_toward(world, mob, view, at, member.speed());
+        if member == Member::Latcher {
+            if in_reach {
+                stop_motion(mob);
+            } else {
+                move_toward(world, mob, view, at, member.speed());
+            }
+        } else {
+            move_direct(world, mob, view, at, member.speed());
+        }
     }
 }
 
@@ -1385,16 +1440,37 @@ mod tests {
         let other = -303;
         with_fight(attacker, |f| {
             f.target = Some(target);
-            f.action = Some(Action::Melee(0));
+            f.action = Some(Action::Charge(0, [0.0; 3], [0.0; 3]));
             f.retreat = Some(([1.0; 3], 30));
+            f.orbit_point = Some([2.0; 3]);
         });
         assert!(claim(attacker, target, 0));
-        clear_combat(attacker);
+        clear_combat(attacker, 1);
         assert!(claim(other, target, 1));
         with_fight(attacker, |f| {
             assert!(f.target.is_none() && f.action.is_none() && f.retreat.is_none());
+            assert!(f.orbit_point.is_none());
+            assert_eq!(f.next_charge, 56);
         });
         release(other);
         forget(attacker);
+    }
+
+    #[test]
+    fn approach_uses_released_species_prediction_and_height() {
+        let feet = [10.0, 20.0, 30.0];
+        let velocity = [1.0, 0.5, -2.0];
+        assert_eq!(
+            predicted_approach(Member::Latcher, feet, 2.0, velocity),
+            [12.0, 21.5, 26.0]
+        );
+        assert_eq!(
+            predicted_approach(Member::Winged, feet, 2.0, velocity),
+            [13.0, 21.6, 24.0]
+        );
+        assert_eq!(
+            predicted_approach(Member::Whettled, feet, 2.0, velocity),
+            [12.0, 21.6, 26.0]
+        );
     }
 }
