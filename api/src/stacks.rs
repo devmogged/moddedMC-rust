@@ -158,8 +158,9 @@ impl ItemStacks {
             put: crate::content::bytes,
         };
         // SAFETY: the size check covers the field; stack and sink are borrowed for the call.
-        let ticks =
-            unsafe { ((&raw const (*table).base.base.base.fuel).read())(abi::Str::new(stack), sink) };
+        let ticks = unsafe {
+            ((&raw const (*table).base.base.base.fuel).read())(abi::Str::new(stack), sink)
+        };
         (ticks > 0).then_some((ticks, data))
     }
 
@@ -174,10 +175,23 @@ impl ItemStacks {
 
     /// Compare effective native components ignoring damage values, and/or compare damage.
     /// Item identity is deliberately independent of this comparison.
-    pub fn matches_components(self, a: &[u8], b: &[u8], components: bool, damage: bool) -> Option<bool> {
+    pub fn matches_components(
+        self,
+        a: &[u8],
+        b: &[u8],
+        components: bool,
+        damage: bool,
+    ) -> Option<bool> {
         let table = self.0.upto(offset_of!(Table, match_components))?;
         // SAFETY: the field is size-checked and both byte slices are borrowed.
-        match unsafe { ((&raw const (*table).match_components).read())(abi::Str::new(a), abi::Str::new(b), components, damage) } {
+        match unsafe {
+            ((&raw const (*table).match_components).read())(
+                abi::Str::new(a),
+                abi::Str::new(b),
+                components,
+                damage,
+            )
+        } {
             0 => Some(false),
             1 => Some(true),
             _ => None,
@@ -188,7 +202,12 @@ impl ItemStacks {
     pub fn in_tag(self, stack: &[u8], tag: &str) -> Option<bool> {
         let table = self.0.upto(offset_of!(Table, in_tag))?;
         // SAFETY: the field is size-checked and inputs are borrowed.
-        match unsafe { ((&raw const (*table).in_tag).read())(abi::Str::new(stack), abi::Str::new(tag.as_bytes())) } {
+        match unsafe {
+            ((&raw const (*table).in_tag).read())(
+                abi::Str::new(stack),
+                abi::Str::new(tag.as_bytes()),
+            )
+        } {
             0 => Some(false),
             1 => Some(true),
             _ => None,

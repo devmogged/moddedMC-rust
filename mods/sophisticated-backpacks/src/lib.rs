@@ -1,4 +1,5 @@
 //! Independent implementation of the observable backpack item behavior.
+mod filters;
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
@@ -30,6 +31,16 @@ const UPGRADES: u8 = 3;
 const SELECTOR: u8 = 4;
 const RETURN_PARENT: u64 = 8;
 const OPEN_CHILD: u64 = 16;
+const FILTER_PAGE: u8 = 16;
+const GHOST: u64 = 100;
+const FILTER_MODE: u64 = 120;
+const FILTER_DIRECTION: u64 = 121;
+const FILTER_ENABLED: u64 = 122;
+const FILTER_PRIMARY: u64 = 123;
+const FILTER_DAMAGE: u64 = 124;
+const FILTER_COMPONENTS: u64 = 125;
+const FILTER_BLOCK_PICK: u64 = 126;
+const FILTER_TARGET: u64 = 140;
 const TIER_RECIPES: &[&str] = &[
     "sophisticated-backpacks:copper_backpack",
     "sophisticated-backpacks:iron_backpack",
@@ -456,7 +467,8 @@ impl Store {
         Ok((id, tier, parent, true))
     }
     fn valid_change(&self, ctx: Context, slots: &[Stack]) -> bool {
-        if ctx.selector_page().is_some() || !self.valid_context(ctx) {
+        if ctx.selector_page().is_some() || ctx.filter_slot().is_some() || !self.valid_context(ctx)
+        {
             return false;
         }
         let bag = &self.bags[&ctx.bag];
@@ -483,6 +495,38 @@ impl Store {
                 && (!bag.has_inception()
                     || slots.iter().flatten().any(|s| is_inception(s))
                     || !bag.has_children());
+        }
+        if let Some(host) = HOST.get() {
+            for (new, old) in slots.iter().zip(previous) {
+                if same_stack(new, old) {
+                    continue;
+                }
+                let old_count = old.as_deref().and_then(stack_count).unwrap_or(0);
+                let new_count = new.as_deref().and_then(stack_count).unwrap_or(0);
+                let same = match (new, old) {
+                    (Some(a), Some(b)) => same_stack(&filters::ghost(a), &filters::ghost(b)),
+                    _ => false,
+                };
+                if let Some(raw) = new
+                    && (!same || new_count > old_count)
+                    && !filters::io_allowed(&bag.upgrades, raw, true, &bag.items, &[], &host.stacks)
+                {
+                    return false;
+                }
+                if let Some(raw) = old
+                    && (!same || old_count > new_count)
+                    && !filters::io_allowed(
+                        &bag.upgrades,
+                        raw,
+                        false,
+                        &bag.items,
+                        &[],
+                        &host.stacks,
+                    )
+                {
+                    return false;
+                }
+            }
         }
         let mut proposed = bag.clone();
         if !proposed.replace_page(ctx.page, slots) {
@@ -582,11 +626,18 @@ impl Context {
             .contains(&self.page)
             .then(|| self.page - SELECTOR)
     }
+    fn filter_slot(self) -> Option<usize> {
+        (FILTER_PAGE..FILTER_PAGE + 7)
+            .contains(&self.page)
+            .then(|| usize::from(self.page - FILTER_PAGE))
+    }
 }
 struct Host {
     entities: Entities,
     mobs: Mobs,
     menus: Managed,
+    cursor: inventory_menu::Cursor,
+    stacks: moddedmc_api::stacks::ItemStacks,
     saved: SavedData,
 }
 static HOST: OnceLock<Host> = OnceLock::new();
@@ -598,6 +649,7 @@ static NEXT_MENU: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::n
 struct ActiveView {
     context: Context,
     selector: Option<Vec<Stack>>,
+    bag: Option<Bag>,
 }
 impl ActiveView {
     fn displayed_child(&self, context: Context, slot: usize) -> Option<&Stack> {
@@ -696,6 +748,12 @@ fn item_id(bytes: &[u8]) -> Option<String> {
         return None;
     };
     Some(id)
+}
+fn stack_count(bytes: &[u8]) -> Option<i32> {
+    match stack_fields(bytes)?.get("count")? {
+        Value::Int(n) if *n > 0 => Some(*n),
+        _ => None,
+    }
 }
 fn stack_bag(bytes: &[u8]) -> Option<(u64, u8)> {
     // Extract references even from invalid carriers, for duplicate detection.
@@ -933,10 +991,40 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
     let Ok(ctx) = serde_json::from_slice::<Context>(context) else {
         return false;
     };
-    accepts_item(ctx, slot, stack)
+    if !accepts_item(ctx, slot, stack) {
+        return false;
+    }
+    if ctx.page == UPGRADES {
+        return true;
+    }
+    let Some(host) = HOST.get() else {
+        return false;
+    };
+    ACTIVE
+        .lock()
+        .ok()
+        .and_then(|active| {
+            let view = active.get(&ctx.root().0)?;
+            if view.context != ctx {
+                return None;
+            }
+            let bag = view.bag.as_ref()?;
+            Some(filters::io_allowed(
+                &bag.upgrades,
+                stack,
+                true,
+                &bag.items,
+                &[],
+                &host.stacks,
+            ))
+        })
+        .unwrap_or(false)
 }
 fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
-    if ctx.selector_page().is_some() || usize::from(slot) >= ctx.slots {
+    if ctx.selector_page().is_some()
+        || ctx.filter_slot().is_some()
+        || usize::from(slot) >= ctx.slots
+    {
         return false;
     }
     if ctx.page == UPGRADES {
@@ -991,6 +1079,21 @@ fn changed(mut event: ManagedChange<'_>) {
     let Some(mut store) = read(world) else {
         return;
     };
+    let Some(before) = event.change.before_slots() else {
+        return;
+    };
+    let Some(current) = store.bags.get(&ctx.bag).and_then(|bag| bag.page(ctx.page)) else {
+        return;
+    };
+    if before.len() != SLOTS
+        || current.len() != ctx.slots
+        || !before
+            .take(ctx.slots)
+            .zip(current)
+            .all(|(a, b)| same_stack(&a.map(<[u8]>::to_vec), b))
+    {
+        return;
+    }
     if !store.valid_change(ctx, &slots) {
         return;
     }
@@ -1003,8 +1106,14 @@ fn changed(mut event: ManagedChange<'_>) {
     let Some(&key) = KEY.get() else {
         return;
     };
-    if let Ok(bytes) = serde_json::to_vec(&store) {
-        event.change.commit(key, &bytes);
+    let snapshot = bag.clone();
+    if let Ok(bytes) = serde_json::to_vec(&store)
+        && event.change.commit(key, &bytes)
+        && let Ok(mut active) = ACTIVE.lock()
+        && let Some(view) = active.get_mut(&ctx.root().0)
+        && view.context == ctx
+    {
+        view.bag = Some(snapshot);
     }
 }
 fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest) -> bool {
@@ -1089,8 +1198,17 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         return false;
     }
     let selector = (SELECTOR..SELECTOR + UPGRADES).contains(&page);
-    let storage_page = if selector { page - SELECTOR } else { page };
-    if page > UPGRADES && !selector {
+    let filter_slot = (FILTER_PAGE..FILTER_PAGE + 7)
+        .contains(&page)
+        .then(|| usize::from(page - FILTER_PAGE));
+    let storage_page = if selector {
+        page - SELECTOR
+    } else if filter_slot.is_some() {
+        UPGRADES
+    } else {
+        page
+    };
+    if page > UPGRADES && !selector && filter_slot.is_none() {
         return false;
     }
     let Some(bag) = store.bags.get_mut(&bag_id) else {
@@ -1116,6 +1234,20 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
     let Some(contents) = bag.page(storage_page) else {
         return false;
     };
+    let filter = if let Some(slot) = filter_slot {
+        let Some(raw) = bag.upgrades.get(slot).and_then(|s| s.as_deref()) else {
+            return false;
+        };
+        let Some(settings) = filters::Filter::read(raw) else {
+            return false;
+        };
+        let Some(kind) = filters::kind(raw) else {
+            return false;
+        };
+        Some((raw, settings, kind))
+    } else {
+        None
+    };
     let ctx = Context {
         bag: bag_id,
         owner,
@@ -1138,7 +1270,17 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
     ];
     let mut stacks = vec![None; SLOTS];
     let mut controls = Vec::new();
-    if selector {
+    if let Some((_, settings, _)) = &filter {
+        for (slot, template) in settings.templates.iter().enumerate() {
+            stacks[slot] = template
+                .clone()
+                .or_else(|| marker("minecraft:gray_stained_glass_pane"));
+            controls.push(Control {
+                slot: slot as u8,
+                tag: GHOST + slot as u64,
+            });
+        }
+    } else if selector {
         for (slot, raw) in contents.iter().enumerate() {
             if let Some(id) = raw.as_deref().and_then(item_id)
                 && crate::tier(&id).is_some()
@@ -1161,10 +1303,103 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         controls.push(Control { slot, tag: target });
         stacks[usize::from(slot)] = marker(icon);
     };
-    if selector {
+    if let Some((_, settings, (kind, advanced, _))) = &filter {
+        control(45, u64::from(UPGRADES), "minecraft:arrow");
+        control(
+            46,
+            FILTER_ENABLED,
+            if settings.enabled {
+                "minecraft:lime_dye"
+            } else {
+                "minecraft:gray_dye"
+            },
+        );
+        if *kind != filters::Kind::Refill {
+            control(
+                47,
+                FILTER_MODE,
+                if settings.storage {
+                    "minecraft:chest"
+                } else if settings.allow {
+                    "minecraft:green_wool"
+                } else {
+                    "minecraft:red_wool"
+                },
+            );
+        }
+        if *kind == filters::Kind::Io {
+            control(
+                48,
+                FILTER_DIRECTION,
+                match settings.direction {
+                    filters::Direction::Both => "minecraft:hopper",
+                    filters::Direction::Input => "minecraft:dropper",
+                    filters::Direction::Output => "minecraft:dispenser",
+                },
+            );
+        }
+        if *advanced && *kind != filters::Kind::Refill {
+            control(
+                49,
+                FILTER_PRIMARY,
+                match settings.primary {
+                    filters::Primary::Item => "minecraft:iron_ingot",
+                    filters::Primary::Mod => "minecraft:compass",
+                    filters::Primary::Tags => "minecraft:name_tag",
+                },
+            );
+            control(
+                50,
+                FILTER_DAMAGE,
+                if settings.durability {
+                    "minecraft:iron_pickaxe"
+                } else {
+                    "minecraft:stick"
+                },
+            );
+            control(
+                51,
+                FILTER_COMPONENTS,
+                if settings.components {
+                    "minecraft:enchanted_book"
+                } else {
+                    "minecraft:book"
+                },
+            );
+        }
+        if *advanced && *kind == filters::Kind::Refill {
+            control(
+                52,
+                FILTER_BLOCK_PICK,
+                if settings.block_pick {
+                    "minecraft:grass_block"
+                } else {
+                    "minecraft:dirt"
+                },
+            );
+            for (slot, template) in settings.templates.iter().enumerate() {
+                if template.is_some() {
+                    control(
+                        (18 + slot) as u8,
+                        FILTER_TARGET + slot as u64,
+                        "minecraft:target",
+                    );
+                }
+            }
+        }
+    } else if selector {
         control(45, u64::from(storage_page), "minecraft:arrow");
     } else if page == UPGRADES {
         control(45, 0, "minecraft:arrow");
+        for (slot, raw) in contents.iter().enumerate() {
+            if raw.as_deref().and_then(filters::kind).is_some() {
+                control(
+                    (18 + slot) as u8,
+                    u64::from(FILTER_PAGE) + slot as u64,
+                    "minecraft:comparator",
+                );
+            }
+        }
     } else {
         if page > 0 {
             control(45, u64::from(page - 1), "minecraft:arrow");
@@ -1177,11 +1412,27 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
             control(47, u64::from(SELECTOR + page), "minecraft:bundle");
         }
     }
-    if parent.is_some() {
+    if parent.is_some() && filter.is_none() {
         control(47, RETURN_PARENT, "minecraft:arrow");
     }
     let prefix = if parent.is_some() { "Nested " } else { "" };
-    let title = if selector {
+    let title = if let Some((raw, settings, _)) = &filter {
+        format!(
+            "{}: {} / {:?}",
+            item_id(raw)
+                .unwrap_or_default()
+                .trim_start_matches(NS)
+                .replace('_', " "),
+            if settings.storage {
+                "Storage"
+            } else if settings.allow {
+                "Allow"
+            } else {
+                "Block"
+            },
+            settings.primary
+        )
+    } else if selector {
         format!(
             "Choose nested backpack ({}/{})",
             storage_page + 1,
@@ -1203,13 +1454,18 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
             ActiveView {
                 context: ctx,
                 // Keep preimages only for displayed child markers.
-                selector: selector.then(|| {
-                    contents
-                        .iter()
-                        .zip(&stacks)
-                        .map(|(raw, marker)| marker.as_ref().and(raw.as_ref()).cloned())
-                        .collect()
-                }),
+                selector: if let Some((raw, _, _)) = &filter {
+                    Some(vec![Some(raw.to_vec())])
+                } else {
+                    selector.then(|| {
+                        contents
+                            .iter()
+                            .zip(&stacks)
+                            .map(|(raw, marker)| marker.as_ref().and(raw.as_ref()).cloned())
+                            .collect()
+                    })
+                },
+                bag: Some(bag.clone()),
             },
         );
     } else {
@@ -1234,6 +1490,14 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         &limits,
         || Some(stacks),
     );
+    if result && let Some((_, settings, _)) = &filter {
+        host.cursor.accept(
+            &player,
+            kind,
+            ctx.menu,
+            (1u64 << settings.templates.len()) - 1,
+        );
+    }
     if !result
         && let Ok(mut active) = ACTIVE.lock()
         && active.get(&root_id).is_some_and(|view| view.context == ctx)
@@ -1268,6 +1532,21 @@ fn action(event: Action<'_>) {
     if !valid {
         return;
     }
+    if let Some(slot) = ctx.filter_slot() {
+        if event.tag == u64::from(UPGRADES) {
+            queue(
+                event.world,
+                ctx.owner,
+                OpenRequest::From {
+                    context: ctx,
+                    destination: Destination::Page(UPGRADES),
+                },
+            );
+        } else {
+            edit_filter(&event, ctx, slot);
+        }
+        return;
+    }
     let destination = if let Some(page) = ctx.selector_page() {
         if event.tag == u64::from(page) {
             Destination::Page(page)
@@ -1281,6 +1560,10 @@ fn action(event: Action<'_>) {
         } else {
             return;
         }
+    } else if ctx.page == UPGRADES
+        && (u64::from(FILTER_PAGE)..u64::from(FILTER_PAGE + 7)).contains(&event.tag)
+    {
+        Destination::Page(event.tag as u8)
     } else if event.tag == RETURN_PARENT && ctx.parent.is_some() {
         Destination::Parent
     } else if event.tag <= u64::from(UPGRADES)
@@ -1301,6 +1584,130 @@ fn action(event: Action<'_>) {
             destination,
         },
     );
+}
+
+fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
+    let (Some(host), Some(&kind)) = (HOST.get(), KIND.get()) else {
+        return;
+    };
+    let cursor = if (GHOST..GHOST + 16).contains(&event.tag) {
+        let Some(cursor) = host.cursor.get(&event.player, kind, ctx.menu) else {
+            return;
+        };
+        Some(cursor)
+    } else {
+        None
+    };
+    let Ok(_guard) = STORE_LOCK.lock() else {
+        return;
+    };
+    let Some(expected) = displayed_child(ctx, 0) else {
+        return;
+    };
+    let Some(mut store) = read(event.world) else {
+        return;
+    };
+    if !store.valid_context(ctx) {
+        return;
+    }
+    let Some(bag) = store.bags.get_mut(&ctx.bag) else {
+        return;
+    };
+    let Some(raw) = bag.upgrades.get_mut(slot) else {
+        return;
+    };
+    if !same_stack(raw, &expected) {
+        return;
+    }
+    let Some(bytes) = raw.as_deref() else {
+        return;
+    };
+    let Some(mut filter) = filters::Filter::read(bytes) else {
+        return;
+    };
+    let Some((kind, advanced, _)) = filters::kind(bytes) else {
+        return;
+    };
+    use filters::{Direction, Kind, Primary};
+    match event.tag {
+        tag if (GHOST..GHOST + 16).contains(&tag) => {
+            let Some(cursor) = cursor else {
+                return;
+            };
+            if !filter.set_template(
+                (tag - GHOST) as usize,
+                (!cursor.is_empty()).then_some(cursor.as_slice()),
+            ) {
+                return;
+            }
+        }
+        FILTER_ENABLED => filter.enabled = !filter.enabled,
+        FILTER_MODE if kind != Kind::Refill => {
+            if filter.storage {
+                filter.storage = false;
+                filter.allow = false;
+            } else if filter.allow {
+                filter.storage = true;
+            } else {
+                filter.allow = true;
+            }
+        }
+        FILTER_DIRECTION if kind == Kind::Io => {
+            filter.direction = match filter.direction {
+                Direction::Both => Direction::Input,
+                Direction::Input => Direction::Output,
+                Direction::Output => Direction::Both,
+            }
+        }
+        FILTER_PRIMARY if advanced && kind != Kind::Refill => {
+            filter.primary = match filter.primary {
+                Primary::Item => Primary::Mod,
+                Primary::Mod => Primary::Tags,
+                Primary::Tags => Primary::Item,
+            }
+        }
+        FILTER_DAMAGE if advanced && kind != Kind::Refill => filter.durability = !filter.durability,
+        FILTER_COMPONENTS if advanced && kind != Kind::Refill => {
+            filter.components = !filter.components
+        }
+        FILTER_BLOCK_PICK if advanced && kind == Kind::Refill => {
+            filter.block_pick = !filter.block_pick
+        }
+        tag if advanced
+            && kind == Kind::Refill
+            && (FILTER_TARGET..FILTER_TARGET + 12).contains(&tag) =>
+        {
+            let index = (tag - FILTER_TARGET) as usize;
+            if !filter.templates.get(index).is_some_and(Option::is_some) {
+                return;
+            }
+            filter.targets[index] = (filter.targets[index] + 1) % 12;
+            event.player.action_bar(&format!(
+                "Refill target: {}",
+                match filter.targets[index] {
+                    0 => "ANY".to_owned(),
+                    1 => "Main hand".to_owned(),
+                    2 => "Offhand".to_owned(),
+                    n => format!("Hotbar {}", n - 2),
+                }
+            ));
+        }
+        _ => return,
+    }
+    let Some(replacement) = filter.write(bytes) else {
+        return;
+    };
+    *raw = Some(replacement);
+    if write(event.world, &store) {
+        queue(
+            event.world,
+            ctx.owner,
+            OpenRequest::From {
+                context: ctx,
+                destination: Destination::Page(ctx.page),
+            },
+        );
+    }
 }
 fn queue_root(world: World<'_>, owner: Owner, bag: u64, tier: u8) {
     queue(world, owner, OpenRequest::Root { bag, tier });
@@ -1512,10 +1919,16 @@ impl Mod for Backpacks {
         player_actions::require()?;
         let menus = inventory_menu::require_managed()?;
         menus.require_limits()?;
+        inventory_menu::require_before_slots()?;
+        let cursor = inventory_menu::require_cursor()?;
+        let stacks = moddedmc_api::stacks::require()?;
+        stacks.require_extension(moddedmc_api::stacks::StacksExtension::Match)?;
         let _ = HOST.set(Host {
             entities,
             mobs,
             menus,
+            cursor,
+            stacks,
             saved: saved_data::require()?,
         });
         Ok(())
@@ -2387,6 +2800,7 @@ mod tests {
         let view = ActiveView {
             context: ctx,
             selector: Some(store.bags[&1].items.clone()),
+            bag: None,
         };
         assert_eq!(view.displayed_child(ctx, 0), Some(&child));
         assert!(
