@@ -1,0 +1,103 @@
+# Mixed item/fluid Drive, exact bucket exchanges, block storage and restart.
+mods target/mods/refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd difficulty peaceful
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+await-cmd 30 ^Test passed && execute if loaded 1021 99 1021 if loaded 1031 105 1030
+cmd fill 1021 100 1021 1031 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+await Changed the block
+cmd setblock 1025 100 1024 refinedstorage:grid[facing=north]
+await Changed the block
+cmd setblock 1026 100 1025 refinedstorage:disk_drive[facing=north]
+await Changed the block
+cmd setblock 1024 100 1025 refinedstorage:64b_fluid_storage_block
+await Changed the block
+cmd item replace entity tester hotbar.0 with refinedstorage:1k_storage_disk
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1026 100 1025
+wait 0.5
+expect Storage disk installed
+cmd item replace entity tester hotbar.0 with refinedstorage:64b_fluid_storage_disk
+await Replaced a slot on tester
+bot use 1026 100 1025
+wait 0.5
+expect Storage disk installed
+cmd item replace entity tester hotbar.0 with minecraft:diamond 17
+await Replaced a slot on tester
+bot use 1025 100 1024
+wait 0.5
+expect Stored 17 items
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+await Replaced a slot on tester
+bot use 1025 100 1024
+wait 0.5
+expect Stored 1000 mB in fluid storage
+bot expect slot 36 minecraft:bucket 1
+await-cmd 5 following block data: 1000L$ && data get block 1026 100 1025 refinedstorage_disks.disks[1].fluids[0].amount
+cmd item replace entity tester hotbar.1 with minecraft:lava_bucket
+await Replaced a slot on tester
+bot hotbar 1
+bot use 1024 100 1025
+wait 0.5
+expect Stored 1000 mB in fluid storage
+bot expect slot 37 minecraft:bucket 1
+await-cmd 5 following block data: 1000L$ && data get block 1024 100 1025 refinedstorage_storage_block.fluids[0].amount
+bot hotbar 8
+bot use 1025 100 1024
+wait 0.5
+bot expect slot 0 minecraft:diamond 17
+bot expect slot 48 minecraft:water_bucket 1
+bot inventory-click 48 left
+wait 0.5
+bot expect slot 0 minecraft:lava_bucket 1
+bot expect slot 1 minecraft:water_bucket 1
+bot inventory-click 1 left
+wait 0.5
+expect Extracted 1000 mB
+bot expect slot 0 minecraft:lava_bucket 1
+bot expect slot 1 minecraft:air 0
+bot inventory-close
+bot expect slot 36 minecraft:water_bucket 1
+await-cmd 5 following block data: \[\]$ && data get block 1026 100 1025 refinedstorage_disks.disks[1].fluids
+bot hotbar 0
+bot use 1025 100 1024
+wait 0.5
+expect Stored 1000 mB
+bot quit
+stop
+start
+botstart tester
+wait 3
+bot hotbar 8
+bot use 1026 100 1025
+wait 0.5
+bot inventory-click 1 left
+wait 0.5
+bot inventory-close
+await-cmd 5 following entity data: 1000L$ && data get entity tester Inventory[{id:"refinedstorage:64b_fluid_storage_disk"}].components."minecraft:custom_data".refinedstorage_disk.fluids[0].amount
+await-cmd 5 following block data: 1000L$ && data get block 1024 100 1025 refinedstorage_storage_block.fluids[0].amount
+bot use 1025 100 1024
+wait 0.5
+bot expect slot 0 minecraft:diamond 17
+bot inventory-click 48 left
+wait 0.5
+bot expect slot 0 minecraft:lava_bucket 1
+bot expect slot 1 minecraft:air 0
+bot inventory-click 0 left
+wait 0.5
+expect Extracted 1000 mB
+bot inventory-close
+await-cmd 5 following block data: \[\]$ && data get block 1024 100 1025 refinedstorage_storage_block.fluids
+reject (?i)panicked|failed to register|\[bot\] error:
+bot quit
+stop

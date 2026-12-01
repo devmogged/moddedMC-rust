@@ -9,6 +9,7 @@ mod destructor;
 mod detector;
 mod disk;
 mod energy;
+mod fluid_storage;
 mod grid_preferences;
 mod matrix;
 mod matrix_menu;
@@ -550,6 +551,51 @@ impl Mod for RefinedStorage {
             ),
             (security_card::CARD, "Security Card", "minecraft:paper"),
             (
+                "refinedstorage:64b_fluid_storage_disk",
+                "64B Fluid Storage Disk",
+                "minecraft:music_disc_13",
+            ),
+            (
+                "refinedstorage:256b_fluid_storage_disk",
+                "256B Fluid Storage Disk",
+                "minecraft:music_disc_cat",
+            ),
+            (
+                "refinedstorage:1024b_fluid_storage_disk",
+                "1024B Fluid Storage Disk",
+                "minecraft:music_disc_blocks",
+            ),
+            (
+                "refinedstorage:4096b_fluid_storage_disk",
+                "4096B Fluid Storage Disk",
+                "minecraft:music_disc_chirp",
+            ),
+            (
+                "refinedstorage:creative_fluid_storage_disk",
+                "Creative Fluid Storage Disk",
+                "minecraft:music_disc_far",
+            ),
+            (
+                "refinedstorage:64b_fluid_storage_part",
+                "64B Fluid Storage Part",
+                "minecraft:quartz",
+            ),
+            (
+                "refinedstorage:256b_fluid_storage_part",
+                "256B Fluid Storage Part",
+                "minecraft:quartz",
+            ),
+            (
+                "refinedstorage:1024b_fluid_storage_part",
+                "1024B Fluid Storage Part",
+                "minecraft:quartz",
+            ),
+            (
+                "refinedstorage:4096b_fluid_storage_part",
+                "4096B Fluid Storage Part",
+                "minecraft:quartz",
+            ),
+            (
                 security_card::FALLBACK,
                 "Fallback Security Card",
                 "minecraft:paper",
@@ -567,6 +613,7 @@ impl Mod for RefinedStorage {
             };
             if id == configuration_card::ID
                 || security_card::is_card(id)
+                || disk::Tier::from_item(id).is_some_and(disk::Tier::fluid)
                 || Opened::item(id, wireless_energy::Remote::default()).is_some()
             {
                 let defaults =
@@ -1207,7 +1254,7 @@ fn show_view(
             if !storage_controls(world, site, &mut slots, &mut controls) {
                 return false;
             }
-            format!(
+            let item_label = format!(
                 "Disk Drive - {} / {} items",
                 storage.used(),
                 if storage.capacity() == u64::MAX {
@@ -1215,7 +1262,20 @@ fn show_view(
                 } else {
                     storage.capacity().to_string()
                 }
-            )
+            );
+            if storage.fluid_capacity() > 0 {
+                format!(
+                    "{item_label}, {} / {} mB",
+                    storage.fluid_used(),
+                    if storage.fluid_capacity() == u64::MAX {
+                        "Unlimited".into()
+                    } else {
+                        storage.fluid_capacity().to_string()
+                    }
+                )
+            } else {
+                item_label
+            }
         }
         Role::Storage => {
             let Some(tier) = disk::Tier::from_block(definition.id) else {
@@ -1228,9 +1288,10 @@ fn show_view(
                 return false;
             }
             format!(
-                "Storage Block - {} / {} items",
+                "Storage Block - {} / {} {}",
                 storage.used(),
-                tier.capacity_label()
+                tier.capacity_label(),
+                if tier.fluid() { "mB" } else { "items" }
             )
         }
         Role::Importer | Role::Exporter => {
@@ -1657,6 +1718,14 @@ fn show_view(
                 }
             }
             let preferences = grid_preferences::get(world, player);
+            if role == Role::Grid {
+                slots[48] = Stack::of("minecraft:water_bucket")
+                    .and_then(|icon| decorated(&icon, Some("Fluid storage"), &[], false));
+                controls.push(Control {
+                    slot: 48,
+                    tag: fluid_storage::OPEN,
+                });
+            }
             let view = preferences.view;
             requests.retain(|record| {
                 view.accepts(
@@ -2293,6 +2362,10 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                 if role == Role::PatternGrid {
                     return BlockUseResult::TryEmptyHand;
                 }
+                if role == Role::Grid && fluid_storage::deposit_held(api, ctx, &player, &item, None)
+                {
+                    return BlockUseResult::Success;
+                }
                 if disk::Tier::from_item(&item.id).is_some() {
                     ctx.action_bar("Install storage disks into a connected Disk Drive");
                     return BlockUseResult::Success;
@@ -2607,6 +2680,12 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                 return BlockUseResult::Fail;
             };
             if let Some(item) = held {
+                if tier.fluid() {
+                    if fluid_storage::deposit_held(api, ctx, &player, &item, Some(tier)) {
+                        return BlockUseResult::Success;
+                    }
+                    return BlockUseResult::TryEmptyHand;
+                }
                 if !security_manager::allowed(
                     api,
                     ctx.world,
@@ -3060,6 +3139,9 @@ fn action(ctx: Action<'_>) {
     if security_card::action(api, &ctx) {
         return;
     }
+    if fluid_storage::action(api, &ctx) {
+        return;
+    }
     let Some(session) = SESSIONS
         .lock()
         .ok()
@@ -3086,6 +3168,10 @@ fn action(ctx: Action<'_>) {
     if !security_manager::can_open(api, ctx.world, session.site, session.block, &ctx.player) {
         ctx.player
             .action_bar("No permission to open this network device");
+        return;
+    }
+    if session.role == Role::Grid && ctx.tag == fluid_storage::OPEN {
+        let _ = fluid_storage::show(api, ctx.world, session.site, &ctx.player, 0);
         return;
     }
     if (session.role == Role::Monitor || session.request.is_some())

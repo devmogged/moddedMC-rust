@@ -71,6 +71,36 @@ pub const BLOCKS: &[Definition] = &[
         model: "minecraft:block/barrel",
     },
     Definition {
+        id: "refinedstorage:64b_fluid_storage_block",
+        label: "64B Fluid Storage Block",
+        role: Role::Storage,
+        model: "minecraft:block/barrel",
+    },
+    Definition {
+        id: "refinedstorage:256b_fluid_storage_block",
+        label: "256B Fluid Storage Block",
+        role: Role::Storage,
+        model: "minecraft:block/barrel",
+    },
+    Definition {
+        id: "refinedstorage:1024b_fluid_storage_block",
+        label: "1024B Fluid Storage Block",
+        role: Role::Storage,
+        model: "minecraft:block/barrel",
+    },
+    Definition {
+        id: "refinedstorage:4096b_fluid_storage_block",
+        label: "4096B Fluid Storage Block",
+        role: Role::Storage,
+        model: "minecraft:block/barrel",
+    },
+    Definition {
+        id: "refinedstorage:creative_fluid_storage_block",
+        label: "Creative Fluid Storage Block",
+        role: Role::Storage,
+        model: "minecraft:block/barrel",
+    },
+    Definition {
         id: "refinedstorage:grid",
         label: "Grid",
         role: Role::Grid,

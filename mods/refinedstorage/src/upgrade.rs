@@ -29,13 +29,19 @@ pub fn encode_installed(stack: &Stack) -> Value {
     Value::Compound(fields)
 }
 
-pub const RECIPES: [&str; 10] = [
+pub const RECIPES: [&str; 16] = [
     "refinedstorage:4k_storage_disk_upgrade",
     "refinedstorage:16k_storage_disk_upgrade",
     "refinedstorage:64k_storage_disk_upgrade",
     "refinedstorage:4k_storage_block_upgrade",
     "refinedstorage:16k_storage_block_upgrade",
     "refinedstorage:64k_storage_block_upgrade",
+    "refinedstorage:256b_fluid_storage_disk_upgrade",
+    "refinedstorage:256b_fluid_storage_block_upgrade",
+    "refinedstorage:1024b_fluid_storage_disk_upgrade",
+    "refinedstorage:1024b_fluid_storage_block_upgrade",
+    "refinedstorage:4096b_fluid_storage_disk_upgrade",
+    "refinedstorage:4096b_fluid_storage_block_upgrade",
     "refinedstorage:fortune_1_upgrade",
     "refinedstorage:fortune_2_upgrade",
     "refinedstorage:fortune_3_upgrade",
@@ -93,6 +99,9 @@ pub fn finish(finish: &Finish<'_>) -> Option<Finished> {
         None => finish.result.to_vec(),
         Some(next) => {
             let mut contents = disk::load_cartridge(&source)?;
+            if next.fluid() != contents.tier.fluid() {
+                return None;
+            }
             contents.tier = next;
             disk::cartridge_item(&contents)?
         }
