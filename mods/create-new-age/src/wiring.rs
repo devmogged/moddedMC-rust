@@ -1587,7 +1587,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     {
         network.tick();
     }
-      drop(_lock);
+    drop(_lock);
     // Rendering is read-only and deliberately outside the graph lock.
     if time.is_multiple_of(20) {
         let edges = NETWORKS
