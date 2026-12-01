@@ -317,6 +317,7 @@ pub(super) fn io_allowed(
 
 #[cfg(test)]
 mod tests {
+    use super::super::settings::Settings;
     use super::*;
     struct Fake;
     impl Native for Fake {
@@ -335,9 +336,17 @@ mod tests {
         let raw = stack("sophisticatedbackpacks:pickup_upgrade");
         let mut filter = Filter::read(&raw).unwrap();
         let diamond = stack("minecraft:diamond");
-        assert!(filter.matches(&diamond, &[], &[], &Fake).unwrap());
+        assert!(
+            filter
+                .matches(&diamond, &[], &Settings::default(), &Fake)
+                .unwrap()
+        );
         filter.allow = true;
-        assert!(!filter.matches(&diamond, &[], &[], &Fake).unwrap());
+        assert!(
+            !filter
+                .matches(&diamond, &[], &Settings::default(), &Fake)
+                .unwrap()
+        );
         assert!(filter.set_template(0, Some(&diamond)));
         assert!(!filter.set_template(1, Some(&diamond)));
         let saved = filter.write(&raw).unwrap();
@@ -350,7 +359,11 @@ mod tests {
         let upgraded = Filter::read(&fastnbt::to_bytes(&fields).unwrap()).unwrap();
         assert_eq!(upgraded.templates.len(), 16);
         assert_eq!(upgraded.templates[0], filter.templates[0]);
-        assert!(upgraded.matches(&diamond, &[], &[], &Fake).unwrap());
+        assert!(
+            upgraded
+                .matches(&diamond, &[], &Settings::default(), &Fake)
+                .unwrap()
+        );
     }
     #[test]
     fn mixed_allow_block_precedence_direction_and_tags() {
@@ -365,11 +378,35 @@ mod tests {
         let mut b = Filter::read(&raw).unwrap();
         b.set_template(0, Some(&stone));
         let upgrades = vec![a.write(&raw), b.write(&raw)];
-        assert!(io_allowed(&upgrades, &diamond, true, &[], &[], &Fake));
-        assert!(!io_allowed(&upgrades, &stone, true, &[], &[], &Fake));
-        assert!(!io_allowed(&upgrades, &stone, false, &[], &[], &Fake));
+        assert!(io_allowed(
+            &upgrades,
+            &diamond,
+            true,
+            &[],
+            &Settings::default(),
+            &Fake
+        ));
+        assert!(!io_allowed(
+            &upgrades,
+            &stone,
+            true,
+            &[],
+            &Settings::default(),
+            &Fake
+        ));
+        assert!(!io_allowed(
+            &upgrades,
+            &stone,
+            false,
+            &[],
+            &Settings::default(),
+            &Fake
+        ));
         a.any_tag = false;
         a.tags.push("c:other".into());
-        assert!(!a.matches(&diamond, &[], &[], &Fake).unwrap());
+        assert!(
+            !a.matches(&diamond, &[], &Settings::default(), &Fake)
+                .unwrap()
+        );
     }
 }
