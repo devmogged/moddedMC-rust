@@ -430,6 +430,32 @@ fn basket(
     Some((order, cost))
 }
 
+pub(crate) fn checkout_entries(
+    world: World<'_>,
+    frequency: Frequency,
+    item: &Value,
+) -> Option<(Order, Vec<Entry>, String)> {
+    if item_id(item) != Some(LIST) || count(item) != 1 {
+        return None;
+    }
+    let list = get_list(item)?;
+    if list.purchases.is_empty() || list.shop_network != uuid(frequency) {
+        return None;
+    }
+    let (entries, costs) = basket(world, &list, None)?;
+    if entries.is_empty() || costs.is_empty() {
+        return None;
+    }
+    Some((
+        Order {
+            ordered_stacks: stock::Entries { entries },
+            ordered_crafts: Vec::new(),
+        },
+        costs,
+        list.address,
+    ))
+}
+
 pub(crate) fn use_shop(
     ctx: &mut UseBlock<'_>,
     before: &moddedmc_api::content::EntitySnapshot,
