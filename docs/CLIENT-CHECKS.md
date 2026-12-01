@@ -198,7 +198,11 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   connection, motor reversal and removal. The server-side span/guard geometry,
   restart reconstruction and cleanup are scenario-verified. The guard uses a
   cuboid approximation of the released OBJ; scrolling chain UVs and real
-  graphical verification remain pending. Riding is not implemented.
+  graphical verification remain pending. Ride a straight strand with a wrench,
+  stop and reverse the motor, sneak to dismount, then remount after restart
+  and replace the wrench; the server-side bot scenario passes these checks.
+  Verify loop and branch selection, endpoint clicks, skyhook rendering and
+  sound, and third-party rideable items in the real client; these remain pending.
   Select both connected endpoints with the Frogport item and place it under
   the straight segment. Send an addressed package from each direction after
   reversing the motor; confirm the target and delivered items survive restart.
