@@ -143,8 +143,17 @@ impl Bag {
     fn has_children(&self) -> bool {
         self.items
             .iter()
+            .chain(&self.upgrades)
             .flatten()
             .any(|s| item_id(s).is_some_and(|id| tier(&id).is_some()))
+    }
+    fn references(&self) -> impl Iterator<Item = u64> + '_ {
+        // Include misplaced carriers in legacy upgrade slots as well.
+        self.items
+            .iter()
+            .chain(&self.upgrades)
+            .flatten()
+            .filter_map(|raw| stack_bag(raw).map(|(id, _)| id))
     }
     fn count(&self, page: u8) -> usize {
         if page == UPGRADES {
@@ -183,9 +192,22 @@ struct Store {
     bags: BTreeMap<u64, Bag>,
 }
 impl Store {
-    fn next_id(&self) -> Option<u64> {
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        let mut store: Self = serde_json::from_slice(bytes).ok()?;
+        // Persist the observed watermark with the next successful write, even
+        // if that write extracts the last dangling carrier from storage.
+        store.next = store.highest_observed_id();
+        Some(store)
+    }
+    fn highest_observed_id(&self) -> u64 {
         let last = self.bags.last_key_value().map_or(0, |(&id, _)| id);
-        self.next.max(last).checked_add(1)
+        self.bags
+            .values()
+            .flat_map(Bag::references)
+            .fold(self.next.max(last), u64::max)
+    }
+    fn next_id(&self) -> Option<u64> {
+        self.highest_observed_id().checked_add(1)
     }
     fn reserve(&mut self, tier: u8) -> Option<u64> {
         let id = self.next_id()?;
@@ -195,12 +217,9 @@ impl Store {
     }
 
     fn nested(&self, id: u64) -> bool {
-        self.bags.values().any(|bag| {
-            bag.items
-                .iter()
-                .flatten()
-                .any(|s| stack_bag(s).is_some_and(|(child, _)| child == id))
-        })
+        self.bags
+            .values()
+            .any(|bag| bag.references().any(|child| child == id))
     }
     fn accessible(&self, id: u64, tier: u8, parent: Option<Parent>) -> bool {
         let Some(bag) = self.bags.get(&id) else {
@@ -210,6 +229,8 @@ impl Store {
             return false;
         }
         let Some(parent) = parent else {
+            // A self-reference or a cycle is also an incoming carrier.
+            // Opening it would let a second physical carrier escape.
             return !self.nested(id);
         };
         let Some(root) = self.bags.get(&parent.bag) else {
@@ -234,8 +255,8 @@ impl Store {
         // must never expose independent editable views of the same contents.
         self.bags
             .values()
-            .flat_map(|bag| bag.items.iter().flatten())
-            .filter(|raw| stack_bag(raw).is_some_and(|(child, _)| child == id))
+            .flat_map(Bag::references)
+            .filter(|&child| child == id)
             .count()
             == 1
     }
@@ -334,12 +355,13 @@ impl Store {
                     || !self.bags.get(&child).is_some_and(|b| {
                         b.valid() && b.tier <= child_tier && !b.has_inception() && !b.has_children()
                     })
+                    || proposed
+                        .upgrades
+                        .iter()
+                        .flatten()
+                        .any(|raw| stack_bag(raw).is_some_and(|(id, _)| id == child))
                     || self.bags.iter().any(|(&id, b)| {
-                        id != ctx.bag
-                            && b.items
-                                .iter()
-                                .flatten()
-                                .any(|s| stack_bag(s).is_some_and(|(nested, _)| nested == child))
+                        id != ctx.bag && b.references().any(|nested| nested == child)
                     })
                 {
                     return false;
@@ -621,7 +643,7 @@ fn read(world: World<'_>) -> Option<Store> {
     let host = HOST.get()?;
     let key = *KEY.get()?;
     match host.saved.read(&world, key) {
-        Some(bytes) => serde_json::from_slice(&bytes).ok(),
+        Some(bytes) => Store::decode(&bytes),
         None => Some(Store::default()),
     }
 }
@@ -1560,6 +1582,113 @@ mod tests {
         assert_eq!(restored.reserve(0), None);
     }
     #[test]
+    fn dangling_references_survive_extraction_as_reserved_ids() {
+        let mut store = Store::default();
+        let mut root = Bag::new(3);
+        root.upgrades[0] = marker(INCEPTION);
+        root.items[45] = Some(identified("sophisticatedbackpacks:backpack", 40));
+        let mut malformed =
+            stack_fields(&identified("sophisticatedbackpacks:backpack", 50)).unwrap();
+        malformed.insert("count".into(), Value::Int(2));
+        root.upgrades[1] = Some(fastnbt::to_bytes(&malformed).unwrap());
+        root.items[46] = marker("sophisticatedbackpacks:backpack");
+        store.bags.insert(1, root);
+        assert_eq!(store.next_id(), Some(51));
+        let mut store = Store::decode(&serde_json::to_vec(&store).unwrap()).unwrap();
+        assert_eq!(store.next, 50);
+        let ctx = Context {
+            bag: 1,
+            owner: owner(1),
+            tier: 3,
+            page: SELECTOR + 1,
+            menu: 1,
+            slots: 36,
+            inception: true,
+            parent: None,
+        };
+        assert!(store.select_child(ctx, 0).is_none());
+        // Remove both dangling carriers before allocating any identity.
+        for (page, slot) in [(1, 0), (UPGRADES, 1)] {
+            let mut slots = store.bags[&1].page(page).unwrap().to_vec();
+            slots[slot] = None;
+            assert!(store.valid_change(
+                Context {
+                    page,
+                    slots: slots.len(),
+                    ..ctx
+                },
+                &slots
+            ));
+            assert!(store.bags.get_mut(&1).unwrap().replace_page(page, &slots));
+        }
+        let mut store = Store::decode(&serde_json::to_vec(&store).unwrap()).unwrap();
+        let (id, _, _, created) = store.select_child(ctx, 1).unwrap();
+        assert!(created);
+        assert_eq!(id, 51);
+        assert!(!store.bags.contains_key(&40));
+        assert!(!store.bags.contains_key(&50));
+        store.bags.get_mut(&1).unwrap().items[0] =
+            Some(identified("sophisticatedbackpacks:backpack", u64::MAX));
+        assert_eq!(store.reserve(0), None);
+        assert!(!store.bags.contains_key(&u64::MAX));
+    }
+    #[test]
+    fn legacy_self_and_mutual_references_stay_locked_without_mutation() {
+        let mut store = Store::default();
+        let mut root = Bag::new(0);
+        root.upgrades[0] = marker(INCEPTION);
+        root.items[0] = Some(identified("sophisticatedbackpacks:backpack", 1));
+        root.items[1] = marker("minecraft:diamond");
+        store.bags.insert(1, root);
+        let ctx = Context {
+            bag: 1,
+            owner: owner(1),
+            tier: 0,
+            page: 0,
+            menu: 1,
+            slots: 27,
+            inception: true,
+            parent: None,
+        };
+        let mut store = Store::decode(&serde_json::to_vec(&store).unwrap()).unwrap();
+        let before = serde_json::to_vec(&store).unwrap();
+        assert!(!store.accessible(1, 0, None));
+        assert!(!store.valid_change(ctx, &vec![None; 27]));
+        assert!(
+            store
+                .select_child(
+                    Context {
+                        page: SELECTOR,
+                        ..ctx
+                    },
+                    0
+                )
+                .is_none()
+        );
+        assert_eq!(serde_json::to_vec(&store).unwrap(), before);
+
+        // A misplaced carrier in an upgrade slot can close a mutual cycle.
+        let mut other = Bag::new(0);
+        other.upgrades[0] = Some(identified("sophisticatedbackpacks:backpack", 1));
+        store.bags.insert(2, other);
+        store.bags.get_mut(&1).unwrap().items[0] =
+            Some(identified("sophisticatedbackpacks:backpack", 2));
+        let before = serde_json::to_vec(&store).unwrap();
+        assert!(!store.accessible(1, 0, None));
+        assert!(!store.accessible(2, 0, None));
+        assert!(!store.accessible(
+            2,
+            0,
+            Some(Parent {
+                bag: 1,
+                tier: 0,
+                slot: 0
+            })
+        ));
+        assert!(!store.valid_change(ctx, &vec![None; 27]));
+        assert_eq!(serde_json::to_vec(&store).unwrap(), before);
+    }
+    #[test]
     fn capacities_and_pages_match_release() {
         for (index, (_, _, slots, upgrades)) in TIERS.iter().enumerate() {
             let bag = Bag::new(index as u8);
@@ -2065,6 +2194,9 @@ mod tests {
         page[0] = Some(identified("sophisticatedbackpacks:backpack", 2));
         assert!(!store.valid_change(ctx, &page));
         store.bags.get_mut(&2).unwrap().items[0] = None;
+        store.bags.get_mut(&2).unwrap().upgrades[0] = marker("sophisticatedbackpacks:backpack");
+        assert!(!store.valid_change(ctx, &page));
+        store.bags.get_mut(&2).unwrap().upgrades[0] = None;
         assert!(store.valid_change(ctx, &page));
     }
 }

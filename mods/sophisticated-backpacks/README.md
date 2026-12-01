@@ -40,6 +40,10 @@ without leaving a conflicting removal marker.
 Legacy invalid nested carriers can be extracted individually even when other
 invalid carriers remain; new insertions must still pass every nesting check.
 Previously corrupted bags containing descendants cannot be newly nested.
+Legacy self-references and mutual reference cycles remain locked: opening
+them to extract the conflicting carrier could release a duplicate identity.
+Recovery needs a trusted ownership audit and an atomic repair that preserves
+the stored contents; no automatic deletion or reassignment is performed.
 This adapts the release's slot-selected
 navigation (BackpackOpenPayload.java:60–70) to stock inventory screens.
 Storage rejects vanilla shulker boxes by default. Upgrade slots accept registered
@@ -75,6 +79,9 @@ reach the host saved-data size limit; abandoned identities are retained.
 New identities are reserved in the saved-data map before they are published
 on a stack, using synchronous persistence when supported by the host. A
 failed slot comparison may leave an empty reservation; its ID is never reused.
+The allocation watermark includes identifiable legacy carriers in storage and
+upgrade slots, including references to missing records. Extracting such a
+carrier persists that watermark so it cannot later acquire unrelated contents.
 
 Release parity checklist (source and static checks only for the latest change):
 - [x] Tier capacities, identity-preserving tier recipes and storage pages.
