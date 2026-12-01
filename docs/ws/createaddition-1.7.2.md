@@ -567,3 +567,28 @@ Additions SHA-256
 `52759218f6ee4419369de477a5c73bd52914efa0535c1444ac37651e86cc064c`.
 No new states. Native placement emits individual placement sounds; exact
 batch sound suppression and connected textures remain client parity gaps.
+
+Seed oil, biomass and bioethanol: restored all ten released processing
+recipes (seed-oil compacting, eight heated biomass mixes and bioethanol
+mixing), their exact Additions plant/item/fluid tags, and the common crop
+and seed tag hierarchy from the release's NeoForge 21.1.248 dependency.
+`ws4-createaddition-biofuel-processing.txt` V2 passes the actual native
+press/basin/pump/mixer/burner chain: two wheat seeds produce 200 mB oil;
+all oil persists and transfers after restart; unheated biomass mixing
+rejects the recipe, then heated mixing consumes two honeycomb and all
+200 mB to make two biomass. The player withdraws those two actual items
+and reinserts them with sugar and cinder flour to produce 125 mB
+bioethanol. After restart a pipe delivers it to the liquid burner,
+which consumes 100 mB and becomes superheated, with 25 mB retained
+through another restart. V1 issued pump commands before kinetic entities
+loaded and used a bot inventory assertion that only recognizes vanilla
+IDs; V2 awaits the exact motor and pump coordinates and uses native
+inventory checks. Server 690f7e68c198, seed 20261126, port 25610.
+Log `run/ca-biofuel-processing-v2/scenario.log`; Create SHA-256
+`00edccd1ed406ae6cdee43110c6c4f047841587f73cd9f9e0b64691a6165731e`;
+Additions SHA-256
+`081c2fd91c5ae0d40c27068bcc188922a1fe7a10f26c116a3cebca01cee4c470`.
+No new block states. Only the honeycomb biomass variant has live acceptance
+in this fixture; remaining variants need individual checks. Native
+source/flowing world-fluid registration and custom bucket interactions
+still require #406.
