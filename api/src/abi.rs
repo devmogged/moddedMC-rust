@@ -4013,6 +4013,32 @@ pub struct InventoryMenuV1Infinity {
     pub gamemaster: unsafe extern "C" fn(PlayerRef) -> bool,
 }
 
+/// Pure candidate-specific logical capacity. Zero means native maximum.
+pub type InventoryMenuCapacity = unsafe extern "C" fn(Str, u8, Str, u32) -> u32;
+#[repr(C)]
+pub struct InventoryMenuV1Capacity {
+    pub base: InventoryMenuV1Infinity,
+    pub open_capacity: unsafe extern "C" fn(
+        *const InventoryMenuManagedOpen,
+        *const u32,
+        InventoryMenuCapacity,
+    ) -> bool,
+}
+
+/// Authorized right-click transformation of a single installed item using
+/// one cursor item. Output is exactly one native saved stack, via the sink.
+pub type InventoryMenuConversion = unsafe extern "C" fn(Str, u8, Str, Str, Sink) -> bool;
+#[repr(C)]
+pub struct InventoryMenuV1Conversion {
+    pub base: InventoryMenuV1Capacity,
+    pub open_conversion: unsafe extern "C" fn(
+        *const InventoryMenuManagedOpen,
+        *const u32,
+        InventoryMenuCapacity,
+        InventoryMenuConversion,
+    ) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn inventory_menu_v1_managed_layout() {
@@ -4043,6 +4069,16 @@ fn inventory_menu_v1_managed_layout() {
         size_of::<InventoryMenuV1Wide>()
     );
     assert_eq!(size_of::<InventoryMenuV1Infinity>(), 152);
+    assert_eq!(
+        offset_of!(InventoryMenuV1Capacity, open_capacity),
+        size_of::<InventoryMenuV1Infinity>()
+    );
+    assert_eq!(size_of::<InventoryMenuV1Capacity>(), 160);
+    assert_eq!(
+        offset_of!(InventoryMenuV1Conversion, open_conversion),
+        size_of::<InventoryMenuV1Capacity>()
+    );
+    assert_eq!(size_of::<InventoryMenuV1Conversion>(), 168);
     assert_eq!(
         offset_of!(InventoryMenuManagedChange, context),
         size_of::<InventoryMenuChange>()

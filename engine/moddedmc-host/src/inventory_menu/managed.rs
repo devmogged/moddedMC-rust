@@ -10,7 +10,7 @@ use super::{
 
 mod screen;
 use pumpkin_inventory::wide_stack::WideStack;
-use screen::{ManagedScreen, Route, Rule, State, View, WideState};
+use screen::{CapacityRule, ConversionRule, ManagedScreen, Route, Rule, State, View, WideState};
 
 fn decode_managed_access(value: u8) -> Option<(super::SlotAccess, u8)> {
     let policy = value & (abi::MENU_INFINITE | abi::MENU_INFINITE_ADMIN);
@@ -83,7 +83,7 @@ fn move_route(context: Arc<[u8]>, route: abi::InventoryMenuRoute) -> Arc<Route> 
 }
 
 pub(super) unsafe extern "C" fn open(raw: *const abi::InventoryMenuManagedOpen) -> bool {
-    open_impl(raw, ptr::null(), ptr::null())
+    open_impl(raw, ptr::null(), ptr::null(), None, None)
 }
 
 pub(super) unsafe extern "C" fn open_limited(
@@ -93,7 +93,7 @@ pub(super) unsafe extern "C" fn open_limited(
     if limits.is_null() {
         return false;
     }
-    open_impl(raw, limits, ptr::null())
+    open_impl(raw, limits, ptr::null(), None, None)
 }
 
 pub(super) unsafe extern "C" fn open_wide(
@@ -103,13 +103,38 @@ pub(super) unsafe extern "C" fn open_wide(
     if limits.is_null() {
         return false;
     }
-    open_impl(raw, ptr::null(), limits)
+    open_impl(raw, ptr::null(), limits, None, None)
+}
+
+pub(super) unsafe extern "C" fn open_capacity(
+    raw: *const abi::InventoryMenuManagedOpen,
+    limits: *const u32,
+    capacity: abi::InventoryMenuCapacity,
+) -> bool {
+    if limits.is_null() {
+        return false;
+    }
+    open_impl(raw, ptr::null(), limits, Some(capacity), None)
+}
+
+pub(super) unsafe extern "C" fn open_conversion(
+    raw: *const abi::InventoryMenuManagedOpen,
+    limits: *const u32,
+    capacity: abi::InventoryMenuCapacity,
+    conversion: abi::InventoryMenuConversion,
+) -> bool {
+    if limits.is_null() {
+        return false;
+    }
+    open_impl(raw, ptr::null(), limits, Some(capacity), Some(conversion))
 }
 
 fn open_impl(
     raw: *const abi::InventoryMenuManagedOpen,
     limits: *const u8,
     wide_limits: *const u32,
+    capacity: Option<abi::InventoryMenuCapacity>,
+    conversion: Option<abi::InventoryMenuConversion>,
 ) -> bool {
     if IN_CALLBACK.get() {
         return false;
@@ -182,6 +207,25 @@ fn open_impl(
     };
     // SAFETY: the caller borrows the immutable context for this call.
     let context: Arc<[u8]> = unsafe { raw.context.bytes() }.into();
+    let dynamic_capacity: Option<Arc<CapacityRule>> = capacity.map(|callback| {
+        let context = Arc::clone(&context);
+        Arc::new(move |slot: usize, stack: &ItemStack| {
+            if control_mask & (1 << slot) != 0 || stack.is_empty() {
+                return 0;
+            }
+            stack_bytes(&stack.copy_with_count(1)).map_or(0, |bytes| {
+                // SAFETY: callback receives borrowed, native-safe item bytes and copied context.
+                invoke_callback(|| unsafe {
+                    callback(
+                        Str::new(&context),
+                        slot as u8,
+                        Str::new(&bytes),
+                        u32::from(stack.get_max_stack_size()),
+                    )
+                })
+            })
+        }) as Arc<CapacityRule>
+    });
     let validity = validity_check(id, Arc::clone(&context), raw.validity);
     if !validity(player) {
         return false;
@@ -194,7 +238,8 @@ fn open_impl(
                 let Some(descriptors) = initialize_descriptors(request) else {
                     return false;
                 };
-                let Some(wide) = decode_wide(&descriptors, limits) else {
+                let Some(wide) = decode_wide_with(&descriptors, limits, dynamic_capacity.clone())
+                else {
                     return false;
                 };
                 (wide.project(), Some(wide))
@@ -217,11 +262,44 @@ fn open_impl(
                 || state.controls != control_mask
                 || (wide_limits.is_some() && state.access != access)
                 || state.wide.as_ref().map(|state| state.limits.as_slice()) != wide_limits
+                || state.wide.as_ref().is_some_and(|wide| {
+                    match (&wide.capacity, &dynamic_capacity) {
+                        (None, None) => false,
+                        (Some(a), Some(b)) => !Arc::ptr_eq(a, b),
+                        _ => true,
+                    }
+                })
         }) {
             return false;
         }
     }
     let rule = item_rule(Arc::clone(&context), raw.accepts);
+    let conversion: Option<Arc<ConversionRule>> = conversion.map(|callback| {
+        let context = Arc::clone(&context);
+        Arc::new(move |slot: usize, old: &ItemStack, token: &ItemStack| {
+            let old = stack_bytes(old)?;
+            let token = stack_bytes(&token.copy_with_count(1))?;
+            let mut returned = crate::native::Returned::default();
+            let sink = crate::native::sink(&mut returned);
+            // SAFETY: all arguments are borrowed for the synchronous pure callback.
+            if !invoke_callback(|| unsafe {
+                callback(
+                    Str::new(&context),
+                    slot as u8,
+                    Str::new(&old),
+                    Str::new(&token),
+                    sink,
+                )
+            }) {
+                return None;
+            }
+            let [(0, bytes)] = returned.as_slice() else {
+                return None;
+            };
+            let result = stacks::read_stack(Str::new(bytes))?;
+            (result.item_count == 1 && !result.is_empty()).then_some(result)
+        }) as Arc<ConversionRule>
+    });
     let route = move_route(Arc::clone(&context), raw.quick_move);
     let limits = slot_limits(limits, request.count);
     if !Arc::ptr_eq(&world, &player.world()) {
@@ -240,8 +318,10 @@ fn open_impl(
         &rule,
         route,
         &limits,
-        Arc::new(move |player, transfer, wide| {
-            persist_managed(kind, callback, id, &context, player, transfer, wide)
+        Arc::new(move |player, transfer, wide, converted| {
+            persist_managed(
+                kind, callback, id, &context, player, transfer, wide, converted,
+            )
         }),
         Arc::new(move |sync_id, counts| {
             owner
@@ -249,6 +329,7 @@ fn open_impl(
                 .and_then(Weak::upgrade)
                 .is_some_and(|p| crate::player_actions::wide_menu_counts(&p, sync_id, counts))
         }),
+        conversion,
     ) else {
         return false;
     };
@@ -273,13 +354,22 @@ fn stack_bytes(stack: &ItemStack) -> Option<bytes::Bytes> {
 }
 
 fn decode_wide(stacks: &[Str], limits: &[u32]) -> Option<WideState> {
+    decode_wide_with(stacks, limits, None)
+}
+
+fn decode_wide_with(
+    stacks: &[Str],
+    limits: &[u32],
+    capacity: Option<Arc<CapacityRule>>,
+) -> Option<WideState> {
     if stacks.len() != limits.len() {
         return None;
     }
     let slots = stacks
         .iter()
         .zip(limits)
-        .map(|(stack, &limit)| {
+        .enumerate()
+        .map(|(index, (stack, &limit))| {
             if stack.len > abi::MAX_STACK_BYTES {
                 return None;
             }
@@ -289,12 +379,16 @@ fn decode_wide(stacks: &[Str], limits: &[u32]) -> Option<WideState> {
                 // SAFETY: descriptors are borrowed for the validated initializer/mutation call.
                 crate::menu_checkpoint::read_wide(unsafe { stack.bytes() })?
             };
+            let limit = capacity
+                .as_ref()
+                .map_or(limit, |f| f(index, stack.template()));
             stack.fits(limit).then_some(stack)
         })
         .collect::<Option<Vec<_>>>()?;
     Some(WideState {
         slots,
         limits: limits.to_vec(),
+        capacity,
     })
 }
 
@@ -406,6 +500,10 @@ fn apply_mutation(
     if current.as_ref().is_some_and(|state| {
         state.stacks.len() != stacks.len()
             || state.wide.is_some() != wide.is_some()
+            || state
+                .wide
+                .as_ref()
+                .is_some_and(|wide| wide.capacity.is_some())
             || wide.as_ref().is_some_and(|wide| {
                 wide.limits
                     .iter()
@@ -436,6 +534,7 @@ fn persist_managed(
     player: &dyn InventoryPlayer,
     transfer: &super::MenuTransfer<'_>,
     wide: Option<(&[WideStack], &[WideStack])>,
+    converted: Option<usize>,
 ) -> bool {
     let Some(player) = player.as_any().downcast_ref::<Player>() else {
         return false;
@@ -449,11 +548,13 @@ fn persist_managed(
         return false;
     }
     let checkpoint = match transfer.player_save {
-        Some(_) => match crate::menu_checkpoint::Pending::prepare_with_wide(player, transfer, wide)
-        {
+        Some(_) => match crate::menu_checkpoint::Pending::prepare_with_conversion(
+            player, transfer, wide, converted,
+        ) {
             Some(checkpoint) => Some(checkpoint),
             None => return false,
         },
+        None if converted.is_some() => return false,
         None => None,
     };
     let changed = wide.map_or_else(

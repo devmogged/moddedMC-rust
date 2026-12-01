@@ -3,6 +3,7 @@ mod filters;
 mod linked;
 mod settings;
 use fastnbt::Value;
+mod stack_effects;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     content::{self, World},
@@ -1269,6 +1270,16 @@ fn changed(mut event: ManagedChange<'_>) {
     let Some(bag) = store.bags.get_mut(&canonical) else {
         return;
     };
+    if ctx.page == UPGRADES
+        && !stack_effects::permits_upgrade_change(bag, &slots, |raw| {
+            moddedmc_api::stacks::require()
+                .ok()?
+                .info(raw)
+                .map(|info| info.max_count)
+        })
+    {
+        return;
+    }
     if !bag.valid() || bag.tier != ctx.tier || !bag.replace_page(ctx.page, &slots) {
         return;
     }
@@ -1478,7 +1489,11 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
         parent,
         link,
     };
-    let Ok(context) = serde_json::to_vec(&ctx) else {
+    let Ok(mut context) = serde_json::to_value(ctx) else {
+        return false;
+    };
+    context["base_slot_limit"] = serde_json::json!(stack_effects::base_limit(&bag.upgrades));
+    let Ok(context) = serde_json::to_vec(&context) else {
         return false;
     };
     let mut access = vec![
@@ -1777,7 +1792,7 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
     if page == UPGRADES {
         limits[..ctx.slots].fill(1);
     }
-    let result = host.menus.open_limited(
+    let result = host.menus.open_conversion(
         &player,
         kind,
         ctx.menu,
@@ -1789,6 +1804,8 @@ fn open(world: World<'_>, entity: Entity<'_>, owner: Owner, request: OpenRequest
             context: &context,
         },
         &limits,
+        stack_effects::capacity,
+        stack_effects::convert_click,
         || Some(stacks),
     );
     if result && let Some((_, settings, _)) = &filter {
@@ -2386,7 +2403,9 @@ impl Mod for Backpacks {
         player_transactions::require()?.require_equipment()?;
         let menus = inventory_menu::require_managed()?;
         menus.require_limits()?;
+        menus.require_conversion()?;
         inventory_menu::require_before_slots()?;
+        inventory_menu::require_durable_checkpoint()?;
         let cursor = inventory_menu::require_cursor()?;
         let stacks = moddedmc_api::stacks::require()?;
         stacks.require_extension(moddedmc_api::stacks::StacksExtension::Match)?;

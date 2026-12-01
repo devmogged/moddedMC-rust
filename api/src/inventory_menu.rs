@@ -330,6 +330,138 @@ impl Cursor {
 }
 
 impl Managed {
+    pub fn require_conversion(self) -> Result<(), InterfaceUnavailable> {
+        (self.0.size >= size_of::<abi::InventoryMenuV1Conversion>())
+            .then_some(())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:inventory_menu.conversion",
+                version: 1,
+            })
+    }
+
+    /// Like open_capacity, with a pure, opt-in right-click conversion. The
+    /// callback maps a single installed item and the cursor template to a
+    /// replacement item. The host consumes one cursor item and commits the
+    /// conversion with the normal durable menu transaction.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_conversion<F>(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        title: &str,
+        slots: ManagedSlots<'_>,
+        limits: &[u32],
+        capacity: Capacity,
+        conversion: Conversion,
+        load: F,
+    ) -> bool
+    where
+        F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
+    {
+        if self.require_conversion().is_err()
+            || limits.len() != slots.access.len()
+            || slots.context.len() > abi::MAX_MENU_VALIDITY_CONTEXT
+        {
+            return false;
+        }
+        if !std::ptr::fn_addr_eq(*ON_CAPACITY.get_or_init(|| capacity), capacity)
+            || !std::ptr::fn_addr_eq(*ON_CONVERSION.get_or_init(|| conversion), conversion)
+        {
+            return false;
+        }
+        let api = self.0.ptr.cast::<abi::InventoryMenuV1Conversion>();
+        open_menu(
+            player,
+            kind,
+            inventory,
+            title,
+            slots.access,
+            load,
+            |request| {
+                let request = abi::InventoryMenuManagedOpen {
+                    base: abi::InventoryMenuOpen { ..*request },
+                    world: slots.world.raw(),
+                    controls: slots.controls.as_ptr(),
+                    control_count: slots.controls.len(),
+                    context: abi::Str::new(slots.context),
+                    validity: dispatch_managed_validity,
+                    accepts: dispatch_accept,
+                    quick_move: dispatch_route,
+                };
+                // SAFETY: checked table size and borrowed inputs.
+                unsafe {
+                    ((*api).open_conversion)(
+                        &request,
+                        limits.as_ptr(),
+                        dispatch_capacity,
+                        dispatch_conversion,
+                    )
+                }
+            },
+        )
+    }
+    pub fn require_capacity(self) -> Result<(), InterfaceUnavailable> {
+        (self.0.size >= size_of::<abi::InventoryMenuV1Capacity>())
+            .then_some(())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:inventory_menu.capacity",
+                version: 1,
+            })
+    }
+
+    /// Open a wide menu with candidate-specific limits. The pure callback
+    /// receives the native max count and a one-item template. Fixed limits
+    /// remain the fallback for ordinary controls and empty slots.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_capacity<F>(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        title: &str,
+        slots: ManagedSlots<'_>,
+        limits: &[u32],
+        capacity: fn(&[u8], u8, &[u8], u32) -> u32,
+        load: F,
+    ) -> bool
+    where
+        F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
+    {
+        if self.require_capacity().is_err()
+            || limits.len() != slots.access.len()
+            || slots.context.len() > abi::MAX_MENU_VALIDITY_CONTEXT
+        {
+            return false;
+        }
+        let installed = ON_CAPACITY.get_or_init(|| capacity);
+        if !std::ptr::fn_addr_eq(*installed, capacity) {
+            return false;
+        }
+        let api = self.0.ptr.cast::<abi::InventoryMenuV1Capacity>();
+        open_menu(
+            player,
+            kind,
+            inventory,
+            title,
+            slots.access,
+            load,
+            |request| {
+                let request = abi::InventoryMenuManagedOpen {
+                    base: abi::InventoryMenuOpen { ..*request },
+                    world: slots.world.raw(),
+                    controls: slots.controls.as_ptr(),
+                    control_count: slots.controls.len(),
+                    context: abi::Str::new(slots.context),
+                    validity: dispatch_managed_validity,
+                    accepts: dispatch_accept,
+                    quick_move: dispatch_route,
+                };
+                // SAFETY: extension size checked; all inputs borrowed for this call.
+                unsafe { ((*api).open_capacity)(&request, limits.as_ptr(), dispatch_capacity) }
+            },
+        )
+    }
     /// Require the opt-in u32 logical storage extension.
     pub fn require_wide(self) -> Result<(), InterfaceUnavailable> {
         self.wide_api().map(|_| ())
@@ -727,6 +859,47 @@ impl Managed {
 fn infinity_api() -> Result<&'static abi::InventoryMenuV1Infinity, InterfaceUnavailable> {
     // SAFETY: the full append-only extension is required before flags are sent.
     unsafe { require_interface(abi::INVENTORY_MENU, 1) }
+}
+
+type Capacity = fn(&[u8], u8, &[u8], u32) -> u32;
+type Conversion = fn(&[u8], u8, &[u8], &[u8]) -> Option<Vec<u8>>;
+static ON_CAPACITY: OnceLock<Capacity> = OnceLock::new();
+static ON_CONVERSION: OnceLock<Conversion> = OnceLock::new();
+unsafe extern "C" fn dispatch_conversion(
+    context: abi::Str,
+    slot: u8,
+    old: abi::Str,
+    token: abi::Str,
+    sink: abi::Sink,
+) -> bool {
+    guard("inventory menu conversion", false, || {
+        // SAFETY: all inputs live for this synchronous call.
+        let Some(bytes) = ON_CONVERSION
+            .get()
+            .and_then(|f| unsafe { f(context.bytes(), slot, old.bytes(), token.bytes()) })
+        else {
+            return false;
+        };
+        if bytes.is_empty() || bytes.len() > abi::MAX_STACK_BYTES {
+            return false;
+        }
+        // SAFETY: the sink borrows these bytes synchronously.
+        unsafe { (sink.put)(sink.ctx, 0, abi::Str::new(&bytes)) };
+        true
+    })
+}
+unsafe extern "C" fn dispatch_capacity(
+    context: abi::Str,
+    slot: u8,
+    stack: abi::Str,
+    native: u32,
+) -> u32 {
+    guard("inventory menu capacity", 0, || {
+        // SAFETY: the host borrows both descriptors for this synchronous call.
+        ON_CAPACITY.get().map_or(0, |f| unsafe {
+            f(context.bytes(), slot, stack.bytes(), native)
+        })
+    })
 }
 
 impl Validated {
