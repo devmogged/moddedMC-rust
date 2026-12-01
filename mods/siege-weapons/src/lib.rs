@@ -1579,6 +1579,23 @@ fn bolt_stack() -> Option<Vec<u8>> {
     .ok()
 }
 
+/// The recovered bolt carries no component patch. Only a plain stack of the
+/// same registered item can accept it; use the host's decoded stack limit.
+fn plain_bolt_merge_room(bytes: &[u8], info: moddedmc_api::stacks::StackInfo) -> bool {
+    use fastnbt::Value;
+
+    if info.count == 0 || info.count >= info.max_count {
+        return false;
+    }
+    let Ok(nbt) = fastnbt::from_bytes::<BTreeMap<String, Value>>(bytes) else {
+        return false;
+    };
+    matches!(nbt.get("id"), Some(Value::String(id)) if id == BALLISTA_BOLT)
+        && nbt
+            .get("components")
+            .is_none_or(|value| matches!(value, Value::Compound(map) if map.is_empty()))
+}
+
 fn recover_bolt(
     runtime: Runtime,
     world: World<'_>,
@@ -1590,26 +1607,54 @@ fn recover_bolt(
     };
     let min = position.map(|v| v - 0.25);
     let max = position.map(|v| v + 0.25);
-    runtime.apis.entities.entities_matching(world, min, max, actor.entity.id(), ENTITY_NO_PHYSICS | ENTITY_PUSH_IGNORED)
+    runtime
+        .apis
+        .entities
+        .entities_matching(
+            world,
+            min,
+            max,
+            actor.entity.id(),
+            ENTITY_NO_PHYSICS | ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
-        .any(|id| runtime.apis.entities.with_entity(world, id, |target| {
-            if !target.view().is_some_and(|view| view.kind & ENTITY_PLAYER != 0)
-                || target.flags() & ENTITY_ALIVE == 0
-                || runtime.apis.mobs.game_mode(target) == Some(3)
-            {
-                return false;
-            }
-            // Vanilla pickup leaves the arrow embedded when the inventory is full.
-            let room = (0..36).any(|slot| match target.player_inventory_item(slot) {
-                None => true,
-                Some(id) if id == BALLISTA_BOLT => target.player_inventory_stack(slot)
-                    .and_then(|bytes| fastnbt::from_bytes::<BTreeMap<String, fastnbt::Value>>(&bytes).ok())
-                    .is_some_and(|nbt| matches!(nbt.get("count"), Some(fastnbt::Value::Int(count)) if *count < 64)
-                        && nbt.get("components").is_none_or(|value| matches!(value, fastnbt::Value::Compound(map) if map.is_empty()))),
-                _ => false,
-            });
-            room && runtime.apis.interaction.give(target, &stack)
-        }).unwrap_or(false))
+        .any(|id| {
+            runtime
+                .apis
+                .entities
+                .with_entity(world, id, |target| {
+                    if !target
+                        .view()
+                        .is_some_and(|view| view.kind & ENTITY_PLAYER != 0)
+                        || target.flags() & ENTITY_ALIVE == 0
+                        || runtime.apis.mobs.game_mode(target) == Some(3)
+                    {
+                        return false;
+                    }
+                    // Vanilla insertion may merge into an occupied matching offhand,
+                    // but an empty offhand is not an available main-inventory slot.
+                    // shortcut: the host's give is offer-or-drop, not atomic
+                    // no-overflow insertion; a concurrent inventory change can race
+                    // this preflight until the host exposes the latter operation.
+                    let room = (0..36).chain(std::iter::once(40)).any(|slot| {
+                        match target.player_inventory_item(slot) {
+                            None => slot < 36,
+                            Some(id) if id == BALLISTA_BOLT => {
+                                target.player_inventory_stack(slot).is_some_and(|bytes| {
+                                    runtime
+                                        .apis
+                                        .stacks
+                                        .info(&bytes)
+                                        .is_some_and(|info| plain_bolt_merge_room(&bytes, info))
+                                })
+                            }
+                            _ => false,
+                        }
+                    });
+                    room && runtime.apis.interaction.give(target, &stack)
+                })
+                .unwrap_or(false)
+        })
 }
 
 #[derive(Clone, Copy)]
@@ -2178,6 +2223,57 @@ moddedmc_api::export_mod!(SiegeWeapons);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recovered_bolt_merges_only_with_plain_nonfull_bolt_stacks() {
+        use fastnbt::Value;
+        use moddedmc_api::stacks::StackInfo;
+
+        let stack = bolt_stack().unwrap();
+        let info = StackInfo {
+            count: 1,
+            max_count: 16,
+            block: false,
+        };
+        assert!(plain_bolt_merge_room(&stack, info));
+        assert!(!plain_bolt_merge_room(
+            &stack,
+            StackInfo { count: 16, ..info }
+        ));
+        assert!(!plain_bolt_merge_room(
+            &stack,
+            StackInfo { count: 0, ..info }
+        ));
+        assert!(!plain_bolt_merge_room(&[0xff], info));
+
+        let mut nbt: BTreeMap<String, Value> = fastnbt::from_bytes(&stack).unwrap();
+        nbt.insert("components".into(), Value::Compound(Default::default()));
+        assert!(plain_bolt_merge_room(
+            &fastnbt::to_bytes(&nbt).unwrap(),
+            info
+        ));
+        nbt.insert(
+            "components".into(),
+            Value::Compound(
+                [(
+                    "minecraft:custom_name".into(),
+                    Value::String("Named bolt".into()),
+                )]
+                .into_iter()
+                .collect(),
+            ),
+        );
+        assert!(!plain_bolt_merge_room(
+            &fastnbt::to_bytes(&nbt).unwrap(),
+            info
+        ));
+        nbt.remove("components");
+        nbt.insert("id".into(), Value::String("minecraft:arrow".into()));
+        assert!(!plain_bolt_merge_room(
+            &fastnbt::to_bytes(&nbt).unwrap(),
+            info
+        ));
+    }
 
     #[test]
     fn projectile_water_detection_includes_flowing_water() {
