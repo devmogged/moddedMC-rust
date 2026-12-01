@@ -652,6 +652,28 @@ pub struct LoadedVolumeV1 {
     ) -> bool,
 }
 
+/// Version 2 retains the axis-aligned query and adds a yaw-rotated cuboid.
+#[repr(C)]
+pub struct LoadedVolumeV2 {
+    pub size: usize,
+    pub inspect: unsafe extern "C" fn(
+        WorldRef,
+        CollisionBox,
+        ignored_blocks: *const Str,
+        ignored_count: usize,
+        out: *mut LoadedVolumeResult,
+    ) -> bool,
+    /// Rotate around the box's vertical center axis, in degrees.
+    pub inspect_rotated: unsafe extern "C" fn(
+        WorldRef,
+        CollisionBox,
+        yaw_degrees: f64,
+        ignored_blocks: *const Str,
+        ignored_count: usize,
+        out: *mut LoadedVolumeResult,
+    ) -> bool,
+}
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct ShapeBox {

@@ -7,9 +7,27 @@ pub static LOADED_VOLUME: abi::LoadedVolumeV1 = abi::LoadedVolumeV1 {
     inspect,
 };
 
+pub static ROTATED_VOLUME: abi::LoadedVolumeV2 = abi::LoadedVolumeV2 {
+    size: size_of::<abi::LoadedVolumeV2>(),
+    inspect,
+    inspect_rotated,
+};
+
 unsafe extern "C" fn inspect(
     raw: WorldRef,
     bounds: CollisionBox,
+    ignored_blocks: *const Str,
+    ignored_count: usize,
+    out: *mut abi::LoadedVolumeResult,
+) -> bool {
+    // SAFETY: forward the same borrowed arguments to the rotated query.
+    unsafe { inspect_rotated(raw, bounds, 0.0, ignored_blocks, ignored_count, out) }
+}
+
+unsafe extern "C" fn inspect_rotated(
+    raw: WorldRef,
+    bounds: CollisionBox,
+    yaw_degrees: f64,
     ignored_blocks: *const Str,
     ignored_count: usize,
     out: *mut abi::LoadedVolumeResult,
@@ -43,7 +61,9 @@ unsafe extern "C" fn inspect(
         min: Vector3::new(x0, y0, z0),
         max: Vector3::new(x1, y1, z1),
     };
-    let Some(result) = world.loaded_volume(bounds, |id| ids.contains(&id.to_block().id)) else {
+    let Some(result) =
+        world.loaded_rotated_volume(bounds, yaw_degrees, |id| ids.contains(&id.to_block().id))
+    else {
         return false;
     };
     *out = abi::LoadedVolumeResult {
