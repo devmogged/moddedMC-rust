@@ -6,12 +6,14 @@ expect moddedmc: loaded refinedstorage
 botstart alice
 botstart bob
 wait 3
+cmd difficulty peaceful
 cmd gamemode survival alice
 cmd gamemode survival bob
 cmd tp alice 1025.5 101 1023.5
 await Teleported alice
 cmd tp bob 1027.5 101 1023.5
 await Teleported bob
+await-cmd 30 ^Test passed && execute if loaded 1021 99 1021 if loaded 1031 105 1030
 cmd fill 1021 100 1021 1031 105 1030 minecraft:air
 await (Successfully filled|No blocks were filled)
 cmd fill 1021 99 1021 1031 99 1030 minecraft:stone

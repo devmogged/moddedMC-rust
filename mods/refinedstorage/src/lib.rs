@@ -556,14 +556,18 @@ impl Mod for RefinedStorage {
                 id,
                 display_name: label,
                 carrier,
-                model: "minecraft:item/compass",
+                model: if security_card::is_card(id) {
+                    "minecraft:item/paper"
+                } else {
+                    "minecraft:item/compass"
+                },
             };
             if id == configuration_card::ID
                 || security_card::is_card(id)
                 || Opened::item(id, wireless_energy::Remote::default()).is_some()
             {
                 let defaults =
-                    wireless::item_defaults().ok_or(RegistrationError::InvalidDefinition)?;
+                    wireless::item_defaults(carrier).ok_or(RegistrationError::InvalidDefinition)?;
                 early.item_defaults.add_item(reg, &item, &defaults)?;
             } else {
                 early.items.add_item(reg, &item)?;
