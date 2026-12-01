@@ -308,6 +308,9 @@ pub(crate) fn wrench_pickup(context: &UseOnBlock<'_>) -> Option<UseResult> {
     } else {
         world.block_drops(pos, None)?
     };
+    if !crate::addon_wrench::prepare(block, context) {
+        return Some(UseResult::Fail);
+    }
     if !world.destroy(pos, false) {
         return Some(UseResult::Fail);
     }
