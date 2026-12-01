@@ -222,6 +222,7 @@ struct RefinedStorage;
 impl Mod for RefinedStorage {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         grid_preferences::require()?;
+        wireless::load_config();
         let content = content::require()?;
         content.require_extension(WorldExtension::Dimension)?;
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
