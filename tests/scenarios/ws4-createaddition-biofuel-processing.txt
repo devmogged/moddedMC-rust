@@ -1,0 +1,129 @@
+# Exact 1.7.2 seed oil -> heated biomass -> bioethanol -> liquid burner.
+# Only Create tanks/recipes are exercised here; native world fluids require #406.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3208.5 100 3200.5
+await-cmd 30 ^Test passed && execute if loaded 3198 99 3198 if loaded 3218 110 3210
+cmd fill 3198 99 3198 3218 99 3210 minecraft:stone
+cmd fill 3198 100 3198 3218 110 3210 minecraft:air
+# Press seeds, pump oil east into heated biomass basin.
+cmd setblock 3202 101 3202 create:basin
+cmd setblock 3202 103 3202 create:mechanical_press[facing=east]
+cmd setblock 3201 103 3202 create:creative_motor[facing=east]
+cmd setblock 3203 101 3202 create:mechanical_pump[facing=east,waterlogged=false]
+cmd setblock 3202 101 3201 create:creative_motor[facing=east]
+cmd setblock 3203 101 3201 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 3204 101 3202 create:fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true,waterlogged=false]
+cmd setblock 3205 100 3202 create:blaze_burner[blaze=smouldering,facing=north]
+cmd setblock 3205 101 3202 create:basin
+cmd setblock 3205 103 3202 create:mechanical_mixer
+cmd setblock 3204 102 3202 create:creative_motor[facing=up]
+cmd setblock 3204 103 3202 create:cogwheel[axis=y,waterlogged=false]
+# Mixer and output pump for bioethanol.
+cmd setblock 3212 101 3202 create:basin
+cmd setblock 3212 103 3202 create:mechanical_mixer
+cmd setblock 3211 102 3202 create:creative_motor[facing=up]
+cmd setblock 3211 103 3202 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 3213 101 3202 create:mechanical_pump[facing=east,waterlogged=false]
+cmd setblock 3212 101 3201 create:creative_motor[facing=east]
+cmd setblock 3213 101 3201 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 3214 101 3202 create:fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true,waterlogged=false]
+cmd setblock 3215 101 3202 createaddition:liquid_blaze_burner[blaze=smouldering,facing=north]
+await-cmd 15 ^create:creative_motor.*3201 103 3202 Speed= && kinetics 3201 103 3202
+await-cmd 15 ^create:creative_motor.*3202 101 3201 Speed= && kinetics 3202 101 3201
+await-cmd 15 ^create:creative_motor.*3204 102 3202 Speed= && kinetics 3204 102 3202
+await-cmd 15 ^create:creative_motor.*3211 102 3202 Speed= && kinetics 3211 102 3202
+await-cmd 15 ^create:creative_motor.*3212 101 3201 Speed= && kinetics 3212 101 3201
+cmd kinetics 3201 103 3202 0
+cmd kinetics 3202 101 3201 0
+cmd kinetics 3204 102 3202 0
+cmd kinetics 3211 102 3202 0
+cmd kinetics 3212 101 3201 0
+cmd summon minecraft:item 3202.5 102.6 3202.5 {Item:{id:"minecraft:wheat_seeds",count:2},PickupDelay:32767s}
+cmd summon minecraft:item 3205.5 102.6 3202.5 {Item:{id:"minecraft:honeycomb",count:2},PickupDelay:32767s}
+await-cmd 10 block data: 2$ && data get block 3202 101 3202 InputItems.Items[0].count
+await-cmd 10 block data: 2$ && data get block 3205 101 3202 InputItems.Items[0].count
+cmd kinetics 3201 103 3202 128
+await-cmd 30 block data: 200$ && data get block 3202 101 3202 OutputTanks[0].TankContent.Fluid.amount
+await-cmd 5 block data: "createaddition:seed_oil"$ && data get block 3202 101 3202 OutputTanks[0].TankContent.Fluid.id
+await-cmd 5 Found no elements matching InputItems && data get block 3202 101 3202 InputItems.Items[0]
+cmd kinetics 3201 103 3202 0
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 10 block data: 200$ && data get block 3202 101 3202 OutputTanks[0].TankContent.Fluid.amount
+await-cmd 15 ^create:creative_motor.*3202 101 3201 Speed=0 && kinetics 3202 101 3201
+cmd kinetics 3202 101 3201 64
+await-cmd 10 ^create:mechanical_pump.*3203 101 3202 Speed=-?64 && kinetics 3203 101 3202
+await-cmd 15 block data: 200$ && data get block 3205 101 3202 InputTanks[0].TankContent.Fluid.amount
+await-cmd 5 Found no elements matching OutputTanks && data get block 3202 101 3202 OutputTanks[0].TankContent.Fluid
+cmd kinetics 3202 101 3201 0
+cmd kinetics 3204 102 3202 128
+# Without heat no recipe may consume either honeycomb or oil.
+wait 4
+await-cmd 5 block data: 2$ && data get block 3205 101 3202 InputItems.Items[0].count
+await-cmd 5 block data: 200$ && data get block 3205 101 3202 InputTanks[0].TankContent.Fluid.amount
+cmd tp tester 3205.5 100 3200.5
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with create:creative_blaze_cake
+wait 0.5
+bot use 3205 100 3202 north
+await-cmd 10 ^Test passed && execute if block 3205 100 3202 create:blaze_burner[blaze=kindled,facing=north]
+await-cmd 30 block data: 2$ && data get block 3205 101 3202 OutputItems.Items[0].count
+await-cmd 5 block data: "createaddition:biomass"$ && data get block 3205 101 3202 OutputItems.Items[0].id
+await-cmd 5 Found no elements matching InputTanks && data get block 3205 101 3202 InputTanks[0].TankContent.Fluid
+await-cmd 5 Found no elements matching InputItems && data get block 3205 101 3202 InputItems.Items[0]
+cmd kinetics 3204 102 3202 0
+# Withdraw the actual two biomass by empty-hand basin interaction.
+cmd clear tester
+bot hotbar 0
+wait 0.5
+bot use 3205 101 3202 north
+await-cmd 15 Found 2 matching item && clear tester createaddition:biomass 0
+await-cmd 5 Found no elements matching OutputItems && data get block 3205 101 3202 OutputItems.Items[0]
+cmd tp tester 3212.5 100 3200.5
+bot hotbar 0
+wait 0.5
+bot drop-item
+bot drop-item
+wait 0.5
+await-cmd 5 No items were found && clear tester createaddition:biomass 0
+# Move the two real biomass into the basin using a native item entity.
+cmd execute positioned 3212.5 100 3200.5 run tp @e[type=minecraft:item,distance=..4] 3212.5 102.6 3202.5
+cmd summon minecraft:item 3212.5 102.6 3202.5 {Item:{id:"minecraft:sugar",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 3212.5 102.6 3202.5 {Item:{id:"create:cinder_flour",count:1},PickupDelay:32767s}
+await-cmd 10 block data: 2$ && data get block 3212 101 3202 InputItems.Items[0].count
+await-cmd 5 block data: "createaddition:biomass"$ && data get block 3212 101 3202 InputItems.Items[0].id
+cmd kinetics 3211 102 3202 128
+await-cmd 30 block data: 125$ && data get block 3212 101 3202 OutputTanks[0].TankContent.Fluid.amount
+await-cmd 5 block data: "createaddition:bioethanol"$ && data get block 3212 101 3202 OutputTanks[0].TankContent.Fluid.id
+await-cmd 5 Found no elements matching InputItems && data get block 3212 101 3202 InputItems.Items[0]
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 10 block data: 125$ && data get block 3212 101 3202 OutputTanks[0].TankContent.Fluid.amount
+await-cmd 15 ^create:creative_motor.*3212 101 3201 Speed=0 && kinetics 3212 101 3201
+cmd kinetics 3212 101 3201 64
+await-cmd 10 ^create:mechanical_pump.*3213 101 3202 Speed=-?64 && kinetics 3213 101 3202
+await-cmd 15 ^Test passed && execute if block 3215 101 3202 createaddition:liquid_blaze_burner[blaze=seething,facing=north]
+await-cmd 10 block data: 25$ && data get block 3215 101 3202 TankContent.Fluid.amount
+await-cmd 5 block data: "createaddition:bioethanol"$ && data get block 3215 101 3202 TankContent.Fluid.id
+await-cmd 5 Found no elements matching OutputTanks && data get block 3212 101 3202 OutputTanks[0].TankContent.Fluid
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 8 block data: 25$ && data get block 3215 101 3202 TankContent.Fluid.amount
+await-cmd 8 ^Test passed && execute if block 3215 101 3202 createaddition:liquid_blaze_burner[blaze=seething,facing=north]
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+bot quit
+stop
