@@ -622,6 +622,15 @@ requires a fresh settling interval before sleep. Release
 following the explosion alert; static regression and live acceptance remain
 separate.
 
+Wild Varasuchus retains roost sleep at dawn until pressure drops below 92;
+Ignivorus has an explicit night-only sleep restriction. Both wake when rested
+(pressure at or below 15). Pressure-driven wake checks begin after the full
+entry phase, including Varasuchus's three-tick animation loop lead. Release
+`DragonSleepComponent.shouldWakeUp` (310–330), `Varasuchus.canSleepNow`
+(1926–1932) and `Ignivorus.canSleepNow` (1624–1632). The sensing scenario
+crosses dawn at critical pressure and then lowers pressure to trigger waking;
+runtime acceptance remains pending.
+
 Nulljaw juveniles accept chorus fruit, with a one-in-five wild taming roll and
 no wild feeding cooldown or hunger reward. Once tame, chorus fruit advances
 growth by 2,400 ticks and adds 10 hunger; raw moop stunts growth for the owner.

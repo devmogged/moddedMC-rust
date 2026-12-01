@@ -584,6 +584,24 @@ impl Return {
         now.saturating_sub(*self.settled_since.get_or_insert(now)) >= SETTLE_TICKS
     }
 
+    // Anchored wild sleep starts during the preferred period, so it is
+    // never exhaustion sleep. The animation loop can lead actual sleep.
+    fn pressure_requires_wake(
+        &self,
+        now: u64,
+        night: bool,
+        night_only: bool,
+        pressure: Option<Pressure>,
+    ) -> bool {
+        if self.sleep_since.is_none_or(|since| {
+            now.saturating_sub(since) < self.profile.sit_down + self.profile.fall_asleep
+        }) {
+            return false;
+        }
+        pressure.is_some_and(|p| p.value <= RESTED_PRESSURE)
+            || (!night && (night_only || pressure.is_none_or(|p| p.value < CRITICAL_PRESSURE)))
+    }
+
     fn reset_route(&mut self) {
         self.ground_target = None;
         self.ground_attempt = None;
@@ -874,8 +892,10 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(state) = active.get_mut(&id) else {
         return false;
     };
-    let ability = MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:varasuchus")
-        && species_sleep_blocked(mob, "varasuchus");
+    let kind = MOBS.get().and_then(|mobs| mobs.kind(mob));
+    let night_only = kind == Some("saintsdragons:ignivorus");
+    let ability =
+        kind == Some("saintsdragons:varasuchus") && species_sleep_blocked(mob, "varasuchus");
     match phase {
         goal_phase::CONTINUE => {
             let target = ai.target(mob).is_some();
@@ -883,14 +903,12 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             // DragonSleepComponent checks the actual body contact, including
             // lava, rather than the fluid at the center of the dragon's feet.
             let unsafe_fluid = mob.water_contact().is_none_or(|(wet, _, lava)| wet || lava);
-            let rested = Pressure::read(mob).is_some_and(|p| p.value <= RESTED_PRESSURE);
             if state.clip(now).is_some()
                 && (target
                     || busy
                     || ability
                     || unsafe_fluid
-                    || !is_night
-                    || rested
+                    || state.pressure_requires_wake(now, is_night, night_only, Pressure::read(mob))
                     || !state.at_sleep_site(view.position))
             {
                 state.wake(now, unsafe_fluid && !target);
@@ -916,6 +934,9 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     }
                 }
             }
+            if state.sleep_since.is_some() {
+                return true;
+            }
             if target || suppressed(id, now) {
                 return false;
             }
@@ -931,10 +952,13 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         goal_phase::TICK => {
             state.seen = now;
             // Running goals also tick between selector continuation checks.
-            // Leaving the anchor or reaching dawn starts the exit rather than
-            // dropping straight into return movement between selector checks.
+            // Check the same wake conditions between selector checks rather
+            // than dropping straight into return movement at dawn.
             let at_sleep_site = state.at_sleep_site(view.position);
-            if (!is_night || !at_sleep_site) && state.sleep_since.is_some() {
+            if state.sleep_since.is_some()
+                && (!at_sleep_site
+                    || state.pressure_requires_wake(now, is_night, night_only, Pressure::read(mob)))
+            {
                 state.wake(now, false);
             }
             if state.clip(now).is_some() {
@@ -1088,6 +1112,21 @@ mod tests {
         assert_eq!(state.clip(201), Some("fall_asleep"));
         assert_eq!(state.clip(220), Some("fall_asleep"));
         assert_eq!(state.clip(221), Some("sleep"));
+        let mut pressure = Pressure {
+            value: CRITICAL_PRESSURE,
+            age: 600,
+            delay: 0,
+            command_snapshot: None,
+        };
+        // The loop leads the true sleeping phase by three ticks.
+        assert!(!state.pressure_requires_wake(221, false, true, Some(pressure)));
+        assert!(!state.pressure_requires_wake(224, false, false, Some(pressure)));
+        assert!(state.pressure_requires_wake(224, false, true, Some(pressure)));
+        pressure.value = CRITICAL_PRESSURE - 0.01;
+        assert!(state.pressure_requires_wake(224, false, false, Some(pressure)));
+        assert!(!state.pressure_requires_wake(224, true, false, Some(pressure)));
+        pressure.value = RESTED_PRESSURE;
+        assert!(state.pressure_requires_wake(224, true, false, Some(pressure)));
         state.wake(300, false);
         assert_eq!(state.clip(300), Some("wake_up"));
         state.wake(350, false);
