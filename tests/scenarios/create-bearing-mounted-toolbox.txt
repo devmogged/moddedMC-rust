@@ -1,0 +1,51 @@
+# A toolbox moves with a bearing and restores identity and filters after restart while mounted.
+mods target\mods\create.mmc
+start
+botstart tester
+await 12 \[bot\] joined as tester
+cmd tp tester 2263.5 280 2263.5 135 30
+await-cmd 30 ^Test passed && execute if loaded 2256 278 2257 if loaded 2266 278 2265
+cmd fill 2256 278 2257 2266 278 2265 minecraft:stone
+cmd fill 2256 279 2257 2266 285 2265 minecraft:air
+cmd setblock 2260 279 2260 create:creative_motor[facing=up]
+await-cmd 8 Speed=16 && kinetics 2260 279 2260
+cmd kinetics 2260 279 2260 0
+await-cmd 8 Speed=0 && kinetics 2260 279 2260
+cmd setblock 2260 280 2260 create:mechanical_bearing[facing=up]
+cmd setblock 2260 281 2260 minecraft:slime_block
+cmd setblock 2261 281 2260 create:blue_toolbox[facing=east,waterlogged=true]
+cmd data merge block 2261 281 2260 {Items:[{Slot:0,id:"minecraft:iron_ingot",count:40,components:{"minecraft:custom_data":{Marker:42}}}],Compartments:[{Slot:0,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{Marker:42}}}],UniqueId:[I;1,2,3,4],CustomName:"KIT"}
+await-cmd 5 following block data: 40$ && data get block 2261 281 2260 Items[0].count
+cmd kinetics 2260 279 2260 1
+await-cmd 8 has the following block data: 1b$ && data get block 2260 280 2260 Bearing.Running
+await-cmd 8 ^Test passed && execute if block 2261 281 2260 minecraft:water
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 8 has the following block data: 1b$ && data get block 2260 280 2260 Bearing.Running
+cmd kinetics 2260 279 2260 5
+await-cmd 12 has the following block data: [6-9][0-9](\.[0-9]+)?f$ && data get block 2260 280 2260 Bearing.Angle
+cmd kinetics 2260 279 2260 0
+await 5 at 2260 279 2260 Speed=0
+await-cmd 8 ^Test passed && execute if block 2260 281 2259 create:blue_toolbox[facing=north,waterlogged=false]
+await-cmd 8 following block data: 40$ && data get block 2260 281 2259 Items[0].count
+await-cmd 5 following block data: 42$ && data get block 2260 281 2259 Items[0].components."minecraft:custom_data".Marker
+await-cmd 5 following block data: 42$ && data get block 2260 281 2259 Compartments[0].components."minecraft:custom_data".Marker
+await-cmd 5 following block data: .*1,.*2,.*3,.*4 && data get block 2260 281 2259 UniqueId
+await-cmd 5 following block data: .*KIT && data get block 2260 281 2259 CustomName
+bot expect entity minecraft:item near 2260.5 281.5 2260.5 within 5 count 0
+await 5 ^\[bot\] expect entity ok
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 8 following block data: 40$ && data get block 2260 281 2259 Items[0].count
+await-cmd 5 following block data: 42$ && data get block 2260 281 2259 Compartments[0].components."minecraft:custom_data".Marker
+await-cmd 5 following block data: .*1,.*2,.*3,.*4 && data get block 2260 281 2259 UniqueId
+reject (?i)panicked|trapped|could not save|\[bot\] error
+stop
