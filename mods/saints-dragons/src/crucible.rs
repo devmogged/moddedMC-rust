@@ -215,9 +215,10 @@ impl Job {
             .and_then(|level| level.checked_sub(1))
             .filter(|&tier| tier < 3)
             .map_or(self.minimum_charge, |tier| thermal.capacity[tier]);
-        let next = self.elapsed + 1;
-        let spent_at =
-            |elapsed: i32| i64::from(self.cost) * i64::from(elapsed) / i64::from(self.ticks);
+        let next = self.elapsed.saturating_add(1);
+        let spent_at = |elapsed: i32| {
+            i64::from(self.cost) * i64::from(elapsed.min(self.ticks)) / i64::from(self.ticks)
+        };
         let spent = (spent_at(next) - spent_at(self.elapsed)) as i32;
         if *charge <= minimum || *charge - spent < minimum {
             return false;
@@ -229,6 +230,11 @@ impl Job {
 }
 
 impl Crucible {
+    fn can_accept_result(&self, result: &Stack, max_count: impl Fn(&Stack) -> i32) -> bool {
+        (self.output.is_empty() || same_item(&self.output, result))
+            && count(result) + count(&self.output) <= max_count(result)
+    }
+
     /// The released container is unsided: output, fuel, then the nine input slots.
     /// canPlaceItem refuses every automated insertion while processing.
     fn insert_one(&mut self, offered: &Stack, limit: i32, is_fuel: bool) -> bool {
@@ -411,10 +417,7 @@ impl Crucible {
         let Some((result, level, ticks, slot)) = matched else {
             return false;
         };
-        let total = count(&result) + count(&self.output);
-        if (!self.output.is_empty() && !same_item(&self.output, &result))
-            || total > max_count(&result)
-        {
+        if !self.can_accept_result(&result, &max_count) {
             return false;
         }
 
@@ -463,7 +466,12 @@ impl Crucible {
         if !job.advance_charge(&mut self.charge, thermal()) {
             return;
         }
-        if job.elapsed == job.ticks {
+        if job.elapsed >= job.ticks
+            && self
+                .job
+                .as_ref()
+                .is_some_and(|job| self.can_accept_result(&job.result, &max_count))
+        {
             let Some(job) = self.job.take() else {
                 return;
             };
@@ -1275,6 +1283,38 @@ mod tests {
         assert!(job.advance_charge(&mut charge, Thermal::DEFAULT));
         assert_eq!(charge, 9);
         assert_eq!(job.elapsed, 2);
+    }
+
+    #[test]
+    fn completed_job_waits_for_output_space_without_spending_more_fuel() {
+        let mut machine = Crucible {
+            charge: 5,
+            ..Default::default()
+        };
+        machine.input[0] = stack("minecraft:raw_iron", 1);
+        assert!(machine.start(
+            &[],
+            |_| 64,
+            |_| Some((stack("minecraft:iron_ingot", 1), 2)),
+            |_| None
+        ));
+        machine.output = stack("minecraft:iron_ingot", 64);
+        for _ in 0..5 {
+            machine.advance(&[], |_| 64, |_| None, |_| None);
+        }
+        assert_eq!(machine.charge, 4);
+        assert_eq!(count(&machine.output), 64);
+        assert!(machine.job.is_some());
+        machine.output = stack("minecraft:gold_ingot", 1);
+        machine.advance(&[], |_| 64, |_| None, |_| None);
+        assert_eq!(item_id(&machine.output), Some("minecraft:gold_ingot"));
+        assert!(machine.job.is_some());
+        machine.output.clear();
+        machine.advance(&[], |_| 64, |_| None, |_| None);
+        assert_eq!(machine.charge, 4);
+        assert_eq!(item_id(&machine.output), Some("minecraft:iron_ingot"));
+        assert_eq!(count(&machine.output), 1);
+        assert!(machine.job.is_none());
     }
 
     #[test]
