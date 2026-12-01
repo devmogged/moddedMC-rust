@@ -1,0 +1,93 @@
+# Security Card permission defaults, UUID binding, stale physical slot,
+# rebind to another online player, fallback permissions and restart.
+mods target/mods/refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart alice
+botstart bob
+wait 3
+cmd difficulty peaceful
+cmd gamemode survival alice
+cmd gamemode survival bob
+cmd tp alice 1025.5 101 1023.5
+await Teleported alice
+cmd tp bob 1027.5 101 1023.5
+await Teleported bob
+await-cmd 30 ^Test passed && execute if loaded 1021 99 1021 if loaded 1031 105 1030
+cmd fill 1021 100 1021 1031 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+botselect alice
+cmd item replace entity alice hotbar.0 with refinedstorage:security_card[minecraft:custom_data={Marker:42}]
+await Replaced a slot on alice
+bot hotbar 0
+wait 0.5
+bot use-item main
+wait 0.5
+bot expect slot 0 minecraft:lime_dye 1
+bot expect slot 1 minecraft:lime_dye 1
+await-cmd 5 following entity data: "alice"$ && data get entity alice Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:security_card".playerName
+bot inventory-click 1 left
+wait 0.5
+bot expect slot 1 minecraft:red_dye 1
+await-cmd 5 following entity data: 0b$ && data get entity alice Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:security_card".permissions.extract
+bot inventory-click 19 left
+wait 0.5
+await-cmd 5 following entity data: "bob"$ && data get entity alice Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:security_card".playerName
+bot inventory-click 10 left
+wait 0.5
+bot expect slot 1 minecraft:lime_dye 1
+bot inventory-click 0 left
+wait 0.5
+bot expect slot 0 minecraft:red_dye 1
+await-cmd 5 following entity data: 0b$ && data get entity alice Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:security_card".permissions.insert
+await-cmd 5 following entity data: 42$ && data get entity alice Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+bot inventory-close
+cmd item replace entity alice hotbar.1 with refinedstorage:fallback_security_card
+await Replaced a slot on alice
+bot hotbar 1
+wait 0.5
+bot use-item main
+wait 0.5
+bot expect slot 3 minecraft:lime_dye 1
+# Replace the exact physical slot while its old view is open. Neither the
+# marker nor the absence of card configuration may change on a stale click.
+cmd item replace entity alice hotbar.1 with refinedstorage:fallback_security_card[minecraft:custom_data={Marker:77}]
+await Replaced a slot on alice
+bot inventory-click 2 left
+wait 0.5
+await-cmd 5 following entity data: 77$ && data get entity alice Inventory[{Slot:1b}].components."minecraft:custom_data".Marker
+await-cmd 5 Found no elements matching && data get entity alice Inventory[{Slot:1b}].components."minecraft:custom_data"."refinedstorage:security_card"
+bot inventory-close
+bot use-item main
+wait 0.5
+bot expect slot 3 minecraft:lime_dye 1
+bot inventory-click 3 left
+wait 0.5
+bot expect slot 3 minecraft:red_dye 1
+await-cmd 5 following entity data: 0b$ && data get entity alice Inventory[{Slot:1b}].components."minecraft:custom_data"."refinedstorage:security_card".permissions.open
+bot inventory-close
+bot quit
+botselect bob
+bot quit
+stop
+start
+botstart alice
+wait 3
+await-cmd 5 following entity data: "bob"$ && data get entity alice Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:security_card".playerName
+await-cmd 5 following entity data: 0b$ && data get entity alice Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:security_card".permissions.insert
+await-cmd 5 following entity data: 0b$ && data get entity alice Inventory[{Slot:1b}].components."minecraft:custom_data"."refinedstorage:security_card".permissions.open
+bot hotbar 0
+bot input sneak
+wait 0.5
+bot use-item main
+wait 0.5
+expect Cleared security card permissions
+bot input none
+await-cmd 5 following entity data: "bob"$ && data get entity alice Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:security_card".playerName
+await-cmd 5 Found no elements matching && data get entity alice Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:security_card".permissions
+await-cmd 5 following entity data: 42$ && data get entity alice Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+reject (?i)panicked|trapped|failed to register|\[bot\] error:
+bot quit
+stop
